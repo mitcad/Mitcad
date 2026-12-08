@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Offset Curve (mitcad#3701, follow-up of mitcad#3532) for tools/ui-scripts/offset-curve.mitcad-ui: a cylinder of 20 mm diameter, 20 high on XY about the Z axis (Cylinder1, F1, F1.b0), its side face F1:side0; IsoparametricCurve1 (F2), the side's v curve half way up: the circle at z = 10."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 20, "height": 20, "operation": "new_body"}},
+  {"expect": {"feature": "Cylinder1", "status": "ok", "body": "F1.b0", "has_face": "F1:side0"}},
+  {"cmd": "add_feature", "def": {"type": "isoparametric_curve", "face": {"body": "F1.b0", "face": "F1:side0"},
+    "direction": "v", "position": 0.5}},
+  {"expect": {"feature": "IsoparametricCurve1", "status": "ok"}},
+  {"expect": {"query": {"query": "feature_curves"}, "some": {"uid": "F2", "name": "IsoparametricCurve1"}}}
+]

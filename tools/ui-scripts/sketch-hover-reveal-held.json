@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-hover-reveal-held.mitcad-ui (mitcad#3707): Sketch1 (F1) on XY with two fixed points that frame the view's fit at (-40, -30) and (40, 30) (two Fix symbols), the line c5 from p3 (-20, 0) to p4 (20, 0) with Horizontal (k9) and its length (k10, 40 mm, its value just above the line's middle at (0, 0.5)), and the free line c8 from p6 (0, -25) to p7 (0, 25) across c5's middle. c5's symbol row starts above its middle, which c8 crosses at every zoom, so k9's symbol is drawn over c8; the value k10 lies where the symbol would start, so the symbol moves up along c8, clear of the value also while Show dimensions hides it. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [-20, 0]},
+      {"id": "p4", "type": "point", "at": [20, 0]},
+      {"id": "c5", "type": "line", "start": "p3", "end": "p4"},
+      {"id": "p6", "type": "point", "at": [0, -25]},
+      {"id": "p7", "type": "point", "at": [0, 25]},
+      {"id": "c8", "type": "line", "start": "p6", "end": "p7"}],
+    "constraints": [
+      {"id": "k9", "type": "horizontal", "line": "c5"}],
+    "dimensions": [
+      {"id": "k10", "type": "length", "line": "c5", "value": 40, "text": [0, 0.5]}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
+]

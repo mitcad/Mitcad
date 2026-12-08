@@ -3,7 +3,7 @@
 # check-all sources: app/framework/FloatingLayout.cpp app/framework/TitleBar.cpp app/tests/chat_test_agent.cpp
 # check-all sources: core/mcp/src/chat core/mcp/src/guide.rs core/mcp/guide core/ffi/src/chat.rs tools/cli/mcp.cpp tools/cli/mcp-connect.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriverAssistant.cpp
-# check-all sources: app/MainWindowComments.cpp app/MainWindowImageReferences.cpp
+# check-all sources: app/MainWindowComments.cpp app/MainWindowImageReferences.cpp app/framework/TestDriverFiles.cpp
 """The chat panel (mitcad#947) through the real UI, the real live MCP server
 and bridge, with a scripted agent instead of Claude Code (no AI).
 
@@ -37,19 +37,29 @@ discovery and chat folders:
             restores it and sets the other aside
   docked    the Docked layout: installed and signed in, the model chosen
             (Sonnet, given as --model), one message, one undo step
-  pictures  a PNG attached with Attach Image… under a written text
+  pictures  a PNG attached with Attach File… under a written text
             (mitcad#3438): its thumbnail's menu adds it to the design,
             Add Comment with Picture… as the image of a comment on the
             whole design, Insert as Image Reference… as Image1 on the XY
             plane, one undo step each (Ctrl+Z takes the image back alone);
             the draft keeps its text and the picture, and Send gives the
             agent both
+  references  WebP, SVG and PDF references (mitcad#3550): an SVG drawing
+            chosen with Attach File…, a WebP photo and a PDF file dropped
+            (its page 2 chosen), a PDF pasted as data (pages 3, 1) and a
+            broken SVG pasted as a copied file, refused with the reason
+            while the draft and the other pictures stay; Send gives the
+            agent the pictures in their order with their names and page
+            numbers. Where the build has no WebP plugin or no Qt PDF, those
+            files are refused with the reason instead
+  references-docked  the Docked layout: a PDF file dropped, pages 1-2
+            chosen, sent with their names
   new-design  a design from a design (mitcad#1266): the agent reads the
             open design, makes nipple.mitcad beside it with document_new
             (no card, no dialog), builds in it without a handle and reads
             the first design again, which is unchanged
   codex     Claude Code and Codex installed: the switcher shows both,
-            Codex chosen starts a new conversation in it and is kept as the
+            Codex can be chosen explicitly and is kept as the
             last used one; through Codex's app server a message adds two
             boxes as one undo step, the model Codex lists is chosen and the
             thread resumed with it and a cube added in it without a card,
@@ -386,6 +396,210 @@ def lines(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+# A WebP photo of one pixel (lossless), as browsers' feature checks carry
+# it (mitcad#3550).
+WEBP_PIXEL = "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="
+
+# An SVG drawing in millimetres (mitcad#3550): a dimension line and its text
+# with a tolerance, 3.5 mm high, on an A5 sheet.
+SVG_DRAWING = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="148mm" viewBox="0 0 210 148">
+<line x1="20" y1="60" x2="120" y2="60" stroke="black" stroke-width="0.35"/>
+<text x="20" y="40" font-family="sans-serif" font-size="3.5">Ø12 H7 ±0.02</text>
+</svg>
+"""
+
+
+def reference_pdf(path):
+    """A PDF file of three A4 pages (mitcad#3550): a vector drawing (a
+    dimension line and its tolerance text), a scanned datasheet (a gray
+    picture with noise under its text) and a third page."""
+    import random
+    import zlib
+    width, height = 300, 420
+    generator = random.Random(1193)
+    scan = zlib.compress(bytes(generator.randrange(180, 240) for _ in range(width * height)))
+    contents = [
+        b"0 0 0 RG 1 w 57 672 m 340 672 l S BT /F1 10 Tf 57 728 Td (D12 H7 +/-0.02) Tj ET",
+        b"q 595 0 0 842 0 0 cm /Im1 Do Q BT /F1 14 Tf 57 760 Td (M6 x 1 - 6H) Tj ET",
+        b"BT /F1 24 Tf 57 760 Td (Page 3) Tj ET",
+    ]
+    first_page = 5
+    kids = " ".join("%d 0 R" % (first_page + 2 * index + 1) for index in range(len(contents)))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [" + kids.encode() + b"] /Count %d >>" % len(contents),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 "
+        b"/Filter /FlateDecode /Length %d >>\nstream\n" % (width, height, len(scan)) + scan + b"\nendstream",
+    ]
+    for index, content in enumerate(contents):
+        objects.append(b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream")
+        objects.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> "
+                       b"/XObject << /Im1 4 0 R >> >> /Contents %d 0 R >>" % (first_page + 2 * index))
+    data = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(data))
+        data += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(data)
+    data += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    for offset in offsets:
+        data += b"%010d 00000 n \n" % offset
+    data += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    path.write_bytes(bytes(data))
+
+
+def reference_runs(app, stub, out, probe_log):
+    """WebP, SVG and PDF references in the chat (mitcad#3550) through Attach
+    File…, a drop and pastes, in the Floating and the Docked layout, sent to
+    the agent with their names and page numbers in their order."""
+    import base64
+    readable = re.search(r"Chat references: WebP (readable|not readable), PDF (readable|not readable)", probe_log)
+    if readable is None:
+        raise RuntimeError("the panel did not say which references this build reads")
+    webp = readable.group(1) == "readable"
+    pdf = readable.group(2) == "readable"
+    print("references: WebP %s, PDF %s" % (readable.group(1), readable.group(2)))
+
+    with tempfile.TemporaryDirectory(prefix="chat-references-", dir=out) as temporary:
+        work = Path(temporary)
+        (work / "designs").mkdir()
+        install_stub(stub, work / "clients")
+        (work / "claude-signed-in").write_text("", encoding="utf-8")
+        (work / "drawing.svg").write_text(SVG_DRAWING, encoding="utf-8")
+        (work / "photo.webp").write_bytes(base64.b64decode(WEBP_PIXEL))
+        reference_pdf(work / "sheet.pdf")
+        (work / "broken.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"><line', encoding="utf-8")
+        named = []
+
+        def attached(name, media="image/png", size="[0-9]+ x [0-9]+"):
+            named.append(name)
+            return "wait-log '^Chat picture attached: %d %s, %s, %s$' 60" % (
+                len(named), name.replace(".", "[.]"), media, size)
+
+        def choose_pages(pages):
+            return ["focus-dialog '^Attach PDF Pages$'", "key Ctrl+a", "type '" + pages + "'", "key Return",
+                    "focus-main"]
+
+        script = [
+            "wait-idle",
+            "command view.chat",
+            "wait-log 'Chat panel: ready' 60",
+            "capture-undo-depth start",
+            "focus-widget chatInput",
+            "type 'model the part from these references'",
+            # An SVG drawing chosen with Attach File….
+            "mark",
+            "button '^Attach File' chatAttachImage",
+            "focus-dialog '^Attach File$'",
+            "focus-widget fileNameEdit",
+            "key Ctrl+a",
+            "type '" + (work / "drawing.svg").as_posix() + "'",
+            "key Return",
+            "focus-main",
+            "wait-log '^Chat reference converted: drawing[.]svg, [0-9]+ x [0-9]+$' 60",
+            attached("drawing.svg"),
+            # A WebP photo and a PDF file dropped together: the PDF asks for
+            # its pages.
+            "mark",
+            "drop-files-on-widget chatInput '" + (work / "photo.webp").as_posix() + "' '"
+            + (work / "sheet.pdf").as_posix() + "'",
+        ]
+        if webp:
+            script.append(attached("photo.webp", size="1 x 1"))
+        else:
+            script.append("wait-log '^Chat reference refused: photo[.]webp: This build of MitCad cannot read WebP "
+                          "files' 60")
+        if pdf:
+            script += choose_pages("2")
+            script += ["wait-log '^Chat PDF pages chosen: sheet[.]pdf, 1 of 3$' 60",
+                       attached("sheet.pdf page 2", media="image/(png|jpeg)")]
+        else:
+            script.append("wait-log '^Chat reference refused: sheet[.]pdf: This build of MitCad cannot read PDF "
+                          "files' 60")
+        # A PDF pasted as data: pages 3 and 1, in that order.
+        script += ["mark", "set-clipboard-file application/pdf '" + (work / "sheet.pdf").as_posix() + "'",
+                   "focus-widget chatInput", "key ctrl+v"]
+        if pdf:
+            script += choose_pages("3, 1")
+            script += ["wait-log '^Chat PDF pages chosen: pasted-1[.]pdf, 2 of 3$' 60",
+                       attached("pasted-1.pdf page 3"), attached("pasted-1.pdf page 1")]
+        else:
+            script.append("wait-log '^Chat reference refused: pasted-1[.]pdf: ' 60")
+        # A broken SVG pasted as a copied file: refused with the reason, the
+        # draft and the pictures stay.
+        script += [
+            "mark",
+            "set-clipboard-file text/uri-list '" + (work / "broken.svg").as_posix() + "'",
+            "focus-widget chatInput",
+            "key ctrl+v",
+            "wait-log '^Chat reference refused: broken[.]svg: The SVG file cannot be read' 60",
+            "expect-widget-property chatPictureNote visible true",
+            "expect-widget-property chatInput plainText 'model the part from these references'",
+            "expect-never 'Chat picture removed'",
+            "expect-undo-depth ${start} 0",
+            "screenshot '" + str(out / "chat-references.png") + "'",
+            # Send: the pictures go with the text.
+            "mark",
+            "focus-widget chatInput",
+            "key Return",
+            "button '^Continue$' chatContinue",
+            "wait-log 'Chat: turn ended \\(success\\)' 60",
+            "expect-undo-depth ${start} 0",
+        ]
+        run(app, "references", work, out, "floating", script, extra_args=("--no-native-dialogs",))
+        sent = [m for m in lines(work / "chat-messages.jsonl")
+                if m["text"] == "model the part from these references"]
+        if len(sent) != 1 or len(sent[0]["pictures"]) != len(named) or \
+                any(media not in ("image/png", "image/jpeg") for media in sent[0]["pictures"]):
+            raise RuntimeError("the references did not go as %d pictures: %s" % (len(named), json.dumps(sent)))
+        listed = ", ".join("%d %s" % (number, name) for number, name in enumerate(named, start=1))
+        if listed not in sent[0]["context"]:
+            raise RuntimeError("the agent was not told the references' names and pages in order (" + listed
+                               + "): " + sent[0]["context"])
+
+    with tempfile.TemporaryDirectory(prefix="chat-references-docked-", dir=out) as temporary:
+        work = Path(temporary)
+        (work / "designs").mkdir()
+        install_stub(stub, work / "clients")
+        (work / "claude-signed-in").write_text("", encoding="utf-8")
+        reference_pdf(work / "sheet.pdf")
+        script = [
+            "wait-idle",
+            "command view.chat",
+            "wait-log 'Chat panel: ready' 60",
+            "focus-widget chatInput",
+            "type 'the docked sheet'",
+            "mark",
+            "drop-files-on-widget chatInput '" + (work / "sheet.pdf").as_posix() + "'",
+        ]
+        if pdf:
+            script += [
+                "focus-dialog '^Attach PDF Pages$'", "key Ctrl+a", "type '1-2'", "key Return", "focus-main",
+                "wait-log '^Chat PDF pages chosen: sheet[.]pdf, 2 of 3$' 60",
+                "wait-log '^Chat picture attached: 2 sheet[.]pdf page 2, image/(png|jpeg), [0-9]+ x [0-9]+$' 60",
+                "screenshot '" + str(out / "chat-references-docked.png") + "'",
+                "mark",
+                "focus-widget chatInput",
+                "key Return",
+                "button '^Continue$' chatContinue",
+                "wait-log 'Chat: turn ended \\(success\\)' 60",
+            ]
+        else:
+            script += [
+                "wait-log '^Chat reference refused: sheet[.]pdf: This build of MitCad cannot read PDF files' 60",
+                "expect-widget-property chatPictureNote visible true",
+                "expect-widget-property chatInput plainText 'the docked sheet'",
+            ]
+        run(app, "references-docked", work, out, "docked", script, extra_args=("--no-native-dialogs",))
+        if pdf:
+            sent = [m for m in lines(work / "chat-messages.jsonl") if m["text"] == "the docked sheet"]
+            if len(sent) != 1 or len(sent[0]["pictures"]) != 2 or \
+                    "1 sheet.pdf page 1, 2 sheet.pdf page 2" not in sent[0]["context"]:
+                raise RuntimeError("the docked PDF pages did not go in order with their names: " + json.dumps(sent))
+
+
 def modeling_guide_index():
     source = Path(__file__).resolve().parent.parent / "core/mcp/guide/mitcad-modeling/SKILL.md"
     return source.read_text(encoding="utf-8").split("---", 2)[2].lstrip()
@@ -464,12 +678,58 @@ def main():
             # Stop ends a running turn; the next message goes on.
             *send("wait for me"),
             "wait-log 'Chat panel: working' 30",
-            "sleep 500",
-            "button '^Stop$' chatSend",
+            "focus-widget chatInput",
+            "type 'a queued follow-up'",
+            "key Ctrl+Shift+Return",
+            "wait-log 'Chat: message queued \\(1 waiting\\)' 30",
+            "expect-widget-property chatWaitingMessages visible true",
+            "expect-widget-property chatSend text Send",
+            "button '^Stop$' chatStop",
             "wait-log 'Chat notice: Stopped\\.' 30",
             "wait-log 'Chat panel: ready' 30",
-            *send("hello again"),
+            "focus-widget chatInput",
+            "key up",
+            "expect-widget-property chatInput plainText 'a queued follow-up'",
+            "expect-widget-property chatWaitingMessages visible false",
+            "key Return",
             "wait-log 'Chat: turn ended \\(success\\)' 60",
+            *send("wait for a replacement"),
+            "wait-log 'Chat panel: working' 30",
+            "focus-widget chatInput",
+            "type 'a replacement after stopping'",
+            "mark",
+            "hold-model-job true",
+            "key-now Ctrl+Return",
+            "wait-log 'Chat notice: Stopped\\.' 30",
+            "expect-model-busy true",
+            "hold-model-job false",
+            "wait-log 'Chat: turn ended \\(success\\)' 60",
+            "expect-widget-property chatWaitingMessages visible false",
+            # Successful turns send queued messages in order, and keep each
+            # message's own attachment snapshot.
+            *send("hold for the queue"),
+            "wait-log 'Chat panel: working' 30",
+            "button '^View$' chatAttachView",
+            "focus-widget chatInput",
+            "type 'first follow-up with captured view'",
+            "key Ctrl+Shift+Return",
+            "button '^View$' chatAttachView",
+            "focus-widget chatInput",
+            "type 'second follow-up without view'",
+            "key Ctrl+Shift+Return",
+            "expect-widget-property chatWaitingMessages count 2",
+            "screenshot '" + str(work / "queue-go.png") + "'",
+            "wait-log 'Chat: Claude Code says test Second follow-up received' 60",
+            "expect-widget-property chatWaitingMessages count 0",
+            # An ordinary turn error leaves the next message paused.
+            *send("hold before a turn error"),
+            "wait-log 'Chat panel: working' 30",
+            "focus-widget chatInput",
+            "type 'paused after the failed turn'",
+            "key Ctrl+Shift+Return",
+            "screenshot '" + str(work / "queue-error.png") + "'",
+            "wait-log 'Chat notice \\(error\\): Synthetic turn error\\.' 60",
+            "expect-widget-property chatWaitingMessages count 1",
             # Calls in a row are one group row that opens to their rows; the
             # agent's text starts the next group (mitcad#983).
             *send("measure with several calls"),
@@ -489,7 +749,10 @@ def main():
                 return True
             return False
 
-        run(app, "floating", work, out, "floating", floating, on_log=installed_when_asked)
+        log = run(app, "floating", work, out, "floating", floating, on_log=installed_when_asked)
+        held = log.partition("hold-model-job true")[2].partition("hold-model-job false")[0]
+        if "Chat notice: Stopped." not in held or re.search(r"Chat: message [0-9]+ sent", held):
+            raise RuntimeError("the replacement did not wait for the stopped turn and the held model job")
         starts = lines(work / "chat-starts.jsonl")
         first = starts[0]["argv"]
         session = first[first.index("--session-id") + 1]
@@ -508,8 +771,21 @@ def main():
         with_view = [m for m in messages if m["text"] == "hello with the view"]
         if not with_view or with_view[0]["pictures"] != ["image/png"]:
             raise RuntimeError("the picture of the view did not go with the message")
-        if any(m["pictures"] for m in messages if m["text"] != "hello with the view"):
+        with_view_text = {"hello with the view", "first follow-up with captured view"}
+        if any(m["pictures"] for m in messages if m["text"] not in with_view_text):
             raise RuntimeError("a picture went with a message without View")
+        queued = [m for m in messages if "follow-up" in m["text"]]
+        expected = ["a queued follow-up", "first follow-up with captured view", "second follow-up without view"]
+        if [m["text"] for m in queued] != expected or queued[1]["pictures"] != ["image/png"]:
+            raise RuntimeError("queued messages were duplicated, reordered or lost their attachment snapshot")
+        if sum(m["text"] == "a replacement after stopping" for m in messages) != 1:
+            raise RuntimeError("the replacement was not delivered exactly once")
+        if any(m["text"] == "paused after the failed turn" for m in messages):
+            raise RuntimeError("an ordinary error sent a paused message")
+        saved_messages = [entry["text"] for path in (work / "mitcad_chat_dir").glob("*.jsonl")
+                          for entry in lines(path) if entry["role"] == "user"]
+        if saved_messages.count("a replacement after stopping") != 1:
+            raise RuntimeError("the replacement was not recorded exactly once")
         if not any(path.suffix == ".jsonl" for path in (work / "mitcad_chat_dir").iterdir()):
             raise RuntimeError("the saved design has no history file")
 
@@ -617,12 +893,12 @@ def main():
             "command view.chat",
             "wait-log 'Chat panel: ready' 60",
             "capture-undo-depth start",
-            # The draft: its text, and the picture chosen with Attach Image….
+            # The draft: its text, and the picture chosen with Attach File….
             "focus-widget chatInput",
             "type 'the part in this picture'",
             "mark",
-            "button '^Attach Image' chatAttachImage",
-            "focus-dialog '^Attach Image$'",
+            "button '^Attach File' chatAttachImage",
+            "focus-dialog '^Attach File$'",
             "focus-widget fileNameEdit",
             "key Ctrl+a",
             "type '" + photo.as_posix() + "'",
@@ -694,11 +970,13 @@ def main():
             "wait-log 'Chat: turn ended \\(success\\)' 60",
             "screenshot '" + str(out / "chat-pictures.png") + "'",
         ]
-        run(app, "pictures", work, out, "floating", pictures, extra_args=("--no-native-dialogs",))
+        pictures_log = run(app, "pictures", work, out, "floating", pictures, extra_args=("--no-native-dialogs",))
         sent = [m for m in lines(work / "chat-messages.jsonl") if m["text"] == "the part in this picture"]
         if len(sent) != 1 or sent[0]["pictures"] != ["image/png"]:
             raise RuntimeError("the draft did not go with its text and its one picture after both were added "
                                "to the design: " + json.dumps(sent))
+
+    reference_runs(app, stub, out, pictures_log)
 
     # A design from a design (mitcad#1266): the agent reads the open design,
     # makes a new one beside it with document_new and builds in it, with no
@@ -759,7 +1037,6 @@ def main():
             "mark",
             "qt-choice chatAgentChoice Codex",
             "wait-log 'Chat: agent Codex' 30",
-            "wait-log 'Chat: new conversation' 30",
             "wait-log 'Chat: Codex 0\\.95\\.0 found, signed in' 60",
             "wait-log 'Chat panel: ready' 60",
             "expect-setting chat/agent codex",
@@ -818,11 +1095,22 @@ def main():
             *send("wait for me"),
             "wait-log 'Chat panel: working' 30",
             "sleep 500",
-            "button '^Stop$' chatSend",
+            "button '^Stop$' chatStop",
             "wait-log 'Chat: stopping Codex \\(turn/interrupt\\)' 30",
             "wait-log 'Chat notice: Stopped\\.' 30",
             "wait-log 'Chat panel: ready' 30",
             "expect-no-log 'Chat: Codex did not stop its turn'",
+            "focus-widget chatAgentChoice",
+            "key Up",
+            "key Down",
+            "expect-widget-property chatAgentChoice currentText Codex",
+            "mark",
+            "qt-choice chatAgentChoice 'Claude Code'",
+            "wait-log 'Chat: agent Claude Code' 30",
+            "expect-widget-property chatNextAgent visible true",
+            "qt-choice chatAgentChoice Codex",
+            "wait-log 'Chat: agent Codex' 30",
+            "expect-no-log 'Chat: new conversation'",
             "screenshot '" + str(out / "chat-codex.png") + "'",
         ]
         run(app, "codex", work, out, "floating", codex)
@@ -913,13 +1201,12 @@ def main():
                 "Claude Code \\(~/\\.local/bin\\) \\| Claude Code \\(~/\\.local/bin\\) · not signed in · same sign-in "
                 "as Claude Code \\| Ollama · ready' 60",
                 "expect-ever 'Chat: Claude Code \\(~/\\.local/bin\\) shares the sign-in of Claude Code'",
-                # The other Claude Code: a new conversation in it; signed out,
+                # The other Claude Code is signed out,
                 # its fix and the agent that is ready instead.
                 "mark",
                 "qt-choice chatAgentChoice '" + second + "'",
                 "wait-log 'Chat: agent Claude Code \\(~/\\.local/bin\\)' 30",
-                "wait-log 'Chat: new conversation' 30",
-                "wait-log 'Chat panel: signed-out' 60",
+                    "wait-log 'Chat panel: signed-out' 60",
                 "expect-widget-property chatState text 'Claude Code is not signed in: sign in here, or run claude in "
                 "a terminal and type /login.'",
                 "expect-widget-property chatOtherAgent visible true",
@@ -1014,11 +1301,13 @@ def main():
                 *send("account failure, slowly"), "wait-log 'Chat panel: notice'",
                 "button '^Continue$' chatContinue",
                 "wait-log 'Chat: message [0-9]+ sent' 30",
-                *send("queued at the account failure"),
+                "mark", "focus-widget chatInput", "type 'queued at the account failure'",
+                "key Ctrl+Shift+Return",
                 "wait-log 'Chat: message queued \\(1 waiting\\)' 30",
                 "screenshot '" + str(work / "account-go.png") + "'",
                 "wait-log 'Chat: " + shown_name + " account error: " + error_code + "' 60",
-                "wait-log 'Chat notice \\(warning\\): 1 waiting message was not sent\\.' 30",
+                "wait-log 'Chat notice \\(warning\\): Waiting messages paused\\.' 30",
+                "expect-widget-property chatWaitingMessages count 1",
                 "wait-log 'Chat: turn ended' 60",
                 "expect-widget-property chatPanel chatState account-error",
                 "expect-widget-property chatState text " + state_line,
@@ -1067,6 +1356,8 @@ def main():
                 "expect-model-bodies 0 0",
                 *send("hello after account check"), "wait-log 'Chat: turn ended' 60",
                 "mark", "button '^New Conversation$' chatNew",
+                "focus-dialog '^New Conversation$|^Start a new conversation'",
+                "button '^Start New Conversation$'",
                 *send("hello with fresh sign-in"), "wait-log 'Chat: turn ended' 60",
             ]
             program = work / "clients" / (agent_name + ".exe" if os.name == "nt" else agent_name)
@@ -1153,6 +1444,27 @@ def conversation_runs(app, stub, out, work, saved, session):
             # A New Conversation here: the saved one differs from the one
             # kept now, and is offered, not restored.
             "button '^New Conversation$' chatNew",
+            "focus-dialog '^New Conversation$|^Start a new conversation'",
+            "key Return",
+            "expect-widget-property chatEarlierConversationHint visible false",
+            "button '^New Conversation$' chatNew",
+            "focus-dialog '^New Conversation$|^Start a new conversation'",
+            "button '^Start New Conversation$'",
+            "expect-widget-property chatEarlierConversationHint visible true",
+            "button '.*' chatMore",
+            "popup 'Earlier Conversations of This Design…'",
+            "focus-dialog '^Earlier Conversations of This Design$'",
+            "button '^Reopen$'",
+            "wait-log 'Chat: earlier conversation reopened' 30",
+            "expect-widget-property chatEarlierConversationHint visible false",
+            "button '.*' chatMore",
+            "popup 'Clear History of This Design…'",
+            "focus-dialog '^Clear History of This Design$|^Clear all locally stored conversations'",
+            "button '^Cancel$'",
+            "expect-widget-property chatEarlierConversationHint visible false",
+            "button '^New Conversation$' chatNew",
+            "focus-dialog '^New Conversation$|^Start a new conversation'",
+            "button '^Start New Conversation$'",
         ]
         text = run(app, "carried", other, out, "floating", opened, extra_args=(str(carried),))
         if text.index("entries restored, nothing sent") > text.index("Chat: Claude Code started"):
@@ -1390,7 +1702,7 @@ def api_runs(app, out):
                 *send("wait for me"),
                 "wait-log 'Chat panel: working' 30",
                 "sleep 800",
-                "button '^Stop$' chatSend",
+                "button '^Stop$' chatStop",
                 "wait-log 'Chat: stopping Anthropic API' 30",
                 "wait-log 'Chat notice: Stopped\\.' 30",
                 "wait-log 'Chat panel: ready' 30",
@@ -1567,7 +1879,7 @@ def acp_runs(app, stub, out):
             *send("wait for me"),
             "wait-log 'Chat panel: working' 30",
             "sleep 500",
-            "button '^Stop$' chatSend",
+            "button '^Stop$' chatStop",
             "wait-log 'Chat: stopping the custom command \\(session/cancel\\)' 30",
             "wait-log 'Chat notice: Stopped\\.' 30",
             "wait-log 'Chat panel: ready' 30",

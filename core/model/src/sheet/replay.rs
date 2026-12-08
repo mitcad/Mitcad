@@ -478,6 +478,7 @@ fn moved_flange(
                         curve: candidate.piece.curve.clone(),
                         piece: (pieces > 1).then_some(candidate.piece.piece),
                         range: None,
+                        at: None,
                     },
                     dot(tn, f),
                     dot(te, target_e),

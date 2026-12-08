@@ -54,9 +54,11 @@ printf '[user]\n\tname = Ada Tester\n\temail = ada@example.invalid\n[init]\n\tde
   > "$GIT_CONFIG_GLOBAL"
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
 
-# A failure shows the end of both instances' logs.
+# A failure shows the end of both instances' logs (ui_fail_begin and
+# ui_fail_end: also when it happens inside a subshell, mitcad#3688).
 ui_fail() {
   local instance name file
+  ui_fail_begin
   echo "FAIL: $1"
   for instance in $UI_INSTANCES; do
     name="UI_INSTANCE_${instance}_LOG"
@@ -66,7 +68,7 @@ ui_fail() {
     grep -aE 'Edit in Place|Edit lock|Version|TestDriver|Message band: error|FAIL' "$file" 2> /dev/null | tail -40
     ui_keep_log "$file" "$instance"
   done
-  exit 1
+  ui_fail_end
 }
 
 # wait_for log pattern seconds: a line of a log (grep -E), else a failure.

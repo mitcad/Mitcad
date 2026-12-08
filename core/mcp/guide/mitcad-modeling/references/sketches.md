@@ -39,7 +39,11 @@ Never predict the ids a command will make. In one `model_command` array,
 name an entry with `"as": "l1"` and take its result in a later entry with
 `{"ref": "l1.end"}`: the point at the line's `end` as written (also for a
 clockwise arc, which is stored the other way round), `l1.made.0` the line
-itself. A whole outline, its constraints and a profile picked by a point
+itself. An arc's `.end` is its end point in every mode (in `center`
+mode, where `end` is only a direction, the point the arc ends at on that
+side), `.start` its start point in the `three_point` and `center` modes
+(the other modes start at `from`, a point id you already have); a
+three-point arc's `.through` is `null` (it makes no point there). A whole outline, its constraints and a profile picked by a point
 inside it fit in one array; query afterwards for the faces and edges of
 what it built. Read the reference for fields that take a position only,
 such as a pick place, rather than an existing point id.

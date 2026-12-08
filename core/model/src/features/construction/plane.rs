@@ -412,6 +412,8 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
         use PlaneDefinition as D;
         ctx.geom_links.clone_from(&self.links);
         ctx.datum_links.clone_from(&self.datum_links);
+        // Plane Along Path's limits for its preview's markers (mitcad#3529).
+        let mut limits = None;
         let plane = match &self.definition {
             D::Offset { plane, distance } => {
                 let base = ctx.plane(plane)?;
@@ -466,6 +468,9 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
                     PathParameter::Fraction(value)
                 };
                 let on = ctx.path_point(path, at)?;
+                // Markers only: a path whose limits cannot be told still
+                // gives its plane.
+                limits = path_limits(ctx, path).ok();
                 DatumPlane::from_normal(on.point, on.tangent, None)
             }
             D::NormalAtPoint { path, point } => {
@@ -530,9 +535,50 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
         Ok(FeatureOutput {
             datum: Some(datum),
             drawn,
+            path_limits: limits,
             ..FeatureOutput::default()
         })
     }
+}
+
+/// Where Plane Along Path's path begins and ends as the plane reaches them
+/// (mitcad#3529, GitHub mitcad/Mitcad#1194): its points at the fractions 0
+/// and 1 (Distance 0 and 1; with Physical Distance, the lengths 0 and
+/// `length`), in the coordinates the plane is made in, the path's length
+/// (mm) and whether it closes on itself, the two points one. The preview
+/// reports it (`path_limits`) for the panel's markers at the path's ends.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PathLimits {
+    pub start: Vec3,
+    pub end: Vec3,
+    pub length: f64,
+    pub closed: bool,
+}
+
+/// [`PathLimits`] of `path` through the same [`EvalContext::path_point`]
+/// the plane is made by: the path resolved alike (its chain's order, its
+/// stored direction, the occurrences it is linked from).
+fn path_limits<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    path: &PathRef,
+) -> Result<PathLimits, String> {
+    let start = ctx.path_point(path, PathParameter::Fraction(0.0))?.point;
+    let end = ctx.path_point(path, PathParameter::Fraction(1.0))?.point;
+    let length = ctx.path_length(path)?;
+    if !(length.is_finite() && length > 0.0) {
+        return Err("the path has no length".to_owned());
+    }
+    // As a chain's ends join (mitcad#3563): within the join tolerance of
+    // where they lie, a path round a closed sketch chain, a circle or a
+    // closed route.
+    let gap = norm(sub(start, end));
+    let closed = gap < length && gap <= mitcad_model_base::curves::join_tolerance_of([start, end]);
+    Ok(PathLimits {
+        start,
+        end,
+        length,
+        closed,
+    })
 }
 
 impl ConstructionPlaneDef {

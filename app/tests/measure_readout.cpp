@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: MIT
+// Measure's live readout (mitcad#3551, framework/MeasureReadout.hpp): the 30 x
+// 20 x 10 mm box's opposite corners give +30, -20 and -10 mm as a path
+// along X, then Y, then Z from the first point to the second, the signs
+// reversed with the picks; one retained component is the distance's own
+// line with one callout of both rows; coincident points one callout and
+// no marks; a near-tolerance component left out; a tiny retained one shown
+// with more decimals, also in fractional inches. Callouts are placed
+// inside the view, clear of each other, keep their offset as the anchors
+// move, and a dragged one keeps its own.
+#include "UnitTests.hpp"
+#include "framework/MeasureReadout.hpp"
+
+#include <array>
+#include <cmath>
+#include <cstdio>
+
+#include <QHash>
+#include <QPointF>
+#include <QRectF>
+#include <QString>
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const char* expression, int line) {
+  if (!condition) {
+    std::fprintf(stderr, "measure_readout.cpp:%d: check failed: %s\n", line, expression);
+    ++failures;
+  }
+}
+
+#define CHECK(expr) check((expr), #expr, __LINE__)
+
+bool same(const gp_Pnt& a, const gp_Pnt& b) { return a.Distance(b) < 1e-9; }
+
+const mitcad::LengthFormat kMillimetres{QStringLiteral("mm"), mitcad::LengthDisplay::Decimal};
+
+mitcad::MeasureReadoutRow distanceRow(const QString& value) {
+  mitcad::MeasureReadoutRow row;
+  row.name = QStringLiteral("Minimum distance");
+  row.value = value;
+  row.key = row.name;
+  return row;
+}
+
+const mitcad::MeasureCallout* callout(const mitcad::MeasureReadout& readout, const char* key) {
+  for (const mitcad::MeasureCallout& c : readout.callouts) {
+    if (c.key == QLatin1String(key)) {
+      return &c;
+    }
+  }
+  return nullptr;
+}
+
+// MC1: the box's opposite corners, in the order picked.
+void boxCorners() {
+  const gp_Pnt p(0, 20, 10);
+  const gp_Pnt q(30, 0, 0);
+  const auto components = mitcad::measureComponents(p, q, kMillimetres);
+  CHECK(components[0].value == QStringLiteral("30 mm"));
+  CHECK(components[1].value == QStringLiteral("-20 mm"));
+  CHECK(components[2].value == QStringLiteral("-10 mm"));
+  CHECK(mitcad::retainedComponents(components) == 3);
+  // One connected path from p to q: X, then Y, then Z.
+  CHECK(same(components[0].from, p));
+  CHECK(same(components[0].to, gp_Pnt(30, 20, 10)));
+  CHECK(same(components[1].from, components[0].to));
+  CHECK(same(components[1].to, gp_Pnt(30, 0, 10)));
+  CHECK(same(components[2].from, components[1].to));
+  CHECK(same(components[2].to, q));
+  CHECK(components[0].role == mitcad::ColorRole::AxisX);
+  CHECK(components[1].role == mitcad::ColorRole::AxisY);
+  CHECK(components[2].role == mitcad::ColorRole::AxisZ);
+  mitcad::MeasureReadout readout;
+  mitcad::addDistanceReadout(readout, p, q, distanceRow(QStringLiteral("37.417 mm")), components);
+  CHECK(readout.segments.size() == 3);
+  CHECK(readout.callouts.size() == 4);
+  CHECK(readout.first && same(*readout.first, p));
+  CHECK(readout.second && same(*readout.second, q));
+  const mitcad::MeasureCallout* main = callout(readout, "distance");
+  CHECK(main != nullptr && main->rows.size() == 1 && !main->component);
+  CHECK(main != nullptr && same(main->anchor, gp_Pnt(15, 10, 5)));
+  const mitcad::MeasureCallout* dy = callout(readout, "dy");
+  CHECK(dy != nullptr && dy->component && dy->rows.size() == 1);
+  CHECK(dy != nullptr && dy->rows.front().value == QStringLiteral("-20 mm"));
+  CHECK(dy != nullptr && dy->rows.front().key == QStringLiteral("Δy"));
+  CHECK(dy != nullptr && same(dy->anchor, gp_Pnt(30, 10, 10)));
+  // The picks the other way round: the signs reversed.
+  const auto reversed = mitcad::measureComponents(q, p, kMillimetres);
+  CHECK(reversed[0].value == QStringLiteral("-30 mm"));
+  CHECK(reversed[1].value == QStringLiteral("20 mm"));
+  CHECK(reversed[2].value == QStringLiteral("10 mm"));
+}
+
+// Along one axis: the distance's line is the component's.
+void oneAxis() {
+  const gp_Pnt p(5, 30, 0);
+  const gp_Pnt q(5, 0, 0);
+  const auto components = mitcad::measureComponents(p, q, kMillimetres);
+  CHECK(mitcad::retainedComponents(components) == 1);
+  CHECK(components[0].value == QStringLiteral("0 mm"));
+  CHECK(components[1].value == QStringLiteral("-30 mm"));
+  mitcad::MeasureReadout readout;
+  mitcad::addDistanceReadout(readout, p, q, distanceRow(QStringLiteral("30 mm")), components);
+  CHECK(readout.segments.empty());
+  CHECK(readout.callouts.size() == 1);
+  const mitcad::MeasureCallout* main = callout(readout, "distance");
+  CHECK(main != nullptr && main->rows.size() == 2);
+  CHECK(main != nullptr && !main->rows[0].component && main->rows[1].component);
+  CHECK(main != nullptr && main->rows[1].name == QStringLiteral("Δy"));
+  CHECK(readout.first && readout.second);
+}
+
+// Coincident points: the zero at the point, no line, no marks.
+void coincident() {
+  const gp_Pnt p(1, 2, 3);
+  const auto components = mitcad::measureComponents(p, p, kMillimetres);
+  CHECK(mitcad::retainedComponents(components) == 0);
+  mitcad::MeasureReadout readout;
+  mitcad::addDistanceReadout(readout, p, p, distanceRow(QStringLiteral("0 mm")), components);
+  CHECK(readout.segments.empty());
+  CHECK(readout.callouts.size() == 1);
+  CHECK(same(readout.callouts.front().anchor, p));
+  CHECK(!readout.first && !readout.second);
+}
+
+// Near the tolerance: under 1e-6 mm left out and 0, at it kept and shown.
+void nearTolerance() {
+  const gp_Pnt p(0, 0, 0);
+  const auto under = mitcad::measureComponents(p, gp_Pnt(10, 0.0000009, 4), kMillimetres);
+  CHECK(!under[1].retained && under[1].value == QStringLiteral("0 mm"));
+  CHECK(mitcad::retainedComponents(under) == 2);
+  // The path goes on from the X segment's end straight to Z.
+  CHECK(same(under[2].from, under[0].to));
+  const auto tiny = mitcad::measureComponents(p, gp_Pnt(10, -0.0004, 4), kMillimetres);
+  CHECK(tiny[1].retained && tiny[1].value == QStringLiteral("-0.0004 mm"));
+  const mitcad::LengthFormat fractional{QStringLiteral("in"), mitcad::LengthDisplay::FractionalInches};
+  const auto inches = mitcad::measureComponents(p, gp_Pnt(25.4, 0.01016, 0), fractional);
+  CHECK(inches[0].value == QStringLiteral("1\""));
+  CHECK(inches[1].value == QStringLiteral("0.0004 in"));
+}
+
+// Placed inside the view, clear of each other; kept as the anchors move;
+// a dragged one where it was dragged.
+void placement() {
+  const QRectF view(0, 0, 400, 300);
+  QHash<QString, QPointF> kept;
+  const QHash<QString, QPointF> none;
+  std::vector<mitcad::CalloutBox> boxes{{QStringLiteral("a"), QPointF(200, 150), QSizeF(120, 40)},
+                                        {QStringLiteral("b"), QPointF(205, 152), QSizeF(120, 40)},
+                                        {QStringLiteral("c"), QPointF(395, 20), QSizeF(120, 40)}};
+  const std::vector<QRectF> placed = mitcad::placeCallouts(boxes, view, QPointF(100, 100), kept, none);
+  CHECK(placed.size() == 3);
+  for (const QRectF& box : placed) {
+    CHECK(view.contains(box));
+  }
+  CHECK(!placed[0].intersects(placed[1]));
+  CHECK(!placed[0].intersects(placed[2]) && !placed[1].intersects(placed[2]));
+  // Away from (100, 100): below and to the right of its anchor.
+  CHECK(placed[0].center().x() > 200.0 || placed[0].center().y() > 150.0);
+  CHECK(kept.contains(QStringLiteral("a")));
+  // The anchors moved a little: the same offsets.
+  for (mitcad::CalloutBox& box : boxes) {
+    box.anchor += QPointF(-10, -5);
+  }
+  const QPointF offset = placed[0].center() - QPointF(200, 150);
+  const std::vector<QRectF> again = mitcad::placeCallouts(boxes, view, QPointF(90, 95), kept, none);
+  CHECK(std::abs((again[0].center() - QPointF(190, 145) - offset).x()) < 1e-9);
+  CHECK(std::abs((again[0].center() - QPointF(190, 145) - offset).y()) < 1e-9);
+  // Dragged: its own offset, pushed inside the view.
+  QHash<QString, QPointF> dragged;
+  dragged.insert(QStringLiteral("a"), QPointF(-60, -70));
+  const std::vector<QRectF> moved = mitcad::placeCallouts(boxes, view, QPointF(90, 95), kept, dragged);
+  CHECK(std::abs(moved[0].center().x() - 130.0) < 1e-9 && std::abs(moved[0].center().y() - 75.0) < 1e-9);
+  dragged.insert(QStringLiteral("a"), QPointF(-500, 0));
+  const std::vector<QRectF> pushed = mitcad::placeCallouts(boxes, view, QPointF(90, 95), kept, dragged);
+  CHECK(view.contains(pushed[0]));
+}
+
+void segmentDistance() {
+  CHECK(std::abs(mitcad::distanceToSegment(QPointF(5, 3), QPointF(0, 0), QPointF(10, 0)) - 3.0) < 1e-12);
+  CHECK(std::abs(mitcad::distanceToSegment(QPointF(-4, 3), QPointF(0, 0), QPointF(10, 0)) - 5.0) < 1e-12);
+  CHECK(std::abs(mitcad::distanceToSegment(QPointF(1, 1), QPointF(0, 0), QPointF(0, 0)) - std::sqrt(2.0)) < 1e-12);
+}
+
+// mitcad#3702: the components along a sketch's axes (a plane turned 30
+// degrees about X): a step along the sketch's Y reads Δy only, with Δz 0,
+// its segment along the sketch's Y in the design; the signs reverse with
+// the picks.
+void sketchAxes() {
+  const double c = std::cos(3.141592653589793 / 6.0);
+  const double s = std::sin(3.141592653589793 / 6.0);
+  const std::array<gp_Vec, 3> axes = {gp_Vec(1, 0, 0), gp_Vec(0, c, s), gp_Vec(0, -s, c)};
+  const gp_Pnt p(5, 0, 0);
+  const gp_Pnt q(8, 20 * c, 20 * s);
+  const auto components = mitcad::measureComponents(p, q, kMillimetres, axes, true);
+  CHECK(components[0].value == QStringLiteral("3 mm"));
+  CHECK(components[1].value == QStringLiteral("20 mm"));
+  CHECK(!components[2].retained && components[2].value == QStringLiteral("0 mm"));
+  CHECK(components[1].retained && same(components[1].from, gp_Pnt(8, 0, 0)) && same(components[1].to, q));
+  CHECK(components[1].tip.contains(QStringLiteral("sketch")));
+  const auto reversed = mitcad::measureComponents(q, p, kMillimetres, axes, true);
+  CHECK(reversed[0].value == QStringLiteral("-3 mm") && reversed[1].value == QStringLiteral("-20 mm"));
+  // The design's axes give what the plain call gives.
+  const auto design = mitcad::measureComponents(p, q, kMillimetres);
+  CHECK(design[2].retained && std::abs(design[2].millimetres - 20 * s) < 1e-12);
+}
+
+int measureReadoutTests() {
+  sketchAxes();
+  boxCorners();
+  oneAxis();
+  coincident();
+  nearTolerance();
+  placement();
+  segmentDistance();
+  return failures;
+}
+
+} // namespace
+
+MITCAD_UNIT_TEST(measureReadoutTests);

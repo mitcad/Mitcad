@@ -960,6 +960,11 @@ AnalysisMeasure analysis_measure(const geometry::Shape& shape, rust::Str name) {
     } else if (selected.kind == "face") {
       result.has_area = true;
       result.area = analysis::area(selected.shape);
+      // One face's outer boundary and holes (mitcad#3551).
+      if (selected.count == 1 && selected.shape.ShapeType() == TopAbs_FACE) {
+        result.has_boundary_length = true;
+        result.boundary_length = analysis::boundary_length(selected.shape);
+      }
     } else if (selected.kind == "edge") {
       result.has_length = true;
       result.length = analysis::length(selected.shape);

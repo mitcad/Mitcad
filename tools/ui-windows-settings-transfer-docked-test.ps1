@@ -126,6 +126,7 @@ foreach ($expected in @('panel browserDock right true', 'panel timelineDock bott
   if (-not ($sourceLines -contains $expected)) { Ui-Fail "1. the file's panels lack '$expected'" }
 }
 if ((Ini-Value $settingsFile 'projects' 'panelTopBar') -ne 'true') { Ui-Fail "1. the file does not carry the Projects panel's choice" }
+if ((Ini-Value $settingsFile 'view' 'timelineHidden') -ne 'true') { Ui-Fail "1. the file does not carry the Timeline's choice (hidden)" }
 $text = [System.IO.File]::ReadAllText($settingsFile)
 if (-not $text.Contains('solid.revolve')) { Ui-Fail '1. the file does not carry the toolbar customization' }
 if ($text -match '(?m)^\[dockState\]') { Ui-Fail '1. the file carries the kept Qt arrangement (dockState)' }
@@ -133,18 +134,20 @@ Write-Host 'ok   1. the file carries the panels by side, place and visibility, t
 Ui-StopApp
 
 # A file of an older version: no Docked panels, no Projects choice of the
-# top bar's layouts; the layout group still listed.
+# top bar's layouts, no Timeline choice (mitcad#3663); the layout group
+# still listed.
 $section = ''
 $olderLines = foreach ($line in @(Get-Content $settingsFile)) {
   if ($line -match '^\[') { $section = $line }
   if ($section -eq '[dockLayout]') { continue }
   if ($section -eq '[projects]' -and $line -match '^panelTopBar=') { continue }
+  if ($section -eq '[view]' -and $line -match '^timelineHidden=') { continue }
   $line
 }
 [System.IO.File]::WriteAllText($olderFile, (($olderLines -join "`n") + "`n"))
 $olderText = [System.IO.File]::ReadAllText($olderFile)
 if ($olderText -notmatch '(?m)^groups=.*layout') { Ui-Fail 'the older file does not list the layout group' }
-if ($olderText -match '(?m)^(\[dockLayout\]|panelTopBar=)') { Ui-Fail 'the older file still has the new entries' }
+if ($olderText -match '(?m)^(\[dockLayout\]|panelTopBar=|timelineHidden=)') { Ui-Fail 'the older file still has the new entries' }
 
 # A fresh profile for the destination.
 $script:UiSettings = Join-Path $script:UiOut 'settings-destination'

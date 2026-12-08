@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MIT
+# Panel layouts and design tags (mitcad#3634, GitHub mitcad/Mitcad#1232),
+# the first start, Docked, with first.mitcad open and nothing captured:
+#   1. The Browser floated; Preferences › Display › Panel layouts: Capture…
+#      twice (the first capture the default), the second renamed, moved up,
+#      made the default, removed (no default left), the first made the
+#      default again.
+#   2. The Browser docked at the left again; Apply gives the design the
+#      capture: the Browser floating again.
+#   3. second.mitcad opened as a tab: it starts with the default capture;
+#      the two tabs have two colors; each tab shows its own design's
+#      floating Browser and hides the other's.
+#   4. Tab Color › Violet on first's tab; first's Browser docked at the
+#      right. MitCad ends: first.mitcad keeps its own arrangement, second's
+#      is the default's.
+# Run by tools/ui-panel-layouts-test.sh (Linux).
+expect-ever '^Dock state: none saved, the default arrangement$' 20
+expect-ever 'View area' 30
+wait-idle
+window-resize 1200 800
+window-move 10 10
+sleep 300
+wait-idle
+expect-dock-area browserDock left
+
+# 1. Captured, renamed, moved, made the default, removed.
+dock-float browserDock 700 80 300 400
+expect-dock-float browserDock 700 80 300 400
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+mark
+focus-widget panelLayoutCapture
+key space
+focus-dialog '^Capture Panel Layout$'
+key ctrl+a
+type 'Floating Browser'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Panel layouts: .Floating Browser. [(]default[)]$' 10
+expect-ever '^Panel layout captured: .*browserDock floating' 5
+mark
+focus-widget panelLayoutCapture
+key space
+focus-dialog '^Capture Panel Layout$'
+key ctrl+a
+type 'Second'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Panel layouts: .Floating Browser. [(]default[)] [|] .Second.$' 10
+mark
+focus-widget panelLayoutRename
+key space
+focus-dialog '^Rename Panel Layout$'
+key ctrl+a
+type 'Docked'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Panel layouts: .Floating Browser. [(]default[)] [|] .Docked.$' 10
+mark
+focus-widget panelLayoutUp
+key space
+wait-log '^Panel layouts: .Docked. [|] .Floating Browser. [(]default[)]$' 10
+mark
+focus-widget panelLayoutDefault
+key space
+wait-log '^Panel layouts: .Docked. [(]default[)] [|] .Floating Browser.$' 10
+mark
+focus-widget panelLayoutRemove
+key space
+wait-log '^Panel layouts: .Floating Browser.$' 10
+mark
+focus-widget panelLayoutDefault
+key space
+wait-log '^Panel layouts: .Floating Browser. [(]default[)]$' 10
+key Escape
+wait-idle
+
+# 2. Applied to the design worked in.
+dock-area browserDock left
+expect-dock-area browserDock left
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget panelLayoutApply
+key space
+wait-log "^Panel layout 'Floating Browser' restored: .*browserDock floating" 10
+key Escape
+wait-idle
+expect-dock-area browserDock floating
+expect-dock browserDock shown
+
+# 3. A second design: the default, its own color, each tab's own panels.
+mark
+open-file "${MITCAD_TEST_WORK}/second.mitcad"
+wait-log "^Panel layout 'Floating Browser' restored: .*browserDock floating" 30
+wait-log '^Document tab colors: .first. teal [|] .second. orange$' 30
+wait-log '^Floating panels hidden with their design: browserDock$' 10
+wait-idle
+expect-dock-area browserDock floating
+expect-dock browserDock shown
+mark
+document-tab-click 0
+wait-log '^Floating panels shown with their design: browserDock$' 10
+wait-log '^Floating panels hidden with their design: browserDock$' 10
+wait-idle
+expect-dock-area browserDock floating
+expect-dock browserDock shown
+
+# 4. first's own color and arrangement.
+mark
+document-tab-context 0
+popup 'Tab Color/Violet'
+wait-log '^Design tab color: chosen violet$' 10
+wait-log '^Document tab colors: .first. violet [|] .second. orange$' 10
+wait-idle
+dock-area browserDock right
+expect-dock-area browserDock right
+wait-idle
+expect-never 'TestDriver: FAIL'

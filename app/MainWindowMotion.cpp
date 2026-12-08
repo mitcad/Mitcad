@@ -11,6 +11,7 @@
 #include "MainWindow.hpp"
 
 #include <exception>
+#include <utility>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -41,12 +42,19 @@ void MainWindow::showPreviewPlacements(const QJsonObject& report, const std::vec
                   value.toObject().value(QStringLiteral("transform")).toArray());
   }
   std::vector<BodyDisplay> bodies = shown;
+  // The nested copies among them stay on their sheets (mitcad#3758): their
+  // placement is the nest's, not their source's occurrence's.
   for (BodyDisplay& body : bodies) {
+    if (!body.nestCopy.empty()) {
+      continue;
+    }
     const auto moved = placed.constFind(QString::fromStdString(body.occurrence));
     if (moved != placed.cend()) {
       body.placement = isIdentity(moved.value()) ? TopLoc_Location() : TopLoc_Location(trsfOf(moved.value()));
     }
   }
+  logPoseNestCopies(bodies, update == OcctViewer::BodiesUpdate::PlaybackPose ? QStringLiteral("a playback frame")
+                                                                              : QStringLiteral("a drag"));
   m_viewer->setBodies(bodies, update);
 }
 
@@ -80,22 +88,32 @@ void MainWindow::openMotionStudy(const QString& name) {
     if (!modelBusy()) {
       clearModelPreview();
       if (m_mode == Mode::Idle) {
-        // The design as it is: the pose it had, back after the playback.
-        m_viewer->setBodies(modelBodies(), OcctViewer::BodiesUpdate::PlaybackPose);
+        // The design as it is: the pose it had, back after the playback,
+        // with the nested copies (mitcad#3758).
+        m_viewer->setBodies(poseBackBodies(), OcctViewer::BodiesUpdate::PlaybackPose);
       }
     }
   };
-  host.ready = [this] { return m_mode == Mode::Idle && !m_session && !modelBusy(); };
+  // A job in the background gives way to a frame, as to a command
+  // (mitcad#1121): a slider move is not refused while it computes
+  // (mitcad#3728).
+  host.ready = [this] {
+    return m_mode == Mode::Idle && !m_session && (!modelBusy() || m_documentSession->yieldBackgroundJob());
+  };
   host.status = [this](const QString& message, bool error) {
     showStatus(message, error ? NoticeLevel::Error : NoticeLevel::Information);
   };
+  host.refusal = [this] { return lastError(); };
   auto* dialog = new MotionStudyDialog(std::move(host), name, this);
   m_motionStudy = dialog;
   // The design changed while it was open (a key, Keep): the bodies shown
   // as they are now are the next frames' base.
   connect(m_documentSession, &DocumentSession::busyChanged, dialog, [this](bool busy) {
     if (!busy && m_motionStudy && m_mode == Mode::Idle) {
-      m_motionBodies = modelBodies();
+      // With the nested copies as the design has them now (mitcad#3758).
+      std::vector<BodyDisplay> bodies = modelBodies();
+      appendNestCopies(bodies);
+      m_motionBodies = std::move(bodies);
     }
   });
   dialog->show();

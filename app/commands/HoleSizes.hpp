@@ -3,6 +3,8 @@
 
 #include <functional>
 #include <limits>
+#include <optional>
+#include <utility>
 
 #include <QHash>
 #include <QJsonObject>
@@ -45,6 +47,15 @@ extern const QString kFit;
 extern const QString kScrewFamily;
 extern const QString kMetric;
 
+extern const QString kNutPocket;
+extern const QString kPocketNut;
+extern const QString kPocketWidth;
+extern const QString kPocketDepth;
+extern const QString kPocketClearance;
+extern const QString kPocketSeat;
+
+bool nutPocket(const CommandState& state);
+
 // A custom thread (mitcad#893): Thread Type Custom, and its Major Diameter
 // input.
 extern const QString kCustom;
@@ -65,6 +76,8 @@ struct HoleSize {
   double cdAngle = std::numeric_limits<double>::quiet_NaN();
   double csDiameter = std::numeric_limits<double>::quiet_NaN();
   double csAngle = std::numeric_limits<double>::quiet_NaN();
+  std::optional<std::pair<double, double>> nut;
+  std::optional<std::pair<double, double>> thinNut;
 };
 
 // A screw standard of the table (mitcad#3034): its name, its fits (an

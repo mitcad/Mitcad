@@ -52,7 +52,9 @@ import library_previews as previews  # noqa: E402
 # The entry's fields `library add` takes as options; the others are
 # copied into the entry after it.
 ADD_OPTIONS = ("name", "category", "standard", "license", "designation")
-ENTRY_FIELDS = ("description", "supplier", "part_number", "supplier_url", "non_printable")
+# `not_sectioned` (mitcad#3228): a design drawn whole in drawing sections
+# (a pin, a key, a ball; docs/libraries.md).
+ENTRY_FIELDS = ("description", "supplier", "part_number", "supplier_url", "non_printable", "not_sectioned")
 
 
 class DesignError(Exception):

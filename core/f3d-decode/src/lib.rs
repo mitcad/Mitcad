@@ -36,3 +36,6 @@ pub mod unicode;
 pub mod writer;
 // The design's mesh bodies and their containers (mitcad#1366).
 pub mod mesh;
+// The light bulbs of each component's Bodies, Sketches and Construction
+// folders (mitcad#2966).
+pub mod folders;

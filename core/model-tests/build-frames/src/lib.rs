@@ -71,3 +71,7 @@ mod plane_follow_tests;
 mod carriages_together_tests;
 // Weld symbols proposed from BUILD's joints on a drawing (mitcad#2350).
 mod weld_proposal_tests;
+// A connector's fasteners in its holes over slots (mitcad#3653).
+mod connector_holes_tests;
+// A connector's side and slot: Flip and Slot (mitcad#3654).
+mod connector_side_slot_tests;

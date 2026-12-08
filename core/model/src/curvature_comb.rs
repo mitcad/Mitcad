@@ -88,6 +88,10 @@ pub struct Comb {
     /// The portions whose radius is under the radius limit asked for
     /// (mitcad#3636, [`Comb::limit_by`]), in the order of the parameter.
     pub under: Vec<Portion>,
+    /// The curvature is not defined somewhere along the curve
+    /// (mitcad#3702, [`Bendable::undefined`]): the curve stands still
+    /// there, so no smallest radius can be told of it.
+    pub undefined: bool,
 }
 
 /// Where a curve bends most (mitcad#3636): the parameter, the point and
@@ -468,6 +472,35 @@ impl<'a> Bendable<'a> {
         if c.is_finite() { c } else { 0.0 }
     }
 
+    /// Whether the curve stands still at `t` (zero speed, as
+    /// [`Bendable::reading`] tells it) or its derivatives are not numbers
+    /// there.
+    fn still_at(&self, t: f64) -> bool {
+        let d = self.eval(t);
+        let [p, d1, _] = d;
+        let (t0, t1) = self.domain;
+        !d.iter().flatten().all(|v| v.is_finite())
+            || norm(d1) * (t1 - t0) <= 1e-12 * (1.0 + norm(p))
+    }
+
+    /// Whether the curvature is undefined somewhere along the curve
+    /// (mitcad#3702): it stands still, or its derivatives are not numbers,
+    /// at an end, at a knot (read exactly there) or at a place of the walk.
+    /// There the curvature has no value to compare, so the curve's
+    /// smallest radius cannot be told (Measure shows it unavailable). A
+    /// domain that is no interval is undefined too.
+    pub fn undefined(&self) -> bool {
+        let (t0, t1) = self.domain;
+        if !t0.is_finite() || !t1.is_finite() || t1 <= t0 {
+            return true;
+        }
+        std::iter::once(t0)
+            .chain(self.breaks.iter().copied())
+            .chain(std::iter::once(t1))
+            .chain(self.walk().into_iter().flatten())
+            .any(|t| self.still_at(t))
+    }
+
     /// The walk's parameters, span by span between the knots: equally
     /// apart in each, a knot's side a hair inside its span, so that the
     /// derivatives on either side of it are read.
@@ -716,7 +749,10 @@ impl<'a> Bendable<'a> {
         let teeth = teeth.clamp(MIN_TEETH, MAX_TEETH);
         let (t0, t1) = self.domain;
         if !t0.is_finite() || !t1.is_finite() || t1 <= t0 {
-            return Comb::default();
+            return Comb {
+                undefined: true,
+                ..Comb::default()
+            };
         }
         // A fine walk along the curve: its length, its largest curvature
         // and where the bend changes sides. Only the teeth's spacing reads
@@ -739,6 +775,7 @@ impl<'a> Bendable<'a> {
             return Comb {
                 closed,
                 length,
+                undefined: self.undefined(),
                 ..Comb::default()
             };
         }
@@ -798,6 +835,7 @@ impl<'a> Bendable<'a> {
             length,
             tightest,
             under: Vec::new(),
+            undefined: self.undefined(),
         }
     }
 }
@@ -1371,6 +1409,52 @@ mod tests {
         let reading = Bendable::of_sketch_curve(&still).reading(0.0);
         assert_eq!(reading.bend, ReadBend::Undefined);
         assert_eq!(reading.tangent, None);
+    }
+
+    #[test]
+    fn a_curve_that_stands_still_has_undefined_curvature() {
+        // mitcad#3702: Measure's Smallest radius of curvature is
+        // unavailable where the curve stands still, at an end or at a knot.
+        let at_start = Curve2::Nurbs(Nurbs {
+            degree: 3,
+            control: vec![[0.0, 0.0], [0.0, 0.0], [1.0, 1.0], [2.0, 0.0]],
+            weights: Vec::new(),
+            knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        });
+        let comb = sketch_curve_comb(&at_start, 20);
+        assert!(comb.undefined, "{comb:?}");
+        assert!(Bendable::of_sketch_curve(&at_start).undefined());
+        // A quadratic with its middle control point doubled stands still
+        // at its inner knot.
+        let at_knot = Curve2::Nurbs(Nurbs {
+            degree: 2,
+            control: vec![[0.0, 0.0], [1.0, 1.0], [1.0, 1.0], [2.0, 0.0]],
+            weights: Vec::new(),
+            knots: vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0],
+        });
+        assert!(Bendable::of_sketch_curve(&at_knot).undefined());
+        // Curves that move all along are defined, bent or straight.
+        for defined in [
+            Curve2::Nurbs(s_curve()),
+            parabola(),
+            Curve2::Circle {
+                center: [0.0, 0.0],
+                radius: 4.0,
+                start: 0.0,
+            },
+        ] {
+            let comb = sketch_curve_comb(&defined, 20);
+            assert!(!comb.undefined, "{defined:?}");
+            assert!(comb.tightest.is_some());
+        }
+        let straight = Curve2::Nurbs(Nurbs {
+            degree: 3,
+            control: vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]],
+            weights: Vec::new(),
+            knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        });
+        let comb = sketch_curve_comb(&straight, 20);
+        assert!(comb.is_straight() && !comb.undefined, "{comb:?}");
     }
 
     #[test]

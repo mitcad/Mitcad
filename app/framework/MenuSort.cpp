@@ -23,12 +23,15 @@ namespace mitcad {
 namespace {
 
 constexpr const char* kKey = "menus/sort";
-// An entry that stays at its place (pinMenuEntry).
+// An entry that stays in the heading (pinMenuEntry).
 constexpr const char* kPinnedProperty = "mitcadMenuPinned";
+// The original visibility of a separator hidden by in-place sorting.
+constexpr const char* kSeparatorVisibilityProperty = "mitcadMenuSeparatorVisibility";
 // A menu sortMenuWhenShown watches already.
 constexpr const char* kWatchedProperty = "mitcadMenuSortWatched";
 // A menu execMenu shows sorted (setMenuSortable).
 constexpr const char* kSortableProperty = "mitcadMenuSortable";
+constexpr const char* kMenuHeadingActionProperty = "mitcadMenuHeadingAction";
 
 // The interface language's collator, made once per language: case is
 // folded before the comparison, so that every platform's collation sorts
@@ -46,7 +49,7 @@ const QCollator& collatorFor(const QLocale& locale) {
 // Whether the menu and its submenus show their entries in the sorted order.
 bool inSortedOrder(const QMenu* menu) {
   const QList<QAction*> actions = menu->actions();
-  if (sortedMenuActions(actions) != actions) {
+  if (sortedMenuActions(actions, menu->property(kMenuHeadingActionProperty).value<QAction*>()) != actions) {
     return false;
   }
   for (const QAction* action : actions) {
@@ -78,7 +81,8 @@ void fillSortedCopy(QMenu* copy, QMenu* source) {
       action->deleteLater(); // an earlier separator
     }
   }
-  for (QAction* action : sortedMenuActions(source->actions())) {
+  const auto* heading = source->property(kMenuHeadingActionProperty).value<QAction*>();
+  for (QAction* action : sortedMenuActions(source->actions(), heading)) {
     if (action->isSeparator()) {
       QAction* separator = copy->addSeparator();
       separator->setText(action->text());
@@ -93,6 +97,9 @@ void fillSortedCopy(QMenu* copy, QMenu* source) {
       row->setIcon(action->icon());
       row->setIconVisibleInMenu(action->isIconVisibleInMenu());
       row->setToolTip(action->toolTip());
+      row->setShortcuts(action->shortcuts());
+      row->setShortcutContext(action->shortcutContext());
+      row->setShortcutVisibleInContextMenu(action->isShortcutVisibleInContextMenu());
       row->setCheckable(action->isCheckable());
       row->setChecked(action->isChecked());
       row->setEnabled(action->isEnabled());
@@ -212,39 +219,98 @@ bool menuEntryFixed(const QAction* action) {
          qobject_cast<const QWidgetAction*>(action) != nullptr || menuSortLabel(action->text()).isEmpty();
 }
 
-QList<QAction*> sortedMenuActions(const QList<QAction*>& actions) {
+QList<QAction*> sortedMenuActions(const QList<QAction*>& actions, const QAction* headingAction) {
+  QList<QAction*> pinned;
+  QList<QAction*> body;
+  QAction* separator = nullptr;
+  for (QAction* action : actions) {
+    if (action->isSeparator()) {
+      if (separator == nullptr && action->isVisible()) {
+        separator = action;
+      }
+    } else if (action == headingAction || action->property(kPinnedProperty).toBool()) {
+      pinned.append(action);
+    } else {
+      body.append(action);
+    }
+  }
   std::vector<MenuSortEntry> entries;
-  entries.reserve(static_cast<std::size_t>(actions.size()));
-  for (const QAction* action : actions) {
+  entries.reserve(static_cast<std::size_t>(body.size()));
+  for (const QAction* action : body) {
     const bool fixed = menuEntryFixed(action);
     entries.push_back({fixed ? QString() : menuSortLabel(action->text()), fixed});
   }
-  QList<QAction*> sorted;
+  QList<QAction*> sorted = pinned;
   sorted.reserve(actions.size());
+  const auto visible = [](const QAction* action) { return action->isVisible(); };
+  if (separator != nullptr && std::any_of(pinned.cbegin(), pinned.cend(), visible) &&
+      std::any_of(body.cbegin(), body.cend(), visible)) {
+    sorted.append(separator);
+  }
   for (const int index : menuSortOrder(entries, QLocale(interfaceLanguage()))) {
-    sorted.append(actions.at(index));
+    sorted.append(body.at(index));
   }
   return sorted;
 }
+
+namespace {
+
+// Applies an order with the same entries and possibly fewer separators.
+// Separators stay in the menu so that its configured order and visibility
+// can be restored. Only the entries in the target are reordered.
+bool putMenuEntries(QMenu* menu, const QList<QAction*>& target) {
+  QList<QAction*> current;
+  bool changed = false;
+  for (QAction* action : menu->actions()) {
+    if (action->isSeparator()) {
+      const QVariant visibility = action->property(kSeparatorVisibilityProperty);
+      if (!target.contains(action)) {
+        if (!visibility.isValid()) {
+          action->setProperty(kSeparatorVisibilityProperty, action->isVisible());
+        }
+        if (action->isVisible()) {
+          action->setVisible(false);
+          changed = true;
+        }
+        continue;
+      }
+      if (visibility.isValid()) {
+        action->setProperty(kSeparatorVisibilityProperty, QVariant());
+        action->setVisible(visibility.toBool());
+        changed = true;
+      }
+    }
+    current.append(action);
+  }
+  for (qsizetype i = 0; i < target.size(); ++i) {
+    if (current.at(i) != target.at(i)) {
+      // Move ordinary entries around anchored widget rows, so their
+      // QWidgetAction widgets keep their association with this menu.
+      QAction* wanted = target.at(i);
+      if (qobject_cast<QWidgetAction*>(wanted) != nullptr) {
+        const qsizetype end = current.indexOf(wanted, i + 1);
+        QAction* afterWidget = end + 1 < current.size() ? current.at(end + 1) : nullptr;
+        for (qsizetype j = i; j < end; ++j) {
+          menu->insertAction(afterWidget, current.at(i));
+          current.move(i, end);
+        }
+      } else {
+        menu->insertAction(current.at(i), wanted);
+        current.move(current.indexOf(wanted, i + 1), i);
+      }
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+} // namespace
 
 bool sortMenuEntries(QMenu* menu) {
   if (menu == nullptr) {
     return false;
   }
-  const QList<QAction*> target = sortedMenuActions(menu->actions());
-  if (target == menu->actions()) {
-    return false;
-  }
-  // The places before `i` are right, so the entry that belongs at `i` is
-  // after it in its own section: moved there, it shifts only entries of
-  // that section, and the fixed entries never move.
-  for (qsizetype i = 0; i < target.size(); ++i) {
-    const QList<QAction*> current = menu->actions();
-    if (current.at(i) != target.at(i)) {
-      menu->insertAction(current.at(i), target.at(i));
-    }
-  }
-  return true;
+  return putMenuEntries(menu, sortedMenuActions(menu->actions()));
 }
 
 namespace {
@@ -278,9 +344,48 @@ void sortMenuWhenShown(QMenu* menu, const QString& name) {
   });
 }
 
-void setMenuSortable(QMenu* menu) {
+void orderMenuWhenShown(QMenu* menu, const QString& name) {
+  if (menu == nullptr || menu->property(kWatchedProperty).toBool()) {
+    return;
+  }
+  menu->setProperty(kWatchedProperty, true);
+  QList<QPointer<QAction>> configured;
+  for (QAction* action : menu->actions()) {
+    configured.append(action);
+  }
+  QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, name, configured]() mutable {
+    // The configured order of the entries the menu has now: those it had
+    // at the start in their order, then any added since in theirs.
+    const QList<QAction*> current = menu->actions();
+    QList<QAction*> order;
+    order.reserve(current.size());
+    for (const QPointer<QAction>& action : configured) {
+      if (!action.isNull() && current.contains(action.data())) {
+        order.append(action.data());
+      }
+    }
+    for (QAction* action : current) {
+      if (!order.contains(action)) {
+        order.append(action);
+      }
+    }
+    configured.clear();
+    for (QAction* action : order) {
+      configured.append(action);
+    }
+    const bool on = sortMenus();
+    if (putMenuEntries(menu, on ? sortedMenuActions(order) : order)) {
+      qDebug().noquote() << QStringLiteral("%1 %2: %3")
+                                .arg(on ? QStringLiteral("Menu sorted") : QStringLiteral("Menu in configured order"),
+                                     name, menuSortLog(menu));
+    }
+  });
+}
+
+void setMenuSortable(QMenu* menu, QAction* headingAction) {
   if (menu != nullptr) {
     menu->setProperty(kSortableProperty, true);
+    menu->setProperty(kMenuHeadingActionProperty, QVariant::fromValue(headingAction));
   }
 }
 
@@ -305,11 +410,11 @@ QMenu* sortedMenuToShow(QMenu* menu) {
 QString menuSortLog(const QMenu* menu) {
   QStringList entries;
   for (const QAction* action : menu->actions()) {
-    if (action->isSeparator()) {
-      entries << QStringLiteral("-");
+    if (!action->isVisible()) {
       continue;
     }
-    if (!action->isVisible()) {
+    if (action->isSeparator()) {
+      entries << QStringLiteral("-");
       continue;
     }
     QString name = menuSortLabel(action->text());

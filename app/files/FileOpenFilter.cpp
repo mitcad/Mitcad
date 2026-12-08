@@ -33,6 +33,7 @@ bool FileOpenFilter::eventFilter(QObject* watched, QEvent* event) {
   }
   if (path.isEmpty() && open->url().scheme().compare(QStringLiteral("mitcad"), Qt::CaseInsensitive) == 0) {
     qDebug().noquote() << QStringLiteral("Link open event");
+    m_received = true;
     m_pending << open->url().toString(QUrl::FullyEncoded);
     schedule();
     return true;
@@ -42,6 +43,7 @@ bool FileOpenFilter::eventFilter(QObject* watched, QEvent* event) {
     return true;
   }
   qDebug().noquote() << QStringLiteral("File open event: %1").arg(path);
+  m_received = true;
   m_pending << path;
   schedule();
   return true;

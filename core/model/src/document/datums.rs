@@ -136,6 +136,18 @@ impl<K: Kernel> Document<K> {
         drawn_at(&datum, fitted, stored)
     }
 
+    /// Where the previewed Plane Along Path's path begins and ends as the
+    /// plane reaches them (mitcad#3529), in the coordinates of its datum;
+    /// None for another feature or when the preview failed.
+    pub fn preview_path_limits(&self) -> Option<crate::features::construction::PathLimits> {
+        let preview = self.preview.as_ref()?;
+        let output = preview.result.result(preview.uid)?.output.as_deref()?;
+        if output.result.is_err() {
+            return None;
+        }
+        output.path_limits
+    }
+
     /// The datum of the previewed construction feature.
     pub fn preview_datum(&self) -> Option<Datum> {
         let preview = self.preview.as_ref()?;

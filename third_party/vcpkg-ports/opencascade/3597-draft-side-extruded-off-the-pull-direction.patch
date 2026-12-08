@@ -1,0 +1,211 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Draft: a cylinder whose axis runs off the pull direction, and a side
+extruded along such a direction, is drafted from its section by the
+neutral plane, as port patch 2971 drafts a side extruded along the pull
+direction; a straight edge between a drafted plane and such a side becomes
+the side's drafted ruling (mitcad#3597).
+
+The case: an outline of a base 70 wide and two straight sides tangent to a
+tip arc of radius 14.5, extruded 55 up and split by a plane sloped 15
+degrees along it; its sides drafted 7 degrees about the sloped face, the
+pull from that face into the material (15 degrees off the extrusion). The
+straight sides take the tip's cylinder along (tangent), and
+Draft_Modification::NewSurface drafts a cylinder only into a cone about its
+own axis, so only where the axis runs along the pull direction:
+InternalAdd refused the tip ("Impossible face recomputation"), and no side
+of such an outline could be drafted about a sloped plane at all.
+
+1. InternalAdd: where NewSurface gives no surface for a cylinder whose axis
+does not run along the direction, the cylinder is taken as the extrusion of
+its circle (ElSLib::CylinderVIso, which runs as the cylinder's u) along the
+cylinder's own axis (so its normal is the cylinder's in a left-handed frame
+too; extruded along the circle's axis the side came out leaning the other
+way) and drafted by DraftedExtrusion.
+
+2. DraftedExtrusion drafts an extrusion whose direction E runs off the
+draft direction D the same way: each ruling turns about its point on the
+neutral plane until it makes the draft angle with D, in the plane of D and
+the face's normal there. The section by the neutral plane is the basis
+curve projected along E (an affine map of its poles, so exact, rational
+ones too: pole - ((pole - O).D / E.D) E); along D as before where E runs
+along D. The condition is the general one between a side and a face
+across the pull: |E.D| > sqrt(1/2), the rulings closer to the direction
+than to the neutral plane. A rounding along a rim runs square to the pull,
+an extruded outline's side 15 degrees off it in the case; further off, the
+section by the neutral plane is the face's projection from far away, not a
+section of the wall. A cylinder tilted 44 degrees is drafted, one tilted
+46 degrees refused as before. DraftedExtrusionSection (patch 3459) and
+SeamOnDraftedExtrusion (patch 2971) take such a drafted cylinder as they
+take a drafted extrusion: the section by a plane square to D is the
+surface's iso-v line, the seam of a whole cylinder lies at the first and
+last u (the circle's u is the cylinder's).
+
+3. NewCurve: a straight edge of a drafted plane to a tangent face was the
+edge turned with the plane about the plane's neutral line. Where the edge
+crosses that line square (an edge along D, a cone's ruling about an axis
+along D) that is the tangent face's drafted ruling; where it does not (the
+edge along E, off D) the turned edge leaves the drafted side (8.3 mm at the
+foot of the tip, 33 mm below the neutral plane: the side's ruling and the
+turned edge lean 2 x 7 degrees apart), and its curve on the side could not
+be projected (a null curve, then a crash in NewCurve2d). Such an edge is
+now the line of the drafted plane through the edge's point on the neutral
+plane, square to the plane's neutral line: the tangent side's drafted
+ruling (its outer normal and the plane's agree along the edge). Edges that
+cross the neutral line square are turned as before.
+
+With the patch the outline's sides and tip are one valid solid, its two
+straight sides of one area, the sloped face kept as it was; a cylinder
+between two planes square to a direction tilted 15 (44) degrees drafted 3
+degrees about the upper one has the volume of the swept offset of its
+elliptic section (H A +- L t H^2 / 2 + pi t^2 H^3 / 3) within 1e-3.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3597.
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+index 10cbd5c2..999d0a10 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+@@ -82,7 +82,10 @@ static occ::handle<Geom2d_Curve> SeamOnDraftedExtrusion(const TopoDS_Edge&
+   {
+     anOld = occ::down_cast<Geom_RectangularTrimmedSurface>(anOld)->BasisSurface();
+   }
+-  if (anOld->DynamicType() != STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion))
++  // mitcad#3597: or a cylinder DraftedExtrusion drafted as the extrusion of
++  // its circle (its u the cylinder's, the seam at u = 0 and 2 pi).
++  if (anOld->DynamicType() != STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion)
++      && anOld->DynamicType() != STANDARD_TYPE(Geom_CylindricalSurface))
+   {
+     return aNull;
+   }
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+index 10b1977c..c1afc3e0 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -162,9 +162,12 @@ static bool MakeCompatible(const occ::handle<Geom_BSplineCurve>& theA,
+ // section's offset in its plane, moved along the direction and
+ // approximated within Precision::Confusion(); its u is the basis curve's
+ // and its v the distance along the rulings from the neutral plane (the way
+-// the extrusion runs). Null when the extrusion does not run along the
+-// direction, the neutral plane is not square to it, or the approximation
+-// does not reach that tolerance.
++// the extrusion runs). mitcad#3597: an extrusion along another direction
++// within 45 degrees of the draft direction (a cylinder NewSurface does not
++// draft, as the extrusion of its circle) the same way, its section the
++// basis curve projected along the extrusion. Null when the extrusion runs
++// 45 degrees or more off the direction, the neutral plane is not square to
++// it, or the approximation does not reach that tolerance.
+ static occ::handle<Geom_Surface> DraftedExtrusion(const TopoDS_Face&                               theF,
+                                                   const occ::handle<Geom_SurfaceOfLinearExtrusion>& theS,
+                                                   const TopAbs_Orientation theOris,
+@@ -174,7 +177,12 @@ static occ::handle<Geom_Surface> DraftedExtrusion(const TopoDS_Face&
+ {
+   occ::handle<Geom_Surface> aNull;
+   const double              anAlong = theS->Direction().Dot(theDirection);
+-  if (std::abs(anAlong) <= 1. - Precision::Angular()
++  // mitcad#3597: a side extruded along another direction (an extruded
++  // outline drafted about a sloped plane) is drafted the same way, from its
++  // section by the neutral plane, as long as its rulings run closer to the
++  // direction than to the neutral plane (|cos| > sqrt(1/2)); a face whose
++  // rulings run across the direction (a rounding along a rim) is no side.
++  if (std::abs(anAlong) <= std::sqrt(0.5)
+       || std::abs(theDirection.Dot(theNeutral.Axis().Direction())) <= 1. - Precision::Angular()
+       || std::abs(theAngle) <= Precision::Angular() || std::abs(theAngle) >= 0.5 * M_PI)
+   {
+@@ -213,12 +221,18 @@ static occ::handle<Geom_Surface> DraftedExtrusion(const TopoDS_Face&
+                  && aD1.Angle(aD2) <= 1.e-6;
+   }
+   // The section: the poles projected along the direction (an affine map).
++  // mitcad#3597: along the extrusion's own direction where it does not run
++  // along the direction (still affine, so exact, rational poles too).
+   const gp_Vec aD(theDirection);
++  const bool   isAlong = std::abs(anAlong) > 1. - Precision::Angular();
++  const gp_Vec anE(theS->Direction());
+   for (int i = 1; i <= aSection->NbPoles(); ++i)
+   {
+     const gp_Pnt aPole   = aSection->Pole(i);
+     const double aHeight = gp_Vec(theNeutral.Location(), aPole).Dot(aD);
+-    aSection->SetPole(i, aPole.Translated(-aHeight * aD));
++    aSection->SetPole(i,
++                      isAlong ? aPole.Translated(-aHeight * aD)
++                              : aPole.Translated(-(aHeight / anAlong) * anE));
+   }
+   // The face's extent along the direction, from the neutral plane.
+   Bnd_Box aBox;
+@@ -355,8 +369,11 @@ static bool DraftedExtrusionSection(const TopoDS_Face&               theF,
+   }
+   const occ::handle<Geom_BSplineSurface> aSide  = occ::down_cast<Geom_BSplineSurface>(theNew);
+   const occ::handle<Geom_Plane>          aPlane = occ::down_cast<Geom_Plane>(thePlane);
+-  if (occ::down_cast<Geom_SurfaceOfLinearExtrusion>(anOld).IsNull() || aSide.IsNull()
+-      || aPlane.IsNull() || aSide->VDegree() != 1 || aSide->NbVPoles() != 2
++  // mitcad#3597: or a cylinder DraftedExtrusion drafted as the extrusion
++  // of its circle.
++  if ((occ::down_cast<Geom_SurfaceOfLinearExtrusion>(anOld).IsNull()
++       && occ::down_cast<Geom_CylindricalSurface>(anOld).IsNull())
++      || aSide.IsNull() || aPlane.IsNull() || aSide->VDegree() != 1 || aSide->NbVPoles() != 2
+       || aSide->NbVKnots() != 2 || aSide->IsURational() || aSide->IsVRational()
+       || aSide->IsVPeriodic())
+   {
+@@ -487,6 +504,24 @@ bool Draft_Modification::InternalAdd(const TopoDS_Face& F,
+                               Angle,
+                               NeutralPlane);
+     }
++    else if (NewS.IsNull() && S->DynamicType() == STANDARD_TYPE(Geom_CylindricalSurface))
++    {
++      // mitcad#3597: a cylinder whose axis does not run along the direction
++      // (NewSurface drafts a cylinder only into a cone about its own axis):
++      // the extrusion of its circle along its axis, drafted as such a side.
++      // The circle (CylinderVIso) runs as the cylinder's u does; extruded
++      // along the cylinder's own axis (not the circle's, which is its
++      // reverse in a left-handed frame) the surface's normal is the
++      // cylinder's, so the face's orientation keeps its meaning.
++      const gp_Cylinder aCyl = occ::down_cast<Geom_CylindricalSurface>(S)->Cylinder();
++      if (std::abs(aCyl.Axis().Direction().Dot(Direction)) <= 1. - Precision::Angular())
++      {
++        const gp_Circ aCircle = ElSLib::CylinderVIso(aCyl.Position(), aCyl.Radius(), 0.);
++        occ::handle<Geom_SurfaceOfLinearExtrusion> anExtrusion =
++          new Geom_SurfaceOfLinearExtrusion(new Geom_Circle(aCircle), aCyl.Position().Direction());
++        NewS = DraftedExtrusion(F, anExtrusion, oris, Direction, Angle, NeutralPlane);
++      }
++    }
+     if (NewS.IsNull())
+     {
+       badShape = F;
+@@ -2390,6 +2425,34 @@ occ::handle<Geom_Curve> Draft_Modification::NewCurve(const occ::handle<Geom_Curv
+     double Theta;
+     if (FindRotation(Pl, Oris, Direction, Angle, NeutralPlane, Axe, Theta))
+     {
++      const occ::handle<Geom_Line> aLine = occ::down_cast<Geom_Line>(C);
++      if (!aLine.IsNull()
++          && std::abs(aLine->Lin().Direction().Dot(Axe.Direction())) > Precision::Angular())
++      {
++        // mitcad#3597: a straight edge to a tangent side that does not
++        // cross the plane's neutral line square (a side extruded along
++        // another direction than the draft's, drafted by DraftedExtrusion
++        // or NewCurve's turned rulings): the edge becomes that side's
++        // drafted ruling through the edge's point on the neutral plane,
++        // the line of the drafted plane square to its neutral line, not the
++        // edge turned with the plane, which leaves the side. Where the edge
++        // crosses the neutral line square (an edge along the direction, a
++        // cone's ruling) the two are one line.
++        IntAna_IntConicQuad anInter(aLine->Lin(), NeutralPlane, Precision::Angular());
++        if (!anInter.IsDone() || anInter.NbPoints() == 0)
++        {
++          return NewC;
++        }
++        const gp_Dir aNormal =
++          std::abs(Theta) > Precision::Angular() ? Pl.Axis().Direction().Rotated(Axe, Theta)
++                                                 : Pl.Axis().Direction();
++        gp_Dir aRuling = aNormal.Crossed(Axe.Direction());
++        if (aRuling.Dot(aLine->Lin().Direction()) < 0.)
++        {
++          aRuling.Reverse();
++        }
++        return new Geom_Line(anInter.Point(1), aRuling);
++      }
+       if (std::abs(Theta) > Precision::Angular())
+       {
+         NewC = occ::down_cast<Geom_Curve>(C->Rotated(Axe, Theta));

@@ -8,6 +8,9 @@
 //! Non-construction features (mitcad#3414, GitHub mitcad/Mitcad#1145):
 //! the same while construction features (Helix Curve, Plane Along Path)
 //! are all that use it; the first other consumer (Extrude) hides it.
+//! A used sketch shown again by its light bulb hides again when another
+//! feature that hides it starts to use it (mitcad#3605, GitHub
+//! mitcad/Mitcad#1215), and only then.
 
 use serde_json::{Value, json};
 
@@ -322,4 +325,204 @@ fn construction_keeps_a_sketch_shown_until_another_feature_uses_it() {
     assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
     command(&mut doc, json!({"cmd": "delete_feature", "uid": plane}));
     assert_eq!(light_bulb(&doc, &sketch), SHOWN);
+}
+
+// mitcad#3605 (GitHub mitcad/Mitcad#1215): a used sketch shown again by
+// its light bulb hides again when another feature that hides it starts to
+// use it.
+
+/// A new sketch on XY with two 60 x 40 rectangles side by side: its uid and
+/// the two regions.
+fn sketch_with_two_rectangles(doc: &mut Document<MockKernel>, x: i32) -> (String, [Value; 2]) {
+    let (sketch, first) = sketch_with_rectangle(doc, [x, 0]);
+    let added = command(
+        doc,
+        json!({"cmd": "sketch.add_rectangle", "sketch": sketch, "corner": [x + 100, 0],
+               "width": 60, "height": 40}),
+    );
+    (sketch, [first, added["region"].clone()])
+}
+
+/// The uids of the timeline's features, in order.
+fn timeline_uids(doc: &Document<MockKernel>) -> Vec<String> {
+    query(doc, json!({"query": "timeline"}))["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["uid"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn extrude_def(sketch: &str, region: &Value, distance: i32) -> Value {
+    json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
+           "extent": {"type": "distance", "distance": distance}, "operation": "new_body"})
+}
+
+/// The reported case with All features (the default): the first Extrude
+/// of one region hides the sketch; shown again with its eye, the Extrude
+/// of another region hides it again, in that Extrude's undo step; Undo
+/// brings back the sketch shown by hand without the second Extrude, Redo
+/// both. An unrelated sketch shown by hand is untouched.
+#[test]
+fn a_sketch_shown_again_hides_when_extruded_again() {
+    let mut doc = Document::new(MockKernel::default());
+    assert_eq!(doc.used_sketch_hiding(), UsedSketchHiding::All);
+    let (sketch, regions) = sketch_with_two_rectangles(&mut doc, 0);
+    let (other, other_region) = sketch_with_rectangle(&mut doc, [0, 200]);
+    extrude(&mut doc, &other, &other_region);
+    set_visible(&mut doc, &other, true);
+    assert_eq!(light_bulb(&doc, &other), SHOWN_BY_HAND);
+
+    extrude(&mut doc, &sketch, &regions[0]);
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    set_visible(&mut doc, &sketch, true);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+
+    let features = timeline_uids(&doc);
+    let second = extrude(&mut doc, &sketch, &regions[1]);
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    assert_eq!(doc.undo_label(), Some("Add Extrude3"));
+    assert_eq!(light_bulb(&doc, &other), SHOWN_BY_HAND);
+
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(timeline_uids(&doc), features);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert!(timeline_uids(&doc).contains(&second));
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    assert_eq!(light_bulb(&doc, &other), SHOWN_BY_HAND);
+
+    // The eye still hides and shows it by hand.
+    set_visible(&mut doc, &sketch, true);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    set_visible(&mut doc, &sketch, false);
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+}
+
+/// All features: an edit or a recompute that keeps which features use the
+/// sketch (another distance, another region of the same sketch, a
+/// reorder) keeps it shown by hand; an edit that makes another feature use
+/// it hides it, and the sketch that feature left shows by default; undo
+/// takes both back. Losing the last consumer shows it as before.
+#[test]
+fn only_a_new_consumer_hides_a_sketch_shown_by_hand() {
+    let mut doc = Document::new(MockKernel::default());
+    let (sketch, regions) = sketch_with_two_rectangles(&mut doc, 0);
+    let first = extrude(&mut doc, &sketch, &regions[0]);
+    let (other, other_region) = sketch_with_rectangle(&mut doc, [0, 200]);
+    let moved = extrude(&mut doc, &other, &other_region);
+    set_visible(&mut doc, &sketch, true);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": first, "def": extrude_def(&sketch, &regions[0], 20)}),
+    );
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": first, "def": extrude_def(&sketch, &regions[1], 20)}),
+    );
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(&mut doc, json!({"cmd": "recompute"}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(
+        &mut doc,
+        json!({"cmd": "reorder_feature", "uid": first, "index": 3}),
+    );
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+
+    // The other sketch's Extrude takes this sketch's region instead.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": moved, "def": extrude_def(&sketch, &regions[0], 10)}),
+    );
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    assert_eq!(light_bulb(&doc, &other), SHOWN);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    assert_eq!(light_bulb(&doc, &other), HIDDEN);
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+
+    // Shown by hand again; deleting one of two consumers keeps it shown,
+    // the last one forgets the light bulb (shown by default).
+    set_visible(&mut doc, &sketch, true);
+    command(&mut doc, json!({"cmd": "delete_feature", "uid": moved}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(&mut doc, json!({"cmd": "delete_feature", "uid": first}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN);
+}
+
+/// None: a shown sketch stays shown through repeated use, also one shown
+/// again by hand after All features hid it.
+#[test]
+fn a_shown_sketch_stays_shown_through_repeated_use_with_the_preference_off() {
+    let mut doc = Document::new(MockKernel::default());
+    let (hidden_first, hidden_regions) = sketch_with_two_rectangles(&mut doc, 0);
+    extrude(&mut doc, &hidden_first, &hidden_regions[0]);
+    assert_eq!(light_bulb(&doc, &hidden_first), HIDDEN);
+    set_visible(&mut doc, &hidden_first, true);
+
+    doc.set_used_sketch_hiding(UsedSketchHiding::None);
+    let (sketch, regions) = sketch_with_two_rectangles(&mut doc, 300);
+    extrude(&mut doc, &sketch, &regions[0]);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    extrude(&mut doc, &sketch, &regions[1]);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    extrude(&mut doc, &sketch, &regions[0]);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+
+    extrude(&mut doc, &hidden_first, &hidden_regions[1]);
+    assert_eq!(light_bulb(&doc, &hidden_first), SHOWN_BY_HAND);
+}
+
+/// Non-construction features: a construction feature that starts to use a
+/// sketch shown by hand keeps it shown, an Extrude hides it, each time.
+#[test]
+fn only_non_construction_consumers_hide_a_sketch_shown_again() {
+    let mut doc = Document::new(MockKernel::default());
+    doc.set_used_sketch_hiding(UsedSketchHiding::NonConstruction);
+    let (sketch, region, line) = sketch_with_rectangle_and_line(&mut doc, [0, 0]);
+
+    helix_about(&mut doc, &sketch, &line);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    extrude(&mut doc, &sketch, &region);
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+
+    set_visible(&mut doc, &sketch, true);
+    plane_along(&mut doc, &sketch, &line);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    extrude(&mut doc, &sketch, &region);
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+}
+
+/// A preview (kept or cleared), a failed command and a timeline scrub leave
+/// the light bulb of a sketch shown by hand as it was.
+#[test]
+fn previews_failures_and_scrubbing_keep_the_light_bulb() {
+    let mut doc = Document::new(MockKernel::default());
+    let (sketch, regions) = sketch_with_two_rectangles(&mut doc, 0);
+    extrude(&mut doc, &sketch, &regions[0]);
+    set_visible(&mut doc, &sketch, true);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+
+    let add = json!({"cmd": "add_feature", "def": extrude_def(&sketch, &regions[1], 10)});
+    doc.preview(&add.to_string()).unwrap();
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    doc.clear_preview();
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+
+    let missing = json!({"cmd": "add_feature",
+                         "def": extrude_def(&sketch, &json!("r{c90}"), 10)});
+    assert!(doc.preview(&missing.to_string()).is_err());
+    assert!(doc.command(&missing.to_string()).is_err());
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+
+    command(&mut doc, json!({"cmd": "set_marker", "position": 1}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(&mut doc, json!({"cmd": "set_marker", "position": 2}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
 }

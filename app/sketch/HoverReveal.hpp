@@ -43,4 +43,37 @@ struct AnnotationDisplay {
 };
 AnnotationDisplay toggledAnnotations(const AnnotationDisplay& now);
 
+// The step list's reveal of a hidden constraint (mitcad#3647, GitHub
+// mitcad/Mitcad#1241): the constraint whose step or row the pointer is on
+// in sketch mode's list of work steps (`hovered`, kept for a linger after
+// the pointer left so that it can go on to the symbol), and those selected
+// while they were so revealed (`selected`, kept until they leave the
+// selection). While Show constraints hides the constraints, their symbols
+// are drawn and picked as if shown.
+struct StepReveal {
+  QString hovered;
+  QStringList selected;
+
+  bool shows(const QString& id) const { return !id.isEmpty() && (id == hovered || selected.contains(id)); }
+  bool empty() const { return hovered.isEmpty() && selected.isEmpty(); }
+  // The selection's constraints now: the hovered one among them joins
+  // `selected`; one of `selected` no longer among them leaves it (a
+  // deselection, a deletion). True when it changed.
+  bool followSelection(const QStringList& selectedConstraints);
+  // The constraints the sketch has now: any other one leaves both (a
+  // deletion, an undo, a reload without it). True when it changed.
+  bool keepOnly(const QSet<QString>& constraints);
+  // For the log: "k9 (hover, selection)", "k9 (hover), k4 (selection)",
+  // "none"; the hovered one first, the selected in the order selected.
+  QString describe() const;
+};
+
+// What the step list reveals: the constraint of the hover list's row under
+// the pointer (`row`; a row of a point, curve, dimension or text reveals
+// nothing), else, while the pointer is on a step's cell or its hover list
+// (`overStep`), the step's constraint when it is the step's only item
+// (`stepItems`). Empty otherwise: a step of several items is never
+// revealed as a whole, only through the row of one of its constraints.
+QString stepRevealTarget(const SketchModel& model, const QString& row, const QStringList& stepItems, bool overStep);
+
 } // namespace mitcad::sketch

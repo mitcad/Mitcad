@@ -880,6 +880,37 @@ const ModelCheck kLoftModels[] = {
     {"ext_thin_open", 1e-6, "ExtrudeFeature"},
     // A body patterned along a sketch line (mitcad#468).
     {"pat_path_bodies", 1e-6, "PathPatternFeature"},
+    // A block's edge rounded 5 mm to 10 mm through 6 mm a quarter along
+    // (mitcad#3687): the radius runs as the natural cubic spline of the
+    // radii (the law `natural`; 47285.9 mm3 by the law, the stored edges
+    // within 2 um of it). The level law was 0.1 % off and fell back.
+    {"fil_variable_mid", 1e-4, "FilletFeature"},
+    // The same edge 5 mm to 10 mm without a mid radius (mitcad#3687): the
+    // natural law is straight (47248.9 mm3); the level law of two radii
+    // along one edge removed 1.1 % more than the file and fell back.
+    {"fil_variable", 1e-4, "FilletFeature"},
+    // Three 2 mm bevels at a block's corner with the blend corner
+    // (mitcad#3693): the bevels stop 4 mm from the vertex and a plane
+    // across them closes it (47752 mm3, the stored body 0.0036 mm3 more).
+    // Stopped 3 mm from it under a patch tangent to the bevels, 7 % less
+    // was taken away than in the file and the chamfer fell back.
+    {"cha_corner_blend", 1e-6, "ChamferFeature"},
+    // A sketch line 10 mm from the block's side face (mitcad#3697): the
+    // distance is measured from the face's section with the sketch's plane,
+    // a linked projection, so the sketch (the last item) is parametric. The
+    // dimension was left out and the sketch came in partly.
+    {"diff_dim_kind_line_to_face", 1e-6, "Sketch"},
+    // A circle's centre 20 mm from the YZ origin plane (mitcad#3699): the
+    // distance is measured from the plane's guide line on the sketch's
+    // plane, a linked Intersect of the plane, so the sketch (the last item)
+    // is parametric. The dimension was left out and the sketch came in
+    // partly.
+    {"diff_dim_target_construction_plane", 1e-6, "Sketch"},
+    // The same centre 30 mm from the block's side face x = -10
+    // (mitcad#3699): the far side x = 50 is 30 mm from it too, and the
+    // dimension's text, on the near side, picks the face; measured from
+    // the face's section, the sketch is parametric.
+    {"diff_dim_target_face", 1e-6, "Sketch"},
 };
 
 fs::path default_models() {

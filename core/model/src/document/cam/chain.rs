@@ -85,7 +85,8 @@ impl<K: Kernel> Document<K> {
             edges: vec![edge.clone()],
             occurrence: occurrence.clone(),
         };
-        let placement = self.cam_input_placement(&input).map_err(invalid)?;
+        // On a nest's sheet where its copies lie (mitcad#3362).
+        let placement = self.cam_nest_placement(&sf, &input).map_err(invalid)?;
         // The faces beside the edge whose planes, placed, are across the
         // work Z (a seam's face once).
         let [a, b] = edge.faces();

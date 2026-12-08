@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 
+class QCheckBox;
 class QComboBox;
 class QSpinBox;
 
@@ -21,11 +22,16 @@ namespace mitcad {
 // another is chosen. A unit without a choice shows 4. Show lengths as
 // (mitcad#3252) chooses how sketch dimensions and Measure show lengths:
 // decimals of the unit, fractional inches or feet and fractional inches.
-// Nothing changes until OK, which the caller turns into one `set_units`
-// command (one undo step) with the unit and the places that changed
-// (changedDecimals()), and `set_length_display` for another display.
-// Logs "Units dialog: sketch length decimal places 4 for mm" as it opens
-// and when another unit is chosen in it.
+// Beside them (mitcad#3618): Trim trailing zeros from sketch lengths (one
+// choice for every unit: at most the places, without trailing zeros, so at
+// least one place), Sketch angle decimal places (0 to 12, 4 by default) and
+// Trim trailing zeros from sketch angles. Nothing changes until OK, which
+// the caller turns into one `set_units` command (one undo step) with the
+// unit, the places that changed (changedDecimals()) and the other choices,
+// and `set_length_display` for another display. Logs "Units dialog:
+// sketch length decimal places 4 for mm" as it opens and when another unit
+// is chosen in it, and "Units dialog: trim lengths off, sketch angle
+// decimal places 4, trim angles off" as it opens.
 class UnitsDialog : public QDialog {
   Q_DECLARE_TR_FUNCTIONS(UnitsDialog)
 
@@ -35,8 +41,12 @@ public:
   // `document` query answers them (4 for a unit not in it); `display` the
   // design's display of lengths by its name (`decimal`,
   // `fractional_inches`, `feet_inches`).
+  // `lengthTrim`, `angleDecimals` and `angleTrim` the design's trailing
+  // zeros of lengths, angle places and trailing zeros of angles
+  // (mitcad#3618).
   UnitsDialog(QWidget* parent, const QStringList& units, const QString& current, const QHash<QString, int>& decimals,
-              const QString& display = QStringLiteral("decimal"));
+              const QString& display = QStringLiteral("decimal"), bool lengthTrim = false,
+              int angleDecimals = kDefaultDecimals, bool angleTrim = false);
 
   // The unit chosen and the places shown for it.
   QString unit() const;
@@ -47,10 +57,18 @@ public:
   QHash<QString, int> changedDecimals() const;
   // The display of lengths chosen, by its name.
   QString display() const;
+  // The trailing zeros of lengths, the angles' places and their trailing
+  // zeros as the dialog leaves them (mitcad#3618).
+  bool lengthTrim() const;
+  int angleDecimals() const;
+  bool angleTrim() const;
 
   QComboBox* unitBox() const { return m_unit; }
   QSpinBox* decimalsBox() const { return m_decimals; }
   QComboBox* displayBox() const { return m_display; }
+  QCheckBox* lengthTrimBox() const { return m_lengthTrim; }
+  QSpinBox* angleDecimalsBox() const { return m_angleDecimals; }
+  QCheckBox* angleTrimBox() const { return m_angleTrim; }
 
   // The places of a unit without a choice of its own and the most there
   // are (the model's).
@@ -63,6 +81,9 @@ private:
   QComboBox* m_unit = nullptr;
   QSpinBox* m_decimals = nullptr;
   QComboBox* m_display = nullptr;
+  QCheckBox* m_lengthTrim = nullptr;
+  QSpinBox* m_angleDecimals = nullptr;
+  QCheckBox* m_angleTrim = nullptr;
   QStringList m_units;
   QHash<QString, int> m_opened; // each unit's places as the dialog opened
   QHash<QString, int> m_places; // as they are now

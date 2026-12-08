@@ -739,6 +739,10 @@ pub struct RowResult {
     pub holds: bool,
     /// Its value at the marker (an offset or angle between limits).
     pub value: Option<f64>,
+    /// When it held where its set is in the timeline and does not hold at
+    /// the marker: the later feature that moved a side of it off it
+    /// (mitcad#3727, a Move of an occurrence or a captured position).
+    pub moved_off_by: Option<crate::ids::FeatureUid>,
 }
 
 /// A constraint set after recompute.

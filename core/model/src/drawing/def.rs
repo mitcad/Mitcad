@@ -34,6 +34,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use super::annotate_def::{PenPattern, PenWidth, SheetNote, SketchItem, ViewAnnotation};
 pub use super::local_boundary::BoundaryShape;
 use super::local_boundary::{self, BOUNDARY_JOIN};
+pub use super::review_def::SubjectScope;
 use super::template_def::{Revision, SheetTemplate};
 use super::{
     BoundarySide, LocalCut, Orientation, P2, Projection, SheetSize, ViewSpec, boundary_outline,
@@ -270,6 +271,11 @@ pub struct DrawingSheet {
     /// not sectioned; the same in every view of the sheet.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hatches: Vec<super::hatch_def::HatchChoice>,
+    /// Views of linked designs' own drawings placed on the sheet
+    /// (mitcad#3661): each drawn from its design's file as it is now, at its
+    /// own place and scale; their ids are of the drawing's views' kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub linked: Vec<LinkedView>,
 }
 
 /// The fields of a sheet's title block. Left out: the title is the
@@ -429,6 +435,64 @@ pub struct DrawingView {
     /// drawn, as they show their own projection.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// What its recorded bodies stand for (mitcad#3649): the whole
+    /// component as it was when the view was placed or updated, so that it
+    /// can say when it is out of date, or bodies chosen one by one. None
+    /// for a view of an occurrence or a Flat Pattern, and for a view of a
+    /// design file written before it (its Shows edited or Update from
+    /// Model gives it one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<SubjectScope>,
+    /// Whose coordinates a base view's direction is taken in (mitcad#3661):
+    /// the drawing's component's (`assembly`, what a view without it has),
+    /// or, for a view of one occurrence, that occurrence's own
+    /// (`component`), so that how the assembly places it changes nothing of
+    /// the view. Other views take their base view's.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub frame: ViewFrame,
+}
+
+/// Whose coordinates a base view looks in (mitcad#3661, *Orient In*).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ViewFrame {
+    /// The drawing's component's: the view follows how the occurrences it
+    /// shows are placed in it.
+    #[default]
+    Assembly,
+    /// The occurrence's own, which a view of one occurrence shows (a
+    /// component or a subassembly): its origin and axes, its children where
+    /// it places them, wherever the assembly puts it.
+    Component,
+}
+
+impl ViewFrame {
+    /// Its name in commands and files.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Assembly => "assembly",
+            Self::Component => "component",
+        }
+    }
+
+    /// The frame a new view of `subject` takes when none is asked
+    /// (mitcad#3661): a view of one occurrence its own, any other the
+    /// assembly's.
+    pub fn default_for(subject: &Subject) -> Self {
+        match subject {
+            Subject::Occurrence { .. } => Self::Component,
+            _ => Self::Assembly,
+        }
+    }
+
+    /// What a view of `subject` kept in this frame looks in: the
+    /// component's frame only for a view of one occurrence.
+    pub fn effective(self, subject: &Subject) -> Self {
+        match (self, subject) {
+            (Self::Component, Subject::Occurrence { .. }) => Self::Component,
+            _ => Self::Assembly,
+        }
+    }
 }
 
 /// A width and a pattern chosen in a view (mitcad#1546) for the visible
@@ -1283,12 +1347,24 @@ impl Drawing {
             .find_map(|(i, s)| s.view(id).map(|v| (i, v)))
     }
 
+    /// The linked drawing view of this id and its sheet (mitcad#3661).
+    pub fn find_linked(&self, id: u32) -> Option<(usize, &LinkedView)> {
+        self.sheets
+            .iter()
+            .enumerate()
+            .find_map(|(i, s)| s.linked_view(id).map(|l| (i, l)))
+    }
+
     /// The next free view id.
     pub fn next_view_id(&self) -> u32 {
         self.sheets
             .iter()
-            .flat_map(|s| &s.views)
-            .map(|v| v.id)
+            .flat_map(|s| {
+                s.views
+                    .iter()
+                    .map(|v| v.id)
+                    .chain(s.linked.iter().map(|l| l.id))
+            })
             .max()
             .unwrap_or(0)
             + 1
@@ -1417,6 +1493,10 @@ impl Drawing {
             );
             // The lines' styles (mitcad#1546).
             out.extend(view.lines.iter_mut().filter_map(|l| l.occurrence.as_mut()));
+            // What its recorded bodies stand for (mitcad#3649).
+            if let Some(scope) = &mut view.scope {
+                out.extend(scope.occurrence_paths_mut());
+            }
         }
         out
     }
@@ -1523,6 +1603,7 @@ impl Drawing {
             cut.check().map_err(|e| format!("{}: {e}", self.name))?;
             let plain = self.sheets.iter().all(|s| {
                 s.views.is_empty()
+                    && s.linked.is_empty()
                     && s.notes.is_empty()
                     && s.sketch.is_empty()
                     && s.template.is_none()
@@ -1539,14 +1620,12 @@ impl Drawing {
             sheet
                 .check()
                 .map_err(|e| format!("{} sheet {}: {e}", self.name, i + 1))?;
-            for view in &sheet.views {
-                if ids.contains(&view.id) {
-                    return Err(format!(
-                        "{}: view {} is listed more than once",
-                        self.name, view.id
-                    ));
+            let linked = sheet.linked.iter().map(|l| l.id);
+            for id in sheet.views.iter().map(|v| v.id).chain(linked) {
+                if ids.contains(&id) {
+                    return Err(format!("{}: view {id} is listed more than once", self.name));
                 }
-                ids.push(view.id);
+                ids.push(id);
             }
         }
         let mut annotations: Vec<u32> = Vec::new();
@@ -1602,6 +1681,7 @@ impl DrawingSheet {
             notes: Vec::new(),
             sketch: Vec::new(),
             hatches: Vec::new(),
+            linked: Vec::new(),
         }
     }
 
@@ -1696,6 +1776,12 @@ impl DrawingSheet {
         }
     }
 
+    /// The view whose subject a view shows (mitcad#3649): its base view,
+    /// or a section without a parent; itself for those.
+    pub fn subject_view(&self, id: u32) -> Option<u32> {
+        self.lineage(id).ok()?.last().map(|v| v.id)
+    }
+
     /// The explode view a view shows its subject in (mitcad#2113): its base
     /// view's.
     pub fn explode(&self, id: u32) -> Option<String> {
@@ -1703,6 +1789,23 @@ impl DrawingSheet {
             .ok()?
             .last()
             .and_then(|v| v.explode.clone())
+    }
+
+    /// The frame a view looks in (mitcad#3661): its base view's, as that
+    /// view's subject allows ([`ViewFrame::effective`]).
+    pub fn frame(&self, id: u32) -> ViewFrame {
+        self.lineage(id)
+            .ok()
+            .and_then(|views| views.last().copied())
+            .map_or(ViewFrame::Assembly, |base| {
+                base.frame
+                    .effective(base.subject.as_ref().unwrap_or(&Subject::Design))
+            })
+    }
+
+    /// A linked drawing view of the sheet (mitcad#3661).
+    pub fn linked_view(&self, id: u32) -> Option<&LinkedView> {
+        self.linked.iter().find(|l| l.id == id)
     }
 
     /// The point of a view's coordinates that lies at its place: the
@@ -2042,6 +2145,13 @@ impl DrawingSheet {
             if !view.rotation.is_finite() {
                 return Err(format!("{at}: its rotation is a number of degrees"));
             }
+            // Only a base view keeps a frame (mitcad#3661); the others take
+            // their base view's.
+            if view.frame != ViewFrame::Assembly && !matches!(view.kind, ViewKind::Base { .. }) {
+                return Err(format!(
+                    "{at}: only a base view is oriented in a frame of its own"
+                ));
+            }
             if view.rotation != 0.0 && matches!(view.kind, ViewKind::Detail { .. }) {
                 return Err(format!("{at}: a detail turns with its parent"));
             }
@@ -2088,6 +2198,9 @@ impl DrawingSheet {
                     return Err(format!("{at}: its breaks overlap"));
                 }
             }
+        }
+        for linked in &self.linked {
+            linked.check()?;
         }
         for note in &self.notes {
             note.check()?;
@@ -2200,4 +2313,83 @@ pub fn section_plane(spec: &ViewSpec, a: P2, b: P2, flip: bool) -> Option<(Vec3,
     let t = |p: Vec3| dot([p[0] - pa[0], p[1] - pa[1], p[2] - pa[2]], line);
     let (ta, tb) = (t(pa), t(pb));
     Some((pa, normal, [ta.min(tb), ta.max(tb)]))
+}
+
+/// A view of a linked design's own drawing placed on a sheet (mitcad#3661,
+/// *Insert Drawing View…*): the view, its dimensions and annotations stay
+/// defined in that design, in its coordinates and with its own picks, and
+/// are drawn from its file as it is now, so that edits saved there show
+/// here. The sheet keeps only which view it is, where it lies and at what
+/// scale.
+///
+/// The design is found by the linked component that holds it (`component`,
+/// so that a link pointed at another file follows) or else by its link's
+/// path (`source`); the drawing by its id (`D3`) and the view by its id in
+/// that drawing, so that renamed or same-named drawings and views are told
+/// apart. A design, drawing or view that is gone keeps the placement, drawn
+/// as a box with the reason, to be put right or deleted.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkedView {
+    /// Unique among the drawing's views and linked views, from 1.
+    pub id: u32,
+    /// The linked component that holds the design; left out, the design
+    /// is found by `source` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component: Option<ComponentUid>,
+    /// The linked design's file as its link saved it when the view was
+    /// placed (relative to this design's folder).
+    pub source: String,
+    /// The drawing in that design, and the view in it.
+    pub drawing: DrawingUid,
+    pub view: u32,
+    /// Where the view's anchor lies on this sheet (mm): its place in its
+    /// own drawing is moved here.
+    pub place: P2,
+    /// Sheet millimetres per model millimetre here; left out, the view's
+    /// own scale in its drawing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// The drawing's name and the view's label when it was placed: what a
+    /// view that is gone is called.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Hidden on the sheet, as a view can be (mitcad#2620).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
+}
+
+impl LinkedView {
+    /// Why it cannot be kept, if it cannot.
+    pub fn check(&self) -> Result<(), String> {
+        let at = format!("view {}", self.id);
+        if self.id == 0 {
+            return Err("view ids start from 1".to_owned());
+        }
+        if self.source.trim().is_empty() {
+            return Err(format!("{at}: its linked design has no file"));
+        }
+        if self.view == 0 {
+            return Err(format!("{at}: the linked drawing's view ids start from 1"));
+        }
+        if !self.place.iter().all(|v| v.is_finite()) {
+            return Err(format!("{at}: its place is not a point"));
+        }
+        if let Some(scale) = self.scale
+            && !(scale.is_finite() && scale > 0.0)
+        {
+            return Err(format!("{at}: a scale is a positive number"));
+        }
+        Ok(())
+    }
+
+    /// What it is called in words: its name as kept (its drawing's name
+    /// and its view's label when it was placed), else what it is.
+    pub fn label(&self) -> String {
+        if self.name.is_empty() {
+            "the linked drawing view".to_owned()
+        } else {
+            self.name.clone()
+        }
+    }
 }

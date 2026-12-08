@@ -111,6 +111,14 @@ fn operation(code: u32) -> Option<String> {
     }
 }
 
+/// Whether a loft's four option bytes after the root part say Tangent
+/// Edges merged (mitcad#2195): all four `01`, so the flag is set whichever
+/// of them it is. A `00` among them leaves it unknown (false here: the
+/// decoder gives no flag then).
+fn tangent_edges_merged(options: &[u8]) -> bool {
+    options.len() == 4 && options.iter().all(|&b| b == 1)
+}
+
 /// A loft's end condition: `i32 | u64 0 | ref angle | u32 kind | ref
 /// weight` (references to parameter holders, or null).
 struct Condition {
@@ -399,12 +407,17 @@ impl Builder<'_> {
     /// *(assumed: no design has one)*, 5 tangent point. Closed lofts are not
     /// decoded.
     ///
-    /// The Tangent Edges flag (`isTangentEdgesMerged`) is not decoded
-    /// (mitcad#2195): the four bytes after the root part are `01` in every
-    /// loft record seen (the 26 reference models and the local designs'
-    /// lofts), and every API dump says true, so it is likely one of them, but
-    /// which one cannot be told without a loft saved with the option off.
-    /// The byte after `isSolid` is `00` in all of them.
+    /// The Tangent Edges flag (`isTangentEdgesMerged`, mitcad#2195) is one
+    /// of the four option bytes after the root part (they are the loft's
+    /// own: a sweep's operation follows its root part directly), but which
+    /// one is not known: they are `01` in every loft record of the test
+    /// files (40 records, 26 of them with an API dump, each saying true), and
+    /// no loft saved with the option off exists to tell them apart. Where
+    /// all four are `01` the flag is set whichever of them it is, so the
+    /// decoder gives `isTangentEdgesMerged` true; where one of them is `00`
+    /// it gives nothing (that byte may be the flag or another option), and
+    /// the loft keeps its tangent edges as before. The byte after `isSolid`
+    /// is `00` in all of them.
     pub(super) fn loft(&self, it: &TimelineEntry) -> Detail {
         let mut map = Map::new();
         if let Some(fields) = self.loft_fields(it) {
@@ -421,6 +434,9 @@ impl Builder<'_> {
         let mut map = Map::new();
         if let Some(op) = operation(u32_at(d, p + 4)?) {
             map.insert("operation".to_owned(), json!(op));
+        }
+        if tangent_edges_merged(d.get(p..p + 4)?) {
+            map.insert("isTangentEdgesMerged".to_owned(), json!(true));
         }
         let (centerline, q) = ref_or_null(seg, d, p + 8)?;
         let (last, q) = condition_at(seg, d, q)?;

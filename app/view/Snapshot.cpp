@@ -20,6 +20,8 @@
 
 #include <Aspect_GradientFillMethod.hxx>
 #include <Graphic3d_BufferType.hxx>
+#include <Graphic3d_Camera.hxx>
+#include <Graphic3d_CameraTile.hxx>
 #include <Image_PixMap.hxx>
 #include <Quantity_Color.hxx>
 #include <Quantity_ColorRGBA.hxx>
@@ -28,6 +30,7 @@
 
 #include "../OcctViewer.hpp"
 #include "MeasurementDrawing.hpp"
+#include "PickCloseUpPlace.hpp"
 #include "ViewPaintLayer.hpp"
 
 namespace mitcad {
@@ -88,13 +91,15 @@ QImage imageOf(const Image_PixMap& pixmap) {
 }
 
 // The view rendered offscreen at `size`; null when it could not be.
-QImage dump(const occ::handle<V3d_View>& view, const QSize& size) {
+// `adjustAspect`: the camera takes the picture's aspect (a whole view); not
+// for a tile of the view, which keeps the view's (closeUpPicture).
+QImage dump(const occ::handle<V3d_View>& view, const QSize& size, bool adjustAspect = true) {
   Image_PixMap pixmap;
   V3d_ImageDumpOptions options;
   options.Width = size.width();
   options.Height = size.height();
   options.BufferType = Graphic3d_BT_RGB;
-  options.ToAdjustAspect = true;
+  options.ToAdjustAspect = adjustAspect;
   if (!view->ToPixMap(pixmap, options) || pixmap.IsEmpty()) {
     return QImage();
   }
@@ -221,6 +226,77 @@ QImage OcctViewer::snapshotFrom(const occ::handle<Graphic3d_Camera>& camera, con
   m_view->Camera()->Copy(own);
   m_view->Invalidate();
   update();
+  return image;
+}
+
+QImage OcctViewer::closeUpPicture(const QRectF& source, double zoom, QRectF* drawn) {
+  if (m_view.IsNull() || m_view->Window().IsNull() || source.isEmpty() || zoom <= 0.0 || width() <= 0 ||
+      height() <= 0) {
+    return QImage();
+  }
+  // In device pixels: the view as large as `zoom` times its frame (the
+  // tile's whole), and the source's part of it (closeUpTile, mitcad#3738).
+  const qreal ratio = devicePixelRatioF();
+  const std::optional<CloseUpTile> part = closeUpTile(source, size(), ratio, zoom);
+  if (!part) {
+    return QImage();
+  }
+  const int totalHeight = part->total.height();
+  const int left = part->tile.left();
+  const int top = part->tile.top();
+  const int tileWidth = part->tile.width();
+  const int tileHeight = part->tile.height();
+  Graphic3d_CameraTile tile;
+  tile.TotalSize = NCollection_Vec2<int>(part->total.width(), totalHeight);
+  tile.TileSize = NCollection_Vec2<int>(tileWidth, tileHeight);
+  // From the lower left corner, as OCCT counts it.
+  tile.Offset = NCollection_Vec2<int>(left, totalHeight - top - tileHeight);
+  tile.IsTopDown = false;
+  makeCurrent();
+  std::optional<ViewGlCurrent> current;
+  current.emplace(*this);
+  // Neither the orientation cube nor the drawings over the view.
+  const bool cube = !m_orientationCube.IsNull() && m_context->IsDisplayed(m_orientationCube);
+  if (cube) {
+    m_context->Erase(m_orientationCube, false);
+  }
+  std::vector<ViewPaintLayer*> layers;
+  for (const QPointer<ViewPaintLayer>& layer : m_paintLayers) {
+    if (layer && layer->takeOutPicture()) {
+      layers.push_back(layer.data());
+    }
+  }
+  // The view's camera object stays (its owners keep the handle): the tile
+  // is set on it for the picture and taken off again.
+  const occ::handle<Graphic3d_Camera> own = new Graphic3d_Camera(m_view->Camera());
+  QImage image;
+  try {
+    m_view->Camera()->SetTile(tile);
+    image = dump(m_view, QSize(tileWidth, tileHeight), false);
+  } catch (const Standard_Failure& failure) {
+    qWarning().noquote() << QStringLiteral("Close-up failed: %1").arg(QString::fromUtf8(failure.what()));
+    image = QImage();
+  }
+  m_view->Camera()->SetTile(Graphic3d_CameraTile());
+  m_view->Camera()->Copy(own);
+  if (cube) {
+    m_context->Display(m_orientationCube, 0, 0, false);
+  }
+  for (ViewPaintLayer* layer : layers) {
+    layer->putBackPicture();
+  }
+  m_view->Invalidate();
+  current.reset();
+  doneCurrent();
+  update();
+  if (!image.isNull()) {
+    image.setDevicePixelRatio(ratio);
+    if (drawn != nullptr) {
+      // What the tile shows, in the view's widget pixels (mitcad#3738), so
+      // that marks placed by it lie on what it shows.
+      *drawn = part->drawn;
+    }
+  }
   return image;
 }
 

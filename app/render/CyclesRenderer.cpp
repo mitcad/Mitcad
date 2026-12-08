@@ -974,7 +974,7 @@ private:
       // coordinates carry the body's grain offset (mitcad#2605, by its id,
       // the shaded view's key), which every map of the set reads; the
       // mesh is the body's own (lookKey names the body).
-      const GrainMesh frames = grainMeshOf(data, grainOffset(body.id));
+      const GrainMesh frames = grainMeshOf(data, grainOffset(body.id), body.grain);
       auto* coordinates =
           mesh->attributes.add(ccl::ustring(kGrainUvAttribute), ccl::TypeFloat2, ccl::ATTR_ELEMENT_CORNER)
               ->data_for_write<ccl::float2>();
@@ -1121,6 +1121,18 @@ private:
           colorImage
               ? blend(g, projection, images(g, projection, m.texture, ccl::u_colorspace_scene_linear_srgb), false)
               : nullptr;
+      // The texture's tint multiplies the image's colour (mitcad#3712:
+      // glTF's base colour factor times its texture), where it is not
+      // white; the base colour stays the colour without the image.
+      const ccl::float3 tint = ccl::make_float3(m.textureTint[0], m.textureTint[1], m.textureTint[2]);
+      if (color != nullptr && (m.textureTint[0] != 1.0f || m.textureTint[1] != 1.0f || m.textureTint[2] != 1.0f)) {
+        auto* tinted = g.create_node<ccl::MixColorNode>();
+        tinted->set_blend_type(ccl::NODE_MIX_MUL);
+        tinted->set_fac(1.0f);
+        tinted->set_b(tint);
+        g.connect(color, tinted->input("A"));
+        color = tinted->output("Result");
+      }
       if (occlusionImage) {
         auto* occluded = g.create_node<ccl::MixColorNode>();
         occluded->set_blend_type(ccl::NODE_MIX_MUL);

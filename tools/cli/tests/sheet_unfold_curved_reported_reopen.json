@@ -1,0 +1,23 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. The reporter's design with its curved panel's Unfold (F5), the evenly spaced circles cut on the blank (F7), the Hole (F8) and the Refold (F9) of sheet_unfold_curved_reported.json (mitcad#3613) saved and opened again: the same folded sheet, its openings at the same places and its Flat Pattern; rolled back, the panel lies flat with its openings; the Hole edited earlier still folds back."},
+  {"expect":{"feature":"F5","status":"ok"}},
+  {"expect":{"feature":"F7","status":"ok"}},
+  {"expect":{"feature":"F8","status":"ok"}},
+  {"expect":{"feature":"F9","status":"ok","bodies":1,"body":"F2.b0","volume":495.5585996635732,"tolerance":1e-5}},
+  {"expect":{"body":"F2.b0","min":[-12.940952255126037,-50,-10],"max":[12.940952255126037,-47.33036548816435,10],"tolerance":1e-4}},
+  {"expect":{"body":"F2.b0","center":[0,-48.92242672827751,0],"tolerance":1e-3}},
+  {"expect":{"query":{"query":"sheet_state","body":"F2.b0"},"result":{"status":"valid","opened":[],"charts":[{"embedding":{"type":"cylinder","inside_radius":49,"neutral_radius":49.44}}]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F2.b0"},"result":{"status":"valid","area":494.95792257307187,"regions":[{"loops":[{},{},{},{},{},{}]}]},"tolerance":1e-5}},
+  {"cmd":"set_marker","position":8},
+  {"expect":{"body":"F2.b0","volume":494.95792257307187}},
+  {"expect":{"query":{"query":"sheet_state","body":"F2.b0"},"result":{"status":"valid","charts":[{"embedding":{"type":"plane"}}],"opened_panels":[{"panel":{"feature":"F4","slot":0},"by":"F5"}]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F2.b0"},"result":{"status":"valid","area":494.95792257307187}}},
+  {"cmd":"undo"},
+  {"comment":"A 1.5 mm Hole: the blank 164.8 pi - 6.25 pi - 0.5625 pi mm2; the smaller opening at the same place, the centre of mass still on the Y axis and a little further out."},
+  {"cmd":"edit_feature","uid":"F8","def":{"type":"hole","placement":{"type":"sketch_points","sketch":"F6","points":[[0,0]]},"diameter":1.5,"extent":{"type":"through_all"},"participants":["F2.b0"]}},
+  {"expect":{"feature":"F9","status":"ok","body":"F2.b0","volume":496.93471446746287,"tolerance":1e-5}},
+  {"expect":{"body":"F2.b0","center":[0,-48.92401985669387,0],"tolerance":1e-3}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F2.b0"},"result":{"status":"valid","area":496.33236935901743},"tolerance":1e-5}},
+  {"cmd":"undo"},
+  {"expect":{"feature":"F9","status":"ok","body":"F2.b0","volume":495.5585996635732,"tolerance":1e-5}}
+]

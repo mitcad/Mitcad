@@ -235,6 +235,7 @@ fn edge_on(state: &SheetState, panel: PanelId, a: V3, b: V3) -> Result<BoundaryR
                 curve: e.piece.curve.clone(),
                 piece: Some(e.piece.piece),
                 range: None,
+                at: None,
             });
         }
     }

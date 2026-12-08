@@ -14,7 +14,16 @@
 //! the copy-by-copy build names its faces ([`CopyNames`]): a face of a
 //! copied feature `<pattern>:inst<element>(<face>)` (or by its cell,
 //! [`crate::transform::Cell`]), a rounding's face `<pattern>:chamfer(<the
-//! copy's edge>)`. The removed copies are cut from the body, the added ones
+//! copy's edge>)`. Faces the features left in pieces (`#k`, mitcad#3751)
+//! are numbered as the copy-by-copy build numbers them ([`CopyAt`]): piece
+//! numbers a copied feature's tool has stay inside the copy's name, as the
+//! moved tool has them; pieces the features' operations made are numbered
+//! after the pattern's name, `<pattern>:inst<element>(<face>)#<k>` and
+//! `<pattern>:fillet(<the copy's edge>)#<k>`, in the order the kernel
+//! numbers the copy's pieces where the copy lies
+//! ([`Kernel::piece_order`]; the body as the feature that made them left
+//! it, moved to the element), which may differ from the original's order.
+//! The removed copies are cut from the body, the added ones
 //! joined to it, each in one boolean whose tool holds all the copies
 //! ([`combine_copies`]: a compound of copies that stay apart, else their
 //! union; a boolean that fails is tried again with each half of the copies,
@@ -48,6 +57,7 @@
 //! `MITCAD_NO_PATTERN_COPY_ONCE=1` turns the build-once off, for
 //! comparisons.
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
@@ -62,7 +72,7 @@ use super::{EvalContext, FeatureDef, Operation};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{BoundingBox, FaceInfo, Kernel, KernelError, MassProperties};
 use crate::recompute::Change;
-use crate::topo::FaceName;
+use crate::topo::{EdgeName, FaceName, RoleKey, VertexName};
 
 /// The features of a pattern at `places`, with the fillets and chamfers
 /// among them (`dressups`) and every feature whose faces it copies
@@ -326,18 +336,36 @@ fn attempt<K: Kernel>(
         None => return Err(format!("{body} did not exist before the features")),
     };
 
-    let namer = Namer {
+    // The body after each feature, where the pieces of split faces are
+    // numbered (mitcad#3751).
+    let shapes: Vec<K::Shape> = positions
+        .iter()
+        .filter_map(|at| history[*at].shape_set(body).cloned())
+        .collect();
+    let mut namer = Namer {
         pattern: ctx.uid,
         copied,
         dressups,
+        pieces: Pieces::default(),
     };
     match touched {
         Touched::Changed {
             body,
             before,
             after,
-        } => changed(ctx, set, elements, &namer, body, &before, &after, stages),
-        Touched::Made { after } => made(ctx, set, places, elements, compute, &namer, &after),
+        } => changed(
+            ctx,
+            set,
+            elements,
+            &mut namer,
+            (body, &shapes),
+            &before,
+            &after,
+            stages,
+        ),
+        Touched::Made { after } => made(
+            ctx, set, places, elements, compute, &mut namer, &shapes, &after,
+        ),
     }
 }
 
@@ -346,6 +374,8 @@ struct Namer<'a> {
     pattern: FeatureUid,
     copied: &'a BTreeSet<FeatureUid>,
     dressups: &'a BTreeSet<FeatureUid>,
+    /// The numbers of the copies' pieces of split faces ([`number_pieces`]).
+    pieces: Pieces,
 }
 
 impl Namer<'_> {
@@ -359,6 +389,15 @@ impl Namer<'_> {
         }
     }
 
+    /// The names of the copy at `elements[at]`.
+    fn copy<'n>(&'n self, at: usize, element: &Element) -> CopyAt<'n> {
+        CopyAt {
+            namer: self,
+            names: self.names(element),
+            at,
+        }
+    }
+
     /// Whether the name is one the copies rename.
     fn renames(&self, name: &FaceName) -> bool {
         self.copied.contains(&name.feature) || self.dressups.contains(&name.feature)
@@ -366,7 +405,8 @@ impl Namer<'_> {
 
     /// The faces the features made, of `after`'s faces (those with a name
     /// `before` has not): each one's names parsed, after checking that the
-    /// copy-by-copy build would name its copies as [`CopyNames`] does.
+    /// copy-by-copy build would name its copies as [`CopyNames`] does (the
+    /// pieces of split faces numbered by [`number_pieces`]).
     fn made_faces(
         &self,
         after: &[FaceInfo],
@@ -383,11 +423,8 @@ impl Namer<'_> {
                     .parse()
                     .map_err(|_| format!("a face named {text} that is no face name"))?;
                 if self.renames(&name) {
-                    // A piece of a face the copies would number after the
-                    // pattern's name, not inside it.
-                    if !name.split.is_empty() {
-                        return Err(format!("a face the features made is split ({text})"));
-                    }
+                    // (A piece of a split face: numbered at each copy as
+                    // the copy-by-copy build numbers it, mitcad#3751.)
                 } else if !before.contains(text.as_str()) {
                     return Err(format!(
                         "a face the features made has a name of another feature ({text})"
@@ -418,13 +455,325 @@ impl Namer<'_> {
     }
 }
 
-/// The renames of the faces of `solid` for the copy at `element`.
+/// The names of one copy's faces as the copy-by-copy build gives them:
+/// [`CopyNames`]' names, with the pieces of split faces numbered in the
+/// copy's own order (mitcad#3751). A face of a copied feature is
+/// `<pattern>:inst<k>(<face>)`, where the face keeps the piece numbers of
+/// its feature's tool (the moved tool has them), and the pieces the
+/// feature's operation or a later feature made are numbered after it,
+/// `<pattern>:inst<k>(<face>)#<piece>`; a rounding's face is
+/// `<pattern>:fillet(<the copy's edge>)#<piece>`. Each number is the place
+/// of the copy's piece among the pieces it was numbered with, in the order
+/// the kernel numbers pieces ([`Kernel::piece_order`]) where the copy lies.
+struct CopyAt<'n> {
+    namer: &'n Namer<'n>,
+    names: CopyNames<'n>,
+    /// The copy's element's position among the elements.
+    at: usize,
+}
+
+impl CopyAt<'_> {
+    fn face(&self, face: &FaceName) -> FaceName {
+        let namer = self.namer;
+        let mut base = face.clone();
+        base.split.clear();
+        if namer.dressups.contains(&face.feature) {
+            FaceName {
+                feature: namer.pattern,
+                role: face.role.clone(),
+                key: face.key.as_ref().map(|k| self.key(k)),
+                split: self.numbered(&base, &face.split, 0),
+            }
+        } else if namer.copied.contains(&face.feature) {
+            let inside = namer.pieces.inside(face);
+            let mut inner = face.clone();
+            inner.split.truncate(inside);
+            let mut copy = self.names.face(&inner);
+            copy.split.extend(self.numbered(&base, &face.split, inside));
+            copy
+        } else {
+            face.clone()
+        }
+    }
+
+    /// The copy's numbers of the pieces `split[from..]` of the face `base`.
+    fn numbered(&self, base: &FaceName, split: &[u32], from: usize) -> Vec<u32> {
+        (from..split.len())
+            .map(|level| {
+                let mut group = base.clone();
+                group.split = split[..level].to_vec();
+                self.namer
+                    .pieces
+                    .numbers
+                    .get(&group)
+                    .and_then(|copies| copies.get(self.at))
+                    .and_then(|numbers| numbers.get(&split[level]))
+                    .copied()
+                    .unwrap_or(split[level])
+            })
+            .collect()
+    }
+
+    fn key(&self, key: &RoleKey) -> RoleKey {
+        match key {
+            RoleKey::Edge(edge) => RoleKey::Edge(Box::new(self.edge(edge))),
+            RoleKey::Vertex(vertex) => RoleKey::Vertex(Box::new(self.vertex(vertex))),
+            RoleKey::Face(face) => RoleKey::Face(Box::new(self.face(face))),
+            other => other.clone(),
+        }
+    }
+
+    fn edge(&self, edge: &EdgeName) -> EdgeName {
+        let [a, b] = edge.faces();
+        let mut copy = EdgeName::new(self.face(a), self.face(b));
+        copy.index = edge.index;
+        copy
+    }
+
+    fn vertex(&self, vertex: &VertexName) -> VertexName {
+        let mut copy = VertexName::new(vertex.faces().iter().map(|f| self.face(f)))
+            .expect("a vertex has faces");
+        copy.index = vertex.index;
+        copy
+    }
+}
+
+/// The numbers the copies give the pieces of split faces (mitcad#3751).
+#[derive(Default)]
+struct Pieces {
+    /// By the name the pieces were numbered after (the face's name with
+    /// the piece numbers before them), the number each original piece's
+    /// copy takes, for each element in order.
+    numbers: HashMap<FaceName, Vec<HashMap<u32, u32>>>,
+    /// The names of the faces of the copied features' tools.
+    tools: HashMap<FeatureUid, Vec<FaceName>>,
+}
+
+impl Pieces {
+    /// How many of the face's piece numbers its feature's tool has: those
+    /// stay inside the copy's name, as the copy of the tool has them.
+    fn inside(&self, face: &FaceName) -> usize {
+        self.tools.get(&face.feature).map_or(0, |tool| {
+            tool.iter()
+                .filter(|t| {
+                    t.role == face.role && t.key == face.key && face.split.starts_with(&t.split)
+                })
+                .map(|t| t.split.len())
+                .max()
+                .unwrap_or(0)
+        })
+    }
+}
+
+/// The names of `name`, and of the faces in the keys of a rounding's
+/// names, whose pieces the copies number (`out`).
+fn split_names(namer: &Namer<'_>, name: &FaceName, out: &mut Vec<FaceName>) {
+    if !namer.renames(name) {
+        return;
+    }
+    if !name.split.is_empty() && !out.contains(name) {
+        out.push(name.clone());
+    }
+    if !namer.dressups.contains(&name.feature) {
+        return;
+    }
+    match &name.key {
+        Some(RoleKey::Edge(edge)) => {
+            for face in edge.faces() {
+                split_names(namer, face, out);
+            }
+        }
+        Some(RoleKey::Vertex(vertex)) => {
+            for face in vertex.faces() {
+                split_names(namer, face, out);
+            }
+        }
+        Some(RoleKey::Face(face)) => split_names(namer, face, out),
+        _ => {}
+    }
+}
+
+/// The numbers the copies at `elements` give the pieces of the split faces
+/// among `names` (and in the keys of roundings' names), as the copy-by-copy
+/// build numbers them: the pieces that share a name are numbered where
+/// they were made, in the order the kernel numbers pieces in
+/// ([`Kernel::piece_order`]), which depends on where they lie. Each group
+/// of pieces is taken from the first of `stages` (the body after each of
+/// the features, in timeline order) that has them, moved to each element
+/// and ordered there. Piece numbers a copied feature's tool has stay its
+/// own (the copy of the tool has them). An error where the pieces are not
+/// all there where they were numbered, or the kernel does not order them.
+fn number_pieces<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    namer: &Namer<'_>,
+    stages: &[K::Shape],
+    names: &[FaceName],
+    elements: &[Element],
+) -> Result<Pieces, String> {
+    let mut wanted = Vec::new();
+    for name in names {
+        split_names(namer, name, &mut wanted);
+    }
+    let mut pieces = Pieces::default();
+    if wanted.is_empty() {
+        return Ok(pieces);
+    }
+    let failed = |e: KernelError| e.to_string();
+    // The copied features' tools' face names.
+    for name in &wanted {
+        if namer.dressups.contains(&name.feature)
+            || !namer.copied.contains(&name.feature)
+            || pieces.tools.contains_key(&name.feature)
+        {
+            continue;
+        }
+        let tool = ctx.feature_tool(name.feature)?;
+        let tool_names = face_names(ctx.kernel, &tool)?;
+        pieces.tools.insert(name.feature, tool_names);
+    }
+    // The groups of pieces to number: a face's name with the piece numbers
+    // before the level numbered.
+    let mut groups: Vec<FaceName> = Vec::new();
+    for name in &wanted {
+        let inside = if namer.dressups.contains(&name.feature) {
+            0
+        } else {
+            pieces.inside(name)
+        };
+        for level in inside..name.split.len() {
+            let mut group = name.clone();
+            group.split.truncate(level);
+            if !groups.contains(&group) {
+                groups.push(group);
+            }
+        }
+    }
+    if groups.is_empty() {
+        return Ok(pieces);
+    }
+    let kernel = ctx.kernel;
+    // The stages' faces by their names, parsed and as the kernel has them.
+    let mut stage_faces: Vec<Vec<Vec<(FaceName, String)>>> = Vec::with_capacity(stages.len());
+    for stage in stages {
+        let faces = kernel.faces(stage).map_err(failed)?;
+        stage_faces.push(
+            faces
+                .into_iter()
+                .map(|f| {
+                    f.names
+                        .into_iter()
+                        .filter_map(|n| n.parse::<FaceName>().ok().map(|parsed| (parsed, n)))
+                        .collect()
+                })
+                .collect(),
+        );
+    }
+    // The stages moved to the elements, with each face's index by name.
+    let mut moved: HashMap<(usize, usize), Moved<K::Shape>> = HashMap::new();
+    for group in groups {
+        // The piece number of `name` in this group.
+        let piece_of = |name: &FaceName| -> Option<u32> {
+            (name.feature == group.feature
+                && name.role == group.role
+                && name.key == group.key
+                && name.split.len() == group.split.len() + 1
+                && name.split.starts_with(&group.split))
+            .then(|| name.split[group.split.len()])
+        };
+        let found = stage_faces.iter().enumerate().find_map(|(stage, faces)| {
+            let members: Vec<(usize, &str, u32)> = faces
+                .iter()
+                .enumerate()
+                .filter_map(|(i, names)| {
+                    names.iter().find_map(|(name, text)| {
+                        piece_of(name).map(|piece| (i, text.as_str(), piece))
+                    })
+                })
+                .collect();
+            (!members.is_empty()).then_some((stage, members))
+        });
+        let Some((stage, members)) = found else {
+            return Err(format!(
+                "the pieces of {group} are on no body of the features"
+            ));
+        };
+        let mut numbers: Vec<u32> = members.iter().map(|(_, _, piece)| *piece).collect();
+        numbers.sort_unstable();
+        if numbers
+            .iter()
+            .enumerate()
+            .any(|(k, piece)| *piece as usize != k)
+        {
+            return Err(format!(
+                "the pieces of {group} are not all there where they were numbered"
+            ));
+        }
+        let mut per_copy = Vec::with_capacity(elements.len());
+        for (at, element) in elements.iter().enumerate() {
+            let Moved { shape, index } = &*match moved.entry((stage, at)) {
+                Entry::Occupied(found) => found.into_mut(),
+                Entry::Vacant(entry) => {
+                    let shape = kernel
+                        .transform_shape(&stages[stage], &element.transform, None)
+                        .map_err(failed)?;
+                    let mut index = HashMap::new();
+                    for (i, face) in kernel
+                        .faces(&shape)
+                        .map_err(failed)?
+                        .into_iter()
+                        .enumerate()
+                    {
+                        for name in face.names {
+                            index.insert(name, i);
+                        }
+                    }
+                    entry.insert(Moved { shape, index })
+                }
+            };
+            let mut faces = Vec::with_capacity(members.len());
+            for (_, name, _) in &members {
+                let Some(i) = index.get(*name) else {
+                    return Err(format!(
+                        "the copy of {name} at element {} is lost",
+                        element.index
+                    ));
+                };
+                faces.push(*i);
+            }
+            let order = kernel.piece_order(shape, &faces).map_err(failed)?;
+            let mut seen = vec![false; members.len()];
+            let mut copy = HashMap::with_capacity(members.len());
+            for (k, position) in order.iter().enumerate() {
+                if *position >= members.len() || std::mem::replace(&mut seen[*position], true) {
+                    return Err("the kernel ordered the pieces wrongly".to_owned());
+                }
+                copy.insert(members[*position].2, k as u32);
+            }
+            if copy.len() != members.len() {
+                return Err("the kernel ordered the pieces wrongly".to_owned());
+            }
+            per_copy.push(copy);
+        }
+        pieces.numbers.insert(group, per_copy);
+    }
+    Ok(pieces)
+}
+
+/// A body as one of the features left it, moved to an element, with the
+/// index of each of its faces by name ([`number_pieces`]).
+struct Moved<S> {
+    shape: S,
+    index: HashMap<String, usize>,
+}
+
+/// The renames of the faces of `solid` for the copy at `elements[at]`.
 fn renames(
     namer: &Namer<'_>,
     names_of: &[FaceName],
+    at: usize,
     element: &Element,
 ) -> Vec<(FaceName, FaceName)> {
-    let names = namer.names(element);
+    let names = namer.copy(at, element);
     names_of
         .iter()
         .filter(|n| namer.renames(n))
@@ -450,20 +799,20 @@ fn face_names<K: Kernel>(kernel: &K, shape: &K::Shape) -> Result<Vec<FaceName>, 
     Ok(out)
 }
 
-/// The copy of `solid` at `element`, named as the copy-by-copy build names
-/// it.
+/// The copy of `solid` at `elements[at]`, named as the copy-by-copy build
+/// names it.
 fn copy_at<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     namer: &Namer<'_>,
     solid: &K::Shape,
     names_of: &[FaceName],
-    element: &Element,
+    (at, element): (usize, &Element),
 ) -> Result<K::Shape, String> {
     let moved = ctx
         .kernel
         .transform_shape(solid, &element.transform, None)
         .map_err(|e| e.to_string())?;
-    let renames = renames(namer, names_of, element);
+    let renames = renames(namer, names_of, at, element);
     if renames.is_empty() {
         return Ok(moved);
     }
@@ -479,8 +828,8 @@ fn changed<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     set: &mut BodySet<K::Shape>,
     elements: &[Element],
-    namer: &Namer<'_>,
-    body: BodyUid,
+    namer: &mut Namer<'_>,
+    (body, shapes): (BodyUid, &[K::Shape]),
     before: &K::Shape,
     after: &K::Shape,
     stages: &mut Stages,
@@ -501,6 +850,9 @@ fn changed<K: Kernel>(
     if made.is_empty() {
         return Err("the features made no face".to_owned());
     }
+    let made_names: Vec<FaceName> = made.iter().flat_map(|(n, _)| n.iter().cloned()).collect();
+    namer.pieces = number_pieces(ctx, namer, shapes, &made_names, elements)?;
+    let namer = &*namer;
     let found = kernel.feature_changes(before, after).map_err(failed)?;
     if found.removed.is_empty() && found.added.is_empty() {
         return Err("the features changed nothing".to_owned());
@@ -522,8 +874,8 @@ fn changed<K: Kernel>(
         let mut out = Vec::with_capacity(solids.len() * elements.len());
         for solid in solids {
             let names_of = face_names(kernel, solid)?;
-            for element in elements {
-                let copy = copy_at(ctx, namer, solid, &names_of, element)?;
+            for (at, element) in elements.iter().enumerate() {
+                let copy = copy_at(ctx, namer, solid, &names_of, (at, element))?;
                 let copy_box = enclosing(kernel, &copy)?;
                 if !meet(&copy_box, &now_box) {
                     return Err(format!(
@@ -583,7 +935,7 @@ fn changed<K: Kernel>(
         areas.entry(key).or_default().push(face.area);
     }
     for (position, element) in elements.iter().enumerate() {
-        let names = namer.names(element);
+        let names = namer.copy(position, element);
         for (face_names, area) in &made {
             let mut key: Vec<String> = face_names
                 .iter()
@@ -620,13 +972,23 @@ fn changed<K: Kernel>(
                     .or_else(|| added.get(position))
                     .and_then(|copy| kernel.faces(copy).ok())
                     .unwrap_or_default();
+                // The result's faces that carry one of the names, with
+                // their areas (a face of another area or named otherwise).
+                let named = result_faces
+                    .iter()
+                    .filter(|f| f.names.iter().any(|n| key.contains(n)))
+                    .take(6)
+                    .map(|f| format!("{} of area {}", f.names.join(";"), f.area))
+                    .collect::<Vec<_>>()
+                    .join(" | ");
                 return Err(format!(
-                    "the copy at element {} has no face {} of area {area} (the copy's faces of that area: {}; the result's new faces of it: {}; the features' faces of it: {})",
+                    "the copy at element {} has no face {} of area {area} (the copy's faces of that area: {}; the result's new faces of it: {}; the features' faces of it: {}; the result's faces of these names: {})",
                     element.index,
                     key.join(";"),
                     of_area(&copy_faces, &none),
                     of_area(&result_faces, &now_names),
-                    of_area(&after_faces, &none)
+                    of_area(&after_faces, &none),
+                    named
                 ));
             }
         }
@@ -668,13 +1030,15 @@ fn changed<K: Kernel>(
 /// the copy-by-copy build gives them: Adjust makes the bodies one element
 /// after another, Identical makes them of the union of the copies of the
 /// first feature's tool, in its solids' order.
+#[allow(clippy::too_many_arguments)]
 fn made<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     set: &mut BodySet<K::Shape>,
     places: &[Placed],
     elements: &[Element],
     compute: ComputeOption,
-    namer: &Namer<'_>,
+    namer: &mut Namer<'_>,
+    shapes: &[K::Shape],
     after: &K::Shape,
 ) -> Result<(), String> {
     let kernel = ctx.kernel;
@@ -682,7 +1046,10 @@ fn made<K: Kernel>(
         return Err("the features made a body of several solids".to_owned());
     }
     let after_faces = kernel.faces(after).map_err(|e| e.to_string())?;
-    namer.made_faces(&after_faces, &HashSet::new())?;
+    let made = namer.made_faces(&after_faces, &HashSet::new())?;
+    let made_names: Vec<FaceName> = made.iter().flat_map(|(n, _)| n.iter().cloned()).collect();
+    namer.pieces = number_pieces(ctx, namer, shapes, &made_names, elements)?;
+    let namer = &*namer;
     let names_of = face_names(kernel, after)?;
     let order: Vec<usize> = match compute {
         ComputeOption::Adjust => (0..elements.len()).collect(),
@@ -733,7 +1100,7 @@ fn made<K: Kernel>(
         }
     };
     for i in order {
-        let copy = copy_at(ctx, namer, after, &names_of, &elements[i])?;
+        let copy = copy_at(ctx, namer, after, &names_of, (i, &elements[i]))?;
         let uid = ctx.new_body();
         set.set(uid, copy);
     }

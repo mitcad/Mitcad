@@ -6,7 +6,8 @@
 // band is the stub of the latest message when that is a problem or came
 // with a button, and nothing after a routine notice (mitcad#3203); the
 // history is newest first, a repeated message one entry, at most
-// kMaxEntries.
+// kMaxEntries. A refused model command's error is put right by the same
+// command's success on the same target (mitcad#3715).
 #include "UnitTests.hpp"
 #include "framework/MessageLog.hpp"
 
@@ -15,6 +16,9 @@
 
 #include <QDate>
 #include <QDateTime>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QPair>
 #include <QString>
 #include <QTime>
 
@@ -470,9 +474,81 @@ void resolveTests() {
   CHECK(log.shownError(QStringLiteral("feature")) == nullptr);
 }
 
+// A refused model command's error is put right by the same command's
+// later success on the same target (mitcad#3715): a refused Reorient
+// Design, then one that turns the design, leaves no error in the band,
+// neither in full nor as the stub; the history keeps it, resolved. Another
+// command's success, or the same command's on another target, leaves it.
+void commandSubjectTests() {
+  const auto command = [](const char* name, std::initializer_list<QPair<QString, QJsonValue>> fields = {}) {
+    QJsonObject out{{QStringLiteral("cmd"), QString::fromLatin1(name)}};
+    for (const auto& field : fields) {
+      out.insert(field.first, field.second);
+    }
+    return out;
+  };
+  // The whole design: the turn's own values are no target.
+  const QString reorient = MessageLog::commandSubject(
+      command("reorient_design", {{QStringLiteral("axis"), QStringLiteral("z")}, {QStringLiteral("degrees"), 180}}));
+  CHECK(reorient == QStringLiteral("command/reorient_design/design"));
+  CHECK(MessageLog::commandSubject(command("reorient_design", {{QStringLiteral("axis"), QStringLiteral("z")},
+                                                               {QStringLiteral("degrees"), 90}})) == reorient);
+  CHECK(MessageLog::commandSubject(command("reorient_design", {{QStringLiteral("plane"), QStringLiteral("xz")}})) ==
+        reorient);
+  CHECK(MessageLog::commandSubject(QJsonObject{}).isEmpty());
+  // A feature's command, by the feature it acts on.
+  const QString editF4 = MessageLog::commandSubject(
+      command("edit_feature", {{QStringLiteral("uid"), QStringLiteral("F4")}, {QStringLiteral("suppressed"), true}}));
+  const QString editF40 =
+      MessageLog::commandSubject(command("edit_feature", {{QStringLiteral("uid"), QStringLiteral("F40")}}));
+  CHECK(editF4 == QStringLiteral("command/edit_feature/uid%3DF4"));
+  CHECK(editF40 != editF4);
+  CHECK(!MessageLog::sourceCovers(editF4, editF40) && !MessageLog::sourceCovers(editF40, editF4));
+  // An occurrence's path is one segment: a parent's does not cover its
+  // child's.
+  const QString parent = MessageLog::commandSubject(
+      command("reset_assembly_pose", {{QStringLiteral("occurrence"), QStringLiteral("Frame:1")}}));
+  const QString child = MessageLog::commandSubject(
+      command("reset_assembly_pose", {{QStringLiteral("occurrence"), QStringLiteral("Frame:1/Leg:2")}}));
+  CHECK(!child.mid(parent.size()).startsWith(QLatin1Char('/')));
+  CHECK(!MessageLog::sourceCovers(parent, child));
+  // A command on the whole design does not cover one on a target.
+  CHECK(!MessageLog::sourceCovers(MessageLog::commandSubject(command("edit_feature")), editF4));
+
+  MessageLog log;
+  const QString refused = QStringLiteral(
+      "Reorient Design cannot turn the design exactly: Body2 of Component1 (made by Extrude1) departs from the turn "
+      "after Extrude1: its centre is 20.000 mm from where the turn takes it");
+  CHECK(log.add(refused, NoticeLevel::Error, QString(), at(0), QString(), QString(), reorient));
+  CHECK(log.full()->subject == reorient);
+  // Another command's success, the same command's on a feature, Save's
+  // information: the error stays.
+  CHECK(!log.resolve(editF4));
+  CHECK(!log.resolve(QStringLiteral("parameter")));
+  CHECK(!log.resolve(QStringLiteral("feature")));
+  CHECK(!log.add(QStringLiteral("Saved."), NoticeLevel::Information, QString(), at(1)));
+  CHECK(log.shown() == MessageLog::Shown::Full && log.full()->text == refused);
+  // The same command succeeded: it goes, the history keeps it put right.
+  CHECK(log.resolve(reorient));
+  CHECK(log.shown() == MessageLog::Shown::None);
+  CHECK(log.size() == 2 && log.entries().back().resolved);
+  CHECK(!log.entries().front().resolved); // Save's message is no error
+
+  // As the stub too, and the feature's own error is not touched.
+  CHECK(log.add(QStringLiteral("Edit refused"), NoticeLevel::Error, QString(), at(2), QString(), QString(), editF4));
+  CHECK(log.commandStarted());
+  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(!log.resolve(editF40));
+  CHECK(!log.resolve(reorient));
+  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.resolve(editF4));
+  CHECK(log.shown() == MessageLog::Shown::None);
+}
+
 int messageLogTests() {
   failures = 0;
   resolveTests();
+  commandSubjectTests();
   lifetimeTests();
   bandTests();
   routineTests();

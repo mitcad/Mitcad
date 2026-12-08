@@ -484,6 +484,13 @@ impl Values<'_> {
                     f32::from_le_bytes(d[4 * i..4 * i + 4].try_into().expect("4"))
                 }))
             }
+            VEC4F if inline => Value::Vec4f(small.to_le_bytes().map(|c| f32::from(c as i8))),
+            VEC4F => {
+                let d = b.get(at, 16)?;
+                Value::Vec4f(std::array::from_fn(|i| {
+                    f32::from_le_bytes(d[4 * i..4 * i + 4].try_into().expect("4"))
+                }))
+            }
             MATRIX4D if inline => {
                 let diagonal = small.to_le_bytes();
                 Value::Matrix4d(std::array::from_fn(|r| {

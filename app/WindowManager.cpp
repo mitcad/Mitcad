@@ -3,6 +3,7 @@
 #include "MainWindow.hpp"
 #include "framework/AppSettings.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/DesignTags.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/DockState.hpp"
 #include "framework/InterfaceSize.hpp"
@@ -47,6 +48,13 @@ WindowManager::WindowManager(bool nativeUi, QObject* parent) : QObject(parent), 
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
       const shutdown::Step step(QStringLiteral("window manager: the active window's place kept"));
       if (!m_quitting) saveActiveWindowPlace();
+      // The saved designs still open keep their own panel arrangements and
+      // tab colors as they would closing (mitcad#3634).
+      if (!m_nativeUi) {
+        for (MainWindow* window : windows()) {
+          if (window != nullptr && !window->usesNativeUi()) window->rememberDesignPanelLayout();
+        }
+      }
     });
   }
 }
@@ -86,7 +94,20 @@ MainWindow* WindowManager::activeWindow() const {
 }
 
 void WindowManager::setActiveWindow(MainWindow* window) {
-  if (window == nullptr || !windows().contains(window) || m_active == window) return;
+  if (window == nullptr || !windows().contains(window)) return;
+  // Its floating docks over another design window's in the same place
+  // (mitcad#3634): those of the others under them hidden, the rest left.
+  // Again when it is activated again: a new window is made active before it
+  // shows its floating docks. The designs of other tabs of its window hide
+  // theirs with their tabs (MainWindow::setPagePanelsShown).
+  if (!m_nativeUi) {
+    window->uncoverFloatingPanels();
+    const QList<QRect> frames = window->shownFloatingPanelFrames();
+    for (MainWindow* other : windows()) {
+      if (other != window && other->window() != window->window()) other->coverFloatingPanels(frames);
+    }
+  }
+  if (m_active == window) return;
   m_active = window;
   emit activeWindowChanged(window);
   emit windowsChanged();
@@ -114,6 +135,15 @@ MainWindow* WindowManager::createWindow(bool demo, MainWindow* source, bool sepa
     MainWindow::sweepPointData(false);
   });
   installWindowMenu(window);
+  // Its tag color, one no other open design has (mitcad#3634,
+  // framework/DesignTags.hpp), before its tab is made.
+  if (!m_nativeUi) {
+    QList<int> taken;
+    for (MainWindow* other : windows()) {
+      if (other != window) taken << other->designTag();
+    }
+    window->setDesignTag(nextDesignTag(taken));
+  }
   emit windowAdded(window, sourceGuard, separate);
   // Its size and place (mitcad#1710), once its top-level window is known
   // (a document frame or the window itself).
@@ -121,7 +151,9 @@ MainWindow* WindowManager::createWindow(bool demo, MainWindow* source, bool sepa
   // The Docked layout's docks (mitcad#2070), once they all exist and before
   // the Start page hides them: the first window as they were kept at the
   // last quit; another as in the window it opens from, nothing floating.
-  if (!m_nativeUi) {
+  // Where a default panel layout is chosen (mitcad#3634), every new window
+  // takes it instead, its floating docks floating.
+  if (!m_nativeUi && !window->applyDefaultPanelLayout(m_windows.size() == 1)) {
     MainWindow* from = sourceGuard ? sourceGuard.data() : m_active.data();
     window->restoreDockArrangement(m_windows.size() == 1, from);
   }
@@ -165,7 +197,12 @@ void WindowManager::restoreDefaultDocks() {
   // (Restore Default Layout, mitcad#2070).
   QSettings settings;
   forgetDockState(settings);
-  for (MainWindow* window : windows()) window->restoreDefaultDocks();
+  // The Timeline shown and at the bottom (mitcad#3663).
+  MainWindow::forgetTimelinePanelSettings();
+  for (MainWindow* window : windows()) {
+    window->restoreDefaultDocks();
+    window->restoreDefaultTimeline();
+  }
 }
 
 void WindowManager::setPresenter(std::function<void(MainWindow*)> presenter) { m_presenter = std::move(presenter); }
@@ -209,7 +246,7 @@ MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset
     qInfo() << "New document";
     // The new design's own hint, as New gave it before several documents
     // (a new window shows its start hint itself).
-    guarded->showHint(tr("Create a sketch to start modeling. S searches for commands."));
+    guarded->showSketchHint(tr("Create a sketch to start modeling. S searches for commands."));
     return source;
   }
   MainWindow* window = createWindow(false, source, false);
@@ -367,6 +404,9 @@ void WindowManager::windowClosed(MainWindow* window) {
   if (wasActive) m_active.clear();
   // The window that closes has the last place (mitcad#1710); Quit kept the
   // active window's before it closed them all.
+  // A saved design keeps its own panel arrangement and tab color as it
+  // closes (mitcad#3634), its floating docks still shown.
+  if (window != nullptr && !window->usesNativeUi()) window->rememberDesignPanelLayout();
   if (!m_quitting && window != nullptr && !window->usesNativeUi()) {
     saveWindowPlace(window->window());
     // The last window's docks too (mitcad#2070): MitCad ends with it, and

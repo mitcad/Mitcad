@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! Definition-state occurrence allocation for Pattern at Points. Recompute
 //! controls availability; edits reuse IDs by source path and target reference.
+//! A copy released from its pattern (mitcad#3657, the pattern's `released`)
+//! is not made again: it is an ordinary occurrence.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::{DocState, ModelError};
 use crate::features::component_pattern;
-use crate::features::point_pattern::{PatternInstance, PointPatternDef};
+use crate::features::point_pattern::{PatternInstance, PointMap, PointPatternDef};
 use crate::features::{FeatureDef, PatternObjects};
-use crate::ids::{ComponentUid, FeatureUid};
+use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use crate::transform::Transform;
 
 impl DocState {
@@ -29,8 +31,14 @@ impl DocState {
         let FeatureDef::PatternAtPoints(def) = &entry.def else {
             return Ok(());
         };
-        let mut desired = Vec::new();
+        // The copies it has, by their sources and targets, and the copies
+        // wanted, found before any is placed: a search of every occurrence
+        // per target grew with the square of the copies (mitcad#3760, as
+        // the component pattern's sync, mitcad#3721).
+        let mut wanted = Vec::new();
         if let PatternObjects::Components { occurrences } = &def.objects {
+            let copies = self.assembly.point_copies(uid);
+            let mut seen = PointMap::default();
             for source in occurrences {
                 let Ok(component) =
                     crate::joints::path_component(&self.assembly, ComponentUid::ROOT, &source.0)
@@ -44,23 +52,51 @@ impl DocState {
                         target: Some(target.clone()),
                         step: None,
                     };
-                    let existing = self
-                        .assembly
-                        .occurrences
-                        .iter()
-                        .find(|o| o.pattern.as_ref() == Some(&key))
-                        .map(|o| o.uid);
-                    let instance = existing.unwrap_or_else(|| {
-                        self.assembly
-                            .place(component, entry.component, Transform::IDENTITY)
-                    });
-                    let occurrence = self.assembly.occurrence_mut(instance).expect("placed");
-                    occurrence.component = component;
-                    occurrence.parent = entry.component;
-                    occurrence.pattern = Some(key);
-                    desired.push(instance);
+                    // Released (mitcad#3657): an ordinary occurrence now.
+                    if component_pattern::is_released(&def.released, &key) {
+                        continue;
+                    }
+                    // (A copy wanted twice is placed once.)
+                    if !seen.insert(source.0.as_slice(), target, ()) {
+                        continue;
+                    }
+                    let existing = copies.get(&source.0, target).copied();
+                    wanted.push((component, key, existing));
                 }
             }
+        }
+        let mut desired = HashSet::new();
+        // The copies it has first, so that the numbers of the new copies'
+        // names count on from those of every copy of their components.
+        for (component, key, existing) in &wanted {
+            let Some(instance) = *existing else {
+                continue;
+            };
+            let occurrence = self.assembly.occurrence_mut(instance).expect("placed");
+            occurrence.component = *component;
+            occurrence.parent = entry.component;
+            occurrence.pattern = Some(key.clone());
+            desired.insert(instance);
+        }
+        let mut numbers: BTreeMap<ComponentUid, u32> = BTreeMap::new();
+        for (component, key, existing) in wanted {
+            if existing.is_some() {
+                continue;
+            }
+            let number = match numbers.get(&component) {
+                Some(number) => *number,
+                None => self.assembly.next_number(component),
+            };
+            numbers.insert(component, number + 1);
+            let instance = self.assembly.place_numbered(
+                component,
+                entry.component,
+                Transform::IDENTITY,
+                number,
+            );
+            let occurrence = self.assembly.occurrence_mut(instance).expect("placed");
+            occurrence.pattern = Some(key);
+            desired.insert(instance);
         }
         self.assembly.occurrences.retain(|o| {
             o.pattern
@@ -89,19 +125,26 @@ impl DocState {
         if old_sources.len() != new_sources.len() || before.targets.len() != after.targets.len() {
             return;
         }
+        // The places of the sources and targets of `before` (the first of
+        // equal ones), found once: a search of them per copy grew with the
+        // square of the copies (mitcad#3760).
+        let mut source_at: HashMap<&[OccurrenceUid], usize> = HashMap::new();
+        for (i, source) in old_sources.iter().enumerate() {
+            source_at.entry(source.0.as_slice()).or_insert(i);
+        }
+        let mut target_at = PointMap::default();
+        for (i, target) in before.targets.iter().enumerate() {
+            target_at.insert(&[], target, i);
+        }
         for o in &mut self.assembly.occurrences {
             let Some(key) = o.pattern.as_mut().filter(|p| p.feature == uid) else {
                 continue;
             };
-            if let Some(i) = old_sources.iter().position(|s| *s == key.source) {
-                key.source = new_sources[i].clone();
+            if let Some(i) = source_at.get(key.source.0.as_slice()) {
+                key.source = new_sources[*i].clone();
             }
-            if let Some(i) = before
-                .targets
-                .iter()
-                .position(|t| key.target.as_ref() == Some(t))
-            {
-                key.target = Some(after.targets[i].clone());
+            if let Some(i) = key.target.as_ref().and_then(|t| target_at.get(&[], t)) {
+                key.target = Some(after.targets[*i].clone());
             }
         }
     }
@@ -135,39 +178,66 @@ impl DocState {
             }
             _ => Vec::new(),
         };
-        let mut changed = false;
-        let mut desired = Vec::new();
-        for source in &sources {
-            let Ok(component) =
-                crate::joints::path_component(&self.assembly, ComponentUid::ROOT, &source.0)
-            else {
-                continue;
-            };
-            for step in &steps {
-                let key = component_pattern::instance(uid, source, *step);
-                let existing = self
-                    .assembly
-                    .occurrences
-                    .iter()
-                    .find(|o| o.pattern.as_ref() == Some(&key))
-                    .map(|o| o.uid);
-                let instance = match existing {
-                    Some(instance) => instance,
-                    None => {
-                        changed = true;
-                        self.assembly
-                            .place(component, entry.component, Transform::IDENTITY)
-                    }
+        // The copies it has, by their sources and steps, and the copies
+        // wanted, found before any is placed: a search of every occurrence
+        // per copy grew with the square of the copies (mitcad#3721).
+        let mut wanted = Vec::new();
+        {
+            let copies = self.assembly.pattern_copies(uid);
+            let mut seen = HashSet::new();
+            for source in &sources {
+                let Ok(component) =
+                    crate::joints::path_component(&self.assembly, ComponentUid::ROOT, &source.0)
+                else {
+                    continue;
                 };
-                let occurrence = self.assembly.occurrence_mut(instance).expect("placed");
-                if occurrence.component != component || occurrence.parent != entry.component {
-                    changed = true;
-                    occurrence.component = component;
-                    occurrence.parent = entry.component;
+                for step in &steps {
+                    let key = component_pattern::instance(uid, source, *step);
+                    // Released (mitcad#3657): an ordinary occurrence now.
+                    if component_pattern::is_released(component_pattern::released(&entry.def), &key)
+                    {
+                        continue;
+                    }
+                    // (A copy wanted twice is placed once.)
+                    if !seen.insert((source.0.as_slice(), *step)) {
+                        continue;
+                    }
+                    let existing = copies.get(&(source.0.as_slice(), *step)).copied();
+                    wanted.push((component, key, existing));
                 }
-                occurrence.pattern = Some(key);
-                desired.push(instance);
             }
+        }
+        let mut changed = false;
+        let mut desired = BTreeSet::new();
+        // The numbers of the new copies' names, counted on from each
+        // component's next.
+        let mut numbers: BTreeMap<ComponentUid, u32> = BTreeMap::new();
+        for (component, key, existing) in wanted {
+            let instance = match existing {
+                Some(instance) => instance,
+                None => {
+                    changed = true;
+                    let number = match numbers.get(&component) {
+                        Some(number) => *number,
+                        None => self.assembly.next_number(component),
+                    };
+                    numbers.insert(component, number + 1);
+                    self.assembly.place_numbered(
+                        component,
+                        entry.component,
+                        Transform::IDENTITY,
+                        number,
+                    )
+                }
+            };
+            let occurrence = self.assembly.occurrence_mut(instance).expect("placed");
+            if occurrence.component != component || occurrence.parent != entry.component {
+                changed = true;
+                occurrence.component = component;
+                occurrence.parent = entry.component;
+            }
+            occurrence.pattern = Some(key);
+            desired.insert(instance);
         }
         let before = self.assembly.occurrences.len();
         self.assembly.occurrences.retain(|o| {

@@ -5,9 +5,9 @@
 //   a save that changes nothing reported as such;
 // - the click rule MainWindow::onPicked follows outside command panels:
 //   with the preference off a plain click replaces the selection and Ctrl
-//   or Shift adds (only Ctrl in sketch mode); on, a click that picked
-//   something adds, one on empty space clears, Ctrl or Shift on empty space
-//   keeps the selection; a window keeps its own rule either way.
+//   or Shift adds (in sketch mode too since mitcad#3607); on, a click that
+//   picked something adds, one on empty space clears, Ctrl or Shift on empty
+//   space keeps the selection; a window keeps its own rule either way.
 #include "UnitTests.hpp"
 
 #include <cstdio>
@@ -113,23 +113,33 @@ void viewTests() {
   }
 }
 
-// Sketch mode with no tool, as before mitcad#3242 (mitcad#217, #1403).
+// Sketch mode with no tool (mitcad#217, #1403, #3242). Shift adds or
+// removes as Ctrl does (mitcad#3607, GitHub mitcad/Mitcad#1219); that Shift
+// also widens the click to the filter's empty rows is the view's part.
 void sketchTests() {
-  // Off: only Ctrl adds; Shift widens the click instead and replaces.
+  // Off: a plain click replaces; Ctrl, Shift or both keep the selection to
+  // add or remove, and on empty space keep it.
   const ClickSelectionRule off = rule(true, false, false);
   CHECK(!clickKeepsSelection(off, true, kNone));
+  CHECK(!clickKeepsSelection(off, false, kNone));
   CHECK(clickKeepsSelection(off, true, kCtrl));
-  CHECK(!clickKeepsSelection(off, true, kShift));
+  CHECK(clickKeepsSelection(off, true, kShift));
   CHECK(clickKeepsSelection(off, true, kCtrlShift));
-  CHECK(!clickKeepsSelection(off, false, kShift));
+  CHECK(clickKeepsSelection(off, false, kCtrl));
+  CHECK(clickKeepsSelection(off, false, kShift));
+  CHECK(clickKeepsSelection(off, false, kCtrlShift));
+  CHECK(!clickKeepsSelection(off, true, Qt::AltModifier));
   // On (the sketch's own preference): a click on an item adds, empty space
-  // clears unless Ctrl is down; Shift on empty space clears.
+  // clears unless Ctrl or Shift is down.
   const ClickSelectionRule on = rule(true, false, true);
   CHECK(clickKeepsSelection(on, true, kNone));
+  CHECK(clickKeepsSelection(on, true, kCtrl));
   CHECK(clickKeepsSelection(on, true, kShift));
+  CHECK(clickKeepsSelection(on, true, kCtrlShift));
   CHECK(!clickKeepsSelection(on, false, kNone));
   CHECK(clickKeepsSelection(on, false, kCtrl));
-  CHECK(!clickKeepsSelection(on, false, kShift));
+  CHECK(clickKeepsSelection(on, false, kShift));
+  CHECK(!clickKeepsSelection(on, false, Qt::AltModifier));
   // A window in a sketch adds with Ctrl or Shift, either preference.
   for (const bool clickAdds : {false, true}) {
     const ClickSelectionRule window = rule(true, true, clickAdds);

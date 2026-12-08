@@ -16,6 +16,10 @@ namespace mitcad {
 struct LinkedRefusal {
   QString component; // its name
   QString path;      // the link's path as the design saves it
+  // The linked design's name (mitcad#3617): the component's own, or, for a
+  // component of a design linked with its components ("<name> is part of
+  // <design>, which is linked from <path>; …"), that design's.
+  QString owner;
 };
 std::optional<LinkedRefusal> linkedRefusal(const QString& message);
 

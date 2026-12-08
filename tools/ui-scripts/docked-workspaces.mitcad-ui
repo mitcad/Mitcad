@@ -137,7 +137,9 @@ expect-dock-area renderLeftPanel left
 expect-dock-area renderSettingsPanel right
 expect-dock-area renderBarPanel bottom
 expect-dock browserDock hidden
-expect-dock timelineDock hidden
+# View › Panels › Timeline is the user's choice (mitcad#3663): checked
+# while Render hides the Timeline.
+expect-dock timelineDock hidden-by-page
 expect-dock commandDock hidden
 dock-title-context renderLeftPanel
 expect-popup-entries '\bShots\b'

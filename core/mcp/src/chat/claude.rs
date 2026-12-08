@@ -153,13 +153,17 @@ pub fn message(request: &Value) -> Result<Value, String> {
         content.push(json!({"type": "image", "source": {
             "type": "base64", "media_type": media, "data": data}}));
     }
-    let line = json!({
+    let mut frame = json!({
         "type": "user",
         "message": {"role": "user", "content": content},
         "parent_tool_use_id": null,
-    })
-    .to_string()
-        + "\n";
+    });
+    let id = text_field(request, "steering_id");
+    if !id.is_empty() {
+        frame["uuid"] = json!(id);
+        frame["priority"] = json!("next");
+    }
+    let line = frame.to_string() + "\n";
     Ok(json!({"line": line}))
 }
 
@@ -224,6 +228,29 @@ pub struct ClaudeStream {
     streamed: Vec<String>,
 }
 
+fn confirmed_messages(frame: &Map<String, Value>) -> Vec<Value> {
+    if frame
+        .get("parent_tool_use_id")
+        .is_some_and(|id| !id.is_null())
+    {
+        return Vec::new();
+    }
+    let ids = frame.get("user_message_uuids");
+    if let Some(ids) = ids.and_then(Value::as_array) {
+        ids.iter()
+            .filter_map(Value::as_str)
+            .map(|id| super::steering_event(id, "accepted", ""))
+            .collect()
+    } else {
+        frame
+            .get("user_message_uuid")
+            .and_then(Value::as_str)
+            .map(|id| super::steering_event(id, "accepted", ""))
+            .into_iter()
+            .collect()
+    }
+}
+
 impl ClaudeStream {
     pub fn feed(&mut self, line: &str) -> Vec<Value> {
         let line = line.trim_end_matches(['\r', '\n']);
@@ -239,8 +266,16 @@ impl ClaudeStream {
             .unwrap_or_default()
         {
             "system" => self.system(&message),
-            "stream_event" => self.stream_event(message.get("event").unwrap_or(&Value::Null)),
-            "assistant" => self.assistant(message.get("message").unwrap_or(&Value::Null)),
+            "stream_event" => {
+                let mut events = confirmed_messages(&message);
+                events.extend(self.stream_event(message.get("event").unwrap_or(&Value::Null)));
+                events
+            }
+            "assistant" => {
+                let mut events = confirmed_messages(&message);
+                events.extend(self.assistant(message.get("message").unwrap_or(&Value::Null)));
+                events
+            }
             "user" => tool_results(message.get("message").unwrap_or(&Value::Null)),
             "result" => {
                 self.message = None;
@@ -251,12 +286,24 @@ impl ClaudeStream {
                     .and_then(Value::as_bool)
                     .unwrap_or(false)
                     || subtype != "success";
-                vec![json!({
+                let mut events = confirmed_messages(&message);
+                events.push(json!({
                     "kind": "turn_end",
                     "error": error,
                     "subtype": subtype,
                     "text": cut(&string(&message, "result"), MAX_TEXT_CHARS),
                     "session": string(&message, "session_id"),
+                }));
+                events
+            }
+            "control_response" => {
+                let response = message.get("response").unwrap_or(&Value::Null);
+                vec![json!({
+                    "kind": "interrupt_receipt",
+                    "id": response["request_id"],
+                    "success": response["subtype"] == "success",
+                    "cancelled": response["response"]["cancelled"],
+                    "still_queued": response["response"]["still_queued"],
                 })]
             }
             _ => Vec::new(),
@@ -321,6 +368,7 @@ impl ClaudeStream {
         }
         let mut init = json!({
             "kind": "init",
+            "capabilities": message.get("capabilities"),
             "session": string(message, "session_id"),
             "model": cut(&string(message, "model"), 100),
             "bridge": bridge,

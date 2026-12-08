@@ -1604,6 +1604,20 @@ parameters.
     only, for agents; the profile's edges are its places. Every "…
     produced an invalid shape" error keeps the checker's findings
     (`BRepCheck_…`) in its detail only.
+  - Profiles of hundreds of edges (mitcad#2881, GitHub mitcad/Mitcad#928):
+    a widening taper whose walls meet goes through the resolution above,
+    whose fuse merges the result's faces. On Linux that merge once ended
+    the process (OCCT's library called the application's copy of a
+    header function that throws; the port now links OCCT so that each
+    library calls its own, [third_party/vcpkg-ports/README.md](../../../third_party/vcpkg-ports/README.md)).
+    The Extrude builds valid solids or fails with the taper's error, and
+    the application goes on. Test: `cli.taper_many_edges_reported`
+    (`tools/cli/taper-many-edges-reported-test.py`, the reporter's two
+    outlines of about 300 segments each under `MITCAD_MITCAD_REPORTED`,
+    skipped without them): both at 10 mm and 1 degree, two valid solids;
+    one outline and both at 100 mm, each previewed and added, valid
+    solids no lower than the untapered prism or the taper's error in
+    words; also with the AppImage's mitcad-cli (`tools/appimage-test.sh`).
   - A taper works on every curve of a profile (mitcad#1749): splines,
     ellipses and offset curves as well as lines and arcs. Where OCCT's
     draft cannot lean a wall (it leans planes, cylinders and cones only),
@@ -1687,6 +1701,11 @@ parameters.
     its right, side 2 to its left (towards where it bends), and its ends
     are square to it; corners are mitred. A wall thicker than a curve's
     radius on its inside, or one that folds over itself, fails.
+  - `edges` (mitcad#3535): walls along edges of one body instead,
+    `{"body": "F2.b0", "edges": ["E{…|…}", …]}`, as along sketch curves;
+    with `profile_face`, walls around that face's boundary loops. See
+    [Thin Extrude of a body face or body
+    edges](#thin-extrude-of-a-body-face-or-body-edges-mitcad3535).
 - `flip`: reverses the direction (the sketch normal by default).
 - `operation`, `participants`: see the shared rules.
 - `wrap` (optional, mitcad#473): `{"body": "F2.b0", "face":
@@ -1727,11 +1746,13 @@ parameters.
   (`profile_plane`) or an `offset` along its outward normal, and a
   `direction` of its own (mitcad#541, not in the face's plane; the
   distances along it, a taper growing the face in its plane by
-  `d tan(taper)` at distance `d`); no `profiles`, `thin`, `surface`,
+  `d tan(taper)` at distance `d`); no `profiles`, `surface`,
   `curves`, `wrap`, `cut_scope` or start object (refused: `an extrusion
   of a body face starts at the face or offset from it`, `… takes no
-  sketch profiles`, `… has no thin walls, surface, curves or wrap`, `…
-  works on the bodies of its own component, without cut_scope`). Two
+  sketch profiles`, `… has no surface, curves or wrap`, `…
+  works on the bodies of its own component, without cut_scope`); with
+  `thin`, walls around the face's boundary loops ([Thin Extrude of body
+  geometry](#thin-extrude-of-a-body-face-or-body-edges-mitcad3535)). Two
   sides built apart (a taper or a target) leave no face between them
   (`mid(<face>)` only where their shapes differ). A face that is gone,
   not planar without a `direction` (`face F3:side0 is not planar: an
@@ -2535,12 +2556,19 @@ numbers the positions from 0.
   `thread_sizes` query). An NPT size is listed at its pipe's outside
   diameter, an ISO 7-1 size at its gauge diameter.
 - `modeled`: build the 60° profile on the faces (ISO metric, Unified,
-  tyre valve, forming screw, custom, and NPT with `taper`), or the
-  trapezoidal 30° one (trapezoidal, mitcad#893; the others, Whitworth and
-  ISO 7-1, are cosmetic only); otherwise cosmetic: no
+  tyre valve, forming screw, custom, and NPT with `taper`), the
+  trapezoidal 30° one (trapezoidal, mitcad#893), or the 55° one of the
+  Whitworth threads (BSW, BSF, G) and of ISO 7-1 with `taper` (R, Rc;
+  mitcad#3606): flanks at 27.5° to the radius, half a pitch wide at the
+  pitch diameter, flat crests and roots P/6 wide on the size's major and
+  minor diameters (the standard's truncation; its rounded crests and
+  roots, r = 0.137329 P, are left out), so that the thread fits standard
+  mating parts. A taper pipe thread (NPT, ISO 7-1) is modelled only with
+  `taper`: a straight one fails ("an ISO 7-1 thread cannot be modeled
+  straight: …"). Otherwise cosmetic: no
   geometry, listed by the `threads` query (a cosmetic thread's end
   chamfers, below, and a tapering taper pipe thread's cone are cut into
-  the geometry). The profile is ISO 68-1's: flanks at
+  the geometry). The 60° profile is ISO 68-1's: flanks at
   30° to the radius, half a pitch wide at the pitch diameter, flat crests
   and roots on the major and minor diameters. Along the threaded part the
   material becomes the thread: removed beyond the profile, and added up
@@ -2960,8 +2988,10 @@ form lists edge sets:
   kernel's start when left out) to `end` at the chain's other end,
   through the `mid` radii at their positions along the chain (0 to 1 from
   the start, increasing). The radius follows OCCT's smooth interpolation
-  of all the radii, level at both ends, along the whole tangent chain
-  (not confirmed to be the law of `.f3d` variable fillets). Around a
+  of all the radii, level at both ends, along the whole tangent chain;
+  with `"law": "natural"` (mitcad#3687, the law of `.f3d` variable
+  fillets) the natural cubic spline of the radii by arc length instead
+  ([The natural law of a variable fillet](#the-natural-law-of-a-variable-fillet-mitcad3687)). Around a
   closed chain (mitcad#2972) `start` and `end` meet at the start (the
   `start_vertex`, any vertex of the chain, or the kernel's start) and
   must be equal with `mid` radii or a `start_vertex` (`around a closed
@@ -3069,7 +3099,30 @@ form lists edge sets:
   whose radius is about the dressup's own size or less (a 2 mm rounding
   into a corner rounded with 2 mm), the material is kept in a sector about
   the arc's axis instead of a tube round it, which would fold over itself
-  there; the run-out is not built over such an arc. Constant and chord
+  there; the run-out is not built over such an arc. Where the chain runs
+  on round corners tighter than the dressup reaches (a bevel 16 wide
+  along a straight edge whose chain runs on round corners rounded with 3;
+  GitHub #1216, mitcad#3595), neither the dressup over the whole chain
+  (where the kernel builds it, it folds over through their axes and cuts
+  too deep, or no ending builds on it) nor a fillet's kernel's own ends
+  (cut by the one face beyond the vertex while the rounding leaves the
+  body through the faces past it too) can follow them, so first the
+  selected edges are dressed alone: on the part of the body between
+  the planes normal to the chain where they meet the unselected edges (the
+  kernel's chain ends there), at their full size, that part joined to the
+  rest of the body again, and the dressup is then carried on past those
+  vertices against the faces beyond as above; a bevel's plane, a
+  rounding's cylinder runs on until it leaves the body, also through the
+  straight faces past the rounded corners. At an isolated circular edge
+  the dressup's end profile rotates about the edge's axis, continuing the
+  bevel or rounding around the arc. Convex chains only, and only where
+  every selected edge lies on such a chain, a corner past them bends more tightly than the dressup
+  reaches (its largest contact distance) and none of them does: this is
+  checked by geometry first, so that a dressup whose chain has no such
+  corner (the `.f3d` import's candidate definitions among them) pays
+  nothing for it; a fillet's part is rounded by the kernel's one plain
+  try. Where that is not built, the whole chain follows as before
+  (`geometry.chamfer_past_rounded_corners`). Constant and chord
   length fillets and every chamfer do this; variable, asymmetric, spline
   and curvature continuous (G2) fillets that the kernel's own end does
   not build are refused there, in words ("…
@@ -3434,6 +3487,32 @@ form lists edge sets:
   ball of the radius touches both faces`), the person reads the words
   above after its opening clause (`fillet failed; the fillet is wider …`)
   and the kernel's message moves to the `detail`; chamfers likewise.
+  Where the kernel's error is that a dressup inside (a whole chain's, a
+  part's) would leave the body open, the person reads the words above
+  alone, and `the fillet would leave the body open: the geometry kernel's
+  result is not a closed solid` moves to the `detail` (GitHub #1216's 6 mm
+  rounding after its chamfer read both, mitcad#3595).
+  Where every way above fails for a constant rolling-ball rounding of
+  straight edges between two planes whose chain ends at a vertex against
+  a plane face that the rounding's section meets only past where a face
+  beside the edge has ended (GitHub #1216: a cap's edge along a side
+  rounded with 6 after a bevel 16 by 8 across the cap's other end; the
+  rounding's contact on the side meets the bevel 13 mm past the edge's
+  end, the side ends after 5, where a corner rounded with 3 begins), it is
+  built as its section swept straight on until it leaves the body: the
+  body cut in the plane normal to the edge a tenth of the radius before
+  the section first meets the end face, the part before it rounded by the
+  kernel's one plain try (ending flat there), joined to the rest again,
+  and the section, exactly as the kernel built it, carried straight on
+  past the plane, the material inside it that joins the section taken
+  away (mitcad#3595, `geometry.chamfer_past_rounded_corners`). Its face
+  past the plane is `<feature>:face_end(<edge>)`, one face with the
+  rounding's on its cylinder. This is checked by geometry first (one or two
+  selected edges, each with such an end, the end face slanting across the
+  section: one contact meets it at the edge's end or before) and tried only
+  by the outermost fillet, once, after the other ways failed (not again in
+  each inner try), so that other roundings (the `.f3d` import's candidate
+  definitions among them) fail as quickly as before (bundle-dev-526).
 - Past the flat faces at an edge's ends (mitcad#2229, GitHub #566): a
   body rounded all round keeps a flat face at the end of an edge where its
   roundings leave one (GitHub #403's fifth design: the flat face at each
@@ -3741,9 +3820,14 @@ The general form has edge sets with a reference face:
 - `corner` shapes the vertices where three or more bevelled edges meet:
   `chamfer` (default) is OCCT's corner face; `miter` runs the bevels on
   until they meet, with no face of its own (a corner of convex and
-  concave edges is unsupported); `blend` stops the bevels 1.5 times their
-  largest distance from the vertex and closes the corner with a patch
-  tangent to them and through the faces' edges, named `corner(<vertex>)`.
+  concave edges is unsupported); `blend` cuts the bevels across twice
+  their largest distance from the vertex and closes the corner with a
+  patch named `corner(<vertex>)` that meets the bevels and the faces at an
+  angle. Where the ends of those cuts lie in one plane (three planar
+  bevels of a block's corner) the patch is that plane, which also cuts
+  the faces between the bevels straight from one bevel's cut to the next
+  (the corner the `.f3d` files store, mitcad#3693); elsewhere it runs
+  through the faces' edges.
   Where no three bevelled edges meet, `miter` and `blend` make the plain
   chamfer with the warning `the miter corner type shapes nothing here`
   (whether .f3d corner types change two-edge vertices is unknown).
@@ -5301,8 +5385,12 @@ then) and back; under `keep` the names are as they were.
   crown of seven waves that bends as tightly as the reported one, each
   previewed and committed, the volume the section's area times the
   path's length) and
-  `cli.pipe_closed_square_reported` (GitHub #911's design, skipped
-  without it).
+  `cli.pipe_closed_square_reported` (GitHub #911's design, filed with
+  the reported designs under `MITCAD_MITCAD_REPORTED`: a 2 mm square
+  previewed and committed, a 3 mm square, the 3 mm square hollow with a
+  0.5 mm wall and the 3 mm circular control, each one solid with no caps
+  whose volume is the section's area times the path's length; skipped
+  only where the reported designs are not there).
 - `thickness`: makes it hollow, the wall inside the section (`isHollow`
   and `sectionThickness` in .f3d designs); less than the radius of the
   circle inside the section (half the side, a third of the height).
@@ -6460,7 +6548,25 @@ plate took minutes one copy after another.
   material moved to its element and named as the copy-by-copy build names
   it: a copied feature's faces `<pattern>:inst<element>(…)` (or by the
   copy's cell, below), a rounding's faces `<pattern>:chamfer(<the copy's
-  edge>)`. (The removed material carries the names of the faces the
+  edge>)`. Faces the features left in pieces (`#k`; a rounding at an
+  emboss's foot on a revolved face, mitcad#3751) are numbered as that
+  build numbers them: a piece number the feature's tool already has stays
+  inside the copy's name, `<pattern>:inst<element>(<face>#k)`; the pieces
+  the features' operations made are numbered after it,
+  `<pattern>:inst<element>(<face>)#k` and `<pattern>:fillet(<the copy's
+  edge>)#k`, in the order the kernel numbers the copy's pieces where the
+  copy lies (`Kernel::piece_order`: the body as the feature that made them
+  left it, moved to the element), which may differ from the original's.
+  Until then such a pattern was always built copy by copy (`a face the
+  features made is split`). A rounding that meets the body's face
+  tangentially (that rounding at an emboss's foot) still keeps such a
+  pattern on the copy-by-copy build: the material the features changed is
+  cut out of the body by a boolean, which finds the tangent contact only
+  to the kernel's tolerance, so the copy's rounding is trimmed along it
+  slightly differently from the original (a few hundredths of a square
+  millimetre on a rounding of about 300), and the result check refuses the
+  combined result (`the copy at element … has no face … of area …`, or a
+  volume a little off), as it should. (The removed material carries the names of the faces the
   features made, which the copies rename: until mitcad#2888 it had none,
   and a grid of chamfered sockets was always built one copy after another
   in the end.) The removed copies are cut from the body and the added ones
@@ -7586,7 +7692,10 @@ once.
   one away forgets the sketch's light bulb in its own undo step: the new
   extrusion's sketch hides, and shows again when that extrusion is
   deleted, even if it was hidden by hand meanwhile. A second consumer
-  keeps a light bulb set by hand. Deleting a feature forgets its
+  forgets a light bulb set by hand too, so the sketch hides again
+  (mitcad#3605, see
+  [A sketch shown again hides with its next consumer](#a-sketch-shown-again-hides-with-its-next-consumer-mitcad3605));
+  an edit that keeps the consumers keeps it. Deleting a feature forgets its
   visibility; `paste_new` and copied designs start with the defaults.
   Code: `document/browser.rs`.
 - The display state (Origin folder, isolation) is per user: the design
@@ -7926,7 +8035,7 @@ the design file. A body names its appearance by id
 | `coat`, `coat_roughness` | 0–1 | 0, 0.03 | a clear coat over the base (lacquer, car paint) |
 | `emission`, `emission_color` | 0–1000, sRGB | 0, [1, 1, 1] | emitted light: 1 is the colour's own radiance |
 | `opacity` | 0–1 | 1 | a cut-out (glass transmits instead) |
-| `texture` | `{"path", "size": [w, h] mm (default 100 x 100), "rotation" rad, "projection": "box" (default), "planar", "uv" or "grain", "data", "normal", "roughness", "metalness", "occlusion", "source"}` | none | an image for the base colour (PNG or JPEG), with the other maps of its set and where it came from ([Texture map sets](#texture-map-sets)), projected in the body's coordinates: `planar` along Z, `box` from the axis each point of the surface faces most; one repeat of the image is `size`, turned by `rotation` about the projection's axis. `uv` (mitcad#1862) lays it by the body's own texture coordinates (a mesh body imported with them, as a glTF file's), once over 0 to 1 of each, without `size` and `rotation`; a body without them is projected as by `box`. Versions before it refuse `uv`. `grain` (mitcad#2186) lays it along each face's grain: each face from a plane of its own, the image's width along the face's longest side ([Built-in wood and panel textures](#built-in-wood-and-panel-textures)); versions before it refuse `grain`. `path` is relative to the design file's folder or absolute; `data` (base64 of the image file, at most 32 MB) embeds the image in the design file ([Textures](#textures)). The rendered view draws it with all its maps, the shaded view its base colour image (mitcad#2186; by `uv` the base colour) |
+| `texture` | `{"path", "size": [w, h] mm (default 100 x 100), "rotation" rad, "projection": "box" (default), "planar", "uv" or "grain", "data", "normal", "roughness", "metalness", "occlusion", "source", "tint"}` | none | an image for the base colour (PNG or JPEG), with the other maps of its set, where it came from and a `tint` that multiplies its colour ([Texture map sets](#texture-map-sets)), projected in the body's coordinates: `planar` along Z, `box` from the axis each point of the surface faces most; one repeat of the image is `size`, turned by `rotation` about the projection's axis. `uv` (mitcad#1862) lays it by the body's own texture coordinates (a mesh body imported with them, as a glTF file's), once over 0 to 1 of each, without `size` and `rotation`; a body without them is projected as by `box`. Versions before it refuse `uv`. `grain` (mitcad#2186) lays it along each face's grain: each face from a plane of its own, the image's width along the face's longest side ([Built-in wood and panel textures](#built-in-wood-and-panel-textures)); versions before it refuse `grain`. `path` is relative to the design file's folder or absolute; `data` (base64 of the image file, at most 32 MB) embeds the image in the design file ([Textures](#textures)). The rendered view draws it with all its maps, the shaded view its base colour image (mitcad#2186; by `uv` the base colour) |
 | `class` | `metal`, `plastic` (General Plastic), `fdm_plastic`, `resin`, `other` | none: `other` | what it is a look of (mitcad#1102): a material's Add… and the Appearance tool offer the appearances of the material's class first. Set by the user (`null` or `other` takes it away), or on a filament's colour (`fdm_plastic`: a material's own colour, a printer profile's or a 3MF import's filament); the library's come from their ids and are never written |
 
 | Command | Fields | Result |
@@ -7940,7 +8049,9 @@ the design file. A body names its appearance by id
 - The `appearances` query lists the library's appearances in the
   application's order, then the document's: `id`, `name`, the
   parameters, `library` (true for the built-in ones), `display_color`
-  (sRGB: the colour of the shaded view and exports; the base colour),
+  (sRGB: the colour of the shaded view and exports; the base colour,
+  times the texture's `tint` in linear light where it has one,
+  mitcad#3712),
   `class` (its own, a library appearance's by its id, else `other`;
   mitcad#1102),
   `bodies` (the uids of bodies that use it, also those not at the marker)
@@ -8097,6 +8208,36 @@ with a factor, or a factor outside 0 to 1, is refused
 (`texture: normal: only the roughness and metalness maps take a factor`,
 `texture: roughness: the factor must be from 0 to 1, got 1.5`). Versions
 before it refuse `factor`.
+
+The base colour image's colour can be tinted (mitcad#3712): the
+texture's `"tint"`, sRGB `[r, g, b]` each 0 to 1 (default white, the
+image as it is), multiplies the image's colour in linear light, as glTF's
+`baseColorFactor` multiplies its `baseColorTexture`. So one grain set
+gives every wood: Cherry's images tinted dark brown are a walnut.
+`create_appearance` and `edit_appearance` set it as a field of the
+texture (the `appearances` query's texture sent back with it keeps the
+images); `based_on` and the listed texture sent back keep it; a white
+tint is not kept. The appearance's `base_color` keeps its meaning (the
+colour without the image; it does not tint the image), and its
+`display_color` (the shaded view without textures, exports, drawings) is
+the base colour times the tint in linear light. The rendered view, the
+shaded view, the web and glTF exports (as `baseColorFactor`) and the
+USDZ export (as the texture's `scale`) apply it. A component outside 0
+to 1 is refused (`texture: tint: color components must be between 0 and
+1, got [0.5, 1.5, 0.5]`). The design file keeps it, and the comparison
+of versions shows it; versions before it refuse `tint`.
+
+```json
+{"cmd": "create_appearance", "id": "walnut_grain", "name": "Wood - Walnut (grain)",
+ "based_on": "wood_cherry", "roughness": 0.45,
+ "texture": {"path": "wood_cherry-color.jpg", "embedded": true, "projection": "grain", "size": [800, 800],
+             "normal": {"path": "wood_cherry-normal.jpg", "embedded": true},
+             "roughness": {"path": "wood_cherry-roughness.jpg", "embedded": true},
+             "tint": [0.36, 0.24, 0.15]}}
+```
+
+(The texture as the `appearances` query lists `wood_cherry`'s, with the
+tint added: `"embedded": true` keeps `based_on`'s images.)
 
 ```json
 {"cmd": "create_appearance", "name": "Oak veneer", "texture": {
@@ -8381,7 +8522,7 @@ timeline marker.
 | `appearance_image` | `id`, `map` (`base_color` default, `normal`, `roughness`, `metalness`, `occlusion`) | an embedded image of an appearance's texture set: `data` (base64), `format`, `sha256` ([Textures](#textures), [Texture map sets](#texture-map-sets)) |
 | `render_settings` | | the document's render settings, every section and field ([Render settings](#render-settings)) |
 | `bodies` | `properties`, `volumes`, `versions`, `bbox`, `bbox_known` | `uid`, `name`, `component` (when not the root's), `visible`, `material`, `appearance`, `face_appearances` ([Appearances of faces](#appearances-of-faces)) (when set), `mesh`: true for a mesh body ([Mesh bodies in surface operations](#mesh-bodies-in-surface-operations)); with `"properties": true` also `kind` (`solid`, `sheet`: faces or open shells, `mesh`, `empty`), `volume`, `area`, `center`, `bbox` {`min`, `max`} (in the component's coordinates), `faces`, `edges` (counts); with `"volumes": true` only `volume` (cheaper); with `"versions": true` also `version`, the shape's version as 32 hexadecimal digits, which changes whenever the body's shape does (mitcad#689: MCP's command results list the bodies a command changed); with `"bbox": true` also `bbox` without the other properties (mitcad#714: the boxes in MCP's `changes`), measured beside each other, except for the bodies `bbox_known` names ({uid: version}) at their current versions (mitcad#2021: MCP's snapshot after a command measures only the bodies it added or changed) |
-| `profiles` | `hashes`, `sketch` (optional, mitcad#1269: a sketch's uid or name, as [Feature names are not unique](#feature-names-are-not-unique-mitcad1107) reads it; only that sketch's regions; a name or uid no sketch has is refused), `measures` (optional, mitcad#1587: each region's `area` and `center`; MCP asks for them), `point` (optional, `[u, v]` in sketch coordinates, mitcad#1587: only the region that holds it) | `sketch`, `sketch_name`, `region`, `consumed` (an extrude uses it), `face_bounded`: true when an implicit supporting-face boundary participates; `outline` (mitcad#2194: whether the region is in its sketch's outline set, false for a hole's disc; left out for a face-bounded region and for a sketch whose closed curves cross) and `curves_cross` (true on every region of a sketch whose closed curves cross, see [The outline set](#the-outline-set-mitcad2194)); with `"hashes": true` also `hash` (16 hex digits of the region's geometry and sketch frame: the same while the profile's face would be the same); with `"measures": true` also `area` (mm², the outer loop less the holes, from sampled loops) and `center` (its centre of area, `[u, v]`) |
+| `profiles` | `hashes`, `sketch` (optional, mitcad#1269: a sketch's uid or name, as [Feature names are not unique](#feature-names-are-not-unique-mitcad1107) reads it; only that sketch's regions; a name or uid no sketch has is refused), `measures` (optional, mitcad#1587: each region's `area` and `center`; MCP asks for them), `point` (optional, `[u, v]` in sketch coordinates, mitcad#1587: only the region that holds it) | `sketch`, `sketch_name`, `component` (mitcad#3642: the sketch's component, `C0` for the root's; the profile commands take a region by themselves only of the active component), `region`, `consumed` (an extrude uses it), `face_bounded`: true when an implicit supporting-face boundary participates; `outline` (mitcad#2194: whether the region is in its sketch's outline set, false for a hole's disc; left out for a face-bounded region and for a sketch whose closed curves cross) and `curves_cross` (true on every region of a sketch whose closed curves cross, see [The outline set](#the-outline-set-mitcad2194)); with `"hashes": true` also `hash` (16 hex digits of the region's geometry and sketch frame: the same while the profile's face would be the same); with `"measures": true` also `area` (mm², the outer loop less the holes, exact on its curves: lines, arcs, circles, ellipses, elliptical arcs and splines, mitcad#3714) and `center` (its centre of area, `[u, v]`, exact too); `point` decides on the curves themselves (a point 1e-6 mm inside a curved edge is found), see [Exact profile measures](#exact-profile-measures-mitcad3714) |
 | `faces` | `body`; `geometry`, filters `surface`, `min_area`, `max_area`, `normal`, `normal_tolerance`, and `offset`, `limit` ([Faces and edges with geometry](#faces-and-edges-with-geometry)) | per face: `names`, `surface` (`plane`, `cylinder`, …), `area`; with `"geometry": true` also its surface's geometry and `bbox`; with a filter, `offset` or `limit` an object: `total`, `offset`, `faces` (each also with `index`) |
 | `edges` | `body`; `geometry`, filters `curve`, `min_length`, `max_length`, `radius`, `between`, and `offset`, `limit` ([Faces and edges with geometry](#faces-and-edges-with-geometry)) | per edge: `name`, `curve` (`line`, `circle`, …), `length`; with `"geometry": true` also its curve's geometry and `bbox`; with a filter, `offset` or `limit` an object: `total`, `offset`, `edges` (each also with `index`) |
 | `dependents` | `uid` | `dependents`: `uid`, `name` of the features that refer to it, directly or through others, in timeline order (what `delete_feature` with `dependents` deletes too); a cut-scope exclusion is no reference, so a cut that only excludes the feature's component or body is not listed (mitcad#1236) |
@@ -8861,7 +9002,11 @@ is an object, so a command's own `"preview": true`, as `sketch3d.drag`
 takes it, stays the command's) evaluates the command as a command
 panel's [preview](#preview) does, committing nothing; the same command
 sent next commits what the preview computed. A preview whose `status` is
-not `ok` fails the script. With `mitcad-cli run --timings` its line is
+not `ok` fails the script, unless the step has `"error_contains"` beside
+`preview` (mitcad#2697): then the preview must fail, its `status`
+`error` and its `error` containing that text (a panel that refuses
+what it is given, before its OK; `cli.fillet_slot_notch_reported`).
+With `mitcad-cli run --timings` its line is
 `Timing steps[5] preview sheet_flange: 12.40 ms`, so a script times a
 panel's previews and its OK apart (`cli.sheet_flange_plate_timing`).
 
@@ -9053,7 +9198,8 @@ made, in order) and `status` (as the `sketch` query: `dof`,
 result also has `inputs` (mitcad#1897): each point input field with the
 point at it as written (`{"start": "p3", "through": null, "end": "p4"}`;
 `null` where the command makes no point of its own; a spline's `points`
-as a list), and with expression coordinates `coordinates`, see [Point
+as a list; a centre-mode arc's `end`, a direction, is the end point the
+arc made on its side, mitcad#3713), and with expression coordinates `coordinates`, see [Point
 coordinates as expressions](commands-2.md#point-coordinates-as-expressions-mitcad1897).
 
 | Command | Fields | Notes |
@@ -9065,7 +9211,7 @@ coordinates as expressions](commands-2.md#point-coordinates-as-expressions-mitca
 | `sketch.add_line` | `start`, `end` (point inputs), `construction`, `centerline`; `mode` (optional): `two_point` (the default: `start`, `end`) or `midpoint` (`center`, `end`: the line runs through `center` to `end` and as far on the other side; mitcad#1393) | `midpoint` makes a point at `center` (or takes the existing point given) and holds it at the line's middle with a `midpoint` constraint; `made`: the line |
 | `sketch.rectangle` | `mode`: `two_point` (`a`, `b` corners), `three_point` (side `a`–`b`, `c` on the opposite side: a position [x, y] only), `center` (`center`, `corner`); `a`, `b`, `center` and `corner` are point inputs (an existing point is that corner, or the centre point held at the diagonal's middle, mitcad#1269); `construction`; `radius` (value, optional: rounded corners, [Rounded rectangles and fillets of several corners](commands-2.md#rounded-rectangles-and-fillets-of-several-corners)) | four joined lines (counter-clockwise), horizontal and vertical (perpendicular for `three_point`), a construction diagonal with the centre at its midpoint for `center`; with `radius` also four arcs (`made`: the lines, then the arcs) |
 | `sketch.circle` | `mode`: `center` (`center` point input, `radius`), `two_point` (`a`, `b`: a diameter), `three_point` (`a`, `b`, `c`), `two_tangent` (`lines` [2], `radius`, `near`: a position [x, y] only), `three_tangent` (`lines` [3]); `construction`; `a`, `b` and `c` are point inputs: an existing point is held on the circle with a `coincident` (mitcad#1269) | tangent constraints for the tangent modes |
-| `sketch.arc` | `mode`: `three_point` (`start`, `through`, `end`), `center` (`center`, `start`, `end`: the direction of the end, a position [x, y] only, `clockwise`), `tangent` (`from`: an end point of a curve, `end`), `normal` (`from`: an end point of a line or a circular arc, `end`: the arc leaves `from` square to that curve, toward the side `toward` is on, a position [x, y], else the side `end` is on; mitcad#1393, mitcad#1608); `construction`; the other points are point inputs: `start` and `end` are the arc's ends, `center` its centre point, and an existing point as `through` is held on the arc with a `coincident` (mitcad#1269) | `tangent` adds a tangent constraint; `normal` holds the arc's centre on the line with a `coincident`, or adds a construction line from the circular arc's centre to `from` that the new arc is tangent to |
+| `sketch.arc` | `mode`: `three_point` (`start`, `through`, `end`), `center` (`center`, `start`, `end`: the direction of the end, a position [x, y] only, `clockwise`; the result's `inputs.end` is the arc's end point on that side, the end as written also for a clockwise arc, mitcad#3713), `tangent` (`from`: an end point of a curve, `end`), `normal` (`from`: an end point of a line or a circular arc, `end`: the arc leaves `from` square to that curve, toward the side `toward` is on, a position [x, y], else the side `end` is on; mitcad#1393, mitcad#1608); `construction`; the other points are point inputs: `start` and `end` are the arc's ends, `center` its centre point, and an existing point as `through` is held on the arc with a `coincident` (mitcad#1269) | `tangent` adds a tangent constraint; `normal` holds the arc's centre on the line with a `coincident`, or adds a construction line from the circular arc's centre to `from` that the new arc is tangent to |
 | `sketch.polygon` | `center`, `vertex` (point inputs, mitcad#1269: an existing point as `center` is the polygon's centre point, no new one is made; as the `vertex` of an inscribed polygon it is the first corner; a circumscribed polygon's `vertex` is a position [x, y] only), `sides` (3–256), `inscribed` (default true; false: `vertex` is a side's middle), `construction` | joined lines that stay a regular polygon (four degrees of freedom: placement, orientation, size; mitcad#303): inscribed, equal sides with the corners on a construction circle; circumscribed, the sides tangent to a construction circle and the corners on a second construction circle around the same centre point (the first circle is the one through `vertex`). Polygons stored earlier keep their constraints |
 | `sketch.slot` | `mode`: `center_to_center` (`a`, `b`), `center_point` (`center`, `end`: an end's centre), `arc` (`center`, `start`, `end`: the direction of the far end, a position [x, y] only); `width`; the other points are point inputs: an existing point is that end arc's centre, the slot's middle (held at its centre line's middle) or the arc slot's centre (mitcad#1269); `construction` (bool, default false: the outline is construction geometry too, mitcad#3321) | two end arcs, two tangent sides, a construction centre line or arc with the arc centres at its ends, equal end arcs |
 | `sketch.ellipse` | `center` (point input), `major` (end of the major axis; a point input, mitcad#1269), `minor_radius`, `start` and `end` (point inputs; an elliptical arc), `construction` | |
@@ -9089,10 +9235,10 @@ coordinates as expressions](commands-2.md#point-coordinates-as-expressions-mitca
 | `sketch.set_fixed` | `entities`, `fixed` (default true) | |
 | `sketch.drag` | `entity`: a point with `to` [x, y], or a curve with `by` [dx, dy] or `radius`; or `entities` (points and curves) with `by` | pulls as far as the constraints allow; a derived offset's curve or point pulls its source chain by as much; `entities` drags a selection together (see [Dragging a selection](#dragging-a-selection)) |
 | `sketch.move` | `entities` and/or `texts` (texts moved or copied with them, mitcad#1911; see [Moving and copying texts](#moving-and-copying-texts)), and `by` [dx, dy], or `from` and `to` (point inputs: Point to Point, by `to` − `from`, both read before the move; mitcad#1563), or `rotate` {`center` (point input; left out: the entities' middle, mitcad#1563), `angle`}; `copy`; `hold` (constraints added after the move where it was dropped, a moved entity standing for its copy, mitcad#1645; see [Holding moved geometry where it was dropped](#holding-moved-geometry-where-it-was-dropped)); a move is read once: a coordinate written as an expression in `by`, `from`, `to` or `rotate`'s `center` is refused in words (mitcad#1912) | a move keeps the constraints (the points are dragged); a copy copies the constraints among the entities; a derived offset's curves move their source chain, their copies are ordinary curves; `made` lists the copies; a rotation turns what holds the moved geometry to the axes, see [Rotating sketch geometry](#rotating-sketch-geometry) |
-| `sketch.trim` | `curve`, `at` [x, y] | removes the piece around `at` between the curves crossing it; a curve nothing crosses is deleted; a cut end on an existing point becomes that point, so that both curves of a crossing trimmed there share one end; a projected or computed point holds it with a point-to-point `coincident` instead, and elsewhere (a T) the end is a new point on the crossing curve (mitcad#1191, see [Points that become one](#points-that-become-one)); a joined end that meets a curve there tangentially gets a `tangent` to it, and a `tangent` that held the cut-off end to a curve no longer touching it then goes (mitcad#1220, same section); a curve trimmed in the middle falls into two, a line's pieces `collinear` and an arc's or an elliptical arc's `equal`, so that they stay on one line or curve (mitcad#1314); of a closed spline the rest becomes a spline by control points (mitcad#783); refused for a projected curve (linked or not: `sketch.convert_projected` first, mitcad#357, also for `sketch.extend`, `sketch.fillet` and `sketch.chamfer`); on a curve an offset made (either kind) all of that offset's curves first become plain sketch geometry, no longer tied to the source nor made again from it, with the note `the offset is no longer linked to its source` (mitcad#1755, also for `sketch.extend`, `sketch.fillet` and `sketch.chamfer`; see `offsets` in the sketch definition); on a pattern's curve (an original or a copy) that pattern is first freed into plain sketch geometry, with the note `the pattern's copies are now plain sketch geometry` (mitcad#2007, also for `sketch.extend`, `sketch.fillet` and `sketch.chamfer`; see `patterns` in the sketch definition); a trim or an extension that ends on a derived offset's curve ends in a plain point, since its curves take no constraints (mitcad#361) |
+| `sketch.trim` | `curve`, `at` [x, y] | removes the piece around `at` between its cuts: where other curves cross it and at every lone point and other curve's end lying on it (not another curve's centre, an ellipse's major point, a conic's shoulder or a spline's inner point; within a millionth of the sketch's size, at least 1 mm; never its own ends, centre or fit points, and no cut at an open curve's own end), the piece the app's Trim and Break preview (mitcad#3681); a curve with no cut, a closed one with fewer than two, is deleted; a cut at a point lying on the curve ends there in that point, whose point-on-curve constraint on the curve goes; a cut end on an existing point becomes that point, so that both curves of a crossing trimmed there share one end; a projected or computed point holds it with a point-to-point `coincident` instead, and elsewhere (a T) the end is a new point on the crossing curve (mitcad#1191, see [Points that become one](#points-that-become-one)); a joined end that meets a curve there tangentially gets a `tangent` to it, and a `tangent` that held the cut-off end to a curve no longer touching it then goes (mitcad#1220, same section); a curve trimmed in the middle falls into two, a line's pieces `collinear` and an arc's or an elliptical arc's `equal`, so that they stay on one line or curve (mitcad#1314); of a closed spline the rest becomes a spline by control points (mitcad#783); refused for a projected curve (linked or not: `sketch.convert_projected` first, mitcad#357, also for `sketch.extend`, `sketch.fillet` and `sketch.chamfer`); on a curve an offset made (either kind) all of that offset's curves first become plain sketch geometry, no longer tied to the source nor made again from it, with the note `the offset is no longer linked to its source` (mitcad#1755, also for `sketch.extend`, `sketch.fillet` and `sketch.chamfer`; see `offsets` in the sketch definition); on a pattern's curve (an original or a copy) that pattern is first freed into plain sketch geometry, with the note `the pattern's copies are now plain sketch geometry` (mitcad#2007, also for `sketch.extend`, `sketch.fillet` and `sketch.chamfer`; see `patterns` in the sketch definition); a trim or an extension that ends on a derived offset's curve ends in a plain point, since its curves take no constraints (mitcad#361) |
 | `sketch.extend` | `curve`, `at` | extends the end nearest `at` (a line or an arc) to the next curve; an arc extended all the way round becomes a circle; reaching an existing point joins it (a shared end; a projected or computed point holds the end with a point-to-point `coincident` instead), elsewhere the end lies on the curve; result `joined`: the point reached, when it joined one (see [Points that become one](#points-that-become-one)) |
 | `sketch.extend_to_meet` | `a`, `at_a` [x, y], `b`, `at_b` [x, y] (lines and arcs, each picked on the part that stays), `result` (which result, nearest the picks first: 0, the default; counted round) | extends or shortens both curves to a point where their whole lines and circles meet, the two ends becoming one point; constraints and dimensions on the curves keep their meaning (a length or an arc length takes the new value); refused in words where they never meet; result `joined` (the shared point), `results`, `result`; see [Extend to Meet](#extend-to-meet-in-a-sketch-mitcad2178) (mitcad#2178) |
-| `sketch.break` | `curve`, `at` [x, y] (with `mode` `point` also an existing point id), `mode` (`crossings`, the default, or `point`) | splits a curve into pieces that all stay (mitcad#2108): `crossings` (Break) at the crossings that bound the piece around `at`, on one side or both, found as `sketch.trim` finds them (a crossing end on an existing point becomes that point, elsewhere a new point held on the crossing curve); `point` (Split at Point) at the curve point nearest `at`, or at the existing point `at` names, which becomes the pieces' shared end (a projected or computed point holds a new end with a point-to-point `coincident`); the pieces share one point at each split; a line's pieces are `collinear`, each with the one before; an arc's or an elliptical arc's pieces keep the centre (and an ellipse's major point) and so stay on one circle or ellipse without an `equal`; a spline's pieces become splines by control points, `tangent` where they meet when the sketch still solves with it; a circle or an ellipse breaks between the two crossings around `at` into two arcs (the curve keeps the rest, a new curve the piece around `at`), a closed spline into two splines; constraints and dimensions of the curve go to the piece they belong to: one on an end point keeps naming it (on the piece that has it), a point-on-curve goes to the piece the point lies on, a `tangent` or `smooth` to the piece at its point or the piece that touches the other curve, the rest stay on the first piece, which the others follow (a radius, a horizontal, a parallel); a `midpoint` on the curve goes (no piece has the old middle), and so do a line's `equal`, a `symmetric` of the curve and an arc length, each counted in `notes` in words; a line's `length` becomes a driven `distance` between its old ends, with a note; refused in words for a split at an end of the curve, where nothing crosses it (`crossings`), for a closed curve fewer than two curves cross or that `point` would open at one point, and for a projected curve (`sketch.convert_projected` first); an offset's or a pattern's curve is first freed with `sketch.trim`'s notes; result: `made` (the pieces in order along the curve, the curve first), `notes`; one undo step `Break` (`Split at Point` for `point`), and a work step `break` (`split`) |
+| `sketch.break` | `curve`, `at` [x, y] (with `mode` `point` also an existing point id), `mode` (`crossings`, the default, or `point`) | splits a curve into pieces that all stay (mitcad#2108): `crossings` (Break) at the cuts that bound the piece around `at`, on one side or both, found as `sketch.trim` finds them: crossing curves and sketch points lying on the curve (mitcad#3681; a crossing end on an existing point becomes that point, elsewhere a new point held on the crossing curve; a cut at a point lying on the curve splits there in that point, whose point-on-curve constraint goes); `point` (Split at Point) at the curve point nearest `at`, or at the existing point `at` names, which becomes the pieces' shared end (a projected or computed point holds a new end with a point-to-point `coincident`); the pieces share one point at each split; a line's pieces are `collinear`, each with the one before; an arc's or an elliptical arc's pieces keep the centre (and an ellipse's major point) and so stay on one circle or ellipse without an `equal`; a spline's pieces become splines by control points, `tangent` where they meet when the sketch still solves with it; a circle or an ellipse breaks between the two cuts around `at` into two arcs (the curve keeps the rest, a new curve the piece around `at`), a closed spline into two splines; constraints and dimensions of the curve go to the piece they belong to: one on an end point keeps naming it (on the piece that has it), a point-on-curve goes to the piece the point lies on, a `tangent` or `smooth` to the piece at its point or the piece that touches the other curve, the rest stay on the first piece, which the others follow (a radius, a horizontal, a parallel); a `midpoint` on the curve goes (no piece has the old middle), and so do a line's `equal`, a `symmetric` of the curve and an arc length, each counted in `notes` in words; a line's `length` becomes a driven `distance` between its old ends, with a note; refused in words for a split at an end of the curve, where nothing crosses it and no point lies on it (`crossings`), for a closed curve with fewer than two cuts or that `point` would open at one point, and for a projected curve (`sketch.convert_projected` first); an offset's or a pattern's curve is first freed with `sketch.trim`'s notes; result: `made` (the pieces in order along the curve, the curve first), `notes`; one undo step `Break` (`Split at Point` for `point`), and a work step `break` (`split`) |
 | `sketch.insert_spline_point` | `curve` (a spline), `at` [x, y] | a point on the spline where it is nearest `at`: a fit point between its neighbours, or a control point by knot insertion that keeps the shape exactly; result `made`: the new point; see [Insert Point on a spline](#insert-point-on-a-spline) (mitcad#836) |
 | `sketch.remove_spline_point` | `curve` (a spline), `point` (one of its fit or control points) | the point leaves the spline, which stays: a fitted spline is fitted again through the rest, a spline by control points loses the point and one interior knot; constraints and dimensions on the point go with it (unlike `sketch.remove`, which deletes the spline with its point); refused in words where too few points would remain, for a point another curve uses, a projected or derived offset's curve, and the point where a spline by control points closes; see [Remove Point on a spline](#remove-point-on-a-spline) (mitcad#2326) |
 | `sketch.fillet` | `a`, `b` (lines, circular arcs, elliptical arcs (mitcad#3233) or conics, ending together when either leg is curved), or `curves` and/or `points` (corners) for several corners; `radius` (value) | a tangent arc with a radius dimension; lines and arcs keep the old corner as a point on their underlying curve ([Fillets at corners of arcs](commands-2.md#fillets-at-corners-of-arcs)), and a length dimension of either line becomes a distance to it; a conic is trimmed to its exact piece with Coincident and Tangent at the join (mitcad#2255); several corners: one arc each, one radius dimension and the others Equal to the first ([Rounded rectangles and fillets of several corners](commands-2.md#rounded-rectangles-and-fillets-of-several-corners)) |
@@ -9101,8 +9247,8 @@ coordinates as expressions](commands-2.md#point-coordinates-as-expressions-mitca
 | `sketch.edit_offset` | `offset` (`k8`), `distance` (value), `flip`, `corners` (`"sharp"` or `"round"`; left out, as they are) | the distance changes, `flip` moves it to the other side, other `corners` make it again with them (mitcad#1774); the curves keep their ids; when other curves vanish at the new distance the offset is made again, kept curves keeping their ids and a curve that comes back getting a new one (mitcad#1234) |
 | `sketch.mirror` | `entities`, `axis` (a line `c4`, or the sketch's own axis `"x"` or `"y"`, made in the same undo step when the sketch has none, see [The sketch's axes and origin as entities](commands-2.md#the-sketchs-axes-and-origin-as-entities); mitcad#876) | copies with symmetric constraints (an ellipse copy also keeps an equal minor radius); points on the axis are shared; the axis line among `entities` is left out (refused only when nothing else is left), and a point whose curve is mirrored too (a circle's centre picked with the circle) gets no symmetry of its own, which would be redundant (mitcad#876); lines, circles and arcs that share points hold each point once (see [Mirror holds each point once](#mirror-holds-each-point-once-mitcad3491)) |
 | `sketch.circular_pattern` | `entities`, `center` (point input; a new point is fixed, or, with a coordinate written as an expression, held by signed dimensions from the origin in both coordinates so that it follows the parameters, mitcad#1912), `count` (originals included), `angle` (value, default a full turn; negative: clockwise), `symmetric` (bool, default false: the originals are the middle instance of an odd `count`, the others turned to both sides, over `angle` in all; mitcad#2693), `radial_count` (default 1: rows outward along each turned direction, the first row included, at most 1000 instances in all) and `radial_spacing` (value, positive, needed for more than one row: the distance between rows along the line from `center` through the middle of the originals' points; mitcad#2693) | a `patterns` record; result `constraints` [the pattern's id] |
-| `sketch.rectangular_pattern` | `entities`, `direction` (default [1, 0]), `direction2` (the second direction, at any angle to the first but parallel, refused then; left out: a quarter turn counter-clockwise from the first, mitcad#1969), `count` [n1, n2], `spacing` [s1, s2] (values, signed: a negative spacing goes against its direction, mitcad#447; not zero), `symmetric` ([bool, bool], default none: per direction the originals are the middle instance, an odd count, and the copies lie on both sides) | as above |
-| `sketch.edit_pattern` | `pattern` (`k5`), and any of `count` (n, or [n1, n2]), `angle`, `spacing`, `direction`, `direction2` (`null`: back to a quarter turn from the first; left out: kept), `center` (as `sketch.circular_pattern`'s), `entities` (the originals), `symmetric` (a circular pattern's bool, a rectangular one's [b1, b2]), `radial_count` and `radial_spacing` (a circular pattern's; a spacing stays stored when the rows go back to one; mitcad#2693) | the copies follow |
+| `sketch.rectangular_pattern` | `entities`, `direction` (default [1, 0]), `direction2` (the second direction, at any angle to the first but parallel, refused then; left out: a quarter turn counter-clockwise from the first, mitcad#1969), `count` [n1, n2], `spacing` [s1, s2] (values, signed: a negative spacing goes against its direction, mitcad#447; not zero), `symmetric` ([bool, bool], default none: per direction the originals are the middle instance, an odd count, and the copies lie on both sides), `guide` and `size_increment` (mitcad#3525: see "Guided copies and size increments of sketch rectangular patterns") | as above |
+| `sketch.edit_pattern` | `pattern` (`k5`), and any of `count` (n, or [n1, n2]), `angle`, `spacing`, `direction`, `direction2` (`null`: back to a quarter turn from the first; left out: kept), `center` (as `sketch.circular_pattern`'s), `entities` (the originals), `symmetric` (a circular pattern's bool, a rectangular one's [b1, b2]), `radial_count` and `radial_spacing` (a circular pattern's; a spacing stays stored when the rows go back to one; mitcad#2693), `guide` and `size_increment` (a rectangular pattern's, `null` takes one away; mitcad#3525) | the copies follow |
 | `sketch.project` | `source`: an edge, a face (its outline seen along the sketch's normal: its boundary edges without the seams off the outline, and its silhouettes; see [Projecting a curved face](#projecting-a-curved-face), mitcad#1265) or a vertex of the bodies before the sketch (left out only for a section of a whole `body`, mitcad#736), or a curve or point of an earlier sketch, `{"sketch": "F1", "curve": "c4"}` / `{"point": "p3"}`, or `{"sketch": "F1"}` for all its curves (see [Projecting another sketch's curves and points](commands-2.md#projecting-another-sketchs-curves-and-points), mitcad#904), or a construction plane, axis or point or an origin datum, `{"datum": "F5"}` / `{"datum": "z"}` (a guide line or a point, see [Construction planes, axes and points as sketch references](#construction-planes-axes-and-points-as-sketch-references-mitcad3238)), `body` (optional; none for a sketch's geometry or a datum), `linked` (default false), `occurrence` and `context` (optional: geometry of another component, see [Geometry of other components](commands-2.md#geometry-of-other-components)), `section` (default false: a face's or a body's section curves, or the crossing points of an edge or of another sketch's curves, instead; see [Section curves in sketches](commands-2.md#section-curves-in-sketches)) | fixed reference entities, a curve or point the same as another of the source once; a planar B-spline seen edge on is the line between its extreme points (mitcad#389), as a conic is; a linked projection follows its source when the model changes, each entity the fresh curve of its kind most like it (`by_geometry` in its record, since 0.4.1); a projection without it (files of earlier versions, imports) follows only a source whose curves come back of the same kinds, in the same order and joined the same way, or the same curves listed in another order or from another start, only moved or resized (each pairs with one of its kind, none is left over and nothing tears; mitcad#1303), and otherwise keeps its geometry and warns (mitcad#249); one that cannot follow is repaired by [Project Again](#project-again); joined to the projected geometry already in the sketch, see [Projected outlines and their offsets](#projected-outlines-and-their-offsets) |
 | `sketch.import_dxf` | `path` (.dxf), `unit` (of a drawing that names none: `mm` default, `cm`, `m`, `in`, `ft`), `at` (the sketch point the drawing's origin goes to, default [0, 0]), `layers` (only the entities on these layers; all when left out; a layer with nothing on it is refused) | as other edits, and `curves`, `points` (shared points made), `text_count`, `warnings`; undo step `Insert DXF into Sketch1`; see [DXF](#dxf-into-sketches) |
 | `sketch.import_svg` | `path` (.svg), `scale`, `at`, `stroke_outline` (mitcad#473) | see [SVG](#svg-into-sketches) |
@@ -10792,7 +10938,8 @@ the new file's folder.
 - `references`, in timeline order: `feature` and `feature_name` (the
   feature that refers; for made bodies and joints the one outside),
   `kind` (`sketch_plane`, `projection`, `construction`, `body`,
-  `made_bodies`, `cut_target`, `joint`, `point`, `axis`), `target` (where
+  `made_bodies`, `cut_target`, `joint`, `point`, `axis`, `profile`:
+  mitcad#3585), `target` (where
   it points: an
   occurrence path's name such as `Plate:1`, or the component a feature
   outside is in), `frozen` (false: left out) and `message`, one line for
@@ -11073,6 +11220,10 @@ at that point:
   and neither does a joint whose motions are all driven (its values can
   change, and a later joint that contradicts them fails naming it): they
   are solved as before.
+- A copy that a pattern of components or Pattern at Points places stays
+  in the solves of the component it is placed in as a grounded one does
+  (mitcad#3594, [Joints keep a pattern's copies in line](#joints-keep-a-patterns-copies-in-line-mitcad3594)):
+  a joint on it moves its other side.
 - The units that moved get placement changes of the joint feature (each
   occurrence's placement set), applied as `move_occurrence`'s are; the
   occurrences' own placements stay the starting ones (`state` `placed`,
@@ -11680,7 +11831,7 @@ tests `constraint_tests.rs`, `core/solver/tests/rigid/rigid_constraints.rs`,
 
 | Query | Fields | Result |
 |---|---|---|
-| `joints` | | also `constraints`: every constraint set in timeline order: `uid`, `name`, `type`, `component`, `rows` (`row` from 1, `type`, `a` and `b` {`occurrence`, `path`}, `holds` at the marker, `value` of a row with limits), `status`, `error`, `state` (`placed`, `satisfied`, or the status), `moved`, `solved` (every row holds) |
+| `joints` | | also `constraints`: every constraint set in timeline order: `uid`, `name`, `type`, `component`, `rows` (`row` from 1, `type`, `a` and `b` {`occurrence`, `path`}, `holds` at the marker, `value` of a row with limits, `moved_off_by`: the uid of the later feature that moved a row that held off it, [Constraint rows a later Move moves off](#constraint-rows-a-later-move-moves-off-mitcad3727)), `status`, `error`, `state` (`placed`, `satisfied`, or the status), `moved`, `solved` (every row holds) |
 | `constraint_row` | `a`, `b` (references; `occurrence` from `component`, uids or names), `a2`, `b2`, `type` (optional), `parallel` (a center's, default false), `component` (the active one when left out) | `kinds` {`a`, `b`: `point`, `plane`, `axis`, `circle`, `cylinder`, `sphere`}, `types` (those the references fit, the likeliest first: two circles an insert, a circle and a cylinder an axis insert, a cylinder or sphere with a plane, or spheres, a tangent, else an align), `type` (the first), `measures` (in the component at the marker: `offset` a's origin above b's plane or a points' distance, `angle` between the z axes, `twist` a's x axis about b's z); with `type`: `fits` and `error`, and `reference` (`a`, `a2`, `b` or `b2`) when a center's error is about one reference |
 
 The `.f3d` import brings the file's assembly relationships in as
@@ -11699,7 +11850,7 @@ constraints.
 |---|---|---|
 | `import_file` | `path` (.step/.stp, .iges/.igs, .brep/.brp, .stl, .obj, .glb/.gltf: [glTF import](#gltf-import), .3mf: [3MF import](#3mf-import)), `name` (of the feature, optional), `unit_mm` (STL and OBJ: mm per file unit, default 1), `structure` (STEP: `components` default, `base`; [STEP assemblies as components](#step-assemblies-as-components-mitcad1274)), `wrap` (into a new component named after the file; default true for STEP, IGES and BRep into a design with content, else false; [Imports into a component of their own](#imports-into-a-component-of-their-own-mitcad1629)) | `uid`, `name`, `bodies`: `uid`, `name`, `kind`; `warnings` when empty bodies were left out; a STEP assembly kept also `structure`, `components`, `occurrences`; wrapped also `component`: `uid`, `name`, `occurrence` |
 | `export` | `path`, `bodies` (uids or names; all at the marker when left out), `visible` (with no `bodies`: only the bodies the design shows, [Export of the visible bodies](#export-of-the-visible-bodies-mitcad3191)), `format` (by extension when left out: `step`, `iges`, `stl`, `obj`, `brep`, `3mf`, `usdz`, `urdf`: a ROS 2 package, [URDF](#urdf)), `schema` (`ap214` default, `ap242`), `unit` (STEP, IGES, STL, OBJ, 3MF: `mm` default, `cm`, `m`, `in`, `ft`; [Mesh files](#mesh-files-in-a-unit-with-a-longest-edge)), `refinement` (STL, OBJ, 3MF, USDZ: `low`, `medium` default, `high` or `{"deviation": mm, "angle": radians, "face_triangles": n, "max_edge": mm}`; see [Mesh refinement](#mesh-refinement)), `ascii` (STL), `colors` (body uid or name: sRGB in [0, 1]), `coordinates` (`design` default, `component`, or `{"frame": <coordinate system>}`: [Coordinate System](commands-2.md#coordinate-system-mitcad1775)), `occurrence` (a path), `design_folder` (USDZ: the folder relative texture paths are relative to, the design file's), `dialect` (3MF: the slicer whose print settings go with the bodies, [Print profiles](commands-2.md#print-profiles)), `on_bed` (3MF, STL, OBJ: on the print bed faces, [Print bed faces](commands-2.md#print-bed-faces)), `center`, `drop` and `auto_orient` (on the bed, each true by default: [Centered, dropped and oriented on the bed](commands-2.md#centered-dropped-and-oriented-on-the-bed)), `spacing` (on the bed: mm between neighbouring pieces beyond their brims, 5 default; [Spacing beyond the brims](commands-2.md#spacing-beyond-the-brims)), `occurrences` and `whole` (3MF: the placements written and the occurrences sent whole, [Export by occurrences](commands-2.md#export-by-occurrences)), `animation` (USDZ: time-sampled placements, [Animated USDZ](#animated-usdz)), `print_colors` (USDZ: the print colours by height, [Filament changes at print heights](commands-2.md#filament-changes-at-print-heights)) | `path`, `format`, `bodies` (uids); 3MF also `meshes`, `skipped`, and with `dialect` `dialect`, `filaments`, `warnings`, `printed` ([Print profiles](commands-2.md#print-profiles), mitcad#1052), `filament_changes` (the events written, mitcad#1596); USDZ also `materials`, `skipped`, `warnings`, and with `animation` `animation` (`fps`, `start`, `end`, `frames`, `moved`) |
-| `export_sketch` | `sketch` (uid or name; of a shared name the only sketch, [Feature names are not unique](#feature-names-are-not-unique-mitcad1107)), `path` (.dxf), `version` (`r2000` default, `r12`), `units` (the file's length unit, `mm`, `in`, … as `set_units` reads them; the design's when left out, [DXF units](#the-length-unit-of-dxf-exports-mitcad1408)), `construction` (bool, default false: also the construction curves and center lines, on the layer `construction`; [construction geometry](#construction-geometry-in-a-sketchs-dxf-mitcad1445)), `points` (bool, default true: the free-standing points as POINT entities on the layer `POINTS`; [points](#points-in-a-sketchs-dxf-mitcad1963)) | `path`, `entities`, `units` (the unit written), `construction` (whether construction geometry was written), `points` (whether the points were written) |
+| `export_sketch` | `sketch` (uid or name; of a shared name the only sketch, [Feature names are not unique](#feature-names-are-not-unique-mitcad1107)), `path` (.dxf, or .igs or .iges for the curves as wire geometry, [IGES](#a-sketchs-curves-in-an-iges-file-mitcad3540)), `version` (`r2000` default, `r12`), `units` (the file's length unit, `mm`, `in`, … as `set_units` reads them; the design's when left out, [DXF units](#the-length-unit-of-dxf-exports-mitcad1408)), `construction` (bool, default false: also the construction curves and center lines, on the layer `construction`; [construction geometry](#construction-geometry-in-a-sketchs-dxf-mitcad1445)), `points` (bool, default true: the free-standing points as POINT entities on the layer `POINTS`; [points](#points-in-a-sketchs-dxf-mitcad1963)) | `path`, `entities`, `units` (the unit written), `construction` (whether construction geometry was written), `points` (whether the points were written); of an IGES file `path`, `format` (`iges`), `curves`, `units`, `construction`, `points` (false) |
 
 - `import_file` adds one base feature: a body per STEP part or solid,
   IGES solid, BRep compound member or OBJ object, one mesh body for STL;
@@ -11748,8 +11899,9 @@ constraints.
   unless another name of the file rules it out. Test: `geometry.io`
   (`test_step_name_code_pages`).
 - `export` writes the bodies with their display names and colours
-  (`colors`, else the colours of imported bodies; for STEP, IGES, OBJ,
-  3MF; USDZ writes the bodies' appearances, [USDZ](#usdz)); STEP and IGES
+  (for 3MF `colors`, else the colours of imported bodies; for STEP, IGES
+  and OBJ `colors`, else each body's look as the view shows it, so that
+  every body has a colour ([STEP, IGES and OBJ colours](#the-body-colours-of-step-iges-and-obj-exports-mitcad3677)); USDZ writes the bodies' appearances, [USDZ](#usdz)); STEP and IGES
   also the faces' appearances as the faces' colours ([Faces coloured on
   their own](#faces-coloured-on-their-own-in-step-and-iges-files-mitcad2313)). Mesh bodies go
   only to STL, OBJ, BRep, 3MF and USDZ. It changes nothing (no
@@ -12820,7 +12972,7 @@ first, then those the file's history suggests without them.
 
 | IR `objectType` | MitCad | Fields |
 |---|---|---|
-| `FilletFeature` | `fillet` | each `edgeSets[]` item a set: `ConstantRadiusFilletEdgeSet` → `constant` (`radius`), `ChordLengthFilletEdgeSet` → `chord_length`, `VariableRadiusFilletEdgeSet` → `variable` (`startRadius`, `endRadius`; `midRadii` with `midPositions` → `mid`), an asymmetric set (`offsetOne`, `offsetTwo`, `isFlipped`) → `asymmetric` (`distance1`, `distance2`, `flip`; which face takes which offset is unknown, so the other way round is a guess the history may pick); `continuity` Curvature (or legacy `isG2`) → `curvature` with `tangencyWeight` → `tangency_weight`; `isTangentChain` → `tangent_chain`; `isRollingBallCorner` → `rolling_ball_corners`; entities that are faces → `faces`, a feature → its faces. G2, asymmetric and mid radius sets and setback corners follow MitCad's own conventions, so they are matched against the history within 0.5 %; what the kernel cannot build falls back |
+| `FilletFeature` | `fillet` | each `edgeSets[]` item a set: `ConstantRadiusFilletEdgeSet` → `constant` (`radius`), `ChordLengthFilletEdgeSet` → `chord_length`, `VariableRadiusFilletEdgeSet` → `variable` (`startRadius`, `endRadius`; `midRadii` with `midPositions` → `mid`), an asymmetric set (`offsetOne`, `offsetTwo`, `isFlipped`) → `asymmetric` (`distance1`, `distance2`, `flip`; which face takes which offset is unknown, so the other way round is a guess the history may pick); `continuity` Curvature (or legacy `isG2`) → `curvature` with `tangencyWeight` → `tangency_weight`; `isTangentChain` → `tangent_chain`; `isRollingBallCorner` → `rolling_ball_corners`; entities that are faces → `faces`, a feature → its faces. a variable set takes `"law": "natural"` and, as one edge without a tangent chain, the `start_vertex` at the file edge's start point (mitcad#3687); a set with mid radii is matched within the plain tolerance. G2 and asymmetric sets and setback corners follow MitCad's own conventions, so they are matched against the history within 0.5 %; what the kernel cannot build falls back |
 | `ChamferFeature` | `chamfer` | `EqualDistanceChamferEdgeSet` → `equal_distance`; `TwoDistancesChamferEdgeSet` → `two_distances` with `reference_face` = the face left of each edge (sets split by face), `isFlipped` → `flip`; `DistanceAndAngleChamferEdgeSet` → `distance_angle` with `reference_face` = the face right of the edge, `isFlipped` → `flip`; `cornerType` `ChamferCornerType`, `MiterCornerType`, `BlendCornerType` → `corner` `chamfer`, `miter`, `blend` (miter and blend matched within 0.5 %) |
 | `ShellFeature` | `shell` | `inputEntities` faces → `faces`, a body → none; `insideThickness`, `outsideThickness`, `isTangentChain`, `shellType` RoundedOffset → `rounded` |
 | `DraftFeature` | `draft` | `inputFaces` → `faces` (one feature per body), `plane` (a planar face or a plane) → `plane`, `draftDefinition.angle` → `angle`, `isTangentChain` → `tangent_chain`; `flip` for a face (the `.f3d` file pulls out of the material) or `_ipt_flip` (the `.ipt` decoder's, from the pull direction it read, mitcad#2789), the other way a guess after it; a second angle and a parting-line draft about one face as guesses; a zero angle, several neutral faces or parting faces → fallback (mitcad#1363) |
@@ -12972,7 +13124,7 @@ What the document gets:
 | Revolution, Groove | `revolve` join / cut; the axis: a sketch's H or V axis (its axis line), `Axis<n>` (its n-th construction line), `Edge<n>` (that line), an origin axis, a datum line, a straight edge; 360° → `full`, Midplane → `symmetric` (half each way), TwoAngles → `two_sides`, UpToFace, UpToShape (one face, a plane, a body) and UpToFirst → `to_object`, UpToLast → `to_object` of the Body's body `through` it (mitcad#539; FreeCAD has computed none), a groove's ThroughAll → `full` | the angle's sign; up to an object also about FreeCAD's axis (`Base`, `Axis`) either way; a groove of another type also by its angle (FreeCAD 1.0's grooves read only Angle, Midplane and Reversed) |
 | Fillet | `fillet`, constant radius, on the edges and faces (an edge FreeCAD merged: MitCad's pieces along it, by the two faces each lies between where every edge between them is a piece, mitcad#793); `UseAllEdges` → a set of `all_edges` (every edge of the body when the fillet is computed, so edges a sketch edit adds are rounded too) | |
 | Chamfer | `chamfer` `equal_distance`, `two_distances` (Size, Size2), `distance_angle` (Size, Angle); edges as for Fillet (`UseAllEdges` → `all_edges`) | `flip` both ways |
-| Hole | `hole` at the profile sketch's circles' and arcs' centres (`sketch_points`), Diameter, depth (DrillForDepth taken off) or through all, flat or angled point, counterbore, countersink, counterdrill, Tapered → `taper` (90° less TaperedAngle; FreeCAD's drill point is as high as the straight hole's: the tip angle from the wall's end that gives it); a cosmetic ISO metric, Unified (UNC, UNF, UNEF: `1/4-20 UNC`), Whitworth (BSW, BSF: `1/4-20 BSW`; BSP: `G 1/4`), NPT (`1/4-18 NPT`) or tyre valve (ISOTyre, `5V1`) thread over the hole's depth → a cosmetic `thread` on the walls (the size from the version's list for the thread type, `ThreadSize[ISOMetricProfile]` in `data/enums.json`; the hole keeps FreeCAD's diameter), other threads left out (`partial`); a modelled ISO metric or Unified thread → first as FreeCAD cuts it: per hole a fixed `construction_plane` through the axis, a `sketch` of the groove's section (60° flanks, the root P/8 wide at the major diameter plus the class's clearance; 1.1's quadrilateral, the older hexagon) and a `helix` cutting it from a pitch above the top as deep as FreeCAD's thread runs (through all: two pitches past the body), then the `hole`; then a modelled `thread` (MitCad's basic profile cut from FreeCAD's bore); both stay 1.3e-6 to 2e-6 (the groove) off FreeCAD's thread, so these fall back; Whitworth and NPT ones and those FreeCAD did not model fall back at once, tyre valve ones (FreeCAD rounds their crests) after the thread is tried | `flip` both ways |
+| Hole | `hole` at the profile sketch's circles' and arcs' centres (`sketch_points`), Diameter, depth (DrillForDepth taken off) or through all, flat or angled point, counterbore, countersink, counterdrill, Tapered → `taper` (90° less TaperedAngle; FreeCAD's drill point is as high as the straight hole's: the tip angle from the wall's end that gives it); a cosmetic ISO metric, Unified (UNC, UNF, UNEF: `1/4-20 UNC`), Whitworth (BSW, BSF: `1/4-20 BSW`; BSP: `G 1/4`), NPT (`1/4-18 NPT`) or tyre valve (ISOTyre, `5V1`) thread over the hole's depth → a cosmetic `thread` on the walls (the size from the version's list for the thread type, `ThreadSize[ISOMetricProfile]` in `data/enums.json`; the hole keeps FreeCAD's diameter), other threads left out (`partial`); a modelled ISO metric or Unified thread → first as FreeCAD cuts it: per hole a fixed `construction_plane` through the axis, a `sketch` of the groove's section (60° flanks, the root P/8 wide at the major diameter plus the class's clearance; 1.1's quadrilateral, the older hexagon) and a `helix` cutting it from a pitch above the top as deep as FreeCAD's thread runs (through all: two pitches past the body), then the `hole`; then a modelled `thread` (MitCad's basic profile cut from FreeCAD's bore); both stay 1.3e-6 to 2e-6 (the groove) off FreeCAD's thread, so these fall back; NPT ones and those FreeCAD did not model fall back at once, Whitworth ones (MitCad's 55° profile with flat crests and roots, mitcad#3606) and tyre valve ones (FreeCAD rounds their crests) after the thread is tried | `flip` both ways |
 | Mirrored, LinearPattern, PolarPattern | `mirror`, `rectangular_pattern` (1.1's second direction too), `circular_pattern` of the originals' MitCad features (`identical`), or of the body (TransformMode whole shape: `combine`, the copies joined to it; of a Body of several solids also `combine_any`, each copy joined to every body it touches, mitcad#1006); planes and axes as above (a sketch's V axis as a mirror plane: the plane through it along the normal); extent or spacing | the distance's or angle's sign |
 | MultiTransform | of the originals' features: one transformation as that feature; two LinearPatterns → one `rectangular_pattern` of two directions; two Mirrored → both `mirror`s, a `construction_axis` where their planes meet (`two_planes`) and a `circular_pattern` of 2 about it (the half turn); otherwise (any sequence of Mirrored, LinearPattern and PolarPattern) each transformation a `mirror` or pattern of the one before (patterns of patterns). A Scaled transformation (mitcad#539): first (or alone) → a `scale_pattern` of the originals (Occurrences, Factor), the transformations after it patterns of it; after others → the `scale` (Factor) of the pattern or mirror before it, with `scale_groups` (Occurrences) unless it has as many elements: FreeCAD scales the copies before it in that many runs, each about its own centre; more runs than that one's elements (mitcad#542) → the same scale counted over all the copies before it (`scale_copies`) on that one and on the patterns before it (after two LinearPatterns also one `rectangular_pattern` of two directions with `scale`); several Scaled transformations → their scales on the patterns before each (`scales` where one scales already), the factors multiplying. FreeCAD 1.0 and 1.1 leave out every copy but the original whose factor is 1 once a Scaled transformation follows others (0.21 keeps them; mitcad#542, measured): those readings, first for 1.0 and 1.1, give each pattern the `skipped_copies` of its own such copies (the patterns after it still copy them). Of the whole body (TransformMode whole shape, 1.0 and 1.1; mitcad#539, mitcad#547) → the first transformation a `mirror` or pattern of the body, each next one of the one before (a pattern of patterns of the body: the body as it was at every product of the elements, FreeCAD's product of the transformations), all with `combine`; Scaled ones there as above (`scale_pattern` of the body first; scales, runs and `skipped_copies` of the body's copies), with `scale_center` the Body's origin (FreeCAD's centre in body mode, carried with each copy). Its transformations are no features of their own | the signs of the directions |
 | Scaled (alone, not in a MultiTransform) | `scale_pattern` of the originals' features (Occurrences, Factor) | |
@@ -14048,7 +14200,10 @@ texture coordinates, mitcad#1862); no history.
   `box`. The factors stay the appearance's values, used where there is
   no map; where the image of metalness and roughness is a map, the factor
   that is not 1 goes with it too (`factor`, mitcad#1874), as glTF
-  multiplies the channels by them. A material with
+  multiplies the channels by them. The base colour factor of a material
+  with a base colour image is the texture's `tint` too where it is not
+  white (mitcad#3712, as sRGB), as glTF multiplies the image by it; the
+  appearance's base colour stays the factor. A material with
   other images but no base colour image has no texture (a warning says
   so). The bodies also keep the base colour as their colour.
 - **Wrap:** into a design with content, the file comes in inside a new
@@ -18206,18 +18361,20 @@ neither is open to external clients. The model's side is
 
 | Function | Request | Answer |
 |---|---|---|
-| `begin_edit_in_place(linked, holder, request)` | `component` (the holder's linked component, uid), `holder` (the holder's name in the messages; left out: its root's name) | `component`, `name` (its name in the holder), `context` (the component of `linked` that shows the assembly), `occurrence` (its occurrence), `feature` (its base feature; null when the assembly has no other body), `bodies` (the assembly's bodies in `linked`) |
+| `begin_edit_in_place(linked, holder, request)` | `component` (the holder's linked component, uid), `holder` (the holder's name in the messages; left out: its root's name) | `component`, `name` (its name in the holder), `context` (the component of `linked` that shows the assembly), `occurrence` (its occurrence), `feature` (its base feature; null when the assembly has no other body), `bodies` (the assembly's bodies in `linked`), `active` (the component active in `linked`: its root, or the sub-assembly edited, mitcad#3657) |
 | `finish_edit_in_place(holder, linked, request)` | `component`, `base` (the holder's folder; left out: the one it was read from) | `changed` (the design changed in the mode), `saved` (its file holds it), `updated` (the components that took it), `messages` (a line each, as `update_link`'s: `<name> takes the edits made in place`), `label` (the holder's undo step, null without one) |
 
 - **What may be edited in place.** A design linked from a file, shown in
   full: refused in words for a component that is not linked ("<name> is
   not a linked design; only a design linked from a file is edited in
   place"), a library part ("…; it changes only in its library"), a
-  component inside a design linked with its components (mitcad#2209: "…
-  is part of <design>, a linked design: edit <design> in place, or open
-  it"; the linked design itself may be), a
   design linked with options and one shown by its envelope ("…; show it in
-  full first"). A design is edited in place in one holder at a time.
+  full first"). A design is edited in place in one holder at a time. A
+  component inside a design linked with its components (mitcad#2209), a
+  sub-assembly of it, is edited in place through that design since
+  mitcad#3657 ([An assembly's datums and patterns of components](#an-assemblys-datums-and-patterns-of-components-mitcad3657));
+  one the design no longer has is refused ("<name> is no longer in the
+  design of <design>; Update Link reads it again").
 - **The assembly around it.** `begin_edit_in_place` takes from the holder
   every other visible body as it is placed now (the component's own
   occurrences left out), in the coordinates of the component where its
@@ -22593,20 +22750,45 @@ name).
   none: a full-profile insert) corrects it by `(r_std - r)(1/sin(a/2) -
   1)`, `r_std` the full profile's root radius (H/6 outside and H/8 inside
   on the 60-degree profile, the Whitworth root, NPT's 0.033 P flat): deeper
-  for a sharper tip, shallower for a blunter one. Without `thread` the
-  depth stays 0.6134 P outside and 0.5413 P inside whatever the tool (a
-  manual 55-degree insert too) and the tip radius is not applied, so jobs
-  saved before keep their depth, their toolpaths and their programs.
+  for a sharper tip, shallower for a blunter one. Without `thread` a
+  full-profile insert takes 0.6134 P outside and 0.5413 P inside whatever
+  its angle (a manual 55-degree insert too); a partial-profile insert's
+  tip, on an operation that takes up the correction (below), is corrected
+  as an ISO thread's for a 60-degree insert (about 0.7578 P - r outside,
+  0.6495 P - r inside) and as a Whitworth thread's for a 55-degree one
+  (mitcad#3641, GitHub mitcad/Mitcad#1253).
+- **Insert Tip Radius** (mitcad#3641): `turn_thread`'s `tip_radius`
+  (optional, a length or an expression, 0 or more; 0 a sharp tip) is the
+  insert's tip radius for this operation in place of the tool's
+  `shape.tip_radius`, which the tool library keeps; written only when set.
+  Below 0 it is refused, at `cam_operation_add` and `_edit` and again at
+  Generate should a parameter take it there, even with the depth given:
+  "The Insert Tip Radius must be zero or more."
+- **Old jobs keep their programs** (mitcad#3641): `turn_thread`'s
+  `tip_corrected` (optional) says whether the depth left out without
+  `thread` is corrected for a partial-profile insert's tip. A new
+  operation (`cam_operation_add`, a kind changed into Threading) takes
+  `true` when it is left out; `cam_operation_edit` keeps what the
+  operation had when it is left out; a `tip_radius` given sets it `true`,
+  and it stays when the radius is cleared. An operation saved before has
+  none and reads as `false`: without `thread`, with the depth left out
+  and a partial-profile tool, it is cut from the pitch alone as before, on
+  reopening, regenerating and editing its other values, until it is given
+  an Insert Tip Radius (or `tip_corrected: true`). `false` given keeps the
+  old depth on a new operation too.
 - **Refused at Generate, in words:** a size the table does not have ("The
   thread's size is not in the thread table."), a multi-start thread ("The
   thread has more than one start: Threading cuts single-start threads."),
   the `custom` standard, and a depth left out for a partial-profile insert
   whose angle is not the thread's or on a trapezoidal thread (its
-  correction is not known: "give the thread's depth").
+  correction is not known: "give the thread's depth"), or without `thread`
+  of an angle other than 60 and 55 degrees ("A partial-profile insert's
+  depth is known for 60 and 55-degree inserts: choose the thread's standard
+  or give the thread's depth.").
 
 | Query | Arguments | Result |
 |---|---|---|
-| `cam_thread_standard` | `standard` (as `thread_sizes`; `iso_metric` when left out), `designation`, `inside` (false), `length` (the length X2 is worked out over; a taper pipe thread's standard length when left out), `pitch` (the pitch the depth is for; the standard's when left out), `tool_angle` (the tool's included angle; the form's when left out), `tip_radius` (a partial-profile insert's) | A standard thread's numbers as Threading's panel fills them: `designation`, `form` (`iso`, `whitworth`, `npt`, `trapezoidal`), `angle` (the form's), `pitch`, `diameter` (X1: the major diameter outside, the basic minor diameter inside, `d - P` for a trapezoidal nut; a taper pipe thread's at its small end outside and its opening inside), `diameter_end` (X2 over `length`), `length` (none for a straight thread given none), `taper` (the change of the diameter per mm along the axis: 0.0625, or 0), `full_depth` (a full-profile insert's at `pitch`), `depth` (the depth the generation takes when it is left out) or, when the generation would refuse it, `depth_problem` (why, in words). Refused in words: a size not in the table, a multi-start thread, `custom`, a `length` not above zero |
+| `cam_thread_standard` | `standard` (as `thread_sizes`; `iso_metric` when left out), `designation`, `inside` (false), `length` (the length X2 is worked out over; a taper pipe thread's standard length when left out), `pitch` (the pitch the depth is for; the standard's when left out), `tool_angle` (the tool's included angle; the form's when left out), `tip_radius` (a partial-profile insert's); without `designation` (mitcad#3641), a thread typed without a standard: `pitch` needed ("Give the thread's pitch."), `tool_angle` 60 when left out | A standard thread's numbers as Threading's panel fills them: `designation`, `form` (`iso`, `whitworth`, `npt`, `trapezoidal`), `angle` (the form's), `pitch`, `diameter` (X1: the major diameter outside, the basic minor diameter inside, `d - P` for a trapezoidal nut; a taper pipe thread's at its small end outside and its opening inside), `diameter_end` (X2 over `length`), `length` (none for a straight thread given none), `taper` (the change of the diameter per mm along the axis: 0.0625, or 0), `full_depth` (a full-profile insert's at `pitch`), `depth` (the depth the generation takes when it is left out) or, when the generation would refuse it, `depth_problem` (why, in words: also a `tip_radius` below 0, the other numbers still given). Without `designation` only `full_depth` and `depth` or `depth_problem` at `pitch`, as the generation takes them without a standard (Threading's panel passes the tip the operation's depth takes). Refused in words: a size not in the table, a multi-start thread, `custom`, a `length` not above zero |
 | `cam_turn_face` | `setup` (a lathe setup), `input` (`{"kind": "face", "body", "face", "occurrence"}`), `inside` (false), `sub_spindle` (false: the main spindle's work coordinates) | The face in the setup's work coordinates as the generation measures a threaded face for the values left out, and as the panel fills Z Start, Z End and X1 from it: `z_start` (towards the face), `z_end` (towards the chuck), `diameter` (the largest outside, the smallest in a bore). Refused in words: a setup not on a lathe, a body not in the design, a face not on the turned profile |
 
 Tests: `core/model/src/cam/threading.rs` (the forms' depths, the tip
@@ -22624,6 +22806,14 @@ both turning dialects and read back, an explicit X2 winning, the
 standard length; a taper in a bore) and
 `tools/ui-cam-threading-2782-test.sh` (the panel: both fill orders, an
 edited Z span and X1, an explicit X2, reopened, generated, a bore face).
+Insert Tip Radius (mitcad#3641): `core/model/src/cam/threading.rs`
+(without a standard at 60 and 55 degrees and refused at others, the
+effective tip), `core/model-tests/cam/src/threading_3641_tests.rs` (the
+reported 1/2-13 UNC case, the operation's tip in place of the tool's,
+zero and below zero, the pitch-only query agreeing with Generate, an old
+operation's program kept byte for byte until it takes up the correction)
+and `tools/ui-cam-threading-3641-test.sh` (the field's placeholder for
+both tools, typed, saved, reopened and cleared, in Floating and Docked).
 
 ## Fillets and chamfers of edges with a corner inside them (mitcad#2736)
 
@@ -23583,8 +23773,17 @@ in the 15 wide slot built at its size: wider than the floor, it takes the
 floor away like any rounding wider than the face beside its edge, the
 other wall cut back to meet it, the section across the slot exact),
 `cli.fillet_slot_notch_reported` (the reported design, under
-`MITCAD_MITCAD_REPORTED`; the rounding of 16 there meets the left edge's
-rounding of 5 and cuts it back).
+`MITCAD_MITCAD_REPORTED`: the saved 5 and 5, the right edge at 6 and 7,
+7 on either side alone with the same sections, 7 on both edges as two
+features and as one, each in the preview and on OK; and a rounding of 16
+on the right edge refused). On the reported design the face beyond the
+floor is the left edge's rounding of 5, which leaves 10 of the floor
+beside the right edge; a rounding of 16 would take the whole floor away
+and, over the low stretch, the right wall as well, and the fillet does
+not grow that rounding out to meet it: the preview and OK both fail in
+words (`the fillet is wider than the face beside its edge and would take
+that face away, but cannot meet the face beyond it`), the feature in
+error and the body as before the edit.
 
 ## Drafts about fixed edges, holes that end on their object (mitcad#2834)
 
@@ -23862,6 +24061,14 @@ corridor"; for the whole image and a region, followed by "all it has
 {"cmd": "trace_image_reference", "name": "Image1", "sketch": "F2", "mode": "magnetic", "points": [[0, 0], [40, 0], [40, 25]], "closed": true}
 {"cmd": "trace_image_reference", "name": "Image1", "sketch": "F2", "mode": "corridor", "corridor": [[0, 5], [30, 6], [60, 5]], "brush_width": 4}
 ```
+
+The sketch's **Trace Image** command (`sketch.trace_image`, app/COMMANDS.md
+"Trace Image") previews the command with its panel's settings and keeps it
+on OK; the live piece of its magnetic path, from the last point to the
+pointer, is `image_reference_trace` with two `points`, `least_size` 0 and
+`constraints` false, read at each move of the pointer. The image decoded
+last is kept by its format and its file's SHA-256, so that tracing the same
+image again does not decode it again.
 
 Classes: both are the model's own. Code: `core/image-trace` (decoding,
 edges, outlines, middle lines, the live wire, corridors),
@@ -25443,8 +25650,11 @@ Code: `geometry/src/boolean.cpp` (`lies_within`, `encloses_negative_volume`,
 Tests: `geometry.port.2979` (the outlines with OCCT alone),
 `cli.closing_point_notch_boss` (the notch in the plate and in the hollowed
 plate, the boss on the hollowed plate, each one body of the expected
-volume) and `cli.closing_point_pad_boss_join` (the pad by Combine: one
-body of eight faces; the tangent boss: one body).
+volume), `cli.closing_point_pad_boss_join` (the pad by Combine: one
+body of eight faces; the tangent boss: one body) and
+`cli.closing_point_hole_seam` (mitcad#3153: holes 0.00001 and 0.000001 mm
+inside the closing point, which open the side wall, and the notch 0.0001
+mm clear of it, each one body of the expected volume).
 
 ## Free edges as axes and along paths (mitcad#2889)
 
@@ -25768,8 +25978,8 @@ Side`, `Shelf 2`, `Lid`; in the active component, a name taken there gets
   between the sides, each end in a `rabbet` at the sides' back edges; the
   bottom, the top and the shelves stop in front of it) or `none`;
   `doors`: 0 (default), 1 or 2 panels the panels' thickness over the
-  front (in front of y = 0), `door_gap` (default 2 mm) round each. Hinges
-  are not placed. `drawers` (instead of shelves and doors): drawers
+  front (in front of y = 0), `door_gap` (default 2 mm) round each. `hinges`:
+  a library hinge on each door ([Casework's hinges and drawer slides](#caseworks-hinges-and-drawer-slides-mitcad2604)). `drawers` (instead of shelves and doors): drawers
   stacked in the opening (section *A cabinet's drawers (mitcad#2604)*).
 - **Box**: the sides the whole depth and height; the front and the back
   between them, their ends joined to the sides by `corner`: `box_joint`
@@ -25795,8 +26005,8 @@ Side`, `Shelf 2`, `Lid`; in the active component, a name taken there gets
   `front_overlay` (default 10 mm) past it on each side, at the top and the
   bottom. The slides' places: `slide_clearance` (default 12.7 mm) on each
   side, two construction planes at the slides' outer faces (x =
-  -clearance and width + clearance); the slides themselves are not
-  placed.
+  -clearance and width + clearance); `slides`: a library slide on each
+  side ([Casework's hinges and drawer slides](#caseworks-hinges-and-drawer-slides-mitcad2604)).
 
 **Refused, in words**, and then nothing stays (no component, parameter,
 feature or undo step): a field the type does not use ("a box does not use
@@ -28194,7 +28404,10 @@ Bodies whose library component says `not_sectioned` (docs/libraries.md,
 "Not sectioned in drawings"; kept on the part's library record) are drawn
 whole in every section: the kernel does not cut them, they have no cut
 faces and no hatching, and their edges hide and are hidden as any other
-body's (`ViewSpec::uncut`).
+body's (`ViewSpec::uncut`). One that lies wholly on the side a section
+takes away is not drawn in it, as a cut body would not be (mitcad#3228:
+a ball set not sectioned for one section of a sheet, in front of the
+other section's plane, was drawn whole in front of that cut).
 
 **The sheet's choices.** A sheet keeps `hatches` (in the file and in the
 `drawing` query's sheet, when it has any): each names a `body` (where
@@ -28237,7 +28450,11 @@ Code: `core/model-drawing/src/hatching.rs` (patterns, touching, drawing),
 (`geometry/src/drawing.cpp`). Tests: `hatching.rs`, `hatch_def.rs`,
 `core/model-tests/drawing/src/section_hatch_tests.rs` (housing, rings and
 balls; PDF, SVG, DXF and DWG), `core/model-tests/links/src/not_sectioned_tests.rs`,
-`core/vcs/src/tests/library_sections.rs`.
+`core/vcs/src/tests/library_sections.rs`; on the real kernel
+`cli.section_hatch_bearing` (`tools/cli/section-hatch-bearing-test.py`,
+mitcad#3228: a sheet-metal housing and a ball bearing of separate ring
+and ball bodies, two sections through its axis, the balls set not
+sectioned, saved and opened again, SVG and DXF).
 
 ## Faceted solid: faces that do not close, refused in words (mitcad#3166)
 
@@ -29298,7 +29515,12 @@ in `core/model/src/exchange.rs`, the command's `visible` in
 `core/model-api/src/exchange.rs`. Tests:
 `core/model-tests/files-exchange/src/visible_export_3191_tests.rs` (the
 mock kernel: STL and 3MF of three overlapping bodies with two hidden, a
-hidden occurrence in both coordinates, nothing shown, the refusals).
+hidden occurrence in both coordinates, nothing shown, the refusals) and
+`cli.visible_export_reported` (`tools/cli/visible-export-reported-test.py`,
+mitcad#3371: the reported design from the test files under
+`MITCAD_MITCAD_REPORTED`, with the real kernel: the cut bevels the shown
+body, STL and 3MF of the visible bodies hold that body alone, All bodies
+the hidden ones too).
 
 ## Deleting a projected point a curve uses
 
@@ -35871,9 +36093,10 @@ outline set (an i two: its dot apart) with its counters as regions
 outside it (T, t, s none; e, R, A one; B two), no closed curves cross,
 and one Extrude of every letter's regions, 5 mm, builds, also after a
 Recompute All. Each letter extruded by itself has its regions' area
-times 5 mm within 3 %: the `profiles` query measures `area` on the
-loops' sampled points, up to about 1.7 % from the exact area on these
-curved letters (letters of straight lines alone agree exactly), while a
+times 5 mm within 0.1 %: the `profiles` query measures `area` on the
+loops' curves (exact since mitcad#3714, see
+[Exact profile measures](#exact-profile-measures-mitcad3714); before, on
+sampled points, up to about 1.7 % off on these curved letters), while a
 filled counter or a missing piece changes it by that whole area. The one
 Extrude's volume is the letters' sum and an i's two pieces add up to it,
 both to a part in a million, and the saved design opened again (its
@@ -36859,8 +37082,8 @@ and doors (section *Casework*):
   for their boxes (a Drawer's own checks: "the drawer is too low for its
   bottom").
 
-Hinges and drawer slides are not placed: MitCad's libraries have no
-hinge or slide parts to place yet.
+Hinges and drawer slides from a library: `hinges` and `slides`
+([Casework's hinges and drawer slides](#caseworks-hinges-and-drawer-slides-mitcad2604)).
 
 The application's Casework panel has **Drawers** for a cabinet
 (app/COMMANDS.md, *Casework*). Code: `core/model-api/src/casework.rs`
@@ -37110,3 +37333,3821 @@ components in the Browser").
 Code: `core/model/src/geometry_links.rs` (`geometry_links`,
 `Document::geometry_links`), `model-api/src/lib.rs` (`timeline_json`).
 Tests: `core/model-tests/links/src/geometry_links_3288_tests.rs`.
+
+## BUILD: a connector's fasteners in its holes (mitcad#3653)
+
+A slot connector's face frames (`mount_a`, `mount_b`, a plate's
+`mount`) say where it seats; its fasteners go into its holes. Each
+`connector.fasteners[]` entry names its face (`frame`) and lists that
+face's **hole frames** in `frames`: frames of kind `hole` at each through
+hole's centre on the face, z as the face frame's (into the profile), x
+along an elongated hole, with the hole's `diameter` and an elongated
+hole's `length` (docs/libraries.md, "Connectors").
+
+- `build_connect` (and `build_preview`, whose `fasteners` list
+  `{frame, at}` per hole) puts the entry's nut, screw and washer in each
+  of its hole frames that lies **over a slot**: on the face of a slot
+  frame of any profile in the BUILD host (within 0.5 mm), facing it,
+  within half the slot's opening (`build.slot.opening`, else the
+  system's slot width) of its centre line and along the profile's body.
+  Every slot of the side counts, not only the one the connector mates
+  with, so holes across a 40 or 80 mm side and a plate's hole over the
+  other profile get theirs. The nut is turned a quarter about the hole's
+  z when the hole's x runs across that slot. A hole over no slot (over an
+  end, a closed side, a mounting plate's holes for a device) stays
+  empty, without a warning. An entry without hole frames, or whose
+  design has none of them (a design made before the library listed
+  them, with a warning), puts its hardware on the face frame as before.
+- **Centred on a side.** On a side with two or more slots a connector
+  whose hole frames lie over more slots when it stands on the side's
+  middle (`side_x+`, mitcad#2002) than on the slot it was planned on
+  stands on the middle (its joint's frame), moved across by as much: a
+  bracket as wide as a 60 mm side, its holes over both slots.
+- `build_upgrade`'s last step: a connector of the current rule whose
+  fasteners sit on a face frame that its source now lists hole frames
+  for (placed before the library listed them, one in the middle of the
+  face) gets them in the holes as `build_connect` puts them now; the old
+  ones are removed, the connector stays where it is and its record's
+  `adds` lists the new ones. Undo step `Put connectors' fasteners in
+  their holes`; `upgraded` lists the connectors and their new
+  fasteners. A design saved after it keeps its fasteners; a second
+  upgrade changes nothing.
+- `library check`: a slot connector's `frames` name frames of kind
+  `hole` the part lists (without a timber fastener's `count` and `on`); a
+  fastener entry of a face on a slot without hole frames is a warning.
+  With the geometry kernel (the application's and `mitcad-cli`'s
+  `library_check`) each hole frame must lie on a hole of the design,
+  within 0.5 mm of its centre: from points on the frame's axis behind
+  its face, rays along its x and y meet the hole's walls; where the hole
+  is narrowest (the bore, not a recess around it) the middle between
+  them is the centre.
+
+Code: `core/model-build/src/connect.rs` (`host_slots`, `over_slot`,
+`fastener_holes`, `fastener_pieces`, `centred_on_side`, `unholed`,
+`fill_holes`), `core/model/src/build/hole_frames.rs` (`hole_fit`,
+`hole_frame_problems`), `core/ffi/src/libraries.rs`
+(`hole_frame_errors`), `core/vcs/src/library/build.rs`
+(`check_connector`), `tools/libraries/connector_holes.py`. Tests:
+`core/model-tests/build-frames/src/connector_holes_tests.rs`,
+`core/vcs/src/tests/library_build.rs`
+(`slot_connectors_name_the_hole_frames_of_their_faces`).
+
+## Rough sizes and costs in the cut list (mitcad#2604)
+
+Step 5 of mitcad#2604: `build_cut_list` (commands-2.md, *Lists*) takes
+two more fields; without them it answers exactly as before.
+
+- `allowance` (`{"length", "width", "thickness"}`, mm, each zero or more,
+  left out zero): what the rough stock of a wooden part adds to its
+  finished size. A timber row adds `rough`: `{length, width, thickness}`,
+  its length and section each with its allowance. A sheet adds `rough`:
+  `{width, height, thickness}`, the length allowance along its grain
+  (its `grain` side), the width allowance across it. Below zero: "the
+  allowances must be zero or more".
+- `prices` (`[{"source", "per", "price"}]`): a price per running metre
+  (`per` `m`), square metre (`m2`) or cubic metre (`m3`) of a source's
+  parts, or of every source's without `source`, in the design's
+  currency (a plain number, zero or more; below zero: "a price must be
+  zero or more"). Each row and sheet adds `cost`: by the first price of
+  its source, else the first without a source, whose unit it has (a row
+  has running metres, a profiled board's row its covered area, a timber
+  row its volume; a sheet its area and volume), its quantity's amount
+  times the price; null when no price fits. The answer adds `cost`, the
+  sum of the rows' and sheets' costs.
+
+```json
+{"query": "build_cut_list", "allowance": {"length": 50, "width": 10, "thickness": 2},
+ "prices": [{"per": "m2", "price": 10}, {"source": "S1", "per": "m3", "price": 450}, {"per": "m", "price": 3}]}
+```
+
+The sheets' and timber rows' volume and board feet were there already
+(*Panels in the cut list and wood grain*). The parts library also gains
+an MDF sheet (`mdf`, 3 to 30 mm, 1220 x 2440, 1220 x 2800 and 2070 x
+2800 sheets; docs/libraries.md) beside its plywood, OSB and chipboard.
+
+Code: `core/model-api/src/build.rs` (`CutListQuery`, `Allowance`,
+`Price`, `row_cost`). Test:
+`core/model-tests/build-timber/src/panel_joint_tests.rs`
+(`the_cut_list_gives_rough_sizes_and_costs_when_asked`: the shelf's
+sheets' rough sizes along and across their grain, their costs by the
+area, the joists' rough sizes and costs by the running metre, the total,
+the refusals).
+
+## A drawing dimension's text on several lines (mitcad#3664)
+
+GitHub mitcad/Mitcad#1249. A drawing's linear, angle, radius, diameter
+and ordinate dimensions write their own texts on lines of their own where
+they have line breaks; the model's 3D annotations write them on one line
+as before.
+
+- **Its texts.** `add_drawing_annotation` and `edit_drawing_annotation`
+  keep, in `format`, a line break at the end of `before` and at the start
+  of `after` (as a hole callout's, mitcad#2212) and every line break
+  inside `before`, `after` and `replace`; spaces at their ends are
+  trimmed. A break at the end of `before` puts its text on lines above the
+  value, one at the start of `after` puts its text on lines below it; a
+  break inside a text starts a new line there. The value and its
+  tolerance are worked out as before while `replace` is null.
+- **The `drawing` query.** A dimension's `label` writes its lines with
+  ` / ` between them (`2x Ø.5 / THRU ALL`), as a hole callout's and a
+  note's; `measured` is as before. Its `box`, and the box of the group
+  that draws it, take every line.
+- **Layout.** Each line is a text of its own in the dimension's group, so
+  the PDF, SVG, DXF and DWG exports write the lines as the sheet draws
+  them. The line with the value carries its stacked tolerance. ISO: the
+  lines stack away from the dimension line, the angle's arc or the
+  callout's shoulder in reading order, the last line where a single line
+  stands, each centered on the others (a callout's and an ordinate's
+  starting or ending in line with them); an ordinate's lines are centered
+  on its leader. ASME: the lines are centered where a single line is, and
+  the dimension line, the arc's break and the clearances that decide
+  whether the value fits take all of them; a radius's or a diameter's
+  callout beside its shoulder keeps its first line level with the
+  shoulder and the others below it (mitcad#2621).
+
+Code: `core/model-api/src/annotations.rs` (`value_text`,
+`dimension_label_with`), `core/model-drawing/src/annotate.rs`
+(`ValueText::parts`, `lines`, `ordinate`). Tests:
+`core/model-drawing/src/annotate_multiline_tests.rs`,
+`core/model-api/src/annotations.rs`
+(`a_drawing_dimension_keeps_the_line_breaks_of_its_own_texts`),
+`core/model-tests/drawing/src/dimension_lines_3664_tests.rs` (ISO in mm
+and ASME in inches, the box, undo and redo, saving and opening, Replace
+Value, the PDF, SVG, DXF and DWG).
+
+## Missing balloons of a parts list (mitcad#3646)
+
+A parts list's rows follow the design, its balloons do not: a row added
+after the list was placed with `"balloons": true` (or after its balloons
+were placed by hand) has none ([Tables on drawing
+views](commands-2.md#tables-on-drawing-views)). `edit_drawing_annotation`
+on a parts list with `"add_missing_balloons": true` fills the gaps once,
+on the list's own view; the model never does it on its own when the
+design changes.
+
+- Its rows are its numbered items, grouped rows once by their number. A
+  part to buy has no body to point at and a Reference has no number:
+  neither is missing.
+- A balloon on the list's view covers the row whose number it shows, as
+  the sheet resolves it (the first parts list of the view that lists what
+  it picks), a hidden balloon too; a broken one covers nothing. Balloons
+  on other views and sheets are not counted.
+- Each row without one gets one balloon on the first straight edge of its
+  bodies the view sees, a visible one first, as `"balloons": true`
+  chooses it; its circle in the same column right of the view, the
+  highest arrow first, at the first place where it keeps 1 mm clear of
+  every other balloon's circle on the view (hidden ones and the new ones
+  included). On a list without balloons that is where `"balloons": true`
+  would have put them.
+- Existing annotations keep their picks, places and visibility; the
+  list's settings do not change.
+- The balloons added are one undo step (`Add missing balloon 9 to
+  Drawing1`, `Add 3 missing balloons to Drawing1`); when every row is
+  covered nothing changes and no undo step is made.
+
+The result is `{"drawing", "annotation", "balloons", "unfilled"}`:
+`balloons` the new balloons' ids, `unfilled` the rows left without one,
+each `{"item", "reason"}` with its item number and why: `no_edge` (its
+bodies show no straight edge in the view), `other_list` (a balloon on its
+bodies would show the number of a parts list before it on the same view)
+or `no_room` (no place clear of the other circles).
+
+`add_missing_balloons` is given alone (with anything else to change:
+"add_missing_balloons is given alone: nothing else changes with it"), on
+a parts list ("only a parts list adds its missing balloons") on a shown
+view ("the parts list's view is hidden: show it again to add balloons on
+it"). `false` is an ordinary edit.
+
+```json
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 6, "add_missing_balloons": true}
+```
+
+The app's Bill of Materials has **Add Missing Balloons** in its context
+menu on the sheet (app/COMMANDS.md).
+
+Code: `core/model-api/src/drawing_annotations/balloon_fill.rs`
+(`BalloonFill::add_missing_balloons`; `balloon_edge`, shared with
+`balloons_for`). Test: `core/model-tests/drawing/src/missing_balloons_3646_tests.rs`
+(rows added after the list renumbering its balloons and filled once, a
+second call adding none, undo and redo; an empty column filled as
+`"balloons": true` fills it; a hidden balloon covering its row and the new
+circle clear of it; a subassembly in a part's place at both row levels;
+grouped rows and a Reference; rows without an edge and rows another parts
+list numbers named; the refusals).
+
+## Out-of-date views (mitcad#3649)
+
+GitHub mitcad/Mitcad#1244. A base view placed with the whole design or
+component records the bodies the 3D view shows then and keeps them
+(mitcad#1293); components added later are not in it until it is edited
+or updated (Update from Model). Such a view now also records what else
+the component held (the placements the 3D view did not show) and what
+was taken out of it on purpose, so that it can say when it is out of
+date. Nothing changes a view on its own: it keeps what it records until
+an edit or an update.
+
+**Its scope** (`scope` of a view in a design file and in the `drawing`
+query): `{"type": "component", "hidden": [...], "excluded": [...],
+"excluded_occurrences": [...], "warn": false}` for a view of the whole
+component (`hidden`: the placements not shown then, each `{body,
+occurrence}`; `excluded`: placements cleared in its Shows;
+`excluded_occurrences`: occurrences cleared with all they place, bodies
+added to them later included; `warn` left out when on), `{"type":
+"chosen"}` for a view of chosen bodies, none for a view of an occurrence
+or a Flat Pattern and for a view of a design file written before it.
+
+- `add_drawing_view` with the whole design (`subject` left out or
+  `design`) records the component's scope; with a list of bodies,
+  `chosen`. `add_drawing` with a `layout` of the bodies shown records the
+  whole design's; with `bodies` or `per_body`, `chosen`. A design file
+  written before mitcad#1293 has its views pinned when it opens, now with
+  the whole component's scope.
+- `edit_drawing_view` with `subject` `design` (Update from Model)
+  records the component again as the 3D view shows it, without what was
+  taken out on purpose: that stays out, and its warning setting stays.
+  When that leaves nothing, it is refused: "view 1 leaves out everything
+  the 3D view shows: check what it is to show in its Shows".
+- `edit_drawing_view` with a list of bodies (its Shows): a whole
+  component's view takes the placements cleared as taken out on purpose
+  (an occurrence none of whose placements is left in the view, one of
+  them cleared and the rest hidden, as the occurrence) and those checked
+  as back in (one checked in an occurrence taken out whole brings back
+  that one only). A view without a scope takes one now, its bodies
+  reviewed: what is not in it is out on purpose (known, when the 3D view
+  hides it), so nothing omitted is guessed. A view of chosen bodies stays
+  one.
+- `edit_drawing_view`'s `warn_out_of_date` (Warn When View Is Out of
+  Date, a whole component's view only; others are refused): `false` keeps
+  the view off the sheet's marks, its panel's warning and its tab's
+  summary; the query still reports it.
+
+**The `drawing` query**: each view of recorded bodies (a base view, or a
+section without a parent) on every sheet adds `scope` (`component`,
+`chosen` or null), `warn_out_of_date`, `out_of_date` and
+
+- `missing`: `[{body, occurrence}]`, the placements the 3D view shows
+  that a whole component's view does not, that its component did not hold
+  when it was placed or last updated and that were not taken out of it on
+  purpose: what Update from Model would add. Each placement counts on its
+  own (a component placed twice adds two). Empty bodies are not missing.
+- `gone`: `[{body, occurrence, what}]`, its recorded bodies (`what`
+  `body`) and the bodies whose occurrence was deleted (`what`
+  `occurrence`); any view of recorded bodies, its `warnings` saying so as
+  before.
+
+`out_of_date` is true while either list has a row. A view from one that
+is out of date (projected, section, detail) adds `out_of_date_from`: the
+id of the view whose subject it shows; its own omissions are that view's
+and are not counted again. Each sheet adds `out_of_date_views`: the ids of
+its views out of date whose warning is on and that are not hidden, for
+its tab. The `drawings` query's sheets add the same `out_of_date_views`,
+and their `contents` rows the same fields as the views, worked out from
+the definitions and the design's placements without drawing a sheet. A
+view of an occurrence follows it and has none of these.
+
+```json
+{"id": 1, "type": "base", "scope": "component", "warn_out_of_date": true, "out_of_date": true,
+ "missing": [{"body": "F2.b0", "occurrence": "O3"}], "gone": []}
+```
+
+**`export_drawing`'s `include_view_warnings`** (Include View Warnings,
+default false): a review copy. Each view out of date whose warning is on
+gets a red mark beside its box (a triangle with "!" and *Out of date: 8
+bodies not shown*, *1 recorded body gone*), above it at its left where
+that is clear of the sheet's other items, else above at its right, at
+the left or the right of its top, or below it; in the PDF, SVG, DXF and
+DWG as a group of its own (`view-warning`, never one of the drawing's
+annotations). The answer adds `view_warnings`, how many were drawn.
+Without it, no file carries a mark.
+
+Code: `core/model/src/drawing/review_def.rs` (`SubjectScope`,
+`recorded`, `new_placements`, `reviewed`), `core/model/src/drawing/def.rs`
+(`DrawingView::scope`, `DrawingSheet::subject_view`),
+`core/model/src/document/drawings.rs` (`component_placements`),
+`core/model-api/src/drawing_review.rs`, `core/model-api/src/drawings.rs`
+(`add_view_command`, `edit_view_command`, `drawing_json`,
+`drawings_json`), `core/model-api/src/drawing.rs` (`export_drawing`).
+Tests: `core/model/src/drawing/review_def.rs`,
+`core/model-tests/drawing/src/stale_view_3649_tests.rs`,
+`tools/ui-drawing-stale-views-test.sh`.
+
+## An assembly's datums and patterns of components (mitcad#3657)
+
+An owner with the `assembly` preset ([Design policy](commands-2.md#design-policy))
+holds components only, but an assembly also needs a layout of its own:
+datums to place and turn its components on, and repeats of them. Since
+mitcad#3657 its containment (`crate::policy::containment`) allows:
+
+- **Construction planes, axes and points** in the assembly itself. They
+  may reference other components' geometry (`links`, `datum_links`, as
+  any construction feature, [Geometry of other components](commands-2.md#geometry-of-other-components)),
+  governed by the reference settings, which the `assembly` preset allows.
+- **Patterns and mirrors of components**: Rectangular, Circular and Path
+  Pattern and Mirror with `objects` `components`
+  ([Components in the patterns and Mirror](#components-in-the-patterns-and-mirror-mitcad3111)),
+  beside Pattern at Points of components, which was allowed before. They
+  may use the assembly's own axes and planes (`"axis": "F4"` of a
+  construction axis of the same owner) as well as the origin's and other
+  occurrences'.
+- **The base feature of a linked design** (a linked component's
+  `ExternalLink::feature`, and each component's of a design linked with
+  its components, `linked_tree`): it holds the bodies the link brings, so
+  it belongs to the link, not to the owner's modelling. A design whose
+  root or a sub-assembly has the `assembly` preset is therefore linked
+  with its components or with chosen parts (the flat form) into a holder
+  that has the preset too, and read again by Update Link, without a
+  violation.
+
+Every other feature in such an owner is still a modelling feature and
+refused (`features`). A construction feature still counts for an owner's
+first sketch as before (`starts_owner`).
+
+### Release a copy from its pattern
+
+```json
+{"cmd": "release_pattern_copy", "occurrence": "O7"}
+```
+
+| Command | Fields | Result |
+|---|---|---|
+| `release_pattern_copy` | `occurrence` (uid, name such as `Bolt:3`, or path from the root `O1/O7`): a copy a pattern made | `occurrence`, `name`, `pattern` (the feature it was released from) |
+
+One copy of a Rectangular, Circular or Path Pattern, a Mirror or a Pattern
+at Points of components becomes an ordinary occurrence where it is now
+(`Document::release_pattern_copy`, `core/model/src/document/assembly_policy.rs`):
+
+- The occurrence's `pattern` is cleared and its `transform` is the
+  placement the pattern gave it, so nothing moves.
+- The feature lists it in `released`, `[{"source": "O1", "step": [1, 1, 0]}]`
+  for a Rectangular, Circular or Path Pattern or a Mirror (the source and
+  the step of the copy, so that changing the quantities, spacing or
+  direction leaves out the same copy) and `[{"source": "O1", "target":
+  {"point": {…}}}]` for a Pattern at Points (its source and its target;
+  Pattern at Points keys its copies by target, so it has a list of its
+  own and no steps). The pattern no longer makes it, whatever its
+  quantities become, and the occurrence is never deleted with the
+  pattern's other copies. An entry whose source is no longer among the
+  pattern's objects, or whose target is no longer among a Pattern at
+  Points' targets, is dropped at the next edit.
+- An `edit_feature` whose definition leaves out `released` (or gives it
+  empty) keeps the list (the edit panels never send it); one that gives
+  entries replaces it.
+- One undo step, `Release <copy> from <pattern>`. Undo gives the copy
+  back to the pattern at its place in it.
+- Refused, with the reason in words: an occurrence no pattern made
+  (`… is not a copy made by a pattern; only a pattern's copy is
+  released`), a copy that is not placed now (its pattern failed or is
+  suppressed, or the timeline marker is before it), one of a component
+  that cannot be changed (a linked design's).
+
+The released occurrence is moved, jointed, made unique, reparented and
+deleted like any other; `delete_occurrence` keeps refusing a copy the
+pattern still owns. **Joints on a copy the pattern still owns** are
+allowed and win: a joint comes after the pattern in the timeline, so it
+moves that copy for as long as it holds, and the pattern places it again
+when the joint goes. Release a copy to give it a life of its own: to
+delete it, to make it unique or reparent it, or to keep it where a joint
+put it when the pattern changes.
+
+The `components` query names the pattern of each copy a pattern made:
+an occurrence row has `pattern` (the feature's uid) only then; the
+Browser offers Release from Pattern on such a row
+([app/COMMANDS.md](../../../app/COMMANDS.md), "Release from Pattern and
+Freeze in Place").
+
+### Freeze a datum in place
+
+```json
+{"cmd": "freeze_datum", "feature": "F4"}
+```
+
+| Command | Fields | Result |
+|---|---|---|
+| `freeze_datum` | `feature`: a construction plane, axis or point that references other components' geometry | `feature` |
+
+The datum is fixed where it is now and keeps no reference to the other
+components (`Document::freeze_datum`): its definition becomes `fixed` at
+its present place (a plane's origin and axes, an axis's origin and
+direction, a point's position), `flip` cleared, its `links` and
+`datum_links` gone, as Save Component as Design freezes what a component
+refers to outside it (`save_component.rs`, `freeze_features` of the one
+feature). It then stays when the referenced component is deleted, and the
+patterns and joints on it keep their places. One undo step, `Freeze
+<name> in Place`. Refused: another feature (`… is not a construction
+plane, axis or point; only those are frozen in place`), one without such
+references (`… references no other component's geometry; it is fixed
+already`), one after the timeline marker, and one without a result here.
+Any owner's construction features are frozen this way, not only an
+assembly's.
+
+### Editing a sub-assembly of a linked design in place
+
+A component inside a design linked with its components
+([A whole design linked with its components](#a-whole-design-linked-with-its-components-mitcad2209)),
+a sub-assembly of it or another of its components, is edited in place through
+that design ([Edit in Place](#edit-in-place-mitcad2321)):
+`begin_edit_in_place` with that component opens the linked design's
+own file, shows the assembly around the linked design, and makes the
+design's own component it stands for active (`InPlaceContext::inner`);
+its answer names it in `active`. `finish_edit_in_place` with the same
+component lets the linked design take the edit as a whole, one undo step
+of the holder as for the design itself. A component the design no longer
+has (`gone` in its tree) is refused: `<name> is no longer in the design
+of <design>; Update Link reads it again`. The application offers Edit in
+Place on such a component's Browser row.
+
+### Where repeats belong
+
+- **Identical copies of one definition** are a **component pattern** in
+  any design: Rectangular, Circular, Path Pattern, Mirror or Pattern at
+  Points with `objects` `components`. Every copy is an occurrence of the
+  same component, so an edit of the component changes them all, and one
+  copy that must differ is released (above) and then made unique.
+- **Members that may differ per place** (studs cut to a slope, boards
+  whose last one is ripped to fit, joists of different lengths) are a
+  **BUILD spacing set** ([Spacing sets](commands-2.md#spacing-sets)):
+  separate components of their own, made on the BUILD tab, each with its own
+  length and cuts.
+- BUILD never makes component patterns, and a component pattern never
+  makes BUILD members. Spacing in a plain assembly (no BUILD members) is a
+  component pattern with `distance_type` `extent` (or `spacing`) over the
+  distance to fill.
+- **Assembly datums and skeleton designs.** A skeleton design
+  ([Designs without bodies linked for their sketches and construction
+  geometry](#designs-without-bodies-linked-for-their-sketches-and-construction-geometry-mitcad3537))
+  is the shared layout of several designs: linked, its sketches and
+  datums are read-only features of the linked component that follow its
+  file. An assembly's own datums are the layout of that one assembly:
+  made and edited in it, on its origin, on other components' geometry or
+  on a skeleton's linked features (a datum on a skeleton's plane is a
+  `datum_links` reference like any other, and Freeze in Place fixes it
+  where it is when the skeleton should no longer drive it). Use a
+  skeleton when the layout is shared or drives components' geometry, assembly
+  datums when only this assembly's placements need it.
+
+Code: `core/model/src/policy.rs` (`containment`, `is_datum`,
+`repeats_occurrences`, `holds_linked_bodies`),
+`core/model/src/document/assembly_policy.rs`,
+`core/model/src/features/component_pattern.rs` (`ReleasedCopy`,
+`released`, `still_makes`, `place_copies`),
+`core/model/src/document/point_patterns.rs`,
+`core/model/src/document/edit_in_place.rs` (`in_place_holder`,
+`in_place_inner`), `core/model-api/src/assembly_policy.rs`. Tests:
+`core/model-tests/api/src/assembly_policy_3657_tests.rs` (linking a design
+whose root and sub-assembly have the `assembly` preset with and without
+its components, a sub-assembly edited in place, datums on another
+component frozen and kept when it is deleted, a Circular Pattern about
+the assembly's axis, a 2 x 3 pattern's copy released, jointed, kept
+through quantity changes, save and reopen and undone, a Mirror's and a
+Pattern at Points' copies released), `tools/ui-assembly-release-copy-test.sh`.
+
+## Sketch profiles of other components through copies, moves, saves and replacements (mitcad#3585)
+
+Follows *Sketch profiles of another component*. A profile reference's
+`link` (the occurrence a region of another component's sketch was picked
+at, and the one the feature's component is seen at) is kept, or rewritten
+as the other occurrence links are, by every edit that moves occurrences,
+features or components, in every feature that takes profiles (Extrude,
+Revolve, Sweep, Patch, Emboss, Helix, Cell Grid, Sheet Face with its panel
+slots, Sheet Cut, Perforate's outline, a Flex item's profile and a Loft's
+profile sections). The body stays where the design shows the regions:
+
+- **A copy of a component** (`paste_new`, a copy inserted from the
+  design): a feature of the copy whose sketch is outside the copied
+  component keeps that sketch and the occurrence it was picked at, and is
+  seen from the copy's occurrence; a sketch copied with it (a component
+  holding both copied) is replaced by its copy, seen at the copy's
+  occurrence.
+- **An occurrence moved into another component**
+  (`reparent_occurrence`, where it stays in the design): the links
+  through it take its new path, on either side. Before, a Patch, an
+  Emboss, a Helix, a Cell Grid, a Loft or a sheet feature with such a
+  link refused the move, and an Extrude's link was left at the old path.
+- **Move Features into a Component** (`move_to_component`, into a new
+  component or an existing one with `destination`): a moved sketch is
+  read through its new occurrence; a moved feature sees the regions from
+  its new component. An Extrude with a distance extent moves into an
+  existing component placed elsewhere and keeps its body where it was.
+- **Save Component as Design** (`save_component_as_design`), and a design
+  edited in place: a sketch outside the saved component whose profiles a
+  feature of it takes is copied into the new design as a sketch of the
+  feature's component, right before it, on a fixed frame where the link
+  shows the sketch now (its linked projections as fixed curves, its own
+  dimensions copied); the feature takes the copy, without a link, and the
+  references list it as `{"kind": "profile", "frozen": true, …}`
+  ("Extrude1: its profiles of Support:1, frozen at its current
+  geometry"). A sketch on a curved face, or one without a result, cannot
+  be copied so: it is listed with `"frozen": false` and the save is
+  refused, as other references it cannot carry are. Regions bounded by
+  the face the sketch lies on (mitcad#1182) are not carried by the copy.
+  A sketch inside the saved component keeps its link, by the new design's
+  paths.
+- **Replace Component** (`replace_component`): a profile reference picked
+  at a replaced occurrence names the matching sketch of the replacement
+  (by name and type, then by order, as the other picks), with the same
+  link. Without a matching sketch it keeps the old one and fails with
+  `… no longer shows their sketch`.
+
+Code: `core/model/src/document/profile_links.rs`
+(`FeatureDef::profile_slots_mut`, `Document::freeze_profiles`), with
+`CopyReferences::profile_links` (`copy.rs`), `Rewrite::feature`
+(`reparent.rs`), `follow_references` (`move_features.rs`),
+`relocate_links` (`move_destination.rs`), `freeze_scoped`
+(`save_component.rs`, `CutKind::Profile`) and `links_of`
+(`replace_component/picks.rs`); `joints::referenced_occurrences` counts
+the profiles' occurrences. Tests:
+`core/model-tests/links/src/profile_links_3585_tests.rs` (Paste New of
+the feature's component and of a component holding both; Support and
+Avant moved into another component, with a Sheet Face, and undone; Move
+Features of the Extrude and of the sketch into new components, and of the
+Extrude into an existing component placed elsewhere; Save Component as
+Design of the feature's component and of a component holding both;
+Replace Component).
+
+## Renumbering a drawing's sheets (mitcad#3650)
+
+After a drawing's sheets are moved (`move_drawing_sheet`), their default
+names no longer follow their order (`Sheet3`, `Sheet1`, `Sheet2`).
+`renumber_drawing_sheets` numbers them again.
+
+| Command | Fields | Result |
+| --- | --- | --- |
+| `renumber_drawing_sheets` | `drawing` | `drawing`, `renamed` (how many names changed); undo step `Renumber Sheets of Drawing1` |
+
+```json
+{"cmd": "renumber_drawing_sheets", "drawing": "D1"}
+```
+
+A default name is `Sheet` followed by digits only (`Sheet3`, `Sheet12`).
+Each sheet with one is renamed `Sheet<n>`, `n` its place in the drawing
+from 1; a sheet with any other name keeps it, and its place still counts
+(`Sheet4`, `Assembly`, `Sheet1` become `Sheet1`, `Assembly`, `Sheet3`).
+Only names change: the order, the views, annotations, notes, templates
+and title blocks stay, and the title blocks' sheet numbers, which follow
+the places, are the same. One undo step; when every default name already
+matches, `renamed` is 0 and there is no change and no undo step. A
+drawing that is not there is refused.
+
+Code: `core/model/src/drawing/sheet_names.rs` (`Drawing::renumber_sheets`,
+`is_default_sheet_name`), `core/model-api/src/drawings.rs`
+(`DrawingCommand::RenumberSheets`). Tests:
+`core/model-tests/drawing/src/renumber_sheets_tests.rs` (the third sheet
+moved first and renumbered, its views and notes with it, undo and redo,
+saved and read again, the PDF's page order; custom names kept with their
+places counted; an already numbered drawing no step) and the unit tests
+in `sheet_names.rs`. In the drawing editor: app/COMMANDS.md, "Renumber
+Sheets".
+
+
+## Duplicating drawing sheets and copying sheet items (mitcad#3651)
+
+A sheet duplicated as a sheet of its own in the same drawing, and a group
+of a sheet's views and annotations copied and pasted (GitHub
+mitcad/Mitcad#1250 and #1251).
+
+| Command or query | Fields | Result |
+| --- | --- | --- |
+| `duplicate_drawing_sheet` | `drawing`, `sheet` | `drawing`, `sheet` (the copy's place), `name`; undo step `Duplicate Sheet1 of Drawing1` |
+| query `copy_drawing_items` | `drawing`, `sheet`, `views`, `annotations` (ids; either may be left out) | `drawing`, `sheet`, `items` |
+| `paste_drawing_items` | `drawing`, `sheet`, `items`, `at` or `offset` (sheet mm; neither: in place) | `drawing`, `sheet`, `views`, `annotations` (the new ids); undo step `Paste 3 items into Drawing1` |
+
+```json
+{"cmd": "duplicate_drawing_sheet", "drawing": "D1", "sheet": 0}
+{"query": "copy_drawing_items", "drawing": "D1", "sheet": 0, "views": [1, 2], "annotations": [7]}
+{"cmd": "paste_drawing_items", "drawing": "D1", "sheet": 1, "items": {"notes": [{"id": 7, "text": "NOTE", "at": [60, 60]}], "anchor": [60, 60]}, "at": [200, 150]}
+```
+
+`duplicate_drawing_sheet` inserts the copy right after the sheet, with
+its size, orientation, projection, units, template, title block,
+automatic annotations and hatching, and copies of its views, annotations,
+text notes and lines at the same places. A sheet named `Sheet` and digits
+gives the copy the first free `Sheet<n>`; another name gives
+`<name> Copy` (`<name> Copy 2`, … when taken).
+
+`copy_drawing_items` gives the selected items as the design file keeps
+them: whole views (with their annotations, the lines, arcs, texts and
+hatches drawn in them and their local sections), annotations and drawn
+items of views not copied (`view_items`, each with its view's id), text
+notes (`notes`) and what is drawn on the sheet (`sketch`), with `anchor`,
+the middle of their places (views' places, tables' corners, notes' and
+drawn items' points). An id the sheet does not have, or nothing at all,
+is refused.
+
+`paste_drawing_items` adds the copies with fresh ids, moved by `offset`
+or by `at` less `anchor`; annotations on a view and what is drawn in it
+keep their place on their view, tables and what is on the sheet move. What
+refers to an item copied with it follows the copy: a projected, section
+or detail view's parent, a pick's center pattern or centerline, a local
+section's lines. Model references stay, so the copies follow the design
+as the originals do. A copied section's or detail's letter becomes the
+drawing's next free one, and a copied datum label's letter the design's
+next free datum letter, the frames copied with it referring to the new
+one. A view whose parent view, or an annotation whose view, is neither
+copied with it nor on the sheet pasted on is refused in words, the
+drawing unchanged; a cut sheet is neither duplicated, copied from nor
+pasted onto.
+
+Code: `core/model/src/drawing/sheet_copy.rs` (`DrawingSheet::items`,
+`Drawing::paste_items`, `Drawing::duplicate_sheet`),
+`core/model-api/src/drawings.rs` (`DrawingCommand::DuplicateSheet`,
+`DrawingCommand::PasteItems`, `copy_items_json`). Tests:
+`core/model-tests/drawing/src/duplicate_sheet_tests.rs` (a sheet with a
+projected view, a section, a datum label, a frame, a dimension, a note
+and a line duplicated with fresh ids and letters, one undo step, saved
+and read again, edited and deleted without the source; the names; copies
+pasted at a point and moved, on the same and another sheet; refusals in
+words; a cut sheet). In the drawing editor: app/COMMANDS.md, "Duplicate
+Sheet, box selection, Copy and Paste on drawing sheets".
+
+## Drawing views oriented in their component, and linked drawing views (mitcad#3661)
+
+### Orient In: a base view's frame
+
+`add_drawing_view` and `edit_drawing_view` take `frame`:
+`"component"` or `"assembly"`, a base view's only (another view's is its
+base view's; "only a base view is oriented in a frame of its own").
+
+- `component`: the view shows its occurrence (`subject`
+  `{"type": "occurrence"}`, a component or a subassembly) in the
+  occurrence's own origin and axes, its children where it places them.
+  The view, its projected, section and detail views, its local sections,
+  its annotations' picks (the original occurrence and topology ids),
+  the model's items it brings in, its hidden edges, shading and explode
+  trails then keep their place on the sheet when the occurrence is moved,
+  turned or joined elsewhere in the assembly.
+- `assembly`: the drawing's component's origin and axes (what every view
+  was before): the view follows the occurrence as it moves.
+
+Left out on `add_drawing_view`: `component` for a single occurrence,
+`assembly` for the whole design or chosen bodies. `component` with
+another subject is refused: "a view is oriented in its component only
+when it shows one occurrence: choose the occurrence to show, or orient it
+in the assembly". `edit_drawing_view` that changes `subject` away from a
+single occurrence sets the frame back to `assembly`. A view saved without
+the field (every view of a drawing before this change) opens as
+`assembly`, as it was, and can be switched; the file keeps the field only
+when it is `component`. Switching the frame of a base view maps its
+section views' planes and its detail views' circle centres with it, so
+that they still cut and enlarge the same place of the model.
+
+A base view's `direction` (a standard view or `{"toward_eye", "x_axis"}`
+or `{"toward_eye", "up"}`) is read in its frame: `right` of a view in
+`component` is the occurrence's own right side, however it is turned.
+
+`camera` (`{"toward_eye": [x, y, z], "up": [x, y, z]}`, the design's
+coordinates, as the 3D view's camera has them) is Current View: the
+direction the camera looks, turned into the view's frame. Not with
+`direction`; a base view's only.
+
+The `drawing` query gives each view's effective `frame` (`"component"`
+or `"assembly"`; a projected, section or detail view its base view's).
+
+```json
+{"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "subject": {"type": "occurrence", "occurrence": "O2"}, "direction": "right"}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "frame": "assembly"}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "camera": {"toward_eye": [1, -1, 1], "up": [0, 0, 1]}}
+```
+
+Code: `core/model/src/drawing/def.rs` (`ViewFrame`, `DrawingSheet::frame`),
+`core/model-api/src/drawings.rs` (`frame_back`, `camera_direction`,
+`evaluate_views`, `box_fitting_scale`). Tests:
+`core/model-tests/drawing-views/src/model_follow_tests.rs`
+(`a_moved_occurrence_takes_the_drawings_views_dimensions_and_balloons_along`:
+the turned, moved and re-placed occurrence),
+`core/model-tests/drawing-views/src/view_frame_tests.rs`.
+
+### Linked drawing views
+
+A sheet can show a view of a linked design's own drawing: the view, its
+dimensions and annotations stay defined in the linked design (its
+geometry, its picks, its coordinates), drawn from its file as it is now,
+and placed on this sheet with a place and a scale of their own. What is
+saved to the linked design shows on the next draw, print and export; no
+command here changes the linked design.
+
+`add_linked_drawing_view` (file IO: reads the linked design's file):
+
+- `drawing`, `sheet` (default 0): this design's drawing and sheet.
+- `source`: the linked design, by its link's path as the
+  `linked_drawing_views` query lists it (or its file's path).
+- `source_drawing` (`"D2"`), `source_view` (its id there).
+- `at`: where the view's middle goes; in the sheet's middle, clear of its
+  views, when left out.
+- `scale`: `"1:2"`, `"2:1"` or a number; its own drawing's when left out
+  or `"parent"`.
+- `base`: this design's folder, when it was not read from a file.
+
+Refused when the design is not linked here ("… is not a design linked in
+this design: insert it as a linked component first"), on a cut sheet, or
+when its drawing or view is not there. One undo step. Result: `drawing`,
+`sheet`, `view` (its id among the sheet's views).
+
+The sheet keeps it under `linked` (`{id, component, source, drawing,
+view, place, scale, name, hidden}`): found by the linked component first
+(so a relinked or renamed file is followed), else by the link's path;
+then by the drawing's id and the view's id in that design, so that equal
+names, renamed drawings and repeated placements of the same view (each
+with its own id here) stay apart.
+
+`edit_drawing_view` of a linked view takes `place`, `move`, `scale`
+(`"parent"`: its own drawing's) and `hidden`; any other field is
+refused ("view N is a view of a linked design's drawing: it is moved,
+scaled, hidden or deleted here, and edited in its own drawing").
+`delete_drawing_view` deletes it alone. Neither touches the linked design.
+
+The `drawing` query lists it among its sheet's views with `type`
+`"linked"`, `component`, `source`, `file` (the file it is followed to),
+`source_drawing`, `source_view`, `label`, `place`, `own_scale`,
+`hidden`, and on the drawn sheet `scale`, `scale_text`, `source_name`
+(its drawing's name now), `source_kind`, `source_label`,
+`source_sheet` (the sheet of its drawing that holds it), `box` and
+`group` (`L<id>`: the id of every group it draws on the sheet), its
+design's `warnings` about it. One that cannot be drawn (its design is no
+longer linked or its file is not there, its drawing or view is gone, it
+cannot be worked out) keeps its place with `error`, `broken` and a box
+there to pick and delete it; the sheet's `warnings` say why. The
+`drawings` query lists it in its sheet's `contents` as `type`
+`"linked"`. With `cached` it is drawn from the projection cache only
+(kept by the file's text, the drawing, the view and the scale).
+
+`linked_drawing_views` (file IO) lists the linked designs (`base` as
+above), each once, read from their files as they are now:
+`{sources: [{source, design, file, components, problem?, drawings:
+[{drawing, name, component_name, sheets, views: [{view, type, sheet,
+sheet_name, label}]}]}]}`.
+
+```json
+{"query": "linked_drawing_views"}
+{"cmd": "add_linked_drawing_view", "drawing": "D1", "source": "brace.mitcad", "source_drawing": "D1", "source_view": 2, "at": [150, 120], "scale": "1:2"}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 4, "move": [20, 0]}
+```
+
+Code: `core/model/src/drawing/def.rs` (`LinkedView`),
+`core/model/src/document/drawing_book.rs` (`linked_design_file`,
+`SourceView`), `core/model-drawing/src/lib.rs` (`LinkedDrawn`, the
+cache), `core/model-api/src/drawing_linked.rs`. Tests:
+`core/model-tests/drawing/src/linked_view_tests.rs`.
+
+## A sketch shown again hides with its next consumer (mitcad#3605)
+
+With the preference *Hide a sketch when a feature uses it* set to All
+features or Non-construction features
+([Sketches kept shown for construction features](#sketches-kept-shown-for-construction-features-mitcad3414)),
+a planar sketch that a feature uses and that its light bulb shows again
+(`set_feature_visible`, the Browser's eye) hides again when a command gives
+it another consumer that hides it (GitHub mitcad/Mitcad#1215): a feature
+that did not use the sketch before the command and does after it, such as
+an `add_feature` of an Extrude of another of its regions, or an
+`edit_feature` that makes a feature use it (a profile, curves or points).
+The command forgets the light bulb in its own undo step, so undo brings
+back the feature and the shown sketch together and redo both.
+
+- Which consumers hide follows the preference: All features any feature,
+  Non-construction features a feature outside the Browser's Construction
+  folder (a Helix Curve or Plane Along Path that starts to use the shown
+  sketch keeps it shown), None none: with None a shown sketch stays shown
+  through every use.
+- Only a new pair of sketch and consumer counts: an edit that keeps which
+  features use which sketches (another distance, another region of the
+  same sketch, a reorder), a recompute, a parameter change, a timeline
+  marker move, a preview and a refused command leave the light bulb as it
+  was.
+- Unchanged: hiding a sketch by hand, the losing of the last consumer
+  (the light bulb is forgotten and the sketch is shown by default),
+  projections and intersections into other sketches (not consumers,
+  mitcad#2045) and 3D sketches (shown with their consumers).
+
+Code: `DocState::follow_sketch_use` and `DocState::sketch_uses`
+(`document/browser.rs`: the `(sketch, consumer)` pairs that hide).
+Tests: `core/model-tests/api/src/used_sketch_shown_2393_tests.rs`
+(`a_sketch_shown_again_hides_when_extruded_again`,
+`only_a_new_consumer_hides_a_sketch_shown_by_hand`,
+`a_shown_sketch_stays_shown_through_repeated_use_with_the_preference_off`,
+`only_non_construction_consumers_hide_a_sketch_shown_again`,
+`previews_failures_and_scrubbing_keep_the_light_bulb`) and
+`core/model-tests/api/src/browser_tests.rs`
+(`a_sketch_hides_with_its_first_consumer_and_shows_after_its_last`).
+
+## A moved hole of a linked design followed (mitcad#3600)
+
+A joint on the rim of a hole of a linked board (GitHub mitcad/Mitcad#1223)
+lost its hole when the board was widened in its own design: the hole,
+dimensioned from the side that moved, moved with it, and *Faces of a
+linked design followed when it is read again* finds a face only on its
+own surface, so the hole's wall was gone and the rim with it. Now a round
+face (a cylinder or a cone) that no face of its surface matches is
+followed to the face that took its place in the new body, before it is
+marked as gone (`core/model/src/document/linked_faces/moved.rs`):
+
+- of its size: the same kind and radius (a cone's half angle too) on a
+  parallel axis, wherever the axis is;
+- not another face's: a face that another round face of the same size is
+  found on by its surface (a neighbouring hole that stayed) is not taken;
+- between the same faces: every face it met that is found in the new body
+  (the board's top and bottom) meets it there too, and at least one does;
+- the same face moved: where points inside the faces can be measured, its
+  points moved with its axis lie on the face, and the face's moved back on
+  it (each half of a hole cut in two halves finds its own half); of
+  several, the one on which more than twice as many points agree as on any
+  other.
+
+Only one such face is taken, renamed as a face found by its surface is.
+This comes after the faces found by their names in the source design
+(mitcad#3643), so it serves a link without those names. With none (the
+hole deleted, its size changed) or several (two holes of the same size
+both moved, where no names tell), the face is gone and marked as before,
+so a reference never jumps to a neighbouring hole. A hole of a board in the
+design itself keeps its names through the same edit (its faces are named
+by the features that make them).
+
+Tests: `core.model` (`linked_faces/moved.rs`: which faces are of the same
+size, which candidate is chosen and when none is),
+`cli.joint_hole_widened_board` (a board of the design widened by its
+parameter: Rigid Joints on a fixed hole's rim and on the rim of a hole
+dimensioned from the moving side keep their rims and recompute from the
+holes' centres; the hole suppressed fails its joint),
+`cli.link_hole_widened_board` (the same board linked, widened in its own
+design and taken by Update Link: the joints on the hole that stayed, on
+the hole that moved and on one of two holes of the same size that both
+moved, told apart by their names, hold at the holes' centres; the joint on
+a hole taken away is marked and does not hold).
+
+## A new linked subassembly starts Flexible (mitcad#3608)
+
+`insert_component` with `link` (its default) of a design with
+components, with or without `config` and `parameters`, and another
+placement of a linked component the design already has in the same
+options (`reused`), make the new occurrence Flexible
+([Flexible subassemblies](#flexible-subassemblies-mitcad1793)) when the
+mechanism it keeps can move: a joint or as-built joint of the linked
+component, or of a placement nested in it that the design makes
+flexible, that is not suppressed (a row's suppression leaves it out of
+the link), has a free motion that is not driven and whose limits leave it
+travel, and does not join two parts the design holds fixed (grounded,
+the component's own bodies, or tied to those or to each other by a
+rigid group). Otherwise, and for a copy, a flat link (chosen parts, a
+design without components) and a library part, the occurrence is rigid
+as before. The default is part of the insert's undo step (`Insert
+<file>`), so one undo takes the occurrence and its state away; nested
+placements keep the states the design gives them. Nothing sets it later:
+existing occurrences, opening a design, `update_link`, `replace_component`
+(whose inserted occurrence goes) and copies keep their own state, and
+`set_occurrence_flexible` with `false` keeps a new placement rigid
+through saving, reopening and updating the link. The answer of
+`insert_component` is unchanged; the `components` query's `flexible` of
+the occurrence and the `joints` query's `flexible` entry show it.
+
+Code: `core/model/src/document/flexible_default.rs`
+(`DocState::flexible_by_default`, `starts_flexible`), called from
+`Document::insert_file_reusing` (`components.rs`),
+`insert_tree_with_options` (`link_tree_options.rs`) and `place_shared`
+(`component_reuse.rs`). Test:
+`core/model-tests/links/src/linked_flexible_default_3608_tests.rs` (a
+linked slider and hinge flexible at once, dragged, driven and limited
+for one placement alone, the source file unchanged, the insert undone in
+one step; rigid-only, jointless and held designs and a copy rigid; the
+override kept through saving, reopening and Update Link; a configured
+row that suppresses the only movable joint rigid, its other row and a
+reused insert flexible; a nested flexible placement counts, a rigid one
+does not). Through the application: `tools/ui-linked-flexible-test.sh`,
+`app.ui-windows-linked-flexible` and `app.ui-macos-linked-flexible`
+(the linked slider starts Flexible; its row's Flexible turns it off and
+on).
+
+## Joints keep a pattern's copies in line (mitcad#3594)
+
+What a joint made in the component that holds its picks moves
+(mitcad#1856, `add_joint`'s `component`), and what stays:
+
+- A joint moves units of its own component (*Joints*, the solver): a
+  pick below a top-level occurrence only locates its geometry, and the
+  joint moves that top-level occurrence whole, with every occurrence
+  inside it at its own placement there. A Rigid Joint made in the root
+  between a half of a shell (`Shell:1/Upper:1`) and a part beside it
+  moves the part when the part is the free first side (`a`), and the
+  whole shell, both halves with it, when the half is (or when the part
+  cannot move). Nothing else moves: other occurrences, the root's own
+  bodies (a Circular Pattern of bodies included) and the joint's own
+  component's origin stay. The preview's `placements` list exactly what
+  the commit moves; undo, the joint's deletion and a reopen leave every
+  placement as it was before.
+- Ground keeps an occurrence where it is from then on (`set_occurrence_grounded`):
+  grounded before a joint, the shell stays and the joint moves its other
+  side, also when the shell's half is the first pick. Grounding after a
+  joint moved it keeps it where the joint put it while the joint is
+  there; it does not put it back. Deleting the joint, undo or a Move
+  with the shell's own placement do.
+- New: a copy that a Rectangular, Circular or Path Pattern, a Mirror of
+  components or Pattern at Points places stays in the joint solves of the
+  component it is placed in as a grounded occurrence does
+  (`joints::stays_in_solve`), as a pattern of bodies' copies (the
+  component's own geometry) always did. A joint on a copy moves its
+  other side; the occurrences a rigid group joins to a copy stay with it;
+  a copy inside a flexible occurrence stays with that occurrence. Before,
+  a later joint moved the copy and took it out of line with the others,
+  and a drag moved it until the release, which the pattern then refused.
+  The pattern's source is an occurrence like any other, and a Move of
+  occurrences still moves a copy.
+- When neither side can move the joint fails saying so: `neither side
+  can move (Seed:3 is a copy that its pattern places, and Shell:1 is
+  grounded) and the joint does not hold`; one in a rigid group with copies:
+  `Pin:1 is in a rigid group with Seed:3, a copy that its pattern places`.
+  A drag of a copy is refused: `Seed:3 is placed by its pattern; edit the
+  pattern to move it`.
+
+Code: `core/model/src/joints.rs` (`stays_in_solve`, `unit_fixed`,
+`flex_unit`, `held_side`, `drag`). Tests:
+`core/model-tests/joints/src/independent_placements_3594_tests.rs` (a
+shell with two halves off the root's origin, a plate, the root's seed of
+four bodies in a Circular Pattern of eight about Z, the shell active and
+the joints made in the root: the plate joined to a half moves alone; a
+half joined to a point at the pattern moves the shell whole with both
+halves; a shell grounded first stays; with a Circular Pattern of a
+four-body component instead, a joint on a copy moves the shell and every
+copy and the seed stay; a copy and a grounded shell fail in words, and a
+drag of a copy is refused; each at the preview, the commit, undo, redo,
+the deletion and, for the first, a reopen).
+
+## Copies' looks and body names of a linked design (mitcad#3623)
+
+A design inserted linked (`insert_component` with `link`, also with its
+components, mitcad#2209, in its options, mitcad#2695, or as chosen parts,
+mitcad#2130) gives each of its shown bodies what it shows there
+([materials of inserted
+components](commands-2.md#materials-of-inserted-components-mitcad1921)).
+A body that the design made from another one and that has no material or
+appearance of its own there ([mitcad#3103](#new-bodies-take-their-sources-material-and-appearance-mitcad3103):
+a Move/Copy copy, a pattern's or a mirror's copy, a split's piece) is
+given the material and the appearance of the body it was made from,
+read from the evaluated design (`made_from_map`, the chain followed back
+as `Document::body_appearance` does); its own, a component's default
+material and a face's appearance keep their order and rules. The
+library parts and the derived parts of a design linked with options read
+their bodies' looks the same way. A later change of the design's source
+body reaches the copies through `update_link` and `update_links`, and an
+appearance or material set on a linked copy in this design stays, as
+for any linked body.
+
+Each linked body is named after its body in the design (`BaseBody::name`,
+written into `body_names` when the link is made): the `bodies` query and
+the Browser show `Shutter Outline`, not a generated `Body<n>`. A
+generated name of the design is not given. Names stay unique within a
+component as `rename_body` asks: a name another body of the component
+has gets the next numbered one (`Louver (2)`); two components, two links
+of one design among them, may have bodies of one name. When the link is
+read again, a body whose name is still the one the design gave it (or a
+numbered one of it), a generated one or none takes the design's name
+now; a name given with `rename_body` in this design stays. A file link
+whose bodies show a generated name, or none, where the design names them
+(a link saved before this) is read again once by `update_link` and
+`update_links` although its file is unchanged, with the line `<component>
+takes the body names of <file>`; it then takes its copies' looks too.
+Library parts (named after their designation) and linked boards (named
+after their layers) keep their naming.
+
+Code: `core/model/src/document/linked_names.rs` (`give_linked_names`,
+`link_names_wanted`), `linked_looks.rs` (`source_look`), `made_from.rs`
+(`made_from_map`), the callers in `components.rs`, `link_tree.rs`,
+`link_tree_options.rs`, `link_parts.rs` (`give_chosen_looks`) and
+`link_updates.rs`. Tests: `core/model-tests/links/src/linked_names_looks_3623_tests.rs`
+(a flat link inserted twice, a source appearance change and rename with
+an appearance and a name given in the assembly, save and reopen; a saved
+link with generated names; a design linked with its components; chosen
+parts with a numbered name).
+
+## Assembly Pose (mitcad#3494)
+
+GitHub mitcad/Mitcad#1184. Components are posed for the session, apart
+from the design: to see and pick what one hides, or to stage it before a
+Joint or Constraint, without a Move in the timeline. Code:
+`core/model/src/assembly_pose.rs` (the data),
+`core/model/src/document/assembly_poses.rs` (the commands) and
+`core/model-api/src/assembly_poses.rs`.
+
+- **An occurrence's Assembly Pose** is on or off for the session. An
+  occurrence that no joint, constraint row or rigid group holds
+  (unjoined) has it off by default and shows where it is built: its own
+  placement, moved by the timeline's features. One they hold (joined) has
+  it on by default and shows where they place it. A Joint or Constraint
+  added to an occurrence turns its Assembly Pose on (one more joint, row
+  or group holds it). The `components` query's tree gives each occurrence
+  whose state is not an unjoined one's default `assembly_pose`: `{"on",
+  "posed", "joined"}`.
+- `set_assembly_pose` `{occurrence, on}`: turned on or off. Off, a posed
+  occurrence shows where it is built (its pose kept for the next on), and
+  a joined one where it was before the first joint, constraint set or rigid
+  group placed it (`Recomputed::as_built`); on, its pose or where the
+  joints place it. Answer: `occurrence` (its path of names) and
+  `assembly_pose`.
+- `pose_occurrence` `{occurrence, by}`: an unjoined occurrence moved by
+  `by` (a transform in the design's coordinates, rows or `{translation,
+  rotation}` as `create_component`'s) from where it is shown: its pose,
+  its Assembly Pose on. The pose is where a recompute starts it, in place
+  of its own placement: a Move of it in the timeline moves it on from
+  there. Refused for a joined occurrence (`a component that joints or
+  constraints hold is not posed: drag it to move it along them`), a
+  grounded one, one a pattern places and one of a linked design.
+- `reset_assembly_pose` `{occurrence}`: the pose taken away, its Assembly
+  Pose still on; `reset` false when it had none.
+- `pose_by_move` `{def, component?}` (Pose Component): the occurrences a
+  `move_occurrence` definition moves, posed where its preview puts them,
+  without adding the Move. Its preview (`preview` with this command) is
+  the Move's `add_feature` preview. Answer: `posed` (uids) and `names`.
+  A definition that is not a `move_occurrence` is refused (`Pose Component
+  moves components: pick a component, not a body`).
+- **Not the design:** a pose is no undo step and no timeline feature, no
+  file keeps it, and the design stays saved (`modified` false). Undo and
+  Redo keep the poses as they are. The occurrence's own placement
+  (`transform`, what the file keeps) stays. Each command recomputes the
+  design from the start with the poses and gives it a new revision.
+- **Joints and constraints take precedence:** a pose is only where a
+  recompute starts an occurrence. A joint or constraint placed on it moves
+  it as always, its free motions staying where the pose put them (the
+  solver's start); its limits hold. A drag of a joined occurrence
+  (`drag_occurrence`) keeps where it leaves it as its own placement and
+  takes its pose away.
+- Tests: the unit tests of `assembly_pose.rs` and
+  `core/model-tests/joints/src/assembly_pose_3494_tests.rs` (the reported
+  case: two unjoined occurrences and one on a slider; a pose, off and on,
+  a turn, an undo, Reset; joined and grounded refused; the slider's
+  occurrence as built while off; a slider added to a posed occurrence
+  starting from the pose and dragged along it; Pose Component without a
+  Move).
+
+## New-design sketch display: lengths and angles (mitcad#3618)
+
+Beside the places of sketch lengths by unit
+([Sketch length decimal places](#sketch-length-decimal-places-mitcad3401)),
+a design keeps whether decimal sketch lengths drop their trailing zeros
+(one choice for every length unit), the decimal places of sketch angles in
+degrees (0 to 12) and whether angles drop theirs. Fixed places, four for
+angles, in designs saved before and by default. With trailing zeros
+dropped, a value is rounded to the places and then loses its trailing
+zeros: `25` for a whole value, `12.5` and `12.25` at two places, never
+`-0`. Only the application's sketch readouts follow them: values,
+expressions, the solver, Measure and drawing dimensions stay as they are.
+Saved with the design: `sketch_length_trim` (left out when false),
+`sketch_angle_decimals` (left out when 4) and `sketch_angle_trim` (left out
+when false); another value (not true or false, places beyond 12) makes the
+file damaged, said in words. Code:
+`core/model/src/document/sketch_length_decimals.rs` (`SketchDisplay`,
+`SketchDisplayChange`).
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_units` | `length`; `sketch_length_decimals` (optional, as before); `sketch_length_trim` (optional bool); `sketch_angle_decimals` (optional, 0 to 12); `sketch_angle_trim` (optional bool) | `changed`; one undo step for all of it: `Change Units to in` when the unit changes, else `Sketch Length Decimal Places` when only lengths' places change, `Sketch Angle Decimal Places` when only the angles' settings change, `Sketch Decimal Places` otherwise; none when nothing differs; angles' places beyond 12 refused (`sketch angles are shown with 0 to 12 decimal places, not 13`), changing nothing |
+
+The `document` query's `units` answers `sketch_length_trim`,
+`sketch_angle_decimals` and `sketch_angle_trim` too. `export_script`
+writes the values that are not as before into the script's `set_units`.
+
+A new design starts with the application's preferences for new designs
+(Preferences: **Default sketch length decimal places** for each unit,
+**Trim trailing zeros from sketch lengths**, **Sketch angle decimal
+places**, **Trim trailing zeros from sketch angles**; `app/COMMANDS.md`) as
+its initial state, not a change: no undo step, not modified. The bridge's
+`new_design_document_with(unit, preset, sketch_display)` makes it
+(`Document::new_design_with`), and the projects' `new_design` takes the
+same object as `sketch_display` (`file::empty_design_with`): an object of
+the file's fields above, each optional, a unit's places equal to 4 left
+out of the design; a field this version does not know, a key that is no
+length unit or places beyond 12 are refused in words.
+
+Tests: `core/model-tests/api/src/sketch_display_3618_tests.rs` (the
+defaults, each setting through `set_units` with its undo step and label,
+the file and a file saved before, damaged files, the exported script, a
+new design with a display and the projects' `new_design`),
+`core/vcs/src/tests/folders.rs` (`sketch_display` on `new_design`) and the
+app's `sketch_number_style` unit test and
+`tools/ui-sketch-display-defaults-test.sh` (`app/COMMANDS.md`).
+
+## Convert to Curve (mitcad#3633)
+
+`sketch.convert_to_curve` replaces one path of joined sketch pieces with
+one smooth, editable cubic spline within a tolerance, as one undo step
+`Convert to Curve in <sketch>`. The Sketch tab's Modify › Convert to
+Curve… runs it on the selected pieces (app/COMMANDS.md).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sketch` | feature uid | The sketch. |
+| `curves` | curve ids (`c11`, …) | The pieces, in any order: at least two lines (an open chain, or a simple closed loop of three or more), or exactly one line and one arc, elliptical arc, open spline, open fitted spline or conic joined at one end. |
+| `tolerance` | mm, optional | How far the spline may be from the path, both ways (the path's samples to the spline and the spline's to the path, along every piece and at the joins). Left out: 5% of the median nonzero piece length (`to_curve::default_tolerance`). Zero or less: "the tolerance must be greater than zero". |
+
+```json
+{"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c11", "c12", "c13"], "tolerance": 0.2}
+```
+
+- **The path.** The pieces are ordered by how they join (shared points
+  and point-to-point Coincidents), so the pick order does not matter. A
+  joint where three or more of the pieces meet ("the pieces fork"), two
+  or more separate groups or a single piece is refused, as are circles,
+  closed splines and centerlines, two curves neither of which is a line,
+  and a mix of construction and normal pieces. A closed loop is lines
+  only; it closes at its one joint that something outside the path is
+  attached to (two such joints are refused), else at its first joint.
+- **The fit.** The pieces are sampled (24 samples a piece, the joints at
+  their exact kept positions) and fitted with `point_fit::fit` (open or
+  closed ends) to as few control points as the pieces need (a line one,
+  an arc one plus one a quarter turn, a spline its control count less
+  one; three more for the fit, at most point_fit's maximum). The
+  deviation is measured both ways at 48 samples a piece. When it is over
+  the tolerance the sketch keeps its pieces and the command fails: "the
+  closest smooth curve is X mm off the path, more than the tolerance of
+  Y mm: raise the tolerance or convert fewer pieces".
+- **What stays.** The path's two end points keep their ids (an open path)
+  and so every curve, constraint and dimension attached there; a closed
+  spline starts and ends on its kept join point and is tangent-continuous
+  there, and its region stays a profile. The spline is construction when
+  every piece was.
+- **What goes, and the refusals.** The points between the pieces go.
+  Nothing changes, with the reason in words, when:
+  - another curve meets the path at such a point or uses it;
+  - a removed point is fixed or cannot be merged;
+  - a constraint ties a piece or a removed point to other geometry ("a
+    Parallel constraint ties the path to other geometry: delete it first,
+    then convert");
+  - a dimension holds a piece: a driving one, or a driven one to other
+    geometry ("a dimension holds the path: delete it first, then
+    convert");
+  - a piece is projected, an offset's source or result, a pattern's
+    original or copy, part of a block instance, fixed, a text's path, an
+    equation curve or a conic with rhos;
+  - a later feature of the timeline uses a profile the path bounds, or one
+    of its curves or removed points (a sweep's path, a projection in a
+    later sketch): "<feature> uses a profile the path bounds: converting
+    the path would break it".
+
+  Constraints and driven dimensions among the pieces themselves (a
+  Horizontal on one line, a Coincident at an inner joint) are dropped with
+  them and listed in `dropped`.
+- **Result.** The editing commands' result plus `made` (`["c<spline>"]`),
+  `replaced` (the pieces in path order), `removed_points`, `dropped`,
+  `closed`, `tolerance` (the one used), `deviation` (the fit's, at most
+  the tolerance) and `control_points`.
+
+Code: `core/sketch/src/to_curve.rs` (`SketchEdit::curve_chain`,
+`SketchEdit::convert_to_curve`, `default_tolerance`),
+`core/model-api/src/sketch_convert_curve.rs` (the command and the
+later-feature check). Tests: `core/sketch/src/to_curve_3633_tests.rs`
+(an arc of seven lines in shuffled order, two lines, a line and an arc in
+both pick orders, a line and a spline, a closed 12-gon, attached ends,
+the fork, joint, disjoint, single-piece, circle, outside-constraint,
+dimension, fixed and tolerance refusals);
+`core/model-tests/sketch-curves/src/sketch_convert_curve_3633_tests.rs`
+(undo and redo, a closed loop extruded, a later extrude's profile and an
+outside constraint refused, an attached end kept);
+`cli.sketch_convert_curve_reported`
+(`tools/cli/sketch-convert-curve-reported-test.py`, the real kernel): the
+reported case of MitCad Cloud report #1265, an open path of seven joined
+lines rebuilt by `tools/cli/tests/convert_curve_reported_rebuilt.json`
+and saved as `seven-line-path-rebuilt.mitcad` (its SHA-256 printed for the
+private test files' journal), and each design in `cloud-1265/` under
+`MITCAD_MITCAD_REPORTED`: the path, found from the `sketch` query alone
+and given in reverse order, becomes one spline on its two end points
+within the default tolerance (measured again both ways by the test),
+nothing else in the sketch changes, the spline stays after a save and an
+open, and Undo and Redo take it back and again.
+
+## Constraints and dimensions on Fit Point Spline handles (mitcad#3619)
+
+A `fitted_spline`'s tangent handles (*Tangent handles of fit point
+splines*, mitcad#2627) take constraints and dimensions of their own, so
+that a spline can be fully constrained without construction lines
+(`core/sketch/src/spline_handles.rs`). A handle is written
+`"<curve>:<point>:<side>"`, e.g. `"c4:p3:after"`: the tip after (or
+`before`) fit point `p3` of `c4`, as a line from the fit point to the
+tip. An open spline has no handle before its start or after its end; an
+equation curve has none.
+
+- Constraints: `handle_horizontal`, `handle_vertical` (`handle`),
+  `handle_parallel`, `handle_perpendicular` (`handle`, `to`: a line, a
+  sketch axis, or another handle), `handle_equal` (`a`, `b`: two handles,
+  their lengths equal).
+- Dimensions: `handle_length` (`handle`: fit point to tip, in sketch
+  millimetres; slot `dimensions[k3].handle_length`, a length) and
+  `handle_angle` (`handle`, `to` as above, `reverse`: the line's direction
+  reversed, written only when true; the angle from the handle to the
+  line's direction, start to end, or to the other handle, 0 to 180
+  degrees; slot `dimensions[k3].handle_angle`, an angle). Both may be
+  driven, as other dimensions.
+- `sketch.add_constraint` and `sketch.add_dimension` take them as any
+  other (`"dimension": {"type": "handle_length", "handle": "c4:p1:after"},
+  "value": 5`); the `dof`, `conflicts`, `set_dimension`, Undo and Redo work as
+  for any other constraint or dimension.
+- In the solve a fit point a handle constraint or a driving handle
+  dimension names (active and not left out) has a free tangent: two
+  degrees of freedom, started from its own tangent or the automatic one
+  it had, which the handle relations take away. Without such a relation
+  nothing changes: existing designs, control point splines, equation
+  curves and 3D sketches keep their solve. The solved tangent is stored
+  as the fit point's own tangent (its `tangents` entry), so that the
+  curve keeps its shape when the relations go; the curve still passes
+  through every fit point, and a handle's length holds when the
+  neighbouring fit point moves.
+- The two sides of a fit point share one tangent: they stay opposite
+  (also at a closed spline's seam), and a relation between them is
+  refused ("the two sides of a fit point share one tangent"). At an end
+  a `tangent` constraint holds, the direction is the constraint's and only
+  the handle's length is free, so a handle direction there is redundant
+  or in conflict; at an end a `smooth` constraint holds, the handle
+  follows the join.
+- Refused, in words: a curve that is no fit point spline, a point that
+  is no fit point of it, a side an open spline has not there, an
+  equation curve ("an equation curve follows its formulas and has no
+  tangent handles"), a `to` that is neither a line nor a handle.
+  Converting the sketch to a 3D sketch is refused while a constraint or
+  dimension holds a handle ("delete it before the conversion"). The
+  conflict texts name them "the ... on a spline handle", "between two
+  spline handles" or "between a spline handle and a line".
+- A copy, a pattern copy, a Move and a mirror carry them with the spline
+  (a quarter turn swaps `handle_horizontal` and `handle_vertical`).
+
+```json
+{"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "handle_horizontal", "handle": "c4:p1:after"}}
+{"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "handle_angle", "handle": "c4:p2:after", "to": "c4:p1:after"}, "value": "60 deg"}
+```
+
+In the application the Dimension tool and the constraint tools
+(Horizontal, Vertical, Parallel, Perpendicular, Equal) show and pick the
+handles of every editable Fit Point Spline as they pick lines: one handle
+gives a length, a handle and a line or another handle an angle; the
+labels and glyphs sit on the handle.
+
+Code: `core/sketch/src/spline_handles.rs`, `solve.rs`; the solver's
+`add_fitted_spline_with_handles` and `Constraint::Handle*`
+(`core/solver/src/spline.rs`). Tests:
+`core/solver/tests/planar/spline_handles_3619.rs`,
+`core/sketch/src/spline_handles_3619_tests.rs`,
+`core/model-tests/sketch-constraints/src/sketch_spline_handles_3619_tests.rs`.
+
+## A connector's side and slot: Flip and Slot (mitcad#3654)
+
+A slot connector whose two legs go to the same kind of frame (a bracket's
+`mount_a` and `mount_b` both to a slot) can sit at a junction two ways
+round, its first leg on either profile; one whose body is not the same
+either way (a bracket with a side wall on one edge) looks different each
+way. Its default no longer depends on which profile was placed first
+(the junction's profile a is the newer one at coincident ends), and the
+user chooses the other way and the slot.
+
+`build_connect` takes two more fields (the junction's other fields as
+before; a timber junction's and a joint's ignore them):
+
+- `flip` (bool, default false): the connector's legs swapped between the
+  two profiles: its second mate on profile a's slot, its first on b. A
+  connector without a second leg to the same kind of frame refuses it:
+  "… does not flip: it has no second leg that goes where its first does".
+- `slot`: on a side of profile a with two or more slots, which one: a
+  number from 1 (by the slot frames' numbers, `slot_x+_10` after
+  `slot_x+_9`, never by their names' order), or `"each"`: one connector
+  on each slot of the side, in one command and one undo step (the answer's
+  `component` the first, `members` all of them and `count`). A number the
+  side does not have refuses: "there is no slot 3 on that side of …: slots
+  on it: 2".
+
+The default, the same whichever profile was placed first:
+
+1. **The slot:** the first across the side, the canonical way: the side's
+   slots ordered along their frames' y axis turned towards +Z, else +Y,
+   else +X (a component of 1e-6 or less counts as none); ties go to the
+   lower number.
+2. **The side:** the connector placed both ways, its body's centre (by
+   volume where the kernel measures it, else its box's centre) compared:
+   where the centres differ across the slot by more than 0.001 mm, the
+   way that puts the centre towards the middle of profile a's side when
+   it has two or more slots (two brackets on its two slots mirror each
+   other), else towards the canonical direction across the side; where
+   they differ only otherwise (legs of different lengths), the connector's
+   first mate on the profile whose axis is nearer level (the smaller |z|
+   of its axis, then the smaller |y|); a connector the same either way
+   keeps its first mate on profile a, as before.
+3. **Centred on the side** (mitcad#3653, *A connector's fasteners in its
+   holes*): with the default slot only, the connector stands on the
+   middle of a side with two or more slots instead when more of its hole
+   frames lie over slots there; a slot the user chose is kept.
+
+`flip` is relative to that default: `flip: true` is always the other way.
+
+`build_edit` of a placed slot connector takes `flip` (bool) and `slot` (a
+number, 1 up) on their own (other fields refuse: "a connector's Flip and
+Slot are edited on their own: send the other fields in another
+build_edit"): the connector is planned again at its junction with them, a
+field left out keeping the record's, its joint moved to the new slot and
+mate, its holes placed again where it has them, and the fasteners it
+brought placed anew in its holes over slots where it now stands (as
+`build_connect` places them, mitcad#3653). One undo step; the answer's `changed` names `flip` and `slot`.
+`slot` on a part that is no connector refuses ("… is no connector: Slot is
+a connector's"), on a connector not placed at a junction too.
+
+The record keeps them (`connector_flip`, written only when true;
+`connector_slot`, the number chosen, written only when one was), so a save
+and reopen and `build_upgrade` leave the connector where it is.
+
+`build_preview` of a connector (the `build_connect` fields with
+`"query": "build_preview"`) answers, beside its fields before:
+
+- `flip`: as asked; `flipped`: whether it is placed with its legs swapped
+  (the default's way and `flip` together); `flips`: whether it can flip;
+- `slot` (the number it goes on, of the first with `each`), `slots` (how
+  many slots that side has), `slot_frame` (that slot frame's name);
+- `leans`: the direction across the slot (a unit vector in the design's
+  coordinates) its body leans to as placed, the edge its side wall takes;
+  null for a connector the same either way;
+- `frames`: the frame of each connector placed (two with `each` on a side
+  of two slots), whose bodies the preview shape shows.
+
+```json
+{"cmd": "build_connect", "junction": "J3", "part": {"library": "…", "component": "bracket20x40-i5"}, "slot": 2, "flip": true}
+{"cmd": "build_edit", "component": "C12", "flip": false}
+```
+
+Code: `core/model-build/src/connect.rs` (`SlotChoice`, `plan_connects`,
+`plan_connect_by`, `edit_connector`, `make_connector`),
+`core/model-build/src/place.rs` (`EditInput::slot`),
+`core/model/src/build/mod.rs` (`BuildRecord::connector_flip`,
+`connector_slot`), `core/model-api/src/build.rs` (the preview's fields).
+Test: `core/model-tests/build-frames/src/connector_side_slot_tests.rs`
+(a bracket with a side wall at an L of coincident ends and at a butt in
+both orders; Flip, Flip again and undo; Slot 1, Slot 2 and Each on a
+side of two slots; eleven slots by number; an edited connector through a
+save, a reopen and `build_upgrade`; a nut that stays on its connector's
+frame when it flips; a bracket's nuts and screws in its holes over the
+slots, placed anew when Flip and Slot move it, and back with an undo).
+
+## Draft about a sloped plane: sides extruded off the pull direction (mitcad#3597)
+
+The `draft` feature's fields and their meaning are as before: the pull
+direction is the fixed plane's normal (from a face into the material),
+`flip` reverses it, and `tangent_chain` takes the faces joined smoothly to
+the selected ones. What changes is what a fixed plane at an angle to an
+extrusion builds (an extruded outline split by a sloped plane, its sides
+drafted about the sloped face):
+
+- **A cylinder, or a side extruded along a direction, that runs within 45
+  degrees of the pull direction** is drafted from its section by the fixed
+  plane, as a side extruded along the pull direction is (mitcad#2971):
+  each ruling turns about its point on the fixed plane until it makes the
+  angle with the pull direction (OCCT port patch 3597). Before, a cylinder
+  was drafted only about an axis along the pull direction, so the rounded
+  end of such an outline (tangent to its straight sides, which take it
+  along) made every draft of its sides fail. The sloped face (the fixed
+  boundary) stays as it is, and the two sides of a symmetric outline are
+  drafted alike.
+- **The tangent chain** takes such a cylinder or side as a side of the
+  drafted wall. Before, a cylinder whose axis was not along the pull
+  direction counted as a rounding of the chain: Draft tried to take it
+  away and make it again between the drafted sides, which is no draft of
+  an extruded end. A face across the pull direction (a rounding along a
+  top edge, its axis 45 degrees or more off the pull direction) is a
+  rounding as before, taken away and made again.
+- **A face the draft cannot tilt is refused in words** before the kernel is
+  asked, on the face that limits the draft (its `places`), with the
+  alignment it needs and the fixed plane that would draft it: "draft failed
+  on a face; the face is a cylinder whose axis runs 90 degrees off the pull
+  direction, and the draft tilts a cylinder only when its axis runs within
+  45 degrees of the pull direction; a fixed plane square to the cylinder's
+  axis drafts it"; the same for a cone ("… the draft tilts a cone only
+  about its own axis; a fixed plane square to the cone's axis drafts it"),
+  a side extruded across the pull direction, and a planar face parallel to
+  the fixed plane ("… so the draft has no line on the fixed plane to tilt
+  it about"). Before, the kernel's refusal named only the face it failed
+  on, often a selected side rather than the tangent face that stopped it.
+  The kernel's own refusal of other faces now says "sides extruded within
+  45 degrees of the pull direction".
+
+Unchanged: the controls along the extrusion (a draft about the outline's
+bottom or its flat top: the rounded end drafted into a cone), roundings
+across the pull in the tangent chain, drafts about fixed edges, the faces'
+names, and Tangent Chain off (the kernel drafts the whole chain, refused
+in words where a tangent face is not selected).
+
+Code: `geometry/src/faceops.cpp` (`cannot_tilt`, `draft_faces`),
+`geometry/src/draft_rounds.cpp` (`runs_along`, `kSideAlongPull`),
+`third_party/vcpkg-ports/opencascade/3597-draft-side-extruded-off-the-pull-direction.patch`
+(`third_party/vcpkg-ports/docs/draft-side-off-the-pull-direction-3597.md`).
+Tests: `geometry.port.3597` (OCCT alone: a cylinder between two planes
+square to a direction tilted 15 and 44 degrees drafted both ways, of the
+swept elliptic section's volume, tilted 46 degrees refused; the reported
+arm's side drafted about its sloped top, symmetric),
+`geometry.draft_about_sloped_top` (the arm with the tangent chain and with
+its sides and end selected, of the lab's volumes, both sides of one area;
+one side without the tangent chain refused in words; the controls about
+the bottom and the flat top, the arm cut from a block, the sloped pocket;
+a rod across the pull and a cone tilted 15 degrees refused in words).
+
+## A mirror's images round only the edges they have by name (mitcad#3108)
+
+A mirror of features takes `"edges_by_name": true` (default false, written
+only when set):
+
+```json
+{"type": "mirror", "objects": {"type": "features", "features": ["F61", "F62", "F64"]},
+ "plane": {"origin": [0, 250, 0], "normal": [0, -1, 0]}, "edges_by_name": true}
+```
+
+The images of the fillets and chamfers among its features then round only
+the edges the images have by their names: each edge's name with the
+mirrored features' faces renamed as their images (`<mirror>:inst1(…)`),
+the faces of other features kept. An edge between a mirrored boss and a
+face of another feature that the image does not stand on (at the mirrored
+place the boss stands on another face, the opposite side wall) is left out
+at the image, without a warning; by default such an edge is looked for at
+its mirrored place (the edge whose middle, direction and length are the
+original's mirrored) and rounded there. A fillet none of whose edges the
+images have by name is repeated nowhere, which is no failure. Drafts and
+threads among the features are repeated as before.
+
+The `.ipt` import tries its mirrors of features that hold a fillet or a
+chamfer so first, then as before (the history tells): a part's mirror of
+two bosses rounded where they meet one side wall has, in the file, no
+rounding where their images meet the opposite wall.
+
+Code: `MirrorDef::edges_by_name` (`core/model/src/features/mirror.rs`),
+`repeat_dressup` (`core/model/src/features/dressup_copies.rs`). Tests:
+`core/model-tests/features-patterns/src/mirror_edges_by_name_tests.rs`, the
+import's `an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first`.
+
+## The sketch's component in the profiles query (mitcad#3642)
+
+Each row of the `profiles` query names its sketch's `component` (`C0`
+for the root's), also when the query asks for one sketch's rows. The
+application's profile commands take a region by themselves only of the
+active component's sketches (GitHub mitcad/Mitcad#1234: Extrude started
+without a selection took the newest sketch of the whole design, in
+another component, and the model refused it), and Extrude's Sketch row
+shows and replaces the sketch of its profiles
+([app/COMMANDS.md](../../../app/COMMANDS.md), "Extrude's Sketch and
+Manual Profile Selection"). Profile references and their links are
+unchanged.
+
+Code: `model-api/src/lib.rs` (the `profiles` query). Test:
+`core/model-tests/api/src/profiles_component_3642_tests.rs`.
+
+## Adaptive Clearing's Both Ways and the Ramp settings (GitHub #1254)
+
+Fields of `cam_operation_add` and `cam_operation_edit` (mitcad#3659);
+each is left out of the file when unset, so an older design saves and
+posts as before.
+
+- **Helical Ramp Diameter:** an `entry` `{"kind": "helix", "diameter",
+  "angle"}` gives the helix by the diameter of the circle the tool's
+  center follows (a length, more than 0, else refused with "The Helical
+  Ramp Diameter must be more than 0."). It is taken in place of
+  `radius` when both are given; the engine still takes the radius, half
+  of it, so a `diameter` cuts what half of it as a `radius` cuts. A
+  design with `radius` loads and cuts unchanged. The Pocket, Adaptive
+  Clearing and 3D Roughing panels write `diameter` (the Contour and Rest
+  Machining keep `radius`), so an edit there turns a saved radius into
+  the equal diameter: a plain value doubled in its unit (`"1.5 mm"` gives
+  `"3 mm"`), an expression kept and doubled (`"hr"` gives `"(hr) * 2"`).
+  `cam_operation_auto` gives `helix_diameter` beside `helix_radius`, each
+  given or worked out from the tool (half and a quarter of its
+  diameter).
+- In an Adaptive Clearing's kind (`{"type": "adaptive"}`):
+  - `both_ways` (true; Direction Both Ways): a front that runs from wall
+    to wall may be cut from its end back, against the operation's
+    `direction`, where its end is nearer the tool than its start by more
+    than the tool's diameter, the tool stays down on the way to it, and
+    the way and the cut keep within the maximum engagement. Closed rings,
+    the wall loops and each area's first front (after its helix too) keep
+    `direction`. With a Lift Height a way that cuts nothing is lifted, so
+    a front is cut back only where the way to it cuts; otherwise it keeps
+    its direction and the way its lift. The panel shows it as Direction
+    Both Ways and sends `direction` `climb` with `both_ways` true.
+  - `min_ramp_diameter` (Minimum Ramp Diameter, a length, more than 0),
+    with a helix entry: where the helix into a closed area would have to
+    be made smaller than this to fit it (or where the tool would plunge
+    or ramp for want of room), generating is refused: "The helix into
+    this area cannot be made: the Minimum Ramp Diameter is … mm, and at
+    most … mm fits here.", the area's place given with the refusal and
+    shown in the view (no coordinates in the words). A helix asked for
+    smaller than it is refused: "The helix is smaller than the Minimum
+    Ramp Diameter: set a larger Helical Ramp Diameter.". Areas entered
+    from outside the stock (Stock Contours) need no helix. Unset, the
+    helix shrinks to fit and the tool plunges where none fits, as before.
+  - `max_ramp_stepdown` (Maximum Ramp Stepdown, a length, more than 0),
+    with a helix entry: no turn of the helix goes down more than this;
+    the helix turns at the angle `atan(stepdown / (2 pi radius))` at its
+    fitted radius where that is shallower than the Ramping Angle. A ramp
+    taken where the helix does not fit keeps its angle.
+  - `ramp_clearance` (Ramp Clearance Height, a length, 0 or more), with a
+    helix or a zig-zag (`ramp`) entry: each level's helix or ramp starts
+    this far above the level's top (the stock's top, or the level above),
+    at most at the retract height, and goes down through the air at its
+    slope.
+  - Refused out of range: "The Minimum Ramp Diameter must be more than
+    0.", "The Maximum Ramp Stepdown must be more than 0.", "The Ramp
+    Clearance Height must be zero or more.". Passed to the engine as
+    `adaptive.both_ways`, `adaptive.min_ramp_diameter`,
+    `adaptive.max_ramp_stepdown` and `adaptive.ramp_clearance`.
+
+Code: `core/cam/src/ops/adaptive.rs` (the schedule's fronts cut back,
+the replay that keeps them down under a Lift Height, the refusals, the
+ramp's start), `core/cam/src/ops/entry.rs` (`helix_angle`, the cap of a
+turn), `core/model/src/document/cam.rs`. Tests: the engine's tests in
+`adaptive.rs` and `entry.rs` (Both Ways at 30°, 45° and 70°, straight
+and smooth, with and without a Lift Height; the refusals; the stepdown
+and the clearance for the helix and the zig-zag) and
+`core/model-tests/cam/src/adaptive_engagement_2824_tests.rs` (each field
+generated, saved and opened again, a radius and the equal diameter, a
+literal and a parameter expression, posting the same program).
+
+## Drags of an occurrence whose sketch lies on another component (mitcad#3596)
+
+`drag_occurrence` (see *Joints*, mitcad#1745) no longer writes the own
+placement of an occurrence when a feature before its first joint reads
+that placement through linked geometry: a sketch on a face of another
+component (its `plane_link`), a linked projection, or another link whose
+source or target path goes through the occurrence (past the part both
+paths share). That placement places the linked geometry in the
+occurrence's component (`T = placement(target)⁻¹ · placement(source)`,
+mitcad#100), so writing it moved the sketch, and the body made from it,
+the other way in the component; the joint then placed the occurrence
+elsewhere than the drag left it and the release was refused, the
+occurrence snapping back. Such an occurrence now keeps its own placement,
+as one a `move_occurrence` places does: the joint keeps the drag's free
+motions as its `start` values and places it where the drag left it, and
+the release check refuses the drag, naming the joints that would not hold,
+when the recompute in timeline order puts it elsewhere. This applies when
+that first joint is a Joint (an as-built joint or a constraint set takes
+where the occurrence is from its own placement, which the drag still
+writes). The linked sketch stays where it is in its component, the saved
+design keeps the joint's start values, and undo and redo bring the poses
+back.
+
+Code: `core/model/src/document/joints.rs` (`drag_occurrence_from`,
+`own_placement_linked`). Tests:
+`core/model-tests/joints/src/linked_sketch_drag_3596_tests.rs` (a block
+sketched on the grounded block's top face, with and without a Move of
+the grounded block between the sketch and the joint: drags along x, y
+and out of the plane kept at release, on recompute and reopened; the
+grounded block does not drag; a block sketched on its own plane drags as
+before) and `cli.planar_drag_linked_sketch_reported`
+(`tools/cli/planar-drag-linked-sketch-reported-test.cmake`, the reported
+design under `MITCAD_MITCAD_REPORTED`, skipped without it).
+
+## Linked faces followed by their names in the design, Update Link's preview and Re-attach (mitcad#3643)
+
+GitHub mitcad/Mitcad#1242: a linked board whose width and hole positions
+changed in its own Sketch1 (no feature added or removed) broke every
+drawing dimension and joint on its faces at Update Link, because
+[Faces of a linked design followed when it is read
+again](#faces-of-a-linked-design-followed-when-it-is-read-again-mitcad3087)
+found a face only on its old surface. The faces keep their names
+`<feature>:import(<j>)`; what changed is how a face of the old bodies is
+found in the new ones (`core/model/src/document/linked_faces.rs`):
+
+- **Each linked body records where it comes from.** A body of a linked
+  design (a design's bodies as one base feature, its chosen parts, or a
+  design linked with its components) keeps `source` in the base feature's
+  body: `{"body": "O3/F2.b0", "faces": [["F2:side(c1[c4,c2])"], …]}`, the
+  body in the design (after the occurrences it is placed through, when the
+  design's bodies come in as one, so two placements of one body are told
+  apart) and the names of each of its faces there, sorted, in the body's
+  face order (face `i` is `import(<first face + i>)`), unpainted faces too.
+  A record only: it changes neither the body nor its evaluation; the
+  reference renames pass over it. A mesh body records none; a kernel that
+  cannot list faces' names records a body without faces.
+- **Found by its names first.** A face is the one face of the new body of
+  the same id that has a name only it had among the old body's faces and
+  only that face has among the new body's, when both bodies record names of
+  the same body of the design, on a surface of the same type (a plane
+  stays a plane, a round face a round face). So a side moved by a width
+  change and a hole moved along the board are their faces, wherever they
+  are now, and the drawing's dimensions and the joints on them show and
+  follow the new sizes.
+- **Then by its geometry**, as before, where the names do not tell: a
+  body whose faces are named by their places in the design (a body read
+  there from a STEP or other file, or linked there: `import(…)` names), a
+  link saved before the record, a face whose names changed. Never as a
+  face that another old face is by its names: a face that is gone is not
+  taken for its neighbour that now lies where it was.
+- **Gone, with a proposal.** A face found by neither is gone as before
+  (`<feature>:replaced(<feature>:import(<j>))`, the update's line per
+  feature). When the old and the new body have as many faces and the face
+  at its place in the new body's face order is on a surface of the same
+  type (and is not another old face by its names), that face is proposed:
+  the new body records it in `source.proposed`. Nothing uses it until the
+  person confirms it (Re-attach, below).
+- **Links saved before.** A link whose bodies have no record yet reads its
+  unchanged file once when the design opens (`update_links`, no undo
+  step, nothing said): the file is the revision its bodies were read from,
+  so the names it gives are theirs; the next change then finds faces by
+  them. `update_link` (Update Link) leaves such a read to the next opening
+  and changes only what changed. A link shown by its envelope, a board and
+  a design without bodies record nothing.
+
+**Update Link's preview.** `update_link` takes `"hold_if_breaking": true`:
+an update that would leave items broken is then not made, and the answer
+says `"held": true` with them in `broken`, found as the update itself
+finds them; the design and its undo history stay as they were. Either way
+the answer lists `broken`: each `{"kind", "name"}`, `kind` one of
+`joint`, `as_built_joint`, `constraint`, `motion_link`, `feature` (with
+`feature`, its uid), `annotation` (the model's) or `drawing_annotation`
+(with `drawing`, `sheet`, `annotation` (its number) and `type`).
+
+```json
+{"cmd": "update_link", "component": "Brace", "hold_if_breaking": true}
+→ {"updated": ["C1"], "held": true, "messages": [], "layers_left_out": [],
+   "broken": [{"kind": "drawing_annotation", "name": "Drawing1", "drawing": "D1",
+               "sheet": "Sheet1", "annotation": 3, "type": "linear"}]}
+```
+
+The query `link_update_preview` (`component` and `base` as `update_link`
+takes them) answers the same without changing anything, made or not:
+`updated` (the components it would update), `messages` (with the lines of
+the faces it would mark as gone), `layers_left_out` and `broken`. Both read
+the linked files, so MCP runs neither (file IO); `mitcad-cli run` does
+(`--query` for the preview).
+
+**Re-attach.** The query `reattach_proposal` (`{"pick": <any JSON>}`: a
+drawing's pick, a joint's origin, a feature's definition, a face's name)
+answers `pick` with each face marked gone replaced by the face proposed
+for it, also inside edges' and vertices' names, or `null` when none is
+proposed. The command `reattach_feature` (`{"uid": "F12"}`) puts the
+proposed faces into a feature's definition, everything else of it (its
+parameters, offsets, limits) as it was, one undo step `Re-attach
+<name>`; refused with nothing changed when none of its faces has a
+proposal ("Joint1 uses no geometry of a linked design that another was
+proposed for; pick it again in its panel"). A drawing's annotation takes
+its new pick through `edit_drawing_annotation`'s `picks`, its format,
+tolerance, place and texts kept.
+
+Unchanged: the link's file and version, when links are read, unrelated
+features and annotations, appearances, and mesh bodies.
+
+Code: `core/model/src/document/linked_faces.rs` (`linked_source`,
+`found_by_name`, `claimed`, `proposal`, `Document::reattach_proposal`,
+`Document::reattach_feature`, `Document::link_lacks_face_names`),
+`link_updates.rs` (`Document::update_link_checked`), `features/base.rs`
+(`LinkedSource`). Tests: `core.model` (`linked_faces.rs`: a moved side and
+holes found by their names, reordered too; names of another placement or
+surface type, or two faces', tell nothing; a gone face not taken for its
+neighbour; a proposal only at its place in a body of as many faces;
+`import(…)` names tell nothing), `core/model-tests/links/src/linked_face_names_3643_tests.rs`
+(the record, kept in the file, given once to a link saved before when the
+design opens and not by Update Link; an update asked to hold that breaks
+nothing is made; the proposal in a pick and an edge's name, none
+elsewhere), `cli.link_face_names_reported` (the board of the report:
+five drawing dimensions and two joints kept with the new values and
+places after its Sketch1 edit, by Update Link, by the opening and for a link
+saved before the record; a hole gone: held with that dimension
+alone listed, then broken alone).
+
+## Folder eyes of copied components and of imported designs (mitcad#2966)
+
+A copy of a component with its history (Paste New, a copy of another
+design, the `.f3d` import's components of other documents and the copies
+it makes per arrangement) takes its source components' folder eyes
+([The eyes of a component's folders](commands-2.md#the-eyes-of-a-components-folders-mitcad1771)):
+a copied component's Bodies, Sketches or Construction folder is hidden
+where its source's is, as its sketches' and construction features' light
+bulbs follow the source's. What the destination component hides already
+stays hidden; the Annotations folder stays the root's. No light bulb
+changes.
+
+The `.f3d` import reads the light bulb of each component's Sketches,
+Construction and Bodies folder and closes the folder's eye where the file
+has it off: nothing in that folder shows, whatever the items' own light
+bulbs say, which stay as the file has them (the folder's eye opened shows
+what the file's light bulbs show). Where the file does not tell, the
+folder stays shown. The import report counts them (`light_bulbs.
+sketch_folders_hidden`, `construction_folders_hidden`,
+`body_folders_hidden`; the line `folders hidden as in the file: n
+Sketches, n Bodies, n Construction`). Before, a reported assembly package
+showed the sketches of three of its documents (a base plate, a gearbox
+shell and its lid, each placed twice) whose Sketches folders the file
+hides.
+
+Code: `DocState::copy_folder_eyes` (`core/model/src/document/copy.rs`),
+`Importer::folders` (`core/import-replay/src/lib.rs`),
+`folder_light_bulbs` (`core/f3d-decode/src/folders.rs`). Tests:
+`core.f3d-decode` (`reads_the_light_bulb_of_a_components_folders`,
+`reads_the_light_bulb_of_a_components_sketches_folder`), `core.import`
+(`a_sketches_folder_the_file_hides_is_hidden_in_the_import_and_its_copies`,
+`the_bodies_and_construction_folders_the_file_hides_are_hidden`).
+
+## The natural law of a variable fillet (mitcad#3687)
+
+A `variable` fillet size takes a `law`: `level` (the default, left out
+when written) or `natural`.
+
+```json
+{"type": "variable", "start": 5, "end": 10, "start_vertex": "V{…}",
+ "mid": [{"position": 0.25, "radius": 6}], "law": "natural"}
+```
+
+- `level`: MitCad's smooth law through the start, mid and end radii,
+  level at both ends of the chain (as before; designs saved before keep
+  their shape).
+- `natural`: the natural cubic spline of the radii by arc length along
+  the chain: C2, with no bend at the first and the last radius, straight
+  from the start to the end radius where there are no mid radii. The
+  geometry kernel gets it as one law of the whole chain.
+- Around a closed chain the law is the periodic one whichever is chosen.
+
+The `.f3d` import gives every variable set `"law": "natural"`: the
+variable roundings stored in the files run through their radii that way
+(a test design, a block's edge rounded 5 mm, 6 mm a quarter along and
+10 mm: the stored rounding's edges lie within 2 µm of the natural spline,
+while the level law's rounding was up to 0.195 mm off, its volume
+47239.9 mm³ against the stored 47287.7, so the fillet fell back to the
+stored bodies; its sibling without the mid radius, 5 mm to 10 mm, is
+straight in the file, where the level law of two radii along one edge
+removed 757.7 mm³ against the stored 749.4). Sets with mid radii are
+matched against the history within the plain 0.1 % now, no longer as
+MitCad's own convention. Where a set is one edge without a tangent chain,
+the import also gives its `start_vertex`: the vertex at the start point
+of the file's edge, where the file's start radius is; the set's inputs
+then count as read. The Fillet panel has no input for the law; editing a
+fillet keeps the law it was loaded with.
+
+Code: `VariableLaw` (`core/model/src/features/fillet.rs`),
+`FilletSize::Variable::natural` (`core/model-base/src/kernel.rs`),
+`natural_radius_law` and `add_variable` (`geometry/src/dressup.cpp`),
+`Importer::fillet`, `Importer::variable_start_vertex` and
+`read_variable_fillet_inputs` (`core/import-replay/src/features.rs`). Tests:
+`core.model` (`a_variable_law_round_trips_and_is_left_out_when_level`),
+`core.import` (`fillet_and_chamfer_options_come_in_as_their_definitions`),
+`geometry.fillet_natural_variable`, `f3d.models_loft` (the test design).
+
+## Wood grain in the view and edge banding (mitcad#2604)
+
+Steps 4 and 5 of mitcad#2604, a follow-up of [Panels in the cut list and wood grain](#panels-in-the-cut-list-and-wood-grain).
+
+**A panel's grain in the view.** The `bodies` query gives a body of a
+BUILD panel whose grain is set (`build_edit`'s `grain`) `grain`: the way
+the grain runs as a unit vector in the body's coordinates, its design's
+x `[1, 0, 0]` for `width`, y `[0, 1, 0]` for `height`
+(`Document::body_grain`, `core/model/src/build/part_info.rs`). Other
+bodies, and a panel whose grain runs along its longer side, have none.
+Textures laid along the grain (`projection` `grain`, [Built-in wood and
+panel textures](#built-in-wood-and-panel-textures)) follow it by a
+seventh rule (`appearance::grain_axes_along`,
+`core/model-base/src/appearance/grain.rs`): on a face of such a body, u
+and v come from the six rules, then where the body's direction seen in
+the plane of u and v keeps at least 0.5 of its length (`GRAIN_ALONG`:
+within 60° of the plane), u is that direction seen in the plane and v =
+(u × v) × u, so the face is not mirrored. The faces across it (a panel's
+end grain) keep u and v. A panel's big faces and the edges along the
+grain then show it the way it is set, whatever their longest side. The
+application follows the rule exactly (`app/render/GrainProjection.hpp`)
+in the shaded view, the rendered view, Render Image, `mitcad-cli render`
+and the web page's glTF; the USDZ export reads `body_grain` itself.
+
+**Edge banding.** `build_edit` takes `edge_banding` for a panel:
+
+```json
+{"cmd": "build_edit", "component": "C5",
+ "edge_banding": {"edges": ["width_2", "height_1", "height_2"], "thickness": 2}}
+```
+
+| Field | Value |
+| --- | --- |
+| `edges` | the banded edges: `width_1` and `width_2` along the panel's width (its design's x) at its lower and upper y, `height_1` and `height_2` along its height (y) at its lower and upper x; kept each once in this order |
+| `thickness` | the band's thickness, mm, more than 0 and at most 10; 1 when left out |
+
+`null`, or no edges, takes the banding off. It is kept in the
+component's BUILD record (`edge_banding`, `EdgeBanding` in
+`core/model/src/build/mod.rs`); a design with it does not open in
+versions before it. Refused in words, nothing changed: an edge a panel
+does not have ("an edge band goes on the panel's edges along its width or
+its height"), a thickness out of range ("an edge band is more than 0 and
+at most 10 mm thick"), a part that is no panel ("only a panel has edge
+banding"). `build_parts` gives each part `edge_banding` (`{edges,
+thickness}`, null without).
+
+The panel as placed is its finished size, the bands included. The cut
+list's `sheets` rows add:
+
+| Field | Value |
+| --- | --- |
+| `edge_banding` | `{edges, thickness}`, null without |
+| `cut_width`, `cut_height` | mm: the size to cut before banding, its width less the thickness for each banded edge along its height and its height less it for each along its width; its width and height without banding |
+| `banding_length` | mm: the bands' length over the quantity, its width for each edge along its width and its height for each along its height |
+
+Panels with different banding go in different rows. `sheet_totals` adds
+`banding_length` over all rows. A `rough` size (`allowance`) starts from
+`cut_width` and `cut_height`.
+
+Code: `EdgeBandingInput`, `edge_banding_of` (`core/model-build/src/place.rs`),
+`SheetRow` (`core/model-build/src/wood_list.rs`), `build_cut_list` and
+`build_parts` (`core/model-api/src/build.rs`), the MCP schema
+(`core/mcp/src/schemas/build.rs`). The application's side:
+[app/COMMANDS.md](../../../app/COMMANDS.md), "A panel's grain in the view,
+its Grain and Edge Banding". Tests:
+`core/model-tests/build-timber/src/panel_joint_tests.rs`
+(`the_bodies_query_gives_a_panels_own_grain_for_the_view`,
+`edge_banding_gives_the_size_to_cut_and_the_bands_length`),
+`grain.rs`'s `a_panels_own_grain_runs_its_way_on_the_faces_along_it`,
+`wood_list.rs`'s `edge_banding_gives_the_size_to_cut_and_the_bands_length`,
+`cli.build_panel_grain`, `app.unit`'s `grainProjectionTests`.
+
+## Guided copies and size increments of sketch rectangular patterns (mitcad#3525)
+
+GitHub mitcad/Mitcad#1170: a row of copies that follows a curve, and
+copies whose size changes by a step. A sketch `rectangular` pattern takes
+two optional fields, in `sketch.rectangular_pattern` and in the stored
+record (left out when unset; no new file version, and an older MitCad
+refuses a design with one, as an unknown field):
+
+```json
+{"cmd": "sketch.rectangular_pattern", "sketch": "F3", "entities": ["c2", "c3", "c4", "c5"],
+ "direction": [1, 0], "count": [5, 1], "spacing": [10, 10],
+ "guide": {"curve": "c1", "point": "p7"}}
+{"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": ["c1"],
+ "count": [5, 1], "spacing": [20, 10],
+ "size_increment": {"dimension": "k3", "step": -2}}
+```
+
+- **`guide`**: `curve` a line, circle or arc of the sketch that is not
+  patterned, `point` the guided point, a point of the originals that no
+  curve keeps at a distance (not an arc's end; a slot's cap centre, a
+  circle's centre). One row only (`count` [n, 1]). Each copy keeps the
+  pitch along the first direction; its guided point slides along the
+  second direction (its reach: `direction2`, or a quarter turn from the
+  first) until it lies on the guide, and the points of the patterned
+  curves centred on the guided point move with it (a cap arc's ends,
+  which are the ends of the slot's sides), so the curves between them
+  stretch. The solve binds the guided point's copy by `Slid` (the source
+  point moved by the pitch, then any distance along the reach) and
+  `PointOnCurve` to the guide (its whole line or circle), the points
+  moving with it by `TurnedVector` (turned by nothing) next to it; the
+  rest as before, so the copies add no degrees of freedom and follow the
+  guide, the originals and the spacing. Where a copy starts: the
+  intersection of its reach with the guide line or arc nearest to its
+  plain place. `sketch.rectangular_pattern` and `sketch.edit_pattern`
+  refuse, in words, a guide that is no line, circle or arc (`a guide
+  curve is a line, a circle or an arc`), a patterned one, a guided point
+  that is not the originals' or an arc's end, two rows (`a pattern with a
+  guide curve has one row: set the second quantity to 1`), a guide line
+  along the reach, a reach that misses the guide line or arc (`the guide
+  curve does not cross the second direction through every copy`) and one
+  that meets it at two places equally near (`… the copy's place is
+  ambiguous`). After every solved edit a guided copy that lies past the
+  end of its guide line or arc refuses the edit (`the guide curve does not
+  reach every copy of the pattern`). A guide curve or guided point
+  deleted takes the guide away with a note (`the pattern's guide curve
+  is gone: its copies are plain copies again`).
+- **`size_increment`**: `dimension` a driving diameter or radius
+  dimension of a patterned circle, `step` a value (signed; zero allowed),
+  the pattern's own parameter `patterns[k5].size_increment` (its third
+  value, after the two spacings) or a parameter named. The copy at
+  `[i, j]` measures the dimension plus `step` times its copy order `(i -
+  i0) + n1 (j - j0)` (`[i0, j0]` the originals' index, `n1` the first
+  count; negative before the originals of a symmetric direction): a 12 mm
+  circle with `"step": -2` and five instances gives 12, 10, 8, 6 and 4 mm.
+  The solve binds each copy of the circle by `RadiusStep` to its source
+  (its neighbour toward the originals), the step times the copies between
+  them (halved for a diameter), instead of `EqualSize`. A size of zero or
+  less is refused (`the size increment makes a copy's size zero or
+  less`), when the pattern is made or edited and when the dimension or
+  the step changes later. A dimension deleted takes the increment away
+  with a note.
+- **`sketch.edit_pattern`** takes `guide` and `size_increment` of a
+  rectangular pattern in the same form, `null` taking either away (left
+  out: kept); a circular pattern refuses them. The `sketch` query lists
+  both on the pattern, with the step among `values`.
+
+The solver's `Slid { a, b, by, direction }` is `(b - a - by) x direction
+= 0`, its `RadiusStep { a, b, by }` `r_b - r_a - by = 0`
+(`core/solver/README.md`). Code: `PatternGuide`, `SizeIncrement`,
+`SketchPattern::bindings`, `SketchEdit::rectangular_pattern_with`,
+`check_guide`, `guide_shift`, `check_guides` (`core/sketch/src/pattern.rs`).
+Tests: `core/model-tests/sketch-patterns/src/sketch_pattern_guide_3525_tests.rs`
+(the reported row of slots on an arc, its cut, the arc changed, saved and
+opened again; a circle row on a guide line; a circle row of 12 mm and
+-2 mm; growth, zero, sizes refused; missing and ambiguous guides), the
+solver's Jacobian check of both equations, and
+`cli.sketch_pattern_guide_reported`
+(`tools/cli/sketch-pattern-guide-reported-test.py`): the reporter's design
+(`github-1174/` under MITCAD_MITCAD_REPORTED), its Sketch5's slot in a row
+of five 14 mm apart with the arc as guide and the lower cap center as
+guided point: the tops level, the lower cap centers on the arc, every slot
+closed and cut by its Extrude5, the arc's radius changed and followed, the
+design saved and opened again. The panel's UI tests: `app/COMMANDS.md`'s
+section.
+
+## An edge gone because its faces no longer meet (mitcad#3673)
+
+An edge name that finds no edge
+([suggestions](#suggestions-for-an-edge-that-is-not-found)) is refused
+with what tells why. Before the general refusal, one more case is told
+apart: the feature found the edge in an earlier recompute, and both its
+faces are still on the body (by their names, or found again by them) but
+no edge runs between them any more, as when a sketch change puts a round
+between the two side faces or a parameter change moves one face off the
+other. The feature then fails with
+
+- the person's message `an edge is gone: the two faces it ran between no
+  longer meet`, its places the edge and the two faces as the body has
+  them (painted while the pointer is over the message);
+- the agents' detail `edge E{…} is gone: its faces F… and F… are on the
+  body but no longer meet`, followed by the suggestions as before. Auto
+  Fix counts it as a reference that is gone.
+
+The refusals that say more come first, as before: `edge E{…} no longer
+exists after Chamfer1` (the timeline had the edge and an earlier feature
+took it away) and `edge E{…} does not exist because Fillet1 failed`. An
+edge between faces that never met (a name that was never an edge, such as
+one between a block's front and back) keeps `the body has no such edge` /
+`the body has no edge E{…}`: the feature never found it.
+
+What the feature found is kept for the session: each evaluation records
+the edges it found by their names (`Output::found_edges`), and the
+document's result cache gathers them per feature (`Cache::found_edges`):
+no memory budget drops them, Recompute All and forks keep them, a result
+read from the result store adds none (a stored failure keeps its words).
+A design opened afresh whose edge is already gone on its first recompute
+gives the general refusal.
+
+Code: `EvalContext::missing_edge`, `faces_apart`
+(`core/model/src/features/mod.rs`), `EvalContext::edge_on`
+(`core/model/src/features/renamed.rs`), `Cache::note_found_edges`
+(`core/model/src/recompute.rs`). Tests: `core.model-tests`
+(`an_edge_whose_faces_no_longer_meet_is_refused_as_gone`,
+`an_edge_between_faces_that_never_met_keeps_the_general_refusal`,
+`core/model-tests/features-patterns/src/edge_faces_apart_3673_tests.rs`),
+`cli.f3d_reported_context_texts` (the reported vise's base length and jaw
+thickness changes: its Fillet3 refused in these words).
+
+## Nest Parts (mitcad#3362)
+
+GitHub mitcad/Mitcad#1127: a woodworking shop cuts its parts on a CNC
+router and needs one layout for the machine and for finding the parts
+on jobs of more than 50 stock sheets. A nest lays parts of the design
+out on stock sheets; the layout is kept with the design's CAM, each sheet
+gets a milling setup of its own, and the job's PDF has a page per sheet.
+Parts from several designs are collected in one job design first with
+Insert Component or Choose Linked Parts… (`docs/cam.md`, "Nest Parts").
+
+| Command | Fields | Result |
+|---|---|---|
+| `nest_parts` | `nest` (left out: a new nest), `name`, `parts`, `stocks`, `spacing` (mm, 6), `edge` (mm, 10), `thickness` (mm; null or left out: the parts' most common), `template` (a setup's id or name) | `{nest, thickness, sheets, setups, copies, issues, warnings}` |
+| `delete_nest` | `nest` | `{nest}` |
+| `export_nest_pdf` | `nest`, `path` | `{path, nest, pages, copies}` |
+
+| Query | Fields | Result |
+|---|---|---|
+| `cam_nests` | | `{nests}`: each nest as kept (below) with `setups`: per sheet `{sheet, setup, setup_name}` (`setup` null when its setup was deleted) |
+
+A part is `{body, occurrence, count, face, grain}`: a body as the
+occurrence from the root places it (left out for the root's bodies and a
+component placed once), `count` copies (1), the planar face machined from
+above (its largest when left out) and its grain: `length` (along the
+longer side of its outline's box), `width` (the shorter side) or `free`;
+left out, a BUILD panel's grain (its record's, else along its longer
+side, as the Cut List has it), else free. A stock is
+`{"kind": "rectangle", width, height, count, grain}` (as many as needed
+when `count` is left out) or `{"kind": "offcut", sketch, region, grain}`,
+a sketch's closed profile without holes; `grain` is `width` (the
+default) or `height`.
+
+`nest_parts` works the layout out and keeps it as it is, one undo step
+(`Nest Parts`):
+
+- Each part is seen along its face as a cut sheet's part is (the body's
+  silhouette along the face's normal), and its outer outline is packed:
+  pockets and blind holes are machining of the blank, not cuts of the
+  outline. Its thickness is its extent along the normal; it has one
+  nominal thickness when a planar face faces up at its top and one down
+  at its bottom (within 0.01 mm). The job has one thickness: `thickness`,
+  else the parts' most common one.
+- The packing (`mitcad_model_drawing::nesting::nest`): the parts largest
+  first, each on the first sheet in use where it fits at its lowest,
+  then leftmost place, `spacing` from every other part and `edge` from
+  its stock's boundary, its material within the stock's contour (a
+  concave offcut too). Offcuts are in use from the start, so they fill
+  before new sheets are taken; a new sheet is the stock size left that
+  the parts that follow fill best. A part with grain turns only so that
+  its grain runs along its stock's; a free part takes any quarter turn.
+  Stocks of both grains are packed one grain at a time, the offcuts'
+  grain first.
+- `issues` lists what is not placed, one entry per part and reason,
+  `{part, name, copies, kind, message}`: `thickness` (another thickness
+  than the job's), `no_nominal_thickness`, `fits_no_stock` (larger than
+  every stock, with its grain and the edge clearance), `no_stock_left`
+  (the counted stock ran out) and `unreadable` (its body or outline
+  cannot be worked out); `warnings` gives them in words.
+- The sheets are `S01`, `S02`, … in the order taken (`S001` from 100
+  sheets on); they lie side by side right of the design, their
+  undersides at Z 0, each copy's body there with its machined face up.
+  A copy's key is its sheet's id and its number on the sheet in reading
+  order (`S03-7`).
+- Each sheet has a milling setup named by the nest and the sheet's id
+  (`Nest 1 S03`, `nest` `{nest, sheet}` in `cam_setups`): nested again, a
+  sheet's setup that is there keeps its operations, a new one copies
+  `template`'s machine, post settings and operations (none: a new
+  setup's defaults), and the setups of sheets no longer there are
+  deleted. A nest setup's bodies are the copies on its sheet where the
+  layout places them and its stock is the sheet's box, as thick as the
+  job (its own `bodies` and `stock` are not used). An operation's face,
+  edges, sketch or point is picked on a part's source in the design; on
+  the sheet it machines every copy of that source there, and adds
+  nothing on a sheet without one, so that one operation suits every
+  sheet. Generate, Simulate and Post Process work on the setup as on any
+  other; its work zero is the stock's top corner at the lowest X and Y
+  unless it is changed.
+
+A nest as kept: `{id, name, parts, stocks, spacing, edge, thickness,
+layout}`, the layout `{thickness, sheets, copies, issues}`, a sheet
+`{id, stock, contour, origin}` (the stock's index, its contour in the
+sheet's coordinates, where the sheet's corner lies in the design), a
+copy `{key, part, body, occurrence, name, sheet, face, size, rotation,
+at, placement}`: its source, its name (its component's when the body is
+its component's only one, else `Component/Body`, a root body's own), its
+cut size (length, width, thickness, mm), its turn (degrees) and place on
+the sheet, and `placement`, from its body's component's coordinates to
+its place in the design (`{linear, translation}`). The design file keeps
+it in its `cam` section; reopening gives the same layout.
+
+`export_nest_pdf` writes the job as one PDF, a page (A3 landscape) per
+sheet in the sheets' order: the title (the nest's name and the sheet's
+id), the stock and its grain, the stock's contour and the parts to
+scale, each part's key, name and cut size (in the design's length unit)
+inside it when they fit, else its key alone, and a list of every key on
+the page with its part's name and cut size. A part whose outline changed
+since it was nested is refused in words: nest the parts again.
+
+```json
+{"cmd": "nest_parts",
+ "parts": [{"body": "F2.b0", "occurrence": "O1", "count": 2, "grain": "length"},
+           {"body": "F9.b0", "count": 6}],
+ "stocks": [{"kind": "rectangle", "width": 2440, "height": 1220, "count": 4},
+            {"kind": "rectangle", "width": 1220, "height": 610, "grain": "height"},
+            {"kind": "offcut", "sketch": "F12", "region": "r{c1[c6,c2],…}"}],
+ "spacing": 8, "edge": 10, "template": "Router"}
+→ {"nest": 1, "thickness": 18, "sheets": ["S01", "S02"], "setups": [4, 5],
+   "copies": 8, "issues": [], "warnings": []}
+{"cmd": "export_nest_pdf", "nest": 1, "path": "/jobs/kitchen.pdf"}
+→ {"path": "/jobs/kitchen.pdf", "nest": 1, "pages": 2, "copies": 8}
+```
+
+Code: `core/model-drawing/src/nesting.rs` (the packing and the PDF's
+pages), `core/model/src/cam/nest.rs` (the nest as kept),
+`core/model/src/document/cam/nest.rs` (`Document::put_cam_nest`,
+`delete_cam_nest`, `cam_nests_json`, a nest setup's bodies, stock and
+the moves of its inputs), `core/model-api/src/cut_sheets/nest.rs` (the
+commands: each part's outline, thickness and grain, the stock's
+contours, the layout). Tests: `core/model-drawing/src/nesting_tests.rs`
+(spacing and edge clearance, a concave offcut filled first saving a new
+sheet, grain, parts that fit no stock or run out of it, the stock size
+filled best, a concave part, 57 pages with every part keyed),
+`core/model-tests/cam/src/nest_3362_tests.rs` (a job of two components,
+one placed twice, and the design's own bodies, with grain, two stock
+sizes and an L-shaped offcut; the issues; the design file; 57 sheets
+with a setup and a PDF page each; a nest setup's pocket generated,
+simulated and posted where each copy lies).
+
+## Thin Extrude of a body face or body edges (mitcad#3535)
+
+An extrusion with `thin` walls follows, besides sketch profiles and
+sketch curves, body geometry directly, without a sketch:
+
+- **A planar body face**: `profile_face` (`{"body": "F2.b0", "face":
+  "F2:end(r{…})"}`) with `thin`. The face's boundary edges, as found on
+  its body on every recompute, are joined into loops: the outer loop
+  bounds one profile region in the face's plane and the loops inside it
+  are its holes, so the walls lie as a sketch region's do (side 1 away
+  from the face's area: outside the outer loop, into each hole; side 2
+  towards it; `center` and `both` as for profiles). The walls rise along
+  the face's outward normal (reversed by `flip` or a negative distance)
+  with every extent, start offset and `direction` a face's solid
+  extrusion takes; no start object, `cut_scope`, sketch `curves` or
+  `edges` beside it (`a thin extrusion of a body face follows the face's
+  boundary: no curves or edges beside it`). Without `thin` the face's
+  extrusion is the solid one, unchanged.
+- **Edges of one body**: `thin.edges`, `{"body": "F2.b0", "edges":
+  ["E{…|…}", …]}` (each once, any order), instead of profiles, a face,
+  profile curves or sketch `curves` (refused beside them: `thin walls
+  follow sketch curves or body edges, not both`, `thin walls along body
+  edges take no profiles, face or profile curves beside them`, `… have no
+  surface, sketch curves or wrap`, `… work on the bodies of their own
+  component, without cut_scope`, `… start in the edges' plane or offset
+  from it`). The edges are joined end to end into chains, open or closed,
+  and walled as sketch curves' chains are (`thin.curves`): a closed
+  chain like a region's boundary, an open one so that it bends to its
+  left with side 1 on its right, its ends square to it. The plane the
+  walls lie in is that of the first planar face of the body (in the
+  body's face order) whose plane holds every edge, with that face's
+  outward normal, so walls along a face's boundary edges rise from the
+  face as its extrusion does; when no planar face holds them, the plane
+  the edges span, its normal turned away from the middle of the body's
+  box. A straight run of edges lies in the planes of two faces of a box;
+  the first of them is taken, and Flip turns the walls.
+
+The wall curves are named `c1`, `c2`, … in the order of the face's
+boundary (as the kernel lists it) or of the listed edges, so the walls'
+faces are named as a sketch's are (`F5:outer(c1)`, `F5:inner(c1)`,
+`F5:side(c1[c4,c2])`, the caps by the region or chain key); the feature
+has no sketch. A face or an edge an upstream edit renamed is found again
+(with the usual warning), and the walls follow where it lies now. One
+that is gone fails the feature with the face's or edge's refusal
+(suggestions for an edge), and nothing else is taken instead. Refused in
+words, the feature failing:
+
+- `Thin Extrude follows a planar face; the selected face is not planar`;
+- `the selected face has no boundary edges to follow`, `the face's
+  boundary edges do not close`;
+- `the selected edges do not lie in one plane: Thin Extrude walls lie in
+  one plane`;
+- `the selected edges lie on one straight line and bound no planar face:
+  select edges that turn, or the face itself`;
+- `a selected edge stands for several edges; select one edge at a time`,
+  `a selected edge has no length to follow`.
+
+A pattern's copy (Adjust) finds the face or the edges on the body as the
+original did and moves them with their plane as a sketch's profiles and
+curves are moved, a `direction` of the extrusion's own turned with them
+(a copy of walls leaning to +x, turned half round, leans to -x) and a
+mirror's reflection kept. The panel:
+Extrude with Type Thin Extrude takes the face in Profiles (a face picked
+with Type Extrude stays when Type changes) or edges of one body, alone;
+see `app/COMMANDS.md`.
+
+Code: `core/model/src/features/extrude/thin_source.rs` (`WallEdges`,
+`ExtrudeDef::face_wall_tool`, `ExtrudeDef::edge_wall_tool`,
+`edge_frame`), `curve_loop::boundary_regions`
+(`core/model/src/features/curve_loop.rs`), `extrudeCommand`
+(`app/commands/ExtrudeCommands.cpp`). Tests: `core.model-tests`
+(`core/model-tests/features-extrude/src/thin_source_tests.rs`, among them
+`a_pattern_copy_of_edge_walls_turns_their_own_direction_with_it`) and the
+UI test `tools/ui-extrude-thin-body-geometry-test.sh` (with
+`app.ui-windows-extrude-thin-body-geometry` and
+`app.ui-macos-extrude-thin-body-geometry`).
+
+## Curves on faces, offset curves and plane sections (mitcad#3532)
+
+Curves that go with surfaces (GitHub mitcad/Mitcad#1166): two feature
+types and a third input form of `intersection_curve`. Each makes a 3D
+curve, the feature's curve (`FeatureOutput::curve`, one piece
+`F5:curve1`): `makes_curve`, so it is a [path](#paths) as `{"feature":
+"F5"}` (Sweep and Surface Sweep paths, Loft and Surface Loft rails, Pipe,
+Pattern on Path), the `feature_curves` query lists it, Project and
+Intersect take it, the preview's report carries its `curve`, and the
+Browser files it in the Construction folder. Neither keeps a stored
+result (`store.rs`): the curve is made again.
+
+**`curve_on_face`**: a free curve through fit points on one face.
+
+```json
+{"type": "curve_on_face", "face": {"body": "F1.b0", "face": "F1:side0"},
+ "points": [[7.0710678118654755, -7.0710678118654755, 15], [10, 0, 15], [7.0710678118654755, 7.0710678118654755, 15]]}
+```
+
+- `face`: a face of a body of the feature's component, or of another
+  component's body with `links` (the second round of mitcad#3532): `{"F7.b0":
+  {"source": "O1"}}`, the body linked from the occurrence it was picked
+  at, as an Isoparametric Curve's face (mitcad#2554). The body is read in
+  its component and moved, with the points, into the feature's
+  coordinates by the placements at its point of the timeline; only the
+  face's body may be linked. Copy, Move to Component, Save as Component,
+  Reparent and Replace Component carry the link as they carry an
+  Isoparametric Curve's.
+- `points`: 2 to 200 points in order, in the coordinates of the face's
+  body (where the view's clicks give them: the linked component's for a
+  linked face); none twice in a row, all finite. Reorient Design turns
+  them with the design (with the linked component for a linked face).
+- The kernel (`Kernel::curve_on_face`) takes each point to the face's
+  point nearest to it and lays a spline through them in the face's own
+  surface parameters (chord-length spaced, continuous across a periodic
+  surface's seam), so the curve lies on the surface all along; the 3D
+  curve is a B-spline within 1e-6 mm of it. A face of several pieces
+  takes the piece nearest to the first point.
+- Refusals in words: fewer than two points (`a curve on a face needs at
+  least two points on the face`), two points at one place, a reference
+  that is no face; at evaluation, a curve that runs outside the face
+  between two points (`the curve leaves the face between its points: it
+  would cross a hole or the face's boundary; move or add points so that
+  it stays on the face`, placed on the face).
+
+**`offset_curve`**: a curve at a distance from a source, measured along a
+face.
+
+```json
+{"type": "offset_curve", "source": {"feature": "F6"},
+ "face": {"body": "F1.b0", "face": "F1:side0"}, "distance": "d", "flip": true}
+```
+
+- `source`: a path ([paths](#paths): edges of a body, sketch curves, a
+  curve feature's curve, a 3D sketch's curves), lying on the face within
+  0.01 mm (the import's geometric tolerance, mitcad#224).
+- `face`: the face the distance is measured along.
+- `distance` (a length, a value or a parameter): positive to the left of
+  the source's direction seen from outside the face (the face's normal
+  out of the body crossed with the source's tangent), negative to the
+  right; not zero. `flip` (left out when false) takes the other side.
+- The kernel (`Kernel::offset_curve_on_face`) offsets the source in
+  smooth runs, split where it turns at a corner (more than half a degree
+  where two of its curves meet; a closed source with corners starts at
+  one). Along each run it starts from places at most 0.5 mm apart (64 to
+  2000 of them), goes from each across the face square to the source for
+  the distance in steps of at most 0.05 mm, each step turned into the
+  surface's tangent plane (a geodesic within the steps' accuracy, by the
+  midpoint rule), and fits one spline in the face's surface parameters
+  through the places reached. At a corner (the second round of
+  mitcad#3532) the runs' offsets are cut where they cross when the source
+  turns towards the offset's side, and joined by the corner's own
+  offset, an arc at the distance round the corner (places at most five
+  degrees apart), when it turns away; a closed source closes the same
+  way. Each piece is a B-spline within 1e-6 mm of the surface, and the
+  feature's curve is the pieces in order, `F5:curve1`, `F5:curve2`, …
+  (one piece for a smooth source), one path.
+- Refusals in words, at evaluation: a source off the face (`the offset
+  curve's source does not lie on the face: pick a curve or an edge on
+  it`), an offset that runs off the face or into a hole (`the offset runs
+  off the face: the face cannot hold the curve at that distance on that
+  side`), one that folds over itself where the source bends more tightly
+  than the distance, and runs whose offsets never cross at a corner
+  (`the offset's sides meet nowhere at a corner of the source: its parts
+  there are too short for the distance`).
+
+**Plane sections in `intersection_curve`.** An input of faces and bodies
+(`{"geometry": [...]}`) may instead hold one origin plane, construction
+plane or fixed plane by itself: `{"geometry": ["F9"]}`, `{"geometry":
+["xy"]}`. The curve is then where the plane cuts the other input's faces
+and bodies (`Kernel::section_curves` of each body, of its picked faces
+where faces are picked, as a sketch's Intersect takes it), joined into one
+curve from its end nearer to the origin, as the faces-and-bodies form's
+is. It follows the plane and the bodies. Refused: a plane beside faces or
+bodies in one input, both inputs planes (`both inputs are planes, which
+meet in a straight line: …`), a construction feature that is no plane;
+at evaluation a plane that cuts nothing (`the plane does not cut the faces
+or bodies: they have no curve in common`). Sketch Intersect stays the way
+to put a section into a sketch.
+
+Code: `core/model/src/features/curve_on_face.rs` (`CurveOnFaceDef`),
+`core/model/src/features/offset_curve.rs` (`OffsetCurveDef`),
+`core/model/src/features/intersection_curve.rs` (`IntersectionCurveDef::section`),
+`core/model-base/src/kernel.rs` (`Kernel::curve_on_face`,
+`Kernel::offset_curve_on_face`), `geometry/src/curve_on_face.cpp`
+(`geometry::curve_on_face`, `geometry::offset_curve_on_face`), the bridge
+in `core/ffi/src/kernel/intersection_curve.rs`. Tests:
+`core/model-tests/features-curves/src/curves_on_faces_3532_tests.rs` (the
+mock kernel: the curve through its points, a Pipe and a Surface Sweep
+along it, a Timeline edit and save/reopen, the refusals; an offset
+following its parameter and Flip, through save/reopen, one off the face;
+a construction plane's section following the plane, the refusals),
+`geometry/tests/test_curve_on_face.cpp` (`geometry.curve_on_face`: arcs on
+a cylinder across its seam, a trimmed B-spline face, a hole refused;
+offsets along a cylinder, a box's top and a sphere, the refusals),
+`tools/cli/tests/surface_curves_3532.json` and
+`surface_curves_3532_reopened.json` (`cli.surface_curves_3532` and
+`cli.surface_curves_3532_reopened`: the real kernel on a cylinder with a
+window through its side, each curve a pipe's path, through Timeline edits
+and save/reopen).
+
+## Plane Along Path's path limits in its preview (mitcad#3529)
+
+The preview of a `construction_plane` of type `along_path` (`add_feature`
+and `edit_feature`) reports, beside its `datum`, where its path begins and
+ends as the plane reaches them, for the panel's markers at Distance 0 and
+1 (GitHub mitcad/Mitcad#1194):
+
+```json
+"path_limits": {"start": [0, 0, 0], "end": [60, 40, 0], "length": 100, "closed": false}
+```
+
+- `start`, `end`: the path's points at the fractions 0 and 1 (with
+  `physical`, at the lengths 0 and `length`), through the same path
+  evaluation as the plane (`EvalContext::path_point`): the chain's order,
+  `reversed`, the occurrences the path is linked from; in the datum's
+  coordinates, as `datum.origin` is.
+- `length`: the path's length in mm, as its fractions measure it
+  (`resolve_path_length`, `core/model/src/features/geom_ref.rs`): the sum of
+  a sketch chain's pieces, a 3D sketch's route or an Intersection Curve
+  measured along it; for a path of body edges how far the fraction 2 lies
+  past the fraction 1 along the end tangent, as the kernel's chain goes on
+  straight past its end.
+- `closed`: the two points one, within the join tolerance of where they
+  lie (`join_tolerance_of`, mitcad#3563): a closed sketch chain, a circle, a
+  closed route.
+
+Left out for other construction planes and when the limits cannot be told
+(the plane is made all the same). Not kept in the result store
+(construction features are not storable). Nothing in the saved definition
+changes.
+
+Code: `PathLimits` and `path_limits` (`core/model/src/features/construction/plane.rs`),
+`FeatureOutput::path_limits`, `Document::preview_path_limits`
+(`core/model/src/document/datums.rs`), `checked_preview`
+(`core/model-api/src/lib.rs`). Tests: `core.model-tests.api`
+(`plane_along_path_limits_3529_tests.rs`: a sketch chain listed both ways
+and reversed, one curve, a fixed line, a circle, a sketch on XZ, an edit's
+preview, other planes without).
+
+## Measure's live readout: boundary length and the click (mitcad#3551)
+
+The `measure` query's answer for a single face also has
+`boundary_length`, in mm: the face's outer boundary and every hole's
+boundary added together, each edge once; a seam (where a closed surface
+such as a cylinder's meets itself) and a degenerated edge (a cone's apex)
+bound nothing and are left out (`analysis::boundary_length`). Measure
+shows it as **Total boundary length**. The circle's `sweep` (2π for a
+full circle) tells a trimmed arc from a full circle; its chord is
+`2 · radius · sin(sweep / 2)`.
+
+The query takes optional `"a_at"` and `"b_at"`, where a click hit each
+pick, `[x, y, z]` in the coordinates of the pick's body (its component's,
+as `SelectionItem::at` keeps it). The answer gives each such pick an
+`"at"` in the design's coordinates, placed as the pick is measured: by
+its occurrence and the explode view shown (`explode`). A datum is made
+where it is in the design, so its click is answered as given. Measure's
+callout of the last pick points there.
+
+```json
+{"query": "measure", "a": {"body": "F4.b0", "face": "F4:end(r{c1})", "occurrence": "O1/O2"},
+ "a_at": [10, 5, 20]}
+→ {"a": {"kind": "face", "area": 400, "boundary_length": 80, "at": [88, 35, 61], …}}
+```
+
+Tests: `geometry_analysis` (`test_boundary_lengths`: a box face, the
+same face with a hole, a cylinder's wall without its seam, a cone's side
+without its apex), `core/model-tests/analysis/src/measure_click_3551_tests.rs`
+(a click through two nested occurrences, a root body's, none without a
+click, two numbers refused).
+
+## Positions of an assembly (mitcad#3395)
+
+A **Position** is a named, saved state of an assembly: the values of its
+joints' free motions and of chosen parameters. A sketch of one component
+can project another component's edges, faces and vertices as a Position
+has them, so that features of a chassis are placed by a carriage at
+several points of its travel, or by a five-axis mechanism in several
+states, from one assembly definition: no copy of a component is made.
+The design itself stays as it is; each projection stays where its own
+Position puts its source. Code: `core/model/src/assembly_positions.rs`
+(the data), `core/model/src/document/assembly_positions.rs` (the
+commands and the definition a Position is evaluated in),
+`core/model/src/recompute/positions.rs` (the evaluation) and
+`core/model-api/src/assembly_positions.rs`.
+
+```json
+{"cmd": "drive_joint", "joint": "Slide", "values": {"tz": 40}}
+{"cmd": "capture_assembly_position", "name": "Low"}
+{"cmd": "drive_joint", "joint": "Slide", "values": {"tz": 120}}
+{"cmd": "capture_assembly_position", "name": "High"}
+{"cmd": "sketch.project", "sketch": "F9", "source": "F4:side(c1)", "body": "F4.b0",
+ "occurrence": "O2", "position": "Low"}
+{"cmd": "sketch.project", "sketch": "F9", "source": "F4:side(c1)", "body": "F4.b0",
+ "occurrence": "O2", "position": "High"}
+```
+
+- `capture_assembly_position` `{name?, parameters?}` (Capture Position,
+  in the Assemble group): a new Position, `Position1`, `Position2`, … when
+  no name is given. It keeps the value of every free motion of the joints
+  before the marker (mm, radians; `joint_value`), but a motion that a
+  motion link couples to one it keeps already, and a motion driven by an
+  expression of other parameters: that one follows its parameters
+  (parameter-driven kinematics), and the Position keeps those it is told
+  to. `parameters` names the parameters it keeps (a number in mm or
+  radians, a text as its text); left out, the configuration's options. A
+  design with nothing to keep is refused. One undo step.
+- `recapture_assembly_position` `{position, parameters?}`: the Position
+  captured again where the design is now, its id and name kept, so the
+  projections made in it follow; the same parameters unless others are
+  named.
+- `rename_assembly_position` `{position, new_name}`: the projections
+  keep it (they name its id). `delete_assembly_position` `{position}`:
+  answer `deleted` (the id) and `users`, the sketches that still name it;
+  their projections keep their last geometry and warn that the saved
+  position is no longer in the design. Ids are never reused.
+- `show_assembly_position` `{position}` (Show Position): the design's
+  joints driven to the Position's values (within their limits, the
+  motions linked to them following, as Play Study keeps a step) and its
+  parameters set, one undo step. Projections made in Positions do not
+  move.
+- `position` names a Position by its name, else by its id. Each command's
+  answer is the Position: `id`, `name`, `joints` (`joint`, its `name`,
+  `motion`, `value`), `parameters` (`name`, `value` or `text`) and
+  `users`. The `assembly_positions` query lists them all as
+  `{"positions": […]}`.
+- `sketch.project` with `position` (Project, with the Position picked
+  beside the source): an edge, a face or a vertex of another component's
+  body, picked with `occurrence` (and `context`), or with `section` its
+  section, seen where the Position places both occurrences and as it
+  makes the body. Always linked; the projection's `link` keeps the
+  Position's id (`{"source", "target", "position"}`), so another
+  projection of the same edge in another Position is a curve of its own.
+  Refused for another sketch's curves, construction planes, axes and
+  points, intersection curves, geometry of the sketch's own component and
+  together with `assembly_link`.
+- `set_projection_position` `{sketch, projection, position?}`: the
+  Position a linked projection of another component's body sees its
+  source in, picked again (the index in the `sketch` query's
+  `projections`); `position` null or left out: the design as it is. One
+  undo step; the projected curves follow.
+- **Evaluation.** Before a recompute goes through the timeline, each
+  Position a feature before the marker uses is evaluated as the design's
+  own definition with the Position's parameters set and its joints driven
+  to its values, through the whole timeline, with the features that use
+  Positions left out (none sees itself), in the document's cache: what
+  the Position does not change comes from the cache. A projection in a
+  Position reads the placements of both occurrences (inside flexible ones
+  too) and the source component's bodies at the end of that evaluation,
+  recorded as reads in the Position (`Read::InPosition`,
+  `Read::PositionProblem`), so it is evaluated again when the Position
+  gives something else. A Position that gives the same keeps the
+  projection's cached result.
+- **Editing the source.** A dimension of the source that the Position
+  does not keep (the carriage's hole diameter) changes in every Position:
+  each projection follows. A parameter the Position keeps takes the
+  Position's value there.
+- **Problems** keep the projection's geometry as the sketch's definition
+  keeps it, as for any linked projection that cannot follow. Deleting a
+  Position, capturing it again and `set_projection_position` first have
+  the sketches that use it keep their projections where they are shown
+  (`Document::followed_sketch`, in the same undo step), so a deleted
+  Position's projections stay where they were. The warning says in
+  words: the Position is gone (`the saved position it uses is no longer
+  in the design`), a joint it sets is gone or does not hold at its value
+  (`a joint cannot hold at the value the saved position gives it`), a
+  parameter it sets is gone or refuses its value, the occurrence the
+  source is in is gone (`the occurrence it is projected from, or the one
+  of this sketch, is no longer in the design`), the body or the edge is
+  gone (as for any linked projection). The agents' detail names the
+  Position, joint or parameter.
+- **Unchanged:** a projection without a Position, the configuration
+  chosen, joint drags, Drive Joint and motion study playback work as
+  before; a design without Positions evaluates nothing more.
+- File: `assembly_positions` (`id`, `name`, `joints`: `{"joint",
+  "motion", "value"}`, `parameters`: `{"name", "value"}` or `{"name",
+  "text"}`), left out without Positions.
+- Tests: `core/model-tests/joints/src/assembly_positions_3395_tests.rs`
+  (the reporter's sliding carriage: two projections in two Positions stay
+  when a third is shown, a common dimension edited moves both, the same
+  with a motion study's steps; a five-axis mechanism with coupled joints
+  and a parameter-driven axis saved and reopened without a copy, a
+  renamed Position kept; the problems in words; the ordinary projection,
+  configuration, drag and study unchanged).
+
+## Extend: a setback and To Object (mitcad#3666)
+
+`extend_surface` (`commands-2.md`, "extend_surface") takes, since
+mitcad#3666 (GitHub mitcad/Mitcad#1236), a negative `distance` and, in
+place of the distance, an object to extend up to:
+
+```json
+{"type": "extend_surface", "body": "F3.b0", "edges": ["E{…}"], "distance": -2}
+{"type": "extend_surface", "body": "F3.b0", "openings": [{"faces": ["F3:side(c1)"]}],
+ "to": {"sketch": "F5", "curves": ["c1"]}, "mode": "tangent"}
+```
+
+- **Setback** (`distance` < 0): a strip as wide is taken off each face
+  along its picked edges, measured along the face's own surface (the
+  surface is kept, so `mode` does not matter). From each point of a run
+  of picked edges a geodesic square to the edge, into the face, ends on
+  the strip's inner boundary. Two picked edges that meet have their inner
+  boundaries meet at the mitre (a corner sharper than 15 degrees each
+  way is refused). At a run's end, where the face's neighbouring edge
+  comes into the strip at 15 degrees or more, the inner boundary runs on
+  until it leaves the face (the strip ends along the neighbour); where
+  the neighbour runs on beside the edge's line or turns away, the strip
+  ends square to the edge. The face is split along those curves
+  (`BRepAlgoAPI_Splitter`) and the pieces bordering the picked edges are
+  left out; the body keeps its id, its faces their names, and its faces
+  are sewn again. Refused in words: a strip as wide as the face or wider
+  (`nothing of the face would be left`), one that would cut the face into
+  separate pieces, an inner boundary that would fold over itself (wider
+  than a curved edge allows), strips along neighbouring picked edges that
+  overlap past one of them, and an inner boundary that does not reach
+  the face's boundary beside the edges. `0` is refused (`must not be
+  zero`).
+- **To Object** (`to`, without `distance`): a reference
+  ([`GeomRef`], `Want::Bound`): sketch curves of a planar sketch
+  (`{"sketch", "curves"}` or `{"sketch", "curve"}`), an edge (`{"body",
+  "edge"}`), a face (`{"body", "face"}`), a body (`{"body"}`, its faces;
+  not the extended body itself) or a plane (an origin or construction
+  plane, a fixed plane). Each face is extended as a positive distance
+  extends it, in `mode`, far enough to pass the object (the farthest a
+  point of the picked edges lies from it, a quarter more and 1 mm,
+  doubled up to three times while it does not bound every face's
+  continuation), then cut where the object meets the extended face, and
+  the piece holding the face kept. Curves and edges cut it where they
+  fall onto it along its normals (`BRepOffsetAPI_NormalProjection`, within
+  the face); since mitcad#3735 a curve or edge that lies on the face's
+  surface already (within the tolerances) cuts it as it is, the splitter
+  using its parts within the face: the projection follows a curve within
+  the face's parameters only from where it finds it and does not carry it
+  across a periodic surface's seam, so that a closed circle or ellipse on
+  a cylinder running across the seam lost its part on the face past it.
+  A closed curve off a cylinder that runs across the seam is still
+  projected and may be refused so. Faces and planes cut it where they
+  cross it.
+  Refused in words: an
+  object that does not meet a face's continuation, one that meets only
+  part of it (the surface would run on past it beside it) and one that
+  crosses the face itself. Both `distance` and `to`, or neither, are
+  refused. The kernel's `extend_surface_to` (`ExtendTarget`: curves in
+  model space, the named faces of a body, or a plane); the object is a
+  reference of the feature, so moving it recomputes the extend, and a
+  face or edge that is gone fails it as any missing reference does.
+- Old definitions (a positive `distance`) read and are written as before;
+  the default extent is a distance.
+- Code: `core/model/src/features/extend_surface.rs`,
+  `geometry/src/surface_offsets.cpp` (`setback_face`,
+  `extend_surface_to`).
+- Tests: `geometry/tests/test_extend_setback_to.cpp`
+  (`geometry.extend_setback_to`: strips off a rectangle past one edge,
+  two round a corner and all four; a plane cut at a slant and an L; a
+  disc's rim, refused past its centre; a half cylinder's top and straight
+  side; the top opening of four walls; positive distances unchanged; the
+  rectangle up to a line, the line moved and off the plane, a box's faces
+  and a plane; the half cylinder up to a plane and a circle on it; the
+  walls up to a plane; targets too short, beside the continuation and
+  across the face refused; since mitcad#3735 a step whose top runs on in
+  one line past the picked edge, its square end stopping above a vertex
+  of the face and, refused as separate pieces, ending exactly on it, and
+  the half cylinder up to an ellipse lying on its continuation and a
+  circle, both starting on the continuation) and
+  `core/model-tests/features-surface/src/extend_setback_to_3666_tests.rs`
+  (the mock kernel: the setback passed on, zero refused, every kind of
+  object, a moved target recomputed, saving and reopening, a missing
+  target failing cleanly).
+
+## Convex and concave dressups meeting in a sharp corner of a face (mitcad#3385)
+
+A Fillet or Chamfer of a convex edge and a concave edge that meet at a
+vertex where the face between them comes to a sharp corner (under 90
+degrees) — the foot of material standing on a face reaching the face's
+edge at a small angle, as a boss standing at a plate's rim and overhanging
+it by a hair — was refused in the geometry kernel's corner words: `fillet
+failed; the geometry kernel cannot join the roundings at a vertex where 2
+roundings and 4 sharp edges meet …: two faces met round the vertex share no
+edge`, and the same for bevels. Within such a corner the face is narrower
+than the dressups reach along it, and the convex edge's dressup takes away
+the material the concave edge's adds: no dressups of those sizes join
+there, though each can build alone. This is a correct refusal, not a corner
+to build: neither order of the two (the material added and then cut by the
+convex dressup, or cut and then filled) is what was asked. The refusal now
+names that cause:
+
+`fillet failed; cannot join the roundings at a vertex where a convex edge
+and a concave edge meet at 11.3 degrees on the face between them (material
+standing on the face reaches its edge there): within that sharp corner the
+face is narrower than the roundings reach along it, and the one rounding
+would take away the material the other adds` (for a chamfer `chamfer
+failed; cannot join the bevels …`). The two edges, the face and the vertex
+are painted; the error's `detail` names them and keeps the kernel's own
+words. It replaces only the kernel's corner failure at such a vertex; every
+other failure keeps its words, and nothing that built before changes.
+
+The stress corpus's plate with a boss overhanging the top's rim by
+0.000001 mm at the outline's closing point, its rim and the boss's foot
+chamfered (0.4 and 0.2) or rounded (0.2), is refused so: the corner is
+11 degrees at one end of the rim and tangent at the other. With the boss
+moved in from the rim, the chamfer is refused as running into material
+standing on the face beside its edge and the rounding builds, as before.
+
+Code: `geometry/src/dressup.cpp` (`opposed_sharp_corner`,
+`sharp_corner_between`, used by `fillet_failure` and `chamfer_failure`).
+Test: `geometry.overhanging_boss_words` (the plate with the boss rebuilt:
+the top's loop chamfered and rounded, built or refused in these words).
+
+## A sketch's curves in an IGES file (mitcad#3540)
+
+A wire path through a whole body, for wire EDM, laser engraving or a
+cutting table (GitHub mitcad/Mitcad#1163), is a sketch on the cutting
+plane with a whole-body section in it, written to a DXF or an IGES file:
+
+1. A sketch on the plane that cuts the body (`sketch.create`; an offset
+   or tilted construction plane where no origin plane cuts it).
+2. The section of the whole body: `sketch.project` with `body` and
+   `section` (no `source`; linked by default in the application), the
+   application's Create › Project / Include › Intersect with the body
+   picked in the Browser. Every curve where the plane cuts the body's
+   faces goes into the sketch, outlines and the contours of holes alike,
+   without picking edge by edge.
+3. `export_sketch` to a `.dxf` file (as before), or to an `.igs` or
+   `.iges` file:
+
+```json
+{"cmd": "export_sketch", "sketch": "Sketch2", "path": "slice.igs", "units": "mm"}
+```
+
+An IGES file of a sketch holds:
+
+- the curves the DXF export writes ([`export_sketch`](#construction-geometry-in-a-sketchs-dxf-mitcad1445)):
+  every curve of the sketch once, in its solved geometry, the lines of
+  the sketch's axes left out, construction curves and center lines only
+  with `construction`, texts and QR codes as their outlines. The selection
+  is one function for both files (`exchange::sketch_iges::export_curves`),
+  so the two files of one sketch have the same curves;
+- each curve as one free curve (an edge without faces) of one body named
+  after the sketch: wire geometry, as a Reference Geometry of curves is
+  written (mitcad#3360). Nothing of the body the section came from is
+  written, neither its faces nor its solid;
+- in sketch coordinates: the sketch plane's x and y with z = 0, the
+  sketch's origin at the file's origin, as the DXF has them;
+- in `units`: `mm`, `cm`, `m`, `in` or `ft` (another unit is refused in
+  words: `IGES files are written in mm, cm, m, in or ft`); left out, the
+  design's unit when it is one of those, else millimetres;
+- no points: `points` is ignored and the result says `"points": false`.
+
+The result is `{"path", "format": "iges", "curves": <count>, "units",
+"construction", "points": false}`. Another file type is refused with `<path>:
+sketches are exported to .iges or .dxf files`. A sketch without curves is
+refused with `<sketch> has no curves to export`. The export changes
+nothing (no undo step); the source body and the sketch stay as they are,
+and a linked section follows edits made before the export.
+
+The IGES writer (`geometry/io/src/iges.cpp`, `write_iges`) names inches
+`INCH` to OCCT's `write.iges.unit`: before, it passed `IN`, which that
+setting does not take, so every IGES file asked in inches (bodies too)
+was written in millimetres, its header saying so; a unit the setting
+refuses is now an error instead of millimetres without a word.
+
+The kernel builds the body with `Kernel::free_curves` (one edge per
+curve, `geometry::free_curves` from the sweep family's
+`detail::model_edge`) and writes it with `write_file` as an IGES body
+without placements. File › Export offers it with IGES and a design that
+has sketches: Source Bodies (the default) or Sketch, the sketch, and the
+file's Unit ([app/COMMANDS.md](../../../app/COMMANDS.md#a-sketchs-curves-in-an-iges-file-mitcad3540)).
+`mitcad-cli export-sketch <design> <sketch> <out.igs>` and the MCP
+server's export with `format` `iges` and `sketch` write it too.
+
+Code: `Document::export_sketch_iges`, `export_curves`
+(`core/model/src/exchange/sketch_iges.rs`), `iges_unit` and
+`export_sketch_iges_command` (`core/model-api/src/exchange.rs`),
+`Kernel::free_curves` (`core/model-base/src/kernel.rs`,
+`core/ffi/src/kernel/free_curves.rs`,
+`geometry/src/free_curves.cpp`). Tests: `core.model-tests`
+(`core/model-tests/files-exchange/src/sketch_iges_3540_tests.rs`: the
+curves handed to the kernel in sketch coordinates, the unit, construction
+curves, the refusals; a whole-body section to DXF and IGES alike, the body
+unchanged, an edit followed), `core.sketch_iges.section` and
+`core.sketch_iges.oblique` (`core/tests/test_sketch_iges.cpp`: a block
+with a hole cut parallel to its base and at 30 degrees with the real
+kernel, the IGES file read back as planar free curves with the section's
+lengths, box and unit).
+
+## Simulate's moves and readouts in `cam_toolpaths` (mitcad#3629)
+
+GitHub mitcad/Mitcad#1210: Simulate steps through the generated moves,
+says the work offset, the tool tip, the spindle speed and the feed at the
+slider's place, and estimates the run time. `cam_toolpaths` gives what
+it reads beside the drawn moves; nothing else changes (Generate, the
+program, Post Process…).
+
+- **Every computed operation:** `work_offset`, 1 to 6 for G54 to G59:
+  the setup's, on a lathe's sub-spindle (`sub_spindle: true`) the
+  hand-over's (`lathe.hand_over.work_offset`, G55 by default), as the
+  program writes them.
+- **A lathe's operations:** `source_moves`, one number per drawn move
+  (`toolpath.moves`): the index of the move it is part of in the
+  operation's own moves (`turn_path.moves`, or a live tool's
+  `live.path.moves`). The view draws a turning arc, and a live tool's
+  arcs and moves round the diameter, as short lines; those lines share
+  their move's index, so a drawn move's source move is one of
+  `0..=source_moves.last()`, in order without a gap.
+  `feed_per_revolution: true` on a turning operation (not a live tool's):
+  its drawn moves' `feed` is per revolution (a thread's lead).
+- **On the sub-spindle:** `work_toolpath` (`{moves}`), the drawn moves as
+  the program has them in the sub-spindle's work coordinates, before they
+  are turned round onto the part where it was (Y and Z turned round, Z at
+  the part's back); one per drawn move, in the same order.
+- **A milling setup:** the operation's `tool` has its `length` (the
+  stick-out from the gauge line), and the answer has `spindle_nose`
+  (`{diameter, length}`) when its machine's spindle has a nose diameter
+  and length: the holder and spindle body above the tool as one cylinder,
+  the same the machine check uses.
+- **Run time:** Simulate's estimate is the sum of the operations'
+  `duration` (minutes, the moves at their feeds and the machine's rapid
+  rate, as before), partial when an operation has an `error`.
+- **Tests:** `core/model-tests/cam/src/simulate_readout_3629_tests.rs`
+  (a lathe finish's corner arc one source move in the setup's G55; the
+  mill-turn's sub-spindle facing in the hand-over's G56 with its program
+  moves, a live tool's unrolled lines one move each; a mill's G57, tool
+  stick-out and spindle nose).
+
+## Editing comments and replies (mitcad#3549)
+
+A comment or one of its replies is edited after it was written, whoever
+wrote it (the user or an agent): its text changed, single images removed
+and new ones attached, in one command and one undo step.
+`edit_comment` (the comments' table in `commands-2.md`, "Comments") takes:
+
+| Field | Meaning |
+|---|---|
+| `id` | The comment (`C1`). |
+| `reply` | Optional: the reply to edit, from 1 as the `comments` query lists them; left out: the comment itself. `C1 has no reply 3 (replies are numbered from 1)`. |
+| `text` | Optional: the new text, trimmed, not empty (`a comment needs a text`, `a reply needs a text`); left out, the text stays. |
+| `remove_attachments` | Optional: images of that comment or reply to remove (`["A2"]`), each one it has, once (`C1 has no image A2`, `reply 1 of C1 has no image A1`, `image A2 is removed more than once`). |
+| `attachments` | Optional: images to attach after the ones it keeps, as `add_comment` takes them (a PNG or JPEG file of at most 4 MB each). |
+
+At least one of `text`, `attachments` and `remove_attachments` is given
+(`an edit gives a new text, images to attach or images to remove`).
+Everything is checked before anything changes: a refusal leaves the
+comment as it was, makes no undo step and uses no image id. Replacing an
+image is removing it and attaching another in the same edit. The result
+is `changed` (false when nothing changes: the same text, nothing removed
+or attached; then there is no undo step and the `comments` revision
+stays) and, when it attached images, `attachments`, their ids, the next
+ones of the design's sequence. The undo step is `Edit Comment C1` for the
+comment and `Edit Reply to C1` for a reply.
+
+What stays: the author and the time of the comment or reply, its target
+and place, its other replies, the status and the resolution (an addressed
+comment stays addressed after its text changes; opening it again is
+`reopen_comment`'s), and the images kept, with their ids and bytes. A
+command with only `id` and `text` (`{"cmd": "edit_comment", "id": "C1",
+"text": "…"}`) changes the comment's text and answers `changed` alone.
+MCP passes the command as given (an edit names no author), and an
+effective edit grows the `comments` revision, so a subscriber of
+`mitcad://comments` hears of it. `remove_comment_attachment` removes one
+image alone (the image viewer's Remove Image).
+
+```json
+{"cmd": "edit_comment", "id": "C1", "reply": 1, "text": "Like this one",
+ "remove_attachments": ["A2"],
+ "attachments": [{"data": "<base64>", "name": "better.png"}]}
+→ {"changed": true, "attachments": ["A6"]}
+```
+
+Code: `core/model/src/document/comments.rs` (`Document::edit_comment_entry`,
+`CommentEdit`), `core/model-api/src/comments.rs` (the command),
+`core/mcp/src/schemas/data.rs` (its schema). Tests:
+`core/model-tests/api/src/comment_edit_3549_tests.rs` (text-only,
+image-only and combined edits of a comment and of a user's and an agent's
+reply, undo and redo, refusals leaving the entry intact, ids after saving
+and reading back, the revision and a live MCP subscriber).
+
+## The items of linked documents in the import report (mitcad#3690)
+
+An `.f3z` package's top design mostly places the components of the
+documents packed with it; the items that came in partly or not at all are
+in those documents' own imports. Their entries in
+`report.designs[0].references` (`import_f3d`, and the documents they refer
+to in turn, in their own `references`) now list each item of the
+document's own import, as the design's `items` list its own:
+`item_notes`, in its timeline's order, each with `index` (its timeline
+index in its document), `name`, `type` (its kind), `outcome`
+(`parametric`, `partial`, `fallback`, `skipped`), `component` (the
+component of the document's import it went into, when not its root),
+`note` (why it is not parametric, or what was simplified, the agents'
+text) and `note_message` (the note in plain words, as the design's items
+carry it). `items` still counts them by outcome and `fallbacks` still
+names the fallbacks (`name: why`); a document whose import has no items
+lists none. In the text (`mitcad-cli import-f3d`), each partial item is
+named under its document's line with its cause, `partial: <name>: <why>`,
+after its fallbacks.
+
+Code: `core/import-replay/src/report.rs` (`ReferenceItemReport`,
+`DesignReport::item_notes`), `core/ffi/src/f3d_references.rs`
+(`import_reference`). Tests: `core.import-replay`
+(`linked_documents_list_their_items_with_their_causes`) and
+`cli.f3d_package_item_notes` (the smaller corpus package under
+`MITCAD_F3D_CORPUS`: every linked document lists as many items as it
+counts, each partial and fallback item with its cause, and the text names
+each partial item; skipped without the corpus).
+
+## Casework's hinges and drawer slides (mitcad#2604)
+
+Step 3 of mitcad#2604, a follow-up of [Casework](#casework).
+`add_casework` takes two more fields, each a library part as
+`insert_component`'s `library` (`{id, url, rev, component, config}`,
+[Library parts](commands-2.md#library-parts)):
+
+| Field | Type | Where the parts go |
+| --- | --- | --- |
+| `hinges` | a cabinet with `doors` | each door's back (y = 0), the cup's centre 22.5 mm in from its hinged edge (a single door and the left one on the left, the right one on the right), the first and the last hinge 100 mm from its bottom and top, the others evenly between; two hinges up to 900 mm of door, three up to 1500 mm, four above (counted from the door's height when the casework is made) |
+| `slides` | a cabinet with `drawers`, a drawer | a pair for each drawer at its front (y = 0) and halfway up its box: a cabinet's on its sides' inside faces, a drawer's on its slides' planes (`slide_clearance` out from its sides) |
+
+Each place is a joint origin of the casework (named after it: `Left Door
+Hinge 1`, `Drawer 2 Right Slide`) on a construction point where three
+planes meet: the origin planes, or hidden planes offset from them by the
+casework's parameters, so that the places follow its sizes. Its axes are
+fixed: a hinge's z out of the door's back (+y), its x towards the side
+the door hinges on; a slide's z towards the side it mounts on (+x on the
+left, -x on the right), its x along the slide to the back (+y). The part
+is inserted with `mount` onto each place by its first mount frame
+([Mount frames](commands-2.md#mount-frames)), in the active component,
+joined to the casework's occurrence: its joint keeps it on its place when
+a parameter of the casework moves it. Mated frames face each other, so a
+hinge's frame has its z into the door (the cup's centre on the door's
+back, x along the arm) and a slide's its z towards the cabinet's side
+(the cabinet member's outer face at its front end, x along the slide),
+as the generic parts of MitCad's component library have them
+(`tools/libraries/profiles/cabinet-hardware.json`: the concealed hinge's
+frame `door`, the ball-bearing slide's `side`, 22.5 mm up, halfway up its
+45 mm; a left slide is the right one turned about its length, upside
+down). The result adds `hardware`: `[{kind (hinge, slide), place, frame
+(the joint origin), component, occurrence, name, joint}]`. Everything is
+one undo step with the casework.
+
+Refused in words, and then nothing stays: `hinges` on a cabinet without
+doors ("a cabinet without doors does not use the field hinges"), `slides`
+on a cabinet without drawers, either on a type that does not use it ("a
+box does not use the field hinges"), a value that is no library part
+("the field slides names a library's part: its library id, url and
+component"), doors too low for two hinges 100 mm from their ends ("the
+doors are too low for their hinges"), and a part that cannot be placed:
+not in the libraries here, or without a frame that fits ("the casework's
+hinges could not be placed: ..." with the insert's words).
+
+Code: `core/model-api/src/casework/hardware.rs` (`hinge_count`,
+`hinge_places`, `slide_pair`, `place`), `casework.rs` (`Plan::doors`,
+`Plan::slide_places`); the application's Casework panel (app/COMMANDS.md,
+"Casework's hinges and drawer slides, shop drawings and nested panels").
+Tests: `hardware.rs`'s unit tests, `core/model-tests/parts/src/casework_tests.rs`
+(`a_cabinets_doors_get_their_hinges_by_the_hinges_mount_frame`,
+`a_drawers_slides_go_on_both_sides_by_the_slides_mount_frame`,
+`hardware_without_a_place_or_a_part_is_refused`; a library in memory).
+
+## Shop drawings of the wooden parts (mitcad#2604)
+
+Step 5 of mitcad#2604: a drawing for the workshop, a sheet per part with
+its joints.
+
+| Command | Fields | Result |
+| --- | --- | --- |
+| `add_shop_drawings` | `bodies` (body uids; left out: every BUILD panel's bodies, every body a `wood_joint` joins and every body whose material is a wood or a wood-based panel, in that order, each once), `name` (the drawing's; `add_drawing`'s next free `Drawing<n>`) | `drawing`, `name`, `sheets` `[{sheet, body, name, views, notes}]`; undo step `Shop Drawings <name>` |
+
+The drawing (of the root, its automatic dimensions on) has a sheet per
+part, named after it (a BUILD panel's component's name, else the body's):
+
+- a base view looking at the part's largest face: towards the eye along
+  its thinnest extent in its own coordinates, its longest side across the
+  sheet (both turned by where its component is placed);
+- the projected views right of it and above it, which show the dados,
+  grooves, tongues and fingers on its edges;
+- text notes at the sheet's lower left (3.5 mm, 6 mm apart): its name;
+  a BUILD panel's size as cut, material, grain, edge banding with the
+  size before banding, and joinery (the cut list's row, [Panels in the
+  cut list and wood grain](#panels-in-the-cut-list-and-wood-grain)); any
+  other part's size (its box, largest first); and `Joints:` each Wood
+  Joint it is in, `<kind> into <other part>` for the part with the end
+  face, `<kind> for <other part>` for the other.
+
+Refused in words, nothing made: no part ("the design has no panels or
+parts joined by wood joints to draw"), a body that is not there ("a body
+given is not in the design").
+
+Code: `core/model-api/src/casework/shop.rs`; MCP schema
+`core/mcp/src/schemas/casework.rs`. Tests: `shop.rs`'s unit tests,
+`core/model-tests/parts/src/casework_tests.rs`
+(`shop_drawings_have_a_sheet_per_wooden_part`).
+
+**Panels nested on sheets.** The cut list's `sheets` rows add `nested`:
+where the row's panels lie on the design's nests ([Nest
+Parts](#nest-parts-mitcad3362)), `[{nest, name, sheet, key}]` for each
+copy of a body of its components, `[]` when none is nested. Tests:
+`cli.build_panel_nest` (`tools/cli/tests/build_panel_nest.json`: a sheet
+on a joist nested on a 2440 x 1220 stock, on the geometry kernel),
+`core/model-tests/build-timber/src/panel_joint_tests.rs`
+(`the_cut_list_names_where_a_panel_lies_on_a_nest`: `[]` without a nest;
+the mock kernel's faces of a panel are no planes to Nest Parts).
+
+## Shell of a body whose last changes are modelled threads (mitcad#3703)
+
+A modelled thread of many turns has thousands of faces: an M1x0.25
+thread over a rod 1000 mm long has about 16 000. The geometry kernel's
+offset of such a body, which the shell needs for the inside of its wall,
+costs about half a second per turn (the intersections of each pair of
+neighbouring offset faces) and, where the crests are thinner than twice
+the wall, does not close up at all; the shell ran far past any useful
+time.
+
+`shell` now looks back along the timeline from itself: while the features
+that set its body are modelled straight `thread` features (not tapered,
+without an undercut), they are the body's last threads. When there are
+such threads, the wall runs only inside (`outside` 0), every face the
+shell names (removed or with its own thickness) is on the body before the
+threads, and no removed face is a threaded face, the shell
+
+1. hollows the body as it was before the first of those threads (a few
+   faces), with the same faces, thicknesses and options, and
+2. cuts each thread again into the hollowed body, in timeline order, on
+   its faces of this body, named after the thread feature
+   (`ThreadDef::thread_on`), as the thread made them on the solid body.
+
+The threads' own warnings stay with the thread features. Before that,
+the wall under each threaded face (its own `inside` where it has one) is
+compared with the thread's depth (`ThreadDef::modelled_depth`: from the
+face to the profile's root moved by the radial clearance, or to the end
+chamfer's diameter where that is deeper). A wall no thicker than the
+depth is refused, the face painted: "the shell's wall of 0.1 mm is not
+thicker than the modeled thread's depth of 0.15 mm under a threaded
+face: the thread would cut through the wall; make the wall thicker than
+the thread is deep" (since mitcad#3733 only where the wall cannot follow
+the thread: see "Shell whose wall follows a modelled thread" below).
+Otherwise (an outside wall, another feature after the threads, a tapered
+thread or an undercut, a removed threaded face) the shell hollows the
+threaded body as before.
+
+The inside of the wall then follows the face before the thread: the
+material between the thread's roots and the void is the wall less the
+thread's depth.
+
+Code: `ShellDef::before_threads`, `last_threads` and `ShellDef::hollowed`
+(`core/model/src/features/shell.rs`), `ThreadDef::modelled_depth`
+(`core/model/src/features/thread.rs`). Test: `cli.shell_threaded_rod`
+(`tools/cli/ctests/shell-threaded-rod.cmake`,
+`tools/cli/tests/shell_threaded_rod.json`): a rod 1 mm across and 2 mm
+long with an M1x0.25 thread shelled 0.2 mm, the void the rod's own offset
+and the thread taking what it took from the solid rod; 0.1 mm refused; a
+rod 40 mm long (160 turns) built within the test's time limit.
+
+## The body colours of STEP, IGES and OBJ exports (mitcad#3677)
+
+`export` to a STEP, IGES or OBJ file writes every body in a colour, so
+that a program reading the file shows the bodies as MitCad's view does
+instead of in its own default. A body's colour is:
+
+1. its entry in the command's `colors`, when given;
+2. else its look as the view shows it: the display colour of its
+   appearance (its own, else that of the body it was made from, as a
+   pattern's copy takes its source's);
+3. else the colour its import gave it (a STEP or IGES base body's);
+4. else the look of a body without an appearance, the default
+   appearance's light grey (`[0.8, 0.8, 0.8]`).
+
+Before, a body without a `colors` entry or an imported colour was written
+without one, and File › Export gave STEP, IGES and OBJ no `colors`, so a
+design of bodies with appearances (an FCStd import's coloured objects
+too) was written uncoloured. The faces with appearances of their own are
+still written in their colours over the body's in STEP and IGES files
+([Faces coloured on their own](#faces-coloured-on-their-own-in-step-and-iges-files-mitcad2313)),
+and a STEP file of the component tree gives each part its body's colour
+the same way. MitCad's own STEP and IGES import reads the colour back as
+the body's appearance (`Imported color <r> <g> <b>`,
+mitcad#2423), so a body exported in the default grey comes back with an
+appearance of that grey. 3MF, USDZ, URDF and glTF colours, BRep files
+(which hold no colours) and the files' shapes, names, units, schemas and
+assembly structure are unchanged.
+
+Code: `core/model/src/exchange.rs` (`Document::export_look_color`, used
+by `export_bodies`). Test: `mitcad-model-tests-files-exchange`
+(`body_look_colors_3677_tests`).
+
+## A side-on radius's or diameter's value dragged along its line (mitcad#3710)
+
+A radius or a diameter of a circle seen edge on or a round face seen from
+the side is drawn as a linear dimension across it. Its drag
+(`edit_drawing_annotation`'s `move`, and the `drawing_snap` query's
+answer for it) now moves it as a linear dimension's drag does: the
+drag's part across the line moves the line (`line_offset`), its part along
+the line moves the value along it (`text_offset`'s along part), also past
+either extension line, the line run on to it, under ISO and ASME. Before,
+only the line moved and the value stayed between the extension lines.
+
+The drag starts from where the dimension is drawn: a line placed by
+itself (no `line_offset`; beyond the face's end) from that place, and
+under ASME a value that does not fit between the feet, drawn beyond the
+line's end, from there (as linear dimensions, mitcad#2669; the api passes
+the dimension's words for radii and diameters too). A circle seen end on
+drags as before (its text from the centre), and so do linear, angle and
+ordinate dimensions and the dimension spacing snap (which measures the
+line only).
+
+Code: `core/model-drawing/src/annotate.rs` (`moved`, `side_on`, shared
+with `round`; `asme_drawn_between`), `core/model-api/src/drawing_annotations.rs`
+(`edit_drawing_annotation`), `core/model-api/src/drawing_spacing.rs`.
+Tests: `core/model-drawing/src/annotate_side_on_drag_tests.rs` (a 10 mm
+hole seen from the side at 1:5 and a 40 mm one at 1:1, its value dragged
+past either extension line with the line run on to it, a drag across, a
+drag of nothing, under ISO and ASME; a radius and a circle seen edge on;
+an ASME value past the end dragged from there; a circle seen end on as
+before).
+
+## A draft past a feature edge along the drafted face's seam (mitcad#3724)
+
+A hole drilled beside a closed outline's closing point, its wall reaching
+just past the outline there, breaks out through the extruded side in a
+slit whose edge lies on the side's seam (the line where the side closes on
+itself). Drafted, the side moves into the hole and the slit widens to both
+sides of the seam: the corner where the seam, the slit's edge and the
+hole's floor meet would have to become two corners, and a draft keeps the
+body's edges and corners. The geometry kernel's draft gave an invalid body
+there (`the draft produced an invalid shape`), and the draft's ways past
+features (above, "Features standing on or cut into the body near the
+drafted faces") failed too.
+
+- **Draft**: where the draft gives an invalid or empty body, or fails
+  without a cause, and its ways past cut-outs and features fail as well,
+  an edge between a drafted face (or a face its tangent chain moves) and a
+  face of another feature that runs along the drafted face's seam (within
+  0.001 mm at its ends and between) is named in the refusal: `draft
+  failed; a feature's edge runs along the line where a drafted face closes
+  on itself, so the draft would have to split the corner there in two, and
+  a draft keeps the body's edges and corners; move the feature off that
+  line, or start the face's outline elsewhere`. The person reads it with
+  the edge painted; the error's `detail` names the edge, its feature and
+  the drafted face. Drafts that build are not affected, and a refusal in
+  words of its own stays as it is.
+- **Tests:** `geometry/tests/test_draft_hole_on_seam.cpp`
+  (`geometry.draft_hole_on_seam`: the stress body rebuilt from its
+  dimensions, a spline prism 1000 high rounded with 64 and the hole of
+  radius 75 beside its closing point, drafted 3 degrees: built valid with
+  the hole kept, or refused in those words, not as an invalid shape).
+
+## Thin nuts and insertion slots to a face (mitcad#3668)
+
+The metric `hole_sizes` entries for M3–M12 have `thin_nut` (ISO 4035's
+`across_flats` and `height`) and `thin_nut_pocket` (`across_flats` and
+`depth` with the query's `nut_clearance`). The ISO 4032 `nut` and
+`nut_pocket` entries are available as before. `kind.source` may record a
+nut-pocket selection, for example `{"nut":"thin","size":"M3","clearance":"0.3 mm","fit":"normal"}`.
+`nut` takes `hex` or `thin`; `fit` follows the clearance fits and defaults
+to `normal`. The pocket still takes its width and depth from its own
+`kind.across_flats` and `kind.depth`.
+
+For `kind.type: "nut_pocket"`, `kind.slot_end` takes a flat face or an
+unbounded plane in the same form as a To Object extent, for example
+`{"type":"face","body":"F3.b0","face":"F3:side(c1)"}`. The insertion slot
+aims sideways at the exit from the pocket's own position and uses the
+distance at both the roof and the floor to meet an oblique plane. The
+exit must lie past the pocket. `slot_end` supplies the direction in
+place of `angle` and is exclusive with the numeric `slot`.
+
+With `kind.existing: true`, `placement.type: "at"` takes a circular rim
+in `placement.at.axis`. The pocket's offset is measured from the picked
+end of the cylindrical bore. The bore supplies the diameter on each
+evaluation, and the cutter contains only the pocket and its slot.
+
+## Pocket Insert (mitcad#3672)
+
+`add_feature`, `edit_feature` and their previews take a `pocket_insert`
+definition. The command seats the picked part occurrence with a rigid
+joint, cuts its pocket into the target and opens a sideways insertion
+slot. All three are computed as one timeline feature and undo step.
+
+- `context`: the assembly that owns the feature, as a `component` and
+  absolute `occurrence` path (an empty path denotes the root).
+- `target`: the selected `body`, `component` and absolute `occurrence`
+  path, as an explicit Combine Cut target. The target's own component
+  or selected machined occurrence keeps the cut.
+- `target_axis`: the target's circular hole rim, or an axis accompanied
+  by `target_face`, the planar face that sets the zero of `offset`.
+  Positive `offset` in millimetres goes into the hole or the picked face.
+- `exit_face`: the planar face of the target the slot opens onto.
+- `part_occurrence`, `part_face`, `part_axis`: the absolute path and
+  the seating face and axis in that component's coordinates. The seat
+  follows those references and the part's solid bodies on recompute.
+- `angle`: about the target's inward axis, radians. `clearance`: the
+  Combine Cut clearance in millimetres, applied to all sides of the tool.
+  Both default to zero.
+- `sweep_from`: `axis` (default) or `back`. `axis` reports when its start
+  section misses part of the insertion silhouette. `back` clears the
+  full insertion path. The section travels out along the exit face's
+  normal, opposite the part's insertion direction.
+
+An evaluated preview includes `pocket_insert_frame` with its `origin`,
+`x_axis`, `y_axis` and `z_axis` in design coordinates. The origin includes
+the offset and the axes describe the zero-angle position of the tool.
+
+## Undefined curvature in the curvature comb (mitcad#3702)
+
+Each comb of the `curvature_comb` query ("Curvature comb", and its 3D
+sketch curves and tightest bends of mitcad#3636) also says `undefined`:
+true where the curve stands still somewhere (zero speed, as a spline
+whose two control points lie at one place has at its end or at a knot) or
+its derivatives are not numbers, read at its ends, exactly at each knot
+and at every place of the walk the tightest bend is found on. There the
+curvature has no value, so the curve's smallest radius cannot be told:
+Measure's *Smallest radius of curvature* (app/COMMANDS.md "Measure's
+sketch curves, chains and coordinates") reads its comb's `straight`
+first (∞), then `undefined` (unavailable), else `tightest` (its radius and
+point). Nothing else of the comb changes: its teeth, inflections,
+`tightest` and `smallest` are as before, and Curvature Comb draws as
+before.
+
+```json
+{"query": "curvature_comb", "teeth": 2, "items": [{"sketch": "F2", "curve": "c27"}]}
+→ {"combs": [{"item": 0, "kind": "sketch_curve", "straight": false, "undefined": false,
+              "tightest": {"t": 0.41, "point": [-40.2, 17.3, 8.6], "curvature": 0.071, "radius": 14.1}, …}], …}
+```
+
+Code: `core/model/src/curvature_comb.rs` (`Bendable::undefined`,
+`Comb::undefined`), `core/model-api/src/curvature_comb.rs` (`comb_json`).
+Tests: `core/model/src/curvature_comb.rs`
+(`a_curve_that_stands_still_has_undefined_curvature`) and
+`core/model-tests/analysis/src/curvature_comb_3702_tests.rs` (still,
+bent and straight splines by their geometry; a 2D sketch's fit point
+spline and a 3D sketch's spline).
+
+## Discard History (mitcad#3720)
+
+A component's bodies as its timeline leaves them become bodies of one new
+base feature and the features that made them are removed, in one undo
+step (`Discard History of <name>`).
+
+```json
+{"cmd": "discard_history", "component": "Part"}
+{"cmd": "discard_history", "flatten": true, "one_body_per_component": true}
+{"query": "discard_history", "component": "C3", "flatten": false}
+→ {"component": "C3", "name": "Part", "features": 4, "sketches": 1, "construction": 2,
+   "assembly_features": 0, "suppressed": 0, "after_marker": 0, "new_bodies": 6,
+   "kept_bodies": 1, "components": 0, "occurrences": 0, "sheet_bodies": 0,
+   "build_parts": 0, "kept_components": 0,
+   "lost": "Removed: features (4), sketches (1) and construction planes, axes and points (2). Bodies without history: made now (6), kept as they are (1).",
+   "left_alone": null, "blocked": null}
+```
+
+- `component`: by uid or name; left out or empty: the root (the design).
+  The command answers the plan it carried out (the query's fields without
+  `blocked`); the query changes nothing and answers `blocked` (why it
+  cannot run, in words) instead of refusing.
+- **Bodies.** Every body the component has at the timeline marker (solid,
+  surface, mesh; hidden ones stay hidden) becomes a body of the new base
+  feature, its id new (`<base>.b<n>`, not `replaces`), with its name,
+  colour, appearance, material, visibility, per-face appearances
+  (renamed to the base feature's faces) and stored properties
+  (`set_property` on the body, mitcad#3764: written as the new body's,
+  the old body's entry removed; with Flatten every placement's new body
+  gets the placed body's properties, and a compound body of several the
+  first body's value where they hold the same set and key). A body of a
+  base feature that no
+  later feature changed (`body_last_features` is that base feature) keeps
+  its base feature as it is (`kept_bodies`): an imported mesh is not
+  copied. The base feature goes where the component's first removed
+  feature was, before the marker.
+- **Removed:** the component's sketches, construction planes, axes and
+  points and modelling features, those after the marker and suppressed ones
+  too (counted in `suppressed` and `after_marker`: that work is lost). Its
+  parameters stay as user parameters. A component made by another
+  component's new-component operation loses that feature; one made by
+  Create Components from Bodies has it take its bodies out of the design
+  (as Replace with a Link does); bodies its body transfers moved in from
+  outside leave the design where they came from.
+- **Kept and re-pointed** to the new bodies' faces, edges and vertices:
+  the component's joints, as-built joints, joint origins, rigid groups,
+  assembly constraints, motion links, patterns of components, Pattern at
+  Points, Move/Copy and Capture Position of occurrences, with the sketches
+  and construction geometry they stand on; other components' features
+  (joints, sketches and construction geometry on its faces, body links
+  re-keyed), annotations, comments, selection sets, decals, print plate
+  items, contact sets and drawing picks.
+- **Left alone:** linked and library components (refused: *a linked
+  component is left alone: …*), BUILD parts (a derived part, a bound
+  length, an edge frame: `build_parts`) and sheet metal bodies
+  (`sheet_bodies`), with every feature they need and every feature that
+  sets them; `left_alone` says it in words.
+- **Refused** for a component made by combining bodies outside it, when
+  features of it made bodies other components hold now (Create Components
+  from Bodies, a new-component operation or a body transfer; Flatten takes
+  in those placed inside it), when features of other components change its
+  bodies, and when there is no history to discard.
+- **`flatten`:** the bodies of every visible occurrence inside the
+  component (at its first placement in the design), placed as they are now
+  (the evaluated placements; rigid moves by location, `Kernel::move_shape`),
+  become bodies of the new base feature, each named `<occurrence> <body>`
+  (`Bolt:3 Body1`). The occurrences placed in it go, and the components
+  only they placed with their features (`occurrences`, `components`); its
+  joints, rigid groups and patterns of components go
+  (`assembly_features`). Linked, library and BUILD components and those
+  with sheet metal bodies stay placed where they are, directly in the
+  component (re-parented from deeper down, out of their patterns:
+  `kept_components`). A body's material that a component inside gave it is
+  written as its own. References through a flattened placement follow
+  that placement's new body: an occurrence path and the body, face, edge
+  and vertex names held with it (in one JSON object or list, or a link's
+  `source`) are read together; the path ends at the component's
+  occurrence. `one_body_per_component`: each placement's bodies of one kind
+  (solids, surfaces, meshes) become one compound body named after the
+  placement.
+
+Code: `core/model/src/document/discard_history.rs`
+(`Document::discard_history`, `Document::discard_history_plan`,
+`DiscardHistoryPlan`), `core/model-api/src/discard_history.rs`; the
+re-pointing reuses Replace with a Link's renames
+(`save_component.rs`: `Renames`, `relink`, `edit_def`) and
+`DocState::follow`. Tests:
+`core/model-tests/assembly/src/discard_history_3720_tests.rs` (a mesh
+cut by two planes and combined with a block, a joint and another
+component's sketch on its face, undo; a linked component left alone and
+kept placed by Flatten; Flatten of two levels with a pattern of 3; a
+body's properties after Discard History and Flatten, and after Undo).
+
+## Joins and cuts across the seam of a face of revolution (mitcad#3678)
+
+A face that goes once round an axis (the side of a full `revolve`, a
+cylinder, cone, sphere or torus between two boundary loops that each go
+round the axis) has a seam edge: the line where its surface closes on
+itself, which the face uses on both of its sides (a revolve's seam lies
+where its profile is). A tool body whose face lies on such a face across
+that line left the geometry kernel's join or cut invalid: it took the
+seam for an edge lying on the tool's face and built the faces on both
+sides of it wrong. That is what a Circular Pattern of an emboss (or a rib,
+or an extrusion joined up to the face) about a revolved body's axis gives
+when a copy lands on the seam: the copy's foot is the original's foot
+turned, on the same surface. GitHub mitcad/Mitcad#1264: four embosses
+with their roundings round a vase, Adjust, Identical and Optimized all
+refused with `the boolean operation produced an invalid shape: the tool
+body runs along a curved face of the body right on its seam, …`.
+
+- An exact join, cut or intersection whose result is invalid, or that
+  fails outright, is made again on the bodies whose faces of that kind
+  have a seam the tool comes within 0.01 mm of, each such face rebuilt
+  with its seam moved: to the middle of the widest range of angles about
+  the axis that neither the tool body nor the face's own holes reach
+  (three degrees kept clear of both), on its surface turned about the
+  axis by that angle (the same points, parameterized from there on). The
+  edges of the face's two loops where the new seam meets them are split
+  there, in the neighbouring faces too; the old seam edge goes. The face
+  keeps its names, the body its volume and faces; the operation's result
+  is kept where it is valid. Where no seam can be moved (a hole of the
+  face across every free angle, a tool reaching round the axis, a loop
+  that does not go round it once), or the operation fails there too, the
+  first refusal stands in its own words.
+- Nothing changes for an operation that builds without it: a pattern away
+  from a seam, the other Compute Options' results elsewhere, the words of
+  a refusal that the moved seam does not help.
+- A join that leaves no solid at all, also after its fuzzy retries, is
+  made once more with the geometry kernel's gluing of shifted shapes (the
+  faces' edges and vertices intersected, no section curves of face pairs)
+  and kept only where that is the union of the bodies that merely touch:
+  one valid body holding the tool and every target, no target holding
+  material in common with the tool (no ball inside both, as a cut that
+  removes nothing is tested, mitcad#2860), of their volumes added up
+  within 1e-6 (the integrals' noise: the reported vase's three copies came
+  to 0.32 mm3 of 438337); otherwise `the join gave an empty result` stands.
+  Optimized on the reported vase, with or without a copy near the seam,
+  joins the material the emboss and its rounding added, whose rounding
+  band is tangent to the vase's spline face along the foot: the exact
+  join of those copies left no solid (the section of the band and the
+  face, tangent along a curve, was lost), though the copies only stand on
+  the face.
+- Before, a pattern of features across the seam tried the build-once path
+  ([Identical copies built once](#identical-copies-built-once-mitcad2694)),
+  where the one boolean of the copies failed, then each half, then the
+  copy across the seam alone, and the copy-by-copy build failed on it
+  again: the preview paid for all of them before it refused. The reported
+  vase's pattern is still built one copy after another, for another
+  reason its trace gives: the emboss's side and its rounding come in two
+  pieces each (`…#0`, `…#1`), which the build-once does not name as the
+  copy-by-copy build does (the copies number the pieces after the
+  pattern's name, in their own order).
+
+Code: `geometry/src/moved_seams.cpp` (`seams_moved_from`), used by
+`run_operation` in `geometry/src/boolean.cpp`; the glued join is
+`glued_join` in `merged_boolean` there. Tests:
+`geometry.moved_seams` (a rib and a pocket on a revolved spline vase turned
+onto the side's seam, four ribs joined at once) and
+`cli.circular_pattern_emboss_across_seam` (the reported design's feature
+sequence: the pattern with each Compute Option, in preview and on OK, one
+body of the volume of the same vase whose seam lies between the copies;
+no boolean of the copies fails in its trace).
+
+## Nest Parts: Router Edge milling on each copy, linked parts (mitcad#3698)
+
+Follow-up of "Nest Parts (mitcad#3362)"; `docs/cam.md`, "Nest Parts".
+
+- **Router Edge milling in a nest setup** (operation kind `router_edge`)
+  runs its Router Edge's cut where each copy of the Router Edge's body
+  lies on the setup's sheet, as the other operations' picks do: the
+  feature's centre lines are moved from where the body's occurrence
+  places it to each copy, the copies in the sheet's order, each cut with
+  its plunge and its retract. On a sheet with no copy of that body the
+  operation is refused in words, `No part on this nest sheet has the
+  Router Edge the operation runs: its part is on other sheets.`, as no
+  cut is left to run. Nesting again moves the cut: the operation is out
+  of date until it is generated again (its fingerprint follows the
+  copies' places). Outside nests nothing changes.
+- **Parts linked from other designs and projects** nest as the design's
+  own: a job design collects them with Insert Component (with `parts`,
+  and `copy_into_project` for a file of another project, "Linked parts of
+  a design"), and each copy keeps its linked body and occurrence as its
+  source, named by its linked component; saved and opened again, with the
+  links followed, the nest is as it was.
+- **Picks on the copies** are the application's: the view draws the
+  copies of the visible nest setups' sheets and a click on one picks its
+  source's face, edge or vertex with the source's occurrence, the input
+  these commands take (`app/COMMANDS.md`, "Nest Parts").
+
+Code: `core/model/src/document/cam/router.rs` (`cam_router_paths`,
+`cam_router_fingerprint` through `cam_nest_moves`). Tests:
+`core/model-tests/cam/src/nest_3698_tests.rs` (two boards with a Router
+Edge's roundover and a panel on 400 x 200 sheets: the cut where each
+board lies, refused on the panel's sheet, out of date when nested again
+farther apart; a side placed twice and a top chosen from designs of two
+projects, linked into a job of a third, nested together with their
+sources, kept through the design file).
+
+## Exact profile measures (mitcad#3714)
+
+The `profiles` query's `area` and `center` (with `"measures": true`) are
+measured on the region's curves (GitHub mitcad/Mitcad#1288): by Green's
+theorem along each segment of each loop, lines in closed form, arcs,
+circles, ellipses, elliptical arcs and splines (rational and periodic
+ones too) by five-point Gauss quadrature on pieces of at most π/16 of a
+conic and an eighth of a spline's knot span, the holes subtracted: to
+rounding, not a polygon's. A Ø5 circle reads 19.634954 (π·2.5²; before,
+a 16-gon's 19.134172, 2.5 % short), a slot 4.2857 wide with centres
+190.001 apart 828.712870. They agree with the sketch arrangement's own
+measure of each region (`Region::area`, `centroid`).
+
+The query's `point` decides on the curves too: each loop's winding
+number about the point, the curves followed in pieces that halve while
+the point lies closer to a piece's chord than twice the piece bends away
+from it. A point 1e-6 mm inside a circle's edge finds the circle's
+region; before, the 16 chords lost up to 1.9 % of the radius.
+
+Unchanged: the sampled loops (16 chords an arc, a spline's control
+polygon) still decide where Sweep's path crosses the profiles and the
+profile offset's revolve-axis check (`ProfileRegion::contains`), give the
+cut-sheet nesting's stock outline (`ProfileRegion::polygons`), and measure
+text explode's old and new regions to match them
+(`ProfileRegion::sampled_area_and_centre`, both sides alike). Region keys,
+their order, the profile faces and the `hash` values are as before.
+
+Code: `ProfileRegion::area_and_centre` and `ProfileRegion::encloses`
+(`core/model-base/src/profile/measure.rs`), the query in
+`core/model-api/src/lib.rs` (`Query::Profiles`). Tests: the unit tests
+of `measure.rs` (a Ø5 circle, the slot, a half disc with a hole, an
+ellipse and half of one, splines against their known areas, points
+1e-3 and 1e-6 mm from a circle's edge), `profile_area_3714_tests.rs`
+in `core/sketch` (against the arrangement's measure) and
+`profiles_measure_curved_regions_exactly` in
+`core/model-tests/api/src/face_lists_tests.rs` (the reported sketch on
+YZ: a triangle, a Ø5 circle in it, a slot).
+
+## A flange's sizes in the view (mitcad#3717)
+
+The `preview` (and `edit_feature`'s) of a `sheet_flange` on one edge
+lists `flange_sizes`: where the Flange panel draws each of its sizes as
+a dimension in the view, named by the panel's input. Points and
+directions are `[x, y, z]` (mm, unit vectors; the flange's component's
+coordinates), each size drawn by the value the panel shows, so that the
+dimensions follow the panel without a new query.
+
+- `angle`: `{origin, axis, reference}`, a ring on the bend's axis at the
+  middle of the bend; the definition's `angle` turns `reference` (the
+  panel's flat continuation across the edge, or the Angle From plane's)
+  right-handed about `axis` (the edge's canonical direction) onto the
+  wall's direction.
+- `length`: `{origin, direction}` along the wall's side at the bend's
+  start end: from where `length.mode` measures (the tangent line, the
+  inner or outer virtual sharp, the plane touching the bend's outer
+  surface; along the inner surface for `tangent` and `inner`, the outer
+  one for `outer` and `outer_tangent`) to the wall's end. Only for one
+  bend with its wall (no hem, profile or cross-section).
+- `start`, `end` (with `offsets`): along the edge, from its start and
+  its end towards the flange.
+- `relief_width`, `relief_depth`: the bend relief beside the flange's
+  start (else its end), the definition's own or the rules': its width
+  across it on the bend's start line, away from the bend's end; its depth
+  along its middle from the bend's start line on the face (the stationary
+  tangent, where `position` puts it) into the panel to the relief's tip.
+  A Round relief's half circle lies inside the depth: its center is half
+  the width short of the tip.
+- Not listed for a flange on several edges, a hem, a Contour Flange's
+  cross-section or a flange on a Lofted Flange's sheet. Listed also when
+  the flange failed after its bend was placed, and kept in the result
+  store with the result.
+
+Code: `core/model/src/sheet/folded/flange_sizes.rs` (`flange_sizes`,
+`FlangeSizes::shown_angle`), `flange_built` and `flange` in
+`core/model/src/sheet/folded/bends.rs`, `FlangeSizes` in
+`core/model/src/features/sheet_folded.rs`, `EvalContext::flange_sizes`,
+`Output::flange_sizes`, `PreviewReport::flange_sizes`,
+`core/model/src/store.rs`; the app's `flangeSizeHandle`
+(`app/commands/SheetCommands.cpp`). Tests: `flange_sizes_tests.rs` (the
+reported flange: Inside at -90 degrees on a 3 mm sheet with a 1 mm
+radius, Inner Length 15, offsets 0 and 40, a Round relief 12 x 25: the
+depth from 4 mm inside the edge to the tip 29 mm inside it) and the UI
+test `tools/ui-sheet-flange-sizes-test.sh`.
+
+## Thicken hides its surfaces (mitcad#3730)
+
+A command that makes a `thicken` start to thicken a surface body (`add_feature` of a
+Thicken, or an `edit_feature` that gives one a body of `bodies` it did not
+thicken before) hides that body in the same undo step (GitHub
+mitcad/Mitcad#1299), so that the view shows the solid made of it, as a
+sketch hides when a feature first uses it: the body's `visible` becomes
+false (the `bodies` query lists it with `"visible": false`). The body
+stays in the design with its faces and their names; Undo shows it again,
+and `set_body_visible` shows it. Which Thicken thickens which body is
+compared before and after the command, so an edit that keeps them (another
+thickness, the operation), a recompute and a reopen leave a body shown by
+hand shown; another Thicken of the body hides it again. A body that is
+hidden already, or whose visibility follows a condition (`visible_when`,
+mitcad#800), keeps it. Only `bodies` are hidden: the `participants`, and
+the bodies a join, cut or intersection without participants works on,
+keep their visibility; deleting or suppressing the Thicken later leaves
+the body's visibility as it is. The `.solidcraft` import shows a
+thickened surface again unless the file names it among its hidden bodies.
+
+Code: `DocState::follow_thicken_use` (`core/model/src/document/bodies.rs`),
+called beside `follow_sketch_use` in `Document::apply_inner`; the import's
+`visibility` in `core/import-solidcraft/src/lib.rs`. Tests:
+`core/model-tests/features-surface/src/thicken_hides_surface_3730_tests.rs`
+(a ruled surface thickened as a new body and joined to its block, undo
+and redo, shown by hand through an edit, a recompute and a reopen, a
+second Thicken, a hidden body and a condition).
+
+## Shell whose wall follows a modelled thread (mitcad#3733)
+
+`shell` of a body whose last change is a modelled thread
+([mitcad#3703 above](#shell-of-a-body-whose-last-changes-are-modelled-threads-mitcad3703))
+whose wall under the threaded face (its own `inside` where it has one) is
+no thicker than the thread is deep no longer refuses where the wall can
+follow the thread: the inside of the wall is the offset of the threaded
+body by the wall, its corners sharp, as the shell of a body without a
+thread is. This is done when the shell makes a closed void (`faces`
+empty), is not `rounded`, its wall runs only inside, and the body's last
+threads are one modelled straight `thread` on one external face of this
+body without end chamfers (`chamfer`), a fade or an undercut. Otherwise
+(a tapped hole, an opening, a rounded shell, several threads or threaded
+faces) the wall is refused in the words of mitcad#3703.
+
+The kernel's offset of a threaded body takes about half a second per turn
+and cannot close up where the offset faces of a crest vanish, so the void
+is built otherwise (`Kernel::threaded_shell`, `geometry::threaded_shell`
+in `geometry/include/mitcad/geometry/thread.hpp`):
+
+1. The body before the thread is hollowed with the shell's own faces,
+   thicknesses and options (`ShellDef::hollowed`); its void is the plain
+   body's offset.
+2. The thread's input is built as the thread builds it
+   (`ThreadDef::thread_on_by`, the kernel's thread replaced) and its
+   grooves' reach along the axis read as the thread reads it (out by a
+   pitch through free ends, short of uneven ones).
+3. The section of the void along the thread, in the axial plane at the
+   thread's angle: the offsets of each groove's root (a cylinder) and
+   flanks and of the crest. A flank's screw surface has a normal that
+   leaves the axial plane (the helix tilts it), so each point of its
+   offset is screwed back into the plane: the flank's offset is a curve,
+   not a line, and the void is the exact offset of the thread's faces,
+   not of their section. Where the flanks' offsets meet below the
+   crest's (a crest narrower than about twice the wall), they meet in a
+   ridge and the crest's offset is gone; where they meet below the
+   root's, only the root's is left.
+4. That section's pieces are swept by the screw motion a turn at a time
+   into faces built directly (each piece's screw surface for one turn,
+   every other turn the same surface moved along the axis by whole
+   leads), closed at both ends a few turns past the plain body's void by
+   the section's face, a helicoid and a cylinder with a disc: thousands
+   of turns take seconds.
+5. Past the grooves' ends inside the body that solid is joined with the
+   space beyond them (offset by the wall), and wherever the plain body's
+   void has faces other than its plain cylinder (its ends, holes,
+   notches) what lies outside the plain body's void is cut away by local
+   booleans of the few turns there (`detail::local_boolean_all`).
+6. The threaded body gets that solid as its void. The void's faces along
+   the thread are named `<shell>:offset(<thread feature>:thread(<face>))#k`,
+   the others as the plain body's void names them; the body keeps its
+   faces and names.
+
+A wall too thick for the thread's core (no void left inside the roots'
+offset) is refused in words; a void that cannot be built says "the
+shell's wall could not be made to follow the thread".
+
+Code: `ShellDef::following` and `ThinThread`
+(`core/model/src/features/shell.rs`), `ThreadDef::thread_on_by` and
+`threaded_by` (`core/model/src/features/thread.rs`),
+`Kernel::threaded_shell` (`core/model-base/src/kernel.rs`, the OCCT
+kernel's in `core/ffi/src/kernel/mod.rs`), `geometry::threaded_shell`,
+`wall_section`, `wall_inside` and `screw_offset`
+(`geometry/src/thread.cpp`). Tests: `geometry.threaded_shell`
+(`geometry/tests/test_threaded_shell.cpp`: a rod 1 mm across and 2 mm
+long with an M1x0.25 thread shelled 0.1 mm, right- and left-hand and with
+two starts: points of the void's faces along the thread 0.1 mm from the
+thread, the void's volume the exact offset's to 1e-5 mm3; a wall that
+leaves no core refused) and `cli.shell_threaded_rod` (the 2 mm rod shelled
+0.1 mm, its void 0.424068 mm3; rounded refused; a 40 mm rod of 160 turns
+shelled 0.1 mm within the test's time limit, its void 9.376604 mm3).
+
+## Pieces of one edge beside a partial flange (mitcad#3726)
+
+A flange or contour flange that covers only part of a straight edge
+(offsets, a width) trims the panel there and leaves the edge as free
+stretches on its sides. The trim returns each stretch as a line of its own
+with the source's piece number and the range 0 to 1, so `piece` and
+`range` name all of them alike. A boundary reference then carries `at`,
+a point of the panel's chart (the panel's own 2D coordinates, those of its
+sketch for a Face) on the stretch:
+
+```json
+{"type":"sheet_flange","body":"F3.b0",
+ "boundary":{"panel":{"feature":"F3","slot":0},
+             "curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"},
+             "piece":0,"at":[5,2]},
+ "angle":1.5707963267948966,"length":{"mode":"tangent","value":10},"position":"inside"}
+```
+
+- **Resolving.** Among the pieces the reference names (its own or by an
+  inherited alias), the one whose span lies across from the point: a
+  straight piece when the point's foot on its line falls between its ends
+  (an edit that moves the line square to itself keeps it), a curved one
+  when it passes within 1 µm of the point inside its range; a piece itself
+  before one that inherited its alias, then the nearest across. So the
+  stretch follows the contour flange's offsets, a relief that shortens it,
+  regeneration and reopening.
+- **Refusals.** No piece holds the point (the contour flange now covers
+  it, or the stretch is gone): "the selected piece of the sheet's edge is
+  no longer there: select the edge again", also when another stretch of
+  the edge is left: the reference is never moved to a neighbouring
+  stretch. Several pieces and no point (a reference by piece number
+  alone): "the selected edge of the sheet runs in several separate
+  pieces: select the piece you mean in the view again".
+- **Picks.** `sheet_reference` writes `at` (the middle of the picked
+  piece) only where the piece number alone leaves several; elsewhere its
+  answer is as before, and references without `at` resolve as before.
+  Without a point picked on a wall of several pieces, `straight` says
+  whether they are all straight (it was false), so the Flange's own
+  refusal reaches the panel. The query takes an optional `boundary` (a
+  stored reference on the same wall): with no point picked, it chooses
+  the piece (the answer's `boundary` is the stored one) or refuses a
+  stored piece that is gone in the words above.
+- **Edits.** Flange, Contour Flange, Hem, Extend, Corner Seam and Rip keep
+  the boundaries they loaded (`loadedBoundary` in
+  `app/commands/SheetCommands.cpp`) and send them with the wall until it
+  is picked again in the view, so an edit keeps its stretch.
+
+Code: `core/model-base/src/sheet_charts.rs` (`BoundaryRef::at`),
+`core/model/src/sheet/folded/mod.rs` (`boundary`, `held`, `holds`),
+`core/model/src/sheet/pick.rs` (`boundary`, `picked_reference`,
+`reference_kept`). Tests: `core/model/src/sheet/pick_tests.rs` (a pick on
+either stretch, the number alone refused, a stored stretch through edits
+and when gone, an edit's stored stretch, saving the point) and the CLI
+fixtures `cli.sheet_flange_beside_partial_flange` and `_reopen`
+(`tools/cli/ctests/sheet-flange-beside-partial-flange.cmake`: a Flange
+on each stretch beside a contour flange with offsets, the refusals, the
+Flat Pattern, an offsets edit, save and reopen, with the real kernel).
+The picks in the view and the edits through the Flange panel: the UI
+test `tools/ui-sheet-flange-beside-partial-test.sh` and its twins
+`app.ui-windows-sheet-flange-beside-partial` and
+`app.ui-macos-sheet-flange-beside-partial` (mitcad#3752; app/COMMANDS.md
+"Flange beside a partial flange, picked in the view").
+
+## Constraint rows a later Move moves off (mitcad#3727)
+
+A constraint set places the occurrences where it is in the timeline. A
+feature after it that places them again, a `move_occurrence` or a
+`capture_position` (with the occurrences rigid groups take along), is not
+followed by it: the feature keeps its effect and nothing is moved back.
+The recompute checks, after each such feature, the rows in effect that it
+moves a side of (an occurrence on a row's path past the part its two
+paths share, at any depth: a Move inside a sub-assembly moves the
+occurrence there, for every placement of that sub-assembly). A row that
+held where its set is and no longer holds where the feature leaves the
+occurrences is recorded with that feature, the first after which it did
+not hold; a later feature after which it holds again takes the record
+away. At the marker, each recorded row that does not hold:
+
+- is marked in the `joints` query's `constraints`: its row's `holds` is
+  false, as before, and `moved_off_by` is the feature's uid;
+- warns on its set (the set's `status` is `warning`, its `level`
+  `warning`, and the timeline and the Joints folder show it), one warning
+  per row: `row 1 (align) no longer holds: Move2, later in the timeline,
+  moves a component it constrains, and a constraint does not follow the
+  moves after it`. The warning's places are the occurrences the feature
+  moved (`{"kind": "occurrence", "path": "O1/O3"}`, through the set's
+  component's first placement); its detail for agents names them
+  (`Constraint1 row 1 (align) no longer holds: Move2, later in the
+  timeline, moves Frame:1/Second:1`). A command that adds or edits the
+  feature reports the new warning with its result, as any new warning.
+
+A move along a direction the row leaves free, a move of an occurrence
+both sides are in (the sub-assembly that holds both), a move that puts
+the side back, and a copy of an occurrence (`copy_occurrence`, which is
+not on the row) leave the set healthy. Undo, suppressing the feature,
+moving it before the set (the set then places the occurrences after it)
+and reopening the design follow, as each recompute checks again. A drag
+(`drag_occurrence`) is not such a feature and is unchanged: it keeps the
+joints and constraint sets or is refused. Joints have their own warning
+for an occurrence a later Move or captured position places again
+(`… is placed again by a move later in the timeline …`); rows brought
+into a flexible occurrence's solve are not checked here.
+
+Code: `core/model/src/recompute/moved_off.rs` (`check` after each
+feature's placements in `Walk::apply`, `warn` after `joints::finish`),
+`JointsState::moved_off` and `MovedOff` in `core/model/src/joints.rs`,
+`RowResult::moved_off_by` in `core/model/src/constraints.rs`, the row's
+`moved_off_by` in `constraint_json` (`core/model-api/src/joints.rs`).
+Tests: `constraint_moved_off_3727_tests.rs` in `core/model-tests/joints`
+(the reported case: two profiles in a frame lined up by one set and
+500 mm apart by another, a Move of one by 145 mm in x and -200 mm in y
+after both marks both sets; a Move along z, the free direction, leaves
+them healthy, along x only the spacing; undo, redo, suppressing, moving
+it before the sets, reopening, copies, a move of the frame and a row
+of the root through the frame, a captured position).
+
+## The warning of a cut saved before Sheet Walls (mitcad#3729)
+
+A cut without `sheet_walls` (an `extrude` or `revolve` with the operation
+`cut`, a `combine` cut or a `hole`, saved before the choice of
+"Sheet Walls of an Extrude cut", mitcad#3088) that leaves a sheet body
+with no valid sheet now says so in its own warning, as the chosen walls
+do: `the body is no longer sheet metal and has no Flat Pattern: <reason>`,
+which the panel's preview and the Timeline show. The feature succeeds
+with the warning (status `warning`); the geometry is unchanged (square in
+the bends the cut crosses, the cutter's walls elsewhere).
+
+Where the re-derived sheet is not the cut's result (the adapter's reason
+`the result is not the sheet's material changed through its thickness
+(…)`, with volumes), the reason is given in words in its place, in the
+warning and in the sheet's invalidation, so in the Flat Pattern's
+diagnostic too: `the cut keeps the cutter's walls outside the bends, and
+they do not go through the sheet's thickness square to the material, so
+the sheet cannot be flattened; choose the Sheet Walls Square to Sheet to
+keep it sheet metal`. Another reason (one the adapter already gives in
+words) is kept as it is. Other features that replace a sheet body without
+`sheet_walls` (fillets, joins, moves, an import's stored bodies) keep
+their own ways of saying it; a cut that keeps a valid sheet warns
+nothing.
+
+Code: `adapt`, `cuts_material` and `legacy_cut_reason` in
+`core/model/src/sheet/rederive.rs`. Tests: `cli.sheet_walls_reported`
+(`tools/cli/tests/sheet_walls_reported.json`, the reported design as
+saved: the cut's warning and the Flat Pattern's diagnostic, both in
+words), `cli.sheet_cut_square_walls` (a cut saved before the choice warns)
+and the UI design `tools/ui-scripts/sheet-walls.json`.
+
+## The same design, the same STEP file (mitcad#3747)
+
+`export` to a STEP file (and every STEP file MitCad writes: the Drawing
+Pack's, a component tree's) writes the same design to the same DATA
+section every time; only the HEADER's time of writing differs. The colours
+of the parts (one presentation per part with a coloured body, which every
+part has since [mitcad#3677](#the-body-colours-of-step-iges-and-obj-exports-mitcad3677))
+come in the order of the parts' representations in the file. Before, the
+writer added them in an order that followed where the parts' shapes lay
+in memory, so a design of two or more coloured parts came out with them
+in one order or another from one write to the next (the Drawing Pack's
+assembly STEP file then differed from Export's of the same design).
+The assembly's occurrences (`NEXT_ASSEMBLY_USAGE_OCCURRENCE`) are
+numbered 1, 2, … in each file, in the file's order; before, their numbers
+ran on from one export to the next in the same session. A program that
+names an unnamed instance by its occurrence's number now reads the same
+names from every export. Their contents, the colours, names, units and
+structure are unchanged.
+
+Code: `geometry/io/src/step.cpp` (`order_presentations` and
+`number_occurrences`, called by `write_document` after the transfer).
+Test: `geometry.step_colour_order` (three coloured parts, two in one
+colour, written twelve times from new shapes in one program: the
+presentations in the order of their contexts, the occurrences numbered
+1 to 3 and every DATA section the same) and `cli.drawing_pack`.
+
+## The causes of a package's partial items in plain words (mitcad#3736)
+
+A follow-up of [the items of linked documents in the import
+report](#the-items-of-linked-documents-in-the-import-report-mitcad3690).
+The reported package's report lists every partial item of its linked
+documents with its cause; their `note_message` (the plain words of
+`report_status::plain_words`, mitcad#1741) now also says:
+
+- a distance written with an exponent as a plain number ("1.957e1 mm" is
+  "19.57 mm", below a thousandth "less than 0.001 mm") and an angle in
+  radians in degrees ("turned by 1.5708 rad" is "turned by 90°"): an
+  as-built joint's gap;
+- the occurrence a joint would move without its name ("it moves one of
+  its occurrences by 1.792 mm");
+- the constraints and dimensions a sketch left inactive by their kinds,
+  without their ids and the curves they hold ("1 dimension inactive, not
+  met in the file: angle"; several of a kind counted, `2 × coincident`; a
+  list the note cut short ends "and others");
+- a constraint's type as the file names it in words
+  ("RectangularPatternConstraint" is "rectangular pattern").
+
+`note` keeps the import's own words for agents and the log. This holds for
+the design's own items and the timeline's import notes too.
+
+Code: `core/import-base/src/report_status.rs` (`plain_words`). Tests:
+`core.import-base`
+(`the_causes_of_partial_items_are_said_in_plain_words`) and
+`cli.f3d_reported_package_item_notes`
+(`tools/cli/ctests/f3d-reported-package-item-notes.cmake`,
+`f3d-package-item-notes-test.py --reported`: a document of the reported
+package under `MITCAD_F3D_REPORTED`, an assembly of four documents
+imported alone with the documents it refers to; its own items and each
+linked document's items by outcome are the exact counts, each partial
+item with its index, kind and cause, the causes in plain words; skipped
+without the package).
+
+## Reported designs of four sheet, sketch and pattern fixes (mitcad#3748)
+
+The reporters' designs of mitcad#3726 (MitCad Cloud report #1363),
+mitcad#3717 (#1351), mitcad#3681 (#1325) and mitcad#3678 (GitHub
+mitcad/Mitcad#1264), whose fixes were tested on rebuilt designs, are tested
+on the designs themselves, each in its folder under `MITCAD_MITCAD_REPORTED`
+(never committed; skipped without it). A test finds its design by its
+content id (the first 8 hex digits of its SHA-256, or of the report's
+archive), or, while that id is not known, as the one design in the folder
+with the reported features; `tools/cli/reported_designs.py` holds the
+shared finding and running.
+
+- `cli.sheet_flange_beside_contour_reported` (`cloud-1363/`): the report's
+  Flange (90 degrees, Length 10, Inside) on each free stretch beside
+  SheetContourFlange1 (offsets 35 and 25 mm), named by a point of
+  SheetFace1's chart (`at`), builds in preview and on OK; the Flat Pattern
+  is valid with both bends, neither longer than its stretch; save and
+  reopen keep them.
+- `cli.sheet_flange_sizes_reported` (`cloud-1351/`): the preview of
+  SheetFlange2's edit lists its six `flange_sizes`; Relief Depth runs
+  25 mm from the bend's start line 4 mm inside the edge to the tip 29 mm
+  inside it, Relief Width along that line, the offsets from the edge's
+  ends, Length square to the edge, Angle onto the wall; a Relief Depth of
+  20 moves the tip only.
+- `cli.sketch_trim_points_reported` (`cloud-1325/`): `sketch.trim` at the
+  report's two clicks over the top of Sketch2's circle leaves the circle
+  as the bottom arc between its two lone points; `sketch.break` splits it
+  into the two arcs between them.
+- `cli.circular_pattern_emboss_seam_reported` (`github-1264/`): the 4 x
+  360 degree Circular Pattern of Emboss1 and Fillet2 about the vase's
+  axis builds with Adjust, Identical and Optimized, in preview and on OK
+  and after reopening: one solid whose volume is the design's plus three
+  ribs (each the saved rib's, within a relative 1e-5) and the copies'
+  top faces.
+
+## Fillet and Chamfer on a sheet rim ending at a bend line (mitcad#3743)
+
+A Fillet or Chamfer whose chain of edges ends where both faces of its last
+edge go on across a straight crease each into a face beyond, at least one
+of them tangentially, and the edge carries on between those two faces,
+ends on the plane through the two creases. This is a sheet's rim at a bend
+line: the cap runs on into the bend's cap and the side into the bend's side,
+and the rim's tangent chain stops there because the side turns slightly at
+the bend line, or because Tangent Chain is off. Where the geometry kernel
+cannot end the dressup there itself, it is built as at a chain ending
+against a plane (`ended_on_end_planes`, GitHub #353): the material past
+the plane near the end is taken off, the edges are dressed, and the
+material is put back. The dressup stops at the bend line with a small
+step, at its full size, and the bend's rim is left as it is.
+`geometry/src/dressup.cpp#crease_end` finds such an end; the end-face
+form that checks a dressup the kernel ran past an end face
+(`ended_where_run_past`) leaves it out.
+
+Test: `cli.sheet_rim_dressup_reported` (`github-1300/` under
+`MITCAD_MITCAD_REPORTED`, never committed; skipped without it) picks the
+outer rim of the sloping wall and its upper bend by geometry. Chamfer and
+Fillet of 0.5 mm with Tangent Chain on dress the whole chain, and with it
+off only the two picks. Both are checked in preview, on OK and after save
+and reopen. A 10 mm Fillet of the 2 mm sheet is refused in words, with its
+places.
+
+## A draft past a hole beside a spline side's closing point (mitcad#3755)
+
+The body of "A draft past a feature edge along the drafted face's seam"
+(mitcad#3724), a closed spline extruded, its top rim rounded and a hole
+drilled beside the outline's closing point (its wall reaching the outline
+there), now drafts. The draft takes the rounding away and then the hole
+(its ways past roundings and features, above), drafts the plain prism
+left, cuts the hole again and makes the rounding again. That plain prism
+came out of the geometry kernel's draft with no volume: taking the
+rounding and the hole away had left the rims' common corner with the seam
+0.2 micrometres off the outline's closing point and the seam leaning
+within its edge's tolerance (0.05 micrometres over the height), and the
+kernel's draft ran the drafted rims 0.05 micrometres from the closing
+point instead of all the way round, and gave the drafted side's seam one
+curve for both of its sides.
+
+- **Draft**: such a body drafts as one valid solid, the hole kept and the
+  rounding made again on the drafted rim (OCCT port patch 3755: a closed
+  edge of a drafted free-form side keeps its whole turn, and a seam line
+  within its edge's tolerance of the side's closing point stays the
+  drafted side's seam). The refusal of mitcad#3724 stays for drafts that
+  still fail there.
+- **Tests:** `geometry.draft_hole_on_seam` (the stress body rebuilt from
+  its dimensions: the draft builds, one valid solid, the hole and the
+  rounding kept, the hole taking 4e6 to 8.84e6 mm3 out of the drafted
+  body, no tolerance of 0.01 or more) and `geometry.port.3755` (OCCT alone:
+  the plain prism as the draft gets it, drafted valid with the drafted
+  prism's volume, its pieces not joined valid, the seam's tolerance set
+  below its distance from the closing point not valid; the hole's wall
+  0.01 micrometres outside the closing point instead: valid).
+
+## Positions with flexible occurrences (mitcad#3705)
+
+Follow-up of "Positions of an assembly" (mitcad#3395). A Position also
+keeps the values the joints have inside flexible occurrences, for each
+occurrence alone: a subassembly placed several times as flexible
+occurrences, its joints at other values in each, is kept as it is in every
+one.
+
+- `capture_assembly_position` (and `recapture_assembly_position`) take,
+  beside the joints' own values, per flexible occurrence each free motion
+  of the joints that move inside it (its component's, and those of
+  flexible occurrences nested in it) at its value there, as the `joints`
+  query's `flexible` lists them; but a motion that a motion link couples
+  to a joint outside the occurrence (the design's own joint, or one of
+  another flexible occurrence kept already), a motion coupled inside the
+  occurrence to one kept already, and a motion driven by an expression of
+  other parameters that the occurrence keeps no value of its own for:
+  those follow.
+- Such a value is a `joints` entry with `occurrence` (the flexible
+  occurrence's uid) and, in the answers and the `assembly_positions`
+  query, `occurrence_name` (`Hinge:1`). In the file: `{"joint", "motion",
+  "value", "occurrence"}`; files without it read as before.
+- When the Position is evaluated (a projection in it) or shown
+  (`show_assembly_position`), each such value becomes the occurrence's own
+  value of the motion, as `drive_joint` with `occurrence` keeps it (held
+  within the joint's limits; a free start a drag kept gives way), after
+  the design's own joints are driven. The component's design and its
+  other occurrences do not change.
+- An occurrence that is gone or no longer flexible: Show Position is
+  refused and the projections in the Position keep their geometry, both
+  saying `a flexible component the saved position moves joints in is no
+  longer in the design or no longer flexible: capture the position again`
+  (the detail names the Position and the occurrence).
+- Code: `Document::captured_flexible_values` and `with_flexible_values` in
+  `core/model/src/document/assembly_positions.rs`; `PositionJoint::occurrence`
+  in `core/model/src/assembly_positions.rs`. Test:
+  `core/model-tests/joints/src/assembly_positions_flexible_3705_tests.rs`
+  (a Hinge placed twice, one occurrence flexible: its value kept beside the
+  joint's own, shown again for it alone, a projection in the Position
+  seeing the arm turned as kept while the occurrence moves on, saved and
+  reopened, the occurrence made rigid told in words).

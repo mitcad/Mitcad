@@ -31,9 +31,10 @@
 # before its own operations. It is printed, not counted. (#137's next item,
 # the circular pattern C-Pattern1, has such a start, as it had before
 # mitcad#3056 behind #137's own fallback: its copies' rounding needs an
-# edge the original lacks, the fin's top against the nut's cylinder, and
-# with it two roundings of opposite convexity on a face 0.54 mm wide that
-# the geometry kernel does not build, mitcad#3375,
+# edge the original lacks, the fin's top against the nut's cylinder: the
+# file rounds it first, rolling on the top's far edge, then the edges it
+# leaves along the fin's side from tip to tip, whose ends at the tips the
+# geometry kernel does not build yet, mitcad#3375,
 # core/import/docs/f3d-rounds-4.md.)
 #
 # Skipped when the design is not there.

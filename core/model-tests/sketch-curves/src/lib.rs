@@ -42,3 +42,6 @@ mod sketch_spline_seam_3402_tests;
 // Sketch Fillet at corners of a line and an elliptical arc, a trimmed
 // ellipse's chord (mitcad#3233).
 mod sketch_fillet_elliptical_arc_3233_tests;
+// Convert to Curve: a path of joined lines as one smooth spline, a closed
+// loop still a profile, refused when a later feature uses it (mitcad#3633).
+mod sketch_convert_curve_3633_tests;

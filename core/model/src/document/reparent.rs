@@ -338,8 +338,17 @@ impl Rewrite<'_> {
     /// blocker when they cannot follow.
     fn feature(&self, def: &mut FeatureDef) -> Result<bool, String> {
         let o = self.occurrence;
-        let other = crate::joints::referenced_occurrences(def).contains(&o);
+        // The links of sketch profiles of other components (mitcad#3553)
+        // follow it in every feature that takes profiles (mitcad#3585), as
+        // a sketch's plane link does; what else the feature refers to it
+        // by is matched below.
+        let other = crate::joints::referenced_occurrences_but_profiles(def).contains(&o);
         let mut changed = false;
+        for slot in def.profile_slots_mut() {
+            if let Some(link) = slot.link {
+                changed |= self.link(link)?;
+            }
+        }
         match def {
             FeatureDef::Sketch(s) => {
                 for link in s
@@ -384,6 +393,12 @@ impl Rewrite<'_> {
             // A Blend Curve from another component's edge (mitcad#3118).
             FeatureDef::BlendCurve(b) => {
                 for link in b.links.values_mut() {
+                    changed |= self.link(link)?;
+                }
+            }
+            // A Curve on Face on another component's face (mitcad#3532).
+            FeatureDef::CurveOnFace(c) => {
+                for link in c.links.values_mut() {
                     changed |= self.link(link)?;
                 }
             }

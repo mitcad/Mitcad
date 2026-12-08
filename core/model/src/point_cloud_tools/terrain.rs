@@ -7,7 +7,9 @@
 //! - [`Grid`]: square cells of the analysis' size over an area of the
 //!   design's XY plane. The cell size is the analysis' resolution, chosen
 //!   by the user and independent of how many points the view shows; at most
-//!   [`MAX_CELLS`] cells.
+//!   [`MAX_CELLS`] cells. A point a rounding step outside the cells (the
+//!   box's corners are worked out apart from the points) is in the edge
+//!   cell, so the scan's outermost points are never dropped.
 //! - [`Heights`]: each cell's height is the mean elevation (design Z) of
 //!   the points that fall in it. A cell without points that has points in
 //!   at least half its eight neighbours takes their mean ([`FILL_PASSES`]
@@ -33,6 +35,12 @@ pub const MAX_CELLS: usize = 8_000_000;
 pub const MAX_LEVELS: usize = 200;
 /// Rounds that give a cell without points its neighbours' mean height.
 pub const FILL_PASSES: usize = 3;
+/// How far (mm) outside the grid's cells a point still counts as in its
+/// edge cell: rounding of the box's corners, not a place beyond the scan.
+pub const EDGE_SLACK: f64 = 1e-6;
+/// The same slack relative to the coordinates' size, for survey
+/// coordinates far from the origin, whose rounding steps are larger.
+pub const EDGE_RELATIVE: f64 = 1e-12;
 
 /// Square cells over an area of the design's XY plane: cell `(i, j)` spans
 /// `low + (i, j) * cell` to `low + (i + 1, j + 1) * cell`.
@@ -79,14 +87,37 @@ impl Grid {
     }
 
     /// The cell a place falls in, as `j * nx + i`; None outside the grid.
+    /// A place outside the grid's cells by no more than rounding
+    /// ([`EDGE_SLACK`], [`EDGE_RELATIVE`]) is in the edge cell: the grid's
+    /// box comes from the cloud's box, worked out apart from its points,
+    /// so its lowest or highest point may lie a rounding step outside it
+    /// (mitcad#3719).
     pub fn cell_of(&self, x: f64, y: f64) -> Option<usize> {
-        let fx = ((x - self.low[0]) / self.cell).floor();
-        let fy = ((y - self.low[1]) / self.cell).floor();
-        if !(fx >= 0.0 && fy >= 0.0 && fx < self.nx as f64 && fy < self.ny as f64) {
+        let i = self.index(x, self.low[0], self.nx)?;
+        let j = self.index(y, self.low[1], self.ny)?;
+        Some(j * self.nx + i)
+    }
+
+    /// The column (or row) of `at` among `n` cells from `low`.
+    fn index(&self, at: f64, low: f64, n: usize) -> Option<usize> {
+        let offset = at - low;
+        if !offset.is_finite() || n == 0 {
             return None;
         }
-        // Within the grid: the casts are exact.
-        Some(fy as usize * self.nx + fx as usize)
+        let f = (offset / self.cell).floor();
+        if f >= 0.0 && f < n as f64 {
+            // Within the grid: the cast is exact.
+            return Some(f as usize);
+        }
+        let end = n as f64 * self.cell;
+        let slack = EDGE_SLACK.max(EDGE_RELATIVE * at.abs().max(low.abs()).max(end.abs()));
+        if f < 0.0 && offset >= -slack {
+            Some(0)
+        } else if f >= n as f64 && offset - end <= slack {
+            Some(n - 1)
+        } else {
+            None
+        }
     }
 
     /// The middle of cell `(i, j)`.
@@ -598,6 +629,57 @@ mod tests {
         assert_eq!(grid.middle(1, 2), [1.5, 2.5]);
         assert!(Grid::new([0.0, 0.0], [1e6, 1e6], 1.0).is_err());
         assert!(Grid::new([0.0, 0.0], [1.0, 1.0], 0.0).is_err());
+    }
+
+    /// mitcad#3719: points exactly on each edge of the grid's box and 1e-9
+    /// mm outside it (rounding of the box's corners) fall in the edge
+    /// cell; points clearly outside still fall in none.
+    #[test]
+    fn points_on_and_a_rounding_step_outside_the_box_edges_are_in_the_edge_cells() {
+        // The far edges just short of a whole number of cells, so the
+        // cells end right at the box and not a part cell beyond it.
+        let high = [10.0 - 1e-12, 4.0 - 1e-12];
+        let grid = Grid::new([0.0, 0.0], high, 1.0).unwrap();
+        assert_eq!((grid.nx, grid.ny), (10, 4));
+        let cell = |i: usize, j: usize| Some(j * 10 + i);
+        // On each edge.
+        assert_eq!(grid.cell_of(0.0, 2.5), cell(0, 2));
+        assert_eq!(grid.cell_of(high[0], 2.5), cell(9, 2));
+        assert_eq!(grid.cell_of(5.5, 0.0), cell(5, 0));
+        assert_eq!(grid.cell_of(5.5, high[1]), cell(5, 3));
+        assert_eq!(grid.cell_of(0.0, 0.0), cell(0, 0));
+        assert_eq!(grid.cell_of(high[0], high[1]), cell(9, 3));
+        // 1e-9 mm outside each edge.
+        assert_eq!(grid.cell_of(-1e-9, 2.5), cell(0, 2));
+        assert_eq!(grid.cell_of(high[0] + 1e-9, 2.5), cell(9, 2));
+        assert_eq!(grid.cell_of(5.5, -1e-9), cell(5, 0));
+        assert_eq!(grid.cell_of(5.5, high[1] + 1e-9), cell(5, 3));
+        assert_eq!(grid.cell_of(-1e-9, -1e-9), cell(0, 0));
+        assert_eq!(grid.cell_of(high[0] + 1e-9, high[1] + 1e-9), cell(9, 3));
+        // Clearly outside, or no place at all.
+        assert_eq!(grid.cell_of(-1e-3, 2.5), None);
+        assert_eq!(grid.cell_of(10.001, 2.5), None);
+        assert_eq!(grid.cell_of(5.5, -1e-3), None);
+        assert_eq!(grid.cell_of(5.5, 4.001), None);
+        assert_eq!(grid.cell_of(f64::NAN, 2.5), None);
+        assert_eq!(grid.cell_of(f64::INFINITY, 2.5), None);
+        assert_eq!(grid.cell_of(5.5, f64::NEG_INFINITY), None);
+
+        // Survey coordinates far from the origin, whose rounding steps are
+        // larger.
+        let low = [2.5e6, 6.7e6];
+        let grid = Grid::new(low, [low[0] + 100.0, low[1] + 50.0], 1.0).unwrap();
+        assert_eq!((grid.nx, grid.ny), (101, 51));
+        assert_eq!(grid.cell_of(low[0], low[1]), Some(0));
+        assert_eq!(grid.cell_of(low[0] - 1e-9, low[1] - 1e-9), Some(0));
+        assert_eq!(grid.cell_of(low[0] - 1e-3, low[1]), None);
+
+        // Terrain Volume's heights keep such a point.
+        let mut heights = Heights::new(Grid::new([0.0, 0.0], high, 1.0).unwrap());
+        assert!(heights.add([-1e-9, -1e-9, 2.0]));
+        assert!(heights.add([high[0] + 1e-9, high[1] + 1e-9, 3.0]));
+        assert!(!heights.add([-1e-3, 0.0, 4.0]));
+        assert_eq!(heights.points(), 2);
     }
 
     #[test]

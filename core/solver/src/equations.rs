@@ -52,6 +52,25 @@ pub(crate) enum SplineEq {
     /// `|C'(t)| - value`: the length of a fit point's own tangent where a
     /// tangency takes its direction (mitcad#2627).
     Speed { value: f64 },
+    /// `C'(t)[axis] - x[d]`: a fit point's free tangent (mitcad#3619).
+    FirstVar { axis: usize, d: usize },
+}
+
+// Tangent handles of fitted splines (mitcad#3619).
+/// A vector by its local unknowns: from one point to another, or a free
+/// tangent's unknowns times a factor (a handle from its fit point to its
+/// tip).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Arrow {
+    Between(P, P),
+    Scaled(P, f64),
+}
+
+fn arrow<T: Scalar>(x: &[T], a: Arrow) -> V2<T> {
+    match a {
+        Arrow::Between(p, q) => pt(x, q).sub(pt(x, p)),
+        Arrow::Scaled(d, k) => pt(x, d).mulf(k),
+    }
 }
 
 /// Signed curvature of a curve at one of its end points, for the
@@ -415,6 +434,36 @@ pub(crate) enum EqKind {
         sin: f64,
         axis: usize,
     },
+    // Tangent handles of fitted splines (mitcad#3619).
+    /// `a[axis]`: a handle level (y) or plumb (x).
+    ArrowAxis { a: Arrow, axis: usize },
+    /// `unit(a) x b`: `b` along `a`.
+    ArrowParallel { a: Arrow, b: Arrow },
+    /// `unit(a) . b`: `b` across `a`.
+    ArrowPerp { a: Arrow, b: Arrow },
+    /// `|a| - |b|`
+    ArrowEqual { a: Arrow, b: Arrow },
+    /// `|a| - value`
+    ArrowLength { a: Arrow },
+    /// Oriented angle from `a` to `flip b` minus `sigma * value`, wrapped,
+    /// times `scale`, as [`EqKind::Angle`].
+    ArrowAngle {
+        a: Arrow,
+        b: Arrow,
+        flip: f64,
+        sigma: f64,
+    },
+    // Guided copies and size increments of sketch patterns (mitcad#3525).
+    /// `(b - a - by) x dir`: `b` is `a` moved by `by` and then along the
+    /// unit vector `dir`.
+    Slid {
+        a: P,
+        b: P,
+        by: [f64; 2],
+        dir: [f64; 2],
+    },
+    /// `r_b - r_a - by`: the radius of `b` is that of `a` plus `by`.
+    RadStep { a: Rad, b: Rad, by: f64 },
 }
 
 // Points on offsets of curves (mitcad#2278).
@@ -796,6 +845,7 @@ impl EqKind {
                     SplineEq::TanLine { .. }
                     | SplineEq::TanCircle { .. }
                     | SplineEq::First { .. }
+                    | SplineEq::FirstVar { .. }
                     | SplineEq::Speed { .. } => 1,
                     SplineEq::Second { .. } => 2,
                     SplineEq::Periodic { order, .. } => *order,
@@ -805,6 +855,7 @@ impl EqKind {
                     SplineEq::Coord { p, axis } => pt(x, *p).sub(ev.p).get(*axis),
                     SplineEq::Second { axis } => ev.d2.get(*axis),
                     SplineEq::First { axis, value } => ev.d1.get(*axis) - T::cst(*value),
+                    SplineEq::FirstVar { axis, d } => ev.d1.get(*axis) - x[*d],
                     SplineEq::Speed { value } => ev.d1.norm() - T::cst(*value),
                     SplineEq::OnLine { a, b } => sdist(ev.p, pt(x, *a), pt(x, *b)),
                     SplineEq::TanLine { a, b } => {
@@ -937,6 +988,34 @@ impl EqKind {
                 );
                 pt(x, *q).sub(pt(x, *q0)).sub(turned).get(*axis)
             }
+            // Tangent handles of fitted splines (mitcad#3619).
+            ArrowAxis { a, axis } => arrow(x, *a).get(*axis),
+            // The two sides of one fit point share its tangent's unknowns:
+            // parallel by construction. An exact zero, as its derivatives
+            // only cancel to rounding noise, which the analysis would take
+            // for a row of its own instead of a redundant one.
+            ArrowParallel {
+                a: Arrow::Scaled(p, _),
+                b: Arrow::Scaled(q, _),
+            } if p == q => T::cst(0.0),
+            ArrowParallel { a, b } => arrow(x, *a).unit().cross(arrow(x, *b)),
+            ArrowPerp { a, b } => arrow(x, *a).unit().dot(arrow(x, *b)),
+            ArrowEqual { a, b } => arrow(x, *a).norm() - arrow(x, *b).norm(),
+            ArrowLength { a } => arrow(x, *a).norm() - T::cst(value),
+            ArrowAngle { a, b, flip, sigma } => {
+                let da = arrow(x, *a);
+                let db = arrow(x, *b).mulf(*flip);
+                let theta = da.cross(db).atan2(da.dot(db));
+                let target = wrap_angle(theta.val() - sigma * value);
+                shifted(theta, target).mulf(scale)
+            }
+            // Guided copies and size increments of sketch patterns
+            // (mitcad#3525).
+            Slid { a, b, by, dir } => {
+                let d = pt(x, *b).sub(pt(x, *a));
+                (d.x - T::cst(by[0])).mulf(dir[1]) - (d.y - T::cst(by[1])).mulf(dir[0])
+            }
+            RadStep { a, b, by } => rad(x, b) - rad(x, a) - T::cst(*by),
         }
     }
 }
@@ -1142,6 +1221,32 @@ mod tests {
                 c: [0, 1],
                 s: [2, 3],
                 e: [4, 5],
+            },
+            // Tangent handles (mitcad#3619).
+            EqKind::ArrowAxis {
+                a: Arrow::Scaled([0, 1], -0.25),
+                axis: 1,
+            },
+            EqKind::ArrowParallel {
+                a: Arrow::Between([2, 3], [4, 5]),
+                b: Arrow::Scaled([0, 1], 0.5),
+            },
+            EqKind::ArrowPerp {
+                a: Arrow::Scaled([6, 7], 0.3),
+                b: Arrow::Scaled([0, 1], -0.5),
+            },
+            EqKind::ArrowEqual {
+                a: Arrow::Scaled([0, 1], 0.5),
+                b: Arrow::Between([2, 3], [4, 5]),
+            },
+            EqKind::ArrowLength {
+                a: Arrow::Scaled([0, 1], 0.5),
+            },
+            EqKind::ArrowAngle {
+                a: Arrow::Scaled([0, 1], 0.5),
+                b: Arrow::Between([2, 3], [4, 5]),
+                flip: -1.0,
+                sigma: 1.0,
             },
             EqKind::SymMid {
                 p: [0, 1],
@@ -1439,6 +1544,17 @@ mod tests {
                 cos: 0.6,
                 sin: -0.8,
                 axis: 1,
+            },
+            EqKind::Slid {
+                a: [0, 1],
+                b: [2, 3],
+                by: [1.5, -0.5],
+                dir: [0.6, 0.8],
+            },
+            EqKind::RadStep {
+                a: Rad::Param(12),
+                b: Rad::Dist([4, 5], [6, 7]),
+                by: -0.4,
             },
         ];
         let n = x0.len();

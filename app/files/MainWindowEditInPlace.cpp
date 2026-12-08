@@ -12,6 +12,9 @@
 // timeline, the browser, the commands, Undo and Redo are the design's and
 // the assembly is drawn, picked and measured; what a command picks on it is
 // frozen where it is now, said in the message band (`in_place_notices`).
+// A component inside a design linked with its components (a sub-assembly,
+// mitcad#3657) is edited the same way: the linked design's file, with that
+// component active and the assembly around the linked design shown.
 // Finish resolves pending source edits before restoring the holder. Only
 // an explicit source save writes the source. A lock handover may keep a
 // pending edit for recovery without changing the holder.
@@ -34,6 +37,7 @@
 #include <QList>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QPoint>
 #include <QPointer>
 #include <QPushButton>
 #include <QSaveFile>
@@ -45,8 +49,11 @@
 #include "../WindowManager.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/GlassCard.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/MessageBand.hpp"
+#include "../framework/PlaceWatcher.hpp"
+#include "../framework/TestSync.hpp"
 #include "../framework/TitleBar.hpp"
 #include "Autosave.hpp"
 #include "LinkedFiles.hpp"
@@ -128,6 +135,51 @@ void MainWindow::registerEditInPlaceCommands() {
                      QStringLiteral("repair")};
   update.run = [this] { updateAssemblyProjections(); };
   m_registry->add(update);
+}
+
+QWidget* MainWindow::createFinishInPlaceButton() {
+  // The standard labeled button (docs/ui-conventions.md, "The toolbar
+  // panel": Finish Edit in Place), the command's own action: its name, icon
+  // and tooltip, enabled while it is.
+  auto* button = new CapsuleButton(tr("Finish Edit in Place"));
+  button->setObjectName(QStringLiteral("finishEditInPlace"));
+  if (QAction* action = m_registry->action(QStringLiteral("assemble.finish_edit_in_place"))) {
+    button->setDefaultAction(action);
+  }
+  button->setFocusPolicy(Qt::NoFocus);
+  button->hide();
+  m_finishInPlaceButton = button;
+  new PlaceWatcher(button, [this] { logFinishInPlaceButton(); });
+  return button;
+}
+
+void MainWindow::updateFinishInPlaceButton() {
+  if (m_finishInPlaceButton == nullptr) {
+    return;
+  }
+  const bool editing = m_inPlaceHolder.has_value();
+  if (m_finishInPlaceButton->isHidden() == editing) {
+    m_finishInPlaceButton->setVisible(editing);
+    TestSync::singleShot(0, this, [this] { logFinishInPlaceButton(); });
+  }
+}
+
+void MainWindow::logFinishInPlaceButton() {
+  if (m_finishInPlaceButton == nullptr) {
+    return;
+  }
+  QString line = QStringLiteral("Toolbar Finish Edit in Place hidden");
+  if (m_finishInPlaceButton->isVisible()) {
+    const QPoint at = GlassCard::mapToHost(m_finishInPlaceButton, m_finishInPlaceButton->rect().center());
+    line = QStringLiteral("Toolbar Finish Edit in Place shown at %1,%2").arg(at.x()).arg(at.y());
+  }
+  if (line != m_loggedFinishInPlace) {
+    // Said once the button was there (not at the window's start).
+    if (!m_loggedFinishInPlace.isEmpty() || m_finishInPlaceButton->isVisible()) {
+      qDebug().noquote() << line;
+    }
+    m_loggedFinishInPlace = line;
+  }
 }
 
 bool MainWindow::hasAssemblyProjections() {
@@ -281,6 +333,13 @@ void MainWindow::editInPlace(const QString& component) {
   for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
     if (c.uid == component && c.linked && !c.library) {
       link = c.link;
+      name = m_snapshot.componentName(component);
+    }
+    // A component inside a design linked with its components (mitcad#3657):
+    // that design's file, edited with this component active.
+    const DocumentSnapshot::Component* holder = c.linkedIn.isEmpty() ? nullptr : m_snapshot.component(c.linkedIn);
+    if (c.uid == component && holder != nullptr && holder->linked && !holder->library) {
+      link = holder->link;
       name = m_snapshot.componentName(component);
     }
   }
@@ -928,7 +987,7 @@ void MainWindow::disableLentContent() {
   // The notice with its Show action: the Floating message band, the Docked
   // status line's message and its button.
   for (QWidget* notice : std::initializer_list<QWidget*>{m_messageBand, m_statusIcon, m_statusLabel,
-                                                         m_statusActionButton}) {
+                                                         m_statusLeadButton, m_statusActionButton}) {
     if (notice != nullptr && isAncestorOf(notice)) {
       kept.append(notice);
     }

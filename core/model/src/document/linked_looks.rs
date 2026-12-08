@@ -28,6 +28,14 @@
 //! material where the design names one (`MaterialSource::Component`), and
 //! of no material otherwise (mitcad#1817: never a silent steel).
 //!
+//! A body the source design made from another one (mitcad#3103: a
+//! pattern's or a mirror's copy, a copy of Move/Copy, a piece of a split)
+//! and that has no material or appearance of its own shows the one of the
+//! body it was made from there; linked, it is given that one too
+//! (mitcad#3623), read from the evaluated source as the frozen base
+//! feature no longer knows where its body came from. Its own, where it
+//! has one, comes first, as in the source.
+//!
 //! A copy of a design (`"link": false`) brings the materials with its
 //! bodies and components as every copy does (`copy.rs`).
 //!
@@ -299,15 +307,29 @@ fn take_print_down(attributes: &mut BodyAttributes, given: Option<PrintDown>) {
 
 /// What `source` gives the body `instance` places (see the module).
 /// `origin` reads the images of the source design's own appearances.
+/// `made`: the body each new body of the evaluated source was made from
+/// ([`super::made_from::made_from_map`]): a copy without a material or an
+/// appearance of its own takes the one of the body it was made from, as
+/// it does in the source (mitcad#3103, mitcad#3623).
 pub(super) fn source_look(
     source: &DocState,
+    made: &BTreeMap<BodyUid, BodyUid>,
     instance: &Instance,
     origin: &CopySource<'_>,
 ) -> SourceLook {
-    let own = source.body_attributes.get(&instance.body);
-    let own_material = own
-        .and_then(|a| a.material.as_deref())
-        .and_then(|id| source.material(id));
+    let chain = super::made_from::made_chain_in(made, instance.body);
+    let attributes = |b: &BodyUid| source.body_attributes.get(b);
+    // Its own, else that of the nearest body it was made from that names
+    // one (`Document::material_holder`).
+    let own_material = chain.iter().find_map(|b| {
+        attributes(b)
+            .and_then(|a| a.material.as_deref())
+            .and_then(|id| source.material(id))
+    });
+    // Likewise its appearance (`Document::body_appearance`).
+    let own_look = chain
+        .iter()
+        .find_map(|b| attributes(b).and_then(|a| a.appearance.as_deref()));
     // The nearest component's default up the body's path, then the root's.
     let inherited = || {
         instance
@@ -331,7 +353,7 @@ pub(super) fn source_look(
             None => (None, None),
         },
     };
-    let look = own.and_then(|a| a.appearance.as_deref()).or_else(|| {
+    let look = own_look.or_else(|| {
         from.and_then(|c| source.component_appearances.get(&c))
             .map(String::as_str)
     });
@@ -666,7 +688,9 @@ impl<K: Kernel> Document<K> {
 
 /// Whether `source` gives none of its bodies a material or an appearance:
 /// no component of it has a default material, no body a material or an
-/// appearance of its own and no face an appearance (mitcad#2940).
+/// appearance of its own and no face an appearance (mitcad#2940). A copy
+/// takes its look from a body that has one of its own (mitcad#3623), so a
+/// source whose copies show one is never taken for one that gives nothing.
 fn gives_nothing(source: &DocState) -> bool {
     !paints_faces(source)
         && source

@@ -25,6 +25,17 @@ std::optional<bool>& cachedShown() {
   return shown;
 }
 
+// The lists of target bodies' own state (mitcad#3545).
+const QString& targetShownKey() {
+  static const QString key = QStringLiteral("commandPanel/targetPicksShown");
+  return key;
+}
+
+std::optional<bool>& cachedTargetShown() {
+  static std::optional<bool> shown;
+  return shown;
+}
+
 } // namespace
 
 bool inputPicksShown() {
@@ -46,6 +57,43 @@ void setInputPicksShown(bool shown) {
     settings.setValue(shownKey(), shown);
   }
   emit InputPicksState::instance().shownChanged(shown);
+}
+
+bool targetPicksShown() {
+  std::optional<bool>& cached = cachedTargetShown();
+  if (!cached) {
+    const QSettings settings;
+    cached = settings.value(targetShownKey(), false).toBool();
+  }
+  return *cached;
+}
+
+void setTargetPicksShown(bool shown) {
+  if (shown == targetPicksShown()) {
+    return;
+  }
+  cachedTargetShown() = shown;
+  {
+    QSettings settings;
+    settings.setValue(targetShownKey(), shown);
+  }
+  emit InputPicksState::instance().targetShownChanged(shown);
+}
+
+QString targetScopeText(int count) {
+  return count == 0 ? QObject::tr("All eligible bodies") : QObject::tr("%1 selected").arg(count);
+}
+
+QStringList targetPickRows(const QStringList& words) {
+  if (words.isEmpty()) {
+    return {targetScopeText(0)};
+  }
+  QStringList rows;
+  rows.reserve(words.size());
+  for (int i = 0; i < words.size(); ++i) {
+    rows << QStringLiteral("%1. %2").arg(i + 1).arg(words.at(i));
+  }
+  return rows;
 }
 
 InputPicksState& InputPicksState::instance() {

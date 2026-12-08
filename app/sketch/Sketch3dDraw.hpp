@@ -25,6 +25,7 @@
 #include <QStringList>
 
 #include "Sketch3dModel.hpp"
+#include "SketchLengthText.hpp"
 
 namespace mitcad::sketch {
 
@@ -296,7 +297,7 @@ QString snapConflict(const Xyz& start, const SnapTarget& snap, const SegmentInpu
                      std::optional<Axis3> keepAxis, const Frame3& frame = sketchFrame());
 // The model's numbers as the fields show them, in the unit of
 // `unitMillimetres` mm with its `decimals` places (mitcad#3401): "40.0000".
-QString formatLength(double millimetres, double unitMillimetres, int decimals);
+QString formatLength(double millimetres, double unitMillimetres, NumberStyle decimals);
 
 // sketch3d.add_line from `start` to `end` with what was typed: Offsets'
 // typed fields as `offsets` (a field not typed null, a typed zero kept),

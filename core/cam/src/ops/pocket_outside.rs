@@ -197,6 +197,7 @@ pub(crate) fn outside_in(
     let space = EntrySpace {
         helix_fits: &fits,
         min_ramp: tool.radius(),
+        max_helix_step: None,
     };
     let (feed, plunge) = (op.cutting.feed, op.cutting.plunge_feed);
     let mut b = PathBuilder::new();

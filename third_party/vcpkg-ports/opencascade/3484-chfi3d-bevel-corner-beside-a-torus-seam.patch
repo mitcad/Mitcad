@@ -1,0 +1,234 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the corner of two roundings whose contacts on their common
+periodic face lie whole periods apart finds their crossing (mitcad#3484,
+after mitcad#3304).
+
+The case: the upper half of a torus (30 and 8) with a notch of 0.95 on its
+outer rim, its near side 1e-5 over the torus' seam or 2e-5 clear of it;
+the outer rim and the notch wall's edge on the torus (from the notch's
+vertex up to the seam) rounded 0.8 (the stress corpus' torus items of
+"would leave the body open" with the wall's edge). Patch 3304 walks the
+rim's end across the seam as one blend, its contact on the torus in the
+period centred on the seam (u from -0.124 to 0); the wall rounding's
+contact on the torus lies in the face's own period (u from 6.267 to
+6.283). Their corner at the notch's vertex (PerformTwoCorner, both ends
+AllSame: the bevel) asks ChFi3d_IsInFront for the crossing of the two
+contacts on the torus; ChFi3d_IntTraces intersected their p-curves as
+they were, a period apart, found none, and the corner went to
+PerformMoreThreeCorner's filling: the torus face's wire crossed itself and
+the solid was not valid (with the inner rim too, an inside-out solid).
+
+- ChFi3d_IntTraces takes the common face (ChFi3d_IsInFront passes it);
+  where two non-periodic traces do not cross as they are and the face's
+  surface is periodic, the second is moved by the whole periods that bring
+  its parameter box onto the first's (ChFi3d_ShiftIntoPeriodOf, sampled,
+  the boxes meeting within a tenth of the larger) and intersected again.
+  The parameters found are the curves' own; the corner then builds the
+  bevel, the rim's contact cut short of the seam's crossing in its own
+  period as patch 3304 has it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3484.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 3bc6d50e..e215f1c5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -29,6 +29,7 @@
+ #include <Approx_SameParameter.hxx>
+ #include <BRepAdaptor_Curve.hxx>
+ #include <BRepAdaptor_Surface.hxx>
++#include <gp_Vec2d.hxx>
+ #include <BRepClass_FaceClassifier.hxx>
+ #include <BRepLib.hxx>
+ #include <BRepTools.hxx>
+@@ -1249,7 +1250,8 @@ bool ChFi3d_IsInFront(TopOpeBRepDS_DataStructure&       DStr,
+                          sens2,
+                          P2d,
+                          Check2dDistance,
+-                         enlarge))
++                         enlarge,
++                         face))
+     {
+       u1 = p1;
+       u2 = p2;
+@@ -1302,7 +1304,8 @@ bool ChFi3d_IsInFront(TopOpeBRepDS_DataStructure&       DStr,
+                          sens2,
+                          P2d,
+                          Check2dDistance,
+-                         enlarge))
++                         enlarge,
++                         face))
+     {
+       bool restore =
+         ok && ((j1 == jf1 && sens1 * (p1 - u1) > 0.) || (j2 == jf2 && sens2 * (p2 - u2) > 0.));
+@@ -1379,7 +1382,8 @@ bool ChFi3d_IsInFront(TopOpeBRepDS_DataStructure&       DStr,
+                          sens2,
+                          P2d,
+                          Check2dDistance,
+-                         enlarge))
++                         enlarge,
++                         face))
+     {
+       bool restore =
+         ok && ((j1 == jf1 && sens1 * (p1 - u1) > 0.) || (j2 == jf2 && sens2 * (p2 - u2) > 0.));
+@@ -1456,7 +1460,8 @@ bool ChFi3d_IsInFront(TopOpeBRepDS_DataStructure&       DStr,
+                          sens2,
+                          P2d,
+                          Check2dDistance,
+-                         enlarge))
++                         enlarge,
++                         face))
+     {
+       bool restore =
+         ok && ((j1 == jf1 && sens1 * (p1 - u1) > 0.) || (j2 == jf2 && sens2 * (p2 - u2) > 0.));
+@@ -1572,6 +1577,92 @@ static double recadre(const double p,
+   return ((std::abs(pp - ref) < std::abs(p - ref)) ? pp : p);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ShiftIntoPeriodOf
++// purpose  : The translation by whole periods of a periodic surface's
++//            parameters that brings the stretch of the second curve into
++//            that of the first (their parameter boxes overlapping after
++//            it, sampled), where it is not zero (mitcad#3484: a rim's
++//            rounding walked across a torus' seam keeps its contact in
++//            the period centred on the seam, the contact of the notch
++//            wall's rounding beside it lies in the face's own period).
++//=======================================================================
++
++static bool ChFi3d_ShiftIntoPeriodOf(const Geom2dAdaptor_Curve& theC1,
++                                     const Geom2dAdaptor_Curve& theC2,
++                                     const TopoDS_Face&         theFace,
++                                     gp_Vec2d&                  theShift)
++{
++  if (theFace.IsNull())
++  {
++    return false;
++  }
++  const BRepAdaptor_Surface aS(theFace, false);
++  const bool                aPer[2] = {aS.IsUPeriodic(), aS.IsVPeriodic()};
++  if (!aPer[0] && !aPer[1])
++  {
++    return false;
++  }
++  const double aT[2] = {aPer[0] ? aS.UPeriod() : 0., aPer[1] ? aS.VPeriod() : 0.};
++  double       aBox[2][2][2]; // [curve][direction][min, max]
++  const Geom2dAdaptor_Curve* aC[2] = {&theC1, &theC2};
++  for (int c = 0; c < 2; c++)
++  {
++    const double f = aC[c]->FirstParameter(), l = aC[c]->LastParameter();
++    if (Precision::IsInfinite(f) || Precision::IsInfinite(l))
++    {
++      return false;
++    }
++    for (int i = 0; i <= 8; i++)
++    {
++      const gp_Pnt2d p = aC[c]->Value(f + (l - f) * i / 8.);
++      for (int d = 0; d < 2; d++)
++      {
++        const double x = d == 0 ? p.X() : p.Y();
++        if (i == 0 || x < aBox[c][d][0])
++        {
++          aBox[c][d][0] = x;
++        }
++        if (i == 0 || x > aBox[c][d][1])
++        {
++          aBox[c][d][1] = x;
++        }
++      }
++    }
++  }
++  double aMove[2] = {0., 0.};
++  for (int d = 0; d < 2; d++)
++  {
++    if (!aPer[d] || aT[d] <= Precision::PConfusion())
++    {
++      continue;
++    }
++    const double m1 = 0.5 * (aBox[0][d][0] + aBox[0][d][1]);
++    const double m2 = 0.5 * (aBox[1][d][0] + aBox[1][d][1]);
++    const double k  = std::floor((m1 - m2) / aT[d] + 0.5);
++    if (k == 0.)
++    {
++      continue;
++    }
++    const double dm = k * aT[d];
++    // (Moved, the second's stretch must meet the first's, each a little
++    // widened: the traces cross at most a little past their ends.)
++    const double w1 = aBox[0][d][1] - aBox[0][d][0], w2 = aBox[1][d][1] - aBox[1][d][0];
++    const double aGap = 0.1 * std::max(w1, w2) + Precision::PConfusion();
++    if (aBox[1][d][0] + dm > aBox[0][d][1] + aGap || aBox[1][d][1] + dm < aBox[0][d][0] - aGap)
++    {
++      continue;
++    }
++    aMove[d] = dm;
++  }
++  if (aMove[0] == 0. && aMove[1] == 0.)
++  {
++    return false;
++  }
++  theShift = gp_Vec2d(aMove[0], aMove[1]);
++  return true;
++}
++
+ //=================================================================================================
+ 
+ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+@@ -1586,7 +1677,8 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+                       const int                           sens2,
+                       const gp_Pnt2d&                     RefP2d,
+                       const bool                          Check2dDistance,
+-                      const bool                          enlarge)
++                      const bool                          enlarge,
++                      const TopoDS_Face&                  theFace)
+ {
+   Geom2dAdaptor_Curve C1;
+   Geom2dAdaptor_Curve C2;
+@@ -1668,6 +1760,18 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+   else
+   {
+     Intersection.Perform(C1, C2, Precision::PIntersection(), Precision::PIntersection());
++    // (Traces whole periods apart on a periodic common face that do not
++    // cross as they are: the second taken into the first's period,
++    // mitcad#3484. The parameters found are the curves' own.)
++    gp_Vec2d aShift;
++    if (!isper1 && !isper2 && (!Intersection.IsDone() || Intersection.NbPoints() == 0)
++        && ChFi3d_ShiftIntoPeriodOf(C1, C2, theFace, aShift))
++    {
++      const occ::handle<Geom2d_Curve> aMoved =
++        occ::down_cast<Geom2d_Curve>(fd2->Interference(jf2).PCurveOnFace()->Translated(aShift));
++      C2.Load(aMoved, C2.FirstParameter(), C2.LastParameter());
++      Intersection.Perform(C1, C2, Precision::PIntersection(), Precision::PIntersection());
++    }
+   }
+   if (Intersection.IsDone())
+   {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 92764ae8..7ab8ac16 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -414,6 +414,11 @@ void ChFi3d_ComputePCurv(const gp_Pnt2d&            UV1,
+                          const double               Parfin,
+                          const bool                 reverse = false);
+ 
++//! The crossing of the traces of two surfdatas on their common face.
++//! theFace, the common face (mitcad#3484): where its surface is periodic
++//! and the traces lie whole periods apart (a trace walked across the face's
++//! seam is in the period centred on the seam), the second is taken into
++//! the first's period when they do not cross as they are.
+ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+                       const double                        pref1,
+                       double&                             p1,
+@@ -426,7 +431,8 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+                       const int                           sens2,
+                       const gp_Pnt2d&                     RefP2d,
+                       const bool                          Check2dDistance = false,
+-                      const bool                          enlarge         = false);
++                      const bool                          enlarge         = false,
++                      const TopoDS_Face&                  theFace         = TopoDS_Face());
+ 
+ //! Set (in the calling thread) while a chamfers' corner is computed on a
+ //! face beyond their common face: ChFi3d_IsInFront then takes the corner

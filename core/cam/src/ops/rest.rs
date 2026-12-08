@@ -217,6 +217,7 @@ pub fn rest(op: &RestOp, tool: &Tool) -> Result<Toolpath, CamError> {
     let space = EntrySpace {
         helix_fits: &fits,
         min_ramp: tool.radius(),
+        max_helix_step: None,
     };
     let levels: Vec<(f64, Vec<Path>)> = levels.iter().map(|&z| (z, ordered.clone())).collect();
     Ok(cut_levels(
@@ -463,6 +464,7 @@ pub fn rest_from_stock(
     let space = EntrySpace {
         helix_fits: &fits,
         min_ramp: tool.radius(),
+        max_helix_step: None,
     };
     Ok(cut_levels(
         &levels,

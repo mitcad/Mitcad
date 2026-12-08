@@ -10,6 +10,9 @@
 #include "update/BuildStamp.hpp"
 #include "update/UpdateInstaller.hpp"
 #include "update/UpdaterChecks.hpp"
+#ifdef __APPLE__
+#include "update/MacUpdateProcess.hpp"
+#endif
 
 #include <cstddef>
 #include <cstdint>
@@ -265,6 +268,61 @@ void updaterArgumentTests() {
   CHECK(!staged.isEmpty());
 }
 
+
+#ifdef __APPLE__
+void macUpdateResultTests() {
+  using namespace mitcad;
+  QTemporaryDir directory;
+  CHECK(directory.isValid());
+  const QString log = QDir(directory.path()).filePath(text("updater.log"));
+  const QString old = text("1.2.2");
+  const QString target = text("1.2.3");
+  const auto stageResult = [&] {
+    QSettings settings;
+    settings.setValue(text("updates/installing"), target);
+    settings.setValue(text("updates/installingFrom"), old);
+    settings.setValue(text("updates/installLog"), log);
+    settings.sync();
+  };
+  stageResult();
+  const qint64 pid = QCoreApplication::applicationPid();
+  const auto started = static_cast<qulonglong>(macProcessStart(static_cast<pid_t>(pid)));
+  CHECK(started != 0);
+  const QByteArray process = QByteArray::number(pid) + ' ' + QByteArray::number(started);
+  const QByteArray copying = "Update: copying the new bundle beside the installed application\n";
+  CHECK(writeFile(log, "Update helper: " + process + '\n' + copying));
+  CHECK(macUpdateInProgress(old) == target);
+  CHECK(!takeFinishedUpdate(old));
+  CHECK(QSettings().value(text("updates/installing")).toString() == target);
+
+  QSettings().setValue(text("updates/installingBundle"), text("/other/Mitcad.app"));
+  CHECK(macUpdateInProgress(old).isEmpty());
+  CHECK(!takeFinishedUpdate(target));
+  QSettings().remove(text("updates/installingBundle"));
+
+  CHECK(writeFile(log, "Update helper: " + process + '\n' + copying +
+                           "Update failed: the installed application was still running after five minutes\n"
+                           "Update: cleaning up\n"));
+  CHECK(macUpdateInProgress(old).isEmpty());
+  const auto failed = takeFinishedUpdate(old);
+  CHECK(failed && !failed->installed && failed->detail == text("the installed application was still running after five minutes"));
+  CHECK(!takeFinishedUpdate(old));
+
+  stageResult();
+  // The PID now has a different start time. The previous helper is gone.
+  CHECK(writeFile(log, "Update helper: " + QByteArray::number(pid) + " 1\n" + copying));
+  CHECK(macUpdateInProgress(old).isEmpty());
+  const auto interrupted = takeFinishedUpdate(old);
+  CHECK(interrupted && !interrupted->installed && interrupted->detail == text("the installation did not finish"));
+
+  stageResult();
+  CHECK(writeFile(log, "Update helper: " + process + '\n' + copying));
+  CHECK(macUpdateInProgress(target).isEmpty());
+  const auto installed = takeFinishedUpdate(target);
+  CHECK(installed && installed->installed && installed->detail.isEmpty());
+}
+#endif
+
 void digestTests() {
   using namespace mitcad;
   QTemporaryDir directory;
@@ -476,6 +534,9 @@ int updateInstallerTests() {
   CHECK(QSettings().fileName().startsWith(directory.path()));
   privateFolderTests();
   updaterArgumentTests();
+#ifdef __APPLE__
+  macUpdateResultTests();
+#endif
   digestTests();
   programDescriptionTests();
   elevationTests();

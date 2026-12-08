@@ -103,12 +103,12 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-pub use base::{BaseBody, BaseDef, Brep};
+pub use base::{BaseBody, BaseDef, Brep, LinkedSource};
 pub use chamfer::{ChamferCorner, ChamferDef, ChamferSetDef, ChamferSizeDef};
 pub use construction::{ConstructionAxisDef, ConstructionPlaneDef, ConstructionPointDef};
 pub use extrude::{Extent, ExtrudeDef, Operation, ProfileRef};
 pub use extrude::{Side, Start, Thin, ThinSide};
-pub use fillet::{Continuity, FilletDef, FilletSetDef, FilletSizeDef, MidRadius};
+pub use fillet::{Continuity, FilletDef, FilletSetDef, FilletSizeDef, MidRadius, VariableLaw};
 pub use geom_ref::{GeomRef, PathRef, Want};
 pub use hole::{HoleDef, HoleExtent, HoleKind, HolePlacement, HoleThread, SketchPoint};
 pub use reference::{ExtentObject, FaceRef};
@@ -464,6 +464,15 @@ pub use equation_curve::EquationCurveDef;
 // path on it (mitcad#2604, step 6).
 pub mod router_edge;
 pub use router_edge::{RouterChain, RouterEdgeDef, RouterEnds, RouterRun};
+// Curve on Face and Offset Curve: a free curve through points on a face
+// and a curve offset along a face (mitcad#3532).
+pub mod curve_on_face;
+pub use curve_on_face::CurveOnFaceDef;
+pub mod offset_curve;
+pub use offset_curve::OffsetCurveDef;
+// Pocket Insert (mitcad#3672): one seated joint and its pocket and slot.
+pub mod pocket_insert;
+pub use pocket_insert::PocketInsertDef;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -710,6 +719,9 @@ feature_types! {
     EquationCurve(EquationCurveDef),
     // Router Edge (mitcad#2604, step 6).
     RouterEdge(RouterEdgeDef),
+    // Curve on Face and Offset Curve (mitcad#3532).
+    CurveOnFace(CurveOnFaceDef), OffsetCurve(OffsetCurveDef),
+    PocketInsert(PocketInsertDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -840,7 +852,8 @@ impl FeatureDef {
     /// later features take as a path, project or grow from: an Intersection
     /// Curve (mitcad#1405), a Helix Curve (mitcad#1777), an Isoparametric
     /// Curve (mitcad#2522), a Blend Curve (mitcad#3116), a Reference Edges
-    /// (mitcad#3200) or a 3D Equation Curve (mitcad#3222).
+    /// (mitcad#3200), a 3D Equation Curve (mitcad#3222), a Curve on Face or
+    /// an Offset Curve (mitcad#3532).
     pub fn makes_curve(&self) -> bool {
         matches!(
             self,
@@ -850,6 +863,8 @@ impl FeatureDef {
                 | FeatureDef::BlendCurve(_)
                 | FeatureDef::ReferenceEdges(_)
                 | FeatureDef::EquationCurve(_)
+                | FeatureDef::CurveOnFace(_)
+                | FeatureDef::OffsetCurve(_)
         ) || self.cosmetic_weld()
             // A Move of curves (mitcad#3223): the moved curves are its own.
             || matches!(self, FeatureDef::Move(m) if !m.curves.is_empty())
@@ -1005,6 +1020,8 @@ pub struct FeatureOutput<S> {
     pub datum: Option<Datum>,
     /// Occurrences it moves (F6).
     pub placements: Vec<PlacementChange>,
+    /// A Pocket Insert's seating frames, prepared before its cut is applied.
+    pub pocket_joint: Option<pocket_insert::PocketJointFrames>,
     /// A derived part's mount frames by name, in its component's
     /// coordinates (mitcad#375).
     pub mounts: BTreeMap<String, Transform>,
@@ -1046,6 +1063,9 @@ pub struct FeatureOutput<S> {
     /// What the Router Edge milling operation runs of a Router Edge
     /// (mitcad#2604, step 7): its bit and centre lines.
     pub router: Option<router_edge::RouterRun>,
+    /// Where Plane Along Path's path begins and ends as the plane reaches
+    /// them (mitcad#3529): its preview's markers at Distance 0 and 1.
+    pub path_limits: Option<construction::PathLimits>,
 }
 
 impl<S> Default for FeatureOutput<S> {
@@ -1059,6 +1079,7 @@ impl<S> Default for FeatureOutput<S> {
             tool: None,
             datum: None,
             placements: Vec::new(),
+            pocket_joint: None,
             mounts: BTreeMap::new(),
             end_tilts: [None; 2],
             measured: Vec::new(),
@@ -1070,6 +1091,7 @@ impl<S> Default for FeatureOutput<S> {
             machined: Vec::new(),
             made_from: BTreeMap::new(),
             router: None,
+            path_limits: None,
         }
     }
 }
@@ -1274,6 +1296,15 @@ pub(crate) struct Env<'a, S> {
     /// features' conditions with its own values (mitcad#2691), through
     /// [`EvalContext::suppression_condition`].
     pub conditions: &'a BTreeMap<FeatureUid, String>,
+    /// The edges each feature found by their names in the recomputes
+    /// before this one (`recompute::Cache::found_edges`, mitcad#3673): a
+    /// refusal of an edge the feature found before whose faces no longer
+    /// meet says so ([`EvalContext::missing_edge`]).
+    pub found_edges: &'a crate::recompute::FoundEdges,
+    /// The saved assembly Positions the features see geometry in
+    /// (mitcad#3395, `recompute/positions.rs`), read through
+    /// [`EvalContext::linked`] for a link that names one.
+    pub positions: &'a crate::recompute::PositionStates<S>,
 }
 
 // (References only: an evaluation and its preview's extra see the same,
@@ -1395,9 +1426,22 @@ pub struct EvalContext<'a, K: Kernel> {
     /// Where a path pattern's copies run along its path (mitcad#3419): its
     /// panel's Start Point, run and bend markers.
     pub(crate) path_run: Option<pattern::PathRun>,
+    /// Where a flange's sizes are drawn while its panel is open
+    /// (mitcad#3717), also when it failed after its bend was placed.
+    pub(crate) flange_sizes: Option<crate::features::sheet_folded::FlangeSizes>,
     /// What a Kerf Cuts feature's evaluation found (mitcad/Mitcad#964): kept with
     /// its result also when the cut failed (the layout and the board).
     pub(crate) kerf_cuts: Option<kerf_cuts::KerfCutsOutput>,
+    /// The edges of bodies it found by their names, as the definition
+    /// names them (mitcad#3673, [`EvalContext::edge_on`]): the cache keeps
+    /// them for a later recompute's refusal of one that is gone.
+    pub(crate) found_edges: Vec<EdgeName>,
+    /// Previously found edges whose faces no longer meet (mitcad#3694).
+    pub(crate) gone_edges: Vec<EdgeName>,
+    /// The saved Position the last link [`Self::linked`] resolved names,
+    /// with its source component (mitcad#3395): that component's bodies
+    /// are read in the Position until another link is resolved.
+    in_position: Option<(u32, ComponentUid)>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1445,7 +1489,11 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             faces_box: None,
             element_points: Vec::new(),
             path_run: None,
+            flange_sizes: None,
             kerf_cuts: None,
+            found_edges: Vec::new(),
+            gone_edges: Vec::new(),
+            in_position: None,
         }
     }
 
@@ -1853,6 +1901,10 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
         &mut self,
         link: &crate::links::OccurrenceLink,
     ) -> Result<(ComponentUid, Transform), String> {
+        self.in_position = None;
+        if let Some(id) = link.position {
+            return self.linked_in_position(link, id);
+        }
         let assembly = self.env.assembly;
         for uid in link.source.0.iter().chain(&link.target.0) {
             self.placement(*uid);
@@ -1907,6 +1959,162 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
         Ok((source, inside.unwrap_or(transform)))
     }
 
+    /// [`Self::linked`] of a link that names a saved Position
+    /// (mitcad#3395, `recompute/positions.rs`): both occurrences where the
+    /// Position places them, inside flexible ones too, each read recorded
+    /// as one in the Position. The source component's bodies are then read
+    /// in the Position ([`Self::body_in`], [`Self::bodies_in`]). Refused
+    /// in words when the Position is gone or cannot be evaluated, and when
+    /// an occurrence of the link is gone.
+    fn linked_in_position(
+        &mut self,
+        link: &crate::links::OccurrenceLink,
+        id: u32,
+    ) -> Result<(ComponentUid, Transform), String> {
+        let positions = self.env.positions;
+        self.reads.push(Read::PositionProblem(
+            id,
+            crate::recompute::position_problem_key(positions, id),
+        ));
+        let state = match positions.get(&id) {
+            None => return Err(crate::assembly_positions::MISSING_POSITION.to_owned()),
+            Some(Err(problem)) => return Err(problem.clone()),
+            Some(Ok(state)) => state,
+        };
+        let assembly = self.env.assembly;
+        let gone = |e: String| {
+            crate::notice::FeatureError::new(
+                "the occurrence it is projected from, or the one of this sketch, is no longer \
+                 in the design",
+            )
+            .with_detail(e)
+            .text()
+        };
+        let source = link.source_component(assembly).map_err(gone)?;
+        let component = self.component();
+        let target = link.target_path(assembly, component).map_err(gone)?;
+        for uid in link.source.0.iter().chain(&target) {
+            if assembly
+                .occurrence(*uid)
+                .is_some_and(|o| o.pattern.is_some())
+                && !state.placements.contains_key(uid)
+            {
+                return Err(crate::notice::FeatureError::new(
+                    "a copy of a pattern that it uses is not placed in the saved position",
+                )
+                .with_detail(format!("pattern occurrence {uid}, position {id}"))
+                .text());
+            }
+        }
+        let reads = &mut self.reads;
+        let placed_in = |o: OccurrenceUid| {
+            state
+                .placements
+                .get(&o)
+                .copied()
+                .or_else(|| assembly.occurrence(o).map(|o| o.transform))
+                .unwrap_or(Transform::IDENTITY)
+        };
+        let transform = link.transform(assembly, component, &mut |o| {
+            let placed = state.placements.get(&o);
+            reads.push(Read::InPosition(
+                id,
+                Box::new(Read::Placement(
+                    o,
+                    placed.map(crate::recompute::placement_bits),
+                )),
+            ));
+            placed_in(o)
+        })?;
+        // Inside flexible occurrences where the Position has them
+        // (mitcad#1805), as `linked` reads the design's.
+        let inside = crate::links::flexed_transform(
+            &link.source.0,
+            &target,
+            &mut |o| placed_in(o),
+            &mut |prefix, o| {
+                for i in 0..prefix.len() {
+                    let key = (prefix[i..].to_vec(), o);
+                    let placed = state.flexed.get(&key).copied();
+                    reads.push(Read::InPosition(
+                        id,
+                        Box::new(Read::Flexed(
+                            key,
+                            placed.as_ref().map(crate::recompute::placement_bits),
+                        )),
+                    ));
+                    if placed.is_some() {
+                        return placed;
+                    }
+                }
+                None
+            },
+        );
+        self.in_position = Some((id, source));
+        Ok((source, inside.unwrap_or(transform)))
+    }
+
+    /// The bodies of `component` in the saved Position the last link
+    /// resolved names (mitcad#3395), when it is that link's source: None
+    /// otherwise, and the design's are read.
+    fn position_of(&self, component: ComponentUid) -> Option<u32> {
+        match self.in_position {
+            Some((id, from)) if from == component && component != self.component() => Some(id),
+            _ => None,
+        }
+    }
+
+    /// A body of `component` in the saved Position `id` (mitcad#3395).
+    fn body_in_position(
+        &mut self,
+        id: u32,
+        component: ComponentUid,
+        uid: BodyUid,
+    ) -> Result<K::Shape, String> {
+        let body = match self.env.positions.get(&id) {
+            Some(Ok(state)) => state.components.get(&component).and_then(|b| b.get(&uid)),
+            _ => None,
+        };
+        self.reads.push(Read::InPosition(
+            id,
+            Box::new(Read::BodyIn(component, uid, body.map(|b| b.version))),
+        ));
+        body.map(|b| b.value.clone()).ok_or_else(|| {
+            crate::notice::FeatureError::new(
+                "the body it is projected from is not there in the saved position",
+            )
+            .with_detail(format!(
+                "body {uid} is not in {} in position {id}",
+                self.env.assembly.name(component)
+            ))
+            .text()
+        })
+    }
+
+    /// All bodies of `component` in the saved Position `id` (mitcad#3395).
+    fn bodies_in_position(&mut self, id: u32, component: ComponentUid) -> Vec<(BodyUid, K::Shape)> {
+        let bodies: Vec<(BodyUid, &Versioned<K::Shape>)> = match self.env.positions.get(&id) {
+            Some(Ok(state)) => state
+                .components
+                .get(&component)
+                .into_iter()
+                .flat_map(|b| b.iter())
+                .map(|(uid, b)| (*uid, b))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let read: Vec<(BodyUid, Version)> =
+            bodies.iter().map(|(uid, b)| (*uid, b.version)).collect();
+        self.reads.push(Read::InPosition(
+            id,
+            Box::new(Read::BodiesIn(component, read)),
+        ));
+        bodies
+            .into_iter()
+            .map(|(uid, b)| (uid, b.value.clone()))
+            .collect()
+    }
+
     /// An occurrence's placement at this point of the timeline: its own
     /// transform, moved by the features before this one.
     pub fn placement(&mut self, uid: OccurrenceUid) -> Transform {
@@ -1924,6 +2132,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
     pub fn body_in(&mut self, component: ComponentUid, uid: BodyUid) -> Result<K::Shape, String> {
         if component == self.component() {
             return self.body(uid);
+        }
+        if let Some(id) = self.position_of(component) {
+            return self.body_in_position(id, component, uid);
         }
         let env = self.env;
         let body = env.components.get(&component).and_then(|b| b.get(&uid));
@@ -1954,6 +2165,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
     pub fn bodies_in(&mut self, component: ComponentUid) -> Vec<(BodyUid, K::Shape)> {
         if component == self.component() {
             return self.bodies();
+        }
+        if let Some(id) = self.position_of(component) {
+            return self.bodies_in_position(id, component);
         }
         let env = self.env;
         let bodies: Vec<(BodyUid, &Versioned<K::Shape>)> = env
@@ -2035,19 +2249,78 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
     /// Explains why the body has no such edge, naming the feature after
     /// which it disappeared (mitcad#1612: the person reads "an edge no
     /// longer exists after Extrude2", the edge painted; agents read its
-    /// name).
-    pub fn missing_edge(&self, body: BodyUid, edge: &EdgeName) -> String {
-        let (said, named) = self.missing_edge_said(body, edge);
+    /// name). An edge the feature found in an earlier recompute whose two
+    /// faces are still on `shape` but no longer meet is gone because of
+    /// that (mitcad#3673): the person reads so, the two faces painted.
+    pub fn missing_edge(&mut self, body: BodyUid, shape: &K::Shape, edge: &EdgeName) -> String {
+        let place = crate::notice::NoticePlace::edge(edge.to_string()).in_body(&body.to_string());
+        if let Some((said, named)) = self.missing_edge_said(body, edge) {
+            return crate::notice::placed(said, place, named);
+        }
+        if let Some(apart) = self.faces_apart(body, shape, edge) {
+            self.gone_edges.push(edge.clone());
+            return apart;
+        }
         crate::notice::placed(
-            said,
-            crate::notice::NoticePlace::edge(edge.to_string()).in_body(&body.to_string()),
-            named,
+            "the body has no such edge",
+            place,
+            format!("the body has no edge {edge}"),
+        )
+    }
+
+    /// The refusal of an edge that is gone because its faces no longer
+    /// meet (mitcad#3673): the feature found it in an earlier recompute
+    /// (`recompute::Cache::found_edges`), and both its faces are on the
+    /// body, by their names or found again by them (`renamed::find_face`),
+    /// with no edge between them. None otherwise: an edge between faces
+    /// that never met, a name that was never an edge, keeps the general
+    /// refusal. (One the timeline lost after an earlier feature, or of a
+    /// feature that failed, is told so before: [`Self::missing_edge_said`].)
+    fn faces_apart(&self, body: BodyUid, shape: &K::Shape, edge: &EdgeName) -> Option<String> {
+        let found_before = self
+            .env
+            .found_edges
+            .get(&self.uid)
+            .is_some_and(|found| found.contains(edge));
+        if !found_before {
+            return None;
+        }
+        let on_body = |face: &crate::topo::FaceName| -> Option<crate::topo::FaceName> {
+            if self.kernel.count_faces(shape, face).is_ok_and(|n| n > 0) {
+                return Some(face.clone());
+            }
+            match renamed::find_face(self.kernel, shape, face) {
+                Ok(Some(found)) => Some(found),
+                _ => None,
+            }
+        };
+        let [a, b] = edge.faces();
+        let (a, b) = (on_body(a)?, on_body(b)?);
+        // They meet nowhere on the body now (a name found again may meet
+        // the other under another index).
+        let between = crate::topo::EdgeName::new(a.clone(), b.clone());
+        if self.kernel.count_edges(shape, &between) > 0 {
+            return None;
+        }
+        let in_body = body.to_string();
+        Some(
+            crate::notice::FeatureError::new(
+                "an edge is gone: the two faces it ran between no longer meet",
+            )
+            .at(crate::notice::NoticePlace::edge(edge.to_string()).in_body(&in_body))
+            .at(crate::notice::NoticePlace::face(a.to_string()).in_body(&in_body))
+            .at(crate::notice::NoticePlace::face(b.to_string()).in_body(&in_body))
+            .with_detail(format!(
+                "edge {edge} is gone: its faces {a} and {b} are on the body but no longer meet"
+            ))
+            .text(),
         )
     }
 
     /// What the person reads and what agents read, each a whole message
-    /// (mitcad#1626).
-    fn missing_edge_said(&self, body: BodyUid, edge: &EdgeName) -> (String, String) {
+    /// (mitcad#1626), of an edge the timeline lost after an earlier
+    /// feature or of a feature that failed; None for any other.
+    fn missing_edge_said(&self, body: BodyUid, edge: &EdgeName) -> Option<(String, String)> {
         let mut existed = false;
         let mut lost_after = None;
         for result in self.env.history {
@@ -2062,10 +2335,10 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
         }
         if let Some(feature) = lost_after {
             let name = self.feature_name(feature);
-            return (
+            return Some((
                 format!("an edge no longer exists after {name}"),
                 format!("edge {edge} no longer exists after {name}"),
-            );
+            ));
         }
         for feature in edge.features() {
             let failed = self
@@ -2076,16 +2349,13 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
                 .is_some_and(|r| !r.status.is_ok());
             if failed {
                 let name = self.feature_name(feature);
-                return (
+                return Some((
                     format!("an edge does not exist because {name} failed"),
                     format!("edge {edge} does not exist because {name} failed"),
-                );
+                ));
             }
         }
-        (
-            "the body has no such edge".to_owned(),
-            format!("the body has no edge {edge}"),
-        )
+        None
     }
 
     /// Checks that every edge resolves on the shape and gives the names

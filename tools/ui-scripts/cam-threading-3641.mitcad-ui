@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: MIT
+# Insert Tip Radius on Turn Threading (mitcad#3641, GitHub mitcad/Mitcad#1253,
+# app/COMMANDS.md "Turn Threading from the thread table and the picked
+# face"), the input script of tools/ui-cam-threading-3641-test.sh, run once
+# in each layout, on tools/ui-scripts/cam-threading-3641.json (a rod 12.7 mm
+# across on a lathe with the full-profile T4 and the partial-profile T5,
+# tip 0.05 mm):
+#
+#   1. The reported case: Threading with T4, ANSI Unified Screw Threads
+#      1/2-13 UNC, Z Start 5, Z End -60; Insert Tip Radius empty shows
+#      "Auto (Full profile, T4)" and Thread Depth "Auto (1.1985 mm)"; 0.05 mm
+#      typed makes it "Auto (1.4305 mm)" at once, and so without a standard
+#      too (the pitch alone); cleared, T4's again; T5 chosen shows
+#      "Auto (0.05 mm, T5)"; below zero refused at OK in words;
+#   2. 0.05 mm on T4 with the standard, OK: kept as typed; Generate cuts the
+#      last pass on 9.839 as the placeholder said;
+#   3. Reopened from the Browser: the radius and the depth's placeholder as
+#      they were; cleared and OK: left out, the depth T4's again, saved.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The placeholder for the tool chosen, the depth following the radius.
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+wait-log '^CAM turning panel turn_thread: setup Setup 1, tool 4$'
+wait-log '^Panel Threading placeholder tip_radius: Auto [(]Full profile, T4[)]$'
+expect-widget-property input_tip_radius placeholderText 'Auto (Full profile, T4)'
+mark
+qt-choice input_thread_standard 'ANSI Unified Screw Threads'
+wait-log '^CAM thread from the library '
+mark
+qt-choice input_thread_size '1/2-13 UNC'
+wait-log '^CAM thread from the library 1/2-13 UNC: .* X1 12[.]7 mm, X2 auto, pitch 1[.]9538 mm$'
+type-in '^Panel Threading input z_start at ' '5 mm'
+wait-idle
+type-in '^Panel Threading input z_end at ' '-60 mm'
+wait-idle
+expect-input-text diameter '^12[.]7 mm$'
+expect-widget-property input_diameter_end placeholderText 'Auto (As X1)'
+expect-widget-property input_depth placeholderText 'Auto (1.1985 mm)'
+mark
+type-in '^Panel Threading input tip_radius at ' '0.05 mm'
+wait-idle
+wait-log '^Panel Threading placeholder depth: Auto [(]1[.]4305 mm[)]$'
+expect-widget-property input_depth placeholderText 'Auto (1.4305 mm)'
+# Without a standard: the pitch kept, the depth for the tip from it alone.
+mark
+qt-choice input_thread_standard 'None'
+wait-idle
+expect-input-text pitch '^1[.]9538 mm$'
+expect-widget-property input_depth placeholderText 'Auto (1.4305 mm)'
+# Cleared: T4's full profile again. The field is given the keyboard by
+# its name: a click at its logged place after the Command card scrolled
+# to it left the keys in Z Start, which the panel had focused, and the
+# Delete cleared Z Start instead (the reopened panel, bundle check).
+mark
+focus-widget input_tip_radius
+key ctrl+a
+key Delete
+wait-idle
+wait-log '^Panel Threading placeholder depth: Auto [(]1[.]1985 mm[)]$'
+expect-widget-property input_tip_radius placeholderText 'Auto (Full profile, T4)'
+# T5 chosen: its tip named, the depth for it (a new operation takes up the
+# correction without a standard).
+mark
+qt-choice input_tool '5: Partial thread'
+wait-idle
+wait-log '^Panel Threading placeholder tip_radius: Auto [(]0[.]05 mm, T5[)]$'
+expect-widget-property input_depth placeholderText 'Auto (1.4305 mm)'
+mark
+qt-choice input_tool '4: Thread'
+wait-idle
+wait-log '^Panel Threading placeholder tip_radius: Auto [(]Full profile, T4[)]$'
+# Below zero: refused at OK, in words, the panel kept open.
+mark
+type-in '^Panel Threading input tip_radius at ' '-0.1 mm'
+wait-idle
+key Return
+wait-log 'The Insert Tip Radius must be zero or more[.]'
+expect-never 'CAM operation added'
+
+# 2. 0.05 mm on T4 with the standard, OK, Generate.
+mark
+qt-choice input_thread_standard 'ANSI Unified Screw Threads'
+wait-log '^CAM thread from the library '
+mark
+qt-choice input_thread_size '1/2-13 UNC'
+wait-log '^CAM thread from the library 1/2-13 UNC: Z 5 mm to -60 mm, X1 12[.]7 mm, X2 auto, pitch 1[.]9538 mm$'
+mark
+type-in '^Panel Threading input tip_radius at ' '0.05 mm'
+wait-idle
+expect-widget-property input_depth placeholderText 'Auto (1.4305 mm)'
+mark
+key Return
+wait-log '^CAM operation added: Threading 1 to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.tip_radius' '^0[.]05 mm$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.tip_corrected' '^true$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.thread.designation' '^1/2-13 UNC$'
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Threading 1 up_to_date$' 60
+expect-never 'CAM generate .* failed'
+# The last pass where the placeholder's depth puts it: 12.7 - 2 x 1.4305.
+expect-model-text '{"query":"cam_post","setup":1}' 'text' 'G76 X9[.]839 Z'
+
+# 3. Reopened, cleared, saved.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Threading 1 at '
+wait-log '^Editing CAM operation Threading 1 with Threading$'
+expect-input-text tip_radius '^0[.]05 mm$'
+expect-choice-text thread_size '^1/2-13 UNC$'
+wait-idle
+expect-widget-property input_depth placeholderText 'Auto (1.4305 mm)'
+mark
+focus-widget input_tip_radius
+key ctrl+a
+key Delete
+wait-idle
+wait-log '^Panel Threading placeholder depth: Auto [(]1[.]1985 mm[)]$'
+expect-widget-property input_tip_radius placeholderText 'Auto (Full profile, T4)'
+mark
+key Return
+wait-log '^CAM operation edited: Threading 1 in Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.tip_radius' '^null$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.tip_corrected' '^true$'
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Threading 1 up_to_date$' 60
+expect-model-text '{"query":"cam_post","setup":1}' 'text' 'G76 X10[.]303 Z'
+mark
+command file.save
+wait-log '^Saved '
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM thread not in the library'

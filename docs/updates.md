@@ -127,14 +127,19 @@ read-only, without a Finder window. The helper checks the identifier,
 the version and the code signature of the new app. Then it copies
 `Mitcad.app` beside the current installation, into a staging folder.
 
-The helper exchanges the installed bundle and the staged bundle in one
-atomic step on the same filesystem. The old bundle stays in the staging
-folder until the helper detaches the disk image and macOS Launch
-Services accepts the relaunch. If a step fails, the helper reverses the
-exchange and starts the old version again. If the rollback itself fails,
-the log gives the path of the old bundle that the helper kept. If the
-filesystem does not support an atomic exchange, the update fails and the
-installed bundle does not move.
+If you reopen MitCad during the installation, it shows that the update is
+in progress and closes that start. The helper waits for processes using
+the installed bundle to quit. If the bundle stays in use for five minutes,
+the update stops and leaves the installed bundle in place.
+
+The helper detaches the disk image before exchanging the bundles in one
+atomic step on the same filesystem. It keeps the old bundle until macOS
+Launch Services accepts the relaunch. If the relaunch fails, the helper
+reverses the exchange and starts the old version again. If the rollback
+fails, the log gives the path of the old bundle that the helper kept. If
+the filesystem does not support an atomic exchange, the installed bundle
+does not move. An interrupted or failed update is reported on the next
+start, where *Try Again* checks for the update again.
 
 **Announce only:** some installations get the notice without *Install*:
 

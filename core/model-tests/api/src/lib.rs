@@ -174,3 +174,25 @@ mod script_kept_value_3518_tests;
 // holder's names found by geometry, circular references through other
 // designs.
 mod assembly_projection_3557_tests;
+// An assembly's own construction geometry and patterns of components
+// (mitcad#3657): linking assembly designs, a sub-assembly edited in place,
+// datums frozen in place, a pattern's copy released.
+mod assembly_policy_3657_tests;
+// The sketch display beside the places of sketch lengths: trailing zeros,
+// the places of angles, a new design's display (mitcad#3618).
+mod sketch_display_3618_tests;
+
+// The sketch's component in the profiles query, for the profile commands'
+// automatic pick of the active component's sketches (mitcad#3642).
+mod profiles_component_3642_tests;
+
+// Plane Along Path's path limits in its preview, for the markers at Distance 0
+// and 1 (mitcad#3529).
+mod plane_along_path_limits_3529_tests;
+// Editing comments and replies after they were written: text, single
+// images removed and new ones attached, one undo step (mitcad#3549).
+mod comment_edit_3549_tests;
+
+// A script's preview that is to fail, with the text it fails with
+// (mitcad#2697).
+mod script_preview_refused_2697_tests;

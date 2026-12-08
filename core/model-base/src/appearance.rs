@@ -30,7 +30,10 @@
 mod grain;
 mod wood_textures;
 
-pub use grain::{SQUARE as GRAIN_SQUARE, grain_axes, grain_key, grain_offset, grain_point};
+pub use grain::{
+    ALONG as GRAIN_ALONG, SQUARE as GRAIN_SQUARE, grain_axes, grain_axes_along, grain_key,
+    grain_offset, grain_point,
+};
 pub use wood_textures::{SOURCE as BUILT_IN_TEXTURE_SOURCE, textured_ids};
 
 use std::collections::HashMap;
@@ -140,6 +143,17 @@ pub struct Texture {
     /// Where the set came from (mitcad#313).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<TextureSource>,
+    /// A colour that multiplies the base colour image's (mitcad#3712:
+    /// glTF's `baseColorFactor` times its `baseColorTexture`), sRGB, each
+    /// component in [0, 1]; none: white, the image as it is. The image's
+    /// and the tint's colours multiply in linear light. One grain set
+    /// gives every wood this way. The appearance's `base_color` keeps its
+    /// meaning (the colour where textures are not drawn); its
+    /// [`Appearance::display_color`] is the base colour tinted. A white
+    /// tint is not kept. Written only when set, which older versions
+    /// refuse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<Color>,
 }
 
 impl Default for Texture {
@@ -159,6 +173,7 @@ impl Default for Texture {
             metalness: None,
             occlusion: None,
             source: None,
+            tint: None,
         }
     }
 }
@@ -417,7 +432,22 @@ impl Texture {
         if let Some(source) = &self.source {
             source.check()?;
         }
+        // The tint (mitcad#3712): an sRGB colour as the base colour.
+        if let Some(tint) = self.tint
+            && !tint.iter().all(|c| (0.0..=1.0).contains(c))
+        {
+            let what = "texture: tint";
+            return Err(format!(
+                "{what}: color components must be between 0 and 1, got {tint:?}"
+            ));
+        }
         Ok(())
+    }
+
+    /// The tint the texture multiplies its base colour image by
+    /// (mitcad#3712): its own, else white.
+    pub fn tint_or_white(&self) -> Color {
+        self.tint.unwrap_or([1.0; 3])
     }
 }
 
@@ -632,10 +662,16 @@ impl Default for Appearance {
 }
 
 impl Appearance {
-    /// The colour the shaded view and exports give the body: its base
-    /// colour.
+    /// The colour the shaded view and exports give the body where they do
+    /// not draw its texture: its base colour, times its texture's tint
+    /// (mitcad#3712) in linear light where it has one.
     pub fn display_color(&self) -> Color {
-        self.base_color
+        match self.texture.as_ref().and_then(|t| t.tint) {
+            Some(tint) => std::array::from_fn(|i| {
+                linear_to_srgb(srgb_to_linear(self.base_color[i]) * srgb_to_linear(tint[i]))
+            }),
+            None => self.base_color,
+        }
     }
 
     /// Its class (mitcad#1102): its own, else a library appearance's by
@@ -754,6 +790,13 @@ impl AppearanceChange {
         set(&mut appearance.emission_color, &self.emission_color);
         set(&mut appearance.opacity, &self.opacity);
         set(&mut appearance.texture, &self.texture);
+        // A white tint is the image as it is (mitcad#3712): not kept, so
+        // that the file stays one older versions open.
+        if let Some(texture) = appearance.texture.as_mut()
+            && texture.tint == Some([1.0; 3])
+        {
+            texture.tint = None;
+        }
         if let Some(class) = self.class {
             appearance.class = class.filter(|c| *c != MaterialClass::Other);
         }
@@ -997,6 +1040,26 @@ const WOOD_LOOKS_TAKEN_LATER: [&str; 14] = [
     "plywood_pine",
     "plywood_spruce",
 ];
+
+/// A linear-light value of an sRGB one (both 0 to 1, clamped).
+pub fn srgb_to_linear(srgb: f64) -> f64 {
+    let c = srgb.clamp(0.0, 1.0);
+    if c <= 0.040_45 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// An sRGB value of a linear-light one (both 0 to 1, clamped).
+pub fn linear_to_srgb(linear: f64) -> f64 {
+    let c = linear.clamp(0.0, 1.0);
+    if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
 
 fn srgb(rgb: u32) -> Color {
     [16, 8, 0].map(|shift| f64::from((rgb >> shift) & 0xff) / 255.0)
@@ -1406,5 +1469,56 @@ mod tests {
         assert!(valid_id("my_red-2"));
         assert!(!valid_id("my red"));
         assert!(!valid_id(""));
+    }
+
+    /// mitcad#3712: a texture's tint multiplies its image; the display
+    /// colour is the base colour tinted in linear light, and a white or
+    /// missing tint leaves everything as it was.
+    #[test]
+    fn a_texture_tint_tints_the_display_colour_and_is_checked() {
+        let cherry = library_appearance("wood_cherry").unwrap();
+        assert!(cherry.texture.as_ref().unwrap().tint.is_none());
+        assert_eq!(cherry.display_color(), cherry.base_color);
+        let mut tinted = cherry.clone();
+        let walnut = [0.36, 0.24, 0.15];
+        tinted.texture.as_mut().unwrap().tint = Some(walnut);
+        tinted.check().unwrap();
+        let shown = tinted.display_color();
+        for i in 0..3 {
+            let wanted =
+                linear_to_srgb(srgb_to_linear(cherry.base_color[i]) * srgb_to_linear(walnut[i]));
+            assert!((shown[i] - wanted).abs() < 1e-12, "{shown:?}");
+            assert!(shown[i] < cherry.base_color[i], "{shown:?}");
+        }
+        // Black darkens to black; white leaves the base colour.
+        tinted.texture.as_mut().unwrap().tint = Some([0.0; 3]);
+        assert_eq!(tinted.display_color(), [0.0; 3]);
+        tinted.texture.as_mut().unwrap().tint = Some([1.0; 3]);
+        for i in 0..3 {
+            assert!((tinted.display_color()[i] - cherry.base_color[i]).abs() < 1e-12);
+        }
+        // Out of range: refused in words.
+        tinted.texture.as_mut().unwrap().tint = Some([0.5, 1.2, 0.5]);
+        let error = tinted.check().unwrap_err();
+        assert!(
+            error.starts_with("texture: tint: color components must be between 0 and 1"),
+            "{error}"
+        );
+        // A white tint given to a command is not kept.
+        let change = AppearanceChange {
+            texture: Some(Some(Texture {
+                path: "wood.png".to_owned(),
+                tint: Some([1.0; 3]),
+                ..Texture::default()
+            })),
+            ..AppearanceChange::default()
+        };
+        let mut plain = Appearance::default();
+        change.apply_to(&mut plain);
+        assert_eq!(plain.texture.unwrap().tint, None);
+        // The sRGB transfer functions undo each other.
+        for v in [0.0, 0.002, 0.04, 0.2, 0.5, 0.9, 1.0] {
+            assert!((linear_to_srgb(srgb_to_linear(v)) - v).abs() < 1e-12, "{v}");
+        }
     }
 }

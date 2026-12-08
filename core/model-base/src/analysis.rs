@@ -103,6 +103,9 @@ pub struct Measurement {
     /// The coordinates of a vertex.
     pub point: Option<Vec3>,
     pub circle: Option<CircleMeasure>,
+    /// A face's total boundary length (mitcad#3551): its outer boundary
+    /// and every hole's added together, each edge once, seams left out.
+    pub boundary_length: Option<f64>,
 }
 
 /// Between two selections.

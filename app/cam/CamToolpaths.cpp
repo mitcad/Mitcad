@@ -184,17 +184,151 @@ PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::option
 
 void appendPlayback(const QJsonArray& moves, const WorkFrame& frame, int operation, std::optional<Point3>& at,
                     std::vector<PlaybackPoint>& points) {
-  int index = 0;
-  for (const QJsonValue& value : moves) {
-    const QJsonObject move = value.toObject();
+  appendPlayback(QJsonObject{{QStringLiteral("toolpath"), QJsonObject{{QStringLiteral("moves"), moves}}}}, frame,
+                 operation, at, points);
+}
+
+int appendPlayback(const QJsonObject& operation, const WorkFrame& frame, int index, std::optional<Point3>& at,
+                   std::vector<PlaybackPoint>& points) {
+  const QJsonArray moves = operation.value(QStringLiteral("toolpath")).toObject().value(QStringLiteral("moves")).toArray();
+  const QJsonArray source = operation.value(QStringLiteral("source_moves")).toArray();
+  const QJsonArray workMoves =
+      operation.value(QStringLiteral("work_toolpath")).toObject().value(QStringLiteral("moves")).toArray();
+  const bool bySource = source.size() == moves.size();
+  const bool programMoves = workMoves.size() == moves.size();
+  int count = 0;
+  for (qsizetype k = 0; k < moves.size(); ++k) {
+    const QJsonObject move = moves.at(k).toObject();
     const Point3 to = pointOf(move.value(QStringLiteral("to")), at.value_or(Point3{0.0, 0.0, 0.0}));
     const std::vector<Point3> way = at ? movePoints(move, *at, to) : std::vector<Point3>{to};
-    for (const Point3& point : way) {
-      points.push_back({frame.toModel(point), operation, index, point});
+    const int moveIndex = bySource ? source.at(k).toInt() : static_cast<int>(k);
+    std::optional<double> feed;
+    if (move.value(QStringLiteral("kind")).toString() != QStringLiteral("rapid")) {
+      feed = move.value(QStringLiteral("feed")).toDouble();
+    }
+    // The program's place: the work move's end (a lathe's moves are
+    // lines, one place each), else the drawn place.
+    const std::optional<Point3> programEnd =
+        programMoves ? std::optional<Point3>(pointOf(workMoves.at(k).toObject().value(QStringLiteral("to")), to))
+                     : std::nullopt;
+    for (std::size_t i = 0; i < way.size(); ++i) {
+      const Point3& point = way.at(i);
+      PlaybackPoint place;
+      place.at = frame.toModel(point);
+      place.operation = index;
+      place.move = moveIndex;
+      place.work = point;
+      place.program = programEnd && i + 1 == way.size() ? *programEnd : point;
+      place.feed = feed;
+      points.push_back(place);
     }
     at = to;
-    ++index;
+    count = std::max(count, moveIndex + 1);
   }
+  return count;
+}
+
+std::vector<int> moveEnds(const std::vector<PlaybackPoint>& points) {
+  std::vector<int> ends;
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const bool last = i + 1 == points.size();
+    if (last || points.at(i + 1).operation != points.at(i).operation || points.at(i + 1).move != points.at(i).move) {
+      ends.push_back(static_cast<int>(i));
+    }
+  }
+  return ends;
+}
+
+int nextMoveEnd(const std::vector<int>& ends, int index, int last) {
+  const auto next = std::upper_bound(ends.begin(), ends.end(), index);
+  if (next == ends.end()) {
+    return std::max(0, last);
+  }
+  return std::min(*next, std::max(0, last));
+}
+
+int playbackAdvance(int points, double rate, double& carry) {
+  // The normal pace: about 660 steps from start to end, a place a step at
+  // the least.
+  constexpr int kPlaySteps = 660;
+  const int stride = std::max(1, points / kPlaySteps);
+  carry += stride * std::max(0.0, rate);
+  const double whole = std::floor(carry + 1e-9);
+  carry = std::max(0.0, carry - whole);
+  return static_cast<int>(whole);
+}
+
+const std::vector<double>& playbackRates() {
+  static const std::vector<double> rates{0.1, 0.5, 1.0, 2.0, 5.0, 10.0};
+  return rates;
+}
+
+std::vector<float> spindleNoseLines(const Point3& tip, const Point3& axis, double toolLength, double diameter,
+                                    double length) {
+  if (!(diameter > 0.0) || !(length > 0.0)) {
+    return {};
+  }
+  const Point3 w = unit(axis, {0.0, 0.0, 1.0});
+  // Two directions square to the axis.
+  const Point3 helper = std::abs(w[2]) < 0.9 ? Point3{0.0, 0.0, 1.0} : Point3{1.0, 0.0, 0.0};
+  const Point3 u = unit({helper[1] * w[2] - helper[2] * w[1], helper[2] * w[0] - helper[0] * w[2],
+                         helper[0] * w[1] - helper[1] * w[0]},
+                        {1.0, 0.0, 0.0});
+  const Point3 v{w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]};
+  const double radius = 0.5 * diameter;
+  const auto at = [&](double up, double angle) {
+    const double c = radius * std::cos(angle);
+    const double s = radius * std::sin(angle);
+    Point3 p{};
+    for (std::size_t k = 0; k < 3; ++k) {
+      p[k] = tip[k] + w[k] * up + u[k] * c + v[k] * s;
+    }
+    return p;
+  };
+  constexpr int kSteps = 24;
+  const double bottom = std::max(0.0, toolLength);
+  const double top = bottom + length;
+  std::vector<float> out;
+  for (const double up : {bottom, top}) {
+    for (int k = 0; k < kSteps; ++k) {
+      addSegment(out, at(up, 2.0 * kPi * k / kSteps), at(up, 2.0 * kPi * (k + 1) / kSteps));
+    }
+  }
+  for (int k = 0; k < 4; ++k) {
+    addSegment(out, at(bottom, 0.5 * kPi * k), at(top, 0.5 * kPi * k));
+  }
+  return out;
+}
+
+std::optional<double> latheSpindleRpm(const QJsonObject& spindle, double radius) {
+  const QString kind = spindle.value(QStringLiteral("kind")).toString();
+  if (kind == QStringLiteral("rpm")) {
+    return spindle.value(QStringLiteral("rpm")).toDouble();
+  }
+  if (kind != QStringLiteral("css")) {
+    return std::nullopt;
+  }
+  // As the model's TurnSpindle::rpm_at: the surface speed (m/min) on the
+  // diameter, the limit on the axis.
+  const double limit = spindle.value(QStringLiteral("max_rpm")).toDouble();
+  const double diameter = 2.0 * std::abs(radius);
+  if (diameter < 1e-9) {
+    return limit;
+  }
+  return std::min(spindle.value(QStringLiteral("surface_speed")).toDouble() * 1000.0 / (kPi * diameter), limit);
+}
+
+RunTime runTimeOf(const QJsonArray& operations) {
+  RunTime time;
+  for (const QJsonValue& value : operations) {
+    const QJsonObject op = value.toObject();
+    if (op.contains(QStringLiteral("error"))) {
+      time.partial = true;
+    } else if (op.contains(QStringLiteral("toolpath"))) {
+      time.minutes += op.value(QStringLiteral("duration")).toDouble();
+    }
+  }
+  return time;
 }
 
 bool ToolpathScene::empty() const {

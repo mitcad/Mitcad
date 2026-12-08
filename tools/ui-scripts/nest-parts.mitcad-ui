@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Nest Parts (mitcad#3698, follow-up of mitcad#3362; app/COMMANDS.md "Nest
+# Parts") on nest-parts.json (a side 300 x 200, F1.b0, and a shelf
+# 200 x 100, F2.b0, both 18 thick, on the root):
+#   1. Nest Parts…: both bodies offered and checked; the first row's part
+#      twice, the other once, on a 1000 x 500 stock sheet 6 mm apart and
+#      10 mm from its edges: three copies on one sheet, with its setup
+#      Nest 1 S01.
+#   2. The copies drawn where the nest places them, beside the boards.
+#      With the boards hidden only the copies are left: a click on a
+#      copy's face selects the board's own face (the input an operation of
+#      the sheet's setup takes for every copy of it on the sheet), and the
+#      face is highlighted on the copies of its board only, and where the
+#      board is too once it is shown again (mitcad#3758).
+#   3. A joint's animation and a motion study's playback keep the copies
+#      drawn on their sheets (mitcad#3758; details at the step).
+# Run by tools/ui-nest-parts-test.sh (Linux), tools/ui-windows-nest-parts-
+# test.ps1 and tools/ui-macos-nest-parts-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# 1. The dialog.
+mark
+command make.cam_nest_parts
+focus-dialog '^Nest Parts$'
+expect-log '^Nest Parts dialog opened: 2 part\(s\)$'
+expect-widget-property nestPartsPart1 checked true
+expect-widget-property nestPartsPart2 checked true
+expect-widget-property nestPartsOk enabled true
+focus-widget nestPartsCopies1
+key Ctrl+a
+type '2'
+key Tab
+focus-widget nestPartsStockWidth1
+key Ctrl+a
+type '1000'
+key Tab
+focus-widget nestPartsStockHeight1
+key Ctrl+a
+type '500'
+key Tab
+focus-widget nestPartsSpacing
+key Ctrl+a
+type '6'
+key Tab
+focus-widget nestPartsEdge
+key Ctrl+a
+type '10'
+key Tab
+expect-widget-property nestPartsCopies1 value 2
+expect-widget-property nestPartsCopies2 value 1
+expect-widget-property nestPartsStockWidth1 value 1000
+expect-widget-property nestPartsStockHeight1 value 500
+expect-widget-property nestPartsSpacing value 6
+expect-widget-property nestPartsEdge value 10
+expect-widget-property nestPartsOffcut currentText 'None'
+expect-widget-property nestPartsTemplate currentText 'None'
+mark
+button '.*' nestPartsOk
+wait-log '^Nest Parts: 3 of 3 copies on 1 sheet\(s\), 0 issue\(s\)$' 60
+expect-dialog-gone '^Nest Parts$'
+focus-main
+wait-log '^CAM states: Nest 1 S01: no operations$' 30
+wait-idle
+
+# 2. The copies in the view, and a face picked on one.
+wait-log '^Nest copies shown: Nest 1 S01 3$' 30
+wait-log '^Bodies shown: F1[.]b0, F2[.]b0, .*nested 1/S01-' 30
+mark
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":false}'
+model-command '{"cmd":"set_body_visible","uid":"F2.b0","visible":false}'
+wait-log '^Bodies shown: F[12][.]b0 nested 1/S01-[0-9]+, F[12][.]b0 nested 1/S01-[0-9]+, F[12][.]b0 nested 1/S01-[0-9]+$' 30
+wait-idle
+command view.top
+command view.fit
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/[^ ]+ at ' 20
+click-pick 'face F1[.]b0/'
+wait-log '^Selected: 1 face \[face [^ ]+ of F1[.]b0\]$' 30
+wait-log '^Nest copies highlighted: 2$' 30
+# The hidden board's face on its two copies only, not where the board is
+# (mitcad#3758); with the board shown again, there too.
+wait-log '^View highlight places: face F1[.]b0/[^;]+; face F1[.]b0/[^;]+$' 30
+expect-no-log '^View highlight places: face F1[.]b0/[^;]+; face F1[.]b0/[^;]+; face '
+mark
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":true}'
+wait-log '^View highlight places: face F1[.]b0/[^;]+; face F1[.]b0/[^;]+; face F1[.]b0/[^;]+$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Nest copies highlighted: 0$' 30
+wait-idle
+
+# 3. The copies during a joint's animation and a motion study's playback
+#    (mitcad#3758): Base:1 (grounded, F3.b0) and Arm:1 (F4.b0) turning on
+#    it by the revolute Joint1, the arm nested on a sheet of its own (Nest 2
+#    S01). Animate Joint and the study's Play keep the four copies on their
+#    sheets in every frame, also the arm's while its source turns, and the
+#    pose after them draws them too.
+mark
+model-command '{"cmd":"create_component","name":"Base"}'
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,300],"length":120,"width":40,"height":10,"operation":"new_body"}}'
+model-command '{"cmd":"activate_component","component":"Root"}'
+model-command '{"cmd":"create_component","name":"Arm","transform":{"translation":[0,315,30]}}'
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":60,"width":10,"height":5,"operation":"new_body"}}'
+model-command '{"cmd":"activate_component","component":"Root"}'
+model-command '{"cmd":"ground_occurrence","occurrence":"Base:1"}'
+model-command '{"cmd":"add_joint","kind":"revolute","flip":true,"position":{"rz":0},"a":{"occurrence":"Arm:1","geometry":{"body":"F4.b0","face":"F4:bottom"}},"b":{"occurrence":"Base:1","geometry":{"body":"F3.b0","face":"F3:top"},"frame_override":{"origin":[30,320,10]}}}'
+wait-idle
+wait-log '^Bodies shown: .*F4[.]b0 in O2' 30
+mark
+model-command '{"cmd":"nest_parts","parts":[{"body":"F4.b0","occurrence":"O2"}],"stocks":[{"kind":"rectangle","width":300,"height":200}]}'
+wait-log '^Nest copies shown: Nest 1 S01 3, Nest 2 S01 1$' 30
+wait-log '^Bodies shown: .*F4[.]b0 in O2 nested 2/S01-1' 30
+wait-idle
+mark
+command assemble.animate_joint
+wait-log '^Animating Joint1 rz: back and forth from ' 30
+wait-log '^Nest copies in a pose: 4 of 4 on their sheets [(]a playback frame[)]$' 30
+wait-log '^Animation of Joint1: pass ' 30
+expect-no-log '^Nest copies in a pose: [0-3] of 4 '
+mark
+command assemble.animate_joint
+wait-log '^Animation of Joint1 stopped: Animate Joint again' 30
+wait-log '^Nest copies in a pose: 4 of 4 on their sheets [(]the pose back[)]$' 30
+wait-idle
+model-command '{"cmd":"add_motion_study","name":"Swing","steps":20,"keys":[{"joint":"Joint1","motion":"rz","points":[[0,0],[20,"90 deg"]]}]}'
+wait-idle
+mark
+command assemble.motion_study
+wait-log '^Motion study Swing opened: ' 30
+focus-dialog '^Motion Study$'
+wait-idle
+mark
+button '^Play$'
+wait-log '^Playing Swing from step ' 30
+wait-log '^Played Swing to step 20: ' 60
+expect-log '^Nest copies in a pose: 4 of 4 on their sheets [(]a playback frame[)]$'
+expect-no-log '^Nest copies in a pose: [0-3] of 4 '
+mark
+key Escape
+wait-log '^Motion study Swing closed$' 30
+focus-main
+expect-log '^Nest copies in a pose: 4 of 4 on their sheets [(]the pose back[)]$'
+wait-idle

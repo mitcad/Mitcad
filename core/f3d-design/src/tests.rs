@@ -1825,6 +1825,74 @@ fn unnamed_components_get_their_default_name() {
 /// centre line.
 #[test]
 fn sweep_and_loft_inputs() {
+    let items = sweep_and_loft_items([1, 1, 1, 1]);
+    let curve = json!({"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Sketch1",
+                       "sketch_timeline_index": 0, "id": "c0"});
+    let profile = json!({"kind": "profile", "sketch": "Sketch1", "sketch_timeline_index": 0});
+    let sweep = &items[2]["detail"];
+    assert_eq!(items[2]["objectType"], "SweepFeature");
+    assert_eq!(sweep["operation"], "NewBodyFeatureOperation");
+    assert_eq!(sweep["profile"], json!([profile]));
+    assert_eq!(
+        sweep["path"],
+        json!([{"_type": "PathEntity", "entity": curve}])
+    );
+    assert_eq!(sweep["distanceOne"]["name"], "d10");
+    assert!(sweep.get("guideRail").is_none() && sweep.get("guideSurfaces").is_none());
+    let loft = &items[3]["detail"];
+    assert_eq!(items[3]["objectType"], "LoftFeature");
+    assert_eq!(loft["operation"], "JoinFeatureOperation");
+    assert_eq!(
+        loft["centerLineOrRails"],
+        json!([[{"_type": "PathEntity", "entity": curve}]])
+    );
+    assert_eq!(loft["centerLineOrRails.isCenterLine"], true);
+    let sections = loft["loftSections"].as_array().unwrap();
+    assert_eq!(sections.len(), 2);
+    assert_eq!(sections[0]["entity"], profile);
+    assert_eq!(
+        sections[0]["endCondition"],
+        json!({"_type": "LoftFreeEndCondition"})
+    );
+    assert_eq!(
+        sections[1]["entity"],
+        json!({"kind": "sketch_entity", "objectType": "SketchPoint", "sketch": "Sketch1",
+               "sketch_timeline_index": 0, "id": "p1"})
+    );
+    assert_eq!(
+        sections[1]["endCondition"]["_type"],
+        "LoftPointTangentEndCondition"
+    );
+    assert_eq!(sections[1]["endCondition"]["weight"]["value"], 1.5);
+}
+
+/// A loft's Tangent Edges flag (mitcad#2195): the four option bytes after
+/// the root part all `01` (as in every loft of the test files) give
+/// `isTangentEdgesMerged` true; a `00` in any of them gives no flag (which
+/// of the four is the flag is not known), and the rest of the loft decodes
+/// as before.
+#[test]
+fn loft_tangent_edges_from_the_option_bytes() {
+    let items = sweep_and_loft_items([1, 1, 1, 1]);
+    assert_eq!(items[3]["detail"]["isTangentEdgesMerged"], true);
+    for off in 0..4 {
+        let mut options = [1u8; 4];
+        options[off] = 0;
+        let items = sweep_and_loft_items(options);
+        let loft = &items[3]["detail"];
+        assert_eq!(items[3]["objectType"], "LoftFeature");
+        assert!(
+            loft.get("isTangentEdgesMerged").is_none(),
+            "option byte {off} off: {loft}"
+        );
+        assert_eq!(loft["operation"], "JoinFeatureOperation");
+        assert_eq!(loft["loftSections"].as_array().unwrap().len(), 2);
+    }
+}
+
+/// The timeline items of a design with a sketch, a sweep and a loft whose
+/// four option bytes after the root part are `loft_options`.
+fn sweep_and_loft_items(loft_options: [u8; 4]) -> Vec<serde_json::Value> {
     const SWEEP: &str = "FCBB1707-4450-46B3-9E65-0F61682EA8CA";
     let mut d = sample();
     for (g, v) in [
@@ -1931,7 +1999,7 @@ fn sweep_and_loft_inputs() {
         LOFT,
         cat(&[
             &[0, 0],
-            &[1, 1, 1, 1],
+            &loft_options,
             &u32b(1),
             &r(110),
             &(-1i32).to_le_bytes(),
@@ -1978,45 +2046,7 @@ fn sweep_and_loft_inputs() {
     );
     let (m, b) = d.streams();
     let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
-    let items = v["timeline"]["items"].as_array().unwrap();
-    let curve = json!({"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Sketch1",
-                       "sketch_timeline_index": 0, "id": "c0"});
-    let profile = json!({"kind": "profile", "sketch": "Sketch1", "sketch_timeline_index": 0});
-    let sweep = &items[2]["detail"];
-    assert_eq!(items[2]["objectType"], "SweepFeature");
-    assert_eq!(sweep["operation"], "NewBodyFeatureOperation");
-    assert_eq!(sweep["profile"], json!([profile]));
-    assert_eq!(
-        sweep["path"],
-        json!([{"_type": "PathEntity", "entity": curve}])
-    );
-    assert_eq!(sweep["distanceOne"]["name"], "d10");
-    assert!(sweep.get("guideRail").is_none() && sweep.get("guideSurfaces").is_none());
-    let loft = &items[3]["detail"];
-    assert_eq!(items[3]["objectType"], "LoftFeature");
-    assert_eq!(loft["operation"], "JoinFeatureOperation");
-    assert_eq!(
-        loft["centerLineOrRails"],
-        json!([[{"_type": "PathEntity", "entity": curve}]])
-    );
-    assert_eq!(loft["centerLineOrRails.isCenterLine"], true);
-    let sections = loft["loftSections"].as_array().unwrap();
-    assert_eq!(sections.len(), 2);
-    assert_eq!(sections[0]["entity"], profile);
-    assert_eq!(
-        sections[0]["endCondition"],
-        json!({"_type": "LoftFreeEndCondition"})
-    );
-    assert_eq!(
-        sections[1]["entity"],
-        json!({"kind": "sketch_entity", "objectType": "SketchPoint", "sketch": "Sketch1",
-               "sketch_timeline_index": 0, "id": "p1"})
-    );
-    assert_eq!(
-        sections[1]["endCondition"]["_type"],
-        "LoftPointTangentEndCondition"
-    );
-    assert_eq!(sections[1]["endCondition"]["weight"]["value"], 1.5);
+    v["timeline"]["items"].as_array().unwrap().clone()
 }
 
 #[test]
@@ -5619,6 +5649,105 @@ fn placements_of_paths_inside_an_inserted_design_are_kept_apart() {
     );
 }
 
+/// The placements of a pattern of occurrences' copy (mitcad#3674): its
+/// object names no path and has the pattern as its first item, whose
+/// record names the occurrence it copies. It is the copy's, the
+/// occurrence of the same component stored at its matrix, and leaves the
+/// copied occurrence's own placements as they are; an object whose matrix
+/// is no copy's is no one's. Objects of paths on inside an occurrence,
+/// which name no path either and start with its item, leave its own (the
+/// one starting at its stored transform) as it is, read before or after
+/// it.
+#[test]
+fn a_pattern_copys_placements_are_the_copys() {
+    let mut d = sample();
+    for (g, v) in [
+        (OCCURRENCE_PLACEMENTS, 4),
+        (OCCURRENCE_ITEM, 2),
+        (OCCURRENCE_REF, 0),
+        (RECTANGULAR_OCCURRENCE_PATTERN, 1),
+    ] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(
+        3,
+        TIMELINE,
+        cat(&[&[0, 0], &r(1), &u32b(4), &r(10), &r(20), &r(100), &r(140)]),
+    );
+    // The occurrence item made occurrence 80 (Pin, at x = 10 cm); the
+    // pattern copies it, its record naming 80.
+    d.obj(
+        100,
+        OCCURRENCE_ITEM,
+        cat(&[&[0, 0], &r(101), &tail(-1, "", 1, "", [0, 0, 0], 102)]),
+    );
+    d.obj(101, OCCURRENCE_REF, cat(&[&[0, 0], &r(80), &r(100)]));
+    d.obj(102, HEALTH, vec![0, 0]);
+    d.obj(
+        140,
+        RECTANGULAR_OCCURRENCE_PATTERN,
+        cat(&[
+            &[0, 0],
+            &r(141),
+            &tail(-1, "R-Pattern", 1, "", [0, 0, 0], 142),
+        ]),
+    );
+    d.obj(141, OCCURRENCE_REF, cat(&[&[0, 0], &r(80), &r(140)]));
+    d.obj(142, HEALTH, vec![0, 0]);
+    let at = |x: f64, y: f64| {
+        [
+            1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, y, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ]
+    };
+    let (own, copy, nowhere) = (at(10.0, 0.0), at(10.0, 20.0), at(10.0, 40.0));
+    // The copy: occurrence 85 of Pin, 20 cm along y.
+    d.obj(
+        85,
+        OCCURRENCE,
+        cat(&[&[0, 0], &r(5), &[0], &f64s(&copy), &u32b(0), &r(86)]),
+    );
+    d.obj(86, OCCURRENCE_CONTAINER, cat(&[&[0, 0], &r(85), &r(2)]));
+    // No path: occurrence 80's own (its item), then the pattern's two
+    // (the copy's, and one at no occurrence). Before and after them, two
+    // of paths on inside 80 (its item first, at a part inside it): not
+    // 80's own, whose first matrix is its stored transform.
+    let steps = |item: u64, m: &[f64; 16]| {
+        cat(&[&[0, 0], &r(2), &u32b(1), &[1, 0], &r(item), &[0], &f64s(m)])
+    };
+    let (inside, inside_too) = (at(10.0, 5.0), at(12.0, 0.0));
+    for (id, data) in [
+        (94, steps(100, &inside)),
+        (95, steps(100, &own)),
+        (96, steps(140, &copy)),
+        (97, steps(140, &nowhere)),
+        (98, steps(100, &inside_too)),
+    ] {
+        d.obj(id, OCCURRENCE_PLACEMENTS, data);
+    }
+    let (m, b) = d.streams();
+    let design = Design::parse(&m, b).unwrap();
+    let v = serde_json::to_value(design.dump("assembly.f3d", "Design1")).unwrap();
+    let placements = |id: u64| {
+        v["occurrences"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["_f3d"]["object_id"] == id)
+            .unwrap_or_else(|| panic!("occurrence {id}"))["_f3d"]["placements"]
+            .clone()
+    };
+    let rows = |m: &[f64; 16]| json!([&m[0..4], &m[4..8], &m[8..12], &m[12..16]]);
+    assert_eq!(
+        placements(80),
+        json!([{"index": 2, "object_id": 100, "transform": rows(&own)}])
+    );
+    assert_eq!(
+        placements(85),
+        json!([{"index": 3, "object_id": 140, "transform": rows(&copy)}])
+    );
+}
+
 /// An input slot's role key carries the placement of the occurrence the
 /// entity it holds is in (mitcad#196): 16 doubles, a row-major 4 x 4
 /// transform in cm.
@@ -5691,7 +5820,8 @@ fn a_slot_carries_the_placement_of_its_entitys_occurrence() {
 /// occurrence path, its last reference list the path from the root down;
 /// one whose path list is empty hides the one occurrence it refers to (a
 /// top-level occurrence of another document's component); one whose path
-/// goes on inside another document hides nothing here. Occurrences without
+/// goes on inside another document hides nothing here but is kept as the
+/// occurrence's `_f3d.hidden_inside` (mitcad#2966). Occurrences without
 /// one keep their light bulbs unknown.
 #[test]
 fn hidden_occurrences_turn_their_light_bulbs_off() {
@@ -5745,7 +5875,7 @@ fn hidden_occurrences_turn_their_light_bulbs_off() {
                 )
             })
             .collect();
-        bulbs
+        (bulbs, v["occurrences"].clone())
     };
     // The path list after the slots: `u32 n | n × ref` (here [80]).
     let path_of_80 = cat(&[
@@ -5780,7 +5910,21 @@ fn hidden_occurrences_turn_their_light_bulbs_off() {
         &r(85),
         &context_ref(0x5555, key, OCCURRENCE),
     ]);
-    let bulbs = make(&[path_of_80, only_83, inside_85]);
+    let (bulbs, occurrences) = make(&[path_of_80, only_83, inside_85]);
+    // The path inside the other document is the occurrence's to hide
+    // there (mitcad#2966): the level inside by its object id in that
+    // document's file.
+    let hidden_inside = |id: u64| {
+        occurrences
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["_f3d"]["object_id"] == json!(id))
+            .map(|o| o["_f3d"]["hidden_inside"].clone())
+            .unwrap()
+    };
+    assert_eq!(hidden_inside(85), json!([[0x5555]]), "{occurrences}");
+    assert_eq!(hidden_inside(83), Value::Null, "{occurrences}");
     let bulb = |id: u64| {
         bulbs
             .iter()
@@ -5792,7 +5936,7 @@ fn hidden_occurrences_turn_their_light_bulbs_off() {
     assert_eq!(bulb(83), json!(false), "{bulbs:?}");
     assert_eq!(bulb(85), Value::Null, "{bulbs:?}");
     // Without the objects every light bulb stays unknown.
-    assert!(make(&[]).iter().all(|(_, b)| b.is_null()));
+    assert!(make(&[]).0.iter().all(|(_, b)| b.is_null()));
 }
 
 /// A derive item (mitcad#324): the source design (an assembly of another

@@ -209,6 +209,12 @@ impl DocState {
                         if let Some(subject @ Subject::FlatPattern { .. }) = &mut view.subject {
                             renamed(subject, *rename);
                         }
+                        // What its recorded bodies stand for (mitcad#3649).
+                        if let Some(scope) = &mut view.scope {
+                            for body in scope.bodies_mut() {
+                                renamed(body, *rename);
+                            }
+                        }
                         // A drawn line's or arc's references too (mitcad#3323).
                         let picks = view
                             .annotations
@@ -270,6 +276,18 @@ fn follow_body_paths(
         for view in drawing.sheets.iter_mut().flat_map(|s| s.views.iter_mut()) {
             if let Some(Subject::Bodies { bodies: shown }) = &mut view.subject {
                 for body in shown.iter_mut() {
+                    if bodies.contains(&body.body)
+                        && let Some(path) = body.occurrence.as_mut()
+                        && let Some(new) = map(from, &path.0)
+                    {
+                        path.0 = new;
+                    }
+                }
+            }
+            // What its recorded bodies stand for (mitcad#3649), as chosen
+            // bodies.
+            if let Some(scope) = &mut view.scope {
+                for body in scope.bodies_mut() {
                     if bodies.contains(&body.body)
                         && let Some(path) = body.occurrence.as_mut()
                         && let Some(new) = map(from, &path.0)

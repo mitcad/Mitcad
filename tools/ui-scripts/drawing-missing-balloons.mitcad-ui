@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# A Bill of Materials' missing balloons (mitcad#3646, GitHub
+# mitcad/Mitcad#1240) on drawing-missing-balloons.json: the list was placed
+# with its balloons, then the design gained Component3, whose row has none.
+# Run in the layout the wrapper starts (Docked and Floating).
+#   1. The list's context menu: Add Missing Balloons, Hide, Delete and,
+#      after a separator, Copy (mitcad#3651). Add
+#      Missing Balloons puts one balloon on Component3's row (item 3) in one
+#      undo step; the two balloons there keep their numbers; the status bar
+#      says how many were added.
+#   2. Again: every item has its balloon; nothing changes, no undo step.
+#   3. Undo takes the new balloon away alone; redo brings it back.
+# Run by tools/ui-drawing-missing-balloons-test.sh (Linux),
+# tools/ui-windows-drawing-missing-balloons-test.ps1 (Windows) and
+# tools/ui-macos-drawing-missing-balloons-test.sh (macOS).
+expect-ever 'View area' 30
+wait-idle
+# The browser opens folded or expanded by the layout's height (26 rows do
+# not fit the Docked one), and a row logged before it folds is stale: the
+# rows folded by Collapse All, then the Drawings folder opened to reach
+# Drawing1's row.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Drawings at '
+wait-log '^Browser Root/Drawings/Drawing1 at ' 20
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing annotations drawn: 1 = 1 Component1 x2; 2 Component2 x1; 3 Component3 x1 [|] 2 = [12] [|] 3 = [12]$'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+sleep 300
+
+# 1. The list's menu; one balloon for the row without one.
+capture-undo-depth start
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Add Missing Balloons'
+wait-log '^Context menu: Add Missing Balloons [|] Hide [|] Delete [|] Copy$'
+wait-log '^Drawing command: .*"add_missing_balloons":true'
+wait-log '^Drawing missing balloons of 1: added 4; unfilled none; said: Added 1 balloon'
+wait-log '^Drawing annotations drawn: 1 = 1 Component1 x2; 2 Component2 x1; 3 Component3 x1 [|] 2 = [12] [|] 3 = [12] [|] 4 = 3$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 2. Again: nothing is missing, nothing changes.
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Add Missing Balloons'
+wait-log '^Drawing missing balloons of 1: added none; unfilled none; said: Every item of the Bill of Materials already has a balloon on its view[.]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 3. Undo and redo.
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 1 Component1 x2; 2 Component2 x1; 3 Component3 x1 [|] 2 = [12] [|] 3 = [12]$'
+wait-idle
+expect-undo-depth ${start} 0
+mark
+command edit.redo
+wait-log '^Drawing annotations drawn: 1 = 1 Component1 x2; 2 Component2 x1; 3 Component3 x1 [|] 2 = [12] [|] 3 = [12] [|] 4 = 3$'
+wait-idle
+expect-undo-depth ${start} 1

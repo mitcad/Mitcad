@@ -446,5 +446,13 @@ pub(super) fn remap_dimension(kind: &mut DimensionKind, map: &BTreeMap<EntityUid
             m(circle);
             m(point);
         }
+        // Tangent handles: their spline's and fit point's (mitcad#3619).
+        D::HandleLength { handle } => {
+            *handle = handle.remapped(|u| map.get(&u).copied().unwrap_or(u));
+        }
+        D::HandleAngle { handle, to, .. } => {
+            *handle = handle.remapped(|u| map.get(&u).copied().unwrap_or(u));
+            *to = to.remapped(|u| map.get(&u).copied().unwrap_or(u));
+        }
     }
 }

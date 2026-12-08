@@ -31,6 +31,8 @@ pub mod ffi {
         value2: f64,
         start_vertex: String,
         mid: Vec<f64>,
+        /// A variable set's natural law (mitcad#3687).
+        natural: bool,
         reference_face: String,
         flip: bool,
         curvature: bool,

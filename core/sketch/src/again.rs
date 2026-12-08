@@ -278,6 +278,8 @@ impl SketchEdit<'_> {
             if let super::pattern::PatternKind::Circular { center, .. } = &p.kind {
                 refs.push(Ref::Point(*center));
             }
+            // A guide curve (mitcad#3525).
+            refs.extend(p.guide().map(|g| Ref::Curve(g.curve)));
             hold(&refs, p.id.to_string());
         }
         // An offset of the projection moves when its curves go one to one

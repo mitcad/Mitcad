@@ -547,3 +547,75 @@ fn usdz_export_writes_a_meshs_own_texture_coordinates() {
     // The coordinates differ across the cube: not all one corner's.
     assert!(st.iter().any(|uv| uv[0] > 0.5) && st.iter().any(|uv| uv[0] < 0.5));
 }
+
+#[test]
+fn a_textured_materials_colour_factor_is_its_tint() {
+    // glTF multiplies the base colour image by the base colour factor
+    // (mitcad#3712): a factor that is not white is kept as the texture's
+    // tint (sRGB), the base colour as before; the display colour is the
+    // base colour tinted.
+    use mitcad_usdz::sdf::Value as Usd;
+    let factor = [0.5, 0.25, 0.125];
+    let mut scene = testfile::textured_cube();
+    scene.materials[0].base_color = [factor[0], factor[1], factor[2], 1.0];
+    let (mut doc, wood) = imported_wood(&scene, "tinted.glb");
+    let tint = wood["texture"]["tint"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no tint: {wood}"))
+        .clone();
+    for i in 0..3 {
+        let t = tint[i].as_f64().unwrap();
+        assert!((t - mitcad_gltf::srgb(factor[i])).abs() < 1e-9, "{wood}");
+        assert!(
+            (wood["base_color"][i].as_f64().unwrap() - t).abs() < 1e-9,
+            "{wood}"
+        );
+        // The base colour times the tint in linear light: the factor
+        // squared.
+        let shown = wood["display_color"][i].as_f64().unwrap();
+        assert!(
+            (shown - mitcad_gltf::srgb(factor[i] * factor[i])).abs() < 1e-9,
+            "{wood}"
+        );
+    }
+
+    // The USDZ export scales the image by the tint (linear: the factor
+    // again).
+    let dir = mitcad_model::testing::unique_temp_dir("gltf-tint-usdz");
+    let path = dir.join("tinted.usdz").to_str().unwrap().to_owned();
+    command(&mut doc, json!({"cmd": "export", "path": path})).unwrap();
+    let package = mitcad_usdz::read_package(&std::fs::read(&path).unwrap()).unwrap();
+    let layer = &package.layer;
+    let scale = layer
+        .specs
+        .iter()
+        .map(|s| s.path.to_string())
+        .filter(|p| p.ends_with("/Texture"))
+        .find_map(|p| {
+            layer
+                .field(&format!("{p}.inputs:scale"), "default")
+                .cloned()
+        })
+        .expect("a texture with a scale");
+    let Usd::Vec4f(scale) = scale else {
+        panic!("scale {scale:?}")
+    };
+    for i in 0..3 {
+        assert!((f64::from(scale[i]) - factor[i]).abs() < 1e-5, "{scale:?}");
+    }
+    assert_eq!(scale[3], 1.0);
+
+    // A white factor (the textured cube's own) gives no tint and no scale.
+    let (mut doc, wood) = imported_wood(&testfile::textured_cube(), "white.glb");
+    assert!(wood["texture"].get("tint").is_none(), "{wood}");
+    assert_eq!(wood["display_color"], wood["base_color"]);
+    let path = dir.join("white.usdz").to_str().unwrap().to_owned();
+    command(&mut doc, json!({"cmd": "export", "path": path})).unwrap();
+    let package = mitcad_usdz::read_package(&std::fs::read(&path).unwrap()).unwrap();
+    let layer = &package.layer;
+    assert!(layer.specs.iter().map(|s| s.path.to_string()).all(|p| {
+        layer
+            .field(&format!("{p}.inputs:scale"), "default")
+            .is_none()
+    }));
+}

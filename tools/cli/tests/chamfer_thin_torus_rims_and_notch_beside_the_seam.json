@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3757 (port patch 3757, a stress corpus item): the upper half of a torus of 1000 across with a section of 1, a notch of 0.12 (0.25 high) centred on the flat face's outer rim with its near side 1e-5 clear of the torus' seam, both rims and the notch's edge chamfered 0.05 on the flat face and 0.1 on the other face. The chamfer failed ('the distance may be too large for the edges'). With port patch 3757 (a walk's step that went over a cut-out of a face, its end outside that face, is too large and halved) one closed body, the volume of the OCCT lab's build (its part near the notch within 1e-7 of the exact mitred volume)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "torus", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 1000.0, "section_diameter": 1.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, -1.5], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-501.5, -501.5], "length": 1003.0, "width": 1003.0, "height": 1.5, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [500.4999964023975, 0.0600099998562157], "diameter": 0.12, "height": 0.25, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F2:top}#1", "E{F1:side0|F2:top}#0", "E{F2:top|F3:side0}"], "size": {"type": "two_distances", "distance1": 0.05, "distance2": 0.1}, "reference_face": "F2:top"}]}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F1.b0", "volume": 1217.02002, "tolerance": 1e-05}}
+]

@@ -60,9 +60,18 @@ cleanup() {
     echo "Update failed: $failure"
     # The old app reads the saved failure on restart. Do not restart while
     # the original process is still alive (for example after the timeout).
-    if ! kill -0 "$old_pid" 2>/dev/null && [ -d "$target" ]; then restart || true; fi
+    if ! kill -0 "$old_pid" 2>/dev/null && [ -d "$target" ] &&
+       "$work/mitcad-updater" --bundle-idle "$target"; then
+      restart || true
+    fi
   fi
-  if [ -n "$swap" ] && { [ "$success" -eq 1 ] || [ "$replaced" -eq 0 ]; }; then /bin/rm -rf "$swap"; fi
+  if [ -n "$swap" ] && { [ "$success" -eq 1 ] || [ "$replaced" -eq 0 ]; }; then
+    if "$work/mitcad-updater" --bundle-idle "$swap/new.app"; then
+      /bin/rm -rf "$swap"
+    else
+      echo "Update: a bundle still in use was kept at $swap/new.app"
+    fi
+  fi
   /bin/rm -f "$image" "$0" "$work/mitcad-updater"
   if [ "$attached" -eq 0 ]; then /bin/rmdir "$mount" 2>/dev/null || true; fi
   exit "$result"
@@ -71,6 +80,8 @@ trap cleanup EXIT
 fail() { failure=$1; exit 1; }
 trap 'fail "the macOS update was interrupted"' HUP INT TERM
 
+started=$("$work/mitcad-updater" --process-start "$$") || fail 'cannot identify the macOS update helper'
+echo "Update helper: $$ $started"
 echo "Update: waiting for process $old_pid to quit"
 count=0
 while kill -0 "$old_pid" 2>/dev/null; do
@@ -110,19 +121,38 @@ elif [ -e "$source/Contents/_CodeSignature" ] ||
 fi
 swap=$(/usr/bin/mktemp -d "$parent/.mitcad-update.XXXXXX") || fail 'cannot prepare a copy beside the application'
 echo 'Update: copying the new bundle beside the installed application'
+# The application passes the gate only in an update test build.
+if [ -n "${MITCAD_TEST_UPDATE_COPY_GATE:-}" ]; then
+  count=0
+  while [ ! -f "$MITCAD_TEST_UPDATE_COPY_GATE" ]; do
+    [ "$count" -lt 60 ] || fail 'the update fixture did not release the copy step'
+    /bin/sleep 1
+    count=$((count + 1))
+  done
+fi
 /usr/bin/ditto --rsrc --extattr "$source" "$swap/new.app" || fail 'cannot copy the new application'
 if [ "$signed" -eq 1 ]; then
   /usr/bin/codesign --verify --deep --strict "$swap/new.app" || fail 'the copied bundle code signature is invalid'
 fi
-echo 'Update: atomically exchanging the old and new bundles'
-"$work/mitcad-updater" --swap "$target" "$swap/new.app" || fail 'cannot atomically exchange the application bundles'
-replaced=1
 if /usr/bin/hdiutil detach "$mount"; then
   attached=0
   echo 'Update: detached the disk image'
 else
   fail 'cannot detach the update disk image'
 fi
+echo 'Update: atomically exchanging the old and new bundles'
+count=0
+while :; do
+  "$work/mitcad-updater" --swap "$target" "$swap/new.app"
+  result=$?
+  [ "$result" -ne 0 ] || break
+  [ "$result" -eq 3 ] || fail 'cannot atomically exchange the application bundles'
+  if [ "$count" -eq 0 ]; then echo 'Update: waiting for the installed application to close'; fi
+  [ "$count" -lt 300 ] || fail 'the installed application was still running after five minutes'
+  /bin/sleep 1
+  count=$((count + 1))
+done
+replaced=1
 echo "Update: relaunching $target"
 restart || fail 'Launch Services could not restart the application'
 success=1

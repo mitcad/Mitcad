@@ -26,6 +26,7 @@
 #include "SketchPreferences.hpp"
 #include "SketchTool.hpp"
 #include "ToolSupport.hpp"
+#include "TrimPiece.hpp"
 
 namespace mitcad::sketch {
 namespace {
@@ -65,114 +66,15 @@ BlockerKind blockerKind(const SketchModel& model, const QString& id) {
 // ---------------------------------------------------------------------------
 // Trim and Extend
 
-// The parameters of the piece of a curve between the curves crossing it
-// around `at`: from `lo` to `hi`, which on a closed curve may run past the
-// curve's range by up to one `period`.
-struct PieceRange {
-  double lo = 0.0;
-  double hi = 0.0;
-  bool closedSpline = false;
-  double period = kTwoPi;
-
-  // The curve's parameter of `u` on the piece (a closed spline's wrapped
-  // into its range).
-  double wrapped(const Curve2& curve, double u) const {
-    if (closedSpline) {
-      return u < curve.t0() ? u + period : u > curve.t1() ? u - period : u;
-    }
-    return u;
-  }
-};
-
-PieceRange trimRange(const SketchModel& model, const CurveData& c, const V2& at) {
-  std::vector<double> cuts;
-  for (const CurveData& other : model.curves) {
-    if (other.id == c.id) {
-      continue;
-    }
-    for (const V2& hit : intersections(c.curve, other.curve)) {
-      cuts.push_back(c.curve.parameterOf(hit));
-    }
-    for (const QString& id : {other.start, other.end}) {
-      const auto p = model.pointAt(id);
-      if (p && c.curve.distanceTo(*p) < 1e-6) {
-        cuts.push_back(c.curve.parameterOf(*p));
-      }
-    }
-  }
-  for (const PointData& p : model.points) {
-    // Not its own points: a spline's fit points are on it (mitcad#783).
-    if (!c.points.contains(p.id) && p.id != c.center && c.curve.distanceTo(p.at) < 1e-6) {
-      cuts.push_back(c.curve.parameterOf(p.at));
-    }
-  }
-  const double t = c.curve.parameterOf(at);
-  double lo = c.curve.t0();
-  double hi = c.curve.t1();
-  // A closed spline (mitcad#783) wraps around over its parameter range as
-  // a circle does over a turn.
-  const bool closedSpline = c.curve.type == Curve2::Type::Spline &&
-                            dist(c.curve.startPoint(), c.curve.endPoint()) <= 1e-9;
-  const double period = closedSpline ? c.curve.t1() - c.curve.t0() : kTwoPi;
-  if (c.curve.isClosed() || closedSpline) {
-    std::sort(cuts.begin(), cuts.end());
-    cuts.erase(std::unique(cuts.begin(), cuts.end(), [](double a, double b) { return std::abs(a - b) < 1e-9; }),
-               cuts.end());
-    if (cuts.size() >= 2) {
-      const auto above = std::upper_bound(cuts.begin(), cuts.end(), t);
-      hi = above == cuts.end() ? cuts.front() + period : *above;
-      lo = above == cuts.begin() ? cuts.back() - period : *(above - 1);
-    }
-  } else {
-    for (const double cut : cuts) {
-      if (cut <= c.curve.t0() + 1e-9 || cut >= c.curve.t1() - 1e-9) {
-        continue;
-      }
-      if (cut <= t) {
-        lo = std::max(lo, cut);
-      } else {
-        hi = std::min(hi, cut);
-      }
-    }
-  }
-  PieceRange range;
-  range.lo = lo;
-  range.hi = hi;
-  range.closedSpline = closedSpline;
-  range.period = period;
-  return range;
+// The piece of a curve between its cuts around `at` (TrimPiece.hpp, the
+// model's rule, mitcad#3681): the curves crossing it and the sketch points
+// lying on it.
+PieceRange pieceRange(const SketchModel& model, const CurveData& c, const V2& at) {
+  return trimRange(model.curves, model.points, c, at);
 }
 
-// Whether two ranges of one curve are the same piece (a closed curve's
-// counted round, mitcad#2524).
-bool samePiece(const CurveData& c, const PieceRange& a, const PieceRange& b) {
-  constexpr double kTolerance = 1e-9;
-  if (c.curve.isClosed() || a.closedSpline) {
-    return std::abs(std::remainder(a.lo - b.lo, a.period)) <= kTolerance &&
-           std::abs(std::remainder(a.hi - b.hi, a.period)) <= kTolerance;
-  }
-  return std::abs(a.lo - b.lo) <= kTolerance && std::abs(a.hi - b.hi) <= kTolerance;
-}
-
-// The points of a piece, about `step` mm apart (a line's: its ends).
-std::vector<V2> piecePoints(const CurveData& c, const PieceRange& range, double step) {
-  std::vector<V2> piece;
-  const double lo = range.lo;
-  const double hi = range.hi;
-  const double length = (hi - lo) * (c.curve.type == Curve2::Type::Line ? norm(c.curve.b - c.curve.a)
-                                                                        : std::max(c.curve.radius, 1.0));
-  const int count = c.curve.type == Curve2::Type::Line
-                        ? 1
-                        : std::clamp(static_cast<int>(std::abs(length) / std::max(step, 1e-6)), 8, 400);
-  for (int i = 0; i <= count; ++i) {
-    piece.push_back(c.curve.at(range.wrapped(c.curve, lo + (hi - lo) * i / count)));
-  }
-  return piece;
-}
-
-// The piece of a curve between the curves crossing it around `at`.
 std::vector<V2> trimPiece(const SketchModel& model, const CurveData& c, const V2& at, double step) {
-  return piecePoints(c, trimRange(model, c, at), step);
+  return piecePoints(c, pieceRange(model, c, at), step);
 }
 
 // What a click on a curve does: Trim, Extend, Break (split at the crossings
@@ -238,7 +140,8 @@ public:
       m_c.hint(QObject::tr("Extend: click near the end of a line or an arc to extend it."));
       return;
     case ClickMode::Break:
-      m_c.hint(QObject::tr("Break: click a curve to split it where the curves around the click cross it."));
+      m_c.hint(QObject::tr(
+          "Break: click a curve to split it where the curves around the click cross it or points lie on it."));
       return;
     case ClickMode::Split:
       m_c.hint(QObject::tr("Split at Point: click a curve where it is to be split."));
@@ -338,7 +241,7 @@ private:
   // The piece of `c` at `at` added to the sweep's, once however often the
   // sweep passes over it.
   void addSwept(const CurveData& c, const V2& at) {
-    const PieceRange range = trimRange(m_c.model(), c, at);
+    const PieceRange range = pieceRange(m_c.model(), c, at);
     for (const SweptPiece& piece : m_swept) {
       if (piece.curve == c.id && samePiece(c, piece.range, range)) {
         return;
@@ -671,6 +574,9 @@ public:
 
   QString name() const override { return QObject::tr("Sketch Dimension"); }
   bool snaps() const override { return false; }
+  // A Fit Point Spline's tangent handle (mitcad#3619): its length, or its
+  // angle with a line, a sketch axis or another handle.
+  bool picksHandles() const override { return true; }
 
   void start() override {
     reset();
@@ -969,7 +875,8 @@ private:
     if (!d) {
       return;
     }
-    const QString value = d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle")
+    const QString value = d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle") ||
+                                  d->type == QStringLiteral("handle_angle")
                               ? QString::number(d->measured * 180.0 / kPi, 'f', 2)
                               : QString::number(d->measured / m_c.lengthScale(), 'f', 2);
     qDebug().noquote() << QStringLiteral("Sketch Dimension preview: %1 %2")
@@ -988,6 +895,10 @@ private:
     if (!side.isEmpty() && side != QStringLiteral("outside")) {
       kind += QStringLiteral(" ") + side;
     }
+    // A handle's angle to a line's other direction (mitcad#3619).
+    if (dimension.value(QStringLiteral("reverse")).toBool()) {
+      kind += QStringLiteral(" reverse");
+    }
     return kind;
   }
 
@@ -996,6 +907,11 @@ private:
   // and in sight (mitcad#866), read again after the document changed, or
   // the sketch's origin or an axis (mitcad#500).
   QString entityAt(const QPointF& screen) {
+    // A spline's handle tip first (mitcad#3619): it lies off the curve,
+    // where nothing else of the spline is picked.
+    if (const QString handle = m_c.handleAt(screen); !handle.isEmpty()) {
+      return handle;
+    }
     m_c.bodyGeometry(true);
     return m_c.entityAt(screen, PickAll | PickBody | PickAxes);
   }
@@ -1075,8 +991,8 @@ private:
       // The right-click menu's Driven named (mitcad#2055): it comes after a
       // pick, before the placing click.
       text = QObject::tr("Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or "
-                         "vertex (projected onto the sketch plane), or a sketch axis or the origin, then right-click "
-                         "for Driven.");
+                         "vertex (projected onto the sketch plane), a sketch axis or the origin, or a Fit Point "
+                         "Spline's handle, then right-click for Driven.");
       break;
     case State::Pick2:
       text = QObject::tr("Sketch Dimension: pick another point or curve. Right-click: Driven.");
@@ -1144,7 +1060,34 @@ private:
         set(QStringLiteral("distance"), {{"a", a}, {"b", b}});
       }
     };
-    if (picks.size() == 1) {
+    // A Fit Point Spline's tangent handle (mitcad#3619): its length alone;
+    // with a line or a sketch axis, the angle on the line's side the value
+    // is placed on; with another spline's or fit point's handle, the angle
+    // between them.
+    const bool handles =
+        std::any_of(picks.begin(), picks.end(), [&model](const QString& pick) { return model.isHandle(pick); });
+    if (handles && picks.size() == 1) {
+      set(QStringLiteral("handle_length"), {{"handle", picks.first()}});
+    } else if (handles && picks.size() == 2) {
+      const bool first = model.isHandle(picks[0]);
+      const QString handle = first ? picks[0] : picks[1];
+      const QString to = first ? picks[1] : picks[0];
+      const auto h = model.handle(handle);
+      if (const auto other = model.handle(to)) {
+        // The two sides of a fit point share its tangent.
+        if (other->curve == h->curve && other->point == h->point) {
+          return std::nullopt;
+        }
+        set(QStringLiteral("handle_angle"), {{"handle", handle}, {"to", to}});
+      } else if (const auto direction = model.lineDirection(to)) {
+        set(QStringLiteral("handle_angle"), {{"handle", handle}, {"to", to}});
+        d.json.insert(QStringLiteral("reverse"), dot(cursor - h->at, *direction) < 0.0);
+      } else {
+        return std::nullopt;
+      }
+    } else if (handles) {
+      return std::nullopt;
+    } else if (picks.size() == 1) {
       const CurveData* c = model.curve(picks.first());
       if (c == nullptr) {
         return std::nullopt;
@@ -1338,10 +1281,11 @@ private:
     m_placed = m_cursor;
     m_c.setHover(QString());
     prompt();
-    const bool angle = d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle");
+    const bool angle = d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle") ||
+                       d->type == QStringLiteral("handle_angle");
     // As the readouts show it (mitcad#3401); taken unchanged, the value
     // measured with every digit.
-    const QString value = angle ? angleNumberText(d->measured) : m_c.formatLength(d->measured);
+    const QString value = angle ? angleNumberText(d->measured, m_c.angleStyle()) : m_c.formatLength(d->measured);
     const QString exact =
         angle ? exactText(d->measured * 180.0 / kPi) : exactText(d->measured / m_c.lengthScale());
     const QJsonObject definition = d->json;
@@ -1574,7 +1518,8 @@ int needed(const QString& type, const QStringList& picks, const SketchModel& mod
     return 1;
   }
   if (type == QStringLiteral("horizontal_vertical")) {
-    return !picks.isEmpty() && isLine(model, picks.first()) ? 1 : 2;
+    // A line or a spline's tangent handle (mitcad#3619) alone.
+    return !picks.isEmpty() && (isLine(model, picks.first()) || model.isHandle(picks.first())) ? 1 : 2;
   }
   if (type == QStringLiteral("symmetric")) {
     return 3;
@@ -1659,6 +1604,46 @@ QString tangentPoint(const SketchModel& model, const QStringList& picks, const s
   return {};
 }
 
+// The constraints that take the tangent handles of Fit Point Splines
+// (mitcad#3619): Horizontal/Vertical on one, Parallel and Perpendicular with
+// a line, a sketch axis or another handle, Equal with another handle.
+bool takesHandles(const QString& type) {
+  return type == QStringLiteral("horizontal_vertical") || type == QStringLiteral("parallel") ||
+         type == QStringLiteral("perpendicular") || type == QStringLiteral("equal");
+}
+
+// Why `entity` cannot be the next pick where a handle is picked or to be
+// picked (mitcad#3619); empty when it can.
+QString handleRefusal(const QString& type, const QStringList& picks, const QString& entity,
+                      const SketchModel& model) {
+  const auto handle = model.handle(entity);
+  if (!takesHandles(type)) {
+    return QObject::tr("it does not take a spline handle");
+  }
+  std::optional<SketchModel::HandlePick> first;
+  if (!picks.isEmpty()) {
+    first = model.handle(picks.first());
+  }
+  // The two sides of a fit point share one tangent.
+  if (handle && first && handle->curve == first->curve && handle->point == first->point) {
+    return QObject::tr("the two handles of a fit point share one tangent: pick another fit point's handle");
+  }
+  if (type == QStringLiteral("horizontal_vertical")) {
+    return picks.isEmpty() ? QString() : QObject::tr("pick a second point");
+  }
+  if (picks.isEmpty()) {
+    return {};
+  }
+  if (type == QStringLiteral("equal")) {
+    return handle && first ? QString() : QObject::tr("pick a second spline handle");
+  }
+  // Parallel or Perpendicular: a handle with a line, an axis or a handle.
+  if (handle) {
+    return first || model.lineDirection(picks.first()) ? QString() : QObject::tr("pick a line");
+  }
+  return model.lineDirection(entity) ? QString() : QObject::tr("pick a line or a spline handle");
+}
+
 // Why `entity` cannot be the next pick; empty when it can (mitcad#865: a
 // refused pick says why on the status line).
 QString refusal(const QString& type, const QStringList& picks, const QString& entity, const SketchModel& model) {
@@ -1669,6 +1654,11 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
                      picks.size() == 1 && endsMeet(model, entity);
   if (picks.contains(entity) && !twice) {
     return QObject::tr("it is picked already");
+  }
+  // A spline's tangent handle, or a pick with one (mitcad#3619).
+  if (model.isHandle(entity) ||
+      std::any_of(picks.begin(), picks.end(), [&model](const QString& p) { return model.isHandle(p); })) {
+    return handleRefusal(type, picks, entity, model);
   }
   const bool point = isPoint(model, entity);
   const CurveData* curve = model.curve(entity);
@@ -1821,6 +1811,23 @@ QJsonObject build(const QString& type, const QStringList& picks, const SketchMod
     const QString other = firstPoint ? picks[1] : picks[0];
     return type == QStringLiteral("coincident") ? obj(type, {{"point", point}, {"entity", other}})
                                                 : obj(type, {{"point", point}, {"curve", other}});
+  }
+  // On a spline's tangent handle (mitcad#3619).
+  if (const auto h = model.handle(picks[0])) {
+    if (type == QStringLiteral("horizontal_vertical")) {
+      const V2 d = h->tip - h->at;
+      return obj(std::abs(d.x) >= std::abs(d.y) ? QStringLiteral("handle_horizontal")
+                                                : QStringLiteral("handle_vertical"),
+                 {{"handle", picks[0]}});
+    }
+    if (type == QStringLiteral("equal")) {
+      return obj(QStringLiteral("handle_equal"), {{"a", picks[0]}, {"b", picks[1]}});
+    }
+    return obj(QStringLiteral("handle_") + type, {{"handle", picks[0]}, {"to", picks[1]}});
+  }
+  if (picks.size() == 2 && model.isHandle(picks[1])) {
+    // A line first, then the handle.
+    return obj(QStringLiteral("handle_") + type, {{"handle", picks[1]}, {"to", picks[0]}});
   }
   if (type == QStringLiteral("horizontal_vertical")) {
     if (picks.size() == 1) {
@@ -2267,6 +2274,9 @@ public:
 
   QString name() const override { return constraintName(m_type); }
   bool snaps() const override { return false; }
+  // Fit Point Spline handles (mitcad#3619), for the constraints that take
+  // them.
+  bool picksHandles() const override { return takesHandles(m_type); }
 
   void start() override {
     takeSelection();
@@ -2334,7 +2344,10 @@ public:
         return;
       }
     }
-    m_c.setPicked(m_picks);
+    // The accepted picks in the selection's colour (mitcad#3648, GitHub
+    // mitcad/Mitcad#1243): the geometry the constraint takes, apart from
+    // the hover's colour of the next pick.
+    m_c.setPicked(m_picks, SketchController::PickedLook::Selection);
     m_c.setHover(QString());
     showEnd(QString(), snap.at);
     showDirection(QString());
@@ -2500,7 +2513,7 @@ private:
       return;
     }
     m_picks = taken;
-    m_c.setPicked(m_picks);
+    m_c.setPicked(m_picks, SketchController::PickedLook::Selection);
     // Kept to be given back when the constraint is added (mitcad#3232);
     // meanwhile the picks show what the constraint takes.
     m_retained = selected;
@@ -2545,6 +2558,12 @@ private:
   QString entityAt(const QPointF& screen) const {
     if (m_type == QStringLiteral("fix")) {
       return m_c.entityAt(screen, PickAll);
+    }
+    // A spline's handle tip first (mitcad#3619), off the curve.
+    if (takesHandles(m_type)) {
+      if (const QString handle = m_c.handleAt(screen); !handle.isEmpty()) {
+        return handle;
+      }
     }
     m_c.bodyGeometry(takesOutOfPlane(m_type));
     constexpr unsigned filter = PickAll | PickBody | PickAxes;
@@ -2606,18 +2625,23 @@ private:
     const QString what = m_type == QStringLiteral("coincident")
                              ? QObject::tr("a point or midpoint and a point, midpoint or curve; two curve ends "
                                            "become one point")
+                         // A Fit Point Spline's handle too (mitcad#3619).
                          : m_type == QStringLiteral("horizontal_vertical")
-                             ? QObject::tr("a line, or two points or midpoints")
+                             ? QObject::tr("a line or a spline handle, or two points or midpoints")
                          : m_type == QStringLiteral("midpoint")     ? QObject::tr("a point and a line or arc")
                          // A line mirrors, a point is a center (mitcad#3394).
                          : m_type == QStringLiteral("symmetric")
                              ? (m_picks.size() >= 2 ? QObject::tr("a line to mirror about or a point as the center")
                                                     : QObject::tr("two entities, then a line or a center point"))
                          : m_type == QStringLiteral("fix")          ? QObject::tr("an entity")
-                         : m_type == QStringLiteral("equal")        ? QObject::tr("two lines, or two circles or arcs")
+                         : m_type == QStringLiteral("equal")
+                             ? QObject::tr("two lines, two circles or arcs, or two spline handles")
                          : m_type == QStringLiteral("concentric")   ? QObject::tr("two circles or arcs")
                          : m_type == QStringLiteral("perpendicular")
-                             ? QObject::tr("two lines, a line and a circle or arc, or two circles or arcs")
+                             ? QObject::tr("two lines, a line and a circle or arc, two circles or arcs, or a "
+                                           "spline handle and a line or another handle")
+                         : m_type == QStringLiteral("parallel")
+                             ? QObject::tr("two lines, or a spline handle and a line or another handle")
                          : m_type == QStringLiteral("tangent") || m_type == QStringLiteral("smooth")
                              ? QObject::tr("two curves; pick each near the end where it should be tangent")
                          // A straight body edge out of the plane too (mitcad#3237).

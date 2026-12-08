@@ -63,6 +63,12 @@ struct KeptDockState {
 KeptDockState savedDockState(const QSettings& settings);
 void saveDockState(QSettings& settings, const KeptDockState& kept);
 void forgetDockState(QSettings& settings);
+// The same in another group of the settings, the keys as above under
+// `group` (a captured panel layout and a design's own arrangement,
+// framework/PanelLayouts.hpp, mitcad#3634): "<group>/state",
+// "<group>/floating/<dock>/frame" and the rest.
+KeptDockState savedDockStateIn(const QSettings& settings, const QString& group);
+void saveDockStateIn(QSettings& settings, const QString& group, const KeptDockState& kept);
 
 // The arrangement of `window`'s docks (its direct children with an object
 // name) to keep: `leftOut` are not among its docks, `shownOutside` are

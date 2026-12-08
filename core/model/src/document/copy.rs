@@ -157,6 +157,33 @@ impl DocState {
         }
     }
 
+    /// The eyes of the copied components' Bodies, Sketches and
+    /// Construction folders (mitcad#2966): a copy's folder is hidden where
+    /// its source's is, as its light bulbs follow the source's
+    /// ([`DocState::copy_light_bulbs`]); what the destination component
+    /// hides already stays hidden. The Annotations folder stays the root's.
+    /// Before, the `.f3d` import's components of other documents showed
+    /// the sketches of a component whose Sketches folder that document
+    /// hides.
+    pub(super) fn copy_folder_eyes(
+        &mut self,
+        source: &DocState,
+        copied: &BTreeMap<ComponentUid, ComponentUid>,
+    ) {
+        for (component, copy) in copied {
+            let Some(hidden) = source.display.folders.get(component) else {
+                continue;
+            };
+            let mut eyes = self.display.folders.get(copy).copied().unwrap_or_default();
+            eyes.bodies |= hidden.bodies;
+            eyes.sketches |= hidden.sketches;
+            eyes.construction |= hidden.construction;
+            if !eyes.is_default() {
+                self.display.folders.insert(*copy, eyes);
+            }
+        }
+    }
+
     /// The library source of another document's derived part (mitcad#2676),
     /// brought into this one: a source this design already has with the
     /// same library record, design and `build` is used, else the source is
@@ -508,6 +535,8 @@ impl DocState {
             }
         }
         self.copy_light_bulbs(source, &uids);
+        // The copied components' folder eyes (mitcad#2966).
+        self.copy_folder_eyes(source, &copied);
         // Import only appearances used by copied bodies/faces. Existing
         // target definitions stay unchanged even when ids or names collide.
         let appearances = if same_document {
@@ -1176,6 +1205,8 @@ impl CopyReferences<'_> {
             OccurrenceLink {
                 source: source.unwrap_or_else(|| link.source.clone()),
                 target: OccurrencePath(target),
+                // A Position (mitcad#3395) is the design's: kept by id.
+                position: link.position,
             },
             internal,
         ))
@@ -1199,6 +1230,41 @@ impl CopyReferences<'_> {
                 *datum
             };
             copy.insert(mapped, link);
+        }
+        Ok(())
+    }
+
+    /// The links of sketch profiles of other components (mitcad#3553,
+    /// mitcad#3585), in every feature that takes profiles: as a
+    /// construction feature's `datum_links`, a sketch picked inside the
+    /// copied subtree is its copy's, seen at the copy's occurrence; one
+    /// outside it stays the original sketch, with its region, where it was
+    /// picked. Either way the link's target is where the copy's component
+    /// is seen.
+    fn profile_links(
+        &self,
+        copy: &mut FeatureDef,
+        original: &FeatureDef,
+        component: ComponentUid,
+    ) -> Result<(), ModelError> {
+        if original.profile_links().is_empty() {
+            return Ok(());
+        }
+        let mut from = original.clone();
+        for (to, from) in copy
+            .profile_slots_mut()
+            .into_iter()
+            .zip(from.profile_slots_mut())
+        {
+            let Some(link) = from.link.as_ref() else {
+                continue;
+            };
+            let (link, internal) = self.link(link, component)?;
+            *to.link = Some(link);
+            if !internal {
+                *to.sketch = *from.sketch;
+                *to.region = from.region.clone();
+            }
         }
         Ok(())
     }
@@ -1264,6 +1330,7 @@ impl CopyReferences<'_> {
         if let (Some(to), Some(from)) = (copy.cut_scope_mut(), original.stored_cut_scope()) {
             *to = Some(self.cut_scope(from, component)?);
         }
+        self.profile_links(copy, original, component)?;
         match (copy, original) {
             (FeatureDef::PatternAtPoints(copy), FeatureDef::PatternAtPoints(original)) => {
                 for (to, from) in copy
@@ -1292,6 +1359,19 @@ impl CopyReferences<'_> {
                         .iter()
                         .map(|p| self.path(p).unwrap_or_else(|| p.clone()))
                         .collect();
+                }
+                // The copies it released stay released in the copy
+                // (mitcad#3657), their keys following.
+                for released in &mut copy.released {
+                    if let Some(mapped) = self.path(&released.source) {
+                        released.source = mapped;
+                    }
+                    if let Some(target) = &mut released.target
+                        && let Some(path) = &target.occurrence
+                        && let Some(mapped) = self.path(path)
+                    {
+                        target.occurrence = Some(mapped);
+                    }
                 }
             }
             (FeatureDef::Extrude(copy), FeatureDef::Extrude(original)) => {
@@ -1370,6 +1450,16 @@ impl CopyReferences<'_> {
             // A Blend Curve's edges on another component's bodies
             // (mitcad#3118): as an Isoparametric Curve's.
             (FeatureDef::BlendCurve(copy), FeatureDef::BlendCurve(original)) => {
+                copy.links.clear();
+                for (body, link) in &original.links {
+                    let (link, internal) = self.link(link, component)?;
+                    let mapped = if internal { self.body(*body) } else { *body };
+                    copy.links.insert(mapped, link);
+                }
+            }
+            // A Curve on Face's face on another component's body
+            // (mitcad#3532): as an Isoparametric Curve's.
+            (FeatureDef::CurveOnFace(copy), FeatureDef::CurveOnFace(original)) => {
                 copy.links.clear();
                 for (body, link) in &original.links {
                     let (link, internal) = self.link(link, component)?;

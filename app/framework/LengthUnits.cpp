@@ -306,4 +306,31 @@ QString coordinateInUnit(double millimetres, const LengthFormat& format) {
   return coordinateInUnit(millimetres, format.unit);
 }
 
+QString componentLengthInUnit(double millimetres, const LengthFormat& format, double kept) {
+  if (!std::isfinite(millimetres) || std::abs(millimetres) < kept) {
+    // Below what is kept: zero, without a sign.
+    return lengthInUnit(0.0, format);
+  }
+  const QString shown = lengthInUnit(millimetres, format);
+  // Shown as zero: the fractional text's whole count of 64ths is 0, the
+  // decimal one's number is 0.
+  const bool fractional = format.display != LengthDisplay::Decimal;
+  const QString unit = fractional ? QStringLiteral("in") : unitName(format.unit);
+  const double size = lengthUnitSize(unit);
+  const double value = millimetres / size;
+  const int decimals = fractional ? 0 : decimalsFor(unit, 1);
+  const bool zero = fractional ? std::round(std::abs(millimetres) / 25.4 * kInchFractions) == 0.0
+                               : plainDecimal(value, decimals) == QStringLiteral("0");
+  if (!zero) {
+    return shown;
+  }
+  for (int more = std::max(decimals, 1); more <= 12; ++more) {
+    const QString number = plainDecimal(value, more);
+    if (number != QStringLiteral("0")) {
+      return number + QLatin1Char(' ') + unit;
+    }
+  }
+  return plainDecimal(value, 12) + QLatin1Char(' ') + unit;
+}
+
 } // namespace mitcad

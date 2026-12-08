@@ -35,12 +35,43 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":10}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
-      "connector": {"junctions":["L","T"],"space":"inner_corner","mates":[{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],"fasteners":[{"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-b10","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}},{"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-b10","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}}]}
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"6.4 mm","length":"9.757 mm"},
+        {"name":"mount_a_hole_2","kind":"hole","diameter":"6.4 mm","length":"9.757 mm"},
+        {"name":"mount_a_hole_3","kind":"hole","diameter":"9 mm","length":"27.797 mm"},
+        {"name":"mount_a_hole_4","kind":"hole","diameter":"6.4 mm","length":"10.766 mm"},
+        {"name":"mount_a_hole_5","kind":"hole","diameter":"6.4 mm","length":"10.766 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"6.4 mm","length":"9.757 mm"},
+        {"name":"mount_b_hole_2","kind":"hole","diameter":"6.4 mm","length":"9.757 mm"},
+        {"name":"mount_b_hole_3","kind":"hole","diameter":"9 mm","length":"27.797 mm"},
+        {"name":"mount_b_hole_4","kind":"hole","diameter":"6.4 mm","length":"10.766 mm"},
+        {"name":"mount_b_hole_5","kind":"hole","diameter":"6.4 mm","length":"10.766 mm"}
+      ],
+      "connector": {
+        "junctions": ["L","T"],
+        "space": "inner_corner",
+        "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
+        "fasteners": [
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-b10","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_a_hole_1","mount_a_hole_2","mount_a_hole_3","mount_a_hole_4","mount_a_hole_5"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-b10","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1","mount_b_hole_2","mount_b_hole_3","mount_b_hole_4","mount_b_hole_5"]}
+        ]
+      }
     },
     "frames": [
       {"name":"mount_a","origin":[0,0,28.5],"z":[0,-1,0],"x":[0,0,1],"kind":"face"},
-      {"name":"mount_b","origin":[0,28.5,0],"z":[0,0,-1],"x":[0,1,0],"kind":"face"}
+      {"name":"mount_b","origin":[0,28.5,0],"z":[0,0,-1],"x":[0,1,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[15,0,15.1213],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"6.4 mm","length":"9.757 mm"},
+      {"name":"mount_a_hole_2","origin":[-15,0,15.1213],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"6.4 mm","length":"9.757 mm"},
+      {"name":"mount_a_hole_3","origin":[0,0,35.1014],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"9 mm","length":"27.797 mm"},
+      {"name":"mount_a_hole_4","origin":[15,0,44.617],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"6.4 mm","length":"10.766 mm"},
+      {"name":"mount_a_hole_5","origin":[-15,0,44.617],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"6.4 mm","length":"10.766 mm"},
+      {"name":"mount_b_hole_1","origin":[-15,15.1213,0],"z":[0,0,-1],"x":[0,1,0],"kind":"hole","diameter":"6.4 mm","length":"9.757 mm"},
+      {"name":"mount_b_hole_2","origin":[15,15.1213,0],"z":[0,0,-1],"x":[0,1,0],"kind":"hole","diameter":"6.4 mm","length":"9.757 mm"},
+      {"name":"mount_b_hole_3","origin":[0,35.1014,0],"z":[0,0,-1],"x":[0,1,0],"kind":"hole","diameter":"9 mm","length":"27.797 mm"},
+      {"name":"mount_b_hole_4","origin":[-15,44.617,0],"z":[0,0,-1],"x":[0,1,0],"kind":"hole","diameter":"6.4 mm","length":"10.766 mm"},
+      {"name":"mount_b_hole_5","origin":[15,44.617,0],"z":[0,0,-1],"x":[0,1,0],"kind":"hole","diameter":"6.4 mm","length":"10.766 mm"}
     ]
   },
   {
@@ -79,12 +110,39 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":8},{"type":"B","slot":10}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
-      "connector": {"junctions":["L","T"],"space":"inner_corner","mates":[{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],"fasteners":[{"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}},{"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}}]}
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"9 mm","length":"20 mm"},
+        {"name":"mount_a_hole_2","kind":"hole","diameter":"9 mm","length":"20 mm"},
+        {"name":"mount_a_hole_3","kind":"hole","diameter":"9 mm","length":"20 mm"},
+        {"name":"mount_a_hole_4","kind":"hole","diameter":"9 mm","length":"20 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"9 mm","length":"20 mm"},
+        {"name":"mount_b_hole_2","kind":"hole","diameter":"9 mm","length":"20 mm"},
+        {"name":"mount_b_hole_3","kind":"hole","diameter":"9 mm","length":"20 mm"},
+        {"name":"mount_b_hole_4","kind":"hole","diameter":"9 mm","length":"20 mm"}
+      ],
+      "connector": {
+        "junctions": ["L","T"],
+        "space": "inner_corner",
+        "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
+        "fasteners": [
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_a_hole_1","mount_a_hole_2","mount_a_hole_3","mount_a_hole_4"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1","mount_b_hole_2","mount_b_hole_3","mount_b_hole_4"]}
+        ]
+      }
     },
     "frames": [
       {"name":"mount_a","origin":[0,38,0],"z":[-1,0,0],"x":[0,1,0],"kind":"face"},
-      {"name":"mount_b","origin":[38,0,0],"z":[0,-1,0],"x":[1,0,0],"kind":"face"}
+      {"name":"mount_b","origin":[38,0,0],"z":[0,-1,0],"x":[1,0,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[0,25.0711,20],"z":[-1,0,0],"x":[0,1,0],"kind":"hole","diameter":"9 mm","length":"20 mm"},
+      {"name":"mount_a_hole_2","origin":[0,25.0711,-20],"z":[-1,0,0],"x":[0,1,0],"kind":"hole","diameter":"9 mm","length":"20 mm"},
+      {"name":"mount_a_hole_3","origin":[0,57.618,20],"z":[-1,0,0],"x":[0,1,0],"kind":"hole","diameter":"9 mm","length":"20 mm"},
+      {"name":"mount_a_hole_4","origin":[0,57.618,-20],"z":[-1,0,0],"x":[0,1,0],"kind":"hole","diameter":"9 mm","length":"20 mm"},
+      {"name":"mount_b_hole_1","origin":[25.0711,0,-20],"z":[0,-1,0],"x":[1,0,0],"kind":"hole","diameter":"9 mm","length":"20 mm"},
+      {"name":"mount_b_hole_2","origin":[25.0711,0,20],"z":[0,-1,0],"x":[1,0,0],"kind":"hole","diameter":"9 mm","length":"20 mm"},
+      {"name":"mount_b_hole_3","origin":[57.618,0,-20],"z":[0,-1,0],"x":[1,0,0],"kind":"hole","diameter":"9 mm","length":"20 mm"},
+      {"name":"mount_b_hole_4","origin":[57.618,0,20],"z":[0,-1,0],"x":[1,0,0],"kind":"hole","diameter":"9 mm","length":"20 mm"}
     ]
   },
   {
@@ -101,12 +159,25 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":8,"grid":40},{"type":"B","slot":10,"grid":40}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
-      "connector": {"junctions":["L","T"],"space":"inner_corner","mates":[{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],"fasteners":[{"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}},{"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}}]}
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"8.4 mm"}
+      ],
+      "connector": {
+        "junctions": ["L","T"],
+        "space": "inner_corner",
+        "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
+        "fasteners": [
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1"]}
+        ]
+      }
     },
     "frames": [
       {"name":"mount_a","origin":[0,20,20],"z":[-1,0,0],"x":[0,1,0],"kind":"face"},
-      {"name":"mount_b","origin":[20,0,20],"z":[0,-1,0],"x":[1,0,0],"kind":"face"}
+      {"name":"mount_b","origin":[20,0,20],"z":[0,-1,0],"x":[1,0,0],"kind":"face"},
+      {"name":"mount_b_hole_1","origin":[20,0,20],"z":[0,-1,0],"x":[1,0,0],"kind":"hole","diameter":"8.4 mm"}
     ]
   },
   {
@@ -233,12 +304,30 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":8,"grid":40}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
-      "connector": {"junctions":["T","L"],"space":"inner_corner","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],"fasteners":[{"frame":"mount_a","screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x30"}},{"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}}],"machining":[{"on":"a","frame":"end","hole":{"diameter":"6.8 mm","depth":"30 mm","thread":"M8"}}]}
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"8.907 mm","length":"9.936 mm"},
+        {"name":"mount_b_hole_2","kind":"hole","diameter":"8.907 mm","length":"9.936 mm"}
+      ],
+      "connector": {
+        "junctions": ["T","L"],
+        "space": "inner_corner",
+        "mates": [{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],
+        "fasteners": [
+          {"frame":"mount_a","screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x30"}},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1","mount_b_hole_2"]}
+        ],
+        "machining": [
+          {"on":"a","frame":"end","hole":{"diameter":"6.8 mm","depth":"30 mm","thread":"M8"}}
+        ]
+      }
     },
     "frames": [
       {"name":"mount_a","origin":[0,36.09,-13.99],"z":[0,0.7071,-0.7071],"x":[1,0,0],"kind":"face"},
-      {"name":"mount_b","origin":[0,0,0],"z":[0,-1,0],"x":[0,0,1],"kind":"face"}
+      {"name":"mount_b","origin":[0,0,0],"z":[0,-1,0],"x":[0,0,1],"kind":"face"},
+      {"name":"mount_b_hole_1","origin":[20,0,-0.5147],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"8.907 mm","length":"9.936 mm"},
+      {"name":"mount_b_hole_2","origin":[-20,0,-0.5147],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"8.907 mm","length":"9.936 mm"}
     ]
   },
   {
@@ -255,12 +344,30 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":8,"grid":40}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
-      "connector": {"junctions":["T","L"],"space":"inner_corner","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],"fasteners":[{"frame":"mount_a","screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x30"}},{"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"}}],"machining":[{"on":"a","frame":"end","hole":{"diameter":"6.8 mm","depth":"30 mm","thread":"M8"}}]}
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"8.5 mm"},
+        {"name":"mount_b_hole_2","kind":"hole","diameter":"8.5 mm"}
+      ],
+      "connector": {
+        "junctions": ["T","L"],
+        "space": "inner_corner",
+        "mates": [{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],
+        "fasteners": [
+          {"frame":"mount_a","screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x30"}},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1","mount_b_hole_2"]}
+        ],
+        "machining": [
+          {"on":"a","frame":"end","hole":{"diameter":"6.8 mm","depth":"30 mm","thread":"M8"}}
+        ]
+      }
     },
     "frames": [
       {"name":"mount_a","origin":[0,28.28,28.28],"z":[0,0.7071,0.7071],"x":[1,0,0],"kind":"face"},
-      {"name":"mount_b","origin":[0,0,-27.6],"z":[0,-1,0],"x":[0,0,1],"kind":"face"}
+      {"name":"mount_b","origin":[0,0,-27.6],"z":[0,-1,0],"x":[0,0,1],"kind":"face"},
+      {"name":"mount_b_hole_1","origin":[0,0,-45.1041],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"8.5 mm"},
+      {"name":"mount_b_hole_2","origin":[0,0,-10.1041],"z":[0,-1,0],"x":[0,0,1],"kind":"hole","diameter":"8.5 mm"}
     ]
   },
   {
@@ -524,12 +631,27 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":8,"grid":30}],
-      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"}],
-      "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],"fasteners":[{"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-b8","config":"M5"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M5x35"}}],"machining":[{"on":"a","frame":"end","hole":{"diameter":"11 mm","depth":"20 mm"}}]}
+      "frames": [
+        {"name":"mount_a","kind":"end"},
+        {"name":"mount_b","kind":"slot"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"6 mm","length":"6.928 mm"}
+      ],
+      "connector": {
+        "junctions": ["T","L"],
+        "space": "end",
+        "mates": [{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],
+        "fasteners": [
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-b8","config":"M5"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M5x35"},"frames":["mount_b_hole_1"]}
+        ],
+        "machining": [
+          {"on":"a","frame":"end","hole":{"diameter":"11 mm","depth":"20 mm"}}
+        ]
+      }
     },
     "frames": [
       {"name":"mount_a","origin":[0,20,0],"z":[0,-1,0],"x":[1,0,0],"kind":"end"},
-      {"name":"mount_b","origin":[0,20,0],"z":[0,1,0],"x":[0,0,1],"kind":"slot"}
+      {"name":"mount_b","origin":[0,20,0],"z":[0,1,0],"x":[0,0,1],"kind":"slot"},
+      {"name":"mount_b_hole_1","origin":[0,20,0],"z":[0,1,0],"x":[1,0,0],"kind":"hole","diameter":"6 mm","length":"6.928 mm"}
     ]
   },
   {

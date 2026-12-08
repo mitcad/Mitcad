@@ -22,6 +22,11 @@
 //   into a grid whose cell the panel sets (mitcad#3363). Both take the
 //   whole cloud, a rectangle or closed sketch profiles as their boundary
 //   (mitcad#3434).
+// - Point Cloud Display (mitcad#3533) sets how the view draws a cloud for
+//   the window's session: point size, colors, opacity, and a clip to a box
+//   (the crop box's handles and values), a slab about a picked plane
+//   (Section Analysis' plane and Distance) or the open 2D sketch's plane,
+//   turned on and off without changing the cloud or making another.
 // They are reached from a cloud's row in the Browser and the command
 // search, as Move Point Cloud is.
 #include "PointCloudTools.hpp"
@@ -77,6 +82,13 @@
     QT_TRANSLATE_NOOP("Choice", "Whole Cloud"),
     QT_TRANSLATE_NOOP("Choice", "Rectangle"),
     QT_TRANSLATE_NOOP("Choice", "Sketch Profiles"),
+    // Point Cloud Display (mitcad#3533).
+    QT_TRANSLATE_NOOP("Choice", "File Colors"),
+    QT_TRANSLATE_NOOP("Choice", "Theme Color"),
+    QT_TRANSLATE_NOOP("Choice", "Custom Color"),
+    QT_TRANSLATE_NOOP("Choice", "Box"),
+    QT_TRANSLATE_NOOP("Choice", "Plane"),
+    QT_TRANSLATE_NOOP("Choice", "Sketch Plane"),
 };
 
 namespace mitcad {
@@ -580,11 +592,16 @@ std::optional<std::pair<gp_XYZ, gp_XYZ>> boxCorners(const CommandState& state) {
   return std::make_pair(low, high);
 }
 
+// Whether a panel's box is in use: Filter Point Cloud's crop box, Point
+// Cloud Display's clip box (mitcad#3533).
+using BoxShown = bool (*)(const CommandState&);
+
 // The box round the chosen cloud, a little larger so that no point lies on
-// its sides, as the values start (once per cloud).
-void startBox(CommandState& state, const CommandContext& context) {
+// its sides, as the values start (once per cloud) while `shown` says the
+// box is in use.
+void startBoxWhen(CommandState& state, const CommandContext& context, BoxShown shown) {
   const QString cloud = state.choice(kCloud);
-  if (!boxCropping(state) || cloud.isEmpty() || state.object(kBoxFor).value(kCloud).toString() == cloud) {
+  if (!shown(state) || cloud.isEmpty() || state.object(kBoxFor).value(kCloud).toString() == cloud) {
     return;
   }
   const QJsonArray bounds = state.object(kClouds).value(QStringLiteral("bounds")).toObject().value(cloud).toArray();
@@ -611,17 +628,20 @@ void startBox(CommandState& state, const CommandContext& context) {
   state.setObject(kBoxFor, QJsonObject{{kCloud, cloud}});
 }
 
+void startBox(CommandState& state, const CommandContext& context) { startBoxWhen(state, context, boxCropping); }
+
 // A side's value input, with its handle: an arrow at the middle of that
-// side of the box, pointing out of it.
-InputDef boxInput(int axis, bool high) {
+// side of the box, pointing out of it, while `shown` says the box is in
+// use.
+InputDef boxInput(int axis, bool high, BoxShown shown = boxCropping) {
   const QString key = boxKey(axis, high);
   return valueInput(key, boxLabel(axis, high), ValueKind::Length, QStringLiteral("0 mm"))
       .withTooltip(high ? QObject::tr("Where the box ends along this axis of the design; drag its arrow in the view")
                         : QObject::tr("Where the box starts along this axis of the design; drag its arrow in the view"))
-      .withVisible(boxCropping)
-      .withManipulator([axis, high](const CommandState& state, const CommandContext&) -> std::optional<Manipulator> {
+      .withVisible(shown)
+      .withManipulator([axis, high, shown](const CommandState& state, const CommandContext&) -> std::optional<Manipulator> {
         const auto corners = boxCorners(state);
-        if (!boxCropping(state) || !corners) {
+        if (!shown(state) || !corners) {
           return std::nullopt;
         }
         const gp_XYZ& low = corners->first;
@@ -641,6 +661,30 @@ InputDef boxInput(int axis, bool high) {
         }
         return handle;
       });
+}
+
+// The box's edges while `shown` says it is in use.
+std::vector<std::vector<gp_Pnt>> boxLines(const CommandState& state, BoxShown shown) {
+  std::vector<std::vector<gp_Pnt>> lines;
+  const auto corners = boxCorners(state);
+  if (!shown(state) || !corners) {
+    return lines;
+  }
+  const gp_XYZ& a = corners->first;
+  const gp_XYZ& b = corners->second;
+  const auto corner = [&a, &b](bool x, bool y, bool z) {
+    return gp_Pnt(x ? b.X() : a.X(), y ? b.Y() : a.Y(), z ? b.Z() : a.Z());
+  };
+  for (const bool z : {false, true}) {
+    lines.push_back({corner(false, false, z), corner(true, false, z), corner(true, true, z), corner(false, true, z),
+                     corner(false, false, z)});
+  }
+  for (const bool x : {false, true}) {
+    for (const bool y : {false, true}) {
+      lines.push_back({corner(x, y, false), corner(x, y, true)});
+    }
+  }
+  return lines;
 }
 
 // The panel's `filter_point_cloud`, or what is missing.
@@ -1077,28 +1121,7 @@ CommandDef pointCloudFilterCommand(ChosenCloud chosen) {
     return true;
   };
   // The crop box's edges.
-  def.viewLines = [](const CommandState& state, const CommandContext&) {
-    std::vector<std::vector<gp_Pnt>> lines;
-    const auto corners = boxCorners(state);
-    if (!boxCropping(state) || !corners) {
-      return lines;
-    }
-    const gp_XYZ& a = corners->first;
-    const gp_XYZ& b = corners->second;
-    const auto corner = [&a, &b](bool x, bool y, bool z) {
-      return gp_Pnt(x ? b.X() : a.X(), y ? b.Y() : a.Y(), z ? b.Z() : a.Z());
-    };
-    for (const bool z : {false, true}) {
-      lines.push_back({corner(false, false, z), corner(true, false, z), corner(true, true, z), corner(false, true, z),
-                       corner(false, false, z)});
-    }
-    for (const bool x : {false, true}) {
-      for (const bool y : {false, true}) {
-        lines.push_back({corner(x, y, false), corner(x, y, true)});
-      }
-    }
-    return lines;
-  };
+  def.viewLines = [](const CommandState& state, const CommandContext&) { return boxLines(state, boxCropping); };
   def.build = [](const CommandState& state, const CommandContext&) { return filterCommand(state); };
   def.describe = [](const CommandState& state, const CommandContext&) {
     QString crop;
@@ -1458,6 +1481,412 @@ CommandDef pointCloudTerrainVolumeCommand(ChosenCloud chosen) {
                      .arg(empty)
                      .arg(boundaryText(state));
     return result;
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Point Cloud Display (mitcad#3533)
+
+namespace {
+
+const QString kPointSize = QStringLiteral("point_size");
+const QString kColors = QStringLiteral("colors");
+const QString kColor = QStringLiteral("color");
+const QString kChooseColor = QStringLiteral("choose_color");
+const QString kOpacity = QStringLiteral("opacity");
+const QString kClip = QStringLiteral("clip");
+const QString kClipTo = QStringLiteral("clip_to");
+const QString kPlane = QStringLiteral("plane");
+const QString kOffset = QStringLiteral("offset");
+const QString kThickness = QStringLiteral("thickness");
+const QString kSketchDistance = QStringLiteral("sketch_distance");
+const QString kKeptPlane = QStringLiteral("kept_plane");
+
+bool clipsTo(const CommandState& state, const QString& source) {
+  return state.checked(kClip) && state.choice(kClipTo) == source;
+}
+bool boxClipping(const CommandState& state) { return clipsTo(state, QStringLiteral("box")); }
+bool planeClipping(const CommandState& state) { return clipsTo(state, QStringLiteral("plane")); }
+bool sketchClipping(const CommandState& state) { return clipsTo(state, QStringLiteral("sketch")); }
+bool customColor(const CommandState& state) { return state.choice(kColors) == QStringLiteral("custom"); }
+
+QString colorsKey(PointCloudLook::Colors colors) {
+  switch (colors) {
+  case PointCloudLook::Colors::Theme:
+    return QStringLiteral("theme");
+  case PointCloudLook::Colors::Custom:
+    return QStringLiteral("custom");
+  case PointCloudLook::Colors::File:
+    break;
+  }
+  return QStringLiteral("file");
+}
+
+QString sourceKey(PointCloudClip::Source source) {
+  switch (source) {
+  case PointCloudClip::Source::Plane:
+    return QStringLiteral("plane");
+  case PointCloudClip::Source::Sketch:
+    return QStringLiteral("sketch");
+  case PointCloudClip::Source::Box:
+    break;
+  }
+  return QStringLiteral("box");
+}
+
+// The picked plane in the design before Distance (the `section_plane`
+// query, as Section Analysis resolves its plane): a point on it and its
+// normal; none while nothing is picked or it cannot be found.
+std::optional<std::pair<gp_Pnt, gp_Dir>> pickedPlane(const CommandState& state, const CommandContext& context) {
+  const Selection& plane = state.items(kPlane);
+  if (plane.isEmpty()) {
+    return std::nullopt;
+  }
+  try {
+    const QJsonObject answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("section_plane")},
+                                                    {QStringLiteral("plane"), plane.first().reference()},
+                                                    {QStringLiteral("occurrence"), plane.first().occurrence},
+                                                    {QStringLiteral("offset"), 0.0},
+                                                    {QStringLiteral("flip"), false}});
+    const std::optional<gp_Pnt> origin = pointOf(answer.value(QStringLiteral("origin")));
+    const std::optional<gp_Pnt> normal = pointOf(answer.value(QStringLiteral("normal")));
+    if (!origin || !normal || normal->XYZ().Modulus() < 1e-12) {
+      return std::nullopt;
+    }
+    return std::make_pair(*origin, gp_Dir(normal->XYZ()));
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
+// The plane the cloud was clipped by when the panel opened: its place in
+// the design and its pick, kept until the pick is changed (the plane
+// input's onChange). A panel opened again, in a sketch too, clips by it
+// even where its pick does not come back into the input.
+std::optional<std::pair<gp_Pnt, gp_Dir>> keptPlane(const CommandState& state) {
+  const QJsonObject kept = state.object(kKeptPlane);
+  const std::optional<gp_Pnt> origin = pointOf(kept.value(QStringLiteral("origin")));
+  const std::optional<gp_Pnt> normal = pointOf(kept.value(QStringLiteral("normal")));
+  if (!origin || !normal || normal->XYZ().Modulus() < 1e-12) {
+    return std::nullopt;
+  }
+  return std::make_pair(*origin, gp_Dir(normal->XYZ()));
+}
+
+// The plane the clip is about: the pick's, else the kept one (also for a
+// pick that is the kept one but is not found now).
+std::optional<std::pair<gp_Pnt, gp_Dir>> clipPlane(const CommandState& state, const CommandContext& context) {
+  const Selection& plane = state.items(kPlane);
+  if (const auto picked = pickedPlane(state, context)) {
+    return picked;
+  }
+  if (plane.isEmpty() || state.object(kKeptPlane).value(QStringLiteral("ref")) == plane.first().reference()) {
+    return keptPlane(state);
+  }
+  return std::nullopt;
+}
+
+void setNumber(CommandState& state, const QString& id, double number) {
+  state.setText(id, QString::number(number));
+  state.setValue(id, number);
+}
+
+void setLength(CommandState& state, const QString& id, double millimetres, const CommandContext& context) {
+  state.setText(id, cmd::lengthText(millimetres, context));
+  state.setValue(id, millimetres);
+}
+
+// The panel's inputs from a cloud's display.
+void loadDisplay(CommandState& state, const CommandContext& context, const PointCloudDisplay& display) {
+  const PointCloudLook& look = display.look;
+  const PointCloudClip& clip = display.clip;
+  setNumber(state, kPointSize, look.size);
+  state.setChoice(kColors, colorsKey(look.colors));
+  state.setText(kColor, look.custom.isValid() ? look.custom.name(QColor::HexRgb).toUpper() : QString());
+  setNumber(state, kOpacity, std::round(look.opacity * 1000.0) / 10.0);
+  state.setChecked(kClip, clip.on);
+  state.setChoice(kClipTo, sourceKey(clip.source));
+  if (clip.boxSet) {
+    for (int axis = 0; axis < 3; ++axis) {
+      const auto k = static_cast<std::size_t>(axis);
+      setLength(state, boxKey(axis, false), clip.low[k], context);
+      setLength(state, boxKey(axis, true), clip.high[k], context);
+    }
+    state.setObject(kBoxFor, QJsonObject{{kCloud, state.choice(kCloud)}});
+  } else {
+    // Round the cloud once the box is in use.
+    state.setObject(kBoxFor, QJsonObject());
+    startBoxWhen(state, context, boxClipping);
+  }
+  state.items(kPlane).clear();
+  state.setObject(kKeptPlane, QJsonObject());
+  if (!clip.planeRef.isNull() && !clip.planeRef.isUndefined()) {
+    SelectionItem item = cmd::itemOf(clip.planeRef, context);
+    if (item.isValid()) {
+      item.occurrence = clip.planeOccurrence;
+      state.items(kPlane) = {item};
+    } else {
+      // For UI tests: the clip keeps the plane's place below.
+      qDebug().noquote() << QStringLiteral("Point Cloud Display: the picked plane is not found again; its place is kept");
+    }
+    if (clip.planeSet) {
+      state.setObject(kKeptPlane,
+                      QJsonObject{{QStringLiteral("origin"),
+                                   QJsonArray{clip.planeOrigin[0], clip.planeOrigin[1], clip.planeOrigin[2]}},
+                                  {QStringLiteral("normal"),
+                                   QJsonArray{clip.planeNormal[0], clip.planeNormal[1], clip.planeNormal[2]}},
+                                  {QStringLiteral("ref"), clip.planeRef},
+                                  {QStringLiteral("occurrence"), clip.planeOccurrence}});
+    }
+  }
+  setLength(state, kOffset, clip.offset, context);
+  setLength(state, kThickness, clip.thickness, context);
+  setLength(state, kSketchDistance, clip.sketchDistance, context);
+}
+
+// The display the panel's inputs give, or what is wrong in `error` (the
+// inputs shown only).
+std::optional<PointCloudDisplay> displayFields(const CommandState& state, const CommandContext& context,
+                                               QString& error) {
+  PointCloudDisplay display;
+  PointCloudLook& look = display.look;
+  PointCloudClip& clip = display.clip;
+  look.size = state.value(kPointSize);
+  if (!(look.size >= kPointSizeMin && look.size <= kPointSizeMax)) {
+    error = QObject::tr("Point Size: from 1 to 20 pixels.");
+    return std::nullopt;
+  }
+  const QString colors = state.choice(kColors);
+  look.colors = colors == QStringLiteral("theme")    ? PointCloudLook::Colors::Theme
+                : colors == QStringLiteral("custom") ? PointCloudLook::Colors::Custom
+                                                     : PointCloudLook::Colors::File;
+  const QColor custom = QColor::fromString(state.text(kColor).trimmed());
+  if (custom.isValid()) {
+    look.custom = custom;
+  } else if (look.colors == PointCloudLook::Colors::Custom) {
+    error = QObject::tr("Color: six hexadecimal digits after a number sign, or a color name; or choose one.");
+    return std::nullopt;
+  }
+  const double opacity = state.value(kOpacity);
+  if (!(opacity >= 0.0 && opacity <= 100.0)) {
+    error = QObject::tr("Opacity: a percentage from 0 to 100.");
+    return std::nullopt;
+  }
+  look.opacity = opacity / 100.0;
+  clip.on = state.checked(kClip);
+  const QString source = state.choice(kClipTo);
+  clip.source = source == QStringLiteral("plane")    ? PointCloudClip::Source::Plane
+                : source == QStringLiteral("sketch") ? PointCloudClip::Source::Sketch
+                                                     : PointCloudClip::Source::Box;
+  // The box once it was started round this cloud (or loaded): before that
+  // its values are the inputs' zeros, no box.
+  const bool boxStarted = state.object(kBoxFor).value(kCloud).toString() == state.choice(kCloud);
+  std::optional<std::pair<gp_XYZ, gp_XYZ>> corners;
+  if (boxStarted) {
+    corners = boxCorners(state);
+  }
+  if (corners) {
+    clip.boxSet = true;
+    for (int axis = 0; axis < 3; ++axis) {
+      clip.low[static_cast<std::size_t>(axis)] = corners->first.Coord(axis + 1);
+      clip.high[static_cast<std::size_t>(axis)] = corners->second.Coord(axis + 1);
+    }
+  } else if (boxClipping(state)) {
+    error = QObject::tr("Check the box's values.");
+    return std::nullopt;
+  }
+  const Selection& plane = state.items(kPlane);
+  const QJsonObject kept = state.object(kKeptPlane);
+  if (!plane.isEmpty()) {
+    clip.planeRef = plane.first().reference();
+    clip.planeOccurrence = plane.first().occurrence;
+  } else if (!kept.isEmpty()) {
+    clip.planeRef = kept.value(QStringLiteral("ref"));
+    clip.planeOccurrence = kept.value(QStringLiteral("occurrence")).toString();
+  }
+  if (const auto resolved = clipPlane(state, context)) {
+    clip.planeSet = true;
+    clip.planeOrigin = {{resolved->first.X(), resolved->first.Y(), resolved->first.Z()}};
+    clip.planeNormal = {{resolved->second.X(), resolved->second.Y(), resolved->second.Z()}};
+  } else if (planeClipping(state) && !plane.isEmpty()) {
+    error = QObject::tr("The plane cannot be found.");
+    return std::nullopt;
+  }
+  clip.offset = state.value(kOffset);
+  clip.thickness = state.value(kThickness);
+  clip.sketchDistance = state.value(kSketchDistance);
+  if (planeClipping(state)) {
+    if (!std::isfinite(clip.offset)) {
+      error = QObject::tr("Distance: check the value.");
+      return std::nullopt;
+    }
+    if (!(clip.thickness > 0.0) || !std::isfinite(clip.thickness)) {
+      error = QObject::tr("Thickness: more than 0.");
+      return std::nullopt;
+    }
+  }
+  if (sketchClipping(state) && !(clip.sketchDistance >= 0.0 && std::isfinite(clip.sketchDistance))) {
+    error = QObject::tr("Sketch Distance: 0 or more.");
+    return std::nullopt;
+  }
+  // Values not in use keep the last good ones' place (the defaults).
+  const PointCloudClip defaults;
+  if (!std::isfinite(clip.offset)) {
+    clip.offset = defaults.offset;
+  }
+  if (!(clip.thickness > 0.0) || !std::isfinite(clip.thickness)) {
+    clip.thickness = defaults.thickness;
+  }
+  if (!(clip.sketchDistance >= 0.0) || !std::isfinite(clip.sketchDistance)) {
+    clip.sketchDistance = defaults.sketchDistance;
+  }
+  return display;
+}
+
+} // namespace
+
+CommandDef pointCloudDisplayCommand(PointCloudDisplayLink link, ChosenCloud chosen) {
+  CommandDef def;
+  def.id = QStringLiteral("view.point_cloud_display");
+  def.name = QObject::tr("Point Cloud Display");
+  def.icon = QStringLiteral("point-cloud-display");
+  def.tooltip = QObject::tr("Sets how a point cloud is drawn: point size, colors, opacity and a clip");
+  def.keywords = {QStringLiteral("scan"),      QStringLiteral("point size"), QStringLiteral("opacity"),
+                  QStringLiteral("color"),     QStringLiteral("clip"),       QStringLiteral("clipping"),
+                  QStringLiteral("section"),   QStringLiteral("slab"),       QStringLiteral("box"),
+                  QStringLiteral("point cloud")};
+  // A view setting of the window's session: nothing in the design changes
+  // (mitcad#2281), and it opens in a 2D sketch too, which stays open.
+  def.mode = CommandDef::Mode::Any;
+  def.changesNoDesign = true;
+  const QVector<QPair<QString, QString>> colors = {{QStringLiteral("file"), QStringLiteral("File Colors")},
+                                                   {QStringLiteral("theme"), QStringLiteral("Theme Color")},
+                                                   {QStringLiteral("custom"), QStringLiteral("Custom Color")}};
+  const QVector<QPair<QString, QString>> sources = {{QStringLiteral("box"), QStringLiteral("Box")},
+                                                    {QStringLiteral("plane"), QStringLiteral("Plane")},
+                                                    {QStringLiteral("sketch"), QStringLiteral("Sketch Plane")}};
+  const auto loadChosen = [link](CommandState& state, const CommandContext& context) {
+    if (link.current) {
+      loadDisplay(state, context, link.current(state.choice(kCloud)));
+    }
+  };
+  const auto startClipBox = [](CommandState& state, const CommandContext& context) {
+    startBoxWhen(state, context, boxClipping);
+  };
+  def.inputs = {
+      choiceInput(kCloud, QObject::tr("Point Cloud"), {}, QString())
+          .withChoices(cloudChoices)
+          .withTooltip(QObject::tr("The point cloud drawn with these settings; its points stay as they are"))
+          .withOnChange(loadChosen),
+      valueInput(kPointSize, QObject::tr("Point Size"), ValueKind::Unitless, QStringLiteral("2"))
+          .withTooltip(QObject::tr("In the screen's own pixels, 1 to 20: 1 draws each point as a single pixel")),
+      choiceInput(kColors, QObject::tr("Colors"), colors, QStringLiteral("file"))
+          .withTooltip(QObject::tr("The file's colors (the theme's gray without them), the theme's gray, or one color")),
+      textInput(kColor, QObject::tr("Color"), QString())
+          .withTooltip(QObject::tr("A color as #RRGGBB or a color name"))
+          .withVisible(customColor),
+      noteInput(
+          kChooseColor, [](const CommandState&) { return InputNote{QString(), {QObject::tr("Choose Color…")}, {}}; },
+          [link](int, const CommandState& state, const CommandContext&) {
+            if (link.chooseColor) {
+              link.chooseColor(QColor::fromString(state.text(kColor).trimmed()));
+            }
+          })
+          .withFieldColumn()
+          .withVisible(customColor),
+      valueInput(kOpacity, QObject::tr("Opacity %"), ValueKind::Unitless, QStringLiteral("100"))
+          .withTooltip(QObject::tr("100 draws the points solid; less lets what is behind them show through")),
+      checkInput(kClip, QObject::tr("Clip Points"), false)
+          .withTooltip(QObject::tr("Shows only the points inside the box or near the plane; off shows every point"))
+          .withOnChange(startClipBox),
+      choiceInput(kClipTo, QObject::tr("Clip To"), sources, QStringLiteral("box"))
+          .withTooltip(QObject::tr("A box, a slab about a plane or face, or the open sketch's plane"))
+          .withVisible([](const CommandState& state) { return state.checked(kClip); })
+          .withOnChange(startClipBox),
+      boxInput(0, false, boxClipping),
+      boxInput(0, true, boxClipping),
+      boxInput(1, false, boxClipping),
+      boxInput(1, true, boxClipping),
+      boxInput(2, false, boxClipping),
+      boxInput(2, true, boxClipping),
+      selectionInput(kPlane, QObject::tr("Faces/Plane"), cmd::kPlaneKinds, 0, 1)
+          .withAccepts(cmd::isPlanar)
+          .withTooltip(QObject::tr("An origin plane, a construction plane or a planar face"))
+          .withVisible(planeClipping)
+          // A pick changed by hand: the plane kept from before goes.
+          .withOnChange([](CommandState& state, const CommandContext&) { state.setObject(kKeptPlane, QJsonObject()); }),
+      valueInput(kOffset, QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far the slab's middle is from the plane, along its normal"))
+          .withVisible(planeClipping)
+          .withManipulator([](const CommandState& state, const CommandContext& context) -> std::optional<Manipulator> {
+            if (!planeClipping(state)) {
+              return std::nullopt;
+            }
+            const auto plane = clipPlane(state, context);
+            if (!plane) {
+              return std::nullopt;
+            }
+            // From the picked item's middle on its plane, as Section
+            // Analysis' Distance; the kept plane's point without a pick.
+            const Selection& picked = state.items(kPlane);
+            const auto center = picked.isEmpty() ? std::optional<gp_Pnt>() : cmd::centerOf(picked, context);
+            gp_Pnt origin = center ? *center : plane->first;
+            const gp_Vec normal(plane->second);
+            origin.Translate(-normal * gp_Vec(plane->first, origin).Dot(normal));
+            return cmd::arrow(origin, plane->second);
+          }),
+      valueInput(kThickness, QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("2 mm"))
+          .withTooltip(QObject::tr("The slab's whole thickness: half of it on each side of the plane"))
+          .withVisible(planeClipping),
+      valueInput(kSketchDistance, QObject::tr("Sketch Distance"), ValueKind::Length, QStringLiteral("1 mm"))
+          .withTooltip(QObject::tr("How far from the sketch's plane points show, on each side"))
+          .withVisible(sketchClipping),
+  };
+  // The cloud whose Browser row opened it, with its display as it is.
+  def.preselect = [chosen, loadChosen](const Selection&, CommandState& state, const CommandContext& context) {
+    startCloud(state, context, chosen);
+    loadChosen(state, context);
+  };
+  // The panel's settings shown on the cloud as they change.
+  def.inspect = [link](const CommandState& state, const CommandContext& context) {
+    Inspection result;
+    const QString cloud = state.choice(kCloud);
+    if (cloud.isEmpty()) {
+      result.error = noCloud();
+      return result;
+    }
+    QString error;
+    const std::optional<PointCloudDisplay> display = displayFields(state, context, error);
+    if (!display) {
+      result.error = error;
+      return result;
+    }
+    const PointCloudDisplayShown shown = link.show ? link.show(cloud, *display) : PointCloudDisplayShown();
+    if (!shown.drawn) {
+      result.text = QObject::tr("The point cloud is hidden: these settings show once it is shown.");
+    } else if (shown.waitsForSketch) {
+      result.text = QObject::tr("Every point shows until a 2D sketch is open; then those near its plane.");
+    } else {
+      result.text = QObject::tr("Showing %L1 of %L2 points.")
+                        .arg(static_cast<qulonglong>(shown.shown))
+                        .arg(static_cast<qulonglong>(shown.total));
+    }
+    result.log = QStringLiteral("%1: %2, %3 of %4 points%5")
+                     .arg(cloud, pointCloudDisplayLog(*display))
+                     .arg(static_cast<qulonglong>(shown.shown))
+                     .arg(static_cast<qulonglong>(shown.total))
+                     .arg(!shown.drawn            ? QStringLiteral(", hidden")
+                          : shown.waitsForSketch ? QStringLiteral(", waiting for a sketch")
+                                                 : QString());
+    return result;
+  };
+  // The clip box's edges.
+  def.viewLines = [](const CommandState& state, const CommandContext&) { return boxLines(state, boxClipping); };
+  def.ended = [link](bool committed) {
+    if (link.ended) {
+      link.ended(committed);
+    }
   };
   return def;
 }

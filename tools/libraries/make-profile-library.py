@@ -64,6 +64,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import library_previews as previews  # noqa: E402
 import library_tags  # noqa: E402
+import connector_holes  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
 LIBRARY_NAME = "Mitcad parts"
@@ -73,7 +74,7 @@ LICENSE = "MIT"
 PROTOCOL = "2025-11-25"
 # Aluminium, kg per mm3: a profile's mass per metre when the group file
 # gives none, and its density when neither the part nor its group file
-# names one (`density`, kg/m3).
+# names one (`density`, kg/m3): its `build.material` then (part_build).
 ALUMINIUM = 2.7e-6
 MAKES = ("section", "solid", "model")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -500,10 +501,128 @@ def sketch_definition(curves):
 # ---------------------------------------------------------------------
 # Frames of a profile found from its section.
 
-def profile_frames(curves, tolerance=1e-3):
+def ray_hits(curves, origin, direction):
+    """The distances along a ray (origin, unit direction) at which it
+    crosses the section's curves, nearest first."""
+    ox, oy = origin
+    dx, dy = direction
+    hits = []
+
+    def segment(a, b):
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        denominator = dx * ey - dy * ex
+        if abs(denominator) < 1e-12:
+            return
+        wx, wy = a[0] - ox, a[1] - oy
+        t = (wx * ey - wy * ex) / denominator
+        u = (wx * dy - wy * dx) / denominator
+        if t > 0 and -1e-9 <= u <= 1 + 1e-9:
+            hits.append(t)
+
+    def on_arc(curve, point):
+        if curve["type"] == "circle":
+            return True
+        cx, cy = curve["center"]
+        a0 = math.atan2(curve["start"][1] - cy, curve["start"][0] - cx)
+        a1 = math.atan2(curve["end"][1] - cy, curve["end"][0] - cx)
+        a = math.atan2(point[1] - cy, point[0] - cx)
+        while a1 <= a0:
+            a1 += 2 * math.pi
+        while a < a0 - 1e-9:
+            a += 2 * math.pi
+        return a <= a1 + 1e-9
+
+    for curve in curves:
+        kind = curve["type"]
+        if kind == "line":
+            segment(curve["start"], curve["end"])
+        elif kind in ("circle", "arc"):
+            cx, cy = curve["center"]
+            r = curve["radius"]
+            fx, fy = ox - cx, oy - cy
+            b = fx * dx + fy * dy
+            c = fx * fx + fy * fy - r * r
+            discriminant = b * b - c
+            if discriminant < 0:
+                continue
+            root = math.sqrt(discriminant)
+            for t in (-b - root, -b + root):
+                if t > 0 and on_arc(curve, (ox + t * dx, oy + t * dy)):
+                    hits.append(t)
+        else:
+            points = polyline(curve, samples=256)
+            for a, b in zip(points, points[1:]):
+                segment(a, b)
+    return sorted(hits)
+
+
+# A slot of the profile's system: an opening of the outline whose neck is
+# at least this share of the system's slot opening (build.slot.opening, else
+# the system's slot width) and whose depth is at least this share of
+# build.slot.depth. Narrower or shallower grooves (a groove between two
+# slots, a shallow groove backed by a wall, a marking notch) hold no nut and
+# get no frame. `library check` (core/vcs/src/library/slots.rs) measures the
+# same way.
+SLOT_NECK_SHARE = 0.85
+SLOT_DEPTH_SHARE = 0.75
+
+
+def opening_shape(curves, side_at, middle, along, normal, reach, tolerance=1e-3):
+    """An opening of the outline on a side, measured from its middle: its
+    depth (from the side to the first curve straight in; None when the
+    opening runs through the section) and its neck (the narrowest width
+    square to the inward line within the first half of the depth, or of
+    `reach` when it runs through)."""
+    inward = (-normal[0], -normal[1])
+    start = (side_at, middle) if along == 1 else (middle, side_at)
+    hits = [t for t in ray_hits(curves, start, inward) if t > tolerance]
+    depth = hits[0] if hits else None
+    lateral = (0.0, 1.0) if along == 1 else (1.0, 0.0)
+    neck = 0.0
+    steps = 16
+    for i in range(1, steps + 1):
+        t = (depth if depth is not None else reach) * 0.5 * i / steps
+        point = (start[0] + t * inward[0], start[1] + t * inward[1])
+        up = [h for h in ray_hits(curves, point, lateral) if h > 1e-9]
+        down = [h for h in ray_hits(curves, point, (-lateral[0], -lateral[1])) if h > 1e-9]
+        if up and down:
+            width = up[0] + down[0]
+            neck = width if neck == 0.0 else min(neck, width)
+    return depth, neck
+
+
+def slot_size(build):
+    """The opening and depth (mm) a slot of the profile's system has, from
+    build.slot and build.system; None for a size neither gives."""
+    slot = build.get("slot") or {}
+    system = build.get("system") or {}
+    opening = depth = None
+    if slot.get("opening") is not None:
+        opening = length_of(slot["opening"], "build.slot.opening")
+    elif isinstance(system, dict) and isinstance(system.get("slot"), (int, float)):
+        opening = float(system["slot"])
+    if slot.get("depth") is not None:
+        depth = length_of(slot["depth"], "build.slot.depth")
+    return opening, depth
+
+
+def fits_slot(neck, depth, size):
+    """Whether an opening of that neck and depth (None: through the
+    section) is a slot of the size (opening, depth); the reason when not."""
+    opening, slot_depth = size
+    if opening is not None and neck < SLOT_NECK_SHARE * opening:
+        return False, f"its neck is {neck:.2f} mm, narrower than the slot's {opening:g} mm"
+    if slot_depth is not None and depth is not None and depth < SLOT_DEPTH_SHARE * slot_depth:
+        return False, f"it is {depth:.2f} mm deep, shallower than the slot's {slot_depth:g} mm"
+    return True, ""
+
+
+def profile_frames(curves, tolerance=1e-3, size=(None, None)):
     """The ends, the core bores and the slots of a centred section, named
     by the layout of docs/libraries.md: (name, kind, origin, z, x,
-    extra)."""
+    extra); the slots' widths at the side; and the openings that are no
+    slot of `size` (the slot's opening and depth, slot_size), each a
+    sentence saying where and why."""
     x0, y0, x1, y1 = bounds(curves)
     frames = []
     # Bores: circles inside the section, the centred one `core`, others
@@ -521,8 +640,10 @@ def profile_frames(curves, tolerance=1e-3):
         for n, bore in enumerate(others, 1):
             frames.append((f"core_{n}", "bore", [bore["center"][0], bore["center"][1], 0.0], [0, 0, -1], [1, 0, 0],
                            {"diameter": mm(2 * bore["radius"])}))
-    # Slots: gaps between the straight pieces of the outline on each side.
+    # Slots: gaps between the straight pieces of the outline on each side
+    # whose neck and depth fit the system's slot.
     openings = []
+    grooves = []
     lines = [c for c in curves if c["type"] == "line"]
     for side, along, at, normal in (("x+", 1, x1, [1, 0, 0]), ("x-", 1, x0, [-1, 0, 0]),
                                     ("y+", 0, y1, [0, 1, 0]), ("y-", 0, y0, [0, -1, 0])):
@@ -537,12 +658,21 @@ def profile_frames(curves, tolerance=1e-3):
             else:
                 merged.append([lo, hi])
         gaps = [(a[1], b[0]) for a, b in zip(merged, merged[1:]) if b[0] - a[1] > tolerance]
-        for n, (lo, hi) in enumerate(gaps, 1):
+        reach = (x1 - x0) if side[0] == "x" else (y1 - y0)
+        n = 0
+        for lo, hi in gaps:
             middle = (lo + hi) / 2
+            depth, neck = opening_shape(curves, at, middle, along, normal, reach, tolerance)
+            fits, why = fits_slot(neck, depth, size)
+            if not fits:
+                where = round(middle, 2) + 0.0
+                grooves.append(f"the opening on the {side} side at {where:.2f} mm is no slot: {why}")
+                continue
+            n += 1
             origin = [at, middle, 0.0] if side[0] == "x" else [middle, at, 0.0]
             frames.append((f"slot_{side}_{n}", "slot", origin, normal, [0, 0, 1], {}))
             openings.append(hi - lo)
-    return frames, openings
+    return frames, openings, grooves
 
 
 def listed_frames(entries, what):
@@ -551,7 +681,7 @@ def listed_frames(entries, what):
         if not isinstance(frame, dict) or not isinstance(frame.get("name"), str):
             fail(f"{what}: frames[{i}] has no name")
         name = frame["name"]
-        extra = {k: frame[k] for k in ("diameter", "accepts") if k in frame}
+        extra = {k: frame[k] for k in ("diameter", "accepts", "length") if k in frame}
         if name in ("end_a", "end_b") and "origin" not in frame:
             out.append((name, frame.get("kind", "end"), None, None, None, extra))
             continue
@@ -660,7 +790,7 @@ def frame_entries(frames, listed):
         entry = {"name": name, "kind": kind}
         entry.update(extra)
         for key, value in extras.get(name, {}).items():
-            if key in ("accepts", "diameter", "kind"):
+            if key in ("accepts", "diameter", "length", "kind"):
                 entry[key] = value
         out.append(entry)
     return out
@@ -940,7 +1070,9 @@ def build_cut_part(ctx, mcp, entry, build, curves, face_areas, source_length, ho
         if isinstance(frames, dict):
             if frames.get("auto") != "profile":
                 fail(f"{entry['id']}: frames.auto is 'profile' or the frames are a list")
-            found, openings = profile_frames(curves)
+            found, openings, grooves = profile_frames(curves, size=slot_size(build))
+            for groove in grooves:
+                print(f"note {entry['id']}: {groove}; it gets no slot frame")
             found = [("end_a", "end", None, None, None, {}), ("end_b", "end", None, None, None, {})] + found
             found += listed_frames(frames.get("add", []), entry["id"])
             listed = (build.get("frames") or []) + frames.get("add", [])
@@ -993,6 +1125,28 @@ def placement_matrix(place, what):
     return [rotation[i] + [shift[i]] for i in range(3)]
 
 
+def check_hole_frames(ctx, entry):
+    """A slot connector's hole frames against its source's holes
+    (connector_holes.py, mitcad#3653): a warning names a hole frame that
+    lies on no hole of its face (more than 0.5 mm from its centre), and a
+    face with holes whose fasteners list no hole frames (they would go on
+    the face frame's origin, between the holes). Sources placed by `place`
+    or by transformations are not read."""
+    if not connector_holes.slot_connector(entry) or entry.get("place"):
+        return
+    loops, transformed = connector_holes.step_loops(os.path.join(ctx.source, entry["source"]))
+    if transformed:
+        return
+    for name, distance in connector_holes.off_holes(entry, loops):
+        where = "no hole" if distance is None else f"the nearest hole's centre {distance:.2f} mm away"
+        print(f"warning {entry['id']}: the hole frame {name} lies on no hole of the source ({where})")
+    fasteners = ((entry.get("build") or {}).get("connector") or {}).get("fasteners") or []
+    for face, holes in connector_holes.entry_holes(entry, loops).items():
+        if holes and not any(f.get("frame") == face and f.get("frames") for f in fasteners):
+            print(f"warning {entry['id']}: the face {face} has {len(holes)} holes and its fasteners list no "
+                  "hole frames (connector_holes.py --write lists them)")
+
+
 def make_solid(ctx, mcp, entry, build):
     """A connector, nut, cap or other part from the source's solids."""
     document = mcp.open(import_source(ctx, entry))
@@ -1009,6 +1163,7 @@ def make_solid(ctx, mcp, entry, build):
         length = (build.get("length") or {}).get("parameter")
         add_frames(mcp, document, frames, length)
         set_frames(entry, build, frames, build.get("frames") or [])
+        check_hole_frames(ctx, entry)
         # The source's colours are not Mitcad's appearances; a fastener's
         # finish (mitcad#526) is.
         solid_screw_thread(mcp, document, entry)
@@ -3171,6 +3326,13 @@ def read_groups(folder, only):
                 fail(f"{name}: {entry['id']}: a {entry['make']} part names its source")
             if "build" in entry and not isinstance(entry["build"], dict):
                 fail(f"{name}: {entry['id']}: build is no object")
+            # Why a part has no library material (mitcad#3675): a text,
+            # and only for a part without one.
+            if "no_material" in entry:
+                if not isinstance(entry["no_material"], str) or not entry["no_material"].strip():
+                    fail(f"{name}: {entry['id']}: no_material is the reason the part has no material, a text")
+                if isinstance((entry.get("build") or {}).get("material"), dict):
+                    fail(f"{name}: {entry['id']}: a part with a build material has no no_material")
             if "sizes" in entry:
                 expand_sizes(entry, name)
             for row in entry.get("rows") or []:
@@ -3321,6 +3483,30 @@ def is_fastener(entry):
         word in part for part in category.replace("/", "-").split("-") for word in FASTENER_WORDS)
 
 
+# Categories of parts drawn whole in drawing sections besides fasteners
+# (ISO 128-44, mitcad#3228): a category word, singular or plural.
+NOT_SECTIONED_WORDS = ("pin", "dowel", "key")
+# BUILD linear parts drawn whole: shafts and axles, lead screws and threaded
+# rods.
+NOT_SECTIONED_LINEAR = ("shaft", "screw")
+
+
+def is_not_sectioned(entry):
+    """A part drawn whole in drawing sections, its library's `not_sectioned`
+    (mitcad#3135): a fastener, a BUILD shaft or lead screw, or a part of a
+    category of pins, dowels or keys. A bearing is not: its rings are cut,
+    and the balls of a bearing that models them are set not sectioned on
+    the drawing sheet (docs/libraries.md)."""
+    build = entry.get("build") if isinstance(entry.get("build"), dict) else {}
+    linear = build.get("linear") if isinstance(build.get("linear"), dict) else {}
+    if is_fastener(entry) or linear.get("kind") in NOT_SECTIONED_LINEAR:
+        return True
+    category = str(entry.get("category") or "").lower().replace("_", "-")
+    words = [part for part in category.replace("/", "-").split("-") if part]
+    return any(word in NOT_SECTIONED_WORDS or (word.endswith("s") and word[:-1] in NOT_SECTIONED_WORDS)
+               for word in words)
+
+
 def studio_preview(ctx, design, entry):
     """A fastener's picture rendered in the studio (library_previews), the
     library's picture kept when its design did not change; None when it
@@ -3344,11 +3530,16 @@ def studio_preview(ctx, design, entry):
     return image
 
 
-def make_part(ctx, mcp, entry):
-    if is_fastener(entry) and not entry.get("appearance"):
-        # A fastener without a finish gets one by what its name says
-        # (stainless, brass), else zinc plated steel.
-        entry["appearance"] = previews.default_finish(entry.get("name"), entry.get("part_number"), entry["id"])
+def part_build(entry):
+    """The part's build block as the manifest gets it, before the making
+    adds what it finds (frames, a section's size, its mass per metre):
+    the group file's block with its default row's merged in and the rows'
+    own blocks as `rows`; a profile without a `material` is of its
+    density (its own, its group file's, else aluminium's 2700 kg/m3;
+    mitcad#3660), which MitCad reads as the built-in material of that
+    density (Aluminum), so that a placed profile is not left to the
+    default Steel; and a block's `material` without a density gets the
+    part's."""
     build = copy.deepcopy(entry.get("build") or {})
     # The rows' own build blocks (a timber size's section, species and
     # availability): the manifest's build.rows, merged over the part's by
@@ -3360,8 +3551,20 @@ def make_part(ctx, mcp, entry):
         build = merged_block(build, row_builds.get(default, {}))
         build["rows"] = row_builds
     density = density_of(entry)
+    if build.get("role") == "profile" and not isinstance(build.get("material"), dict):
+        kg_per_m3 = float(round(ALUMINIUM * 1e9)) if density is None else density
+        build["material"] = {"density": int(kg_per_m3) if kg_per_m3.is_integer() else kg_per_m3}
     if density is not None and isinstance(build.get("material"), dict):
         build["material"].setdefault("density", int(density) if density.is_integer() else density)
+    return build
+
+
+def make_part(ctx, mcp, entry):
+    if is_fastener(entry) and not entry.get("appearance"):
+        # A fastener without a finish gets one by what its name says
+        # (stainless, brass), else zinc plated steel.
+        entry["appearance"] = previews.default_finish(entry.get("name"), entry.get("part_number"), entry["id"])
+    build = part_build(entry)
     if entry["make"] == "section":
         design, made = make_section(ctx, mcp, entry, build)
     elif entry["make"] == "solid":
@@ -3404,11 +3607,10 @@ def make_part(ctx, mcp, entry):
     # the making found are not a BUILD part's.
     if build and entry.get("build"):
         component["build"] = build
-    # Drawn whole in sections (ISO 128-44, mitcad#3135): fasteners and
-    # shafts, and what a group file says so of.
-    entry_build = entry.get("build") if isinstance(entry.get("build"), dict) else {}
-    linear = entry_build.get("linear") if isinstance(entry_build.get("linear"), dict) else {}
-    if entry.get("not_sectioned", is_fastener(entry) or linear.get("kind") == "shaft"):
+    # Drawn whole in sections (ISO 128-44, mitcad#3135, mitcad#3228):
+    # fasteners, shafts, lead screws, pins, dowels and keys, and what a
+    # group file says so of.
+    if entry.get("not_sectioned", is_not_sectioned(entry)):
         component["not_sectioned"] = True
     # The mount frames the making gave (mitcad#1197: a fastener's axis).
     if entry.get("mounts"):

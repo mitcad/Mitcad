@@ -54,8 +54,8 @@
     "supplier_url": "https://www.motedis.com/en/Bracket-motor-bracket-slotted-hole-laser-cut-aluminium-Nema-17-t3mm",
     "designation": "Motor bracket NEMA 17, t=3 mm, {Material}",
     "rows": [
-      {"name":"Aluminium","select":{"Material":"Aluminium"},"values":{},"part_number":"LP50115"},
-      {"name":"Steel","select":{"Material":"Steel"},"values":{},"part_number":"LP50115SB","supplier_url":"https://www.motedis.com/en/Bracket-motor-bracket-slotted-hole-laser-cut-STEEL-Nema-17-t3mm-","source":"laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Bracket-motor-bracket-slotted-hole-laser-cut-STEEL-Nema-17-t3mm/Motedis-LP50115SB/Motedis_LP50115SB.stp"}
+      {"name":"Aluminium","select":{"Material":"Aluminium"},"build":{"material":{"density":2700}},"values":{},"part_number":"LP50115"},
+      {"name":"Steel","select":{"Material":"Steel"},"build":{"material":{"density":7850}},"values":{},"part_number":"LP50115SB","supplier_url":"https://www.motedis.com/en/Bracket-motor-bracket-slotted-hole-laser-cut-STEEL-Nema-17-t3mm-","source":"laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Bracket-motor-bracket-slotted-hole-laser-cut-STEEL-Nema-17-t3mm/Motedis-LP50115SB/Motedis_LP50115SB.stp"}
     ],
     "build": {
       "role": "connector",
@@ -80,7 +80,7 @@
     "designation": "Engine mount plate easy rider NEMA, t=5 mm",
     "rows": [],
     "build": {
-      "role": "connector",
+      "role": "connector", "material": {"density": 2700},
       "systems": [{"type":"I","slot":5,"grid":20},{"type":"B","slot":6,"grid":20}],
       "frames": [{"name":"mount","kind":"face"},{"name":"motor","kind":"face"}],
       "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -195,6 +195,15 @@
     "rows": [
       {"name":"Raw","select":{"Finish":"Raw"},"values":{},"part_number":"LP50211"},
       {"name":"Black","select":{"Finish":"Black"},"values":{},"part_number":"LP50211B"}
+    ],
+    "build": {
+      "role": "connector", "material": {"density": 2700},
+      "systems": [{"type":"B","slot":8,"grid":30}],
+      "frames": [{"name":"mount","kind":"face"}],
+      "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
+    },
+    "frames": [
+      {"name":"mount","origin":[0,0,42.5],"z":[0,-1,0],"x":[0,0,1],"kind":"face"}
     ]
   },
   {
@@ -208,8 +217,8 @@
     "supplier_url": "https://www.motedis.com/en/Leadscrew-mounting-plate-60x60x5",
     "designation": "Lead screw mounting plate 60x60x5, {Material}",
     "rows": [
-      {"name":"Aluminium","select":{"Material":"Aluminium"},"values":{},"part_number":"LP50125"},
-      {"name":"Steel","select":{"Material":"Steel"},"values":{},"part_number":"LP50125SB","supplier_url":"https://www.motedis.com/en/Laser-cut-mounting-plate-60x60x5-for-Igus-RFRM-2525TR10x2-STEEL","source":"laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Laser-cut-mounting-plate-60x60x5-for-Igus-RFRM-2525TR10x2-STEEL/Motedis-LP50125SB/Motedis_LP50125SB.stp"}
+      {"name":"Aluminium","select":{"Material":"Aluminium"},"build":{"material":{"density":2700}},"values":{},"part_number":"LP50125"},
+      {"name":"Steel","select":{"Material":"Steel"},"build":{"material":{"density":7850}},"values":{},"part_number":"LP50125SB","supplier_url":"https://www.motedis.com/en/Laser-cut-mounting-plate-60x60x5-for-Igus-RFRM-2525TR10x2-STEEL","source":"laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Laser-cut-mounting-plate-60x60x5-for-Igus-RFRM-2525TR10x2-STEEL/Motedis-LP50125SB/Motedis_LP50125SB.stp"}
     ],
     "build": {
       "role": "connector",
@@ -233,7 +242,16 @@
     "supplier_url": "https://www.motedis.com/en/Trapezoidal-screw-nut-8x15-Mounting-plate-Alu-lasered-t5mm",
     "designation": "Mounting plate for trapezoidal screw nut 8x1.5, t=5 mm",
     "description": "Modelled from the supplier's drawing as a 59x40x5 plate; the holes and the rounded corners are not modelled.",
-    "rows": []
+    "rows": [],
+    "build": {
+      "role": "connector", "material": {"density": 2700},
+      "systems": [{"type":"I","slot":5,"grid":20},{"type":"B","slot":6,"grid":20}],
+      "frames": [{"name":"mount","kind":"face"}],
+      "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
+    },
+    "frames": [
+      {"name":"mount","origin":[0,0,29.5],"z":[0,-1,0],"x":[0,0,1],"kind":"face"}
+    ]
   },
   {
     "id": "plate-x-axle-rear-t6",
@@ -247,7 +265,7 @@
     "designation": "Plate X axle rear, aluminium 6 mm",
     "rows": [],
     "build": {
-      "role": "connector",
+      "role": "connector", "material": {"density": 2700},
       "systems": [{"type":"I","slot":5,"grid":20},{"type":"B","slot":6,"grid":20}],
       "frames": [{"name":"mount","kind":"face"}],
       "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -326,8 +344,8 @@
     "supplier_url": "https://www.motedis.com/en/Monitor-Mount-Alu-lasered-VESA-75-100",
     "designation": "Monitor mount VESA 75/100, {Material}",
     "rows": [
-      {"name":"Aluminium","select":{"Material":"Aluminium"},"values":{},"part_number":"LP50136"},
-      {"name":"Steel","select":{"Material":"Steel"},"values":{},"part_number":"LP50136SB","supplier_url":"https://www.motedis.com/en/Monitor-Mount-lasered-VESA-75-100-STEEL","source":"laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Monitor-Mount-lasered-VESA-75-100-STEEL/Motedis-LP50136SB/Motedis_LP50136SB.stp"}
+      {"name":"Aluminium","select":{"Material":"Aluminium"},"build":{"material":{"density":2700}},"values":{},"part_number":"LP50136"},
+      {"name":"Steel","select":{"Material":"Steel"},"build":{"material":{"density":7850}},"values":{},"part_number":"LP50136SB","supplier_url":"https://www.motedis.com/en/Monitor-Mount-lasered-VESA-75-100-STEEL","source":"laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Monitor-Mount-lasered-VESA-75-100-STEEL/Motedis-LP50136SB/Motedis_LP50136SB.stp"}
     ],
     "build": {
       "role": "connector",
@@ -354,7 +372,7 @@
       {"name":"Black","select":{"Finish":"Black"},"values":{},"part_number":"LP50135B","source":"laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Universal-Monitor-Mount-Alu-lasered-VESA-75-400-t5mm/Motedis-LP50135B/Motedis-LP50135B.stp"}
     ],
     "build": {
-      "role": "connector",
+      "role": "connector", "material": {"density": 2700},
       "systems": [{"type":"I","slot":8,"grid":40},{"type":"B","slot":10,"grid":40}],
       "frames": [{"name":"mount","kind":"face"}],
       "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -375,7 +393,7 @@
     "designation": "Universal monitor mount VESA 75/100",
     "rows": [],
     "build": {
-      "role": "connector",
+      "role": "connector", "material": {"density": 2700},
       "systems": [{"type":"B","slot":8,"grid":30},{"type":"I","slot":6,"grid":30}],
       "frames": [{"name":"mount","kind":"face"}],
       "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -394,7 +412,16 @@
     "part_number": "LP50132SB",
     "supplier_url": "https://www.motedis.com/en/VESA-Adaptor-Extension-Plate-for-TV-LCD-400-200-100-mm-t3mm-STEEL",
     "designation": "VESA adaptor extension plate 400/200/100, t=3 mm steel",
-    "rows": []
+    "rows": [],
+    "build": {
+      "role": "connector", "material": {"density": 7850},
+      "systems": [{"type":"I","slot":8,"grid":40},{"type":"B","slot":10,"grid":40}],
+      "frames": [{"name":"mount","kind":"face"}],
+      "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
+    },
+    "frames": [
+      {"name":"mount","origin":[0,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"face"}
+    ]
   },
   {
     "id": "vesa-adaptor-400-t5",
@@ -406,7 +433,16 @@
     "part_number": "LP50132",
     "supplier_url": "https://www.motedis.com/en/VESA-Adaptor-Extension-Plate-for-TV-LCD-400-200-100-mm-t5mm",
     "designation": "VESA adaptor extension plate 400/200/100, t=5 mm",
-    "rows": []
+    "rows": [],
+    "build": {
+      "role": "connector", "material": {"density": 2700},
+      "systems": [{"type":"I","slot":8,"grid":40},{"type":"B","slot":10,"grid":40}],
+      "frames": [{"name":"mount","kind":"face"}],
+      "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
+    },
+    "frames": [
+      {"name":"mount","origin":[0,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"face"}
+    ]
   },
   {
     "id": "plate-adjustable-foot-m12",
@@ -420,7 +456,7 @@
     "designation": "Connector plate for adjustable foot M12, 40 series",
     "rows": [],
     "build": {
-      "role": "connector",
+      "role": "connector", "material": {"density": 7850},
       "systems": [{"type":"I","slot":8,"grid":40},{"type":"B","slot":10,"grid":40}],
       "frames": [{"name":"mount","kind":"face"},{"name":"foot","kind":"hole","diameter":"12.5 mm"}],
       "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -526,7 +562,7 @@
     "designation": "Steering wheel mounting bracket for a direct drive base",
     "rows": [],
     "build": {
-      "role": "connector",
+      "role": "connector", "material": {"density": 7850},
       "systems": [{"type":"I","slot":8,"grid":40},{"type":"B","slot":10,"grid":40}],
       "frames": [{"name":"mount","kind":"face"}],
       "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -547,7 +583,7 @@
     "designation": "Steering wheel mounting plate, universal",
     "rows": [],
     "build": {
-      "role": "connector",
+      "role": "connector", "material": {"density": 7850},
       "systems": [{"type":"I","slot":8,"grid":40},{"type":"B","slot":10,"grid":40}],
       "frames": [{"name":"mount","kind":"face"}],
       "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -567,7 +603,8 @@
     "supplier_url": "https://www.motedis.com/en/Mounting-Plate-Fanatec-ClubSport-Shifter-SQ-V-15",
     "designation": "Mounting plate for a shifter, 127x127x8",
     "description": "Modelled from the supplier's drawing as a 127x127x8 plate; the holes and the rounded corners are not modelled.",
-    "rows": []
+    "rows": [],
+    "no_material": "The supplier's page names aluminium or galvanised steel and sells it in black galvanised steel only; it has no build block, so it is the default Steel."
   },
   {
     "id": "heating-bed-holder-200",
@@ -579,7 +616,8 @@
     "part_number": "LP50101",
     "supplier_url": "https://www.motedis.com/en/Heating-bed-holder-3D-printer-Accessories-Bracket-200-t-3mm",
     "designation": "Heating bed holder 200 for 3D printers, t=3 mm",
-    "rows": []
+    "rows": [],
+    "no_material": "Aluminium (AlMg3) by the supplier's page, but it carries the bed on four linear bearing blocks (M4 holes, 24x18 mm) and mounts on no slot profile, so it has no build block to carry a material: placed with Insert from Library, its material is set in the design."
   },
   {
     "id": "heating-bed-holder-300",
@@ -591,7 +629,8 @@
     "part_number": "LP50102",
     "supplier_url": "https://www.motedis.com/en/Heating-bed-holder-3D-printer-Accessories-Bracket-300-t-3mm",
     "designation": "Heating bed holder 300 for 3D printers, t=3 mm",
-    "rows": []
+    "rows": [],
+    "no_material": "Aluminium (AlMg3) by the supplier's page, but it carries the bed on four linear bearing blocks (M4 holes, 24x18 mm) and mounts on no slot profile, so it has no build block to carry a material: placed with Insert from Library, its material is set in the design."
   },
   {
     "id": "lab-plate-raster-20-30",
@@ -606,6 +645,15 @@
     "rows": [
       {"name":"Raw","select":{"Finish":"Raw"},"values":{},"part_number":"LP50120"},
       {"name":"Black","select":{"Finish":"Black"},"values":{},"part_number":"LP50120B","source":"laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Lab-plate-raster-20-30-t5mm-Laser-cut/Motedis_LP50120B.stp"}
+    ],
+    "build": {
+      "role": "connector", "material": {"density": 2700},
+      "systems": [{"type":"B","slot":6,"grid":20},{"type":"I","slot":6,"grid":30},{"type":"B","slot":8,"grid":30}],
+      "frames": [{"name":"mount","kind":"face"}],
+      "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
+    },
+    "frames": [
+      {"name":"mount","origin":[75,0,-75],"z":[0,-1,0],"x":[1,0,0],"kind":"face"}
     ]
   },
   {

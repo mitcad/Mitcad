@@ -57,6 +57,9 @@ pub use snapshot::KeptSnapshot;
 // Designs of several parts: the manifest's `parts` and their checks
 // (mitcad#2909).
 pub mod parts;
+// The openings of a profile's section and whether they hold a slot of its
+// system (mitcad#3656).
+pub mod slots;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};

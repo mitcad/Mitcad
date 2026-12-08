@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-missing-balloons.mitcad-ui (mitcad#3646): Component1 (30 x 20 x 5) placed twice, Component2 (10 x 10 x 10) once, Drawing1 (D1, A3) with their top view and a Bill of Materials placed with its balloons (annotation 1, balloons 2 and 3); then Component3 (10 x 10 x 10) added and brought into the view: its row has no balloon."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 30, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 5}, "operation": "new_component"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, 30], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 10}, "operation": "new_component"}},
+  {"cmd": "copy_occurrence", "occurrence": "Component1:1", "transform": {"translation": [40, 0, 0]}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "top", "at": [120, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list", "at": [300, 120], "balloons": true},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [60, 30], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F5", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 10}, "operation": "new_component"}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "subject": {"type": "design"}}
+]

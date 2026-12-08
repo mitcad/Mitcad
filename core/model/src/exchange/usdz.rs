@@ -108,7 +108,9 @@ impl Materials {
         let opacity = appearance.opacity * (1.0 - 0.9 * appearance.transmission);
         self.materials.push(Material {
             name: key.to_owned(),
-            diffuse_color: appearance.base_color.map(linear),
+            // Written where the image is not: the display colour, the base
+            // colour tinted (mitcad#3712).
+            diffuse_color: appearance.display_color().map(linear),
             metallic: appearance.metalness,
             roughness: appearance.roughness,
             opacity,
@@ -118,6 +120,14 @@ impl Materials {
             emissive_color: appearance
                 .emission_color
                 .map(|c| linear(c) * appearance.emission),
+            // The texture's tint (mitcad#3712), with its image.
+            tint: texture.and(
+                appearance
+                    .texture
+                    .as_ref()
+                    .and_then(|t| t.tint)
+                    .map(|c| c.map(linear)),
+            ),
             texture,
         });
         self.keys.insert(key.to_owned(), index);
@@ -407,18 +417,25 @@ impl<K: Kernel> Document<K> {
                     .is_some_and(|t| t.projection == Projection::Grain)
             });
             // The grain's directions of each face (mitcad#2186), when a
-            // material lays its images along the grain.
+            // material lays its images along the grain; along the body's
+            // own grain where its Build panel sets one (mitcad#2604).
+            let body_grain = if along_grain {
+                self.body_grain(body.uid)
+            } else {
+                None
+            };
             let grain: Vec<([f64; 3], [f64; 3])> = if along_grain {
                 starts
                     .windows(2)
                     .map(|range| {
-                        crate::appearance::grain_axes(
+                        crate::appearance::grain_axes_along(
                             faces
                                 .triangles
                                 .get(range[0] as usize..range[1] as usize)
                                 .unwrap_or_default()
                                 .iter()
                                 .map(|t| t.map(|i| faces.vertices[i as usize])),
+                            body_grain,
                         )
                     })
                     .collect()

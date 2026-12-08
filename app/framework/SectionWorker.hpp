@@ -20,9 +20,12 @@
 // replace it, a View round waits for one that runs, and a Measure round
 // waits for both. A stopped or replaced round's result is never shown, and
 // requests never pile up: at most one round runs and one of each kind
-// waits. When a round ends, the next one waiting starts before the ended
-// one's result is handled on the UI thread (mitcad#3408: the panel's
-// measurement runs while the view draws the clips), and the results still
+// waits. (Section Analysis' drag, mitcad#3662, starts no round while a View
+// round runs: the window asks runs() and starts the newest plane's round
+// when the running one lands, MainWindow::showSectionRound.) When a round
+// ends, the next one waiting starts before the ended one's result is
+// handled on the UI thread (mitcad#3408: the panel's measurement runs
+// while the view draws the clips), and the results still
 // arrive in the rounds' order. A round stops through the geometry's cancel (geometry/cancel.hpp):
 // its thread's operations, OCCT's thread pool's tasks too, are told to stop
 // while it runs.
@@ -109,6 +112,10 @@ public:
   Stopped cancel();
   // Whether a round of the kind runs (and was not told to stop) or waits.
   bool busyWith(Kind kind) const;
+  // Whether a round of the kind runs now and was not told to stop; one
+  // waiting does not count (mitcad#3662: a drag's newer plane lets a View
+  // round that runs land, and replaces one waiting).
+  bool runs(Kind kind) const;
   bool idle() const { return !m_current && !m_waitingView && !m_waitingMeasure && !m_waitingPreview; }
 
 private:

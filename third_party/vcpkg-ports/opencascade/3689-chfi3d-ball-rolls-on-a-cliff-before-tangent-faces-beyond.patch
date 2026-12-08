@@ -1,0 +1,99 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding of a convex edge whose face beside it is narrower than
+the rounding reaches, where that face's far edge is a sharp convex edge (a
+cliff) and the faces past it go on tangentially to a face the ball touches
+(mitcad#3689): the ball rolls on the cliff.
+
+The case: a knob revolved about its axis, its flange's top rim chamfered 3
+and the flange's side rounded 10 into the chamfer (a strip of the chamfer
+0.1 wide left beside the top), a counterbore of radius 4 leaving a top ring
+0.5 wide; the counterbore's rim is rounded with 1. The ball's contact on
+the top's plane lies 0.5 past the ring; the chamfer's strip is crossed
+across the ring's sharp outer edge (45 degrees), and past the strip's far
+edge, where the earlier rounding goes on from it tangentially, the ball
+touches that rounding. 0013's overflow took that ball: the ring, the strip
+and part of the rounding taken away (41.75 mm3). The stored design's ball
+rolls on the ring's outer edge (the ring taken away, the strip and the
+rounding kept: 3.276 mm3).
+
+- ChFi3d_Builder::StartSolOverflow: a side that crossed a sharp convex far
+  edge of the spine edge's own face (`convex`) remembers it (`cliff`) while
+  it goes on across edges where the faces continue each other
+  tangentially; where its ball then touches a face further on, it rolls on
+  the cliff, as it did where the ball touched the face just beyond the
+  cliff. A side that crosses an edge where the faces do not continue each
+  other forgets the cliff (as before).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3689.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -2611,6 +2611,14 @@
+     bool                           movedNow[2] = {false, false};
+     // Whether the last edge a side crossed is a sharp convex edge.
+     bool                           convex[2] = {false, false};
++    // The sharp convex far edge of the edge's own face a side crossed (a
++    // cliff: `cliffEntry` between `cliffBefore` and `cliffFace`, crossed at
++    // `cliffWent`), kept while the side goes on past the face beyond it
++    // across edges where the faces continue each other tangentially.
++    bool                           cliff[2] = {false, false};
++    TopoDS_Face                    cliffBefore[2], cliffFace[2];
++    TopoDS_Edge                    cliffEntry[2];
++    double                         cliffWent[2] = {0., 0.};
+     // Whether a side reached a face it may not overflow onto, where another
+     // stripe's blend lies (RollsInsteadOfOverflow).
+     bool                           mustRoll[2] = {false, false};
+@@ -2690,6 +2698,11 @@
+       {
+         return false;
+       }
++      // (A cliff is kept only across tangent edges after it.)
++      if (cliff[k] && !ChFi3d::IsTangentFaces(en, face[k], Fn))
++      {
++        cliff[k] = false;
++      }
+       passed.Append(face[k]);
+       before[k] = face[k];
+       face[k]   = Fn;
+@@ -2923,6 +2936,23 @@
+           roll(k);
+           break;
+         }
++        // The same where the side went on past the face just beyond the
++        // cliff, across edges where the faces continue each other
++        // tangentially, to a face further on that its ball touches (a strip
++        // left of a chamfer beside a hole's rim, an earlier rounding going
++        // on from it): the ball rolls on the cliff, as the stored designs'
++        // roundings do, and does not run down over those faces (mitcad#3689).
++        if (touches && (cliff[0] != cliff[1]))
++        {
++          const int k    = cliff[0] ? 0 : 1;
++          before[k]      = cliffBefore[k];
++          face[k]        = cliffFace[k];
++          entry[k]       = cliffEntry[k];
++          went[k]        = cliffWent[k];
++          hasFallback[k] = false;
++          roll(k);
++          break;
++        }
+         // (Computed again overflowing a face narrower than this rounding and
+         // another stripe's, OverlappingStripes: the ball touches the face
+         // across that stripe's edge and this edge's other face, no others; a
+@@ -3032,6 +3062,14 @@
+           // (Only the far edge of the edge's own face counts.)
+           convex[k] = !rounded && before[k].IsSame(k == 0 ? f1 : f2)
+                       && convexAt(en[k], before[k], face[k], wn[k]);
++          if (convex[k])
++          {
++            cliff[k]       = true;
++            cliffBefore[k] = before[k];
++            cliffFace[k]   = face[k];
++            cliffEntry[k]  = en[k];
++            cliffWent[k]   = wn[k];
++          }
+         }
+       }
+       // (A side outside its face at the spine with no edge crossed may come

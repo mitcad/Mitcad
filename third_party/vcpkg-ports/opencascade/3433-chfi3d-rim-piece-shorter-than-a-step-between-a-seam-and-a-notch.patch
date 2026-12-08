@@ -22,8 +22,9 @@ and cut its face from there: an invalid solid.
   blend follows an analytic piece at a section whose point on one side
   lies on that side's face's seam and on the other on no edge, the same
   faces, the end piece's stretch along the spine up to the spine's end
-  shorter than a quarter of the blend's width, and the end piece's end
-  points on the analytic piece's contact curves run on past its end, the
+  no longer than twice the blend's width, and the end piece's contacts
+  (its end points and three points inside) on the analytic piece's
+  contact curves run on past its end, the
   analytic surface and its contacts are carried on to the end piece's end
   and split back four widths (at most half of the analytic piece) at one
   section into two pieces on that surface, the end piece carrying the
@@ -31,7 +32,18 @@ and cut its face from there: an invalid solid.
   WalkedAcrossSeamAtEnd splits its walk. Chamfers alike (mitcad#3573):
   the cone's rim and the notch's edge chamfered beside the seam, whose
   bevels' corner failed, and the stress corpus' cones with the notch over
-  the seam's end.
+  the seam's end. Up to twice the width (mitcad#3616; first a quarter of
+  it): the corner at the notch's vertex reaches back about a width (the
+  cone of 25 to 10 with the notch of 1.2 chamfered 2 across and 1 down:
+  the bevels' contacts on the top cross 1.6 back along the rim from the
+  notch's vertex; rounded 1, 0.87), so with the notch 0.7 to 1.6 clear of
+  the seam (rounded 1: 0.3 to 0.8) the crossing still lay on the analytic
+  piece, the corner took it round the end piece's period and the end
+  piece's face ran round the whole cone: an invalid solid. The points
+  inside the end piece keep a variable radius on it (a cylinder's rim
+  split at the seam's vertex, the piece from the seam to a notch 6 clear
+  rounded from r to 2r and back) from being replaced by the torus before
+  it.
 - JoinOverNarrowFaces (ChFi3d_Builder_Trim.cxx), joining a stripe's two
   ends over a narrow face between them (mitcad#2970), drops the stripes
   whose edges lie on that face and the common face as under the joined
@@ -67,10 +79,10 @@ index eb1da233..bf38c816 100644
    //! ends of the spine, the stripe going on past the edge's ends: the blend is
    //! walked again rolling on the edge's line up to the spine's ends, where the
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-index feb5e0d9..46aec2f8 100644
+index eeb09fc0..8209ba9b 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-@@ -21890,6 +21890,344 @@ bool ChFi3d_Builder::WalkedAcrossSeamAtEnd(const occ::handle<ChFiDS_Stripe>& Str
+@@ -21914,6 +21914,374 @@ bool ChFi3d_Builder::WalkedAcrossSeamAtEnd(const occ::handle<ChFiDS_Stripe>& Str
    return true;
  }
  
@@ -96,7 +108,10 @@ index feb5e0d9..46aec2f8 100644
 +//            splits its walk. Chamfers alike (mitcad#3573: the cone's rim
 +//            and the notch's edge chamfered, the bevel a cone of its own past
 +//            the seam, the corner failing; the stress corpus' cones with the
-+//            notch over the seam's end, E walked).
++//            notch over the seam's end, E walked). E up to twice the
++//            blend's width long, as WalkedAcrossSeamAtEnd (mitcad#3616: the
++//            notch 0.3 to 1.6 clear of the seam, where the corner still
++//            reaches back across it).
 +//=======================================================================
 +
 +bool ChFi3d_Builder::AnalyticAcrossSeamAtEnd(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst)
@@ -163,14 +178,23 @@ index feb5e0d9..46aec2f8 100644
 +    return false;
 +  }
 +  const int no = 3 - ns;
-+  // (A sliver: E's stretch along the spine up to the spine's end, where its
-+  // edge ends, shorter than a quarter of the blend's width; its run past the
-+  // end, up to where its contacts meet the faces there, is not counted. A
-+  // longer piece past the seam holds the end's corner itself and is kept.)
++  // (Within reach of the end: E's stretch along the spine up to the spine's
++  // end, where its edge ends, no longer than twice the blend's width, as
++  // WalkedAcrossSeamAtEnd; its run past the end, up to where its contacts
++  // meet the faces there, is not counted. The end's corner with the blend at
++  // its vertex reaches back about a width from the vertex: the cone of 25 to
++  // 10 with the notch of 1.2 chamfered 2 across and 1 down, the bevels'
++  // contacts on the top cross 1.6 back along the rim from the notch's
++  // vertex, rounded 1 0.87 back. With the notch 0.7 to 1.6 clear of the
++  // seam (0.3 to 0.8 rounded 1), E longer than the quarter of the width
++  // this step once took, the crossing lay on P, the corner took it round E's
++  // period and E's face ran round the whole cone: an invalid solid,
++  // mitcad#3616. A longer piece past the seam holds the end's corner itself
++  // and is kept.)
 +  const double aWidth   = P->Vertex(isFirst, ns).Point().Distance(P->Vertex(isFirst, no).Point());
 +  const double aStretch = isFirst ? E->LastSpineParam() - Spine->FirstParameter(1)
 +                                  : Spine->LastParameter(Spine->NbEdges()) - E->FirstSpineParam();
-+  if (aWidth <= Precision::Confusion() || aStretch > 0.25 * aWidth)
++  if (aWidth <= Precision::Confusion() || aStretch > 2. * aWidth)
 +  {
 +    return false;
 +  }
@@ -266,6 +290,24 @@ index feb5e0d9..46aec2f8 100644
 +    if (aS.Value(uv.X(), uv.Y()).Distance(aQ) > 10. * tolapp3d)
 +    {
 +      return false;
++    }
++    // (E's contact on P's all along, not only at E's end: with E up to two
++    // widths long its blend may differ from P's between its ends. A cylinder's
++    // top rim split at the seam's vertex, the piece from the seam to a notch 6
++    // clear of it rounded with a radius rising from r to 2r and back, the rest
++    // with r: P a torus, E walked, its ends on P's contacts; carried on, the
++    // torus took E's place and the variable radius was lost, mitcad#3616.)
++    const ChFiDS_FaceInterference& Fe = E->Interference(s);
++    for (int i = 1; i <= 3; i++)
++    {
++      const double   te  = Fe.FirstParameter() + (Fe.LastParameter() - Fe.FirstParameter()) * i / 4.;
++      const gp_Pnt2d uve = Fe.PCurveOnFace()->Value(te);
++      const gp_Pnt   aQe = aS.Value(uve.X(), uve.Y());
++      GeomAPI_ProjectPointOnCurve aPe(aQe, C);
++      if (aPe.NbPoints() == 0 || aPe.LowerDistance() > 10. * tolapp3d)
++      {
++        return false;
++      }
 +    }
 +  }
 +  // The split: back from the common section, four widths, at most half of P,
@@ -415,7 +457,7 @@ index feb5e0d9..46aec2f8 100644
  //=======================================================================
  // function : WalkedOnSameToEndFace
  // purpose  : An OnSame end at a vertex V of three edges (the spine's
-@@ -26904,7 +27242,7 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+@@ -26928,7 +27296,7 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
      for (const bool isFirst : {true, false})
      {
        const bool aDone = done;
@@ -425,10 +467,10 @@ index feb5e0d9..46aec2f8 100644
          done = aDone;
        }
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
-index eb0ad3c0..b0b2447c 100644
+index 0a44330c..11a59494 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
-@@ -1367,6 +1367,83 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+@@ -1395,6 +1395,83 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
              {
                continue;
              }
@@ -512,7 +554,7 @@ index eb0ad3c0..b0b2447c 100644
              // The other stripe ends at the two vertices: stripes whose edges
              // all lie on C between them (under the ball).
              NCollection_List<occ::handle<ChFiDS_Stripe>> aUnder;
-@@ -1390,7 +1467,7 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+@@ -1418,7 +1495,7 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
                {
                  under = hasEdge(C, spU->Edges(ie)) && hasEdge(Fo, spU->Edges(ie));
                }

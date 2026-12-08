@@ -100,6 +100,15 @@ int measureHistoryTests() {
   // Nothing picked: no row.
   CHECK(!history.record(measured({}, QString(), {})));
   CHECK(history.rows().size() == 1);
+  // mitcad#3702: the same picks shown in the sketch's coordinates, their
+  // values the same: the row keeps its number and takes the choice, which
+  // showing it again restores.
+  MeasureHistory::Row sketchShown = measured({b}, QStringLiteral("Edge of Body2"), {QStringLiteral("Length 20 mm")});
+  sketchShown.choices.insert(QStringLiteral("coordinates"), QStringLiteral("sketch"));
+  CHECK(history.record(sketchShown));
+  CHECK(history.rows().size() == 1 && history.rows().front().number == 1);
+  CHECK(history.rows().front().choices.value(QStringLiteral("coordinates")) == QStringLiteral("sketch"));
+  CHECK(!history.record(sketchShown));
   return failures;
 }
 MITCAD_UNIT_TEST(measureHistoryTests);

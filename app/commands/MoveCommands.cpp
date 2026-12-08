@@ -21,6 +21,7 @@
 #include "CommandFactories.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "CommandSupport.hpp"
+#include "MeshToolsSupport.hpp"
 #include "MoveDragMotion.hpp"
 #include "MoveFaceText.hpp"
 #include "MoveTarget.hpp"
@@ -490,6 +491,16 @@ void takeComponentOf(const SelectionItem& item, CommandState& state, const Comma
                                       "(Move Object: Components)")
                            .arg(item.logDescription(), occurrence);
   retargetMove(state, context);
+}
+
+// A mesh body's face (its triangles, as the view picks and the view's
+// right click selects them) as the whole mesh body, with its occurrence
+// (meshtools::meshBodyOf), so that Move/Copy takes it as the body's
+// browser row gives it (mitcad#3543); every other item as it is, so that
+// a face of a solid or surface body stays no object of Move/Copy.
+SelectionItem meshFaceAsBody(const SelectionItem& item) {
+  return item.kind == SelectKind::Face && item.geometry == QStringLiteral("mesh") ? meshtools::meshBodyOf(item)
+                                                                                     : item;
 }
 
 // A pick of Components as the occurrence it stands for: a component (a
@@ -1503,13 +1514,23 @@ CommandDef moveCommand(const CommandContext& context) {
   const auto bodies = choiceIs(QStringLiteral("move_type"), QStringLiteral("bodies"));
   // A body of another component moves as its occurrence (mitcad#1196).
   // At the top of the context menu for bodies (below): not for a curve.
-  const InputDef bodyPicks = selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0);
+  // A mesh body's face, which a right click on its triangles selects, as
+  // its mesh body (mitcad#3543, meshFaceAsBody); the view still picks
+  // bodies only.
+  const InputDef bodyPicks = selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
+                                 .withAlsoTakes(SelectKind::Face)
+                                 .withConvert(meshFaceAsBody);
   // The curves of curve features too (a Helix Curve, mitcad#3223): they
   // move as the move's own curve.
   const InputDef bodyObjects =
       selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body | SelectKind::Feature, 1, 0)
           .withTooltip(QObject::tr("Bodies, or the curves of features such as a helix curve"))
           .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Body || isFeatureCurve(item); })
+          // A mesh body's face selected before the command (the view's
+          // context menu on its triangles) as its mesh body (mitcad#3543),
+          // under the rules below as the body's browser row is.
+          .withAlsoTakes(SelectKind::Face)
+          .withConvert(meshFaceAsBody)
           // With Create Copy, bodies of the move's own component only;
           // another component's is refused in words (mitcad#3424).
           .withPickRule([](const CommandState&) { return SelectFilter(SelectKind::Body | SelectKind::Feature); },
@@ -1553,6 +1574,14 @@ CommandDef moveCommand(const CommandContext& context) {
   def.offeredAtTop = takenWholeByOneOf({bodyPicks, componentObjects});
   // The motion, as Move Face's (mitcad#531).
   def.inputs << motionInputs(kMoveTypes, false);
+  // Point to Point's points made visible on dense geometry (mitcad#3544,
+  // GitHub mitcad/Mitcad#1191): the point a click takes marked, and the
+  // close-up beside the pick list. Move/Copy's alone, not Move Face's.
+  for (InputDef& input : def.inputs) {
+    if (input.id == QLatin1String("from") || input.id == QLatin1String("to")) {
+      input.withPickCloseUp();
+    }
+  }
   def.inputs << checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false)
                     .withTooltip(QObject::tr("Move copies of the bodies; the originals stay"))
                     .withVisible(bodies)
@@ -1714,6 +1743,37 @@ CommandDef moveCommand(const CommandContext& context) {
         .arg(state.checked(QStringLiteral("copy")) ? QStringLiteral("Copied") : QStringLiteral("Moved"))
         .arg(state.items(movedKey(state)).size())
         .arg(state.choice(QStringLiteral("move_type")), label(kMoveTypes, state.choice(QStringLiteral("type"))));
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Pose Component (mitcad#3494, GitHub mitcad/Mitcad#1184; commands.md,
+// "Assembly Pose"): Move/Copy's panel, handles and preview on components,
+// and OK poses them for the session where the Move would put them
+// (`pose_by_move`, whose preview is the Move's): no timeline feature, no
+// undo step. Their Assembly Pose turns on.
+
+CommandDef poseCommand(const CommandContext& context) {
+  CommandDef def = moveCommand(context);
+  def.id = QStringLiteral("assemble.pose");
+  def.name = QObject::tr("Pose Component");
+  def.icon = QStringLiteral("move");
+  def.tooltip = QObject::tr("Moves components for this session only, without a timeline feature");
+  def.shortcut = QKeySequence();
+  def.keywords = {QStringLiteral("assembly pose"), QStringLiteral("stage"), QStringLiteral("position")};
+  // It edits no feature: a Move is Move/Copy's.
+  def.featureType.clear();
+  def.editsAlso.clear();
+  // The Move's command, sent as a pose: its preview, and OK.
+  def.addOptions = [](QJsonObject& command, const CommandState& state) {
+    moveAddOptions(command, state);
+    command.insert(QStringLiteral("cmd"), QStringLiteral("pose_by_move"));
+  };
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Posed %1 (%2)")
+        .arg(state.items(movedKey(state)).size())
+        .arg(label(kMoveTypes, state.choice(QStringLiteral("type"))));
   };
   return def;
 }

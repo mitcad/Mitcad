@@ -6,9 +6,11 @@
 # Failed CAM operations in the Browser and the message band on the reported
 # design of GitHub mitcad/Mitcad#893 (mitcad#2891, after mitcad#2841;
 # app/COMMANDS.md "Failed CAM operations in the Browser"), when the private
-# test files have it (MITCAD_MITCAD_REPORTED, github-893/; never committed;
-# its archive and design found by their content ids, the test skipped
-# without them): two mill setups, each with an operation on a tool the
+# test files have it (MITCAD_MITCAD_REPORTED, github-893/, the reporter's
+# archive filed there by mitcad#3219; never committed; its archive and
+# design found by their content ids, the test skipped without the folder
+# and failed when the folder has neither): two mill setups, each with an
+# operation on a tool the
 # machine's library does not have. The input script
 # tools/ui-scripts/cam-generate-failures-reported.mitcad-ui: Generate marks
 # both operations in the error's color with the missing tool in their
@@ -45,6 +47,13 @@ design=""
 while IFS= read -r candidate; do
   [ "$(content_id "$candidate")" = 376d5430 ] && { design=$candidate; break; }
 done < <(find "$WORK/reported" "$reported" -name '*.mitcad' 2> /dev/null | sort)
+# The test files have the report's folder (its archive filed by
+# mitcad#3219): a design not found there is a failure, not a skip, so the
+# test cannot pass unseen when the filed archive is renamed into another
+# folder or replaced.
+if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f \( -name '*.zip' -o -name '*.mitcad' \) 2> /dev/null)" ]; then
+  ui_fail "the test files' folder of the report holds neither the archive 4a22c8eb nor the design 376d5430"
+fi
 if [ -z "$design" ]; then
   echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/github-893)"
   echo "PASS: failed CAM operations in the Browser on the reported design (skipped)"

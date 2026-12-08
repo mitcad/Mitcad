@@ -65,10 +65,14 @@ toggle_row() {
   ui_step "Space"                          ui_key space
 }
 
+# A screen high enough for the window below (Extrude's Sketch and Manual
+# Profile Selection rows, mitcad#3642, made the panel taller).
+UI_SCREEN_HEIGHT=1280
 ui_start_display
 ui_start_app --open "$FILE"
-# High enough for the whole Extrude panel with its list, unscrolled.
-ui_step "a high window"                  xdotool windowsize "$UI_WINDOW" 1400 990
+# High enough for the whole Extrude panel with its list, unscrolled (at
+# 1090 it still scrolled by about 110 once Cut showed the list).
+ui_step "a high window"                  xdotool windowsize "$UI_WINDOW" 1400 1260
 eval "$(xdotool getwindowgeometry --shell "$UI_WINDOW")"
 ui_step "fit (F6)"                       ui_key F6
 ui_expect_log "Bodies shown: " "the design is shown"

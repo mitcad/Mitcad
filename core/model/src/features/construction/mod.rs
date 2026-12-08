@@ -17,7 +17,7 @@ pub mod point;
 
 pub use axis::{AxisDefinition, ConstructionAxisDef};
 pub use drawn::{DrawnExtent, DrawnSource};
-pub use plane::{ConstructionPlaneDef, PlaneDefinition};
+pub use plane::{ConstructionPlaneDef, PathLimits, PlaneDefinition};
 pub use point::{ConstructionPointDef, PointDefinition};
 
 pub use super::geom_ref::{GeomRef, PathRef, Want};

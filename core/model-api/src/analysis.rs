@@ -185,6 +185,15 @@ pub(super) struct MeasureQuery {
     /// the picks are measured where it shows them.
     #[serde(default)]
     explode: Option<ShownExplode>,
+    /// Where a click hit `a` and `b` (mitcad#3551: Measure's callout of the
+    /// last pick points there), in the coordinates of the pick's body (its
+    /// component's); answered as the pick's `at` in the design's
+    /// coordinates, placed as the pick is measured (its occurrence, the
+    /// explode view).
+    #[serde(default)]
+    a_at: Option<[f64; 3]>,
+    #[serde(default)]
+    b_at: Option<[f64; 3]>,
 }
 
 /// An explode view at a time of its animation, as the 3D view shows it.
@@ -573,6 +582,9 @@ fn measurement_json(m: &Measurement) -> Value {
     if let Some(c) = m.circle {
         value["circle"] = json!({"center": c.center, "axis": c.axis, "radius": c.radius,
                                  "sweep": c.sweep});
+    }
+    if let Some(v) = m.boundary_length {
+        value["boundary_length"] = json!(v);
     }
     value
 }
@@ -1476,6 +1488,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         add_torus_json(&mut value["a"], torus_of(kernel, &a));
         add_plane_json(&mut value["a"], a.element.as_ref());
         add_occurrence_json(&mut value["a"], a.occurrence.as_ref());
+        add_click_json(&mut value["a"], query.a_at, &a.placed);
         if let Some(b_input) = &query.b {
             let b = resolve(b_input)?;
             value["b"] = measurement_json(&measure_resolved(kernel, &b, &b_input.describe())?);
@@ -1483,6 +1496,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             add_torus_json(&mut value["b"], torus_of(kernel, &b));
             add_plane_json(&mut value["b"], b.element.as_ref());
             add_occurrence_json(&mut value["b"], b.occurrence.as_ref());
+            add_click_json(&mut value["b"], query.b_at, &b.placed);
             let (shape_a, shape_b, placed) = common_frame(kernel, &a, &b, "measure")?;
             let in_frame_a = Selection {
                 shape: &shape_a,
@@ -1737,6 +1751,11 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             if self.appearance_set_by_hand(uid) {
                 value["appearance_set_by_hand"] = json!(true);
             }
+        }
+        // The way its wood grain runs when its Build panel sets it
+        // (mitcad#2604): the views lay their wood textures along it.
+        if let Some(grain) = self.body_grain(uid) {
+            value["grain"] = json!(grain);
         }
         // Faces with their own appearance (mitcad#53), with the faces each
         // finds at the marker.
@@ -3281,6 +3300,14 @@ fn add_occurrence_json(value: &mut Value, occurrence: Option<&OccurrencePath>) {
     }
 }
 
+/// A pick's click (mitcad#3551) in the design's coordinates, placed as the
+/// pick is (its occurrence, the explode view); none without a finite click.
+fn add_click_json(value: &mut Value, at: Option<[f64; 3]>, placed: &Transform) {
+    if let Some(at) = at.filter(|p| p.iter().all(|c| c.is_finite())) {
+        value["at"] = json!(placed.apply_point(at));
+    }
+}
+
 /// The offset of two parallel planes (mitcad#646): the distance between
 /// them along their normal, never negative; None unless their normals are
 /// parallel or opposite within [`PARALLEL`].
@@ -3426,6 +3453,10 @@ fn measurement_text(text: &mut String, label: &str, m: &Value) {
         if let Some(v) = m[key].as_f64() {
             parts.push(format!("{key} {v:.6} {unit}"));
         }
+    }
+    // A face's outer boundary and holes together (mitcad#3551).
+    if let Some(v) = m["boundary_length"].as_f64() {
+        parts.push(format!("boundary length {v:.6} mm"));
     }
     if m.get("point").is_some() {
         parts.push(format!("at {}", point(vec3(&m["point"]))));

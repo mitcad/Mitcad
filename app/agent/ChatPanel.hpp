@@ -18,10 +18,9 @@
 //   one state line
 //   the setup's one action (Install Claude Code, Sign in to Claude, ...)
 //   or the message field with Selection and View (what goes with the
-//   message) and Send (Stop while the agent works)
+//   message), with waiting messages above it and Send and Stop below
 //
-// Enter sends (a message written while the agent works waits for it),
-// Shift+Enter starts a new line, Esc stops. Before the first message to an
+// Enter sends or corrects, Shift+Enter starts a new line, Esc stops. Before the first message to an
 // agent, one notice says what goes to the agent's service.
 //
 // For UI tests the panel's "chatState" property and the log line "Chat
@@ -42,7 +41,7 @@
 // opened: 3 calls, 1 failed, 3 rows shown" ("closed") follow the groups.
 //
 // The agent choice lists the agents found on this computer (and the chosen
-// one); choosing another starts a new conversation in it. The model choice
+// one); choosing another keeps the current conversation. The model choice
 // offers the agent's default, the models it names (Codex's once it ran) and
 // any name typed in; it is kept per agent. The effort choice (mitcad#3311)
 // offers Default effort and the agent's levels for the chosen model
@@ -61,7 +60,7 @@
 // again; a message of the user's own goes to the end.
 //
 // Pictures for the message (mitcad#3312): PNG and JPEG pictures dropped or
-// pasted on the message field, or chosen with Attach Image… (the icon
+// pasted on the message field, or chosen with Attach File… (the icon
 // button beside View, chatAttachImage), wait above the field as
 // numbered thumbnails (chatPicture; a click enlarges it, chatPictureRemove
 // removes it) until Send, in their fixed order; attaching sends nothing and
@@ -84,6 +83,21 @@
 // message. Log lines: "Chat picture 1 at x,y" (where each thumbnail is, in
 // the window's coordinates, when it moved), "Chat picture to comment: 1
 // photo.jpg", "Chat picture to image reference: 1 photo.jpg".
+//
+// References that are no PNG or JPEG pictures (mitcad#3550): a WebP photo,
+// an SVG drawing and pages of a PDF file, dropped, pasted (copied files, or
+// the clipboard's image/webp, image/svg+xml or application/pdf data) or
+// chosen with Attach File… (the same button, renamed from Attach Image…),
+// are decoded or rendered into PNG or JPEG pictures
+// (agent/ChatReferences.hpp) within the limits of
+// core/mcp/src/chat/references.rs, applied before anything is decoded. A
+// PDF file of more than one page asks which pages (Attach PDF Pages: "1,
+// 3-5", read by the op reference_pages); each page is a picture of its
+// own named "datasheet.pdf page 3". What cannot be read or does not fit
+// is refused with the reason in chatPictureNote; the draft and the
+// pictures attached before stay. Log lines: "Chat reference converted:
+// drawing.svg, 2263 x 1600", "Chat reference refused: <name>: <why>",
+// "Chat PDF pages chosen: datasheet.pdf, 2 of 5".
 
 #include <QByteArray>
 #include <QHash>
@@ -94,7 +108,7 @@
 #include <QStringList>
 #include <QWidget>
 
-#include "ChatAgent.hpp"
+#include "ChatController.hpp"
 
 class QComboBox;
 class QHBoxLayout;
@@ -103,6 +117,7 @@ class QFrame;
 class QKeyEvent;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QScrollArea;
@@ -115,8 +130,6 @@ class EndFollower;
 }
 
 namespace mitcad::agent {
-
-class ChatController;
 
 class ChatPanel : public QWidget {
   Q_OBJECT
@@ -176,7 +189,9 @@ private:
   void fillRow(QWidget* row, const QJsonObject& entry);
   QWidget* makeRow(const QJsonObject& entry);
   void updateState();
-  void submit();
+  void submit(ChatController::Delivery delivery = ChatController::Delivery::Correct);
+  void updateWaiting();
+  void editWaiting(const QString& id, const QString& text);
   void send(const QString& text);
   // `withPictures`: the attached pictures and the View's go with it (false:
   // Send Without Pictures).
@@ -192,11 +207,18 @@ private:
     int height = 0;
   };
   // Pictures dropped or pasted on the message field: whether `data` holds
-  // any (PNG or JPEG files, or a picture without text), and with `test`
-  // false they are attached.
+  // any (PNG, JPEG, WebP, SVG or PDF files, SVG or PDF data, or a picture
+  // without text), and with `test` false they are attached.
   bool takePictures(const QMimeData* mime, bool test);
-  void attachImageFiles(); // Attach Image…
+  void attachFiles(); // Attach File…
   void addPictureFile(const QString& path);
+  // A file's or the clipboard's bytes named `name` attached as what they
+  // hold (mitcad#3550): a PNG or JPEG as it is, a WebP or SVG as the
+  // picture made from it, a PDF file's chosen pages each as a picture.
+  void addReference(const QString& name, const QByteArray& bytes);
+  void addPdfPages(const QString& name, const QByteArray& bytes);
+  // Why a reference `name` was not attached, logged and in the note.
+  void refuseReference(const QString& name, const QString& problem);
   // Attaches `bytes` as the picture `name` when it passes the limits with
   // the ones before it; else the note under the pictures says why.
   bool addPicture(const QString& name, const QByteArray& bytes);
@@ -229,7 +251,9 @@ private:
   // Attach Conversation… (mitcad#3206): the stored conversations no design
   // holds in its recorded place, each with its preview; the chosen one
   // becomes the open design's (its own set aside after a question).
-  void attachConversation();
+  void pickConversation(bool earlier);
+  void newConversation();
+  void clearDesignHistory();
   // Save Conversation to Model (mitcad#3289): the question that says that
   // anyone with the file can read the conversation, then the save.
   void saveConversationToModel();
@@ -240,6 +264,8 @@ private:
 
   ChatController& m_chat;
   QLabel* m_agentName = nullptr;
+  QLabel* m_nextAgent = nullptr;
+  QLabel* m_earlierHint = nullptr;
   QComboBox* m_agentChoice = nullptr;
   QComboBox* m_modelChoice = nullptr;
   QLabel* m_model = nullptr;
@@ -299,7 +325,15 @@ private:
   QToolButton* m_attachComments = nullptr; // the open comments (mitcad#1119)
   QToolButton* m_attachView = nullptr;
   QPushButton* m_send = nullptr;
-  // The attached pictures (mitcad#3312): Attach Image…, the thumbnails'
+  QPushButton* m_stop = nullptr;
+  QToolButton* m_delivery = nullptr;
+  QListWidget* m_waitingList = nullptr;
+  QToolButton* m_waitingActions = nullptr;
+  QLabel* m_recalledAttachment = nullptr;
+  QString m_recalled;
+  QStringList m_waitingRows;
+  ChatController::Delivery m_deliveryMode = ChatController::Delivery::Correct;
+  // The attached pictures (mitcad#3312): Attach File…, the thumbnails'
   // scroll area and row, the line under them, the warning before they go
   // to an agent that takes none.
   QToolButton* m_attachImage = nullptr;

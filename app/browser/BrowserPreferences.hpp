@@ -174,6 +174,19 @@ inline bool activationExpandsTarget(ComponentActivationAction action) {
          action == ComponentActivationAction::ExpandTarget;
 }
 
+// Edit linked components from the Browser (mitcad#3617, Preferences >
+// Assembly > "Start Edit in Place from a linked component's row"; settings
+// "browser/linkedRowEditInPlace"), off by default. Off, a linked
+// component's row shows its Activate radio button disabled: a click on it
+// neither activates the component nor loads its source, and its tooltip
+// names the linked file and the source commands of its menu. On, that
+// place shows the Edit in Place button, whose click starts Edit in Place,
+// and a double-click on the row of a design whose preset is Assembly starts
+// it too (BrowserController). Every window's Browser follows a change at
+// once; Restore Defaults turns it off.
+bool browserLinkedRowEditInPlace();
+void setBrowserLinkedRowEditInPlace(bool on);
+
 // Tells the windows' Browsers that the preference changed.
 class BrowserPreferencesNotifier : public QObject {
   Q_OBJECT
@@ -199,6 +212,9 @@ signals:
   // (mitcad#3199): both read again with browserSketchButtons() and
   // browserSketchButtonClick().
   void sketchButtonsChanged();
+  // Edit in Place from a linked component's row was turned on or off
+  // (mitcad#3617), read again with browserLinkedRowEditInPlace().
+  void linkedRowEditChanged();
 };
 
 } // namespace mitcad

@@ -8,10 +8,13 @@
 // Auto field) is left out, so that the model's default applies.
 #include <algorithm>
 #include <cmath>
+#include <exception>
 
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QStringList>
+#include <QtLogging>
 
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
@@ -78,6 +81,83 @@ const Choices kLids = {{QStringLiteral("none"), QStringLiteral("None")},
     QT_TRANSLATE_NOOP("Choice", "Butt"),        QT_TRANSLATE_NOOP("Choice", "In a Groove"),
     QT_TRANSLATE_NOOP("Choice", "Lift-Off"),    QT_TRANSLATE_NOOP("Choice", "Hinged"),
     QT_TRANSLATE_NOOP("Choice", "Sliding")};
+
+// Hinges and drawer slides from the component libraries on this computer
+// (mitcad#2604, step 3; the `installed_libraries` query): each row of a
+// part whose id or name says hinge (slide), as add_casework's `hinges`
+// (`slides`) take it, `insert_component`'s `library`. Kept in the state's
+// object kHardware: {"hinges": [{value, label, library}], "slides": [...]}.
+const QString kHardware = QStringLiteral("hardware_parts");
+const QString kNone = QStringLiteral("none");
+
+QJsonObject hardwareParts(const CommandContext& context) {
+  QJsonArray hinges;
+  QJsonArray slides;
+  QJsonObject answer;
+  try {
+    answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("installed_libraries")}});
+  } catch (const std::exception&) {
+    // No libraries here: no hardware to offer.
+  }
+  for (const QJsonValue& value : answer.value(QStringLiteral("libraries")).toArray()) {
+    const QJsonObject library = value.toObject();
+    for (const QJsonValue& entry : library.value(QStringLiteral("components")).toArray()) {
+      const QJsonObject part = entry.toObject();
+      const QString id = part.value(QStringLiteral("id")).toString();
+      const QString name = part.value(QStringLiteral("name")).toString();
+      const QString words = (id + QLatin1Char(' ') + name).toLower();
+      const bool hinge = words.contains(QStringLiteral("hinge"));
+      const bool slide = words.contains(QStringLiteral("slide"));
+      if (!hinge && !slide) {
+        continue;
+      }
+      QStringList rows;
+      for (const QJsonValue& row : part.value(QStringLiteral("rows")).toArray()) {
+        rows << (row.isObject() ? row.toObject().value(QStringLiteral("name")).toString() : row.toString());
+      }
+      if (rows.isEmpty()) {
+        rows << QString();
+      }
+      for (const QString& row : rows) {
+        QJsonObject reference{{QStringLiteral("id"), library.value(QStringLiteral("id"))},
+                              {QStringLiteral("url"), library.value(QStringLiteral("url"))},
+                              {QStringLiteral("rev"), library.value(QStringLiteral("rev"))},
+                              {QStringLiteral("component"), id}};
+        if (!row.isEmpty()) {
+          reference.insert(QStringLiteral("config"), row);
+        }
+        QJsonArray& list = hinge ? hinges : slides;
+        list.append(QJsonObject{{QStringLiteral("value"), QStringLiteral("%1/%2/%3").arg(
+                                                              library.value(QStringLiteral("id")).toString(), id, row)},
+                                {QStringLiteral("label"), row.isEmpty() ? name : QStringLiteral("%1, %2").arg(name, row)},
+                                {QStringLiteral("library"), reference}});
+      }
+    }
+  }
+  return {{QStringLiteral("hinges"), hinges}, {QStringLiteral("slides"), slides}};
+}
+
+// The choices of Hinges (`key` "hinges") or Drawer Slides ("slides"):
+// None, then the parts found.
+Choices hardwareChoices(const CommandState& state, const QString& key) {
+  Choices choices{{kNone, QStringLiteral("None")}};
+  for (const QJsonValue& value : state.object(kHardware).value(key).toArray()) {
+    const QJsonObject part = value.toObject();
+    choices.append({part.value(QStringLiteral("value")).toString(), part.value(QStringLiteral("label")).toString()});
+  }
+  return choices;
+}
+
+// The library part chosen in Hinges or Drawer Slides; empty for None.
+QJsonObject chosenHardware(const CommandState& state, const QString& input, const QString& key) {
+  const QString chosen = state.choice(input);
+  for (const QJsonValue& value : state.object(kHardware).value(key).toArray()) {
+    if (value.toObject().value(QStringLiteral("value")).toString() == chosen) {
+      return value.toObject().value(QStringLiteral("library")).toObject();
+    }
+  }
+  return {};
+}
 
 bool isType(const CommandState& state, const QString& type) { return state.choice(kType) == type; }
 
@@ -207,6 +287,16 @@ CommandDef caseworkCommand(const CommandContext& context) {
           .withStepMinimum(0.0)
           .withTooltip(QObject::tr("The room for a drawer slide on each side"))
           .withVisible([](const CommandState& s) { return isDrawer(s) || withDrawers(s); }),
+      // Hinges and slides from the libraries (mitcad#2604, step 3).
+      choiceInput(QStringLiteral("hinges"), QObject::tr("Hinges"), {}, kNone)
+          .withChoices([](const CommandState& s) { return hardwareChoices(s, QStringLiteral("hinges")); })
+          .withTooltip(QObject::tr("A hinge from your component libraries, placed on each door's back"))
+          .withVisible([withDoors](const CommandState& s) { return shelvesShown(s) && withDoors(s); }),
+      choiceInput(QStringLiteral("slides"), QObject::tr("Drawer Slides"), {}, kNone)
+          .withChoices([](const CommandState& s) { return hardwareChoices(s, QStringLiteral("slides")); })
+          .withTooltip(QObject::tr("A drawer slide from your component libraries, placed on each side of each "
+                                   "drawer"))
+          .withVisible([](const CommandState& s) { return isDrawer(s) || withDrawers(s); }),
       checkInput(QStringLiteral("component"), QObject::tr("As a Component"), true)
           .withTooltip(QObject::tr("In a component of its own; off: in the active component")),
   };
@@ -244,6 +334,10 @@ CommandDef caseworkCommand(const CommandContext& context) {
         command.insert(QStringLiteral("drawers"), static_cast<qint64>(std::llround(std::min(drawers, 1e6))));
         command.insert(QStringLiteral("door_gap"), valueOf(state, QStringLiteral("door_gap")));
         command.insert(QStringLiteral("slide_clearance"), valueOf(state, QStringLiteral("slide_clearance")));
+        if (const QJsonObject slides = chosenHardware(state, QStringLiteral("slides"), QStringLiteral("slides"));
+            !slides.isEmpty()) {
+          command.insert(QStringLiteral("slides"), slides);
+        }
       } else {
         const double shelves = state.value(QStringLiteral("shelves"));
         if (!std::isfinite(shelves) || shelves < 0.0 || std::abs(shelves - std::round(shelves)) > 1e-9) {
@@ -254,6 +348,10 @@ CommandDef caseworkCommand(const CommandContext& context) {
         command.insert(QStringLiteral("doors"), state.choice(QStringLiteral("doors")).toInt());
         if (withDoors(state)) {
           command.insert(QStringLiteral("door_gap"), valueOf(state, QStringLiteral("door_gap")));
+          const QJsonObject hinges = chosenHardware(state, QStringLiteral("hinges"), QStringLiteral("hinges"));
+          if (!hinges.isEmpty()) {
+            command.insert(QStringLiteral("hinges"), hinges);
+          }
         }
       }
     } else {
@@ -268,6 +366,10 @@ CommandDef caseworkCommand(const CommandContext& context) {
       } else {
         command.insert(QStringLiteral("front_overlay"), valueOf(state, QStringLiteral("front_overlay")));
         command.insert(QStringLiteral("slide_clearance"), valueOf(state, QStringLiteral("slide_clearance")));
+        if (const QJsonObject slides = chosenHardware(state, QStringLiteral("slides"), QStringLiteral("slides"));
+            !slides.isEmpty()) {
+          command.insert(QStringLiteral("slides"), slides);
+        }
       }
     }
     return Built::of({{QStringLiteral("commands"), QJsonArray{command}}, {QStringLiteral("label"), QStringLiteral("Casework")}});
@@ -279,6 +381,14 @@ CommandDef caseworkCommand(const CommandContext& context) {
   };
   // Offered for every design: it makes its own panels.
   (void)context;
+  // The hinges and slides the libraries here have, read once when it
+  // starts (mitcad#2604, step 3).
+  def.init = [](CommandState& state, const CommandContext& model) {
+    state.setObject(kHardware, hardwareParts(model));
+    qInfo().noquote() << QStringLiteral("Casework hardware: %1 hinge(s), %2 slide(s) in the libraries")
+                             .arg(state.object(kHardware).value(QStringLiteral("hinges")).toArray().size())
+                             .arg(state.object(kHardware).value(QStringLiteral("slides")).toArray().size());
+  };
   return def;
 }
 

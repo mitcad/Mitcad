@@ -300,7 +300,14 @@ named_enum! {
             /// file's.
             #[serde(default)]
             base: Option<String>,
+            /// Not made when it would leave items broken (mitcad#3643):
+            /// the answer lists them with `held`, nothing changes.
+            #[serde(default)]
+            hold_if_breaking: bool,
         },
+        // Re-attach's Use Proposed (mitcad#3643): a feature takes the faces
+        // proposed for those a linked design read again could not find.
+        "reattach_feature" => ReattachFeature { uid: FeatureUid },
         // An occurrence whose component's joints move in its parent
         // (mitcad#1793).
         "set_occurrence_flexible" => SetOccurrenceFlexible {
@@ -472,6 +479,21 @@ pub(crate) fn link_parts_value(parts: Option<&[mitcad_model::assembly::LinkPart]
 
 /// The `link_parts` query (mitcad#2130): a design's occurrences and root
 /// bodies to choose from, and the parts a linked component holds.
+/// The `link_update_preview` query (mitcad#3643): what `update_link` would
+/// do now, nothing changed, in its answer's form.
+pub(crate) fn link_update_preview_json<K: Kernel>(
+    doc: &Document<K>,
+    component: Option<&str>,
+    base: Option<&str>,
+) -> Result<Value, ApiError> {
+    let component = component.map(|c| doc.component_ref(c)).transpose()?;
+    let base = base.map(PathBuf::from);
+    let done = doc.link_update_preview(component, base.as_deref())?;
+    Ok(json!({"updated": done.updated, "messages": done.messages,
+              "layers_left_out": layers_left_out_json(doc, &done.layers_left_out),
+              "broken": broken_by_link_json(&done.broken)}))
+}
+
 pub(crate) fn link_parts_json<K: Kernel>(
     doc: &Document<K>,
     component: Option<&str>,
@@ -621,6 +643,29 @@ fn layers_left_out_json<K: Kernel>(
             .map(|l| {
                 json!({"component": l.component, "name": a.name(l.component),
                        "layers": l.layers})
+            })
+            .collect(),
+    )
+}
+
+/// The items an Update Link leaves broken, as its answer lists them
+/// (mitcad#3643): each with its kind and name; a feature's uid, a drawing's
+/// annotation with its drawing, sheet, number and type.
+fn broken_by_link_json(broken: &[mitcad_model::BrokenByLink]) -> Value {
+    Value::Array(
+        broken
+            .iter()
+            .map(|b| {
+                let mut item = json!({"kind": b.kind, "name": b.name});
+                if b.kind == "drawing_annotation" {
+                    item["drawing"] = json!(b.id);
+                    item["sheet"] = json!(b.sheet);
+                    item["annotation"] = json!(b.annotation);
+                    item["type"] = json!(b.annotation_type);
+                } else if let Some(id) = &b.id {
+                    item["feature"] = json!(id);
+                }
+                item
             })
             .collect(),
     )
@@ -1100,12 +1145,22 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 let found = self.find_repeated_parts(feature, tolerance)?;
                 repeated_parts_json(&found)
             }
-            ComponentCommand::UpdateLink { component, base } => {
+            ComponentCommand::UpdateLink {
+                component,
+                base,
+                hold_if_breaking,
+            } => {
                 let uid = component.map(|c| self.component_ref(&c)).transpose()?;
                 let base = base.map(PathBuf::from);
-                let done = self.update_link(uid, base.as_deref())?;
+                let done = self.update_link_checked(uid, base.as_deref(), hold_if_breaking)?;
                 json!({"updated": done.updated, "messages": done.messages,
-                       "layers_left_out": layers_left_out_json(self, &done.layers_left_out)})
+                       "layers_left_out": layers_left_out_json(self, &done.layers_left_out),
+                       "broken": broken_by_link_json(&done.broken), "held": done.held})
+            }
+            // Re-attach (mitcad#3643): the feature with its proposed faces.
+            ComponentCommand::ReattachFeature { uid } => {
+                self.reattach_feature(uid)?;
+                json!({"uid": uid})
             }
             ComponentCommand::SetOccurrenceFlexible {
                 occurrence,
@@ -1676,6 +1731,18 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
                 // Drawn see-through with its contents (mitcad#1093).
                 if o.transparent {
                     value["transparent"] = json!(true);
+                }
+                // A copy a pattern of components made (mitcad#3657): the
+                // pattern, which Release from Pattern takes it from.
+                if let Some(pattern) = &o.pattern {
+                    value["pattern"] = json!(pattern.feature);
+                }
+                // Its Assembly Pose (mitcad#3494), unless it is an unjoined
+                // one's default (off, not posed).
+                let pose = self.assembly_pose(o.uid);
+                if pose.on || pose.posed || pose.joined {
+                    value["assembly_pose"] =
+                        json!({"on": pose.on, "posed": pose.posed, "joined": pose.joined});
                 }
                 // Machined by assembly cuts here (mitcad#2131): the cuts
                 // and what the browser row says.

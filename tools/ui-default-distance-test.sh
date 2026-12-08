@@ -3,6 +3,7 @@
 # check-all sources: app/framework/DefaultDistance.cpp app/framework/CommandSession.cpp app/framework/RememberedValues.cpp
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/FilletCommands.cpp app/commands/FaceCommands.cpp
 # check-all sources: app/commands/ConstructCommands.cpp tools/cli
+# check-all sources: tools/ui-scripts/extrude-start-default.mitcad-ui tools/ui-scripts/extrude-start-default.json
 # Preferences › General › Default distance (mitcad#3245, GitHub
 # mitcad/Mitcad#854), through the real UI, the setting written into the
 # run's own settings as Preferences keeps it (panels/defaultDistance, a
@@ -140,4 +141,22 @@ echo "ok   no default distance while it is Off"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
 export MITCAD_REMEMBER_PANEL_VALUES=0
+
+here=$(cd "$(dirname "$0")" && pwd)
+"$CLI" run "$here/ui-scripts/extrude-start-default.json" --save "$WORK/start-offset.mitcad" \
+  > "$WORK/cli-start-offset.log" 2>&1 || { cat "$WORK/cli-start-offset.log"; exit 1; }
+for layout in floating docked; do
+  echo "=== Extrude's start Offset, $layout"
+  MITCAD_TEST_INPUT=$here/ui-scripts/extrude-start-default.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+    ui_start_app --ui=qt --no-mcp --chrome="$layout" --open "$WORK/start-offset.mitcad"
+  for _ in $(seq 1 1500); do
+    kill -0 "$UI_RUNNER" 2>/dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2>/dev/null && { ui_fail "start Offset driver timed out ($layout)"; exit 1; }
+  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+  UI_RUNNER=""
+  # ui_expect_log matches fixed text here, not a pattern: no '^' anchor.
+  ui_expect_log 'TestDriver: done' "start Offset driver completed ($layout)"
+done
 ui_finish "UI default distance test"

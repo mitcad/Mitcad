@@ -180,12 +180,19 @@ pub fn check_request(request: &Value) -> Value {
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let limits = json!({
+    let mut limits = json!({
         "picture_bytes": MAX_PICTURE_BYTES,
         "picture_side": MAX_PICTURE_SIDE,
         "pictures": MAX_PICTURES,
         "message_bytes": MAX_MESSAGE_PICTURE_BYTES,
     });
+    // The WebP, SVG and PDF references converted into pictures
+    // (mitcad#3550).
+    if let (Some(all), Value::Object(references)) =
+        (limits.as_object_mut(), super::references::limits())
+    {
+        all.extend(references);
+    }
     match check(images) {
         Ok(pictures) => json!({
             "ok": true,
@@ -500,6 +507,9 @@ mod tests {
         assert_eq!(answer["pictures"][0]["width"], 200);
         assert_eq!(answer["pictures"][1]["height"], 2);
         assert_eq!(answer["limits"]["pictures"], MAX_PICTURES);
+        // The references' limits beside them (mitcad#3550).
+        assert_eq!(answer["limits"]["reference_bytes"], 32 << 20);
+        assert_eq!(answer["limits"]["reference_side"], 4096);
         let refused = check_request(&json!({"images": [{"data": test_png(9000, 2, 0)}]}));
         assert_eq!(refused["ok"], false);
         assert_eq!(refused["problem"], "too_wide");

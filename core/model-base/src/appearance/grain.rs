@@ -29,8 +29,20 @@
 //! 6. Each placed body adds an offset of its own to its points' grain
 //!    coordinates ([`grain_offset`], mitcad#2605), so neighbouring bodies
 //!    of one wood do not read as one board.
+//! 7. A body whose grain runs one way (a Build panel whose Grain is set,
+//!    mitcad#2604; the `bodies` query's `grain`, a unit vector in the
+//!    body's coordinates) lays it on every face that runs along it: where
+//!    that direction, seen in the plane of u and v from 1. to 4., keeps
+//!    at least [`ALONG`] of its length, u is it seen in that plane and
+//!    v = (u × v) × u as in 4. The faces across it (the panel's ends, its
+//!    end grain) keep u and v from 1. to 4. ([`grain_axes_along`]).
 
 use mitcad_vec3::{add, cross, dot, norm, scale, sub};
+
+/// The share of a body's grain direction that must lie in a face's plane
+/// for the face to take it ([module documentation](self), 7.): the
+/// direction within 60° of the plane.
+pub const ALONG: f64 = 0.5;
 
 /// A face whose middle second moment is more than this share of its
 /// largest one has no longest side ([module documentation](self), 4.).
@@ -102,6 +114,39 @@ pub fn grain_axes(triangles: impl IntoIterator<Item = [[f64; 3]; 3]>) -> ([f64; 
         }
     }
     (u, v)
+}
+
+/// The grain's directions of a face of a body whose grain runs along
+/// `along` (a unit vector in the body's coordinates; None: the face's
+/// longest side, as [`grain_axes`]): u along it where it runs along the
+/// face ([module documentation](self), 7.), else as [`grain_axes`].
+pub fn grain_axes_along(
+    triangles: impl IntoIterator<Item = [[f64; 3]; 3]>,
+    along: Option<[f64; 3]>,
+) -> ([f64; 3], [f64; 3]) {
+    let (u, v) = grain_axes(triangles);
+    match along {
+        Some(direction) => turned_along(u, v, direction),
+        None => (u, v),
+    }
+}
+
+/// u and v of a face turned so that u is `direction` seen in their plane,
+/// when it keeps at least [`ALONG`] of its length there.
+fn turned_along(u: [f64; 3], v: [f64; 3], direction: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let length = norm(direction);
+    if length.is_nan() || length <= 1e-12 {
+        return (u, v);
+    }
+    let direction = scale(direction, 1.0 / length);
+    let w = cross(u, v);
+    let seen = sub(direction, scale(w, dot(direction, w)));
+    let kept = norm(seen);
+    if kept.is_nan() || kept < ALONG {
+        return (u, v);
+    }
+    let u = scale(seen, 1.0 / kept);
+    (u, cross(w, u))
 }
 
 /// The grain coordinates (mm) of a point: along u and along v.
@@ -326,6 +371,46 @@ mod tests {
         }
         let (u, _) = grain_axes(triangles);
         assert!(close(u, [0.0, 0.0, 1.0]), "{u:?}");
+    }
+
+    /// A panel 800 wide and 300 high whose grain is set along its height
+    /// (mitcad#2604): its big faces and its long edges' faces take the
+    /// grain across their longest side, along Y; its ends across Y keep
+    /// their own rule, as without a grain; a face not mirrored either way.
+    #[test]
+    fn a_panels_own_grain_runs_its_way_on_the_faces_along_it() {
+        let (w, h, t) = (800.0, 300.0, 18.0);
+        let along = Some([0.0, 1.0, 0.0]);
+        let top = rectangle([0.0, 0.0, t], [w, 0.0, 0.0], [0.0, h, 0.0]);
+        let (u, v) = grain_axes_along(top.clone(), along);
+        assert!(close(u, [0.0, 1.0, 0.0]), "{u:?}");
+        assert!(close(v, [-1.0, 0.0, 0.0]), "{v:?}");
+        assert!(close(cross(u, v), [0.0, 0.0, 1.0]), "{u:?} {v:?}");
+        // Without a grain of its own, as grain_axes.
+        assert_eq!(grain_axes_along(top.clone(), None), grain_axes(top.clone()));
+        // The bottom, seen from below.
+        let bottom = rectangle([0.0, 0.0, 0.0], [0.0, h, 0.0], [w, 0.0, 0.0]);
+        let (u, v) = grain_axes_along(bottom, along);
+        assert!(close(u, [0.0, 1.0, 0.0]), "{u:?}");
+        assert!(close(cross(u, v), [0.0, 0.0, -1.0]), "{v:?}");
+        // A side edge (facing +X, 300 × 18): along Y as before.
+        let side = rectangle([w, 0.0, 0.0], [0.0, h, 0.0], [0.0, 0.0, t]);
+        let (u, _) = grain_axes_along(side, along);
+        assert!(close(u, [0.0, 1.0, 0.0]), "{u:?}");
+        // The front edge (facing -Y, 800 × 18) is across the grain: its
+        // end grain keeps its longest side, X.
+        let front = rectangle([0.0, 0.0, 0.0], [w, 0.0, 0.0], [0.0, 0.0, t]);
+        let (u, v) = grain_axes_along(front.clone(), along);
+        assert_eq!((u, v), grain_axes(front));
+        assert!(close(u, [1.0, 0.0, 0.0]), "{u:?}");
+        // A direction 45° out of a face's plane still runs along it (its
+        // seen length 0.71 > ALONG); 80° out does not (0.17).
+        let tilted = [0.0, 45f64.to_radians().cos(), 45f64.to_radians().sin()];
+        let (u, _) = grain_axes_along(top.clone(), Some(tilted));
+        assert!(close(u, [0.0, 1.0, 0.0]), "{u:?}");
+        let steep = [0.0, 80f64.to_radians().cos(), 80f64.to_radians().sin()];
+        let (u, _) = grain_axes_along(top, Some(steep));
+        assert!(close(u, [1.0, 0.0, 0.0]), "{u:?}");
     }
 
     /// Two bodies of one wood side by side (mitcad#2605: two pine boards

@@ -30,6 +30,15 @@ pub mod parameter_text;
 pub mod hatch_def;
 // A local section's freehand, spline and sketched boundaries (mitcad#3589).
 pub mod local_boundary;
+// What a base view's recorded bodies stand for, to tell when it is out of
+// date (mitcad#3649).
+pub mod review_def;
+
+// Default sheet names numbered again in the sheets' order (mitcad#3650).
+pub mod sheet_names;
+// A sheet duplicated, and a group of a sheet's items copied and pasted
+// (mitcad#3651).
+pub mod sheet_copy;
 
 use serde::{Deserialize, Serialize};
 

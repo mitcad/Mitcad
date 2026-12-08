@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Flange's sizes as dimensions in the view (mitcad#3717, cloud report
+# #1351; app/COMMANDS.md "Flange's sizes as dimensions in the view"), on
+# sheet-flange-sizes.json: the 100 x 60 sheet F3.b0 (3 mm, bend radius
+# 1 mm) and SheetFlange1 F4 on its edge x = 100 as the reported flange
+# (Inside, -90 degrees, Inner Length 15, offsets 0 and 20, its own Round
+# relief 12 x 25). The bend starts (R + T) tan 45 = 4 mm in from the edge,
+# at x = 96; the relief runs from there into the sheet, along -x.
+#   1. SheetFlange1 edited: the six sizes show in the view with the
+#      panel's values (Angle -90, Length 15, Start Offset 0, End Offset
+#      20, Relief Width 12, Relief Depth 25). Relief Depth's dimension runs
+#      from the bend's start line (x = 96) to the tip 25 further (x = 71),
+#      Relief Width's on the bend's start line, Length's on the wall's
+#      inner surface (x = 97), the offsets on the edge (x = 100), the
+#      Angle's ring on the bend's axis (x = 96).
+#   2. Relief Depth typed 20: its value reads 20 and its tip moves to
+#      x = 76; Length typed 25: its value reads 25, its line still on the
+#      wall's inner surface. Esc.
+# Run by tools/ui-sheet-flange-sizes-test.sh (Linux),
+# tools/ui-windows-sheet-flange-sizes-test.ps1 (Windows) and
+# tools/ui-macos-sheet-flange-sizes-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+
+# 1. The flange edited: its sizes where they are measured.
+mark
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F4 with Flange$'
+wait-log '^Preview Flange: ok' 30
+wait-idle
+wait-log '^Value box Flange relief_depth at [0-9]+,[0-9]+: 25 mm$' 30
+wait-log '^Value box Flange relief_width at [0-9]+,[0-9]+: 12 mm$' 30
+wait-log '^Value box Flange length at [0-9]+,[0-9]+: 15 mm$' 30
+wait-log '^Value box Flange start at [0-9]+,[0-9]+: 0 mm$' 30
+wait-log '^Value box Flange end at [0-9]+,[0-9]+: 20 mm$' 30
+wait-log '^Value box Flange angle at [0-9]+,[0-9]+: -90' 30
+capture x '^Handle world Flange relief_depth: origin ([-0-9.]+),'
+expect-near ${x} 96 0 0.001
+capture x '^Handle world Flange relief_depth: origin .*, knob ([-0-9.]+),'
+expect-near ${x} 71 0 0.001
+capture y0 '^Handle world Flange relief_depth: origin [-0-9.]+,([-0-9.]+),'
+capture y1 '^Handle world Flange relief_depth: origin .*, knob [-0-9.]+,([-0-9.]+),'
+expect-near ${y1} ${y0} 0 0.001
+capture x '^Handle world Flange relief_width: origin ([-0-9.]+),'
+expect-near ${x} 96 0 0.001
+capture x '^Handle world Flange relief_width: origin .*, knob ([-0-9.]+),'
+expect-near ${x} 96 0 0.001
+capture x '^Handle world Flange length: origin ([-0-9.]+),'
+expect-near ${x} 97 0 0.001
+capture x '^Handle world Flange length: origin .*, knob ([-0-9.]+),'
+expect-near ${x} 97 0 0.001
+capture x '^Handle world Flange start: origin ([-0-9.]+),'
+expect-near ${x} 100 0 0.001
+capture x '^Handle world Flange end: origin .*, knob ([-0-9.]+),'
+expect-near ${x} 100 0 0.001
+capture x '^Handle world Flange angle: center ([-0-9.]+),'
+expect-near ${x} 96 0 0.001
+
+# 2. The panel's values changed: the dimensions follow.
+mark
+type-in '^Panel Flange input relief_depth at ' '20'
+wait-log '^Preview Flange: ok' 30
+wait-idle
+wait-log '^Value box Flange relief_depth at [0-9]+,[0-9]+: 20 mm$' 30
+capture x '^Handle world Flange relief_depth: origin ([-0-9.]+),'
+expect-near ${x} 96 0 0.001
+capture x '^Handle world Flange relief_depth: origin .*, knob ([-0-9.]+),'
+expect-near ${x} 76 0 0.001
+mark
+type-in '^Panel Flange input length at ' '25'
+wait-log '^Preview Flange: ok' 30
+wait-idle
+wait-log '^Value box Flange length at [0-9]+,[0-9]+: 25 mm$' 30
+capture x '^Handle world Flange length: origin ([-0-9.]+),'
+expect-near ${x} 97 0 0.001
+capture x '^Handle world Flange length: origin .*, knob ([-0-9.]+),'
+expect-near ${x} 97 0 0.001
+mark
+key Escape
+wait-log '^Command Flange cancelled$'
+wait-idle
+expect-never 'Failed features: [^n]'

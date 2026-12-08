@@ -20,3 +20,5 @@ mod joint_motion_cut_tests;
 mod inserted_cut_scope_tests;
 // Profile offsets of a solid Extrude and Revolve (mitcad#3211).
 mod profile_offset_tests;
+// Thin Extrude of a body face or body edges (mitcad#3535).
+mod thin_source_tests;

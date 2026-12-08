@@ -199,16 +199,29 @@ impl<K: Kernel> Document<K> {
             }
             Err(_) => {}
         }
-        if let Some(Entry::Helix { radius, .. }) = &op.entry {
+        if let Some(Entry::Helix { diameter, .. }) = &op.entry
+            && diameter.is_some()
+            && let Ok(Some(v)) = length(diameter)
+        {
+            values.insert("helix_diameter".into(), given(v));
+            values.insert("helix_radius".into(), given(v / 2.0));
+        } else if let Some(Entry::Helix { radius, .. }) = &op.entry {
             match length(radius) {
                 Ok(Some(v)) => {
                     values.insert("helix_radius".into(), given(v));
+                    values.insert("helix_diameter".into(), given(2.0 * v));
                 }
                 Ok(None) => {
+                    let share = default_helix_radius(tool.diameter);
                     values.insert(
-                        "helix_radius".into(),
-                        tool_entry(default_helix_radius(tool.diameter)),
+                        "helix_diameter".into(),
+                        tool_entry(ToolShare {
+                            value: 2.0 * share.value,
+                            share: 2.0 * share.share,
+                            ..share
+                        }),
                     );
+                    values.insert("helix_radius".into(), tool_entry(share));
                 }
                 Err(_) => {}
             }

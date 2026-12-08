@@ -99,6 +99,11 @@ struct FinishedUpdate {
   QString to;
   QString detail;
 };
+#ifdef __APPLE__
+// The target version being installed for this bundle, empty after the helper
+// has finished. The startup guard leaves the pending result for the relaunch.
+QString macUpdateInProgress(const QString& currentVersion);
+#endif
 std::optional<FinishedUpdate> takeFinishedUpdate(const QString& currentVersion);
 
 } // namespace mitcad

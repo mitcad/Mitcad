@@ -384,6 +384,7 @@ impl<K: Kernel> Document<K> {
             if let Some(shared) = self.reusable(&key, options.name.as_deref(), None) {
                 return self.place_shared(
                     shared,
+                    &made.configured.state,
                     options,
                     parent,
                     format!("Insert {}", file_label(path)),
@@ -462,6 +463,8 @@ impl<K: Kernel> Document<K> {
             };
             let added = state.add_feature_in(&FeatureDef::Base(base), None, made)?;
             state.give_new_link_looks(added.uid, &looks)?;
+            // Its bodies' names in the design (mitcad#3623).
+            state.give_new_link_names(added.uid);
             let frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
             let mut tree = state.build_link_tree(made, &read, &file)?;
             tree.options = Some(TreeOptions {
@@ -482,6 +485,9 @@ impl<K: Kernel> Document<K> {
                 board: None,
                 references: None,
             });
+            // With a mechanism that can move in its row: Flexible
+            // (mitcad#3608).
+            state.flexible_by_default(occurrence);
             let joint = match &plan {
                 Some(plan) => Some(super::mounts::attach_mount(
                     state, parent, occurrence, &frames, plan,
@@ -647,6 +653,8 @@ impl<K: Kernel> Document<K> {
             };
             let added = state.add_feature_in(&FeatureDef::Base(base), None, made)?;
             state.give_new_link_looks(added.uid, &looks)?;
+            // Its bodies' names in the design (mitcad#3623).
+            state.give_new_link_names(added.uid);
             let frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
             let mut tree = state.build_link_tree(made, &tree_read, &file)?;
             tree.options = Some(TreeOptions {

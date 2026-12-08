@@ -374,6 +374,20 @@ void test_nut_pockets() {
   CHECK(faces_named(*buried, "F3:hole0.pocket_roof") == 1 && faces_named(*buried, "F3:hole0.top") == 1);
   CHECK_NEAR(cut_volume(body, spec), 48000 - slotted_area * 2.7 - bore);
 
+  // Two positions use the same oblique exit plane. The slots meet it at
+  // different distances, and the pocket-only tools contain no bore.
+  spec.positions.push_back(gp_Ax1(gp_Pnt(45, 10, 20), gp_Dir(0, 0, -1)));
+  spec.pocket_slot.reset();
+  spec.pocket_slot_ends = {{0, 20, 21}, {0, 10, 11}};
+  spec.pocket_only = true;
+  const ShapePtr to_face = hole_tool(spec);
+  CHECK(faces_named(*to_face, "F3:hole0.wall") == 0 && faces_named(*to_face, "F3:hole1.wall") == 0);
+  const gp_Pln first_exit = face_plane(*to_face, "F3:hole0.slot_end");
+  const gp_Pln second_exit = face_plane(*to_face, "F3:hole1.slot_end");
+  CHECK_NEAR(first_exit.Distance(gp_Pnt(30, 0, 15)), 0.0);
+  CHECK_NEAR(second_exit.Distance(gp_Pnt(45, 0, 15)), 0.0);
+  CHECK_NEAR(second_exit.Distance(gp_Pnt(45, -1, 12.3)), 0.0);
+
   // A pocket no wider than the hole, a slot inside it, a pocket as deep as
   // the hole.
   HoleSpec wrong = nut_pocket();

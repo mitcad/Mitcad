@@ -108,6 +108,10 @@ pub mod ffi {
         pocket_angle: f64,
         pocket_offset: f64,
         pocket_slot: f64,
+        /// Angle, roof reach and floor reach per hole, empty for an
+        /// unreferenced pocket or numeric slot (mitcad#3668).
+        pocket_slot_ends: Vec<f64>,
+        pocket_only: bool,
         /// Print bridging (mitcad#1516; `HoleBridging`): 0 none, 1 a
         /// sacrificial layer, 2 stepped bridges; each layer `bridge_layer`
         /// thick; per position 1 where its recess is bridged.
@@ -224,6 +228,17 @@ pub mod ffi {
             feature: &str,
             body: &Shape,
             input: &ThreadInput,
+        ) -> Result<SharedPtr<Shape>>;
+        /// The shell of a threaded body whose wall follows the thread
+        /// (mitcad#3733; `geometry::threaded_shell` in thread.hpp).
+        fn threaded_shell(
+            shell: &str,
+            thread: &str,
+            threaded: &Shape,
+            plain: &Shape,
+            hollow_plain: &Shape,
+            input: &ThreadInput,
+            wall: f64,
         ) -> Result<SharedPtr<Shape>>;
         fn face_plane(shape: &Shape, face: &str) -> Result<PlaneOutput>;
         fn face_cylinder(shape: &Shape, face: &str) -> Result<CylinderOutput>;
@@ -427,6 +442,12 @@ pub fn hole_input(
         pocket_angle: 0.0,
         pocket_offset: 0.0,
         pocket_slot: 0.0,
+        pocket_slot_ends: spec
+            .slot_ends
+            .iter()
+            .flat_map(|end| [end.angle, end.roof, end.floor])
+            .collect(),
+        pocket_only: spec.pocket_only,
         bridging: 0,
         bridge_layer: 0.0,
         bridged: Vec::new(),

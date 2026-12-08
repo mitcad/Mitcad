@@ -219,14 +219,24 @@ fn the_assembly_preset_refuses_sketches_and_features_with_the_reason() {
     assert!(error.contains("Activate a component"), "{error}");
     let error = rejected(
         &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
-               "definition": {"type": "offset", "plane": "xy", "distance": 4}}}),
+        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+               "length": 5, "width": 5, "height": 5, "operation": "new_body"}}),
     );
     assert!(
         error.contains("Root does not allow modeling features"),
         "{error}"
     );
     assert_eq!(doc.undo_depth(), depth);
+    assert_eq!(doc.features().count(), 2);
+    // Construction geometry is the assembly's own layout (mitcad#3657):
+    // not a modelling feature, so the root takes it.
+    let plane = command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
+               "definition": {"type": "offset", "plane": "xy", "distance": 4}}}),
+    );
+    assert!(doc.feature(uid(&plane)).unwrap().component.is_root());
+    command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(doc.features().count(), 2);
     let report = query(&doc, json!({"query": "policy"}));
     assert_eq!(report["name"], "Root");

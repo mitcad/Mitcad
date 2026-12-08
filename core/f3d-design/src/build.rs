@@ -4006,6 +4006,11 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
 
     // Components and occurrences.
     let comps = &dec.components;
+    // Their folders' light bulbs (mitcad#2966).
+    let folder = |kind| super::folders::folder_light_bulbs(seg, kind);
+    let sketch_folders = folder(super::folders::FolderKind::Sketches);
+    let body_folders = folder(super::folders::FolderKind::Bodies);
+    let construction_folders = folder(super::folders::FolderKind::Construction);
     let mut root_id = root_component(seg);
     let infos: Vec<OccurrenceInfo> = seg
         .objects_of(OCCURRENCE)
@@ -4038,6 +4043,11 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
         ground(nodes, &grounded);
         for path in hidden_paths(seg) {
             hide(nodes, &path);
+        }
+        // The paths it hides inside components of other documents
+        // (mitcad#2966).
+        for (path, inner) in hidden_inside(seg) {
+            hide_inside(nodes, &path, inner);
         }
         placements::Histories::new(seg, root_id).attach(nodes, &b.pos_of);
     }
@@ -4204,6 +4214,11 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
                             .or_else(|| default_names.get(&c.id).cloned()),
                     ),
                     is_root: root_id.filter(|&r| r != 0).map(|r| r == c.id),
+                    is_sketch_folder_light_bulb_on: sketch_folders.get(&c.id).map(|b| b.on),
+                    is_bodies_folder_light_bulb_on: body_folders.get(&c.id).map(|b| b.on),
+                    is_construction_folder_light_bulb_on: construction_folders
+                        .get(&c.id)
+                        .map(|b| b.on),
                     f3d: Some(ComponentF3d {
                         object_id: Some(c.id),
                         ..ComponentF3d::default()
@@ -4384,6 +4399,79 @@ fn hidden_paths(seg: &Segment) -> Vec<Vec<u64>> {
         out.extend(found);
     }
     out
+}
+
+/// The occurrence paths that go on inside components of other documents
+/// whose light bulbs are off (mitcad#2966): per [`HIDDEN_OCCURRENCE`]
+/// object its last `u32 n | n × ref` list whose references are first
+/// occurrences of this file (the path down to an occurrence of a component
+/// of another document, at least one) and then occurrences of other
+/// documents (context references, the levels inside, from the outermost
+/// down, each an object id in its own document's file). The design keeps
+/// them for what it hides inside a component it places though the other
+/// document shows it (in the reported assembly package 56 of the 121 such
+/// paths of its top design end at an occurrence that its own document does
+/// not hide: test pads and jumpers of the electronics boards, parts of the
+/// planetary gearboxes and of a sensor). Each: the path in this file and
+/// the levels inside.
+fn hidden_inside(seg: &Segment) -> Vec<(Vec<u64>, Vec<u64>)> {
+    const MAX_LEVELS: u32 = 16;
+    let mut out = Vec::new();
+    for o in seg.objects_of(HIDDEN_OCCURRENCE) {
+        let d = seg.data(o);
+        let Some(start) = header_end(d) else {
+            continue;
+        };
+        let mut found = None;
+        for p in start..d.len().saturating_sub(4) {
+            let Some(n) = u32_at(d, p).filter(|n| (2..=MAX_LEVELS).contains(n)) else {
+                continue;
+            };
+            let mut q = p + 4;
+            let (mut own, mut inner) = (Vec::new(), Vec::new());
+            for _ in 0..n {
+                if inner.is_empty()
+                    && let Some(r) = seg
+                        .ref_at(d, q)
+                        .filter(|r| r.context.is_none() && seg.guid_of(r.id) == Some(OCCURRENCE))
+                {
+                    own.push(r.id);
+                    q = r.end;
+                } else if let Some(r) = seg.context_ref_at(d, q).filter(|r| r.guid == OCCURRENCE) {
+                    inner.push(r.id);
+                    q = r.end;
+                } else {
+                    break;
+                }
+            }
+            if !own.is_empty() && !inner.is_empty() && own.len() + inner.len() == n as usize {
+                found = Some((own, inner));
+            }
+        }
+        out.extend(found);
+    }
+    out
+}
+
+/// Adds `inner` to the paths hidden inside the occurrence at `path`
+/// (object ids from the top level down), see [`hidden_inside`].
+fn hide_inside(nodes: &mut [OccurrenceNode], path: &[u64], inner: Vec<u64>) {
+    let Some((first, rest)) = path.split_first() else {
+        return;
+    };
+    let Some(node) = nodes
+        .iter_mut()
+        .find(|n| n.f3d.as_ref().and_then(|f| f.object_id) == Some(*first))
+    else {
+        return;
+    };
+    if rest.is_empty() {
+        if let Some(f3d) = node.f3d.as_mut() {
+            f3d.hidden_inside.get_or_insert_with(Vec::new).push(inner);
+        }
+    } else if let Some(children) = node.children.as_mut() {
+        hide_inside(children, rest, inner);
+    }
 }
 
 /// Turns the light bulb of the occurrence at `path` (object ids from the

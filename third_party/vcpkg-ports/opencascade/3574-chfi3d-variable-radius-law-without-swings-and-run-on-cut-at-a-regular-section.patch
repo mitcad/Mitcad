@@ -1,0 +1,310 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a variable radius given per edge at points spaced very unevenly
+no longer swings past the radii given, down to no radius; and the walk on
+past a spine's end is cut at its first faster but still regular section
+where the point before it lies too close to the end (mitcad#3574,
+follow-up of mitcad#3383).
+
+The case: a cylinder 1200 across and 2400 tall, a notch (a cylinder of 70
+from z = 1800 up through the top) on the top's rim, turned so that the
+cylinder's seam vertex lies on the rim and the rim is two edges, 3450 and
+180 long; the top's loop (the rim and the notch's edge) rounded with a
+variable radius, 84 at each edge's ends and 168 at its middle. The rounding
+failed, or was invalid with edges of a tolerance of 1000, with the notch on
+either side of the seam.
+
+ChFiDS_FilSpine interpolates the radii given along the spine as one law
+(Law_Interpol, cubic, level at its ends). Through 84, 168, 84 at 0, 1725
+and 3450 and 168, 84 at 3540 and 3630 that law swings from 84 up to 247 and
+down to -328 along the long edge: the walk stopped where the radius ran
+out, at 2056. Where the law falls below half the smallest radius given
+within the spine (towards no radius at all, as port patch 3425 has it past
+the spine's ends), the radii are now interpolated so that each span runs
+monotonically from one radius given to the next (slopes of Fritsch and
+Butland, zero at a point between a rise and a fall and at the ends; C1).
+Every other law is OCCT's as it was.
+
+With the rim alone and the notch on one side, the walk past the spine's
+start ran on until the top's contact reached the rim on the far side of
+the body (port patch 3383's case), and ChFi3d_CutSingularExtension kept it
+all: the point before the first section whose contacts run twice as fast
+as at the end lay 241.5 past the end, short of twice the section's width
+(ChFi3d_KeepsWellPastEnd). The line is now cut at that first faster section
+itself when it is still regular (less than four times as fast, as
+ChFi3d_RegularUpToArc has it) and well past the end; port patch 3383's
+reset then leaves the contact off the far rim.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3574.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 796a882..5dde083 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -913,6 +913,24 @@ static bool ChFi3d_RegularUpToArc(const occ::handle<BRepBlend_Line>& Lin,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_KeepsRegularWellPastEnd
++// purpose  : (mitcad#3574) The line's point Keep, the first past the
++//            spine's end (its point I0) whose contacts run more than twice
++//            as fast along the guide as at the end (V0), still runs less
++//            than four times as fast (a regular section, as
++//            ChFi3d_RegularUpToArc has it), and the line cut at it runs on
++//            past the end by more than twice the section's width there.
++//=======================================================================
++
++static bool ChFi3d_KeepsRegularWellPastEnd(const occ::handle<BRepBlend_Line>& Lin,
++                                           const int                          I0,
++                                           const int                          Keep,
++                                           const double                       V0)
++{
++  return ChFi3d_ContactSpeed(Lin->Point(Keep)) < 4. * V0 && ChFi3d_KeepsWellPastEnd(Lin, I0, Keep);
++}
++
+ //=======================================================================
+ // function : ChFi3d_CutSingularExtension
+ // purpose  : Past an end of its spine a rolling ball's walk follows the
+@@ -968,6 +986,12 @@ static int ChFi3d_CutSingularExtension(occ::handle<BRepBlend_Line>&     Lin,
+           UpdateLine(Lin, false);
+           aCut |= 2;
+         }
++        else if (i < nb && ChFi3d_KeepsRegularWellPastEnd(Lin, i0, i, v0))
++        {
++          Lin->Remove(i + 1, nb);
++          UpdateLine(Lin, false);
++          aCut |= 2;
++        }
+         break;
+       }
+     }
+@@ -995,6 +1019,12 @@ static int ChFi3d_CutSingularExtension(occ::handle<BRepBlend_Line>&     Lin,
+           UpdateLine(Lin, true);
+           aCut |= 1;
+         }
++        else if (i > 1 && ChFi3d_KeepsRegularWellPastEnd(Lin, i0, i, v0))
++        {
++          Lin->Remove(1, i - 1);
++          UpdateLine(Lin, true);
++          aCut |= 1;
++        }
+         break;
+       }
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.cxx
+index 59991a5..bea2bb8 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.cxx
+@@ -33,6 +33,10 @@
+ #include <NCollection_HArray1.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Vertex.hxx>
++#include <Law_BSpline.hxx>
++
++#include <algorithm>
++#include <vector>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(ChFiDS_FilSpine, ChFiDS_Spine)
+ 
+@@ -390,6 +394,66 @@ void ChFiDS_FilSpine::AppendLaw(const occ::handle<ChFiDS_ElSpine>& Els)
+   laws.Append(l);
+ }
+ 
++//=======================================================================
++// function : shapePreservingLaw
++// purpose  : (mitcad#3574) The radii through the points given, level at
++//            both ends as the interpolation below has them, but each span
++//            a cubic that runs monotonically from one radius to the next:
++//            the slope at a point between a rise and a fall is zero, and
++//            elsewhere the weighted harmonic mean of its spans' slopes
++//            (Fritsch and Butland), so that the law never swings past the
++//            radii given. C1, as a B-spline of degree 3 with double knots
++//            at the points.
++//=======================================================================
++static occ::handle<Law_BSpline> shapePreservingLaw(const NCollection_Array1<gp_Pnt2d>& thePts)
++{
++  const int                  aNb = thePts.Length();
++  const int                  aLo = thePts.Lower();
++  NCollection_Array1<double> aSlopes(1, aNb);
++  aSlopes.Init(0.);
++  for (int i = 2; i < aNb; i++)
++  {
++    const gp_Pnt2d& aP0 = thePts(aLo + i - 2);
++    const gp_Pnt2d& aP1 = thePts(aLo + i - 1);
++    const gp_Pnt2d& aP2 = thePts(aLo + i);
++    const double    aH0 = aP1.X() - aP0.X();
++    const double    aH1 = aP2.X() - aP1.X();
++    const double    aD0 = (aP1.Y() - aP0.Y()) / aH0;
++    const double    aD1 = (aP2.Y() - aP1.Y()) / aH1;
++    if (aD0 * aD1 > 0.)
++    {
++      const double aW0 = 2. * aH1 + aH0;
++      const double aW1 = aH1 + 2. * aH0;
++      aSlopes(i)       = (aW0 + aW1) / (aW0 / aD0 + aW1 / aD1);
++    }
++  }
++  // Bezier form: each span's four poles, the knots triple inside.
++  const int                  aNbPoles = 3 * (aNb - 1) + 1;
++  NCollection_Array1<double> aPoles(1, aNbPoles);
++  NCollection_Array1<double> aKnots(1, aNb);
++  NCollection_Array1<int>    aMults(1, aNb);
++  for (int i = 1; i <= aNb; i++)
++  {
++    const gp_Pnt2d& aP = thePts(aLo + i - 1);
++    aKnots(i)          = aP.X();
++    aMults(i)          = (i == 1 || i == aNb) ? 4 : 3;
++    aPoles(3 * (i - 1) + 1) = aP.Y();
++    if (i < aNb)
++    {
++      const gp_Pnt2d& aQ = thePts(aLo + i);
++      const double    aH = aQ.X() - aP.X();
++      aPoles(3 * (i - 1) + 2) = aP.Y() + aSlopes(i) * aH / 3.;
++      aPoles(3 * (i - 1) + 3) = aQ.Y() - aSlopes(i + 1) * aH / 3.;
++    }
++  }
++  occ::handle<Law_BSpline> aLaw = new Law_BSpline(aPoles, aKnots, aMults, 3);
++  for (int i = 2; i < aNb; i++)
++  {
++    aLaw->RemoveKnot(i, 2, Precision::Confusion());
++  }
++  return aLaw;
++}
++
+ static void mklaw(NCollection_List<occ::handle<Law_Function>>& res,
+                   const NCollection_Sequence<gp_XY>&           pr,
+                   const double                                 curdeb,
+@@ -399,7 +463,8 @@ static void mklaw(NCollection_List<occ::handle<Law_Function>>& res,
+                   const bool                                   recadre,
+                   const double                                 deb,
+                   const double                                 fin,
+-                  const double                                 tol3d)
++                  const double                                 tol3d,
++                  const bool                                   theShapePreserving = false)
+ {
+   NCollection_Sequence<gp_XY> npr;
+   double                      rad = Rdeb, raf = Rfin;
+@@ -523,7 +588,14 @@ static void mklaw(NCollection_List<occ::handle<Law_Function>>& res,
+         tpr(l).SetXY(npr.Value(l));
+       }
+       occ::handle<Law_Interpol> curloi = new Law_Interpol();
+-      curloi->Set(tpr, 0., 0., false);
++      if (theShapePreserving && nbp > 2)
++      {
++        curloi->SetCurve(shapePreservingLaw(tpr));
++      }
++      else
++      {
++        curloi->Set(tpr, 0., 0., false);
++      }
+       res.Append(curloi);
+     }
+     if (raf < 0.)
+@@ -538,6 +610,62 @@ static void mklaw(NCollection_List<occ::handle<Law_Function>>& res,
+ //=================================================================================================
+ 
+ occ::handle<Law_Composite> ChFiDS_FilSpine::ComputeLaw(const occ::handle<ChFiDS_ElSpine>& Els)
++{
++  occ::handle<Law_Composite> loi = ComputeLaw(Els, false);
++  // (mitcad#3574) The radii given on the spine are interpolated as one
++  // smooth law, level at its ends. Where they are given at points spaced
++  // very unevenly (each edge of a rim of two edges, 3450 and 180 long,
++  // rounded from 84 at its ends to 168 at its middle), that law swings far
++  // past them: from 84 up to 247 and down to -328 along the long edge, and
++  // the walk stopped where the radius ran out, two thirds along it. Where
++  // the law falls below half the smallest radius given within the spine
++  // (towards no radius at all, as port patch 3425 has it past the spine's
++  // ends), the radii are interpolated without swinging past them, each
++  // span running from one radius given to the next. Elsewhere the law is
++  // OCCT's as it was. (Not for a law given down to no radius itself, or to
++  // a hundredth of its largest radius or less.)
++  if (!loi.IsNull() && userlaw.IsNull() && !IsPeriodic() && !Els->IsPeriodic() && parandrad.Length() > 2)
++  {
++    const double tol3d = Precision::Confusion();
++    double       rmin  = RealLast(), rmax = 0.;
++    for (int i = 1; i <= parandrad.Length(); i++)
++    {
++      rmin = std::min(rmin, parandrad(i).Y());
++      rmax = std::max(rmax, parandrad(i).Y());
++    }
++    const double from = std::max(FirstParameter(1), Els->FirstParameter());
++    const double to   = std::min(LastParameter(NbEdges()), Els->LastParameter());
++    if (rmin > 0.01 * rmax && to - from > tol3d)
++    {
++      // Sampled between each two abscissae given, within the guideline.
++      std::vector<double> aWs = {from, to};
++      for (int i = 1; i <= parandrad.Length(); i++)
++      {
++        aWs.push_back(std::min(to, std::max(from, parandrad(i).X())));
++      }
++      std::sort(aWs.begin(), aWs.end());
++      double lowest = RealLast();
++      for (std::size_t i = 0; i + 1 < aWs.size(); i++)
++      {
++        if (aWs[i + 1] - aWs[i] > tol3d)
++        {
++          for (int k = 0; k <= 16; k++)
++          {
++            lowest = std::min(lowest, loi->Value(aWs[i] + (aWs[i + 1] - aWs[i]) * k / 16.));
++          }
++        }
++      }
++      if (lowest < 0.5 * rmin)
++      {
++        return ComputeLaw(Els, true);
++      }
++    }
++  }
++  return loi;
++}
++
++occ::handle<Law_Composite> ChFiDS_FilSpine::ComputeLaw(const occ::handle<ChFiDS_ElSpine>& Els,
++                                                       const bool                         theShapePreserving)
+ {
+   double tol3d = Precision::Confusion();
+   double deb, fin, curdeb, curfin;
+@@ -812,7 +940,7 @@ occ::handle<Law_Composite> ChFiDS_FilSpine::ComputeLaw(const occ::handle<ChFiDS_
+       if (lawencours)
+       {
+         NCollection_List<occ::handle<Law_Function>> temp;
+-        mklaw(temp, parandrad, curdeb, curfin, Rdeb, Rcur, IsPeriodic(), spinedeb, spinefin, tol3d);
++        mklaw(temp, parandrad, curdeb, curfin, Rdeb, Rcur, IsPeriodic(), spinedeb, spinefin, tol3d, theShapePreserving);
+         list.Append(temp);
+         lawencours = false;
+         curdeb     = curfin;
+@@ -884,7 +1012,7 @@ occ::handle<Law_Composite> ChFiDS_FilSpine::ComputeLaw(const occ::handle<ChFiDS_
+           curfin = fin;
+         }
+         NCollection_List<occ::handle<Law_Function>> temp;
+-        mklaw(temp, parandrad, curdeb, curfin, Rdeb, Rfin, IsPeriodic(), spinedeb, spinefin, tol3d);
++        mklaw(temp, parandrad, curdeb, curfin, Rdeb, Rfin, IsPeriodic(), spinedeb, spinefin, tol3d, theShapePreserving);
+         list.Append(temp);
+       }
+     }
+@@ -944,7 +1072,7 @@ occ::handle<Law_Composite> ChFiDS_FilSpine::ComputeLaw(const occ::handle<ChFiDS_
+       {
+         const NCollection_Sequence<gp_XY> all = parandrad;
+         parandrad                             = given;
+-        occ::handle<Law_Composite> alone      = ComputeLaw(Els);
++        occ::handle<Law_Composite> alone      = ComputeLaw(Els, theShapePreserving);
+         parandrad                             = all;
+         return alone;
+       }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.hxx
+index e9297fd..9852692 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.hxx
+@@ -101,6 +101,10 @@ public:
+ private:
+   Standard_EXPORT occ::handle<Law_Composite> ComputeLaw(const occ::handle<ChFiDS_ElSpine>& Els);
+ 
++  //! The law of the radii given along the spine; with theShapePreserving
++  //! the radii are interpolated without swinging past them (mitcad#3574).
++  occ::handle<Law_Composite> ComputeLaw(const occ::handle<ChFiDS_ElSpine>& Els, const bool theShapePreserving);
++
+   Standard_EXPORT void AppendLaw(const occ::handle<ChFiDS_ElSpine>& Els);
+ 
+   NCollection_Sequence<gp_XY>                 parandrad;

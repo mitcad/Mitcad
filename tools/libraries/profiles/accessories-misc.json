@@ -14,7 +14,7 @@
       {"name":"77 mm","select":{"Length":"77 mm"},"values":{"L":"77 mm"},"part_number":"AHSW19-77-10,3","supplier_url":"https://www.motedis.com/en/Aluminium-hexagon-SW19-length-77mm-103-all-the-way-through","source":"slot-profile-accessories/Aluminium-hexagon-SW19-length-77mm-103-all-the-way-through/Motedis-AHSW19-77-10-3/Motedis_AHSW19-77-10,3.stp"}
     ],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "length": {"parameter":"L","min":"10 mm","max":"77 mm","stock":["42 mm","77 mm"]},
       "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"shaft","kind":"bore","diameter":"10.3 mm"}],
       "linear": {"kind":"shaft","size":"SW19"}
@@ -37,7 +37,7 @@
     "designation": "Hexagon SW19 bore 8.3 L={L}",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "length": {"parameter":"L","min":"10 mm","max":"77 mm","stock":["77 mm"]},
       "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"shaft","kind":"bore","diameter":"8.3 mm"}],
       "linear": {"kind":"shaft","size":"SW19"}
@@ -63,7 +63,7 @@
       {"name":"80 mm","select":{"Length":"80 mm"},"values":{"L":"80 mm"},"part_number":"AHSW19-80","supplier_url":"https://www.motedis.com/en/Aluminium-hexagon-SW19-length-80mm-M8-all-the-way-through","source":"slot-profile-accessories/Aluminium-hexagon-SW19-length-80mm-M8-all-the-way-through/MOTEDIS-AHSW19-80/MOTEDIS AHSW19-80.stp"}
     ],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "length": {"parameter":"L","min":"10 mm","max":"80 mm","stock":["77 mm","80 mm"]},
       "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"shaft","kind":"bore","diameter":"6.8 mm"}],
       "linear": {"kind":"shaft","size":"SW19"}
@@ -86,7 +86,7 @@
     "designation": "Axle aluminium hexagon SW19 L=118.5 mm, D11",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"shaft","kind":"shaft"}],
       "linear": {"kind":"shaft","size":"SW19"}
     },

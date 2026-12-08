@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/instanced-copies.mitcad-ui (mitcad#3742), written by mitcad-cli. Part:1 (C1, O1): a 10 mm cube F1.b0 at its origin, in the red appearance copy_red (an appearance of the design's own). In the root: RectangularPattern1 (F2), a 50 x 40 grid of Part:1, 20 mm apart along X and Y: 2000 placed cubes of one body, each 10 mm from the next. The root is the active component."},
+  {"cmd": "create_appearance", "id": "copy_red", "name": "Copy Red", "base_color": [0.85, 0.1, 0.1]},
+  {"cmd": "create_component", "name": "Part"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "set_body_appearance", "uid": "F1.b0", "appearance": "copy_red"},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "add_feature", "def": {"type": "rectangular_pattern",
+    "objects": {"type": "components", "occurrences": ["O1"]},
+    "direction1": {"axis": "x", "quantity": 50, "distance": 20},
+    "direction2": {"axis": "y", "quantity": 40, "distance": 20},
+    "distance_type": "spacing"}},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1, "instances": 2000}}
+]

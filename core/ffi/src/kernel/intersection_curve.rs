@@ -3,7 +3,9 @@
 //! along its sketch's normal, and where the swept surfaces cross
 //! (`geometry/include/mitcad/geometry/intersection_curve.hpp`); since
 //! mitcad#1777 also the curve tools' growing helices and sections of faces
-//! and bodies, and since mitcad#2522 the isoparametric curves of faces.
+//! and bodies, since mitcad#2522 the isoparametric curves of faces, and
+//! since mitcad#3532 curves through points on a face and curves offset
+//! along a face.
 
 #[cxx::bridge(namespace = "mitcad::bridge")]
 pub mod ffi {
@@ -90,6 +92,22 @@ pub mod ffi {
             fractions: &[f64],
             through: &[f64],
             curves: &mut Vec<usize>,
+        ) -> Result<Vec<CrossingCurve>>;
+
+        /// The curve on the face `face` of `shape` through the points
+        /// `points` (x0, y0, z0, x1, ...) in order (mitcad#3532,
+        /// `geometry::curve_on_face`).
+        fn curve_on_face(shape: &Shape, face: &str, points: &[f64]) -> Result<CrossingCurve>;
+
+        /// The curve `distance` mm from the chain `source` along the face
+        /// `face` of `shape`, positive to the left of the source seen from
+        /// outside the face, its pieces in order (mitcad#3532,
+        /// `geometry::offset_curve_on_face`).
+        fn offset_curve_on_face(
+            shape: &Shape,
+            face: &str,
+            source: &[SweepCurve],
+            distance: f64,
         ) -> Result<Vec<CrossingCurve>>;
     }
 }

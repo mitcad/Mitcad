@@ -4,8 +4,11 @@
 # the preference is still on, and the SOLID CREATE menu and the cube's
 # face's context menu (Solid and its More) are sorted by their translated
 # labels as they open, and so are the browser's context menu of the body
-# and the timeline's of Extrude1 (mitcad#3498). The runner (tools/ui-sort-menus-test.sh) checks the
-# logged orders in the language's collation.
+# and the timeline's of Extrude1 (mitcad#3498), and the navigation bar's
+# Visual Style and View › Visual Style (mitcad#3635; opened by their
+# objects, whose titles are translated). The runner
+# (tools/ui-sort-menus-test.sh) checks the logged orders in the language's
+# collation.
 expect-ever 'View area'
 wait-idle
 expect-setting menus/sort true
@@ -34,5 +37,14 @@ mark
 expect-ever '^Timeline Extrude1 at ' 30
 context-menu-logged '^Timeline Extrude1 at ' 'cancel'
 wait-log '^Menu sorted timeline menu: '
+wait-idle
+# The two Visual Style menus (mitcad#3635) as they are about to show.
+mark
+invoke-widget navigationBarStyles aboutToShow
+wait-log '^Menu sorted navigation bar Visual Style: '
+wait-idle
+mark
+invoke-widget 'layoutMenu_VISUAL STYLE' aboutToShow
+wait-log '^Menu sorted VIEW/VISUAL STYLE: '
 wait-idle
 expect-never 'TestDriver: FAIL'

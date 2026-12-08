@@ -108,10 +108,14 @@
             {"command": "assemble.rigid_group", "repeat": true},
             {"command": "assemble.constraint_one", "button": true, "repeat": true},
             {"command": "assemble.constraint", "repeat": true},
+            {"command": "assemble.pocket_insert", "repeat": true},
             "-",
             {"command": "assemble.drive_joint", "repeat": true},
             {"command": "assemble.motion_link", "repeat": true},
             {"command": "assemble.contact_set", "repeat": true},
+            {"command": "assemble.pose", "repeat": true},
+            {"command": "assemble.capture_position", "repeat": true},
+            {"command": "assemble.show_position", "repeat": true},
             "-",
             {"command": "assemble.flex_hang", "repeat": true},
             "-",
@@ -247,6 +251,18 @@
             "-",
             {"command": "surface.thicken", "button": true},
             {"command": "solid.boundary_fill", "repeat": true}
+          ]
+        },
+        {
+          "group": "CURVES",
+          "entries": [
+            {"command": "surface.curve_on_face", "button": true},
+            {"command": "solid.isoparametric_curve", "repeat": true},
+            "-",
+            {"command": "solid.blend_curve", "button": true, "repeat": true},
+            {"command": "solid.intersection_curve", "button": true, "repeat": true},
+            "-",
+            {"command": "surface.offset_curve", "button": true}
           ]
         },
         {
@@ -415,10 +431,14 @@
             {"command": "assemble.rigid_group", "button": true},
             {"command": "assemble.constraint_one", "button": true},
             "assemble.constraint",
+            "assemble.pocket_insert",
             "-",
             {"command": "assemble.drive_joint", "button": true},
             "assemble.motion_link",
             "assemble.contact_set",
+            "assemble.pose",
+            "assemble.capture_position",
+            "assemble.show_position",
             "-",
             "assemble.flex_hang",
             "-",
@@ -616,7 +636,9 @@
           "group": "SETUP",
           "entries": [
             {"command": "make.cam_setup", "button": true},
-            "make.cam_machines"
+            "make.cam_machines",
+            "make.cam_nest_parts",
+            "make.cam_nest_pdf"
           ]
         },
         {
@@ -832,7 +854,8 @@
                 "sketch.intersect",
                 "sketch.clean_up_projections",
                 "sketch.clean_up_stale_projections",
-                "sketch.project_again"
+                "sketch.project_again",
+                "sketch.trace_image"
               ]
             },
             {"command": "sketch.dimension", "button": true}
@@ -843,6 +866,7 @@
           "entries": [
             {"command": "sketch.fillet", "button": true},
             "sketch.blend_curve",
+            "sketch.convert_to_curve",
             "sketch.chamfer",
             {"command": "sketch.trim", "button": true},
             "sketch.extend",
@@ -857,6 +881,7 @@
             "sketch.convert_projected",
             "sketch.profile_boundary",
             "sketch.freeze_projection",
+            "sketch.projection_position",
             "sketch.create_block",
             "sketch.edit_block",
             "sketch.explode_block",
@@ -940,7 +965,8 @@
             {"command": "drawing.projected_view", "button": true},
             {"command": "drawing.section_view", "button": true},
             "drawing.detail_view",
-            "drawing.break"
+            "drawing.break",
+            "drawing.insert_view"
           ]
         },
         {
@@ -998,6 +1024,7 @@
             "drawing.export_svg",
             "drawing.export_dxf",
             "drawing.export_dwg",
+            "drawing.include_view_warnings",
             "-",
             {"command": "file.print", "button": true}
           ]
@@ -1372,7 +1399,10 @@
     "sketch.fade_bodies",
     "insert.extract_contours",
     "inspect.terrain_volume",
-    "assemble.update_assembly_projections"
+    "assemble.update_assembly_projections",
+    "view.timeline",
+    "view.timeline_window",
+    "view.point_cloud_display"
   ],
   "optional": [
     "file.render_image",

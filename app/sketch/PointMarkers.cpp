@@ -122,6 +122,27 @@ QImage pointMarkerImage(const PointMarkerLook& look, double ratio) {
                      [&look](QPainter& painter) { paintPointMarker(painter, QPointF(0.0, 0.0), look); });
 }
 
+void paintPointCross(QPainter& painter, const QPointF& at, const PointMarkerLook& look) {
+  painter.save();
+  painter.setPen(QPen(look.outline, kPointCrossWidth, Qt::SolidLine, Qt::RoundCap));
+  const QPointF a(kPointCrossHalf, kPointCrossHalf);
+  const QPointF b(kPointCrossHalf, -kPointCrossHalf);
+  painter.drawLine(at - a, at + a);
+  painter.drawLine(at - b, at + b);
+  painter.restore();
+}
+
+QImage pointCrossImage(const PointMarkerLook& look, double ratio) {
+  // The plain marker's size, so that the cross is found where the marker
+  // would be.
+  return markerImage(kPointMarkerRadius + kPointMarkerOutline / 2.0, ratio,
+                     [&look](QPainter& painter) { paintPointCross(painter, QPointF(0.0, 0.0), look); });
+}
+
+QString pointCrossKey(const PointMarkerLook& look, double ratio) {
+  return QStringLiteral("cross %1 %2").arg(look.outline.name(QColor::HexArgb)).arg(ratio, 0, 'f', 3);
+}
+
 QImage pointBallImage(const QColor& color, double ratio) {
   return markerImage(kPointBallRadius + kPointBallOutline / 2.0, ratio,
                      [&color](QPainter& painter) { paintPointBall(painter, QPointF(0.0, 0.0), color); });

@@ -712,6 +712,12 @@ fn relocate_links(
                     follow(link, &BTreeSet::from([body.feature]), own);
                 }
             }
+            // A Curve on Face on another component's face (mitcad#3532).
+            FeatureDef::CurveOnFace(curve) => {
+                for (body, link) in &mut curve.links {
+                    follow(link, &BTreeSet::from([body.feature]), own);
+                }
+            }
             FeatureDef::SplitBody(split) => {
                 for (body, link) in &mut split.tool_links {
                     follow(link, &BTreeSet::from([body.feature]), own);
@@ -780,6 +786,14 @@ fn relocate_links(
                 }
             }
             _ => {}
+        }
+        // Sketch profiles of other components (mitcad#3553, mitcad#3585):
+        // a moved sketch is seen at the destination, and a moved feature
+        // sees them from it, as a construction plane's datums.
+        for slot in def.profile_slots_mut() {
+            if let Some(link) = slot.link {
+                follow(link, &BTreeSet::from([*slot.sketch]), own);
+            }
         }
         if def != entry.def {
             Arc::make_mut(entry).def = def;

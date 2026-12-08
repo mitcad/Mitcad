@@ -1083,6 +1083,8 @@ impl<K: Kernel> Document<K> {
             mounts = mounts_in_top(top, mounts);
         }
         let names = super::display_names(source, &result);
+        // What its copies were made from, for their looks (mitcad#3623).
+        let made = super::made_from::made_from_map(&result);
         let a = source.assembly.at_placements(&result.placements);
         let root_bodies: Vec<_> = result
             .owners
@@ -1115,6 +1117,7 @@ impl<K: Kernel> Document<K> {
                 let mut bodies = Vec::new();
                 let mut looks = Vec::new();
                 let mut numbers = Vec::new();
+                let mut sources = Vec::new();
                 let mut number = 0;
                 let mut first_face = Some(0u32);
                 for (body, owner) in &result.owners {
@@ -1157,7 +1160,8 @@ impl<K: Kernel> Document<K> {
                         transform: Transform::IDENTITY,
                         visible: true,
                     };
-                    let mut look = super::linked_looks::source_look(source, &instance, origin);
+                    let mut look =
+                        super::linked_looks::source_look(source, &made, &instance, origin);
                     // Its painted faces (mitcad#2926).
                     super::linked_looks::add_face_looks(
                         kernel,
@@ -1168,9 +1172,17 @@ impl<K: Kernel> Document<K> {
                         &mut look,
                     );
                     looks.push(look);
+                    // Its faces' names there (mitcad#3643).
+                    sources.push(super::linked_faces::linked_source(
+                        kernel,
+                        body.to_string(),
+                        &shape.value,
+                    ));
                     numbers.push(index);
                 }
                 let mut bodies = self.base_bodies(&bodies)?;
+                // Each records where its faces come from (mitcad#3643).
+                super::linked_faces::give_sources(&mut bodies, sources);
                 if c.is_root() && parts.is_some() {
                     for (body, (index, first_face)) in bodies.iter_mut().zip(numbers) {
                         body.number = Some(index);
@@ -1481,6 +1493,8 @@ impl DocState {
         self.assembly.set_policy(component, c.policy);
         let added = self.add_feature_in(&tree_base(c.bodies.clone(), file), None, component)?;
         self.give_new_link_looks(added.uid, &c.looks)?;
+        // Its bodies' names in the design (mitcad#3623).
+        self.give_new_link_names(added.uid);
         self.follow_board_properties(component, &c.properties);
         // Its purchased items in the design (mitcad#2941).
         if let Some(def) = self.assembly.component_mut(component) {
@@ -1591,7 +1605,8 @@ impl DocState {
     }
 
     /// A base feature of the tree takes new bodies, with what the design
-    /// gives them (mitcad#1921).
+    /// gives them (mitcad#1921) and their names there (mitcad#3623; not an
+    /// envelope's, read without looks).
     fn set_tree_bodies(
         &mut self,
         feature: FeatureUid,
@@ -1602,6 +1617,9 @@ impl DocState {
         let mut entry = (*self.features[position]).clone();
         if let FeatureDef::Base(base) = &mut entry.def {
             self.give_linked_looks(feature, &base.bodies, &mut bodies, looks);
+            if !looks.is_empty() {
+                self.give_linked_names(feature, &base.bodies, &bodies);
+            }
             base.bodies = bodies;
             base.linked_tree = true;
         }
@@ -1757,6 +1775,7 @@ impl DocState {
         // The linked component's own bodies are the root's now.
         let added = self.add_feature_in(&tree_base(read.root.clone(), file), None, made)?;
         self.give_new_link_looks(added.uid, &read.root_looks)?;
+        self.give_new_link_names(added.uid);
         link.feature = added.uid;
         if let Some(l) = self
             .assembly

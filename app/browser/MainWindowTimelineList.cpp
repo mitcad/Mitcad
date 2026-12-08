@@ -154,6 +154,9 @@ void MainWindow::applyTimelinePresentation() {
     m_loggedTimelinePanel = logged;
     qDebug().noquote() << logged;
   }
+  // Hidden or shown as View › Panels › Timeline has it, whatever
+  // arrangement of the docks came (mitcad#3663); the edge only for the strip.
+  applyTimelineHidden();
 }
 
 } // namespace mitcad

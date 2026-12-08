@@ -1230,6 +1230,13 @@ impl<K: Kernel> Document<K> {
         self.state.next_datum_letter(&[])
     }
 
+    /// The first datum letter not in use, as [`Document::next_datum_letter`],
+    /// nor one of `also`: the letters a paste of drawing items gives one
+    /// after another (mitcad#3651).
+    pub fn next_datum_letter_besides(&self, also: &[String]) -> Result<String, String> {
+        self.state.next_datum_letter(also)
+    }
+
     /// The height (mm) the design's annotations' texts are set to
     /// (mitcad#894); none for the automatic one, which the API works out
     /// from the size of what is annotated ([`automatic_text_height`]).

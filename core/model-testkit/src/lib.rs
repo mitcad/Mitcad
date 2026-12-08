@@ -147,6 +147,8 @@ pub struct MockKernel {
     pub lose: RefCell<Vec<FaceName>>,
     /// Tools of faces are pockets (Cut) instead of bosses (Join).
     pub voids: Cell<bool>,
+    /// Axis-plane Pocket Insert sweeps report that the part needs Back.
+    pub insertion_axis_incomplete: Cell<bool>,
     /// What `face_geometry` returns, by face name (planar ends and starts
     /// of prisms otherwise).
     pub surfaces: RefCell<BTreeMap<String, SurfaceGeometry>>,
@@ -573,6 +575,14 @@ pub struct MockKernel {
     /// smooth lines: edges between faces that meet tangentially which the
     /// part hides. The kernel draws those only with both shown.
     pub hidden_tangent_curves: RefCell<Vec<Vec<[f64; 3]>>>,
+    /// The curves of each `free_curves` call (mitcad#3540: a sketch
+    /// written to an IGES file), in the order given.
+    pub free_curve_inputs: RefCell<Vec<Vec<mitcad_model_base::kernel::Curve3>>>,
+    /// The colour of each body of each `write_step_tree`'s definitions, in
+    /// order, with the body's name (mitcad#3677: each part in its body's
+    /// look).
+    #[allow(clippy::type_complexity)]
+    pub written_tree_colors: RefCell<Vec<Vec<(String, Option<[f64; 3]>)>>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -2890,6 +2900,12 @@ impl Kernel for MockKernel {
         if spec.taper != 0.0 {
             text += &format!(" taper {}", number(spec.taper));
         }
+        if !spec.slot_ends.is_empty() {
+            text += &format!(" slot ends {:?}", spec.slot_ends);
+        }
+        if spec.pocket_only {
+            text += " pocket only";
+        }
         // A press fit's section (mitcad#1517) and its faces' parts.
         let press_fit_parts: Option<Vec<String>> = spec.press_fit.map(|fit| match fit {
             mitcad_model_base::kernel::HolePressFit::Polygon {
@@ -2992,8 +3008,9 @@ impl Kernel for MockKernel {
             // (mitcad#1518): a slot takes the second and third flats away.
             if let mitcad_model_base::kernel::HoleShape::NutPocket { offset, slot, .. } = spec.shape
             {
+                let has_slot = slot.is_some() || !spec.slot_ends.is_empty();
                 for k in 0..6 {
-                    if slot.is_none() || !(1..=2).contains(&k) {
+                    if !has_slot || !(1..=2).contains(&k) {
                         faces.push(face(&format!("pocket{k}")));
                     }
                 }
@@ -3001,8 +3018,14 @@ impl Kernel for MockKernel {
                 if offset > 0.0 {
                     faces.push(face("pocket_roof"));
                 }
-                if slot.is_some() {
+                if has_slot {
                     faces.push(face("slot_end"));
+                }
+                if spec.pocket_only {
+                    if offset == 0.0 {
+                        faces.push(face("top"));
+                    }
+                    continue;
                 }
             }
             if spec.taper == 0.0 {
@@ -4475,6 +4498,7 @@ impl Kernel for MockKernel {
             split: self.split.clone(),
             lose: self.lose.clone(),
             voids: self.voids.clone(),
+            insertion_axis_incomplete: self.insertion_axis_incomplete.clone(),
             surfaces: self.surfaces.clone(),
             files: self.files.clone(),
             notes: self.notes.clone(),
@@ -8032,6 +8056,12 @@ impl Kernel for MockKernel {
                 .flat_map(|d| d.bodies.iter().map(|b| b.face_colors.to_vec()))
                 .collect(),
         );
+        self.written_tree_colors.borrow_mut().push(
+            tree.definitions
+                .iter()
+                .flat_map(|d| d.bodies.iter().map(|b| (b.name.to_owned(), b.color)))
+                .collect(),
+        );
         let definitions = tree
             .definitions
             .iter()
@@ -8625,6 +8655,32 @@ impl Kernel for MockKernel {
         Ok(grown)
     }
 
+    fn insertion_prism(
+        &self,
+        _feature: FeatureUid,
+        part: &MockShape,
+        axis_at: [f64; 3],
+        direction: [f64; 3],
+        travel: f64,
+        from_back: bool,
+    ) -> Result<(MockShape, bool), KernelError> {
+        self.call("insertion_prism")?;
+        let exit = std::array::from_fn(|i| axis_at[i] + travel * direction[i]);
+        let end = BoundingBox {
+            min: exit,
+            max: exit,
+        };
+        let mut slot = part.clone();
+        let from = if from_back { "back" } else { "axis" };
+        slot.history = format!(
+            "insertion_prism({from},{},{})",
+            part.history,
+            number(travel)
+        );
+        slot.bounds = Some(slot.bounds.map_or(end, |b| b.union(&end)));
+        Ok((slot, !self.insertion_axis_incomplete.get()))
+    }
+
     // What a shape's validity check finds (mitcad#3085): the problems a
     // test gives in `validity_problems`, unsupported without them.
     fn validity_problems(&self, _shape: &MockShape) -> Result<Vec<String>, KernelError> {
@@ -8998,6 +9054,199 @@ impl Kernel for MockKernel {
             }
         }
         Ok(named)
+    }
+
+    // Curves on faces (mitcad#3532).
+
+    /// Records `curve_on_face <face> through <n> points: <x,y,z;...>` and
+    /// gives the polyline through the points as a B-spline of degree 1. A
+    /// point outside the shape's box (by more than 1e-6) stands for a
+    /// curve that leaves the face: refused as the real kernel refuses it.
+    fn curve_on_face(
+        &self,
+        shape: &MockShape,
+        face: &FaceName,
+        points: &[[f64; 3]],
+    ) -> Result<mitcad_model_base::kernel::Curve3, KernelError> {
+        self.call("curve_on_face")?;
+        if !shape.has_face(face) {
+            return Err(KernelError::failed(format!("the body has no face {face}")));
+        }
+        let listed: Vec<String> = points
+            .iter()
+            .map(|p| format!("{},{},{}", p[0], p[1], p[2]))
+            .collect();
+        self.specs.borrow_mut().push(format!(
+            "curve_on_face {face} through {} points: {}",
+            points.len(),
+            listed.join(";")
+        ));
+        if points.len() < 2 {
+            return Err(KernelError::failed(
+                "a curve on a face needs at least two points",
+            ));
+        }
+        if let Some(bounds) = shape.bounds
+            && points
+                .iter()
+                .any(|p| (0..3).any(|k| p[k] < bounds.min[k] - 1e-6 || p[k] > bounds.max[k] + 1e-6))
+        {
+            return Err(KernelError::failed(
+                "the curve leaves the face between its points: it would cross a hole or the \
+                 face's boundary; move or add points so that it stays on the face",
+            ));
+        }
+        Ok(mock_polyline_spline(points))
+    }
+
+    /// Records `offset_curve_on_face <face> <distance> from <n> pieces` and
+    /// gives the line from the source's start to its end moved `distance`
+    /// to the left of that chord in the XY plane (seen from +Z). A line
+    /// that leaves the shape's box (by more than 1e-6) is refused as an
+    /// offset off the face.
+    fn offset_curve_on_face(
+        &self,
+        shape: &MockShape,
+        face: &FaceName,
+        source: &[mitcad_model_base::sweeps::PathCurve],
+        distance: f64,
+    ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        use mitcad_model_base::curves::curve_ends;
+        use mitcad_vec3::{add, cross, scale, sub, unit};
+        self.call("offset_curve_on_face")?;
+        if !shape.has_face(face) {
+            return Err(KernelError::failed(format!("the body has no face {face}")));
+        }
+        self.specs.borrow_mut().push(format!(
+            "offset_curve_on_face {face} {distance} from {} pieces",
+            source.len()
+        ));
+        let start = source
+            .first()
+            .and_then(|p| curve_ends(&p.curve))
+            .map(|(s, _)| s);
+        let end = source
+            .last()
+            .and_then(|p| curve_ends(&p.curve))
+            .map(|(_, e)| e);
+        let (Some(start), Some(end)) = (start, end) else {
+            return Err(KernelError::Unsupported(
+                "mock offset curves of closed sources",
+            ));
+        };
+        let left = unit(cross([0.0, 0.0, 1.0], sub(end, start))).ok_or(
+            KernelError::Unsupported("mock offset curves of sources along Z"),
+        )?;
+        let (start, end) = (
+            add(start, scale(left, distance)),
+            add(end, scale(left, distance)),
+        );
+        if let Some(bounds) = shape.bounds
+            && [start, end]
+                .iter()
+                .any(|p| (0..3).any(|k| p[k] < bounds.min[k] - 1e-6 || p[k] > bounds.max[k] + 1e-6))
+        {
+            return Err(KernelError::failed(
+                "the offset runs off the face: the face cannot hold the curve at that distance",
+            ));
+        }
+        Ok(vec![mitcad_model_base::kernel::Curve3::Line { start, end }])
+    }
+
+    // Free curves of given geometry (mitcad#3540): a shape without faces,
+    // `curves(<count>,free)`, the curves kept in `free_curve_inputs`.
+    fn free_curves(
+        &self,
+        curves: &[mitcad_model_base::kernel::Curve3],
+    ) -> Result<MockShape, KernelError> {
+        self.call("free_curves")?;
+        if curves.is_empty() {
+            return Err(KernelError::failed("free curves: no curves are given"));
+        }
+        if curves
+            .iter()
+            .any(|c| matches!(c, mitcad_model_base::kernel::Curve3::Point(_)))
+        {
+            return Err(KernelError::failed("free curves: a point is not a curve"));
+        }
+        self.free_curve_inputs.borrow_mut().push(curves.to_vec());
+        Ok(MockShape {
+            history: format!("curves({},free)", curves.len()),
+            faces: Vec::new(),
+            edges: Vec::new(),
+            bounds: None,
+            parts: Vec::new(),
+        })
+    }
+
+    // Extend up to an object (mitcad#3666).
+
+    /// The body with its faces, its history marked extended; the target
+    /// described: "curves" and their count, "face <name>", "body" or
+    /// "plane <normal>".
+    fn extend_surface_to(
+        &self,
+        body: &MockShape,
+        edges: &[EdgeName],
+        openings: &[mitcad_model_base::surface_modelling::OpeningEdges<'_>],
+        target: &mitcad_model_base::surface_modelling::ExtendTarget<'_, MockShape>,
+        mode: mitcad_model_base::surface_modelling::ExtendMode,
+    ) -> Result<MockShape, KernelError> {
+        use mitcad_model_base::surface_modelling::ExtendTarget;
+        self.call("extend_surface_to")?;
+        for edge in edges {
+            if body.matching_edges(edge).is_empty() {
+                return Err(KernelError::failed(format!("the body has no edge {edge}")));
+            }
+        }
+        let target = match target {
+            ExtendTarget::Curves(curves) => format!("{} curves", curves.len()),
+            ExtendTarget::Faces { shape, faces } => match faces {
+                [] => "body".to_owned(),
+                _ => {
+                    for face in *faces {
+                        if !shape.has_face(face) {
+                            return Err(KernelError::failed(format!(
+                                "the target has no face {face}"
+                            )));
+                        }
+                    }
+                    let names: Vec<String> = faces.iter().map(ToString::to_string).collect();
+                    format!("face {}", names.join(" "))
+                }
+            },
+            ExtendTarget::Plane { normal, .. } => format!(
+                "plane {} {} {}",
+                number(normal[0]),
+                number(normal[1]),
+                number(normal[2])
+            ),
+        };
+        self.specs.borrow_mut().push(format!(
+            "extend_surface_to({} edges, {} openings, {target}, {})",
+            edges.len(),
+            openings.len(),
+            mode.as_str()
+        ));
+        let mut extended = body.clone();
+        extended.history = format!("extend({},sheet)", body.history);
+        Ok(extended)
+    }
+}
+
+/// A polyline through points as a B-spline of degree 1 (the mock's curve
+/// on a face, mitcad#3532): the points its poles, its knots 0, 0, 1, ...,
+/// n - 2, n - 1, n - 1.
+fn mock_polyline_spline(points: &[[f64; 3]]) -> mitcad_model_base::kernel::Curve3 {
+    let n = points.len();
+    let mut knots = vec![0.0];
+    knots.extend((0..n).map(|i| i as f64));
+    knots.push((n - 1) as f64);
+    mitcad_model_base::kernel::Curve3::BSpline {
+        degree: 1,
+        poles: points.to_vec(),
+        weights: Vec::new(),
+        knots,
     }
 }
 

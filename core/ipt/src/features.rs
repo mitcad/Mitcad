@@ -1798,8 +1798,13 @@ pub fn mirror(
         .find(|&p| cx.dc.is(p, &WORK_PLANE))
         .and_then(|p| plane_reference(cx, p, items));
     let mut t = Translated::default();
+    // The images of fillets among the copied features round only the edges
+    // they have by their names (mitcad#3108: a boss rounded where it meets
+    // one side wall, mirrored onto the opposite wall, has no rounding
+    // there in the file); the import tries that first.
     let mut d = json!({"inputEntities": inputs(items, &copied)?,
-                       "patternEntityType": "FeaturesPatternType"});
+                       "patternEntityType": "FeaturesPatternType",
+                       "_ipt_edges_by_name": true});
     match plane {
         Some(p) => d["mirrorPlane"] = p,
         None => t.notes.push("its plane was not read".to_owned()),

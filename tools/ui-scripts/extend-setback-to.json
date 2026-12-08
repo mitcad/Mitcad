@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/extend-setback-to.mitcad-ui (mitcad#3735): a surface wall 40 x 20 in the plane y = 0 (Sketch1 F1, one line c1 from (0, 0) to (40, 0); Extrude1 F2, surface, 20 up: F2.b0, one face F2:side(c1), 800 mm2). Sketch2 F3 on XZ (x = +X, y = -Z), in the wall's own plane: c1 from x = -5 to 45 at z = -6 (under the wall, on its continuation) and c4 from x = 60 to 80 at z = -6 (beside it). The parameter depth (-18) places Plane1 F4; Sketch3 F5 on it with a rectangle 120 x 20 round the origin; Extrude2 F6 10 up from it: a block F6.b0 under the wall, its top face F6:end(...) at z = depth + 10 = -8."},
+  {"cmd": "add_parameter", "name": "depth", "value": -18},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [40, 0]},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]},
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [-5, 6], "end": [45, 6]},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [60, 6], "end": [80, 6]},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": "depth"}}},
+  {"cmd": "sketch.create", "plane": "F4"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [-60, -10], "width": 120, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F5", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "faces": 1}},
+  {"expect": {"body": "F2.b0", "area": 800}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"body": "F6.b0", "volume": 24000}}
+]

@@ -167,6 +167,7 @@ impl<K: Kernel> Document<K> {
                 destination_occurrence,
                 "the destination's occurrence",
             )?),
+            position: None,
         };
         let what = match bodies {
             [one] => self.body_name(*one),

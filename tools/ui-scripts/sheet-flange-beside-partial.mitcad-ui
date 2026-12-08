@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: MIT
+# A Flange on each free stretch of an edge beside a partial flange, picked
+# in the view, and kept on its stretch by an edit (mitcad#3752, a follow-up
+# of mitcad#3726; core/model-api/src/commands.md "Pieces of one edge beside
+# a partial flange"), on sheet-flange-beside-partial.json (the 35 x 20
+# sheet F3.b0, t = 3, z = -3..0, its Contour Flange F5 over y = 6..16 of the
+# edge at x = 5, which leaves the stretches y = 0..4 and y = 18..20 of that
+# edge free; the view names their side faces as one wall told apart by a
+# number, F3:sheet_side0(F2:sheet_curve(c2[c1,c3]))#0 and #1, and the
+# Flange stores the wall without it, with its stretch's point):
+#   1. Flange, Position Inside, Length 10 mm: the wall clicked at a point
+#      of the stretch y = 0..4, OK (F6 = SheetFlange1). Its boundary names
+#      that stretch by the middle of it on the panel (at = 5, 2); one body,
+#      more material than before.
+#   2. SheetFlange1 edited, Length 12 mm, OK: the edit loads the wall with
+#      no point picked and keeps the stored stretch (the same at, the
+#      flange ok; without it the wall alone would be refused as several
+#      pieces).
+#   3. SheetFlange1 edited, the Edge cleared and the wall clicked again on
+#      the other stretch, y = 18..20, OK: the new pick decides (at = 5, 19)
+#      and the flange, half as wide, holds less material.
+#   4. Flange again on the stretch y = 0..4, now free (F7 = SheetFlange2),
+#      the edge's only free piece left, so its boundary has no point: both
+#      flanges ok, each on its own stretch (F7 adds what F6 added there),
+#      one body.
+# Run by tools/ui-sheet-flange-beside-partial-test.sh (Linux),
+# tools/ui-windows-sheet-flange-beside-partial-test.ps1 (Windows) and
+# tools/ui-macos-sheet-flange-beside-partial-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+# Face the edge at x = 5 directly: its 3 mm side strips are face picks, and
+# the contour flange covers neither stretch from there.
+command view.right
+wait-idle
+command view.fit
+wait-idle
+capture-model-number plate '{"query":"properties"}' total.volume
+expect-near ${plate} 2962.115008234622 1e-6 0.01
+expect-model-bodies 1 ${plate}
+
+# 1. A Flange on the stretch y = 0..4, picked in the view.
+mark
+command sheet.flange
+wait-log '^Panel Flange choices: ' 30
+wait-idle
+qt-choice input_position 'Inside'
+wait-idle
+expect-choice-text position '^Inside$'
+expect-input-text length '^10'
+mark
+click-view-point 5,1,-1.5
+wait-log '^Flange Edge: 1 face [[]face [^ ]*sheet_side[0-9]*[(]F2:sheet_curve[(]c2[[]c1,c3[]][)][)](#[0-9]+)? of F3[.]b0[]]$' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added Flange as F6$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F6"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.boundary.piece '^0$'
+capture-model-number lowerX '{"query":"feature","uid":"F6"}' def.boundary.at.0
+capture-model-number lowerY '{"query":"feature","uid":"F6"}' def.boundary.at.1
+expect-near ${lowerX} 5 0 0.01
+expect-near ${lowerY} 2 0 0.01
+capture-model-number lower '{"query":"properties"}' total.volume
+expect-less ${plate} ${lower}
+expect-model-bodies 1 ${lower}
+expect-ever '^Timeline SheetFlange1 at '
+
+# 2. Edited without picking the wall again: the stored stretch is kept.
+mark
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F6 with Flange$'
+wait-log '^Panel Flange choices: .*position=inside' 30
+wait-idle
+mark
+type-in '^Panel Flange input length at ' '12 mm'
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F6"}' status '^ok$'
+# The typed Length is a model parameter of the flange (d13 or so): its value.
+capture-model-text lengthParameter '{"query":"feature","uid":"F6"}' def.length.value
+expect-model-parameter ${lengthParameter} 12 model
+capture-model-number keptX '{"query":"feature","uid":"F6"}' def.boundary.at.0
+capture-model-number keptY '{"query":"feature","uid":"F6"}' def.boundary.at.1
+expect-near ${keptX} ${lowerX} 0 1e-9
+expect-near ${keptY} ${lowerY} 0 1e-9
+capture-model-number kept '{"query":"properties"}' total.volume
+expect-less ${lower} ${kept}
+expect-model-bodies 1 ${kept}
+
+# 3. Edited with the wall picked again, on the other stretch.
+mark
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F6 with Flange$'
+wait-log '^Panel Flange choices: .*position=inside' 30
+wait-idle
+mark
+button '.*' clear_edge
+wait-log '^Flange Edge: nothing$' 30
+wait-idle
+mark
+click-view-point 5,19,-1.5
+wait-log '^Flange Edge: 1 face [[]face [^ ]*sheet_side[0-9]*[(]F2:sheet_curve[(]c2[[]c1,c3[]][)][)](#[0-9]+)? of F3[.]b0[]]$' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F6"}' status '^ok$'
+capture-model-number upperX '{"query":"feature","uid":"F6"}' def.boundary.at.0
+capture-model-number upperY '{"query":"feature","uid":"F6"}' def.boundary.at.1
+expect-near ${upperX} 5 0 0.01
+expect-near ${upperY} 19 0 0.01
+capture-model-number moved '{"query":"properties"}' total.volume
+expect-less ${moved} ${kept}
+expect-less ${plate} ${moved}
+expect-model-bodies 1 ${moved}
+
+# 4. A new Flange on the stretch y = 0..4, free again.
+mark
+command sheet.flange
+wait-log '^Panel Flange choices: ' 30
+wait-idle
+qt-choice input_position 'Inside'
+wait-idle
+mark
+click-view-point 5,1,-1.5
+wait-log '^Flange Edge: 1 face [[]face [^ ]*sheet_side[0-9]*[(]F2:sheet_curve[(]c2[[]c1,c3[]][)][)](#[0-9]+)? of F3[.]b0[]]$' 30
+wait-log '^Preview Flange: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added Flange as F7$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F6"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' status '^ok$'
+# With the stretch y = 18..20 taken by F6, the edge has one free piece
+# left: the view names its wall without a number and the pick needs no
+# point (commands.md: `at` only where the piece number alone leaves
+# several).
+expect-model-text '{"query":"feature","uid":"F7"}' def.boundary.at '^null$'
+capture-model-number stillY '{"query":"feature","uid":"F6"}' def.boundary.at.1
+expect-near ${stillY} 19 0 0.01
+capture-model-number both '{"query":"properties"}' total.volume
+expect-less ${moved} ${both}
+# F7 adds what F6 added on the stretch y = 0..4 at 10 mm (2962.115 ->
+# 3094.938): the plate, the 4 mm wide flange at 10 mm and the 2 mm wide one
+# at 12 mm (3040.527 - 2962.115), so F7 covers that stretch only.
+expect-near ${both} 3173.350 1e-5 0.01
+expect-model-bodies 1 ${both}

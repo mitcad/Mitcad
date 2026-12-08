@@ -4890,7 +4890,7 @@ bool commandLayout(const QStringList& required, QString& error) {
     }
   }
   // What must be in view as the form opens: whole without scrolling and a
-  // real pointer target (Local bodies, a value's fx tools).
+  // real pointer target (Local Bodies, a value's fx tools).
   for (const QString& identifier : required) {
     NSView* view = identifiedView(root, identifier);
     if (!viewVisible(view) || !wholeIn(view, card, visible) || !reachable(view)) {

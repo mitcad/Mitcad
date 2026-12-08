@@ -88,6 +88,7 @@ const SettingsRule kRules[] = {
     {"documents/quitOnLastClose", "preferences", PathKind::None},
     {"documents/newDesignSave", "preferences", PathKind::None},
     {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
+    {"documents/startAction", "preferences", PathKind::None},     // mitcad#3546
     {"interface/language", "preferences", PathKind::None},
     {"components/askActivate", "preferences", PathKind::None},
     {"view/showVersion", "preferences", PathKind::None},
@@ -196,10 +197,12 @@ const SettingsRule kRules[] = {
     {"sketch/fadeBodies", "preferences", PathKind::None},
     {"sketch/showViewportSize", "preferences", PathKind::None},
     {"sketch/hidePlanesWhileSketching", "preferences", PathKind::None}, // mitcad#3315
+    {"sketch/showSketchPoints", "preferences", PathKind::None},         // mitcad#3625
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},
     {"browser/componentActivationAction", "preferences", PathKind::None}, // mitcad#3417
+    {"browser/linkedRowEditInPlace", "preferences", PathKind::None},     // mitcad#3617
 
     // Keyboard shortcuts: "shortcuts/<id>" and "shortcuts.<context>/<id>".
     {"shortcuts/", "shortcuts", PathKind::None},
@@ -227,6 +230,8 @@ const SettingsRule kRules[] = {
     {"native/leftSplit", "layout", PathKind::None},
     {"commandPanel/dockWidth", "layout", PathKind::None},
     {"commandPanel/picksShown", "layout", PathKind::None},
+    // The lists of an operation's target bodies (mitcad#3545).
+    {"commandPanel/targetPicksShown", "layout", PathKind::None},
     {"browser/cardWidth", "layout", PathKind::None},
     {"inspector/cardWidth", "layout", PathKind::None},
     {"projects/cardWidth", "layout", PathKind::None},
@@ -240,6 +245,10 @@ const SettingsRule kRules[] = {
     // DockLayoutTransfer.hpp).
     {"projects/panelTopBar", "layout", PathKind::None},
     {"dockLayout/", "layout", PathKind::None},
+    // View › Panels › Timeline's choice, kept for every window and both
+    // layouts (mitcad#3663): the Timeline's visibility, which the Docked
+    // arrangement's timelineDock entry no longer decides alone.
+    {"view/timelineHidden", "layout", PathKind::None},
     // Not here: the window's place (mainWindow/, mitcad#1710) and the Docked
     // layout's kept dock arrangement (dockState/, mitcad#2070). They name
     // this machine's screens, and Qt warns against restoreState with data
@@ -264,7 +273,7 @@ const char* const kSlicerCompanions[] = {"print/slicerName", "print/slicerArgume
 // are, rather than taking them back to their defaults with the rest of the
 // group. The Docked panels' arrangement is one whole: a file with any of it
 // replaces all of it.
-const char* const kKeptWhenAbsent[] = {"projects/panelTopBar", "dockLayout/"};
+const char* const kKeptWhenAbsent[] = {"projects/panelTopBar", "dockLayout/", "view/timelineHidden"};
 
 bool matches(const char* rule, const QString& key) {
   const QLatin1String text(rule);

@@ -15,7 +15,7 @@
       {"name":"250","select":{"Stock":"250"},"values":{"L":"250 mm"},"part_number":"AHSW19-250","supplier_url":"https://www.motedis.com/en/Aluminium-hexagon-SW19-length-250mm","source":"slot-profile-accessories/Aluminium-hexagon-SW19-length-250mm/Motedis-AHSW19-250/Motedis_AHSW19-250.stp"}
     ],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "length": {"parameter":"L","min":"10 mm","max":"1980 mm","stock":["1980 mm","1000 mm","250 mm"]},
       "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"shaft","kind":"shaft"}],
       "linear": {"kind":"shaft"}

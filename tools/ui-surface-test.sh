@@ -10,7 +10,7 @@
 #   - Surface Sweep: a line along a line square to its sketch.
 #   - Surface Loft: a line to the same line 10 mm above, two sections.
 #   - Patch: a 40 x 40 square filled; Thicken: the patch 2 mm thick, a new
-#     body of 3200 mm3 (the patch stays).
+#     body of 3200 mm3 (the patch stays, hidden: mitcad#3730).
 #   - Offset Surface: the thickened patch's top 3 mm out; Ruled Surface: a
 #     strip off a wall's open edges; Extend: that wall past its open edges.
 #   - Trim: the walls cut by Plane1 (10 mm up), the plane drawn as the

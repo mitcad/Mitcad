@@ -1124,6 +1124,22 @@ int runMapsTest(const QString& folderPath) {
         srgb <= 0.04045f ? srgb / 12.92f : std::pow((srgb + 0.055f) / 1.055f, 2.4f);
   }
   rendered = rendered && renderAs("base-brown-colour", m);
+  // The texture's tint multiplies the image (mitcad#3712): a white image
+  // tinted brown renders as the brown colour; the brown image tinted
+  // darkens; the material's base colour does not tint the image.
+  const std::array<float, 3> brownLinear = m.baseColor;
+  m = plain;
+  m.texture = white;
+  m.textureTint = brownLinear;
+  rendered = rendered && renderAs("white-image-tinted-brown", m);
+  const render::MaterialData sent = render::materialOf(render::materialJson(m));
+  const bool tintSent = sent.textureTint == brownLinear;
+  m.texture = brown;
+  m.textureTint = {0.25f, 0.25f, 0.25f};
+  rendered = rendered && renderAs("base-brown-image-tinted", m);
+  m.textureTint = {1.0f, 1.0f, 1.0f};
+  m.baseColor = {0.05f, 0.05f, 0.05f};
+  rendered = rendered && renderAs("base-brown-image-dark-base", m);
   if (!rendered) {
     return 3;
   }
@@ -1144,6 +1160,11 @@ int runMapsTest(const QString& folderPath) {
   compare("normal-tilt-plus-u", "normal-tilt-minus-u", true);
   compare("normal-tilt-plus-u-turned", "normal-tilt-minus-u", false);
   compare("base-brown-image", "base-brown-colour", false);
+  compare("white-image-tinted-brown", "base-brown-colour", false);
+  compare("base-brown-image-tinted", "base-brown-image", true);
+  compare("base-brown-image-dark-base", "base-brown-image", false);
+  failures += tintSent ? 0 : 1;
+  std::printf("render-maps tint sent to the worker: %s\n", tintSent ? "kept" : "lost FAILED");
   std::printf("render-maps %s\n", failures == 0 ? "ok" : "FAILED");
   return failures == 0 ? 0 : 1;
 }

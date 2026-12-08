@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic cup hinge of the Casework hardware UI test (mitcad#3737, tools/ui-scripts/casework-hardware.mitcad-ui; no supplier's files): an arm 52 long along +X, 16 wide and 11 high from the origin, and its mount frame door at the origin, z into the door (-Z), x along the arm, as the generic hinge of the component library has it (tools/libraries/profiles/cabinet-hardware.json). 52 x 16 x 11 = 9152 mm3."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, -8],
+    "length": 52, "width": 16, "height": 11, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "door", "kind": "face"}}},
+  {"expect": {"bodies": 1}}
+]

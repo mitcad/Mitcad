@@ -46,6 +46,10 @@ struct MotionStudyHost {
   // Whether a frame can be computed now (no job, no command or sketch).
   std::function<bool()> ready;
   std::function<void(const QString& message, bool error)> status;
+  // Why the last command `run` refused was refused, in the window's words
+  // (empty when it gave none): the panel says it under its keys
+  // (mitcad#3728), as a busy model is otherwise said nowhere.
+  std::function<QString()> refusal;
 };
 
 class MotionStudyDialog : public QDialog {
@@ -78,6 +82,10 @@ private:
   // The panel's step to `step`, previewed along the study from where it
   // shows now; false when a contact stopped it.
   bool goTo(double step);
+  // The slider at the step shown (m_step), without moving the study.
+  void showStep();
+  // The joint motion to key: `id` is "<joint uid> <motion>".
+  void chooseMotion(const QString& id);
   void play(bool on);
   void frame();
   void addKey();

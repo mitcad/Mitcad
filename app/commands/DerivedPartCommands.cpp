@@ -84,6 +84,29 @@ const QList<QPair<QString, QString>> kOffsets = {{QStringLiteral("along_inset"),
 const Choices kLies = {{QStringLiteral("flat"), QStringLiteral("Flat")},
                        {QStringLiteral("edge"), QStringLiteral("On edge")}};
 
+// A Build panel's grain (mitcad#2604, `build_edit`'s `grain`): along its
+// longer side (null), its width or its height. The view lays its wood
+// texture along it and the cut list lists it.
+const QString kGrain = QStringLiteral("grain");
+const QString kLongerSide = QStringLiteral("longer");
+const Choices kGrains = {{kLongerSide, QStringLiteral("Along the Longer Side")},
+                         {QStringLiteral("width"), QStringLiteral("Along the Width")},
+                         {QStringLiteral("height"), QStringLiteral("Along the Height")}};
+
+// A Build panel's edge banding (mitcad#2604, step 5; `build_edit`'s
+// `edge_banding`): a check per edge, by the model's names, and the band's
+// thickness.
+const QStringList kBandEdges = {QStringLiteral("width_1"), QStringLiteral("width_2"), QStringLiteral("height_1"),
+                                QStringLiteral("height_2")};
+const QString kBandThickness = QStringLiteral("band_thickness");
+QString bandKey(const QString& edge) { return QStringLiteral("band_") + edge; }
+
+// The labels the list above adds, in the panel's context (lupdate reads
+// them here; the panel translates every choice label in "Choice").
+[[maybe_unused]] const char* const kChoiceLabels[] = {QT_TRANSLATE_NOOP("Choice", "Along the Longer Side"),
+                                                      QT_TRANSLATE_NOOP("Choice", "Along the Width"),
+                                                      QT_TRANSLATE_NOOP("Choice", "Along the Height")};
+
 QString slotKey(int index) { return QStringLiteral("param%1").arg(index); }
 QString angleKey(const QString& end) { return end + QStringLiteral("_angle"); }
 QString tiltKey(const QString& end) { return end + QStringLiteral("_tilt"); }
@@ -322,6 +345,33 @@ void load(const QJsonObject& def, CommandState& state, const CommandContext& con
     state.setChoice(kLie, lie);
     start.insert(kLie, lie);
   }
+  // A Build panel's grain (mitcad#2604): its own, else along its longer
+  // side (`build_parts`' `grain`: {along, set}, null for other parts).
+  const QJsonObject grain = placed.value(kGrain).toObject();
+  const bool panel = !grain.isEmpty();
+  double bandThickness = 1.0;
+  if (panel) {
+    const QString own = grain.value(QStringLiteral("set")).toBool() ? str(grain, "along") : QString();
+    const QString choice = own == QStringLiteral("width") || own == QStringLiteral("height") ? own : kLongerSide;
+    state.setChoice(kGrain, choice);
+    start.insert(kGrain, choice);
+    // Its edge banding (mitcad#2604, step 5; `build_parts`'
+    // `edge_banding`, null without): the checks and the thickness.
+    const QJsonObject banding = placed.value(QStringLiteral("edge_banding")).toObject();
+    QStringList banded;
+    for (const QJsonValue& edge : banding.value(QStringLiteral("edges")).toArray()) {
+      banded << edge.toString();
+    }
+    for (const QString& edge : kBandEdges) {
+      state.setChecked(bandKey(edge), banded.contains(edge));
+      start.insert(bandKey(edge), banded.contains(edge) ? QStringLiteral("on") : QStringLiteral("off"));
+    }
+    bandThickness = banding.value(QStringLiteral("thickness")).toDouble(1.0);
+    const QString thickness = cmd::lengthText(bandThickness, context);
+    state.setText(kBandThickness, thickness);
+    state.setValue(kBandThickness, kNaN);
+    start.insert(kBandThickness, thickness);
+  }
   const QString name = placed.isEmpty() ? str(component, "name")
                                        : (str(placed, "name").isEmpty() ? str(placed, "designation") : str(placed, "name"));
   // What the panel opened with, for the log (UI tests): load also runs for
@@ -338,13 +388,16 @@ void load(const QJsonObject& def, CommandState& state, const CommandContext& con
                         : QStringLiteral(", along an edge: inset %1, start %2, end %3, lift %4, lie %5")
                               .arg(state.text(kOffsets.at(0).first), state.text(kOffsets.at(1).first),
                                    state.text(kOffsets.at(2).first), state.text(kOffsets.at(3).first),
-                                   state.choice(kLie)));
+                                   state.choice(kLie))) +
+      (panel ? QStringLiteral(", grain %1").arg(state.choice(kGrain)) : QString());
   const QJsonObject part{{QStringLiteral("uid"), uid},
                          {QStringLiteral("component"), componentUid},
                          {QStringLiteral("name"), name},
                          {QStringLiteral("build"), !placed.isEmpty()},
                          {QStringLiteral("cut"), cut},
                          {QStringLiteral("along"), !frames.isEmpty()},
+                         {QStringLiteral("panel"), panel},
+                         {kBandThickness, bandThickness},
                          {QStringLiteral("length_parameter"), lengthParameter},
                          {kSource, sourceText(entry, link)},
                          {QStringLiteral("link"), link},
@@ -419,6 +472,45 @@ QJsonObject editCommand(const CommandState& state, const CommandContext& context
     }
     if (!ends.isEmpty()) {
       command.insert(QStringLiteral("ends"), ends);
+    }
+  }
+  // A Build panel's grain (mitcad#2604): null takes it back to along its
+  // longer side.
+  if (part.value(QStringLiteral("panel")).toBool() && changed(state, kGrain, state.choice(kGrain))) {
+    const QString grain = state.choice(kGrain);
+    command.insert(kGrain, grain == kLongerSide ? QJsonValue(QJsonValue::Null) : QJsonValue(grain));
+    what << QStringLiteral("grain %1").arg(grain);
+  }
+  // Its edge banding (mitcad#2604, step 5): the whole banding when an edge
+  // or the thickness changed; no edge takes it off.
+  if (part.value(QStringLiteral("panel")).toBool()) {
+    bool bandsChanged = changed(state, kBandThickness, state.text(kBandThickness));
+    QJsonArray edges;
+    for (const QString& edge : kBandEdges) {
+      const bool on = state.checked(bandKey(edge));
+      bandsChanged = bandsChanged || changed(state, bandKey(edge), on ? QStringLiteral("on") : QStringLiteral("off"));
+      if (on) {
+        edges.append(edge);
+      }
+    }
+    if (bandsChanged) {
+      if (edges.isEmpty()) {
+        command.insert(QStringLiteral("edge_banding"), QJsonValue(QJsonValue::Null));
+        what << QStringLiteral("no edge banding");
+      } else {
+        // The thickness typed, else the one loaded.
+        const double typed = state.value(kBandThickness);
+        const double thickness = changed(state, kBandThickness, state.text(kBandThickness)) && std::isfinite(typed)
+                                     ? typed
+                                     : part.value(kBandThickness).toDouble(1.0);
+        command.insert(QStringLiteral("edge_banding"),
+                       QJsonObject{{QStringLiteral("edges"), edges}, {QStringLiteral("thickness"), thickness}});
+        QStringList names;
+        for (const QJsonValue& edge : edges) {
+          names << edge.toString();
+        }
+        what << QStringLiteral("edge banding %1, %2").arg(names.join(QLatin1Char(' ')), state.text(kBandThickness));
+      }
     }
   }
   const QStringList parameters = names(part.value(QStringLiteral("parameters")));
@@ -551,6 +643,32 @@ CommandDef derivedPartCommand(DocumentHost& host) {
                         .withVisible(cut)
                         .withTooltip(QObject::tr("From square, 0 up to 90 degrees; 0 is a square end")));
   def.inputs.append(choiceInput(tiltKey(QStringLiteral("b")), QObject::tr("About"), kTilts, QStringLiteral("x")).withVisible(cut));
+  // A Build panel's grain (mitcad#2604).
+  def.inputs.append(choiceInput(kGrain, QObject::tr("Grain"), kGrains, kLongerSide)
+                        .withVisible([](const CommandState& state) {
+                          return partOf(state).value(QStringLiteral("panel")).toBool();
+                        })
+                        .withTabCycle({kLongerSide, QStringLiteral("width"), QStringLiteral("height")})
+                        .withTooltip(QObject::tr("Which way the panel's wood grain runs, in the view and the cut list")));
+  // A Build panel's edge banding (mitcad#2604, step 5): the edges along its
+  // width, those along its height, and the band's thickness.
+  const auto isPanel = [](const CommandState& state) { return partOf(state).value(QStringLiteral("panel")).toBool(); };
+  const QStringList bandLabels = {QObject::tr("Width Edge 1"), QObject::tr("Width Edge 2"),
+                                  QObject::tr("Height Edge 1"), QObject::tr("Height Edge 2")};
+  for (int i = 0; i < kBandEdges.size(); ++i) {
+    InputDef check = checkInput(bandKey(kBandEdges.at(i)), bandLabels.at(i))
+                         .withVisible(isPanel)
+                         .withTooltip(i < 2 ? QObject::tr("Bands an edge along the panel's width")
+                                            : QObject::tr("Bands an edge along the panel's height"));
+    if (i == 0) {
+      check.withHeading(QObject::tr("Edge Banding"));
+    }
+    def.inputs.append(check);
+  }
+  def.inputs.append(valueInput(kBandThickness, QObject::tr("Band Thickness"), ValueKind::Length, QStringLiteral("1 mm"))
+                        .withVisible(isPanel)
+                        .withTooltip(QObject::tr("The edge band's thickness, up to 10 mm; the cut list gives the size "
+                                                 "to cut before banding")));
   def.load = load;
   def.inspect = [](const CommandState& state, const CommandContext& context) {
     Inspection result;

@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: MIT
+# Move to Component's Activate destination after move (mitcad#3415,
+# mitcad#3637) on move-activate-destination.json: Sketch1 and its block
+# (Extrude1, Body1) in the root, Child:1 (O1) moved to (40, 10, 5), the
+# root active. Sketch1 dragged onto Child:1 in the Browser: its extrusion
+# and body go with it, so the Move to Component dialog asks, on Child:1.
+# The Browser logs the rows whose Activate radio button is on ("Browser
+# active component: ..."), and Offset Plane, 10 mm off the active
+# component's XZ, shows where the next feature goes ("Added plane ...",
+# with "; in the design: ..." for a component other than the root).
+#   1. Unchecked (as the dialog opens): Sketch1 moves into Child:1 and the
+#      root stays active, in the Browser and in the model; the next plane
+#      goes into the root. Undone.
+#   2. Checked: Sketch1 moves into Child:1 and Child:1 becomes active, its
+#      own undo step after the move's; Child's origin is drawn at O1 and
+#      the next plane goes into Child, at (40, 20, 5) in the design. Undo
+#      takes back the plane, the activation (the root active again in the
+#      Browser) and then the move.
+#   3. Create New, checked: the component the move makes under Child:1
+#      becomes active and the next plane goes into it, where the block was:
+#      its coordinates are the root's, so its origin is drawn and picked as
+#      the design's (component_origin::drawnAt, "Datum xz at"). Undone.
+# Run by tools/ui-move-activate-destination-test.sh in both layouts.
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+expect-ever '^Browser Root/Sketches/Sketch1 at '
+expect-ever '^Browser Root/Child:1 at '
+expect-ever '^Browser active component: Root$'
+expect-model-text '{"query":"components"}' active '^C0$'
+capture-undo-depth start
+
+# 1. Unchecked: nothing is activated; the next feature goes into the root.
+mark
+drag-logged '^Browser Root/Sketches/Sketch1 at ' '^Browser Root/Child:1 at '
+wait-log '^Browser drop: Sketch1 into Root/Child:1$'
+wait-log '^Browser drop into Root/Child:1 asks: more goes with Sketch1$'
+focus-dialog '^Move to Component$'
+wait-log '^Move to Component destination: .*Child.*, ok$'
+expect-widget-property moveActivate checked false
+button '^Move$'
+expect-dialog-gone '^Move to Component$'
+focus-main
+wait-log '^Moved Sketch1 to Root/Child:1$'
+wait-idle
+expect-no-log '^Activated '
+expect-no-log '^Browser active component: '
+expect-model-text '{"query":"components"}' active '^C0$'
+expect-undo-depth ${start} 1
+sleep 500
+expect-ever '^Datum xz at '
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+sleep 500
+expect-ever '^Datum xz at '
+click-logged '^Datum xz at '
+wait-log '^Offset Plane Plane: 1 plane [[]plane xz[]]$' 30
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added plane Plane[0-9]+: origin [(]0, 10, 0[)], normal [(]0, 1, 0[)]$' 30
+wait-idle
+expect-undo-depth ${start} 2
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Move Features of .* into Child$'
+wait-log '^Browser Root/Sketches/Sketch1 at '
+wait-idle
+expect-undo-depth ${start} 0
+
+# 2. Checked: Child:1 active after the move; the next feature goes into it.
+mark
+drag-logged '^Browser Root/Sketches/Sketch1 at ' '^Browser Root/Child:1 at '
+wait-log '^Browser drop into Root/Child:1 asks: more goes with Sketch1$'
+focus-dialog '^Move to Component$'
+wait-log '^Move to Component destination: .*Child.*, ok$'
+expect-widget-property moveActivate checked false
+button '^Activate destination after move$' moveActivate
+expect-widget-property moveActivate checked true
+expect-log '^Move to Component will move: .*Sketch1, Extrude1, .*Body1'
+button '^Move$'
+expect-dialog-gone '^Move to Component$'
+focus-main
+wait-log '^Moved Sketch1 to Root/Child:1$'
+wait-log '^Activated Child after the move$'
+wait-log '^Browser active component: Root/Child:1$'
+wait-log '^Origin drawn: Child.s at O1, the root.s pale' 30
+wait-idle
+expect-model-text '{"query":"components"}' active '^C1$'
+expect-undo-depth ${start} 2
+sleep 500
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+sleep 500
+expect-ever '^Datum xz in O1 at '
+click-logged '^Datum xz in O1 at '
+wait-log '^Offset Plane Plane: 1 plane [[]plane xz in O1[]]$' 30
+wait-log '^Preview Offset Plane: ok' 30
+wait-log '^Preview datum in the design: origin [(]40, 20, 5[)], normal [(]0, 1, 0[)]$' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added plane Plane[0-9]+: origin [(]0, 10, 0[)], normal [(]0, 1, 0[)]; in the design: origin [(]40, 20, 5[)], normal [(]0, 1, 0[)]$' 30
+wait-idle
+expect-undo-depth ${start} 3
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-model-text '{"query":"components"}' active '^C1$'
+mark
+command edit.undo
+wait-log '^Undo: Activate Child$'
+wait-log '^Browser active component: Root$'
+wait-idle
+expect-model-text '{"query":"components"}' active '^C0$'
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Move Features of .* into Child$'
+wait-log '^Browser Root/Sketches/Sketch1 at '
+wait-idle
+expect-undo-depth ${start} 0
+
+# 3. Create New under Child:1, checked: the new component active, the next
+# feature in it.
+mark
+drag-logged '^Browser Root/Sketches/Sketch1 at ' '^Browser Root/Child:1 at '
+wait-log '^Browser drop into Root/Child:1 asks: more goes with Sketch1$'
+focus-dialog '^Move to Component$'
+wait-log '^Move to Component destination: .*Child.*, ok$'
+expect-widget-property moveActivate checked false
+mark
+button '^Create New$' moveCreateNew
+wait-log '^Move to Component destination: .*Child.*, ok$'
+button '^Activate destination after move$' moveActivate
+expect-widget-property moveActivate checked true
+mark
+button '^Move$'
+expect-dialog-gone '^Move to Component$'
+focus-main
+wait-log '^Moved Sketch1 to Root/Child:1$'
+wait-log '^Activated .+ after the move$'
+wait-log '^Browser active component: Root/Child:1/[^/,]+:1$'
+wait-idle
+expect-no-log '^Activated Child after the move$'
+expect-model-text '{"query":"components"}' active '^C([2-9]|[1-9][0-9]+)$'
+expect-undo-depth ${start} 2
+sleep 500
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+sleep 500
+expect-ever '^Datum xz at '
+click-logged '^Datum xz at '
+wait-log '^Offset Plane Plane: 1 plane [[]plane xz[]]$' 30
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added plane Plane[0-9]+: origin [(]0, 10, 0[)], normal [(]0, 1, 0[)]; in the design: origin [(]-?0, 10, -?0[)], normal [(]-?0, 1, -?0[)]$' 30
+wait-idle
+expect-undo-depth ${start} 3
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Activate '
+wait-log '^Browser active component: Root$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Move Features of '
+wait-log '^Browser Root/Sketches/Sketch1 at '
+wait-idle
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"components"}' active '^C0$'
+expect-never 'Recompute failed|TestDriver: FAIL'

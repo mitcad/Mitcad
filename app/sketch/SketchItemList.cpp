@@ -632,6 +632,8 @@ void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
       {"edit_equation_curve", "equation-curve", tr("Edit Equation Curve")},
       // Remove Point on a spline (mitcad#2326).
       {"remove_spline_point", "spline-fit", tr("Remove Spline Point")},
+      // Convert to Curve (mitcad#3633).
+      {"convert_to_curve", "convert-to-curve", tr("Convert to Curve")},
   };
   cell.name = tr("Sketch Step");
   cell.icon = QStringLiteral("sketch");
@@ -1081,6 +1083,7 @@ void SketchItemList::hideHoverList() {
   }
   m_hoverKey.clear();
   m_inHoverList = false;
+  updateStepReveal();
 }
 
 void SketchItemList::hideHoverListLater() {
@@ -1112,6 +1115,49 @@ void SketchItemList::hoverRow(const QString& id) {
     }
   }
   qDebug().noquote() << QStringLiteral("Sketch step item %1 hovered").arg(id.isEmpty() ? QStringLiteral("none") : id);
+  updateStepReveal();
+}
+
+void SketchItemList::updateStepReveal() {
+  if (!m_c.isActive()) {
+    m_cellHighlight.clear();
+    return;
+  }
+  // The pointer on a step's cell or its hover list (mitcad#3647).
+  QStringList items;
+  const bool overStep = (m_inCell || m_inHoverList) && m_hover && m_hover->isVisible() && !m_hoverKey.isEmpty();
+  if (overStep) {
+    if (const Cell* cell = cellOf(m_hoverKey)) {
+      for (const ItemRow& row : cell->items) {
+        items << row.id;
+      }
+    }
+  }
+  const QString target = stepRevealTarget(m_c.model(), m_hoveredRow, items, overStep);
+  // A step of one constraint highlights it in the view as its row does;
+  // only the highlight this list set is taken back.
+  const QString highlight = m_hoveredRow.isEmpty() ? target : QString();
+  if (highlight != m_cellHighlight) {
+    if (!m_cellHighlight.isEmpty() && m_c.hoverAnnotation() == m_cellHighlight && m_hoveredRow != m_cellHighlight) {
+      m_c.setHoverAnnotation(QString());
+    }
+    m_cellHighlight = highlight;
+    if (!highlight.isEmpty()) {
+      m_c.setHoverAnnotation(highlight);
+    }
+  }
+  m_c.setStepHover(target);
+}
+
+void SketchItemList::addDeleteAction(QMenu& menu, const QString& constraint, QStringList& entries) {
+  // The sketch's own Delete, on that constraint alone (mitcad#3647).
+  QAction* command = m_c.commandAction(QStringLiteral("sketch.delete"));
+  if (command == nullptr) {
+    return;
+  }
+  QAction* remove = menu.addAction(command->icon(), command->text());
+  connect(remove, &QAction::triggered, &menu, [this, constraint] { m_c.deleteStepConstraint(constraint); });
+  entries << remove->text().remove(QLatin1Char('&'));
 }
 
 void SketchItemList::logRowPlaces() {
@@ -1158,6 +1204,7 @@ bool SketchItemList::eventFilter(QObject* watched, QEvent* event) {
       QListWidgetItem* row = m_hoverRows->itemAt(move->position().toPoint());
       hoverRow(row != nullptr ? row->data(kKeyRole).toString() : QString());
     }
+    updateStepReveal();
     break;
   case QEvent::Leave:
     if (rows) {
@@ -1165,6 +1212,28 @@ bool SketchItemList::eventFilter(QObject* watched, QEvent* event) {
     } else if (watched == m_hover.data()) {
       m_inHoverList = false;
       hideHoverListLater();
+      updateStepReveal();
+    }
+    break;
+  case QEvent::ContextMenu:
+    if (rows) {
+      // A constraint's row (mitcad#3647): Delete on that constraint alone.
+      const auto* request = static_cast<QContextMenuEvent*>(event);
+      QListWidgetItem* row = m_hoverRows->itemAt(request->pos());
+      const QString id = row != nullptr ? row->data(kKeyRole).toString() : QString();
+      if (m_c.tool() == nullptr && !stepRevealTarget(m_c.model(), id, {}, true).isEmpty()) {
+        QMenu menu(this);
+        QStringList entries;
+        addDeleteAction(menu, id, entries);
+        if (!entries.isEmpty()) {
+          const QPoint at = request->globalPos();
+          qDebug().noquote()
+              << QStringLiteral("Sketch step item %1 menu: %2").arg(id, entries.join(QStringLiteral(" | ")));
+          hideHoverList();
+          execMenu(&menu, at);
+          return true;
+        }
+      }
     }
     break;
   case QEvent::MouseButtonPress:
@@ -1173,6 +1242,9 @@ bool SketchItemList::eventFilter(QObject* watched, QEvent* event) {
       QListWidgetItem* row = m_hoverRows->itemAt(press->position().toPoint());
       if (press->button() == Qt::LeftButton && row != nullptr) {
         const QString id = row->data(kKeyRole).toString();
+        // Its constraint revealed first, so that the selection keeps it
+        // (mitcad#3647).
+        m_c.setStepHover(stepRevealTarget(m_c.model(), id, {}, true));
         if (m_c.selectItem(id, press->modifiers())) {
           qDebug().noquote() << QStringLiteral("Sketch step item %1 clicked").arg(id);
         }
@@ -1200,6 +1272,7 @@ bool SketchItemList::viewportEvent(QEvent* event) {
   if (event->type() == QEvent::Leave) {
     m_inCell = false;
     hideHoverListLater();
+    updateStepReveal();
   }
   return QListWidget::viewportEvent(event);
 }
@@ -1211,6 +1284,9 @@ void SketchItemList::mousePressEvent(QMouseEvent* event) {
     return;
   }
   const QString key = cell->data(kKeyRole).toString();
+  // A step of one constraint revealed first, so that the selection keeps
+  // it (mitcad#3647); a step of several items reveals nothing.
+  m_c.setStepHover(stepRevealTarget(m_c.model(), QString(), cell->data(kItemsRole).toStringList(), true));
   if (m_c.selectItems(cell->data(kItemsRole).toStringList(), event->modifiers())) {
     qDebug().noquote() << QStringLiteral("Sketch step %1 clicked").arg(key);
   }
@@ -1230,6 +1306,7 @@ void SketchItemList::mouseMoveEvent(QMouseEvent* event) {
     m_inCell = false;
     hideHoverListLater();
   }
+  updateStepReveal();
   event->accept();
 }
 
@@ -1280,6 +1357,9 @@ void SketchItemList::contextMenuEvent(QContextMenuEvent* event) {
   const QString key = cell->data(kKeyRole).toString();
   const QString kind = cell->data(kKindRole).toString();
   const QStringList items = cell->data(kItemsRole).toStringList();
+  // A step of one constraint (mitcad#3647): Delete on that constraint
+  // alone, whatever else is selected; with Show constraints on or off.
+  const QString single = m_c.tool() == nullptr ? stepRevealTarget(m_c.model(), QString(), items, true) : QString();
   // An Equal Spacing step (mitcad#2099): its glyph selected alone, and the
   // view's menu entry for that glyph.
   if (m_c.tool() == nullptr && m_c.selectStepSpacing(kind, items)) {
@@ -1291,10 +1371,25 @@ void SketchItemList::contextMenuEvent(QContextMenuEvent* event) {
     hideHoverList();
     QMenu menu(this);
     menu.addAction(edit);
-    qDebug().noquote() << QStringLiteral("Sketch step %1 menu: %2").arg(key, edit->text().remove(QLatin1Char('&')));
+    QStringList entries{edit->text().remove(QLatin1Char('&'))};
+    if (!single.isEmpty()) {
+      addDeleteAction(menu, single, entries);
+    }
+    qDebug().noquote() << QStringLiteral("Sketch step %1 menu: %2").arg(key, entries.join(QStringLiteral(" | ")));
     // The shared presenter: it closes with its design (mitcad#3341).
     execMenu(&menu, event->globalPos());
     return;
+  }
+  if (!single.isEmpty() && m_c.patternOfStep(kind, items) == nullptr) {
+    QMenu menu(this);
+    QStringList entries;
+    addDeleteAction(menu, single, entries);
+    if (!entries.isEmpty()) {
+      hideHoverList();
+      qDebug().noquote() << QStringLiteral("Sketch step %1 menu: %2").arg(key, entries.join(QStringLiteral(" | ")));
+      execMenu(&menu, event->globalPos());
+      return;
+    }
   }
   // A pattern's step only (mitcad#2089): its copy selected as the view's
   // click on one of its curves selects it, and the entries of the view's

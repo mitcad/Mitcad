@@ -159,13 +159,16 @@ QString networkFailure() { return QStringLiteral("API Error: Connection error (t
 
 // "account failure, slowly": the failure waits for the UI script's
 // screenshot account-go.png, so that a message can be queued meanwhile.
-void waitForAccountGo(const QString& text) {
-  if (!text.contains(QStringLiteral("slowly"))) {
-    return;
-  }
-  const QString signal = QDir(work()).filePath(QStringLiteral("account-go.png"));
+void waitForSignal(const QString& name) {
+  const QString signal = QDir(work()).filePath(name);
   for (int waited = 0; waited < 600 && !QFileInfo::exists(signal); ++waited) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+}
+
+void waitForAccountGo(const QString& text) {
+  if (text.contains(QStringLiteral("slowly"))) {
+    waitForSignal(QStringLiteral("account-go.png"));
   }
 }
 
@@ -607,6 +610,11 @@ int printMode(const QStringList& args) {
                         &error);
       conversation.answer(error ? QStringLiteral("The undo was not allowed.") : QStringLiteral("Undone."));
       conversation.end(false, QStringLiteral("success"), QString());
+    } else if (text == QStringLiteral("hold for the queue") || text == QStringLiteral("hold before a turn error")) {
+      waitForSignal(text == QStringLiteral("hold for the queue") ? QStringLiteral("queue-go.png") : QStringLiteral("queue-error.png"));
+      const bool failed = text == QStringLiteral("hold before a turn error");
+      conversation.end(failed, failed ? QStringLiteral("error_during_execution") : QStringLiteral("success"),
+                       failed ? QStringLiteral("Synthetic turn error.") : QStringLiteral("Queue fixture finished."));
     } else if (text.contains(QStringLiteral("wait"))) {
       conversation.answer(QStringLiteral("Waiting to be stopped."));
       interrupted = false;
@@ -615,6 +623,11 @@ int printMode(const QStringList& args) {
       }
       conversation.end(true, QStringLiteral("error_during_execution"), QStringLiteral("Interrupted by the user."));
     } else {
+      if (text == QStringLiteral("second follow-up without view")) {
+        emitLine({{QStringLiteral("type"), QStringLiteral("system")},
+                  {QStringLiteral("subtype"), QStringLiteral("test")},
+                  {QStringLiteral("message"), QStringLiteral("Second follow-up received")}});
+      }
       const QString reply = QStringLiteral("Hello from the test agent: %1 characters of context, %2 picture(s).")
                                 .arg(context.size())
                                 .arg(pictures.size());

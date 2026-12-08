@@ -86,12 +86,13 @@ const BRIDGE_APPROVAL_MODE: &str = "approve";
 const REFUSAL: &str = "MitCad's chat does not run commands or change files.";
 
 /// What a request of ours was, to read its answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Asked {
     Initialize,
     ThreadStart,
     ThreadResume,
     Turn,
+    Steer { id: String, turn: String },
     Interrupt,
     Models,
 }
@@ -129,6 +130,7 @@ pub struct CodexStream {
     // The running turn: its id once known, whether one was asked for.
     turn: Option<String>,
     turn_asked: bool,
+    waiting_steer: Option<(String, Vec<Value>)>,
     interrupt: bool,
     last_error: String,
     // Agent messages whose deltas streamed, tool items already shown.
@@ -329,7 +331,12 @@ impl CodexStream {
         match text_field(request, "op") {
             "start" => self.start(request),
             "message" => self.message(request),
-            "interrupt" => Ok(self.interrupt()),
+            "steer" => self.steer(request),
+            "interrupt" => {
+                let mut events = self.unsent_steer("paused");
+                events.extend(self.interrupt());
+                Ok(events)
+            }
             other => Err(format!("unknown Codex control “{}”", crate::echoed(other))),
         }
     }
@@ -399,7 +406,7 @@ impl CodexStream {
         self.request(Asked::ThreadStart, "thread/start", params)
     }
 
-    fn message(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+    fn input(request: &Value) -> Result<Vec<Value>, String> {
         let text = text_field(request, "text").trim();
         if text.is_empty() {
             return Err("a message needs its text".to_owned());
@@ -419,6 +426,11 @@ impl CodexStream {
         for (media, data) in pictures(request)? {
             input.push(json!({"type": "image", "url": format!("data:{media};base64,{data}")}));
         }
+        Ok(input)
+    }
+
+    fn message(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+        let input = Self::input(request)?;
         // The effort level chosen in the panel (mitcad#3311), passed on
         // unchanged; empty: Default.
         let effort = text_field(request, "effort");
@@ -442,6 +454,42 @@ impl CodexStream {
             restore,
         });
         Ok(self.next_turn())
+    }
+
+    fn steer(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+        let id = text_field(request, "id").to_owned();
+        if id.is_empty() || self.waiting_steer.is_some() {
+            return Err("a correction is already waiting for the active turn".to_owned());
+        }
+        let input = Self::input(request)?;
+        if let (Some(thread), Some(turn)) = (self.thread.clone(), self.turn.clone()) {
+            return Ok(vec![self.steer_turn(id, input, thread, turn)]);
+        }
+        if self.turn_asked || !self.waiting.is_empty() {
+            self.waiting_steer = Some((id, input));
+            return Ok(Vec::new());
+        }
+        Ok(vec![super::steering_event(&id, "next", "")])
+    }
+
+    fn steer_turn(&mut self, id: String, input: Vec<Value>, thread: String, turn: String) -> Value {
+        let mut write = self.request(
+            Asked::Steer {
+                id: id.clone(),
+                turn: turn.clone(),
+            },
+            "turn/steer",
+            json!({"threadId": thread, "expectedTurnId": turn, "input": input}),
+        );
+        write["steeringId"] = json!(id);
+        write
+    }
+
+    fn unsent_steer(&mut self, state: &str) -> Vec<Value> {
+        self.waiting_steer
+            .take()
+            .map(|(id, _)| vec![super::steering_event(&id, state, "")])
+            .unwrap_or_default()
     }
 
     /// The level Default restores (mitcad#3311): the one a new thread of
@@ -563,13 +611,18 @@ impl CodexStream {
     }
 
     /// The turn's id is known: an interrupt asked meanwhile goes now.
-    fn turn_known(&mut self, id: &str) -> Vec<Value> {
-        if id.is_empty() || self.turn.is_some() {
+    fn turn_known(&mut self, turn_id: &str) -> Vec<Value> {
+        if turn_id.is_empty() || self.turn.is_some() {
             return Vec::new();
         }
-        self.turn = Some(id.to_owned());
+        self.turn = Some(turn_id.to_owned());
         if std::mem::take(&mut self.interrupt) {
             return self.interrupt();
+        }
+        if let Some((id, input)) = self.waiting_steer.take()
+            && let Some(thread) = self.thread.clone()
+        {
+            return vec![self.steer_turn(id, input, thread, turn_id.to_owned())];
         }
         Vec::new()
     }
@@ -600,6 +653,17 @@ impl CodexStream {
         };
         let result = message.get("result").unwrap_or(&Value::Null);
         let failure = message.get("error").filter(|error| !error.is_null());
+        if let Asked::Steer { id, turn } = asked {
+            let error = failure.map(error_message).unwrap_or_default();
+            let state = match failure {
+                None if result["turnId"] == turn => "accepted",
+                Some(value) if value["code"] == -32601 => "next",
+                Some(_) if error.to_ascii_lowercase().starts_with("no active turn") => "next",
+                Some(_) => "uncertain",
+                None => "uncertain",
+            };
+            return vec![super::steering_event(&id, state, &error)];
+        }
         if let Some(error) = failure {
             return self.refused(asked, &error_message(error));
         }
@@ -667,7 +731,7 @@ impl CodexStream {
                 let turn = string_of(result.get("turn").unwrap_or(&Value::Null), "id", 200);
                 self.turn_known(&turn)
             }
-            Asked::Interrupt => Vec::new(),
+            Asked::Steer { .. } | Asked::Interrupt => Vec::new(),
             Asked::Models => self.models(result),
         }
     }
@@ -748,10 +812,12 @@ impl CodexStream {
                 self.interrupt = false;
                 let mut end = self.turn_end("error", true, cut(message, MAX_TEXT_CHARS));
                 self.mark_effort_refusal(&mut end, message);
-                let mut events = vec![end];
+                let mut events = self.unsent_steer("paused");
+                events.push(end);
                 events.extend(self.next_turn());
                 events
             }
+            Asked::Steer { .. } => Vec::new(),
             Asked::Interrupt | Asked::Models => {
                 let subtype = if asked == Asked::Models {
                     "models_failed"
@@ -810,7 +876,8 @@ impl CodexStream {
                 if failed {
                     self.mark_effort_refusal(&mut end, &text);
                 }
-                let mut events = vec![end];
+                let mut events = self.unsent_steer(if failed { "paused" } else { "next" });
+                events.push(end);
                 events.extend(self.next_turn());
                 events
             }

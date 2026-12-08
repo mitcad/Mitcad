@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "MessageButton.hpp"
 #include "MessageLog.hpp"
 #include "NoticeLevel.hpp"
 #include "NoticePlaces.hpp"
@@ -65,13 +66,25 @@ public:
   // tool's refusal with Replace), which closing takes the message and its
   // button away as it does a source's error (closeSource); `tooltip`: the
   // button's, one line.
+  // `lead`: a second button before it, for the one notice that has two
+  // (mitcad#3617: the linked-source notice's Edit in Place before Open
+  // Linked Design; docs/ui-conventions.md "The message band"), logged
+  // `Message band action: <label>` before the message's own and pressed as
+  // it is (`Message band action <label> pressed: <text>`).
   void postAction(const QString& text, NoticeLevel level, const QString& action, std::function<void()> run,
-                  const QString& source = QString(), const QString& tooltip = QString());
+                  const QString& source = QString(), const QString& tooltip = QString(),
+                  MessageButton lead = MessageButton());
   // The tooltip of the button of the message with this text, posted by
   // postAction; empty for none.
   QString actionTooltip(const QString& text) const { return text == m_actionText ? m_actionTooltip : QString(); }
+  // The label and the tooltip of the second button of the message with this
+  // text (postAction's `lead`); empty for none.
+  QString leadAction(const QString& text) const { return text == m_actionText ? m_lead.label : QString(); }
+  QString leadTooltip(const QString& text) const { return text == m_actionText ? m_lead.tooltip : QString(); }
   // The button of the message shown in full was pressed.
   void runAction();
+  // Its second button was pressed (mitcad#3617).
+  void runLeadAction();
   // The user closed the message shown in full (the band's ×).
   void close();
   // The next command started: an error shown in full gives way.
@@ -113,6 +126,8 @@ private:
   QString m_actionText;
   QString m_actionTooltip;
   std::function<void()> m_actionRun;
+  MessageButton m_lead; // its second button (mitcad#3617)
+  void clearActions();
 };
 
 // The message band's content (Floating, mitcad#1042): a message in full,
@@ -170,6 +185,7 @@ private:
   QLabel* m_icon = nullptr;
   QLabel* m_text = nullptr;
   QToolButton* m_action = nullptr; // the message's button (mitcad#1416)
+  QToolButton* m_lead = nullptr;   // its second button, before it (mitcad#3617)
   QToolButton* m_close = nullptr;
   QToolButton* m_stub = nullptr;
   int m_width = 0;
@@ -177,6 +193,7 @@ private:
   QString m_loggedPlaces;
   QString m_loggedTextPlace;
   QString m_loggedActionPlace; // the button's (mitcad#1416)
+  QString m_loggedLeadPlace;   // the second button's (mitcad#3617)
   // The text or the stub under the pointer, and the feature noticeHovered
   // gave last (mitcad#1609: a message shown in its place gives its own).
   QWidget* m_pointerOver = nullptr;

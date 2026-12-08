@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. MitCad Cloud report #1324's design (mitcad#3680; tools/cli/fillet-wrapped-text-reported-test.cmake): a rod of diameter 100 (Extrude1 F2), a text in Droid Sans, height 20, wrapped round its side and joined 5 out (Extrude2 F4), the other letters' end faces rounded with 0.25 (Fillet1 to Fillet11, the w included). The first t's end face (glyph 16) rounded with 0.25, Tangent Chain on, Rolling Ball corners: previewed, then committed (Fillet12), one body, the eleven saved fillets still without a note. Before, 0.24 failed (the two roundings at the t's foot corner left intersecting) and 0.25 gave a body that is not valid: the roundings meeting at the 73-degree foot corner are set back past the hook's last curve piece (port patch 3680)."},
+  {"expect": {"bodies": 1}},
+  {"preview": {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g16.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g16.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}},
+  {"expect": {"feature": "Fillet12", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"feature": "Fillet3", "status": "ok"}},
+  {"expect": {"feature": "Fillet4", "status": "ok"}},
+  {"expect": {"feature": "Fillet5", "status": "ok"}},
+  {"expect": {"feature": "Fillet6", "status": "ok"}},
+  {"expect": {"feature": "Fillet7", "status": "ok"}},
+  {"expect": {"feature": "Fillet8", "status": "ok"}},
+  {"expect": {"feature": "Fillet9", "status": "ok"}},
+  {"expect": {"feature": "Fillet10", "status": "ok"}},
+  {"expect": {"feature": "Fillet11", "status": "ok"}}
+]

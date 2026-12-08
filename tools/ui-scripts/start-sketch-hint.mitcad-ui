@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# The sketching hint belongs to the design view, not to the Start page
+# (mitcad#3542, GitHub mitcad/Mitcad#1188): the page has its own guidance
+# under its title. On a fresh profile with the Start page shown at launch
+# (MITCAD_START_PAGE=1) and its untitled design under it:
+#   1. A normal launch: the untitled design's sketching hint, posted while
+#      the window is built, goes from the Docked status line and the
+#      message band before the page shows its first frame ("Sketching
+#      hint withdrawn for the Start page", the band freed); nothing posts
+#      it again while the page shows.
+#   2. New Design on the page: the design view and its own sketching hint.
+#   3. Home right after it: the hint goes again, the band freed.
+#   4. The design's tab: the same empty design, its hint back ("Sketching
+#      hint shown again after the Start page").
+#   5. Home, then Create Sketch: the design view with the command's own
+#      prompt; the sketching hint does not come back over it.
+# Run by tools/ui-start-sketch-hint-test.sh (Linux) in the Docked and the
+# Floating layout.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+
+# 1. The launch: the hint taken away before the page shows.
+expect-ever '^Sketching hint withdrawn for the Start page$' 10
+expect-ever '^Message band freed: hint Create a sketch to start modeling\. .* \(withdrawn\)$' 10
+expect-ever '^Start page action New Design at ' 10
+wait-idle
+mark
+sleep 1000
+expect-no-log '^Message band: hint '
+expect-no-log '^Sketching hint shown again'
+
+# 2. New Design: the design view and its hint.
+mark
+click-logged '^Start page action New Design at '
+expect-log '^Start page chosen: New Design$'
+wait-log '^Ribbon tab shown: SOLID$' 10
+wait-log '^Message band full: hint Create a sketch to start modeling\. S searches for commands\.$' 10
+wait-idle
+
+# 3. Home right after it: the hint goes.
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$'
+wait-log '^Sketching hint withdrawn for the Start page$'
+wait-log '^Message band freed: hint Create a sketch to start modeling\. S searches for commands\. \(withdrawn\)$'
+wait-idle
+sleep 1000
+expect-no-log '^Message band: hint '
+
+# 4. The design's tab: the same empty design, its hint back.
+mark
+click-logged '^Document tab shown at '
+wait-log '^Start page hidden$' 10
+wait-log '^Sketching hint shown again after the Start page$' 10
+wait-log '^Message band full: hint Create a sketch to start modeling\. S searches for commands\.$' 10
+wait-idle
+
+# 5. Home, then Create Sketch: its prompt, not the sketching hint.
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$'
+wait-log '^Sketching hint withdrawn for the Start page$'
+wait-idle
+mark
+command sketch.create
+wait-log '^Start page hidden$' 10
+expect-log 'Datum xy at '
+wait-idle
+sleep 500
+expect-no-log '^Sketching hint shown again'
+expect-no-log '^Message band: hint Create a sketch'
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

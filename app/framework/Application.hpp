@@ -6,6 +6,7 @@
 
 class QEvent;
 class QObject;
+class QWidget;
 
 namespace mitcad {
 
@@ -29,6 +30,9 @@ public:
 
   bool notify(QObject* receiver, QEvent* event) override;
 
+  // Keep the existing wheel handling of a control or panel and its inputs.
+  static void keepFieldWheelHandling(QWidget& widget);
+
   // "Input dropped while the model computes: KeyPress Up on QLineEdit
   // input_tx": the event's type (and a key event's key), the receiver's
   // class and object name.
@@ -37,6 +41,9 @@ public:
   // Whether a dropped event asserts in a Debug build (by default it does);
   // the unit test that drops one on purpose turns it off.
   static void assertOnDroppedInput(bool on);
+
+protected:
+  bool eventFilter(QObject* receiver, QEvent* event) override;
 };
 
 } // namespace mitcad

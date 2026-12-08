@@ -56,6 +56,36 @@ pub mod ffi {
             distance: f64,
             mode: u8,
         ) -> Result<SharedPtr<Shape>>;
+
+        // Extend up to an object (mitcad#3666).
+        type SweepCurve = crate::kernel::sweeps::ffi::SweepCurve;
+
+        /// The body's faces continued past the edges up to the curves.
+        fn extend_surface_to_curves(
+            body: &Shape,
+            edges: &[String],
+            openings: &[OpeningData],
+            curves: &[SweepCurve],
+            mode: u8,
+        ) -> Result<SharedPtr<Shape>>;
+        /// The same up to the named faces of `target` (all when none).
+        fn extend_surface_to_faces(
+            body: &Shape,
+            edges: &[String],
+            openings: &[OpeningData],
+            target: &Shape,
+            faces: &[String],
+            mode: u8,
+        ) -> Result<SharedPtr<Shape>>;
+        /// The same up to the plane through `origin` with `normal`.
+        fn extend_surface_to_plane(
+            body: &Shape,
+            edges: &[String],
+            openings: &[OpeningData],
+            origin: [f64; 3],
+            normal: [f64; 3],
+            mode: u8,
+        ) -> Result<SharedPtr<Shape>>;
     }
 }
 

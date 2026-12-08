@@ -203,4 +203,9 @@ bool setLetItHangEnds(CommandState& state, bool start, bool end);
 // each offered by the part's process profile.
 void registerSheetProcessCommands(CommandRegistry& registry, const CommandContext& context);
 
+// Trace Image in sketches (mitcad#2674, TraceImageCommands.cpp): an image
+// reference on the sketch's plane traced into sketch curves, whole, in a
+// region, along a magnetic path or along a brushed corridor.
+void registerTraceImageCommands(CommandRegistry& registry, sketch::SketchController& controller);
+
 } // namespace mitcad

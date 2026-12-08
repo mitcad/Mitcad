@@ -478,7 +478,7 @@ ui_mark
 settled "Drawing Sheet tab 2"
 ui_step "its tab's menu"                   ui_click_logged "Drawing Sheet tab 2" 3
 ui_expect_new "Drawing sheet menu: sheet 2" "the tab's menu"
-ui_step "Rename… (Down, Enter)"            ui_key Down Return
+ui_step "choose Rename…"                    ui_logged_menu_choose "Drawing sheet menu: sheet 2: " "Rename…"
 ui_focus_dialog '^Rename Sheet$'
 ui_step "type Details"                     ui_type_text "Details"
 ui_key Return
@@ -489,7 +489,7 @@ ui_mark
 settled "Drawing Sheet tab 2"
 ui_step "its tab's menu again"             ui_click_logged "Drawing Sheet tab 2" 3
 ui_expect_new "Drawing sheet menu: sheet 2" "the tab's menu"
-ui_step "Delete Sheet (Down, Down, Enter)" ui_key Down Down Return
+ui_step "choose Delete Sheet"               ui_logged_menu_choose "Drawing sheet menu: sheet 2: " "Delete Sheet"
 ui_expect_new '"cmd":"delete_drawing_sheet"' "its deletion asked for"
 ui_expect_new "Drawing sheet drawn: 4 views" "back on the first sheet"
 ui_mark
@@ -856,7 +856,7 @@ ui_mark
 settled "Drawing Sheet tab 2"
 ui_step "the second sheet's tab menu"      ui_click_logged "Drawing Sheet tab 2" 3
 ui_expect_new "Drawing sheet menu: sheet 2" "the second sheet's menu"
-ui_step "Delete Sheet (Down, Down, Enter)" ui_key Down Down Return
+ui_step "choose Delete Sheet"               ui_logged_menu_choose "Drawing sheet menu: sheet 2: " "Delete Sheet"
 ui_expect_new '"cmd":"delete_drawing_sheet"' "its deletion asked for"
 ui_expect_new "Drawing sheet 2 shown" "the sheet shown stays shown, now the second"
 no_refusal
@@ -869,7 +869,7 @@ ui_mark
 settled "Drawing Sheet tab 2"
 ui_step "its tab's menu"                   ui_click_logged "Drawing Sheet tab 2" 3
 ui_expect_new "Drawing sheet menu: sheet 2" "the tab's menu"
-ui_step "Delete Sheet (Down, Down, Enter)" ui_key Down Down Return
+ui_step "choose Delete Sheet"               ui_logged_menu_choose "Drawing sheet menu: sheet 2: " "Delete Sheet"
 ui_expect_new "Drawing sheet 1 shown" "the first sheet shown"
 ui_expect_new "Drawing sheet drawn: 5 views" "its five views"
 no_refusal

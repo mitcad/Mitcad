@@ -20,7 +20,7 @@ command inspect.measure
 click-pick 'face F1.b0/F1:top'
 mark
 click-pick 'face F1.b0/F3:top'
-wait-log '^Panel Measure result values: Distance = 6 mm, Δx = 0 mm, Δy = 0 mm, Δz = 6 mm, Angle = 0°$'
+wait-log '^Panel Measure result values: Distance = 6 mm, Δx = 0 mm, Δy = 0 mm, Δz = 6 mm, Angle = 0°, Total area = [0-9.]+ mm²$'
 expect-no-log '^Panel Measure result values: .*Minimum distance'
 expect-log '^Preview measurement wire: displayed wireframe 1, transparency 0, topmost 1$'
 screenshot '${MITCAD_TEST_WORK}/measure-planar-overlap.png'

@@ -3,7 +3,8 @@
 # (mitcad#3376, after mitcad#3088), with the real kernel, found by its
 # content id under MITCAD_MITCAD_REPORTED (skipped without it): a sheet
 # with a 140 degree flange, mirrored and patterned into one body, whose
-# final symmetric Extrude cut, saved before the choice, leaves no sheet; cut
+# final symmetric Extrude cut, saved before the choice, leaves no sheet and
+# warns so, its Flat Pattern saying why in words (mitcad#3729); cut
 # Square to Sheet it is one valid sheet whose Flat Pattern holds the
 # mirrored and patterned parts (eight bends), also after Recompute All and
 # saved and opened again; with Cutter's Walls the Flat Pattern is refused

@@ -180,6 +180,8 @@ pub enum Value {
     TokenListOp(ListOp<String>),
     PathListOp(ListOp<Path>),
     Vec3f([f32; 3]),
+    /// Four floats (`GfVec4f`): a texture's `scale` (mitcad#3712).
+    Vec4f([f32; 4]),
     /// Row-major; points are row vectors (`p * M`), the translation is the
     /// last row.
     Matrix4d([[f64; 4]; 4]),

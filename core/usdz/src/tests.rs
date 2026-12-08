@@ -611,6 +611,26 @@ fn paths_parse_and_print() {
 /// `MITCAD_USDZ_SAMPLE=<file>` writes the test scene there, for USD's own
 /// validators (`docs/development.md`).
 #[test]
+fn a_tinted_texture_writes_its_scale() {
+    // mitcad#3712: the tint scales the texture's colour (`inputs:scale`,
+    // four floats), read back as written; without a tint there is none.
+    let plain = read_package(&write(&scene()).unwrap()).unwrap().layer;
+    let at = "/bracket_assembly/Materials/wood_oak/Texture.inputs:scale";
+    assert_eq!(plain.field(at, "default"), None);
+    let mut tinted = scene();
+    tinted.materials[1].tint = Some([0.5, 0.25, 0.125]);
+    let layer = read_package(&write(&tinted).unwrap()).unwrap().layer;
+    assert_eq!(
+        layer.field(at, "default"),
+        Some(&Value::Vec4f([0.5, 0.25, 0.125, 1.0]))
+    );
+    assert_eq!(
+        layer.field(at, "typeName"),
+        Some(&Value::Token("float4".to_owned()))
+    );
+}
+
+#[test]
 fn sample_for_validators() {
     if let Ok(path) = std::env::var("MITCAD_USDZ_SAMPLE") {
         std::fs::write(path, write(&scene()).unwrap()).unwrap();

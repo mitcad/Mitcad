@@ -15,6 +15,7 @@
 #include <optional>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QHelpEvent>
 #include <QPoint>
@@ -119,7 +120,7 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
                        name == QLatin1String("wheel-view-point") ||
                        name == QLatin1String("capture-view-place-point") ||
                        name == QLatin1String("click-view-point-offset") ||
-                       name == QLatin1String("move-view-point");
+                       name == QLatin1String("move-view-point") || name == QLatin1String("hold-view-point");
   if (!matches) {
     return false;
   }
@@ -357,6 +358,35 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     return true;
   }
 
+  if (name == QLatin1String("hold-view-point")) {
+    // hold-view-point <x,y,z> (mitcad#3544): a left press held still at
+    // the model point's place in the view until the pick list opens, then
+    // let go, as hold-pick at an item's place (Move/Copy's close-up of the
+    // points beside the list).
+    const std::optional<gp_Pnt> point = pointArg(a.at(0));
+    if (!point) {
+      fail(line, QStringLiteral("hold-view-point <x,y,z>"));
+      return true;
+    }
+    view->settleCamera();
+    const QPointF place = view->toWidgetF(*point);
+    if (!QRectF(view->rect()).contains(place)) {
+      fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(a.at(0), placeText(place)));
+      return true;
+    }
+    const QPoint at = view->mapTo(topWindow(), place.toPoint());
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 at %2").arg(name, placeText(place));
+    queue([this, at] { sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton, Qt::NoModifier); });
+    const int since = lineCount();
+    const auto held = std::make_shared<QElapsedTimer>();
+    queue([this, at, held] {
+      held->start();
+      sendMouse(QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    });
+    queueHoldRelease(at, since, 3000, held);
+    return true;
+  }
+
   if (name == QLatin1String("wheel-view-point")) {
     // wheel-view-point <x,y,z> <notches> (mitcad#2684): the wheel turned
     // at the model point's place in the view (positive: zoom in), so that
@@ -446,6 +476,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"click-view-point-offset", 3, 5, TestDriver::kInputOfMain},
     // The pointer moved to a model point's place (mitcad#3467).
     {"move-view-point", 1, 1, TestDriver::kInputOfMain},
+    // A press held still at a model point's place (mitcad#3544).
+    {"hold-view-point", 1, 1, TestDriver::kInputOfMain},
 };
 
 } // namespace

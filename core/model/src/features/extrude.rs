@@ -29,10 +29,14 @@ use crate::kernel::{
 };
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
-use crate::profile::ProfileRegion;
+use crate::profile::{ProfileRegion, SketchFrame};
 use crate::topo::RegionKey;
 use crate::transform::Transform;
 use mitcad_vec3::dot;
+
+// Thin Extrude of a body face or of body edges (mitcad#3535).
+mod thin_source;
+pub use thin_source::WallEdges;
 
 /// A profile region of a sketch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +218,11 @@ pub struct Thin<P = ParamId> {
     /// extrusion then has no profiles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curves: Option<SketchCurves>,
+    /// Walls along these edges of a body lying in one plane, open chains
+    /// or closed loops (mitcad#3535, [`WallEdges`]), as along sketch
+    /// curves; the extrusion then has no profiles, face or curves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edges: Option<WallEdges>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -485,6 +494,7 @@ impl<P> ExtrudeDef<P> {
                     }),
                 },
                 curves: thin.curves.clone(),
+                edges: thin.edges.clone(),
             }),
         };
         Ok(ExtrudeDef {
@@ -849,6 +859,10 @@ impl FeatureInfo for ExtrudeDef {
         if let Some(curves) = self.wall_curves() {
             curves.add_references(&mut references);
         }
+        // Body edges the walls follow (mitcad#3535).
+        if let Some(edges) = self.wall_edges() {
+            edges.add_references(&mut references);
+        }
         if let Some(curves) = &self.curves {
             curves.add_references(&mut references);
         }
@@ -878,6 +892,10 @@ impl FeatureInfo for ExtrudeDef {
         }
         if let Some(face) = &self.profile_face {
             check_face_profile(self, ctx, face)?;
+        }
+        // Thin walls along a body's edges (mitcad#3535).
+        if let Some(edges) = self.wall_edges() {
+            thin_source::check_wall_edges(self, ctx, edges)?;
         }
         // A profile offset (mitcad#3211): sketch profiles of a solid only.
         if self.profile_offset.is_some()
@@ -943,6 +961,8 @@ impl FeatureInfo for ExtrudeDef {
         match self.wall_curves() {
             // The face is the profile (checked above).
             _ if self.profile_face.is_some() => {}
+            // Body edges instead of profiles (checked above).
+            None if self.wall_edges().is_some() => {}
             // A profile of curves (checked above).
             None if !self.profile_curves.is_empty() => {}
             Some(_) if !self.profiles.is_empty() => {
@@ -1160,7 +1180,19 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
             // participants (mitcad#2033).
             let participants = participant_bodies(ctx, self.operation, &self.participants)?;
             let uid = ctx.uid;
-            let tool = self.face_tool(ctx, face, &participants, uid, None)?;
+            // Thin walls around its boundary loops (mitcad#3535).
+            let tool = if self.thin.is_some() {
+                self.face_wall_tool(ctx, face, &participants, uid, None)?
+            } else {
+                self.face_tool(ctx, face, &participants, uid, None)?
+            };
+            return apply_operation(ctx, self.operation, participants, tool, "extrusion");
+        }
+        if let Some(edges) = self.wall_edges() {
+            // Thin walls along a body's edges (mitcad#3535).
+            let participants = participant_bodies(ctx, self.operation, &self.participants)?;
+            let uid = ctx.uid;
+            let tool = self.edge_wall_tool(ctx, edges, &participants, uid, None)?;
             return apply_operation(ctx, self.operation, participants, tool, "extrusion");
         }
         let (sketch, regions) = self.sketch_regions(ctx)?;
@@ -1266,13 +1298,14 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
             return None;
         }
         // A body face's extrusion (mitcad#2033) has no sketch: its face is
-        // moved with the copy.
-        let sketch = match &self.profile_face {
-            Some(_) => None,
-            None => match self.sketch_regions(ctx) {
+        // moved with the copy; so are thin walls' edges (mitcad#3535).
+        let sketch = if self.profile_face.is_some() || self.wall_edges().is_some() {
+            None
+        } else {
+            match self.sketch_regions(ctx) {
                 Ok(p) => Some(p),
                 Err(e) => return Some(Err(e)),
-            },
+            }
         };
         let participants = if let Some(scope) = self.active_cut_scope() {
             // Preserve Through All's assembly bounds, including excluded
@@ -1311,12 +1344,20 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
         };
         // Objects the original took away are found as it found them.
         let outer = ctx.objects_before.replace(feature);
-        let tool = match (&self.profile_face, &sketch) {
-            (Some(face), _) => self.face_tool(ctx, face, &participants, feature, Some(placement)),
-            (None, Some((sketch, regions))) => {
+        let tool = match (&self.profile_face, self.wall_edges(), &sketch) {
+            (Some(face), _, _) if self.thin.is_some() => {
+                self.face_wall_tool(ctx, face, &participants, feature, Some(placement))
+            }
+            (Some(face), _, _) => {
+                self.face_tool(ctx, face, &participants, feature, Some(placement))
+            }
+            (None, Some(edges), _) => {
+                self.edge_wall_tool(ctx, edges, &participants, feature, Some(placement))
+            }
+            (None, None, Some((sketch, regions))) => {
                 self.tool(ctx, sketch, regions, &participants, placement, feature)
             }
-            (None, None) => Err("no profiles selected".to_owned()),
+            (None, None, None) => Err("no profiles selected".to_owned()),
         };
         ctx.objects_before = outer;
         Some(tool)
@@ -1576,23 +1617,37 @@ impl ExtrudeDef {
         placement: &Transform,
         feature: FeatureUid,
     ) -> Result<K::Shape, String> {
-        self.tool_with(ctx, sketch, regions, participants, placement, feature, None)
+        self.tool_with(
+            ctx,
+            &sketch.frame,
+            regions,
+            participants,
+            placement,
+            feature,
+            None,
+            None,
+        )
     }
 
-    /// [`Self::tool`], or with `sheet` the surface the curves sweep
-    /// ([`Kernel::extrude_sheet`]).
+    /// [`Self::tool`] for the profile frame `sketch_frame` (a sketch's, or
+    /// a body face's or body edges' plane, mitcad#3535), or with `sheet` the
+    /// surface the curves sweep ([`Kernel::extrude_sheet`]); with
+    /// `edge_pieces` thin walls along those body edges' curves (mitcad#3535,
+    /// model space where the original found them, moved by `placement`
+    /// with the frame) instead of the sketch curves `thin.curves` names.
     #[allow(clippy::too_many_arguments)]
     fn tool_with<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
-        sketch: &SketchOutput,
+        sketch_frame: &SketchFrame,
         regions: &[ProfileRegion],
         participants: &[(BodyUid, K::Shape)],
         placement: &Transform,
         feature: FeatureUid,
         sheet: Option<Sheet<'_>>,
+        edge_pieces: Option<&[crate::sweeps::PathCurve]>,
     ) -> Result<K::Shape, String> {
-        let frame = placement.apply_frame(&sketch.frame);
+        let frame = placement.apply_frame(sketch_frame);
         // The sketch normal moved with the profile. A mirror's reflection
         // (mitcad#2430) gives a frame whose own normal (x × y) is the
         // reverse of the reflected sketch normal: the profile, in the
@@ -1601,7 +1656,7 @@ impl ExtrudeDef {
         let normal = if placement.is_rigid() {
             frame.normal()
         } else {
-            unit_direction(placement.apply_vector(sketch.frame.normal()))?
+            unit_direction(placement.apply_vector(sketch_frame.normal()))?
         };
         let reflected = dot(normal, frame.normal()) < 0.0;
         // A 3D sketch's curves out of its sketch plane (mitcad#2829): along
@@ -1844,9 +1899,24 @@ impl ExtrudeDef {
             Some(Sheet::Chains(chains)) => Some(path::wall_chains(chains.concat(), &frame)?),
             None => None,
         };
-        let chains = match self.wall_curves() {
-            Some(curves) => Some(path::wall_chains(curves.curves_on(ctx, &frame)?, &frame)?),
-            None => None,
+        // Body edges' curves (mitcad#3535) where the original found them,
+        // moved with the frame as a sketch's curves are (a pattern's copy,
+        // a mirror's reflection), then chained in the moved frame.
+        let chains = match (edge_pieces, self.wall_curves()) {
+            (Some(pieces), _) => {
+                let moved = pieces
+                    .iter()
+                    .map(|p| crate::sweeps::PathCurve {
+                        name: p.name.clone(),
+                        curve: super::rib::moved_curve(placement, &p.curve),
+                    })
+                    .collect();
+                Some(path::wall_chains(moved, &frame)?)
+            }
+            (None, Some(curves)) => {
+                Some(path::wall_chains(curves.curves_on(ctx, &frame)?, &frame)?)
+            }
+            (None, None) => None,
         };
         let spec = ExtrudeFeatureSpec {
             feature,
@@ -1901,12 +1971,13 @@ impl ExtrudeDef {
             let sketch = ctx.sketch(curves.sketch)?;
             sheets.push(self.tool_with(
                 ctx,
-                &sketch,
+                &sketch.frame,
                 &[],
                 &[],
                 &Transform::IDENTITY,
                 uid,
                 Some(Sheet::Curves(curves)),
+                None,
             )?);
         }
         // A profile of curves of one sketch or several (mitcad#3212): its
@@ -1916,12 +1987,13 @@ impl ExtrudeDef {
             let chains = assembled.chains()?;
             sheets.push(self.tool_with(
                 ctx,
-                &assembled.output,
+                &assembled.output.frame,
                 &[],
                 &[],
                 &Transform::IDENTITY,
                 uid,
                 Some(Sheet::Chains(&chains)),
+                None,
             )?);
         }
         surface_sweeps::output(ctx, sheets)
@@ -1953,9 +2025,20 @@ fn check_face_profile(
     if !def.profiles.is_empty() {
         return Err("an extrusion of a body face takes no sketch profiles".to_owned());
     }
-    if def.thin.is_some() || def.surface || def.curves.is_some() || def.wrap.is_some() {
+    if def.surface || def.curves.is_some() || def.wrap.is_some() {
+        return Err("an extrusion of a body face has no surface, curves or wrap".to_owned());
+    }
+    // Thin walls go around the face's boundary loops (mitcad#3535), not
+    // along curves or edges beside it.
+    if def
+        .thin
+        .as_ref()
+        .is_some_and(|t| t.curves.is_some() || t.edges.is_some())
+    {
         return Err(
-            "an extrusion of a body face has no thin walls, surface, curves or wrap".to_owned(),
+            "a thin extrusion of a body face follows the face's boundary: no curves or edges \
+             beside it"
+                .to_owned(),
         );
     }
     if def.cut_scope.is_some() {

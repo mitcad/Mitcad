@@ -1,0 +1,523 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the walks of a rounding along raised lettering's rim, wrapped
+around a rod or flat (mitcad#2992): a walk that turns the ball about one
+point of an edge gets its line's transitions, read from the guide and not
+from the contact's creep; a walk that starts within the classification's
+tolerance of an arc reaches it; a corner pairing whose common face lacks
+the vertex is passed over; a narrow face's surface lets the walk run two
+radii past it.
+
+The case: the bundled font's w and t raised 5 on a rod of diameter 100
+(the walls ruled between the outline laid on the rod and on the cylinder
+5 out) or flat, their top rim rounded whole (0.1 to 0.25).
+
+- BRepBlend_SurfRstLineBuilder::SetStillTransitions, after each walk
+  (Perform, Complete), and TestArret: the w's outline joins a curve to a
+  line at concave kinks of 0.73 and 0.86 degrees, taken for tangent; the
+  ball cannot pass onto the next wall across the crease and turns about
+  the crease's edge until it touches it, a piece a few micrometres long
+  whose contact on the edge stays at one point. TestArret read the
+  restriction's transition from that contact's motion: where it stood
+  still the line got none (StoreData then raised Standard_DomainError and
+  the contour failed), and on the wrapped w, where the contact's foot
+  creeps along the straight edge to second order (1e-3 of the surface
+  contact's speed, a micrometre over the piece, on either side), it took
+  the creep's sense and the piece came out turned over
+  (BRepCheck_BadOrientationOfSubshape). A contact on the restriction
+  creeping at a hundredth of the surface contact's speed or less now
+  counts as still, and a walk whose contact stood still gets the
+  surface's transition as found and the restriction's along the walk (its
+  orientation in its face, reversed for a walk against the guide), as for
+  a contact held at the restriction's first end. A walk whose contact
+  moves along the restriction sets them as before.
+
+- BRepBlend_Walking::InternalPerform (BRepBlend_RstPointWithin): a contact
+  the classification puts on an arc within its tolerance, whose reframing
+  onto the arc gives a section a little ahead of the step (more than the
+  ten guide tolerances allowed), was taken for a wrong solution and the
+  step halved. On the wrapped w's notch flats (walls 0.044 wide whose
+  surface's U is an angle about the rod's axis) that tolerance, 1.28e-6 in
+  U, spans 6.6e-5 mm of the guide; the walk started inside that band
+  0.09 um from the arc, halved its steps to nothing and dragged, and the
+  rounding along the flat stopped part of the way. Where the arc's point
+  found lies within the classification's tolerance of the contact, it is
+  taken; the other reframings are checked as before.
+
+- ChFi3d_IsInFront (ChFi3d_CommonFaceHoldsVertex): a common face of two
+  pieces that does not hold the corner's vertex, where the traces are
+  checked near it, is no corner face: at the t's foot corner the rounding
+  of the corner's other edge had run on past its end onto the wall of the
+  0.29 piece, that pair was taken and BRep_Tool::Parameters of the vertex
+  on that wall raised; the other pairs are tried.
+
+- BlendFunc_ConstRad::GetBounds and BlendFunc_ConstRadInv::GetBounds,
+  BlendFunc::BoundsExtension: a walk's solution ran past each surface's
+  parameter range by that range only. On a narrow face (the w's notch
+  flats, 0.044 long between concave corners of 77 degrees) the blend was
+  carried that far past its edge, short of where the roundings beside it
+  meet it, and the corners' intersection ran off its surface. On a surface
+  whose range spans less than half a radius in a direction the bounds now
+  reach two radii along it (measured with the derivative at the middle of
+  its domain); wider surfaces keep the range. (Up to one radius, as first
+  written, it also took a plate's side 2 high beside a rounding of 3: the
+  walk ran on over the side's top edge, which is to cut the blend, and
+  the rounding came out one face instead of three; MitCad's
+  test_corner_rounding_beside_a_rounded_top_edge_is_cut_by_the_top.)
+
+Not solved here (mitcad#2992): the wrapped w at 0.25, where the rounding
+of the wall beside one notch flat, run on past its vertex over the
+B-spline wall's surface evaluated a whole span outside its domain, turns
+back 0.013 short of the flat's rounding (the contact folds where the
+surface's extrapolation bends), the corner there is filled instead of
+intersected and the walls beside the flat come out open; and the t's foot
+corner, 72 degrees after curve pieces 0.22 and 0.31 long, where at 0.25
+the two roundings' ends lie on different walls with the 0.22 piece's wall
+between them (PerformTwoCornerbyInter: not on one arc) and at 0.2 their
+contacts do not meet on the cap.
+
+Upstream: new; walks that set their transitions, reframings beyond the
+classification's tolerance, corners whose common face holds the vertex
+and walks on surfaces wider than the radius are unchanged.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
+index 35fe78d5..4e842b6e 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
+@@ -217,6 +217,7 @@ BRepBlend_SurfRstLineBuilder::BRepBlend_SurfRstLineBuilder(
+       rebrou(false),
+       iscomplete(false),
+       comptra(false),
++      stillTras(IntSurf_Undecided),
+       sens(0.0),
+       decrochdeb(false),
+       decrochfin(false),
+@@ -621,6 +622,7 @@ void BRepBlend_SurfRstLineBuilder::Perform(Blend_SurfRstFunction&  Func,
+   done       = false;
+   iscomplete = false;
+   comptra    = false;
++  stillTras  = IntSurf_Undecided;
+   line       = new BRepBlend_Line();
+   tolpoint3d = Tol3d;
+   tolpoint2d = Tol2d;
+@@ -787,6 +789,7 @@ void BRepBlend_SurfRstLineBuilder::Perform(Blend_SurfRstFunction&  Func,
+     line->SetEndPoints(ptf1, ptf2);
+   }
+   InternalPerform(Func, Finv, FinvP, FinvC, Pmax);
++  SetStillTransitions();
+   done = true;
+ }
+ 
+@@ -811,6 +814,7 @@ bool BRepBlend_SurfRstLineBuilder::PerformFirstSection(Blend_SurfRstFunction&  F
+   done       = false;
+   iscomplete = false;
+   comptra    = false;
++  stillTras  = IntSurf_Undecided;
+   line       = new BRepBlend_Line();
+   tolpoint3d = Tol3d;
+   tolpoint2d = Tol2d;
+@@ -1007,6 +1011,7 @@ bool BRepBlend_SurfRstLineBuilder::Complete(Blend_SurfRstFunction&  Func,
+   sol(3) = previousP.ParameterOnC();
+ 
+   InternalPerform(Func, Finv, FinvP, FinvC, Pmin);
++  SetStillTransitions();
+   iscomplete = true;
+   return true;
+ }
+@@ -2264,6 +2269,26 @@ static IntSurf_TypeTrans ConvOrToTra(const TopAbs_Orientation O)
+ 
+ //=================================================================================================
+ 
++void BRepBlend_SurfRstLineBuilder::SetStillTransitions()
++{
++  // A walk whose contact on the restriction stood still at every point (the
++  // ball turning about one point of it: across a concave crease of a few
++  // tenths of a degree, taken for tangent, a piece of a few micrometres)
++  // found the surface's transition but never the restriction's, and the
++  // line had none, which storing the blend needs. The restriction's is
++  // taken along the walk, as for a contact held at the restriction's first
++  // end (the pivot's).
++  if (comptra || stillTras == IntSurf_Undecided || line.IsNull() || line->NbPoints() == 0)
++  {
++    return;
++  }
++  const TopAbs_Orientation Or = domain2->Orientation(rst);
++  line->Set(stillTras, ConvOrToTra(sens > 0. ? Or : TopAbs::Reverse(Or)));
++  comptra = true;
++}
++
++//=================================================================================================
++
+ Blend_Status BRepBlend_SurfRstLineBuilder::TestArret(Blend_SurfRstFunction& Func,
+                                                      const bool             TestDeflection,
+                                                      const Blend_Status     State)
+@@ -2363,7 +2388,18 @@ Blend_Status BRepBlend_SurfRstLineBuilder::TestArret(Blend_SurfRstFunction& Func
+           testra = (pivotW == rst->FirstParameter() ? 1. : -1.) * sens;
+         }
+         TopAbs_Orientation Or = domain2->Orientation(rst);
+-        if (std::abs(testra) > 1.e-8)
++        // (Still also where it creeps along the restriction at a hundredth of
++        // the surface contact's speed or less: the ball turning about one
++        // point of a straight edge whose foot moves to second order, a
++        // micrometre over the piece, on either side; that creep's sense is
++        // no measure of the line's.)
++        if (std::abs(testra) <= 1.e-8 || (!pivot && tgrst.Magnitude() <= 1.e-2 * tgs.Magnitude()))
++        {
++          // The contact on the restriction stands still here: its
++          // transition is not read from it (SetStillTransitions).
++          stillTras = tras;
++        }
++        else
+         {
+           if (testra < 0.)
+           {
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.hxx
+index 9147b44a..2bd45a1a 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.hxx
+@@ -25,6 +25,7 @@
+ #include <gp_Pnt.hxx>
+ #include <gp_Vec.hxx>
+ #include <TopAbs_State.hxx>
++#include <IntSurf_TypeTrans.hxx>
+ 
+ class BRepBlend_Line;
+ class Adaptor3d_TopolTool;
+@@ -183,6 +184,12 @@ private:
+   //! again; returns true when the ball pivots.
+   Standard_EXPORT bool StartPivot(Blend_SurfRstFunction& Func);
+ 
++  //! After a walk whose contact on the restriction stood still at every
++  //! point (the ball turning about one point of it, as across a slight
++  //! concave crease taken for tangent): the line's transitions, the
++  //! surface's as found and the restriction's along the walk.
++  Standard_EXPORT void SetStillTransitions();
++
+   //! The ball's centre beyond the restriction's end: positive when it lies on
+   //! the side the restriction runs to, so that the ball rolls on it.
+   Standard_EXPORT double PivotSide(Blend_SurfRstFunction& Func, const math_Vector& Sol) const;
+@@ -243,6 +250,10 @@ private:
+   bool                             rebrou;
+   bool                             iscomplete;
+   bool                             comptra;
++  //! The transition on the surface where the contact on the restriction
++  //! stood still (the ball turning about that point of it), for a walk
++  //! that never finds the restriction's own (SetStillTransitions).
++  IntSurf_TypeTrans                stillTras;
+   double                           sens;
+   bool                             decrochdeb;
+   bool                             decrochfin;
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 86c2b7ee..e42b4681 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -145,6 +145,44 @@ static bool BRepBlend_StepOverCut(const occ::handle<Adaptor3d_TopolTool>& Arcs,
+   return false;
+ }
+ 
++//=======================================================================
++// function : BRepBlend_RstPointWithin
++// purpose  : Whether the point at parameter W of the arc of index Index of
++//            Arcs (the walk's numbering, from 1) lies within TolU, TolV of
++//            the contact (U, V) on its surface: a contact the
++//            classification puts on that arc within these tolerances,
++//            whose reframing onto the arc gives a section a little ahead
++//            of the step, has reached the arc there and is no wrong
++//            solution (mitcad#2992: on a surface whose U is an angle about
++//            an axis 55 away, a tolerance of 1.28e-6 in U spans 6.6e-5 mm
++//            of the guide, more than the walk's ten guide tolerances, and a
++//            walk starting inside that band never reached the arc).
++//=======================================================================
++static bool BRepBlend_RstPointWithin(const occ::handle<Adaptor3d_TopolTool>& Arcs,
++                                     const int                               Index,
++                                     const double                            W,
++                                     const double                            U,
++                                     const double                            V,
++                                     const double                            TolU,
++                                     const double                            TolV)
++{
++  if (Arcs.IsNull() || Index < 1)
++  {
++    return false;
++  }
++  int i = 1;
++  for (Arcs->Init(); Arcs->More() && i < Index; Arcs->Next())
++  {
++    i++;
++  }
++  if (!Arcs->More())
++  {
++    return false;
++  }
++  const gp_Pnt2d aP = BRepBlend_HCurve2dTool::Value(Arcs->Value(), W);
++  return std::abs(aP.X() - U) <= TolU && std::abs(aP.Y() - V) <= TolV;
++}
++
+ //=======================================================================
+ // function : BRepBlend_TracingWalk
+ // purpose  : Whether the walk says on the standard error where a contact
+@@ -2638,13 +2676,18 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+         // pb inverse sur surf1
+         // Si le recadrage s'effectue dans le sens de la progression a une tolerance pres,
+         // on a pris la mauvaise solution.
++        // (Unless the contact lies on the arc within the classification's
++        // tolerance, the arc's point found near it: BRepBlend_RstPointWithin.)
+         recad1 = Recadre(FuncInv, true, sol, solrst1, Index1, Isvtx1, Vtx1);
+ 
+         if (recad1)
+         {
+           double wtemp;
+           wtemp = solrst1(2);
+-          if ((param - wtemp) / sens >= -10 * tolgui)
++          if ((param - wtemp) / sens >= -10 * tolgui
++              || (situ1 == TopAbs_ON
++                  && BRepBlend_RstPointWithin(recdomain1, Index1, solrst1(1), sol(1), sol(2),
++                                              tolerance(1), tolerance(2))))
+           {
+             w1      = solrst1(2);
+             control = true;
+@@ -2668,13 +2711,18 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+         // pb inverse sur surf2
+         // Si le recadrage s'effectue dans le sens de la progression a une tolerance pres,
+         // on a pris la mauvaise solution.
++        // (Unless the contact lies on the arc within the classification's
++        // tolerance, the arc's point found near it: BRepBlend_RstPointWithin.)
+         recad2 = Recadre(FuncInv, false, sol, solrst2, Index2, Isvtx2, Vtx2);
+ 
+         if (recad2)
+         {
+           double wtemp;
+           wtemp = solrst2(2);
+-          if ((param - wtemp) / sens >= -10 * tolgui)
++          if ((param - wtemp) / sens >= -10 * tolgui
++              || (situ2 == TopAbs_ON
++                  && BRepBlend_RstPointWithin(recdomain2, Index2, solrst2(1), sol(3), sol(4),
++                                              tolerance(3), tolerance(4))))
+           {
+             w2      = solrst2(2);
+             control = true;
+diff --git a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.cxx b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.cxx
+index 309541d8..7d6d0e6f 100644
+--- a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.cxx
+@@ -19,6 +19,8 @@
+ // 23/09/1997 PMN Supprimme GetCircle et GetTol (passe dans GeomFill)
+ 
+ #include <BlendFunc.hxx>
++#include <algorithm>
++#include <gp.hxx>
+ 
+ #include <Adaptor3d_Surface.hxx>
+ #include <CSLib.hxx>
+@@ -278,3 +280,43 @@ bool BlendFunc::ComputeDNormal(const occ::handle<Adaptor3d_Surface>& Surf,
+   }
+   return false;
+ }
++
++//=================================================================================================
++
++double BlendFunc::BoundsExtension(const occ::handle<Adaptor3d_Surface>& theSurf,
++                                  const bool                            theInU,
++                                  const double                          theFirst,
++                                  const double                          theLast,
++                                  const double                          theLength)
++{
++  const double aRange = theLast - theFirst;
++  if (theSurf.IsNull() || !(theLength > 0.) || !(aRange > 0.))
++  {
++    return aRange;
++  }
++  const double aU0 = theSurf->FirstUParameter(), aU1 = theSurf->LastUParameter();
++  const double aV0 = theSurf->FirstVParameter(), aV1 = theSurf->LastVParameter();
++  if (Precision::IsInfinite(aU0) || Precision::IsInfinite(aU1) || Precision::IsInfinite(aV0)
++      || Precision::IsInfinite(aV1))
++  {
++    return aRange;
++  }
++  gp_Pnt aP;
++  gp_Vec aDU, aDV;
++  theSurf->D1(0.5 * (aU0 + aU1), 0.5 * (aV0 + aV1), aP, aDU, aDV);
++  const double aSpeed = (theInU ? aDU : aDV).Magnitude();
++  if (!(aSpeed > gp::Resolution()))
++  {
++    return aRange;
++  }
++  // Only a surface narrower than a quarter of that length (half a radius)
++  // in this direction: a wider one's range lets the blend run on as
++  // before. (A plate's side 2 high beside a rounding of 3, two thirds of
++  // the radius, so widened, let the walk run on over its top edge, which
++  // cuts the blend into its pieces.)
++  if (aRange * aSpeed >= 0.25 * theLength)
++  {
++    return aRange;
++  }
++  return std::max(aRange, theLength / aSpeed);
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.hxx b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.hxx
+index 0a4ba03e..db5ecf88 100644
+--- a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc.hxx
+@@ -57,6 +57,20 @@ public:
+   //! Used to obtain the next level of continuity.
+   Standard_EXPORT static GeomAbs_Shape NextShape(const GeomAbs_Shape S);
+ 
++  //! How far a walk's solution may run past the parameter range
++  //! [theFirst, theLast] of theSurf in U (theInU) or V: the range itself,
++  //! or, for a surface whose range spans less than a quarter of theLength there,
++  //! the parameters of theLength along the surface (a narrow face's
++  //! surface, whose range is short beside the blend's radius: a blend run
++  //! on past its edge to meet another's at a corner needs its length,
++  //! mitcad#2992). Lengths are measured with the derivative at the middle
++  //! of the surface's domain.
++  Standard_EXPORT static double BoundsExtension(const occ::handle<Adaptor3d_Surface>& theSurf,
++                                                const bool                            theInU,
++                                                const double                          theFirst,
++                                                const double                          theLast,
++                                                const double                          theLength);
++
+   Standard_EXPORT static bool ComputeNormal(const occ::handle<Adaptor3d_Surface>& Surf,
+                                             const gp_Pnt2d&                       p2d,
+                                             gp_Vec&                               Normal);
+diff --git a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_ConstRad.cxx b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_ConstRad.cxx
+index 20d6ae26..3e59d9a0 100644
+--- a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_ConstRad.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_ConstRad.cxx
+@@ -934,11 +934,15 @@ void BlendFunc_ConstRad::GetBounds(math_Vector& InfBound, math_Vector& SupBound)
+   SupBound(3) = surf2->LastUParameter();
+   SupBound(4) = surf2->LastVParameter();
+ 
++  // Past each surface's range by that range, or by two radii along the
++  // surface where that is more (BlendFunc::BoundsExtension).
++  const double aLength = 2. * std::max(std::abs(ray1), std::abs(ray2));
+   for (int i = 1; i <= 4; i++)
+   {
+     if (!Precision::IsInfinite(InfBound(i)) && !Precision::IsInfinite(SupBound(i)))
+     {
+-      double range = (SupBound(i) - InfBound(i));
++      const double range =
++        BlendFunc::BoundsExtension(i <= 2 ? surf1 : surf2, i % 2 == 1, InfBound(i), SupBound(i), aLength);
+       InfBound(i) -= range;
+       SupBound(i) += range;
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_ConstRadInv.cxx b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_ConstRadInv.cxx
+index 1b46da1a..fa24099f 100644
+--- a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_ConstRadInv.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_ConstRadInv.cxx
+@@ -138,13 +138,15 @@ void BlendFunc_ConstRadInv::GetBounds(math_Vector& InfBound, math_Vector& SupBou
+     SupBound(4) = surf2->LastVParameter();
+     if (!Precision::IsInfinite(InfBound(3)) && !Precision::IsInfinite(SupBound(3)))
+     {
+-      double range = (SupBound(3) - InfBound(3));
++      const double range = BlendFunc::BoundsExtension(surf2, true, InfBound(3), SupBound(3),
++                                                      2. * std::max(std::abs(ray1), std::abs(ray2)));
+       InfBound(3) -= range;
+       SupBound(3) += range;
+     }
+     if (!Precision::IsInfinite(InfBound(4)) && !Precision::IsInfinite(SupBound(4)))
+     {
+-      double range = (SupBound(4) - InfBound(4));
++      const double range = BlendFunc::BoundsExtension(surf2, false, InfBound(4), SupBound(4),
++                                                      2. * std::max(std::abs(ray1), std::abs(ray2)));
+       InfBound(4) -= range;
+       SupBound(4) += range;
+     }
+@@ -157,13 +159,15 @@ void BlendFunc_ConstRadInv::GetBounds(math_Vector& InfBound, math_Vector& SupBou
+     SupBound(4) = surf1->LastVParameter();
+     if (!Precision::IsInfinite(InfBound(3)) && !Precision::IsInfinite(SupBound(3)))
+     {
+-      double range = (SupBound(3) - InfBound(3));
++      const double range = BlendFunc::BoundsExtension(surf1, true, InfBound(3), SupBound(3),
++                                                      2. * std::max(std::abs(ray1), std::abs(ray2)));
+       InfBound(3) -= range;
+       SupBound(3) += range;
+     }
+     if (!Precision::IsInfinite(InfBound(4)) && !Precision::IsInfinite(SupBound(4)))
+     {
+-      double range = (SupBound(4) - InfBound(4));
++      const double range = BlendFunc::BoundsExtension(surf1, false, InfBound(4), SupBound(4),
++                                                      2. * std::max(std::abs(ray1), std::abs(ray2)));
+       InfBound(4) -= range;
+       SupBound(4) += range;
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 50dfd401..3bc6d50e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -1145,6 +1145,32 @@ static gp_Pnt2d ChFi3d_VertexParametersOn(const TopoDS_Vertex& V, const TopoDS_F
+   return gp_Pnt2d(u, v);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_CommonFaceHoldsVertex
++// purpose  : Whether the face of index theIndex, taken as two pieces'
++//            common face at a corner whose traces are checked near the
++//            corner's vertex (theCheck), holds that vertex; true where no
++//            such check is made or the corner is computed on a face beyond.
++//=======================================================================
++static bool ChFi3d_CommonFaceHoldsVertex(TopOpeBRepDS_DataStructure& DStr,
++                                         const int                   theIndex,
++                                         const TopoDS_Vertex&        theVtx,
++                                         const bool                  theCheck)
++{
++  if (!theCheck || ChFi3d_CornerOnFaceBeyond || theVtx.IsNull())
++  {
++    return true;
++  }
++  for (TopExp_Explorer ex(DStr.Shape(theIndex), TopAbs_VERTEX); ex.More(); ex.Next())
++  {
++    if (ex.Current().IsSame(theVtx))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : IsInFront
+ // purpose  : Checks if surfdata i1 and i2 are face to face
+@@ -1177,7 +1203,12 @@ bool ChFi3d_IsInFront(TopOpeBRepDS_DataStructure&       DStr,
+   bool        ss = false, ok = false;
+   int         j1 = 0, j2 = 0;
+   TopoDS_Face ff;
+-  if (fd1->IndexOfS1() > 0 && fd1->IndexOfS1() == fd2->IndexOfS1())
++  // (A common face that does not hold the corner's vertex, where the
++  // traces are checked near it, is no corner face: a piece of one
++  // stripe run on past its end onto a face of the other, as past an
++  // acute corner across short faces; the other pairs are tried.)
++  if (fd1->IndexOfS1() > 0 && fd1->IndexOfS1() == fd2->IndexOfS1()
++      && ChFi3d_CommonFaceHoldsVertex(DStr, fd1->IndexOfS1(), Vtx, Check2dDistance))
+   {
+     jf1  = 1;
+     jf2  = 1;
+@@ -1229,7 +1260,8 @@ bool ChFi3d_IsInFront(TopOpeBRepDS_DataStructure&       DStr,
+       ok = true;
+     }
+   }
+-  if (fd1->IndexOfS2() > 0 && fd1->IndexOfS2() == fd2->IndexOfS1())
++  if (fd1->IndexOfS2() > 0 && fd1->IndexOfS2() == fd2->IndexOfS1()
++      && ChFi3d_CommonFaceHoldsVertex(DStr, fd1->IndexOfS2(), Vtx, Check2dDistance))
+   {
+     jf1  = 2;
+     jf2  = 1;
+@@ -1305,7 +1337,8 @@ bool ChFi3d_IsInFront(TopOpeBRepDS_DataStructure&       DStr,
+       face     = ff;
+     }
+   }
+-  if (fd1->IndexOfS1() > 0 && fd1->IndexOfS1() == fd2->IndexOfS2())
++  if (fd1->IndexOfS1() > 0 && fd1->IndexOfS1() == fd2->IndexOfS2()
++      && ChFi3d_CommonFaceHoldsVertex(DStr, fd1->IndexOfS1(), Vtx, Check2dDistance))
+   {
+     jf1  = 1;
+     jf2  = 2;
+@@ -1381,7 +1414,8 @@ bool ChFi3d_IsInFront(TopOpeBRepDS_DataStructure&       DStr,
+       face     = ff;
+     }
+   }
+-  if (fd1->IndexOfS2() > 0 && fd1->IndexOfS2() == fd2->IndexOfS2())
++  if (fd1->IndexOfS2() > 0 && fd1->IndexOfS2() == fd2->IndexOfS2()
++      && ChFi3d_CommonFaceHoldsVertex(DStr, fd1->IndexOfS2(), Vtx, Check2dDistance))
+   {
+     jf1  = 2;
+     jf2  = 2;

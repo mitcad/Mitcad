@@ -108,4 +108,50 @@ mark
 key Escape
 wait-log '^Command Hole cancelled'
 wait-idle
+
+# 4. A thin nut pocket inside the third block, opening out of its front.
+mark
+command solid.hole
+wait-log '^Command Hole started'
+wait-idle
+click-pick 'face F3[.]b0/F3:top'
+wait-log '^Hole Place On: 1 face'
+wait-idle 30
+mark
+qt-choice input_type 'Nut Pocket'
+wait-log '^Hole: Hole Type = Nut Pocket'
+wait-log '^Panel Hole input pocket_nut at -?[0-9]+,-?[0-9]+$'
+wait-idle 30
+qt-choice input_pocket_nut 'Thin Nut (ISO 4035)'
+qt-choice input_clearance_size 'M6'
+qt-choice input_pocket_position 'Inside'
+qt-choice input_extent 'All'
+type-in '^Panel Hole input pocket_offset at ' '8 mm'
+invoke-widget input_pocket_slot click
+qt-choice input_pocket_slot_mode 'Up to Face'
+click-logged '^Panel Hole input object_slot at '
+mark
+click-pick 'face F3[.]b0/F3:side0'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-input-text pocket_offset '^8 mm$'
+mark
+key Return
+wait-log '^Added 1 hole[(]s[)] [(]nut_pocket[)]' 60
+wait-idle 60
+
+# Editing the resulting feature restores the pocket inputs and exit pick.
+mark
+dblclick-logged '^Timeline Hole3 at '
+wait-idle 30
+expect-choice-text type '^Nut Pocket$'
+expect-choice-text pocket_nut '^Thin Nut [(]ISO 4035[)]$'
+expect-choice-text clearance_size '^M6$'
+expect-choice-text pocket_position '^Inside$'
+expect-choice-text pocket_slot_mode '^Up to Face$'
+expect-input-text pocket_offset '^8 mm$'
+expect-widget-property input_pocket_slot checked true
+wait-log '^Preview Hole: ok' 60
+key Return
+wait-idle 30
 expect-never 'TestDriver: FAIL'

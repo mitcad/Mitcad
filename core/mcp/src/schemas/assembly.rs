@@ -53,6 +53,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_component_color",
     // Update Assembly Projections (mitcad#3496).
     "update_assembly_projections",
+    // Re-attach's Use Proposed (mitcad#3643).
+    "reattach_feature",
 ];
 
 /// MCP's form of `insert_component` (`command_class_with` in
@@ -388,6 +390,15 @@ fn components(name: &str) -> Option<Value> {
             },
             "required": ["assembly", "file", "sources"],
             "examples": [{"cmd": "update_assembly_projections", "assembly": "holder.mitcad", "file": "/designs/holder.mitcad", "sources": []}]
+        }),
+        // Re-attach's Use Proposed (mitcad#3643).
+        "reattach_feature" => json!({
+            "description": "Re-attach: a feature (a joint, a constraint, any feature) whose faces a linked design read again could not find takes the faces proposed for them (the reattach_proposal query), everything else of it kept, one undo step; refused when none of its faces has a proposal. Result: uid.",
+            "properties": {
+                "uid": feature_uid("The feature to re-attach")
+            },
+            "required": ["uid"],
+            "examples": [{"cmd": "reattach_feature", "uid": "F12"}]
         }),
         _ => return None,
     };

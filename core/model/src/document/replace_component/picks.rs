@@ -123,13 +123,20 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
                 ..Places::default()
             })
         }
-        D::ConstructionPlane(_) | D::ConstructionAxis(_) | D::ConstructionPoint(_) | D::Flex(_) => {
+        D::ConstructionPlane(_) | D::ConstructionAxis(_) | D::ConstructionPoint(_) => {
             Links::At(Places {
                 bodies: LINKS,
                 features: DATUM_LINKS,
                 ..Places::default()
             })
         }
+        // And a Flex item's custom profile's own link (mitcad#3585).
+        D::Flex(_) => Links::At(Places {
+            own: LINK,
+            bodies: LINKS,
+            features: DATUM_LINKS,
+            ..Places::default()
+        }),
         // A tool in an occurrence carries its own; plain ids `tool_links`.
         D::Combine(_) => Links::At(Places {
             own: &["link", "occurrence"],
@@ -140,14 +147,31 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             bodies: &["tool_links"],
             ..Places::default()
         }),
+        // Each profile's own link (mitcad#3585), as below.
         D::Sweep(_) => Links::At(Places {
+            own: LINK,
             bodies: &["body_links"],
             ..Places::default()
         }),
-        // The objects' links, and a cut scope's places with their paths.
+        // The objects' links, and a cut scope's places with their paths;
+        // each profile's own link, a region of another component's sketch
+        // where it was picked (mitcad#3553, mitcad#3585).
         D::Extrude(_) | D::Revolve(_) => Links::At(Places {
-            own: OCCURRENCE,
+            own: &["occurrence", "link"],
             bodies: &["object_links"],
+            ..Places::default()
+        }),
+        // Each profile's (a Loft's profile section's) own link
+        // (mitcad#3553, mitcad#3585).
+        D::Patch(_)
+        | D::Emboss(_)
+        | D::Helix(_)
+        | D::CellGrid(_)
+        | D::Loft(_)
+        | D::SheetFace(_)
+        | D::SheetCut(_)
+        | D::SheetPerforate(_) => Links::At(Places {
+            own: LINK,
             ..Places::default()
         }),
         // A cut scope's places; a pattern's points; the whole definition's
@@ -207,19 +231,16 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Cylinder(_)
         | D::Sphere(_)
         | D::Torus(_)
-        | D::Loft(_)
         | D::Pipe(_)
         | D::Coil(_)
         | D::Rib(_)
         | D::Web(_)
         | D::ComponentFromBodies(_)
         | D::CapturePosition(_)
-        | D::Helix(_)
         | D::JointOrigin(_)
         | D::RigidGroup(_)
         | D::Placeholder(_)
         | D::SheetRules(_)
-        | D::SheetFace(_)
         | D::SheetFlange(_)
         | D::SheetBend(_)
         | D::SheetFold(_)
@@ -227,18 +248,14 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::SheetCornerChamfer(_)
         | D::SheetUnfold(_)
         | D::SheetRefold(_)
-        | D::SheetCut(_)
         | D::RemoveBody(_)
         | D::SheetCornerRelief(_)
         | D::DerivedPart(_)
         | D::SheetContour(_)
-        | D::SheetPerforate(_)
         | D::SheetConvert(_)
-        | D::Emboss(_)
         | D::BoundingSolid(_)
         | D::BoundaryFill(_)
         | D::MeshConvert(_)
-        | D::Patch(_)
         | D::Stitch(_)
         | D::Thicken(_)
         | D::OffsetSurface(_)
@@ -276,7 +293,6 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::MeshRemove(_)
         | D::MeshSegment(_)
         | D::MeshFitSurface(_)
-        | D::CellGrid(_)
         | D::Cone(_)
         | D::EndCap(_)
         | D::SheetLoftedFlange(_)
@@ -307,7 +323,16 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         }),
         // Router Edge's body, face, edges and path are its component's
         // (mitcad#2604).
-        D::RouterEdge(_) => Links::None,
+        D::RouterEdge(_) | D::PocketInsert(_) => Links::None,
+        // A Curve on Face's face on another component's body, as an
+        // Isoparametric Curve's (mitcad#3532).
+        D::CurveOnFace(_) => Links::At(Places {
+            bodies: LINKS,
+            ..Places::default()
+        }),
+        // An Offset Curve's source and face are its component's
+        // (mitcad#3532).
+        D::OffsetCurve(_) => Links::None,
     }
 }
 

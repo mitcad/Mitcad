@@ -2029,6 +2029,10 @@ void TestDriver::sendWheel(const QPoint& windowPos, int notches, Qt::KeyboardMod
   if (target == nullptr) {
     target = window;
   }
+  sendWheelTo(target, global, notches, modifiers);
+}
+
+void TestDriver::sendWheelTo(QWidget* target, const QPoint& global, int notches, Qt::KeyboardModifiers modifiers) {
   // A wheel the widget under the pointer leaves goes on to its parents, as
   // the user's does: Qt passes it on only for the system's own events, not
   // for one sent, so the driver does it here. (The 3D Sketch Palette's

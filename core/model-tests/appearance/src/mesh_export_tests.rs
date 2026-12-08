@@ -211,7 +211,8 @@ fn a_longest_edge_splits_the_mesh_keeping_its_shape() {
     assert_eq!(doc.kernel().count("triangle_body"), before + 1);
     let written = doc.kernel().written.borrow().last().cloned().unwrap();
     assert_eq!(written.1, ExportFormat::Obj);
-    assert_eq!(written.2, vec![("Body1".to_owned(), None)]);
+    // In the look of a body without an appearance (mitcad#3677).
+    assert_eq!(written.2, vec![("Body1".to_owned(), Some([0.8, 0.8, 0.8]))]);
     // Without a longest edge the kernel meshes the body itself.
     command(
         &mut doc,

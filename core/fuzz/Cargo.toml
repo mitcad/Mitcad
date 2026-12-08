@@ -34,7 +34,7 @@ cargo-fuzz = true
 # Its `fuzz_target!` and the `arbitrary` crate it re-exports (MIT OR
 # Apache-2.0; development only, nothing of it is shipped).
 libfuzzer-sys = "0.4"
-serde_json = "1.0.151"
+serde_json = "1.0.157"
 mitcad-zip = { path = "../zip" }
 mitcad-cfb = { path = "../cfb" }
 mitcad-dxf = { path = "../dxf" }

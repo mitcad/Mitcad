@@ -527,6 +527,10 @@ const QString kKeptPieces = QStringLiteral("kept_pieces");
 
 struct PieceChoices {
   QJsonArray list; // the last preview's `piece_choices`
+  // A preview of the present bodies and tool reported its pieces (`list`
+  // is theirs); false after a change of them, until the next preview
+  // (mitcad#3745).
+  bool listed = false;
   // Separate Pieces: the body and the faces of the definition last built,
   // and the faces of the one the last preview showed (which the `picks`
   // of `list` count in).
@@ -575,15 +579,24 @@ bool keepsSelected(const CommandState& state) {
   return state.choice(kKeep) == QStringLiteral("selected");
 }
 
-// Other bodies or another tool make other pieces: Keep goes back to All
-// Pieces, whose preview shows the new ones.
+// The pieces kept by number or by an edited split's own `keep`.
+bool piecesChosen(const CommandState& state) {
+  return !numbersIn(state.text(kPieces)).isEmpty() ||
+         !state.object(kLoadedKeep).value(QStringLiteral("keep")).toArray().isEmpty();
+}
+
+// Other bodies or another tool make other pieces: the pieces chosen are
+// forgotten and Keep goes back to All Pieces, whose preview shows the new
+// ones. Keep Selected with no piece chosen yet stays (mitcad#3745: Keep
+// set before the tool): the next preview lists the new pieces for the dots.
 void forgetPieces(CommandState& state, PieceChoices& choices) {
-  if (keepsSelected(state)) {
+  if (keepsSelected(state) && piecesChosen(state)) {
     state.setChoice(kKeep, QStringLiteral("all"));
   }
   state.setText(kPieces, QString());
   state.setObject(kLoadedKeep, QJsonObject());
   choices.list = QJsonArray();
+  choices.listed = false;
 }
 
 // The definition's `keep` of the inputs; empty for All Pieces or while no
@@ -681,10 +694,32 @@ bool followPieces(CommandState& state, PieceChoices& choices) {
   return changed;
 }
 
+// Several faces of the bodies to split picked as the splitting tool
+// (mitcad#3745): picks meant as the pieces to keep, which is Separate
+// Pieces.
+bool toolIsFacesOfSplitBodies(const Selection& tool, const Selection& bodies) {
+  if (tool.size() < 2) {
+    return false;
+  }
+  for (const SelectionItem& item : tool) {
+    if (item.kind != SelectKind::Face) {
+      return false;
+    }
+    const auto split = std::find_if(bodies.begin(), bodies.end(), [&item](const SelectionItem& body) {
+      return body.owner == item.owner && body.occurrence == item.occurrence;
+    });
+    if (split == bodies.end()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Back to no Separate Pieces' preview: the dots and their numbers gone.
 void forgetSeparated(CommandState& state, PieceChoices& choices) {
   state.setText(kKeptPieces, QString());
   choices.list = QJsonArray();
+  choices.listed = false;
   choices.built = QJsonArray();
   choices.previewed = QJsonArray();
   choices.body.clear();
@@ -814,15 +849,28 @@ CommandDef splitBodyCommand(const CommandContext& context) {
     const Selection& bodies = state.items(QStringLiteral("bodies"));
     QJsonObject def{{QStringLiteral("type"), QStringLiteral("split_body")},
                     {QStringLiteral("bodies"), bodyUids(bodies)}};
+    if (toolIsFacesOfSplitBodies(state.items(QStringLiteral("tool")), bodies)) {
+      // Faces picked to keep their pieces (mitcad#3745): Separate Pieces
+      // does that.
+      return Built::failure(QObject::tr("Several faces of the body being split make no splitting tool: pick one "
+                                        "plane, face or body. To keep only some of the solids and sheets that a "
+                                        "body holds apart, set Type to Separate Pieces."),
+                            QStringLiteral("tool"));
+    }
     if (!addTool(def, state, result)) {
       return result;
     }
     if (keepsSelected(state)) {
       const QJsonArray keep = keepOf(state, *choices);
-      if (keep.isEmpty()) {
+      if (!keep.isEmpty()) {
+        def.insert(QStringLiteral("keep"), keep);
+      } else if (choices->listed) {
         return Built::asking(QObject::tr("Click the dots of the pieces to keep in the view."), kPieces);
       }
-      def.insert(QStringLiteral("keep"), keep);
+      // Else no preview has listed the pieces of these bodies and this
+      // tool yet (mitcad#3745: Keep Selected set before the tool): this
+      // preview of every piece lists them, and previewReported builds
+      // again, which asks for the dots (OK never takes it).
     }
     // A face or body of another component as the tool, read where it was
     // picked (mitcad#2299): the split stays in the bodies' component.
@@ -860,6 +908,7 @@ CommandDef splitBodyCommand(const CommandContext& context) {
     // first preview keeps (previewReported).
     const QJsonArray keep = feature.value(QStringLiteral("keep")).toArray();
     choices->list = QJsonArray();
+    choices->listed = false;
     state.setChoice(kKeep, keep.isEmpty() ? QStringLiteral("all") : QStringLiteral("selected"));
     state.setText(kPieces, QString());
     state.setObject(kLoadedKeep, keep.isEmpty() ? QJsonObject() : QJsonObject{{QStringLiteral("keep"), keep}});
@@ -874,7 +923,15 @@ CommandDef splitBodyCommand(const CommandContext& context) {
     if (separates(state)) {
       return followPieces(state, *choices);
     }
+    const bool listing = !choices->listed;
+    choices->listed = true;
     QJsonObject loaded = state.object(kLoadedKeep);
+    if (listing && keepsSelected(state) && loaded.value(QStringLiteral("keep")).toArray().isEmpty()) {
+      // Keep Selected's preview that only listed the pieces (mitcad#3745):
+      // built again, it asks for the dots now shown (or keeps the numbers
+      // typed), never shown or taken by OK itself.
+      return true;
+    }
     if (!keepsSelected(state) || loaded.value(QStringLiteral("keep")).toArray().isEmpty() ||
         loaded.contains(QStringLiteral("numbers"))) {
       return false;
@@ -895,6 +952,7 @@ CommandDef splitBodyCommand(const CommandContext& context) {
   };
   def.ended = [choices](bool) {
     choices->list = QJsonArray();
+    choices->listed = false;
     choices->built = QJsonArray();
     choices->previewed = QJsonArray();
     choices->body.clear();

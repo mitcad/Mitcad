@@ -335,6 +335,9 @@ pub(crate) fn joint_sides(def: &FeatureDef) -> Vec<OccurrenceUid> {
 pub(crate) fn joint_paths(def: &FeatureDef) -> Vec<&[OccurrenceUid]> {
     match def {
         FeatureDef::Joint(j) => vec![j.a.occurrence.0.as_slice(), j.b.occurrence.0.as_slice()],
+        FeatureDef::PocketInsert(pocket) => pocket
+            .joint_paths()
+            .map_or_else(|_| Vec::new(), |(part, target)| vec![part, target]),
         FeatureDef::AsBuiltJoint(j) => vec![j.a.0.as_slice(), j.b.0.as_slice()],
         _ => Vec::new(),
     }
@@ -382,14 +385,10 @@ impl<K: Kernel> Document<K> {
             .unwrap_or(Transform::IDENTITY)
     }
 
-    /// The bodies at the marker of a component.
+    /// The bodies at the marker of a component, by the result's index of
+    /// the bodies by component (mitcad#3721).
     pub fn component_bodies(&self, component: ComponentUid) -> Vec<BodyUid> {
-        self.result
-            .owners
-            .iter()
-            .filter(|(_, c)| **c == component)
-            .map(|(b, _)| *b)
-            .collect()
+        self.result.bodies_of(component)
     }
 
     /// Every body as placed in the design: the root's bodies, then those
@@ -476,7 +475,13 @@ impl<K: Kernel> Document<K> {
             Some((parent, placement)) => (parent, placement.after(&transform)),
             None => (active, transform),
         };
-        self.apply(|state| {
+        // An empty component changes nothing evaluation reads, unless a
+        // feature read the assembly's structure (an Envelope of a
+        // component, an extrusion's cut scope): then it is evaluated again
+        // (mitcad#3631, as `Document::add_occurrence`). The cached results
+        // stay the design's otherwise, and undo and redo keep them too.
+        let recompute = self.reads_assembly();
+        self.apply_with(|state| {
             let name = match name {
                 Some(name) => {
                     state.check_component_name(name, ComponentUid(u32::MAX))?;
@@ -491,7 +496,7 @@ impl<K: Kernel> Document<K> {
                 state.assembly.active = made;
             }
             let label = format!("New Component {}", state.assembly.name(made));
-            Ok((label, (made, occurrence)))
+            Ok((label, (made, occurrence), recompute))
         })
     }
 
@@ -1763,6 +1768,10 @@ impl<K: Kernel> Document<K> {
                     };
                     let added = state.add_feature_in(&FeatureDef::Base(base), None, made)?;
                     state.give_new_link_looks(added.uid, &looks)?;
+                    // Linked, its bodies' names in the design (mitcad#3623).
+                    if options.link {
+                        state.give_new_link_names(added.uid);
+                    }
                     let references = match references {
                         Some(read) => Some(state.add_link_references(made, read)?),
                         None => None,
@@ -1805,6 +1814,10 @@ impl<K: Kernel> Document<K> {
             };
             if let Some(rows) = &purchased {
                 state.assembly.component_mut(made).expect("made").purchased = rows.clone();
+            }
+            // Linked with a mechanism that can move: Flexible (mitcad#3608).
+            if options.link {
+                state.flexible_by_default(occurrence);
             }
             let joint = match &plan {
                 Some(plan) => Some(super::mounts::attach_mount(
@@ -1950,8 +1963,14 @@ impl<K: Kernel> Document<K> {
         path: &str,
         origin: &CopySource<'_>,
     ) -> Result<LookedParts, ModelError> {
-        let ((bodies, mounts), looks) = self.design_shapes_looked(source, path, Some(origin))?;
-        Ok((self.base_bodies(&bodies)?, mounts, looks))
+        let shapes = self.design_shapes_chosen(source, path, Some(origin), None)?;
+        if shapes.bodies.is_empty() {
+            return Err(invalid(format!("{path} has no bodies to show")));
+        }
+        let mut bodies = self.base_bodies(&shapes.bodies)?;
+        // Each records where its faces come from (mitcad#3643).
+        super::linked_faces::give_sources(&mut bodies, shapes.sources);
+        Ok((bodies, shapes.mounts, shapes.looks))
     }
 
     /// The visible bodies of another design as shapes placed in its
@@ -1998,6 +2017,12 @@ impl<K: Kernel> Document<K> {
         let mut mounts = super::mounts::evaluated_mounts(source, &result);
         super::mounts::measure_feet(kernel, source, &result, &mut mounts);
         let names = super::display_names(source, &result);
+        // What its copies were made from, for their looks (mitcad#3623).
+        let made = if origin.is_some() {
+            super::made_from::made_from_map(&result)
+        } else {
+            std::collections::BTreeMap::new()
+        };
         let a = source.assembly.at_placements(&result.placements);
         let placement = |o: OccurrenceUid| {
             result
@@ -2017,6 +2042,9 @@ impl<K: Kernel> Document<K> {
         let mut bodies = Vec::new();
         let mut looks = Vec::new();
         let mut part_of = Vec::new();
+        // Where each body comes from, its faces by their names there
+        // (mitcad#3643), for a link read with what the design gives it.
+        let mut sources = Vec::new();
         let root_bodies = owned(ComponentUid::ROOT);
         let found: Vec<bool> = chosen.map_or_else(Vec::new, |parts| {
             parts
@@ -2062,7 +2090,7 @@ impl<K: Kernel> Document<K> {
                 },
             };
             if let Some(origin) = origin {
-                let mut look = super::linked_looks::source_look(source, &instance, origin);
+                let mut look = super::linked_looks::source_look(source, &made, &instance, origin);
                 // Its painted faces (mitcad#2926), in the order a move
                 // keeps.
                 super::linked_looks::add_face_looks(
@@ -2078,6 +2106,15 @@ impl<K: Kernel> Document<K> {
                 look.print_down =
                     super::linked_looks::source_print_down(kernel, source, &instance, &shape.value);
                 looks.push(look);
+                // Its faces' names there (mitcad#3643), the placement it
+                // comes through telling two of one body apart.
+                let mut from: Vec<String> = instance.path.iter().map(ToString::to_string).collect();
+                from.push(instance.body.to_string());
+                sources.push(super::linked_faces::linked_source(
+                    kernel,
+                    from.join("/"),
+                    &shape.value,
+                ));
             }
             let shape = if instance.transform.is_identity() {
                 shape.value.clone()
@@ -2103,6 +2140,7 @@ impl<K: Kernel> Document<K> {
             whole_index,
             found,
             names: part_names,
+            sources,
         })
     }
 
@@ -2219,6 +2257,7 @@ impl<K: Kernel> Document<K> {
             updated,
             messages,
             layers_left_out,
+            ..LinksUpdated::default()
         })
     }
 }
@@ -2417,7 +2456,7 @@ pub(super) fn digest(text: &str) -> String {
 }
 
 /// Whether a body name is a generated one, `Body<n>` (mitcad#291).
-fn is_default_body_name(name: &str) -> bool {
+pub(super) fn is_default_body_name(name: &str) -> bool {
     name.strip_prefix("Body")
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }

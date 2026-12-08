@@ -589,18 +589,27 @@ pub(super) fn value_text(
     let mut annotation = Annotation::new("", kind, "#000000", MeasurePick::default());
     annotation.format = format.clone();
     annotation.tolerance = tolerance.cloned();
-    let label = dimension_label(&annotation, value, units);
-    (
-        mitcad_model_drawing::annotate::ValueText {
-            text: label.text,
-            main: label.main,
-            upper: label.upper,
-            lower: label.lower,
-            brackets: label.brackets,
-            after: label.after,
-        },
-        label.warning,
-    )
+    // A drawing's dimension keeps its own texts' line breaks (mitcad#3664):
+    // the sheet writes it on several lines.
+    let label = dimension_label_with(&annotation, value, units, true);
+    let mut words = mitcad_model_drawing::annotate::ValueText {
+        text: label.text,
+        main: label.main,
+        upper: label.upper,
+        lower: label.lower,
+        brackets: label.brackets,
+        after: label.after,
+    };
+    if words.main.contains('\n') || words.after.contains('\n') {
+        // Its words line by line, as the sheet writes them.
+        words.text = words
+            .lines()
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
+    (words, label.warning)
 }
 
 /// A feature control frame's cells (the symbol's text first) and all of
@@ -2988,9 +2997,44 @@ fn joined(before: &str, rest: &str) -> String {
     }
 }
 
+/// `before` and `rest` as [`joined`], on lines of their own when `before`
+/// ends with a line break (mitcad#3664).
+fn joined_keeping_break(before: &str, rest: &str) -> String {
+    let spaces = |c: char| c.is_whitespace() && c != '\n' && c != '\r';
+    if !before.trim_end_matches(spaces).ends_with(['\n', '\r']) {
+        return joined(before, rest);
+    }
+    match (before.trim(), rest) {
+        ("", rest) => rest.to_owned(),
+        (before, "") => before.to_owned(),
+        (before, rest) => format!("{before}\n{rest}"),
+    }
+}
+
+/// A text after a value trimmed, a line break at its start kept
+/// (mitcad#3664): its lines then stand below the value's.
+fn after_keeping_break(after: &str) -> String {
+    let spaces = |c: char| c.is_whitespace() && c != '\n' && c != '\r';
+    let trimmed = after.trim();
+    if !trimmed.is_empty() && after.trim_start_matches(spaces).starts_with(['\n', '\r']) {
+        format!("\n{trimmed}")
+    } else {
+        trimmed.to_owned()
+    }
+}
+
 /// A dimension's value (mm or radians) in words, in the document's length
 /// unit (none written for millimetres) or degrees.
 fn dimension_label(annotation: &Annotation, value: f64, units: Units) -> Label {
+    dimension_label_with(annotation, value, units, false)
+}
+
+/// [`dimension_label`], with `breaks` the line break at the end of its
+/// text before and at the start of its text after kept (a drawing's
+/// dimension's, mitcad#3664: its texts on lines of their own above and
+/// below the value); without, they are trimmed, as the 3D view's
+/// annotations have them. Breaks inside its texts are kept either way.
+fn dimension_label_with(annotation: &Annotation, value: f64, units: Units, breaks: bool) -> Label {
     let format = &annotation.format;
     let angle = annotation.kind.is_angle();
     let millimetres = if units.millimetres > 0.0 {
@@ -3128,8 +3172,13 @@ fn dimension_label(annotation: &Annotation, value: f64, units: Units) -> Label {
             }
         }
     }
-    label.main = joined(&format.before, &label.main);
-    format.after.trim().clone_into(&mut label.after);
+    if breaks {
+        label.main = joined_keeping_break(&format.before, &label.main);
+        label.after = after_keeping_break(&format.after);
+    } else {
+        label.main = joined(&format.before, &label.main);
+        format.after.trim().clone_into(&mut label.after);
+    }
     let stack = match (&label.upper, &label.lower) {
         (Some(upper), Some(lower)) => {
             let pair = format!("{upper}/{lower}");
@@ -3996,5 +4045,68 @@ mod tests {
             value: 0.002 * 25.4,
         };
         assert_eq!(words(asme, 1.5 * 25.4, Some(symmetric)).text, "1.5 ±.002");
+    }
+
+    /// A drawing's dimension keeps its own texts' line breaks (mitcad#3664,
+    /// GitHub #1249): `2x` before the value, a line break and `THRU ALL`
+    /// after it put `THRU ALL` on a line of its own; a line break at the end
+    /// of the text before puts that text above; Replace Value keeps its
+    /// own. The 3D view's annotations write them on one line as before.
+    #[test]
+    fn a_drawing_dimension_keeps_the_line_breaks_of_its_own_texts() {
+        use mitcad_model_drawing::{Standard, Units as Sheet};
+        let asme = Units::of_sheet(Sheet::by_symbol("in").unwrap().under(Standard::Asme));
+        let edited = |edit: Value| {
+            let edit: FormatEdit = serde_json::from_value(edit).unwrap();
+            let mut format = AnnotationFormat::default();
+            edit.apply(&mut format);
+            format
+        };
+        // The reporter's case: a hole of .5 in.
+        let format = edited(json!({"before": "2x", "after": "\nTHRU ALL"}));
+        let (words, _) = value_text(MeasureKind::Diameter, &format, None, 12.7, asme);
+        assert_eq!(words.main, "2x Ø.5");
+        assert_eq!(words.after, "\nTHRU ALL");
+        assert_eq!(words.text, "2x Ø.5\nTHRU ALL");
+        // Its value follows the hole while Replace Value is clear.
+        let (words, _) = value_text(MeasureKind::Diameter, &format, None, 25.4, asme);
+        assert_eq!(words.text, "2x Ø1\nTHRU ALL");
+        // A break at the end of the text before, a tolerance on the
+        // value's line.
+        let format = edited(json!({"before": " TYP \n", "after": " \n THRU ALL "}));
+        let symmetric = Tolerance::Symmetric { value: 0.1 };
+        let (words, _) = value_text(
+            MeasureKind::Diameter,
+            &format,
+            Some(&symmetric),
+            20.0,
+            Units::MM,
+        );
+        assert_eq!(words.main, "TYP\nØ20 ±0.1");
+        assert_eq!(words.text, "TYP\nØ20 ±0.1\nTHRU ALL");
+        let deviations = Tolerance::Deviations {
+            upper: 0.1,
+            lower: -0.05,
+        };
+        let (words, _) = value_text(
+            MeasureKind::Diameter,
+            &format,
+            Some(&deviations),
+            20.0,
+            Units::MM,
+        );
+        assert_eq!(words.text, "TYP\nØ20 +0.10/-0.05\nTHRU ALL");
+        // Replace Value with a break of its own.
+        let format = edited(json!({"before": "2x", "replace": " SEE NOTE\n4 PLACES "}));
+        let (words, _) = value_text(MeasureKind::Diameter, &format, None, 20.0, Units::MM);
+        assert_eq!(words.text, "2x SEE NOTE\n4 PLACES");
+        // One line as before.
+        let format = edited(json!({"before": "2x", "after": "THRU ALL"}));
+        let (words, _) = value_text(MeasureKind::Diameter, &format, None, 20.0, Units::MM);
+        assert_eq!(words.text, "2x Ø20 THRU ALL");
+        // The 3D view's annotation: on one line.
+        let mut d = dimension(MeasureKind::Diameter);
+        d.format = edited(json!({"before": "TYP\n", "after": "\nTHRU ALL"}));
+        assert_eq!(text_of(&d, 20.0), "TYP Ø20 THRU ALL");
     }
 }

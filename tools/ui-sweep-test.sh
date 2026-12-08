@@ -19,7 +19,8 @@
 #   - Loft: a 40 mm square up to a 20 mm one 30 mm above: a frustum; again
 #     with a Direction start condition (the squares' sketches, hidden since
 #     the first loft uses them, shown with their light bulbs), edited to
-#     weight 2; and through a rail along one corner.
+#     weight 2; and through a rail along one corner (the sketches shown
+#     again, since the second loft's new use hides them, mitcad#3605).
 #   - Coil: 3 turns of pitch 10 round a 40 mm diameter, placed by a click;
 #     edited (mitcad#3361): its flat-end inputs hidden for Spiral, a Flat
 #     Start and a Start Transition of 90 deg typed in the panel give 3.5
@@ -332,9 +333,18 @@ ui_expect_log "Edited F12" "Loft2 edited"
 ui_expect_volume "Body Body4 (F12.b0): volume [0-9.]* -> \([0-9.]*\) mm3" 38778.43822302147 "a longer takeoff" 1e-5
 
 echo "--- Loft3: the squares through a rail along a corner"
+# Loft2 is a new use of the squares' sketches, so they hide again
+# (mitcad#3605): their light bulbs show them once more.
+ui_mark
+ui_step "show Sketch4 again (Browser)"     ui_click_logged "Browser eye Root/Sketches/Sketch4"
+ui_expect_new "Visibility Root/Sketches/Sketch4: shown" "the lower square's sketch shown"
+ui_step "show Sketch5 again (Browser)"     ui_click_logged "Browser eye Root/Sketches/Sketch5"
+ui_expect_new "Visibility Root/Sketches/Sketch5: shown" "the upper square's sketch shown"
+ui_mark
 ui_step "loft (search)"                    ui_command "Loft"
 ui_step "the lower square"                 ui_click_pick "profile F4/"
 ui_step "the upper square"                 ui_click_pick "profile F6/"
+ui_expect_new "Loft Profiles: 2 profiles [profile $RECT of F4; profile $RECT of F6]" "two sections in order"
 ui_step "Rails"                            ui_choose "Panel Loft input guide" 1
 ui_expect_log "Panel Loft input rails.0.path at" "a rail row shown"
 ui_step "the rail input"                   ui_click_logged "Panel Loft input rails.0.path"

@@ -21,6 +21,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/MenuSort.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
@@ -113,6 +114,10 @@ NavigationBar::NavigationBar(CommandRegistry& registry, const QList<QAction*>& s
     });
   }
   m_style->setMenu(m_styleMenu);
+  // Sort menus alphabetically (mitcad#3635, GitHub mitcad/Mitcad#1233): the
+  // styles from A to Z as the drop-down opens while
+  // it is on, in this order while it is off; before the entries are logged.
+  orderMenuWhenShown(m_styleMenu, QStringLiteral("navigation bar Visual Style"));
   connect(m_styleMenu, &QMenu::aboutToShow, this, [this] {
     QStringList entries;
     for (const QAction* entry : m_styleMenu->actions()) {

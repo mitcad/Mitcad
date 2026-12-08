@@ -3,6 +3,7 @@
 #include "WindowManager.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -38,6 +39,7 @@
 #include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QResizeEvent>
+#include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
@@ -116,6 +118,7 @@
 #include "framework/Appearances.hpp"
 #include "framework/AutoselectPanel.hpp"
 #include "framework/BoostButton.hpp"
+#include "framework/DesignTags.hpp"
 #include "framework/DiscordButton.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/DisplayMeshes.hpp"
@@ -742,7 +745,7 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
     connect(m_statusActionButton, &QToolButton::clicked, this, [this] {
       const std::function<void()> run = std::exchange(m_statusButtonRun, nullptr);
       const QString label = m_statusActionButton->text();
-      m_statusActionButton->hide();
+      hideStatusActionButtons();
       if (!run) {
         return;
       }
@@ -753,6 +756,29 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
       run();
     });
     new PlaceWatcher(m_statusActionButton, [this] { logStatusActionPlace(); });
+    // A second button before it (mitcad#3617: the linked-source notice's
+    // Edit in Place before Open Linked Design), the same kind of button,
+    // logged the same way.
+    m_statusLeadButton = new QToolButton(this);
+    m_statusLeadButton->setObjectName(QStringLiteral("statusLeadActionButton"));
+    m_statusLeadButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_statusLeadButton->setFocusPolicy(Qt::NoFocus);
+    m_statusLeadButton->hide();
+    connect(m_statusLeadButton, &QToolButton::clicked, this, [this] {
+      const std::function<void()> run = std::exchange(m_statusLeadRun, nullptr);
+      const QString label = m_statusLeadButton->text();
+      hideStatusActionButtons();
+      if (!run) {
+        return;
+      }
+      qDebug().noquote() << QStringLiteral("Message band action %1 pressed: %2").arg(label, m_statusLabel->text());
+      if (m_messages != nullptr) {
+        m_messages->close(); // the band's copy of the message: answered
+      }
+      run();
+    });
+    new PlaceWatcher(m_statusLeadButton, [this] { logStatusActionPlace(); });
+    statusBar()->addWidget(m_statusLeadButton);
     statusBar()->addWidget(m_statusActionButton);
     // The message history's button (mitcad#1042), after the message.
     m_messageHistoryButton = new QToolButton(this);
@@ -1187,6 +1213,7 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
   createRibbon();
   createPanels();
   setUpToolbarPanelHiding(); // View › Toolbar Panel (mitcad#2426, MainWindowToolbarPanel.cpp)
+  setUpTimelinePanel(); // View › Panels › Timeline (mitcad#3663, browser/MainWindowTimelinePanel.cpp)
   setUpFullScreenCommand(); // View › Full Screen (mitcad#3100, MainWindowFullScreen.cpp)
   setUpSketch3d(); // 3D sketches (mitcad#1524): their palette page and Create Sketch's kind row
   setUpFlexEdit(); // a selected Flex item's handles in the view (mitcad#1713)
@@ -1302,11 +1329,16 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
     logNewDesignActive();
     m_viewer->frameNewDesign(newDesignWithOrigin());
   }
-  showHint(m_registry->shortcutWarnings().isEmpty()
-               ? tr("Create a sketch to start modeling. %1 finds commands.")
-                     .arg(m_registry->shortcutHint(QStringLiteral("tools.search")))
-               : tr("Some saved keyboard shortcuts conflict and are disabled. Open Keyboard Shortcuts "
-                    "to repair them; commands remain available in menus."));
+  // The sketching hint is the design view's (mitcad#3542): the Start page
+  // shown at launch takes it away again (showSketchHint); the notice about
+  // conflicting shortcuts stays.
+  if (m_registry->shortcutWarnings().isEmpty()) {
+    showSketchHint(tr("Create a sketch to start modeling. %1 finds commands.")
+                       .arg(m_registry->shortcutHint(QStringLiteral("tools.search"))));
+  } else {
+    showHint(tr("Some saved keyboard shortcuts conflict and are disabled. Open Keyboard Shortcuts "
+                "to repair them; commands remain available in menus."));
+  }
   TestSync::singleShot(500, this, [this] { m_ribbon->logLayout(); });
   m_updates->attach(*this);
   m_remote->startUp();
@@ -1712,6 +1744,9 @@ void MainWindow::registerCommands() {
   registerScriptCommands();
   // View › Toolbar Panel (mitcad#2426, MainWindowToolbarPanel.cpp).
   registerToolbarPanelCommands();
+  // View › Panels › Timeline and Timeline in Separate Window (mitcad#3663,
+  // browser/MainWindowTimelinePanel.cpp).
+  registerTimelinePanelCommands();
   // Edit › Invert Selection (mitcad#2647, MainWindowInvertSelection.cpp).
   registerInvertSelection();
   // View › Full Screen (mitcad#3100, MainWindowFullScreen.cpp).
@@ -1753,6 +1788,13 @@ void MainWindow::registerCommands() {
                                          return;
                                        }
 #endif
+                                       // Hidden by View › Panels › Timeline
+                                       // and not revealed: shown for good,
+                                       // so that the menu says what shows
+                                       // (mitcad#3663).
+                                       if (m_timelineHidden && !timelineRevealed()) {
+                                         setTimelineHiddenEverywhere(false);
+                                       }
                                        m_controller->timeline()->openSearch();
                                      });
   timelineSearch.tooltip = tr("Finds features by name, type, component and status (%1)")
@@ -2380,6 +2422,13 @@ void MainWindow::fillLayoutMenu(QMenu* menu, const std::vector<LayoutEntry>& ent
       if (entry.id == QLatin1String("LIBRARIES")) {
         logLibraryMenu(submenu);
       }
+      if (entry.id == QLatin1String("VISUAL STYLE")) {
+        // Sort menus alphabetically (mitcad#3635, GitHub mitcad/Mitcad#1233):
+        // the styles from A to Z as it opens while it
+        // is on, as the navigation bar's drop-down; the layout's order while
+        // it is off. "VIEW/VISUAL STYLE" in its log.
+        orderMenuWhenShown(submenu, (place + QLatin1Char('/') + entry.id).section(QLatin1Char('/'), 1));
+      }
       separate();
       menu->addMenu(submenu);
       break;
@@ -2719,6 +2768,9 @@ void MainWindow::createRibbon() {
       // Start is no workspace's: Home shows it, and is its tab's place.
       m_ribbon->setStartButton(titleBar->homeButton());
       m_ribbon->setPanel(titleBar->takeSearchField());
+      // Finish Edit in Place right before the search field, while a design
+      // is edited in place (mitcad#3617).
+      m_ribbon->addBesideSearch(createFinishInPlaceButton());
       // The selector's Drawing opens a drawing, its Render the rendered
       // view, its Design or Make closes the one open.
       connect(m_ribbon, &Ribbon::workspaceRequested, this,
@@ -2797,6 +2849,11 @@ void MainWindow::createRibbon() {
   // panel's card row has it (docs/ui-conventions.md §13, mitcad#2082).
   QWidget* search = TitleBar::createSearchField(m_registry->action(QStringLiteral("tools.search")), rowHeight);
   search->setObjectName(QStringLiteral("ribbonSearch"));
+  // Finish Edit in Place right before it, while a design is edited in place
+  // (mitcad#3617), as the toolbar panel has it.
+  QWidget* finish = createFinishInPlaceButton();
+  finish->setMaximumHeight(rowHeight);
+  m_ribbon->addTabRowEndWidget(finish);
   m_ribbon->addTabRowEndWidget(search);
 }
 
@@ -3013,11 +3070,14 @@ void MainWindow::createPanels() {
   timelineDock->setObjectName(QStringLiteral("timelineDock"));
   timelineDock->setWidget(createTimelinePlace());
   addDockWidget(Qt::BottomDockWidgetArea, timelineDock);
-  // Floated, a window the system can tile and resize (mitcad#3259).
+  // Floated, a window the system can tile and resize (mitcad#3259; the
+  // Timeline's too, mitcad#3663).
   FloatingPanelWindow::install(browserDock);
-  // View › Panels › Browser and Timeline (mitcad#1975).
+  FloatingPanelWindow::install(timelineDock);
+  // View › Panels › Browser (mitcad#1975); its Timeline entry is View ›
+  // Panels › Timeline, a command with a key (mitcad#3663,
+  // browser/MainWindowTimelinePanel.cpp).
   addPanelEntry(browserDock->toggleViewAction(), 1);
-  addPanelEntry(timelineDock->toggleViewAction(), 2);
   // The Projects panel above the browser (mitcad#145), then the
   // Configuration panel between them (mitcad#1020): split from the
   // browser's dock once Projects is above it (a split moves the second dock
@@ -3258,15 +3318,15 @@ void MainWindow::createFloatingPanels() {
   }
   m_floating->watchContent(m_palette);
 
-  // View › Panels shows and hides the cards as it did the docks.
-  int rank = 1;
-  for (const auto& [text, card] : {std::pair<QString, GlassCard*>{tr("Browser"), browserCard},
-                                   std::pair<QString, GlassCard*>{tr("Timeline"), timelineCard}}) {
-    auto* action = new QAction(text, this);
+  // View › Panels shows and hides the Browser's card as it did the dock;
+  // the Timeline's is View › Panels › Timeline, a command with a key
+  // (mitcad#3663, browser/MainWindowTimelinePanel.cpp).
+  {
+    auto* action = new QAction(tr("Browser"), this);
     action->setCheckable(true);
     action->setChecked(true);
-    connect(action, &QAction::toggled, card, &QWidget::setVisible);
-    addPanelEntry(action, rank++);
+    connect(action, &QAction::toggled, browserCard, &QWidget::setVisible);
+    addPanelEntry(action, 1);
   }
   // The Render workspace's cards (mitcad#2013), hidden until its tab shows.
   addRenderPanels();
@@ -3630,8 +3690,26 @@ QString MainWindow::modeHint(const CommandDef& def) const {
 }
 
 void MainWindow::updateActions() {
+  // A queued signal can reach this while a load or another model job is
+  // processing events. Command availability reads the document.
+  if (!modelReadableNow()) {
+    if (!m_actionRefreshPending) {
+      m_actionRefreshPending = true;
+      whenIdle(this, [this] {
+        // A refresh at the end of the job can already have done this work.
+        if (m_actionRefreshPending) {
+          updateActions();
+        }
+      });
+    }
+    return;
+  }
+  m_actionRefreshPending = false;
   m_autoselect->setActive(m_mode == Mode::Idle);
   updateModeBanner();
+  // Finish Edit in Place in the toolbar while a design is edited in place
+  // (mitcad#3617).
+  updateFinishInPlaceButton();
   // The interactive tool changed where no hook of its own reports it (a
   // sketch opened on the plane Create Sketch waited for, Esc there): a
   // tutorial's guide step hears of it once this input is handled
@@ -3730,6 +3808,11 @@ void MainWindow::trigger(const QString& id) {
   if (id == QStringLiteral("sketch.delete") && m_mode == Mode::Sketch && m_sketch3d != nullptr &&
       m_sketch3d->isActive()) {
     deleteSketch3dSelection();
+    return;
+  }
+  if (id == QStringLiteral("sketch.construction") && m_mode == Mode::Sketch && m_sketch3d != nullptr &&
+      m_sketch3d->isActive()) {
+    m_sketch3d->setConstruction(!m_sketch3d->construction());
     return;
   }
   // So do Copy, Cut and Paste (mitcad#1661).
@@ -3991,6 +4074,9 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   // Started from the revealed toolbar panel: the panel stays while this
   // command's panel is open (mitcad#2472).
   keepToolbarPanelFor(*session);
+  // Started from the revealed Timeline (a feature edited): the strip stays
+  // likewise (mitcad#3663).
+  keepTimelineFor(*session);
   // A Flex item's edit session: its handles read the previewed route again
   // (mitcad#1713, owner 14.11.2026).
   connect(session, &CommandSession::previewShown, this, &MainWindow::flexSessionPreviewShown);
@@ -4094,7 +4180,9 @@ void MainWindow::editFeature(const QString& uid) {
       owner = m_snapshot.component(owner->linkedIn);
     }
     if (owner != nullptr && owner->linked && !owner->library && type != QStringLiteral("derived_part")) {
-      showLinkedNotice(owner->name, owner->link);
+      // The owner known by its uid (mitcad#3617): two components linking
+      // one file are never told apart by a name.
+      showLinkedNotice(owner->name, owner->link, owner->uid);
       return;
     }
   }
@@ -4249,6 +4337,8 @@ void MainWindow::onCommandFinished(bool committed) {
 #endif
   CommandSession* session = m_session;
   m_session = nullptr;
+  // A drag of its handle ends with it (mitcad#3662).
+  m_sectionState.following = false;
   // The edit's annotation scope ends with it (mitcad#3248): the model view
   // as before, drawn again with the refresh below.
   if (session != nullptr && session->isEditing() && session->editUid() == m_annotationEdit) {
@@ -4560,10 +4650,24 @@ bool MainWindow::runCommand(const QJsonObject& cmd, QJsonObject* result) {
     // refuses what it cannot do.
     m_lastError = errorText(ModelBusy());
     m_lastModelError = m_lastError;
+    m_lastErrorSubject.clear();
     m_lastCancelled = false;
     qWarning().noquote() << QStringLiteral("Command %1 refused: %2").arg(name, m_lastError);
     return false;
   }
+  // What a refusal is about (mitcad#3715): the command and its target,
+  // which the same command's later success puts right; a refusal with a
+  // subject of its own (runParameterCommand's) gets no second one.
+  const QString subject = MessageLog::commandSubject(cmd);
+  const QString refusalSubject = m_nextStatusSubject.isEmpty() ? subject : QString();
+  // A dialog's preview (runPreviewCommand) shows its refusal itself.
+  const auto showRefusal = [this, &name] {
+    if (m_previewCommand) {
+      qDebug().noquote() << QStringLiteral("Preview %1 refused: %2").arg(name, m_lastError);
+    } else {
+      showError(m_lastError);
+    }
+  };
   QElapsedTimer timer;
   timer.start();
   QJsonObject answer;
@@ -4576,6 +4680,7 @@ bool MainWindow::runCommand(const QJsonObject& cmd, QJsonObject* result) {
     // Not an error: the model is as it was before the command.
     m_lastError = errorText(cancelled);
     m_lastModelError = m_lastError;
+    m_lastErrorSubject.clear();
     m_lastCancelled = true;
     showHint(tr("Computation canceled."));
     qInfo().noquote() << QStringLiteral("Command %1 cancelled").arg(name);
@@ -4583,8 +4688,9 @@ bool MainWindow::runCommand(const QJsonObject& cmd, QJsonObject* result) {
   } catch (const rust::Error& error) {
     m_lastError = errorText(error);
     m_lastModelError = modelText(error);
+    m_lastErrorSubject = refusalSubject;
     m_lastCancelled = false;
-    showError(m_lastError);
+    showRefusal();
     return false;
   } catch (const ModelBusy&) {
     throw;
@@ -4592,14 +4698,17 @@ bool MainWindow::runCommand(const QJsonObject& cmd, QJsonObject* result) {
     // A read-only window (mitcad#89): nothing changed.
     m_lastError = errorText(error);
     m_lastModelError = modelText(error);
+    m_lastErrorSubject = refusalSubject;
     m_lastCancelled = false;
     qInfo().noquote() << QStringLiteral("Read-only: refused %1").arg(name);
-    showError(m_lastError);
+    showRefusal();
     return false;
   } catch (const std::exception& error) {
-    // Not the model's answer: an internal error (mitcad#62).
+    // Not the model's answer: an internal error (mitcad#62), shown also
+    // from a preview, and put right by nothing.
     m_lastError = errorText(error);
     m_lastModelError = modelText(error);
+    m_lastErrorSubject.clear();
     m_lastCancelled = false;
     if (m_reports != nullptr) {
       m_reports->internalError(QStringLiteral("model command %1").arg(name), m_lastError);
@@ -4618,6 +4727,17 @@ bool MainWindow::runCommand(const QJsonObject& cmd, QJsonObject* result) {
   noteKeptParameters(answer); // own parameters kept as user parameters (mitcad#1536)
   noteShownParents(name, answer); // hidden parents shown with what it added (mitcad#1995)
   noteRemarks(name, answer);      // what the feature's panel pointed out (mitcad#2810)
+  // The same command's earlier refusal on the same target is put right
+  // (mitcad#3715, docs/ui-conventions.md "The message band"): not by a
+  // dialog's preview (runPreviewCommand; its OK does it, commandApplied),
+  // and in a step of several only once the whole step succeeded.
+  if (!m_previewCommand && !subject.isEmpty()) {
+    if (m_heldResolves != nullptr) {
+      m_heldResolves->append(subject);
+    } else {
+      resolveMessages(subject);
+    }
+  }
   if (result != nullptr) {
     *result = answer;
   }
@@ -4741,12 +4861,42 @@ bool MainWindow::runCommands(const QJsonArray& commands, const QString& label) {
 }
 
 void MainWindow::showSection(const QJsonValue& plane) {
+  m_sectionState.following = false; // typed, or where a drag ended (mitcad#3662)
+  moveSection(plane);
+}
+
+void MainWindow::showDraggedSection(const QJsonValue& plane) {
+  if (!m_sectionState.following) {
+    m_sectionState.lastFrame.invalidate(); // a new drag's frames
+  }
+  m_sectionState.following = !plane.isNull();
+  moveSection(plane);
+}
+
+void MainWindow::moveSection(const QJsonValue& plane) {
+  // A drag's newer plane while the section worker clips an older plane of
+  // the same drag (mitcad#3662): that round is left to land and is shown,
+  // and the newest plane gets the next round then (showSectionRound),
+  // instead of each new plane stopping the round before it lands; the
+  // view keeps what it shows meanwhile. At most one round runs, and the
+  // planes in between are never prepared.
+  const bool waits = m_sectionState.following && m_sectionWorker != nullptr && !plane.isNull() &&
+                     !m_section.isNull() && cutPlane() == m_section &&
+                     m_sectionWorker->runs(SectionWorker::Kind::View);
+  const bool passesRound = m_section == m_sectionState.roundPlane; // logged once per round
   if (setSection(plane)) {
     // From here to the view's update, for its latency line (mitcad#3408).
     if (plane.isNull()) {
       m_sectionState.planeChanged.invalidate();
     } else {
       m_sectionState.planeChanged.start();
+    }
+    if (waits) {
+      if (passesRound) {
+        qDebug().noquote() << QStringLiteral("Section round view left to land: the drag's newest plane is cut next");
+      }
+      updateActions();
+      return;
     }
     // The bodies clipped at the new plane off the UI thread, shown when
     // they are ready (mitcad#438); at once when nothing needs a clip (the
@@ -5185,11 +5335,11 @@ LengthFormat MainWindow::lengthFormat() const {
 
 // As lengthUnit: what the window last read while a job computes
 // (mitcad#3401).
-int MainWindow::sketchLengthDecimals() const {
+QJsonObject MainWindow::documentUnits() const {
   if (modelBusy()) {
-    return m_snapshot.sketchLengthDecimals;
+    return m_snapshot.units;
   }
-  return CommandContext::sketchLengthDecimals();
+  return CommandContext::documentUnits();
 }
 
 int MainWindow::undoDepth() const {
@@ -5905,12 +6055,17 @@ std::vector<BodyDisplay> MainWindow::displayBodies(SectionTargets* unclipped) co
   // Faces with appearances of their own (mitcad#53): the names they find
   // at the marker, by appearance.
   QHash<QString, QVector<QPair<QStringList, QString>>> faceAppearances;
+  // The way a Build panel's own grain runs (mitcad#2604), by body.
+  QHash<QString, std::array<double, 3>> grains;
   for (const QJsonValue& value : bodiesListed) {
     const QJsonObject body = value.toObject();
     const QString uid = body.value(QStringLiteral("uid")).toString();
     const auto appearance = known.constFind(body.value(QStringLiteral("appearance")).toString());
     if (appearance != known.cend()) {
       looks.insert(uid, appearance.value());
+    }
+    if (const std::optional<std::array<double, 3>> grain = bodyGrainOf(body)) {
+      grains.insert(uid, *grain);
     }
     for (const QJsonValue& face : body.value(QStringLiteral("face_appearances")).toArray()) {
       QStringList names;
@@ -6025,6 +6180,9 @@ std::vector<BodyDisplay> MainWindow::displayBodies(SectionTargets* unclipped) co
     if (const auto bodyLook = looks.constFind(source); bodyLook != looks.cend()) {
       display.color = bodyLook->displayColor;
       display.appearance = bodyLook.value();
+    }
+    if (const auto grain = grains.constFind(source); grain != grains.cend()) {
+      display.grain = grain.value();
     }
     if (!isIdentity(rows)) {
       display.placement = TopLoc_Location(trsfOf(rows));
@@ -6230,7 +6388,11 @@ void MainWindow::showBodies() {
   // At the shown explode view's places, with its trail lines (mitcad#2113).
   explodeBodies(bodies);
   instances.finish();
-  m_viewer->setBodies(bodies);
+  // The parts nested on the visible nest setups' sheets (mitcad#3698),
+  // pickable as their sources; the rest below is the design's own bodies'.
+  std::vector<BodyDisplay> withCopies = bodies;
+  appendNestCopies(withCopies);
+  m_viewer->setBodies(withCopies);
   showSectionCaps(bodies);
   // Bodies the section shows whole because their clip failed, or a plane
   // that cuts none (mitcad#1230); once the clips missing are in
@@ -6259,10 +6421,14 @@ void MainWindow::showBodies() {
   m_bodyCenters.clear();
   ++m_bodyCentersChanges;
   QHash<const void*, gp_Pnt> centers; // of the shapes, kept for the next time
-  for (const BodyDisplay& body : bodies) {
+  for (const BodyDisplay& body : withCopies) {
     const QString uid = QString::fromStdString(body.uid);
     const QString occurrence = QString::fromStdString(body.occurrence);
-    const QString label = occurrence.isEmpty() ? uid : QStringLiteral("%1 in %2").arg(uid, occurrence);
+    QString label = occurrence.isEmpty() ? uid : QStringLiteral("%1 in %2").arg(uid, occurrence);
+    // A nested copy (mitcad#3698): "F1.b0 nested 1/S01-2".
+    if (!body.nestCopy.empty()) {
+      label += QStringLiteral(" nested %1").arg(QString::fromStdString(body.nestCopy));
+    }
     shown << label;
     const TopoDS_Shape& shape = body.shape->occt();
     // Keyed by the shape's data without its location: a moved body shares
@@ -6746,7 +6912,8 @@ void MainWindow::showSketchDimensions() {
   }
   m_shownDimensions->setSketches(std::move(sketches), sketch::SketchController::lengthScaleOf(m_snapshot.lengthUnit),
                                  m_snapshot.lengthUnit, static_cast<int>(m_sketch->dimensionTextMode()),
-                                 m_snapshot.sketchLengthDecimals, m_snapshot.lengthDisplay);
+                                 m_snapshot.sketchNumbers.length, m_snapshot.lengthDisplay,
+                                 m_snapshot.sketchNumbers.angle);
 }
 
 void MainWindow::editShownDimension(const QString& sketch, const QString& dimension) {
@@ -7331,6 +7498,25 @@ bool MainWindow::runModelCommands(const QJsonArray& commands, const QString& lab
   return runModelCommandSteps(commands, label, false);
 }
 
+bool MainWindow::runPreviewCommand(const QJsonObject& command, QJsonObject* result) {
+  // The dialog shows a refusal in its own details (mitcad#3715): a preview
+  // that Cancel takes back leaves no error in the band; nor does a
+  // previewed success put an earlier refusal right before OK.
+  const QScopedValueRollback<bool> preview(m_previewCommand, true);
+  return runModelCommand(command, result);
+}
+
+void MainWindow::commandApplied(const QJsonObject& command) {
+  // The dialog's OK kept the previewed command: as its success outside a
+  // preview (runCommand), the same command's earlier refusal on the same
+  // target is put right.
+  const QString subject = MessageLog::commandSubject(command);
+  if (!subject.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Command applied: %1").arg(subject);
+    resolveMessages(subject);
+  }
+}
+
 bool MainWindow::runNamedModelCommands(const QJsonArray& commands, const QString& label) {
   return runModelCommandSteps(commands, label, true);
 }
@@ -7341,17 +7527,24 @@ bool MainWindow::runModelCommandSteps(const QJsonArray& commands, const QString&
   }
   const QJsonObject before = bodyVolumes(*this);
   const int depth = undoDepth();
+  // What the steps put right, once all of them succeeded (mitcad#3715).
+  QStringList succeeded;
+  QStringList* const outer = m_heldResolves;
+  const QScopedValueRollback<QStringList*> held(m_heldResolves, &succeeded);
   for (const QJsonValue& value : commands) {
     if (!runCommand(value.toObject())) {
       // A cancel takes back the whole step too: the model is as it was.
       const QString error = m_lastError;
       const QString modelError = m_lastModelError;
+      const QString errorSubject = m_lastErrorSubject;
       const bool cancelled = m_lastCancelled;
       for (int guard = 0; guard < commands.size() && undoDepth() > depth; ++guard) {
         runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
       }
+      // Taken back: nothing put right (`succeeded` is dropped).
       m_lastError = error;
       m_lastModelError = modelError;
+      m_lastErrorSubject = errorSubject;
       m_lastCancelled = cancelled;
       refreshScene();
       if (cancelled) {
@@ -7368,6 +7561,16 @@ bool MainWindow::runModelCommandSteps(const QJsonArray& commands, const QString&
     runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
                 {QStringLiteral("depth"), depth},
                 {QStringLiteral("label"), label}});
+  }
+  // The whole step succeeded: what its commands' earlier refusals were
+  // about is put right, by the step around this one when it is nested.
+  succeeded.removeDuplicates();
+  for (const QString& subject : std::as_const(succeeded)) {
+    if (outer != nullptr) {
+      outer->append(subject);
+    } else {
+      resolveMessages(subject);
+    }
   }
   logVolumeChanges(*this, before);
   refreshScene();
@@ -7412,13 +7615,17 @@ void MainWindow::showFeatureStatus(const QString& given, NoticeLevel level, cons
   // What an error is about, which a later success puts right (mitcad#2181):
   // a failed feature's, or the refusal of the parameter command that runs
   // (runParameterCommand: its refusal is m_lastError; a feature that fails
-  // in a change it made is the feature's).
+  // in a change it made is the feature's), or the refusal of another model
+  // command (mitcad#3715: runCommand's m_lastErrorSubject, the command and
+  // its target), each only the first that applies.
   QString subject;
   if (level == NoticeLevel::Error && !given.isEmpty()) {
     if (!feature.isEmpty()) {
       subject = QStringLiteral("feature/") + feature;
     } else if (!m_nextStatusSubject.isEmpty() && given == m_lastError) {
       subject = m_nextStatusSubject;
+    } else if (!m_lastErrorSubject.isEmpty() && given == m_lastError) {
+      subject = m_lastErrorSubject;
     }
   }
   if (!m_statusActionLabel.isEmpty()) {
@@ -7497,6 +7704,8 @@ void MainWindow::showFeatureStatus(const QString& given, NoticeLevel level, cons
   const QString actionLabel = std::exchange(m_statusActionLabel, QString());
   const QString actionTooltip = std::exchange(m_statusActionTooltip, QString());
   std::function<void()> actionRun = std::exchange(m_statusActionRun, nullptr);
+  // And its second button, before it (mitcad#3617).
+  MessageButton lead = std::exchange(m_statusLead, MessageButton());
   if (m_statusActionButton != nullptr) {
     const bool shown = !actionLabel.isEmpty() && !message.isEmpty() && actionRun;
     m_statusButtonRun = shown ? actionRun : std::function<void()>();
@@ -7504,13 +7713,22 @@ void MainWindow::showFeatureStatus(const QString& given, NoticeLevel level, cons
     m_statusActionButton->setToolTip(shown ? actionTooltip : QString());
     m_statusActionButton->setAccessibleName(shown ? actionLabel : QString());
     m_statusActionButton->setVisible(shown);
+    if (m_statusLeadButton != nullptr) {
+      const bool leadShown = shown && !lead.label.isEmpty() && lead.run;
+      m_statusLeadRun = leadShown ? lead.run : std::function<void()>();
+      m_statusLeadButton->setText(leadShown ? lead.label : QString());
+      m_statusLeadButton->setToolTip(leadShown ? lead.tooltip : QString());
+      m_statusLeadButton->setAccessibleName(leadShown ? lead.label : QString());
+      m_statusLeadButton->setVisible(leadShown);
+    }
     // Its place once the status bar is laid out (also when only its label
     // changed).
     TestSync::singleShot(0, this, [this] { logStatusActionPlace(); });
   }
   if (m_messages != nullptr) {
     if (!actionLabel.isEmpty()) {
-      m_messages->postAction(message, level, actionLabel, std::move(actionRun), source, actionTooltip);
+      m_messages->postAction(message, level, actionLabel, std::move(actionRun), source, actionTooltip,
+                             std::move(lead));
     } else {
       m_messages->post(message, level, feature, source, subject, places);
     }
@@ -7571,10 +7789,19 @@ void MainWindow::clearStatusLine() {
     m_statusIcon->clear();
     m_statusIcon->hide();
   }
-  // The message's button with it (mitcad#1416).
+  // The message's button with it (mitcad#1416), its second one too
+  // (mitcad#3617).
+  hideStatusActionButtons();
+}
+
+void MainWindow::hideStatusActionButtons() {
   m_statusButtonRun = nullptr;
+  m_statusLeadRun = nullptr;
   if (m_statusActionButton != nullptr) {
     m_statusActionButton->hide();
+  }
+  if (m_statusLeadButton != nullptr) {
+    m_statusLeadButton->hide();
   }
 }
 
@@ -7858,11 +8085,8 @@ void MainWindow::closeMessageSource(const QString& source) {
       m_statusIcon->clear();
       m_statusIcon->hide();
     }
-    // Its button with it (mitcad#2090).
-    m_statusButtonRun = nullptr;
-    if (m_statusActionButton != nullptr) {
-      m_statusActionButton->hide();
-    }
+    // Its button with it (mitcad#2090), its second one too (mitcad#3617).
+    hideStatusActionButtons();
     qDebug().noquote() << QStringLiteral("Status line cleared (%1 closed)").arg(source);
   }
   if (m_messages != nullptr) {
@@ -7963,13 +8187,13 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
   }
   // A click selects, Ctrl or Shift adds or removes; a window
   // selects what it holds of one kind. In sketch mode (mitcad#217) Shift
-  // widens a click to the filter's empty rows instead: only Ctrl adds or
-  // removes there, and a window (Shift adds it as before) keeps every kind
-  // the filter let it take.
+  // also widens a click to the filter's empty rows, and adds or removes as
+  // Ctrl does (mitcad#3607); a window there keeps every kind the filter let
+  // it take.
   const bool sketching = m_mode == Mode::Sketch;
   // Click adds to the selection in sketches (mitcad#1403): a click with no
   // tool running adds or removes as Ctrl+click does, and one on empty space
-  // clears (Ctrl+click on empty space keeps the selection, as before).
+  // clears (Ctrl+click or Shift+click on empty space keeps the selection).
   // Click adds to the selection in the 3D view (mitcad#3242) does the same
   // outside sketch mode, where Ctrl and Shift still add; a window and the
   // command panels (m_session, above) keep their own rules.
@@ -8280,12 +8504,20 @@ void MainWindow::updateIdleHighlights() {
         const DocumentSnapshot::Feature* feature = m_snapshot.feature(item.owner);
         featureInputs << QStringLiteral("%1 edges %2").arg(feature ? feature->name : item.owner).arg(inputCount);
       }
-      highlights.push_back(std::move(shown));
+      // A face, edge or vertex of a hidden body whose nested copies are
+      // drawn: on the copies only, not where the hidden body is
+      // (mitcad#3758).
+      if (!onHiddenNestSource(item)) {
+        highlights.push_back(std::move(shown));
+      }
       if (!lines.shape.IsNull()) {
         highlights.push_back(std::move(lines));
       }
     }
   }
+  // The selected faces and edges on the nested copies of their bodies too
+  // (mitcad#3698).
+  addNestCopyHighlights(highlights);
   for (const SelectionItem& item : m_autoselectPreview) {
     if (!m_selection.contains(item)) {
       highlights.push_back({item, itemShape(item), hoverColor()});
@@ -8794,6 +9026,10 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
       if (m_sketch->selectionHasLinked()) {
         add(m_registry->action(QStringLiteral("sketch.freeze_projection")));
       }
+      // The saved Position a projection is seen in, picked again (mitcad#3705).
+      if (m_sketch->selectionHasPositionProjection()) {
+        add(m_registry->action(QStringLiteral("sketch.projection_position")));
+      }
       if (m_sketch->selectionHasAssemblyLinked()) {
         add(m_registry->action(QStringLiteral("assemble.update_assembly_projections")));
       }
@@ -9093,7 +9329,8 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
   add(m_registry->action(QStringLiteral("view.fit")));
   add(m_registry->action(QStringLiteral("tools.search")));
   // Beside it, Recent Commands (mitcad#3492), while it can open.
-  if (QAction* recent = m_registry->action(QStringLiteral("tools.recent")); recent != nullptr && recent->isEnabled()) {
+  QAction* recent = m_registry->action(QStringLiteral("tools.recent"));
+  if (recent != nullptr && recent->isEnabled()) {
     add(recent);
   }
   // Until the menu shows (mitcad#981): the selection it made, the menu.
@@ -9106,9 +9343,9 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
   // The design may close while the menu is open (mitcad#3341): the window
   // may be gone after it, or show the Start page.
   const QPointer<MainWindow> self(this);
-  // Sort menus (mitcad#3260): shown from A to Z within each section, its
-  // submenus too, Repeat first; "Menu sorted context menu: …" logs it.
-  setMenuSortable(&menu);
+  // Repeat and Recent Commands head the sorted menu. Recent Commands
+  // remains in its configured place when sorting is off.
+  setMenuSortable(&menu, recent);
   execMenu(&menu, globalPosition);
   if (!self || menuReleased(&menu)) {
     return;
@@ -9469,6 +9706,7 @@ void MainWindow::enterSketch(const QString& uid, bool existing, const QString& p
   m_sketchEscHinted = false;
   m_sketchCreation = existing ? QString() : sketchCreationStep(uid); // mitcad#2225
   m_viewer->setGridPlane(toAx3(m_sketch->model().frame)); // the grid on the sketch plane
+  followPointCloudSketchPlane(); // clouds clipped at its plane (mitcad#3533)
   // Not drawn on a cylindrical or conical face (mitcad#1853).
   m_viewer->setGridOnCurvedFace(m_sketch->model().surface.has_value());
   m_ribbon->setSketchMode(true);
@@ -9641,6 +9879,7 @@ void MainWindow::leaveSketchMode() {
   }
   m_sketchOccurrence.clear();
   m_mode = Mode::Idle;
+  followPointCloudSketchPlane(); // a sketch-plane clip waits again (mitcad#3533)
   if (planesHidden) {
     // The planes as their light bulbs say again (mitcad#3315): Finish
     // Sketch, Cancel Sketch and Esc all come here.
@@ -10027,7 +10266,7 @@ MainWindow* MainWindow::newDocument(const QString& preset) {
     return nullptr;
   }
   qInfo() << "New document";
-  showHint(tr("Create a sketch to start modeling. S searches for commands."));
+  showSketchHint(tr("Create a sketch to start modeling. S searches for commands."));
   return this;
 }
 
@@ -10853,6 +11092,12 @@ bool MainWindow::installDocument(const QString& label, const QString& path, cons
   // (mitcad#3434): its autosave is gone now, so nothing keeps it.
   sweepPointData(false);
   m_recoveredDigest.reset();
+  // The design that goes keeps its own panel arrangement and tab color
+  // where it is a saved one (mitcad#3634).
+  const QString previousPath = m_filePath;
+  if (previousPath.isEmpty() || designSettingsKey(previousPath) != designSettingsKey(path)) {
+    rememberDesignPanelLayout();
+  }
   m_filePath = path;
   m_documentName.clear();
   m_versionBase.reset();
@@ -10937,6 +11182,9 @@ bool MainWindow::installDocument(const QString& label, const QString& path, cons
   if (!m_keepStartPage) {
     leaveStartPage();
   }
+  // Its own panel arrangement, else the default panel layout, and its tab
+  // color (mitcad#3634).
+  designPanelLayoutOpened(previousPath);
   updateActions();
   return true;
 }
@@ -11012,10 +11260,14 @@ bool MainWindow::installEmptyDocument(const QString& name, QString* error, const
   // mitcad#1036), read now: a change of the preference changes no open
   // design, only the next new one.
   const QString units = GeneralSettings::load().newDesignUnits;
+  // With the preferences' sketch display for new designs (mitcad#3618), read
+  // now as the unit is: its initial state, no undo step.
+  const QString display = newDesignSketchDisplayText();
   const bool installed = installDocument(
       name.isEmpty() ? tr("Untitled") : name, QString(),
-      [units, preset](ModelJob&) {
-        return new_design_document_from_preset(rustStr(units.toUtf8()), rustStr(preset.toUtf8()));
+      [units, preset, display](ModelJob&) {
+        return new_design_document_with(rustStr(units.toUtf8()), rustStr(preset.toUtf8()),
+                                        rustStr(display.toUtf8()));
       }, reason);
   m_openingNewDesign = wasOpeningNewDesign;
   if (!installed) {
@@ -11029,6 +11281,7 @@ bool MainWindow::installEmptyDocument(const QString& name, QString* error, const
   m_documentName = name;
   updateWindowTitle();
   qInfo().noquote() << QStringLiteral("New design in %1").arg(units);
+  qInfo().noquote() << QStringLiteral("New design sketch display: %1").arg(display);
   return true;
 }
 

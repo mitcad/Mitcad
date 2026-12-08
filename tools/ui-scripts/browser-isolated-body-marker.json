@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The Browser's isolated body marker (mitcad#3604), tools/ui-browser-isolated-body-marker-test.sh: Bolt placed in the root twice (Bolt:1, O1, at x 10; Bolt:2, O2, at x 40; one definition) with Shank (F1.b0), an 8 x 8 x 8 box; in the root Base (F2.b0), a 20 x 20 x 6 box at x -30 to -10. Seen from above, left to right: Base, Bolt:1, Bolt:2. The root active."},
+  {"cmd": "create_component", "name": "Bolt", "transform": {"translation": [10, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 8, "width": 8, "height": 8, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F1.b0", "name": "Shank"},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "copy_occurrence", "occurrence": "O1", "transform": [[1, 0, 0, 40], [0, 1, 0, 0], [0, 0, 1, 0]]},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-30, -6],
+    "length": 20, "width": 20, "height": 6, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F2.b0", "name": "Base"},
+  {"expect": {"bodies": 2}}
+]

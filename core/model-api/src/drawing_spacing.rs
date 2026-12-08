@@ -404,11 +404,14 @@ fn snap_moved<K: Kernel>(
     };
     let to = snap.map_or(delta, |s| s.to);
     let mut placed = annotation.clone();
-    // A linear dimension's text from where it is drawn, as the edit's
-    // drag has it (mitcad#2669).
-    let words = (annotation.kind == AnnotationType::Linear)
-        .then(|| doc.value_words(drawing, si, &view, annotation))
-        .flatten();
+    // A linear, radius or diameter dimension's text from where it is
+    // drawn, as the edit's drag has it (mitcad#2669, mitcad#3710).
+    let words = matches!(
+        annotation.kind,
+        AnnotationType::Linear | AnnotationType::Radius | AnnotationType::Diameter
+    )
+    .then(|| doc.value_words(drawing, si, &view, annotation))
+    .flatten();
     match &words {
         Some(words) => {
             let lettered = view.frame_with(drawing.defaults.text(annotation.height));

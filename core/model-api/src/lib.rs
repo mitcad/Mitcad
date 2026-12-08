@@ -6,6 +6,12 @@
 //! C++ bridge. The document's api methods are extension traits of
 //! [`Document`]; import [`DocumentApi`] (or the [`prelude`]) to call them.
 
+// The tests: the model code the api reaches, compiled for the mock kernel
+// in the support crate, is linked from there instead of compiled again
+// (mitcad#3741, core/model-tests/README.md).
+#[cfg(test)]
+use mitcad_model_tests_support as _;
+
 mod analysis;
 // Components and occurrences (F6).
 mod components;
@@ -345,6 +351,28 @@ mod placement_features;
 // Save as Single Body: the save_as_single_body command and query
 // (mitcad#3421).
 mod single_body;
+// Base views out of date with what they stand for: the drawing query's
+// out_of_date and missing, and review marks in exports (mitcad#3649).
+mod drawing_review;
+
+// An assembly's datums and patterns of components: release_pattern_copy
+// and freeze_datum (mitcad#3657).
+mod assembly_policy;
+// Linked drawing views: a view of a linked design's drawing on a sheet,
+// the add_linked_drawing_view command and the linked_drawing_views query
+// (mitcad#3661).
+mod drawing_linked;
+// Assembly Pose: set_assembly_pose, pose_occurrence, reset_assembly_pose
+// and pose_by_move (mitcad#3494).
+mod assembly_poses;
+// Convert to Curve: a sketch path replaced by one smooth spline, refused
+// when a later feature uses it (mitcad#3633).
+mod sketch_convert_curve;
+// Positions of an assembly: capture_position and the others, and the
+// assembly_positions query (mitcad#3395).
+mod assembly_positions;
+// Discard History: the discard_history command and query (mitcad#3720).
+mod discard_history;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -798,6 +826,15 @@ named_enum! {
             // each (mitcad#3401), set in the same undo step.
             #[serde(default)]
             sketch_length_decimals: Option<std::collections::BTreeMap<String, u8>>,
+            // Decimal sketch lengths without trailing zeros, the places of
+            // sketch angles (0 to 12) and whether angles drop their
+            // trailing zeros (mitcad#3618), in the same undo step.
+            #[serde(default)]
+            sketch_length_trim: Option<bool>,
+            #[serde(default)]
+            sketch_angle_decimals: Option<u8>,
+            #[serde(default)]
+            sketch_angle_trim: Option<bool>,
         },
         "rename_parameter" => RenameParameter {
             name: String,
@@ -1437,6 +1474,10 @@ named_enum! {
             edge: Option<String>,
             #[serde(default)]
             at: Option<[f64; 3]>,
+            // The boundary an edit loaded for the wall (mitcad#3726): the
+            // piece it names when no point is picked.
+            #[serde(default)]
+            boundary: Option<mitcad_model::sheet::BoundaryRef>,
         },
         "sheet_seam" => SheetSeam {
             body: BodyUid,
@@ -2013,6 +2054,42 @@ named_enum! {
         // What Save as Single Body would take and leave out (mitcad#3421,
         // `single_body.rs`).
         "save_as_single_body" => SaveAsSingleBody(single_body::SingleBodyQuery),
+        // The chosen views and annotations of a drawing sheet, for the
+        // clipboard (mitcad#3651).
+        "copy_drawing_items" => CopyDrawingItems(drawings::CopyItemsQuery),
+        // The linked designs' drawings and views a sheet can show
+        // (mitcad#3661, `drawing_linked.rs`).
+        "linked_drawing_views" => LinkedDrawingViews {
+            #[serde(default)]
+            base: Option<String>,
+        },
+        // The face proposed for a reference whose face a linked design read
+        // again could not find (mitcad#3643, Re-attach).
+        "reattach_proposal" => ReattachProposal {
+            /// A drawing's pick, a joint's origin, a face's name: any JSON.
+            pick: Value,
+        },
+        // What Update Link would do now, nothing changed (mitcad#3643):
+        // its components, lines and the items it would leave broken.
+        "link_update_preview" => LinkUpdatePreview {
+            /// The linked component (uid or name); left out: every linked
+            /// design.
+            #[serde(default)]
+            component: Option<String>,
+            /// The folder of relative link paths; left out: the design
+            /// file's.
+            #[serde(default)]
+            base: Option<String>,
+        },
+        // The nests with their sheets' setups (mitcad#3362,
+        // `cut_sheets/nest.rs`).
+        "cam_nests" => CamNests,
+        // The saved Positions of an assembly (mitcad#3395,
+        // `assembly_positions.rs`).
+        "assembly_positions" => AssemblyPositions,
+        // What Discard History would remove, keep and leave alone
+        // (mitcad#3720, `discard_history.rs`).
+        "discard_history" => DiscardHistory(discard_history::DiscardHistoryQuery),
     }
 }
 
@@ -2138,7 +2215,13 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                                   .iter()
                                   .map(|unit| (unit.symbol().to_owned(),
                                                json!(self.sketch_length_decimals(*unit))))
-                                  .collect::<serde_json::Map<String, Value>>()},
+                                  .collect::<serde_json::Map<String, Value>>(),
+                              // Trailing zeros of sketch lengths, the places
+                              // of sketch angles and their trailing zeros
+                              // (mitcad#3618).
+                              "sketch_length_trim": self.sketch_length_trim(),
+                              "sketch_angle_decimals": self.sketch_angle_decimals(),
+                              "sketch_angle_trim": self.sketch_angle_trim()},
                     "warnings": self.load_warnings(),
                     "undo_depth": self.undo_depth(),
                     // The Origin folder and Isolate (P9); only isolated
@@ -2351,12 +2434,20 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                         .filter(|p| {
                             point.is_none_or(|point| {
                                 self.profile_region(p.sketch, &p.region)
-                                    .is_some_and(|(_, region)| region.contains(point))
+                                    .is_some_and(|(_, region)| region.encloses(point))
                             })
                         })
                         .map(|p| {
                             let sketch_name = self.feature(p.sketch).map(|f| f.name.clone());
+                            // The sketch's component, C0 for the root's
+                            // (mitcad#3642: a profile command takes a
+                            // region by itself only of the active one).
+                            let component = self
+                                .feature(p.sketch)
+                                .map(|f| f.component)
+                                .unwrap_or_default();
                             let mut value = json!({"sketch": p.sketch, "sketch_name": sketch_name,
+                                               "component": component,
                                                "region": p.region, "consumed": p.consumed});
                             if p.face_bounded {
                                 value["face_bounded"] = json!(true);
@@ -2633,8 +2724,15 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 face,
                 edge,
                 at,
+                boundary,
             } => self
-                .sheet_reference_json(body, face.as_deref(), edge.as_deref(), at)
+                .sheet_reference_kept_json(
+                    body,
+                    face.as_deref(),
+                    edge.as_deref(),
+                    at,
+                    boundary.as_ref(),
+                )
                 .map_err(ApiError)?,
             Query::SheetSeam {
                 body,
@@ -3061,6 +3159,24 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             }
             // What Save as Single Body would take (mitcad#3421).
             Query::SaveAsSingleBody(query) => single_body::plan(self, &query)?,
+            // Drawing sheet items for the clipboard (mitcad#3651).
+            Query::CopyDrawingItems(query) => drawings::copy_items_json(self, &query)?,
+            // The linked drawings' views to place (mitcad#3661).
+            Query::LinkedDrawingViews { base } => {
+                drawing_linked::sources_json(self, base.as_deref())
+            }
+            // Re-attach's proposal (mitcad#3643).
+            Query::ReattachProposal { pick } => json!({ "pick": self.reattach_proposal(&pick) }),
+            // Update Link's preview (mitcad#3643).
+            Query::LinkUpdatePreview { component, base } => {
+                components::link_update_preview_json(self, component.as_deref(), base.as_deref())?
+            }
+            // The nests (mitcad#3362).
+            Query::CamNests => self.cam_nests_json(),
+            // The saved Positions (mitcad#3395).
+            Query::AssemblyPositions => assembly_positions::positions_json(self),
+            // What Discard History would do (mitcad#3720).
+            Query::DiscardHistory(query) => discard_history::plan(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3823,6 +3939,9 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             Command::SetUnits {
                 length,
                 sketch_length_decimals,
+                sketch_length_trim,
+                sketch_angle_decimals,
+                sketch_angle_trim,
             } => {
                 let length_unit = |text: &str| {
                     let unit = parse_unit(text)?;
@@ -3837,7 +3956,13 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     .iter()
                     .map(|(unit, places)| Ok((length_unit(unit)?, *places)))
                     .collect::<Result<Vec<_>, ApiError>>()?;
-                let changed = self.set_units_and_sketch_decimals(length, &decimals)?;
+                let change = mitcad_model::SketchDisplayChange {
+                    length_decimals: decimals,
+                    length_trim: sketch_length_trim,
+                    angle_decimals: sketch_angle_decimals,
+                    angle_trim: sketch_angle_trim,
+                };
+                let changed = self.set_units_and_sketch_display(length, &change)?;
                 json!({"changed": changed})
             }
             Command::RenameParameter { name, new_name } => {
@@ -4331,6 +4456,13 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
 
     fn checked_preview(&mut self, json: &str) -> Result<String, ApiError> {
         let mut value = read_json(json)?;
+        // Pose Component's `pose_by_move` (mitcad#3494) shows what the
+        // Move it is made of shows: its preview is that Move's.
+        if value.get("cmd").and_then(Value::as_str) == Some("pose_by_move")
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert("cmd".to_owned(), json!("add_feature"));
+        }
         // A Flex definition's nodes picked in other components
         // (mitcad#1713, `flex.rs`).
         flex::place_definition(self, &mut value, true)?;
@@ -4421,6 +4553,11 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             // Where the view draws it, as the finished one (mitcad#1827).
             if let Some((drawn, source)) = self.preview_drawn() {
                 value["datum"]["drawn"] = analysis::drawn_json(&drawn, source);
+            }
+            // Plane Along Path's path at Distance 0 and 1, its length and
+            // whether it closes (mitcad#3529): the panel's markers there.
+            if let Some(limits) = self.preview_path_limits() {
+                value["path_limits"] = json!(limits);
             }
         }
         // An Intersection Curve's curve as the `feature_curves` query gives
@@ -4951,6 +5088,19 @@ fn preview_json(report: &PreviewReport) -> Value {
     // panel's Start Point, its arrow, the run's ends and the first bend.
     if let Some(run) = &report.path_run {
         value["path_run"] = json!(run);
+    }
+    // Where a flange's sizes are drawn while its panel is open
+    // (mitcad#3717): an arrow or a ring per panel input.
+    if let Some(sizes) = &report.flange_sizes {
+        value["flange_sizes"] = json!(sizes);
+    }
+    if let Some(frame) = &report.pocket_insert_frame {
+        value["pocket_insert_frame"] = json!({
+            "origin": frame.translation,
+            "x_axis": frame.apply_vector([1.0, 0.0, 0.0]),
+            "y_axis": frame.apply_vector([0.0, 1.0, 0.0]),
+            "z_axis": frame.apply_vector([0.0, 0.0, 1.0]),
+        });
     }
     // Occurrences placed elsewhere (joints, moves of occurrences; mitcad#55):
     // paths of uids from the root and their placements in the design.

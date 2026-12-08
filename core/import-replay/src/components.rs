@@ -82,6 +82,14 @@ pub struct ComponentReport {
     /// documents, which the replay leaves out (mitcad#196).
     #[serde(skip)]
     pub positions_inside: Vec<crate::InsidePosition>,
+    /// The occurrences inside the components of other documents that the
+    /// design hides (mitcad#2966, [`crate::references::hidden_inside`]).
+    #[serde(skip)]
+    pub hidden_inside: Vec<crate::references::HiddenInside>,
+    /// Of them, those hidden in the copies, and the paths left out (their
+    /// levels not found in the other document's import or in the copies).
+    pub hidden_inside_applied: usize,
+    pub hidden_inside_left_out: usize,
     /// The empty components that were filled from their documents'
     /// files ([`crate::references::Linker::fill`]), for the items that name
     /// things inside them ([`crate::prefill`]).

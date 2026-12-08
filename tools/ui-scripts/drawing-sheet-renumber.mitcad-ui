@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Renumber Sheets (mitcad#3650, GitHub mitcad/Mitcad#1246) on
+# drawing-sheet-renumber.json: Drawing1 (not opened) with Sheet2 and Sheet1
+# in that order; Drawing2 with Sheet1 (view 1), Sheet2 (view 2), Sheet3
+# (view 3) and Parts. Run in the Docked layout and in the Floating one.
+#   1. Drawing2's third tab dragged to the first place: Sheet3, Sheet1,
+#      Sheet2, Parts.
+#   2. Renumber Sheets on a tab's menu (beside Rename…): Sheet1, Sheet2,
+#      Sheet3, Parts; the sheets keep their order and views (the first one
+#      still shows view 3), Parts keeps its name.
+#   3. Undo puts the names back in one step; Redo numbers them again.
+#   4. Renumber Sheets again: nothing to renumber, no edit, and the status
+#      bar says so.
+#   5. Renumber Sheets on a sheet row of Drawing1, not open: its sheets
+#      become Sheet1 and Sheet2; Drawing2 stays open with its sheet shown.
+# Run by tools/ui-drawing-sheet-renumber-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing2 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 4'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3 [|] Parts; current 1 Sheet1; canvas Sheet1, views 1$'
+wait-log '^Drawing Sheet tab 3 at '
+wait-log '^Drawings card Drawing1/Sheet2 at '
+wait-idle
+
+# 1. The third sheet's tab dragged in front of the others.
+mark
+drag-logged '^Drawing Sheet tab 3 at ' '^Drawing Sheet tab 1 at '
+wait-log '^Drawing sheet 3 moved to 1, sheet 1 shown$'
+wait-log '^Drawing sheet tabs: Sheet3 [|] Sheet1 [|] Sheet2 [|] Parts; current 1 Sheet3; canvas Sheet3, views 3$'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 2. Renumber Sheets on a tab's menu.
+mark
+context-menu-logged '^Drawing Sheet tab 2 at ' 'Renumber Sheets'
+wait-log '^Drawing sheet menu: sheet 2: Rename… [|] Renumber Sheets [|] '
+wait-log '^Drawing command: (?=.*"cmd":"renumber_drawing_sheets")(?=.*"drawing":"D2")'
+wait-log '^Drawing sheets renumbered: 3 renamed$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3 [|] Parts; current 1 Sheet1; canvas Sheet1, views 3$'
+# The card's rows renamed too: its first sheet, now Sheet1, still holds
+# view 3. (The card logs only the rows in sight; Parts is below them.)
+wait-log '^Drawings card Drawing2/Sheet1 › Base View 3 at '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing sheet [0-9]+ moved'
+expect-no-log '^Drawing sheet [0-9]+ shown$'
+
+# 3. One undo step; Redo.
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet3 [|] Sheet1 [|] Sheet2 [|] Parts; current 1 Sheet3; canvas Sheet3, views 3$'
+wait-idle
+mark
+key ctrl+y
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3 [|] Parts; current 1 Sheet1; canvas Sheet1, views 3$'
+wait-idle
+
+# 4. Already numbered: no edit.
+mark
+context-menu-logged '^Drawing Sheet tab 4 at ' 'Renumber Sheets'
+wait-log '^Drawing command: (?=.*"cmd":"renumber_drawing_sheets")'
+wait-log '^Drawing sheets renumbered: 0 renamed$'
+wait-idle
+expect-no-log '^Drawing sheet tabs: '
+expect-no-log '^Drawing command refused'
+
+# 5. A drawing that is not open, from its sheet row.
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet1 at ' 'Renumber Sheets'
+wait-log '^Drawings card sheet menu: Drawing1/Sheet1$'
+wait-log '^Drawing sheet row menu: D1 sheet 2: Rename… [|] Renumber Sheets [|] '
+wait-log '^Drawing command: (?=.*"cmd":"renumber_drawing_sheets")(?=.*"drawing":"D1")'
+wait-log '^Drawing sheets renumbered: 2 renamed$'
+wait-log '^Drawings card Drawing1/Sheet2 at '
+wait-idle
+expect-no-log '^Drawing opened: '
+expect-no-log '^Drawing sheet [0-9]+ shown$'
+expect-no-log '^Drawing sheet tabs: '
+expect-no-log '^Drawing command refused'
+key Escape
+expect-never 'TestDriver: FAIL'

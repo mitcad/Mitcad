@@ -3,11 +3,13 @@
 
 #include <functional>
 #include <utility>
+#include <vector>
 
 #include <QColor>
 #include <QHash>
 #include <QIcon>
 #include <QJsonObject>
+#include <QPair>
 #include <QPoint>
 #include <QRect>
 #include <QRegion>
@@ -160,6 +162,11 @@ struct BrowserNode {
     // `component` and `folder` those of the rows under it. Each of its
     // occurrences' rows shows its own values after its name.
     ComponentVariants,
+    // Saved Positions of the assembly (mitcad#3705, follow-up of
+    // mitcad#3395): the root's Positions folder and a row per Position (uid
+    // its id, name its name). A double-click shows the design there.
+    Positions,
+    Position,
   };
 
   Type type = Type::None;
@@ -190,15 +197,24 @@ struct BrowserNode {
   // (mitcad#1700): its eye is off whatever `visible` says (dimmed when only
   // the isolation hides it), and a click adds it to the isolation.
   bool isolatedOut = false;
-  // A component's row whose occurrence is itself isolated (mitcad#3243):
-  // the isolated marker left of its eye, whatever its eye shows. Not a row
-  // that Isolate shows only through a parent, a child or a body.
+  // A component's row whose occurrence is itself isolated (mitcad#3243),
+  // or a body's row whose body is itself isolated in its occurrence
+  // (mitcad#3604): the isolated marker left of its eye, whatever its eye
+  // shows. Not a row that Isolate shows only through a parent, a child or
+  // a body, nor the same body in another occurrence.
   bool isolatedTarget = false;
   // A body's or a sketch's row whose Selectable is off in its occurrence
   // (mitcad#3244, DocumentSnapshot::unselectable): the view does not pick
   // its geometry; the unselectable marker left of its eye, whatever its
   // eye shows.
   bool unselectable = false;
+  // A placed component's row (mitcad#3494): its Assembly Pose marker left
+  // of its eye, in the isolated marker's place when neither that nor the
+  // unselectable marker is there: "on" while an unjoined occurrence's
+  // Assembly Pose is on (it can be posed in the view), "as_built" while a
+  // joined one's is off (it shows where it is built); empty for the
+  // defaults. A click on it turns the Assembly Pose off or on.
+  QString assemblyPose;
   // A row under a hidden occurrence (mitcad#1995): the nearest one's name
   // (`Fairlead:1`) and the paths of every hidden occurrence above it, the
   // outermost first; empty when none. Its light bulb on, its eye is the
@@ -527,6 +543,35 @@ public:
   // expanded: <n> rows (<visible> visible)". Later rebuilds keep the rows as
   // they are.
   void designOpened();
+  // Fold state that follows an occurrence moved to another parent
+  // (mitcad#3632, GitHub mitcad/Mitcad#1229): Move to Component…, a drag
+  // onto another component's row, several rows or a rigid group at once,
+  // and the Undo and Redo of it. A moved occurrence keeps its uid and its
+  // component and only its path changes, so each rebuild pairs the
+  // occurrence paths gone since the last one with the new ones of the same
+  // uid and component (`before` and `after`: path and "uid|component", in
+  // the tree's order). A component placed twice moves in both placements;
+  // each new path takes the gone one that shares the most of its path, the
+  // first in the tree's order on a tie. Returned: by old path, the new one.
+  static QHash<QString, QString> movedOccurrences(const QVector<QPair<QString, QString>>& before,
+                                                  const QVector<QPair<QString, QString>>& after);
+  // The rows' fold states (by row key, whose occurrence is the part after
+  // its last @) re-keyed to the new paths of `moved`; a state left at a new
+  // path from an earlier visit is dropped first.
+  static void moveFoldKeys(QHash<QString, bool>& expanded, const QHash<QString, QString>& moved);
+  // Paste and Paste New of a component (mitcad#3665, GitHub
+  // mitcad/Mitcad#1256): the copy's rows open and fold as the copied
+  // occurrence's (`source`, its path) do when Paste is chosen. Taken before
+  // the paste command runs: its rebuild gives the first new occurrence that
+  // is not inside another new one the source's states, matched row by row
+  // by kind and name, else by kind in order (Paste New's renamed rows), so
+  // that rows the copy has and the source has not keep their defaults.
+  // carryFoldTo then names the pasted occurrence's path (empty: the paste
+  // was refused, nothing is carried); it is applied there at once if its
+  // rows are already built and the rebuild did not carry it. Logged:
+  // "Browser folds carried from <source row> to <copy row>".
+  void carryFoldFrom(const QString& source);
+  void carryFoldTo(const QString& path);
   // The height the rows can have without scrolling, which designOpened fits
   // them to: the tree's viewport (the Docked layout's dock), unless a
   // layout whose panel grows with its rows gives its largest height here
@@ -542,6 +587,23 @@ public:
   void startRename(const BrowserNode& node);
   void setPresentationRenamer(std::function<bool(const QString& key)> renamer) {
     m_presentationRenamer = std::move(renamer);
+  }
+  // The control a linked component's row shows in its Activate radio
+  // button's place (mitcad#3617, BrowserController): None, the radio button
+  // as on any component's row; Unavailable, the radio button disabled (a
+  // click on it changes nothing); EditInPlace, the Edit in Place button
+  // (the `edit` icon). `tooltip` is the control's tooltip and the row's
+  // accessible description. Asked for each component row (its component's
+  // uid) when the rows are built; a click on the control is activateClicked
+  // as before. Logged "Browser linked control <path>: unavailable|Edit in
+  // Place" when a row's control changes.
+  enum class LinkedControl { None, Unavailable, EditInPlace };
+  struct LinkedRowControl {
+    LinkedControl control = LinkedControl::None;
+    QString tooltip;
+  };
+  void setLinkedRows(std::function<LinkedRowControl(const QString& component)> rows) {
+    m_linkedRows = std::move(rows);
   }
   // Closes an open rename editor without renaming; false when none is open.
   bool cancelEditing();
@@ -717,6 +779,8 @@ signals:
   // The items of rows another presentation selected.
   void itemsPicked(const mitcad::Selection& items);
   void eyeClicked(const mitcad::BrowserNode& node);
+  // The Assembly Pose marker left of a component row's eye (mitcad#3494).
+  void assemblyPoseClicked(const mitcad::BrowserNode& node);
   void activateClicked(const mitcad::BrowserNode& node);
   // The Root row's preset icon clicked (mitcad#3547): Design Policy for the
   // root, its presets checked against what the root holds.
@@ -857,6 +921,8 @@ private:
   QString m_loggedMakeMarkers;           // the markers' log line, as last logged
   // "Browser Root preset: hybrid" (mitcad#3547), as last logged.
   QString m_loggedRootPreset;
+  // "Browser active component: Root/Child:1" (mitcad#3637), as last logged.
+  QString m_loggedActiveComponent;
   // The geometry link markers (mitcad#3288) of the rows just built: each
   // end of every feature's `geometryLinks` marks its feature's rows at its
   // occurrence, or where the arrangement has none, its body's rows, the
@@ -911,6 +977,32 @@ private:
   BrowserTree* m_tree = nullptr;
   QHash<QTreeWidgetItem*, BrowserNode> m_nodes;
   QHash<QString, bool> m_expanded; // by row key
+  // The occurrences of the last rebuild (mitcad#3632): path and
+  // "uid|component", in the tree's order (movedOccurrences), and the paths
+  // the current rebuild added that no gone occurrence moved to, in the
+  // tree's order (mitcad#3665).
+  QVector<QPair<QString, QString>> m_occurrenceIds;
+  QStringList m_newOccurrences;
+  // A copied occurrence's rows' fold states (mitcad#3665, carryFoldFrom):
+  // each row by kind and name, with its rows below.
+  struct FoldTemplate {
+    BrowserNode::Type type = BrowserNode::Type::None;
+    QString name;
+    bool expanded = false;
+    bool branch = false; // the source row had rows under it: `expanded` counts
+    std::vector<FoldTemplate> children;
+  };
+  bool m_carryFold = false; // a template waits for its copy's rows
+  FoldTemplate m_carriedFold;
+  QString m_carriedFoldSource; // the source row's path, for the log line
+  QString m_carriedFoldTarget; // empty: the first new occurrence of the next rebuild
+  void captureFold(const QTreeWidgetItem* item, FoldTemplate* into) const;
+  void applyFold(QTreeWidgetItem* item, const FoldTemplate& from);
+  // Applies the waiting template to the occurrence at `path` when its row
+  // is built; true when it did.
+  bool applyCarriedFold(const QString& path);
+  // The occurrence's own row at `path` (not a selection set's link).
+  QTreeWidgetItem* occurrenceRow(const QString& path) const;
   QHash<QString, QString> m_loggedLevels; // the rows' levels last logged, by path (mitcad#1040)
   // A linked subassembly's row and failure last logged, by path (mitcad#2695).
   QHash<QString, QString> m_loggedLinkRows;
@@ -946,6 +1038,9 @@ private:
   // logged last with the unselectable marker, by path.
   Selection m_unselectable;
   QSet<QString> m_loggedUnselectable;
+  // The rows logged last with an Assembly Pose marker, by path, with the
+  // marker (mitcad#3494).
+  QHash<QString, QString> m_loggedAssemblyPoses;
   // The rows logged last as hidden with a parent, by path (mitcad#1995),
   // and the hidden occurrences above the rows being added now (their
   // nearest one's name, their paths).
@@ -1017,6 +1112,11 @@ private:
   bool m_fitQueued = false;
   std::function<int()> m_availableHeight; // setAvailableHeight
   std::function<bool(const QString&)> m_presentationRenamer; // setPresentationRenamer
+  std::function<LinkedRowControl(const QString&)> m_linkedRows; // setLinkedRows (mitcad#3617)
+  // A component row's linked control (setLinkedRows) set on its item, and
+  // the controls last logged, by path.
+  void markLinkedControl(QTreeWidgetItem* item, const QString& component);
+  QHash<QString, QString> m_loggedLinkedControls;
   // The joint row under the pointer (mitcad#523): jointHovered when it
   // changes ("uid@occurrence", empty: none).
   void hoverJoint(const BrowserNode& node);

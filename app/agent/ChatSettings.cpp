@@ -48,6 +48,7 @@ ChatSettings ChatSettings::load() {
   chosen.agent = settings.value(QStringLiteral("chat/agent"), chosen.agent).toString();
   chosen.approvals = approvalModeFromKey(settings.value(QStringLiteral("chat/approvals")).toString());
   chosen.history = settings.value(QStringLiteral("chat/history"), true).toBool();
+  chosen.askBeforeNewConversation = settings.value(QStringLiteral("chat/askBeforeNewConversation"), true).toBool();
   return chosen;
 }
 
@@ -56,6 +57,7 @@ void ChatSettings::save() const {
   settings.setValue(QStringLiteral("chat/agent"), agent);
   settings.setValue(QStringLiteral("chat/approvals"), approvalModeKey(approvals));
   settings.setValue(QStringLiteral("chat/history"), history);
+  settings.setValue(QStringLiteral("chat/askBeforeNewConversation"), askBeforeNewConversation);
 }
 
 QStringList alwaysAllowed(const QString& agent) {

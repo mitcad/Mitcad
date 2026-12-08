@@ -6,6 +6,7 @@
 
 #include <QDateTime>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 
 #include "NoticeLevel.hpp"
@@ -21,7 +22,8 @@ namespace mitcad {
 // `command`); empty for a message of the window's own. `subject`: what an
 // error is about, which a later success can put right (mitcad#2181:
 // `parameter/<name>` for a refused command on a parameter,
-// `feature/<uid>` for a failed feature); empty for none. `resolved`: put
+// `feature/<uid>` for a failed feature; mitcad#3715: `command/<cmd>/<target>`
+// for another refused model command, commandSubject); empty for none. `resolved`: put
 // right since (MessageLog::resolve). `places`: what a message about no
 // feature is about, painted while the pointer is over it (mitcad#3273: a
 // CAM operation's refusal, the point where the tool would first cut into
@@ -65,7 +67,9 @@ struct MessageEntry {
 // - An error put right goes (mitcad#2181): when what it is about (its
 //   subject) succeeds later, it goes from the band, shown in full or as
 //   the stub, and the band shows nothing until the next message (resolve).
-//   The history keeps it, marked put right.
+//   The history keeps it, marked put right. A refused model command's
+//   error is about the command and its target (mitcad#3715,
+//   commandSubject): only the same command's success on it puts it right.
 // - The history keeps this session's messages, newest first, at most
 //   kMaxEntries of them; nothing is saved.
 class MessageLog {
@@ -131,7 +135,8 @@ public:
   static bool sourceCovers(const QString& closing, const QString& raised);
   // What errors were about was put right (mitcad#2181: a later command on
   // the same parameter succeeded, a successful command of the Parameters
-  // dialog, a failed feature that computes again): every error whose
+  // dialog, a failed feature that computes again; mitcad#3715: the same
+  // model command succeeded on the same target): every error whose
   // subject is `subject` or within it (sourceCovers: `parameter` covers
   // `parameter/width`) is resolved. Shown in full, it goes; the stub does
   // not show it (the band shows nothing until the next message). The
@@ -141,6 +146,15 @@ public:
   // within `prefix` and not put right (`feature` for a failed
   // feature's); null for none.
   const MessageEntry* shownError(const QString& prefix) const;
+  // What a refused model command is about (mitcad#3715), which the same
+  // command's later success on the same target puts right:
+  // `command/<cmd>/<target>`, the target being the fields that name what
+  // the command acts on (`uid`, `feature`, `sketch`, `occurrence`, `path`,
+  // `name` and the like) as `key=value` pairs joined by commas and
+  // percent-encoded, so that no target covers another (sourceCovers), or
+  // `design` for a command on the whole design (`reorient_design`). Empty
+  // for a command without `cmd`.
+  static QString commandSubject(const QJsonObject& command);
 
   Shown shown() const;
   // The message shown in full; null unless shown() is Full.

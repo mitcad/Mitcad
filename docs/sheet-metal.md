@@ -533,7 +533,13 @@ in the same `(u, v)`, and the Refold of that Unfold gives the chart its folded
 embedding back, so they are wrapped onto the same circumferential and axial
 places. Material that is no longer the one panel (a flange, a bend, another
 panel), a bead or punch, or material past the cylinder's angle cannot be
-wrapped and is refused in words.
+wrapped and is refused in words. CLI: `cli.sheet_unfold_curved` (with its
+reopen pass) and `cli.sheet_unfold_curved_reported` (mitcad#3613: the reported
+design under `MITCAD_MITCAD_REPORTED`, a 30 degree panel 1 thick and 20 tall with
+a K-factor of 0.44: four circles evenly spaced on a square grid and a Hole at its
+middle on the blank, the Refold's volume and centre of mass placing them at their
+developed angles about the axis, also after undo, redo, an earlier edit and a
+reopen).
 
 `sheet_cut` is a thickness-normal material cut. It names the sheet, the sketch
 regions, a stationary panel and the bends opened to interpret that sketch.
@@ -1042,7 +1048,12 @@ Decisions made while closing the import gaps of mitcad#211:
 - **Relief depth.** Any positive depth behind the stationary tangent
   separates the moving material; the earlier minimum of one thickness was a
   convention that rules of half a thickness (the `.f3d` default) do not
-  follow.
+  follow. The depth runs from the stationary tangent (the bend's start
+  line on the face, where the position puts it) to the relief's tip
+  (`relief_tool`, `back = tangent - depth`); a Round relief's half circle
+  lies inside it, its center half the width short of the tip. The Flange
+  panel draws it there, with the flange's other sizes (mitcad#3717,
+  `core/model-api/src/commands.md` "A flange's sizes in the view").
 - **Tests.** CLI `sheet_flange_hem` (a 180-degree hem: volume `2000 +
   160 pi`, flat area `1000 + 72 pi`; `side_tangent` with `outer_tangent` at
   90 degrees; a wall 24 wide on a boundary of 20 with root notches of the

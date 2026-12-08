@@ -85,7 +85,7 @@ fn class(description: &str) -> Value {
 fn texture() -> Value {
     json!({
         "type": ["object", "null"],
-        "description": "The texture, or null for none: an image repeated over the body (path, or data: the image's bytes as base64 with path the file's name), size [width, height] in mm (default [100, 100]), rotation (radians), projection, and the set's other maps (normal, roughness, metalness, occlusion: each {path or data, channel, factor}) and source",
+        "description": "The texture, or null for none: an image repeated over the body (path, or data: the image's bytes as base64 with path the file's name), size [width, height] in mm (default [100, 100]), rotation (radians), projection, and the set's other maps (normal, roughness, metalness, occlusion: each {path or data, channel, factor}), source, and tint (a colour multiplying the image's)",
         "properties": {
             "path": text("The image file, relative to the design file's folder or absolute; with data, the name of the file the image came from"),
             "data": text("The image's bytes as base64 (embedded: no file is read)"),
@@ -96,7 +96,8 @@ fn texture() -> Value {
             "roughness": object("The roughness map"),
             "metalness": object("The metalness map"),
             "occlusion": object("The occlusion map"),
-            "source": object("Where the set came from: {id, asset, resolution, license, url}")
+            "source": object("Where the set came from: {id, asset, resolution, license, url}"),
+            "tint": color("A colour that multiplies the base colour image's (default white: the image as it is), so one image gives several colours, for example a darker wood")
         },
         "required": ["path"]
     })

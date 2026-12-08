@@ -54,7 +54,7 @@ native-click commandCancel
 expect-log '^Command Hole cancelled$'
 
 # Extrude: captions beside their controls, compact clear and flip, the
-# shared artwork and Edit Parameters in its title row, Local bodies,
+# shared artwork and Edit Parameters in its title row, Local Bodies,
 # fx and OK/Cancel in view without scrolling.
 mark
 click-visible-face
@@ -65,7 +65,7 @@ expect-log '^Selection card create chose Extrude$'
 expect-log '^Command Extrude started$'
 expect-log '^Extrude Profiles: 1 face '
 # A new Extrude starts at 0 mm (mitcad#2481): 10 mm typed, so that the
-# first preview chooses Join and Local bodies is shown.
+# first preview chooses Join and Local Bodies is shown.
 native-type input_distance '10 mm'
 wait-log '^Preview Extrude: ok' 30
 wait-idle 30

@@ -3,13 +3,13 @@
 """The logged menu orders of tools/ui-sort-menus-test.sh (mitcad#3260).
 
 A menu's entries are logged as "A | B > [C | D] | - | E": "-" a separator,
-a submenu as its title with its entries in brackets. Sorted means: within
-each section (between separators) the labels from A to Z, case-insensitive,
-in the interface language's order, and the same in every submenu.
+a submenu as its title with its entries in brackets. Sorted menus show
+one alphabetical list in the interface language, with a separator
+only under the context menu's Repeat and Recent Commands heading.
 
   sort-menus-check.py first <log>          the first run: the SOLID CREATE
       menu before and after the preference was turned on (the same entries
-      in each section, sorted after it), and the face's context menu sorted
+      in one list), and the face's context menu sorted
       with Solid and its More holding the entries they were built with; the
       browser's and the timeline's context menus (mitcad#3498) sorted, each
       with the entries it was built with (its "Context menu: " line).
@@ -19,6 +19,13 @@ in the interface language's order, and the same in every submenu.
       SOLID CREATE menu and the face's Solid and More as in the first run
       before the preference was on; the browser's and the timeline's
       context menus shown as built (no "Menu sorted" line).
+  sort-menus-check.py styles <log>         the Docked run (mitcad#3635):
+      the navigation bar's Visual Style and View › Visual Style sorted
+      after the preference was turned on, as configured again after it
+      was turned off.
+In the first, language and off runs the two Visual Style menus
+(mitcad#3635) as well: sorted with the entries they were
+configured with, and in the off run in that order again.
 Prints "ok   …" lines; exits 1 with "FAIL: …" lines on a failure.
 """
 
@@ -80,35 +87,40 @@ def sections(entries):
     return out
 
 
-def check_sorted(entries, language, where):
+def check_sorted(entries, language, where, heading=False):
+    groups = sections(entries)
     ok = True
-    for section in sections(entries):
-        labels = [label for label, _ in section]
-        if labels != sorted(labels, key=lambda label: key(label, language)):
-            fail(f"{where}: not from A to Z: {' | '.join(labels)}")
+    if len(groups) > 1:
+        if not heading or len(groups) != 2 or not (1 <= len(groups[0]) <= 2) or not groups[1]:
+            fail(f"{where}: unexpected separator in the sorted list")
             ok = False
-        for label, children in section:
-            if children is not None:
-                ok = check_sorted(children, language, f"{where} > {label}") and ok
+        if heading and language == "en":
+            title = [label for label, _ in groups[0]]
+            if not all(label.startswith("Repeat ") or label == "Recent Commands" for label in title):
+                fail(f"{where}: unexpected entries above the separator: {title}")
+                ok = False
+    labels = [label for label, _ in groups[-1]]
+    if labels != sorted(labels, key=lambda label: key(label, language)):
+        fail(f"{where}: not from A to Z: {' | '.join(labels)}")
+        ok = False
+    for label, children in groups[-1]:
+        if children is not None:
+            ok = check_sorted(children, language, f"{where} > {label}") and ok
     return ok
 
 
 def check_same(configured, shown, where):
-    """The same entries in each section, in any order; submenus likewise."""
-    first, second = sections(configured), sections(shown)
-    if len(first) != len(second):
-        fail(f"{where}: {len(second)} sections, configured {len(first)}")
+    """The same entries, ignoring order and separators, also in submenus."""
+    first = [entry for entry in configured if entry is not None]
+    second = [entry for entry in shown if entry is not None]
+    if Counter(label for label, _ in first) != Counter(label for label, _ in second):
+        fail(f"{where}: entries changed: {[label for label, _ in first]} -> {[label for label, _ in second]}")
         return False
     ok = True
-    for a, b in zip(first, second):
-        if Counter(label for label, _ in a) != Counter(label for label, _ in b):
-            fail(f"{where}: a section's entries changed: {[l for l, _ in a]} -> {[l for l, _ in b]}")
-            ok = False
-            continue
-        children = {label: sub for label, sub in b if sub is not None}
-        for label, sub in a:
-            if sub is not None:
-                ok = check_same(sub, children.get(label) or [], f"{where} > {label}") and ok
+    children = {label: sub for label, sub in second if sub is not None}
+    for label, sub in first:
+        if sub is not None:
+            ok = check_same(sub, children.get(label) or [], f"{where} > {label}") and ok
     return ok
 
 
@@ -145,6 +157,58 @@ RIBBON = "Ribbon menu SOLID/CREATE: "
 BROWSER = "Menu sorted browser menu: "
 TIMELINE = "Menu sorted timeline menu: "
 
+# The navigation bar's Visual Style and View › Visual Style (mitcad#3635):
+# sorted as they open, back in their configured order as they open after
+# the preference was turned off.
+STYLE_MENUS = (("navigation bar Visual Style", "the navigation bar's Visual Style"),
+               ("VIEW/VISUAL STYLE", "View › Visual Style"))
+
+
+def sorted_prefix(menu):
+    return f"Menu sorted {menu}: "
+
+
+def configured_prefix(menu):
+    return f"Menu in configured order {menu}: "
+
+
+def check_style_menus(log, start, language, configured=None):
+    """The two Visual Style menus logged sorted after the log's line
+    `start`: from A to Z, with their configured entries when supplied."""
+    for menu, name in STYLE_MENUS:
+        shown = after(lines(log, sorted_prefix(menu)), start)
+        if not shown:
+            fail(f"{name}: not logged sorted")
+            continue
+        ok = True
+        for rest in shown:
+            ok = check_sorted(parse(rest), language, name) and ok
+            if configured and menu in configured:
+                ok = check_same(parse(configured[menu]), parse(rest), name) and ok
+        if ok:
+            print(f"ok   {name} from A to Z ({language})")
+
+
+def check_style_menus_back(log, start, sorted_before):
+    """After the log's line `start` the two Visual Style menus logged in
+    their configured order again, not sorted, with the sorted menus'
+    entries (`sorted_before`, by menu) when known; returns
+    their configured entries by menu."""
+    found = {}
+    for menu, name in STYLE_MENUS:
+        if after(lines(log, sorted_prefix(menu)), start):
+            fail(f"{name}: shown sorted after the preference was off")
+        back = after(lines(log, configured_prefix(menu)), start)
+        if not back:
+            fail(f"{name}: not back in its configured order")
+            continue
+        found[menu] = back[-1]
+        earlier = sorted_before.get(menu)
+        if earlier is not None and not check_same(parse(back[-1]), parse(earlier), name):
+            continue
+        print(f"ok   {name} in its configured order again")
+    return found
+
 
 def check_panel_menus(log, start, language):
     """The browser's and the timeline's menus logged sorted after the log's
@@ -168,7 +232,7 @@ def check_panel_menus(log, start, language):
                 fail(f"{name}: entries differ from those built: {before_it[-1]} -> {rest}")
                 ok = False
         if ok:
-            print(f"ok   {name} from A to Z within its sections, the entries it was built with ({language})")
+            print(f"ok   {name} in one A-to-Z list with the entries it was built with ({language})")
 
 
 def first_run(log):
@@ -185,14 +249,19 @@ def first_run(log):
     if configured == shown:
         fail("the SOLID CREATE menu did not change its order")
     if check_sorted(shown, "en", "SOLID CREATE") and check_same(configured, shown, "SOLID CREATE"):
-        print("ok   the SOLID CREATE menu and its submenus from A to Z within their sections")
+        print("ok   the SOLID CREATE menu and its submenus from A to Z")
     context = after(lines(log, "Menu sorted context menu: "), on)
     if not context:
         fail("no sorted context menu logged")
         return
     menu = parse(context[-1])
-    if check_sorted(menu, "en", "the context menu"):
-        print("ok   the face's context menu and its submenus from A to Z within their sections")
+    if check_sorted(menu, "en", "the context menu", heading=True):
+        print("ok   the face's context menu and its submenus from A to Z")
+    selected = flat(context[-1])
+    if selected and selected[0].startswith("Repeat "):
+        selected = selected[1:]
+    if selected[:2] != ["Recent Commands", "-"]:
+        fail("the 3D context menu does not begin with its available heading commands")
     solid = next((entry[1] for entry in menu if entry and entry[0] == "Solid"), None)
     if solid is None:
         fail("no Solid submenu in the sorted context menu")
@@ -213,6 +282,18 @@ def first_run(log):
         if early:
             fail(f"'{prefix.strip()}' logged before the preference was on")
     check_panel_menus(log, on, "en")
+    # The navigation bar's Visual Style (mitcad#3635): its configured
+    # entries (logged without separators) before the preference, sorted
+    # with the same entries after it.
+    check_style_menus(log, on, "en")
+    configured = [rest for rest in before(lines(log, "Context menu: "), on) if rest.startswith("Shaded | ")]
+    shown = after(lines(log, sorted_prefix(STYLE_MENUS[0][0])), on)
+    if not configured or not shown:
+        fail("the navigation bar's Visual Style not logged before and after the preference")
+    elif Counter(flat(configured[-1])) != Counter(entry for entry in flat(shown[-1]) if entry != "-"):
+        fail(f"the navigation bar's Visual Style: entries changed: {configured[-1]} -> {shown[-1]}")
+    else:
+        print("ok   the navigation bar's Visual Style holds the entries it was configured with")
 
 
 def language_run(log, language):
@@ -222,9 +303,10 @@ def language_run(log, language):
         if not found:
             fail(f"{name}: not logged")
             continue
-        if check_sorted(parse(found[-1][1]), language, name):
+        if check_sorted(parse(found[-1][1]), language, name, heading=prefix == "Menu sorted context menu: "):
             print(f"ok   {name} from A to Z in the language's order ({language})")
     check_panel_menus(log, -1, language)
+    check_style_menus(log, -1, language)
 
 
 def off_run(log, first):
@@ -248,6 +330,47 @@ def off_run(log, first):
             fail(f"{name}: shown sorted after the preference was off")
         else:
             print(f"ok   {name} as built again")
+    # The two Visual Style menus (mitcad#3635): sorted before it was turned
+    # off, in the same window as configured after it, the bar's as in the
+    # first run before the preference was on.
+    sorted_before = {}
+    for menu, _ in STYLE_MENUS:
+        found = before(lines(log, sorted_prefix(menu)), off)
+        if found:
+            sorted_before[menu] = found[-1]
+    if sorted_before:
+        check_style_menus(log, -1, "en")
+    else:
+        fail("the Visual Style menus not logged sorted before the preference was off")
+    back = check_style_menus_back(log, off, sorted_before)
+    bar = back.get(STYLE_MENUS[0][0])
+    first_bar = [rest for rest in before(lines(first, "Context menu: "), on) if rest.startswith("Shaded | ")]
+    if bar is not None and first_bar:
+        if [entry for entry in flat(bar) if entry != "-"] != flat(first_bar[0]):
+            fail(f"the navigation bar's Visual Style: '{bar}', configured '{first_bar[0]}'")
+        else:
+            print("ok   the navigation bar's Visual Style in the first run's configured order")
+
+
+def styles_run(log):
+    on = index_of(log, "Preferences: sort menus on")
+    off = index_of(log, "Preferences: sort menus off")
+    if on is None or off is None or off < on:
+        fail("the preference was not turned on and then off")
+        return
+    for menu, name in STYLE_MENUS:
+        if before(lines(log, sorted_prefix(menu)), on):
+            fail(f"{name}: sorted before the preference was on")
+    sorted_lines = {}
+    for menu, name in STYLE_MENUS:
+        shown = [rest for at, rest in lines(log, sorted_prefix(menu)) if on < at < off]
+        if not shown:
+            fail(f"{name}: not logged sorted while the preference was on")
+            continue
+        sorted_lines[menu] = shown[-1]
+        if check_sorted(parse(shown[-1]), "en", name):
+            print(f"ok   {name} from A to Z (Docked)")
+    check_style_menus_back(log, off, sorted_lines)
 
 
 def main(arguments):
@@ -257,6 +380,8 @@ def main(arguments):
         language_run(arguments[1], arguments[2])
     elif len(arguments) >= 3 and arguments[0] == "off":
         off_run(arguments[1], arguments[2])
+    elif len(arguments) >= 2 and arguments[0] == "styles":
+        styles_run(arguments[1])
     else:
         print(__doc__)
         return 2

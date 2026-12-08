@@ -29,12 +29,24 @@
 //!   `r_std` the full profile's root radius (H/6 outside and H/8 inside on
 //!   the 60-degree profile, the Whitworth root, NPT's 0.033 P truncation).
 //!   A trapezoidal thread has a flat root and no such correction.
+//! - **Without a standard** (mitcad#3641, GitHub mitcad/Mitcad#1253): a
+//!   full-profile insert takes the 60-degree rule from the pitch as
+//!   always; a partial-profile one is corrected as an ISO thread's for a
+//!   60-degree insert (about 0.7578 P - r outside, 0.6495 P - r inside)
+//!   and as a Whitworth thread's for a 55-degree one; for another angle
+//!   the depth is not known and is refused in words until it is given.
+//!   The tip is the operation's Insert Tip Radius, else the tool's
+//!   ([`effective_tip`]).
 //!
 //! Tolerance classes are not applied: cut one, gauge it and trim on the
 //! wear offset.
 
 use super::engine::turning::ops::{external_thread_height, internal_thread_height};
 use crate::features::thread_table::{self, ThreadData, ThreadStandard};
+
+/// How far, degrees, an insert's angle may be from a form's for its tip
+/// correction to apply.
+const ANGLE_TOLERANCE: f64 = 0.5;
 
 /// A thread's profile, for its depth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,11 +144,15 @@ impl Form {
 
 /// The depth (radius) Threading cuts when none is given: the form's of the
 /// standard thread chosen at the pitch in use, with a partial-profile
-/// insert's correction for its tip radius (`tip`); without a standard, the
-/// depth from the pitch on the 60-degree rule (0.6134 P outside, 0.5413 P
-/// inside), whatever the tool, as Threading always took it. A
-/// partial-profile insert whose angle is not the form's, or on a
-/// trapezoidal thread, is refused in words: its correction is not known.
+/// insert's correction for its tip radius (`tip`, none for a full-profile
+/// insert). Without a standard, a full-profile insert takes the depth from
+/// the pitch on the 60-degree rule (0.6134 P outside, 0.5413 P inside),
+/// whatever its angle, as Threading always took it; a partial-profile one
+/// that depth corrected for its tip as an ISO thread's (a 60-degree
+/// insert) or a Whitworth thread's (a 55-degree one), mitcad#3641. A
+/// partial-profile insert whose angle is not the form's, of another angle
+/// without a standard, or on a trapezoidal thread, is refused in words:
+/// its correction is not known.
 pub fn auto_depth(
     form: Option<Form>,
     pitch: f64,
@@ -145,17 +161,34 @@ pub fn auto_depth(
     tip: Option<f64>,
 ) -> Result<f64, String> {
     let Some(form) = form else {
-        return Ok(if inside {
-            internal_thread_height(pitch)
-        } else {
-            external_thread_height(pitch)
-        });
+        let Some(tip) = tip else {
+            return Ok(if inside {
+                internal_thread_height(pitch)
+            } else {
+                external_thread_height(pitch)
+            });
+        };
+        // A partial-profile insert's tip sits deeper than a full-profile
+        // insert's root: uncorrected, the thread is cut too shallow and its
+        // nut does not go on. A 55-degree insert: a Whitworth thread typed
+        // without its standard.
+        let form = [Form::Iso, Form::Whitworth]
+            .into_iter()
+            .find(|f| (tool_angle - f.angle()).abs() <= ANGLE_TOLERANCE)
+            .ok_or_else(|| {
+                "A partial-profile insert's depth is known for 60 and 55-degree inserts: \
+                 choose the thread's standard or give the thread's depth."
+                    .to_owned()
+            })?;
+        // Both forms have a correction (only a trapezoidal root has none).
+        let correction = form.tip_correction(pitch, inside, tip).unwrap_or(0.0);
+        return Ok(form.depth(pitch, inside) + correction);
     };
     let full = form.depth(pitch, inside);
     let Some(tip) = tip else {
         return Ok(full);
     };
-    if (tool_angle - form.angle()).abs() > 0.5 {
+    if (tool_angle - form.angle()).abs() > ANGLE_TOLERANCE {
         return Err(
             "The partial-profile insert's angle is not the thread's: give the thread's depth."
                 .to_owned(),
@@ -169,6 +202,22 @@ pub fn auto_depth(
                 .to_owned(),
         ),
     }
+}
+
+/// The insert's tip radius the depth left out is worked out for
+/// (mitcad#3641): the operation's Insert Tip Radius (`operation`), else the
+/// tool's (`tool`, none for a full-profile insert). With a standard chosen
+/// the tool's always counts, as since mitcad#2782; without one only on an
+/// operation that takes up the correction (`corrected`: made since
+/// mitcad#3641, or given an Insert Tip Radius), so that an operation saved
+/// before keeps the depth it was cut with.
+pub fn effective_tip(
+    operation: Option<f64>,
+    tool: Option<f64>,
+    standard: bool,
+    corrected: bool,
+) -> Option<f64> {
+    operation.or(if standard || corrected { tool } else { None })
 }
 
 /// A standard thread's numbers for Turn Threading.
@@ -274,13 +323,72 @@ mod tests {
         assert!(near(Form::Npt.depth(1.814, false), 1.4512));
         // Tr16x4: 0.5 P + 0.25.
         assert!(near(Form::Trapezoidal.depth(4.0, false), 2.25));
-        // Without a standard: the pitch's 60-degree rule whatever the tool,
-        // a 55-degree one too, as before.
+        // Without a standard: the pitch's 60-degree rule whatever the
+        // full-profile tool, a 55-degree one too, as before.
         assert_eq!(auto_depth(None, 2.0, false, 55.0, None), Ok(0.6134 * 2.0));
+        assert_eq!(auto_depth(None, 2.0, true, 60.0, None), Ok(0.5413 * 2.0));
+    }
+
+    #[test]
+    fn a_partial_profile_insert_without_a_standard_is_corrected_too() {
+        // 60 degrees, P 2 in a bore, tip 0.1: 0.6495 P less the tip, as an
+        // ISO nut chosen from the table (it was 0.5413 P, too shallow).
+        let bore = auto_depth(None, 2.0, true, 60.0, Some(0.1)).unwrap();
+        assert!(near(bore, 0.6495 * 2.0 - 0.1), "{bore}");
         assert_eq!(
-            auto_depth(None, 2.0, true, 60.0, Some(0.1)),
-            Ok(0.5413 * 2.0)
+            Ok(bore),
+            auto_depth(Some(Form::Iso), 2.0, true, 60.0, Some(0.1))
         );
+        // Outside, P 1.75, tip 0.05: 0.7578 P less the tip.
+        let bolt = auto_depth(None, 1.75, false, 60.0, Some(0.05)).unwrap();
+        assert!(near(bolt, 0.7578 * 1.75 - 0.05), "{bolt}");
+        // 1/2-13 UNC with a 0.05 mm tip (GitHub mitcad/Mitcad#1253): 1.4305
+        // deep in place of the full profile's 1.1985.
+        let unc = 25.4 / 13.0;
+        assert!(near(
+            auto_depth(None, unc, false, 60.0, None).unwrap(),
+            1.1985
+        ));
+        assert!(near(
+            auto_depth(None, unc, false, 60.0, Some(0.05)).unwrap(),
+            1.4305
+        ));
+        // A sharp tip (0): the deepest.
+        assert!(near(
+            auto_depth(None, 2.0, false, 60.0, Some(0.0)).unwrap(),
+            0.6134 * 2.0 + 0.866025 * 2.0 / 6.0
+        ));
+        // Within the angle's tolerance.
+        assert_eq!(
+            auto_depth(None, 2.0, false, 60.4, Some(0.1)),
+            auto_depth(None, 2.0, false, 60.0, Some(0.1))
+        );
+        // A 55-degree insert: a Whitworth thread's.
+        assert_eq!(
+            auto_depth(None, 1.814, false, 55.0, Some(0.1)),
+            auto_depth(Some(Form::Whitworth), 1.814, false, 55.0, Some(0.1))
+        );
+        // Another angle: refused in words, with what to do.
+        let refused = auto_depth(None, 2.0, false, 29.0, Some(0.1)).unwrap_err();
+        assert!(
+            refused.starts_with("A partial-profile insert's depth is known for 60 and 55-degree")
+                && refused.ends_with("choose the thread's standard or give the thread's depth."),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn the_operations_tip_in_place_of_the_tools() {
+        // The operation's wins, a zero too.
+        assert_eq!(effective_tip(Some(0.05), None, false, false), Some(0.05));
+        assert_eq!(effective_tip(Some(0.0), Some(0.1), true, true), Some(0.0));
+        // The tool's with a standard, or without one when corrected.
+        assert_eq!(effective_tip(None, Some(0.1), true, false), Some(0.1));
+        assert_eq!(effective_tip(None, Some(0.1), false, true), Some(0.1));
+        // An operation saved before mitcad#3641 without a standard: none.
+        assert_eq!(effective_tip(None, Some(0.1), false, false), None);
+        // A full-profile tool: none.
+        assert_eq!(effective_tip(None, None, false, true), None);
     }
 
     #[test]

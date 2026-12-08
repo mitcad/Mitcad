@@ -29,7 +29,7 @@
   {"cmd":"sketch.create"},
   {"cmd":"sketch.add_circle","sketch":"F10","center":[350,2],"diameter":12},
   {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F10","region":"r{c1}"}],"extent":{"type":"through_all","both_sides":true},"operation":"cut","participants":["F8.b0"]}},
-  {"expect":{"feature":"F11","status":"ok","body":"F8.b0"}},
+  {"expect":{"feature":"F11","status":"warning","error_contains":"the body is no longer sheet metal and has no Flat Pattern: ","body":"F8.b0"}},
   {"expect":{"query":{"query":"sheet_state","body":"F8.b0"},"result":{"status":"invalid","invalidated":{"feature":"F11"}}}},
   {"comment":"The sheets of Base and Web untouched so far."},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},

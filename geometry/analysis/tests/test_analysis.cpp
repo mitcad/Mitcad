@@ -980,6 +980,28 @@ void test_lengths_and_circles() {
   CHECK(throws([&] { mitcad::analysis::point(rim); }));
 }
 
+// A face's total boundary length (mitcad#3551): the outer boundary and
+// every hole's added together; a cylinder's seam bounds nothing.
+void test_boundary_lengths() {
+  using mitcad::analysis::boundary_length;
+  // A 30 x 20 face of a box: its outline.
+  const TopoDS_Shape plain = box(0, 0, 0, 30, 20, 10);
+  CHECK(near(boundary_length(face_with_normal(plain, 0, 0, 1)), 100.0));
+  // The same face with a round hole of radius 4 through it: the hole's
+  // circle is added to the outline.
+  const TopoDS_Shape drilled =
+      BRepAlgoAPI_Cut(plain, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(15, 10, -1), gp::DZ()), 4.0, 12.0).Shape())
+          .Shape();
+  CHECK(near(boundary_length(face_with_normal(drilled, 0, 0, 1)), 100.0 + 8.0 * kPi, 1e-6));
+  // A cylinder's wall: its two rims, not its seam.
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(5.0, 20.0).Shape();
+  CHECK(near(boundary_length(face_of_type(cylinder, GeomAbs_Cylinder)), 20.0 * kPi, 1e-6));
+  // A cone's side: its base rim; the apex is a degenerated edge.
+  const TopoDS_Shape cone = BRepPrimAPI_MakeCone(5.0, 0.0, 10.0).Shape();
+  CHECK(near(boundary_length(face_of_type(cone, GeomAbs_Cone)), 10.0 * kPi, 1e-6));
+  CHECK(throws([&] { boundary_length(circular_edge(cylinder)); }));
+}
+
 void test_interference() {
   const std::vector<TopoDS_Shape> bodies = {
       box(0, 0, 0, 10, 10, 10),  // 0
@@ -1472,6 +1494,7 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_mesh_sections();
     test_compare();
     test_surface_distances();
+    test_boundary_lengths();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;

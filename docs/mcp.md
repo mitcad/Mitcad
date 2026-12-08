@@ -1376,6 +1376,13 @@ change. Both are then one undo step.
   "<base64>", "name": "result.png"}]`: PNG or JPEG, at most 4 MB each;
   `remove_comment_attachment` removes one. The headless server does the
   same.
+- **Editing** (mitcad#3549). `edit_comment` changes a comment, or with
+  `reply` (from 1) one of its replies, whoever wrote it: a new `text`,
+  `remove_attachments` (`["A2"]`) and `attachments` to add, checked
+  whole first and applied as one undo step; the author, the time, the
+  status and the resolution stay. MCP sets no author on it. An effective
+  edit grows `revision` and notifies the subscribers; one that changes
+  nothing (`changed: false`) does not. The headless server does the same.
 
 **An external agent's loop** (mitcad#2010). Any MCP client can use the
 comments as its conversation with the user, without an adapter of its

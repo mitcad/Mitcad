@@ -618,6 +618,16 @@ fn material_specs(scene: &Scene, material: &Material, path: Path, out: &mut Vec<
             false,
             Some(Value::Token("sRGB".to_owned())),
         );
+        // The appearance's tint (mitcad#3712) scales the image's linear
+        // colour, as glTF's base colour factor does.
+        if let Some([r, g, b]) = material.tint {
+            t.attribute(
+                "inputs:scale",
+                "float4",
+                false,
+                Some(Value::Vec4f([r as f32, g as f32, b as f32, 1.0])),
+            );
+        }
         t.connection("inputs:st", "float2", st_path.property("outputs:result"));
         t.attribute(
             "inputs:wrapS",

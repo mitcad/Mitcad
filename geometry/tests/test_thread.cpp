@@ -8,7 +8,8 @@
 // multi-start threads and the trapezoidal profile (mitcad#893); a shank
 // whose end under a serrated head is uneven (mitcad#901); the run-outs
 // into a countersink and along the chamfers of a partial thread's ends
-// inside its face (mitcad#1300).
+// inside its face (mitcad#1300); the 55-degree Whitworth and ISO 7-1
+// profile, straight and tapered (mitcad#3606).
 
 #include <algorithm>
 #include <chrono>
@@ -27,6 +28,7 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_Section.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -1357,6 +1359,204 @@ void test_trapezoidal_threads() {
   CHECK(throws_with([&] { modeled_thread(*rod, wrong); }, "flank angle"));
 }
 
+// A straight run of a section's edges in the half plane of an axial
+// section: its radius and height at its ends, the lower end first.
+struct SectionRun {
+  double r0;
+  double z0;
+  double r1;
+  double z1;
+
+  double slope() const { return (r1 - r0) / (z1 - z0); }
+};
+
+// The straight runs of the section of `shape` in the half plane at the
+// angle `theta` about the Z axis that lie between the heights `low` and
+// `high` and are not across the axis (crests, roots and flanks): each edge
+// whose middle lies on its chord, the edges that go on in one line joined.
+std::vector<SectionRun> section_runs(const Shape& shape, double theta, double low, double high) {
+  const gp_Dir out(std::cos(theta), std::sin(theta), 0.0);
+  const gp_Dir across(-std::sin(theta), std::cos(theta), 0.0);
+  BRepAlgoAPI_Section section(shape.occt(), gp_Pln(gp_Pnt(0, 0, 0), across), false);
+  section.Build();
+  std::vector<SectionRun> runs;
+  if (!section.IsDone()) {
+    return runs;
+  }
+  const auto radial = [&](const gp_Pnt& p) { return p.X() * out.X() + p.Y() * out.Y(); };
+  for (TopExp_Explorer e(section.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
+    const BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));
+    gp_Pnt a = c.Value(c.FirstParameter());
+    gp_Pnt b = c.Value(c.LastParameter());
+    const gp_Pnt m = c.Value(0.5 * (c.FirstParameter() + c.LastParameter()));
+    if (radial(a) <= 0.0 || radial(b) <= 0.0) {
+      continue;
+    }
+    if (a.Z() > b.Z()) {
+      std::swap(a, b);
+    }
+    const double dz = b.Z() - a.Z();
+    if (dz < 1.0e-4) {
+      continue;
+    }
+    const double along = (m.Z() - a.Z()) / dz;
+    if (std::abs(radial(a) + along * (radial(b) - radial(a)) - radial(m)) > 1.0e-6) {
+      continue;
+    }
+    runs.push_back({radial(a), a.Z(), radial(b), b.Z()});
+  }
+  std::sort(runs.begin(), runs.end(), [](const SectionRun& x, const SectionRun& y) { return x.z0 < y.z0; });
+  std::vector<SectionRun> joined;
+  for (const SectionRun& run : runs) {
+    bool on = false;
+    for (SectionRun& j : joined) {
+      if (std::abs(j.z1 - run.z0) < 1.0e-6 && std::abs(j.r1 - run.r0) < 1.0e-6 &&
+          std::abs(j.slope() - run.slope()) < 1.0e-6) {
+        j.r1 = run.r1;
+        j.z1 = run.z1;
+        on = true;
+        break;
+      }
+    }
+    if (!on) {
+      joined.push_back(run);
+    }
+  }
+  std::vector<SectionRun> inside_heights;
+  for (const SectionRun& run : joined) {
+    if (run.z0 > low && run.z1 < high) {
+      inside_heights.push_back(run);
+    }
+  }
+  return inside_heights;
+}
+
+// The widths along the axis of the runs of `runs` on the line of radius
+// `r(z)` = `at_zero` + `slope` z (within 1e-5).
+std::vector<double> flats_on(const std::vector<SectionRun>& runs, double at_zero, double slope) {
+  std::vector<double> widths;
+  for (const SectionRun& run : runs) {
+    if (std::abs(run.r0 - (at_zero + slope * run.z0)) < 1.0e-5 &&
+        std::abs(run.r1 - (at_zero + slope * run.z1)) < 1.0e-5) {
+      widths.push_back(run.z1 - run.z0);
+    }
+  }
+  return widths;
+}
+
+// Whether there are at least `count` widths, each `width` within `tolerance`.
+bool all_near(const std::vector<double>& widths, std::size_t count, double width, double tolerance) {
+  if (widths.size() < count) {
+    std::fprintf(stderr, "  %zu flats, wanted %zu or more\n", widths.size(), count);
+    return false;
+  }
+  bool near = true;
+  for (const double w : widths) {
+    if (std::abs(w - width) > tolerance) {
+      std::fprintf(stderr, "  a flat %.9f wide, wanted %.9f\n", w, width);
+      near = false;
+    }
+  }
+  return near;
+}
+
+// The Whitworth and ISO 7-1 threads (mitcad#3606): the 55-degree profile,
+// flanks at 27.5 degrees to the radius, h = 0.640327 P deep between the
+// major and minor diameters, half a pitch wide at the pitch diameter, so
+// that its flat crests and roots are P/6 wide (the standard's truncation;
+// the standard rounds them). 3/4-12 BSF on a shaft of its major diameter
+// and in a plate bored to its minor one: valid solids, the volumes of the
+// exact profile, and the crests and roots in an axial section P/6 wide
+// within 1e-6 mm. R 1/2 tapered 1:16 on a shaft: a valid solid, its roots
+// P/6 wide along the axis; its crests lie on the cone of the major
+// diameter, where the flanks of grooves a pitch apart, the next one k P
+// further out (k the cone's growth per length), leave them P (1/6 - e^2) /
+// (1 - e^2) wide, e = k tan 27.5 (4e-4 mm narrower than P/6); both within
+// 1e-5 mm, the taper's helix and grooves being swept to 1e-6.
+void test_whitworth_threads() {
+  const double flank = 27.5 * kPi / 180.0;
+  const double tan55 = std::tan(flank);
+  const double pitch = 25.4 / 12.0;
+  const double h = 0.640327 * pitch;
+  const Diameters bsf{19.05, 19.05 - 2.0 * h, 19.05 - h};
+  // P/2 - h tan 27.5: P/6 (h is rounded to six digits: 3.4e-7 mm off).
+  const double flat = pitch / 2.0 - h * tan55;
+  CHECK(std::abs(flat - pitch / 6.0) < 1.0e-6);
+  CHECK(std::abs(flat - 0.3528) < 1.0e-4);
+  const double theta = 1.0;
+
+  // On a shaft of the major diameter, 12 long.
+  const ShapePtr rod = extrude("F2", {circle(1, 0, 0, bsf.major / 2.0)}, 0, 12);
+  ThreadSpec bolt = spec_of("F3", "F2:side(c1)", pitch, bsf);
+  bolt.flank_angle = flank;
+  const ShapePtr screw = modeled_thread(*rod, bolt);
+  CHECK(BRepCheck_Analyzer(screw->occt()).IsValid());
+  CHECK(!screw->find_faces("F3:thread(F2:side(c1))").empty());
+  const double exact = 12 * flanked_bolt_per_mm(pitch, bsf, tan55);
+  CHECK_NEAR_TOL(volume(*screw), exact, 2e-5);
+  // The 60-degree profile of the same diameters has less material: with
+  // the diameters fixed, the flank angle only moves material across the
+  // pitch diameter, so the teeth differ by their curvature alone (37.0305
+  // against 36.9606 mm2 per mm, 0.84 mm3 over the 12 mm), still more than
+  // ten times what the volume's tolerance above allows (0.06 mm3).
+  const double sixty = 12 * flanked_bolt_per_mm(pitch, bsf, kTan30);
+  CHECK(exact - sixty > 10.0 * 2e-5 * exact);
+  const std::vector<SectionRun> outside = section_runs(*screw, theta, 2.0, 10.0);
+  CHECK(all_near(flats_on(outside, bsf.major / 2.0, 0.0), 2, flat, 1.0e-6));
+  CHECK(all_near(flats_on(outside, bsf.minor / 2.0, 0.0), 2, flat, 1.0e-6));
+
+  // In a plate 12 thick bored to the minor diameter (a ring's inner face,
+  // the reported case).
+  const ShapePtr plate = extrude("F2", {rectangle(1, -20, -20, 40, 40)}, 0, 12);
+  const ShapePtr drill = extrude("F3", {circle(5, 0, 0, bsf.minor / 2.0)}, -1, 13);
+  const ShapePtr ring = boolean(BooleanOp::Cut, {plate.get()}, *drill).pieces.at(0).shape;
+  ThreadSpec tapped = spec_of("F4", "F3:side(c5)", pitch, bsf);
+  tapped.flank_angle = flank;
+  const ShapePtr nut = modeled_thread(*ring, tapped);
+  CHECK(BRepCheck_Analyzer(nut->occt()).IsValid());
+  CHECK(!nut->find_faces("F4:thread(F3:side(c5))").empty());
+  CHECK_NEAR_TOL(volume(*nut), 40 * 40 * 12 - 12 * flanked_nut_hole_per_mm(pitch, bsf, tan55), 2e-5);
+  const std::vector<SectionRun> inner = section_runs(*nut, theta, 2.0, 10.0);
+  CHECK(all_near(flats_on(inner, bsf.minor / 2.0, 0.0), 2, flat, 1.0e-6));
+  CHECK(all_near(flats_on(inner, bsf.major / 2.0, 0.0), 2, flat, 1.0e-6));
+
+  // R 1/2 (14 threads per inch) on a shaft of 22 standing on a plate: its
+  // top is the free end, where it starts at its diameters there (the
+  // gauge diameter less the gauge length's taper, 8.2 / 16), growing down
+  // by 1/32 on the radius per length.
+  const double p14 = 25.4 / 14.0;
+  const double h14 = 0.640327 * p14;
+  const double start = 20.955 - h14 - 8.2 / 16.0;
+  const ShapePtr base = extrude("F2", {rectangle(1, -20, -20, 40, 40)}, -5, 0);
+  const ShapePtr shaft = extrude("F3", {circle(5, 0, 0, 11.0)}, 0, 15);
+  const ShapePtr pipe = boolean(BooleanOp::Join, {base.get()}, *shaft).pieces.at(0).shape;
+  ThreadSpec r = spec_of("F4", "F3:side(c5)", p14, {start + h14, start - h14, start});
+  r.flank_angle = flank;
+  r.taper = 1.0 / 16.0;
+  r.taper_high_end = true;
+  const ShapePtr threaded = modeled_thread(*pipe, r);
+  CHECK(BRepCheck_Analyzer(threaded->occt()).IsValid());
+  CHECK(!threaded->find_faces("F4:thread(F3:side(c5))").empty());
+  const double k = -1.0 / 32.0;
+  const std::vector<SectionRun> tapered = section_runs(*threaded, theta, 3.0, 12.0);
+  // The roots: along the axis, each at the minor cone where its groove is.
+  std::vector<double> roots;
+  for (const SectionRun& run : tapered) {
+    const double middle = 0.5 * (run.z0 + run.z1);
+    if (std::abs(run.r1 - run.r0) < 1.0e-6 &&
+        std::abs(run.r0 - ((start - h14) / 2.0 + k * (middle - 15.0))) < 1.0e-3) {
+      roots.push_back(run.z1 - run.z0);
+    }
+  }
+  CHECK(all_near(roots, 3, p14 / 2.0 - h14 * tan55, 1.0e-5));
+  // The crests: on the major cone.
+  const double e = k * tan55;
+  const double crest = (0.75 * p14 - 0.5 * h14 * tan55 + e * p14) / (1.0 + e) -
+                       (0.25 * p14 + 0.5 * h14 * tan55) / (1.0 - e);
+  CHECK(std::abs(crest - p14 * (1.0 / 6.0 - e * e) / (1.0 - e * e)) < 1.0e-6);
+  CHECK(all_near(flats_on(tapered, (start + h14) / 2.0 - k * 15.0, k), 3, crest, 1.0e-5));
+}
+
 namespace {
 
 // The faces' names of a shape: each face's sorted and joined, all of them
@@ -2172,6 +2372,7 @@ void thread_tests_1() {
   guarded("test_thread_pieces_join_smoothly", test_thread_pieces_join_smoothly);
   guarded("test_custom_pitch", test_custom_pitch);
   guarded("test_thread_runs_out_into_a_countersink", test_thread_runs_out_into_a_countersink);
+  guarded("test_whitworth_threads", test_whitworth_threads);
 }
 
 void thread_tests_2() {

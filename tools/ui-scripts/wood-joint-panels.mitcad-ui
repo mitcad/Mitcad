@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# Wood Joint between two Build panels (mitcad#2604, step 2) through the real
+# UI, with the volumes the model reports, on wood-joint-panels.json (the
+# layout of cli.build_panel_joint: three joists on edge along Y, O1 to O3,
+# an 18 mm sheet on their tops, C4 O4, 73728000 mm3, and an 18 mm sheet on
+# the middle joist's side, C5 O5, 5328000 mm3, whose top edge lies under
+# the first). Shared by tools/ui-wood-joint-panels-test.sh (Linux),
+# tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh.
+#   1. Type Dado: a face of the standing sheet picked where O5 shows it as
+#      the End Face, the lying sheet where O4 shows it as the Other Part,
+#      Depth 6, OK: build_panel_joint in one undo step; the standing sheet
+#      grows 6 up into the lying one (2000 x 6 x 18 = 216000 mm3 more), the
+#      lying sheet loses the dado, 18.2 x 6.1 x 2000 = 222040 mm3.
+#   2. Undo: both sheets as they were, in one step.
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+expect-model-bodies 5 121680000
+capture-undo-depth start
+
+# 1. A dado from the standing sheet into the lying one.
+mark
+command build.joint
+wait-log '^Command Wood Joint started'
+wait-log '^Pick places:'
+click-pick ' in O5 at '
+wait-log '^Wood Joint End Face: 1 face'
+# The Other Part's pick places are logged again right after the end face's
+# pick; click-pick reads the last list.
+mark
+click-pick ' in O4 at '
+wait-log '^Wood Joint Other Part: 1 body'
+mark
+type-in '^Panel Wood Joint input depth at ' '6'
+# Depth 6 is the panel's default, so typing it starts no new preview, and
+# between Build panels the panel shows none before OK: the volumes after OK
+# are the check, as in the earlier version of this test.
+wait-log '^Panel field depth: 6$' 30
+wait-idle
+key Return
+capture standing '\(F[0-9]+\.b0\): volume 5328000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${standing} 5544000
+capture lying '\(F[0-9]+\.b0\): volume 73728000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${lying} 73505960
+expect-undo-depth ${start} 1
+
+# 2. Undo: both sheets as they were.
+wait-idle
+mark
+key ctrl+z
+capture standing '\(F[0-9]+\.b0\): volume 5544000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${standing} 5328000
+capture lying '\(F[0-9]+\.b0\): volume 73505960\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${lying} 73728000
+expect-undo-depth ${start} 0
+expect-never 'Recompute failed|TestDriver: FAIL'

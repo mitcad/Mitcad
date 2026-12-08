@@ -10,7 +10,10 @@
 //! `role`: `user` (`pictures`: how many pictures went with the message,
 //! when any; the pictures themselves are not kept, mitcad#3312),
 //! `assistant`, `tool` (`name`, `summary`, `error`) or `notice`; a notice with `"event": "new_conversation"` starts a new
-//! conversation, and what came before it is not shown again. `agent` and
+//! conversation. A local `select_conversation` notice reopens an earlier
+//! conversation by its stable `conversation` ID. Entries that follow it
+//! join that conversation. Old files get IDs when a conversation is first
+//! selected. Selecting clears the earlier session's resume state. `agent` and
 //! `session` say which agent session the entry belongs to: the last one
 //! of each agent in the current conversation is the one the panel
 //! resumes (Claude Code's session id, Codex's thread id). A line that cannot be read
@@ -36,7 +39,7 @@
 //! next message gives the agent's new session the conversation as context
 //! ([`handoff`] with the preface of a restored conversation).
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{Map, Value, json};
 
@@ -46,8 +49,15 @@ use super::{MAX_TEXT_CHARS, cut};
 pub const DEFAULT_LIMIT: usize = 500;
 const VERSION: u64 = 1;
 const ROLES: [&str; 4] = ["user", "assistant", "tool", "notice"];
-const TEXT_FIELDS: [&str; 7] = [
-    "time", "text", "agent", "session", "name", "summary", "event",
+const TEXT_FIELDS: [&str; 8] = [
+    "time",
+    "text",
+    "agent",
+    "session",
+    "name",
+    "summary",
+    "event",
+    "conversation",
 ];
 /// The event of the notice that ends a conversation restored from the
 /// design file (mitcad#3289).
@@ -95,19 +105,51 @@ fn kept(entry: &Map<String, Value>) -> Value {
     {
         kept.insert("pictures".to_owned(), json!(pictures.min(MAX_PICTURES)));
     }
+    if entry.get("role").and_then(Value::as_str) == Some("user")
+        && let Some(delivery @ ("sent" | "accepted" | "uncertain")) =
+            entry.get("delivery").and_then(Value::as_str)
+    {
+        kept.insert("delivery".to_owned(), json!(delivery));
+    }
     Value::Object(kept)
 }
 
-/// The entries of a history file's content (the last `limit` of its
-/// current conversation), the last session of each agent, how many lines
-/// were skipped, and `restored`: the conversation was restored from a
-/// design file (mitcad#3289) and no session took it up since.
-pub fn read(content: &str, limit: usize) -> Value {
-    let mut entries = VecDeque::new();
-    let mut sessions = Map::new();
-    let mut skipped = 0u64;
-    let mut restored = false;
-    for line in content.lines() {
+const NEW_CONVERSATION: &str = "new_conversation";
+const SELECT_CONVERSATION: &str = "select_conversation";
+
+struct Conversation {
+    id: String,
+    // Source line of its boundary, if it had one in the original file.
+    boundary: Option<usize>,
+    legacy: bool,
+    entries: Vec<Value>,
+}
+
+impl Conversation {
+    fn new(index: usize, boundary: Option<usize>, id: Option<&str>) -> Self {
+        Self {
+            id: id.map_or_else(|| format!("legacy-{index}"), str::to_owned),
+            boundary,
+            legacy: id.is_none(),
+            entries: Vec::new(),
+        }
+    }
+}
+
+struct History {
+    conversations: Vec<Conversation>,
+    current: usize,
+    skipped: u64,
+    selections: Vec<(usize, usize)>,
+}
+
+fn scan(content: &str) -> History {
+    let mut conversations = vec![Conversation::new(0, None, None)];
+    let mut by_id = HashMap::from([(conversations[0].id.clone(), 0)]);
+    let mut current = 0;
+    let mut skipped = 0;
+    let mut selections = Vec::new();
+    for (number, line) in content.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -129,37 +171,192 @@ pub fn read(content: &str, limit: usize) -> Value {
             continue;
         }
         let event = entry.get("event").and_then(Value::as_str);
+        let id = entry
+            .get("conversation")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty() && !id.starts_with("legacy-"));
+        match event {
+            Some(NEW_CONVERSATION) => {
+                current = conversations.len();
+                // Design copies may have the same IDs. An appended copy's
+                // markers refer to its own segments; give duplicate
+                // boundaries distinct IDs when writing a selection.
+                let unique = id.filter(|id| !by_id.contains_key(*id));
+                let conversation = Conversation::new(current, Some(number), unique);
+                if let Some(id) = id {
+                    by_id.insert(id.to_owned(), current);
+                }
+                by_id.insert(conversation.id.clone(), current);
+                conversations.push(conversation);
+            }
+            Some(SELECT_CONVERSATION) => {
+                // A missing target must leave the current conversation intact.
+                if let Some(&next) = id.and_then(|id| by_id.get(id)) {
+                    current = next;
+                    selections.push((number, next));
+                    // Reopening never sends into a session that may have
+                    // continued after the saved transcript's last message.
+                    conversations[current].entries.push(json!({
+                        "v": VERSION, "role": "notice", "event": "new_session"
+                    }));
+                } else {
+                    skipped += 1;
+                }
+                continue;
+            }
+            _ => {}
+        }
+        conversations[current].entries.push(kept(&entry));
+    }
+    History {
+        conversations,
+        current,
+        skipped,
+        selections,
+    }
+}
+
+/// The newest displayed entries and the sessions of the active conversation.
+/// Only a session at the end of the actual transcript is eligible to resume.
+pub fn read(content: &str, limit: usize) -> Value {
+    let mut history = scan(content);
+    let has_earlier = history
+        .conversations
+        .iter()
+        .enumerate()
+        .any(|(index, conversation)| {
+            index != history.current && conversation.entries.iter().any(is_message)
+        });
+    let mut entries = std::mem::take(&mut history.conversations[history.current].entries);
+    let mut sessions = Map::new();
+    let mut resume_agent = "";
+    let mut resume_session = "";
+    let mut restored = false;
+    for entry in &entries {
+        let event = entry.get("event").and_then(Value::as_str);
         if matches!(
             event,
-            Some("new_conversation" | "new_session" | RESTORED_EVENT)
+            Some(NEW_CONVERSATION | "new_session" | RESTORED_EVENT)
         ) {
-            // Only the current conversation's sessions resume (another
-            // agent chosen in the panel starts a new conversation; a copied
-            // history's sessions stay its original's, mitcad#3206; a
-            // restored one's are none, mitcad#3289).
             sessions.clear();
+            resume_agent = "";
+            resume_session = "";
             restored = event == Some(RESTORED_EVENT);
         }
-        if let (Some(agent), Some(session)) = (
-            entry.get("agent").and_then(Value::as_str),
-            entry.get("session").and_then(Value::as_str),
-        ) && !matches!(event, Some("new_session" | RESTORED_EVENT))
-            && !agent.is_empty()
-            && !session.is_empty()
-        {
+        let agent = entry["agent"].as_str().unwrap_or_default();
+        let session = entry["session"].as_str().unwrap_or_default();
+        let attributed = !agent.is_empty() && !session.is_empty();
+        if attributed && !matches!(event, Some("new_session" | RESTORED_EVENT)) {
             sessions.insert(agent.to_owned(), json!(session));
             restored = false;
         }
-        if event == Some("new_conversation") {
-            entries.clear();
-        }
-        entries.push_back(kept(&entry));
-        while entries.len() > limit.max(1) {
-            entries.pop_front();
+        if is_message(entry) {
+            (resume_agent, resume_session) = (agent, session);
         }
     }
-    json!({"entries": Vec::from(entries), "sessions": sessions, "skipped": skipped,
-           "restored": restored})
+    let resume_agent = resume_agent.to_owned();
+    let resume_session = resume_session.to_owned();
+    entries.drain(..entries.len().saturating_sub(limit.max(1)));
+    json!({"entries": entries, "sessions": sessions, "skipped": history.skipped,
+           "restored": restored, "resume_agent": resume_agent, "resume_session": resume_session, "has_earlier": has_earlier})
+}
+
+pub fn sessions(content: &str) -> Value {
+    let history = scan(content);
+    let mut sessions: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for entry in history.conversations.iter().flat_map(|chat| &chat.entries) {
+        if let (Some(agent), Some(session)) = (entry["agent"].as_str(), entry["session"].as_str())
+            && !agent.is_empty()
+            && !session.is_empty()
+        {
+            sessions.entry(agent).or_default().insert(session);
+        }
+    }
+    json!(sessions)
+}
+
+pub fn earlier(content: &str) -> Value {
+    let history = scan(content);
+    let choices: Vec<Value> = history
+        .conversations
+        .into_iter()
+        .enumerate()
+        .rev()
+        .filter(|(index, conversation)| {
+            *index != history.current && conversation.entries.iter().any(is_message)
+        })
+        .map(|(_, conversation)| {
+            let mut item = preview_entries(&conversation.entries);
+            item["id"] = json!(conversation.id);
+            item
+        })
+        .collect();
+    json!({"conversations": choices})
+}
+
+/// A complete replacement to commit atomically when the chosen conversation
+/// changes. Assign immutable IDs to legacy boundaries before recording a
+/// selection, so copying or moving the file cannot change its references.
+pub fn select(content: &str, id: &str, migration: &str) -> Result<Value, String> {
+    let history = scan(content);
+    let target = history
+        .conversations
+        .iter()
+        .position(|conversation| {
+            conversation.id == id && conversation.entries.iter().any(is_message)
+        })
+        .filter(|&index| index != history.current)
+        .ok_or_else(|| "the earlier conversation is no longer available".to_owned())?;
+    if migration.is_empty() || migration.starts_with("legacy-") {
+        return Err("a history migration needs a unique ID".to_owned());
+    }
+    let mut rewritten = String::new();
+    let mut replace = HashMap::new();
+    let mut rewritten_ids = HashMap::new();
+    let mut target_id = id.to_owned();
+    for (index, conversation) in history.conversations.iter().enumerate() {
+        if !conversation.legacy || conversation.entries.is_empty() {
+            continue;
+        }
+        let id = format!("{migration}-{index}");
+        rewritten_ids.insert(index, id.clone());
+        if index == target {
+            target_id.clone_from(&id);
+        }
+        if let Some(boundary) = conversation.boundary {
+            replace.insert(boundary, id);
+        } else {
+            rewritten.push_str(&format!(
+                "{}\n",
+                json!({
+                    "v": VERSION, "role": "notice", "event": NEW_CONVERSATION, "conversation": id,
+                })
+            ));
+        }
+    }
+    for (line, index) in history.selections {
+        if let Some(id) = rewritten_ids.get(&index) {
+            replace.insert(line, id.clone());
+        }
+    }
+    for (number, line) in content.lines().enumerate() {
+        if let Some(id) = replace.get(&number) {
+            let mut entry: Value = serde_json::from_str(line)
+                .map_err(|_| "a conversation boundary could not be read".to_owned())?;
+            entry["conversation"] = json!(id);
+            rewritten.push_str(&entry.to_string());
+        } else {
+            rewritten.push_str(line);
+        }
+        rewritten.push('\n');
+    }
+    rewritten.push_str(&format!(
+        "{}\n",
+        json!({
+            "v": VERSION, "role": "notice", "event": SELECT_CONVERSATION, "conversation": target_id,
+        })
+    ));
+    Ok(json!({"content": rewritten}))
 }
 
 /// The most characters of the earlier conversation a replacement session
@@ -309,6 +506,10 @@ pub fn preview(content: &str) -> Value {
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
+    preview_entries(entries)
+}
+
+fn preview_entries(entries: &[Value]) -> Value {
     let time = |entry: &Value| {
         entry
             .get("time")
@@ -360,6 +561,8 @@ pub fn preview(content: &str) -> Value {
     json!({
         "entries": entries.len(),
         "count": said.len(),
+        "user_count": said.iter().filter(|entry| entry["role"] == "user").count(),
+        "assistant_count": said.iter().filter(|entry| entry["role"] == "assistant").count(),
         "messages": shown,
         "first": first,
         "last": last,

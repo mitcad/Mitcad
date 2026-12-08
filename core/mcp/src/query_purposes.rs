@@ -980,6 +980,31 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "save_as_single_body",
         "Tells how many visible solid bodies saving the design or an occurrence as one body would take, the surface and mesh bodies it would leave out, and why nothing can be saved when that is so. Nothing changes.",
     ),
+    // Re-attach's proposal (mitcad#3643).
+    (
+        "reattach_proposal",
+        "Gives a reference (a drawing's pick, a joint's origin, a face name) with each face a linked design read again could not find replaced by the face proposed for it, the one at its place in the new body's face order, or null when none is proposed. Nothing changes.",
+    ),
+    // Drawing sheet items for the clipboard (mitcad#3651).
+    (
+        "copy_drawing_items",
+        "Gives the chosen views and annotations of a drawing sheet as paste_drawing_items takes them: whole views with what is on them, annotations of views not copied, text notes, lines drawn on the sheet and the middle of their places. Nothing changes.",
+    ),
+    // Parts nested on stock sheets (mitcad#3362).
+    (
+        "cam_nests",
+        "Gives every nest of parts on stock sheets as kept: its parts and stock, each sheet with its id and contour, each placed copy with its key, source, name, cut size and placement, the parts not placed and why, and each sheet's setup.",
+    ),
+    // The saved Positions of an assembly (mitcad#3395).
+    (
+        "assembly_positions",
+        "Lists the assembly's saved Positions in their order: each one's id, name, the joint values and parameter values it keeps, and the sketches whose projections see their sources in it. Nothing changes.",
+    ),
+    // What Discard History would do (mitcad#3720).
+    (
+        "discard_history",
+        "Tells what discard_history of a component or the design would remove, how much of that is suppressed or after the timeline marker, which bodies become base-feature bodies, what it leaves alone, and why it cannot run when that is so. Nothing changes.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

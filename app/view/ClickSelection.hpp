@@ -27,12 +27,13 @@ struct ClickSelectionRule {
 };
 
 // Whether the pick keeps the selection and adds to it or removes from it
-// (true), or replaces it (false). Outside sketches Ctrl or Shift adds; in
-// sketch mode only Ctrl (Shift widens a click to the filter's empty rows
-// there), and a window adds with Ctrl or Shift in either. With the mode's
-// click-adds preference a click that picked something adds too, and one on
-// empty space clears unless the adding key is down; a window never follows
-// the preference. Command (macOS) arrives as Qt::ControlModifier.
+// (true), or replaces it (false). Ctrl or Shift adds, to a click and to a
+// window, in sketch mode too (mitcad#3607, GitHub mitcad/Mitcad#1219), where
+// Shift also widens a click to the filter's empty rows (mitcad#217). With
+// the mode's click-adds preference a click that picked something adds too,
+// and one on empty space clears unless the adding key is down; a window
+// never follows the preference. Command (macOS) arrives as
+// Qt::ControlModifier.
 bool clickKeepsSelection(const ClickSelectionRule& rule, bool pickedSomething, Qt::KeyboardModifiers modifiers);
 
 } // namespace mitcad

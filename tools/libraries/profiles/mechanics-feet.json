@@ -202,7 +202,7 @@
       "designation": "Base plate aluminium slot 8 for levelling castor 60",
       "rows": [],
       "build": {
-        "role": "connector",
+        "role": "connector", "material": {"density": 2700},
         "systems": [{"type":"B","slot":8},{"type":"I","slot":8}],
         "frames": [{"name":"mount","kind":"face"},{"name":"castor","kind":"hole","diameter":"10.2 mm"}],
         "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -231,7 +231,7 @@
       "designation": "Base plate aluminium slot 8 for levelling castor 80",
       "rows": [],
       "build": {
-        "role": "connector",
+        "role": "connector", "material": {"density": 2700},
         "systems": [{"type":"B","slot":8},{"type":"I","slot":8}],
         "frames": [{"name":"mount","kind":"face"},{"name":"castor","kind":"hole","diameter":"10.2 mm"}],
         "connector": {"junctions":["surface"],"space":"outer","mates":[{"frame":"mount","to":"slot"}]}
@@ -260,7 +260,7 @@
       "designation": "Transport and base plate 30x60 B-type slot 8, M12",
       "rows": [],
       "build": {
-        "role": "connector",
+        "role": "connector", "material": {"density": 2700},
         "systems": [{"type":"B","slot":8,"grid":30}],
         "frames": [{"name":"mount","kind":"face"},{"name":"castor","kind":"hole","diameter":"10.2 mm"}],
         "connector": {
@@ -294,7 +294,7 @@
       "designation": "Transport and base plate 30x60 B-type slot 8, M8",
       "rows": [],
       "build": {
-        "role": "connector",
+        "role": "connector", "material": {"density": 2700},
         "systems": [{"type":"B","slot":8,"grid":30}],
         "frames": [{"name":"mount","kind":"face"},{"name":"castor","kind":"hole","diameter":"6.8 mm"}],
         "connector": {
@@ -328,7 +328,7 @@
       "designation": "Transport and base plate 30x60 I-type slot 6, M12",
       "rows": [],
       "build": {
-        "role": "connector",
+        "role": "connector", "material": {"density": 2700},
         "systems": [{"type":"I","slot":6,"grid":30}],
         "frames": [{"name":"mount","kind":"face"},{"name":"castor","kind":"hole","diameter":"10.2 mm"}],
         "connector": {
@@ -362,7 +362,7 @@
       "designation": "Transport and base plate 30x60 I-type slot 6, M8",
       "rows": [],
       "build": {
-        "role": "connector",
+        "role": "connector", "material": {"density": 2700},
         "systems": [{"type":"I","slot":6,"grid":30}],
         "frames": [{"name":"mount","kind":"face"},{"name":"castor","kind":"hole","diameter":"6.8 mm"}],
         "connector": {

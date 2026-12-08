@@ -1,0 +1,25 @@
+[
+  {"comment": "The design of cli.surface_curves_3532 reopened (mitcad#3532): the curves and the pipes along them as saved, their source links read back; then Timeline edits again: the section's plane to 18, the offset flipped down to z = 3, the curve on the face's points moved back to a quarter turn."},
+  {"expect": {"feature": "CurveOnFace1", "status": "ok"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F4.b0", "volume": 98.69604401089359, "tolerance": 1e-5}},
+  {"expect": {"feature": "CurveOnFace2", "status": "error", "error_contains": "leaves the face"}},
+  {"expect": {"feature": "OffsetCurve1", "status": "ok"}},
+  {"expect": {"body": "F8.b0", "min": [-11, -11, 6], "max": [11, 11, 8], "tolerance": 1e-3}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+  {"expect": {"body": "F11.b0", "min": [-11, -11, 4], "max": [11, 11, 6], "tolerance": 1e-3}},
+  {"expect": {"feature": "IntersectionCurve2", "status": "ok"}},
+  {"expect": {"body": "F14.b0", "min": [-11, -11, 13], "max": [11, 11, 15], "tolerance": 1e-3}},
+  {"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {"def": {"face": {"body": "F1.b0", "face": "F1:side0"}}}}},
+  {"expect": {"query": {"query": "feature", "uid": "F7"}, "result": {"def": {"source": {"feature": "F6"}, "face": {"body": "F1.b0", "face": "F1:side0"}}}}},
+
+  {"cmd": "edit_feature", "uid": "F9", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 18}}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+  {"expect": {"body": "F11.b0", "min": [-11, -11, 17], "max": [11, 11, 19], "tolerance": 1e-3}},
+  {"cmd": "edit_feature", "uid": "F7", "def": {"type": "offset_curve", "source": {"feature": "F6"},
+    "face": {"body": "F1.b0", "face": "F1:side0"}, "distance": "d", "flip": true}},
+  {"expect": {"feature": "OffsetCurve1", "status": "ok"}},
+  {"expect": {"body": "F8.b0", "min": [-11, -11, 2], "max": [11, 11, 4], "tolerance": 1e-3}},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "curve_on_face", "face": {"body": "F1.b0", "face": "F1:side0"},
+    "points": [[7.0710678118654755, -7.0710678118654755, 15], [10, 0, 15], [7.0710678118654755, 7.0710678118654755, 15]]}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F4.b0", "volume": 49.34802200544679, "tolerance": 1e-5}}
+]

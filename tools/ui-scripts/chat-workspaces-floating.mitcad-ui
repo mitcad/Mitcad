@@ -1,0 +1,197 @@
+# SPDX-License-Identifier: MIT
+# Chat in the Drawing and Render workspaces of the Floating layout
+# (mitcad#3645, GitHub mitcad/Mitcad#1239) on chat-workspaces.json (a block
+# and Drawing1 with a base view), run by tools/ui-chat-workspaces-test.sh.
+# Each step checks the Chat card as it is shown (its widget visible or not)
+# and the top bar's Chat button's check together:
+#   1. Drawing opened with Chat hidden: the top bar's Chat shows the card
+#      over the drawing, the drawing's bar, sheet and panel ending left of
+#      it ("Drawing column ends at x" less than the card's x), the Drawings
+#      card staying; Chat again hides it.
+#   2. Shown in the drawing, kept when the drawing closes.
+#   3. Render opened with Chat shown: the card stays, the Settings card
+#      left of it (the script compares their places). A saved lower-right
+#      cube stays clear when the cards stack. Chat hides it, Chat shows
+#      it, Chat hides it; Design again: still hidden (the hide in
+#      Render kept).
+#   4. Render opened with Chat hidden: Ctrl+Shift+L shows it; Design again:
+#      still shown.
+#   5. A drawing opened with Chat shown: it stays; a narrow window keeps
+#      the drawing's column left of the card and the top bar's Chat whole
+#      (its pill as large as in the wide window, left of Settings);
+#      Chat hides it, the drawing closed: still hidden.
+wait-idle
+window-resize 1280 860
+wait-idle
+expect-ever '^Floating cards: '
+expect-widget-property chatCard visible false
+expect-widget-property titleChatButton checked false
+# Save a cube position while that corner is clear in Design.
+mark
+drag-cube bottom-right 0 0 handle
+wait-log '^Orientation cube moved to bottom-right 0 0$'
+expect-cube-place bottom-right 0 0 kept-clear
+
+# 1. Drawing, Chat hidden on entry: shown and hidden by the top bar's Chat.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing sheet view '
+wait-idle
+expect-widget-property chatCard visible false
+expect-widget-property titleChatButton checked false
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat shown$'
+wait-log '^Floating cards: .*; chatCard -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+'
+wait-log '^Drawing column ends at -?[0-9]+$'
+wait-idle
+sleep 300
+expect-widget-property chatCard visible true
+expect-widget-property titleChatButton checked true
+expect-widget-property drawingsDock visible true
+capture chatLeft '^Floating cards: .*; chatCard (-?[0-9]+),-?[0-9]+ [0-9]+x[0-9]+'
+capture columnEnd '^Drawing column ends at (-?[0-9]+)$'
+expect-less ${columnEnd} ${chatLeft}
+# The top bar's Chat pill at its size in the wide window, for step 5.
+capture chatPillSize '^Floating cards: .*; titleChat -?[0-9]+,-?[0-9]+ ([0-9]+x[0-9]+);'
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat hidden$'
+wait-idle
+expect-widget-property chatCard visible false
+expect-widget-property titleChatButton checked false
+
+# 2. Shown in the drawing, kept when it closes.
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat shown$'
+wait-idle
+expect-widget-property chatCard visible true
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+sleep 300
+expect-widget-property chatCard visible true
+expect-widget-property titleChatButton checked true
+
+# 3. Render with Chat shown on entry: it stays; Chat hides, shows and
+#    hides it; the hide is kept in Design.
+mark
+show-workspace RENDER
+wait-log '^Render workspace opened$' 30
+wait-log '^Render workspace panels: '
+wait-log '^Floating cards: .*renderSettingsPanel .*chatCard |^Floating cards: .*chatCard .*renderSettingsPanel '
+wait-idle
+sleep 500
+expect-widget-property chatCard visible true
+expect-widget-property titleChatButton checked true
+expect-widget-property renderSettingsPanel visible true
+expect-widget-property renderLeftPanel visible true
+expect-widget-property renderBarPanel visible true
+expect-widgets-disjoint renderLeftPanel renderSettingsPanel
+window-resize 900 820
+wait-idle
+expect-widgets-disjoint renderLeftPanel renderSettingsPanel
+expect-widgets-disjoint renderSettingsPanel chatCard
+fit-main-frame 300 760 least
+wait-idle
+expect-main-frame 300 760 least
+expect-widgets-disjoint renderLeftPanel renderSettingsPanel
+expect-widgets-disjoint renderSettingsPanel chatCard
+expect-widgets-disjoint renderLeftPanel chatCard
+expect-cube-place bottom-right 0 0 kept-clear
+expect-clear-of-cube chatCard
+window-resize 1280 860
+wait-idle
+expect-widgets-disjoint renderLeftPanel renderSettingsPanel
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat hidden$'
+wait-idle
+expect-widget-property chatCard visible false
+expect-widget-property titleChatButton checked false
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat shown$'
+wait-idle
+expect-widget-property chatCard visible true
+expect-widget-property titleChatButton checked true
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat hidden$'
+wait-idle
+expect-widget-property chatCard visible false
+expect-widget-property titleChatButton checked false
+mark
+show-workspace DESIGN
+wait-log '^Render workspace closed$' 30
+wait-idle
+sleep 300
+expect-widget-property chatCard visible false
+expect-widget-property titleChatButton checked false
+
+# 4. Render with Chat hidden on entry: its shortcut shows it; kept shown in
+#    Design.
+mark
+show-workspace RENDER
+wait-log '^Render workspace opened$' 30
+wait-idle
+sleep 300
+expect-widget-property chatCard visible false
+mark
+key ctrl+shift+l
+wait-log '^Chat shown$'
+wait-idle
+expect-widget-property chatCard visible true
+expect-widget-property titleChatButton checked true
+mark
+show-workspace DESIGN
+wait-log '^Render workspace closed$' 30
+wait-idle
+sleep 300
+expect-widget-property chatCard visible true
+expect-widget-property titleChatButton checked true
+
+# 5. A drawing with Chat shown on entry; a narrow window; hidden there and
+#    kept hidden after the drawing.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+sleep 300
+expect-widget-property chatCard visible true
+expect-widget-property titleChatButton checked true
+mark
+window-resize 820 760
+wait-idle
+wait-log '^Floating cards: window 8[0-9][0-9]x'
+sleep 500
+wait-idle
+capture chatLeft '^Floating cards: .*; chatCard (-?[0-9]+),-?[0-9]+ [0-9]+x[0-9]+'
+capture columnEnd '^Drawing column ends at (-?[0-9]+)$'
+expect-less ${columnEnd} ${chatLeft}
+# The top bar's Chat whole: its pill in the row at the size it has in the
+# wide window, left of Settings. (Not expect-widget-whole on the button: in
+# its fixed-height pill (mitcad#1990) the 18 px icon's button is always 3 px
+# below its 28 px size hint, at every window width.)
+expect-widget-property titleChatButton visible true
+capture chatPillLeft '^Floating cards: window 8[0-9][0-9]x.*; titleChat (-?[0-9]+),-?[0-9]+ ${chatPillSize:re};'
+capture settingsLeft '^Floating cards: window 8[0-9][0-9]x.*; titleSettings (-?[0-9]+),'
+expect-less -1 ${chatPillLeft}
+expect-less ${chatPillLeft} ${settingsLeft}
+expect-widget-whole chatPanelScroll
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat hidden$'
+wait-idle
+expect-widget-property chatCard visible false
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+sleep 300
+expect-widget-property chatCard visible false
+expect-widget-property titleChatButton checked false
+expect-never 'TestDriver: FAIL'

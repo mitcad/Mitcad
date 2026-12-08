@@ -11,7 +11,7 @@
     "designation": "Shaft collar Aluminium for flat-milled shafts ⌀8mm, D25L32",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"rigid"}}
     },
@@ -29,7 +29,7 @@
     "designation": "Shaft collar Aluminium for flat-milled shafts ⌀10mm, D25L32",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"rigid"}}
     },

@@ -8,6 +8,7 @@
 // OCCT, no widgets, so that the command line tool shares it.
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,8 @@ struct SceneBody {
   gp_Trsf placement;
   Appearance appearance;
   std::vector<SceneFaces> faces = {};
+  // The way its own wood grain runs (BodyDisplay::grain, mitcad#2604).
+  std::optional<std::array<double, 3>> grain = std::nullopt;
   // Transparent (mitcad#1093): drawn with seeThrough's opacity.
   bool transparent = false;
 };

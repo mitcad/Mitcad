@@ -7,8 +7,9 @@
 # check-all sources: tools/ui-scripts/linked-flexible-holder.json
 # A design linked with its components made Flexible (mitcad#2209) on
 # macOS, through the test driver (tools/ui-scripts/linked-flexible.mitcad-ui,
-# the same script as the Linux and Windows tests'): Flexible is offered on
-# the linked sub-assembly's Browser row, and a drag moves its Key along the
+# the same script as the Linux and Windows tests'): the linked sub-assembly
+# starts Flexible (mitcad#3608), its Browser row's Flexible turns it off and
+# on, and a drag moves its Key along the
 # design's own slider for that occurrence alone.
 # Usage: tools/ui-macos-linked-flexible-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
@@ -35,6 +36,6 @@ sed "s|@SOURCE@|$UI_OUT/files/linked-flexible-source.mitcad|" "$here/ui-scripts/
 }
 MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/linked-flexible.mitcad-ui \
   ui_run_app linked-flexible --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/holder.mitcad"
-ui_expect_log 'TestDriver: done' 'Slider:1 made flexible, its Key dragged along the design'"'"'s slider alone'
+ui_expect_log 'TestDriver: done' 'Slider:1 starts flexible, its Key dragged along the design'"'"'s slider alone'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

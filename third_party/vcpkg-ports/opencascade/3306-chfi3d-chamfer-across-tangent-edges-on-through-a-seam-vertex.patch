@@ -1,0 +1,83 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A chamfer across tangent edges runs on through a vertex between two of
+them (mitcad#3306, after port patches 3038 and 3163).
+
+The case: a cylinder whose top's rim is rounded, a square notch cutting
+the top at the rim, the edge between the top and the rounding (tangent all
+along) chamfered across the top and down the rounding (SetTangentEdges;
+the stress corpus' "edge chain around a corner" items after a round). The
+notch cuts the rim into two edges, which meet at the vertex where the
+rounding's seam runs down from the top. Any chamfer of them failed ("a
+corner at a vertex": PerformMoreThreeCorner, "an edge met twice"), however
+small, wherever the seam lay; with the notch over the seam (the rim one
+edge) it built.
+
+The first deviation: PerformElement stops a contour at a vertex where the
+faces of both edges come tangent (the rounding vanishes there, which no
+walk passes). Across tangent edges the faces are tangent all along, at
+every vertex: the contour stopped at the seam's vertex, each rim edge got
+a stripe of its own, and the corner of the two at the vertex (with the
+rounding's seam met twice) failed.
+
+- ChFi3d_Builder::PerformElement: where the builder takes tangent edges
+  and the two faces of both edges are tangent all along them
+  (TangentAlong), the contour goes on through the vertex, as through a
+  closed edge's vertex, at both of its ends. Fillets and chamfers of
+  edges that are not tangent all along are unchanged.
+
+Result in the OCCT lab (case 3306-rim-chain-chamfer-through-the-seam-
+vertex: a cylinder of 60 rounded 6, a notch 14 wide, the rim chamfered 2
+and 1, the seam at +X, at -Y and under the notch): each one valid solid
+taking 31.52 against the exact 31.4997 (within 7e-4); without the patch
+the first two failed. OCCT's blend and chamfer groups unchanged.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index a576acc0..6229eea1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -993,6 +993,18 @@ static bool TangentOnVertex(const TopoDS_Vertex& V,
+   return TangentExtremity(V, E, S1, S2, tang);
+ }
+ 
++//=======================================================================
++// function : TangentAlong
++// purpose  : Test if the two faces of an edge are tangent all along it
++//           (an edge a chamfer takes across, SetTangentEdges, mitcad#3306).
++//=======================================================================
++static bool TangentAlong(const TopoDS_Edge& E, const ChFiDS_Map& EFMap)
++{
++  TopoDS_Face ff1, ff2;
++  ChFi3d_conexfaces(E, ff1, ff2, EFMap);
++  return !ff1.IsNull() && !ff2.IsNull() && !ff1.IsSame(ff2) && ChFi3d::IsTangentFaces(E, ff1, ff2);
++}
++
+ //=======================================================================
+ // function : PerformExtremity
+ // purpose  : In case if PerformElement returned BreakPoint at one or
+@@ -1507,8 +1519,13 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+               // (ChFi3d_EndBeforeVanishing): faces crossing at a small angle,
+               // up to the angular tolerance, have a rounding there, which
+               // the walk passes as before.)
++              // (Not where the builder takes tangent edges, for a chamfer,
++              // and the faces of both edges are tangent all along them: no
++              // rounding vanishes there, the bevel runs on across the vertex,
++              // as across a closed edge's, mitcad#3306.)
+               if (OnAjoute && degeneOnEc && TangentOnVertex(LVEc, Ev, myEFMap, ta)
+-                  && TangentOnVertex(LVEc, Ec, myEFMap, 5.e-4) && TangentOnVertex(LVEc, Ev, myEFMap, 5.e-4))
++                  && TangentOnVertex(LVEc, Ec, myEFMap, 5.e-4) && TangentOnVertex(LVEc, Ev, myEFMap, 5.e-4)
++                  && !(myTangentEdges && TangentAlong(Ec, myEFMap) && TangentAlong(Ev, myEFMap)))
+               {
+                 OnAjoute = false;
+               }
+@@ -1645,7 +1662,8 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+                 OnAjoute = ((!rev && av1v2 < ta) || (rev && (M_PI - av1v2) < ta));
+                 // (The same at the contour's start.)
+                 if (OnAjoute && degeneOnEc && TangentOnVertex(FVEc, Ev, myEFMap, ta)
+-                    && TangentOnVertex(FVEc, Ec, myEFMap, 5.e-4) && TangentOnVertex(FVEc, Ev, myEFMap, 5.e-4))
++                    && TangentOnVertex(FVEc, Ec, myEFMap, 5.e-4) && TangentOnVertex(FVEc, Ev, myEFMap, 5.e-4)
++                    && !(myTangentEdges && TangentAlong(Ec, myEFMap) && TangentAlong(Ev, myEFMap)))
+                 {
+                   OnAjoute = false;
+                 }

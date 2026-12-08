@@ -12,6 +12,7 @@
 #include <QtLogging>
 
 #include "LineArcs.hpp"
+#include "LineAxisAngle.hpp"
 #include "SketchController.hpp"
 #include "SketchTool.hpp"
 #include "TextCommands.hpp"
@@ -263,6 +264,8 @@ std::optional<V2> arcSource(const SketchModel& model, const QString& point, bool
 class LineTool : public SketchTool {
 public:
   using SketchTool::SketchTool;
+
+  bool usesConstruction() const override { return true; } // mitcad#3652
 
   QString name() const override { return QObject::tr("Line"); }
   AutoKind autoKind() const override { return AutoKind::Line; }
@@ -547,6 +550,36 @@ private:
     return dot(a, want) >= dot(b, want) ? a : b;
   }
 
+  // A typed Angle of a chain's first line kept as its angle dimension
+  // (mitcad#3598): from the sketch's x axis (made now when the sketch lacks
+  // it), the reference typedDirection placed the line from, to the line,
+  // over the sector the line lies in (`reverse_a` and `reverse_b` false, so
+  // that a new value keeps the side): the typed angle above the axis, 360
+  // degrees less it below, the typed expression kept (axisAngleDimension).
+  // Not for a line along an axis, which Horizontal or Vertical holds; a
+  // refused one is left out and said (SketchOp::attempt).
+  void dimensionAxisAngle(SketchOp& op, const QString& line, double angle) {
+    const auto dimension = axisAngleDimension(angle, m_c.fieldExpression(QStringLiteral("angle")));
+    if (!dimension || op.model().curve(line) == nullptr) {
+      return;
+    }
+    const QString axis = op.axisInput(axisPick(QStringLiteral("x")));
+    if (axis.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Line %1: no sketch x axis for its angle dimension: %2").arg(line, op.error());
+      return;
+    }
+    op.addDimension({{QStringLiteral("type"), QStringLiteral("angle")},
+                     {QStringLiteral("a"), axis},
+                     {QStringLiteral("b"), line},
+                     {QStringLiteral("reverse_a"), false},
+                     {QStringLiteral("reverse_b"), false}},
+                    dimension->expression);
+    // For UI tests.
+    qDebug().noquote() << QStringLiteral("Line %1: angle dimension %2 deg from the sketch x axis (%3)")
+                              .arg(line, QString::number(dimension->value * 180.0 / kPi, 'g', 10),
+                                   dimension->expression);
+  }
+
   double displayAngle() const {
     const V2 d = m_end - m_start;
     if (norm(d) <= 0.0) {
@@ -761,6 +794,8 @@ private:
                        {QStringLiteral("a"), m_previous},
                        {QStringLiteral("b"), line}},
                       m_c.fieldExpression(QStringLiteral("angle")));
+    } else if (angle && m_previous.isEmpty() && inferred.isEmpty()) {
+      dimensionAxisAngle(op, line, *angle);
     }
     if (!m_c.applyAutoConstraints(op, line, QObject::tr("line"))) {
       takenBack(m_c, op, name());
@@ -1068,6 +1103,8 @@ class MidpointLineTool : public StepTool {
 public:
   using StepTool::StepTool;
 
+  bool usesConstruction() const override { return true; } // mitcad#3652
+
   QString name() const override { return QObject::tr("Midpoint Line"); }
 
   void paint(ToolPreview& preview) const override {
@@ -1229,6 +1266,8 @@ class RectangleTool : public StepTool {
 public:
   RectangleTool(SketchController& c, const QString& mode, bool rounded = false)
       : StepTool(c), m_mode(mode), m_rounded(rounded) {}
+
+  bool usesConstruction() const override { return true; } // mitcad#3652
 
   QString name() const override {
     if (m_rounded) {
@@ -1580,6 +1619,8 @@ private:
 class CircleTool : public StepTool {
 public:
   CircleTool(SketchController& c, const QString& mode) : StepTool(c), m_mode(mode) {}
+
+  bool usesConstruction() const override { return true; } // mitcad#3652
 
   QString name() const override {
     if (m_mode == QStringLiteral("two_point")) {
@@ -1971,6 +2012,8 @@ class ArcTool : public StepTool {
 public:
   ArcTool(SketchController& c, const QString& mode) : StepTool(c), m_mode(mode) {}
 
+  bool usesConstruction() const override { return true; } // mitcad#3652
+
   QString name() const override {
     if (m_mode == QStringLiteral("center")) {
       return QObject::tr("Center Point Arc");
@@ -2294,6 +2337,8 @@ class PolygonTool : public StepTool {
 public:
   PolygonTool(SketchController& c, const QString& mode) : StepTool(c), m_mode(mode) {}
 
+  bool usesConstruction() const override { return true; } // mitcad#3652
+
   QString name() const override {
     if (m_mode == QStringLiteral("inscribed")) {
       return QObject::tr("Inscribed Polygon");
@@ -2521,6 +2566,8 @@ private:
 class SlotTool : public StepTool {
 public:
   SlotTool(SketchController& c, const QString& mode) : StepTool(c), m_mode(mode) {}
+
+  bool usesConstruction() const override { return true; } // mitcad#3652
 
   QString name() const override {
     if (m_mode == QStringLiteral("overall")) {
@@ -2855,6 +2902,8 @@ class EllipseTool : public StepTool {
 public:
   using StepTool::StepTool;
 
+  bool usesConstruction() const override { return true; } // mitcad#3652
+
   QString name() const override { return QObject::tr("Ellipse"); }
 
   void press(const Snap& snap) override {
@@ -3020,6 +3069,8 @@ class ConicTool : public StepTool {
 public:
   using StepTool::StepTool;
 
+  bool usesConstruction() const override { return true; } // mitcad#3652
+
   QString name() const override { return QObject::tr("Conic Curve"); }
 
   void start() override {
@@ -3166,6 +3217,8 @@ private:
 class SplineTool : public SketchTool {
 public:
   SplineTool(SketchController& c, bool control) : SketchTool(c), m_control(control) {}
+
+  bool usesConstruction() const override { return true; } // mitcad#3652
 
   QString name() const override {
     return m_control ? QObject::tr("Control Point Spline") : QObject::tr("Fit Point Spline");

@@ -322,6 +322,24 @@ mod offset_carry_3554_tests;
 pub mod offset_labels;
 #[cfg(test)]
 mod offset_labels_3468_tests;
+// Convert to Curve: a path of joined pieces replaced by one smooth
+// spline within a tolerance (mitcad#3633).
+pub mod to_curve;
+#[cfg(test)]
+mod to_curve_3633_tests;
+// Constraints and dimensions on fit point spline handles (mitcad#3619,
+// cloud report #1259).
+pub mod spline_handles;
+#[cfg(test)]
+mod spline_handles_3619_tests;
+// Trim and Break cut at the sketch points lying on a curve, as their
+// preview does (mitcad#3681, cloud report #1325).
+#[cfg(test)]
+mod trim_pieces_3681_tests;
+// A profile's exact area and centre agree with the arrangement's
+// (mitcad#3714, GitHub mitcad/Mitcad#1288).
+#[cfg(test)]
+mod profile_area_3714_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -1110,6 +1128,28 @@ pub enum ConstraintKind {
         )]
         direction: Option<EntityUid>,
     },
+    // Tangent handles of fit point splines (mitcad#3619): each handle is
+    // the line from its fit point to its tip.
+    /// A handle level.
+    HandleHorizontal { handle: spline_handles::HandleRef },
+    /// A handle plumb.
+    HandleVertical { handle: spline_handles::HandleRef },
+    /// A handle along a line (or a sketch axis) or another handle.
+    HandleParallel {
+        handle: spline_handles::HandleRef,
+        to: spline_handles::HandleTo,
+    },
+    /// A handle at right angles to a line or another handle.
+    HandlePerpendicular {
+        handle: spline_handles::HandleRef,
+        to: spline_handles::HandleTo,
+    },
+    /// Two handles of the same length (not the two sides of one fit
+    /// point, which share its tangent).
+    HandleEqual {
+        a: spline_handles::HandleRef,
+        b: spline_handles::HandleRef,
+    },
 }
 
 /// What the intervals of an equal spacing measure.
@@ -1260,6 +1300,31 @@ impl ConstraintKind {
                 .copied()
                 .chain(direction.map(Ref::Curve))
                 .collect(),
+            // A handle names its spline and its fit point (mitcad#3619).
+            HandleHorizontal { handle } | HandleVertical { handle } => handle_refs(*handle),
+            HandleParallel { handle, to } | HandlePerpendicular { handle, to } => {
+                let mut refs = handle_refs(*handle);
+                refs.extend(handle_to_refs(*to));
+                refs
+            }
+            HandleEqual { a, b } => {
+                let mut refs = handle_refs(*a);
+                refs.extend(handle_refs(*b));
+                refs
+            }
+        }
+    }
+
+    /// The handles it names (mitcad#3619).
+    pub fn handles(&self) -> Vec<spline_handles::HandleRef> {
+        use ConstraintKind::*;
+        match self {
+            HandleHorizontal { handle } | HandleVertical { handle } => vec![*handle],
+            HandleParallel { handle, to } | HandlePerpendicular { handle, to } => {
+                std::iter::once(*handle).chain(to.handle()).collect()
+            }
+            HandleEqual { a, b } => vec![*a, *b],
+            _ => Vec::new(),
         }
     }
 
@@ -1521,6 +1586,31 @@ pub enum DimensionKind {
         #[serde(with = "curve_serde")]
         arc: EntityUid,
     },
+    // Tangent handles of fit point splines (mitcad#3619).
+    /// A handle's length from its fit point to its tip.
+    HandleLength { handle: spline_handles::HandleRef },
+    /// The angle from a handle (fit point to tip) to a line's direction
+    /// (start to end, reversed with `reverse`; a sketch axis is a line) or
+    /// to another handle, 0 to 180 degrees.
+    HandleAngle {
+        handle: spline_handles::HandleRef,
+        to: spline_handles::HandleTo,
+        #[serde(default, skip_serializing_if = "is_false")]
+        reverse: bool,
+    },
+}
+
+/// The spline and the fit point a handle names (mitcad#3619).
+fn handle_refs(h: spline_handles::HandleRef) -> Vec<Ref> {
+    vec![Ref::Curve(h.curve), Ref::Point(h.point)]
+}
+
+/// What a handle relation refers to, as references (mitcad#3619).
+fn handle_to_refs(to: spline_handles::HandleTo) -> Vec<Ref> {
+    match to {
+        spline_handles::HandleTo::Line(line) => vec![Ref::Curve(line)],
+        spline_handles::HandleTo::Handle(h) => handle_refs(h),
+    }
 }
 
 /// Which gap a tangent dimension measures (mitcad#1540): between things
@@ -1602,6 +1692,24 @@ impl DimensionKind {
             Spacing { .. } => Vec::new(),
             TangentCircleDistance { a, b, .. } => vec![c(*a), c(*b)],
             TangentPointDistance { circle, point, .. } => vec![c(*circle), p(*point)],
+            // Tangent handles (mitcad#3619).
+            HandleLength { handle } => handle_refs(*handle),
+            HandleAngle { handle, to, .. } => {
+                let mut refs = handle_refs(*handle);
+                refs.extend(handle_to_refs(*to));
+                refs
+            }
+        }
+    }
+
+    /// The handles it names (mitcad#3619).
+    pub fn handles(&self) -> Vec<spline_handles::HandleRef> {
+        match self {
+            Self::HandleLength { handle } => vec![*handle],
+            Self::HandleAngle { handle, to, .. } => {
+                std::iter::once(*handle).chain(to.handle()).collect()
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -1629,13 +1737,18 @@ impl DimensionKind {
             TangentCircleDistance { .. } => "tangent_circle_distance",
             TangentPointDistance { .. } => "tangent_point_distance",
             ArcAngle { .. } => "arc_angle",
+            HandleLength { .. } => "handle_length",
+            HandleAngle { .. } => "handle_angle",
         }
     }
 
     /// Whether its value is an angle (an angle between lines, an arc's
     /// sweep), which scaling the sketch leaves as it is.
     pub fn is_angular(&self) -> bool {
-        matches!(self, Self::Angle { .. } | Self::ArcAngle { .. })
+        matches!(
+            self,
+            Self::Angle { .. } | Self::ArcAngle { .. } | Self::HandleAngle { .. }
+        )
     }
 
     /// An angle dimension's side (mitcad#296): whether it measures from
@@ -1669,7 +1782,7 @@ impl DimensionKind {
             | ConcentricDistance { .. }
             | TangentCircleDistance { .. }
             | TangentPointDistance { .. } => ValueRange::NotNegative,
-            Angle { .. } => ValueRange::Angle,
+            Angle { .. } | HandleAngle { .. } => ValueRange::Angle,
             ArcAngle { .. } => ValueRange::Sweep,
             _ => ValueRange::Positive,
         }

@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# Measure names the distance between two fixed points Distance
+# (mitcad#3611, GitHub #1221) on tools/ui-scripts/measure-points.json:
+# Body1, a block whose top corners (23.5, 6, 6) and (-8.5, -16, 6) lie
+# 32 mm apart on X and 22 mm on Y at the same Z, and Sketch1's points p1
+# (32, -16, 0) and p2 (32, 20, 0) beside it. From the top:
+#   1. the two body vertices: Distance 38.833 mm with Δx -32, Δy -22 and
+#      Δz 0 mm (the model's measure query), no Minimum distance; the
+#      History's row and the values copied from it, the row's and all
+#      rows', read Distance too;
+#   2. a body vertex and a sketch point (the view's shapes, where the
+#      vertex comes as a compound of it): Distance 24.336 mm, also in the
+#      History, whose rows are numbered in the order they were made;
+#   3. the two sketch points: Distance 36 mm;
+#   4. a vertex and an edge keep the closest distance's name: Minimum
+#      distance 22 mm.
+# A plane gap's Distance and its distinct Minimum distance are
+# tools/ui-scripts/measure-planar.mitcad-ui's. Run by
+# tools/ui-measure-points-test.sh, tools/ui-windows-measure-points-test.ps1
+# and tools/ui-macos-measure-points-test.sh.
+wait-idle
+command view.top
+command view.fit
+wait-idle
+
+# 1. The two body vertices.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+expect-log '^Measure Selection 1: 1 vertex'
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side3[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+expect-log '^Measure Selection 2: 1 vertex'
+wait-log '^Panel Measure result values: Distance = 38[.]833 mm, .x = -32 mm, .y = -22 mm, .z = -?0 mm'
+expect-no-log '^Panel Measure result values: .*Minimum distance'
+wait-log '^Measure history row 1: .*: Distance 38[.]833 mm'
+expect-no-log '^Measure history row 1: .*Minimum distance'
+screenshot '${MITCAD_TEST_WORK}/measure-points-vertices.png'
+# The History's copies: the row's from its context menu, all rows' from
+# the menu at the end of its header (folded as the panel opens). The
+# header revealed first: with the readout's rows the panel scrolls in a
+# short window.
+reveal-widget measureHistoryToggle
+wait-idle
+mark
+click-logged '^Measure history at '
+wait-log '^Measure history opened$'
+reveal-widget measureHistoryMenu
+wait-idle
+mark
+context-menu-logged '^Measure history row 1 at ' 'Copy'
+wait-log '^Measure history copied row 1: 1 [|] .* [|] Distance 38[.]833 mm'
+expect-no-log '^Measure history copied .*Minimum distance'
+reveal-widget measureHistoryMenu
+wait-idle
+mark
+click-logged '^Measure history menu at '
+popup 'Copy All'
+wait-log '^Measure history copied 1 rows: 1 [|] .* [|] Distance 38[.]833 mm'
+expect-no-log '^Measure history copied .*Minimum distance'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 2. A body vertex and a sketch point: measured on the shapes the view shows.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+expect-log '^Measure Selection 1: 1 vertex'
+mark
+click-logged '^Sketch entity F2/p1 at '
+expect-log '^Measure Selection 2: 1 sketch point'
+wait-log '^Panel Measure result values: Distance = 24[.]336 mm, .x = 8[.]5 mm, .y = -22 mm, .z = -6 mm'
+expect-no-log '^Panel Measure result values: .*Minimum distance'
+wait-log '^Measure history row [0-9]+: .*: Distance 24[.]336 mm'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 3. The two sketch points.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/p1 at '
+expect-log '^Measure Selection 1: 1 sketch point'
+mark
+click-logged '^Sketch entity F2/p2 at '
+expect-log '^Measure Selection 2: 1 sketch point'
+wait-log '^Panel Measure result values: Distance = 36 mm, .x = -?0 mm, .y = 36 mm, .z = -?0 mm'
+expect-no-log '^Panel Measure result values: .*Minimum distance'
+wait-log '^Measure history row [0-9]+: .*: Distance 36 mm'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 4. A vertex and an edge: the closest distance, Minimum distance.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+expect-log '^Measure Selection 1: 1 vertex'
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:top[|}])[^ |]*[|][^ |]*[}] at '
+expect-log '^Measure Selection 2: 1 edge'
+wait-log '^Panel Measure result values: Minimum distance = 22 mm, .x = -?0 mm, .y = -22 mm, .z = -?0 mm'
+expect-no-log '^Panel Measure result values: Distance = '
+wait-log '^Measure history row [0-9]+: .*: Minimum distance 22 mm'
+key Escape
+expect-log '^Command Measure cancelled$'

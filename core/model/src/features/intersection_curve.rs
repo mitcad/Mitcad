@@ -25,7 +25,12 @@
 //! Since mitcad#1777 either input may instead be faces, surface bodies or
 //! solid bodies ([`CurveSide::Geometry`]): both sides then meet as they are,
 //! the kernel's section of the shapes ([`Kernel::shape_section`]), and the
-//! curve runs from its end nearer to the component's origin.
+//! curve runs from its end nearer to the component's origin. Since
+//! mitcad#3532 an input of faces and bodies may instead be one origin or
+//! construction plane (or a fixed plane): the curve is then where the
+//! plane cuts the other input's faces and bodies ([`Kernel::section_curves`],
+//! as a sketch's Intersect takes the section into a sketch), a standalone
+//! section curve that follows the plane and the bodies.
 
 use std::marker::PhantomData;
 
@@ -36,7 +41,7 @@ use super::geom_ref::{GeomRef, Resolver, Want};
 use super::mapping::map_params;
 use super::path::{SketchCurves, chain_within};
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
-use crate::datum::{PathParameter, PathPoint, Vec3};
+use crate::datum::{OriginDatum, PathParameter, PathPoint, Vec3};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Curve3, Kernel, SectionPart};
 use crate::parameters::ParamId;
@@ -145,6 +150,15 @@ impl CurveSide {
                 if geometry.is_empty() {
                     return Err("no faces or bodies are picked".to_owned());
                 }
+                // An origin or construction plane, alone (mitcad#3532).
+                if let Some(plane) = geometry.iter().find(|item| is_plane(item)) {
+                    if geometry.len() > 1 {
+                        return Err("a plane cuts the other input alone: pick the plane by \
+                                    itself, without faces or bodies beside it"
+                            .to_owned());
+                    }
+                    return plane.check(ctx, Want::Plane);
+                }
                 for (i, item) in geometry.iter().enumerate() {
                     if geometry[..i].contains(item) {
                         return Err("a face or a body is picked more than once".to_owned());
@@ -153,14 +167,25 @@ impl CurveSide {
                         GeomRef::Face { .. } => item.check(ctx, Want::Face)?,
                         GeomRef::Body(body) => ctx.body(*body)?,
                         _ => {
-                            return Err(
-                                item.error(|what| format!("{what} is neither a face nor a body"))
-                            );
+                            return Err(item.error(|what| {
+                                format!("{what} is neither a face, a body nor a plane")
+                            }));
                         }
                     }
                 }
                 Ok(())
             }
+        }
+    }
+
+    /// The origin or construction plane this input is (mitcad#3532), if
+    /// it is one.
+    fn plane(&self) -> Option<&GeomRef> {
+        match self {
+            Self::Geometry { geometry } if geometry.len() == 1 && is_plane(&geometry[0]) => {
+                geometry.first()
+            }
+            _ => None,
         }
     }
 
@@ -202,6 +227,19 @@ impl CurveSide {
         }
         Ok(parts)
     }
+}
+
+/// Whether a reference may be an origin or construction plane, or a fixed
+/// plane (mitcad#3532): what an input of faces and bodies may hold alone,
+/// cutting the other input. A construction feature that is no plane is
+/// refused by its check.
+fn is_plane(item: &GeomRef) -> bool {
+    matches!(
+        item,
+        GeomRef::Origin(OriginDatum::Xy | OriginDatum::Xz | OriginDatum::Yz)
+            | GeomRef::Datum(_)
+            | GeomRef::FixedPlane { .. }
+    )
 }
 
 impl<P> IntersectionCurveDef<P> {
@@ -265,6 +303,13 @@ impl FeatureInfo for IntersectionCurveDef {
                  sketches, or both faces or bodies"
                     .to_owned(),
             ),
+            // A plane cuts faces and bodies (mitcad#3532); two planes meet
+            // in a straight line, which a construction axis gives.
+            _ if self.first.plane().is_some() && self.second.plane().is_some() => Err(
+                "both inputs are planes, which meet in a straight line: cut faces or bodies \
+                 with the plane, or make a construction axis where two planes meet"
+                    .to_owned(),
+            ),
             _ => Ok(()),
         }
     }
@@ -278,6 +323,12 @@ impl IntersectionCurveDef {
         &self,
         ctx: &mut EvalContext<'_, K>,
     ) -> Result<FeatureOutput<K::Shape>, String> {
+        // A plane's section of the other side (mitcad#3532).
+        match (self.first.plane(), self.second.plane()) {
+            (Some(plane), None) => return self.section(ctx, plane, &self.second),
+            (None, Some(plane)) => return self.section(ctx, plane, &self.first),
+            _ => {}
+        }
         let first = self.first.parts(ctx)?;
         let second = self.second.parts(ctx)?;
         let first_parts: Vec<SectionPart<'_, K::Shape>> = first
@@ -302,6 +353,54 @@ impl IntersectionCurveDef {
             .collect();
         if pieces.is_empty() {
             return Err("the faces or bodies do not meet: they have no curve in common".to_owned());
+        }
+        Ok(named_curve(ctx.uid, joined_curve(pieces, [0.0; 3])?))
+    }
+
+    /// Where an origin or construction plane cuts the faces and bodies of
+    /// the other input (mitcad#3532): the kernel's section of each body by
+    /// the plane ([`Kernel::section_curves`], as a sketch's Intersect takes
+    /// it), of the picked faces only where faces are picked, joined into
+    /// one curve from its end nearer to the origin. The curve follows the
+    /// plane and the bodies.
+    fn section<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        plane: &GeomRef,
+        cut: &CurveSide,
+    ) -> Result<FeatureOutput<K::Shape>, String> {
+        let plane = ctx.plane(plane)?;
+        let parts = cut.parts(ctx)?;
+        let mut pieces: Vec<PathCurve> = Vec::new();
+        for (shape, faces) in &parts {
+            let sections = if faces.is_empty() {
+                ctx.kernel.section_curves(shape, None, &plane)
+            } else {
+                let mut all = Vec::new();
+                for face in faces {
+                    match ctx.kernel.section_curves(shape, Some(face), &plane) {
+                        Ok(found) => all.extend(found),
+                        Err(e) => return Err(format!("intersection curve: {e}")),
+                    }
+                }
+                Ok(all)
+            }
+            .map_err(|e| format!("intersection curve: {e}"))?;
+            pieces.extend(
+                sections
+                    .into_iter()
+                    .filter(|section| !matches!(section.curve, Curve3::Point(_)))
+                    .map(|section| PathCurve {
+                        name: String::new(),
+                        curve: section.curve,
+                    }),
+            );
+        }
+        if pieces.is_empty() {
+            return Err(
+                "the plane does not cut the faces or bodies: they have no curve in common"
+                    .to_owned(),
+            );
         }
         Ok(named_curve(ctx.uid, joined_curve(pieces, [0.0; 3])?))
     }

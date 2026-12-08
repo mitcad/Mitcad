@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Holes and a notch at a plate's closing point, the stress items of mitcad#2979 that tools/cli/tests/closing_point_notch_boss.json does not cover (mitcad#3153). A plate 1 mm thick of a closed fitted spline through (500, 0), (379, 75.7), (0, 90), (-379, 75.7), (-500, 0), (-329, -65.7), (0, -110), (329, -65.7), closing at (500, 0), extruded three times from one sketch: plate A, B and C. A and B get a hole 0.48 across and 0.5 deep (a Cylinder cut from Z = 0.5) centred on the X axis 0.00001 and 0.000001 mm inside the closing point: the outline's end tangents lean, so the hole's side crosses the outline about 0.0001 mm from the closing point and again 0.048 mm on, and the cut opens the side wall between. C gets a notch 0.48 across and 0.5 deep centred on the outline, its side 0.0001 mm clear of the closing point. Before port patch 2979 each cut left no body, as a success. Each cut keeps one body (A and C of five faces) and removes nearly its whole cylinder (the hole, 0.0905 mm3) or about half of it (the notch, 0.0451 mm3)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [{"type": "point", "at": [500.0, 0.0], "fixed": true, "id": "p1"}, {"type": "point", "at": [379.0, 75.7], "fixed": true, "id": "p2"}, {"type": "point", "at": [0.0, 90.0], "fixed": true, "id": "p3"}, {"type": "point", "at": [-379.0, 75.7], "fixed": true, "id": "p4"}, {"type": "point", "at": [-500.0, 0.0], "fixed": true, "id": "p5"}, {"type": "point", "at": [-329.0, -65.7], "fixed": true, "id": "p6"}, {"type": "point", "at": [0.0, -110.0], "fixed": true, "id": "p7"}, {"type": "point", "at": [329.0, -65.7], "fixed": true, "id": "p8"}, {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "closed": true, "id": "c9"}]}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}], "extent": {"type": "distance", "distance": 1.0}, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}], "extent": {"type": "distance", "distance": 1.0}, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}], "extent": {"type": "distance", "distance": 1.0}, "operation": "new_body"}},
+  {"expect": {"body": "F2.b0", "volume": 160562.24375198814, "tolerance": 1e-09}},
+  {"comment": "A: the hole 0.00001 mm inside the closing point."},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.5], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [499.75999, 0.0], "diameter": 0.48, "height": 0.5, "operation": "cut", "participants": ["F2.b0"]}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "volume": 160562.153293, "tolerance": 1e-08, "faces": 5}},
+  {"comment": "B: the hole 0.000001 mm inside the closing point."},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.5], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [499.759999, 0.0], "diameter": 0.48, "height": 0.5, "operation": "cut", "participants": ["F3.b0"]}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"comment": "B's hole side is split along its own seam, which lies 0.000001 mm from the outline's closing point, into two faces (one of 0.000005 mm2): six faces, still one closed body. Only the volume is asserted here, so that merging the split side back into one face does not fail this test."},
+  {"expect": {"body": "F3.b0", "volume": 160562.153294, "tolerance": 1e-08}},
+  {"comment": "C: the notch 0.0001 mm clear of the closing point."},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.5], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [499.97443718225014, 0.23873292279060757], "diameter": 0.48, "height": 0.5, "operation": "cut", "participants": ["F4.b0"]}},
+  {"expect": {"feature": "F7", "status": "ok"}},
+  {"expect": {"body": "F4.b0", "volume": 160562.198693, "tolerance": 1e-08, "faces": 5}},
+  {"expect": {"bodies": 3}}
+]

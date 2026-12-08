@@ -375,6 +375,9 @@ fn role<S>(
                 | Read::BodiesIn(..)
                 | Read::Placement(..)
                 | Read::Flexed(..)
+                // A saved Position's (mitcad#3395).
+                | Read::InPosition(..)
+                | Read::PositionProblem(..)
                 | Read::Assembly(_) => {
                     true
                 }

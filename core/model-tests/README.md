@@ -47,7 +47,9 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
 | `build-timber` | `core.model.build-timber` | BUILD: timber, wall bearings and splices, fasteners, profiled boards, the cut list, bound lengths, library sources |
 | `imports` | `core.model.imports` | The imports' tests that need the api (mitcad#831): the `.ipt` reader's test designs replayed by the import, the IFC import's property set levels, the `.solidcraft` import's contact sets, motion studies and motion links |
 | `cam` | `core.model.cam` | CAM (mitcad#1013): setups, operations, machines and tool libraries, toolpaths from faces, profiles and points, out-of-date marks, G-code in millimetres and inches, the design file's `cam` section, the machine library's files |
-| `support` | — | Not tests: the api compiled once for the mock kernel and shared by every crate here (`api.rs`, mitcad#2867), and BUILD's test library of synthetic parts, shared by the BUILD crates |
+| `support` | — | Not tests: the api's commands compiled once for the mock kernel and shared by every crate here (`api.rs`, mitcad#2867) and by the unit tests of `core/model-api`, `core/vcs` and `core/import` (mitcad#3741), and BUILD's test library of synthetic parts, shared by the BUILD crates |
+| `support-queries` | — | Not tests: the api's queries compiled once for the mock kernel, below `support`, which links them (its commands reach them) and re-exports `query` (mitcad#3741) |
+| `support-import` | — | Not tests: the design import's replay compiled once for the mock kernel, shared by `imports` and the unit tests of `core/import` (mitcad#3741) |
 
 ## Where a new test goes
 
@@ -89,6 +91,31 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
   tests. (`core/import` and `core/vcs` keep it: the replay runs the api's
   commands its callers pass in, and the version history's tests make
   their designs with the api's commands.)
+- Unit tests of a crate below or beside these that make documents of the
+  mock kernel (`core/model-api`, `core/vcs`, `core/import`) take the
+  same shared instances (mitcad#3741): `mitcad-model-tests-support` (and
+  `mitcad-model-tests-support-import` for the replay) among their
+  `[dev-dependencies]` and a `use … as _;` in the test module. A crate
+  compiled as a test is a crate of its own, so this shares only what lies
+  in the crates below it: the api's tests still compile the api, the
+  import's tests the import's own functions above the replay, but none of
+  them the model (and the api, the replay) for the mock kernel again. A
+  dev-dependency on a crate that depends on the tested crate is allowed by
+  cargo; the tests use the tested crate's own items as before. The
+  model's own unit tests (`core.model`) cannot share anything this way:
+  they compile the model's types themselves. Their build is kept small
+  by the `test` profile instead (`core/Cargo.toml`): the model without
+  debug information (mitcad#3741) and without optimisation (mitcad#3754),
+  which also applies to the model's library in this folder's test builds;
+  the generic document code these crates run is compiled here, at their
+  own opt-level.
+- What is compiled once for the mock kernel goes into a chain of small
+  crates rather than one: `support-queries` (the api's queries), then
+  `support` (the commands, which reach the queries and link them from
+  there), then `support-import` (the replay). Each depends on the one
+  before it and names it, so that it compiles only what is new; a new
+  shared instance goes into a crate of its own in that chain when it is
+  large, so that no single crate needs much memory to compile.
 - A crate without tests of its own sets `test = false` in its `[lib]`
   and has no ctest, so that a change in the model does not build and
   link an empty test binary for it (mitcad#831); its first test removes

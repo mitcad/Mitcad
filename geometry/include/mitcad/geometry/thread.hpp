@@ -223,4 +223,24 @@ struct ThreadSpec {
 // in one piece, the volume within the sweeps' accuracy (1e-6 mm).
 ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec);
 
+// The shell (a closed void) of `threaded`, the body `plain` with the
+// modelled thread `spec` on it, whose wall `wall` thick is thinner than
+// the thread is deep (mitcad#3733): the inside of the wall follows the
+// thread, the offset of the threaded body `wall` into it with its corners
+// sharp. `hollow_plain` is `plain` with the same shell (its void the offset
+// of the plain body). The void is the plain body's void less the offsets
+// of the thread's grooves: along the thread the offsets of each groove's
+// flanks (the normal of a flank's screw surface leaves its axial plane, so
+// each flank's offset is screwed back into that plane), root and crest
+// swept by the screw motion a turn at a time, built as faces directly (a
+// thread of thousands of turns takes seconds), and at the ends of the
+// thread and wherever the plain body's void has other faces, local
+// booleans with the plain body's void. Its faces are named
+// <feature>:offset(<thread's faces' name>)#k along the thread and as the
+// plain body's void names them elsewhere; the body's faces keep their
+// names. Only an external straight modelled thread on one face, without
+// end chamfers, fades or undercuts, is taken; others are refused in words.
+ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const Shape& plain,
+                        const Shape& hollow_plain, const ThreadSpec& spec, double wall);
+
 } // namespace mitcad::geometry

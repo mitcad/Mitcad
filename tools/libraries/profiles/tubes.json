@@ -11,7 +11,7 @@
     "designation": "Circular tube D19.98 with core L={L}",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "length": {"parameter":"L","min":"50 mm","max":"1980 mm"},
       "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"shaft","kind":"shaft"}],
       "linear": {"kind":"shaft","size":"19.98 mm"}

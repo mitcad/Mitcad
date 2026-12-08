@@ -27,7 +27,9 @@ namespace mitcad::geometry::detail {
 //     the wall, cut off the body before the offset (its faces stay solid);
 //   - a curved or tapered part thinner than twice the wall (a kept face
 //     near enough to another across the body under at least half of it, and
-//     the faces it turns away from convexly), taken away before the offset
+//     the faces no wider than twice the wall it turns away from convexly: a
+//     fin's top and ends, a modelled thread's crests and flanks, not the
+//     body's faces beyond them, mitcad#2968), taken away before the offset
 //     with the faces round it extended over its root (mitcad#1237); where
 //     no face round it can be extended so (a fin whose ends continue the
 //     body's sides) and the offset fails, cut off at its root by the
@@ -107,15 +109,32 @@ struct WallThroughOpening {
 std::optional<WallThroughOpening> wall_through_opening(const Shape& body, int face, const std::set<int>& removed,
                                                        double wall);
 
-// Whether the faces of the geometry kernel's closed offset `offset` (one
-// shell) cross each other in several places (mitcad#2968): made into
+// Refusal with the source faces as places if the faces of the geometry
+// kernel's closed inward offset (one shell) cross each other in several places
+// (mitcad#2968): made into
 // volumes where they cross, they make at least three, which together hold
 // other than the offset's own volume (which counts the overlaps against it).
 // A single fold (a rounding's offset where it vanishes) is left alone. The kernel's
 // offset of a drum with a ring of radial bores nearer to each other than
 // twice the wall comes out so (a tube of wall round each bore, the tubes
 // crossing), valid by the shape check, and a shell made of it is wrong.
-bool offset_crosses_itself(const TopoDS_Shape& offset);
+// Empty where no fault is found or the kernel cannot tell.
+std::string offset_crossing_error(const std::string& feature, const Shape& offset);
+
+// Refusal with the source faces as places if the kernel's wall of the body
+// (inside, `thickness` thick, the faces `removed` open) has an inside that
+// crosses itself (mitcad#2968): where a kept face has another face across
+// the material nearer than twice the wall, the point halfway between them is
+// nearer than the wall to both and belongs to the wall once: a wall that
+// leaves it out, or encloses it twice (the walls of holes nearer to each
+// other than twice the wall, each its own tube, the tubes crossing: the
+// overlap inside both tubes, which a point classification takes as inside
+// the wall and the volume counts twice), is wrong. Cheap: rays from each
+// kept face's samples into the material, and at most a few hundred of those
+// points counted (how many times the wall's faces wind round each, along a
+// ray). Empty where no fault is found or the kernel cannot tell.
+std::string open_wall_crossing_error(const Shape& body, const std::set<int>& removed, double thickness,
+                                    const TopoDS_Shape& wall);
 
 // Whether the geometry kernel's inward offset of a body (the inside of a
 // closed shell's wall) meets the body's own faces anywhere (mitcad#2968): the

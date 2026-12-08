@@ -1160,6 +1160,12 @@ def table_entries(args, plan: dict, results: dict) -> dict:
         # An earlier row stays only for the tip's result on it.
         kept = [t for t in e["tests"] if t in new["tests"] or e["tip"].get(t, ("-", "-")) != ("-", "-")]
         e["tests"] = kept + [t for t in new["tests"] if t not in kept]
+        # A hand-written row of the OCCT lab (mitcad#2833) for a patch that does
+        # not come out alone at the tip: the chain's run replaces the lab's
+        # columns, and its verdict at the tip no longer names the lab
+        # (mitcad#3043).
+        if item not in results and e["verdict"].endswith(" (OCCT lab)"):
+            e["verdict"] = e["verdict"][: -len(" (OCCT lab)")]
     # A patch whose section in the test document says "Test: none,
     # because ..." has no test to run: an earlier row of its test is no
     # longer its proof (mitcad#2121, the section since mitcad#2133).

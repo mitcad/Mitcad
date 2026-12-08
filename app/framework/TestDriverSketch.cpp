@@ -143,6 +143,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A drag and the wheel at drawing sheet points (mitcad#3390).
     {"drawing-sheet-drag", 4, 6, TestDriver::kInputOfMain},
     {"drawing-sheet-wheel", 3, 4, TestDriver::kInputOfMain},
+    // A drawing sheet point's context menu and its entry (mitcad#3651).
+    {"drawing-sheet-context-menu", 3, 3, TestDriver::kInputOfMain},
+    // The hover reveal's symbols and values each seen and picked on its
+    // own (mitcad#3707).
+    {"expect-sketch-reveal-clear", 1, 1, TestDriver::kIdle},
 };
 
 } // namespace
@@ -207,9 +212,11 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
   } else if (name == QLatin1String("expect-sketch-point-markers")) {
     // expect-sketch-point-markers <sketch uid> drawn|hidden: the view shows
     // points of that sketch, every one with its marker (drawn) or every one
-    // without (hidden, Show points off; mitcad#1764), also outside sketch
-    // mode. Logged as "TestDriver: sketch F1 point markers: <n> drawn, <m>
-    // hidden".
+    // on a curve without (hidden, Show points off; mitcad#1764), also
+    // outside sketch mode. Centres keep their markers and lone points are
+    // crosses with Show points off (mitcad#3669): drawn wants no cross,
+    // hidden takes both. Logged as "TestDriver: sketch F1 point markers:
+    // <n> drawn, <m> hidden (centres <c>, crosses <k>)".
     const QString sketch = a.at(0);
     const bool drawn = a.at(1) == QLatin1String("drawn");
     if (!drawn && a.at(1) != QLatin1String("hidden")) {
@@ -220,12 +227,11 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
       auto* window = qobject_cast<MainWindow*>(m_main.data());
       if (!window || window->modelBusy()) return false;
       const OcctViewer::SketchPointMarkers markers = window->viewer().sketchPointMarkers(sketch);
-      const QString counts = QStringLiteral("sketch %1 point markers: %2 drawn, %3 hidden")
-                                 .arg(sketch)
-                                 .arg(markers.drawn)
-                                 .arg(markers.hidden);
+      const QString counts = QStringLiteral("sketch %1 point markers: %2")
+                                 .arg(sketch, OcctViewer::sketchPointMarkerCounts(markers));
       m_waitDetail = counts;
-      if ((drawn ? markers.drawn : markers.hidden) == 0 || (drawn ? markers.hidden : markers.drawn) != 0) {
+      if ((drawn ? markers.drawn : markers.hidden) == 0 || (drawn ? markers.hidden : markers.drawn) != 0 ||
+          (drawn && markers.crossed != 0)) {
         return false;
       }
       qInfo().noquote() << QStringLiteral("TestDriver: %1").arg(counts);
@@ -269,6 +275,40 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
     }
     qInfo() << "Sketch dimension readability:" << matched << "matching labels clear of" << glyphs.size()
             << "constraint glyphs; ordinary pick targets retained";
+  } else if (name == QLatin1String("expect-sketch-reveal-clear")) {
+    // mitcad#3707: every symbol and value the hover reveals for the curve
+    // or point named lies in the view, under no other symbol or value
+    // drawn, and a click at its middle picks it.
+    auto* controller = mainWindow->findChild<sketch::SketchController*>();
+    if (!controller || !controller->isActive() || controller->revealedEntity() != a.at(0)) {
+      fail(line, QStringLiteral("the hover does not reveal %1").arg(a.at(0))); return;
+    }
+    const auto& overlay = controller->overlay();
+    const auto drawn = overlay.drawnAnnotations();
+    const QRectF view(viewer()->rect());
+    int revealed = 0;
+    for (std::size_t i = 0; i < drawn.size(); ++i) {
+      if (!drawn[i].revealed) continue;
+      ++revealed;
+      const QString id = drawn[i].hit.id;
+      if (!view.contains(drawn[i].rect)) {
+        fail(line, QStringLiteral("revealed %1 is not wholly in the view").arg(id)); return;
+      }
+      for (std::size_t j = 0; j < drawn.size(); ++j) {
+        if (j != i && drawn[j].rect.intersects(drawn[i].rect)) {
+          fail(line, QStringLiteral("revealed %1 is covered by %2").arg(id, drawn[j].hit.id)); return;
+        }
+      }
+      const auto hit = overlay.hitTest(drawn[i].rect.center());
+      if (hit.kind != drawn[i].hit.kind || hit.id != id) {
+        fail(line, QStringLiteral("a click on revealed %1 picks %2").arg(id, hit.valid() ? hit.id : QStringLiteral("nothing")));
+        return;
+      }
+    }
+    if (revealed == 0) { fail(line, QStringLiteral("nothing revealed for %1 is drawn").arg(a.at(0))); return; }
+    qInfo().noquote() << QStringLiteral("Sketch reveal clear: %1 symbol(s) and value(s) of %2 seen and picked on their own")
+                             .arg(revealed)
+                             .arg(a.at(0));
   } else if (name == QLatin1String("expect-sketch-text")) {
     // expect-sketch-text <text regex> <lines> (mitcad#2029): the edited
     // sketch's text whose text (its lines joined by \n) matches was laid
@@ -689,6 +729,52 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
       for (int i = 0; i < qRound(count); ++i) {
         queue([this, point, notches] { sendWheel(point, qRound(notches), Qt::NoModifier); });
       }
+    }, mainWindow);
+  } else if (name == QLatin1String("drawing-sheet-context-menu")) {
+    // A real context-menu event at a drawing sheet point (mm), then its
+    // entry chosen or the menu cancelled, as context-menu-logged does at a
+    // logged place: the blank sheet's menu (Paste where it was opened) has
+    // no logged place (mitcad#3651). A posted right click opens no menu.
+    if (mac::test::active()) {
+      fail(line, QStringLiteral("drawing-sheet-context-menu requires the Qt frontend"));
+      return;
+    }
+    double x = 0;
+    double y = 0;
+    if (!toNumber(a.at(0), x) || !toNumber(a.at(1), y)) {
+      fail(line, QStringLiteral("drawing-sheet-context-menu <x> <y> cancel|item takes sheet millimetres"));
+      return;
+    }
+    const auto at = std::make_shared<QPoint>();
+    const auto receiver = std::make_shared<QPointer<QWidget>>();
+    whenReady([this, x, y, at, receiver] {
+      QWidget* top = topWindow();
+      if (TestSync::settling() || top == nullptr || !drawingSheetPoint(x, y, *at)) return false;
+      QWidget* window = cardAt(*at);
+      if (window == nullptr) window = top;
+      const QPoint global = top->mapToGlobal(*at);
+      *receiver = window->childAt(window->mapFromGlobal(global));
+      return *receiver && (*receiver)->isVisible() && (*receiver)->isEnabled() &&
+          (*receiver)->visibleRegion().contains((*receiver)->mapFromGlobal(global));
+    }, 6, QStringLiteral("no visible drawing sheet at the context-menu point"),
+    [this, at, receiver, choice = a.at(2), line] {
+      queue([this, at, receiver, line] {
+        if (!*receiver || topWindow() == nullptr) {
+          fail(line, QStringLiteral("the context-menu target was destroyed"));
+          return;
+        }
+        const QPoint global = topWindow()->mapToGlobal(*at);
+        sendMouse(QEvent::MouseMove, *at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, (*receiver)->mapFromGlobal(global), global);
+        QCoreApplication::sendEvent(receiver->data(), &event);
+      });
+      // The menu's nested loop runs the next queued step, as for
+      // context-menu-logged.
+      queue([this, choice, line] {
+        const bool cancel = choice == QStringLiteral("cancel");
+        run(Step{line, {}, cancel ? QStringLiteral("key") : QStringLiteral("popup"),
+                 {cancel ? QStringLiteral("Escape") : choice}});
+      });
     }, mainWindow);
 
     // --- Commands, menus and buttons

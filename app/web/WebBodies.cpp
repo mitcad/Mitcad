@@ -12,6 +12,7 @@
 #include <exception>
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -105,6 +106,7 @@ std::vector<PageBody> pageBodies(const CommandContext& context, const PageOption
     }
   }
   QHash<QString, QString> lookOf;
+  QHash<QString, std::array<double, 3>> grainOf;
   QHash<QString, QString> nameOf;
   QHash<QString, QVector<QPair<QStringList, QString>>> faceAppearances;
   for (const QJsonValue& value : bodiesListed) {
@@ -112,6 +114,9 @@ std::vector<PageBody> pageBodies(const CommandContext& context, const PageOption
     const QString uid = body.value(QStringLiteral("uid")).toString();
     nameOf.insert(uid, body.value(QStringLiteral("name")).toString(uid));
     lookOf.insert(uid, body.value(QStringLiteral("appearance")).toString());
+    if (const std::optional<std::array<double, 3>> grain = bodyGrainOf(body)) {
+      grainOf.insert(uid, *grain);
+    }
     for (const QJsonValue& face : body.value(QStringLiteral("face_appearances")).toArray()) {
       QStringList names;
       for (const QJsonValue& name : face.toObject().value(QStringLiteral("faces")).toArray()) {
@@ -194,6 +199,9 @@ std::vector<PageBody> pageBodies(const CommandContext& context, const PageOption
     body.transform = transformOf(instance.value(QStringLiteral("transform")).toArray());
     body.material = materialOf(lookOf.value(uid));
     body.faces = faceMaterials[uid];
+    if (const auto grain = grainOf.constFind(uid); grain != grainOf.cend()) {
+      body.grain = grain.value(); // a Build panel's own grain (mitcad#2604)
+    }
     bodies.push_back(std::move(body));
   }
   // Textures of the page's bodies whose images are missing (the view shows

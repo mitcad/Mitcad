@@ -17,6 +17,10 @@ use mitcad_model::topo::{EdgeName, FaceName, RoleKey};
 use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
 
+/// The look of a body without an appearance, in which STEP, IGES and OBJ
+/// files write it (mitcad#3677).
+const GREY_LOOK: [f64; 3] = [0.8, 0.8, 0.8];
+
 fn body(name: Option<&str>, history: &str, faces: usize) -> ImportBody<MockShape> {
     ImportBody {
         name: name.map(str::to_owned),
@@ -476,11 +480,12 @@ fn export_writes_bodies_with_names_and_imported_colours() {
             ExportFormat::Step,
             vec![
                 ("Part".to_owned(), Some([1.0, 0.0, 0.0])),
-                ("Body1".to_owned(), None)
+                // Without an appearance: the default look (mitcad#3677).
+                ("Body1".to_owned(), Some(GREY_LOOK))
             ]
         )
     );
-    assert_eq!(written[1].2, vec![("Scan".to_owned(), None)]);
+    assert_eq!(written[1].2, vec![("Scan".to_owned(), Some(GREY_LOOK))]);
 
     for (bad, expected) in [
         (
@@ -682,6 +687,59 @@ fn sketches_export_to_dxf() {
     )
     .unwrap_err();
     assert!(error.contains("has no result"), "{error}");
+}
+
+#[test]
+fn sketch_dxf_orders_a_tall_ellipse_and_its_arc() {
+    use mitcad_dxf::{Geometry, Point2};
+    use std::f64::consts::{PI, TAU};
+
+    let mut doc = Document::new(MockKernel::default());
+    for edit in [
+        json!({"cmd": "sketch.create"}),
+        json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": [0, 0], "major": [35, 0],
+               "minor_radius": 40}),
+        json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": [100, 0], "major": [135, 0],
+               "minor_radius": 40, "start": [135, 0], "end": [65, 0]}),
+    ] {
+        command(&mut doc, edit).unwrap();
+    }
+    let dir = mitcad_model::testing::unique_temp_dir("sketch-ellipse-dxf");
+    let path = dir.join("ellipses.dxf");
+    command(
+        &mut doc,
+        json!({"cmd": "export_sketch", "sketch": "F1", "path": path}),
+    )
+    .unwrap();
+    let drawing = mitcad_dxf::read_file(&path).unwrap();
+    mitcad_model::testing::remove_temp(&dir);
+    assert_eq!(drawing.entities.len(), 2);
+    for (index, entity) in drawing.entities.iter().enumerate() {
+        let Geometry::Ellipse {
+            center,
+            major_axis,
+            ratio,
+            start_param,
+            end_param,
+        } = entity.geometry
+        else {
+            panic!("expected a DXF ellipse");
+        };
+        assert!((major_axis - Point2::new(0.0, 40.0)).length() < 1e-6);
+        assert!((ratio - 35.0 / 40.0).abs() < 1e-9);
+        let sweep = end_param - start_param;
+        assert!((sweep - if index == 0 { TAU } else { PI }).abs() < 1e-9);
+        if index == 1 {
+            let at = |t: f64| center + major_axis * t.cos() + major_axis.perp() * (ratio * t.sin());
+            for (parameter, point) in [
+                (start_param, Point2::new(135.0, 0.0)),
+                (start_param + sweep / 2.0, Point2::new(100.0, 40.0)),
+                (end_param, Point2::new(65.0, 0.0)),
+            ] {
+                assert!((at(parameter) - point).length() < 1e-6);
+            }
+        }
+    }
 }
 
 /// Construction geometry is left out of a sketch's DXF unless asked for
@@ -1278,7 +1336,10 @@ fn kernel_formats_place_bodies_where_the_design_shows_them() {
     assert_eq!(written[0].1, ExportFormat::Step);
     assert_eq!(
         written[0].2,
-        vec![("Body1".to_owned(), None), ("Part".to_owned(), None)]
+        vec![
+            ("Body1".to_owned(), Some(GREY_LOOK)),
+            ("Part".to_owned(), Some(GREY_LOOK))
+        ]
     );
 
     // One occurrence: its placement alone, and only the bodies it places.

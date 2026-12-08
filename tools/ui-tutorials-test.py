@@ -1103,6 +1103,12 @@ def start_page_workflow(case, source, manifest):
             "wait-log '^Start page shown$' 10",
             in_progress,
             "wait-idle",
+            # The step's callout, placed at the top over the page (its
+            # target out of sight), covers the design's tab in the Floating
+            # title row that leave-start-page clicks: dragged clear first.
+            "drag-from '^Guide: step sketch callout text at ' 0 200",
+            "expect-log '^Guide: step sketch callout moved by hand to -?[0-9]+,-?[0-9]+$' 20",
+            "wait-idle",
             "mark",
             "leave-start-page",
             "wait-log '^Start page hidden$' 10",

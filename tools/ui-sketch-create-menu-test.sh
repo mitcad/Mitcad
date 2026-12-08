@@ -12,7 +12,8 @@
 #     Rectangles, Circles, Arcs, Other Geometry, Text, Patterns,
 #     Project / Include (mitcad#1975; its key References: Project,
 #     Intersect, Clean Up Projections, Clean Up Stale Projections, Project
-#     Again) and Sketch Dimension, every sketch
+#     Again, Trace Image (mitcad#2674, mitcad#3667)) and Sketch Dimension,
+#     every sketch
 #     creation command exactly once; Offset in MODIFY, not in CREATE; Edit
 #     Text off the toolbar (mitcad#1975: the text's right-click and
 #     double-click);
@@ -61,6 +62,7 @@ OTHER="$OTHER | Center to Center Slot | Overall Slot | Center Point Slot | Three
 OTHER="$OTHER | Center Point Arc Slot | Fit Point Spline | Control Point Spline | Equation Curve"
 PATTERNS="Rectangular Pattern | Circular Pattern | Mirror"
 REFERENCES="Project | Intersect | Clean Up Projections | Clean Up Stale Projections | Project Again"
+REFERENCES="$REFERENCES | Trace Image"
 CREATE="Lines > [Line | Midpoint Line] | Point | Rectangles > [$RECTANGLES] | Circles > [$CIRCLES]"
 CREATE="$CREATE | Arcs > [$ARCS] | Other Geometry > [$OTHER]"
 CREATE="$CREATE | Text > [Text | QR Code] | Blocks > [Insert Block | Create Block]"

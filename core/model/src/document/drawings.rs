@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::{DocState, Document, ModelError, invalid};
 use crate::drawing::def::{Drawing, DrawingUid, Subject, SubjectBody};
+use crate::drawing::review_def::{self, Placed};
 use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -174,6 +175,15 @@ impl DocState {
                         }
                     }
                     Some(Subject::Design) | None => {}
+                }
+                // What its recorded bodies stand for (mitcad#3649).
+                if let Some(scope) = &mut view.scope {
+                    for b in scope.bodies_mut() {
+                        b.body = body(b.body);
+                    }
+                    for p in scope.occurrence_paths_mut() {
+                        *p = path(p);
+                    }
                 }
                 // A drawn line's or arc's references too (mitcad#3323).
                 let picks = view
@@ -486,14 +496,13 @@ impl<K: Kernel> Document<K> {
         Ok(())
     }
 
-    /// The bodies of `component` that the 3D view shows at the timeline
-    /// marker, as a base view placed with the whole component records them
-    /// (mitcad#1293): each where an occurrence places it, a path from the
-    /// component (none for the component's own bodies), in the order the
-    /// design places them. A body shows when it is visible and so is every
-    /// occurrence on its path below the component. None when the component
-    /// is not placed in the design.
-    pub fn shown_subject_bodies(&self, component: ComponentUid) -> Option<Vec<SubjectBody>> {
+    /// Every body placed in `component` at the timeline marker (mitcad#3649),
+    /// each where an occurrence places it (a path from the component, empty
+    /// for the component's own bodies), in the order the design places
+    /// them, with whether the 3D view shows it: the body visible and so is
+    /// every occurrence on its path below the component. None when the
+    /// component is not placed in the design.
+    pub fn component_placements(&self, component: ComponentUid) -> Option<Vec<Placed>> {
         let assembly = &self.state.assembly;
         let prefix = assembly.paths_to(component).into_iter().next()?;
         let shown_path = |path: &[OccurrenceUid]| {
@@ -504,16 +513,32 @@ impl<K: Kernel> Document<K> {
             self.instances()
                 .into_iter()
                 .filter(|i| i.path.starts_with(&prefix))
-                .filter(|i| {
-                    self.body_attributes(i.body).visible && shown_path(&i.path[prefix.len()..])
-                })
                 .map(|i| {
-                    let below = i.path[prefix.len()..].to_vec();
-                    SubjectBody {
+                    let path = i.path[prefix.len()..].to_vec();
+                    let shown = self.body_attributes(i.body).visible && shown_path(&path);
+                    Placed {
                         body: i.body,
-                        occurrence: (!below.is_empty()).then_some(OccurrencePath(below)),
+                        path,
+                        shown,
                     }
                 })
+                .collect(),
+        )
+    }
+
+    /// The bodies of `component` that the 3D view shows at the timeline
+    /// marker, as a base view placed with the whole component records them
+    /// (mitcad#1293): each where an occurrence places it, a path from the
+    /// component (none for the component's own bodies), in the order the
+    /// design places them. A body shows when it is visible and so is every
+    /// occurrence on its path below the component. None when the component
+    /// is not placed in the design.
+    pub fn shown_subject_bodies(&self, component: ComponentUid) -> Option<Vec<SubjectBody>> {
+        Some(
+            self.component_placements(component)?
+                .iter()
+                .filter(|p| p.shown)
+                .map(Placed::subject_body)
                 .collect(),
         )
     }
@@ -537,15 +562,19 @@ impl<K: Kernel> Document<K> {
         let mut drawings = self.state.drawings.clone();
         let mut notes = Vec::new();
         for drawing in drawings.iter_mut().filter(|d| d.has_unrecorded_subject()) {
-            // A component not placed shows nothing.
-            let bodies = self
-                .shown_subject_bodies(drawing.component)
+            // A component not placed shows nothing. The whole component's
+            // scope is known here (mitcad#3649): what else it holds, so that
+            // a component added later makes the view out of date.
+            let live = self
+                .component_placements(drawing.component)
                 .unwrap_or_default();
+            let (bodies, scope) = review_def::recorded(&live, None);
             for view in drawing.sheets.iter_mut().flat_map(|s| s.views.iter_mut()) {
                 if view.has_unrecorded_subject() {
                     view.subject = Some(Subject::Bodies {
                         bodies: bodies.clone(),
                     });
+                    view.scope = Some(scope.clone());
                 }
             }
             let name = if drawing.component.is_root() {

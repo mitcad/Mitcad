@@ -116,6 +116,44 @@ fn sheet_walls(def: &crate::features::FeatureDef) -> Option<SheetWalls> {
     }
 }
 
+/// Whether the feature `def` removes material as a cut: an Extrude,
+/// Revolve or Combine whose operation is Cut, or a Hole (mitcad#3729).
+fn cuts_material(def: &crate::features::FeatureDef) -> bool {
+    use crate::features::{CombineOperation, FeatureDef, Operation};
+    match def {
+        FeatureDef::Extrude(d) => d.operation == Operation::Cut,
+        FeatureDef::Revolve(d) => d.operation == Operation::Cut,
+        FeatureDef::Combine(d) => d.operation == CombineOperation::Cut,
+        FeatureDef::Hole(_) => true,
+        _ => false,
+    }
+}
+
+/// The reason a cut saved before Sheet Walls (mitcad#3729, square in the
+/// bends only, elsewhere the cutter's own walls) leaves no sheet where the
+/// re-derived sheet is not its result: in words, with what keeps it sheet
+/// metal, in place of the adapter's volumes.
+const LEGACY_CUT_WALLS: &str = "the cut keeps the cutter's walls outside the bends, and they do \
+                                not go through the sheet's thickness square to the material, so \
+                                the sheet cannot be flattened; choose the Sheet Walls Square to \
+                                Sheet to keep it sheet metal";
+
+/// [`LEGACY_CUT_WALLS`] for the adapter's reason that the re-derived sheet
+/// is not the result (a cut only removes material, so its walls are what
+/// differ); any other reason as it is.
+fn legacy_cut_reason(reason: String) -> String {
+    if reason.starts_with(REBUILT_DIFFERS_START) {
+        LEGACY_CUT_WALLS.to_owned()
+    } else {
+        reason
+    }
+}
+
+/// The start the adapter's reasons share where the re-derived sheet is not
+/// the feature's result, through the bends or without them.
+const REBUILT_DIFFERS_START: &str =
+    "the result is not the sheet's material changed through its thickness";
+
 /// A target of a cut across components with square walls (mitcad#3176)
 /// whose sheet an earlier change took away: the feature's warning.
 pub(crate) const NOT_SHEET_ANY_MORE: &str = "a target the cut reaches is no longer sheet metal: an \
@@ -192,6 +230,18 @@ pub(crate) fn adapt<K: Kernel>(
             // ordinary solid, as before.
             Err(Failure::Unsupported) => {}
             Err(Failure::Reason(reason)) => {
+                // A cut saved before Sheet Walls (mitcad#3729): the
+                // adapter's reason in words, for its warning and the
+                // Flat Pattern's.
+                let legacy_cut = walls.is_none() && cuts_material(def);
+                let reason = if legacy_cut {
+                    legacy_cut_reason(reason)
+                } else {
+                    reason
+                };
+                let legacy_warning = legacy_cut.then(|| {
+                    format!("the body is no longer sheet metal and has no Flat Pattern: {reason}")
+                });
                 // A cut that chose its walls (mitcad#3088) says in its
                 // preview why the body is no longer sheet metal.
                 match walls {
@@ -243,6 +293,15 @@ pub(crate) fn adapt<K: Kernel>(
                         }
                     }
                 };
+                // A cut saved before Sheet Walls (mitcad#3729) says so too
+                // where it leaves no valid sheet, as the chosen walls do;
+                // other features keep their ways of saying it.
+                let kept = matches!(&change, SheetChange::Set(state) if state.status() == "valid");
+                if let Some(warning) = legacy_warning
+                    && !kept
+                {
+                    ctx.warn(warning);
+                }
                 output.sheets.insert(body, change);
             }
         }

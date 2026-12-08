@@ -1456,8 +1456,10 @@ pub trait Kernel: Send {
     /// The body with the faces along the edges (free edges of a surface
     /// body, named or of openings, each on a side of its face's parameter
     /// range) extended `distance` past them: the surface continued, or
-    /// tangent or curved as it is across the edge. The extended faces keep
-    /// their names.
+    /// tangent or curved as it is across the edge. A negative `distance`
+    /// sets the boundary back instead (mitcad#3666): a strip as wide taken
+    /// off along the edges, measured along the face's own surface (`mode`
+    /// does not matter). The extended faces keep their names.
     fn extend_surface(
         &self,
         _body: &Self::Shape,
@@ -2652,6 +2654,25 @@ pub trait Kernel: Send {
         Err(KernelError::Unsupported("solid offsets"))
     }
 
+    // Pocket Insert (mitcad#3672).
+
+    /// Extrudes the exact projected silhouette of a part in its target
+    /// body's coordinates. The exit plane is `travel` from `axis_at`
+    /// along `direction`. The start plane is through `axis_at`, or through
+    /// the rearmost point of the part with `from_back`. Also reports
+    /// whether the part's section on the axis plane covers the silhouette.
+    fn insertion_prism(
+        &self,
+        _feature: FeatureUid,
+        _part: &Self::Shape,
+        _axis_at: Vec3,
+        _direction: Vec3,
+        _travel: f64,
+        _from_back: bool,
+    ) -> Result<(Self::Shape, bool), KernelError> {
+        Err(KernelError::Unsupported("insertion prism"))
+    }
+
     // What a shape's validity check finds (Convert Mesh's refusal of an
     // invalid solid says why, mitcad#3085).
 
@@ -2792,6 +2813,142 @@ pub trait Kernel: Send {
         _curves: &[Option<FaceName>],
     ) -> Result<Self::Shape, KernelError> {
         Err(KernelError::Unsupported("names of free curves"))
+    }
+
+    // Curves on faces: a free curve through points on a face and a curve
+    // offset along a face (mitcad#3532; `features::curve_on_face`,
+    // `features::offset_curve`).
+
+    /// The curve on the face `face` of `shape` through `points` in order
+    /// (at least two, in the shape's coordinates): each point taken to the
+    /// face's point nearest to it, the curve a smooth spline through them
+    /// in the face's own surface parameters (so it lies on the surface
+    /// all along) as a 3D curve within 1e-6 mm of the surface. A face of
+    /// several pieces takes the piece nearest to the first point. An error
+    /// in words when the curve runs outside the face (across a hole, a
+    /// notch or past its boundary) between two of its points, when two
+    /// points come to the same place, and for a name of no face. The shape
+    /// is left as it is.
+    fn curve_on_face(
+        &self,
+        _shape: &Self::Shape,
+        _face: &FaceName,
+        _points: &[Vec3],
+    ) -> Result<Curve3, KernelError> {
+        Err(KernelError::Unsupported("curves on faces"))
+    }
+
+    /// The curve `distance` mm from the chain `source` (curves end to end,
+    /// each running along it, lying on the face) measured along the face
+    /// `face` of `shape`, its pieces in order: from each place of the
+    /// source the way along the face square to the source, to the left of
+    /// its direction seen from outside the face for a positive distance and
+    /// to the right for a negative one, followed over the surface (a
+    /// geodesic step by step), each smooth run of the source one smooth
+    /// curve on the surface within 1e-6 mm. Where the source turns at a
+    /// corner (since the second round of mitcad#3532) the runs' offsets are
+    /// cut where they cross on the side it turns to, and joined by an arc
+    /// at the distance round the corner on the other. An error in words
+    /// when the source does not lie on the face (within 0.01 mm), when the
+    /// offset runs off the face (past its boundary or into a hole: the face
+    /// cannot hold it at that distance), folds over itself or its runs meet
+    /// nowhere at a corner, and for a name of no face. The shape and the
+    /// curves are left as they are.
+    fn offset_curve_on_face(
+        &self,
+        _shape: &Self::Shape,
+        _face: &FaceName,
+        _source: &[crate::sweeps::PathCurve],
+        _distance: f64,
+    ) -> Result<Vec<Curve3>, KernelError> {
+        Err(KernelError::Unsupported("offset curves on faces"))
+    }
+
+    // Free curves of given geometry: a sketch's curves written to an IGES
+    // file as wire geometry (mitcad#3540; `exchange::sketch_iges`).
+
+    /// One new shape of the curves as free curves (edges that bound no
+    /// face, apart from each other, without names), one per curve in the
+    /// order given, each the exact curve where it is: what
+    /// [`Kernel::write_file`] writes to STEP, IGES and BRep files as a body
+    /// of curves only ([`Kernel::free_curve_count`] counts them). No
+    /// curves, a point, a curve without length and inconsistent data are
+    /// errors in words.
+    fn free_curves(&self, _curves: &[Curve3]) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("free curves of given geometry"))
+    }
+
+    // Extend up to an object (mitcad#3666; `features::extend_surface`).
+
+    /// The body with the faces along the edges (picked as
+    /// [`Kernel::extend_surface`] picks them) continued in `mode` up to the
+    /// target ([`crate::surface_modelling::ExtendTarget`]): each face
+    /// extended far enough to pass it, cut where the target meets its
+    /// continuation, and the side holding the face kept. The body keeps its
+    /// faces' names. An error in words when the target does not meet a
+    /// face's continuation, meets only part of it (the surface would run on
+    /// past it beside it) or crosses the face itself. The body and the
+    /// target are left as they are.
+    fn extend_surface_to(
+        &self,
+        _body: &Self::Shape,
+        _edges: &[EdgeName],
+        _openings: &[crate::surface_modelling::OpeningEdges<'_>],
+        _target: &crate::surface_modelling::ExtendTarget<'_, Self::Shape>,
+        _mode: crate::surface_modelling::ExtendMode,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "surface extensions up to an object",
+        ))
+    }
+
+    // Shell of a threaded body whose wall follows the thread (mitcad#3733;
+    // `features::shell`).
+
+    /// The shell `shell` (a closed void) of `threaded`, the body `plain`
+    /// with the modelled thread `spec` (one external straight thread on one
+    /// face, its faces named as `plain` names them) built on it, whose
+    /// wall `wall` is thinner than the thread is deep: the inside of the
+    /// wall follows the thread (the offset of the threaded body, corners
+    /// sharp). `hollow_plain` is `plain` with the same shell. The void's
+    /// faces along the thread are named `<shell>:offset(<thread's faces'
+    /// name>)#k`, the others as `hollow_plain`'s void names them; the
+    /// body's faces keep their names. An error in words for a thread it
+    /// does not take or a wall it cannot build. The inputs are left as they
+    /// are.
+    fn threaded_shell(
+        &self,
+        _shell: FeatureUid,
+        _threaded: &Self::Shape,
+        _plain: &Self::Shape,
+        _hollow_plain: &Self::Shape,
+        _spec: &ThreadSpec<'_>,
+        _wall: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "shells whose wall follows a thread",
+        ))
+    }
+
+    // The order of a split face's pieces: a pattern built once numbers its
+    // copies' pieces as the copy-by-copy build does (mitcad#3751,
+    // `features/copy_once.rs`).
+
+    /// The faces at these indices of [`Kernel::faces`]' order in the order
+    /// in which the kernel numbers the pieces that share a name (`#0`,
+    /// `#1`, … where an operation leaves a face in pieces; the order a
+    /// reference to their name finds them in): their positions in
+    /// `faces`, each once. The order depends on where the faces lie, so
+    /// the pieces of a moved copy may come in another order than the
+    /// original's. An index of no face is an error.
+    fn piece_order(
+        &self,
+        _shape: &Self::Shape,
+        _faces: &[usize],
+    ) -> Result<Vec<usize>, KernelError> {
+        Err(KernelError::Unsupported(
+            "the order of a split face's pieces",
+        ))
     }
 }
 
@@ -3205,12 +3362,16 @@ pub enum FilletSize<'a> {
     /// From `start` at `start_vertex` (or at the kernel's start of the
     /// chain) to `end` at the other end of the chain, through the `mid`
     /// radii (relative position along the chain from the start, radius),
-    /// smoothly.
+    /// smoothly: level at both ends, or with `natural` (mitcad#3687) along
+    /// an open chain the natural cubic spline of the radii by arc length
+    /// (no bend at the ends; straight without mid radii). Round a closed
+    /// chain the law is periodic either way.
     Variable {
         start: f64,
         end: f64,
         start_vertex: Option<&'a VertexName>,
         mid: &'a [(f64, f64)],
+        natural: bool,
     },
     /// `distance1` from the edge on its face that matches `reference` (or
     /// on the first face of the edge's name), `distance2` on the other;
@@ -3655,6 +3816,16 @@ pub enum HoleEnd<S> {
     OnTarget(Bound<S>),
 }
 
+/// A nut pocket's side slot to a planar exit, resolved for one position.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HoleSlotEnd {
+    /// The nut pocket's rotation, in radians (as in `HoleShape::NutPocket`).
+    pub angle: f64,
+    /// Reach from the axis at the pocket's roof and floor respectively.
+    pub roof: f64,
+    pub floor: f64,
+}
+
 /// Input of [`Kernel::hole_tool`]: one solid of revolution per position
 /// (the start point, pointing into the material), faces named
 /// `<feature>:hole<i>.<part>`: `wall`, `tip` (drill point or flat bottom),
@@ -3666,6 +3837,10 @@ pub struct HoleSpec<'a, S> {
     pub positions: &'a [Axis],
     pub diameter: f64,
     pub shape: HoleShape,
+    /// A planar slot end for each position, or empty for a numeric slot or none.
+    pub slot_ends: Vec<HoleSlotEnd>,
+    /// The bore already exists: make just the pocket and side slot.
+    pub pocket_only: bool,
     /// The drill point's full angle at the wall's end; None for a flat
     /// bottom.
     pub tip_angle: Option<f64>,

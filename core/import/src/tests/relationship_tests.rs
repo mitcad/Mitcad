@@ -216,6 +216,32 @@ fn sides_on_components_of_other_documents_and_inside_them() {
     );
 }
 
+/// A point on a plane whose plane is side one's (mitcad#3674: the file
+/// lists side one's face, then side two's point): the point is `a`, the
+/// plane `b`, the offset measured from the plane, no angle between them.
+#[test]
+fn a_point_on_side_ones_plane_comes_in_where_it_holds() {
+    // Base's origin 2 mm below Arm's bottom: 2 mm above that face along
+    // its normal (down).
+    let sides = (occurrence(json!([200])), occurrence(json!([100])));
+    let (item, params) = relationship(0, sides, bottom_and_top(), ["plane", "point"], 0.2);
+    let arm = Transform::translation([0.0, 0.0, 2.0]);
+    let dump = assembly(&arm, vec![item], params);
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_eq!(report.relationships.translated, 1, "{}", report.text());
+    let rows = set_of(&doc, &report);
+    let row = &rows[0];
+    assert_eq!(row.kind, ConstraintType::Align);
+    // Side two's point (Base) is a, side one's plane (Arm) b.
+    assert_eq!(row.a.occurrence.to_string(), "O1");
+    assert!(matches!(row.a.geometry, GeomRef::FixedPoint(_)));
+    assert_eq!(row.b.occurrence.to_string(), "O2");
+    assert!(matches!(row.b.geometry, GeomRef::FixedPlane { .. }));
+    assert_eq!(doc.parameters().name(row.offset.unwrap()), "d20");
+    assert!(arm_moved(&doc) < 1e-9);
+}
+
 #[test]
 fn a_tangent_without_planar_cylindrical_or_spherical_faces_is_left_out() {
     let detail = json!({"occurrenceOne": occurrence(json!([200])),

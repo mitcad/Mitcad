@@ -662,7 +662,7 @@ QString snapConflict(const Xyz& start, const SnapTarget& snap, const SegmentInpu
   return QString();
 }
 
-QString formatLength(double millimetres, double unitMillimetres, int decimals) {
+QString formatLength(double millimetres, double unitMillimetres, NumberStyle decimals) {
   // Rounded after the conversion, never "-0.0000" (mitcad#3401).
   return lengthText(millimetres, unitMillimetres, decimals);
 }

@@ -937,7 +937,7 @@ void MainWindow::refreshNativeActions() {
   const auto menuItems = [&](const auto& self, QMenu* menu) -> QList<mac::NativeMacMenuItem> {
     QList<mac::NativeMacMenuItem> items;
     // Sort menus (mitcad#3260): the native menus in the order the Qt menus
-    // show, from A to Z within each section, their submenus too.
+    // show, from A to Z across separators, their submenus too.
     const QList<QAction*> entries = sortMenus() ? sortedMenuActions(menu->actions()) : menu->actions();
     for (QAction* entry : entries) {
       if (!entry->isVisible()) continue;

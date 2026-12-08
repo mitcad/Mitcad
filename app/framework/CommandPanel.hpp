@@ -101,6 +101,7 @@ public:
   // ResultRows, right under the inputs).
   void setResult(const QString& text) override;
   void setInspection(const Inspection& result) override;
+  void setResultHighlighted(const QString& key) override;
   // OK's; a panel with only Close (CommandDef::closeOnly) keeps Close
   // enabled.
   void setOkEnabled(bool enabled) override;
@@ -202,6 +203,17 @@ private:
     QToolButton* picksToggle = nullptr;
     PickHoverWatch* pickHover = nullptr;
     bool missingShown = false;    // the chip shows gone picks in the error colour
+    // The selection button's own caption while it does not take the picks
+    // (its count, its picks by name, what an empty input stands for), and
+    // whether it is that of an empty input or lists the picks; while the
+    // input takes the picks the button says Selecting… with it
+    // (showSelectCaption, mitcad#3541).
+    QString selectCaption;
+    bool selectEmpty = true;
+    bool selectListed = false;
+    int selectCount = 0;        // its picks
+    bool selectMissing = false; // some of them gone
+    QStringList selectTexts;    // what the button was given: its texts longest first, then its own
     QLineEdit* edit = nullptr;
     QPlainTextEdit* lines = nullptr; // a text of several lines (InputDef::multiLine)
     QSlider* slider = nullptr; // beside a value field (InputDef::withSlider)
@@ -235,6 +247,10 @@ private:
   Row* createRow(const InputDef& input, const QString& key, QFormLayout* form,
                  const CommandState& state, const QString& list, int index);
   void refreshRows(const CommandState& state);
+  // A selection row's button text: its own caption, or while it is the
+  // input taking the picks (m_active) Selecting… with its count or picks
+  // (mitcad#3541).
+  void showSelectCaption(Row& row);
   void scheduleLogLayout();
   // "panel WxH, needs H": the panel's size and the height its rows ask
   // for, in the busy lines (setBusy, mitcad#1907).

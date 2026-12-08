@@ -41,12 +41,10 @@
 //   - a notch 0.48 mm across centred on a spline plate's outline beside its
 //     closing point, the closing point 1e-6 mm outside it (its side crosses
 //     the plate's side 1e-6 mm past the seam): with port patch 3382 OCCT's
-//     face/face step finds no section line there and the cut is invalid
-//     (before the patch it was valid and took out the whole notch). MitCad's
-//     Cut either builds it, removing what the notch 1e-5 mm off the closing
-//     point removes, or refuses it in words that say the tool body runs
-//     along the face's seam and the faces' crossing beside it cannot be
-//     told; never a body with the whole notch taken out.
+//     face/face step found no section line there and the cut was invalid
+//     (before the patch it was valid and took out the whole notch), refused
+//     in words. Since port patch 3638 (mitcad#3638) MitCad's Cut builds it,
+//     removing what the notch 1e-5 mm off the closing point removes.
 
 #include <cmath>
 #include <cstdio>
@@ -466,13 +464,15 @@ TopoDS_Shape notch_past_the_closing_point(double outside) {
       .Shape();
 }
 
-// mitcad#3620: the notch whose side crosses the plate's side 1e-6 mm past
-// the closing point, the seam of the plate's side face. Since port patch
-// 3382, OCCT's face/face step finds no section line there and the cut is
-// invalid (before the patch it was valid and took out the whole notch,
-// 0.0904779 mm3). MitCad's Cut is built only right (removing what the notch
-// 1e-5 mm off the closing point removes, 0.0450919 mm3) or refused in
-// words that say why.
+// mitcad#3620, mitcad#3638: the notch whose side crosses the plate's side
+// 1e-6 mm past the closing point, the seam of the plate's side face. With
+// port patch 3382 alone OCCT's face/face step found no section line there
+// and the cut was refused in words (before the patch it was valid and took
+// out the whole notch, 0.0904779 mm3). Since port patch 3638 the section
+// is found, and the seam is split where it ends and its upper part made
+// the section's edge (within the section's tolerance of it): the cut is
+// built and removes what the notch 1e-5 mm off the closing point removes,
+// 0.0450919 mm3.
 void test_notch_past_the_closing_point() {
   const TopoDS_Shape plate = spline_plate();
   const g::Shape body(plate);
@@ -495,27 +495,15 @@ void test_notch_past_the_closing_point() {
   const double removed_clear = whole - inside_box(clear);
   std::printf("  the notch 1e-5 mm off the closing point removes %.7f mm3\n", removed_clear);
   CHECK(std::abs(removed_clear - 0.0450919) < 1e-3);
-  const g::Shape tool(notch_past_the_closing_point(1e-6));
-  try {
-    const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {&body}, tool);
-    CHECK(cut.pieces.size() == 1);
-    if (cut.pieces.size() != 1) {
-      return;
-    }
-    const TopoDS_Shape left = cut.pieces.front().shape->occt();
-    const double removed = whole - inside_box(left);
-    std::printf("  the notch 1e-6 mm past the closing point is cut, removing %.7f mm3\n", removed);
-    CHECK(std::abs(removed - removed_clear) < 1e-3);
-    CHECK(!d::check_finding(left).has_value());
-  } catch (const std::exception& error) {
-    const std::string text = error.what();
-    const std::string message = text.substr(0, text.find('\n'));
-    std::printf("  the notch 1e-6 mm past the closing point is refused: %s\n", message.c_str());
-    CHECK(has(message, "produced an invalid shape: the tool body runs along a curved face of the body right on "
-                       "its seam"));
-    CHECK(has(message, "can neither tell where the faces cross beside that line nor build the faces"));
-    CHECK(!has(message, "BRepCheck"));
+  const TopoDS_Shape left = cut_by(body, notch_past_the_closing_point(1e-6), "the notch 1e-6 mm past");
+  CHECK(!left.IsNull());
+  if (left.IsNull()) {
+    return;
   }
+  const double removed = whole - inside_box(left);
+  std::printf("  the notch 1e-6 mm past the closing point is cut, removing %.7f mm3\n", removed);
+  CHECK(std::abs(removed - removed_clear) < 1e-6);
+  CHECK(!d::check_finding(left).has_value());
 }
 
 } // namespace

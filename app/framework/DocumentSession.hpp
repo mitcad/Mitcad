@@ -87,6 +87,10 @@ public:
     // (mitcad#1897): what the MCP passes on, split into its short cause,
     // its detail and its places (core/mcp, split_error).
     QString lastModelError;
+    // What that refusal is about (mitcad#3715, MessageLog::commandSubject):
+    // the same command's success on the same target puts it right; empty
+    // for a refusal that has a subject of its own (a parameter's) or none.
+    QString lastErrorSubject;
     bool lastCancelled = false;
     QPointer<CommandSession> activeCommand;
     bool commandInSketch = false;

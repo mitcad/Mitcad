@@ -83,11 +83,15 @@ public:
   bool running() const override;
   bool start(const Start& start, QString* error) override;
   bool send(const Message& message, QString* error) override;
+  bool steer(const QString& id, const Message& message) override;
   void stop() override;
   void shutdown() override;
 
 private:
-  // A short run of the program (--version, auth status) with a time limit;
+  bool submit(const Message& message, const QString& id, QString* error);
+  void confirmSteering(const QString& state, const QString& text = QString());
+  void handleOutput(const QJsonObject& item);
+  void finishStop();  // A short run of the program (--version, auth status) with a time limit;
   // `done` gets its exit code (-1: it did not run) and standard output.
   void probe(const QStringList& arguments, std::function<void(int code, const QByteArray& output)> done);
   void setReadiness(Readiness readiness, const QString& detail = QString());
@@ -111,6 +115,11 @@ private:
   QByteArray m_pending; // stdout after the last newline
   QByteArray m_errors;  // the end of stderr
   bool m_stopping = false;
+  bool m_steeringSupported = false;
+  bool m_interruptReceipts = false;
+  QString m_pendingSteering;
+  QString m_interrupt;
+  QJsonObject m_stoppedTurn;
   QTimer* m_stopTimer = nullptr;
   QProcess* m_signIn = nullptr;
 };

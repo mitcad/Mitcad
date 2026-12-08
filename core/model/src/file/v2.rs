@@ -34,6 +34,7 @@ use crate::parameters::{Parameters, default_context, describe, slot_unit};
 use crate::policy::Policy;
 use crate::render_settings::RenderSettings;
 use crate::sketch::legacy::{LegacyShape, convert};
+use crate::topo::EdgeName;
 use crate::transform::Transform;
 use mitcad_sketch::internal::settle;
 
@@ -59,6 +60,9 @@ struct FileOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     active_component: Option<ComponentUid>,
     features: Vec<FeatureOut<'a>>,
+    // Edges the features have found, for their refusals after a reopen.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    found_edges: BTreeMap<FeatureUid, &'a BTreeSet<EdgeName>>,
     // The number the next feature takes where it is not one past the
     // largest listed (mitcad#1320).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -225,6 +229,18 @@ struct FileOut<'a> {
     // the units with a choice of their own.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     sketch_length_decimals: &'a BTreeMap<String, u8>,
+    // Decimal sketch lengths without trailing zeros, the places of sketch
+    // angles and whether they drop theirs (mitcad#3618), when not as
+    // before (fixed places, four for angles).
+    #[serde(skip_serializing_if = "is_false")]
+    sketch_length_trim: bool,
+    #[serde(skip_serializing_if = "is_default_angle_decimals")]
+    sketch_angle_decimals: u8,
+    #[serde(skip_serializing_if = "is_false")]
+    sketch_angle_trim: bool,
+    // The assembly's saved Positions (mitcad#3395), when there are any.
+    #[serde(skip_serializing_if = "<[crate::assembly_positions::AssemblyPosition]>::is_empty")]
+    assembly_positions: &'a [crate::assembly_positions::AssemblyPosition],
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -643,6 +659,11 @@ pub(super) fn save_with_conversation(
                     .expect("names never fail"),
             })
             .collect(),
+        found_edges: state
+            .features
+            .iter()
+            .filter_map(|f| state.found_edges.get(&f.uid).map(|edges| (f.uid, edges)))
+            .collect(),
         next_feature: next_feature_out(state),
         bodies: state
             .body_names
@@ -772,6 +793,10 @@ pub(super) fn save_with_conversation(
         property_forms: &state.property_forms,
         length_display: state.length_display,
         sketch_length_decimals: &state.sketch_length_decimals,
+        sketch_length_trim: state.sketch_length_trim,
+        sketch_angle_decimals: state.sketch_angle_decimals,
+        sketch_angle_trim: state.sketch_angle_trim,
+        assembly_positions: &state.assembly_positions,
         statistics,
         preview,
         conversation,
@@ -1154,7 +1179,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 62] = [
+const TOP_FIELDS: [&str; 67] = [
     "format",
     "version",
     "units",
@@ -1164,6 +1189,7 @@ const TOP_FIELDS: [&str; 62] = [
     "occurrences",
     "active_component",
     "features",
+    "found_edges",
     "bodies",
     "marker",
     "views",
@@ -1257,6 +1283,13 @@ const TOP_FIELDS: [&str; 62] = [
     "length_display",
     // The decimal places of sketch lengths by length unit (mitcad#3401).
     "sketch_length_decimals",
+    // Trailing zeros of sketch lengths, the places of sketch angles and
+    // their trailing zeros (mitcad#3618).
+    "sketch_length_trim",
+    "sketch_angle_decimals",
+    "sketch_angle_trim",
+    // The assembly's saved Positions (mitcad#3395).
+    "assembly_positions",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -2204,6 +2237,60 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             )
         })?,
     };
+    // Trailing zeros of sketch lengths and the places of sketch angles with
+    // their trailing zeros (mitcad#3618); none: fixed places, four for
+    // angles, as in designs saved before.
+    let sketch_length_trim = sketch_choice_in(&mut top, "sketch_length_trim")?;
+    let sketch_angle_trim = sketch_choice_in(&mut top, "sketch_angle_trim")?;
+    let sketch_angle_decimals = match top.remove("sketch_angle_decimals") {
+        None | Some(Value::Null) => crate::document::DEFAULT_SKETCH_ANGLE_DECIMALS,
+        Some(value) => value
+            .as_u64()
+            .and_then(|p| u8::try_from(p).ok())
+            .filter(|p| crate::document::check_sketch_angle_decimals(*p).is_ok())
+            .ok_or_else(|| {
+                damaged(
+                    format!(
+                        "the decimal places of sketch angles are damaged: 0 to {}",
+                        crate::document::MAX_SKETCH_LENGTH_DECIMALS
+                    ),
+                    format!("sketch_angle_decimals: {value}"),
+                )
+            })?,
+    };
+    // The assembly's saved Positions (mitcad#3395): each valid, no name or
+    // id twice. A joint or parameter a Position names that the design no
+    // longer has loads: the references in that Position say so.
+    let assembly_positions = array(&mut top, "assembly_positions", false)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, value)| {
+            let position =
+                serde_json::from_value::<crate::assembly_positions::AssemblyPosition>(value)
+                    .map_err(|e| schema(format!("assembly_positions[{i}]: {e}")))?;
+            position.check().map_err(|e| {
+                damaged(
+                    "the design's saved positions are damaged".to_owned(),
+                    format!("assembly_positions[{i}]: {e}"),
+                )
+            })?;
+            Ok(position)
+        })
+        .collect::<Result<Vec<_>, FileError>>()?;
+    for (i, position) in assembly_positions.iter().enumerate() {
+        if assembly_positions[..i]
+            .iter()
+            .any(|p| p.id == position.id || p.name == position.name)
+        {
+            return Err(damaged(
+                "the design's saved positions are damaged: two have one name or id".to_owned(),
+                format!(
+                    "assembly_positions[{i}] ({}, id {}): listed more than once",
+                    position.name, position.id
+                ),
+            ));
+        }
+    }
     // Drawings (mitcad#707): definitions only; their views are projected
     // when they are asked for, so one whose subject is gone loads and says
     // why.
@@ -2429,6 +2516,12 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         }
     }
     let feature_uids: BTreeSet<FeatureUid> = uids.iter().copied().collect();
+    if let Some(value) = top.remove("found_edges") {
+        let mut found: crate::recompute::FoundEdges =
+            serde_json::from_value(value).map_err(|e| schema(format!("found_edges: {e}")))?;
+        found.retain(|uid, edges| feature_uids.contains(uid) && !edges.is_empty());
+        state.found_edges = Arc::new(found);
+    }
     assembly.check(&feature_uids).map_err(invalid)?;
     // Placements a little off a rotation, straightened (mitcad#1664).
     for uid in straightened {
@@ -2782,6 +2875,10 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.physical_decimals = physical_decimals;
     state.property_forms = property_forms;
     state.sketch_length_decimals = sketch_length_decimals;
+    state.sketch_length_trim = sketch_length_trim;
+    state.sketch_angle_decimals = sketch_angle_decimals;
+    state.sketch_angle_trim = sketch_angle_trim;
+    state.assembly_positions = assembly_positions;
     state.prune_construction_sets();
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {
@@ -3110,6 +3207,25 @@ fn sketch_length_decimals_in(value: &Value) -> Option<BTreeMap<String, u8>> {
             Some((unit.symbol().to_owned(), places))
         })
         .collect()
+}
+
+/// Whether the sketch angles' places are the default (mitcad#3618): left
+/// out of the file then.
+fn is_default_angle_decimals(places: &u8) -> bool {
+    *places == crate::document::DEFAULT_SKETCH_ANGLE_DECIMALS
+}
+
+/// A file's trailing-zero choice of sketch numbers (mitcad#3618), taken
+/// out of `top`: false when left out, damaged when not true or false.
+fn sketch_choice_in(top: &mut Map<String, Value>, field: &str) -> Result<bool, FileError> {
+    match top.remove(field) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(on)) => Ok(on),
+        Some(value) => Err(damaged(
+            "the trailing zeros of sketch numbers are damaged: true or false".to_owned(),
+            format!("{field}: {value}"),
+        )),
+    }
 }
 
 /// The default units of a file.

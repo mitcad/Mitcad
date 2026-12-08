@@ -951,9 +951,10 @@ pub struct MountSpec<P = ValueInput> {
     /// mm along the frame's z, away from what it mounts on (mitcad#2912):
     /// a grid's free height above its cells (a lid, the drawer above), so
     /// that a part reaching higher is refused; a foot's part's height above
-    /// it, where its bodies' bounds do not give it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub height: Option<f64>,
+    /// it, where its bodies' bounds do not give it. A number or a value of
+    /// the design's parameters, as the pitch (mitcad#2949).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub height: Option<MountValue<P>>,
 }
 
 /// Whether `name` can name a mount frame: 1 to 64 of letters, digits, `_`,
@@ -974,16 +975,13 @@ impl MountSpec {
     /// The frame with its values as numbers in any form: a frame read
     /// from a design ([`MountSpec::evaluate`]) given to a joint origin.
     pub fn numbers<Q>(&self) -> MountSpec<Q> {
-        let pair = |values: &Option<[MountValue; 2]>| {
-            values.as_ref().map(|[x, y]| {
-                [x, y].map(|v| {
-                    MountValue::Number(match v {
-                        MountValue::Number(n) | MountValue::Param(ValueInput::Number(n)) => *n,
-                        MountValue::Param(ValueInput::Name(_)) => f64::NAN,
-                    })
-                })
+        let one = |v: &MountValue| {
+            MountValue::Number(match v {
+                MountValue::Number(n) | MountValue::Param(ValueInput::Number(n)) => *n,
+                MountValue::Param(ValueInput::Name(_)) => f64::NAN,
             })
         };
+        let pair = |values: &Option<[MountValue; 2]>| values.as_ref().map(|[x, y]| [x, y].map(one));
         MountSpec {
             name: self.name.clone(),
             kind: self.kind,
@@ -991,7 +989,7 @@ impl MountSpec {
             pitch: pair(&self.pitch),
             cells: pair(&self.cells),
             footprint: pair(&self.footprint),
-            height: self.height,
+            height: self.height.as_ref().map(one),
         }
     }
 }
@@ -1026,12 +1024,19 @@ impl<P> MountSpec<P> {
         pair_counts(&self.footprint)
     }
 
+    /// A grid's free height or a foot's part's height, mm, when it is a
+    /// number (always, once evaluated; mitcad#2949).
+    pub fn height_mm(&self) -> Option<f64> {
+        self.height.as_ref().and_then(MountValue::number)
+    }
+
     /// Whether a value of it is a parameter's (an expression), not a number.
     pub fn has_params(&self) -> bool {
         [&self.pitch, &self.cells, &self.footprint]
             .into_iter()
             .flatten()
             .flatten()
+            .chain(&self.height)
             .any(|v| matches!(v, MountValue::Param(_)))
     }
 
@@ -1052,7 +1057,11 @@ impl<P> MountSpec<P> {
                 ["mount.footprint_x", "mount.footprint_y"],
                 f,
             )?,
-            height: self.height,
+            height: self
+                .height
+                .as_ref()
+                .map(|h| h.map_param("mount.height", f))
+                .transpose()?,
         })
     }
 
@@ -1069,7 +1078,11 @@ impl<P> MountSpec<P> {
             pitch: evaluate_pair(&self.pitch, value)?,
             cells: evaluate_pair(&self.cells, value)?,
             footprint: evaluate_pair(&self.footprint, value)?,
-            height: self.height,
+            height: match &self.height {
+                None => None,
+                Some(MountValue::Number(n)) => Some(MountValue::Number(*n)),
+                Some(MountValue::Param(p)) => Some(MountValue::Number(value(p)?)),
+            },
         })
     }
 
@@ -1126,13 +1139,13 @@ impl<P> MountSpec<P> {
         if self.kind == MountKind::Grid && self.pitch.is_none() {
             return Err("a grid gives its pitch".to_owned());
         }
-        if let Some(height) = self.height {
+        if let Some(height) = &self.height {
             if !matches!(self.kind, MountKind::Grid | MountKind::Foot) {
                 return Err(format!(
                     "a {kind} frame has no height (a grid's or a foot's)"
                 ));
             }
-            if !(height.is_finite() && height > 0.0) {
+            if height.number().is_some_and(|h| !(h.is_finite() && h > 0.0)) {
                 return Err("the height is a length above 0".to_owned());
             }
         }

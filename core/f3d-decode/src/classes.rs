@@ -17,7 +17,10 @@ pub const OCCURRENCE_CONTAINER: &str = "904F885E-D859-4755-A7EF-6EBED8732FAD";
 pub const BREP_REF: &str = "40DCC3F41D-E94F-B3B1-3E95-9B6ABE572C";
 /// A component's body blob holder: references the [`BREP_REF`] object and
 /// the component (which references it back). Not in [`KNOWN`], whose
-/// classes count as known bytes in the coverage table.
+/// classes count as known bytes in the coverage table. The component's
+/// Bodies folder is an object of this class too, which lists its bodies
+/// and keeps the folder's light bulb
+/// ([`super::folders::folder_light_bulbs`], mitcad#2966).
 pub const BLOB_HOLDER: &str = "CD57BC48-50EC-47DC-975A-FB6DEA72F4DA";
 pub const SKETCH: &str = "44A64366-4BD3-4B24-881A-F94C206E8F2D";
 pub const SKETCH_FEATURE: &str = "8DA771B7-52ED-42FC-94E2-2353FE141373";
@@ -88,10 +91,18 @@ pub const INT_HOLDER: &str = "A085449A-5144-4B2B-B455-7F7035A40559";
 /// the parameter holder, its default expression `1 mm` before the owner.
 /// Not in [`KNOWN`].
 pub const TEXT_HOLDER: &str = "E5460B7B-000B-4A70-AB52-4C2FCC470EB2";
-/// A `Geometry` object, one per design, that a sketch refers to right
-/// before its name and entity list (its own meaning is open); the sketch's
-/// light bulb comes before that reference (mitcad#6). Not in [`KNOWN`].
+/// A component's Sketches folder, one per component, that a sketch refers
+/// to right before its name and entity list; the sketch's light bulb comes
+/// before that reference (mitcad#6). The folder lists the component's
+/// sketches, ends with a reference to the component and keeps the folder's
+/// own light bulb ([`super::folders::folder_light_bulbs`],
+/// mitcad#2966). Not in [`KNOWN`].
 pub const SKETCH_NAME_ANCHOR: &str = "5275CBA4-3D7D-40DC-A651-1DFF3FC8AFBF";
+/// A component's Construction folder (mitcad#2966): lists its
+/// construction planes, axes and points, ends with a reference to the
+/// component and keeps the folder's light bulb
+/// ([`super::folders::folder_light_bulbs`]). Not in [`KNOWN`].
+pub const CONSTRUCTION_FOLDER: &str = "A8635B5F-1E2C-45FD-8BA9-0173B0FEB75E";
 /// A sketch offset (mitcad#36): its curves, chains, dimension, constraint
 /// and signed distance ([`super::sketch::offsets`]). Not in [`KNOWN`].
 pub const OFFSET: &str = "AFC07C10-99AC-5304-AE1B-DBEE335B0E43";
@@ -290,13 +301,10 @@ pub const ITEM_CLASSES: &[(&str, &str)] = &[
     ("8DBAF917-44EA-4D28-8410-201D9454C98B", "Occurrence"),
     // Patterns of occurrences: inputs and copies are occurrences.
     (
-        "E8816367-E309-4C27-A220-7862EE1A3498",
+        RECTANGULAR_OCCURRENCE_PATTERN,
         "RectangularOccurrencePattern",
     ),
-    (
-        "85B1FC69-B27E-45F0-A531-385861034644",
-        "CircularOccurrencePattern",
-    ),
+    (CIRCULAR_OCCURRENCE_PATTERN, "CircularOccurrencePattern"),
     ("21E03EC1-0E53-406D-A852-6D088D4D1E95", "GroundOccurrence"),
     ("71BBEDD5-81F8-4585-816B-05908C207204", "MirrorComponent"),
     ("428956BD-1956-4BAF-A4F8-D01D0C465FF1", "DerivedContext"),
@@ -458,6 +466,15 @@ pub const SNAPSHOT: &str = "8EE00B00-76BB-49AB-8C25-E837FEC5BDA5";
 /// [`OCCURRENCE`]s, or the item that made it), the component the path
 /// starts in, and per item that placed it the path's placement.
 pub const OCCURRENCE_PLACEMENTS: &str = "549FBB80-B890-473E-A5C0-415D3D9BF4E6";
+/// A rectangular pattern of occurrences (`RectangularOccurrencePattern`):
+/// its record names the occurrences it copies (through an
+/// [`OCCURRENCE_REF`]), not the copies. Each copy's
+/// [`OCCURRENCE_PLACEMENTS`] names no path, the pattern as its first item
+/// and the copy's stored transform as its matrix (mitcad#3674).
+pub const RECTANGULAR_OCCURRENCE_PATTERN: &str = "E8816367-E309-4C27-A220-7862EE1A3498";
+/// A circular pattern of occurrences (`CircularOccurrencePattern`), as
+/// [`RECTANGULAR_OCCURRENCE_PATTERN`].
+pub const CIRCULAR_OCCURRENCE_PATTERN: &str = "85B1FC69-B27E-45F0-A531-385861034644";
 
 // Inputs read from the learning dump (mitcad#96).
 

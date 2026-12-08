@@ -798,7 +798,222 @@ pub fn plain_words(note: &str) -> String {
             &text[end + ON_EDGES.len()..]
         );
     }
-    text
+    // The causes of a package's partial items (mitcad#3736): without the
+    // constraints' ids, the occurrence's name, exponents and radians.
+    let text = inactive_kinds(&text);
+    let text = moved_occurrence(&text);
+    let text = plain_numbers(&text);
+    constraint_types(&text)
+}
+
+/// The note's part that starts at `from`: up to its next `; ` outside
+/// brackets, else to its end.
+fn part_end(text: &str, from: usize) -> usize {
+    let mut depth = 0i32;
+    for (i, c) in text[from..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ';' if depth <= 0 && text[from + i..].starts_with("; ") => return from + i,
+            _ => {}
+        }
+    }
+    text.len()
+}
+
+/// "1 dimension inactive, not met in the file: angle k7 (c15, c13)":
+/// the kinds of the constraints and dimensions without their ids and the
+/// curves they hold, "… not met in the file: angle" (several of a kind
+/// counted, `2 × coincident`; a list the note cut short ends "and
+/// others").
+fn inactive_kinds(text: &str) -> String {
+    const MARK: &str = "inactive, not met in the file: ";
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(MARK) {
+        let start = at + MARK.len();
+        let end = part_end(rest, start);
+        // The list's entries, split at the commas outside brackets.
+        let mut entries = Vec::new();
+        let (mut depth, mut from) = (0i32, start);
+        for (i, c) in rest[start..end].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                ',' if depth <= 0 => {
+                    entries.push(rest[from..start + i].trim());
+                    from = start + i + 1;
+                }
+                _ => {}
+            }
+        }
+        entries.push(rest[from..end].trim());
+        let mut kinds: Vec<(String, usize)> = Vec::new();
+        let mut more = false;
+        for entry in entries.into_iter().filter(|e| !e.is_empty()) {
+            if entry.starts_with("and ") && entry.ends_with(" more") {
+                more = true;
+                continue;
+            }
+            let head = entry.split(" (").next().unwrap_or(entry);
+            let is_id = |w: &str| {
+                w.len() > 1 && w.starts_with('k') && w[1..].chars().all(|c| c.is_ascii_digit())
+            };
+            let words: Vec<&str> = head.split_whitespace().take_while(|w| !is_id(w)).collect();
+            let kind = if words.is_empty() {
+                head.to_owned()
+            } else {
+                words.join(" ")
+            };
+            match kinds.iter_mut().find(|(k, _)| *k == kind) {
+                Some((_, n)) => *n += 1,
+                None => kinds.push((kind, 1)),
+            }
+        }
+        let mut said: Vec<String> = kinds
+            .into_iter()
+            .map(|(k, n)| if n > 1 { format!("{n} × {k}") } else { k })
+            .collect();
+        if more {
+            said.push("and others".to_owned());
+        }
+        out.push_str(&rest[..start]);
+        out.push_str(&said.join(", "));
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// "it moves Shaft:1 by 1.792e0 mm": the occurrence a joint would move,
+/// without its name ("it moves one of its occurrences by …").
+fn moved_occurrence(text: &str) -> String {
+    const MOVES: &str = "it moves ";
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(MOVES) {
+        let start = at + MOVES.len();
+        let end = part_end(rest, start);
+        let by = rest[start..end].match_indices(" by ").find(|(i, _)| {
+            rest[start + i + 4..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_digit())
+        });
+        out.push_str(&rest[..start]);
+        match by {
+            Some((i, _)) => {
+                out.push_str("one of its occurrences");
+                rest = &rest[start + i..];
+            }
+            None => rest = &rest[start..],
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A number with its exponent before " mm" as a plain one ("1.957e1 mm",
+/// "19.57 mm"; below a thousandth, "less than 0.001 mm"), and an angle in
+/// radians in degrees ("turned by 1.5708 rad", "turned by 90°").
+fn plain_numbers(text: &str) -> String {
+    fn trimmed(s: String) -> String {
+        if s.contains('.') {
+            s.trim_end_matches('0').trim_end_matches('.').to_owned()
+        } else {
+            s
+        }
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    loop {
+        let next = [" mm", " rad"]
+            .into_iter()
+            .filter_map(|unit| rest.find(unit).map(|at| (at, unit)))
+            .min_by_key(|(at, _)| *at);
+        let Some((at, unit)) = next else {
+            break;
+        };
+        let after = at + unit.len();
+        let word_ends = !rest[after..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric());
+        let head = &rest[..at];
+        let start = head
+            .trim_end_matches(|c: char| c.is_ascii_digit() || "+-.eE".contains(c))
+            .len();
+        let number = &head[start..];
+        let starts = head[..start]
+            .chars()
+            .next_back()
+            .is_none_or(|c| c == ' ' || c == '(');
+        let value = number
+            .starts_with(|c: char| c.is_ascii_digit() || c == '-')
+            .then(|| number.parse::<f64>().ok())
+            .flatten()
+            .filter(|v| v.is_finite() && word_ends && starts);
+        let plain = match (value, unit) {
+            (Some(v), " mm") if number.contains(['e', 'E']) => Some(if v.abs() < 0.0005 {
+                "less than 0.001 mm".to_owned()
+            } else {
+                format!("{} mm", trimmed(format!("{v:.3}")))
+            }),
+            (Some(v), " rad") => Some(format!("{}°", trimmed(format!("{:.1}", v.to_degrees())))),
+            _ => None,
+        };
+        match plain {
+            Some(plain) => {
+                out.push_str(&head[..start]);
+                out.push_str(&plain);
+            }
+            None => out.push_str(&rest[..after]),
+        }
+        rest = &rest[after..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A constraint's type as the file names it ("RectangularPatternConstraint")
+/// in words ("rectangular pattern").
+fn constraint_types(text: &str) -> String {
+    let mut out = String::new();
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        let parts: Vec<&str> = word
+            .strip_suffix("Constraint")
+            .filter(|head| {
+                head.starts_with(|c: char| c.is_ascii_uppercase())
+                    && head.chars().all(|c| c.is_ascii_alphabetic())
+            })
+            .map(|head| {
+                head.match_indices(|c: char| c.is_ascii_uppercase())
+                    .map(|(i, _)| i)
+                    .chain([head.len()])
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .map(|w| &head[w[0]..w[1]])
+                    .collect()
+            })
+            .unwrap_or_default();
+        if parts.is_empty() {
+            out.push_str(word);
+        } else {
+            out.push_str(&parts.join(" ").to_lowercase());
+        }
+        word.clear();
+    };
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
 }
 
 #[cfg(test)]
@@ -1159,6 +1374,82 @@ mod tests {
         assert_eq!(
             plain_words("state 5 of the ASM history"),
             "state 5 of the ASM history"
+        );
+    }
+
+    /// The causes of a reported package's partial items (mitcad#3736): no
+    /// constraint ids, occurrence names, exponents or radians in the words
+    /// a person reads; the note itself keeps them.
+    #[test]
+    fn the_causes_of_partial_items_are_said_in_plain_words() {
+        // A joint kept as built.
+        assert_eq!(
+            plain_words("kept as an as-built joint: it moves Shaft:1 by 1.792e0 mm"),
+            "kept as an as-built joint: it moves one of its occurrences by 1.792 mm"
+        );
+        assert_eq!(
+            plain_words(
+                "kept as an as-built joint: it moves Gear (2):1 by 5.438e-14 mm and turned by \
+                 0.6283 rad"
+            ),
+            "kept as an as-built joint: it moves one of its occurrences by less than 0.001 mm \
+             and turned by 36°"
+        );
+        assert_eq!(
+            plain_words(
+                "kept as an as-built joint: it does not hold where the file places the \
+                 occurrences: side one is 1.957e1 mm and turned by 1.5708 rad from side two"
+            ),
+            "kept as an as-built joint: it does not hold where the file places the \
+             occurrences: side one is 19.57 mm and turned by 90° from side two"
+        );
+        assert_eq!(
+            plain_words("side one is 2.281e1 mm and turned by 3.0034 rad from side two"),
+            "side one is 22.81 mm and turned by 172.1° from side two"
+        );
+        // Constraints and dimensions left inactive: their kinds only.
+        assert_eq!(
+            plain_words(
+                "4 curves within 0.00001 mm of the edges of the face it lies on put on them; \
+                 1 dimension inactive, not met in the file: angle k7 (c15, c13); reference \
+                 curves not locked: their ends do not meet exactly"
+            ),
+            "4 curves snapped onto the face's edges; 1 dimension inactive, not met in the \
+             file: angle; reference curves not locked: their ends do not meet exactly"
+        );
+        assert_eq!(
+            plain_words(
+                "3 constraints and 1 dimension inactive, not met in the file: coincident k7 \
+                 (p3 on c5), coincident k9 (p4 on c5), horizontal k2 (c4), vertical distance \
+                 k11 (p1, p2)"
+            ),
+            "3 constraints and 1 dimension inactive, not met in the file: 2 × coincident, \
+             horizontal, vertical distance"
+        );
+        assert_eq!(
+            plain_words(
+                "10 constraints inactive, not met in the file: parallel k1 (c1, c2), \
+                 parallel k3 (c3, c4), and 8 more"
+            ),
+            "10 constraints inactive, not met in the file: 2 × parallel, and others"
+        );
+        // A constraint's type.
+        assert_eq!(
+            plain_words(
+                "35 linked curves as projections; left out: 2 × RectangularPatternConstraint: \
+                 1 × 1 copies, 1 × a line of zero length"
+            ),
+            "35 linked curves as projections; left out: 2 × rectangular pattern: 1 × 1 \
+             copies, 1 × a line of zero length"
+        );
+        // Other numbers and words as they are.
+        assert_eq!(
+            plain_words("a hole of 5 mm, its radius 2.5 mm, offset 0.00001 mm"),
+            "a hole of 5 mm, its radius 2.5 mm, offset 0.00001 mm"
+        );
+        assert_eq!(
+            plain_words("it moves the sketch itself"),
+            "it moves the sketch itself"
         );
     }
 }

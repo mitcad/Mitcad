@@ -173,7 +173,12 @@ AppearanceDialog::AppearanceDialog(DocumentHost& host, QWidget* parent) : QDialo
   }
   m_class->setToolTip(tr("What it is a look of: the pickers offer a material's class first"));
   form->addRow(tr("Class"), m_class);
-  addColor(form, "base_color", tr("Base color"));
+  QHBoxLayout* baseRow = addColor(form, "base_color", tr("Base color"));
+  // The texture's tint (mitcad#3712), beside the base color while there
+  // is a texture: it multiplies the image's colour. In the base color's
+  // row, so that the form keeps its height (the dialog's body fits the
+  // screen without scrolling).
+  addColor(form, "tint", tr("Tint"), baseRow);
   addNumber(form, "metalness", tr("Metalness"), 0.0, 1.0, 0.05, tr("0 for plastics, paint and glass, 1 for metals"));
   addNumber(form, "roughness", tr("Roughness"), 0.0, 1.0, 0.05, tr("0 for a mirror finish, 1 for a fully matt one"));
   addNumber(form, "specular", tr("Specular"), 0.0, 1.0, 0.05, tr("The strength of a non-metal's reflection"));
@@ -786,18 +791,39 @@ void AppearanceDialog::addNumber(QFormLayout* form, const char* key, const QStri
   });
 }
 
-void AppearanceDialog::addColor(QFormLayout* form, const char* key, const QString& label) {
-  auto* row = new QHBoxLayout;
+QHBoxLayout* AppearanceDialog::addColor(QFormLayout* form, const char* key, const QString& label,
+                                        QHBoxLayout* beside) {
+  const bool tint = qstrcmp(key, "tint") == 0;
   auto* button = new QToolButton;
-  button->setToolTip(tr("Choose a color"));
+  button->setToolTip(tint ? tr("Choose the color the texture's image is multiplied by") : tr("Choose a color"));
   auto* hex = new QLineEdit;
   hex->setObjectName(QStringLiteral("appearance_") + QString::fromLatin1(key));
-  hex->setToolTip(tr("sRGB as #rrggbb"));
-  hex->setMaximumWidth(110);
-  row->addWidget(button);
-  row->addWidget(hex);
-  row->addStretch(1);
-  form->addRow(label, row);
+  hex->setToolTip(tint ? tr("sRGB as #rrggbb; white shows the image as it is") : tr("sRGB as #rrggbb"));
+  QHBoxLayout* row = beside;
+  if (beside == nullptr) {
+    hex->setMaximumWidth(110);
+    row = new QHBoxLayout;
+    row->addWidget(button);
+    row->addWidget(hex);
+    row->addStretch(1);
+    form->addRow(label, row);
+  } else {
+    // Two colours in one row: both hex fields narrower, so that the row
+    // fits the column the single ones take; before the row's stretch.
+    hex->setMaximumWidth(80);
+    if (!m_colors.isEmpty()) {
+      m_colors.back().hex->setMaximumWidth(80);
+    }
+    auto* title = new QLabel(label);
+    title->setBuddy(hex);
+    const int at = std::max(0, static_cast<int>(row->count()) - 1);
+    row->insertWidget(at, title);
+    row->insertWidget(at + 1, button);
+    row->insertWidget(at + 2, hex);
+    if (tint) {
+      m_tintLabel = title;
+    }
+  }
   const ColorField field{key, button, hex};
   m_colors.append(field);
   connect(button, &QToolButton::clicked, this, [this, field] { pickColor(field); });
@@ -812,11 +838,31 @@ void AppearanceDialog::addColor(QFormLayout* form, const char* key, const QStrin
       showCurrent();
       return;
     }
-    const QColor old = qstrcmp(field.key, "base_color") == 0 ? a->baseColor : a->emissionColor;
-    if (hexOf(color) != hexOf(old)) {
-      change(QString::fromLatin1(field.key), colorJson(color));
+    if (hexOf(color) != hexOf(fieldColor(*a, field.key))) {
+      changeColor(field.key, color);
     }
   });
+  return row;
+}
+
+QColor AppearanceDialog::fieldColor(const Appearance& a, const char* key) {
+  if (qstrcmp(key, "base_color") == 0) {
+    return a.baseColor;
+  }
+  if (qstrcmp(key, "tint") == 0) {
+    return a.hasTexture ? a.texture.tint : QColor(Qt::white);
+  }
+  return a.emissionColor;
+}
+
+void AppearanceDialog::changeColor(const char* key, const QColor& color) {
+  if (qstrcmp(key, "tint") == 0) {
+    // A field of the texture (mitcad#3712), sent with the rest of it; the
+    // model keeps no white tint.
+    changeTexture(QStringLiteral("tint"), colorJson(color));
+  } else {
+    change(QString::fromLatin1(key), colorJson(color));
+  }
 }
 
 const Appearance* AppearanceDialog::current() const { return findAppearance(m_appearances, m_current); }
@@ -957,11 +1003,20 @@ void AppearanceDialog::showCurrent() {
   for (const ColorField& field : std::as_const(m_colors)) {
     field.button->setEnabled(editable);
     field.hex->setEnabled(editable);
-    const QColor color = a == nullptr                              ? QColor()
-                         : qstrcmp(field.key, "base_color") == 0 ? a->baseColor
-                                                                   : a->emissionColor;
+    const QColor color = a == nullptr ? QColor() : fieldColor(*a, field.key);
     field.button->setIcon(colorIcon(color));
     field.hex->setText(color.isValid() ? hexOf(color) : QString());
+  }
+  // The tint while the appearance has a texture (mitcad#3712).
+  const bool textured = a != nullptr && a->hasTexture;
+  if (m_tintLabel != nullptr) {
+    m_tintLabel->setVisible(textured);
+  }
+  for (const ColorField& field : std::as_const(m_colors)) {
+    if (qstrcmp(field.key, "tint") == 0) {
+      field.button->setVisible(textured);
+      field.hex->setVisible(textured);
+    }
   }
   m_building = false;
   if (a == nullptr) {
@@ -1021,10 +1076,11 @@ void AppearanceDialog::pickColor(const ColorField& field) {
     return;
   }
   const bool base = qstrcmp(field.key, "base_color") == 0;
-  const QColor color = dialogColor(base ? a->baseColor : a->emissionColor, this,
-                                              base ? tr("Base Color") : tr("Emission Color"));
+  const bool tint = qstrcmp(field.key, "tint") == 0;
+  const QColor color = dialogColor(fieldColor(*a, field.key), this,
+                                   base ? tr("Base Color") : tint ? tr("Tint") : tr("Emission Color"));
   if (color.isValid()) {
-    change(QString::fromLatin1(field.key), colorJson(color));
+    changeColor(field.key, color);
   }
 }
 

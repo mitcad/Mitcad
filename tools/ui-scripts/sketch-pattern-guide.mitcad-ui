@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# The sketch Rectangular Pattern's Guide Curve and Size Increment
+# (mitcad#3525, GitHub mitcad/Mitcad#1170) on sketch-pattern-guide.json's
+# Sketch1 (two framing points at (-40, -30) and (40, 30); a construction
+# arc about (0, 40) of radius 55, lowest at (0, -15); an upright slot 4 mm
+# wide from (-20, 5) to its lower cap center (-20, -11.235) on the arc; a
+# circle of radius 3 about (-20, 20) with a 6 mm diameter dimension whose
+# text is at (-20, 27)):
+#   1. The slot's four curves selected, Rectangular Pattern with Quantity 5,
+#      Spacing 8 and Quantity 2 of 1: plain copies, their lower cap centers
+#      at y -11.235. The arc picked as Guide Curve and the lower cap center
+#      as Guided Point: the copies' lower cap centers go onto the arc,
+#      (-12, -13.675), (-4, -14.854), (4, -14.854), (12, -13.675), their
+#      upper ones stay at y 5, their sides grow to 18.675 and 19.854 mm and
+#      their caps keep the 2 mm radius. OK adds the 5 x 1 pattern.
+#   2. Edit Pattern on the slot loads the guide; Spacing 7 slides the
+#      copies along the arc: (-6, -14.672), (8, -14.415).
+#   3. The circle selected, Rectangular Pattern with Quantity 4, Spacing 10
+#      and Quantity 2 of 1; its diameter dimension picked as Size Dimension
+#      and a Size Increment of -1 mm: the copies' radii 2.5, 2 and 1.5 mm.
+#      OK adds the 4 x 1 pattern.
+#   4. Edit Pattern on the circle loads the increment (radius 1.5 mm at the
+#      end); -0.5 mm gives 2.75, 2.5 and 2.25 mm.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation and runs the steps in the Floating and the Docked layout. The
+# clicks stay within x -30..30 mm, y -25..27 mm. Run by
+# tools/ui-sketch-pattern-guide-test.sh (Linux),
+# tools/ui-windows-sketch-pattern-guide-test.ps1 (Windows) and
+# tools/ui-macos-sketch-pattern-guide-test.sh (macOS).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. The slot's sides and caps selected, plain copies first.
+mark
+sketch-click -22 -3
+expect-selection 1 0
+sketch-click -18 -3 ctrl
+sketch-click -20 7 ctrl
+sketch-click -20 -13.235 ctrl
+expect-selection 4 0
+mark
+command sketch.rectangular_pattern
+wait-log '^Command Rectangular Pattern started'
+expect-log '^Rectangular Pattern Objects: 4 sketch curves'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity1 at ' '5'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance1 at ' '8'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity2 at ' '1'
+wait-log '^Preview Rectangular Pattern copies: .*\(12\.000, -11\.235\)'
+wait-idle
+
+# The arc as Guide Curve, the lower cap center as Guided Point.
+mark
+click-logged '^Panel Rectangular Pattern input guide at '
+wait-idle
+sketch-click 0 -15
+wait-log '^Rectangular Pattern Guide Curve: 1 sketch curve \[sketch curve c[0-9]+ of F1\]$'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input guided_point at '
+wait-idle
+sketch-click -20 -11.235
+wait-log '^Rectangular Pattern Guided Point: 1 sketch point \[sketch point p[0-9]+ of F1\]$'
+wait-log '^Preview Rectangular Pattern copies: .*\(-12\.000, -13\.675\)'
+expect-log '^Preview Rectangular Pattern copies: .*\(-4\.000, -14\.854\)'
+expect-log '^Preview Rectangular Pattern copies: .*\(4\.000, -14\.854\)'
+expect-log '^Preview Rectangular Pattern copies: .*\(12\.000, -13\.675\)'
+expect-log '^Preview Rectangular Pattern copies: .*\(-12\.000, 5\.000\)'
+expect-log '^Preview Rectangular Pattern copies: .*\(12\.000, 5\.000\)'
+expect-log '^Preview Rectangular Pattern sizes: .*length 18\.675'
+expect-log '^Preview Rectangular Pattern sizes: .*length 19\.854'
+expect-log '^Preview Rectangular Pattern sizes: .*radius 2\.000'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-pattern-guide.png'
+mark
+button '^OK$'
+wait-log '^Rectangular pattern of 4 object\(s\), 5 x 1$'
+wait-idle
+
+# 2. Edit Pattern keeps the guide; a new spacing slides the copies along
+# the arc.
+mark
+sketch-click -22 -3
+expect-selection 1 0
+mark
+command sketch.edit_pattern
+wait-log '^Command Edit Pattern started'
+wait-log '^Preview Edit Pattern copies: .*\(-12\.000, -13\.675\)'
+wait-idle
+mark
+type-in '^Panel Edit Pattern input distance1 at ' '7'
+wait-log '^Preview Edit Pattern copies: .*\(-6\.000, -14\.672\)'
+expect-log '^Preview Edit Pattern copies: .*\(8\.000, -14\.415\)'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited pattern k[0-9]+: 5 in all$'
+wait-idle
+
+# 3. The circle's copies shrink by its Size Increment.
+mark
+sketch-click -17 20
+expect-selection 1 0
+mark
+command sketch.rectangular_pattern
+wait-log '^Command Rectangular Pattern started'
+expect-log '^Rectangular Pattern Objects: 1 sketch curve'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity1 at ' '4'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance1 at ' '10'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity2 at ' '1'
+wait-log '^Preview Rectangular Pattern copies: .*\(10\.000, 20\.000\)'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input size_dimension at '
+wait-idle
+sketch-click -20 27
+wait-log '^Sketch dimension picked for the command: k1$'
+wait-log '^Rectangular Pattern Size Dimension: 1 '
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input size_increment at ' '-1 mm'
+wait-log '^Preview Rectangular Pattern sizes: .*radius 1\.500'
+expect-log '^Preview Rectangular Pattern sizes: .*radius 2\.500'
+expect-log '^Preview Rectangular Pattern sizes: .*radius 2\.000'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Rectangular pattern of 1 object\(s\), 4 x 1$'
+wait-idle
+
+# 4. Edit Pattern loads the increment and changes it.
+mark
+sketch-click -17 20
+expect-selection 1 0
+mark
+command sketch.edit_pattern
+wait-log '^Command Edit Pattern started'
+wait-log '^Preview Edit Pattern sizes: .*radius 1\.500'
+wait-idle
+mark
+type-in '^Panel Edit Pattern input size_increment at ' '-0.5 mm'
+wait-log '^Preview Edit Pattern sizes: .*radius 2\.250'
+expect-log '^Preview Edit Pattern sizes: .*radius 2\.750'
+expect-log '^Preview Edit Pattern sizes: .*radius 2\.500'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited pattern k[0-9]+: 4 in all$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -26,11 +26,14 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::edit::{PointInput, SketchEdit};
-use super::geometry::{P2, add, cross, norm, perp, scale, sub, unit};
-use super::{ConstraintUid, Entity, EntityIndex, EntityKind, Ref, point_serde};
+use super::geometry::{Curve2, P2, add, angle_after, cross, dot, norm, perp, scale, sub, unit};
+use super::{
+    ConstraintUid, Dimension, DimensionKind, Entity, EntityIndex, EntityKind, Ref, point_serde,
+};
 use crate::ids::EntityUid;
 use crate::parameters::ParamId;
 use crate::values::ValueInput;
+use mitcad_model_base::internal::ids::curve_serde;
 use mitcad_model_base::internal::values::resolve_value;
 
 /// What a pattern does and its values.
@@ -77,7 +80,150 @@ pub enum PatternKind<P> {
         /// pattern).
         #[serde(default, skip_serializing_if = "not_symmetric")]
         symmetric: [bool; 2],
+        /// The guide curve (mitcad#3525): each copy's guided point slides
+        /// along the second direction onto it, and the points that move
+        /// with it go along; one row only. Absent: plain copies.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        guide: Option<PatternGuide>,
+        /// The size increment (mitcad#3525): the circle that a diameter or
+        /// radius dimension sizes grows by the step per copy. Absent:
+        /// copies of the original's size.
+        #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
+        size_increment: Option<SizeIncrement<P>>,
     },
+}
+
+// Guided copies and size increments of rectangular patterns (mitcad#3525).
+
+/// A rectangular pattern's guide curve: each copy's `point` (one of the
+/// originals' points) slides along the pattern's second direction (its
+/// reach) until it lies on `curve`, so that the copies follow the curve
+/// while their other points keep the pitch. The points of the patterned
+/// curves centred on the guided point move with it (a slot's cap arc and
+/// the ends of its sides), so the curves between them stretch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatternGuide {
+    #[serde(with = "curve_serde")]
+    pub curve: EntityUid,
+    #[serde(with = "point_serde")]
+    pub point: EntityUid,
+}
+
+/// A rectangular pattern's size increment: the copies of the circle that
+/// `dimension` (a diameter or radius dimension of a patterned circle)
+/// sizes measure the dimension plus `step` (signed) times the copy's place
+/// in the copy order ([`SketchPattern::copy_order`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SizeIncrement<P> {
+    pub dimension: ConstraintUid,
+    pub step: P,
+}
+
+/// How far a guided copy point looks for the guide along its reach, in
+/// millimetres each way.
+const REACH: f64 = 1.0e6;
+
+/// Two intersections along a reach closer to the plain copy's place than
+/// this (millimetres) apart in distance are equally near: the guided
+/// point's place is ambiguous.
+const AMBIGUOUS: f64 = 1.0e-6;
+
+/// How far (millimetres) past the end of a guide line or arc a guided
+/// point may lie after a solve.
+const GUIDE_TOLERANCE: f64 = 1.0e-6;
+
+/// The guide's curve where the sketch has it now: a line, a circle or an
+/// arc (the closed forms the reach is intersected with).
+fn guide_shape(
+    kind: &EntityKind,
+    at: &dyn Fn(EntityUid) -> Result<P2, String>,
+) -> Result<Curve2, String> {
+    Ok(match kind {
+        EntityKind::Line { start, end, .. } => Curve2::Line {
+            a: at(*start)?,
+            b: at(*end)?,
+        },
+        EntityKind::Circle {
+            center,
+            radius,
+            start,
+        } => Curve2::Circle {
+            center: at(*center)?,
+            radius: *radius,
+            start: *start,
+        },
+        EntityKind::Arc { center, start, end } => {
+            let c = at(*center)?;
+            let (va, vb) = (sub(at(*start)?, c), sub(at(*end)?, c));
+            let from = va[1].atan2(va[0]);
+            Curve2::Arc {
+                center: c,
+                radius: norm(va),
+                start: from,
+                end: angle_after(from, vb[1].atan2(vb[0])),
+            }
+        }
+        _ => {
+            return Err(crate::said(
+                "a guide curve is a line, a circle or an arc",
+                format!("the guide is a {}", kind.type_name()),
+            ));
+        }
+    })
+}
+
+/// The points of `entities`: the points among them and the points of
+/// the curves, each once, in their order.
+fn points_of(entities: &[Ref], index: &EntityIndex<'_>) -> Vec<EntityUid> {
+    let mut points = Vec::new();
+    for r in entities {
+        let own = match r {
+            Ref::Point(u) => vec![*u],
+            Ref::Curve(u) | Ref::Mid(u) => {
+                index.get(*u).map(|e| e.kind.points()).unwrap_or_default()
+            }
+        };
+        for p in own {
+            if !points.contains(&p) {
+                points.push(p);
+            }
+        }
+    }
+    points
+}
+
+/// How far `p` lies from the extent of a guide line or arc, along it
+/// (0 within it; a circle has no ends).
+fn past_guide_end(curve: &Curve2, p: P2) -> f64 {
+    match *curve {
+        Curve2::Line { a, b } => {
+            let d = sub(b, a);
+            let length = norm(d);
+            if length <= 0.0 {
+                return 0.0;
+            }
+            let t = dot(sub(p, a), d) / length;
+            (-t).max(t - length).max(0.0)
+        }
+        Curve2::Arc {
+            center,
+            radius,
+            start,
+            end,
+        } => {
+            let v = sub(p, center);
+            let angle = angle_after(start, v[1].atan2(v[0]));
+            if angle <= end {
+                0.0
+            } else {
+                // Past the end or before the start, whichever is nearer.
+                radius * (angle - end).min(start + TAU - angle)
+            }
+        }
+        _ => 0.0,
+    }
 }
 
 /// Directions closer than this (the sine of the angle between them) are
@@ -251,10 +397,17 @@ impl<P> SketchPattern<P> {
                 }
                 slots
             }
-            PatternKind::Rectangular { .. } => vec![
-                format!("patterns[{}].spacing1", self.id),
-                format!("patterns[{}].spacing2", self.id),
-            ],
+            PatternKind::Rectangular { size_increment, .. } => {
+                let mut slots = vec![
+                    format!("patterns[{}].spacing1", self.id),
+                    format!("patterns[{}].spacing2", self.id),
+                ];
+                // The size increment's step (mitcad#3525).
+                if size_increment.is_some() {
+                    slots.push(format!("patterns[{}].size_increment", self.id));
+                }
+                slots
+            }
         }
     }
 
@@ -288,12 +441,22 @@ impl<P> SketchPattern<P> {
                 count,
                 spacing,
                 symmetric,
+                guide,
+                size_increment,
             } => PatternKind::Rectangular {
                 direction: *direction,
                 direction2: *direction2,
                 count: *count,
                 spacing: [f(&slots[0], &spacing[0])?, f(&slots[1], &spacing[1])?],
                 symmetric: *symmetric,
+                guide: *guide,
+                size_increment: match size_increment {
+                    Some(s) => Some(SizeIncrement {
+                        dimension: s.dimension,
+                        step: f(&slots[2], &s.step)?,
+                    }),
+                    None => None,
+                },
             },
         };
         Ok(SketchPattern {
@@ -313,7 +476,134 @@ impl<P> SketchPattern<P> {
                 radial_spacing,
                 ..
             } => std::iter::once(angle).chain(radial_spacing).collect(),
-            PatternKind::Rectangular { spacing, .. } => spacing.iter().collect(),
+            PatternKind::Rectangular {
+                spacing,
+                size_increment,
+                ..
+            } => spacing
+                .iter()
+                .chain(size_increment.iter().map(|s| &s.step))
+                .collect(),
+        }
+    }
+
+    /// A rectangular pattern's guide curve (mitcad#3525).
+    pub fn guide(&self) -> Option<PatternGuide> {
+        match &self.kind {
+            PatternKind::Rectangular { guide, .. } => *guide,
+            PatternKind::Circular { .. } => None,
+        }
+    }
+
+    /// The dimension a rectangular pattern's size increment changes
+    /// (mitcad#3525).
+    pub fn size_dimension(&self) -> Option<ConstraintUid> {
+        match &self.kind {
+            PatternKind::Rectangular {
+                size_increment: Some(s),
+                ..
+            } => Some(s.dimension),
+            _ => None,
+        }
+    }
+
+    /// The copy order of an instance (mitcad#3525): how many places after
+    /// the originals it comes, along the first direction and then row by
+    /// row, `(i - i0) + n1 (j - j0)` with `[i0, j0]` the originals' index
+    /// and `n1` the first count; negative before the originals (a
+    /// symmetric direction). A size increment grows the copy by its step
+    /// that many times.
+    pub fn copy_order(&self, index: [u32; 2]) -> i64 {
+        let (count, at) = self.grid();
+        (index[0] as i64 - at[0] as i64) + count[0] as i64 * (index[1] as i64 - at[1] as i64)
+    }
+
+    /// The circle a size increment sizes and how much its radius changes
+    /// per step of the increment (1 for a radius dimension, ½ for a
+    /// diameter one), from the sketch's `dimensions` (mitcad#3525). None
+    /// without an increment, or when the dimension is no longer a radius
+    /// or diameter of an original circle.
+    pub fn sized_circle<D>(
+        &self,
+        dimensions: &[Dimension<D>],
+        index: &EntityIndex<'_>,
+    ) -> Option<(EntityUid, f64)> {
+        let id = self.size_dimension()?;
+        let d = dimensions.iter().find(|d| d.id == id)?;
+        let (curve, factor) = match d.kind {
+            DimensionKind::Radius { curve } => (curve, 1.0),
+            DimensionKind::Diameter { curve } => (curve, 0.5),
+            _ => return None,
+        };
+        let circle = matches!(
+            index.get(curve).map(|e| &e.kind),
+            Some(EntityKind::Circle { .. })
+        );
+        (circle && self.entities.contains(&Ref::Curve(curve))).then_some((curve, factor))
+    }
+
+    /// Checks a size increment against the dimension's value `base`: every
+    /// copy's size, `base + step * order`, is greater than zero
+    /// (mitcad#3525).
+    pub fn check_increment(&self, base: f64, step: f64) -> Result<(), String> {
+        for index in self.indices() {
+            let size = base + step * self.copy_order(index) as f64;
+            if !(size.is_finite() && size > 0.0) {
+                return Err(crate::said(
+                    "the size increment makes a copy's size zero or less",
+                    format!(
+                        "pattern {}: the copy at {index:?} would measure {size} mm",
+                        self.id
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The originals' points: the patterned points and the points of the
+    /// patterned curves, each once, in the pattern's order.
+    fn original_points(&self, index: &EntityIndex<'_>) -> Vec<EntityUid> {
+        points_of(&self.entities, index)
+    }
+
+    /// The guided point and the points that move with it (mitcad#3525):
+    /// the points of the patterned curves centred on it (a cap arc's
+    /// ends, an ellipse's axis end). Empty without a guide.
+    pub fn guided_points(&self, index: &EntityIndex<'_>) -> BTreeSet<EntityUid> {
+        let Some(guide) = self.guide() else {
+            return BTreeSet::new();
+        };
+        let mut points = BTreeSet::from([guide.point]);
+        for r in &self.entities {
+            let Ref::Curve(u) = r else { continue };
+            let centre = match index.get(*u).map(|e| &e.kind) {
+                Some(
+                    EntityKind::Circle { center, .. }
+                    | EntityKind::Arc { center, .. }
+                    | EntityKind::Ellipse { center, .. }
+                    | EntityKind::EllipticalArc { center, .. },
+                ) => *center,
+                _ => continue,
+            };
+            if centre == guide.point {
+                points.extend(index.get(*u).map(|e| e.kind.points()).unwrap_or_default());
+            }
+        }
+        points
+    }
+
+    /// The direction a guided point slides along (its reach,
+    /// mitcad#3525): the pattern's second direction.
+    pub fn reach_direction(&self) -> Option<P2> {
+        match &self.kind {
+            PatternKind::Rectangular {
+                direction,
+                direction2,
+                guide: Some(_),
+                ..
+            } => Some(direction2.unwrap_or_else(|| perp(*direction))),
+            _ => None,
         }
     }
 
@@ -387,11 +677,36 @@ impl<P> SketchPattern<P> {
                 direction2,
                 count,
                 symmetric,
+                guide,
                 ..
             } => {
                 let total = count[0] as u64 * count[1] as u64;
                 if count.contains(&0) || !(2..=1000).contains(&total) {
                     return Err(format!("{what}: a pattern has 2 to 1000 instances"));
+                }
+                // A guide (mitcad#3525): one row, a curve that is not the
+                // pattern's own, a guided point of the originals.
+                if let Some(g) = guide {
+                    if count[1] != 1 {
+                        return Err(format!("{what}: a guided pattern has one row"));
+                    }
+                    match index.get(g.curve) {
+                        Some(e) if !e.is_point() => {}
+                        _ => {
+                            return Err(format!("{what}: the guide c{} is not a curve", g.curve.0));
+                        }
+                    }
+                    if self.entities.iter().any(|r| r.uid() == g.curve)
+                        || self.copy_ids().contains(&g.curve)
+                    {
+                        return Err(format!("{what}: the guide c{} is patterned", g.curve.0));
+                    }
+                    if !self.original_points(index).contains(&g.point) {
+                        return Err(format!(
+                            "{what}: the guided point p{} is not a point of the originals",
+                            g.point.0
+                        ));
+                    }
                 }
                 if let Some(d2) = direction2 {
                     if !d2.iter().all(|v| v.is_finite()) || (norm(*d2) - 1.0).abs() > 1e-9 {
@@ -529,6 +844,30 @@ pub enum BindingKind {
         b: EntityUid,
         angle: f64,
     },
+    // Guided copies and size increments of rectangular patterns
+    // (mitcad#3525).
+    /// `b` is `a` moved by `by` and then any distance along `direction`
+    /// (solver `Slid`): a guided copy point, which `OnCurve` puts on the
+    /// guide.
+    Slid {
+        a: EntityUid,
+        b: EntityUid,
+        by: P2,
+        direction: P2,
+    },
+    /// The point lies on the curve (solver `PointOnCurve`: the infinite
+    /// line of a line, the full circle of an arc).
+    OnCurve {
+        point: EntityUid,
+        curve: EntityUid,
+    },
+    /// Circle `b`'s radius is circle `a`'s plus `by` (solver
+    /// `RadiusStep`).
+    RadiusStep {
+        a: EntityUid,
+        b: EntityUid,
+        by: f64,
+    },
 }
 
 /// A binding with the pattern (or offset) it comes from.
@@ -628,8 +967,27 @@ impl SketchPattern<ParamId> {
     /// copies' places, the degrees of freedom and the dependent sets stay
     /// the same. A neighbour without the counterpart of an original (or a
     /// missing neighbour instance) binds the copy to the original.
-    pub fn bindings(&self, values: &[f64], index: &EntityIndex<'_>) -> Vec<Binding> {
+    ///
+    /// A guided pattern (mitcad#3525) binds each copy's guided point by
+    /// `Slid` along its reach (the second direction) and `OnCurve` to the
+    /// guide, and the points that move with it ([`SketchPattern::guided_points`])
+    /// next to it by `TurnedVector` (turned by nothing); the circle that a
+    /// size increment sizes (found in `dimensions`) is bound by
+    /// `RadiusStep` to its source, the step times the copies between
+    /// them, instead of `EqualSize`.
+    pub fn bindings<D>(
+        &self,
+        values: &[f64],
+        index: &EntityIndex<'_>,
+        dimensions: &[Dimension<D>],
+    ) -> Vec<Binding> {
         let mut out = Vec::new();
+        // Guided copies and size increments (mitcad#3525).
+        let guide = self.guide();
+        let guided = self.guided_points(index);
+        let reach = self.reach_direction().unwrap_or([0.0, 1.0]);
+        let sized = self.sized_circle(dimensions, index);
+        let increment = values.get(2).copied().unwrap_or(0.0);
         let originals: Vec<&Entity> = self
             .entities
             .iter()
@@ -682,7 +1040,50 @@ impl SketchPattern<ParamId> {
                     owner: self.id,
                     kind,
                 };
+                // A guided point slides along its reach onto the guide
+                // (mitcad#3525).
+                if let (Ref::Point(_), Some(g)) = (original, guide)
+                    && a == g.point
+                {
+                    let (s, how) = source(a);
+                    let by = match how {
+                        Placement::Move(by) => by,
+                        Placement::Turn { .. } => [0.0, 0.0],
+                    };
+                    out.push(bind(BindingKind::Slid {
+                        a: s,
+                        b,
+                        by,
+                        direction: reach,
+                    }));
+                    out.push(bind(BindingKind::OnCurve {
+                        point: b,
+                        curve: g.curve,
+                    }));
+                    continue;
+                }
                 match original {
+                    // A point that moves with the guided point keeps its
+                    // place next to it (mitcad#3525).
+                    Ref::Point(_)
+                        if guided.contains(&a)
+                            && matches!(kept.get(&a).map(Vec::as_slice), None | Some([])) =>
+                    {
+                        if let Some(g) = guide
+                            && let Some(copy_guided) = map(g.point)
+                        {
+                            let (sg, s) = near
+                                .and_then(|n| Some((lookup(n, g.point)?, lookup(n, a)?)))
+                                .unwrap_or((g.point, a));
+                            out.push(bind(BindingKind::TurnedVector {
+                                a0: sg,
+                                a: s,
+                                b0: copy_guided,
+                                b,
+                                angle: 0.0,
+                            }));
+                        }
+                    }
                     Ref::Point(_) => match kept.get(&a).map(Vec::as_slice) {
                         None | Some([]) => {
                             let (s, how) = source(a);
@@ -715,6 +1116,21 @@ impl SketchPattern<ParamId> {
                         // On two curves: their intersection fixes it.
                         Some(_) => {}
                     },
+                    // The circle a size increment sizes (mitcad#3525): its
+                    // source's radius plus the step per copy between them.
+                    Ref::Curve(_) if sized.is_some_and(|(c, _)| c == a) => {
+                        let factor = sized.map_or(0.0, |(_, f)| f);
+                        let (s, from) = match near.and_then(|n| Some((lookup(n, a)?, n.index))) {
+                            Some((s, n)) => (s, self.copy_order(n)),
+                            None => (a, 0),
+                        };
+                        let copies = (self.copy_order(copy.index) - from) as f64;
+                        out.push(bind(BindingKind::RadiusStep {
+                            a: s,
+                            b,
+                            by: increment * factor * copies,
+                        }));
+                    }
                     Ref::Curve(_) | Ref::Mid(_) => {
                         if let Some(e) = index.get(a)
                             && matches!(
@@ -846,26 +1262,6 @@ impl SketchPattern<ParamId> {
         }
     }
 
-    /// The originals' points: the patterned points and the points of the
-    /// patterned curves, each once, in the pattern's order.
-    fn original_points(&self, index: &EntityIndex<'_>) -> Vec<EntityUid> {
-        let mut points = Vec::new();
-        for r in &self.entities {
-            let own = match r {
-                Ref::Point(u) => vec![*u],
-                Ref::Curve(u) | Ref::Mid(u) => {
-                    index.get(*u).map(|e| e.kind.points()).unwrap_or_default()
-                }
-            };
-            for p in own {
-                if !points.contains(&p) {
-                    points.push(p);
-                }
-            }
-        }
-        points
-    }
-
     /// The instance index of the originals.
     fn origin_index(&self) -> [u32; 2] {
         self.grid().1
@@ -934,6 +1330,15 @@ pub fn check_value(slot: &str, v: f64) -> Result<(), String> {
                 v.to_degrees()
             ))
         }
+    } else if slot.ends_with(".size_increment") {
+        // A size increment's step (mitcad#3525): any number, zero and
+        // negative ones too; the copies' sizes are checked against the
+        // dimension.
+        if v.is_finite() {
+            Ok(())
+        } else {
+            Err(format!("must be a number, got {v}"))
+        }
     } else if slot.ends_with(".radial_spacing") {
         // Radial rows go outward (mitcad#2693).
         if v.is_finite() && v > 0.0 {
@@ -966,6 +1371,21 @@ pub struct PatternChange {
     /// A circular pattern's radial rows and their spacing (mitcad#2693).
     pub radial_count: Option<u32>,
     pub radial_spacing: Option<ValueInput>,
+    /// A rectangular pattern's guide curve (mitcad#3525): `Some(None)`
+    /// takes it away.
+    pub guide: Option<Option<PatternGuide>>,
+    /// A rectangular pattern's size increment (mitcad#3525): `Some(None)`
+    /// takes it away.
+    pub size_increment: Option<Option<SizeIncrement<ValueInput>>>,
+}
+
+/// A rectangular pattern's options besides its directions, counts,
+/// spacings and Symmetric (mitcad#3525): a guide curve, and a size
+/// increment with its dimension.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RectangularOptions<'a> {
+    pub guide: Option<PatternGuide>,
+    pub size_increment: Option<(ConstraintUid, &'a ValueInput)>,
 }
 
 /// A circular pattern's options besides its centre, count and angle
@@ -1119,7 +1539,36 @@ impl SketchEdit<'_> {
         spacing: [&ValueInput; 2],
         symmetric: [bool; 2],
     ) -> Result<ConstraintUid, String> {
+        self.rectangular_pattern_with(
+            entities,
+            direction,
+            direction2,
+            count,
+            spacing,
+            symmetric,
+            RectangularOptions::default(),
+        )
+    }
+
+    /// [`SketchEdit::rectangular_pattern`] with a guide curve and a size
+    /// increment (mitcad#3525): each copy's guided point slides along the
+    /// second direction onto the guide, and the circle a diameter or
+    /// radius dimension sizes grows by the step per copy.
+    #[allow(clippy::too_many_arguments)]
+    pub fn rectangular_pattern_with(
+        &mut self,
+        entities: &[Ref],
+        direction: P2,
+        direction2: Option<P2>,
+        count: [u32; 2],
+        spacing: [&ValueInput; 2],
+        symmetric: [bool; 2],
+        options: RectangularOptions<'_>,
+    ) -> Result<ConstraintUid, String> {
         self.check_originals(entities)?;
+        if let Some(guide) = options.guide {
+            self.check_guide(entities, count, guide)?;
+        }
         let total = count[0] as u64 * count[1] as u64;
         if count.contains(&0) || !(2..=1000).contains(&total) {
             return Err("a pattern has 2 to 1000 instances".to_owned());
@@ -1137,6 +1586,12 @@ impl SketchEdit<'_> {
         let id = self.constraint_id();
         let s1 = self.pattern_value(&format!("patterns[{id}].spacing1"), spacing[0], None)?;
         let s2 = self.pattern_value(&format!("patterns[{id}].spacing2"), spacing[1], None)?;
+        let size_increment = match options.size_increment {
+            Some((dimension, step)) => {
+                Some(self.size_increment(id, entities, dimension, step, None)?)
+            }
+            None => None,
+        };
         self.def.patterns.push(SketchPattern {
             id,
             kind: PatternKind::Rectangular {
@@ -1145,14 +1600,290 @@ impl SketchEdit<'_> {
                 count,
                 spacing: [s1, s2],
                 symmetric,
+                guide: options.guide,
+                size_increment,
             },
             entities: entities.to_vec(),
             copies: Vec::new(),
             skipped: Vec::new(),
         });
         self.report.constraints.push(id);
-        self.sync_patterns()?;
+        self.check_new_increment(id)?;
+        self.sync_patterns_with(true)?;
         Ok(id)
+    }
+
+    // Guided copies and size increments (mitcad#3525).
+
+    /// Checks a rectangular pattern's guide: one row, a line, circle or
+    /// arc of the sketch that is not patterned here, and a guided point
+    /// of the originals that no curve keeps at a distance (not an arc's
+    /// end).
+    fn check_guide(
+        &self,
+        entities: &[Ref],
+        count: [u32; 2],
+        guide: PatternGuide,
+    ) -> Result<(), String> {
+        if count[1] != 1 {
+            return Err(crate::said(
+                "a pattern with a guide curve has one row: set the second quantity to 1",
+                format!("a guided pattern has one row, got {count:?}"),
+            ));
+        }
+        let curve = match self.def.entity(guide.curve) {
+            Some(e) if !e.is_point() => e,
+            _ => {
+                return Err(crate::said(
+                    "the guide curve is not a curve of the sketch",
+                    format!("c{} is no curve of the sketch", guide.curve.0),
+                ));
+            }
+        };
+        guide_shape(&curve.kind, &|p| self.at(p))?;
+        if entities.iter().any(|r| r.uid() == guide.curve) {
+            return Err(crate::said(
+                "the guide curve cannot be one of the patterned objects",
+                format!("the guide c{} is patterned", guide.curve.0),
+            ));
+        }
+        let index = EntityIndex::new(&self.def.entities);
+        if !points_of(entities, &index).contains(&guide.point) {
+            return Err(crate::said(
+                "the guided point must be a point of the patterned objects",
+                format!("p{} is no point of the originals", guide.point.0),
+            ));
+        }
+        let originals: Vec<&Entity> = entities.iter().filter_map(|r| index.get(r.uid())).collect();
+        if kept_ends(&originals).contains_key(&guide.point) {
+            return Err(crate::said(
+                "the guided point must not be the end of an arc: pick its center or a free point",
+                format!("p{} is an end its arc keeps", guide.point.0),
+            ));
+        }
+        Ok(())
+    }
+
+    /// A size increment's record: `dimension` a driving diameter or radius
+    /// dimension of a patterned circle, `step` the pattern's own
+    /// parameter (or the one named).
+    fn size_increment(
+        &mut self,
+        id: ConstraintUid,
+        entities: &[Ref],
+        dimension: ConstraintUid,
+        step: &ValueInput,
+        old: Option<ParamId>,
+    ) -> Result<SizeIncrement<ParamId>, String> {
+        let refuse = |detail: String| {
+            crate::said(
+                "the size increment needs a driving diameter or radius dimension of a patterned circle",
+                detail,
+            )
+        };
+        let d = self
+            .def
+            .dimensions
+            .iter()
+            .find(|d| d.id == dimension)
+            .ok_or_else(|| refuse(format!("{dimension} is no dimension of the sketch")))?;
+        let curve = match d.kind {
+            DimensionKind::Radius { curve } | DimensionKind::Diameter { curve } => curve,
+            _ => return Err(refuse(format!("{dimension} is a {}", d.kind.type_name()))),
+        };
+        if d.value.is_none() {
+            return Err(refuse(format!("{dimension} is driven")));
+        }
+        let circle = matches!(
+            self.def.entity(curve).map(|e| &e.kind),
+            Some(EntityKind::Circle { .. })
+        );
+        if !(circle && entities.contains(&Ref::Curve(curve))) {
+            return Err(refuse(format!(
+                "{dimension} sizes c{}, which is no patterned circle",
+                curve.0
+            )));
+        }
+        let step = self.pattern_value(&format!("patterns[{id}].size_increment"), step, old)?;
+        Ok(SizeIncrement { dimension, step })
+    }
+
+    /// Checks the sizes a pattern's size increment gives its copies with
+    /// the values now (mitcad#3525).
+    fn check_new_increment(&self, id: ConstraintUid) -> Result<(), String> {
+        let pattern = &self.def.patterns[self.pattern_index(id)?];
+        let PatternKind::Rectangular {
+            size_increment: Some(s),
+            ..
+        } = &pattern.kind
+        else {
+            return Ok(());
+        };
+        let Some(base) = self
+            .def
+            .dimensions
+            .iter()
+            .find(|d| d.id == s.dimension)
+            .and_then(|d| d.value)
+        else {
+            return Ok(());
+        };
+        let value = |p: ParamId| {
+            self.params
+                .value(p)
+                .ok_or_else(|| format!("parameter {} does not exist", self.params.name(p)))
+        };
+        pattern.check_increment(value(base)?, value(s.step)?)
+    }
+
+    /// How far a copy's guided point moves from its plain place along the
+    /// reach to meet the guide (mitcad#3525): to the intersection nearest
+    /// that place. `strict` (a new or edited pattern) refuses a reach
+    /// that misses the guide line or arc, or meets it at two places
+    /// equally near; otherwise the copy starts at its plain place and the
+    /// solve finds the guide.
+    fn guide_shift(
+        &self,
+        pattern: &SketchPattern<ParamId>,
+        index: [u32; 2],
+        values: &[f64],
+        strict: bool,
+    ) -> Result<P2, String> {
+        let none = [0.0, 0.0];
+        let (Some(guide), Some(reach)) = (pattern.guide(), pattern.reach_direction()) else {
+            return Ok(none);
+        };
+        let Placement::Move(by) = pattern.placement(index, values) else {
+            return Ok(none);
+        };
+        let base = add(self.at(guide.point)?, by);
+        let Some(curve) = self.def.entity(guide.curve) else {
+            return Ok(none);
+        };
+        let shape = match guide_shape(&curve.kind, &|p| self.at(p)) {
+            Ok(shape) => shape,
+            Err(e) if strict => return Err(e),
+            Err(_) => return Ok(none),
+        };
+        if let Curve2::Line { a, b } = shape
+            && cross(unit(sub(b, a)), reach).abs() < PARALLEL
+        {
+            return if strict {
+                Err(crate::said(
+                    "the guide line runs along the second direction: the copies cannot slide onto it",
+                    format!(
+                        "pattern {}: the guide c{} is parallel to the reach",
+                        pattern.id, guide.curve.0
+                    ),
+                ))
+            } else {
+                Ok(none)
+            };
+        }
+        let along = Curve2::Line {
+            a: sub(base, scale(reach, REACH)),
+            b: add(base, scale(reach, REACH)),
+        };
+        let mut offsets: Vec<f64> = crate::intersect::intersections(&along, &shape, 1e-9)
+            .iter()
+            .map(|h| dot(sub(h.point, base), reach))
+            .collect();
+        offsets.sort_by(|x, y| x.abs().total_cmp(&y.abs()));
+        match offsets.as_slice() {
+            [] if strict => Err(crate::said(
+                "the guide curve does not cross the second direction through every copy",
+                format!(
+                    "pattern {}: the reach of the copy at {index:?} misses the guide c{}",
+                    pattern.id, guide.curve.0
+                ),
+            )),
+            [] => Ok(none),
+            [first, second, ..]
+                if strict
+                    && (second.abs() - first.abs()).abs() <= AMBIGUOUS
+                    && (second - first).abs() > AMBIGUOUS =>
+            {
+                Err(crate::said(
+                    "the guide curve crosses the second direction through a copy at two places equally near: the copy's place is ambiguous",
+                    format!(
+                        "pattern {}: the reach of the copy at {index:?} meets the guide c{} at {first} and {second}",
+                        pattern.id, guide.curve.0
+                    ),
+                ))
+            }
+            [first, ..] => Ok(scale(reach, *first)),
+        }
+    }
+
+    /// Checks after a solve that every guided copy point lies on its guide
+    /// line or arc, not past its ends on the line or circle beyond
+    /// (mitcad#3525): the solve holds the point on the whole line or
+    /// circle, so an edit of the guide that leaves a copy past its end is
+    /// refused in words.
+    pub(crate) fn check_guides(&self) -> Result<(), String> {
+        for pattern in &self.def.patterns {
+            let Some(guide) = pattern.guide() else {
+                continue;
+            };
+            let Some(curve) = self.def.entity(guide.curve) else {
+                continue;
+            };
+            let Ok(shape) = guide_shape(&curve.kind, &|p| self.at(p)) else {
+                continue;
+            };
+            for copy in &pattern.copies {
+                let Some(made) = copy.entities.get(&Ref::Point(guide.point)) else {
+                    continue;
+                };
+                let past = past_guide_end(&shape, self.at(made.uid())?);
+                if past > GUIDE_TOLERANCE {
+                    return Err(crate::said(
+                        "the guide curve does not reach every copy of the pattern",
+                        format!(
+                            "pattern {}: the copy at {:?} lies {past} mm past the end of the guide c{}",
+                            pattern.id, copy.index, guide.curve.0
+                        ),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes away a pattern's guide whose curve or guided point is gone,
+    /// and a size increment whose dimension no longer sizes a patterned
+    /// circle (mitcad#3525), saying so in a note: the copies are plain
+    /// copies again.
+    fn forget_gone_options(&mut self, pattern: &mut SketchPattern<ParamId>) {
+        let index = EntityIndex::new(&self.def.entities);
+        let guide_gone = pattern.guide().is_some_and(|g| {
+            self.def.entity(g.curve).is_none_or(|e| e.is_point())
+                || !pattern.original_points(&index).contains(&g.point)
+        });
+        let size_gone = pattern.size_dimension().is_some()
+            && pattern.sized_circle(&self.def.dimensions, &index).is_none();
+        let PatternKind::Rectangular {
+            guide,
+            size_increment,
+            ..
+        } = &mut pattern.kind
+        else {
+            return;
+        };
+        if guide_gone {
+            *guide = None;
+            self.report.notes.push(crate::said(
+                "the pattern's guide curve is gone: its copies are plain copies again",
+                format!("pattern {} lost its guide", pattern.id),
+            ));
+        }
+        if size_gone {
+            *size_increment = None;
+            self.report.notes.push(crate::said(
+                "the dimension of the pattern's size increment is gone: its copies have the original's size again",
+                format!("pattern {} lost its size increment", pattern.id),
+            ));
+        }
     }
 
     /// Changes a pattern's quantity, values, direction, centre or entities
@@ -1211,6 +1942,14 @@ impl SketchEdit<'_> {
                         "{id} is a circular pattern: no spacing or direction"
                     ));
                 }
+                // Guides and size increments are a rectangular pattern's
+                // (mitcad#3525).
+                if change.guide.is_some() || change.size_increment.is_some() {
+                    return Err(crate::said(
+                        "a circular pattern has no guide curve or size increment",
+                        format!("{id} is a circular pattern: no guide or size increment"),
+                    ));
+                }
                 let angle = match &change.angle {
                     Some(v) => self.pattern_value(&slots[0], v, Some(angle))?,
                     None => angle,
@@ -1251,6 +1990,8 @@ impl SketchEdit<'_> {
                 count,
                 spacing,
                 symmetric,
+                guide,
+                size_increment,
             } => {
                 if change.angle.is_some() || change.center.is_some() {
                     return Err(crate::said(
@@ -1298,17 +2039,38 @@ impl SketchEdit<'_> {
                         None => None,
                     },
                 };
+                // The guide and the size increment (mitcad#3525), checked
+                // against the pattern's originals and counts now.
+                let entities = self.def.patterns[i].entities.clone();
+                let guide = change.guide.unwrap_or(guide);
+                if let Some(g) = guide {
+                    self.check_guide(&entities, count, g)?;
+                }
+                let size_increment = match &change.size_increment {
+                    Some(Some(s)) => Some(self.size_increment(
+                        id,
+                        &entities,
+                        s.dimension,
+                        &s.step,
+                        size_increment.as_ref().map(|old| old.step),
+                    )?),
+                    Some(None) => None,
+                    None => size_increment,
+                };
                 PatternKind::Rectangular {
                     direction,
                     direction2,
                     count,
                     spacing,
                     symmetric,
+                    guide,
+                    size_increment,
                 }
             }
         };
         self.def.patterns[i].kind = kind;
-        self.sync_patterns()
+        self.check_new_increment(id)?;
+        self.sync_patterns_with(true)
     }
 
     /// The value of a pattern's slot with the current parameters.
@@ -1330,6 +2092,14 @@ impl SketchEdit<'_> {
     /// whose original changed kind or points is made again. New copies are
     /// placed where the pattern puts them, so that the solve starts there.
     pub fn sync_patterns(&mut self) -> Result<(), String> {
+        self.sync_patterns_with(false)
+    }
+
+    /// [`SketchEdit::sync_patterns`]; `strict` (a pattern made or edited)
+    /// refuses a guided copy whose reach misses its guide or meets it
+    /// ambiguously (mitcad#3525), where an edit of something else leaves
+    /// that to the solve.
+    pub(crate) fn sync_patterns_with(&mut self, strict: bool) -> Result<(), String> {
         // A pattern whose every copy was deleted goes (mitcad#2058).
         self.drop_emptied_patterns();
         let mut doomed: BTreeSet<EntityUid> = BTreeSet::new();
@@ -1343,6 +2113,9 @@ impl SketchEdit<'_> {
                 self.def.patterns.remove(i);
                 return self.finish_sync(doomed, true);
             }
+            // A guide or size increment whose curve, point or dimension is
+            // gone goes (mitcad#3525).
+            self.forget_gone_options(&mut pattern);
             // Skips of instances a new count no longer asks for go
             // (mitcad#2007).
             let instances = pattern.instances();
@@ -1394,7 +2167,14 @@ impl SketchEdit<'_> {
                         doomed.insert(c.uid());
                     }
                 }
-                self.fill_copy(&pattern, &originals, &mut copy, &values, &mut doomed)?;
+                self.fill_copy(
+                    &pattern,
+                    &originals,
+                    &mut copy,
+                    &values,
+                    &mut doomed,
+                    strict,
+                )?;
                 copies.push(copy);
             }
             pattern.copies = copies;
@@ -1418,7 +2198,9 @@ impl SketchEdit<'_> {
 
     /// Makes the missing copies of one instance: points first, then curves
     /// on the copied points; a curve whose copy has another kind or other
-    /// points is made again.
+    /// points is made again. A guided copy's guided point (and the points
+    /// that move with it) starts where its reach meets the guide, and a
+    /// sized circle's copy at its size (mitcad#3525).
     fn fill_copy(
         &mut self,
         pattern: &SketchPattern<ParamId>,
@@ -1426,7 +2208,16 @@ impl SketchEdit<'_> {
         copy: &mut PatternCopy,
         values: &[f64],
         doomed: &mut BTreeSet<EntityUid>,
+        strict: bool,
     ) -> Result<(), String> {
+        let shift = self.guide_shift(pattern, copy.index, values, strict)?;
+        let (guided, sized) = {
+            let index = EntityIndex::new(&self.def.entities);
+            (
+                pattern.guided_points(&index),
+                pattern.sized_circle(&self.def.dimensions, &index),
+            )
+        };
         // A radial row's move outward (mitcad#2693): along the line from
         // the centre through the middle of the originals' points, before
         // the turn.
@@ -1510,7 +2301,10 @@ impl SketchEdit<'_> {
             .collect();
         let mut curve_ids = self.ids(missing.len()).into_iter();
         for o in originals.iter().filter(|r| r.is_point()) {
-            let at = place(self, self.at(o.uid())?)?;
+            let mut at = place(self, self.at(o.uid())?)?;
+            if guided.contains(&o.uid()) {
+                at = add(at, shift);
+            }
             if let Some(made) = copy.entities.get(o) {
                 // A kept copy starts where the pattern puts it now, so that
                 // a new direction or spacing moves the copies and not the
@@ -1539,6 +2333,24 @@ impl SketchEdit<'_> {
             made.construction = original.construction;
             self.push(made);
             copy.entities.insert(*o, Ref::Curve(id));
+        }
+        // The sized circle's copy at its size (mitcad#3525): the
+        // original's radius plus the step per copy; one the step would
+        // leave without a size keeps the original's, as the check refuses
+        // it.
+        if let Some((circle, factor)) = sized
+            && let Some(step) = values.get(2)
+            && let Some(Ref::Curve(made)) = copy.entities.get(&Ref::Curve(circle)).copied()
+            && let Some(EntityKind::Circle { radius: from, .. }) =
+                self.def.entity(circle).map(|e| e.kind.clone())
+        {
+            let radius = from + step * factor * pattern.copy_order(copy.index) as f64;
+            if let Some(EntityKind::Circle { radius: r, .. }) =
+                self.def.entity_mut(made).map(|e| &mut e.kind)
+                && radius > 0.0
+            {
+                *r = radius;
+            }
         }
         Ok(())
     }

@@ -42,6 +42,11 @@ pub(super) const COMMANDS: &[&str] = &[
     "edit_drawing_hatch",
     // A sheet's place in its drawing (mitcad#3187).
     "move_drawing_sheet",
+    // Default sheet names numbered in the sheets' order (mitcad#3650).
+    "renumber_drawing_sheets",
+    // A sheet duplicated, and a sheet's items pasted (mitcad#3651).
+    "duplicate_drawing_sheet",
+    "paste_drawing_items",
 ];
 
 /// The named sheet sizes (`SheetSize`).
@@ -198,6 +203,28 @@ fn direction() -> Value {
     json!({
         "description": "A base view's direction: a standard view (front, back, top, bottom, left, right, iso, iso_top_left, iso_bottom_right, iso_bottom_left), {\"toward_eye\": [x, y, z], \"x_axis\": [x, y, z]} or {\"toward_eye\", \"up\"} (a camera's); the front when left out",
         "type": ["string", "object"]
+    })
+}
+
+/// A base view's frame (mitcad#3661, `ViewFrame`).
+fn frame() -> Value {
+    choice(
+        &["component", "assembly"],
+        "What a base view is oriented in: component (the shown occurrence's own origin and axes, so it keeps its orientation when the occurrence moves or turns; only for an occurrence subject) or assembly (the drawing's component's); the default is component for an occurrence subject and assembly otherwise. Its direction's axes are this frame's",
+    )
+}
+
+/// The 3D view's camera, for Current View (mitcad#3661).
+fn camera() -> Value {
+    json!({
+        "type": "object",
+        "description": "A base view seen as the 3D view's camera sees it: toward the eye and up in the design's coordinates, turned into the view's frame (instead of direction)",
+        "properties": {
+            "toward_eye": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+            "up": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}
+        },
+        "required": ["toward_eye", "up"],
+        "additionalProperties": false
     })
 }
 
@@ -401,17 +428,20 @@ fn drawings(name: &str) -> Option<Value> {
                 "center_marks": json!({"type": "boolean", "description": "Centre marks and centre lines worked out from the model (on when left out)"}),
                 "retrieved_dimensions": json!({"type": "boolean", "description": "The sketch dimensions it sees square on (off when left out)"}),
                 "model_annotations": json!({"type": "boolean", "description": "The model's annotations it sees square on (off when left out)"}),
-                "explode": text("A base view's explode view by name: its subject at the explode's places with thin phantom trail lines; assembled when left out")
+                "explode": text("A base view's explode view by name: its subject at the explode's places with thin phantom trail lines; assembled when left out"),
+                "frame": frame(),
+                "camera": camera()
             },
             "required": ["drawing", "type"],
             "examples": [
                 {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [120, 150], "scale": "1:2"},
                 {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "right"},
-                {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1, "line": [[100, 150], [140, 150]]}
+                {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1, "line": [[100, 150], [140, 150]]},
+                {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "subject": {"type": "occurrence", "occurrence": "O2"}, "frame": "component", "direction": "right"}
             ]
         }),
         "edit_drawing_view" => json!({
-            "description": "Changes a view; what is given changes. On a cut sheet a part is moved and turned only (place, move, rotation).",
+            "description": "Changes a view; what is given changes. On a cut sheet a part is moved and turned only (place, move, rotation); a view of a linked design's drawing is moved, scaled and hidden only (place, move, scale, hidden).",
             "properties": {
                 "drawing": drawing(),
                 "view": view(),
@@ -446,16 +476,20 @@ fn drawings(name: &str) -> Option<Value> {
                 "rotation": number("How far it is turned on the sheet, degrees counter-clockwise"),
                 "explode": text("A base view's explode view by name; \"\" shows the design assembled"),
                 "bend_notes": json!({"type": "boolean", "description": "A Flat Pattern view's bend notes (direction, angle and inside radius beside each bend line) on or off"}),
-                "hidden": json!({"type": "boolean", "description": "Hidden on the sheet (kept with its annotations and links, not drawn, exported or printed), or shown again"})
+                "hidden": json!({"type": "boolean", "description": "Hidden on the sheet (kept with its annotations and links, not drawn, exported or printed), or shown again"}),
+                "warn_out_of_date": json!({"type": "boolean", "description": "Warn When View Is Out of Date, of a base view placed with the whole component (others are refused): false keeps it off the sheet's marks and warnings; the drawing query still reports it"}),
+                "frame": frame(),
+                "camera": camera()
             },
             "required": ["drawing", "view"],
             "examples": [
                 {"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "scale": "1:1", "style": {"hidden_lines": true}},
-                {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "move": [10, 0]}
+                {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "move": [10, 0]},
+                {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "frame": "assembly"}
             ]
         }),
         "delete_drawing_view" => json!({
-            "description": "Deletes a view with the views that come from it (on a cut sheet: a part). Result: drawing, deleted (the views' ids).",
+            "description": "Deletes a view with the views that come from it (on a cut sheet: a part; a view of a linked design's drawing alone, its design untouched). Result: drawing, deleted (the views' ids).",
             "properties": {
                 "drawing": drawing(),
                 "view": view()
@@ -531,12 +565,14 @@ fn drawings(name: &str) -> Option<Value> {
                 "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "A dimension's, a hole callout's, a center mark's or a centerline's own color on the sheet and in the exported files; null: Auto, the sheet's ink"}),
                 "refs": {"type": "array", "items": {"type": ["object", "null"]}, "description": "With points: what a line's or an arc's points refer to, one per point (a pick or null); without it a point left where it was keeps its reference and one moved drops it"},
                 "angle": {"type": "integer", "enum": [45, 135], "description": "A hatch's angle, degrees"},
-                "spacing": number("A hatch's spacing, paper mm, 0.5 to 20")
+                "spacing": number("A hatch's spacing, paper mm, 0.5 to 20"),
+                "add_missing_balloons": flag(false, "Given alone on a parts list: a balloon on each of its rows that no balloon of its view shows (hidden ones count), placed as its balloons are and clear of every balloon's circle, in one undo step; the result lists their ids (balloons) and the rows left without one (unfilled: item and reason, no_edge, other_list or no_room)")
             },
             "required": ["drawing", "annotation"],
             "examples": [
                 {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 3, "move": [5, 0]},
-                {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 4, "height": null, "text": "2x"}
+                {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 4, "height": null, "text": "2x"},
+                {"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 6, "add_missing_balloons": true}
             ]
         }),
         "delete_drawing_annotation" => json!({
@@ -693,6 +729,35 @@ fn drawings(name: &str) -> Option<Value> {
                          {"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "members": ["C2", "C3"],
                           "weld": {"arrow_side": {"symbol": "fillet", "size": 4}, "tail": "135"}},
                          {"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "from_model": true}]
+        }),
+        "renumber_drawing_sheets" => json!({
+            "description": "Renames each sheet named Sheet and digits to Sheet and its place in the drawing, from 1; other names stay and their places count. One undo step; none when every default name already matches. Result: drawing, renamed (how many names changed).",
+            "properties": {"drawing": drawing()},
+            "required": ["drawing"],
+            "examples": [{"cmd": "renumber_drawing_sheets", "drawing": "D1"}]
+        }),
+        "duplicate_drawing_sheet" => json!({
+            "description": "Adds a copy of a sheet right after it: its setup and copies of its views, annotations, text notes and lines at the same places, each with a fresh id; a copied section's, detail's or datum label's letter is the next free one. Named the next free Sheet<n>, or <name> Copy for a sheet with a name of its own. Not on a cut sheet. One undo step. Result: drawing, sheet (the copy's place), name.",
+            "properties": {
+                "drawing": drawing(),
+                "sheet": sheet("The sheet duplicated, from 0")
+            },
+            "required": ["drawing", "sheet"],
+            "examples": [{"cmd": "duplicate_drawing_sheet", "drawing": "D1", "sheet": 0}]
+        }),
+        "paste_drawing_items" => json!({
+            "description": "Pastes the items a copy_drawing_items query gave onto a sheet of the same drawing, each with a fresh id: moved by offset, or with their anchor at at; in place when neither is given. A view needs its parent view and an annotation its view, copied with it or on that sheet. Not on a cut sheet. One undo step. Result: drawing, sheet, views and annotations (the new ids).",
+            "properties": {
+                "drawing": drawing(),
+                "sheet": sheet("The sheet pasted onto, from 0"),
+                "items": object("The items as copy_drawing_items gave them: views, view_items, notes, sketch and anchor"),
+                "at": p2("Where the group's anchor goes"),
+                "offset": p2("Instead of at: how far the group moves from where it was")
+            },
+            "required": ["drawing", "sheet", "items"],
+            "examples": [{"cmd": "paste_drawing_items", "drawing": "D1", "sheet": 1,
+                          "items": {"notes": [{"id": 7, "text": "NOTE", "at": [60, 60]}], "anchor": [60, 60]},
+                          "at": [200, 150]}]
         }),
         _ => return None,
     };

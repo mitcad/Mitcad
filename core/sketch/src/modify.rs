@@ -1225,6 +1225,9 @@ impl SketchEdit<'_> {
                     },
                     direction: *direction,
                 },
+                // A level or plumb handle (mitcad#3619).
+                K::HandleHorizontal { handle } => K::HandleVertical { handle: *handle },
+                K::HandleVertical { handle } => K::HandleHorizontal { handle: *handle },
                 _ => continue,
             };
             if exact {
@@ -1453,6 +1456,9 @@ impl SketchEdit<'_> {
                             mode: SpacingMode::Horizontal | SpacingMode::Vertical,
                             ..
                         }
+                        // Level and plumb handles (mitcad#3619).
+                        | ConstraintKind::HandleHorizontal { .. }
+                        | ConstraintKind::HandleVertical { .. }
                 );
                 if refs.iter().all(|r| copies.contains_key(&r.uid())) && !(turned && directional) {
                     let mut kind = c.kind.clone();
@@ -1705,8 +1711,16 @@ impl SketchEdit<'_> {
 
     // Trim and extend.
 
-    /// Where other curves cross a curve, sorted along it, ends of an open
-    /// curve left out.
+    /// Where Trim and Break cut a curve (mitcad#3681), sorted along it,
+    /// ends of an open curve left out: where other curves cross it, and at
+    /// every sketch point lying on it that is none of its own and a lone
+    /// point or another curve's end (`cuts_curves`; never its own ends,
+    /// centre or fit points, mitcad#783, nor another curve's centre). A
+    /// point lies on it within [`POINT_ON`] of the
+    /// sketch size; one at a crossing adds no cut of its own (the
+    /// crossing's cut joins it). The app's preview of the piece
+    /// (`app/sketch/TrimPiece.cpp`) follows the same rule, and both are
+    /// tested against `trim_pieces_3681.json`.
     fn crossings(&self, id: EntityUid, solved: &Solved) -> Result<(Curve2, Vec<Cut>), String> {
         let curve = solved
             .curves
@@ -1735,7 +1749,7 @@ impl SketchEdit<'_> {
                     <= TANGENT_JOIN;
                 cuts.push(Cut {
                     t,
-                    curve: *other,
+                    by: CutBy::Curve(*other),
                     reach: if touching {
                         reach.max(TANGENT_REACH * size)
                     } else {
@@ -1744,8 +1758,70 @@ impl SketchEdit<'_> {
                 });
             }
         }
+        // The sketch points lying on the curve (mitcad#3681), in the order
+        // of their ids: of two at one place the first cuts.
+        let on = POINT_ON * size;
+        let own = self
+            .def
+            .entity(id)
+            .map(|e| e.kind.points())
+            .unwrap_or_default();
+        let crossings = cuts.len();
+        for (p, &q) in &solved.points {
+            if own.contains(p) || !self.cuts_curves(*p) {
+                continue;
+            }
+            let (t, off) = curve.closest(q);
+            if off > on {
+                continue;
+            }
+            let t = curve.wrap(t);
+            let at_end = !curve.is_closed()
+                && ((t - lo).abs() <= 1e-9 * (hi - lo) || (t - hi).abs() <= 1e-9 * (hi - lo));
+            if at_end {
+                continue;
+            }
+            let place = curve.point(t);
+            // At a crossing: its cut reaches the point and ends there.
+            if let Some(cut) = cuts[..crossings]
+                .iter_mut()
+                .find(|c| dist(curve.point(c.t), place) <= c.reach.max(on))
+            {
+                cut.reach = cut.reach.max(dist(curve.point(cut.t), q));
+                continue;
+            }
+            if cuts[crossings..]
+                .iter()
+                .any(|c| dist(curve.point(c.t), place) <= on)
+            {
+                continue;
+            }
+            cuts.push(Cut {
+                t,
+                by: CutBy::Point(*p),
+                reach: on,
+            });
+        }
         cuts.sort_by(|a, b| a.t.total_cmp(&b.t));
         Ok((curve, cuts))
+    }
+
+    /// Whether the point `p` cuts the other curves it lies on in Trim and
+    /// Break (mitcad#3681): a lone point (no curve uses it) or an end of a
+    /// curve. A centre, an ellipse's major point, a conic's shoulder or a
+    /// spline's inner control or fit point does not: a line drawn through
+    /// a circle's centre is cut where it crosses the circle, not at the
+    /// centre. The app's preview (`app/sketch/TrimPiece.cpp`,
+    /// `cutsCurves`) takes the same.
+    fn cuts_curves(&self, p: EntityUid) -> bool {
+        let mut used = false;
+        for e in self.def.entities.iter().filter(|e| !e.is_point()) {
+            if e.kind.ends().is_some_and(|(s, t)| s == p || t == p) {
+                return true;
+            }
+            used |= e.kind.points().contains(&p);
+        }
+        !used
     }
 
     /// The end a trim gives a curve at a cut (mitcad#1191), as Extend joins
@@ -1756,8 +1832,9 @@ impl SketchEdit<'_> {
     /// end); one the curve cannot end at (projected, computed by a derived
     /// offset or a pattern's, see `points.rs`) holds a new end with a
     /// point-to-point coincident constraint; elsewhere (a T) the end is a
-    /// new point on the crossing curve. Returns the end and the point it
-    /// joined.
+    /// new point on the crossing curve. A cut at a sketch point lying on
+    /// the curve (mitcad#3681) ends at that point the same way, with
+    /// nothing to hold it on. Returns the end and the point it joined.
     fn cut_end(
         &mut self,
         id: EntityUid,
@@ -1766,21 +1843,30 @@ impl SketchEdit<'_> {
         solved: &Solved,
     ) -> (EntityUid, Option<EntityUid>) {
         let at = curve.point(cut.t);
-        match self.point_reached(at, &solved.points, cut.curve, id, cut.reach) {
+        let (reached, crossing) = match cut.by {
+            CutBy::Curve(c) => (
+                self.point_reached(at, &solved.points, c, id, cut.reach),
+                Some(c),
+            ),
+            CutBy::Point(q) => (Some((q, self.mergeable_point(q))), None),
+        };
+        match reached {
             Some((q, true)) => {
-                let of_crossing = self
-                    .def
-                    .entity(cut.curve)
-                    .is_some_and(|e| e.kind.points().contains(&q));
-                let held = self.def.constraints.iter().any(|c| {
-                    matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(point), entity: Ref::Curve(on) }
-                        if point == q && on == cut.curve)
-                });
-                if !of_crossing && !held && self.computing_offset(cut.curve).is_none() {
-                    self.add_constraint(ConstraintKind::Coincident {
-                        point: Ref::Point(q),
-                        entity: Ref::Curve(cut.curve),
+                if let Some(crossing) = crossing {
+                    let of_crossing = self
+                        .def
+                        .entity(crossing)
+                        .is_some_and(|e| e.kind.points().contains(&q));
+                    let held = self.def.constraints.iter().any(|c| {
+                        matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(point), entity: Ref::Curve(on) }
+                            if point == q && on == crossing)
                     });
+                    if !of_crossing && !held && self.computing_offset(crossing).is_none() {
+                        self.add_constraint(ConstraintKind::Coincident {
+                            point: Ref::Point(q),
+                            entity: Ref::Curve(crossing),
+                        });
+                    }
                 }
                 (q, Some(q))
             }
@@ -1794,7 +1880,11 @@ impl SketchEdit<'_> {
                 }
                 (p, Some(q))
             }
-            None => (self.point_on_crossing(at, cut.curve), None),
+            None => match crossing {
+                Some(c) => (self.point_on_crossing(at, c), None),
+                // Not reached: a point's cut always has its point.
+                None => (self.add_point(at), None),
+            },
         }
     }
 
@@ -1846,12 +1936,17 @@ impl SketchEdit<'_> {
             return false;
         };
         let along = unit(curve.eval(cut.t)[1]);
-        let mut others = vec![cut.curve];
+        // The crossing curve, none at a point's cut (mitcad#3681).
+        let mut others: Vec<EntityUid> = match cut.by {
+            CutBy::Curve(c) => vec![c],
+            CutBy::Point(_) => Vec::new(),
+        };
+        let crossing = others.first().copied();
         others.extend(
             self.def
                 .entities
                 .iter()
-                .filter(|e| e.id != id && e.id != cut.curve)
+                .filter(|e| e.id != id && Some(e.id) != crossing)
                 .filter(|e| e.kind.ends().is_some_and(|(s, t)| s == q || t == q))
                 .map(|e| e.id),
         );
@@ -2093,8 +2188,10 @@ impl SketchEdit<'_> {
         }
     }
 
-    /// Trims the piece of a curve around `at` between the curves that cross
-    /// it (Trim). A curve nothing crosses is deleted. A cut end that lies on
+    /// Trims the piece of a curve around `at` between the cuts around it
+    /// (Trim): the curves that cross it and the sketch points lying on it
+    /// (mitcad#3681, see `crossings`). A curve with no cut (a closed one
+    /// with fewer than two) is deleted. A cut end that lies on
     /// an existing point becomes that point, as an extended end does
     /// (mitcad#1191, see `cut_end`), so that both curves of a crossing
     /// trimmed there end in one point. A joined end that meets a curve
@@ -2132,7 +2229,10 @@ impl SketchEdit<'_> {
             if end == start {
                 // A touching curve found as two cuts a little apart, both
                 // at one point: the arc does not close on it.
-                end = self.point_on_crossing(curve.point(t_end), cuts[before].curve);
+                end = match cuts[before].by {
+                    CutBy::Curve(c) => self.point_on_crossing(curve.point(t_end), c),
+                    CutBy::Point(_) => self.add_point(curve.point(t_end)),
+                };
                 joined_end = None;
             }
             let joined: Vec<EntityUid> = joined_start.into_iter().chain(joined_end).collect();
@@ -4759,16 +4859,33 @@ struct Corner {
     len_b: f64,
 }
 
-/// Where a curve crossing another cuts it (Trim).
+/// Where Trim and Break cut a curve: where another curve crosses it, or at
+/// a sketch point lying on it (mitcad#3681).
 struct Cut {
     /// The parameter on the cut curve.
     t: f64,
-    /// The crossing curve.
-    curve: EntityUid,
+    /// What cuts it there.
+    by: CutBy,
     /// How far an existing point may lie from the cut and still become the
     /// end there (mitcad#1191).
     reach: f64,
 }
+
+/// What cuts a curve at a [`Cut`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CutBy {
+    /// A curve crossing it.
+    Curve(EntityUid),
+    /// A sketch point lying on it, none of its own (mitcad#3681): the cut
+    /// end there is that point.
+    Point(EntityUid),
+}
+
+/// How far a sketch point may lie from a curve, relative to the sketch
+/// size (at least 1 mm), and still cut it in Trim and Break (mitcad#3681).
+/// The app's preview (`app/sketch/TrimPiece.cpp`, `kPointOn`) takes the
+/// same.
+const POINT_ON: f64 = 1e-6;
 
 /// How far an existing point may lie from a trim's cut where the curves
 /// touch (are tangent) and still become the end there (mitcad#1191),
@@ -4981,7 +5098,27 @@ pub(super) fn remap(kind: &mut ConstraintKind, copies: &BTreeMap<EntityUid, Enti
                 m(d);
             }
         }
+        // Tangent handles: their copies' spline and fit point (mitcad#3619).
+        K::HandleHorizontal { handle } | K::HandleVertical { handle } => {
+            *handle = remapped_handle(*handle, copies);
+        }
+        K::HandleParallel { handle, to } | K::HandlePerpendicular { handle, to } => {
+            *handle = remapped_handle(*handle, copies);
+            *to = to.remapped(|u| copies.get(&u).copied().unwrap_or(u));
+        }
+        K::HandleEqual { a, b } => {
+            *a = remapped_handle(*a, copies);
+            *b = remapped_handle(*b, copies);
+        }
     }
+}
+
+/// A handle on the copies of its spline and fit point (mitcad#3619).
+pub(super) fn remapped_handle(
+    h: crate::spline_handles::HandleRef,
+    copies: &BTreeMap<EntityUid, EntityUid>,
+) -> crate::spline_handles::HandleRef {
+    h.remapped(|u| copies.get(&u).copied().unwrap_or(u))
 }
 
 /// A point of a command: `[x, y]` or an existing point `"p3"`.

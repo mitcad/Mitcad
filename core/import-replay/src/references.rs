@@ -362,6 +362,10 @@ impl Linker {
             add_inside(doc, report, plan, &mut self.out);
         }
         report.components.placed_inside += self.out.positions;
+        // What the design hides inside them (mitcad#2966).
+        let (hidden, missing) = hide_inside(doc, report, &self.inside);
+        report.components.hidden_inside_applied += hidden;
+        report.components.hidden_inside_left_out += missing;
         self.out
     }
 }
@@ -1690,6 +1694,117 @@ fn same_within(a: &Transform, b: &Transform) -> bool {
         (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= 1e-5)
             && (a.translation[r] - b.translation[r]).abs() <= 5e-3
     })
+}
+
+/// An occurrence inside a component of another document that the design
+/// hides (mitcad#2966, `_f3d.hidden_inside`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HiddenInside {
+    /// The path's occurrences in this design, from the root down to the
+    /// occurrence of the other document's component.
+    pub outer: Vec<OccurrenceUid>,
+    /// The GUIDs of the levels inside that component, from the outermost
+    /// down, as [`crate::captures::InsidePosition::inner`].
+    pub inner: Vec<String>,
+}
+
+/// The occurrences inside components of other documents that the design
+/// hides (`_f3d.hidden_inside` of its occurrences, mitcad#2966), with
+/// their levels named by the GUIDs the other documents' imports give them
+/// (as [`inside_positions`] names the levels of the paths it places). A
+/// design hides what is inside a component it places though the other
+/// document shows it (in a reported assembly package, test pads and
+/// jumpers of its electronics boards); before, those paths were left to
+/// the other documents' files, which do not hide them. The paths whose
+/// levels the other document's import does not have are counted in
+/// `left_out`.
+pub fn hidden_inside<K: Kernel>(
+    dump: &Dump,
+    components: &crate::components::Components,
+    sources: &HashMap<String, Referenced<'_, K>>,
+    left_out: &mut usize,
+) -> Vec<HiddenInside> {
+    let mut out = Vec::new();
+    let mut nodes: Vec<(&OccurrenceNode, Vec<OccurrenceUid>)> = dump
+        .occurrences
+        .iter()
+        .flatten()
+        .map(|n| (n, Vec::new()))
+        .collect();
+    while let Some((node, above)) = nodes.pop() {
+        let Some(f3d) = node.f3d.as_ref() else {
+            continue;
+        };
+        let Some(uid) = f3d.object_id.and_then(|id| components.occurrence(id)) else {
+            continue;
+        };
+        let mut path = above;
+        path.push(uid);
+        nodes.extend(node.children.iter().flatten().map(|c| (c, path.clone())));
+        let Some(hidden) = f3d.hidden_inside.as_ref() else {
+            continue;
+        };
+        let source = f3d.external_document.as_ref().and_then(|d| sources.get(d));
+        for inner in hidden {
+            match source.and_then(|s| inner_guids(s, inner)) {
+                Some(guids) => out.push(HiddenInside {
+                    outer: path.clone(),
+                    inner: guids,
+                }),
+                None => *left_out += 1,
+            }
+        }
+    }
+    out
+}
+
+/// Hides the occurrences inside the filled components that the design
+/// hides ([`hidden_inside`], `report.components.hidden_inside`): each
+/// path's last level in the copy, found by the levels' GUIDs as the
+/// captured positions inside find theirs. An occurrence inside a component
+/// placed several times in a copy is one occurrence for all of them, as
+/// for the design's own hidden paths. Returns how many it hid and how many
+/// paths it did not find in the copies.
+fn hide_inside<K: Kernel>(
+    doc: &mut Document<K>,
+    report: &DesignReport,
+    inside: &HashMap<ComponentUid, HashMap<String, Vec<OccurrenceUid>>>,
+) -> (usize, usize) {
+    let (mut hidden, mut missing) = (0, 0);
+    for h in &report.components.hidden_inside {
+        let a = doc.assembly();
+        let Some(mut component) = h
+            .outer
+            .last()
+            .and_then(|o| a.occurrence(*o))
+            .map(|o| o.component)
+        else {
+            missing += 1;
+            continue;
+        };
+        let Some(guids) = inside.get(&component) else {
+            missing += 1;
+            continue;
+        };
+        let mut last = None;
+        for g in &h.inner {
+            match inside_occurrence(a, guids, g, component) {
+                Some(o) => {
+                    component = o.component;
+                    last = Some(o.uid);
+                }
+                None => {
+                    last = None;
+                    break;
+                }
+            }
+        }
+        match last {
+            Some(o) if doc.set_occurrence_visible(o, false).is_ok() => hidden += 1,
+            _ => missing += 1,
+        }
+    }
+    (hidden, missing)
 }
 
 /// The placement in the other document's root component of the path of

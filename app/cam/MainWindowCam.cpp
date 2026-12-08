@@ -123,6 +123,7 @@
     QT_TRANSLATE_NOOP("Choice", "None chosen"),
     QT_TRANSLATE_NOOP("Choice", "Climb"),
     QT_TRANSLATE_NOOP("Choice", "Conventional"),
+    QT_TRANSLATE_NOOP("Choice", "Both Ways"),
     QT_TRANSLATE_NOOP("Choice", "Clockwise"),
     QT_TRANSLATE_NOOP("Choice", "Counterclockwise"),
     QT_TRANSLATE_NOOP("Choice", "Off"),
@@ -143,6 +144,7 @@
     // Adaptive Clearing's Transition Type (GitHub #1110).
     QT_TRANSLATE_NOOP("Choice", "Smooth"),
     QT_TRANSLATE_NOOP("Choice", "Straight line"),
+    QT_TRANSLATE_NOOP("Choice", "Zig-Zag"),
 };
 
 namespace mitcad {
@@ -208,6 +210,15 @@ QString commandOf(const QString& type) { return QStringLiteral("make.cam_") + ty
 
 bool clears(const QString& type) {
   return type == QStringLiteral("pocket") || type == QStringLiteral("adaptive") || type == QStringLiteral("rest");
+}
+
+// The operations whose entry is the Ramp section (GitHub #1254): Ramp
+// Type (Plunge, Zig-Zag, Helix), Ramping Angle and Helical Ramp Diameter.
+// The Contour and Rest Machining keep Entry, Ramp Angle, Helix Radius and
+// Helix Angle.
+bool rampSection(const QString& type) {
+  return type == QStringLiteral("pocket") || type == QStringLiteral("adaptive") ||
+         type == QStringLiteral("roughing_3d");
 }
 
 // The 3-axis operations: they machine the bodies' surfaces (the model's
@@ -678,6 +689,31 @@ void loadCamValue(CommandState& state, const QString& id, const QJsonValue& valu
     case ValueKind::Unitless:
       state.setText(id, cam::shortNumber(value.toDouble()));
       break;
+    }
+  }
+}
+
+// A length of the model's JSON in a value input doubled (`doubled`: a
+// helix's saved radius shown as its Helical Ramp Diameter, GitHub #1254)
+// or halved (a saved diameter shown as a Helix Radius): a number in the
+// design's unit; a plain value with its unit ("1.5 mm", "0.0625 in")
+// scaled in that unit at full precision; any other expression kept, times
+// two or over two ("(hr) * 2"), so that it still follows its parameters.
+void loadScaledLength(CommandState& state, const QString& id, const QJsonValue& value, bool doubled,
+                      const CommandContext& context) {
+  const double factor = doubled ? 2.0 : 0.5;
+  if (value.isDouble()) {
+    state.setText(id, cmd::lengthText(factor * value.toDouble(), context));
+  } else if (value.isString()) {
+    const QString text = value.toString();
+    static const QRegularExpression plain(QStringLiteral(R"(^\s*(\d*\.?\d+)\s*([A-Za-z]+|")?\s*$)"));
+    const QRegularExpressionMatch number = plain.match(text);
+    if (number.hasMatch()) {
+      const QString scaled = QString::number(factor * number.captured(1).toDouble(), 'g', 15);
+      const QString unit = number.captured(2);
+      state.setText(id, unit.isEmpty() ? scaled : scaled + QStringLiteral(" ") + unit);
+    } else {
+      state.setText(id, (doubled ? QStringLiteral("(%1) * 2") : QStringLiteral("(%1) / 2")).arg(text));
     }
   }
 }
@@ -1265,11 +1301,46 @@ QJsonObject operationFields(const CommandState& state, const QString& type, QStr
       adaptive.insert(QStringLiteral("lift_height"), lift);
       op.insert(QStringLiteral("kind"), adaptive);
     }
+    // The Ramp section's settings of Adaptive Clearing (GitHub #1254),
+    // each written only when set and with the entry it applies to: Minimum
+    // Ramp Diameter and Maximum Ramp Stepdown with a helix, Ramp Clearance
+    // Height with a helix or a zig-zag. A value out of range is refused at
+    // its field, as the model refuses it.
+    const QString entryKind = state.choice(QStringLiteral("entry"));
+    const auto rampSetting = [&](const char* id, const QString& label, bool zeroAllowed) {
+      const QJsonValue v = value(id, ValueKind::Length, label);
+      if (v.isNull()) {
+        return;
+      }
+      const double mm = state.value(QString::fromLatin1(id));
+      if (!(zeroAllowed ? mm >= 0.0 : mm > 0.0) && why->isEmpty()) {
+        *why = zeroAllowed ? MainWindow::tr("%1 must be zero or more.").arg(label)
+                           : MainWindow::tr("%1 must be more than 0.").arg(label);
+        *input = QString::fromLatin1(id);
+      }
+      QJsonObject adaptive = op.value(QStringLiteral("kind")).toObject();
+      adaptive.insert(QLatin1String(id), v);
+      op.insert(QStringLiteral("kind"), adaptive);
+    };
+    if (entryKind == QStringLiteral("helix")) {
+      rampSetting("min_ramp_diameter", MainWindow::tr("Minimum Ramp Diameter"), false);
+      rampSetting("max_ramp_stepdown", MainWindow::tr("Maximum Ramp Stepdown"), false);
+    }
+    if (entryKind == QStringLiteral("helix") || entryKind == QStringLiteral("ramp")) {
+      rampSetting("ramp_clearance", MainWindow::tr("Ramp Clearance Height"), true);
+    }
     // Transition Type: written only when Smooth (left out, the
     // straight line older designs cut).
     if (state.choice(QStringLiteral("transition_type")) == QStringLiteral("smooth")) {
       QJsonObject adaptive = op.value(QStringLiteral("kind")).toObject();
       adaptive.insert(QStringLiteral("transition_type"), QStringLiteral("smooth"));
+      op.insert(QStringLiteral("kind"), adaptive);
+    }
+    // Direction "Both Ways": climb, with the fronts allowed back
+    // the other way; written only when chosen.
+    if (state.choice(QStringLiteral("direction")) == QStringLiteral("both_ways")) {
+      QJsonObject adaptive = op.value(QStringLiteral("kind")).toObject();
+      adaptive.insert(QStringLiteral("both_ways"), true);
       op.insert(QStringLiteral("kind"), adaptive);
     }
   }
@@ -1297,7 +1368,9 @@ QJsonObject operationFields(const CommandState& state, const QString& type, QStr
     }
   }
   if (!drill && !raster) {
-    op.insert(QStringLiteral("direction"), state.choice(QStringLiteral("direction")));
+    const QString direction = state.choice(QStringLiteral("direction"));
+    op.insert(QStringLiteral("direction"),
+              direction == QStringLiteral("both_ways") ? QStringLiteral("climb") : direction);
   }
   // The finishing kinds' angles: the passes' direction and the slope that
   // splits the surfaces between them (left out: every slope).
@@ -1319,15 +1392,33 @@ QJsonObject operationFields(const CommandState& state, const QString& type, QStr
   op.insert(QStringLiteral("spindle"), state.choice(QStringLiteral("spindle")));
   op.insert(QStringLiteral("coolant"), state.choice(QStringLiteral("coolant")));
   if (contour || clears(type) || roughing) {
+    // The Ramp section (Pocket, Adaptive Clearing, 3D Roughing, GitHub
+    // #1254) writes the helix's diameter; the Contour and Rest Machining
+    // their Helix Radius.
+    const bool ramps = rampSection(type);
     const QString entry = state.choice(QStringLiteral("entry"));
     QJsonObject out{{QStringLiteral("kind"), entry.isEmpty() ? QStringLiteral("plunge") : entry}};
     if (entry == QStringLiteral("ramp")) {
-      out.insert(QStringLiteral("angle"), value("ramp_angle", ValueKind::Angle, MainWindow::tr("Ramp Angle")));
+      const QString label = ramps ? MainWindow::tr("Ramping Angle") : MainWindow::tr("Ramp Angle");
+      out.insert(QStringLiteral("angle"), value("ramp_angle", ValueKind::Angle, label));
     } else if (entry == QStringLiteral("helix")) {
-      out.insert(QStringLiteral("angle"), value("helix_angle", ValueKind::Angle, MainWindow::tr("Helix Angle")));
-      const QJsonValue radius = value("helix_radius", ValueKind::Length, MainWindow::tr("Helix Radius"));
-      if (!radius.isNull()) {
-        out.insert(QStringLiteral("radius"), radius);
+      const QString angleLabel = ramps ? MainWindow::tr("Ramping Angle") : MainWindow::tr("Helix Angle");
+      out.insert(QStringLiteral("angle"), value("helix_angle", ValueKind::Angle, angleLabel));
+      if (ramps) {
+        const QString label = MainWindow::tr("Helical Ramp Diameter");
+        const QJsonValue diameter = value("helix_diameter", ValueKind::Length, label);
+        if (!diameter.isNull()) {
+          if (!(state.value(QStringLiteral("helix_diameter")) > 0.0) && why->isEmpty()) {
+            *why = MainWindow::tr("%1 must be more than 0.").arg(label);
+            *input = QStringLiteral("helix_diameter");
+          }
+          out.insert(QStringLiteral("diameter"), diameter);
+        }
+      } else {
+        const QJsonValue radius = value("helix_radius", ValueKind::Length, MainWindow::tr("Helix Radius"));
+        if (!radius.isNull()) {
+          out.insert(QStringLiteral("radius"), radius);
+        }
       }
     }
     op.insert(QStringLiteral("entry"), out);
@@ -2393,6 +2484,8 @@ void MainWindow::registerCamCommands() {
   registerCamTurningCommands();
   // Router Edge milling (mitcad#2604, step 7, cam/MainWindowCamRouter.cpp).
   m_registry->add(camRouterEdgeCommand());
+  // Nest Parts… and Export Nest PDF… (mitcad#3362, cam/MainWindowCamNest.cpp).
+  registerCamNestCommands();
   const auto action = [](const char* id, const QString& name, const char* icon, const QString& tooltip,
                          std::function<void()> run) {
     CommandDef def;
@@ -3582,7 +3675,17 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           })
                           .withTooltip(tr("Material left on the floor: the bottom is cut this much higher; empty: none")));
   }
-  if (!drill && !raster) {
+  if (type == QStringLiteral("adaptive")) {
+    // Adaptive Clearing's Direction also offers Both Ways (GitHub #1254),
+    // saved as climb with the kind's both_ways.
+    def.inputs.append(choiceInput(QStringLiteral("direction"), tr("Direction"),
+                                  {{QStringLiteral("climb"), QStringLiteral("Climb")},
+                                   {QStringLiteral("conventional"), QStringLiteral("Conventional")},
+                                   {QStringLiteral("both_ways"), QStringLiteral("Both Ways")}},
+                                  QStringLiteral("climb"))
+                          .withTooltip(tr("Climb or conventional milling; Both Ways also cuts back where that saves "
+                                          "travel")));
+  } else if (!drill && !raster) {
     def.inputs.append(choiceInput(QStringLiteral("direction"), tr("Direction"),
                                   {{QStringLiteral("climb"), QStringLiteral("Climb")},
                                    {QStringLiteral("conventional"), QStringLiteral("Conventional")}},
@@ -3630,23 +3733,67 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                             .withTooltip(tr("The feed of the laps going down; empty: the cutting feed"))
                             .withVisible(rampOn));
     }
-    def.inputs.append(choiceInput(QStringLiteral("entry"), tr("Entry"),
+    // The Ramp section of Pocket, Adaptive Clearing and 3D Roughing
+    // (GitHub #1254): Ramp Type with Zig-Zag (the kind `ramp`), Ramping
+    // Angle and Helical Ramp Diameter. The Contour (its heading Entry
+    // above) and Rest Machining keep Entry, Ramp, Ramp Angle, Helix Radius
+    // and Helix Angle.
+    const bool ramps = rampSection(type);
+    def.inputs.append(choiceInput(QStringLiteral("entry"), ramps ? tr("Ramp Type") : tr("Entry"),
                                   {{QStringLiteral("plunge"), QStringLiteral("Plunge")},
-                                   {QStringLiteral("ramp"), QStringLiteral("Ramp")},
+                                   {QStringLiteral("ramp"), ramps ? QStringLiteral("Zig-Zag") : QStringLiteral("Ramp")},
                                    {QStringLiteral("helix"), QStringLiteral("Helix")}},
                                   QStringLiteral("plunge"))
-                          .withHeading(contour ? QString() : tr("Entry"))
+                          .withHeading(contour ? QString() : ramps ? tr("Ramp") : tr("Entry"))
                           .withTooltip(tr("How the tool goes down into the material"))
                           .withVisible([rampOn](const CommandState& state) { return !rampOn(state); }));
-    def.inputs.append(valueInput(QStringLiteral("ramp_angle"), tr("Ramp Angle"), ValueKind::Angle, QStringLiteral("3 deg"))
+    def.inputs.append(valueInput(QStringLiteral("ramp_angle"), ramps ? tr("Ramping Angle") : tr("Ramp Angle"),
+                                 ValueKind::Angle, QStringLiteral("3 deg"))
                           .withVisible(entryIs("ramp")));
-    def.inputs.append(valueInput(QStringLiteral("helix_radius"), tr("Helix Radius"), ValueKind::Length, QString())
-                          .withAutoFromModel(worked("helix_radius"))
-                          .withAutoSource(source("helix_radius"))
-                          .withTooltip(tr("Empty: a quarter of the tool's diameter"))
+    if (ramps) {
+      def.inputs.append(
+          valueInput(QStringLiteral("helix_diameter"), tr("Helical Ramp Diameter"), ValueKind::Length, QString())
+              .withAutoFromModel(worked("helix_diameter"))
+              .withAutoSource(source("helix_diameter"))
+              .withTooltip(tr("The diameter of the circle the tool's center follows; empty: half the tool's "
+                              "diameter"))
+              .withVisible(entryIs("helix")));
+    } else {
+      def.inputs.append(valueInput(QStringLiteral("helix_radius"), tr("Helix Radius"), ValueKind::Length, QString())
+                            .withAutoFromModel(worked("helix_radius"))
+                            .withAutoSource(source("helix_radius"))
+                            .withTooltip(tr("Empty: a quarter of the tool's diameter"))
+                            .withVisible(entryIs("helix")));
+    }
+    def.inputs.append(valueInput(QStringLiteral("helix_angle"), ramps ? tr("Ramping Angle") : tr("Helix Angle"),
+                                 ValueKind::Angle, QStringLiteral("3 deg"))
                           .withVisible(entryIs("helix")));
-    def.inputs.append(valueInput(QStringLiteral("helix_angle"), tr("Helix Angle"), ValueKind::Angle, QStringLiteral("3 deg"))
-                          .withVisible(entryIs("helix")));
+    if (type == QStringLiteral("adaptive")) {
+      // Minimum Ramp Diameter; empty: the helix shrinks to fit.
+      def.inputs.append(
+          valueInput(QStringLiteral("min_ramp_diameter"), tr("Minimum Ramp Diameter"), ValueKind::Length, QString())
+              .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("None"); })
+              .withTooltip(tr("The smallest helix allowed; an area too tight for it is refused, never plunged"))
+              .withVisible(entryIs("helix")));
+      // Maximum Ramp Stepdown; empty: the ramping angle alone.
+      def.inputs.append(
+          valueInput(QStringLiteral("max_ramp_stepdown"), tr("Maximum Ramp Stepdown"), ValueKind::Length, QString())
+              .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("None"); })
+              .withTooltip(tr("The most the helix goes down in one turn; a wide helix turns at a shallower angle"))
+              .withVisible(entryIs("helix")));
+      // Ramp Clearance Height; empty: the ramp starts at the top.
+      const auto rampsDown = [](const CommandState& state) {
+        const QString entry = state.choice(QStringLiteral("entry"));
+        return entry == QLatin1String("helix") || entry == QLatin1String("ramp");
+      };
+      def.inputs.append(
+          valueInput(QStringLiteral("ramp_clearance"), tr("Ramp Clearance Height"), ValueKind::Length, QString())
+              .withAutoFromModel([](const CommandState&, const CommandContext& context) {
+                return cmd::lengthText(0.0, context);
+              })
+              .withTooltip(tr("How far above each level's top the ramp starts, at most at the Retract Height"))
+              .withVisible(rampsDown));
+    }
   }
   if (contour) {
     const auto checked = [](const char* id) {
@@ -3807,6 +3954,12 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                  ValueKind::Length, context);
     loadCamValue(state, QStringLiteral("lift_height"), kind.value(QStringLiteral("lift_height")), ValueKind::Length,
                  context);
+    loadCamValue(state, QStringLiteral("min_ramp_diameter"), kind.value(QStringLiteral("min_ramp_diameter")),
+                 ValueKind::Length, context);
+    loadCamValue(state, QStringLiteral("max_ramp_stepdown"), kind.value(QStringLiteral("max_ramp_stepdown")),
+                 ValueKind::Length, context);
+    loadCamValue(state, QStringLiteral("ramp_clearance"), kind.value(QStringLiteral("ramp_clearance")),
+                 ValueKind::Length, context);
     state.setChoice(QStringLiteral("transition_type"), kind.value(QStringLiteral("transition_type")).toString() ==
                                                                QStringLiteral("smooth")
                                                            ? QStringLiteral("smooth")
@@ -3860,13 +4013,29 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
         state.setChoice(QString::fromLatin1(key), chosen);
       }
     }
+    // Adaptive Clearing's Both Ways is saved as climb + both_ways.
+    if (op.value(QStringLiteral("kind")).toObject().value(QStringLiteral("both_ways")).toBool()) {
+      state.setChoice(QStringLiteral("direction"), QStringLiteral("both_ways"));
+    }
     const QJsonObject entry = op.value(QStringLiteral("entry")).toObject();
     if (!entry.isEmpty()) {
       state.setChoice(QStringLiteral("entry"), str(entry, "kind"));
       const QString angleKey = str(entry, "kind") == QStringLiteral("ramp") ? QStringLiteral("ramp_angle")
                                                                              : QStringLiteral("helix_angle");
       loadCamValue(state, angleKey, entry.value(QStringLiteral("angle")), ValueKind::Angle, context);
-      loadCamValue(state, QStringLiteral("helix_radius"), entry.value(QStringLiteral("radius")), ValueKind::Length, context);
+      // The helix's size (GitHub #1254): the Ramp section shows its
+      // Helical Ramp Diameter, a saved radius (older designs) doubled; the
+      // Contour and Rest Machining their Helix Radius, a saved diameter
+      // halved. The next OK writes the panel's own one.
+      const QJsonValue radius = entry.value(QStringLiteral("radius"));
+      const QJsonValue diameter = entry.value(QStringLiteral("diameter"));
+      if (!diameter.isUndefined() && !diameter.isNull()) {
+        loadCamValue(state, QStringLiteral("helix_diameter"), diameter, ValueKind::Length, context);
+        loadScaledLength(state, QStringLiteral("helix_radius"), diameter, false, context);
+      } else {
+        loadCamValue(state, QStringLiteral("helix_radius"), radius, ValueKind::Length, context);
+        loadScaledLength(state, QStringLiteral("helix_diameter"), radius, true, context);
+      }
     }
     const QJsonObject tabs = op.value(QStringLiteral("tabs")).toObject();
     state.setChecked(QStringLiteral("tabs"), !tabs.isEmpty());
@@ -4317,8 +4486,9 @@ void MainWindow::updateCamToolpaths() {
   qInfo().noquote() << QStringLiteral("CAM points profiles drawn: %1").arg(profilesShown);
   // The shown setups' stock before any cut, with or without toolpaths,
   // from the stock CAM computes with (mitcad#2552): it follows the
-  // margins, the stock, the work frame and the eyes as the setups change.
-  m_viewer->setCamUncutStock(cam::uncutStockOfSetups(m_snapshot.camSetups));
+  // margins, the stock, the work frame and the eyes as the setups change;
+  // none while Simulate's Stock is cleared (mitcad#3629).
+  m_viewer->setCamUncutStock(camStockHidden() ? cam::UncutStock{} : cam::uncutStockOfSetups(m_snapshot.camSetups));
   showCamWorkZeros();
   drawCamScene();
 }
@@ -4401,14 +4571,57 @@ void MainWindow::drawCamScene() {
   // The Points Profile panel's contour, as the current operation's.
   append(group(Look::Current), m_camPointsPreview.feeds);
   append(group(Look::Current), m_camPointsPreview.entries);
-  scene.tool = m_camTool;
-  // A lathe's sub-spindle where Simulate has it (mitcad#2405).
-  scene.machine = m_camMachineLines;
+  // Simulate's tool, holder and spindle (a lathe's sub-spindle and turret,
+  // mitcad#2405, mitcad#2412; a mill's spindle nose) and zones, each as its
+  // check box has it (mitcad#3629).
+  const bool simulating = m_camSimulate != nullptr;
+  if (!simulating || m_camSimulate->showsTool()) {
+    scene.tool = m_camTool;
+  }
+  if (!simulating || m_camSimulate->showsHolder()) {
+    append(scene.machine, m_camMachineLines);
+  }
+  if (!simulating || m_camSimulate->showsZones()) {
+    append(scene.machine, m_camZoneLines);
+  }
   m_viewer->setCamToolpaths(scene);
 }
 
 // ---------------------------------------------------------------------------
 // Simulate
+
+namespace {
+
+// A number of the readouts in the program's units: millimetres to three
+// decimals, inches to four, without trailing zeros (mitcad#3629).
+QString programNumber(double millimetres, bool inches) {
+  QString text = inches ? QString::number(millimetres / 25.4, 'f', 4) : QString::number(millimetres, 'f', 3);
+  while (text.contains(QLatin1Char('.')) && (text.endsWith(QLatin1Char('0')) || text.endsWith(QLatin1Char('.')))) {
+    text.chop(1);
+  }
+  return text == QStringLiteral("-0") ? QStringLiteral("0") : text;
+}
+
+// The estimated run time in words: seconds, minutes and seconds, or hours
+// and minutes; partial when an operation could not be simulated.
+QString runTimeText(const cam::RunTime& time) {
+  const long long seconds = std::llround(std::max(0.0, time.minutes) * 60.0);
+  QString text;
+  if (seconds < 60) {
+    text = MainWindow::tr("%1 s").arg(seconds);
+  } else if (seconds < 3600) {
+    text = MainWindow::tr("%1 min %2 s").arg(seconds / 60).arg(seconds % 60);
+  } else {
+    const long long minutes = (seconds + 30) / 60;
+    text = MainWindow::tr("%1 h %2 min").arg(minutes / 60).arg(minutes % 60);
+  }
+  if (time.partial) {
+    text = MainWindow::tr("%1, partial: an operation could not be simulated").arg(text);
+  }
+  return text;
+}
+
+} // namespace
 
 void MainWindow::simulateCam(int setup) {
   const int id = setup > 0 ? setup : camDefaultSetup();
@@ -4430,7 +4643,8 @@ void MainWindow::simulateCam(int setup) {
   std::optional<cam::Point3> at;
   QString firstFailure;
   QJsonArray failurePlaces; // what it names, painted on hover (mitcad#3273)
-  for (const QJsonValue& entry : answer.value(QStringLiteral("operations")).toArray()) {
+  const QJsonArray operations = answer.value(QStringLiteral("operations")).toArray();
+  for (const QJsonValue& entry : operations) {
     const QJsonObject op = entry.toObject();
     const QString error = str(op, "error");
     if (!error.isEmpty() && firstFailure.isEmpty()) {
@@ -4441,13 +4655,21 @@ void MainWindow::simulateCam(int setup) {
     if (moves.isEmpty() || !frame.valid) {
       continue;
     }
+    const QJsonObject tool = op.value(QStringLiteral("tool")).toObject();
     CamPlaybackOperation played;
     played.id = idOf(op);
     played.name = str(op, "name");
     played.bottomDescription = autoBottomDescription(op, *this);
-    played.diameter = op.value(QStringLiteral("tool")).toObject().value(QStringLiteral("diameter")).toDouble(6.0);
-    played.moves = static_cast<int>(moves.size());
-    cam::appendPlayback(moves, frame, static_cast<int>(m_camPlaybackOperations.size()), at, m_camPlayback);
+    played.diameter = tool.value(QStringLiteral("diameter")).toDouble(6.0);
+    // The readouts' (mitcad#3629): the moves counted at their source's
+    // ends, the work offset, the spindle, the stick-out.
+    played.moves = cam::appendPlayback(op, frame, static_cast<int>(m_camPlaybackOperations.size()), at, m_camPlayback);
+    played.workOffset = std::clamp(op.value(QStringLiteral("work_offset")).toInt(1), 1, 6);
+    played.subSpindle = op.value(QStringLiteral("sub_spindle")).toBool();
+    played.turning = op.value(QStringLiteral("feed_per_revolution")).toBool();
+    played.spindleRpm = op.value(QStringLiteral("spindle_rpm")).toDouble();
+    played.latheSpindle = op.value(QStringLiteral("spindle")).toObject();
+    played.toolLength = tool.value(QStringLiteral("length")).toDouble();
     m_camPlaybackOperations.push_back(played);
   }
   if (m_camPlayback.empty()) {
@@ -4465,13 +4687,28 @@ void MainWindow::simulateCam(int setup) {
                      failurePlaces);
   }
   m_camPlaybackAxis = frame.z;
+  m_camPlaybackInches = json.value(QStringLiteral("post")).toObject().value(QStringLiteral("units")).toString() ==
+                        QStringLiteral("inches");
+  m_camSpindleNose.reset();
+  const QJsonObject nose = answer.value(QStringLiteral("spindle_nose")).toObject();
+  if (!nose.isEmpty()) {
+    m_camSpindleNose = std::make_pair(nose.value(QStringLiteral("diameter")).toDouble(),
+                                      nose.value(QStringLiteral("length")).toDouble());
+  }
   if (m_camSimulate == nullptr) {
     m_camSimulate = new CamSimulateDialog(this);
     connect(m_camSimulate.data(), &CamSimulateDialog::positionChanged, this, [this](int index) { camSimulateAt(index); });
+    connect(m_camSimulate.data(), &CamSimulateDialog::graphicsChanged, this, [this] { applyCamSimulateGraphics(); });
     connect(m_camSimulate.data(), &QDialog::finished, this, [this] {
       m_camTool.reset();
       m_camCurrentOperation = 0;
       clearCamStock();
+      // The uncut stock back as it was before Simulate (mitcad#3629: also
+      // when its Stock was cleared).
+      if (m_camStockHidden) {
+        m_camStockHidden = false;
+        m_viewer->setCamUncutStock(cam::uncutStockOfSetups(m_snapshot.camSetups));
+      }
       qDebug().noquote() << QStringLiteral("CAM simulate closed");
       drawCamScene();
     });
@@ -4482,7 +4719,25 @@ void MainWindow::simulateCam(int setup) {
                            .arg(str(json, "name"))
                            .arg(m_camPlaybackOperations.size())
                            .arg(m_camPlayback.size());
-  m_camSimulate->setPlayback(static_cast<int>(m_camPlayback.size()));
+  // The graphics the setup has, the run time (mitcad#3629).
+  const bool holder = m_camSpindleNose.has_value() || m_camSubSpindle.has_value() ||
+                      (m_camMachineDrawn && !m_camMachineDrawn->turret.isEmpty());
+  bool zones = false;
+  if (m_camMachineDrawn) {
+    for (const QJsonValue& entry : m_camMachineDrawn->zones) {
+      zones = zones || !entry.toObject().value(QStringLiteral("zones")).toArray().isEmpty();
+    }
+  }
+  m_camSimulate->setGraphics(holder, zones);
+  const cam::RunTime runTime = cam::runTimeOf(operations);
+  m_camSimulate->setRunTime(runTimeText(runTime));
+  qInfo().noquote() << QStringLiteral("CAM simulate run time: %1: %2 min%3; holder %4, zones %5")
+                           .arg(str(json, "name"), cam::shortNumber(runTime.minutes),
+                                runTime.partial ? QStringLiteral(", partial") : QString(),
+                                holder ? QStringLiteral("yes") : QStringLiteral("no"),
+                                zones ? QStringLiteral("yes") : QStringLiteral("no"));
+  applyCamSimulateGraphics();
+  m_camSimulate->setPlayback(static_cast<int>(m_camPlayback.size()), cam::moveEnds(m_camPlayback));
   showDialog(m_camSimulate);
   m_camSimulate->raise();
 }
@@ -4497,25 +4752,99 @@ void MainWindow::camSimulateAt(int index) {
   tool.tip = point.at;
   tool.axis = m_camPlaybackAxis;
   tool.diameter = op.diameter;
-  tool.length = std::max(10.0, op.diameter * 3.0);
+  // Its stick-out where the operation gives it, up to the spindle nose
+  // (mitcad#3629).
+  tool.length = op.toolLength > 0.0 ? op.toolLength : std::max(10.0, op.diameter * 3.0);
   m_camTool = tool;
   m_camCurrentOperation = op.id;
+  // The readouts (mitcad#3629): the work offset, the tool tip in the
+  // program's coordinates and units, the spindle speed there, the feed of
+  // the move bringing the tool there.
+  const bool inches = m_camPlaybackInches;
+  const QString workOffset = QStringLiteral("G%1").arg(53 + op.workOffset);
+  const cam::Point3& p = point.program;
+  const QString lengthUnit = inches ? QStringLiteral("in") : QStringLiteral("mm");
+  QString tip;
+  if (op.turning) {
+    tip = tr("X Ø%1, Z %2 %3").arg(programNumber(2.0 * std::hypot(p[0], p[1]), inches), programNumber(p[2], inches),
+                                    lengthUnit);
+  } else {
+    tip = tr("X %1, Y %2, Z %3 %4")
+              .arg(programNumber(p[0], inches), programNumber(p[1], inches), programNumber(p[2], inches), lengthUnit);
+  }
+  double rpm = op.spindleRpm;
+  QString spindle;
+  if (!op.latheSpindle.isEmpty()) {
+    rpm = cam::latheSpindleRpm(op.latheSpindle, std::hypot(p[0], p[1])).value_or(0.0);
+    if (str(op.latheSpindle, "kind") == QStringLiteral("css")) {
+      const double surface = op.latheSpindle.value(QStringLiteral("surface_speed")).toDouble();
+      spindle = inches ? tr("%1 rpm, constant surface speed %2 ft/min")
+                             .arg(std::llround(rpm))
+                             .arg(cam::shortNumber(std::round(surface * 1000.0 / 304.8)))
+                       : tr("%1 rpm, constant surface speed %2 m/min").arg(std::llround(rpm)).arg(cam::shortNumber(surface));
+    }
+  }
+  if (spindle.isEmpty()) {
+    spindle = tr("%1 rpm").arg(std::llround(rpm));
+  }
+  QString feed;
+  if (!point.feed) {
+    feed = tr("Rapid");
+  } else {
+    const QString rate = op.turning ? (inches ? QStringLiteral("in/rev") : QStringLiteral("mm/rev"))
+                                    : (inches ? QStringLiteral("in/min") : QStringLiteral("mm/min"));
+    feed = QStringLiteral("%1 %2").arg(programNumber(*point.feed, inches), rate);
+  }
   if (m_camSimulate != nullptr) {
     QString position = tr("%1, move %2 of %3").arg(op.name).arg(point.move + 1).arg(op.moves);
     if (!op.bottomDescription.isEmpty()) {
       position += QLatin1Char('\n') + op.bottomDescription;
     }
     m_camSimulate->setPositionText(position);
+    m_camSimulate->setReadouts(op.subSpindle ? tr("%1 on the sub-spindle").arg(workOffset) : workOffset, tip, spindle,
+                               feed);
   }
   qDebug().noquote() << QStringLiteral("CAM simulate at %1 of %2: %3, move %4")
                             .arg(index + 1)
                             .arg(m_camPlayback.size())
                             .arg(op.name)
                             .arg(point.move + 1);
+  qDebug().noquote() << QStringLiteral("CAM simulate readout: %1 %2; tip %3, %4, %5%6; rpm %7; feed %8")
+                            .arg(workOffset, op.subSpindle ? QStringLiteral("sub-spindle") : QStringLiteral("main"),
+                                 cam::shortNumber(p[0]), cam::shortNumber(p[1]), cam::shortNumber(p[2]),
+                                 op.turning ? QStringLiteral(" turning") : QString(),
+                                 QString::number(std::llround(rpm)),
+                                 point.feed ? cam::shortNumber(*point.feed) : QStringLiteral("rapid"));
   showCamStock(index);
   showCamSubSpindle(op.id, op.name);
   // The zones and the turret's body round the tool (mitcad#2412).
   showCamMachineParts(op.id, op.name, point.work);
+  // A mill's holder and spindle body above the tool (mitcad#3629).
+  if (m_camSpindleNose && op.toolLength > 0.0) {
+    const std::vector<float> nose =
+        cam::spindleNoseLines(point.at, m_camPlaybackAxis, op.toolLength, m_camSpindleNose->first,
+                              m_camSpindleNose->second);
+    m_camMachineLines.insert(m_camMachineLines.end(), nose.begin(), nose.end());
+  }
+  drawCamScene();
+}
+
+void MainWindow::applyCamSimulateGraphics() {
+  if (m_camSimulate == nullptr) {
+    return;
+  }
+  // The stock and the uncut stock with it: hidden both, or back (the
+  // milling snapshot at the slider's place, a lathe's turned stock).
+  const bool hidden = !m_camSimulate->showsStock();
+  if (hidden != m_camStockHidden) {
+    m_camStockHidden = hidden;
+    if (hidden) {
+      m_viewer->setCamUncutStock(cam::UncutStock{});
+    } else {
+      m_viewer->setCamUncutStock(cam::uncutStockOfSetups(m_snapshot.camSetups));
+    }
+  }
+  drawCamStock();
   drawCamScene();
 }
 

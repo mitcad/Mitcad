@@ -27,3 +27,5 @@ mod texture_map_tests;
 // Property forms: named, reusable fields that fill in typed properties
 // (mitcad#3247).
 mod property_forms_tests;
+// A texture's tint that multiplies its base colour image (mitcad#3712).
+mod texture_tint_3712_tests;

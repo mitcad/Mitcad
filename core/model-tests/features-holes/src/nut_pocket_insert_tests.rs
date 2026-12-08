@@ -7,9 +7,10 @@
 
 use serde_json::{Value, json};
 
-use mitcad_model::test_support::{Block, block, def};
+use mitcad_model::features::SketchPlane;
+use mitcad_model::test_support::{Block, block, def, num};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, FeatureStatus, FeatureUid};
+use mitcad_model::{Document, FaceName, FeatureStatus, FeatureUid};
 use mitcad_model_api::DocumentApi;
 
 const TOP: &str = "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})";
@@ -139,6 +140,78 @@ fn an_m3_nut_pocket_is_the_iso_4032_nut_with_the_clearance() {
         .collect();
     assert_eq!(faces.len(), 7, "{faces:?}");
     assert!(faces.contains(&format!("{uid}:hole0.pocket_floor")));
+}
+
+#[test]
+fn thin_nuts_keep_their_source_and_give_each_position_its_own_slot() {
+    let mut b = block();
+    let thin = size(&b.doc, "M3", json!({"nut_clearance": 0.4}));
+    assert_eq!(
+        thin["thin_nut"],
+        json!({"across_flats": 5.5, "height": 1.8})
+    );
+    assert_eq!(
+        thin["thin_nut_pocket"],
+        json!({"across_flats": 5.9, "depth": 2.2})
+    );
+    assert_eq!(size(&b.doc, "M12", json!({}))["thin_nut"]["height"], 6.0);
+    assert!(size(&b.doc, "M14", json!({}))["thin_nut"].is_null());
+
+    let mut feature = hole(json!({
+        "diameter": 3.4,
+        "kind": {"type": "nut_pocket", "across_flats": 5.9, "depth": 2.2, "offset": 4,
+                 "source": {"nut": "thin", "size": "M3", "clearance": "0.4 mm", "fit": "fine"},
+                 "slot_end": {"type": "plane", "plane": {"origin": [60, 0, 0], "normal": [1, 0, 0]}}},
+        "extent": {"type": "through_all"},
+    }));
+    feature["placement"]["points"] = json!([[20, 12, 20], [38, 28, 20]]);
+    let uid = add(&mut b, feature);
+    let spec = hole_spec(&b.doc);
+    assert!(spec.contains("roof: 40.0, floor: 40.0"), "{spec}");
+    assert!(spec.contains("roof: 22.0, floor: 22.0"), "{spec}");
+    let saved = query(&b.doc, json!({"query": "feature", "uid": uid}));
+    let source = &saved["def"]["kind"]["source"];
+    assert_eq!(source["nut"], "thin");
+    assert_eq!(source["size"], "M3");
+    assert_eq!(source["fit"], "fine");
+    assert!(close(stored(&b.doc, uid, "/kind/source/clearance"), 0.4));
+    assert_eq!(saved["def"]["kind"]["slot_end"]["type"], "plane");
+}
+
+#[test]
+fn nut_pocket_slots_reach_the_exit_from_each_sketch_position() {
+    let mut b = block();
+    let top = FaceName::end(b.extrude, b.region.clone());
+    let sketch = b
+        .doc
+        .add_sketch(SketchPlane::on_face(top, Some(b.body)))
+        .unwrap()
+        .uid;
+    let circle = b.doc.add_circle(sketch, [15.0, 10.0], &num(3.0)).unwrap();
+    let point = json!({"cmd": "sketch.add_point", "sketch": sketch, "at": [40, 25], "fixed": true});
+    let reply: Value = serde_json::from_str(&b.doc.command(&point.to_string()).unwrap()).unwrap();
+    add(
+        &mut b,
+        hole(json!({
+            "placement": {"type": "sketch_points", "sketch": sketch,
+                          "points": [circle.curves[0].curve_name(), reply["entities"][0]]},
+            "diameter": 3.4,
+            "kind": {"type": "nut_pocket", "across_flats": 5.9, "depth": 2.2, "offset": 4,
+                     "slot_end": {"type": "plane", "plane": {"origin": [60, 0, 0], "normal": [1, 0, 0]}}},
+            "extent": {"type": "through_all"},
+        })),
+    );
+
+    let spec = hole_spec(&b.doc);
+    assert!(spec.contains("([15.0, 10.0, 20.0],"), "{spec}");
+    assert!(spec.contains("([40.0, 25.0, 20.0],"), "{spec}");
+    let circle_reach = spec
+        .find("roof: 45.0, floor: 45.0")
+        .unwrap_or_else(|| panic!("{spec}"));
+    let point_reach = spec
+        .find("roof: 20.0, floor: 20.0")
+        .unwrap_or_else(|| panic!("{spec}"));
+    assert!(circle_reach < point_reach, "{spec}");
 }
 
 #[test]

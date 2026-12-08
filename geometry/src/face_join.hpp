@@ -81,4 +81,26 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // join_surface_pieces' and are left as they are.
 ShapePtr join_same_surfaces(const ShapePtr& body);
 
+// What join_same_surfaces_near found (traces and tests, mitcad#3628).
+struct JoinNearCounts {
+  // The body's faces on one surface that meet along edges, in groups.
+  int groups = 0;
+  // The groups it joins: those holding a face not among `kept` (and none
+  // winding round its axis, as join_same_surfaces leaves those).
+  int near_groups = 0;
+  // The faces not `kept`'s whose seam is in pieces.
+  int seams = 0;
+};
+
+// join_same_surfaces for a body that a local boolean made from a body of
+// many faces (boolean(): a hole cut into a rod threaded over a metre,
+// about 16 000 faces): only the groups that hold a face not among `kept`
+// (the faces of the operation's input, which the local boolean keeps as
+// they were away from its tool) are joined, and only such faces' seams in
+// pieces made anew. The faces away from the change stay as the input had
+// them, joined or not, as the local boolean leaves them (mitcad#3628: the
+// join over the whole body took 18 to 24 s after every hole of a pattern).
+// `body` itself where nothing near the change is to be joined.
+ShapePtr join_same_surfaces_near(const ShapePtr& body, const ShapeMap& kept, JoinNearCounts* counts = nullptr);
+
 } // namespace mitcad::geometry::detail

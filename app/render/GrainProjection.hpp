@@ -22,7 +22,13 @@
 //    texture's rotation and size apply as in the other projections;
 // 6. each placed body adds its grain offset (grainOffset, mitcad#2605) to
 //    its points' grain coordinates, so neighbouring bodies of one wood do
-//    not read as one board.
+//    not read as one board;
+// 7. a body whose grain runs one way (a Build panel whose Grain is set,
+//    mitcad#2604: the `bodies` query's `grain`, GrainDirection) lays it on
+//    every face that runs along it: where that direction, seen in the
+//    plane of u and v from 1. to 4., keeps at least kGrainAlong of its
+//    length, u is it seen in that plane and v = (u x v) x u; the faces
+//    across it (its end grain) keep u and v from 1. to 4.
 //
 // Plain C++17, header only: the render worker is compiled without the
 // application.
@@ -33,6 +39,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -42,11 +49,20 @@ namespace mitcad::render {
 
 constexpr double kGrainSquare = 0.9;
 
+// The share of a body's grain direction that must lie in a face's plane
+// for the face to take it (rule 7.): within 60 degrees of the plane. The
+// model's appearance::grain::ALONG.
+constexpr double kGrainAlong = 0.5;
+
 // A face's grain directions: unit vectors in the body's coordinates.
 struct GrainAxes {
   std::array<double, 3> u{1.0, 0.0, 0.0};
   std::array<double, 3> v{0.0, 1.0, 0.0};
 };
+
+// The way a body's grain runs (rule 7., mitcad#2604): a unit vector in the
+// body's coordinates, or none (each face's longest side).
+using GrainDirection = std::optional<std::array<double, 3>>;
 
 namespace grain_detail {
 
@@ -199,6 +215,38 @@ GrainAxes grainAxes(std::size_t count, const Triangle& triangle) {
   return axes;
 }
 
+// A face's grain directions turned along a body's own grain (rule 7.):
+// u its direction seen in the face's plane when it keeps at least
+// kGrainAlong of its length there; else as they are.
+inline GrainAxes turnedAlong(const GrainAxes& axes, const GrainDirection& along) {
+  using namespace grain_detail;
+  if (!along) {
+    return axes;
+  }
+  const double size = length(*along);
+  if (std::isnan(size) || size <= 1e-12) {
+    return axes;
+  }
+  const V3 direction = scaled(*along, 1.0 / size);
+  const V3 w = cross(axes.u, axes.v);
+  const V3 seen = sub(direction, scaled(w, dot(direction, w)));
+  const double kept = length(seen);
+  if (std::isnan(kept) || kept < kGrainAlong) {
+    return axes;
+  }
+  GrainAxes turned;
+  turned.u = scaled(seen, 1.0 / kept);
+  turned.v = cross(w, turned.u);
+  return turned;
+}
+
+// A face's grain directions on a body whose grain runs along `along`
+// (none: grainAxes).
+template <class Triangle>
+GrainAxes grainAxesAlong(std::size_t count, const Triangle& triangle, const GrainDirection& along) {
+  return turnedAlong(grainAxes(count, triangle), along);
+}
+
 // A point's grain coordinates (mm).
 inline std::array<double, 2> grainPoint(const GrainAxes& axes, const std::array<double, 3>& p) {
   return {grain_detail::dot(p, axes.u), grain_detail::dot(p, axes.v)};
@@ -255,14 +303,16 @@ inline bool alongGrain(const BodyData& body) {
 // directions (three floats each for u and for v), face by face
 // (MeshData::faceTriangles; faces keep their own vertices). A mesh without
 // faceTriangles is one face. The coordinates include the body's grain
-// offset (`offset`, mm: grainOffset; none for a mesh alone).
+// offset (`offset`, mm: grainOffset; none for a mesh alone), its faces'
+// directions the body's own grain where it has one (`along`, rule 7.).
 struct GrainMesh {
   std::vector<float> coordinates;
   std::vector<float> u;
   std::vector<float> v;
 };
 
-inline GrainMesh grainMeshOf(const MeshData& mesh, const std::array<double, 2>& offset = {0.0, 0.0}) {
+inline GrainMesh grainMeshOf(const MeshData& mesh, const std::array<double, 2>& offset = {0.0, 0.0},
+                             const GrainDirection& along = std::nullopt) {
   GrainMesh result;
   const std::size_t vertices = mesh.positions.size() / 3;
   const std::size_t triangles = mesh.indices.size() / 3;
@@ -280,11 +330,14 @@ inline GrainMesh grainMeshOf(const MeshData& mesh, const std::array<double, 2>& 
   std::size_t start = 0;
   for (const std::uint32_t count : counts) {
     const std::size_t n = std::min<std::size_t>(count, triangles - std::min(start, triangles));
-    const GrainAxes axes = grainAxes(n, [&](std::size_t i) {
-      const std::size_t t = start + i;
-      return std::array<std::array<double, 3>, 3>{point(mesh.indices[t * 3]), point(mesh.indices[t * 3 + 1]),
-                                                  point(mesh.indices[t * 3 + 2])};
-    });
+    const GrainAxes axes = grainAxesAlong(
+        n,
+        [&](std::size_t i) {
+          const std::size_t t = start + i;
+          return std::array<std::array<double, 3>, 3>{point(mesh.indices[t * 3]), point(mesh.indices[t * 3 + 1]),
+                                                      point(mesh.indices[t * 3 + 2])};
+        },
+        along);
     for (std::size_t t = start; t < start + n; ++t) {
       for (int corner = 0; corner < 3; ++corner) {
         const std::uint32_t index = mesh.indices[t * 3 + corner];

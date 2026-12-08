@@ -86,6 +86,9 @@ struct ViewLook {
   double height = 100.0;
   double rotation = 0.0;
   ViewProjection projection = ViewProjection::Box;
+  // The colour the texture is lit as (mitcad#3712: the appearance's
+  // tint, which multiplies the image); white: the image as it is.
+  Quantity_Color tint = Quantity_Color(Quantity_NOC_WHITE);
 };
 
 // The texture of an image file for the view, made once per file (bodies
@@ -135,17 +138,24 @@ inline occ::handle<Graphic3d_Texture2D> viewTexture(const QString& file) {
 // along the grain (render::grainOffset of its key, mitcad#2605), the
 // rendered view's for the same body. `meshShading` is a mesh body's display
 // copy (mitcad#2852): its faces drawn from their copies, null for others.
+// `grainAlong` is the way the body's own grain runs (a Build panel's set
+// Grain, mitcad#2604; render::GrainDirection), none for the faces' longest
+// sides.
 class TexturedBody : public FineEdges<AIS_Shape> {
 public:
   TexturedBody(std::vector<ViewLook> looks, std::unordered_map<const TopoDS_TShape*, std::size_t> faceLook,
                std::shared_ptr<const ViewEdges> edges, const TopoDS_Shape& shape,
                const std::array<double, 2>& grainOffset = {0.0, 0.0},
-               std::shared_ptr<const MeshShading> meshShading = nullptr)
+               std::shared_ptr<const MeshShading> meshShading = nullptr,
+               const render::GrainDirection& grainAlong = std::nullopt)
       : FineEdges<AIS_Shape>(std::move(edges), shape), m_looks(std::move(looks)), m_faceLook(std::move(faceLook)),
-        m_grainOffset(grainOffset), m_meshShading(std::move(meshShading)) {}
+        m_grainOffset(grainOffset), m_meshShading(std::move(meshShading)), m_grainAlong(grainAlong) {}
 
   // The offset into the grain images it draws with (for the tests).
   const std::array<double, 2>& grainOffset() const { return m_grainOffset; }
+
+  // The way its own grain runs, if it has one (for the tests).
+  const render::GrainDirection& grainAlong() const { return m_grainAlong; }
 
   // A mesh body's display copy it draws its faces from (null for others).
   const std::shared_ptr<const MeshShading>& meshShading() const { return m_meshShading; }
@@ -269,24 +279,28 @@ private:
         }
         return p;
       };
-      // The face's grain directions, from its triangles as they face out.
+      // The face's grain directions, from its triangles as they face out;
+      // along the body's own grain where it has one (mitcad#2604).
       render::GrainAxes axes;
       if (textured && look.projection == ViewProjection::Grain) {
-        axes = render::grainAxes(static_cast<std::size_t>(mesh->NbTriangles()), [&](std::size_t t) {
-          int a = 0;
-          int b = 0;
-          int c = 0;
-          mesh->Triangle(static_cast<int>(t) + 1).Get(a, b, c);
-          if (reversed) {
-            std::swap(b, c);
-          }
-          const gp_Pnt pa = nodeAt(a);
-          const gp_Pnt pb = nodeAt(b);
-          const gp_Pnt pc = nodeAt(c);
-          return std::array<std::array<double, 3>, 3>{std::array<double, 3>{pa.X(), pa.Y(), pa.Z()},
-                                                      std::array<double, 3>{pb.X(), pb.Y(), pb.Z()},
-                                                      std::array<double, 3>{pc.X(), pc.Y(), pc.Z()}};
-        });
+        axes = render::grainAxesAlong(
+            static_cast<std::size_t>(mesh->NbTriangles()),
+            [&](std::size_t t) {
+              int a = 0;
+              int b = 0;
+              int c = 0;
+              mesh->Triangle(static_cast<int>(t) + 1).Get(a, b, c);
+              if (reversed) {
+                std::swap(b, c);
+              }
+              const gp_Pnt pa = nodeAt(a);
+              const gp_Pnt pb = nodeAt(b);
+              const gp_Pnt pc = nodeAt(c);
+              return std::array<std::array<double, 3>, 3>{std::array<double, 3>{pa.X(), pa.Y(), pa.Z()},
+                                                          std::array<double, 3>{pb.X(), pb.Y(), pb.Z()},
+                                                          std::array<double, 3>{pc.X(), pc.Y(), pc.Z()}};
+            },
+            m_grainAlong);
       }
       const int first = array->VertexNumber();
       for (int i = 1; i <= mesh->NbNodes(); ++i) {
@@ -339,9 +353,10 @@ private:
     }
     occ::handle<Graphic3d_AspectFillArea3d> aspect = new Graphic3d_AspectFillArea3d();
     *aspect = *drawer->ShadingAspect()->Aspect();
-    // A texture is lit as a white body and multiplies the light (the
-    // image is the colour); a face group without one has its colour.
-    const Quantity_Color color = textured ? Quantity_Color(Quantity_NOC_WHITE) : look.color;
+    // A texture is lit as a body of its tint (white without one,
+    // mitcad#3712) and multiplies the light (the image times the tint is
+    // the colour); a face group without one has its colour.
+    const Quantity_Color color = textured ? look.tint : look.color;
     aspect->SetInteriorColor(color);
     Graphic3d_MaterialAspect front = aspect->FrontMaterial();
     front.SetColor(color);
@@ -365,6 +380,7 @@ private:
   std::unordered_map<const TopoDS_TShape*, std::size_t> m_faceLook;
   std::array<double, 2> m_grainOffset;
   std::shared_ptr<const MeshShading> m_meshShading;
+  render::GrainDirection m_grainAlong;
 };
 
 } // namespace mitcad

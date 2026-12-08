@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# A Build panel's Grain and Edge Banding in its own panel (mitcad#2604,
+# steps 4 and 5) through the real UI, on panel-grain-banding.json (a joist
+# on edge along Y, C1 O1 DerivedComponent1, and an 18 mm sheet on its top,
+# C2 O2 DerivedComponent2). Shared by tools/ui-panel-grain-banding-test.sh
+# (Linux), tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh.
+#   1. A double-click on the sheet's timeline cell opens Derived Component
+#      with the rows Grain (Along the Longer Side) and Edge Banding (four
+#      edges unchecked, Band Thickness 1 mm).
+#   2. Grain Along the Height, Width Edge 1 checked, Band Thickness 2 mm,
+#      OK: one build_edit (`grain height, edge banding width_1, 2 mm`), one
+#      undo step.
+#   3. The Cut List's Panels table lists the sheet with its grain along its
+#      height, Width 1 banded 2 mm thick.
+#   4. Undo: the panel opens again along the longer side, without banding.
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+capture-undo-depth start
+
+# 1. The sheet's own panel: Grain and Edge Banding.
+mark
+dblclick-logged '^Timeline DerivedComponent2 at '
+wait-log 'with Derived Component'
+wait-log ', grain longer; changes: none'
+wait-log '^Panel Derived Component input band_width_1 at '
+expect-choice-text grain '^Along the Longer Side$'
+
+# 2. Along its height, one edge banded 2 mm.
+mark
+qt-choice input_grain 'Along the Height'
+click-logged '^Panel Derived Component input band_width_1 at '
+type-in '^Panel Derived Component input band_thickness at ' '2 mm'
+wait-log 'changes: grain height, edge banding width_1, 2 mm' 30
+mark
+key Return
+wait-log '^Derived component C2 edited: grain height, edge banding width_1, 2 mm' 60
+expect-undo-depth ${start} 1
+
+# 3. The Cut List's Panels table.
+wait-idle
+mark
+command build.cut_list
+focus-dialog '^Cut List$'
+wait-log 'grain Along height' 30
+wait-log '^Cut list panel banding: ' 30
+wait-log 'Width 1; 2\.0 mm thick'
+key Escape
+expect-dialog-gone '^Cut List$'
+
+# 4. Undo: as it was.
+focus-main
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: '
+wait-idle
+mark
+dblclick-logged '^Timeline DerivedComponent2 at '
+wait-log ', grain longer; changes: none'
+expect-choice-text grain '^Along the Longer Side$'
+key Escape
+expect-never 'Recompute failed|TestDriver: FAIL'

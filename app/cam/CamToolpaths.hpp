@@ -98,12 +98,71 @@ struct PlaybackPoint {
   int operation = 0;
   int move = 0;
   Point3 work{0.0, 0.0, 0.0};
+  // Simulate's readouts (mitcad#3629): the tool tip in the coordinates
+  // the program has at this place (its work offset's: on a lathe's
+  // sub-spindle the sub-spindle's, not the drawn ones), and the feed of
+  // the move that brings the tool here (mm per minute, or per revolution
+  // where the operation says so), none on a rapid.
+  Point3 program{0.0, 0.0, 0.0};
+  std::optional<double> feed;
 };
 
 // The tool tip's places along the moves (arcs at most 5 degrees apart),
 // appended to `points`; `at` as for pathLines.
 void appendPlayback(const QJsonArray& moves, const WorkFrame& frame, int operation, std::optional<Point3>& at,
                     std::vector<PlaybackPoint>& points);
+
+// The same for one operation of `cam_toolpaths` (mitcad#3629): its
+// `toolpath.moves` drawn, each place's move its source move where the
+// operation has `source_moves` (a lathe's arcs and a live tool's unrolled
+// moves drawn as short lines are one move each), the program's
+// coordinates from `work_toolpath` where it has them (a lathe's
+// sub-spindle), the feeds with them. Gives the number of source moves.
+int appendPlayback(const QJsonObject& operation, const WorkFrame& frame, int index, std::optional<Point3>& at,
+                   std::vector<PlaybackPoint>& points);
+
+// The places where a move ends (mitcad#3629, Simulate's Next Move): the
+// last place of each run of places with the same operation and move, in
+// order; the playback's last place always among them.
+std::vector<int> moveEnds(const std::vector<PlaybackPoint>& points);
+
+// Where Next Move takes the slider from `index`: the next move end after
+// it (the end of the move it is part way along, else the end of the next
+// move, across operations), the last place at the end.
+int nextMoveEnd(const std::vector<int>& ends, int index, int last);
+
+// How many places Play moves the slider on at a step of its timer for a
+// playback of `points` places at `rate` times the normal pace (mitcad#3629;
+// at 1 about 660 steps from start to end, as before): whole places, the
+// part of a place left over kept in `carry` for the next step.
+int playbackAdvance(int points, double rate, double& carry);
+
+// The playback rates Simulate offers, the normal pace (1) among them.
+const std::vector<double>& playbackRates();
+
+// The holder and the spindle body above a milling tool as one cylinder
+// (the machine's spindle nose, mitcad#3629), as Simulate draws it: from
+// the gauge line `toolLength` above the tip `tip` along `axis` (design
+// coordinates), `length` up, `diameter` across; two circles and four
+// lines between them, segments in the design's coordinates. Empty
+// without a diameter or a length.
+std::vector<float> spindleNoseLines(const Point3& tip, const Point3& axis, double toolLength, double diameter,
+                                    double length);
+
+// The spindle's speed (rpm) of a lathe operation's `spindle` (`{kind:
+// rpm, rpm}`, or `{kind: css, surface_speed, max_rpm}`: the constant
+// surface speed in m/min at the tool's `radius`, mm, never over the
+// limit), mitcad#3629; none for anything else.
+std::optional<double> latheSpindleRpm(const QJsonObject& spindle, double radius);
+
+// A setup's estimated run time (mitcad#3629) from `cam_toolpaths`'
+// operations: the sum of the `duration`s (minutes) of the operations with
+// a toolpath, partial when one of them has an `error`.
+struct RunTime {
+  double minutes = 0.0;
+  bool partial = false;
+};
+RunTime runTimeOf(const QJsonArray& operations);
 
 // What the 3D view draws (OcctViewer::setCamToolpaths): groups of
 // segments by their look, and the tool where Simulate has it. Empty: none.

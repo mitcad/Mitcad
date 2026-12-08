@@ -337,6 +337,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveFadeBodiesPercent(sketch::kDefaultFadeBodies); // mitcad#3236
     sketch::saveShowViewportSize(false); // mitcad#3234
     sketch::resetHidePlanesWhileSketching(); // mitcad#3315
+    sketch::saveShowSketchPoints(false);     // mitcad#3625
   }
 
   if (resets("suppliers")) {
@@ -348,6 +349,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     // The Browser's rows as they are on a switch of the active component
     // (mitcad#3417).
     setComponentActivationAction(ComponentActivationAction::None);
+    // A linked component's row with its Activate radio button disabled
+    // (mitcad#3617).
+    setBrowserLinkedRowEditInPlace(false);
   }
 
   // MitCad links (mitcad#2403): opened, and asked about first.

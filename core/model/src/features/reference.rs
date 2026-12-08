@@ -16,7 +16,7 @@ use crate::kernel::{Axis, Kernel, Plane, Target};
 use crate::links::OccurrenceLink;
 use crate::profile::SketchFrame;
 use crate::topo::FaceName;
-use mitcad_vec3::dot;
+use mitcad_vec3::{dot, norm, scale, sub};
 
 /// An object a sweep runs up to (the "To Object" extent) or starts
 /// from ("From Object", planes and planar faces only).
@@ -70,6 +70,42 @@ pub const LINE_ANGLE: f64 = 1e-6;
 pub struct Across<'a> {
     pub normal: [f64; 3],
     pub lies: &'a str,
+}
+
+/// A sideways insertion slot aimed at a planar exit (mitcad#3668).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SlotReach {
+    pub direction: [f64; 3],
+    pub distance: f64,
+    /// Change in distance per millimetre along the insertion axis.
+    pub rise_per_depth: f64,
+}
+
+/// From `origin` in the slot's start section, along the shortest sideways
+/// route to `plane`. The projected normal gives its direction and its
+/// component along `axis` gives the slope of an oblique exit.
+pub(crate) fn insertion_slot_to_plane(
+    origin: [f64; 3],
+    axis: [f64; 3],
+    plane: Plane,
+) -> Result<SlotReach, String> {
+    let axis = normalized(axis).ok_or("the insertion slot has no axis")?;
+    let along = dot(plane.normal, axis);
+    let sideways = sub(plane.normal, scale(axis, along));
+    let sideways_length = norm(sideways);
+    if !sideways_length.is_finite() || sideways_length <= 1e-8 {
+        return Err("the insertion slot cannot reach the exit plane sideways".to_owned());
+    }
+    let distance = dot(sub(plane.origin, origin), plane.normal) / sideways_length;
+    if !distance.is_finite() || distance.abs() <= 1e-8 {
+        return Err("the insertion slot needs an exit away from its axis".to_owned());
+    }
+    let sense = distance.signum();
+    Ok(SlotReach {
+        direction: scale(sideways, sense / sideways_length),
+        distance: distance.abs(),
+        rise_per_depth: -sense * along / sideways_length,
+    })
 }
 
 impl ExtentObject {

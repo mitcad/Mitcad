@@ -54,7 +54,7 @@ mod tests;
 // Point clouds as point cloud items (mitcad#2240).
 mod point_clouds;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use mitcad_model::{
@@ -144,6 +144,7 @@ pub fn import_solidcraft_file<K: Kernel>(
         plastic_rules: HashMap::new(),
         member_body: None,
         member_lines: HashMap::new(),
+        helpers: HashSet::new(),
     };
     importer.run(options)?;
     let Importer {
@@ -215,6 +216,10 @@ pub(crate) struct Importer<'d, 'f, K: Kernel> {
     /// The body name of each frame member, by the file's member feature
     /// and line (mitcad#2243: the members' end caps find them).
     pub member_lines: HashMap<(u64, String), String>,
+    /// The hidden helpers added (the construction planes features are
+    /// placed on): a pattern or mirror of a feature copies its tool, not
+    /// the plane it stands on (mitcad#3220).
+    pub helpers: HashSet<FeatureUid>,
 }
 
 /// The result of mapping one feature.
@@ -406,6 +411,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 for _ in 0..added {
                     self.doc.undo();
                 }
+                // Its helpers went with it (a later feature may take
+                // their ids).
+                let doc = &*self.doc;
+                self.helpers.retain(|uid| doc.feature(*uid).is_some());
                 let (outcome, note) = match not {
                     NotMapped::Unmapped(why) => {
                         self.count_unmapped(&f.kind_title());
@@ -499,6 +508,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     ) -> Result<FeatureUid, String> {
         let uid = self.add(def, None, component)?;
         let _ = self.doc.set_feature_visible(uid, false);
+        self.helpers.insert(uid);
         Ok(uid)
     }
 
@@ -824,6 +834,26 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// feature uses are hidden unless the file shows them.
     fn visibility(&mut self) {
         let v = self.design.visibility.clone();
+        // A surface body a Thicken thickens hid when the Thicken was added
+        // (mitcad#3730); the file names the bodies it hides, so one it
+        // does not name is shown again.
+        let thickened: HashSet<BodyUid> = self
+            .doc
+            .features()
+            .filter_map(|f| match &f.def {
+                FeatureDef::Thicken(def) => Some(def.bodies.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        for (name, uid) in &self.bodies {
+            if thickened.contains(uid)
+                && !v.hidden_bodies.contains(name)
+                && !self.doc.body_attributes(*uid).visible
+            {
+                let _ = self.doc.set_body_visible(*uid, true);
+            }
+        }
         for name in &v.hidden_bodies {
             if let Some(uid) = self.bodies.get(name) {
                 let _ = self.doc.set_body_visible(*uid, false);

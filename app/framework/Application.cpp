@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 #include "Application.hpp"
 
+#include <QAbstractItemView>
+#include <QAbstractSpinBox>
+#include <QComboBox>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QLineEdit>
 #include <QMetaEnum>
 #include <QObject>
+#include <QSlider>
+#include <QVariant>
 #include <QtGlobal>
 #include <QtLogging>
 
@@ -15,6 +21,8 @@ namespace mitcad {
 
 namespace {
 
+constexpr const char* kOwnFieldWheelHandling = "mitcadOwnFieldWheelHandling";
+
 bool& assertDrops() {
   static bool on = true;
   return on;
@@ -22,7 +30,61 @@ bool& assertDrops() {
 
 } // namespace
 
-Application::Application(int& argc, char** argv) : QApplication(argc, argv) {}
+Application::Application(int& argc, char** argv) : QApplication(argc, argv) {
+  installEventFilter(this);
+}
+
+void Application::keepFieldWheelHandling(QWidget& widget) {
+  widget.setProperty(kOwnFieldWheelHandling, true);
+}
+
+bool Application::eventFilter(QObject* receiver, QEvent* event) {
+  const QEvent::Type type = event->type();
+  if (type != QEvent::Polish && type != QEvent::Wheel) {
+    return false;
+  }
+  auto* field = qobject_cast<QWidget*>(receiver);
+  if (type == QEvent::Wheel) {
+    // An editable combo box or spin box can receive the wheel on its line
+    // edit first. The popup's item view is a separate receiver.
+    if (auto* edit = qobject_cast<QLineEdit*>(field)) {
+      field = edit->parentWidget();
+    }
+  }
+  auto* combo = qobject_cast<QComboBox*>(field);
+  if (combo == nullptr && qobject_cast<QAbstractSpinBox*>(field) == nullptr &&
+      qobject_cast<QSlider*>(field) == nullptr) {
+    return false;
+  }
+  for (const QWidget* parent = field; parent != nullptr; parent = parent->parentWidget()) {
+    if (parent->property(kOwnFieldWheelHandling).toBool()) {
+      return false;
+    }
+  }
+  if (type == QEvent::Polish) {
+    // Qt can give a field WheelFocus before delivering a native scroll.
+    // Keep click and Tab focus, so the first wheel over an idle field
+    // cannot make that field start editing.
+    if (field->focusPolicy() == Qt::WheelFocus) {
+      field->setFocusPolicy(Qt::StrongFocus);
+    }
+    return false;
+  }
+  if (combo != nullptr ? combo->view()->isVisible() : field->hasFocus()) {
+    return false;
+  }
+  // The Windows session 0 UI tests choose with the wheel, as in a command
+  // panel (MITCAD_TEST_WHEEL_CHOOSES=1, tools/ui-windows-lib.ps1): there a
+  // drop-down's list closes as soon as it opens.
+  static const bool wheelChooses = qEnvironmentVariableIntValue("MITCAD_TEST_WHEEL_CHOOSES") == 1;
+  if (wheelChooses) {
+    return false;
+  }
+  // As in the command panel, skip the widget handler while leaving the
+  // wheel unaccepted. Qt can deliver it to the scrolling ancestor.
+  event->ignore();
+  return true;
+}
 
 bool Application::notify(QObject* receiver, QEvent* event) {
   try {

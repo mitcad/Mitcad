@@ -1139,3 +1139,10 @@ the base document 93.4 s instead of 123.2 s, the shell 126.7 s instead of
 with the first fix alone (307 s before). The outcome is the same in each:
 94 items of the top design, 44 parametric, 50 without geometry, no
 fallback in any document.
+
+On dev of 7.12.2026 (four threads, 295 s on the nodes): Fillet5 10.5 s,
+PathPattern1 11.2 s, PCBHole3 8.5 s, Mirror2 8.2 s, Extrude22 2.9 s,
+each with the same cause as above. The blade assembly's Delete Face,
+which since mitcad#3108's prism check fell back (the matching cut before
+it was not tried, [f3d-history.md](f3d-history.md), *Not tried*), is
+parametric again in 0.4 s; no document has a fallback.

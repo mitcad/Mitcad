@@ -99,8 +99,8 @@ settle() {
 # button; the field is scrolled into the panel's view first.
 step_place() {
   local at
-  at=$(ui_logged_at "Panel $1 input $3") || ui_fail "$at"
-  at=$(ui_logged_at "Panel $1 step-$2 $3") || ui_fail "$at"
+  at=$(ui_logged_at "Panel $1 input $3") || ui_failed_within "$at"
+  at=$(ui_logged_at "Panel $1 step-$2 $3") || ui_failed_within "$at"
   echo "$at"
 }
 

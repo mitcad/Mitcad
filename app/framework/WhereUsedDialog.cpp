@@ -261,6 +261,9 @@ constexpr FieldLabel kDimensionLabels[] = {
     {"concentric_distance", QT_TRANSLATE_NOOP("WhereUsedDimension", "Concentric distance")},
     {"diameter", QT_TRANSLATE_NOOP("WhereUsedDimension", "Diameter")},
     {"distance", QT_TRANSLATE_NOOP("WhereUsedDimension", "Distance")},
+    // A spline's tangent handle (mitcad#3619).
+    {"handle_angle", QT_TRANSLATE_NOOP("WhereUsedDimension", "Handle angle")},
+    {"handle_length", QT_TRANSLATE_NOOP("WhereUsedDimension", "Handle length")},
     {"horizontal_distance", QT_TRANSLATE_NOOP("WhereUsedDimension", "Horizontal distance")},
     {"length", QT_TRANSLATE_NOOP("WhereUsedDimension", "Length")},
     {"line_distance", QT_TRANSLATE_NOOP("WhereUsedDimension", "Line distance")},

@@ -96,7 +96,7 @@ bool placementKeyCommand(const QString& id) {
 
 bool keptIn3dSketch(const QString& id) {
   return id == QStringLiteral("sketch.finish") || id == QStringLiteral("sketch.cancel") ||
-         id == QStringLiteral("sketch.delete") ||
+         id == QStringLiteral("sketch.delete") || id == QStringLiteral("sketch.construction") ||
          sketch::Sketch3dController::toolForCommand(id) != sketch::Sketch3dTool::None || editCommand(id) ||
          clipboardCommand(id) || placementKeyCommand(id);
 }

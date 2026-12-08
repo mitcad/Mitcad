@@ -50,7 +50,7 @@ expect-log '^Pick priority: profile F2/.* before a nearer face$'
 # operation cuts (the tool goes into the block from the profile,
 # mitcad#289); Join is chosen in the panel, with the block as its body.
 type-in '^Panel Extrude input distance at ' '10 mm'
-expect-ever '^Extrude Local bodies: 1 body \[body F1\.b0\]' 30
+expect-ever '^Extrude Local Bodies: 1 body \[body F1\.b0\]' 30
 wait-idle
 mark
 click-logged '^Panel Extrude input operation at '

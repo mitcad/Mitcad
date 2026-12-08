@@ -501,3 +501,126 @@ fn animate_frames_without_a_recompute_leave_contact_sets_to_the_previews() {
     rig.run(json!({"cmd": "edit_contact_set", "name": "Contact1", "suppressed": true}));
     assert!(rig.doc.query(&request.to_string()).is_ok());
 }
+
+/// The study's points of a joint motion, as the `motion_studies` query
+/// gives them.
+fn study_points(doc: &Document<MockKernel>, study: &str) -> Vec<(f64, f64)> {
+    let studies = query(doc, json!({"query": "motion_studies"}));
+    let entry = studies
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == study)
+        .unwrap_or_else(|| panic!("no study {study}: {studies}"));
+    assert_eq!(entry["keys"].as_array().unwrap().len(), 1, "{entry}");
+    serde_json::from_value(entry["keys"][0]["points"].clone()).unwrap()
+}
+
+/// Add Key at later steps of a 100-step study (mitcad#3728): a revolute
+/// joint keyed 0, 60, 0, -60 and 0 degrees at steps 0, 25, 50, 75 and 100,
+/// each after a playback frame previewed up to its step as the panel's
+/// slider previews it. Every key is kept beside the others, the motion
+/// goes evenly between them, a key at the same step replaces its value,
+/// Remove Key takes one point, and the keys come back from the file.
+#[test]
+fn keys_added_at_later_steps_are_kept_beside_the_others() {
+    let deg = std::f64::consts::PI / 180.0;
+    let mut rig = rig();
+    rig.run(json!({"cmd": "add_motion_study", "name": "Swing", "steps": 100}));
+    let mut shown = 0.0;
+    for (step, value) in [
+        (0.0, "0 deg"),
+        (25.0, "60 deg"),
+        (50.0, "0 deg"),
+        (75.0, "-60 deg"),
+        (100.0, "0 deg"),
+    ] {
+        // The slider moved to the step: a frame from the step shown before
+        // (a study without keys has none).
+        if step > 0.0 {
+            let frame: Value = serde_json::from_str(
+                &rig.doc
+                    .preview(
+                        &json!({"cmd": "play_study", "study": "Swing", "step": step,
+                                "from": shown})
+                        .to_string(),
+                    )
+                    .unwrap(),
+            )
+            .unwrap();
+            assert!(frame.get("contact").is_none(), "{frame}");
+        }
+        shown = step;
+        let key = rig.run(
+            json!({"cmd": "set_study_key", "study": "Swing", "joint": "Joint2",
+                                 "motion": "rz", "step": step, "value": value}),
+        );
+        assert_eq!(key["step"], step);
+        assert_eq!(rig.doc.undo_label(), Some("Key Joint2 in Swing"));
+    }
+    let expected = [
+        (0.0, 0.0),
+        (25.0, 60.0),
+        (50.0, 0.0),
+        (75.0, -60.0),
+        (100.0, 0.0),
+    ];
+    let check_points = |points: &[(f64, f64)]| {
+        assert_eq!(points.len(), expected.len(), "{points:?}");
+        for (&(step, value), &(at, degrees)) in points.iter().zip(expected.iter()) {
+            assert_eq!(step, at, "{points:?}");
+            assert!((value - degrees * deg).abs() < 1e-12, "{points:?}");
+        }
+    };
+    check_points(&study_points(&rig.doc, "Swing"));
+
+    // The motion follows the keys' line: evenly between two keys.
+    for (step, degrees) in [
+        (12.5, 30.0),
+        (40.0, 24.0),
+        (60.0, -24.0),
+        (75.0, -60.0),
+        (90.0, -24.0),
+    ] {
+        let values = query(
+            &rig.doc,
+            json!({"query": "study_values", "study": "Swing", "step": step}),
+        );
+        let rz = values["values"][rig.knob_joint.to_string()]["rz"]
+            .as_f64()
+            .unwrap();
+        assert!((rz - degrees * deg).abs() < 1e-9, "step {step}: {rz}");
+    }
+    let played = rig.run(json!({"cmd": "play_study", "study": "Swing", "step": 25}));
+    assert_eq!(played["fraction"], 1.0);
+    assert!((rig.value(rig.knob_joint, Motion::Rz) - 60.0 * deg).abs() < 1e-9);
+    rig.doc.undo();
+
+    // A key at a step that has one replaces its value; Remove Key takes
+    // the point at its step, the last one too.
+    rig.run(
+        json!({"cmd": "set_study_key", "study": "Swing", "joint": "Joint2",
+                   "motion": "rz", "step": 25, "value": "45 deg"}),
+    );
+    let points = study_points(&rig.doc, "Swing");
+    assert_eq!(points.len(), 5, "{points:?}");
+    assert!((points[1].1 - 45.0 * deg).abs() < 1e-12, "{points:?}");
+    rig.doc.undo();
+    rig.run(
+        json!({"cmd": "remove_study_key", "study": "Swing", "joint": "Joint2",
+                   "motion": "rz", "step": 100}),
+    );
+    assert_eq!(study_points(&rig.doc, "Swing").len(), 4);
+    rig.doc.undo();
+    check_points(&study_points(&rig.doc, "Swing"));
+
+    // Saved and opened again: the same keys, the key at step 100 too.
+    let text = rig.doc.to_json();
+    let mut copy = Document::from_json(&text, MockKernel::default()).unwrap();
+    copy.recompute();
+    check_points(&study_points(&copy, "Swing"));
+    assert_eq!(
+        query(&copy, json!({"query": "motion_studies"})),
+        query(&rig.doc, json!({"query": "motion_studies"}))
+    );
+}

@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 54];
+    fn command_families() -> [CommandFamily<K>; 59];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 54] {
+    fn command_families() -> [CommandFamily<K>; 59] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -579,6 +579,49 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
                     super::single_body::run(doc, parse(value, "command")?)
+                },
+            },
+            // An assembly's datums and patterns of components (mitcad#3657,
+            // `assembly_policy.rs`).
+            CommandFamily {
+                names: super::assembly_policy::AssemblyPolicyCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::assembly_policy::run(doc, parse(value, "command")?)
+                },
+            },
+            // Assembly Pose (mitcad#3494, `assembly_poses.rs`).
+            CommandFamily {
+                names: super::assembly_poses::AssemblyPoseCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::assembly_poses::run(doc, parse(value, "command")?)
+                },
+            },
+            // Parts nested on stock sheets, a setup per sheet and the job's
+            // PDF (mitcad#3362, `cut_sheets/nest.rs`).
+            CommandFamily {
+                names: super::cut_sheets::nest::NestCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::cut_sheets::nest::run(doc, parse(value, "command")?)
+                },
+            },
+            // Positions of an assembly (mitcad#3395,
+            // `assembly_positions.rs`).
+            CommandFamily {
+                names: super::assembly_positions::PositionCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::assembly_positions::run(doc, parse(value, "command")?)
+                },
+            },
+            // Discard History (mitcad#3720, `discard_history.rs`).
+            CommandFamily {
+                names: super::discard_history::DiscardHistoryCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::discard_history::run(doc, parse(value, "command")?)
                 },
             },
         ]

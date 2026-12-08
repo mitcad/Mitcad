@@ -11,6 +11,7 @@
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonValue>
+#include <QLockFile>
 #include <QSaveFile>
 #include <QStringList>
 #include <QUuid>
@@ -106,6 +107,32 @@ bool ChatHistoryStore::append(const QString& designPath, const QByteArray& lines
   return appendKey(keyFor(designPath), lines);
 }
 
+bool ChatHistoryStore::replace(const QString& designPath, const QByteArray& previous, const QByteArray& lines) const {
+  const QString path = fileFor(designPath);
+  if (path.isEmpty() || !privateFolder(m_directory)) {
+    return false;
+  }
+  QLockFile lock(path + QStringLiteral(".lock"));
+  if (!lock.tryLock()) {
+    return false;
+  }
+  QFile source(path);
+  if (source.exists()) {
+    if (!source.open(QIODevice::ReadOnly) || source.readAll() != previous) {
+      return false;
+    }
+    source.close();
+  } else if (!previous.isEmpty()) {
+    return false;
+  }
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
+      file.write(lines) != lines.size()) {
+    return false;
+  }
+  return file.commit();
+}
+
 bool ChatHistoryStore::appendKey(const QString& key, const QByteArray& lines) const {
   if (lines.isEmpty()) {
     return true;
@@ -113,8 +140,13 @@ bool ChatHistoryStore::appendKey(const QString& key, const QByteArray& lines) co
   if (!privateFolder(m_directory)) {
     return false;
   }
-  QFile file(fileForKey(key));
-  if (file.fileName().isEmpty() || !file.open(QIODevice::WriteOnly | QIODevice::Append)) {
+  const QString path = fileForKey(key);
+  if (path.isEmpty()) {
+    return false;
+  }
+  QLockFile lock(path + QStringLiteral(".lock"));
+  QFile file(path);
+  if (!lock.tryLock() || !file.open(QIODevice::WriteOnly | QIODevice::Append)) {
     return false;
   }
   file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
@@ -219,7 +251,7 @@ QString ChatHistoryStore::detach(const QString& designPath) const {
 bool ChatHistoryStore::clear(const QString& designPath) const {
   const QString path = fileFor(designPath);
   const bool removed = path.isEmpty() || !QFileInfo::exists(path) || QFile::remove(path);
-  if (!path.isEmpty()) {
+  if (removed && !path.isEmpty()) {
     QJsonObject index = readIndex();
     QJsonObject histories = index.value(kHistories).toObject();
     if (histories.contains(keyFor(designPath))) {

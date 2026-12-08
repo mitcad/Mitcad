@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# Panel layouts and design tags (mitcad#3634): designs in separate windows
+# (Preferences › General › Open designs in: Windows), both with the default
+# capture's floating Browser at the same place. The active design's Browser
+# takes precedence: the other window's, under it, is hidden while that
+# design is not the one worked in, and shown again when it is.
+# Run by tools/ui-panel-layouts-test.sh (Linux).
+expect-ever "^Panel layout 'Floating Browser' restored: .*browserDock floating" 30
+expect-ever 'View area' 30
+wait-idle
+capture-document-window first
+set-setting documents/openDesignsIn windows
+mark
+open-file "${MITCAD_TEST_WORK}/second.mitcad"
+wait-log '^Document window created: ' 30
+wait-log "^Panel layout 'Floating Browser' restored: .*browserDock floating" 30
+wait-log '^Floating panels covered by the active design.s: browserDock [(]first[)]$' 30
+wait-idle
+capture-document-window second
+expect-dock-area browserDock floating
+expect-dock browserDock shown
+mark
+focus-document-window first
+wait-log '^Floating panels uncovered: browserDock [(]first[)]$' 10
+wait-log '^Floating panels covered by the active design.s: browserDock [(]second[)]$' 10
+wait-idle
+expect-dock browserDock shown
+set-setting documents/openDesignsIn tabs
+expect-never 'TestDriver: FAIL'

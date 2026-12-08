@@ -619,6 +619,17 @@ const DECODER_ONLY: &[&str] = &[
     ".timeline.items[].detail.mirrorPlane",
     ".timeline.items[].detail.mirroredOccurrences",
     ".timeline.items[].detail.createdComponent",
+    // The light bulb of each component's Sketches folder (mitcad#2966),
+    // checked against the API reference dumps instead
+    // (core/import/docs/f3d-appearances.md, *Sketches folders*).
+    ".components[].isSketchFolderLightBulbOn",
+    ".components[].isBodiesFolderLightBulbOn",
+    ".components[].isConstructionFolderLightBulbOn",
+    // The paths a design hides inside components of other documents
+    // (mitcad#2966), which the reference decoder did not read.
+    ".occurrences[]._f3d.hidden_inside",
+    ".occurrences[].children[]._f3d.hidden_inside",
+    ".occurrences[].children[].children[]._f3d.hidden_inside",
 ];
 
 /// Fields this decoder fills where the reference decoder has an empty

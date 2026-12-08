@@ -30,6 +30,8 @@ use super::dispatch::named_enum;
 use super::drawing_annotations::{
     AddAnnotationCommand, EditAnnotationCommand, KeepModelItemsCommand, ModelItemsCommand,
 };
+use super::drawing_linked::{self, AddLinkedViewCommand};
+use super::drawing_review;
 use super::drawing_templates::{RevisionCommand, SaveTemplateCommand, TitleBlockCommand};
 use super::prelude::*;
 use mitcad_model::assembly::{Assembly, inverse};
@@ -51,14 +53,16 @@ use mitcad_model_drawing::compose::{
 };
 use mitcad_model_drawing::def::{
     Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView, LocalSection,
-    Side, StandardView, Subject, ViewBreak, ViewDirection, ViewKind, ViewStyle, section_plane,
+    Side, StandardView, Subject, ViewBreak, ViewDirection, ViewFrame, ViewKind, ViewStyle,
+    section_plane,
 };
-use mitcad_model_drawing::internal::Shading;
+use mitcad_model_drawing::internal::{LinkedDrawn, Shading};
 use mitcad_model_drawing::local_boundary::{
     BoundaryShape, SKETCH_JOIN, linked_loop, sketched_loop_linked,
 };
 use mitcad_model_drawing::shade::{self, Gradient};
 use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet};
+use mitcad_model_drawing::sheet_copy::SheetItems;
 use mitcad_model_drawing::template::SheetTemplate;
 use mitcad_model_drawing::{
     CutPlane, DrawingOptions, Orientation, P2, Projection, SheetSize, Standard, Units,
@@ -275,6 +279,26 @@ pub(super) struct AddViewCommand {
     /// the explode's places with its trail lines; assembled when left out.
     #[serde(default)]
     explode: Option<String>,
+    /// Whose coordinates a base view's direction is taken in (mitcad#3661):
+    /// `component` (a view of one occurrence: its own) or `assembly` (the
+    /// drawing's component's); left out, a view of one occurrence takes
+    /// its own, any other the assembly's.
+    #[serde(default)]
+    frame: Option<ViewFrame>,
+    /// A base view's direction from the 3D view's camera (Current View,
+    /// mitcad#3661): `{"toward_eye", "up"}` in the design's coordinates,
+    /// turned into the view's frame; in place of `direction`.
+    #[serde(default)]
+    camera: Option<Camera>,
+}
+
+/// The 3D view's camera as Current View takes it (mitcad#3661): toward the
+/// eye and up, in the design's coordinates.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Camera {
+    toward_eye: Vec3,
+    up: Vec3,
 }
 
 /// A break picked on a view: two sheet points whose coordinates along the
@@ -435,6 +459,18 @@ pub(super) struct EditViewCommand {
     /// Hidden on the sheet, or shown again (mitcad#2620).
     #[serde(default)]
     hidden: Option<bool>,
+    /// Warn When View Is Out of Date (mitcad#3649), of a base view placed
+    /// with the whole component.
+    #[serde(default)]
+    warn_out_of_date: Option<bool>,
+    /// A base view's frame (mitcad#3661): `component` (a view of one
+    /// occurrence) or `assembly`.
+    #[serde(default)]
+    frame: Option<ViewFrame>,
+    /// A base view's direction from the 3D view's camera, in the design's
+    /// coordinates (Current View, mitcad#3661).
+    #[serde(default)]
+    camera: Option<Camera>,
 }
 
 named_enum! {
@@ -499,7 +535,76 @@ named_enum! {
             sheet: usize,
             to: usize,
         },
+        // The default sheet names numbered again in the sheets' order
+        // (mitcad#3650).
+        "renumber_drawing_sheets" => RenumberSheets {
+            drawing: String,
+        },
+        // A sheet duplicated after itself with everything on it, and a
+        // group of a sheet's items pasted as `copy_drawing_items` gave them
+        // (mitcad#3651).
+        "duplicate_drawing_sheet" => DuplicateSheet {
+            drawing: String,
+            sheet: usize,
+        },
+        "paste_drawing_items" => PasteItems(Box<PasteItemsCommand>),
+        // A view of a linked design's drawing placed on a sheet
+        // (mitcad#3661, `drawing_linked.rs`).
+        "add_linked_drawing_view" => AddLinkedView(Box<AddLinkedViewCommand>),
     }
+}
+
+/// `paste_drawing_items` (mitcad#3651): the `items` of a
+/// `copy_drawing_items` answer pasted onto a sheet of the same drawing.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PasteItemsCommand {
+    drawing: String,
+    sheet: usize,
+    items: SheetItems,
+    /// Where the group's anchor goes on the sheet (mm).
+    #[serde(default)]
+    at: Option<P2>,
+    /// Instead of `at`: how far the group moves from where it was (mm).
+    #[serde(default)]
+    offset: Option<P2>,
+}
+
+/// The `copy_drawing_items` query (mitcad#3651): a sheet's views (whole)
+/// and annotations, text notes and drawn items, as `paste_drawing_items`
+/// takes them.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CopyItemsQuery {
+    drawing: String,
+    sheet: usize,
+    #[serde(default)]
+    views: Vec<u32>,
+    #[serde(default)]
+    annotations: Vec<u32>,
+}
+
+/// The answer of `copy_drawing_items`: the drawing, the sheet and the
+/// items.
+pub(super) fn copy_items_json<K: Kernel>(
+    doc: &Document<K>,
+    query: &CopyItemsQuery,
+) -> Result<Value, ApiError> {
+    let drawing = doc.find_drawing(&query.drawing)?;
+    if drawing.cut_sheet.is_some() {
+        return Err(ApiError(format!(
+            "{} is a cut sheet: its components are not copied as drawing items",
+            drawing.name
+        )));
+    }
+    let sheet = drawing
+        .sheets
+        .get(query.sheet)
+        .ok_or_else(|| ApiError(format!("{} has no sheet {}", drawing.name, query.sheet)))?;
+    let items = sheet
+        .items(&query.views, &query.annotations)
+        .map_err(ApiError)?;
+    Ok(json!({"drawing": drawing.uid, "sheet": query.sheet, "items": items}))
 }
 
 /// The `drawing` query: a drawing with each sheet's views; the one sheet
@@ -531,7 +636,19 @@ fn yes() -> bool {
 }
 
 /// The side of the box a view that cannot be drawn keeps on its sheet, mm.
-const BROKEN_BOX: f64 = 30.0;
+pub(super) const BROKEN_BOX: f64 = 30.0;
+
+/// Why a linked drawing view takes no views or annotations here
+/// (mitcad#3661).
+const LINKED_IS_ITS_DRAWINGS: &str = "a view of a linked design's drawing takes its views and \
+                                      annotations in its own drawing: open it with Edit in Source \
+                                      Drawing";
+
+/// Why a view other than one of a single occurrence cannot be oriented in
+/// its component (mitcad#3661).
+const ORIENT_IN_COMPONENT: &str = "a view is oriented in its component only when it shows one \
+                                   occurrence: choose the occurrence to show, or orient it in \
+                                   the assembly";
 
 /// A body where a drawing's view shows it.
 #[derive(Debug, Clone, PartialEq)]
@@ -595,11 +712,14 @@ pub(super) struct SheetDrawn {
     /// (mitcad#3466): their anchors on the sheet, the line's start's
     /// first.
     pub(super) letters: BTreeMap<u32, [P2; 2]>,
+    /// Each linked drawing view shown (mitcad#3661) drawn in its design,
+    /// or why it cannot be.
+    pub(super) linked: BTreeMap<u32, Result<Arc<LinkedDrawn>, String>>,
 }
 
 /// A scale a command asks for.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum ScaleInput {
+pub(super) enum ScaleInput {
     /// After its parent (`"parent"` or null).
     Parent,
     /// One of ISO 5455's that fits the sheet (`"fit"`, a base view's).
@@ -609,7 +729,7 @@ enum ScaleInput {
 
 /// A scale in a command: `"1:2"`, `"2:1"` or a number; `"parent"` or null
 /// for the parent's; `"fit"` for one that fits the sheet.
-fn scale_value(value: &Value) -> Result<ScaleInput, ApiError> {
+pub(super) fn scale_value(value: &Value) -> Result<ScaleInput, ApiError> {
     let scale = match value {
         Value::Null => return Ok(ScaleInput::Parent),
         Value::String(s) if s == "parent" => return Ok(ScaleInput::Parent),
@@ -653,14 +773,22 @@ pub(super) fn along_an_axis(spec: &ViewSpec) -> bool {
 /// view `id` on sheet `si`.
 fn only_subject(old: &Drawing, changed: &Drawing, si: usize, id: u32) -> bool {
     let mut probe = old.clone();
-    let subject = changed.sheets[si].view(id).map(|v| v.subject.clone());
-    if let (Some(i), Some(subject)) = (probe.sheets[si].view_index(id), subject) {
+    let subject = changed.sheets[si]
+        .view(id)
+        .map(|v| (v.subject.clone(), v.scope.clone()));
+    if let (Some(i), Some((subject, scope))) = (probe.sheets[si].view_index(id), subject) {
         probe.sheets[si].views[i].subject = subject;
+        // What it stands for goes with it (mitcad#3649).
+        probe.sheets[si].views[i].scope = scope;
     }
     probe == *changed
 }
 
-fn path_from(assembly: &Assembly, component: ComponentUid, path: &[OccurrenceUid]) -> bool {
+pub(super) fn path_from(
+    assembly: &Assembly,
+    component: ComponentUid,
+    path: &[OccurrenceUid],
+) -> bool {
     let mut at = component;
     for o in path {
         match assembly.occurrence(*o) {
@@ -745,7 +873,7 @@ thread_local! {
 
 /// What a view's projection or shading says while the `drawing` query
 /// draws only from the cache and the cache does not have it (mitcad#1997).
-const NOT_CACHED: &str = "not projected yet";
+pub(super) const NOT_CACHED: &str = "not projected yet";
 
 /// Runs `work` without asking the kernel for projections or shadings that
 /// the cache does not hold (mitcad#1997): those fail with [`NOT_CACHED`];
@@ -759,7 +887,7 @@ fn from_cache<T>(work: impl FnOnce() -> T) -> (T, bool) {
 
 /// Whether a projection or shading the cache does not hold must not be
 /// made now ([`from_cache`]); noted as missed when so.
-fn cache_only() -> bool {
+pub(super) fn cache_only() -> bool {
     CACHE_ONLY.with(|c| match c.get() {
         Some(_) => {
             c.set(Some(true));
@@ -951,7 +1079,7 @@ pub(super) fn view_key(tag: &str, shown: &[(BodyUid, u128, Transform)], spec: &V
 /// title block gives the whole frame, one without a frame too the whole
 /// sheet within its margins (mitcad#2325): the views keep 4 mm off the
 /// lines drawn, and only off them.
-fn view_area(sheet: &DrawingSheet) -> (P2, P2) {
+pub(super) fn view_area(sheet: &DrawingSheet) -> (P2, P2) {
     const GAP: f64 = 4.0;
     let (width, height) = sheet.dimensions();
     let ((min, max), bottom, gap, bottom_gap) = match &sheet.template {
@@ -1261,7 +1389,7 @@ fn align(sheet: &mut DrawingSheet) {
 /// overlapping, when no way finds room. A view beside its parent moves
 /// away from it only: the other way would take it past its parent, to
 /// the wrong side.
-fn clear_of(
+pub(super) fn clear_of(
     boxes: &[Bounds],
     area: (P2, P2),
     target: P2,
@@ -1611,15 +1739,18 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             DrawingCommand::AddSheet(c) => {
                 let old = self.find_drawing(&c.drawing)?.clone();
                 let mut changed = old.clone();
-                // The last sheet's setup, without its views and its text
-                // notes (their ids are the drawing's, mitcad#742).
+                // The last sheet's setup, without its views, its linked
+                // views, its text notes and what is drawn on it (their ids
+                // are the drawing's, mitcad#742).
                 let mut sheet = old
                     .sheets
                     .last()
                     .cloned()
                     .unwrap_or_else(|| DrawingSheet::new(""));
                 sheet.views.clear();
+                sheet.linked.clear();
                 sheet.notes.clear();
+                sheet.sketch.clear();
                 sheet.name = (1..)
                     .map(|n| format!("Sheet{n}"))
                     .find(|n| !old.sheets.iter().any(|s| s.name == *n))
@@ -1703,9 +1834,62 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         c.drawing
                     )));
                 }
+                // A linked drawing view's views are its own drawing's
+                // (mitcad#3661).
+                if let Some(parent) = c.parent
+                    && self.find_drawing(&c.drawing)?.find_linked(parent).is_some()
+                {
+                    return Err(ApiError(LINKED_IS_ITS_DRAWINGS.to_owned()));
+                }
                 self.add_view_command(*c)
             }
             DrawingCommand::EditView(c) => {
+                // A linked drawing view (mitcad#3661) is moved, scaled,
+                // hidden and shown here; the rest is its own drawing's.
+                let drawing = self.find_drawing(&c.drawing)?;
+                if drawing.find_linked(c.view).is_some() {
+                    let old = drawing.clone();
+                    let other = c.style.is_some()
+                        || c.label.is_some()
+                        || c.label_offset.is_some()
+                        || c.label_move.is_some()
+                        || c.letter_move.is_some()
+                        || c.letter_reset.is_some()
+                        || c.direction.is_some()
+                        || c.subject.is_some()
+                        || c.side.is_some()
+                        || c.letter.is_some()
+                        || c.hatch.is_some()
+                        || c.flip
+                        || c.bounded.is_some()
+                        || c.center.is_some()
+                        || c.radius.is_some()
+                        || c.breaks.is_some()
+                        || c.add_break.is_some()
+                        || c.local_sections.is_some()
+                        || c.add_local_section.is_some()
+                        || c.local_section_depth.is_some()
+                        || c.remove_local_section.is_some()
+                        || c.aligned.is_some()
+                        || c.center_marks.is_some()
+                        || c.retrieved_dimensions.is_some()
+                        || c.model_annotations.is_some()
+                        || c.rotation.is_some()
+                        || c.explode.is_some()
+                        || c.bend_notes.is_some()
+                        || c.frame.is_some()
+                        || c.camera.is_some();
+                    return drawing_linked::edit_linked_view(
+                        self,
+                        &old,
+                        c.view,
+                        c.place,
+                        c.shift,
+                        c.scale.as_ref(),
+                        c.hidden,
+                        other,
+                    );
+                }
                 // A cut sheet's parts (mitcad#853) move and turn as views do.
                 if self.find_drawing(&c.drawing)?.cut_sheet.is_none() {
                     return self.edit_view_command(*c);
@@ -1760,6 +1944,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     return self.delete_cut_parts(&drawing, &[view]);
                 }
                 let old = self.find_drawing(&drawing)?.clone();
+                if old.find_linked(view).is_some() {
+                    return drawing_linked::delete_linked_view(self, &old, view);
+                }
                 let (index, _) = old
                     .find_view(view)
                     .ok_or_else(|| ApiError(format!("{} has no view {view}", old.name)))?;
@@ -1774,7 +1961,14 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 )?;
                 Ok(json!({"drawing": old.uid, "deleted": gone}))
             }
-            DrawingCommand::AddAnnotation(c) => self.add_drawing_annotation(*c),
+            DrawingCommand::AddAnnotation(c) => {
+                if let Some(view) = c.view
+                    && self.find_drawing(&c.drawing)?.find_linked(view).is_some()
+                {
+                    return Err(ApiError(LINKED_IS_ITS_DRAWINGS.to_owned()));
+                }
+                self.add_drawing_annotation(*c)
+            }
             DrawingCommand::EditAnnotation(c) => self.edit_drawing_annotation(*c),
             DrawingCommand::DeleteAnnotation {
                 drawing,
@@ -1809,6 +2003,75 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 self.set_drawing(old.uid, label, changed)?;
                 Ok(json!({"drawing": old.uid, "sheet": to}))
             }
+            // `Sheet<n>` names follow the sheets' places, custom names
+            // stay (mitcad#3650). One undo step; none when every default
+            // name already matches its place.
+            DrawingCommand::RenumberSheets { drawing } => {
+                let old = self.find_drawing(&drawing)?.clone();
+                let mut changed = old.clone();
+                let renamed = changed.renumber_sheets();
+                if renamed > 0 {
+                    let label = format!("Renumber Sheets of {}", old.name);
+                    self.set_drawing(old.uid, label, changed)?;
+                }
+                Ok(json!({"drawing": old.uid, "renamed": renamed}))
+            }
+            // The duplicate right after its sheet, its items with fresh
+            // ids (mitcad#3651). One undo step.
+            DrawingCommand::DuplicateSheet { drawing, sheet } => {
+                let old = self.find_drawing(&drawing)?.clone();
+                let mut changed = old.clone();
+                let at = changed
+                    .duplicate_sheet(sheet, &mut |also: &[String]| {
+                        self.next_datum_letter_besides(also)
+                    })
+                    .map_err(ApiError)?;
+                let label = format!("Duplicate {} of {}", old.sheets[sheet].name, old.name);
+                align(&mut changed.sheets[at]);
+                let name = changed.sheets[at].name.clone();
+                if !changed.sheets[at].views.is_empty() {
+                    self.project_sheet(&changed, at)?;
+                }
+                self.set_drawing(old.uid, label, changed)?;
+                Ok(json!({"drawing": old.uid, "sheet": at, "name": name}))
+            }
+            // Copied items pasted with fresh ids, at `at` (the group's
+            // anchor there) or moved by `offset` (mitcad#3651). One undo
+            // step.
+            DrawingCommand::PasteItems(c) => {
+                let old = self.find_drawing(&c.drawing)?.clone();
+                let offset = match (c.at, c.offset) {
+                    (Some(at), _) => [at[0] - c.items.anchor[0], at[1] - c.items.anchor[1]],
+                    (None, Some(by)) => by,
+                    (None, None) => [0.0, 0.0],
+                };
+                if !offset.iter().all(|v| v.is_finite()) {
+                    return Err(ApiError("the place to paste at is not a point".to_owned()));
+                }
+                let mut changed = old.clone();
+                let pasted = changed
+                    .paste_items(c.sheet, &c.items, offset, &mut |also: &[String]| {
+                        self.next_datum_letter_besides(also)
+                    })
+                    .map_err(ApiError)?;
+                let count = pasted.views.len() + pasted.annotations.len();
+                if count == 0 {
+                    return Err(ApiError("nothing was copied to paste".to_owned()));
+                }
+                align(&mut changed.sheets[c.sheet]);
+                if !pasted.views.is_empty() {
+                    self.project_sheet(&changed, c.sheet)?;
+                }
+                let label = format!("Paste {count} items into {}", old.name);
+                self.set_drawing(old.uid, label, changed)?;
+                Ok(json!({
+                    "drawing": old.uid,
+                    "sheet": c.sheet,
+                    "views": pasted.views,
+                    "annotations": pasted.annotations,
+                }))
+            }
+            DrawingCommand::AddLinkedView(c) => drawing_linked::add_linked_view(self, *c),
         }
     }
 
@@ -2185,7 +2448,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // Its base view's explode view (mitcad#2113): the bodies at
                 // their explode places, the trail lines drawn after the
                 // projection; one that is gone draws it assembled.
-                let trails = match sheet.explode(view.id) {
+                let mut trails = match sheet.explode(view.id) {
                     None => Vec::new(),
                     Some(name) => match self.explode_state(&name, None) {
                         Ok(explode) if explode.component == drawing.component => {
@@ -2205,6 +2468,19 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         }
                     },
                 };
+                // Oriented in its component (mitcad#3661): the bodies, and
+                // the explode's trail lines, in its occurrence's own
+                // coordinates, so that how the assembly places it changes
+                // nothing of the view, its derived views or its picks.
+                if let Some(back) = self.frame_back(drawing.component, sheet, view.id) {
+                    for s in &mut shown {
+                        s.transform = back.after(&s.transform);
+                    }
+                    for (from, to) in &mut trails {
+                        *from = back.apply_point(*from);
+                        *to = back.apply_point(*to);
+                    }
+                }
                 // A section (and its details and broken views) leaves
                 // whole the bodies not sectioned (mitcad#3135), as a local
                 // section does (mitcad#3519).
@@ -2698,7 +2974,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             orientation: sheet.orientation,
             projection: sheet.projection,
         };
-        let composed = compose::render(
+        let mut composed = compose::render(
             &setup,
             &sheet.annotations,
             units,
@@ -2707,6 +2983,29 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             &content,
             warnings,
         );
+        // The views of linked designs' drawings (mitcad#3661), drawn in
+        // their designs and moved to their places; one that cannot be
+        // keeps its place and says why.
+        let mut linked = BTreeMap::new();
+        for view in sheet.linked.iter().filter(|l| !l.hidden) {
+            let drawn = drawing_linked::linked_drawn(self, view, None);
+            match &drawn {
+                Ok(d) => {
+                    composed
+                        .sheet
+                        .groups
+                        .extend(drawing_linked::placed_groups(view, d));
+                    for w in &d.warnings {
+                        composed.warnings.push(format!("view {}: {w}", view.id));
+                    }
+                }
+                Err(e) if e != NOT_CACHED => {
+                    composed.warnings.push(format!("view {}: {e}", view.id));
+                }
+                Err(_) => {}
+            }
+            linked.insert(view.id, drawn);
+        }
         phases.mark("compose");
         Ok(SheetDrawn {
             composed,
@@ -2715,6 +3014,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             title_fields,
             model_items: annotated.model_items,
             letters,
+            linked,
         })
     }
 
@@ -2723,6 +3023,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             .drawings()
             .iter()
             .map(|d| {
+                // Its views out of date with what they stand for
+                // (mitcad#3649), for the rows and the sheets' tabs.
+                let reviews = drawing_review::drawing_reviews(self, d);
                 // A cut sheet (mitcad#853): its material's size and its
                 // parts as its sheet's views.
                 let sheets: Vec<Value> = match &d.cut_sheet {
@@ -2732,18 +3035,35 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                         mitcad_model_drawing::trim_number(cut.height, 3)),
                         "views": cut.parts.len(),
                     })],
-                    None => d.sheets.iter().map(|s| json!({
-                        "name": s.name,
-                        "size": s.size.name(),
-                        "views": s.views.len(),
-                        // What the sheet holds, for the Drawings card's
-                        // rows under it (mitcad#2620): whether its frame
-                        // and its title block are drawn, and its views
-                        // with their annotations.
-                        "frame": s.template.as_ref().is_none_or(|t| t.show_frame),
-                        "title_block": s.template.as_ref().is_none_or(|t| t.show_title_block),
-                        "contents": s.views.iter().map(|v| sheet_view_row(s, v)).collect::<Vec<_>>(),
-                    })).collect(),
+                    None => d.sheets.iter().map(|s| {
+                        let mut contents: Vec<Value> =
+                            s.views.iter().map(|v| sheet_view_row(s, v)).collect();
+                        drawing_review::add_review(&mut contents, s, &reviews);
+                        contents.extend(s.linked.iter().map(|l| json!({
+                            // A linked drawing view (mitcad#3661).
+                            "view": l.id,
+                            "type": "linked",
+                            "parent": Value::Null,
+                            "letter": Value::Null,
+                            "label": l.label(),
+                            "hidden": l.hidden,
+                            "annotations": [],
+                        })));
+                        json!({
+                            "name": s.name,
+                            "size": s.size.name(),
+                            "views": s.views.len() + s.linked.len(),
+                            // What the sheet holds, for the Drawings card's
+                            // rows under it (mitcad#2620): whether its frame
+                            // and its title block are drawn, and its views
+                            // with their annotations.
+                            "frame": s.template.as_ref().is_none_or(|t| t.show_frame),
+                            "title_block": s.template.as_ref().is_none_or(|t| t.show_title_block),
+                            "contents": contents,
+                            // Its views marked out of date (mitcad#3649).
+                            "out_of_date_views": drawing_review::sheet_summary(s, &reviews),
+                        })
+                    }).collect(),
                 };
                 json!({
                     "drawing": d.uid,
@@ -2786,6 +3106,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             (draw(), false)
         };
         let drawn = if missed { None } else { Some(drawn?) };
+        // Its views out of date with what they stand for (mitcad#3649), on
+        // every sheet: worked out from the definitions and the design's
+        // placements, nothing projected.
+        let reviews = drawing_review::drawing_reviews(self, drawing);
         let sheets: Vec<Value> = drawing
             .sheets
             .iter()
@@ -2815,7 +3139,21 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     "units": sheet.units,
                     "annotations": sheet.annotations,
                     "views": current.views.iter().map(|v| view_json(&current, v)).collect::<Vec<_>>(),
+                    // Its views marked out of date, for its tab (mitcad#3649).
+                    "out_of_date_views": drawing_review::sheet_summary(sheet, &reviews),
                 });
+                // The views of linked designs' drawings (mitcad#3661) among
+                // its views: drawn, or why not, on the sheet drawn.
+                if let Some(views) = value["views"].as_array_mut() {
+                    drawing_review::add_review(views, sheet, &reviews);
+                    for view in &sheet.linked {
+                        let state = drawn
+                            .as_ref()
+                            .filter(|_| si == query.sheet)
+                            .and_then(|d| d.linked.get(&view.id));
+                        views.push(drawing_linked::linked_view_json(self, view, state));
+                    }
+                }
                 // Its hatching per body and occurrence (mitcad#3135), when
                 // it chose any.
                 if !sheet.hatches.is_empty() {
@@ -3028,6 +3366,33 @@ trait DrawingsLocal<K: Kernel> {
 
     /// Rejects the command whose job was cancelled (mitcad#1997).
     fn drawing_stop(&self) -> Result<(), ApiError>;
+
+    /// The placement of the occurrences `path` (from the drawing's
+    /// component) in that component's coordinates (mitcad#3661); the
+    /// identity for the component itself, None when it is not placed.
+    fn frame_of_path(&self, component: ComponentUid, path: &[OccurrenceUid]) -> Option<Transform>;
+
+    /// What turns a view's bodies from the drawing's component's
+    /// coordinates into its frame's (mitcad#3661): the inverse of its
+    /// occurrence's placement for a view oriented in its component, None
+    /// for one in the assembly's.
+    fn frame_back(
+        &self,
+        component: ComponentUid,
+        sheet: &DrawingSheet,
+        id: u32,
+    ) -> Option<Transform>;
+
+    /// A base view's direction from the 3D view's camera (mitcad#3661):
+    /// its vectors in the design's coordinates turned into those of the
+    /// frame `frame` of a view of `subject` in the drawing's component.
+    fn camera_direction(
+        &self,
+        component: ComponentUid,
+        subject: &Subject,
+        frame: ViewFrame,
+        camera: Camera,
+    ) -> Result<ViewDirection, ApiError>;
 }
 
 impl<K: Kernel> DrawingsLocal<K> for Document<K> {
@@ -3035,6 +3400,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         let (options, bodies) = layout_options(layout)?;
         let auto = self.auto_drawing(&options, &bodies)?;
         let mut drawing = auto.drawing;
+        // What its views' bodies stand for (mitcad#3649): the whole design
+        // as shown, or the bodies chosen (one sheet per body is a choice).
+        let whole = bodies.is_empty() && !options.per_body;
+        drawing_review::laid_out_scopes(self, &mut drawing, whole);
         // A kept drawing is dated when it is drawn, unless dated.
         if options.date.is_none() {
             for sheet in &mut drawing.sheets {
@@ -3148,6 +3517,19 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         if c.subject.is_some() && c.kind != ViewType::Base {
             return Err(ApiError("only a base view has a subject".to_owned()));
         }
+        if (c.frame.is_some() || c.camera.is_some()) && c.kind != ViewType::Base {
+            return Err(ApiError(
+                "only a base view is oriented in a frame of its own; the others take their base \
+                 view's"
+                    .to_owned(),
+            ));
+        }
+        if c.camera.is_some() && c.direction.is_some() {
+            return Err(ApiError(
+                "a base view takes either a direction or the camera's, not both".to_owned(),
+            ));
+        }
+        let mut frame = ViewFrame::Assembly;
         let parent_of = |parent: Option<u32>| parent_view(sheet, parent);
         let asked = c
             .scale
@@ -3169,6 +3551,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         let mut place: Option<P2> = None;
         let mut middle: Option<P2> = c.at;
         let mut away: Option<P2> = None;
+        // What a base view's recorded bodies stand for (mitcad#3649).
+        let mut placed_scope = None;
         let (kind, subject) = match c.kind {
             ViewType::Base => {
                 let direction = match &c.direction {
@@ -3182,9 +3566,28 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 }
                 // The whole component: the bodies shown now, recorded
                 // (mitcad#1293), so that hiding, showing or adding
-                // components later leaves the view as it is.
-                let subject = c.subject.clone().unwrap_or_default();
-                let subject = self.recorded_subject(old.component, &subject, false)?;
+                // components later leaves the view as it is; with what
+                // else the component holds (mitcad#3649), so that it can
+                // say when components are added.
+                let asked = c.subject.clone().unwrap_or_default();
+                let subject = self.recorded_subject(old.component, &asked, false)?;
+                let (subject, scope) =
+                    drawing_review::placed_scope(self, old.component, &asked, subject);
+                placed_scope = scope;
+                // Oriented in its component when it shows one occurrence,
+                // else in the assembly (mitcad#3661); the component's frame
+                // only for one occurrence.
+                frame = c.frame.unwrap_or_else(|| ViewFrame::default_for(&subject));
+                if frame.effective(&subject) != frame {
+                    return Err(ApiError(ORIENT_IN_COMPONENT.to_owned()));
+                }
+                // Current View: the camera's direction in the view's frame.
+                let direction = match c.camera {
+                    Some(camera) => {
+                        self.camera_direction(old.component, &subject, frame, camera)?
+                    }
+                    None => direction,
+                };
                 // A Flat Pattern's view looks along its pattern's frame
                 // (mitcad#2280), whatever direction is given; a body whose
                 // pattern cannot be made is refused with the reason.
@@ -3293,6 +3696,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             lines: Vec::new(),
             explode: drawing_explode(self, c.explode.as_deref(), old.component)?,
             hidden: false,
+            scope: placed_scope,
+            frame,
         });
         changed.check().map_err(ApiError)?;
         phases.mark("define");
@@ -3596,8 +4001,62 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         direction: ViewDirection::Given { toward_eye, x_axis },
                     };
                 }
+                // What it stands for (mitcad#3649): Update from Model keeps
+                // what was taken out of it on purpose, an edited list of
+                // bodies (its Shows) changes that.
+                let (recorded, scope) = match &c.subject {
+                    Some(asked) => drawing_review::edited_scope(self, old.component, view, asked),
+                    None => (None, None),
+                };
+                let subject = recorded.unwrap_or(subject);
+                if update && matches!(&subject, Subject::Bodies { bodies } if bodies.is_empty()) {
+                    return Err(ApiError(format!(
+                        "view {id} leaves out everything the 3D view shows: check what it is \
+                         to show in its Shows"
+                    )));
+                }
                 view.subject = Some(subject);
+                view.scope = scope;
             }
+            // Warn When View Is Out of Date (mitcad#3649).
+            if let Some(on) = c.warn_out_of_date {
+                drawing_review::set_warning(view, on).map_err(ApiError)?;
+            }
+            // Its frame (mitcad#3661): as given, or the assembly's once it
+            // no longer shows one occurrence, so that what it looks in is
+            // what it keeps and the panel shows.
+            if (c.frame.is_some() || c.camera.is_some())
+                && !matches!(view.kind, ViewKind::Base { .. })
+            {
+                return Err(ApiError(
+                    "only a base view is oriented in a frame of its own; the others take their \
+                     base view's"
+                        .to_owned(),
+                ));
+            }
+            if c.camera.is_some() && c.direction.is_some() {
+                return Err(ApiError(
+                    "a base view takes either a direction or the camera's, not both".to_owned(),
+                ));
+            }
+            let shows = view.subject.clone().unwrap_or_default();
+            match c.frame {
+                Some(frame) if frame.effective(&shows) != frame => {
+                    return Err(ApiError(ORIENT_IN_COMPONENT.to_owned()));
+                }
+                Some(frame) => view.frame = frame,
+                None if view.frame.effective(&shows) != view.frame => {
+                    view.frame = ViewFrame::Assembly;
+                }
+                None => {}
+            }
+            // Current View: the camera's direction in the view's frame.
+            let camera = match c.camera {
+                Some(camera) => {
+                    Some(self.camera_direction(old.component, &shows, view.frame, camera)?)
+                }
+                None => None,
+            };
             // A Flat Pattern view's bend notes (mitcad#2280).
             if let Some(on) = c.bend_notes {
                 match &mut view.subject {
@@ -3635,7 +4094,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             // annotations along (`follow_turns` below, mitcad#729).
             match &mut view.kind {
                 ViewKind::Base { direction } => {
-                    if let Some(d) = &c.direction {
+                    if c.direction.is_some() || camera.is_some() {
                         if flat {
                             return Err(ApiError(
                                 "a Flat Pattern view looks square onto its blank: its \
@@ -3643,7 +4102,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                                     .to_owned(),
                             ));
                         }
-                        *direction = direction_value(d)?;
+                        *direction = match (&c.direction, camera) {
+                            (Some(d), _) => direction_value(d)?,
+                            (None, Some(given)) => given,
+                            (None, None) => *direction,
+                        };
                     }
                 }
                 ViewKind::Projected { side, .. } => {
@@ -3826,6 +4289,71 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             follow_turns(&old.sheets[si], sheet)?;
             align(sheet);
         }
+        // Oriented in another frame (mitcad#3661): the sections drawn from
+        // it keep cutting where they cut, their planes turned into the new
+        // frame's coordinates.
+        let (was, now) = (old.sheets[si].frame(id), changed.sheets[si].frame(id));
+        if was != now {
+            let path = |sheet: &DrawingSheet| match sheet.subject(id) {
+                Subject::Occurrence { occurrence } => Some(occurrence.0),
+                _ => None,
+            };
+            let map = match now {
+                ViewFrame::Component => path(&changed.sheets[si])
+                    .and_then(|p| self.frame_of_path(old.component, &p))
+                    .map(|placed| inverse(&placed)),
+                ViewFrame::Assembly => {
+                    path(&old.sheets[si]).and_then(|p| self.frame_of_path(old.component, &p))
+                }
+            };
+            if let Some(map) = map {
+                let sheet = &mut changed.sheets[si];
+                let from = sheet.dependents(id);
+                for view in sheet.views.iter_mut().filter(|v| from.contains(&v.id)) {
+                    if let ViewKind::Section { origin, normal, .. } = &mut view.kind {
+                        *origin = map.apply_point(*origin);
+                        *normal = map.apply_vector(*normal);
+                    }
+                }
+                // And the details keep enlarging what they enlarged: each
+                // circle's centre, a point of its parent's view, taken into
+                // the model, turned into the new frame and seen again in the
+                // parent's view as it is now.
+                let mut centers: Vec<(u32, P2)> = Vec::new();
+                for view in changed.sheets[si]
+                    .views
+                    .iter()
+                    .filter(|v| from.contains(&v.id))
+                {
+                    let ViewKind::Detail { parent, center, .. } = &view.kind else {
+                        continue;
+                    };
+                    let (Ok((eye, x)), Ok((new_eye, new_x))) = (
+                        old.sheets[si].axes(*parent),
+                        changed.sheets[si].axes(*parent),
+                    ) else {
+                        continue;
+                    };
+                    let y = cross(eye, x);
+                    let point: Vec3 = std::array::from_fn(|k| center[0] * x[k] + center[1] * y[k]);
+                    let point = map.apply_point(point);
+                    centers.push((
+                        view.id,
+                        [dot(point, new_x), dot(point, cross(new_eye, new_x))],
+                    ));
+                }
+                for (id, moved) in centers {
+                    if let Some(ViewKind::Detail { center, .. }) = changed.sheets[si]
+                        .views
+                        .iter_mut()
+                        .find(|v| v.id == id)
+                        .map(|v| &mut v.kind)
+                    {
+                        *center = moved;
+                    }
+                }
+            }
+        }
         if fit {
             // One of ISO 5455's scales that fits its box on the sheet: from
             // its bodies' boxes where it can (mitcad#1997), else from its
@@ -3872,6 +4400,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             && c.add_local_section.is_none()
             && c.local_section_depth.is_none()
             && c.remove_local_section.is_none()
+            && c.frame.is_none()
+            && c.camera.is_none()
             && turn.is_none()
         {
             format!("Move view {id} of {}", old.name)
@@ -4150,9 +4680,15 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         }
         // A Flat Pattern view along its pattern's frame now (mitcad#2280).
         let spec = self.current_sheet(drawing.component, sheet).spec(id).ok()?;
-        let (shown, _) = self
+        let (mut shown, _) = self
             .subject_shown(drawing.component, &sheet.subject(id))
             .ok()?;
+        // In its component's own coordinates (mitcad#3661).
+        if let Some(back) = self.frame_back(drawing.component, sheet, id) {
+            for s in &mut shown {
+                s.transform = back.after(&s.transform);
+            }
+        }
         // The corners of each body's box where the view shows it, in the
         // view's coordinates: a box that holds the view's lines. The
         // bodies' boxes measured beside each other where the kernel can
@@ -4190,6 +4726,62 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         } else {
             Ok(())
         }
+    }
+
+    fn frame_of_path(&self, component: ComponentUid, path: &[OccurrenceUid]) -> Option<Transform> {
+        let prefix = self.assembly().paths_to(component).into_iter().next()?;
+        let mut full = prefix.clone();
+        full.extend_from_slice(path);
+        Some(inverse(&self.path_transform(&prefix)).after(&self.path_transform(&full)))
+    }
+
+    fn frame_back(
+        &self,
+        component: ComponentUid,
+        sheet: &DrawingSheet,
+        id: u32,
+    ) -> Option<Transform> {
+        if sheet.frame(id) != ViewFrame::Component {
+            return None;
+        }
+        let Subject::Occurrence { occurrence } = sheet.subject(id) else {
+            return None;
+        };
+        self.frame_of_path(component, &occurrence.0)
+            .map(|placed| inverse(&placed))
+    }
+
+    fn camera_direction(
+        &self,
+        component: ComponentUid,
+        subject: &Subject,
+        frame: ViewFrame,
+        camera: Camera,
+    ) -> Result<ViewDirection, ApiError> {
+        // The design's coordinates into the drawing's component's, then
+        // into the occurrence's own for a view oriented in it.
+        let prefix = self
+            .assembly()
+            .paths_to(component)
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        let mut placed = self.path_transform(&prefix);
+        if let (ViewFrame::Component, Subject::Occurrence { occurrence }) =
+            (frame.effective(subject), subject)
+        {
+            let mut full = prefix;
+            full.extend_from_slice(&occurrence.0);
+            placed = self.path_transform(&full);
+        }
+        let back = inverse(&placed);
+        ViewDirection::looking(
+            back.apply_vector(camera.toward_eye),
+            back.apply_vector(camera.up),
+        )
+        .ok_or_else(|| {
+            ApiError("a view's direction and its up direction must not be parallel".to_owned())
+        })
     }
 }
 
@@ -4261,6 +4853,9 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         "explode": sheet.explode(view.id),
         // Hidden on the sheet (mitcad#2620): listed, not drawn.
         "hidden": view.hidden,
+        // Whose coordinates it looks in (mitcad#3661): `component` (its one
+        // occurrence's own) or `assembly`; its base view's.
+        "frame": sheet.frame(view.id).key(),
     });
     match &view.kind {
         ViewKind::Base { direction } => {

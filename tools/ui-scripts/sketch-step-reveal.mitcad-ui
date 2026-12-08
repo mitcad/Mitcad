@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: MIT
+# A hidden sketch constraint revealed and deleted from its work step
+# (mitcad#3647, GitHub mitcad/Mitcad#1241), on sketch-step-reveal.json
+# (Sketch1: the line c5 with its Horizontal k8 made in one step s1, the
+# circle c7 in s2, and Tangent k9 between them as a step of its own, s3):
+#   1. Show constraints off: no constraint symbol is drawn.
+#   2. The pointer over the Tangent step draws k9's symbol; off the list,
+#      the symbol goes after the linger and the hidden display is back.
+#   3. Over the step again, then on to the symbol in the view: it stays
+#      while the pointer is on it, a click selects it, and it stays drawn
+#      while selected after the pointer has left; Delete deletes it, the
+#      reveal ends with it, and undo brings the constraint back without
+#      the reveal.
+#   4. A click on the Tangent step selects k9 and keeps it drawn after the
+#      pointer left the list; deselected, it goes.
+#   5. The Line step of four items: its cell reveals nothing as a whole;
+#      Horizontal k8's row draws k8. With the circle selected, the row's
+#      Delete deletes k8 alone: the line, its points and the circle stay.
+#   6. Show constraints on: the Tangent step's Delete deletes k9.
+#   7. Finish Sketch.
+# The linger is 5 s here (MITCAD_TEST_REVEAL_LINGER_MS), so that the
+# pointer reaches the symbol in time on a loaded machine. Run by
+# tools/ui-sketch-step-reveal-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Sketch steps: .*s1 add_line x4, s2 circle x2, s3 add_constraint x1' 30
+key F6
+wait-idle
+wait-log '^Sketch step s3 at ' 10
+wait-log '^Constraint k9 glyph at [0-9]+,[0-9]+ ' 10
+capture-undo-depth baseline
+
+# 1. Show constraints off.
+mark
+button '^Show constraints$' paletteConstraints
+wait-idle
+expect-widget-property paletteConstraints checked false
+
+# 2. The Tangent step's hover draws k9; off the list it goes again.
+mark
+hover-logged '^Sketch step s3 at '
+wait-log '^Sketch step s3 hover list: Tangent: k9 tangent$' 10
+wait-log '^Sketch step reveal: k9 \(hover\)$' 10
+wait-log '^Sketch step reveal drawn: k9$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-step-reveal-hover.png'
+mark
+leave-widget sketchItemList
+wait-log '^Sketch step hover list closed$' 10
+wait-log '^Sketch step reveal: none$' 15
+wait-log '^Sketch step reveal drawn: none$' 10
+expect-widget-property paletteConstraints checked false
+wait-idle
+
+# 3. On to the symbol: it stays, a click selects it, Delete deletes it.
+mark
+hover-logged '^Sketch step s3 at '
+wait-log '^Sketch step reveal: k9 \(hover\)$' 10
+leave-widget sketchItemList
+hover-logged '^Constraint k9 glyph at '
+click-logged '^Constraint k9 glyph at '
+wait-log '^Selected: 1 constraint \[constraint k9 of F1\]$' 10
+wait-log '^Sketch step reveal: k9 \(hover, selection\)$' 10
+expect-no-log '^Sketch step reveal: none$'
+# Off the symbol: the selection keeps it drawn.
+mark
+sketch-move -30 20
+wait-log '^Sketch step reveal: k9 \(selection\)$' 15
+wait-idle
+expect-no-log '^Sketch step reveal drawn: none$'
+mark
+key Delete
+wait-log '^Deleted k9$' 20
+wait-log '^Sketch step reveal: none$' 10
+wait-log '^Sketch steps: .*s2 circle x2$' 20
+wait-idle
+expect-undo-depth ${baseline} 1
+# Undo brings it back, without its reveal.
+mark
+key ctrl+z
+wait-log '^Sketch steps: .*s2 circle x2, s3 add_constraint x1' 20
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-no-log '^Sketch step reveal: k9'
+
+# 4. A click on the step keeps it drawn until it is deselected.
+mark
+click-logged '^Sketch step s3 at '
+wait-log '^Sketch step s3 clicked$' 10
+wait-log '^Selected: 1 constraint \[constraint k9 of F1\]$' 10
+wait-log '^Sketch step reveal: k9 \(hover, selection\)$' 10
+leave-widget sketchItemList
+wait-log '^Sketch step reveal: k9 \(selection\)$' 15
+expect-no-log '^Sketch step reveal drawn: none$'
+mark
+sketch-click -30 20
+wait-log '^Sketch step reveal: none$' 10
+wait-log '^Sketch step reveal drawn: none$' 10
+wait-idle
+
+# 5. The Line step: its cell reveals nothing, Horizontal's row k8; its
+#    row's Delete deletes k8 alone, the circle selected before or not.
+mark
+sketch-click 25 10
+wait-log '^Selected: 1 sketch curve' 10
+mark
+hover-logged '^Sketch step s1 at '
+wait-log '^Sketch step s1 hover list: Line: .*k8 horizontal' 10
+wait-log '^Sketch step item k8 at ' 10
+expect-no-log '^Sketch step reveal: k8'
+mark
+hover-logged '^Sketch step item k8 at '
+wait-log '^Sketch step item k8 hovered$' 10
+wait-log '^Sketch step reveal: k8 \(hover\)$' 10
+wait-log '^Sketch step reveal drawn: k8$' 10
+mark
+context-menu-logged '^Sketch step item k8 at ' 'Delete'
+wait-log '^Sketch step item k8 menu: Delete$' 10
+wait-log '^Deleted k8$' 20
+wait-log '^Sketch steps: .*s1 add_line x3, s2 circle x2, s3 add_constraint x1' 20
+wait-idle
+expect-no-log '^Deleted .*c7'
+expect-undo-depth ${baseline} 1
+leave-widget sketchItemList
+wait-log '^Sketch step reveal: none$' 15
+wait-idle
+
+# 6. Show constraints on: the Tangent step's own Delete.
+mark
+button '^Show constraints$' paletteConstraints
+wait-idle
+expect-widget-property paletteConstraints checked true
+mark
+context-menu-logged '^Sketch step s3 at ' 'Delete'
+wait-log '^Sketch step s3 menu: Delete$' 10
+wait-log '^Deleted k9$' 20
+wait-log '^Sketch steps: .*s1 add_line x3, s2 circle x2$' 20
+wait-idle
+expect-undo-depth ${baseline} 2
+leave-widget sketchItemList
+wait-idle
+
+# 7. Finish Sketch.
+mark
+command sketch.finish
+wait-log '^Sketch finished' 10
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

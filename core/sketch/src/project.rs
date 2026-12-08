@@ -2859,6 +2859,8 @@ fn drop_loose_points(def: &mut SketchDef, loose: &BTreeSet<EntityUid>) {
         if let super::pattern::PatternKind::Circular { center, .. } = &p.kind {
             used.insert(*center);
         }
+        // A guide curve (mitcad#3525).
+        used.extend(p.guide().map(|g| g.curve));
     }
     for t in &def.texts {
         used.extend(t.frame.iter().copied());

@@ -17,12 +17,13 @@ namespace mitcad {
 namespace {
 
 constexpr const char* kGroup = "dockState";
-constexpr const char* kFloatingPrefix = "dockState/floating/";
 
-QString key(const char* name) { return QStringLiteral("%1/%2").arg(QLatin1String(kGroup), QLatin1String(name)); }
+QString key(const QString& group, const char* name) { return QStringLiteral("%1/%2").arg(group, QLatin1String(name)); }
 
-QString floatingKey(const QString& dock, const char* name) {
-  return QStringLiteral("%1%2/%3").arg(QLatin1String(kFloatingPrefix), dock, QLatin1String(name));
+QString floatingPrefix(const QString& group) { return group + QStringLiteral("/floating/"); }
+
+QString floatingKey(const QString& group, const QString& dock, const char* name) {
+  return QStringLiteral("%1%2/%3").arg(floatingPrefix(group), dock, QLatin1String(name));
 }
 
 QList<QDockWidget*> docksOf(const QMainWindow& window) {
@@ -36,12 +37,23 @@ QString rectText(const QRect& rect) {
 } // namespace
 
 KeptDockState savedDockState(const QSettings& settings) {
+  return savedDockStateIn(settings, QLatin1String(kGroup));
+}
+
+void saveDockState(QSettings& settings, const KeptDockState& kept) {
+  forgetDockState(settings);
+  saveDockStateIn(settings, QLatin1String(kGroup), kept);
+}
+
+void forgetDockState(QSettings& settings) { settings.remove(QLatin1String(kGroup)); }
+
+KeptDockState savedDockStateIn(const QSettings& settings, const QString& group) {
   KeptDockState kept;
-  kept.version = settings.value(key("version"), 0).toInt();
-  kept.state = settings.value(key("state")).toByteArray();
-  kept.docks = settings.value(key("docks")).toStringList();
-  kept.shown = settings.value(key("shown")).toStringList();
-  const QString prefix = QLatin1String(kFloatingPrefix);
+  kept.version = settings.value(key(group, "version"), 0).toInt();
+  kept.state = settings.value(key(group, "state")).toByteArray();
+  kept.docks = settings.value(key(group, "docks")).toStringList();
+  kept.shown = settings.value(key(group, "shown")).toStringList();
+  const QString prefix = floatingPrefix(group);
   for (const QString& entry : settings.allKeys()) {
     if (!entry.startsWith(prefix)) {
       continue;
@@ -51,31 +63,34 @@ KeptDockState savedDockState(const QSettings& settings) {
       continue;
     }
     KeptDockState::Floating floating;
-    floating.frame = settings.value(floatingKey(dock, "frame")).toRect();
-    floating.geometry = settings.value(floatingKey(dock, "geometry")).toRect();
-    floating.screen = settings.value(floatingKey(dock, "screen")).toString();
+    floating.frame = settings.value(floatingKey(group, dock, "frame")).toRect();
+    floating.geometry = settings.value(floatingKey(group, dock, "geometry")).toRect();
+    floating.screen = settings.value(floatingKey(group, dock, "screen")).toString();
     kept.floating.insert(dock, floating);
   }
   return kept;
 }
 
-void saveDockState(QSettings& settings, const KeptDockState& kept) {
-  forgetDockState(settings);
+void saveDockStateIn(QSettings& settings, const QString& group, const KeptDockState& kept) {
+  // The group's whole state goes (its floating docks too), not the other
+  // keys a caller keeps beside it (a captured layout's name).
+  for (const char* name : {"version", "state", "docks", "shown"}) {
+    settings.remove(key(group, name));
+  }
+  settings.remove(group + QStringLiteral("/floating"));
   if (!kept.valid()) {
     return;
   }
-  settings.setValue(key("version"), kept.version);
-  settings.setValue(key("state"), kept.state);
-  settings.setValue(key("docks"), kept.docks);
-  settings.setValue(key("shown"), kept.shown);
+  settings.setValue(key(group, "version"), kept.version);
+  settings.setValue(key(group, "state"), kept.state);
+  settings.setValue(key(group, "docks"), kept.docks);
+  settings.setValue(key(group, "shown"), kept.shown);
   for (auto it = kept.floating.cbegin(); it != kept.floating.cend(); ++it) {
-    settings.setValue(floatingKey(it.key(), "frame"), it->frame);
-    settings.setValue(floatingKey(it.key(), "geometry"), it->geometry);
-    settings.setValue(floatingKey(it.key(), "screen"), it->screen);
+    settings.setValue(floatingKey(group, it.key(), "frame"), it->frame);
+    settings.setValue(floatingKey(group, it.key(), "geometry"), it->geometry);
+    settings.setValue(floatingKey(group, it.key(), "screen"), it->screen);
   }
 }
-
-void forgetDockState(QSettings& settings) { settings.remove(QLatin1String(kGroup)); }
 
 KeptDockState dockStateOf(QMainWindow& window, const QStringList& leftOut, const QStringList& shownOutside) {
   KeptDockState kept;

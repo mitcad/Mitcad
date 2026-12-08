@@ -18,12 +18,14 @@
 //! unlike a feature's reference, a tie finds every face of it. The name
 //! kept is the one assigned.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
+use std::sync::Arc;
 
-use super::{Document, ModelError, invalid};
+use super::{DocState, Document, ModelError, invalid};
+use crate::features::FeatureDef;
 use crate::features::renamed::faces_found;
-use crate::ids::{BodyUid, ComponentUid};
+use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::{Kernel, KernelError};
 use crate::topo::FaceName;
 
@@ -137,6 +139,58 @@ pub struct FaceAppearance {
 impl BodyAttributes {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+}
+
+impl DocState {
+    /// The surface bodies the Thicken features thicken: a (Thicken,
+    /// surface body) pair for each.
+    fn thicken_sources(&self) -> BTreeSet<(FeatureUid, BodyUid)> {
+        self.features
+            .iter()
+            .filter_map(|entry| match &entry.def {
+                FeatureDef::Thicken(def) => Some((entry.uid, def)),
+                _ => None,
+            })
+            .flat_map(|(uid, def)| def.bodies.iter().map(move |body| (uid, *body)))
+            .collect()
+    }
+
+    /// After a command, the state that follows `before`: a surface body
+    /// that a Thicken starts to thicken (a Thicken added, or an edit that
+    /// gives one a surface body it did not thicken before) is hidden in
+    /// the command's own undo step, so that the solid made of it is what
+    /// the view shows (mitcad#3730), as a sketch hides when a feature first
+    /// uses it ([`DocState::follow_sketch_use`]). Only a shown body whose
+    /// eye is set by hand changes (one that follows a condition,
+    /// mitcad#800, keeps it); its eye shows it again, and as which Thicken
+    /// thickens which body is compared, an edit that keeps them (another
+    /// thickness), a recompute or a reopen leaves a body shown by hand
+    /// shown. The bodies a Thicken joins to, cuts from or intersects with
+    /// are not its sources and stay as they are.
+    pub(crate) fn follow_thicken_use(&mut self, before: &DocState) {
+        let same = self.features.len() == before.features.len()
+            && self
+                .features
+                .iter()
+                .zip(&before.features)
+                .all(|(a, b)| Arc::ptr_eq(a, b));
+        if same {
+            return;
+        }
+        let was = before.thicken_sources();
+        let started: BTreeSet<BodyUid> = self
+            .thicken_sources()
+            .difference(&was)
+            .map(|(_, body)| *body)
+            .collect();
+        for body in started {
+            let mut attributes = self.body_attributes.get(&body).cloned().unwrap_or_default();
+            if attributes.visible && attributes.visible_when.is_none() {
+                attributes.visible = false;
+                self.body_attributes.insert(body, attributes);
+            }
+        }
     }
 }
 

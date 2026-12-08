@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: MIT
+# An ordinary visual style chosen while the rendered view shows
+# (mitcad#3777), on render-style-exit.json: a red 40 mm box. The render
+# worker (Cycles on the CPU, more samples than the test waits for, so that
+# frames keep coming) is entered with View › Visual Style › Rendered; one
+# choice of Shaded or Shaded with Visible Edges Only ends it: the worker
+# ends, the view shows that style's picture (the one taken before the
+# rendered view) and no later frame covers it, and the commands' actions,
+# which View › Visual Style and the navigation bar show, have the style
+# checked and Rendered not. Covered: the style that was chosen under the
+# rendered view (the reported case: before the fix the choice changed
+# nothing), another style, a style chosen while the first frame is still
+# on its way, and Rendered entered and left again with its own toggle,
+# which still returns to the style under it.
+# Run by tools/ui-render-style-exit-test.sh.
+wait-idle 600
+command view.fit
+wait-idle
+
+# The pictures of the two styles, before any rendered view.
+command view.style.visible_edges
+wait-idle
+sleep 300
+capture-view-image '${MITCAD_TEST_WORK}/visible-edges.png'
+command view.style.shaded
+wait-idle
+sleep 300
+capture-view-image '${MITCAD_TEST_WORK}/shaded.png'
+expect-command-checked view.style.shaded true
+expect-command-checked view.rendered false
+
+# 1. Shaded, the style under the rendered view, chosen once a frame shows.
+mark
+command view.rendered
+wait-log '^Render worker ready: Cycles' 120
+wait-log '^Render view \d+: first frame' 300
+wait-log '^Render frame view \d+ ' 300
+expect-command-checked view.rendered true
+expect-command-checked view.style.shaded true
+expect-view-image '${MITCAD_TEST_WORK}/shaded.png' changed
+mark
+command view.style.shaded
+wait-log '^Rendered view off$' 10
+wait-log '^Rendered view left for visual style Shaded$' 10
+wait-log '^Render worker ended$' 60
+expect-command-checked view.rendered false
+expect-command-checked view.style.shaded true
+expect-command-checked view.style.visible_edges false
+expect-view-image '${MITCAD_TEST_WORK}/shaded.png' same
+# No frame comes after the worker ended: the view keeps the style's
+# picture. (The mark comes now: frames the worker sent before the style's
+# command ran were shown, rightly, while Rendered was still on.)
+mark
+sleep 1500
+expect-no-log '^Render frame view \d+ '
+expect-view-image '${MITCAD_TEST_WORK}/shaded.png' same
+
+# 2. Shaded with Visible Edges Only, another style, chosen once a frame
+# shows.
+mark
+command view.rendered
+wait-log '^Render worker ready: Cycles' 120
+wait-log '^Render frame view \d+ ' 300
+expect-command-checked view.rendered true
+expect-view-image '${MITCAD_TEST_WORK}/visible-edges.png' changed
+mark
+command view.style.visible_edges
+wait-log '^Rendered view left for visual style Shaded with Visible Edges Only$' 10
+wait-log '^Render worker ended$' 60
+expect-command-checked view.rendered false
+expect-command-checked view.style.visible_edges true
+expect-command-checked view.style.shaded false
+expect-view-image '${MITCAD_TEST_WORK}/visible-edges.png' same
+mark
+sleep 1500
+expect-no-log '^Render frame view \d+ '
+expect-view-image '${MITCAD_TEST_WORK}/visible-edges.png' same
+
+# 3. Shaded while the first frame is still on its way: chosen right after
+# Rendered, before the worker is ready.
+mark
+command view.rendered
+command view.style.shaded
+wait-log '^Rendered view left for visual style Shaded$' 10
+wait-log '^Render worker ended$' 60
+expect-command-checked view.rendered false
+expect-command-checked view.style.shaded true
+expect-view-image '${MITCAD_TEST_WORK}/shaded.png' same
+mark
+sleep 3000
+expect-no-log '^Render frame view \d+ '
+expect-no-log '^Render view \d+: first frame'
+expect-view-image '${MITCAD_TEST_WORK}/shaded.png' same
+
+# 4. Rendered entered and left with its own toggle, twice: it returns to the
+# style under it (Shaded with Visible Edges Only) without a style's choice.
+command view.style.visible_edges
+wait-idle
+mark
+command view.rendered
+wait-log '^Render worker ready: Cycles' 120
+wait-log '^Render frame view \d+ ' 300
+mark
+command view.rendered
+wait-log '^Rendered view off$' 10
+wait-log '^Render worker ended$' 60
+expect-no-log '^Rendered view left for visual style '
+expect-command-checked view.rendered false
+expect-command-checked view.style.visible_edges true
+expect-view-image '${MITCAD_TEST_WORK}/visible-edges.png' same
+mark
+command view.rendered
+wait-log '^Render worker ready: Cycles' 120
+wait-log '^Render frame view \d+ ' 300
+expect-command-checked view.rendered true
+mark
+command view.rendered
+wait-log '^Rendered view off$' 10
+wait-log '^Render worker ended$' 60
+expect-command-checked view.rendered false
+expect-command-checked view.style.visible_edges true
+expect-view-image '${MITCAD_TEST_WORK}/visible-edges.png' same
+
+expect-never '^Render worker stopped'
+expect-never 'TestDriver: FAIL'

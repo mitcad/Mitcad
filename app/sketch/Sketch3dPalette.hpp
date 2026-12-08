@@ -136,6 +136,7 @@ private:
   bool rotateFieldEvent(QLineEdit* edit, const QString& axis, QEvent* event);
 
   Sketch3dController& m_c;
+  CommandRegistry& m_registry;
   QLabel* m_title = nullptr;
   // Checked; unchecking it turns the sketch back into 2D (mitcad#1544,
   // mitcad#1550).

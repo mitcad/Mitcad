@@ -488,6 +488,8 @@ impl SpatialSketchDef {
         }
         let entities = self.planar_entities();
         let index = EntityIndex::new(&entities);
+        // A size increment's dimension (mitcad#3525).
+        let dimensions = self.planar_dimensions();
         let mut bindings = Vec::new();
         for pattern in &records.patterns {
             let mut values = Vec::new();
@@ -497,7 +499,12 @@ impl SpatialSketchDef {
                     .map_err(|e| said_after("", &format!("{} ", pattern.id), &e))?;
                 values.push(v);
             }
-            bindings.extend(pattern.bindings(&values, &index));
+            if let (Some(k), Some(step)) = (pattern.size_dimension(), values.get(2))
+                && let Some(base) = dimensions.iter().find(|d| d.id == k).and_then(|d| d.value)
+            {
+                pattern.check_increment(value(base)?, *step)?;
+            }
+            bindings.extend(pattern.bindings(&values, &index, &dimensions));
         }
         let patterns = bindings.len();
         let constraints = self.planar_constraints();
@@ -506,7 +513,6 @@ impl SpatialSketchDef {
             &entities,
             &constraints,
         ));
-        let dimensions = self.planar_dimensions();
         let (anchors, left_out) = crate::offset::independent(
             &records.offsets,
             &entities,

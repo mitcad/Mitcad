@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QKeySequence>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepGProp_Face.hxx>
 #include <TopExp_Explorer.hxx>
@@ -335,10 +336,119 @@ QString sideOf(const Selection& faces, const CommandContext& model) {
 }
 
 // A hole's Hole Type options, also named by its hover text (mitcad#1235).
+// Static keys use literals so the table is independent of the
+// initialization order of the command constants in HoleSizes.cpp.
 const QVector<QPair<QString, QString>> kHoleTypes{{QStringLiteral("simple"), QStringLiteral("Simple")},
                                                   {QStringLiteral("counterbore"), QStringLiteral("Counterbore")},
                                                   {QStringLiteral("countersink"), QStringLiteral("Countersink")},
-                                                  {QStringLiteral("counterdrill"), QStringLiteral("Counterdrill")}};
+                                                  {QStringLiteral("counterdrill"), QStringLiteral("Counterdrill")},
+                                                  {QStringLiteral("nut_pocket"), QStringLiteral("Nut Pocket")}};
+
+[[maybe_unused]] constexpr const char* kNutPocketChoiceLabels[] = {
+    QT_TRANSLATE_NOOP("Choice", "Nut Pocket"), QT_TRANSLATE_NOOP("Choice", "Hex Nut (ISO 4032)"),
+    QT_TRANSLATE_NOOP("Choice", "Thin Nut (ISO 4035)"), QT_TRANSLATE_NOOP("Choice", "At Start"),
+    QT_TRANSLATE_NOOP("Choice", "Inside"), QT_TRANSLATE_NOOP("Choice", "Up to Face")};
+
+const QString kPocketPosition = QStringLiteral("pocket_position");
+const QString kPocketOffset = QStringLiteral("pocket_offset");
+const QString kPocketSlot = QStringLiteral("pocket_slot");
+const QString kPocketSlotMode = QStringLiteral("pocket_slot_mode");
+const QString kPocketAngle = QStringLiteral("pocket_angle");
+const QString kPocketSlotDistance = QStringLiteral("pocket_slot_distance");
+const QString kPocketObjectSuffix = QStringLiteral("_slot");
+const QString kPocketObject = QStringLiteral("object") + kPocketObjectSuffix;
+const QString kPocketLegacy = QStringLiteral("pocket_legacy_size");
+
+bool existingNutPocket(const CommandState& state) {
+  return nutPocket(state) && !state.object(kPocketSeat).isEmpty();
+}
+
+Choices pocketScrewSizes(const CommandState& state, const CommandContext& model) {
+  Choices choices;
+  const bool thin = state.choice(kPocketNut) == QStringLiteral("thin");
+  for (const HoleSize& size : holeSizeTable(model).sizes) {
+    const double nominal = size.size.mid(1).toDouble();
+    if (size.family == kMetric && nominal >= 3.0 && nominal <= 12.0 && (thin ? size.thinNut : size.nut)) {
+      choices.append({size.size, size.size});
+    }
+  }
+  return choices;
+}
+
+void fillPocketSize(CommandState& state, const CommandContext& model) {
+  const Choices sizes = pocketScrewSizes(state, model);
+  const QString current = state.choice(kScrewSize);
+  if (std::none_of(sizes.cbegin(), sizes.cend(), [&current](const auto& size) { return size.first == current; })) {
+    state.setChoice(kScrewSize, holeSizeTable(model).defaultSize);
+  }
+  fillSized(state, model);
+}
+
+void chooseHoleSize(CommandState& state, const CommandContext& model) {
+  if (nutPocket(state)) {
+    state.setChecked(kPocketLegacy, false);
+  }
+  fillSized(state, model);
+}
+
+void updatePocketSeat(CommandState& state, const CommandContext& model) {
+  if (!nutPocket(state)) {
+    state.setObject(kPocketSeat, {});
+    return;
+  }
+  QJsonObject seat;
+  const Selection& placement = state.items(QStringLiteral("at"));
+  if (state.choice(QStringLiteral("placement")) == QStringLiteral("face") && !placement.isEmpty() &&
+      placement.first().kind == SelectKind::Edge && isCircular(placement.first())) {
+    const TopoDS_Shape shape = model.itemShape(placement.first());
+    if (!shape.IsNull() && shape.ShapeType() == TopAbs_EDGE) {
+      const BRepAdaptor_Curve curve(TopoDS::Edge(shape));
+      if (curve.GetType() == GeomAbs_Circle) {
+        seat.insert(QStringLiteral("diameter"), 2.0 * curve.Circle().Radius());
+      }
+    }
+  }
+  state.setObject(kPocketSeat, seat);
+  fillPocketSize(state, model);
+}
+
+QVector<InputDef> nutPocketInputs() {
+  const auto inside = [](const CommandState& state) {
+    return nutPocket(state) && state.choice(kPocketPosition) == QStringLiteral("inside");
+  };
+  const auto hasSlot = [](const CommandState& state) { return nutPocket(state) && state.checked(kPocketSlot); };
+  const auto toFace = [hasSlot](const CommandState& state) {
+    return hasSlot(state) && state.choice(kPocketSlotMode) == QStringLiteral("face");
+  };
+  const auto byAngle = [hasSlot](const CommandState& state) {
+    return hasSlot(state) && state.choice(kPocketSlotMode) == QStringLiteral("angle");
+  };
+  return {
+      valueInput(kPocketClearance, QObject::tr("Nut Clearance"), ValueKind::Length, QStringLiteral("0.3 mm"))
+          .withSameLengthDefault().withStepMinimum(0.0).withOnChange(chooseHoleSize).withVisible(nutPocket),
+      sizedValueInput(kPocketWidth, QObject::tr("Width Across Flats"), ValueKind::Length, QStringLiteral("10.3 mm"))
+          .withStepMinimum(0.0, true).withVisible(nutPocket),
+      sizedValueInput(kPocketDepth, QObject::tr("Pocket Depth"), ValueKind::Length, QStringLiteral("5.3 mm"))
+          .withStepMinimum(0.0, true).withVisible(nutPocket),
+      choiceInput(kPocketPosition, QObject::tr("Pocket"),
+                  {{QStringLiteral("start"), QStringLiteral("At Start")},
+                   {QStringLiteral("inside"), QStringLiteral("Inside")}}, QStringLiteral("start"))
+          .withVisible(nutPocket),
+      valueInput(kPocketOffset, QObject::tr("Pocket Offset"), ValueKind::Length, QStringLiteral("5 mm"))
+          .withSameLengthDefault().withStepMinimum(0.0).withVisible(inside),
+      checkInput(kPocketSlot, QObject::tr("Insertion Slot"), false).withVisible(nutPocket),
+      choiceInput(kPocketSlotMode, QObject::tr("Slot Direction"),
+                  {{QStringLiteral("angle"), QStringLiteral("Angle")},
+                   {QStringLiteral("face"), QStringLiteral("Up to Face")}}, QStringLiteral("angle"))
+          .withVisible(hasSlot),
+      valueInput(kPocketAngle, QObject::tr("Pocket Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withVisible([toFace](const CommandState& state) { return nutPocket(state) && !toFace(state); }),
+      valueInput(kPocketSlotDistance, QObject::tr("Slot Distance"), ValueKind::Length, QStringLiteral("15 mm"))
+          .withSameLengthDefault().withStepMinimum(0.0, true).withVisible(byAngle),
+      selectionInput(kPocketObject, QObject::tr("Exit Face"), SelectKind::Face | SelectKind::Plane, 1, 1)
+          .withPlanesByDepth().withPlaces().withoutMeshes().withVisible(toFace),
+  };
+}
 
 // A thread's key value for the hover text (mitcad#1235): its designation
 // and class as the Thread panel shows them (`M76x2 6H`, a trapezoidal or a
@@ -1319,7 +1429,7 @@ bool printShapeOffered(const CommandState& state) {
   const bool tapped = state.choice(QStringLiteral("tap")) == QStringLiteral("tapped");
   const bool roundThread = tapped && (state.checked(QStringLiteral("modeled")) || tapers(state));
   const bool tapered = !tapped && nonZero(state, QStringLiteral("taper"));
-  return !pressFit(state) && !roundThread && !tapered;
+  return !pressFit(state) && !nutPocket(state) && !roundThread && !tapered;
 }
 
 bool flatRoof(const CommandState& state) { return printShapeOffered(state) && state.choice(kPrintShape) == kFlatRoof; }
@@ -1477,7 +1587,7 @@ CommandDef holeCommand(const CommandContext& context) {
               options.append({QStringLiteral("positions"), keptName(keptType(state))});
             }
             return options;
-          }),
+          }).withOnChange(updatePocketSeat),
       // Beside the placement (mitcad#656), on a face or from a sketch.
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withBesidePrevious(),
       // A kept placement's distances (mitcad#733).
@@ -1491,7 +1601,17 @@ CommandDef holeCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The hole's distance from the plane it is measured from, along the shaft"))
           .withVisible(keptIs(QStringLiteral("cylinder_offset"))),
   };
-  def.inputs += placeInputs(place);
+  auto placeFields = placeInputs(place);
+  const auto picked = placeFields.first().onPick;
+  const auto changed = placeFields.first().onChange;
+  placeFields.first().withOnPick([picked](const SelectionItem& item, CommandState& state, const CommandContext& model) {
+    picked(item, state, model);
+    updatePocketSeat(state, model);
+  }).withOnChange([changed](CommandState& state, const CommandContext& model) {
+    changed(state, model);
+    updatePocketSeat(state, model);
+  });
+  def.inputs += placeFields;
   // The handles at the hole where its component is seen (mitcad#1743); its
   // preview shows the material it removes, see-through red as a cut's.
   def.handlesSeenAt = [](const CommandState& state, const CommandContext& model) { return placeSeenAt(state, model); };
@@ -1517,7 +1637,15 @@ CommandDef holeCommand(const CommandContext& context) {
           .withVisible(choiceIs(QStringLiteral("extent"), QStringLiteral("to_object"))),
       // A press-fit hole is a simple one (mitcad#1517).
       choiceInput(QStringLiteral("type"), QObject::tr("Hole Type"), kHoleTypes, QStringLiteral("simple"))
-          .withOnChange(fillSized)
+          .withOnChange([](CommandState& state, const CommandContext& model) {
+            if (nutPocket(state)) {
+              state.setChoice(QStringLiteral("tap"), QStringLiteral("simple"));
+              state.setChecked(kPocketLegacy, false);
+              updatePocketSeat(state, model);
+            } else {
+              fillSized(state, model);
+            }
+          })
           .withVisible([](const CommandState& s) { return !pressFit(s); }),
       // Clearance (mitcad#903): the hole and its recesses for a screw size;
       // Press Fit (mitcad#1517): flats or crush ribs that grip a pin.
@@ -1531,7 +1659,7 @@ CommandDef holeCommand(const CommandContext& context) {
           .withOnChange([](CommandState& state, const CommandContext& model) {
             startTap(state, model);
             offerPrintedFit(state);
-          }),
+          }).withVisible([](const CommandState& state) { return !nutPocket(state); }),
       // A press-fit hole has a flat bottom (mitcad#1517).
       choiceInput(QStringLiteral("drill"), QObject::tr("Drill Point"),
                   {{QStringLiteral("angle"), QStringLiteral("Angle")}, {QStringLiteral("flat"), QStringLiteral("Flat")}},
@@ -1548,28 +1676,44 @@ CommandDef holeCommand(const CommandContext& context) {
             return options;
           })
           .withOnChange(startScrewFamily)
-          .withVisible(choiceIs(QStringLiteral("tap"), kClearance)),
+          .withVisible([](const CommandState& state) {
+            return state.choice(QStringLiteral("tap")) == kClearance && !nutPocket(state);
+          }),
+      choiceInput(kPocketNut, QObject::tr("Nut"),
+                  {{QStringLiteral("hex"), QStringLiteral("Hex Nut (ISO 4032)")},
+                   {QStringLiteral("thin"), QStringLiteral("Thin Nut (ISO 4035)")}}, QStringLiteral("hex"))
+          .withOnChange([](CommandState& state, const CommandContext& model) {
+            state.setChecked(kPocketLegacy, false);
+            fillPocketSize(state, model);
+          }).withVisible(nutPocket),
       choiceInput(kScrewSize, QObject::tr("Screw Size"), {}, holeSizeTable(context).defaultSize)
           .withTooltip(QObject::tr("The screw the hole is for; it sizes the hole and its recesses"))
-          .withChoices([&context](const CommandState& state) { return screwSizeChoices(state, context); })
-          .withOnChange(fillSized)
-          .withVisible(choiceIs(QStringLiteral("tap"), kClearance)),
+          .withChoices([&context](const CommandState& state) {
+            return nutPocket(state) ? pocketScrewSizes(state, context) : screwSizeChoices(state, context);
+          })
+          .withOnChange(chooseHoleSize)
+          .withVisible([](const CommandState& state) {
+            return nutPocket(state) || state.choice(QStringLiteral("tap")) == kClearance;
+          }),
       choiceInput(kFit, QObject::tr("Fit"), {}, holeSizeTable(context).defaultFit)
           .withTooltip(QObject::tr("Metric: ISO 273's Fine, Normal or Coarse; inch: Close, Normal or Loose"))
           .withChoices([&context](const CommandState& state) {
-            return holeSizeFamily(context, state.choice(kScrewFamily)).fits;
+            return holeSizeFamily(context, nutPocket(state) ? kMetric : state.choice(kScrewFamily)).fits;
           })
-          .withOnChange(fillSized)
-          .withVisible(choiceIs(QStringLiteral("tap"), kClearance)),
+          .withOnChange(chooseHoleSize)
+          .withVisible([](const CommandState& state) {
+            return nutPocket(state) || state.choice(QStringLiteral("tap")) == kClearance;
+          }),
       // A tapered taper pipe thread's hole keeps its diameter, the tap
       // drill (mitcad#733); another thread sets it.
       sizedValueInput(QStringLiteral("diameter"), QObject::tr("Diameter"), ValueKind::Length, QStringLiteral("6 mm")).withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("Hole diameter; a tapered pipe thread's tap drill; the screw's (Clearance) or pin's (Press Fit)"))
+          .withEnabled([](const CommandState& state) { return !existingNutPocket(state); })
           .withVisible([tapped](const CommandState& s) { return !tapped(s) || tapers(s); }),
       // A tapped or press-fit hole has no taper (the model refuses it).
       valueInput(QStringLiteral("taper"), QObject::tr("Taper Angle"), ValueKind::Angle, QStringLiteral("0") + QChar(0x00B0))
           .withTooltip(QObject::tr("The wall's angle to the axis; positive narrows the hole as it goes deeper"))
-          .withVisible([tapped](const CommandState& s) { return !tapped(s) && !pressFit(s); }),
+          .withVisible([tapped](const CommandState& s) { return !tapped(s) && !pressFit(s) && !nutPocket(s); }),
       valueInput(QStringLiteral("depth"), QObject::tr("Depth"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true)
           .withVisible(choiceIs(QStringLiteral("extent"), QStringLiteral("distance")))
           // Raised to fit a recess the size fills until typed (mitcad#980).
@@ -1621,6 +1765,7 @@ CommandDef holeCommand(const CommandContext& context) {
             return s.choice(QStringLiteral("drill")) == QStringLiteral("angle") && !pressFit(s);
           }),
   };
+  def.inputs += nutPocketInputs();
   def.inputs += pressFitInputs();
   // A new size: a tapered pipe thread's tap drill, the recesses' values
   // (mitcad#903, mitcad#980).
@@ -1650,6 +1795,7 @@ CommandDef holeCommand(const CommandContext& context) {
   def.inputs += {
       selectionInput(QStringLiteral("objects"), QObject::tr("Objects to Cut"), SelectKind::Body, 0, 0)
           .withoutMeshes()
+          .withTargetScope() // none picked: every body reached (mitcad#3545)
           .withTooltip(QObject::tr("The bodies the holes cut; none: every body they reach"))
           .withVisible([](const CommandState& s) { return !holeScoped(s); }),
   };
@@ -1670,6 +1816,7 @@ CommandDef holeCommand(const CommandContext& context) {
 
   def.init = [place](CommandState& state, const CommandContext& model) {
     initPlace(state, model, place);
+    updatePocketSeat(state, model);
     // A new hole's automatic scope, and what the view hides now
     // (mitcad#475); it cuts with it in an assembly (holeScoped).
     initializeCutScope(state, model);
@@ -1734,6 +1881,38 @@ CommandDef holeCommand(const CommandContext& context) {
       kind.insert(QStringLiteral("diameter"), state.expression(QStringLiteral("cd_diameter")));
       kind.insert(QStringLiteral("depth"), state.expression(QStringLiteral("cd_depth")));
       kind.insert(QStringLiteral("angle"), state.expression(QStringLiteral("cd_angle")));
+    } else if (type == kNutPocket) {
+      const double clearance = state.value(kPocketClearance);
+      if (!std::isfinite(clearance) || clearance < 0.0) {
+        return Built::failure(QObject::tr("Enter a clearance of zero or more"), kPocketClearance);
+      }
+      kind.insert(QStringLiteral("across_flats"), state.expression(kPocketWidth));
+      kind.insert(QStringLiteral("depth"), state.expression(kPocketDepth));
+      if (!state.checked(kPocketLegacy)) {
+        kind.insert(QStringLiteral("source"),
+                    QJsonObject{{QStringLiteral("nut"), state.choice(kPocketNut)},
+                                {QStringLiteral("size"), state.choice(kScrewSize)},
+                                {QStringLiteral("fit"), state.choice(kFit)},
+                                {QStringLiteral("clearance"), state.expression(kPocketClearance)}});
+      }
+      if (state.choice(kPocketPosition) == QStringLiteral("inside")) {
+        kind.insert(QStringLiteral("offset"), state.expression(kPocketOffset));
+      }
+      const bool toFace = state.checked(kPocketSlot) && state.choice(kPocketSlotMode) == QStringLiteral("face");
+      if (toFace) {
+        if (state.items(kPocketObject).isEmpty()) {
+          return Built::failure(QObject::tr("Pick a face or plane for the insertion slot to reach"), kPocketObject);
+        }
+        kind.insert(QStringLiteral("slot_end"), objectOf(state, kPocketObjectSuffix));
+      } else {
+        kind.insert(QStringLiteral("angle"), state.expression(kPocketAngle));
+        if (state.checked(kPocketSlot)) {
+          kind.insert(QStringLiteral("slot"), state.expression(kPocketSlotDistance));
+        }
+      }
+      if (existingNutPocket(state)) {
+        kind.insert(QStringLiteral("existing"), true);
+      }
     }
     const QString extentType = state.choice(QStringLiteral("extent"));
     QJsonObject extent{{QStringLiteral("type"), extentType}};
@@ -1766,7 +1945,7 @@ CommandDef holeCommand(const CommandContext& context) {
     } else {
       result.def.insert(QStringLiteral("tip_angle"), state.expression(QStringLiteral("tip_angle")));
     }
-    if (!tapped && !pressFit(state) && nonZero(state, QStringLiteral("taper"))) {
+    if (!tapped && !pressFit(state) && !nutPocket(state) && nonZero(state, QStringLiteral("taper"))) {
       result.def.insert(QStringLiteral("taper"), state.expression(QStringLiteral("taper")));
     }
     if (tapped) {
@@ -1918,6 +2097,31 @@ CommandDef holeCommand(const CommandContext& context) {
       loadValue(state, QStringLiteral("cd_diameter"), kind.value(QStringLiteral("diameter")), feature, context);
       loadValue(state, QStringLiteral("cd_depth"), kind.value(QStringLiteral("depth")), feature, context);
       loadValue(state, QStringLiteral("cd_angle"), kind.value(QStringLiteral("angle")), feature, context);
+    } else if (type == kNutPocket) {
+      loadValue(state, kPocketWidth, kind.value(QStringLiteral("across_flats")), feature, context);
+      loadValue(state, kPocketDepth, kind.value(QStringLiteral("depth")), feature, context);
+      loadValue(state, kPocketAngle, kind.value(QStringLiteral("angle")), feature, context);
+      loadValue(state, kPocketOffset, kind.value(QStringLiteral("offset")), feature, context);
+      loadValue(state, kPocketSlotDistance, kind.value(QStringLiteral("slot")), feature, context);
+      state.setChoice(kPocketPosition, kind.contains(QStringLiteral("offset")) ? QStringLiteral("inside")
+                                                                              : QStringLiteral("start"));
+      const QJsonObject exit = kind.value(QStringLiteral("slot_end")).toObject();
+      state.setChecked(kPocketSlot, !exit.isEmpty() || kind.contains(QStringLiteral("slot")));
+      state.setChoice(kPocketSlotMode, exit.isEmpty() ? QStringLiteral("angle") : QStringLiteral("face"));
+      if (!exit.isEmpty()) {
+        loadObject(exit, state, kPocketObjectSuffix, context);
+      }
+      const QJsonObject source = kind.value(QStringLiteral("source")).toObject();
+      state.setChecked(kPocketLegacy, source.isEmpty());
+      state.setChoice(kPocketNut, source.value(QStringLiteral("nut")).toString(QStringLiteral("hex")));
+      if (!source.isEmpty()) {
+        loadScrewSize(str(source, "size"), state, context);
+        state.setChoice(kFit, source.value(QStringLiteral("fit")).toString(QStringLiteral("normal")));
+        loadValue(state, kPocketClearance, source.value(QStringLiteral("clearance")), feature, context);
+      }
+      state.setObject(kPocketSeat, kind.value(QStringLiteral("existing")).toBool()
+                                     ? QJsonObject{{QStringLiteral("diameter"), state.value(QStringLiteral("diameter"))}}
+                                     : QJsonObject());
     }
     loadValue(state, QStringLiteral("taper"), feature.value(QStringLiteral("taper")), feature, context);
     const QJsonObject extent = feature.value(QStringLiteral("extent")).toObject();
@@ -2019,8 +2223,10 @@ CommandDef holeCommand(const CommandContext& context) {
       return false;
     }
     const QJsonObject extent = feature.value(QStringLiteral("extent")).toObject();
-    return str(extent, "type") != QStringLiteral("to_object") ||
-           objectShowable(extent.value(QStringLiteral("object")).toObject(), context);
+    const QJsonObject exit = feature.value(QStringLiteral("kind")).toObject().value(QStringLiteral("slot_end")).toObject();
+    return (exit.isEmpty() || objectShowable(exit, context)) &&
+           (str(extent, "type") != QStringLiteral("to_object") ||
+            objectShowable(extent.value(QStringLiteral("object")).toObject(), context));
   };
 
   def.describe = [](const CommandState& state, const CommandContext&) {

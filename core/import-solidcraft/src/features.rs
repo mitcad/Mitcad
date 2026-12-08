@@ -75,10 +75,21 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 self.made
                     .get(&f.id)
                     .map(|m| {
-                        m.features
+                        // A primitive's or a sketch-less feature's hidden
+                        // plane is not copied (it has no tool body; a
+                        // pattern of it failed, mitcad#3220), unless the
+                        // feature made nothing else.
+                        let tools: Vec<String> = m
+                            .features
                             .iter()
+                            .filter(|uid| !self.helpers.contains(uid))
                             .map(ToString::to_string)
-                            .collect::<Vec<_>>()
+                            .collect();
+                        if tools.is_empty() {
+                            m.features.iter().map(ToString::to_string).collect()
+                        } else {
+                            tools
+                        }
                     })
                     .filter(|v| !v.is_empty())
                     .ok_or_else(|| format!("{} did not come in", f.name))

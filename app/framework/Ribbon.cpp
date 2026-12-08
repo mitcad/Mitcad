@@ -249,11 +249,11 @@ constexpr int kSplitArrowWidth = 14;
 QString menuEntries(const QMenu* menu) {
   QStringList entries;
   for (const QAction* action : menu->actions()) {
-    if (action->isSeparator()) {
-      entries << QStringLiteral("-");
+    if (!action->isVisible()) {
       continue;
     }
-    if (!action->isVisible()) {
+    if (action->isSeparator()) {
+      entries << QStringLiteral("-");
       continue;
     }
     QString name = action->text();
@@ -1788,7 +1788,7 @@ public:
     setMouseTracking(true);
     // The ⋮ follows the active row; QMenu repaints only the rows.
     connect(this, &QMenu::hovered, this, [this] { update(); });
-    // Sort menus (mitcad#3260): its entries from A to Z within each section
+    // Sort menus (mitcad#3260): its entries from A to Z
     // as it opens, before its logs; its plain submenus (the Selection
     // Filters) likewise as they open.
     sortMenuWhenShown(this, path);
@@ -2868,6 +2868,24 @@ void Ribbon::placeTabRows() {
       trailing->installEventFilter(this);
     }
   }
+}
+
+void Ribbon::addBesideSearch(QWidget* widget) {
+  if (widget == nullptr || !m_panel || m_panelTabRow == nullptr) {
+    return;
+  }
+  auto* row = qobject_cast<QHBoxLayout*>(m_panelTabRow->layout());
+  if (row == nullptr) {
+    return;
+  }
+  // As high as the tabs, as the search field beside it.
+  widget->setMaximumHeight(panelTabHeight(font()));
+  const bool hidden = widget->isHidden();
+  const int search = m_search != nullptr ? row->indexOf(m_search) : -1;
+  row->insertWidget(search >= 0 ? search : row->count(), widget, 0, Qt::AlignVCenter);
+  widget->setVisible(!hidden);
+  widget->installEventFilter(this);
+  m_besideSearch.append(widget);
 }
 
 bool Ribbon::tabRowHolds(QWidget* widget) const {
@@ -5859,6 +5877,16 @@ std::vector<std::pair<QString, QRect>> Ribbon::panelParts() const {
     if (!rect.isEmpty()) {
       parts.emplace_back(i == 0 ? QStringLiteral("ribbonTabs") : QStringLiteral("ribbonTabRow_") + widget->objectName(),
                          rect);
+    }
+  }
+  // A widget of the window's own before the search field (mitcad#3617).
+  for (const QPointer<QWidget>& widget : m_besideSearch) {
+    if (widget == nullptr || widget->isHidden() || widget->parentWidget() != m_panelTabRow) {
+      continue;
+    }
+    const QRect rect = place(widget);
+    if (!rect.isEmpty()) {
+      parts.emplace_back(QStringLiteral("ribbonTabRow_") + widget->objectName(), rect);
     }
   }
   if (m_search != nullptr && !m_search->isHidden()) {

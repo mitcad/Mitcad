@@ -71,6 +71,7 @@ public:
   bool running() const override;
   bool start(const Start& start, QString* error) override;
   bool send(const Message& message, QString* error) override;
+  bool steer(const QString& id, const Message& message) override;
   void stop() override;
   void shutdown() override;
 
@@ -101,6 +102,7 @@ private:
   void finishProbe(QProcess* process, const QString& key, const QString& program, const QString& shown, bool ok,
                    const QString& text);
   bool control(const QJsonObject& request, QString* error);
+  bool submit(const QString& op, const QString& id, const Message& message, QString* error);
   void handle(const QJsonArray& events);
   void readOutput();
   void processEnded(int code);

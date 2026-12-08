@@ -523,11 +523,15 @@ pub enum Want {
     /// plane: a planar face is its whole plane): what an axis or a plane at
     /// a point of a face is measured from (mitcad#2282).
     FaceOrPlane,
+    /// What Extend continues a surface up to (mitcad#3666): curves of a
+    /// sketch, an edge, a face, a body or a plane.
+    Bound,
 }
 
 impl Want {
     fn describe(self) -> &'static str {
         match self {
+            Self::Bound => "sketch curves, an edge, a face, a body or a plane",
             Self::Plane => "a plane or a planar face",
             Self::Line => "an axis or a straight edge",
             Self::Axis => "an axis, an edge or a face with an axis",
@@ -542,7 +546,9 @@ impl Want {
 
     fn datum(self) -> Option<DatumKind> {
         match self {
-            Self::Plane | Self::Tool | Self::Surface | Self::FaceOrPlane => Some(DatumKind::Plane),
+            Self::Plane | Self::Tool | Self::Surface | Self::FaceOrPlane | Self::Bound => {
+                Some(DatumKind::Plane)
+            }
             Self::Line | Self::Axis => Some(DatumKind::Axis),
             Self::Point => Some(DatumKind::Point),
             Self::Face | Self::EdgeOrFace => None,
@@ -565,17 +571,20 @@ impl Want {
                     | Self::Tool
                     | Self::Surface
                     | Self::FaceOrPlane
+                    | Self::Bound
             ),
             G::Edge { .. } => matches!(
                 self,
-                Self::Line | Self::Axis | Self::Point | Self::EdgeOrFace
+                Self::Line | Self::Axis | Self::Point | Self::EdgeOrFace | Self::Bound
             ),
             G::Vertex { .. } | G::SketchPoint { .. } | G::FixedPoint(_) => self == Self::Point,
-            G::Body(_) => matches!(self, Self::Tool | Self::Surface),
-            G::SketchCurves { .. } => matches!(self, Self::Line | Self::Axis | Self::Tool),
+            G::Body(_) => matches!(self, Self::Tool | Self::Surface | Self::Bound),
+            G::SketchCurves { .. } => {
+                matches!(self, Self::Line | Self::Axis | Self::Tool | Self::Bound)
+            }
             G::FixedPlane { .. } => matches!(
                 self,
-                Self::Plane | Self::Tool | Self::Surface | Self::FaceOrPlane
+                Self::Plane | Self::Tool | Self::Surface | Self::FaceOrPlane | Self::Bound
             ),
             G::FixedAxis { .. } => matches!(self, Self::Line | Self::Axis),
             G::Mount { .. } => matches!(
@@ -1231,6 +1240,19 @@ pub trait Resolver {
         ))
     }
 
+    /// The edge a path names on the shape of its body.
+    fn path_edge_on(
+        &mut self,
+        _body: BodyUid,
+        shape: &<Self::Kernel as Kernel>::Shape,
+        edge: &EdgeName,
+    ) -> Result<EdgeName, String>
+    where
+        Self: Sized,
+    {
+        super::renamed::edge_for(self, shape, edge)
+    }
+
     /// The pieces of a path of a body's edges with free edges among them
     /// (mitcad#2889: a point or a plane along such a path), joined end to
     /// end as a sweep's path of edges is, in the feature's coordinates.
@@ -1723,7 +1745,8 @@ pub(crate) fn resolve_path(
             let mut found = Vec::with_capacity(edges.len());
             for edge in edges {
                 found.push(
-                    super::renamed::edge_for(r, &shape, edge).map_err(|e| format!("path: {e}"))?,
+                    r.path_edge_on(*body, &shape, edge)
+                        .map_err(|e| format!("path: {e}"))?,
                 );
             }
             r.kernel()
@@ -1749,6 +1772,48 @@ pub(crate) fn resolve_path(
             Ok(super::intersection_curve::CurveChain::new(&curve)?.path_point(at))
         }
         _ => Ok(path_curve(r, path)?.path_point(at)),
+    }
+}
+
+/// The length (mm) of a path as [`resolve_path`] measures it, resolved the
+/// same way: the length its fractions are shares of (Plane Along Path's
+/// limits, mitcad#3529).
+pub(crate) fn resolve_path_length(r: &mut impl Resolver, path: &PathRef) -> Result<f64, String> {
+    match path {
+        PathRef::Edges {
+            body,
+            edges,
+            openings,
+        } => {
+            if !openings.is_empty() {
+                let pieces = r.edge_path(*body, edges, openings)?;
+                return Ok(super::intersection_curve::CurveChain::new(&pieces)?.length());
+            }
+            // The kernel's chain goes on straight along its end tangent
+            // past its end, by the fraction's share of its length and
+            // without going round a closed chain again: the fraction 2 lies
+            // the whole length beyond the fraction 1 along that tangent.
+            let end = resolve_path(r, path, PathParameter::Fraction(1.0))?;
+            let beyond = resolve_path(r, path, PathParameter::Fraction(2.0))?;
+            Ok(dot(sub(beyond.point, end.point), end.tangent))
+        }
+        PathRef::SketchCurves {
+            sketch,
+            curves,
+            reversed,
+        } => Ok(sketch_chain(r, *sketch, curves, *reversed)?
+            .iter()
+            .map(PathCurve::length)
+            .sum()),
+        PathRef::FeatureCurve(feature) => {
+            let curve = r.feature_curve(*feature)?;
+            Ok(super::intersection_curve::CurveChain::new(&curve)?.length())
+        }
+        PathRef::Spatial(spatial) => {
+            let curve = r.spatial_path(spatial)?;
+            Ok(super::intersection_curve::CurveChain::new(&curve)?.length())
+        }
+        _ => Ok(path_curve(r, path)?.length()),
     }
 }
 
@@ -2330,6 +2395,15 @@ impl<K: Kernel> Resolver for EvalContext<'_, K> {
         path.resolve(self)
     }
 
+    fn path_edge_on(
+        &mut self,
+        body: BodyUid,
+        shape: &K::Shape,
+        edge: &EdgeName,
+    ) -> Result<EdgeName, String> {
+        self.edge_on(body, shape, edge)
+    }
+
     // Free edges along a path (mitcad#2889): the body as the feature reads
     // it (another component's moved into its coordinates).
     fn edge_path(
@@ -2621,6 +2695,12 @@ impl<K: Kernel> EvalContext<'_, K> {
     /// A point of a path and its tangent.
     pub fn path_point(&mut self, path: &PathRef, at: PathParameter) -> Result<PathPoint, String> {
         resolve_path(self, path, at)
+    }
+
+    /// The length of a path, as [`Self::path_point`] measures it
+    /// (mitcad#3529).
+    pub fn path_length(&mut self, path: &PathRef) -> Result<f64, String> {
+        resolve_path_length(self, path)
     }
 }
 

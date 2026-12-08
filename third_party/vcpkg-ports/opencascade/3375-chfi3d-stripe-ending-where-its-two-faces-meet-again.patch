@@ -1,0 +1,138 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a contour runs on through a vertex where only its two edges
+meet, both between the same two faces (mitcad#3375).
+
+The case: a fin 0.54 wide on a nut's cylinder, its top's inner (concave)
+edge rounded with 2 first. The ball, wider than the top, rolls on the
+top's far edge and leaves an end face at each tip of the fin, which meets
+the fin's side along two edges: one along the top's old edge, one rising
+to the tip. At the vertex between them only these two edges meet, and the
+two faces come tangent there. The convex edge the first rounding leaves
+along the fin's side, rounded next, has its contour stopped at that
+vertex: ChFi3d_Builder::PerformElement goes on at a vertex where the faces
+come tangent only when the edges continue each other within the angular
+tolerance (here they turn by 0.01002 rad, the tolerance 0.01; at the
+mirrored vertex near the other tip by 0.00917, and the contour goes on
+there), and with StopChainsAtTurns a turn of the tolerance stops it too.
+A stripe stopped at such a vertex has no third face to end on: the
+corner failed ("Failed to find edge").
+
+- ChFi3d_Builder::PerformElement (ChFi3d_Builder_1.cxx), in both
+  directions of the contour's progression: where the edge Ec and the next
+  edge Ev are the only edges at their vertex and lie between the same two
+  faces, both convex or both concave (FacesMeetAgain), the contour runs
+  on into Ev, past the tangent-faces turn test and the StopChainsAtTurns
+  stop. The turn-back test (the edges' tangents more than a right angle
+  apart) still applies, and where the convexity changes at the vertex (a
+  rim split where its faces come tangent, each piece's rounding vanishing
+  in a point there: the lab cases 2300-loft-rim and
+  2390-loft-rim-keep-deflections) the contour stops as before.
+
+With the patch the fin's side is rounded with 1 and 1.5 as one contour of
+five edges from tip to tip, valid. With 2 its ends at the tips are not
+valid yet: the last section's two contacts lie on edges of no common face,
+away from the contour's end vertex (mitcad#3375).
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3375.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index 4d0180a2..d66ee66c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -1308,6 +1308,53 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+     }
+     return false;
+   };
++  // Whether E and N are the only edges at V, both between the same two
++  // faces (mitcad#3375): the contour's two faces meet again across V, and
++  // there is no third face for a stripe stopped at V to end on (its corner
++  // fails, "Failed to find edge"). The contour runs on into N, whatever
++  // the turn between E and N or the faces' tangency at V: the side of a fin
++  // and the end of a concave rounding that rolled on the fin top's far
++  // edge, tangent at the vertex where the top's old edge leaves them, their
++  // edges turning there by 0.01002 rad, the angular tolerance 0.01.
++  const auto FacesMeetAgain = [&](const TopoDS_Edge& E, const TopoDS_Edge& N, const TopoDS_Vertex& V) {
++    if (V.IsNull() || !myVEMap.Contains(V) || !myEFMap.Contains(E) || !myEFMap.Contains(N))
++    {
++      return false;
++    }
++    for (const TopoDS_Shape& anEdge : myVEMap.FindFromKey(V))
++    {
++      if (!anEdge.IsSame(E) && !anEdge.IsSame(N) && !BRep_Tool::Degenerated(TopoDS::Edge(anEdge)))
++      {
++        return false;
++      }
++    }
++    const NCollection_List<TopoDS_Shape>& aFE = myEFMap.FindFromKey(E);
++    const NCollection_List<TopoDS_Shape>& aFN = myEFMap.FindFromKey(N);
++    if (aFE.Extent() != 2 || aFN.Extent() != 2 || aFE.First().IsSame(aFE.Last()))
++    {
++      return false;
++    }
++    for (const TopoDS_Shape& aF : aFE)
++    {
++      bool aFound = false;
++      for (const TopoDS_Shape& aG : aFN)
++      {
++        aFound = aFound || aF.IsSame(aG);
++      }
++      if (!aFound)
++      {
++        return false;
++      }
++    }
++    // Both edges convex or both concave: where the convexity changes at V
++    // (a rim split where its faces come tangent, each piece's rounding
++    // vanishing in a point there) the contour stops as before.
++    const TopoDS_Face&           aF1 = TopoDS::Face(aFE.First());
++    const TopoDS_Face&           aF2 = TopoDS::Face(aFE.Last());
++    const ChFiDS_TypeOfConcavity aCE = ChFi3d::DefineConnectType(E, aF1, aF2, 1.e-5, true);
++    const ChFiDS_TypeOfConcavity aCN = ChFi3d::DefineConnectType(N, aF1, aF2, 1.e-5, true);
++    return aCE == aCN && (aCE == ChFiDS_Convex || aCE == ChFiDS_Concave);
++  };
+   NCollection_List<TopoDS_Shape>::Iterator It;
+   int                                      Nbface;
+   NCollection_List<TopoDS_Shape>::Iterator Jt;
+@@ -1449,7 +1496,7 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+             // However, the absence of turn-back is checked (PRO9810)
+             OnAjoute = ((!rev && av1v2 < M_PI / 2) || (rev && av1v2 > M_PI / 2));
+             // mate attention to the single case (cf CTS21610_1)
+-            if (OnAjoute && (degeneOnEc || TangentOnVertex(LVEc, Ev, myEFMap, ta)))
++            if (OnAjoute && (degeneOnEc || TangentOnVertex(LVEc, Ev, myEFMap, ta)) && !FacesMeetAgain(Ec, Ev, LVEc))
+             {
+               OnAjoute = ((!rev && av1v2 < ta) || (rev && (M_PI - av1v2) < ta));
+               // (A vertex where the faces of both edges come tangent: the
+@@ -1473,7 +1520,8 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+               OnAjoute = false;
+             }
+             if (OnAjoute && StopsAtTurn(av1v2, rev, Ev) && !BridgesToSelected(Ev, LVEv)
+-                && !CreaseFallsAway(Ec, Ev, LVEc))
++                && !CreaseFallsAway(Ec, Ev, LVEc)
++                && !FacesMeetAgain(Ec, Ev, LVEc))
+             {
+               OnAjoute = false;
+               myTurnStops.Add(LVEc);
+@@ -1592,7 +1640,7 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+             if (FaceTangency(Ec, Ev, LVEv))
+             {
+               OnAjoute = ((!rev && av1v2 < M_PI / 2) || (rev && av1v2 > M_PI / 2));
+-              if (OnAjoute && (degeneOnEc || TangentOnVertex(FVEc, Ev, myEFMap, ta)))
++              if (OnAjoute && (degeneOnEc || TangentOnVertex(FVEc, Ev, myEFMap, ta)) && !FacesMeetAgain(Ec, Ev, FVEc))
+               {
+                 OnAjoute = ((!rev && av1v2 < ta) || (rev && (M_PI - av1v2) < ta));
+                 // (The same at the contour's start.)
+@@ -1608,7 +1656,8 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+                 OnAjoute = false;
+               }
+               if (OnAjoute && StopsAtTurn(av1v2, rev, Ev) && !BridgesToSelected(Ev, FVEv)
+-                  && !CreaseFallsAway(Ec, Ev, FVEc))
++                  && !CreaseFallsAway(Ec, Ev, FVEc)
++                  && !FacesMeetAgain(Ec, Ev, FVEc))
+               {
+                 OnAjoute = false;
+                 myTurnStops.Add(FVEc);

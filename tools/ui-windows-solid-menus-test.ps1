@@ -53,8 +53,9 @@ $construct = 'Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane T
   ' | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path | - | Coordinate System'
 $rules = 'Sheet Rules | Edit Sheet Rules'
 $assemble = ('New Component | Replace Component...' +
-  ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set' +
-  ' | - | Drive Joint | Motion Link | Contact Set | - | Let It Hang | - | Animate Joint | Motion Study... | Explode...').Replace('...', $e)
+  ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set | Pocket Insert' +
+  ' | - | Drive Joint | Motion Link | Contact Set | Pose Component | Capture Position | Show Position' +
+  ' | - | Let It Hang | - | Animate Joint | Motion Study... | Explode...').Replace('...', $e)
 # The menus by TAB/GROUP, the tabs in their order.
 $menus = [ordered]@{
   'SOLID/MODIFY' = 'Press Pull | Fillet | Chamfer | Router Edge | Shell | Draft' +

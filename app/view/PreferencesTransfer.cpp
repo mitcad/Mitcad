@@ -488,6 +488,10 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // The active component's highlight in the Browser (mitcad#2618).
     through<bool>(before, {QStringLiteral("browser/highlightActiveComponent")}, [] { return browserHighlightActive(); },
                   [](const bool& on) { setBrowserHighlightActive(on); });
+    // Edit in Place from a linked component's row (mitcad#3617).
+    through<bool>(before, {QStringLiteral("browser/linkedRowEditInPlace")},
+                  [] { return browserLinkedRowEditInPlace(); },
+                  [](const bool& on) { setBrowserLinkedRowEditInPlace(on); });
     // The component colour palette and Custom's colours (mitcad#3134).
     through<ComponentColorsChoice>(
         before, {QStringLiteral("appearance/componentPalette"), QStringLiteral("appearance/componentCustomColors")},
@@ -520,6 +524,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Hide planes while sketching (mitcad#3315): an open sketch draws the
     // planes as imported.
     emit sketch::SketchPreferenceNotifier::instance().hidePlanesChanged(sketch::hidePlanesWhileSketching());
+    // Show sketch points (mitcad#3625): every window's Show points as
+    // imported.
+    sketch::followShowSketchPoints();
     if (generalChanged) {
       generalChanged();
     }

@@ -2243,3 +2243,200 @@ fn a_level_inside_is_placed_relative_to_its_occurrence_as_the_captured_position_
         "{text}"
     );
 }
+
+/// A component whose Sketches folder the file hides (mitcad#2966: in a
+/// reported assembly package the base plate's, the gearbox shell's and its
+/// lid's documents hide theirs, and their sketches whose own light bulb is
+/// on were shown). Here the part's file hides its root component's
+/// Sketches folder; its block's sketch is shown by its own light bulb. The
+/// part's import closes the folder's eye and leaves the sketch's light bulb
+/// as it is; the pin's folder, which the file does not tell, stays shown.
+/// The copies of the part in the assembly have their Sketches folder
+/// hidden too, their sketches still shown by their own light bulbs.
+#[test]
+fn a_sketches_folder_the_file_hides_is_hidden_in_the_import_and_its_copies() {
+    let sketches = mitcad_model::Folder::Sketches;
+    let mut v = serde_json::to_value(part_dump()).unwrap();
+    v["components"][0]["isSketchFolderLightBulbOn"] = json!(false);
+    let mut part = Document::new(MockKernel::default());
+    let part_report = import(&mut part, &dump(v));
+    let text = part_report.text();
+    assert!(!part.folder_shown(ComponentUid::ROOT, sketches), "{text}");
+    let others: Vec<ComponentUid> = part.assembly().components.iter().map(|c| c.uid).collect();
+    assert_eq!(others.len(), 1, "the pin\n{text}");
+    assert!(part.folder_shown(others[0], sketches), "{text}");
+    assert_eq!(part_report.light_bulbs.sketch_folders_hidden, 1, "{text}");
+    assert!(
+        text.contains("folders hidden as in the file: 1 Sketches, 0 Bodies, 0 Construction"),
+        "{text}"
+    );
+    let sketch = part
+        .features()
+        .find(|f| matches!(f.def, FeatureDef::Sketch(_)))
+        .map(|f| f.uid)
+        .expect("the part's sketch");
+    part.set_feature_visible(sketch, true).unwrap();
+    // Only the Sketches folder: the bodies and construction stay shown.
+    for folder in [
+        mitcad_model::Folder::Bodies,
+        mitcad_model::Folder::Construction,
+    ] {
+        assert!(part.folder_shown(ComponentUid::ROOT, folder), "{folder:?}");
+    }
+
+    let mut doc = Document::new(MockKernel::default());
+    let mut report = import(&mut doc, &assembly_dump());
+    assert_eq!(report.light_bulbs.sketch_folders_hidden, 0);
+    let stored = HashMap::new();
+    let sources = HashMap::from([(
+        PART_URN.to_owned(),
+        Referenced {
+            document: &part,
+            occurrence_guids: &part_report.components.occurrence_guids,
+            occurrence_objects: &part_report.components.occurrence_objects,
+            name: "Part".to_owned(),
+            stored_bodies: &stored,
+            entity_bodies: &NO_ENTITIES,
+            object_guids: None,
+        },
+    )]);
+    let outcome = link_references(&mut doc, &mut report, &sources);
+    assert!(outcome.failed.is_empty(), "{outcome:?}");
+    // The copies of the part (one per arrangement inside): the
+    // components that hold a copy of its sketch.
+    let copies: Vec<(ComponentUid, FeatureUid)> = doc
+        .features()
+        .filter(|f| f.component != ComponentUid::ROOT && matches!(f.def, FeatureDef::Sketch(_)))
+        .map(|f| (f.component, f.uid))
+        .collect();
+    assert!(!copies.is_empty());
+    for (component, copy) in &copies {
+        assert!(!doc.folder_shown(*component, sketches), "{component}");
+        assert_eq!(doc.feature_shown(*copy), Some(true), "{copy}");
+    }
+    // The assembly's own root shows its sketches; so do the copies of
+    // the pin.
+    assert!(doc.folder_shown(ComponentUid::ROOT, sketches));
+    let hidden = doc
+        .assembly()
+        .components
+        .iter()
+        .filter(|c| !doc.folder_shown(c.uid, sketches))
+        .count();
+    assert_eq!(hidden, copies.len());
+}
+
+/// The Bodies and Construction folders the file hides (mitcad#2966), as
+/// the Sketches folder above: here the part's file hides its root
+/// component's Bodies folder and the pin's Construction folder. The import
+/// closes those eyes only: the block's body is no longer shown though its
+/// own light bulb is on, the pin's Bodies folder and the root's Sketches
+/// and Construction folders stay shown.
+#[test]
+fn the_bodies_and_construction_folders_the_file_hides_are_hidden() {
+    use mitcad_model::Folder;
+    let mut v = serde_json::to_value(part_dump()).unwrap();
+    v["components"][0]["isBodiesFolderLightBulbOn"] = json!(false);
+    v["components"][0]["isConstructionFolderLightBulbOn"] = json!(true);
+    v["components"][1]["isConstructionFolderLightBulbOn"] = json!(false);
+    let mut part = Document::new(MockKernel::default());
+    let report = import(&mut part, &dump(v));
+    let text = report.text();
+    let pin = part.assembly().components[0].uid;
+    assert!(
+        !part.folder_shown(ComponentUid::ROOT, Folder::Bodies),
+        "{text}"
+    );
+    assert!(!part.folder_shown(pin, Folder::Construction), "{text}");
+    for (component, folder) in [
+        (ComponentUid::ROOT, Folder::Sketches),
+        (ComponentUid::ROOT, Folder::Construction),
+        (pin, Folder::Bodies),
+        (pin, Folder::Sketches),
+    ] {
+        assert!(part.folder_shown(component, folder), "{folder:?}\n{text}");
+    }
+    assert_eq!(report.light_bulbs.body_folders_hidden, 1, "{text}");
+    assert_eq!(report.light_bulbs.construction_folders_hidden, 1, "{text}");
+    assert_eq!(report.light_bulbs.sketch_folders_hidden, 0, "{text}");
+    assert!(
+        text.contains("folders hidden as in the file: 0 Sketches, 1 Bodies, 1 Construction"),
+        "{text}"
+    );
+    // The root's bodies are left out of the view by the folder alone.
+    let root: Vec<_> = part
+        .instances()
+        .into_iter()
+        .filter(|i| i.component == ComponentUid::ROOT)
+        .collect();
+    assert!(!root.is_empty(), "{text}");
+    for instance in &root {
+        assert!(!instance.visible, "{}", instance.name);
+        assert!(
+            part.body_attributes(instance.body).visible,
+            "{}",
+            instance.name
+        );
+    }
+}
+
+/// What a design hides inside a component of another document
+/// (mitcad#2966: the reported assembly package's top design hides test
+/// pads and jumpers of its electronics boards, which their own documents
+/// show; the import showed them). Here the assembly hides the part's pin
+/// inside its first occurrence of the part only (`_f3d.hidden_inside`, the
+/// pin by its object id in the part's file). The copy of the part in that
+/// occurrence has its pin hidden; the other occurrence's copy (arranged
+/// otherwise by the captured position, so a copy of its own) shows its pin,
+/// as the part does.
+#[test]
+fn what_a_design_hides_inside_a_component_of_another_document_is_hidden() {
+    let mut part = Document::new(MockKernel::default());
+    let part_report = import(&mut part, &part_dump());
+    let pin_guid = "c0ffee00-0000-4000-8000-0000000000b1";
+    let mut v = serde_json::to_value(assembly_dump()).unwrap();
+    v["occurrences"][0]["_f3d"]["hidden_inside"] = json!([[80]]);
+    let assembly = dump(v);
+    let stored = HashMap::new();
+    let sources = HashMap::from([(
+        PART_URN.to_owned(),
+        Referenced {
+            document: &part,
+            occurrence_guids: &part_report.components.occurrence_guids,
+            occurrence_objects: &part_report.components.occurrence_objects,
+            name: "Part".to_owned(),
+            stored_bodies: &stored,
+            entity_bodies: &NO_ENTITIES,
+            object_guids: None,
+        },
+    )]);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &assembly,
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    let text = report.text();
+    assert_eq!(report.components.hidden_inside_applied, 1, "{text}");
+    assert_eq!(report.components.hidden_inside_left_out, 0, "{text}");
+    assert!(
+        text.contains("hidden as in the file: 1 (0 not found)"),
+        "{text}"
+    );
+    let a = doc.assembly();
+    let first = a
+        .occurrence(report.components.occurrence_objects[&10])
+        .expect("the first occurrence of the part")
+        .component;
+    let pins: Vec<_> = report.components.occurrence_guids[pin_guid]
+        .iter()
+        .filter_map(|o| a.occurrence(*o))
+        .filter(|o| !o.parent.is_root())
+        .collect();
+    assert_eq!(pins.len(), 2, "a pin in each copy\n{text}");
+    for pin in pins {
+        assert_eq!(pin.visible, pin.parent != first, "{}\n{text}", pin.uid);
+    }
+}

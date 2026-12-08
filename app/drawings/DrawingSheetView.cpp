@@ -23,13 +23,16 @@
 #include <QPolygonF>
 #include <QSvgRenderer>
 #include <QTimer>
+#include <QToolButton>
 #include <QTransform>
 #include <QWheelEvent>
 #include <QtLogging>
 
+#include "../framework/NoticeLevel.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "../view/PickList.hpp"
+#include "StaleView.hpp"
 #include "TitleBlockEditor.hpp"
 
 namespace mitcad::drawings {
@@ -488,6 +491,8 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
   if (resized || !m_everFitted) {
     fit();
   }
+  // The out-of-date views' markers (mitcad#3649), placed by sheetMoved.
+  updateStaleMarkers();
   sheetMoved();
   int items = 0;
   int marks = 0;
@@ -591,6 +596,7 @@ int DrawingSheetView::letterAt(const QPointF& sheet, int* end) const {
 void DrawingSheetView::sheetMoved() {
   m_sheetPainted = false;
   m_paintWhy = QStringLiteral("changed");
+  placeStaleMarkers();
   update();
 }
 
@@ -599,7 +605,117 @@ void DrawingSheetView::sheetMotion() {
   // after the motion.
   ++m_motionSteps;
   settleLater();
+  placeStaleMarkers();
   update();
+}
+
+QToolButton* DrawingSheetView::staleMarker(int id) const { return m_staleMarkers.value(id, nullptr); }
+
+void DrawingSheetView::updateStaleMarkers() {
+  QHash<int, QToolButton*> kept;
+  for (const SheetView& v : std::as_const(m_views)) {
+    if (!staleMarked(v.json) || (v.box.width() <= 0.0 && v.box.height() <= 0.0)) {
+      continue;
+    }
+    QToolButton* marker = m_staleMarkers.take(v.id);
+    if (marker == nullptr) {
+      marker = new QToolButton(this);
+      marker->setObjectName(QStringLiteral("drawingViewOutOfDate%1").arg(v.id));
+      marker->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+      marker->setCursor(Qt::ArrowCursor);
+      marker->setFocusPolicy(Qt::TabFocus);
+      // The warning's box (ui-conventions, "Messages and severity"): its
+      // text and ring on its fill, the warning's triangle beside the words.
+      setRoleStyleSheet(marker, ColorRole::WarningText,
+                        QStringLiteral("QToolButton { color: %1; background: %2; border: 1px solid %1;"
+                                       " border-radius: 3px; padding: 1px 4px; }"),
+                        ColorRole::WarningFill);
+      const int id = v.id;
+      connect(marker, &QToolButton::clicked, this, [this, id] {
+        qDebug().noquote() << QStringLiteral("Drawing view %1 out-of-date marker clicked").arg(id);
+        emit staleMarkerClicked(id);
+      });
+    }
+    const QString text = staleText(v.json);
+    marker->setIcon(noticeIcon(NoticeLevel::Warning));
+    marker->setText(text);
+    marker->setToolTip(staleTip(v.json));
+    // Read out as what it says, "8 bodies not shown" (mitcad#3649).
+    marker->setAccessibleName(text);
+    marker->setAccessibleDescription(staleTip(v.json));
+    marker->adjustSize();
+    kept.insert(v.id, marker);
+  }
+  for (QToolButton* gone : std::as_const(m_staleMarkers)) {
+    gone->hide();
+    gone->deleteLater();
+  }
+  m_staleMarkers = kept;
+}
+
+QRect DrawingSheetView::staleMarkerPlace(const SheetView& v, const QSize& size, const QVector<QRect>& taken,
+                                         bool* clear) const {
+  const auto inWidget = [this](const QRectF& sheet) {
+    return QRectF(toWidget(sheet.topLeft()), toWidget(sheet.bottomRight())).normalized().toAlignedRect();
+  };
+  const QRect box = inWidget(v.box);
+  constexpr int kGap = 4;
+  const int w = size.width();
+  const int h = size.height();
+  // Above it at its left and at its right, beside it at its top, below it.
+  const QPoint corners[] = {
+      {box.left(), box.top() - kGap - h},     {box.right() - w, box.top() - kGap - h},
+      {box.left() - kGap - w, box.top()},     {box.right() + kGap, box.top()},
+      {box.left(), box.bottom() + kGap},
+  };
+  QVector<QRect> obstacles = taken;
+  for (const SheetView& other : std::as_const(m_views)) {
+    if (other.id != v.id && (other.box.width() > 0.0 || other.box.height() > 0.0)) {
+      obstacles.append(inWidget(other.box));
+    }
+    if (!other.labelBox.isEmpty()) {
+      obstacles.append(inWidget(other.labelBox));
+    }
+  }
+  // The dimensions and notes, the view's own ones beside its box too.
+  for (const SheetAnnotation& a : std::as_const(m_annotations)) {
+    if (!a.box.isNull()) {
+      obstacles.append(inWidget(a.box));
+    }
+  }
+  const auto isFree = [&obstacles](const QRect& place) {
+    return std::none_of(obstacles.cbegin(), obstacles.cend(), [&place](const QRect& o) { return o.intersects(place); });
+  };
+  // A clear place in sight first, then a clear one anywhere.
+  for (const bool inSight : {true, false}) {
+    for (const QPoint& corner : corners) {
+      const QRect place(corner, size);
+      if (isFree(place) && (!inSight || rect().contains(place))) {
+        *clear = true;
+        return place;
+      }
+    }
+  }
+  *clear = false;
+  return {corners[0], size};
+}
+
+void DrawingSheetView::placeStaleMarkers() {
+  QVector<QRect> taken;
+  for (const SheetView& v : std::as_const(m_views)) {
+    QToolButton* marker = m_staleMarkers.value(v.id, nullptr);
+    if (marker == nullptr) {
+      continue;
+    }
+    bool clear = false;
+    const QRect place = staleMarkerPlace(v, marker->sizeHint(), taken, &clear);
+    taken.append(place);
+    marker->setGeometry(place);
+    // Under the title block editor the sheet is the editor's; a tool's
+    // clicks go through it to the sheet.
+    marker->setVisible(m_blockEditor == nullptr && rect().intersects(place));
+    marker->setAttribute(Qt::WA_TransparentForMouseEvents, m_pick != SheetPick::None);
+  }
 }
 
 bool DrawingSheetView::pictureMoved() const { return m_zoom != m_pictureZoom || m_origin != m_pictureOrigin; }
@@ -740,6 +856,75 @@ void DrawingSheetView::clearSelection() {
   m_selectedAnnotation = 0;
   emit selectionChanged();
   update();
+}
+
+void DrawingSheetView::selectItems(const QList<int>& views, const QList<int>& annotations, bool add) {
+  if (!add) {
+    m_moreViews.clear();
+    m_moreAnnotations.clear();
+    m_selected = 0;
+    m_selectedAnnotation = 0;
+  }
+  for (const int id : views) {
+    if (view(id) == nullptr || isSelectedView(id)) {
+      continue;
+    }
+    if (selectionSize() == 0) {
+      m_selected = id;
+    } else {
+      m_moreViews.append(id);
+    }
+  }
+  for (const int id : annotations) {
+    if (annotation(id) == nullptr || isSelectedAnnotation(id)) {
+      continue;
+    }
+    if (selectionSize() == 0) {
+      m_selectedAnnotation = id;
+    } else {
+      m_moreAnnotations.append(id);
+    }
+  }
+  logSelection();
+  emit selectionChanged();
+  update();
+}
+
+void DrawingSheetView::finishBox(const QPointF& to) {
+  const QRectF box = QRectF(m_dragFrom, to).normalized();
+  // From left to right a window: what lies inside it; from right to left
+  // also what it crosses (the 3D view's rule, the user guide's Selection).
+  const bool crossing = to.x() < m_dragFrom.x();
+  const auto taken = [&box, crossing](const QRectF& item) {
+    // A straight line's box has no height or no width: a little of both,
+    // so that a crossing window meets it.
+    const QRectF around = item.adjusted(-1e-3, -1e-3, 1e-3, 1e-3);
+    return crossing ? box.intersects(around) : box.contains(item.normalized());
+  };
+  QList<int> views;
+  for (const SheetView& v : std::as_const(m_views)) {
+    if ((v.box.width() > 0.0 || v.box.height() > 0.0) && taken(v.box)) {
+      views << v.id;
+    }
+  }
+  QList<int> annotations;
+  for (const SheetAnnotation& a : std::as_const(m_annotations)) {
+    if ((a.box.width() > 0.0 || a.box.height() > 0.0) && taken(a.box)) {
+      annotations << a.id;
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Drawing box selection: %1, %2 items")
+                            .arg(crossing ? QStringLiteral("crossing") : QStringLiteral("window"))
+                            .arg(views.size() + annotations.size());
+  // An empty box clears what was selected (as a click on the blank sheet),
+  // unless it adds.
+  if (views.isEmpty() && annotations.isEmpty()) {
+    if (!m_boxAdds) {
+      clearSelection();
+    }
+    return;
+  }
+  selectItems(views, annotations, m_boxAdds);
 }
 
 void DrawingSheetView::toggleSelected(int viewId, int note) {
@@ -1323,6 +1508,7 @@ void DrawingSheetView::setPick(SheetPick pick, bool place) {
     m_parentView = 0;
   }
   setCursor(pick == SheetPick::None ? Qt::ArrowCursor : Qt::CrossCursor);
+  placeStaleMarkers();
   update();
 }
 
@@ -1473,6 +1659,28 @@ void DrawingSheetView::logPlaces() {
     double radius = 0.0;
     if (detailCircle(v.id, &center, &radius)) {
       lines << QStringLiteral("Drawing detail %1 circle at %2").arg(v.id).arg(inWindow(center));
+    }
+  }
+  // The out-of-date views' markers (mitcad#3649): where they are, what
+  // they count and whether they found a clear place.
+  {
+    QVector<QRect> taken;
+    for (const SheetView& v : std::as_const(m_views)) {
+      const QToolButton* marker = m_staleMarkers.value(v.id, nullptr);
+      if (marker == nullptr) {
+        continue;
+      }
+      bool clear = false;
+      const QRect place = staleMarkerPlace(v, marker->sizeHint(), taken, &clear);
+      taken.append(place);
+      const QPoint at = mapTo(window(), place.center());
+      lines << QStringLiteral("Drawing view %1 out-of-date marker at %2,%3: %4 not shown, %5 gone (%6)")
+                   .arg(v.id)
+                   .arg(at.x())
+                   .arg(at.y())
+                   .arg(staleMissing(v.json))
+                   .arg(staleGone(v.json))
+                   .arg(clear ? QStringLiteral("clear") : QStringLiteral("overlaps"));
     }
   }
   for (const SheetAnnotation& a : std::as_const(m_annotations)) {
@@ -1800,6 +2008,20 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
     if (const SheetView* v = view(m_dragView)) {
       painter.drawLine(toWidget(v->box.center()), toWidget(m_pointer));
     }
+  }
+  // A box selection's window (mitcad#3651): a solid line from left to
+  // right (what lies inside), dashed from right to left (also what it
+  // crosses), over a faint fill of the selection's color.
+  if (m_drag == Drag::Box && m_dragMoved) {
+    painter.save();
+    QPen pen(kSelected, 1.0, m_dragOffset.x() < 0.0 ? Qt::DashLine : Qt::SolidLine);
+    pen.setCosmetic(true);
+    painter.setPen(pen);
+    QColor fill = kSelected;
+    fill.setAlpha(30);
+    painter.setBrush(fill);
+    painter.drawRect(QRectF(toWidget(m_dragFrom), toWidget(m_dragFrom + m_dragOffset)).normalized());
+    painter.restore();
   }
   // What is placed, under the pointer (mitcad#725).
   paintPreview(painter);
@@ -2357,8 +2579,16 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
     // An annotation before the view it is on: it is the smaller.
     const int note = annotationAt(at);
     m_dragSelection = false;
-    // Ctrl+click: into the selection, or out of it (mitcad#725).
+    // Ctrl+click: into the selection, or out of it (mitcad#725); a Ctrl
+    // drag on the blank sheet adds what its box takes (mitcad#3651).
     if (event->modifiers().testFlag(Qt::ControlModifier)) {
+      if (note == 0 && under == 0) {
+        m_drag = Drag::Box;
+        m_boxAdds = true;
+        m_dragFrom = at;
+        m_dragOffset = QPointF();
+        break;
+      }
       toggleSelected(note != 0 ? 0 : under, note);
       break;
     }
@@ -2429,6 +2659,12 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
       m_dragView = under;
       m_dragFrom = at;
       m_dragOffset = QPointF();
+    } else {
+      // On the blank sheet: a drag selects with a box (mitcad#3651).
+      m_drag = Drag::Box;
+      m_boxAdds = false;
+      m_dragFrom = at;
+      m_dragOffset = QPointF();
     }
     break;
   }
@@ -2486,6 +2722,11 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
     if (draggedAlone()) {
       emit annotationDragged(m_dragView, m_dragOffset, dragsFreely(event->modifiers()));
     }
+    update();
+    return;
+  case Drag::Box:
+    m_dragOffset = at - m_dragFrom;
+    m_dragMoved = m_dragMoved || distance(m_dragOffset, QPointF()) * m_zoom > 3.0;
     update();
     return;
   case Drag::OutOfView:
@@ -2780,6 +3021,17 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     update();
     return;
   }
+  // A box selection (mitcad#3651); a click without a drag selected
+  // nothing on the press already.
+  if (drag == Drag::Box) {
+    if (m_dragMoved) {
+      finishBox(at);
+    }
+    m_dragMoved = false;
+    m_boxAdds = false;
+    update();
+    return;
+  }
   const int under = viewAt(at);
   if (m_placing) {
     // The click that places the view of the line or circle drawn.
@@ -2996,6 +3248,12 @@ bool DrawingSheetView::event(QEvent* event) {
       event->accept();
       return true;
     }
+    // Copy and Paste of drawing items (mitcad#3651) with no tool on.
+    if (m_pick == SheetPick::None && m_blockEditor == nullptr &&
+        (key->matches(QKeySequence::Copy) || key->matches(QKeySequence::Paste))) {
+      event->accept();
+      return true;
+    }
   }
   return QWidget::event(event);
 }
@@ -3030,6 +3288,18 @@ void DrawingSheetView::keyPressEvent(QKeyEvent* event) {
     askSnap(true);
     if (followsPointer()) {
       update();
+    }
+  }
+  // Copy and Paste of drawing items (mitcad#3651): the workspace copies
+  // the selection and pastes, at the pointer when it is on the sheet.
+  if (m_pick == SheetPick::None && m_blockEditor == nullptr) {
+    if (event->matches(QKeySequence::Copy)) {
+      emit copyRequested();
+      return;
+    }
+    if (event->matches(QKeySequence::Paste)) {
+      emit pasteRequested(m_pointer, m_pointerIn);
+      return;
     }
   }
   if (!unmodified(event)) {

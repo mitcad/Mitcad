@@ -6,9 +6,10 @@
 //
 // With the tangent chain a draft tilts the faces joined smoothly to the
 // selected ones as well. The geometry kernel tilts such a face only where
-// it runs along the pull direction (a plane through it, a cylinder or cone
-// about an axis along it, a side extruded along it), as it tilts the
-// selected faces: about its section by the fixed plane. A rounding along
+// it runs along the pull direction (a plane through it, a cone about an
+// axis along it, a cylinder or a side extruded along a direction closer
+// to it than to the fixed plane: mitcad#3597), as it tilts the selected
+// faces: about its section by the fixed plane. A rounding along
 // a drafted face's edge (the round between a drafted side and the top, a
 // rolling-ball blend) has no such section: tilted with the side it stays
 // a rounding of the same radius between the drafted side and the face on
@@ -27,6 +28,18 @@
 #include "mitcad/geometry/shape.hpp"
 
 namespace mitcad::geometry::detail {
+
+// A cylinder or a side extruded along a direction whose cosine with the
+// pull direction is above this runs closer to the pull direction than to
+// the fixed plane (less than 45 degrees off it): the geometry kernel's
+// draft tilts it about its section by the fixed plane (port patch 3597,
+// which refuses the others with the same bound), and the tangent chain
+// takes it as a side of the drafted wall, not as a rounding (mitcad#3597).
+// The bound is the one between running along the pull and running across
+// it; a rounding along a rim runs square to the pull, an extruded
+// outline's rounded end drafted about a plane sloped less than 45 degrees
+// along it.
+constexpr double kSideAlongPull = 0.70710678118654752440; // sqrt(1/2)
 
 // The roundings of a draft's tangent chain, taken away.
 struct DraftRounds {

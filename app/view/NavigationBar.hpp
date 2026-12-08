@@ -66,7 +66,9 @@ public:
   enum class Presentation { Card, StatusBar };
 
   // `styles`: the View menu's Visual Style actions in menu order, a null
-  // entry for a separator (ViewController::visualStyleActions). The other
+  // entry for a separator (ViewController::visualStyleActions); the
+  // drop-down shows them in that order, or from A to Z across separators
+  // while Sort menus is on (orderMenuWhenShown, mitcad#3635). The other
   // buttons are the registry's view.look_at, view.fit, view.grid and
   // view.snap_grid, view.comment_pins, and the pinned commands.
   NavigationBar(CommandRegistry& registry, const QList<QAction*>& styles, Presentation presentation,

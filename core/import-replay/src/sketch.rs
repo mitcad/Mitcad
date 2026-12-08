@@ -68,6 +68,61 @@ pub struct SketchParts {
     /// included). They come in as fixed reference entities; the source
     /// they follow is not stored in the curve (no linked projection).
     pub linked: usize,
+    /// Distances between a line or a point of the sketch and a planar face
+    /// or a construction plane outside it (mitcad#3697, mitcad#3699): the
+    /// replay finds the face or plane (`face_dimensions.rs`).
+    pub face_dimensions: Vec<FaceDimension>,
+}
+
+/// A distance between a line of the sketch and a planar face of the model
+/// (`SketchDistanceBetweenLineAndPlanarSurfaceDimension`, mitcad#3697), or
+/// between a point of the sketch and a planar face or a construction plane
+/// (`SketchDistanceBetweenPointAndSurfaceDimension`, mitcad#3699). The
+/// stream decoder does not read which face or plane it names; the replay
+/// finds it by where it is and dimensions the line or point to the face's
+/// section with the sketch's plane, or to the line where the plane crosses
+/// it (`face_dimensions.rs`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FaceDimension {
+    /// The file's dimension id (`d0`), for what is left out.
+    pub id: String,
+    /// The line's or the point's Mitcad id.
+    pub entity: String,
+    /// A point's distance (`SketchDistanceBetweenPointAndSurfaceDimension`),
+    /// else a line's.
+    pub point: bool,
+    /// The distance the file stores, mm.
+    pub distance: f64,
+    /// The dimension: a `line_distance` with the line as `b`, or a
+    /// `point_line_distance` with the point, its value or driven, and its
+    /// text; the section line becomes `a` or `line`.
+    pub value: Value,
+    /// What the API's dump says the dimension names; None from the
+    /// streams (an undecoded reference).
+    pub surface: Option<NamedSurface>,
+}
+
+/// The face or construction plane a dimension names, as the API's dump
+/// gives it (mitcad#3699).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedSurface {
+    /// A construction plane (an origin plane or a construction feature),
+    /// else a face.
+    pub datum: bool,
+    /// Its plane, mm, in the model's coordinates: a point of it and its
+    /// normal; None when the dump has no plane geometry.
+    pub plane: Option<([f64; 3], [f64; 3])>,
+}
+
+impl FaceDimension {
+    /// The kind of the file's dimension, for what is left out.
+    pub fn kind(&self) -> &'static str {
+        if self.point {
+            "SketchDistanceBetweenPointAndSurfaceDimension"
+        } else {
+            "SketchDistanceBetweenLineAndPlanarSurfaceDimension"
+        }
+    }
 }
 
 /// Point or curve.
@@ -195,6 +250,7 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     let mut dropped = Vec::new();
     let mut constraints = Vec::new();
     let mut dimensions = Vec::new();
+    let mut face_dimensions = Vec::new();
     let dims = detail.dimensions.as_deref().unwrap_or(&[]);
     let mut sk = groups::Sketch {
         entities: parts
@@ -259,6 +315,19 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
                 .and_then(|v| groups::concentric_dimension(d, &mut sk, v))
                 .map(|g| added.append(g))
                 .map_err(|e| format!("{kind}: {e}")),
+            // A line and a planar face outside the sketch (mitcad#3697).
+            Some(kind @ "SketchDistanceBetweenLineAndPlanarSurfaceDimension") => {
+                face_dimension(d, &ids, params, &sk.entities, false)
+                    .map(|f| face_dimensions.push(f))
+                    .map_err(|e| format!("{kind}: {e}"))
+            }
+            // A point and a planar face or a construction plane outside the
+            // sketch (mitcad#3699).
+            Some(kind @ "SketchDistanceBetweenPointAndSurfaceDimension") => {
+                face_dimension(d, &ids, params, &sk.entities, true)
+                    .map(|f| face_dimensions.push(f))
+                    .map_err(|e| format!("{kind}: {e}"))
+            }
             _ => dimension(d, &ids, params, &sk.entities, sk.at).map(|v| dimensions.push(v)),
         };
         if let Err(reason) = result {
@@ -272,6 +341,7 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     parts.constraints.extend(added.constraints);
     parts.entities.extend(added.entities);
     parts.dimensions = dimensions;
+    parts.face_dimensions = face_dimensions;
     parts.dimensions.extend(added.dimensions);
     parts.new_params = added.params;
     // Constraint, dimension, pattern and offset ids share one space.
@@ -845,6 +915,94 @@ fn constraint(
     Ok(Some(value))
 }
 
+/// A distance between a line of the sketch and a planar face outside it
+/// (mitcad#3697), or with `point` between a point of the sketch and a
+/// planar face or a construction plane (mitcad#3699): the line or point,
+/// the file's distance and the dimension without the face's side, which the
+/// replay adds once it has found the face or plane.
+fn face_dimension(
+    d: &SketchDimension,
+    ids: &Ids,
+    params: &ParamMap,
+    entities: &HashMap<String, &Value>,
+    point: bool,
+) -> Result<FaceDimension, String> {
+    let (kind, keys) = if point {
+        (
+            "SketchDistanceBetweenPointAndSurfaceDimension",
+            ["point", "surface"],
+        )
+    } else {
+        (
+            "SketchDistanceBetweenLineAndPlanarSurfaceDimension",
+            ["line", "planarSurface"],
+        )
+    };
+    let all = refs(d.refs.as_ref(), &keys);
+    let own: Vec<RefOf> = all
+        .iter()
+        .filter(|r| matches!(r, RefOf::Local(_)))
+        .cloned()
+        .collect();
+    if all.len() != 2 || own.len() != 1 {
+        return Err(if point {
+            "a distance to a face or plane needs a point of the sketch and the face or plane"
+        } else {
+            "a distance to a face needs a line of the sketch and the face"
+        }
+        .to_owned());
+    }
+    let entity = match (&resolve(&own, ids)?[..], point) {
+        ([(c, Kind::Curve)], false) if entities.get(c).is_some_and(|e| e["type"] == "line") => {
+            c.clone()
+        }
+        ([(p, Kind::Point)], true) => p.clone(),
+        (_, false) => return Err("a distance to a face needs a line of the sketch".to_owned()),
+        (_, true) => {
+            return Err("a distance to a face or plane needs a point of the sketch".to_owned());
+        }
+    };
+    let parameter = d.parameter.clone().flatten();
+    let distance = parameter
+        .as_ref()
+        .and_then(Reference::parameter)
+        .and_then(|p| p.value)
+        .or(d.value)
+        .map(mm)
+        .ok_or("the file stores no distance")?;
+    let value = if point {
+        json!({"type": "point_line_distance", "point": entity})
+    } else {
+        json!({"type": "line_distance", "b": entity})
+    };
+    let value = finish(d, kind, params, value)?;
+    Ok(FaceDimension {
+        id: d.id.clone().unwrap_or_else(|| "?".to_owned()),
+        entity,
+        point,
+        distance,
+        value,
+        surface: named_surface(d.refs.as_ref(), keys[1]),
+    })
+}
+
+/// The face or construction plane the API's dump names under `key`
+/// (mitcad#3699); None for the stream decoder's undecoded reference.
+fn named_surface(
+    map: Option<&std::collections::BTreeMap<String, RefValue>>,
+    key: &str,
+) -> Option<NamedSurface> {
+    let (datum, geometry) = match map?.get(key)? {
+        RefValue::Ref(Reference::ConstructionPlane(c)) => (true, c.geometry.as_ref()),
+        RefValue::Ref(Reference::Face(f)) => (false, f.geometry.as_ref()),
+        _ => return None,
+    };
+    let plane = geometry
+        .filter(|g| g.geometry_type.as_deref() == Some("Plane"))
+        .and_then(|g| Some((crate::geom::mm3(g.origin?), unit(g.normal?)?)));
+    Some(NamedSurface { datum, plane })
+}
+
 /// A dimension as the file has it: driving with its value, or driven.
 fn dimension(
     d: &SketchDimension,
@@ -884,7 +1042,7 @@ fn dimension(
         .and_then(|p| p.get("orientation"))
         .and_then(Value::as_str)
         .unwrap_or("AlignedDimensionOrientation");
-    let mut value = match kind {
+    let value = match kind {
         "SketchLinearDimension" => match (&points[..], &curves[..]) {
             ([a, b], []) => {
                 let t = match orientation {
@@ -974,6 +1132,18 @@ fn dimension(
         }
         _ => unreachable!("checked above"),
     };
+    finish(d, kind, params, value)
+}
+
+/// A dimension's text position and its value: driving with the file's
+/// parameter or value, or driven with the file's parameter as its
+/// reference.
+fn finish(
+    d: &SketchDimension,
+    kind: &str,
+    params: &ParamMap,
+    mut value: Value,
+) -> Result<Value, String> {
     if let Some(t) = d.text_position {
         value["text"] = json!(xy(t));
     }
@@ -1715,5 +1885,143 @@ mod reference_slack_tests {
         let mut got: Vec<&str> = pinned.iter().map(String::as_str).collect();
         got.sort_unstable();
         assert_eq!(got, ["p1", "p2", "p5"]);
+    }
+}
+
+#[cfg(test)]
+mod face_dimension_tests {
+    use super::*;
+
+    /// A sketch with a vertical line from (0, 40) to (0, 50) mm and a 10 mm
+    /// distance from it to a face outside the sketch, the face as the
+    /// stream decoder gives it (a reference it does not decode) or as the
+    /// API's dump names it.
+    fn detail(refs: Value) -> SketchDetail {
+        let map = json!({
+            "points": [{"id": "p1", "xyz": [0.0, 4.0, 0.0]},
+                       {"id": "p2", "xyz": [0.0, 5.0, 0.0]}],
+            "curves": [{"id": "c0", "type": "SketchLine",
+                        "startSketchPoint": "p1", "endSketchPoint": "p2"}],
+            "dimensions": [{"id": "d0",
+                            "type": "SketchDistanceBetweenLineAndPlanarSurfaceDimension",
+                            "parameter": {"kind": "parameter", "name": "d5",
+                                          "expression": "10 mm", "value": 1.0, "unit": "mm"},
+                            "isDriving": true, "textPosition": [-0.5, 4.5, 0.0],
+                            "refs": refs}],
+        });
+        SketchDetail::from_map(map.as_object().unwrap().clone())
+    }
+
+    /// mitcad#3697: the dimension waits for the replay's face, with the
+    /// line, the file's distance and its value; nothing is left out.
+    #[test]
+    fn a_distance_to_a_face_waits_for_the_face() {
+        let face = json!({"kind": "error", "objectType": "BRepFace", "error": "not decoded"});
+        let api_face = json!({"kind": "face", "objectType": "BRepFace", "body": "Block"});
+        for (refs, surface) in [
+            (json!({"entities": ["c0", face]}), None),
+            (
+                json!({"line": "c0", "planarSurface": api_face}),
+                Some(NamedSurface {
+                    datum: false,
+                    plane: None,
+                }),
+            ),
+        ] {
+            let parts = translate(&detail(refs), &ParamMap::default());
+            assert!(parts.dropped.is_empty(), "{:?}", parts.dropped);
+            assert!(parts.dimensions.is_empty());
+            assert_eq!(
+                parts.face_dimensions,
+                vec![FaceDimension {
+                    id: "d0".to_owned(),
+                    entity: "c3".to_owned(),
+                    point: false,
+                    distance: 10.0,
+                    value: json!({"type": "line_distance", "b": "c3",
+                                  "text": [-5.0, 45.0], "value": 10.0}),
+                    surface,
+                }]
+            );
+        }
+    }
+
+    /// A circle's centre at (20, 15) mm and a 20 mm distance from it to a
+    /// construction plane outside the sketch (the YZ plane), as the stream
+    /// decoder gives it or as the API's dump names it.
+    fn point_detail(refs: Value) -> SketchDetail {
+        let map = json!({
+            "points": [{"id": "p1", "xyz": [2.0, 1.5, 0.0]}],
+            "curves": [],
+            "dimensions": [{"id": "d0",
+                            "type": "SketchDistanceBetweenPointAndSurfaceDimension",
+                            "parameter": {"kind": "parameter", "name": "cx",
+                                          "expression": "20 mm", "value": 2.0, "unit": "mm"},
+                            "isDriving": true, "textPosition": [1.0, 1.5, 0.0],
+                            "refs": refs}],
+        });
+        SketchDetail::from_map(map.as_object().unwrap().clone())
+    }
+
+    /// mitcad#3699: a point's distance to a face or construction plane
+    /// waits for the replay's plane as a `point_line_distance`, with the
+    /// plane the dump names (mm) when it names one; nothing is left out.
+    #[test]
+    fn a_point_s_distance_to_a_plane_waits_for_the_plane() {
+        let plane = json!({"kind": "error", "objectType": "ConstructionPlane",
+                           "error": "not decoded"});
+        let api_plane = json!({"kind": "construction_plane", "name": "YZ", "origin": "YZ",
+                               "timeline_index": null,
+                               "geometry": {"type": "Plane", "origin": [0.0, 0.0, 0.0],
+                                            "normal": [1.0, 0.0, 0.0]}});
+        for (refs, surface) in [
+            (json!({"entities": ["p1", plane]}), None),
+            (
+                json!({"point": "p1", "surface": api_plane}),
+                Some(NamedSurface {
+                    datum: true,
+                    plane: Some(([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])),
+                }),
+            ),
+        ] {
+            let parts = translate(&point_detail(refs), &ParamMap::default());
+            assert!(parts.dropped.is_empty(), "{:?}", parts.dropped);
+            assert!(parts.dimensions.is_empty());
+            assert_eq!(
+                parts.face_dimensions,
+                vec![FaceDimension {
+                    id: "d0".to_owned(),
+                    entity: "p1".to_owned(),
+                    point: true,
+                    distance: 20.0,
+                    value: json!({"type": "point_line_distance", "point": "p1",
+                                  "text": [10.0, 15.0], "value": 20.0}),
+                    surface,
+                }]
+            );
+            assert_eq!(
+                parts.face_dimensions[0].kind(),
+                "SketchDistanceBetweenPointAndSurfaceDimension"
+            );
+        }
+    }
+
+    /// A distance from a point to a face is not a line's: left out, named.
+    #[test]
+    fn a_distance_to_a_face_needs_a_line() {
+        let face = json!({"kind": "error", "objectType": "BRepFace", "error": "not decoded"});
+        let parts = translate(
+            &detail(json!({"entities": ["p1", face]})),
+            &ParamMap::default(),
+        );
+        assert!(parts.face_dimensions.is_empty());
+        assert_eq!(
+            parts.dropped,
+            vec![
+                "d0: SketchDistanceBetweenLineAndPlanarSurfaceDimension: a distance to a face \
+                 needs a line of the sketch"
+                    .to_owned()
+            ]
+        );
     }
 }

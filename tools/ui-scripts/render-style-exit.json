@@ -1,0 +1,6 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"An ordinary visual style chosen in the rendered view (mitcad#3777, tools/ui-render-style-exit-test.sh): a red 40 mm box (F1.b0) from the origin."},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],"length":40,"width":40,"height":40,"operation":"new_body"}},
+  {"cmd":"set_body_appearance","uid":"F1.b0","appearance":"paint_red"}
+]

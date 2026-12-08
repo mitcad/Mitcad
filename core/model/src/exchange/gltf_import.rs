@@ -817,7 +817,13 @@ fn gltf_appearance(
         let occlusion = map(material.occlusion_image, Some(Channel::Red), None);
         let roughness = map(packed, Some(Channel::Green), factor(material.roughness));
         let metalness = map(packed, Some(Channel::Blue), factor(material.metallic));
+        // glTF multiplies the image by the base colour factor: kept as the
+        // texture's tint (mitcad#3712) where it is not white. The
+        // appearance's base colour stays the factor, as before.
+        let white = [r, g, b].iter().all(|c| *c >= 1.0 - 1e-9);
+        let tint = (!white).then(|| srgb([r, g, b]));
         change.texture = Some(Some(Texture {
+            tint,
             path: file,
             data: Some(data),
             projection: if uv { Projection::Uv } else { Projection::Box },

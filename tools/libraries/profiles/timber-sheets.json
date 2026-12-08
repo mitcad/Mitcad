@@ -72,6 +72,24 @@
                 "material": {"product": "chipboard", "species": "", "finish": "sanded", "grade": "", "density": 680},
                 "panel": {"mount": "face", "thickness": "T", "width": "W", "height": "H",
                           "stock": [[1200, 2400], [600, 2400]]}}
+    },
+    {
+      "id": "mdf", "name": "MDF", "category": "sheets", "make": "model",
+      "data_source": "common thicknesses and sheet sizes of medium-density fibreboard (mitcad#2604, step 4)",
+      "designation": "MDF {Thickness} mm",
+      "keywords": ["mdf", "fibreboard", "fiberboard", "medium-density fibreboard", "sheet", "board"], "license": "MIT",
+      "dimensions": {"shape": "sheet", "width": "W", "height": "H", "thickness": "T",
+                     "parameters": {"W": 1220, "H": 2440, "T": 18}},
+      "default": "18",
+      "sizes": {"rows": [{"thickness": 3, "availability": "less common"}, {"thickness": 6}, {"thickness": 9},
+                         {"thickness": 12}, {"thickness": 16}, {"thickness": 18}, {"thickness": 22},
+                         {"thickness": 25}, {"thickness": 30, "availability": "less common"}]},
+      "appearance": {"id": "mdf", "name": "MDF", "based_on": "wood_maple",
+                     "base_color": [0.72, 0.58, 0.42], "roughness": 0.7, "texture": "particles", "size": [60, 60]},
+      "build": {"role": "panel", "availability": "standard",
+                "material": {"product": "mdf", "species": "", "finish": "sanded", "grade": "", "density": 740},
+                "panel": {"mount": "face", "thickness": "T", "width": "W", "height": "H",
+                          "stock": [[1220, 2440], [1220, 2800], [2070, 2800]]}}
     }
   ]
 }

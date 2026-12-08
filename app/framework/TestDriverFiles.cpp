@@ -137,6 +137,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The same onto the middle of a widget (mitcad#2281: the 3D view while
     // a command is open).
     {"drop-files-on-widget", 2, -1, TestDriver::kInputOfMain},
+    // A file's bytes on the clipboard as data of a media type, or the file
+    // as a copied file with text/uri-list (mitcad#3550: a PDF pasted in
+    // the chat).
+    {"set-clipboard-file", 2, 2, TestDriver::kPlain},
 };
 
 // Files dropped from the file manager at `at` (the main window's logical
@@ -353,6 +357,25 @@ void TestDriver::runFileStep(const QString& name, const QStringList& a, int line
             }
           });
         });
+  } else if (name == QLatin1String("set-clipboard-file")) {
+    // `set-clipboard-file <media type> <path>`: the file's bytes as that
+    // type, or (text/uri-list) the file as a copied one, as a file manager
+    // copies it (mitcad#3550).
+    const QString type = a.at(0);
+    const QString path = QFileInfo(a.at(1)).absoluteFilePath();
+    auto* data = new QMimeData;
+    if (type == QStringLiteral("text/uri-list")) {
+      data->setUrls({QUrl::fromLocalFile(path)});
+    } else {
+      QFile file(path);
+      if (!file.open(QIODevice::ReadOnly)) {
+        delete data;
+        fail(line, QStringLiteral("cannot read %1: %2").arg(path, file.errorString()));
+        return;
+      }
+      data->setData(type, file.readAll());
+    }
+    QApplication::clipboard()->setMimeData(data);
   }
 }
 

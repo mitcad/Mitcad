@@ -83,6 +83,10 @@ MaterialData materialOf(const Appearance& a) {
     if (!m.metalnessMap.empty()) {
       m.metalnessFactor = static_cast<float>(a.texture.maps[2].factor);
     }
+    // The base colour image's tint (mitcad#3712).
+    if (!m.texture.empty()) {
+      m.textureTint = linear(a.texture.tint);
+    }
     if (!m.texture.empty() || m.hasMaps()) {
       m.textureSize = {static_cast<float>(a.texture.width), static_cast<float>(a.texture.height)};
       m.textureRotation = static_cast<float>(a.texture.rotation);
@@ -162,6 +166,7 @@ SceneUpdate sceneOf(const std::vector<SceneBody>& bodies) {
     }
     entry.material = materialOf(body.appearance);
     entry.faces = faceMaterialsOf(body.faces);
+    entry.grain = body.grain; // a Build panel's own grain (mitcad#2604)
     if (body.transparent) {
       seeThrough(entry);
     }

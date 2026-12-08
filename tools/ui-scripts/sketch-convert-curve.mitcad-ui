@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# Convert to Curve (mitcad#3633) on sketch-convert-curve.json's Sketch1
+# (two fixed framing points at (-40, -30) and (40, 30); seven lines
+# c11..c17 joined in order through p3..p10 on an arc of r 30 about
+# (0, -20), from (-25.98, -5) over (0, 9.66) to (25.98, -5); a
+# construction line c18 attached at the path's first point p3):
+#   1. The Sketch tab's Modify menu offers Convert to Curve.
+#   2. A double-click on the middle line picks the whole path; Convert to
+#      Curve from the Modify menu previews one spline with the Auto
+#      tolerance; Cancel leaves the sketch and the undo history as they
+#      were.
+#   3. Again: a tolerance of 0.01 mm the fit cannot meet is refused with
+#      the reason and OK disabled; the field cleared back to Auto previews
+#      again; OK makes one spline whose ends are the path's end points p3
+#      and p10 (the construction line still on p3), the lines gone, one
+#      undo step.
+#   4. Undo brings the lines back, Redo the spline.
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation. The clicks stay within x -30..30 mm, y -25..25 mm: the free
+# part of the view after the fit also in session 0's 1024x768 window on
+# Windows. ASCII only: the Windows wrapper writes it as ASCII, so "..."
+# of a command's name is matched by ".?". Run by
+# tools/ui-sketch-convert-curve-test.sh (Linux, in the Floating and the
+# Docked layout), tools/ui-windows-sketch-convert-curve-test.ps1 (Windows)
+# and tools/ui-macos-sketch-convert-curve-test.sh (macOS).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. In the Modify group's menu.
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: .*\bBlend Curve\b.*\bConvert to Curve\b'
+key Escape
+focus-main
+wait-idle
+
+# 2. The whole path, previewed, then cancelled.
+mark
+sketch-dblclick 0 9.6649
+wait-log '^Double-click on c14: chain c11, c12, c13, c14, c15, c16, c17$'
+expect-selection 7 0
+capture-undo-depth before
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+popup 'Convert to Curve'
+wait-log '^Command Convert to Curve.? started'
+wait-log '^Preview Convert to Curve.?: ok'
+expect-no-log '^Preview Convert to Curve.?: failed'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-convert-curve-preview.png'
+mark
+key Escape
+wait-log '^Command Convert to Curve.? cancelled'
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c14.type' '^line$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c11.start' '^p3$'
+
+# 3. A tolerance the fit cannot meet, then Auto again and OK.
+mark
+sketch-dblclick 0 9.6649
+wait-log '^Double-click on c14: chain c11, c12, c13, c14, c15, c16, c17$'
+expect-selection 7 0
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+popup 'Convert to Curve'
+wait-log '^Command Convert to Curve.? started'
+wait-log '^Preview Convert to Curve.?: ok'
+mark
+focus-widget input_tolerance
+key ctrl+a
+type 0.01
+wait-log '^Preview Convert to Curve.?: failed: .*more than the tolerance of 0[.]01 mm'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-convert-curve-refused.png'
+mark
+focus-widget input_tolerance
+key ctrl+a
+key Delete
+wait-log '^Preview Convert to Curve.?: ok'
+wait-idle
+# No mark before OK: the preview already shows the step in the steps bar,
+# whose line is not written again when OK keeps it.
+key Return
+wait-log '^Convert to curve of (c[0-9]+, ){6}c[0-9]+, tolerance auto$'
+wait-log '^Added Convert to Curve'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c14.type' '^null$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.type=spline.control' '^\["p(3|10)",.*,"p(10|3)"\]$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c18.start' '^p3$'
+screenshot '${MITCAD_TEST_WORK}/sketch-convert-curve-made.png'
+
+# 4. Undo and Redo, one step each.
+mark
+command edit.undo
+wait-log '^Undo: Convert to Curve in Sketch1$' 30
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c14.type' '^line$'
+mark
+command edit.redo
+wait-log '^Redo: Convert to Curve in Sketch1$' 30
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c14.type' '^null$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -77,3 +77,6 @@ mod ordinate_series_tests;
 // A local section's boundary drawn as a thin line: freehand, spline,
 // straight or sketched (mitcad#3589).
 mod local_section_boundary_tests;
+// Orient In: a base view of one occurrence in its component's own axes or
+// the assembly's (mitcad#3661).
+mod view_frame_tests;

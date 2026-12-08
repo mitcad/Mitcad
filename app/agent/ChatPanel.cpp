@@ -6,8 +6,10 @@
 #include <utility>
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QAction>
 #include <QBuffer>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -26,6 +28,7 @@
 #include <QHash>
 #include <QIcon>
 #include <QImage>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -37,6 +40,7 @@
 #include <QListWidgetItem>
 #include <QLocale>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPixmap>
 #include <QPlainTextEdit>
@@ -50,12 +54,15 @@
 #include <QSize>
 #include <QStyleOptionViewItem>
 #include <QStyledItemDelegate>
+#include <QTextCursor>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <QtLogging>
 
+#include "../framework/Application.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/EndFollower.hpp"
 #include "../framework/GlassCard.hpp"
@@ -72,6 +79,8 @@
 #include "AccountCheck.hpp"
 #include "ChatController.hpp"
 #include "ChatLogic.hpp"
+#include "ChatReferences.hpp"
+#include "ChatSettings.hpp"
 #include "SignInCommands.hpp"
 #include "SignInTerminal.hpp"
 
@@ -144,6 +153,32 @@ void revealInScrollingPanel(QWidget* panel, QWidget* widget) {
 // "Claude Code · signed in as someone@example.com". The item's text stays
 // the name, which the closed choice shows.
 constexpr int kAgentStateRole = Qt::UserRole + 1;
+
+// Wheel and arrow navigation choose an agent only while the popup is open.
+class AgentChoice : public QComboBox {
+public:
+  AgentChoice() { Application::keepFieldWheelHandling(*this); }
+
+protected:
+  void wheelEvent(QWheelEvent* event) override {
+    if (view()->isVisible()) {
+      QComboBox::wheelEvent(event);
+    } else {
+      event->ignore();
+    }
+  }
+
+  void keyPressEvent(QKeyEvent* event) override {
+    if (!view()->isVisible() && (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)) {
+      if (event->modifiers() == Qt::AltModifier && event->key() == Qt::Key_Down) {
+        showPopup();
+      }
+      event->accept();
+      return;
+    }
+    QComboBox::keyPressEvent(event);
+  }
+};
 
 class AgentChoiceDelegate : public QStyledItemDelegate {
 public:
@@ -238,8 +273,9 @@ protected:
   }
 };
 
-// The PNG and JPEG files among a drop's local files, in their order
-// (mitcad#3312); other files (CAD or vector files, PDF) are not pictures.
+// The PNG and JPEG files (mitcad#3312) and the WebP, SVG and PDF files
+// (mitcad#3550) among a drop's or a copy's local files, in their order;
+// other files (CAD files, DXF) are not taken.
 QStringList pictureFiles(const QMimeData* data) {
   QStringList files;
   if (data == nullptr || !data->hasUrls()) {
@@ -251,13 +287,44 @@ QStringList pictureFiles(const QMimeData* data) {
       continue;
     }
     const QString path = url.toLocalFile();
-    const QString suffix = QFileInfo(path).suffix().toLower();
-    if (suffix == QStringLiteral("png") || suffix == QStringLiteral("jpg") || suffix == QStringLiteral("jpeg")) {
+    if (isReferenceFileName(path)) {
       files << path;
     }
   }
   return files;
 }
+
+// The clipboard's or a drop's own data of a reference (mitcad#3550): its
+// media type and the name it is attached as ("pasted-1.pdf").
+// A PDF or an SVG copied as such is taken even with a text beside it; a
+// WebP, as other pictures, only without text.
+struct ReferenceData {
+  const char* format;
+  const char* suffix;
+  bool withText;
+};
+constexpr ReferenceData kReferenceData[] = {
+    {"application/pdf", "pdf", true}, {"image/svg+xml", "svg", true}, {"image/webp", "webp", false}};
+
+// The reference data `mime` carries, or nullptr.
+const ReferenceData* referenceData(const QMimeData* mime) {
+  for (const ReferenceData& data : kReferenceData) {
+    if (mime->hasFormat(QLatin1String(data.format)) && (data.withText || !mime->hasText())) {
+      return &data;
+    }
+  }
+  return nullptr;
+}
+
+// The cursor shows that MitCad works while references are decoded or
+// rendered.
+class BusyCursor {
+public:
+  BusyCursor() { QGuiApplication::setOverrideCursor(Qt::WaitCursor); }
+  ~BusyCursor() { QGuiApplication::restoreOverrideCursor(); }
+  BusyCursor(const BusyCursor&) = delete;
+  BusyCursor& operator=(const BusyCursor&) = delete;
+};
 
 constexpr int kThumbnailSize = 48;
 
@@ -276,9 +343,9 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   header->setSpacing(4);
   m_agentName = new QLabel;
   m_agentName->setObjectName(QStringLiteral("chatAgent"));
-  m_agentChoice = new QComboBox;
+  m_agentChoice = new AgentChoice;
   m_agentChoice->setObjectName(QStringLiteral("chatAgentChoice"));
-  m_agentChoice->setToolTip(tr("The agent; another one starts a new conversation"));
+  m_agentChoice->setToolTip(tr("Choose the agent for the next message in this conversation"));
   m_agentChoice->setItemDelegate(new AgentChoiceDelegate(m_agentChoice));
   // The AppKit popup shows the state under each name (mitcad#1358).
   m_agentChoice->setProperty("nativeItemDetailRole", kAgentStateRole);
@@ -321,11 +388,16 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_more->setAutoRaise(true);
   m_more->setPopupMode(QToolButton::InstantPopup);
   auto* menu = new QMenu(m_more);
-  menu->addAction(tr("New Conversation"), this, [this] { m_chat.newConversation(); });
-  menu->addAction(tr("Clear History of This Design"), this, [this] { m_chat.clearHistory(false); });
+  auto* start = menu->addAction(tr("New Conversation…"), this, &ChatPanel::newConversation);
+  connect(menu, &QMenu::aboutToShow, start, [this, start] { start->setEnabled(m_new->isEnabled()); });
+  menu->addAction(tr("Clear History of This Design…"), this, &ChatPanel::clearDesignHistory);
   // A conversation kept for a design that was moved before MitCad could
   // follow it (mitcad#3206): a saved design, while the agent is idle.
-  QAction* attach = menu->addAction(tr("Attach Conversation…"), this, [this] { attachConversation(); });
+  QAction* earlier = menu->addAction(tr("Earlier Conversations of This Design…"), this,
+                                     [this] { pickConversation(true); });
+  earlier->setObjectName(QStringLiteral("chatEarlierConversations"));
+  connect(menu, &QMenu::aboutToShow, earlier, [this, earlier] { earlier->setEnabled(m_chat.canReopenConversation()); });
+  QAction* attach = menu->addAction(tr("Attach Conversation…"), this, [this] { pickConversation(false); });
   attach->setObjectName(QStringLiteral("chatAttachConversation"));
   connect(menu, &QMenu::aboutToShow, attach, [this, attach] { attach->setEnabled(m_chat.canAttach()); });
   // The conversation saved in the design file, to take it to another
@@ -372,11 +444,20 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_effortRow->hide();
   column->addWidget(m_effortRow);
   connect(m_effortChoice, &QComboBox::activated, this, [this](int) { applyEffort(); });
-  connect(m_new, &QToolButton::clicked, this, [this] { m_chat.newConversation(); });
+  connect(m_new, &QToolButton::clicked, this, &ChatPanel::newConversation);
   connect(m_agentChoice, &QComboBox::activated, this,
           [this](int index) { m_chat.chooseAgent(m_agentChoice->itemData(index).toString()); });
   connect(m_modelChoice, &QComboBox::activated, this, [this](int) { applyModel(); });
   connect(m_modelChoice->lineEdit(), &QLineEdit::editingFinished, this, [this] { applyModel(); });
+
+  m_nextAgent = wrapped(QStringLiteral("chatNextAgent"));
+  m_nextAgent->setTextFormat(Qt::PlainText);
+  m_nextAgent->hide();
+  column->addWidget(m_nextAgent);
+  m_earlierHint = wrapped(QStringLiteral("chatEarlierConversationHint"));
+  m_earlierHint->setText(tr("Reopen an earlier conversation from … › Earlier Conversations of This Design…."));
+  m_earlierHint->hide();
+  column->addWidget(m_earlierHint);
 
   // The conversation.
   m_scroll = new QScrollArea;
@@ -637,6 +718,9 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   auto* inputColumn = new QVBoxLayout(m_inputRow);
   inputColumn->setContentsMargins(0, 0, 0, 0);
   inputColumn->setSpacing(4);
+  m_recalledAttachment = wrapped(QStringLiteral("chatRecalledAttachments"));
+  m_recalledAttachment->hide();
+  inputColumn->addWidget(m_recalledAttachment);
   // The attached pictures above the field (mitcad#3312): numbered
   // thumbnails in a row that scrolls sideways, and the line under them.
   m_pictureScroll = new QScrollArea;
@@ -691,10 +775,14 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   // Pictures of the user's own (mitcad#3312).
   m_attachImage = new QToolButton;
   m_attachImage->setObjectName(QStringLiteral("chatAttachImage"));
-  m_attachImage->setText(tr("Attach Image…"));
+  m_attachImage->setText(tr("Attach File…"));
   m_attachImage->setIcon(themeIcon(QStringLiteral("attach-add")));
   m_attachImage->setToolButtonStyle(Qt::ToolButtonIconOnly);
-  m_attachImage->setToolTip(tr("Attach a PNG or JPEG picture to the message"));
+  // WebP, SVG and PDF too (mitcad#3550); which of them this build reads.
+  m_attachImage->setToolTip(tr("Attach a picture, an SVG drawing or PDF pages to the message"));
+  qInfo().noquote() << QStringLiteral("Chat references: WebP %1, PDF %2")
+                           .arg(webpReadable() ? QStringLiteral("readable") : QStringLiteral("not readable"),
+                                pdfReadable() ? QStringLiteral("readable") : QStringLiteral("not readable"));
   m_send = new QPushButton(tr("Send"));
   m_send->setObjectName(QStringLiteral("chatSend"));
   m_send->setDefault(true);
@@ -703,8 +791,49 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   controls->addWidget(m_attachView);
   controls->addWidget(m_attachImage);
   controls->addStretch(1);
-  controls->addWidget(m_send);
   inputColumn->addLayout(controls);
+  auto* actions = new QHBoxLayout;
+  actions->setSpacing(4);
+  actions->addStretch(1);
+  actions->addWidget(m_send);
+  m_stop = new QPushButton(tr("Stop"));
+  m_stop->setObjectName(QStringLiteral("chatStop"));
+  actions->addWidget(m_stop);
+  m_delivery = new QToolButton;
+  m_delivery->setObjectName(QStringLiteral("chatDeliveryActions"));
+  m_delivery->setText(QStringLiteral("…"));
+  m_delivery->setToolTip(tr("Message actions"));
+  m_delivery->setAccessibleName(tr("Message actions"));
+  m_delivery->setPopupMode(QToolButton::InstantPopup);
+  auto* deliveryMenu = new QMenu(m_delivery);
+  deliveryMenu->addAction(tr("Queue for Next Turn"), this, [this] { submit(ChatController::Delivery::Next); });
+  deliveryMenu->addAction(tr("Stop and Send"), this, [this] { submit(ChatController::Delivery::Replace); });
+  deliveryMenu->addAction(tr("Refresh Attachments"), this, [this] {
+    QString reason;
+    if (!m_recalled.isEmpty() && !m_chat.refreshWaiting(m_recalled, &reason) && !reason.isEmpty()) {
+      setPictureNote(reason, true);
+    }
+  });
+  deliveryMenu->addAction(tr("Cancel Edit"), this, [this] {
+    if (!m_recalled.isEmpty()) {
+      const QString id = std::exchange(m_recalled, {});
+      m_chat.editWaiting(id, {}, true);
+      m_input->clear();
+      updateState();
+    }
+  });
+  connect(deliveryMenu, &QMenu::aboutToShow, this, [this, deliveryMenu] {
+    const auto choices = deliveryMenu->actions();
+    const bool running = m_chat.activity() == ChatController::Activity::Working ||
+                         m_chat.activity() == ChatController::Activity::Starting;
+    choices[0]->setEnabled(running);
+    choices[1]->setEnabled(running);
+    choices[2]->setVisible(!m_recalled.isEmpty());
+    choices[3]->setVisible(!m_recalled.isEmpty());
+  });
+  m_delivery->setMenu(deliveryMenu);
+  actions->addWidget(m_delivery);
+  inputColumn->addLayout(actions);
   // Before attached pictures go to an agent known to take none (mitcad#3312).
   m_picturesWarning = new QFrame;
   m_picturesWarning->setObjectName(QStringLiteral("chatPicturesWarning"));
@@ -725,8 +854,73 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   warningColumn->addWidget(warningButtons);
   m_picturesWarning->hide();
   column->addWidget(m_picturesWarning);
+  auto* waitingBox = new QWidget;
+  auto* waitingLayout = new QHBoxLayout(waitingBox);
+  waitingLayout->setContentsMargins(0, 0, 0, 0);
+  m_waitingList = new QListWidget;
+  m_waitingList->setObjectName(QStringLiteral("chatWaitingMessages"));
+  m_waitingList->setAccessibleName(tr("Waiting messages"));
+  m_waitingList->setWordWrap(true);
+  m_waitingList->setMaximumHeight(m_waitingList->fontMetrics().lineSpacing() * 7);
+  waitingLayout->addWidget(m_waitingList, 1);
+  m_waitingActions = new QToolButton;
+  m_waitingActions->setObjectName(QStringLiteral("chatWaitingActions"));
+  m_waitingActions->setText(QStringLiteral("…"));
+  m_waitingActions->setToolTip(tr("Waiting message actions"));
+  m_waitingActions->setAccessibleName(tr("Waiting message actions"));
+  m_waitingActions->setPopupMode(QToolButton::InstantPopup);
+  waitingLayout->addWidget(m_waitingActions, 0, Qt::AlignTop);
+  auto* waitingMenu = new QMenu(m_waitingActions);
+  m_waitingActions->setMenu(waitingMenu);
+  const auto current = [this](const auto& action) {
+    if (const auto* item = m_waitingList->currentItem()) {
+      const QString id = item->data(Qt::UserRole).toString();
+      const QString text = item->data(Qt::UserRole + 1).toString();
+      action(id, text);
+    }
+  };
+  waitingMenu->addAction(tr("Edit…"), this, [this, current] {
+    current([this](const QString& id, const QString& text) { editWaiting(id, text); });
+  });
+  waitingMenu->addAction(tr("Refresh Attachments"), this, [this, current] {
+    current([this](const QString& id, const QString&) {
+      QString reason;
+      if (!m_chat.refreshWaiting(id, &reason) && !reason.isEmpty()) {
+        setPictureNote(reason, true);
+      }
+    });
+  });
+  waitingMenu->addAction(tr("Delete"), this, [this, current] {
+    current([this](const QString& id, const QString&) { m_chat.removeWaiting(id); });
+  });
+  waitingMenu->addAction(tr("Send"), this, [this, current] {
+    current([this](const QString& id, const QString& text) { m_chat.submitWaiting(id, text, ChatController::Delivery::Correct); });
+  });
+  waitingMenu->addAction(tr("Queue for Next Turn"), this, [this, current] {
+    current([this](const QString& id, const QString& text) { m_chat.submitWaiting(id, text, ChatController::Delivery::Next); });
+  });
+  waitingMenu->addAction(tr("Stop and Send"), this, [this, current] {
+    current([this](const QString& id, const QString& text) { m_chat.submitWaiting(id, text, ChatController::Delivery::Replace); });
+  });
+  connect(waitingMenu, &QMenu::aboutToShow, this, [this, waitingMenu] {
+    const auto* item = m_waitingList->currentItem();
+    const bool editable = item != nullptr && item->data(Qt::UserRole + 2).toBool();
+    const bool running = m_chat.activity() == ChatController::Activity::Working ||
+                         m_chat.activity() == ChatController::Activity::Starting;
+    const auto choices = waitingMenu->actions();
+    for (QAction* action : choices) {
+      action->setEnabled(editable);
+    }
+    choices[3]->setEnabled(editable && m_chat.ready());
+    choices[4]->setEnabled(editable && m_chat.ready() && running);
+    choices[5]->setEnabled(editable && m_chat.ready() && running);
+  });
+  connect(m_waitingList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    editWaiting(item->data(Qt::UserRole).toString(), item->data(Qt::UserRole + 1).toString());
+  });
+  column->addWidget(waitingBox);
   column->addWidget(m_inputRow);
-  connect(m_attachImage, &QToolButton::clicked, this, [this] { attachImageFiles(); });
+  connect(m_attachImage, &QToolButton::clicked, this, [this] { attachFiles(); });
   connect(warningCancel, &QPushButton::clicked, this, [this] {
     qInfo().noquote() << QStringLiteral("Chat: pictures warning cancelled");
     m_picturesWarning->hide();
@@ -744,13 +938,8 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   });
   connect(&m_chat, &ChatController::draftReturned, this,
           [this](const QString& text, const QList<ChatAgent::Picture>& pictures) { takeBackDraft(text, pictures); });
-  connect(m_send, &QPushButton::clicked, this, [this] {
-    if (m_send->property("chatAction").toString() == QStringLiteral("stop")) {
-      m_chat.stop();
-    } else {
-      submit();
-    }
-  });
+  connect(m_send, &QPushButton::clicked, this, [this] { submit(); });
+  connect(m_stop, &QPushButton::clicked, &m_chat, &ChatController::stop);
   for (QToolButton* toggle : {m_attachSelection, m_attachComments, m_attachView}) {
     connect(toggle, &QToolButton::toggled, this, [toggle](bool on) {
       qInfo().noquote() << QStringLiteral("Chat: %1 %2").arg(toggle->text(), on ? QStringLiteral("attached")
@@ -831,16 +1020,45 @@ void ChatPanel::hideEvent(QHideEvent* event) {
 }
 
 bool ChatPanel::eventFilter(QObject* watched, QEvent* event) {
-  if (watched == m_input && event->type() == QEvent::KeyPress && inputKey(static_cast<QKeyEvent*>(event))) {
-    return true;
+  if (watched == m_input) {
+    if (event->type() == QEvent::ShortcutOverride) {
+      const auto* key = static_cast<QKeyEvent*>(event);
+      if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && (key->modifiers() & Qt::ControlModifier)) {
+        event->accept();
+        return true;
+      }
+    } else if (event->type() == QEvent::KeyPress && inputKey(static_cast<QKeyEvent*>(event))) {
+      return true;
+    }
   }
   return QWidget::eventFilter(watched, event);
 }
 
 bool ChatPanel::inputKey(const QKeyEvent* key) {
-  if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && !(key->modifiers() & Qt::ShiftModifier)) {
-    submit();
-    return true;
+  if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+    if (key->modifiers() & Qt::ControlModifier) {
+      submit(key->modifiers() & Qt::ShiftModifier ? ChatController::Delivery::Next : ChatController::Delivery::Replace);
+      return true;
+    }
+    if (!(key->modifiers() & Qt::ShiftModifier)) {
+      submit();
+      return true;
+    }
+  }
+  if (key->key() == Qt::Key_Up && key->modifiers() == Qt::NoModifier &&
+      m_input->toPlainText().isEmpty() && m_pictures.isEmpty() && m_recalled.isEmpty()) {
+    m_recalled = m_chat.recallWaiting();
+    if (!m_recalled.isEmpty()) {
+      for (const auto& waiting : m_chat.waitingMessages()) {
+        if (waiting.id == m_recalled) {
+          m_input->setPlainText(waiting.message.text);
+          m_input->moveCursor(QTextCursor::End);
+          break;
+        }
+      }
+      updateState();
+      return true;
+    }
   }
   if (key->key() == Qt::Key_Escape) {
     if (m_chat.activity() == ChatController::Activity::Working ||
@@ -852,12 +1070,21 @@ bool ChatPanel::inputKey(const QKeyEvent* key) {
   return false;
 }
 
-void ChatPanel::submit() {
+void ChatPanel::submit(ChatController::Delivery delivery) {
   const QString text = m_input->toPlainText().trimmed();
   if (text.isEmpty() || !m_inputRow->isVisibleTo(this) || m_notice->isVisibleTo(this) ||
       m_picturesWarning->isVisibleTo(this)) {
     return;
   }
+  if (!m_recalled.isEmpty()) {
+    if (m_chat.submitWaiting(m_recalled, text, delivery)) {
+      m_recalled.clear();
+      m_input->clear();
+      updateState();
+    }
+    return;
+  }
+  m_deliveryMode = delivery;
   m_input->clear();
   if (m_chat.needsPrivacyNotice()) {
     m_waiting = text;
@@ -894,7 +1121,7 @@ void ChatPanel::send(const QString& text, bool withPictures) {
     }
     QString refused;
     if (m_chat.send(text, m_attachSelection->isChecked(), withPictures && m_attachView->isChecked(),
-                    m_attachComments->isChecked(), QString(), pictures, &refused)) {
+                    m_attachComments->isChecked(), QString(), pictures, &refused, m_deliveryMode)) {
       // Sent or waiting to go: the pictures went with it (or were left
       // out on purpose).
       m_pictures.clear();
@@ -915,24 +1142,54 @@ void ChatPanel::send(const QString& text, bool withPictures) {
 }
 
 bool ChatPanel::takePictures(const QMimeData* mime, bool test) {
+  if (!m_recalled.isEmpty()) {
+    return false;
+  }
   if (mime == nullptr) {
     return false;
   }
   const QStringList files = pictureFiles(mime);
+  // A PDF, SVG or WebP copied as such (mitcad#3550).
+  const ReferenceData* reference = files.isEmpty() ? referenceData(mime) : nullptr;
   // A picture without text (a screenshot, a copied image); a copy that
   // carries text too (a table, a web page) pastes its text as before.
-  const bool picture = files.isEmpty() && mime->hasImage() && !mime->hasText();
-  if (files.isEmpty() && !picture) {
+  const bool picture = files.isEmpty() && reference == nullptr && mime->hasImage() && !mime->hasText();
+  if (files.isEmpty() && reference == nullptr && !picture) {
     return false;
   }
   if (test) {
     return true;
   }
   setPictureNote(QString(), false);
+  // A PDF file may ask which pages: taken after the drop or the paste has
+  // ended, not inside it, in the order they came.
+  bool pdf = reference != nullptr && qstrcmp(reference->suffix, "pdf") == 0;
+  for (const QString& path : files) {
+    pdf = pdf || referenceKindOfName(path) == ReferenceKind::Pdf;
+  }
+  if (pdf) {
+    const QString name =
+        reference != nullptr ? QStringLiteral("pasted-%1.%2").arg(++m_pasted).arg(QLatin1String(reference->suffix))
+                             : QString();
+    const QByteArray bytes = reference != nullptr ? mime->data(QLatin1String(reference->format)) : QByteArray();
+    TestSync::singleShot(0, this, [this, files, name, bytes] {
+      for (const QString& path : files) {
+        addPictureFile(path);
+      }
+      if (!name.isEmpty()) {
+        addReference(name, bytes);
+      }
+      m_input->setFocus(Qt::OtherFocusReason);
+    });
+    return true;
+  }
   if (!files.isEmpty()) {
     for (const QString& path : files) {
       addPictureFile(path);
     }
+  } else if (reference != nullptr) {
+    addReference(QStringLiteral("pasted-%1.%2").arg(++m_pasted).arg(QLatin1String(reference->suffix)),
+                 mime->data(QLatin1String(reference->format)));
   } else if (mime->hasFormat(QStringLiteral("image/jpeg")) || mime->hasFormat(QStringLiteral("image/png"))) {
     // The copied bytes as they are: a JPEG stays a JPEG.
     const bool jpeg = mime->hasFormat(QStringLiteral("image/jpeg"));
@@ -952,9 +1209,8 @@ bool ChatPanel::takePictures(const QMimeData* mime, bool test) {
   return true;
 }
 
-void ChatPanel::attachImageFiles() {
-  const QStringList paths =
-      dialogOpenFileNames(this, tr("Attach Image"), QString(), tr("PNG and JPEG images (*.png *.jpg *.jpeg)"));
+void ChatPanel::attachFiles() {
+  const QStringList paths = dialogOpenFileNames(this, tr("Attach File"), QString(), referenceFileFilter());
   if (paths.isEmpty()) {
     return;
   }
@@ -967,6 +1223,26 @@ void ChatPanel::attachImageFiles() {
 
 void ChatPanel::addPictureFile(const QString& path) {
   QFile file(path);
+  const QString name = QFileInfo(path).fileName();
+  const ReferenceKind named = referenceKindOfName(path);
+  if (named != ReferenceKind::Picture) {
+    // A WebP, SVG or PDF file (mitcad#3550): larger than such a file may
+    // be, not read at all.
+    const ReferenceLimits limits = ReferenceLimits::fromJson(ChatController::pictureLimits());
+    if (file.size() > limits.fileBytes) {
+      refuseReference(name, tr("The file is %1 MB; a WebP, SVG or PDF file may be at most %2 MB.")
+                                .arg(QLocale().toString(double(file.size()) / double(1 << 20), 'f', 1))
+                                .arg(QLocale().toString(limits.fileBytes >> 20)));
+      return;
+    }
+    if (!file.open(QIODevice::ReadOnly)) {
+      qInfo().noquote() << QStringLiteral("Chat reference refused: %1: %2").arg(name, file.errorString());
+      setPictureNote(tr("Could not read the file: %1").arg(file.errorString()), true);
+      return;
+    }
+    addReference(name, file.readAll());
+    return;
+  }
   // Larger than a picture may be: not read at all.
   const qint64 most = qint64(ChatController::pictureLimits().value(QStringLiteral("picture_bytes")).toDouble());
   if (most > 0 && file.size() > most) {
@@ -984,7 +1260,135 @@ void ChatPanel::addPictureFile(const QString& path) {
     setPictureNote(tr("Could not read the picture's file: %1").arg(file.errorString()), true);
     return;
   }
-  addPicture(QFileInfo(path).fileName(), file.readAll());
+  // What the bytes hold: a WebP named .png is converted as a WebP.
+  addReference(name, file.readAll());
+}
+
+void ChatPanel::addReference(const QString& name, const QByteArray& bytes) {
+  const ReferenceKind kind = referenceKind(name, bytes);
+  if (kind == ReferenceKind::Picture) {
+    addPicture(name, bytes);
+    return;
+  }
+  if (kind == ReferenceKind::Other) {
+    refuseReference(name, tr("Only PNG, JPEG, WebP, SVG and PDF files can be attached."));
+    return;
+  }
+  const ReferenceLimits limits = ReferenceLimits::fromJson(ChatController::pictureLimits());
+  // Data larger than such a file may be (a paste): not converted.
+  if (bytes.size() > limits.fileBytes) {
+    refuseReference(name, tr("The file is %1 MB; a WebP, SVG or PDF file may be at most %2 MB.")
+                              .arg(QLocale().toString(double(bytes.size()) / double(1 << 20), 'f', 1))
+                              .arg(QLocale().toString(limits.fileBytes >> 20)));
+    return;
+  }
+  if (kind == ReferenceKind::Pdf) {
+    addPdfPages(name, bytes);
+    return;
+  }
+  QString problem;
+  ReferencePicture picture;
+  {
+    const BusyCursor busy;
+    picture = convertReference(name, kind, bytes, limits, &problem);
+  }
+  if (picture.bytes.isEmpty()) {
+    refuseReference(name, problem);
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Chat reference converted: %1, %2 x %3")
+                           .arg(name)
+                           .arg(picture.size.width())
+                           .arg(picture.size.height());
+  addPicture(picture.name, picture.bytes);
+}
+
+void ChatPanel::addPdfPages(const QString& name, const QByteArray& bytes) {
+  const ReferenceLimits limits = ReferenceLimits::fromJson(ChatController::pictureLimits());
+  QString problem;
+  int count = 0;
+  {
+    const BusyCursor busy;
+    count = pdfPageCount(bytes, &problem);
+  }
+  if (count < 1) {
+    refuseReference(name, problem);
+    return;
+  }
+  // Room for how many more pictures (the View's picture is counted when
+  // the message is sent).
+  const int most = ChatController::pictureLimits().value(QStringLiteral("pictures")).toInt(10);
+  const int free = std::max(0, most - int(m_pictures.size()));
+  if (free == 0) {
+    refuseReference(name, tr("A message may carry at most %n picture(s).", nullptr, most));
+    return;
+  }
+  QList<int> pages{1};
+  if (count > 1) {
+    // Which pages: all of them where they fit, else the first.
+    bool accepted = false;
+    const QString initial = count <= free ? QStringLiteral("1-%1").arg(count) : QStringLiteral("1");
+    const QString typed =
+        dialogText(this, tr("Attach PDF Pages"),
+                   tr("The PDF file has %n page(s). Pages to attach, such as 1, 3-5:", nullptr, count), initial,
+                   &accepted);
+    if (!accepted) {
+      qInfo().noquote() << QStringLiteral("Chat PDF pages not chosen: %1").arg(name);
+      return;
+    }
+    const QJsonObject answer = chatRequest({{QStringLiteral("op"), QStringLiteral("reference_pages")},
+                                            {QStringLiteral("text"), typed},
+                                            {QStringLiteral("count"), count},
+                                            {QStringLiteral("free"), free}});
+    if (!answer.value(QStringLiteral("ok")).toBool()) {
+      const QString why = answer.value(QStringLiteral("problem")).toString();
+      if (why == QStringLiteral("no_pages")) {
+        qInfo().noquote() << QStringLiteral("Chat PDF pages not chosen: %1").arg(name);
+        return;
+      }
+      if (why == QStringLiteral("out_of_range")) {
+        problem = tr("The PDF file has no page %1; it has %n page(s).", nullptr, count)
+                      .arg(answer.value(QStringLiteral("page")).toInt());
+      } else if (why == QStringLiteral("too_many")) {
+        problem = tr("The message has room for %n more picture(s): choose fewer pages.", nullptr, free);
+      } else {
+        problem = tr("Type page numbers and ranges, such as 1, 3-5.");
+      }
+      refuseReference(name, problem);
+      return;
+    }
+    pages.clear();
+    const QJsonArray chosen = answer.value(QStringLiteral("pages")).toArray();
+    for (const QJsonValue& page : chosen) {
+      pages.append(page.toInt());
+    }
+    qInfo().noquote() << QStringLiteral("Chat PDF pages chosen: %1, %2 of %3").arg(name).arg(pages.size()).arg(count);
+  }
+  QList<ReferencePicture> pictures;
+  {
+    const BusyCursor busy;
+    pictures = convertPdfPages(name, bytes, pages, limits, &problem);
+  }
+  if (pictures.isEmpty()) {
+    refuseReference(name, problem);
+    return;
+  }
+  // Each page a picture of its own, in the order chosen; one over a limit
+  // stops the rest with the reason, the pages before it stay.
+  for (const ReferencePicture& picture : std::as_const(pictures)) {
+    qInfo().noquote() << QStringLiteral("Chat reference converted: %1, %2 x %3")
+                             .arg(picture.name)
+                             .arg(picture.size.width())
+                             .arg(picture.size.height());
+    if (!addPicture(picture.name, picture.bytes)) {
+      break;
+    }
+  }
+}
+
+void ChatPanel::refuseReference(const QString& name, const QString& problem) {
+  qInfo().noquote() << QStringLiteral("Chat reference refused: %1: %2").arg(name, problem);
+  setPictureNote(tr("Could not attach the file. %1").arg(problem), true);
 }
 
 bool ChatPanel::addPicture(const QString& name, const QByteArray& bytes) {
@@ -1114,11 +1518,12 @@ void ChatPanel::showPictureMenu(int index, const QPoint& global) {
   QAction* chosen = execMenu(&menu, global);
   if (chosen == comment) {
     qInfo().noquote() << QStringLiteral("Chat picture to comment: %1 %2").arg(index + 1).arg(attached.picture.name);
-    emit pictureToComment(attached.bytes, attached.picture.name);
+    // A converted reference as the picture it is ("drawing.png").
+    emit pictureToComment(attached.bytes, pictureFileName(attached.picture.name, attached.bytes));
   } else if (chosen == reference) {
     qInfo().noquote()
         << QStringLiteral("Chat picture to image reference: %1 %2").arg(index + 1).arg(attached.picture.name);
-    emit pictureToImageReference(attached.bytes, attached.picture.name);
+    emit pictureToImageReference(attached.bytes, pictureFileName(attached.picture.name, attached.bytes));
   }
 }
 
@@ -1403,12 +1808,22 @@ void ChatPanel::fillRow(QWidget* row, const QJsonObject& entry) {
   // history keeps how many, not the pictures, and the row says so, also
   // when the design's history is opened again.
   const int pictures = entry.value(QStringLiteral("pictures")).toInt();
-  if (role(entry) == QStringLiteral("user") && pictures > 0) {
-    label->setText(text + QStringLiteral("\n\n") +
-                   tr("%n picture(s) went with this message; the history does not keep them.", nullptr, pictures));
-    return;
+  QString shown = text;
+  if (role(entry) == QStringLiteral("user")) {
+    if (pictures > 0) {
+      shown += QStringLiteral("\\n\\n") +
+               tr("%n picture(s) went with this message; the history does not keep them.", nullptr, pictures);
+    }
+    const QString delivery = entry.value(QStringLiteral("delivery")).toString();
+    if (delivery == QStringLiteral("uncertain")) {
+      shown += QStringLiteral("\\n") + tr("Delivery uncertain");
+    } else if (delivery == QStringLiteral("accepted")) {
+      shown += QStringLiteral("\\n") + tr("Correction accepted");
+    } else if (delivery == QStringLiteral("sent")) {
+      shown += QStringLiteral("\\n") + tr("Sent");
+    }
   }
-  label->setText(text);
+  label->setText(shown);
 }
 
 void ChatPanel::addRow(int index, const QJsonObject& group) {
@@ -1581,7 +1996,7 @@ void ChatPanel::updateChoices() {
   m_agentChoice->setVisible(ids.size() > 1);
   m_agentName->setVisible(ids.size() <= 1);
   const int shownAgent = m_agentChoice->currentIndex();
-  m_agentChoice->setToolTip(tr("The agent; another one starts a new conversation") +
+  m_agentChoice->setToolTip(tr("Choose the agent for the next message in this conversation") +
                             (shownAgent >= 0 && shownAgent < labels.size() ? QStringLiteral("\n") + labels.at(shownAgent)
                                                                            : QString()));
 
@@ -1711,6 +2126,77 @@ QString ChatPanel::signInAgainText() const {
             "signing in again with the same account does not fix it. When you are done in the terminal, MitCad checks "
             "the account again.")
       .arg(commands);
+}
+
+void ChatPanel::editWaiting(const QString& id, const QString& text) {
+  if (!m_chat.editWaiting(id, {}, false)) {
+    return;
+  }
+  bool accepted = false;
+  const QString edited = QInputDialog::getMultiLineText(this, tr("Edit Waiting Message"), tr("Message"), text, &accepted);
+  m_chat.editWaiting(id, accepted ? edited : QString(), true);
+}
+
+void ChatPanel::updateWaiting() {
+  using State = ChatController::WaitingState;
+  using Delivery = ChatController::Delivery;
+  const QString selected = m_waitingList->currentItem()
+                             ? m_waitingList->currentItem()->data(Qt::UserRole).toString() : QString();
+  bool recalled = false;
+  QStringList rows;
+  for (const auto& waiting : m_chat.waitingMessages()) {
+    if (waiting.id == m_recalled) {
+      recalled = true;
+      m_recalledAttachment->setText(waiting.attachments.isEmpty() ? tr("No attachments") : waiting.attachments);
+      continue;
+    }
+    QString state;
+    switch (waiting.state) {
+    case State::Waiting: state = tr("Waiting"); break;
+    case State::Approval: state = tr("Waiting for approval"); break;
+    case State::Paused: state = tr("Paused"); break;
+    case State::Editing: state = tr("Editing"); break;
+    case State::Dispatching: state = tr("Waiting for delivery confirmation"); break;
+    }
+    QString destination;
+    switch (waiting.delivery) {
+    case Delivery::Correct: destination = tr("Current turn"); break;
+    case Delivery::Next: destination = tr("Next turn"); break;
+    case Delivery::Replace: destination = tr("After stopping"); break;
+    }
+    const QString attachments = waiting.attachments.isEmpty() ? tr("No attachments") : waiting.attachments;
+    rows << waiting.id << waiting.message.text << tr("%1 · %2 · %3").arg(state, destination, attachments)
+         << (waiting.state == State::Dispatching || waiting.state == State::Editing ? QStringLiteral("no") : QStringLiteral("yes"));
+  }
+  if (!recalled) {
+    m_recalled.clear();
+  }
+  m_recalledAttachment->setVisible(recalled);
+  m_attachSelection->setEnabled(!recalled);
+  m_attachComments->setEnabled(!recalled);
+  m_attachView->setEnabled(!recalled);
+  m_attachImage->setEnabled(!recalled);
+  if (rows != m_waitingRows) {
+    m_waitingList->clear();
+    const int lineHeight = m_waitingList->fontMetrics().lineSpacing();
+    for (qsizetype i = 0; i < rows.size(); i += 4) {
+      const QString preview = rows[i + 1].simplified().left(160);
+      auto* item = new QListWidgetItem(preview + QLatin1Char('\n') + rows[i + 2], m_waitingList);
+      item->setToolTip(rows[i + 1]);
+      item->setData(Qt::UserRole, rows[i]);
+      item->setData(Qt::UserRole + 1, rows[i + 1]);
+      item->setData(Qt::UserRole + 2, rows[i + 3] == QStringLiteral("yes"));
+      if (rows[i] == selected) {
+        m_waitingList->setCurrentItem(item);
+      }
+    }
+    if (!m_waitingList->currentItem() && m_waitingList->count() > 0) {
+      m_waitingList->setCurrentRow(0);
+    }
+    m_waitingList->setFixedHeight(std::min(lineHeight * 7, m_waitingList->sizeHintForRow(0) * m_waitingList->count() + 4));
+    m_waitingRows = rows;
+  }
+  m_waitingList->parentWidget()->setVisible(!rows.isEmpty());
 }
 
 void ChatPanel::updateState() {
@@ -1935,10 +2421,15 @@ void ChatPanel::updateState() {
   const bool working = activity == ChatController::Activity::Working ||
                        activity == ChatController::Activity::Starting ||
                        activity == ChatController::Activity::Stopping;
-  m_send->setText(working ? tr("Stop") : tr("Send"));
-  m_send->setProperty("chatAction", working ? QStringLiteral("stop") : QStringLiteral("send"));
-  m_send->setEnabled(activity != ChatController::Activity::Stopping);
+  m_stop->setVisible(working);
+  m_stop->setEnabled(activity != ChatController::Activity::Stopping);
+  m_delivery->setVisible(working || !m_recalled.isEmpty());
+  updateWaiting();
   m_new->setEnabled(activity == ChatController::Activity::Idle && !m_chat.checkingAccount());
+  const QString nextAgent = m_chat.nextAgentNotice();
+  m_nextAgent->setText(nextAgent);
+  m_nextAgent->setVisible(!nextAgent.isEmpty());
+  m_earlierHint->setVisible(!m_chat.hasMessages() && m_chat.hasEarlierConversations());
   m_agentChoice->setEnabled(activity == ChatController::Activity::Idle && !m_chat.checkingAccount());
   m_modelChoice->setEnabled(activity == ChatController::Activity::Idle && !m_chat.checkingAccount());
   m_effortChoice->setEnabled(activity == ChatController::Activity::Idle && !m_chat.checkingAccount());
@@ -1973,11 +2464,55 @@ void ChatPanel::updateState() {
   emit contentChanged();
 }
 
-void ChatPanel::attachConversation() {
-  if (!m_chat.canAttach()) {
+void ChatPanel::newConversation() {
+  ChatSettings settings = ChatSettings::load();
+  bool stopAsking = false;
+  if (settings.askBeforeNewConversation && m_chat.hasMessages()) {
+    QMessageBox box(QMessageBox::Question, tr("New Conversation"),
+                    settings.history && m_chat.canAttach()
+                        ? tr("Start a new conversation? You can reopen this one from … › Earlier Conversations of This Design….")
+                        : tr("Start a new conversation? The current messages will be cleared from the chat panel."),
+                    QMessageBox::Yes | QMessageBox::Cancel, this);
+    box.setObjectName(QStringLiteral("chatNewConversationConfirm"));
+    box.button(QMessageBox::Yes)->setText(tr("Start New Conversation"));
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.setEscapeButton(QMessageBox::Cancel);
+    box.button(QMessageBox::Cancel)->setFocus(Qt::OtherFocusReason);
+    auto* choice = new QCheckBox(tr("Don't ask again"));
+    choice->setObjectName(QStringLiteral("chatNewConversationDoNotAsk"));
+    box.setCheckBox(choice);
+    prepareModal(&box);
+    if (execDialog(&box) != QMessageBox::Yes) {
+      return;
+    }
+    stopAsking = choice->isChecked();
+  }
+  if (!m_chat.newConversation()) {
+    sheetCritical(this, tr("New Conversation"), tr("The chat history could not be saved. Your conversation is still open."));
     return;
   }
-  const QList<ChatController::StoredConversation> stored = m_chat.storedConversations();
+  if (stopAsking) {
+    settings.askBeforeNewConversation = false;
+    settings.save();
+  }
+}
+
+void ChatPanel::clearDesignHistory() {
+  if (sheetQuestion(this, tr("Clear History of This Design"),
+                    tr("Clear all locally stored conversations for this design? This cannot be undone. "
+                       "A conversation saved in the design file stays there."),
+                    QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes &&
+      !m_chat.clearHistory(false)) {
+    sheetCritical(this, tr("Clear History of This Design"), tr("The chat history could not be cleared."));
+  }
+}
+
+void ChatPanel::pickConversation(bool earlier) {
+  if (earlier ? !m_chat.canReopenConversation() : !m_chat.canAttach()) {
+    return;
+  }
+  const QList<ChatController::StoredConversation> stored =
+      earlier ? m_chat.earlierConversations() : m_chat.storedConversations();
   qInfo().noquote() << QStringLiteral("Chat attach: %1 stored conversations listed").arg(stored.size());
   const QLocale locale;
   // A stored time (ISO 8601, UTC) in the user's local time; the file's
@@ -2011,17 +2546,20 @@ void ChatPanel::attachConversation() {
   };
 
   QDialog dialog(this);
-  dialog.setObjectName(QStringLiteral("chatAttachDialog"));
-  dialog.setWindowTitle(tr("Attach Conversation"));
+  dialog.setObjectName(earlier ? QStringLiteral("chatEarlierDialog") : QStringLiteral("chatAttachDialog"));
+  const QString title = earlier ? tr("Earlier Conversations of This Design") : tr("Attach Conversation");
+  dialog.setWindowTitle(title);
   auto* layout = new QVBoxLayout(&dialog);
-  auto* intro = new QLabel(stored.isEmpty()
-                               ? tr("No other conversations are kept on this computer.")
-                               : tr("Conversations kept on this computer whose design is not in its recorded place. "
-                                    "The one you attach becomes the conversation of this design."));
+  auto* intro = new QLabel(earlier
+                               ? tr("Choose an earlier conversation to reopen.")
+                               : stored.isEmpty()
+                                     ? tr("No other conversations are kept on this computer.")
+                                     : tr("Conversations kept on this computer whose design is not in its recorded place. "
+                                          "The one you attach becomes the conversation of this design."));
   intro->setWordWrap(true);
   layout->addWidget(intro);
   auto* list = new QListWidget;
-  list->setObjectName(QStringLiteral("chatAttachList"));
+  list->setObjectName(earlier ? QStringLiteral("chatEarlierList") : QStringLiteral("chatAttachList"));
   list->setWordWrap(true);
   list->setTextElideMode(Qt::ElideMiddle);
   for (const ChatController::StoredConversation& conversation : stored) {
@@ -2030,13 +2568,16 @@ void ChatPanel::attachConversation() {
     if (conversation.suggested) {
       head = tr("May be this design's · %1").arg(head);
     }
-    auto* item = new QListWidgetItem(head + QLatin1Char('\n') + placeText(conversation), list);
+    const QString detail =
+        earlier ? tr("%1 from you, %2 from the agent").arg(conversation.userCount).arg(conversation.assistantCount)
+                : placeText(conversation);
+    auto* item = new QListWidgetItem(head + QLatin1Char('\n') + detail, list);
     item->setData(Qt::UserRole, conversation.key);
   }
   list->setVisible(!stored.isEmpty());
   layout->addWidget(list, 1);
   auto* preview = new QLabel;
-  preview->setObjectName(QStringLiteral("chatAttachPreview"));
+  preview->setObjectName(earlier ? QStringLiteral("chatEarlierPreview") : QStringLiteral("chatAttachPreview"));
   preview->setTextFormat(Qt::PlainText);
   preview->setWordWrap(true);
   preview->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -2045,8 +2586,8 @@ void ChatPanel::attachConversation() {
   preview->setVisible(!stored.isEmpty());
   layout->addWidget(preview);
   auto* buttons = new QDialogButtonBox;
-  QPushButton* attach = buttons->addButton(tr("&Attach"), QDialogButtonBox::AcceptRole);
-  attach->setObjectName(QStringLiteral("chatAttach"));
+  QPushButton* attach = buttons->addButton(earlier ? tr("&Reopen") : tr("&Attach"), QDialogButtonBox::AcceptRole);
+  attach->setObjectName(earlier ? QStringLiteral("chatReopen") : QStringLiteral("chatAttach"));
   buttons->addButton(QDialogButtonBox::Cancel);
   mac::styleDialogButtons(buttons, attach, true);
   layout->addWidget(buttons);
@@ -2087,6 +2628,12 @@ void ChatPanel::attachConversation() {
   }
   const int row = list->currentRow();
   if (row < 0 || row >= stored.size()) {
+    return;
+  }
+  if (earlier) {
+    if (!m_chat.reopenConversation(stored[row].key)) {
+      sheetCritical(this, title, tr("The conversation could not be reopened. Your current conversation is still open."));
+    }
     return;
   }
   // Never over the design's own conversation without a word: it is set

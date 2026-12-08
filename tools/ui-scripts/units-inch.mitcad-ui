@@ -27,6 +27,11 @@ expect-log '^Command Measure started'
 # start (the profile's brackets and braces would be regex syntax).
 click-pick 'face F5[.]b0/F5:end[(]'
 wait-log '^Panel Measure result Selection 1: planar face: Area = 2 in²'
+# The first pick's callout lies over F7's top in a small window (Windows):
+# dragged aside, as a press on it picks nothing.
+mark
+drag-from '^Measure readout callout pick at ' -300 0
+wait-log '^Measure readout callout pick dragged by '
 mark
 click-pick 'face F7[.]b0/F7:end[(]'
 wait-log '^Panel Measure result values: Distance = 1 in, Δx = 0 in, Δy = 0 in, Δz = 1 in, Minimum distance = 1[.]4142 in'

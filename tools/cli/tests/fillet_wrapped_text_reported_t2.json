@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #995's design as in fillet_wrapped_text_reported_w.json (mitcad#2992). The second t's end face (glyph 19) rounded with 0.25, Tangent Chain on, Rolling Ball corners: previewed, then committed (Fillet11 F15), one body, without a note, the ten saved fillets still without a note."},
+  {"expect": {"bodies": 1}},
+  {"preview": {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g19.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g19.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}},
+  {"expect": {"feature": "F15", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F15"}, "result": {"status": "ok", "level": null}}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"feature": "Fillet3", "status": "ok"}},
+  {"expect": {"feature": "Fillet4", "status": "ok"}},
+  {"expect": {"feature": "Fillet5", "status": "ok"}},
+  {"expect": {"feature": "Fillet6", "status": "ok"}},
+  {"expect": {"feature": "Fillet7", "status": "ok"}},
+  {"expect": {"feature": "Fillet8", "status": "ok"}},
+  {"expect": {"feature": "Fillet9", "status": "ok"}},
+  {"expect": {"feature": "Fillet10", "status": "ok"}}
+]

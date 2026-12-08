@@ -144,6 +144,14 @@ public:
   // Section Analysis: the bodies shown cut by a plane (a plane reference),
   // or whole (null).
   virtual void showSection(const QJsonValue& plane) = 0;
+  // A plane that a drag of the panel's handle moved (Section Analysis'
+  // Distance arrow and Angle ring, mitcad#3662): as showSection, but while
+  // the view's clips of an older plane of the drag are still being made,
+  // they are left to finish and are shown, and the newest plane is cut
+  // next, so that the drag shows completed frames; the panel's measurement
+  // waits until the view has caught up. The default shows it as
+  // showSection.
+  virtual void showDraggedSection(const QJsonValue& plane) { showSection(plane); }
   virtual QJsonValue section() const = 0;
   // Print Analysis (mitcad#620): what an inspection draws over the bodies
   // (Inspection::printOverlay), the panel's own while it is open; an empty
@@ -359,6 +367,13 @@ public:
   // A drag of that handle set the value input `key` to `value` (mm), as a
   // drag of a handle in the view does.
   void handleDragged(const QString& key, double value) { manipulatorDragged(key, value); }
+  // The command's own use of the pointer in the sketch
+  // (CommandDef::sketchPointer, mitcad#2674): whether it takes it as its
+  // inputs are now, an event given to it (Ignored while it does not), and
+  // what sketch mode draws for it.
+  bool takesSketchPointer() const;
+  SketchPointerAnswer sketchPointerEvent(const SketchPointerEvent& event);
+  std::vector<SketchGuide> sketchGuides() const;
   // For autosave (P8): the timeline marker the edit restores when it rolled
   // it back (else -1), and whether a sketch command's preview is applied to
   // the model now (its commands are taken back when the panel closes).
@@ -903,6 +918,10 @@ private:
   // InputDef::tabPicks picks its next item (mitcad#857); false when there
   // is none.
   bool cycleChoice();
+  // A plain key over the view reverses the check or flip whose
+  // InputDef::viewKey it is (mitcad#3654); with `probe` only says whether
+  // one would. False when none takes it.
+  bool reverseByKey(int key, bool probe);
   int m_applied = 0; // OKs of a command that repeats
   // The box at the cursor of a value input with InputDef::cursorBox
   // (mitcad#375): made with the panel, moved with the mouse over the view,
@@ -1064,6 +1083,9 @@ private:
   // them; empty: none.
   QHash<QString, QJsonArray> m_resultPlaces;
   QString m_hoveredResult;
+  // The row the pointer is over whose line or callout Measure's readout
+  // draws hovered (mitcad#3551); empty: none.
+  QString m_hoveredReadout;
   void hoverResult(const QString& key, bool on);
   // The panel's message without a preview report (a hint, an error, a
   // progress): the shown preview's places and bodies go with it
@@ -1337,6 +1359,12 @@ private:
     CommandState atStart;
   };
   std::optional<HandleDrag> m_handleDrag;
+  // The last inspection showed a section (Section Analysis), and a drag of
+  // one of the panel's handles moves it now (mitcad#3662): its previews
+  // come at the section's own pace (kSectionDragDelayMs) instead of the
+  // preview timer's, and the plane goes to CommandHost::showDraggedSection.
+  bool m_showsSection = false;
+  bool m_sectionDrag = false;
   QString m_proxyKey;                     // the input dragged, empty: none
   double m_proxyValue = 0.0;              // its value dragged to
   bool m_proxyShown = false;

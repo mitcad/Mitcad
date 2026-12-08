@@ -90,6 +90,8 @@ on the curve would slide along it (mitcad#396).
 | `Translated`, `Rotated` (pattern copies) | `b - a - by`, `b - c - R(angle)(a - c)` (2) |
 | `TurnedDirection` (arc ends of copies) | `unit(b - cb) x R(angle)(a - ca)` (1) |
 | `EqualSize` (circle and ellipse copies) | equal radius / equal minor radius |
+| `Slid { a, b, by, direction }` (guided copies, mitcad#3525) | `(b - a - by) x direction` (1): `b` is `a` moved by `by`, then any distance along the unit `direction` |
+| `RadiusStep { a, b, by }` (size increments, mitcad#3525) | `r_b - r_a - by` (1), two circles |
 | `Distance`, `Length`, `MajorRadius` | `|q - p| - d` |
 | `PointLineDistance`, `LineDistance` | signed distance `- side * d` |
 | `TangentDistance(circle, line)` | signed distance of the centre `- side * (r + d)`; `far` (mitcad#2451): `- side * (d - r)`, to the far side |

@@ -65,7 +65,7 @@ impl SourceMount {
     /// How high the part reaches above this frame: the frame's own
     /// `height` when it gives one, else the measured one.
     fn reach(&self) -> Option<f64> {
-        self.spec.height.or(self.part_height)
+        self.spec.height_mm().or(self.part_height)
     }
 }
 
@@ -673,43 +673,29 @@ impl<K: Kernel> Document<K> {
         Ok(mounts)
     }
 
-    /// [`measure_feet`] for a component of this design (another
-    /// occurrence of a linked one, mitcad#2912): its shown bodies where its
-    /// first occurrence has them, carried into its own coordinates, in
-    /// which `mounts` give their frames.
-    pub(super) fn measure_component_feet(
+    /// [`measure_feet`] for a component of this design placed again
+    /// (another occurrence of a component with options, mitcad#2912,
+    /// mitcad#2949): the feet of `mounts` (its frames, by name) measured in
+    /// `source`, its design in the values it has, as the first insert
+    /// measured them, so that a second insert onto a grid with a height is
+    /// checked as the first. The height is the part's above the frame, so
+    /// the frames' coordinates do not matter.
+    pub(super) fn measure_source_feet(
         &self,
-        component: ComponentUid,
+        source: &DocState,
         mounts: &mut [SourceMount],
-    ) {
+    ) -> Result<(), ModelError> {
         if !mounts.iter().any(wants_height) {
-            return;
+            return Ok(());
         }
-        let a = &self.state.assembly;
-        let instances = self.instances();
-        let first = instances.iter().find_map(|i| {
-            let k = i.path.iter().position(|o| {
-                a.occurrence(*o)
-                    .is_some_and(|occurrence| occurrence.component == component)
-            })?;
-            Some(i.path[..=k].to_vec())
-        });
-        let Some(prefix) = first else {
-            return;
-        };
-        let back = inverse(&self.path_transform(&prefix));
-        let boxes: Vec<(Transform, BoundingBox)> = instances
-            .iter()
-            .filter(|i| i.visible && i.path.starts_with(&prefix))
-            .filter_map(|i| {
-                let shape = self.result.bodies.get(&i.body)?;
-                let b = self.kernel.bounding_box(&shape.value).ok()??;
-                Some((back.after(&i.transform), b))
-            })
-            .collect();
+        let measured = self.design_mounts(source)?;
         for mount in mounts.iter_mut().filter(|m| wants_height(m)) {
-            mount.part_height = height_above(&mount.frame, &boxes);
+            mount.part_height = measured
+                .iter()
+                .find(|m| m.spec.name == mount.spec.name)
+                .and_then(|m| m.part_height);
         }
+        Ok(())
     }
 
     /// The mount frames at the marker in `component` and the components
@@ -1165,7 +1151,7 @@ impl<K: Kernel> Document<K> {
             )));
         }
         // The grid's ceiling (mitcad#2912): the part with its gap.
-        let room = grid.frame.spec.height;
+        let room = grid.frame.spec.height_mm();
         let tall = own.reach();
         if let (Some(room), Some(tall)) = (room, tall)
             && tall + aim.offset > room + 1e-6

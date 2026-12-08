@@ -28,6 +28,11 @@ use crate::ids::EntityUid;
 use super::TangentSide;
 // Points held on derived offsets (mitcad#2278).
 use crate::offset_hold::{DerivedOffset, Holds, Ids};
+// Tangent handles of fit point splines (mitcad#3619).
+use crate::spline_handles::{
+    FitHandle, HandleRef, HandleTo, fit_handles, handle_angle, handle_vector,
+};
+use crate::spline_tangents::HandleSide;
 
 /// The tolerance of a second solve where the first did not converge
 /// (relative to the sketch size, as [`SolveOptions::tolerance`]; 1e-5 mm
@@ -141,6 +146,13 @@ pub struct Solved {
     /// Circle radii and ellipse minor radii.
     pub radii: BTreeMap<EntityUid, f64>,
     pub status: SketchStatus,
+    /// The free tangents of fit points (mitcad#3619), by spline: each fit
+    /// point a handle constraint or dimension names, with its solved
+    /// tangent `dC/ds` (stored as the point's own tangent).
+    pub tangents: BTreeMap<EntityUid, Vec<(EntityUid, P2)>>,
+    /// The handles of the fit point splines as solved (mitcad#3619), for
+    /// measuring handle dimensions.
+    pub fit_handles: BTreeMap<EntityUid, Vec<FitHandle>>,
 }
 
 impl Solved {
@@ -163,6 +175,20 @@ impl Solved {
                 | EntityKind::EllipticalArc { minor_radius, .. } => {
                     if let Some(r) = self.radii.get(&entity.id) {
                         *minor_radius = *r;
+                    }
+                }
+                // Free tangents as the fit points' own (mitcad#3619), so
+                // that the curve keeps its shape when the handle
+                // constraints go.
+                EntityKind::FittedSpline { tangents, .. } => {
+                    for (point, tangent) in self.tangents.get(&entity.id).into_iter().flatten() {
+                        match tangents.iter_mut().find(|t| t.point == *point) {
+                            Some(own) => own.tangent = *tangent,
+                            None => tangents.push(crate::spline_tangents::FitTangent {
+                                point: *point,
+                                tangent: *tangent,
+                            }),
+                        }
                     }
                 }
                 // Rho as solved (a parameter's value, mitcad#2236).
@@ -295,6 +321,11 @@ struct Built {
     degenerate: Vec<EntityId>,
     /// [`Extra::restating`].
     restating: BTreeSet<ConstraintUid>,
+    /// The fit point splines (mitcad#3619): their fit points in order and
+    /// whether each is closed.
+    fits: BTreeMap<EntityUid, (Vec<EntityUid>, bool)>,
+    /// The fit points (spline, point) whose tangent is free (mitcad#3619).
+    freed: BTreeSet<(EntityUid, EntityUid)>,
 }
 
 impl Built {
@@ -336,6 +367,23 @@ impl Built {
                 .copied()
                 .ok_or_else(|| format!("point p{} does not exist", uid.0))
         };
+        // The fit points whose tangent is free (mitcad#3619): those the
+        // active handle constraints and the driving handle dimensions name.
+        // Every other spline is built as before; a fixed one's free
+        // tangents are held by its fix.
+        let freed: BTreeSet<(EntityUid, EntityUid)> = constraints
+            .iter()
+            .filter(|c| c.active && !extra.left_out.contains(&c.id))
+            .flat_map(|c| c.kind.handles())
+            .chain(
+                dimensions
+                    .iter()
+                    .filter(|d| d.value.is_some() && !extra.left_out.contains(&d.id))
+                    .flat_map(|d| d.kind.handles()),
+            )
+            .map(HandleRef::fit_point)
+            .collect();
+        let mut fits = BTreeMap::new();
         let mut curves = BTreeMap::new();
         for e in &entities {
             let what = |error: mitcad_solver::Error| format!("c{}: {error}", e.id.0);
@@ -398,6 +446,9 @@ impl Built {
                 } => {
                     // The fit points' own tangents (mitcad#2627).
                     let own = crate::spline_tangents::by_point(fit, tangents);
+                    // Free where a handle constraint names it (mitcad#3619).
+                    let free: Vec<bool> = fit.iter().map(|u| freed.contains(&(e.id, *u))).collect();
+                    fits.insert(e.id, (fit.clone(), *closed));
                     let fit = fit.iter().map(|u| p(*u)).collect::<Result<Vec<_>, _>>()?;
                     // A closed one is periodic (mitcad#783).
                     let end = if *closed {
@@ -406,7 +457,7 @@ impl Built {
                         SplineEnd::Natural
                     };
                     system
-                        .add_fitted_spline_with_tangents(&fit, [end, end], &own)
+                        .add_fitted_spline_with_handles(&fit, [end, end], &own, &free)
                         .map_err(what)?
                 }
                 // A conic (mitcad#2236): the rational quadratic Bezier of
@@ -499,6 +550,8 @@ impl Built {
             mids,
             degenerate: Vec::new(),
             restating: extra.restating.clone(),
+            fits,
+            freed,
         };
         // A fixed line whose both end points are fixed (the sketch's axis
         // lines, mitcad#500) is held by its points' fixes; fixing the line
@@ -521,12 +574,17 @@ impl Built {
             .filter(|e| e.fixed && e.is_point())
             .map(|e| e.id)
             .collect();
+        // A fit point spline with free tangents keeps its fix, which holds
+        // them (mitcad#3619).
+        let freed_curves: BTreeSet<EntityUid> = built.freed.iter().map(|k| k.0).collect();
         let held_by_points = |e: &Entity| {
             let all = |points: &[EntityUid]| points.iter().all(|p| fixed_points.contains(p));
             match &e.kind {
                 EntityKind::Line { start, end, .. } => all(&[*start, *end]),
                 EntityKind::Spline { control, .. } => all(control),
-                EntityKind::FittedSpline { points, .. } => all(points),
+                EntityKind::FittedSpline { points, .. } => {
+                    all(points) && !freed_curves.contains(&e.id)
+                }
                 EntityKind::Conic {
                     start, end, apex, ..
                 } => all(&[*start, *end, *apex]),
@@ -839,6 +897,36 @@ impl Built {
         }
         solved.curves = curves;
         solved.radii = radii;
+        // The free tangents and the handles the handle constraints and
+        // dimensions name (mitcad#3619).
+        for (&(curve, point), id) in self
+            .freed
+            .iter()
+            .filter_map(|k| Some((k, *self.curves.get(&k.0)?)))
+        {
+            let Some(j) = self
+                .fits
+                .get(&curve)
+                .and_then(|(fit, _)| fit.iter().position(|u| *u == point))
+            else {
+                continue;
+            };
+            if let Some(t) = s.free_tangent(id, j) {
+                solved.tangents.entry(curve).or_default().push((point, t));
+            }
+        }
+        // Every fit point spline's (a handle dimension added later is
+        // measured on this solve).
+        for (curve, (fit, closed)) in &self.fits {
+            let Some(geometry) = solved.curves.get(curve) else {
+                continue;
+            };
+            if let Some(handles) =
+                fit_handles(fit, *closed, |u| solved.points.get(&u).copied(), geometry)
+            {
+                solved.fit_handles.insert(*curve, handles);
+            }
+        }
         for d in dimensions.iter().filter(|d| d.value.is_none()) {
             if let Some(value) = measure_in(d.kind, &solved, constraints) {
                 solved.status.driven.insert(d.id, value);
@@ -1017,6 +1105,11 @@ pub(crate) trait PlanarIds {
     }
     /// What an equal spacing measures from.
     fn anchor_of(&self, r: Ref) -> Result<SolverAnchor, String>;
+    /// A tangent handle of a fit point spline (mitcad#3619); none in a 3D
+    /// sketch.
+    fn handle_id(&self, h: HandleRef) -> Result<mitcad_solver::Handle, String> {
+        Err(format!("{h} is not a handle of a planar sketch"))
+    }
     /// An equal spacing's anchors, mode and direction, by its id.
     fn spacing_of(&self, constraint: ConstraintUid) -> Option<SpacingDef<'_>>;
 }
@@ -1081,6 +1174,25 @@ impl PlanarIds for Built {
         let (anchors, mode, direction) = self.spacings.get(&constraint)?;
         Some((anchors.as_slice(), *mode, *direction))
     }
+
+    fn handle_id(&self, h: HandleRef) -> Result<mitcad_solver::Handle, String> {
+        let not = || format!("{h} is not a handle of a fit point spline");
+        let (fit, _) = self.fits.get(&h.curve).ok_or_else(not)?;
+        let fit_index = fit.iter().position(|u| *u == h.point).ok_or_else(not)?;
+        Ok(mitcad_solver::Handle {
+            spline: self.curve(h.curve)?,
+            fit: fit_index,
+            after: h.side == HandleSide::After,
+        })
+    }
+}
+
+/// The solver direction a handle relation refers to (mitcad#3619).
+fn handle_dir(ids: &dyn PlanarIds, to: HandleTo) -> Result<mitcad_solver::HandleDir, String> {
+    Ok(match to {
+        HandleTo::Line(line) => mitcad_solver::HandleDir::Line(ids.curve_id(line)?),
+        HandleTo::Handle(h) => mitcad_solver::HandleDir::Handle(ids.handle_id(h)?),
+    })
 }
 
 /// The solver constraint of a pattern's or an offset's binding (a 3D
@@ -1168,6 +1280,25 @@ pub(crate) fn planar_binding(ids: &dyn PlanarIds, kind: &BindingKind) -> Result<
             b: p(b)?,
             angle,
         },
+        // Guided copies and size increments of rectangular patterns
+        // (mitcad#3525).
+        BindingKind::Slid {
+            a,
+            b,
+            by,
+            direction,
+        } => S::Slid {
+            a: p(a)?,
+            b: p(b)?,
+            by,
+            direction,
+        },
+        BindingKind::OnCurve { point, curve } => S::PointOnCurve(p(point)?, c(curve)?),
+        BindingKind::RadiusStep { a, b, by } => S::RadiusStep {
+            a: c(a)?,
+            b: c(b)?,
+            by,
+        },
     })
 }
 
@@ -1207,6 +1338,11 @@ pub(crate) fn binding_refs(kind: &BindingKind) -> Vec<Ref> {
         BindingKind::TurnedVector { a0, a, b0, b, .. } => {
             vec![Point(a0), Point(a), Point(b0), Point(b)]
         }
+        // Guided copies and size increments of rectangular patterns
+        // (mitcad#3525).
+        BindingKind::Slid { a, b, .. } => vec![Point(a), Point(b)],
+        BindingKind::OnCurve { point, curve } => vec![Point(point), Curve(curve)],
+        BindingKind::RadiusStep { a, b, .. } => vec![Curve(a), Curve(b)],
     }
 }
 
@@ -1322,6 +1458,18 @@ pub(crate) fn planar_constraint(
                 .collect::<Result<Vec<_>, _>>()?,
             mode: spacing_mode(ids, *mode, *direction)?,
         }],
+        // Tangent handles of fit point splines (mitcad#3619).
+        K::HandleHorizontal { handle } => vec![S::HandleHorizontal(ids.handle_id(*handle)?)],
+        K::HandleVertical { handle } => vec![S::HandleVertical(ids.handle_id(*handle)?)],
+        K::HandleParallel { handle, to } => vec![S::HandleParallel(
+            ids.handle_id(*handle)?,
+            handle_dir(ids, *to)?,
+        )],
+        K::HandlePerpendicular { handle, to } => vec![S::HandlePerpendicular(
+            ids.handle_id(*handle)?,
+            handle_dir(ids, *to)?,
+        )],
+        K::HandleEqual { a, b } => vec![S::HandleEqual(ids.handle_id(*a)?, ids.handle_id(*b)?)],
     })
 }
 
@@ -1472,6 +1620,21 @@ pub(crate) fn planar_dimension(
             inside: side.inside(),
             far: side.far(),
         },
+        // Tangent handles of fit point splines (mitcad#3619).
+        D::HandleLength { handle } => S::HandleLength {
+            handle: ids.handle_id(*handle)?,
+            value,
+        },
+        D::HandleAngle {
+            handle,
+            to,
+            reverse,
+        } => S::HandleAngle {
+            handle: ids.handle_id(*handle)?,
+            to: handle_dir(ids, *to)?,
+            value,
+            reverse: *reverse,
+        },
     })
 }
 
@@ -1584,6 +1747,23 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
                 TangentSide::Inside => radius(circle)? - to_centre,
                 TangentSide::Outside | TangentSide::NearFar => to_centre - radius(circle)?,
             }
+        }
+        // Tangent handles of fit point splines (mitcad#3619).
+        D::HandleLength { handle } => norm(handle_vector(&solved.fit_handles, *handle)?),
+        D::HandleAngle {
+            handle,
+            to,
+            reverse,
+        } => {
+            let a = handle_vector(&solved.fit_handles, *handle)?;
+            let b = match to {
+                HandleTo::Line(l) => {
+                    let (b0, b1) = line(l)?;
+                    sub(b1, b0)
+                }
+                HandleTo::Handle(o) => handle_vector(&solved.fit_handles, *o)?,
+            };
+            handle_angle(a, b, *reverse)
         }
     })
 }

@@ -170,6 +170,71 @@ pub(crate) struct CutListQuery {
     /// (mitcad#2644).
     #[serde(default)]
     welds: bool,
+    /// Rough sizes (mitcad#2604, step 5): what each wooden part's rough
+    /// stock adds to its finished size.
+    #[serde(default)]
+    allowance: Option<Allowance>,
+    /// Prices (mitcad#2604, step 5): each row's and sheet's cost and the
+    /// total.
+    #[serde(default)]
+    prices: Vec<Price>,
+}
+
+/// What rough stock adds to a wooden part's finished size, mm (zero or
+/// more): along the grain (a member's length, a panel's side the grain
+/// runs along), across it and to the thickness.
+#[derive(Debug, Default, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Allowance {
+    #[serde(default)]
+    length: f64,
+    #[serde(default)]
+    width: f64,
+    #[serde(default)]
+    thickness: f64,
+}
+
+/// What a price is per: a running metre, a square metre or a cubic metre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PriceUnit {
+    M,
+    M2,
+    M3,
+}
+
+/// A price of a source's parts (every source's without `source`) per
+/// `per`, in the design's currency (a plain number).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Price {
+    #[serde(default)]
+    source: Option<String>,
+    per: PriceUnit,
+    price: f64,
+}
+
+/// The cost of a row of `source` from its running metres, area (m²) and
+/// volume (m³), by the first price of its source, else the first without
+/// a source, whose unit the row has; none when no price fits.
+fn row_cost(prices: &[Price], source: &Value, amounts: [Option<f64>; 3]) -> Option<f64> {
+    let fits = |p: &Price| {
+        let amount = match p.per {
+            PriceUnit::M => amounts[0],
+            PriceUnit::M2 => amounts[1],
+            PriceUnit::M3 => amounts[2],
+        };
+        amount.map(|a| a * p.price)
+    };
+    let own = prices
+        .iter()
+        .filter(|p| {
+            p.source
+                .as_deref()
+                .is_some_and(|s| source.as_str() == Some(s))
+        })
+        .find_map(fits);
+    own.or_else(|| prices.iter().filter(|p| p.source.is_none()).find_map(fits))
 }
 
 /// A frame as answers give it.
@@ -657,8 +722,9 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     Err(e) => problems(e),
                 }
             }
-            PreviewInput::Connect(input) => match self.plan_connect(&input) {
-                Ok(plan) => {
+            PreviewInput::Connect(input) => match self.plan_connects(&input) {
+                Ok(plans) => {
+                    let plan = &plans[0];
                     let active = self.host_placement();
                     let machining: Vec<Value> = plan
                         .holes
@@ -684,6 +750,16 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         "warnings": plan.warnings,
                         "body": "see analysis_shape",
                         "problems": [],
+                        // Its side and slot (mitcad#3654).
+                        "flip": input.flip,
+                        "flipped": plan.flipped,
+                        "flips": plan.flips,
+                        "slot": plan.slot,
+                        "slots": plan.slots,
+                        "slot_frame": plan.slot_frame,
+                        "leans": plan.leans,
+                        "frames": plans.iter().map(|p| frame_json(&active.after(&p.placement)))
+                            .collect::<Vec<_>>(),
                     })
                 }
                 Err(e) => problems(e),
@@ -837,14 +913,18 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         _ => return Ok(None),
                     }
                 } else {
-                    let plan = self.plan_connect(&input)?;
-                    self.preview_bodies(
-                        &plan.connector.source,
-                        &BTreeMap::new(),
-                        plan.placement,
-                        PreviewCuts::default(),
-                        &mut evaluations,
-                    )?
+                    // One connector, or one on each slot (mitcad#3654).
+                    let mut bodies = Vec::new();
+                    for plan in self.plan_connects(&input)? {
+                        bodies.extend(self.preview_bodies(
+                            &plan.connector.source,
+                            &BTreeMap::new(),
+                            plan.placement,
+                            PreviewCuts::default(),
+                            &mut evaluations,
+                        )?);
+                    }
+                    bodies
                 }
             }
         };
@@ -1001,6 +1081,8 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 } else {
                     part["grain"] = Value::Null;
                 }
+                // A panel's edge banding (mitcad#2604, step 5); null without.
+                part["edge_banding"] = json!(info.record.edge_banding);
                 // End caps (mitcad#2243): a cap's member, end and values,
                 // its plate as its designation; a member's caps by end
                 // and how far each end is cut back for an inward one.
@@ -1211,6 +1293,20 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 "the kerf must be zero or more, got {kerf}"
             )));
         }
+        if let Some(a) = &query.allowance
+            && ![a.length, a.width, a.thickness]
+                .iter()
+                .all(|v| v.is_finite() && *v >= 0.0)
+        {
+            return Err(ApiError("the allowances must be zero or more".to_owned()));
+        }
+        if query
+            .prices
+            .iter()
+            .any(|p| !(p.price.is_finite() && p.price >= 0.0))
+        {
+            return Err(ApiError("a price must be zero or more".to_owned()));
+        }
         let list = self.build_cut_list(CutListOptions { kerf });
         let end = |e: &Option<(f64, mitcad_model::features::derived_part::Tilt)>| match e {
             Some((angle, tilt)) => json!({"angle": angle, "tilt": tilt.as_str()}),
@@ -1284,6 +1380,22 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     row["cover"] = json!(b.map(|b| b.cover));
                     row["area"] = json!(b.map(|b| b.area));
                 }
+                // A timber member's rough size (mitcad#2604, step 5).
+                if let (Some(a), Some(t)) = (&query.allowance, r.timber.as_ref()) {
+                    row["rough"] = json!({"length": r.length + a.length,
+                                          "width": t.section[0] + a.width,
+                                          "thickness": t.section[1] + a.thickness});
+                }
+                if !query.prices.is_empty() {
+                    let t = r.timber.as_ref();
+                    let metres = r.length * r.quantity as f64 / 1000.0;
+                    let area = t.and_then(|t| t.board.as_ref()).map(|b| b.area);
+                    row["cost"] = json!(row_cost(
+                        &query.prices,
+                        &row["source"],
+                        [Some(metres), area, t.map(|t| t.volume)]
+                    ));
+                }
                 row
             })
             .collect();
@@ -1349,7 +1461,7 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             .sheets
             .iter()
             .map(|s| {
-                json!({
+                let mut sheet = json!({
                     "source": s.source,
                     "designation": s.designation,
                     "supplier": s.supplier,
@@ -1368,15 +1480,79 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     "volume": s.volume,
                     "board_feet": s.board_feet,
                     "mass": s.mass,
-                })
+                    // Edge banding (mitcad#2604, step 5): the banded edges
+                    // and the band's thickness, the size to cut before
+                    // banding, the bands' length over the quantity.
+                    "edge_banding": s.edge_banding,
+                    "cut_width": s.cut_width,
+                    "cut_height": s.cut_height,
+                    "banding_length": s.banding_length,
+                });
+                // Where its panels lie on the design's nests (mitcad#2604,
+                // step 5; Nest Parts, mitcad#3362): each copy of a body of
+                // its components, by its nest and key.
+                let nested: Vec<Value> = self
+                    .cam()
+                    .nests
+                    .iter()
+                    .flat_map(|nest| {
+                        nest.layout
+                            .copies
+                            .iter()
+                            .filter(|c| {
+                                self.body_component(c.body)
+                                    .is_some_and(|k| s.components.contains(&k))
+                            })
+                            .map(move |c| {
+                                json!({"nest": nest.id, "name": nest.name, "sheet": c.sheet,
+                                       "key": c.key})
+                            })
+                    })
+                    .collect();
+                sheet["nested"] = json!(nested);
+                // Its rough size (mitcad#2604, step 5): the length
+                // allowance along the grain.
+                if let Some(a) = &query.allowance {
+                    let along_width = s.grain.as_str() == "width";
+                    let (wa, ha) = if along_width {
+                        (a.length, a.width)
+                    } else {
+                        (a.width, a.length)
+                    };
+                    // From the size to cut before banding (mitcad#2604:
+                    // the same as its size without bands).
+                    sheet["rough"] = json!({"width": s.cut_width + wa, "height": s.cut_height + ha,
+                                            "thickness": s.thickness + a.thickness});
+                }
+                if !query.prices.is_empty() {
+                    sheet["cost"] = json!(row_cost(
+                        &query.prices,
+                        &sheet["source"],
+                        [None, Some(s.area), Some(s.volume)]
+                    ));
+                }
+                sheet
             })
             .collect();
+        // The cost of the rows and sheets a price fits (mitcad#2604, step
+        // 5): only when prices are given.
+        if !query.prices.is_empty() {
+            let total: f64 = answer["rows"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .chain(sheets.iter())
+                .filter_map(|r| r["cost"].as_f64())
+                .sum();
+            answer["cost"] = json!(total);
+        }
         answer["sheets"] = json!(sheets);
         answer["sheet_totals"] = json!({
             "area": list.sheets.iter().map(|s| s.area).sum::<f64>(),
             "volume": list.sheets.iter().map(|s| s.volume).sum::<f64>(),
             "board_feet": list.sheets.iter().map(|s| s.board_feet).sum::<f64>(),
             "mass": list.sheets.iter().map(|s| s.mass.unwrap_or(0.0) * s.quantity as f64).sum::<f64>(),
+            "banding_length": list.sheets.iter().map(|s| s.banding_length).sum::<f64>(),
         });
         if let Some(t) = &list.timber {
             answer["timber"] = json!(true);

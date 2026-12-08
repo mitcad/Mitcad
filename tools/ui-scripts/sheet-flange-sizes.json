@@ -1,0 +1,11 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Flange's sizes as dimensions in the view (mitcad#3717; tools/ui-sheet-flange-sizes-test.sh): sheet rules F1 (t = 3, r = 1, K = 0.44, round reliefs), Sketch1 F2 with a 100 x 60 rectangle at x = 0..100, y = 0..60, the sheet Face F3 (F3.b0) on it and SheetFlange1 F4 on its edge x = 100 as the reported flange: Inside, -90 degrees, Inner Length 15, offsets 0 and 20, its own Round relief 12 x 25. The bend starts (R + T) tan 45 = 4 mm in from the edge, at x = 96."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":3,"bend_radius":1,"allowance":{"type":"k_factor","k":0.44},"reference_side":"front","bend_relief":{"type":"round","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":100,"height":60},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"expect":{"feature":"F3","status":"ok","body":"F3.b0"}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"angle":-1.5707963267948966,"length":{"mode":"inner","value":15},"position":"inside","offsets":{"start":0,"end":20},"relief":{"type":"round","width":12,"depth":25}}},
+  {"expect":{"feature":"F4","status":"ok","body":"F3.b0"}}
+]

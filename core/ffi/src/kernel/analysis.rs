@@ -32,6 +32,9 @@ pub mod ffi {
         axis: [f64; 3],
         radius: f64,
         sweep: f64,
+        /// A face's total boundary length (mitcad#3551).
+        has_boundary_length: bool,
+        boundary_length: f64,
     }
 
     struct AnalysisSeparation {
@@ -283,6 +286,7 @@ pub fn measurement(m: ffi::AnalysisMeasure) -> Measurement {
             radius: m.radius,
             sweep: m.sweep,
         }),
+        boundary_length: m.has_boundary_length.then_some(m.boundary_length),
     }
 }
 

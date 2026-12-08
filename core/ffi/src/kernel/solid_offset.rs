@@ -15,5 +15,15 @@ pub mod ffi {
         /// The solid `body` grown by `distance` mm on every side, with
         /// sharp edges; the faces keep their names.
         fn offset_solid(feature: &str, body: &Shape, distance: f64) -> Result<SharedPtr<Shape>>;
+
+        fn insertion_prism(
+            feature: &str,
+            part: &Shape,
+            axis_at: [f64; 3],
+            direction: [f64; 3],
+            travel: f64,
+            from_back: bool,
+            axis_covers_silhouette: &mut bool,
+        ) -> Result<SharedPtr<Shape>>;
     }
 }

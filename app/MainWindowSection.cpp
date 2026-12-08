@@ -12,6 +12,12 @@
 // older plane's clip) or whole until its round lands (catchUpSection), a
 // round's caps, their area and hatch are worked out with its clips, and a
 // model job runs beside the rounds instead of stopping them.
+//
+// While a drag of the panel's handle moves the plane (mitcad#3662), a newer
+// plane does not stop the View round that runs: that round lands and is
+// shown as the drag's frame, and the newest plane is cut next, so the cut
+// keeps up with the handle at the rounds' own pace; the measurement waits
+// until the view has caught up.
 #include "MainWindow.hpp"
 
 #include <algorithm>
@@ -122,6 +128,20 @@ QString viewLatency(const QJsonValue& plane, const LatencyMarks& m, qint64 lande
       .arg(m.worked - m.started)
       .arg(landed - m.worked)
       .arg(shown - landed);
+}
+
+// "Section latency at {plane}: drag frame shown in 90 ms (..., redraw 9 ms),
+// 70 ms after the last frame": the same for a plane a drag of the panel's
+// handle has moved on from by the time it is shown (mitcad#3662), with the
+// time since the drag's frame before it (none for its first).
+QString dragFrameLatency(const QJsonValue& plane, const LatencyMarks& m, qint64 landed, qint64 shown,
+                         qint64 apart) {
+  QString line = viewLatency(plane, m, landed, shown);
+  line.replace(QStringLiteral(": view shown in "), QStringLiteral(": drag frame shown in "));
+  if (apart >= 0) {
+    line += QStringLiteral(", %1 ms after the last frame").arg(apart);
+  }
+  return line;
 }
 
 // "Section latency at {plane}: measurement answered in 900 ms (...)": the
@@ -416,6 +436,7 @@ bool MainWindow::startSectionRound() {
   }
   const QJsonValue plane = cut.plane;
   round->latency.prepared = round->latency.mark();
+  m_sectionState.roundPlane = plane; // mitcad#3662
   const SectionWorker::Stopped stopped = m_sectionWorker->start(
       SectionWorker::Kind::View, QStringLiteral("view"),
       [round, plane](const geometry::CancelSource& stop) {
@@ -449,8 +470,19 @@ void MainWindow::keepFailedClips(const SectionRound& round, const QJsonValue& pl
 }
 
 void MainWindow::showSectionRound(const SectionRound& round, const QJsonValue& plane, const QString& error) {
-  if (plane != cutPlane()) {
+  if (m_section.isNull() || cutPlane() != m_section) {
     return; // shown another way since (whole, or the sketch's plane)
+  }
+  // A plane a drag of the panel's handle has moved on from (mitcad#3662):
+  // its round was left to land so that the drag shows a completed frame;
+  // the newest plane is cut next. Never shown over the clips of the plane
+  // the section has now (a drag back to the plane last shown): the view
+  // shows them already.
+  const bool passed = plane != m_section;
+  if (passed && m_sectionState.plane == m_section) {
+    catchUpSection();
+    measureIfWaiting();
+    return;
   }
   const qint64 landed = round.latency.mark();
   if (!error.isEmpty() || round.clipped.size() != round.sources.size()) {
@@ -482,27 +514,44 @@ void MainWindow::showSectionRound(const SectionRound& round, const QJsonValue& p
                               .arg(round.sources.size());
   }
   // The time from the plane's change to the view's update, by stage
-  // (mitcad#3408), once per change of the plane.
+  // (mitcad#3408), once per change of the plane; a drag's frame of a plane
+  // it has moved on from with the time since its frame before
+  // (mitcad#3662).
   const LatencyMarks marks = round.latency;
-  const auto shown = [this, marks, landed, plane] {
+  const auto shown = [this, marks, landed, plane, passed] {
+    if (m_sectionState.following || passed) {
+      const qint64 apart = m_sectionState.lastFrame.isValid() ? m_sectionState.lastFrame.elapsed() : -1;
+      m_sectionState.lastFrame.start();
+      if (passed && marks.since.isValid()) {
+        qDebug().noquote() << dragFrameLatency(plane, marks, landed, marks.mark(), apart);
+        return;
+      }
+    }
     if (marks.since.isValid() && m_sectionState.planeChanged.isValid() && marks.since == m_sectionState.planeChanged &&
         plane == m_section) {
       m_sectionState.planeChanged.invalidate();
       qDebug().noquote() << viewLatency(plane, marks, landed, marks.mark());
     }
   };
+  // From the kept clips, then the measurement. After a plane a drag has
+  // moved on from, the newest plane's round first (mitcad#3662): the worker
+  // clips it while this frame is drawn; one that cannot start (nothing to
+  // clip) leaves it to the bodies shown.
+  const auto draw = [this, shown, passed] {
+    if (passed && m_sectionWorker != nullptr && !m_sectionWorker->busyWith(SectionWorker::Kind::View)) {
+      startSectionRound();
+    }
+    showBodies();
+    shown();
+  };
   // A model job that does not stop the round (mitcad#3086) may still run:
   // the bodies are shown from the kept clips once it is done. A body it
   // changed has another shape than the clip's and gets a round of its own.
   if (modelBusy()) {
-    m_documentSession->whenIdle(this, [this, shown] {
-      showBodies();
-      shown();
-    });
+    m_documentSession->whenIdle(this, draw);
     return;
   }
-  showBodies(); // from the kept clips, then the measurement
-  shown();
+  draw();
 }
 
 void MainWindow::catchUpSection() {
@@ -649,6 +698,14 @@ void MainWindow::measureIfWaiting() {
   // still missing wait for the round that brings them (catchUpSection),
   // and the view's update asks again (showBodies).
   if (!m_sectionWorker->busyWith(SectionWorker::Kind::View) && m_sectionState.pending) {
+    return;
+  }
+  // Not behind the View round of a plane a drag has moved on from, nor
+  // behind any while the drag goes on (mitcad#3662): a measurement there
+  // would hold back the newest plane's round on the worker. Asked again
+  // when the view has caught up (showBodies).
+  if (m_sectionWorker->busyWith(SectionWorker::Kind::View) &&
+      (m_sectionState.following || m_sectionState.roundPlane != m_section)) {
     return;
   }
   if (modelBusy()) {

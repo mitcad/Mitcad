@@ -98,6 +98,11 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"assemble.drive_joint", QT_TRANSLATE_NOOP("RibbonLabel", "Drive")},
     {"assemble.animate_joint", QT_TRANSLATE_NOOP("RibbonLabel", "Animate")},
     {"insert.library_component", QT_TRANSLATE_NOOP("RibbonLabel", "Library")},
+    // The Surface tab's Curves group (mitcad#3532); Offset Curve keeps its
+    // name, Offset being Offset Plane's label on the same tab.
+    {"surface.curve_on_face", QT_TRANSLATE_NOOP("RibbonLabel", "On Face")},
+    {"solid.blend_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Blend")},
+    {"solid.intersection_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Intersect")},
 };
 
 } // namespace

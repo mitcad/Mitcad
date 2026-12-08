@@ -73,6 +73,8 @@ mod seam;
 pub(crate) use seam::{corner_seam, rip};
 // Extend of a double bend between faces of different spans (mitcad#3266).
 mod double_extend;
+// Where a flange's sizes are drawn while its panel is open (mitcad#3717).
+mod flange_sizes;
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;
@@ -570,6 +572,15 @@ pub(super) fn boundary<'a>(
             (direct || alias).then_some((e, direct))
         })
         .collect();
+    if candidates.is_empty() {
+        return Err("sheet boundary reference is unavailable".into());
+    }
+    // A point of the picked piece (mitcad#3726) chooses among fragments of
+    // one piece, and refuses when the piece it lay on is gone rather than
+    // taking a neighbouring stretch of the edge.
+    if let Some(at) = reference.at {
+        return held(&candidates, at);
+    }
     // The piece itself before a piece that inherited its alias when it was
     // split off (mitcad#280).
     let direct: Vec<&MaterialEdge> = candidates
@@ -586,12 +597,88 @@ pub(super) fn boundary<'a>(
         .next()
         .ok_or("sheet boundary reference is unavailable")?;
     if edges.next().is_some() {
-        return Err(
-            "sheet boundary reference is ambiguous; select an explicit piece and parameter range"
-                .into(),
-        );
+        return Err(AMBIGUOUS.into());
     }
     Ok(found)
+}
+
+/// The refusal of a boundary reference that several pieces of the sheet's
+/// edge answer (mitcad#3726: the stretches on both sides of a partial
+/// flange, picked without a point).
+const AMBIGUOUS: &str = "the selected edge of the sheet runs in several separate pieces: select \
+                         the piece you mean in the view again";
+
+/// The candidate of [`boundary`] that holds the reference's chart point
+/// `at` ([`holds`]): a piece itself before a piece that inherited its
+/// alias, then the one nearest across.
+fn held<'a>(
+    candidates: &[(&'a MaterialEdge, bool)],
+    at: [f64; 2],
+) -> Result<&'a MaterialEdge, String> {
+    let holding: Vec<(&MaterialEdge, bool, f64)> = candidates
+        .iter()
+        .filter_map(|&(e, direct)| holds(e, at).map(|off| (e, direct, off)))
+        .collect();
+    let direct: Vec<_> = holding.iter().filter(|(_, d, _)| *d).collect();
+    let pool: Vec<_> = if direct.len() == 1 {
+        direct
+    } else {
+        holding.iter().collect()
+    };
+    let Some(nearest) = pool.iter().map(|(_, _, off)| *off).reduce(f64::min) else {
+        return Err(
+            "the selected piece of the sheet's edge is no longer there: select the edge again"
+                .into(),
+        );
+    };
+    let mut found = pool
+        .iter()
+        .filter(|(_, _, off)| *off <= nearest + ON_PIECE)
+        .map(|(e, _, _)| *e);
+    let edge = found.next().expect("the nearest holds the point");
+    if found.next().is_some() {
+        return Err(AMBIGUOUS.into());
+    }
+    Ok(edge)
+}
+
+/// How far (mm) a curved piece may pass from a reference's chart point
+/// and still hold it ([`holds`]).
+const ON_PIECE: f64 = 1e4 * TOLERANCE;
+
+/// Whether a boundary piece holds a reference's chart point (mitcad#3726),
+/// and how far across from it the point lies: a straight piece when the
+/// point's foot on its line falls between its ends (an edit of the panel
+/// that moves the line sideways keeps the piece), a curved one when it
+/// passes through the point within its range.
+fn holds(edge: &MaterialEdge, at: [f64; 2]) -> Option<f64> {
+    let range = edge.curve.range;
+    let (lo, hi) = (range.first.min(range.last), range.first.max(range.last));
+    if matches!(edge.curve.geometry, SegmentGeometry::Line { .. }) {
+        let (p, q) = edge.curve.ends().ok()?;
+        let length = crate::sketch::geometry::dist(p, q);
+        if length <= TOLERANCE {
+            return None;
+        }
+        let d = [q[0] - p[0], q[1] - p[1]];
+        let w = [at[0] - p[0], at[1] - p[1]];
+        let along = (w[0] * d[0] + w[1] * d[1]) / length;
+        let across = (w[0] * d[1] - w[1] * d[0]).abs() / length;
+        return (along >= -TOLERANCE && along <= length + TOLERANCE).then_some(across);
+    }
+    let support = edge.curve.support().ok()?;
+    let hint = (0..=64)
+        .map(|i| lo + (hi - lo) * f64::from(i) / 64.0)
+        .min_by(|a, b| {
+            let p = support.point(*a);
+            let q = support.point(*b);
+            (p[0] - at[0])
+                .hypot(p[1] - at[1])
+                .total_cmp(&(q[0] - at[0]).hypot(q[1] - at[1]))
+        })?;
+    let (t, off) = support.closest_near(at, hint);
+    let slack = 1e-9 * (hi - lo).max(1.0);
+    (off <= ON_PIECE && t >= lo - slack && t <= hi + slack).then_some(off)
 }
 
 pub(super) fn line(edge: &MaterialEdge) -> Result<([f64; 2], [f64; 2]), String> {

@@ -12,6 +12,9 @@ use mitcad_model::features::Brep;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, FileFormat};
 use mitcad_model_api::DocumentApi;
+// The api and the model for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#3741).
+use mitcad_model_tests_support as _;
 
 use super::*;
 

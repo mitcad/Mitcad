@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: MIT
+# Point Cloud Display (mitcad#3533), the shared input script of
+# tools/ui-point-cloud-display-test.sh (Linux),
+# tools/ui-windows-point-cloud-display-test.ps1 (Windows) and
+# tools/ui-macos-point-cloud-display-test.sh (macOS), on
+# point-cloud-display.json saved as point-cloud-display.mitcad in the work
+# folder: the block Body1 (its top face at z = 10), the component Body2
+# whose occurrence puts its Sketch1 on the design's plane y = 5, Plane1
+# inclined through (0, 25, 0), and the point cloud Scan of 26 points (the
+# JSON's comment lists them). Nothing here changes the design: the undo
+# depth and the cloud's 26 points stay as they were throughout.
+#   1. The panel from Scan's Browser row: Point Size 1 and Opacity 50 drawn
+#      at once; Custom Color and back to File Colors.
+#   2. Clip Points with the Box: the box starts round the cloud; X To 4.5
+#      keeps 5 points, its arrow dragged, X To 9.5 keeps 15; OK keeps it.
+#   3. The Browser row's Show All Points draws the 26 again, Clip Points the
+#      15.
+#   4. Clip To Plane: Body1's top face (2 mm thick: 4 points; Distance 1.5
+#      and Thickness 1.2: 1), the origin's XY (13) and the inclined Plane1
+#      (3); OK keeps it.
+#   5. Sketch1 of the placed component edited: the panel opens in the
+#      sketch, Clip To Sketch Plane keeps the points within 1 mm of y = 5
+#      (8), Sketch Distance 0.2 the 6; a line drawn with the clip on; Show
+#      All Points and Clip Points in the sketch; Finish Sketch: the clip
+#      waits and the 26 points are drawn.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-ever '^Browser Root/Point Clouds/Scan at ' 30
+expect-ever '^Point clouds drawn: Scan 26 points$' 30
+# The Construction folder opens unfolded (a click on its arrow folds it).
+# The Origin folder is unfolded only while step 4 picks its XY: unfolded,
+# it pushes the point cloud's row out of the Browser's view. The
+# component's row folded, so that rows added later (the sketch's curves in
+# step 5) leave the cloud's row in view: it moves up and is logged again.
+expect-ever '^Browser Root/Construction/Plane1 at ' 30
+mark
+click-logged '^Browser arrow Root/Body2:1 at '
+wait-log '^Browser row collapsed: Root/Body2:1$' 20
+wait-log '^Browser Root/Point Clouds/Scan at ' 30
+wait-idle
+capture-undo-depth start
+
+# --- 1. The look: one device pixel, half opaque, a color and back.
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Point Cloud Display'
+wait-log '^Command Point Cloud Display started' 20
+wait-log '^Inspect Point Cloud Display: Scan: 2 px, file colors, 100% opaque, clip box off, 26 of 26 points$' 30
+wait-idle 60
+mark
+type-in '^Panel Point Cloud Display input point_size at ' '1'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 100% opaque, clip box off, 26 of 26 points$' 30
+wait-log '^Point clouds drawn: Scan 26 points [(]1 px[)]$' 30
+wait-idle
+mark
+type-in '^Panel Point Cloud Display input opacity at ' '50'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip box off, 26 of 26 points$' 30
+wait-log '^Point clouds drawn: Scan 26 points [(]1 px, 50% opaque[)]$' 30
+wait-idle
+mark
+qt-choice input_colors 'Custom Color'
+wait-log '^Point Cloud Display: Colors = Custom Color' 20
+wait-log '^Point clouds drawn: Scan 26 points [(]1 px, 50% opaque, one color[)]$' 30
+wait-idle
+mark
+type-in '^Panel Point Cloud Display input color at ' '#20A040'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, #20a040, 50% opaque, clip box off, 26 of 26 points$' 30
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-color.png'
+mark
+qt-choice input_colors 'File Colors'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip box off, 26 of 26 points$' 30
+wait-log '^Point clouds drawn: Scan 26 points [(]1 px, 50% opaque[)]$' 30
+wait-idle
+
+# --- 2. The box: typed, its arrow dragged, typed again.
+mark
+click-logged '^Panel Point Cloud Display input clip at '
+wait-log '^Point Cloud Display: Clip Points = on' 20
+expect-widget-property input_clip checked true
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip box on, 26 of 26 points$' 30
+wait-log '^Manipulator Point Cloud Display box_x_max at ' 30
+wait-idle 60
+mark
+type-in '^Panel Point Cloud Display input box_x_max at ' '4.5 mm'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip box on, 5 of 26 points$' 30
+wait-log '^Point clouds drawn: Scan 5 points clipped [(]1 px, 50% opaque[)]$' 30
+wait-log '^Manipulator Point Cloud Display box_x_max at ' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-box.png'
+focus-main
+mark
+drag-from '^Manipulator Point Cloud Display box_x_max at ' 80 0
+wait-log '^Manipulator Point Cloud Display box_x_max dragged to ' 30
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip box on, [0-9]+ of 26 points$' 30
+wait-idle 60
+expect-no-log '^Panel Point Cloud Display error'
+mark
+type-in '^Panel Point Cloud Display input box_x_max at ' '9.5 mm'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip box on, 15 of 26 points$' 30
+wait-log '^Point clouds drawn: Scan 15 points clipped [(]1 px, 50% opaque[)]$' 30
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Point cloud display kept: Scan: 1 px, file colors, 50% opaque, clip box on$' 30
+wait-log '^Closed Point Cloud Display' 30
+wait-idle 60
+expect-undo-depth ${start} 0
+
+# --- 3. Off and on again from the Browser row.
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Show All Points'
+wait-log '^Point cloud Scan clip off$' 20
+wait-log '^Point clouds drawn: Scan 26 points [(]1 px, 50% opaque[)]$' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Clip Points'
+wait-log '^Point cloud Scan clip on$' 20
+wait-log '^Point clouds drawn: Scan 15 points clipped [(]1 px, 50% opaque[)]$' 30
+wait-idle
+expect-undo-depth ${start} 0
+capture-model-number scan_count '{"query":"point_clouds"}' 0.count
+expect-near ${scan_count} 26 0 0.5
+
+# --- 4. Slabs about a planar face, an origin plane and an inclined
+# construction plane.
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Point Cloud Display'
+wait-log '^Command Point Cloud Display started' 20
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip box on, 15 of 26 points$' 30
+wait-idle 60
+mark
+qt-choice input_clip_to 'Plane'
+wait-log '^Point Cloud Display: Clip To = Plane' 20
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 26 of 26 points$' 30
+wait-idle 60
+mark
+click-logged '^Panel Point Cloud Display input plane at '
+wait-idle
+click-view-point 15,15,10
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 4 of 26 points$' 60
+wait-log '^Manipulator Point Cloud Display offset at ' 30
+wait-idle 60
+mark
+type-in '^Panel Point Cloud Display input offset at ' '1.5 mm'
+wait-idle
+type-in '^Panel Point Cloud Display input thickness at ' '1.2 mm'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 1 of 26 points$' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-face.png'
+mark
+type-in '^Panel Point Cloud Display input offset at ' '0 mm'
+wait-idle
+type-in '^Panel Point Cloud Display input thickness at ' '2 mm'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 4 of 26 points$' 30
+wait-idle 60
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 30
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+mark
+click-logged '^Panel Point Cloud Display input plane at '
+wait-idle
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 13 of 26 points$' 60
+wait-idle 60
+mark
+click-logged '^Panel Point Cloud Display input plane at '
+wait-idle
+click-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 3 of 26 points$' 60
+wait-log '^Point clouds drawn: Scan 3 points clipped [(]1 px, 50% opaque[)]$' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-inclined.png'
+# Origin folded again: the point cloud's row back in the Browser's view
+# for the right-clicks that follow.
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Point Clouds/Scan at ' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Point cloud display kept: Scan: 1 px, file colors, 50% opaque, clip plane on$' 30
+wait-idle 60
+expect-undo-depth ${start} 0
+
+# --- 5. The placed component's sketch: the clip at its plane, a line
+# drawn, off and on in the sketch, and waiting once the sketch is left.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch ' 30
+wait-log '^Sketch frame in the design [(]at [^)]*[)]: origin [(]40[.]000000, 5[.]000000, 0[.]000000[)], normal [(]0[.]000000, -1[.]000000, 0[.]000000[)]' 30
+wait-idle 60
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Point Cloud Display'
+wait-log '^Command Point Cloud Display started' 20
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 3 of 26 points$' 30
+wait-idle 60
+mark
+qt-choice input_clip_to 'Sketch Plane'
+wait-log '^Point Cloud Display: Clip To = Sketch Plane' 20
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip sketch plane on, 8 of 26 points$' 30
+wait-idle 60
+mark
+type-in '^Panel Point Cloud Display input sketch_distance at ' '0.2 mm'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip sketch plane on, 6 of 26 points$' 30
+wait-log '^Point clouds drawn: Scan 6 points clipped [(]1 px, 50% opaque[)]$' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-sketch.png'
+mark
+button '^OK$'
+wait-log '^Point cloud display kept: Scan: 1 px, file colors, 50% opaque, clip sketch plane on$' 30
+wait-idle 60
+# A line drawn with the clip on: the clouds are never picked.
+mark
+command sketch.line
+sketch-click 2 2
+sketch-click 12 2
+wait-log '^Added line c[0-9]+ from ' 30
+key Escape
+wait-idle 60
+expect-no-log '^Point clouds drawn: Scan 26 points'
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Show All Points'
+wait-log '^Point cloud Scan clip off$' 20
+wait-log '^Point clouds drawn: Scan 26 points [(]1 px, 50% opaque[)]$' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Clip Points'
+wait-log '^Point cloud Scan clip on$' 20
+wait-log '^Point clouds drawn: Scan 6 points clipped [(]1 px, 50% opaque[)]$' 30
+wait-idle
+mark
+command sketch.finish
+wait-log '^Point clouds wait for a sketch plane$' 30
+wait-log '^Point clouds drawn: Scan 26 points [(]1 px, 50% opaque[)]$' 30
+wait-idle 60
+capture-model-number scan_count_after '{"query":"point_clouds"}' 0.count
+expect-near ${scan_count_after} 26 0 0.5
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

@@ -120,6 +120,14 @@ template <typename Draw> void haloed(QPainter& painter, const QPen& pen, Draw dr
   draw();
 }
 
+// A marker's label box: near white, for the ink drawn on it (markerLabel,
+// pointerCaption).
+void labelBox(QPainter& painter, const QRectF& box) {
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor(0xff, 0xf7, 0xe8, 235));
+  painter.drawRoundedRect(box, 3, 3);
+}
+
 // A marker's label right of its point: the ink on a near-white box; with
 // a valid `swatch`, a pick's marker's (mitcad#3467), a strip of its input's
 // colour at the box's left, as the panel's swatch beside the input.
@@ -128,9 +136,7 @@ void markerLabel(QPainter& painter, const QPointF& at, const QString& text, cons
   const double strip = swatch.isValid() ? kSwatch : 0.0;
   const QRectF label = painter.fontMetrics().boundingRect(text).adjusted(-5, -3, 5 + strip, 3);
   const QRectF box(at + QPointF(15, -label.height() / 2), label.size());
-  painter.setPen(Qt::NoPen);
-  painter.setBrush(QColor(0xff, 0xf7, 0xe8, 235));
-  painter.drawRoundedRect(box, 3, 3);
+  labelBox(painter, box);
   if (swatch.isValid()) {
     painter.setBrush(swatch);
     painter.drawRect(QRectF(box.topLeft(), QSizeF(strip, box.height())));
@@ -147,6 +153,24 @@ QPointF unit(const QPointF& p) {
   return n > 1e-9 ? QPointF(p.x() / n, p.y() / n) : QPointF(0, -1);
 }
 
+// A pointing marker's caption (Manipulator::text, mitcad#3529: Plane Along
+// Path's "Plane normal"): in the markers' label box, ink on near white, so
+// that it reads on a light and a dark view alike, beside the dot the arrow
+// starts from on the side away from the arrow, so that it never covers the
+// arrow; seen end-on (no arrow), right of the ring.
+void pointerCaption(QPainter& painter, const QPointF& origin, const QPointF& tip, const QString& text) {
+  const QRectF label = painter.fontMetrics().boundingRect(text).adjusted(-5, -3, 5, 3);
+  const QPointF away = tip != origin ? -unit(tip - origin) : QPointF(1, 0);
+  // Clear of the dot (and of the end-on ring, 7 px) by a gap, the box's
+  // half extent along `away` beyond that.
+  const double reach = 14.0 + 0.5 * (std::abs(away.x()) * label.width() + std::abs(away.y()) * label.height());
+  QRectF box(QPointF(0, 0), label.size());
+  box.moveCenter(origin + away * reach);
+  labelBox(painter, box);
+  painter.setPen(kInk);
+  painter.drawText(box, Qt::AlignCenter, text);
+}
+
 // Whether a handle's points are on the screen at all: a model point with
 // no number (NaN) draws nothing.
 bool onScreen(const QPointF& p) { return std::isfinite(p.x()) && std::isfinite(p.y()); }
@@ -161,7 +185,7 @@ double ringTurn(const Manipulator& m, double value) { return (value - m.base) * 
 // mitcad#3098): the bound itself, exactly, where it goes past one.
 double bounded(const Manipulator& m, double value) { return std::min(m.maximum, std::max(m.minimum, value)); }
 
-double distanceToSegment(const QPointF& p, const QPointF& a, const QPointF& b) {
+double handleSegmentDistance(const QPointF& p, const QPointF& a, const QPointF& b) {
   const QPointF ab = b - a;
   const double length2 = QPointF::dotProduct(ab, ab);
   const double t =
@@ -623,7 +647,7 @@ int ManipulatorOverlay::handleAt(const QPointF& position) const {
       continue;
     }
     const Drawn drawn = draw(handle);
-    if (drawn.valid && distanceToSegment(position, drawn.handle, drawn.tip) < sizeOf(m).grab) {
+    if (drawn.valid && handleSegmentDistance(position, drawn.handle, drawn.tip) < sizeOf(m).grab) {
       nearArrow = true;
       break;
     }
@@ -645,17 +669,17 @@ int ManipulatorOverlay::handleAt(const QPointF& position) const {
     const HandleSize size = sizeOf(m);
     double beyond = 0.0; // the distance less the reach
     if (m.kind == Manipulator::Kind::Toggle && drawn.tip != drawn.handle) {
-      beyond = distanceToSegment(position, drawn.handle, drawn.tip) - kTogglePointerReach;
+      beyond = handleSegmentDistance(position, drawn.handle, drawn.tip) - kTogglePointerReach;
     } else if (m.kind == Manipulator::Kind::Toggle) {
       const QPointF d = position - drawn.handle;
       beyond = std::hypot(d.x(), d.y()) - kToggleReach;
     } else if (m.kind == Manipulator::Kind::Arrow) {
-      beyond = distanceToSegment(position, drawn.handle, drawn.tip) - size.grab;
+      beyond = handleSegmentDistance(position, drawn.handle, drawn.tip) - size.grab;
     } else {
       const QPointF d = position - drawn.handle;
       double distance = std::hypot(d.x(), d.y()) - size.knob / 2.0; // the handle's knob is the easiest to grab
       for (int k = 0; k + 1 < drawn.ring.size(); ++k) {
-        distance = std::min(distance, distanceToSegment(position, drawn.ring[k], drawn.ring[k + 1]));
+        distance = std::min(distance, handleSegmentDistance(position, drawn.ring[k], drawn.ring[k + 1]));
       }
       beyond = distance - size.grab;
     }
@@ -1109,6 +1133,9 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
           painter.drawEllipse(at, 2.5, 2.5);
         }
       }
+      if (!m_handles[i].manipulator.text.isEmpty()) {
+        pointerCaption(painter, drawn.origin, drawn.tip, m_handles[i].manipulator.text);
+      }
     } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Marker && m_handles[i].tint.isValid()) {
       // A pick's marker (mitcad#3467): a dot in its input's colour in a
       // white ring over the dark halo, so that it reads on a light and a
@@ -1331,6 +1358,10 @@ void ManipulatorOverlay::logPlaces() {
         const gp_Dir& way = handle.manipulator.direction;
         lines << QStringLiteral("Preview marker direction %1 %2: %3,%4,%5")
                      .arg(m_command, handle.label, rounded(way.X()), rounded(way.Y()), rounded(way.Z()));
+        // Its caption beside the arrow (mitcad#3529), for UI tests.
+        if (!handle.manipulator.text.isEmpty()) {
+          lines << QStringLiteral("Preview marker caption %1: %2").arg(m_command, handle.manipulator.text);
+        }
       }
       continue;
     }

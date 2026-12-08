@@ -384,6 +384,7 @@ fn chain_sheet<K: Kernel>(
                 },
                 piece: None,
                 range: None,
+                at: None,
             },
         )?;
         let stationary = side(

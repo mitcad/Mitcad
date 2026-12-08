@@ -21,6 +21,9 @@
 //!   also where the arc is stored the other way round: arcs run
 //!   counter-clockwise, so a clockwise arc is stored from its `end` to its
 //!   `start`.
+//! - A centre-mode arc's `end` is a direction, a position only: its
+//!   `inputs.end` is the end point the arc made on that side, the end as
+//!   written (mitcad#3713).
 
 use std::cell::RefCell;
 
@@ -146,6 +149,19 @@ impl DrawnInputs {
         let input = drawn.input;
         self.read.borrow_mut().push(drawn);
         Ok(input)
+    }
+
+    /// A point the tool made for the input `field` where that input is
+    /// not a point (mitcad#3713): a centre-mode arc's end, made on the
+    /// side of its `end` direction. It is `field`'s point in
+    /// [`InputPoints`]; call it after the tool has run.
+    pub fn made(&self, field: &str, point: EntityUid) {
+        self.read.borrow_mut().push(Drawn {
+            field: field.to_owned(),
+            index: None,
+            input: PointInput::Existing(point),
+            expressions: [None, None],
+        });
     }
 
     /// After the command's tool has run: the point each input became, and

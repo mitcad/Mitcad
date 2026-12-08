@@ -47,6 +47,12 @@ QVector<DocumentSnapshot::Occurrence> occurrencesOf(const QJsonArray& values) {
     occurrence.folder = text(o, "folder"); // mitcad#2103
     // Machined in this assembly (mitcad#2131).
     occurrence.machinedNote = o.value(QStringLiteral("machined")).toObject().value(QStringLiteral("note")).toString();
+    occurrence.pattern = text(o, "pattern"); // mitcad#3657
+    // Its Assembly Pose (mitcad#3494); left out: off, not posed, unjoined.
+    const QJsonObject pose = o.value(QStringLiteral("assembly_pose")).toObject();
+    occurrence.assemblyPoseOn = pose.value(QStringLiteral("on")).toBool();
+    occurrence.posed = pose.value(QStringLiteral("posed")).toBool();
+    occurrence.joined = pose.value(QStringLiteral("joined")).toBool();
     occurrences.append(occurrence);
   }
   return occurrences;
@@ -154,6 +160,9 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   for (auto it = byUnit.begin(); it != byUnit.end(); ++it) {
     snapshot.sketchLengthDecimalsByUnit.insert(it.key(), it.value().toInt(4));
   }
+  // Trailing zeros and the angles' places (mitcad#3618).
+  snapshot.sketchNumbers = sketch::SketchNumberStyles::fromUnits(units);
+  snapshot.units = units;
   snapshot.namedViews = model.queryArray(QStringLiteral("named_views"));
   snapshot.analyses = model.queryArray(QStringLiteral("analyses"));
   snapshot.joints = model.queryObject({{QStringLiteral("query"), QStringLiteral("joints")}});
@@ -165,6 +174,13 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   // Motion studies and contact sets (mitcad#454).
   snapshot.motionStudies = model.queryArray(QStringLiteral("motion_studies"));
   snapshot.contactSets = model.queryArray(QStringLiteral("contact_sets"));
+  // Saved Positions of the assembly (mitcad#3705).
+  try {
+    snapshot.assemblyPositions = model.queryObject({{QStringLiteral("query"), QStringLiteral("assembly_positions")}})
+                                     .value(QStringLiteral("positions"))
+                                     .toArray();
+  } catch (const std::exception&) {
+  }
   // Measurement objects (mitcad#649), measured at the marker.
   snapshot.measurements = model.queryArray(QStringLiteral("measurements"));
   // Drawings of the root and the components (mitcad#707).
@@ -288,7 +304,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
                                           snapshot.measurements, snapshot.drawings, snapshot.imageReferences,
                                           snapshot.centerOfMass, snapshot.camSetups,
                                           snapshot.camMachines, snapshot.selectionSets, snapshot.pointClouds,
-                                          snapshot.decals, snapshot.explodeViews, snapshot.constructionSets})
+                                          snapshot.decals, snapshot.explodeViews, snapshot.constructionSets,
+                                          snapshot.assemblyPositions})
                      .toJson(QJsonDocument::Compact);
   // The values Show When conditions use (mitcad#863): a parameter changed
   // without changing what is shown still changes the light bulbs' tooltips.
@@ -535,6 +552,16 @@ bool DocumentSnapshot::isolationTargets(const Selection& isolation, const QStrin
   });
 }
 
+bool DocumentSnapshot::isolationTargetsBody(const Selection& isolation, const QString& body,
+                                            const QString& occurrence) {
+  if (body.isEmpty()) {
+    return false;
+  }
+  return std::any_of(isolation.begin(), isolation.end(), [&](const SelectionItem& item) {
+    return item.kind == SelectKind::Body && item.owner == body && item.occurrence == occurrence;
+  });
+}
+
 bool DocumentSnapshot::unselectableHas(const Selection& unselectable, const QString& owner,
                                        const QString& occurrence) {
   return std::any_of(unselectable.begin(), unselectable.end(), [&](const SelectionItem& item) {
@@ -547,6 +574,19 @@ bool DocumentSnapshot::unselectableOccurrence(const Selection& unselectable, con
          std::any_of(unselectable.begin(), unselectable.end(), [&](const SelectionItem& item) {
            return item.kind == SelectKind::Component && item.occurrence == occurrence;
          });
+}
+
+int DocumentSnapshot::markerSlots(const Selection& isolation, const Selection& unselectable) {
+  if (isolation.isEmpty() && unselectable.isEmpty()) {
+    return 0;
+  }
+  const bool both = std::any_of(isolation.begin(), isolation.end(), [&](const SelectionItem& item) {
+    if (item.kind == SelectKind::Body) {
+      return unselectableHas(unselectable, item.owner, item.occurrence);
+    }
+    return item.kind == SelectKind::Component && unselectableOccurrence(unselectable, item.occurrence);
+  });
+  return both ? 2 : 1;
 }
 
 QString DocumentSnapshot::folderKey(Folder folder) {
@@ -951,6 +991,9 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("isoparametric_curve"), QStringLiteral("isoparametric-curve")},
       {QStringLiteral("blend_curve"), QStringLiteral("blend-curve")},
       {QStringLiteral("equation_curve"), QStringLiteral("equation-curve")},
+      // Curve on Face and Offset Curve (mitcad#3532).
+      {QStringLiteral("curve_on_face"), QStringLiteral("curve-on-face")},
+      {QStringLiteral("offset_curve"), QStringLiteral("offset-curve")},
       {QStringLiteral("reference_faces"), QStringLiteral("link")},
       {QStringLiteral("reference_edges"), QStringLiteral("link")},
       {QStringLiteral("base"), QStringLiteral("base-feature")},
@@ -983,6 +1026,7 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("as_built_joint"), QStringLiteral("as-built-joint")},
       {QStringLiteral("joint_origin"), QStringLiteral("joint-origin")},
       {QStringLiteral("rigid_group"), QStringLiteral("rigid-group")},
+      {QStringLiteral("pocket_insert"), QStringLiteral("slot")},
       // Assembly constraints (mitcad#148).
       {QStringLiteral("constraint_set"), QStringLiteral("constraint")},
       // Placeholders of imported items that did not come in (mitcad#170).

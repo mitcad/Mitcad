@@ -72,7 +72,8 @@ public:
   bool reusable(MainWindow* window) const;
   // Restore Default Layout (mitcad#2070): the Docked layout's kept dock
   // arrangement forgotten and every window's docks back in their default
-  // arrangement at once.
+  // arrangement at once; the Timeline shown and at the bottom of every
+  // window in either layout (mitcad#3663).
   void restoreDefaultDocks();
 
 signals:

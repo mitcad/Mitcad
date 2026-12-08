@@ -3,7 +3,7 @@
 //! closest points, bounds, sampling and pieces between parameters (with
 //! B-spline knot insertion), in sketch coordinates.
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::profile::SegmentGeometry;
 
@@ -861,6 +861,17 @@ pub enum Curve2 {
     Nurbs(Nurbs),
 }
 
+/// Output the larger radius first without changing the solved curve's
+/// axes, which name the sketch's dimensions. Turning the first axis to
+/// the old second axis shifts the parameter back by the same angle.
+fn ellipse_axes(first: f64, second: f64, rotation: f64) -> (f64, f64, f64, f64) {
+    if second > first {
+        (second, first, rotation + FRAC_PI_2, FRAC_PI_2)
+    } else {
+        (first, second, rotation, 0.0)
+    }
+}
+
 impl Curve2 {
     /// The parameter range.
     pub fn domain(&self) -> (f64, f64) {
@@ -1208,14 +1219,26 @@ impl Curve2 {
                 minor,
                 rotation,
                 ..
-            } => SegmentGeometry::EllipseArc {
-                center: *center,
-                major_radius: *major,
-                minor_radius: *minor,
-                rotation: *rotation,
-                start_angle: t0,
-                end_angle: t1,
-            },
+            } => {
+                let (major_radius, minor_radius, rotation, turn) =
+                    ellipse_axes(*major, *minor, *rotation);
+                let (start_angle, end_angle) = if turn == 0.0 {
+                    (t0, t1)
+                } else {
+                    // Sheet charts project onto the ellipse from the same
+                    // turn as the kernel, including at the new seam.
+                    let start = (t0 - turn).rem_euclid(TAU);
+                    (start, start + (t1 - t0))
+                };
+                SegmentGeometry::EllipseArc {
+                    center: *center,
+                    major_radius,
+                    minor_radius,
+                    rotation,
+                    start_angle,
+                    end_angle,
+                }
+            }
             Self::Nurbs(n) => {
                 let (lo, hi) = n.domain();
                 let piece = if t1 > hi + 1e-15 {
@@ -1248,12 +1271,16 @@ impl Curve2 {
                 major,
                 minor,
                 rotation,
-            } => SegmentGeometry::Ellipse {
-                center: *center,
-                major_radius: *major,
-                minor_radius: *minor,
-                rotation: *rotation,
-            },
+            } => {
+                let (major_radius, minor_radius, rotation, _) =
+                    ellipse_axes(*major, *minor, *rotation);
+                SegmentGeometry::Ellipse {
+                    center: *center,
+                    major_radius,
+                    minor_radius,
+                    rotation,
+                }
+            }
             // A spline of no extent has no piece (mitcad#3402): as it is,
             // for the caller's own checks of its geometry.
             Self::Nurbs(n) => {
@@ -1372,6 +1399,63 @@ mod tests {
 
     fn close(a: P2, b: P2) -> bool {
         dist(a, b) < 1e-9
+    }
+
+    #[test]
+    fn ellipse_geometry_orders_the_axes_and_keeps_the_arc() {
+        let center = [3.0, -2.0];
+        let rotation = 0.3;
+        let ellipse = Curve2::Ellipse {
+            center,
+            major: 35.0,
+            minor: 40.0,
+            rotation,
+        };
+        assert_eq!(
+            ellipse.whole(),
+            SegmentGeometry::Ellipse {
+                center,
+                major_radius: 40.0,
+                minor_radius: 35.0,
+                rotation: rotation + FRAC_PI_2,
+            }
+        );
+
+        // The arc crosses the new ellipse seam. Its ordered geometry must
+        // preserve the sweep and the points between its two ends.
+        let start = 0.2;
+        let end = 2.8;
+        let arc = Curve2::EllipticalArc {
+            center,
+            major: 35.0,
+            minor: 40.0,
+            rotation,
+            start,
+            end,
+        };
+        let SegmentGeometry::EllipseArc {
+            major_radius,
+            minor_radius,
+            rotation,
+            start_angle,
+            end_angle,
+            ..
+        } = arc.whole()
+        else {
+            panic!("expected an elliptical arc");
+        };
+        assert_eq!((major_radius, minor_radius), (40.0, 35.0));
+        let support = Curve2::Ellipse {
+            center,
+            major: major_radius,
+            minor: minor_radius,
+            rotation,
+        };
+        for weight in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let old = arc.point(start + weight * (end - start));
+            let new = support.point(start_angle + weight * (end_angle - start_angle));
+            assert!(close(old, new), "{old:?} != {new:?}");
+        }
     }
 
     fn quarter_circle() -> Nurbs {

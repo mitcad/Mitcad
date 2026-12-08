@@ -80,6 +80,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.set_profile_boundary",
     "sketch.set_spline_tangent",
     "sketch.freeze_projection",
+    "sketch.convert_to_curve",
     "sketch3d.create",
     "sketch3d.add_point",
     "sketch3d.add_line",
@@ -131,6 +132,12 @@ const CONSTRAINTS: &[&str] = &[
     "midpoint",
     "symmetric",
     "equal_spacing",
+    // On fit point spline handles (mitcad#3619).
+    "handle_horizontal",
+    "handle_vertical",
+    "handle_parallel",
+    "handle_perpendicular",
+    "handle_equal",
 ];
 
 /// The planar sketch's dimension types (`DimensionKind`).
@@ -154,6 +161,9 @@ const DIMENSIONS: &[&str] = &[
     "tangent_circle_distance",
     "tangent_point_distance",
     "arc_angle",
+    // On fit point spline handles (mitcad#3619).
+    "handle_length",
+    "handle_angle",
 ];
 
 /// The 3D sketch's dimension types (`SpatialDimensionKind`; `in_plane` is a
@@ -377,7 +387,7 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": ["w/2", 0], "radius": 5}]
         }),
         "sketch.arc" => json!({
-            "description": "An arc, counter-clockwise unless clockwise.",
+            "description": "An arc, counter-clockwise unless clockwise. Result: made (the arc), inputs (the point at each point input as written; center mode: end is the arc's end point).",
             "properties": {
                 "sketch": sketch(),
                 "mode": choice(&["three_point", "center", "tangent", "normal"], "three_point (start, through, end), center (center, start, end, clockwise), tangent (from, end) or normal (from, end, toward)"),
@@ -654,7 +664,7 @@ fn planar(name: &str) -> Option<Value> {
                          {"cmd": "sketch.move", "sketch": "F1", "entities": ["c3"], "rotate": {"angle": 0.5}, "copy": true}]
         }),
         "sketch.trim" => json!({
-            "description": "Removes the piece of a curve around a place between the curves that cross it.",
+            "description": "Removes the piece of a curve around a place between its cuts: the curves that cross it and the sketch points lying on it (not its own points).",
             "properties": {"sketch": sketch(), "curve": id("The curve (c<n>)"), "at": position("The piece's place")},
             "required": ["sketch", "curve", "at"],
             "examples": [{"cmd": "sketch.trim", "sketch": "F1", "curve": "c3", "at": [5, 0]}]
@@ -770,7 +780,9 @@ fn planar(name: &str) -> Option<Value> {
                 "direction2": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "The second direction, not parallel to the first; default a quarter turn from the first"},
                 "count": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}, "description": "[n1, n2]"},
                 "spacing": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]}, "description": "[s1, s2]: values, signed, not zero"},
-                "symmetric": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "boolean"}, "description": "Per direction: the originals in the middle (an odd count)"}
+                "symmetric": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "boolean"}, "description": "Per direction: the originals in the middle (an odd count)"},
+                "guide": {"type": "object", "properties": {"curve": id("The guide: a line, circle or arc not patterned (c<n>)"), "point": id("The guided point, a point of the originals (p<n>)")}, "required": ["curve", "point"], "description": "One row only: each copy's guided point slides along the second direction onto the guide, with the points of the curves centred on it"},
+                "size_increment": {"type": "object", "properties": {"dimension": id("A driving diameter or radius dimension of a patterned circle (k<n>)"), "step": value_input("The change per copy, signed, in the dimension's measure")}, "required": ["dimension", "step"], "description": "The copies of the circle measure the dimension plus the step times their place in the copy order"}
             },
             "required": ["sketch", "entities", "count", "spacing"],
             "examples": [{"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": ["c5"], "count": [3, 2], "spacing": [10, "pitch"]}]
@@ -789,7 +801,9 @@ fn planar(name: &str) -> Option<Value> {
                 "entities": ids("The originals"),
                 "symmetric": {"type": ["boolean", "array"], "description": "The originals in the middle (an odd count): a circular pattern's true or false, a rectangular pattern's [bool, bool]"},
                 "radial_count": {"type": "integer", "minimum": 1, "description": "A circular pattern's rows outward"},
-                "radial_spacing": value_input("A circular pattern's distance between radial rows")
+                "radial_spacing": value_input("A circular pattern's distance between radial rows"),
+                "guide": {"type": ["object", "null"], "description": "A rectangular pattern's guide, as sketch.rectangular_pattern's; null takes it away"},
+                "size_increment": {"type": ["object", "null"], "description": "A rectangular pattern's size increment, as sketch.rectangular_pattern's; null takes it away"}
             },
             "required": ["sketch", "pattern"],
             "examples": [{"cmd": "sketch.edit_pattern", "sketch": "F1", "pattern": "k5", "count": 8}]
@@ -805,7 +819,8 @@ fn planar(name: &str) -> Option<Value> {
                 "context": text("Where the active component is seen"),
                 "section": flag(false, "Where the sketch's plane cuts the source instead"),
                 "construction": flag(false, "The new curves are construction geometry"),
-                "assembly_link": flag(false, "While the design is edited in place: an edge, face or vertex of the assembly around it stays linked to the assembly's file (implies linked)")
+                "assembly_link": flag(false, "While the design is edited in place: an edge, face or vertex of the assembly around it stays linked to the assembly's file (implies linked)"),
+                "position": text("A saved assembly Position (its name or id): another component's edge, face or vertex, picked with occurrence, is seen and stays where that Position puts it (implies linked)")
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.project", "sketch": "F3", "source": {"sketch": "F1", "curve": "c4"}, "linked": true}]
@@ -1124,6 +1139,17 @@ fn planar(name: &str) -> Option<Value> {
             "properties": {"sketch": sketch(), "entities": ids("Curves and points of the projections (c<n>, p<n>)")},
             "required": ["sketch", "entities"],
             "examples": [{"cmd": "sketch.freeze_projection", "sketch": "F2", "entities": ["c4"]}]
+        }),
+        // Convert to Curve (mitcad#3633).
+        "sketch.convert_to_curve" => json!({
+            "description": "Convert to Curve: one path of joined pieces (two or more joined lines, open or a closed loop of three or more, or a line and one arc, elliptical arc, open spline or conic joined to it, in any pick order) replaced by one smooth cubic spline that stays within the tolerance of every piece and joint. An open path keeps its two end points (what attaches to them keeps holding the spline); a closed loop becomes a closed spline, smooth at its join, that still bounds the profile. Constraints and driven dimensions among the pieces go with them. Refused in words, the sketch unchanged, for a fork, pieces that do not join, a fit that misses the tolerance, a projected, fixed, offset, patterned or block piece, another curve on a joint, a constraint tying the path to other geometry, a driving dimension on it, and a later feature that uses its curves, points or a profile it bounds. One undo step. Result: made (the spline), replaced (the pieces in path order), removed_points, dropped (constraint and dimension ids), closed, tolerance, deviation (mm, both ways), control_points.",
+            "properties": {
+                "sketch": sketch(),
+                "curves": ids("The pieces (c<n>), in any order"),
+                "tolerance": number("How far the spline may be from the path, mm; default 5 % of the median piece length")
+            },
+            "required": ["sketch", "curves"],
+            "examples": [{"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2", "c3"]}]
         }),
         _ => return None,
     };

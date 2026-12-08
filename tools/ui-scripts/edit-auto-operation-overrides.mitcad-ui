@@ -3,7 +3,7 @@ wait-idle
 window-resize 1400 990
 command view.fit
 # An edit keeps its stored operation (mitcad#868); a hand-picked Operation
-# or a cleared Local bodies is what changes it.
+# or a cleared Local Bodies is what changes it.
 mark
 dblclick-logged '^Timeline Extrude1 at '
 expect-log 'Extrude: editing keeps the stored operation'
@@ -21,13 +21,13 @@ expect-no-log 'Extrude: automatic Operation'
 focus-main
 key Escape
 expect-log 'Command Extrude cancelled'
-# The real Local bodies selector's adjacent clear button changes Objects.
+# The real Local Bodies selector's adjacent clear button changes Objects.
 mark
 dblclick-logged '^Timeline Extrude1 at '
 expect-log 'Extrude: editing keeps the stored operation'
 mark
 button '^(✕|Clear the selection)$' clear_objects
-expect-log '^Extrude Local bodies: nothing$'
+expect-log '^Extrude Local Bodies: nothing$'
 focus-main
 mark
 focus-widget input_distance

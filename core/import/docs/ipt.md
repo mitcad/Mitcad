@@ -90,7 +90,11 @@ FreeCAD documents; Cancel only).
   face, as the file's does: MitCad's hole up to an object with `follow`
   (mitcad#2834), so that against a face that is not square to the hole (a
   drafted wall) no wedge is left under it. A hole with a drill point up to
-  a face, and one up to a cylinder, still ends where its axis meets it.
+  a planar face that is not square to its decoded direction ends on the
+  face first too, then where its axis meets it, the history telling
+  (mitcad#3108: a hole up to another hole's flat bottom tilted 2 degrees
+  left a wedge the file's state has not); one up to a face square to it,
+  and one up to a cylinder, still ends where its axis meets it.
 - Sketch offsets come in as MitCad's offsets with their source curves
   along the chain, the curves they made as sketch curves (not reference
   geometry), so an offset of an offset follows its dimension; an
@@ -125,10 +129,29 @@ FreeCAD documents; Cancel only).
   from it), the offset comes in negated, the parameter still driving it,
   read from the file (mitcad#2878).
 - A mirror of features that copies face drafts (a boss with its drafts,
-  roundings and the cuts into it) falls back: MitCad's patterns and
-  mirrors of features repeat fillets, chamfers and threads on the copies
-  but not drafts, which have no tool body of their own
-  (`PatternObjects::check`, mitcad#2878).
+  roundings and the cuts into it) fell back: MitCad's patterns and
+  mirrors of features repeated fillets, chamfers and threads on the copies
+  but not drafts (mitcad#2878); they repeat drafts too since mitcad#3069.
+  Its images of the roundings came within the tolerance of the file's
+  state but not onto it (mitcad#3108): the bosses' roundings where they
+  meet one side wall were repeated where the images meet the opposite
+  wall, found at their mirrored places, which the file's images do not
+  round. An `.ipt` mirror of features that holds a fillet or a chamfer is
+  now tried first with its images rounding only the edges they have by
+  their names (MitCad's mirror with `edges_by_name`), and gives the
+  file's state exactly; every item after it no longer carries the
+  difference.
+- An extrusion whose prism holds less than its state adds or removes is
+  not tried (`feasible`); that change is now the file's own, from the
+  state before the item (mitcad#3108), not from the replay's bodies, which
+  may carry an earlier item's difference within the tolerance: 47 mm³ of
+  a body of 47 000 cm³ (1e-6) was 5 % of a later 938 mm³ cut, which was
+  then not tried at all. Since mitcad#2966 an extrusion whose prism can
+  make either the file's change or the change from the replay's bodies is
+  tried (`feasible_any`): the file's state before an item may also hold
+  material the replay's earlier items took away (an `.f3d` package's blade
+  assembly: a cut of 44.2 mm³ asked for 49.3 mm³, not tried, its body then
+  the file's and a later Delete Face failing on it).
 
 ## Corpus test
 

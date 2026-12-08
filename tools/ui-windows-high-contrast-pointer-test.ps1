@@ -9,7 +9,8 @@
 # (QT_SCALE_FACTOR; 2 leaves the 1024 x 768 screen's Docked window no
 # view, see tools/ui-windows-selection-look-test.ps1): the high-contrast
 # arrow drawn at the ratio with its tip the hot spot, the Line tool's
-# high-contrast cross with the plain one's hot spot, off the plain ones.
+# high-contrast cross with the plain one's hot spot, the sketch editor's
+# idle pen (mitcad#3609) at the ratio, off the plain ones.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-high-contrast-pointer-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -46,7 +47,7 @@ foreach ($scale in @(1, 1.25)) {
   }
   Ui-ExpectLog 'Preferences: high-contrast pointer on' 'the preference saved on'
   Ui-ExpectLog 'Preferences: high-contrast pointer off' 'the preference saved off'
-  Ui-ExpectLog 'TestDriver: done' 'on, a click, the Line tool, off'
+  Ui-ExpectLog 'TestDriver: done' 'on, a click, the pen, the Line tool, off'
   # Each high-contrast arrow: its tip the hot spot at 2,2, 24 logical
   # pixels drawn at this run's ratio (the system's pointer size standard).
   # Only the lines that begin with it: the driver's echo of each step holds
@@ -66,7 +67,27 @@ foreach ($scale in @(1, 1.25)) {
   if ($arrows -eq 0) { Ui-Fail 'no high-contrast arrow logged' }
   $crosses = @(Ui-LogLines | Where-Object { $_ -match '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line, high contrast$' })
   if ($crosses.Count -eq 0) { Ui-Fail 'no high-contrast cross in the Line tool' }
-  Write-Host "ok   the high-contrast arrow and cross at ratio $scale"
+  # The sketch editor's idle pen (mitcad#3609): its tip the hot spot at
+  # 2,21 of 24 logical pixels drawn at this run's ratio, with either
+  # contrast; the high-contrast one and the plain one both shown.
+  $penPattern = '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio ([0-9.]+), ([0-9]+)x([0-9]+) device pixels(, high contrast)?$'
+  $strongPens = 0
+  $plainPens = 0
+  foreach ($line in @(Ui-LogLines | Where-Object { $_.StartsWith('Sketch cursor: pen') })) {
+    if ($line -notmatch $penPattern) { Ui-Fail "unexpected pen line: $line" }
+    $ratio = [double]$Matches[1]
+    $width = [double]$Matches[2]
+    if ([math]::Abs($ratio - $scale) -gt 1e-3 -or [math]::Abs($width - 24 * $ratio) -gt 1 -or
+        $Matches[2] -ne $Matches[3]) {
+      Ui-Fail "the pen not drawn at ratio ${scale}: $line"
+    }
+    if ($Matches[4]) { $strongPens++ } else { $plainPens++ }
+  }
+  if ($strongPens -eq 0) { Ui-Fail 'no high-contrast pen in the edited sketch' }
+  if ($plainPens -eq 0) { Ui-Fail 'no plain pen with the preference off' }
+  $finished = @(Ui-LogLines | Where-Object { $_ -eq 'Sketch cursor: arrow' })
+  if ($finished.Count -eq 0) { Ui-Fail "no system's arrow after Finish Sketch" }
+  Write-Host "ok   the high-contrast arrow, pen and cross at ratio $scale"
   Ui-StopApp
 }
 Remove-Item Env:QT_SCALE_FACTOR -ErrorAction SilentlyContinue

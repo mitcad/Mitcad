@@ -40,6 +40,11 @@
 //! them apart from the comments, in the top-level `comment_attachments`
 //! (`file/v2.rs`), so that a build without them still opens the design
 //! and only says that it did not read that field.
+//!
+//! A comment or a reply is edited after it was written (mitcad#3549): its
+//! text, single images removed and new ones attached, in one undo step
+//! that keeps its author, time, target, status and resolution
+//! ([`Document::edit_comment_entry`]).
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -437,6 +442,29 @@ impl AttachmentSource {
             },
         })
     }
+}
+
+/// An edit of a comment or of one of its replies
+/// ([`Document::edit_comment_entry`], mitcad#3549): at least one of a new
+/// text, images to remove and images to attach.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CommentEdit<'a> {
+    /// The reply, from 1; none for the comment itself.
+    pub reply: Option<usize>,
+    /// Its new text; none keeps it.
+    pub text: Option<&'a str>,
+    /// Images to attach after the ones it keeps.
+    pub attach: &'a [AttachmentSource],
+    /// Images to remove (`A2`), each one the entry has.
+    pub remove: &'a [String],
+}
+
+/// What an edit did: whether anything changed, and the ids its new images
+/// took (`A5`), in the order given.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommentEdited {
+    pub changed: bool,
+    pub attachments: Vec<String>,
 }
 
 /// Why an image of `bytes` is too large to attach, in words.
@@ -945,17 +973,110 @@ impl<K: Kernel> Document<K> {
     /// Changes a comment's text; an undo step `Edit Comment C1`, none when
     /// the text stays. Returns whether it changed.
     pub fn edit_comment(&mut self, id: &str, text: &str) -> Result<bool, ModelError> {
+        self.edit_comment_entry(
+            id,
+            &CommentEdit {
+                text: Some(text),
+                ..CommentEdit::default()
+            },
+        )
+        .map(|edited| edited.changed)
+    }
+
+    /// Edits a comment or one of its replies (mitcad#3549): its text, its
+    /// images removed (by id, each one the entry has) and images attached
+    /// after the ones it keeps, as [`CommentEdit`] says. Everything is
+    /// checked before anything changes, so that a refusal leaves the entry
+    /// as it was; then one undo step, `Edit Comment C1` or `Edit Reply to
+    /// C1`, none when nothing changes (the same text, nothing removed or
+    /// attached). The author, the time, the target, the status and the
+    /// resolution stay; the kept images keep their ids, the new ones take
+    /// the next ones. Returns whether it changed and the new images' ids.
+    pub fn edit_comment_entry(
+        &mut self,
+        id: &str,
+        edit: &CommentEdit<'_>,
+    ) -> Result<CommentEdited, ModelError> {
         let i = self.comment_index(id)?;
-        let text = text_of(text, "a comment")?;
-        if self.state.comments[i].text == text {
-            return Ok(false);
+        let comment = &self.state.comments[i];
+        if edit.text.is_none() && edit.attach.is_empty() && edit.remove.is_empty() {
+            return Err(invalid(
+                "an edit gives a new text, images to attach or images to remove",
+            ));
         }
-        let label = format!("Edit Comment {}", self.state.comments[i].name());
+        let reply = match edit.reply {
+            None => None,
+            Some(number) => {
+                if number == 0 || number > comment.replies.len() {
+                    return Err(invalid(format!(
+                        "{} has no reply {number} (replies are numbered from 1)",
+                        comment.name()
+                    )));
+                }
+                Some(number - 1)
+            }
+        };
+        let what = if reply.is_some() {
+            "a reply"
+        } else {
+            "a comment"
+        };
+        let text = edit.text.map(|text| text_of(text, what)).transpose()?;
+        let (current_text, current_images) = match reply {
+            None => (&comment.text, &comment.attachments),
+            Some(r) => (&comment.replies[r].text, &comment.replies[r].attachments),
+        };
+        // The images removed: each one of this entry's, once.
+        let mut removed = Vec::with_capacity(edit.remove.len());
+        for given in edit.remove {
+            let number = attachment_number(given)
+                .ok_or_else(|| invalid(format!("{} is no image id (A<n>)", given.trim())))?;
+            if !current_images.iter().any(|a| a.id == number) {
+                let entry = match reply {
+                    None => comment.name(),
+                    Some(r) => format!("reply {} of {}", r + 1, comment.name()),
+                };
+                return Err(invalid(format!("{entry} has no image {}", given.trim())));
+            }
+            if removed.contains(&number) {
+                return Err(invalid(format!(
+                    "image {} is removed more than once",
+                    given.trim()
+                )));
+            }
+            removed.push(number);
+        }
+        let (attached, next_attachment) = self.attach(edit.attach)?;
+        let text = text.filter(|text| text != current_text);
+        if text.is_none() && removed.is_empty() && attached.is_empty() {
+            return Ok(CommentEdited::default());
+        }
+        let ids: Vec<String> = attached.iter().map(CommentAttachment::name_id).collect();
+        let label = match reply {
+            None => format!("Edit Comment {}", comment.name()),
+            Some(_) => format!("Edit Reply to {}", comment.name()),
+        };
         self.apply_with(|state| {
-            state.comments[i].text = text;
+            let comment = &mut state.comments[i];
+            let (entry_text, images) = match reply {
+                None => (&mut comment.text, &mut comment.attachments),
+                Some(r) => {
+                    let found = &mut comment.replies[r];
+                    (&mut found.text, &mut found.attachments)
+                }
+            };
+            if let Some(text) = text {
+                *entry_text = text;
+            }
+            images.retain(|a| !removed.contains(&a.id));
+            images.extend(attached);
+            state.next_attachment = next_attachment;
             Ok((label, (), false))
         })?;
-        Ok(true)
+        Ok(CommentEdited {
+            changed: true,
+            attachments: ids,
+        })
     }
 
     /// Adds a reply by `author` ([`COMMENT_USER`] when none) with its

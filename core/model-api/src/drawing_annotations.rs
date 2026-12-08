@@ -83,6 +83,10 @@ use mitcad_model_drawing::{
     CutFace, CutPlane, P2, Standard, Units, ViewCurve, ViewSpec, ViewSpline, clip,
 };
 
+// A parts list's missing balloons, added once (mitcad#3646).
+mod balloon_fill;
+use balloon_fill::BalloonFill;
+
 /// A pick as a command gives it: model topology, or a point on the sheet
 /// (mm) where the nearest pick of the view is found.
 // Read from a command and gone with it: one value, so a boxed pick would
@@ -129,6 +133,15 @@ const BALLOON_ROW: f64 = 12.0;
 /// model it refers to (mitcad#3323), view mm: the snap's own place, given
 /// back on the sheet.
 const REF_NEAR: f64 = 1e-6;
+
+/// Whether a balloon may point at a pick (mitcad#725): a straight edge,
+/// not a point of one, that the view sees; with whether the view draws it
+/// as a visible line, which a balloon takes first.
+fn balloon_edge(view: &ViewAt<'_>, c: &Candidate) -> Option<bool> {
+    let point = c.found.seen.point();
+    (c.pick.point.is_none() && matches!(c.found.seen, Seen::Line(..)) && view.sees(point))
+        .then(|| view.on_visible(point))
+}
 
 /// Whether a line's or an arc's point `i` is where it was (mitcad#3323):
 /// an arc's end by its direction from its centre, which stays put.
@@ -335,6 +348,10 @@ pub(super) struct EditAnnotationCommand {
     angle: Option<mitcad_model::drawing::hatch_def::HatchAngle>,
     #[serde(default)]
     spacing: Option<f64>,
+    /// A parts list's missing balloons added once (mitcad#3646): one on
+    /// each of its rows that no balloon of its view shows, given alone.
+    #[serde(default)]
+    add_missing_balloons: bool,
 }
 
 impl EditAnnotationCommand {
@@ -374,6 +391,36 @@ impl EditAnnotationCommand {
             && !self.has_pen()
             && self.reach.is_none()
             && self.terminator.is_none()
+            && !self.has_drawn_fields()
+            && !self.add_missing_balloons
+    }
+
+    /// Whether it asks for a parts list's missing balloons (mitcad#3646)
+    /// and nothing else.
+    fn only_fill(&self) -> bool {
+        self.add_missing_balloons
+            && self.shift.is_none()
+            && self.slide.is_none()
+            && self.at.is_none()
+            && self.picks.is_none()
+            && self.along.is_none()
+            && self.format.is_none()
+            && self.tolerance.is_none()
+            && self.text.is_none()
+            && self.letter.is_none()
+            && self.frame.is_none()
+            && self.finish.is_none()
+            && self.weld.is_none()
+            && self.line_offset.is_none()
+            && self.text_offset.is_none()
+            && self.height.is_none()
+            && self.table.is_none()
+            && self.points.is_none()
+            && !self.has_pen()
+            && self.reach.is_none()
+            && self.terminator.is_none()
+            && self.hidden.is_none()
+            && self.color.is_none()
             && !self.has_drawn_fields()
     }
 }
@@ -3166,6 +3213,21 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
     fn edit_drawing_annotation(&mut self, c: EditAnnotationCommand) -> Result<Value, ApiError> {
         let old = self.find_drawing(&c.drawing)?.clone();
         let id = c.annotation;
+        // A parts list's missing balloons, added once (mitcad#3646).
+        if c.add_missing_balloons {
+            if !c.only_fill() {
+                return Err(ApiError(
+                    "add_missing_balloons is given alone: nothing else changes with it".to_owned(),
+                ));
+            }
+            return match old.find_annotation(id) {
+                Some((si, Some(view_id))) => self.add_missing_balloons(old, si, view_id, id),
+                Some(_) => Err(ApiError(
+                    "only a parts list adds its missing balloons".to_owned(),
+                )),
+                None => Err(ApiError(format!("{} has no annotation {id}", old.name))),
+            };
+        }
         // A line, an arc or a text drawn outside the model (mitcad#729).
         if let Some((si, view)) = old.find_sketch(id) {
             // Its pattern is one of its four, and its ends are its points
@@ -3535,12 +3597,17 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 }
             }
             if let Some(d) = c.shift {
-                // A linear dimension's with its value in its own letters,
-                // as the sheet lays it out: an ASME value drawn past its
-                // line's end starts its drag where it is (mitcad#2669).
-                let words = (kind == AnnotationType::Linear)
-                    .then(|| self.value_words(&old, si, &view, annotation))
-                    .flatten();
+                // A linear, radius or diameter dimension's with its value
+                // in its own letters, as the sheet lays it out: an ASME
+                // value drawn past its line's end starts its drag where it
+                // is (mitcad#2669; a side-on radius's or diameter's too,
+                // mitcad#3710).
+                let words = matches!(
+                    kind,
+                    AnnotationType::Linear | AnnotationType::Radius | AnnotationType::Diameter
+                )
+                .then(|| self.value_words(&old, si, &view, annotation))
+                .flatten();
                 match &words {
                     Some(words) => {
                         let lettered = view.frame_with(old.defaults.text(annotation.height));
@@ -6903,12 +6970,8 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             // A line of the row's bodies, a visible one if there is one.
             let line_of = |visible: bool| {
                 candidates.iter().find(|c| {
-                    let point = c.found.seen.point();
-                    c.pick.point.is_none()
-                        && matches!(c.found.seen, Seen::Line(..))
-                        && row_key(c.pick.body, c.pick.path()) == Some(key)
-                        && view.sees(point)
-                        && (!visible || view.on_visible(point))
+                    row_key(c.pick.body, c.pick.path()) == Some(key)
+                        && balloon_edge(view, c).is_some_and(|drawn| drawn || !visible)
                 })
             };
             let Some(c) = line_of(true).or_else(|| line_of(false)) else {
@@ -8339,7 +8402,12 @@ fn written(
                     .as_ref()
                     .map(WeldSymbol::label)
                     .unwrap_or_default(),
-                _ => words.as_ref().map(|w| w.text.clone()).unwrap_or_default(),
+                // A dimension's lines on one (mitcad#3664), as a hole
+                // callout's.
+                _ => words
+                    .as_ref()
+                    .map(|w| w.text.replace('\n', " / "))
+                    .unwrap_or_default(),
             },
         ),
     };

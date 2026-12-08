@@ -29,7 +29,7 @@ use super::extrude::{Operation, apply_operation, check_participants, participant
 use super::geom_ref::{GeomRef, Want};
 use super::hole_sizes::ClearanceFit;
 use super::place_at::PlaceAt;
-use super::reference::{Across, ExtentObject, normalized};
+use super::reference::{Across, ExtentObject, insertion_slot_to_plane, normalized};
 use super::thread::{
     CustomSize, ThreadEnd, ThreadEnds, ThreadFade, ThreadSize, check_clearance, check_custom,
     check_fade_length, check_fade_room, check_starts, clearance_value, fitted_clearance,
@@ -47,15 +47,16 @@ use super::{
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::{
-    Axis, Bound, BridgeMode, Cylinder, HoleBridging, HoleEnd, HolePrintShape, HoleShape, HoleSpec,
-    Kernel, ThreadFadeOut, ThreadSpec, ThreadTaper, UndercutSpec,
+    Axis, Bound, BridgeMode, Cylinder, HoleBridging, HoleEnd, HolePrintShape, HoleShape,
+    HoleSlotEnd, HoleSpec, Kernel, Plane, Target, ThreadFadeOut, ThreadSpec, ThreadTaper,
+    UndercutSpec,
 };
 use crate::parameters::ParamId;
 use crate::sketch::geometry::Curve2;
 use crate::topo::{EdgeName, FaceName};
 use crate::transform::Transform;
 use mitcad_model_base::internal::ids::curve_serde;
-use mitcad_vec3::{cross, dot};
+use mitcad_vec3::{add, cross, dot, norm, scale, sub};
 
 /// The default drill point, 118 degrees.
 pub const DEFAULT_TIP_ANGLE: f64 = 118.0 * std::f64::consts::PI / 180.0;
@@ -180,7 +181,32 @@ pub enum HoleKind<P = ParamId> {
         offset: Option<P>,
         #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
         slot: Option<P>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slot_end: Option<Box<ExtentObject>>,
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        source: Option<NutPocketSource<P>>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        existing: bool,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NutStyle {
+    Hex,
+    Thin,
+}
+
+/// The panel's nut choice and dimensions' origin; the pocket is cut at
+/// its own `across_flats` and `depth`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NutPocketSource<P> {
+    pub nut: NutStyle,
+    pub size: String,
+    pub clearance: P,
+    #[serde(default)]
+    pub fit: ClearanceFit,
 }
 
 // Not derived: that would need P: Default.
@@ -782,12 +808,26 @@ impl<P> HoleDef<P> {
                 angle,
                 offset,
                 slot,
+                slot_end,
+                source,
+                existing,
             } => HoleKind::NutPocket {
                 across_flats: f("kind.across_flats", across_flats)?,
                 depth: f("kind.depth", depth)?,
                 angle: map_option("kind.angle", angle, f)?,
                 offset: map_option("kind.offset", offset, f)?,
                 slot: map_option("kind.slot", slot, f)?,
+                slot_end: slot_end.clone(),
+                source: match source {
+                    Some(source) => Some(NutPocketSource {
+                        nut: source.nut,
+                        size: source.size.clone(),
+                        clearance: f("kind.source.clearance", &source.clearance)?,
+                        fit: source.fit,
+                    }),
+                    None => None,
+                },
+                existing: *existing,
             },
         };
         let tip_angle = map_option("tip_angle", &self.tip_angle, f)?;
@@ -948,6 +988,13 @@ impl FeatureInfo for HoleDef {
         }
         if let HoleExtent::ToObject { object, .. } = &self.extent {
             object.add_references(&mut references);
+        }
+        if let HoleKind::NutPocket {
+            slot_end: Some(slot_end),
+            ..
+        } = &self.kind
+        {
+            slot_end.add_references(&mut references);
         }
         for body in &self.participants {
             references.body(*body);
@@ -1163,7 +1210,14 @@ impl FeatureInfo for HoleDef {
         }
         // A nut pocket about a round bore (mitcad#1518): the nut carries the
         // thread.
-        if matches!(self.kind, HoleKind::NutPocket { .. }) {
+        if let HoleKind::NutPocket {
+            slot,
+            slot_end,
+            existing,
+            source,
+            ..
+        } = &self.kind
+        {
             if self.thread.is_some() {
                 return Err(
                     "a nut pocket's hole has no thread, the nut has it: leave out `thread`"
@@ -1178,12 +1232,47 @@ impl FeatureInfo for HoleDef {
                     "a nut pocket's hole has no print shape: leave out `print_shape`".to_owned(),
                 );
             }
+            if let Some(slot_end) = slot_end {
+                if slot.is_some() {
+                    return Err(
+                        "choose an insertion slot length or an exit face or plane".to_owned()
+                    );
+                }
+                if !matches!(
+                    **slot_end,
+                    ExtentObject::Plane { .. } | ExtentObject::Face { chained: false, .. }
+                ) {
+                    return Err(
+                        "pick a single flat face or a plane for the insertion slot's exit"
+                            .to_owned(),
+                    );
+                }
+                slot_end.check(ctx)?;
+            }
+            if *existing
+                && !matches!(&self.placement, HolePlacement::At { at }
+                    if matches!(&at.axis, Some(GeomRef::Edge { .. })))
+            {
+                return Err("pick a circular edge at the end of the existing hole".to_owned());
+            }
+            if let Some(source) = source {
+                let size = super::hole_sizes::lookup(&source.size)?;
+                if source.nut == NutStyle::Thin && size.thin_nut.is_none() {
+                    return Err("the thin nut comes in screw sizes M3 to M12".to_owned());
+                }
+            }
         }
         // Print bridging of a recess's floor (mitcad#1516).
         if !self.print_bridging.is_none() {
             let recess = match &self.kind {
                 HoleKind::Counterbore { .. } => true,
-                HoleKind::NutPocket { offset, slot, .. } => offset.is_none() && slot.is_none(),
+                HoleKind::NutPocket {
+                    offset,
+                    slot,
+                    slot_end,
+                    existing,
+                    ..
+                } => offset.is_none() && slot.is_none() && slot_end.is_none() && !existing,
                 _ => false,
             };
             if !recess {
@@ -1309,6 +1398,9 @@ impl FeatureInfo for HoleDef {
                 angle,
                 offset,
                 slot,
+                source,
+                existing,
+                ..
             } => {
                 let (width, deep, below) = (
                     value(*across_flats),
@@ -1316,8 +1408,14 @@ impl FeatureInfo for HoleDef {
                     offset.map(value).unwrap_or(0.0),
                 );
                 nut_pocket(width, deep, angle.map(value), Some(below), slot.map(value))?;
-                if diameter.is_some_and(|hole| hole >= width) {
+                if !existing && diameter.is_some_and(|hole| hole >= width) {
                     return Err("the nut pocket must be wider than the hole".to_owned());
+                }
+                if let Some(source) = source {
+                    let clearance = value(source.clearance);
+                    if !(clearance.is_finite() && clearance >= 0.0) {
+                        return Err("the nut pocket's clearance must not be negative".to_owned());
+                    }
                 }
                 if let HoleExtent::Distance { depth } = &self.extent
                     && below + deep >= value(*depth)
@@ -1796,6 +1894,45 @@ struct HoleTool<'a, S> {
     thread: Option<(&'a HoleThread, ThreadData)>,
 }
 
+/// The nut is oriented with its first flat along the exit direction.
+/// Measure the angle in the same start-plane basis as the kernel's pocket.
+fn planar_slot_ends(
+    positions: &[Axis],
+    plane: Plane,
+    across_flats: f64,
+    offset: f64,
+    depth: f64,
+) -> Result<Vec<HoleSlotEnd>, String> {
+    let corner = across_flats / 3f64.sqrt();
+    positions
+        .iter()
+        .map(|axis| {
+            let along = normalized(axis.direction).ok_or("the nut pocket has no hole axis")?;
+            let origin = add(axis.origin, scale(along, offset));
+            let reach = insertion_slot_to_plane(origin, along, plane)?;
+            let floor = reach.distance + depth * reach.rise_per_depth;
+            if !(floor.is_finite() && floor.min(reach.distance) > corner) {
+                return Err("the insertion slot's exit must lie past the nut pocket".to_owned());
+            }
+            let onto = |v| sub(v, scale(along, dot(v, along)));
+            let x = onto([1.0, 0.0, 0.0]);
+            let x = if norm(x) < 0.5 {
+                onto([0.0, 1.0, 0.0])
+            } else {
+                x
+            };
+            let y = cross(along, x);
+            let angle = dot(reach.direction, y).atan2(dot(reach.direction, x))
+                - std::f64::consts::FRAC_PI_2;
+            Ok(HoleSlotEnd {
+                angle,
+                roof: reach.distance,
+                floor,
+            })
+        })
+        .collect()
+}
+
 impl HoleDef {
     /// The holes' tool at `positions`, sized against `participants`, its
     /// faces named after `feature`.
@@ -1806,6 +1943,18 @@ impl HoleDef {
         positions: &[Axis],
         participants: &[(BodyUid, K::Shape)],
     ) -> Result<HoleTool<'a, K::Shape>, String> {
+        let picked_bore = match (&self.kind, &self.placement) {
+            (HoleKind::NutPocket { existing: true, .. }, HolePlacement::At { at }) => {
+                let seat = ctx
+                    .place_def(at)?
+                    .round()
+                    .copied()
+                    .filter(|seat| seat.hole)
+                    .ok_or("pick the circular rim of an existing hole for the nut pocket")?;
+                Some(seat)
+            }
+            _ => None,
+        };
         // The size: the table's, or a custom thread's (mitcad#893).
         let thread = match &self.thread {
             Some(thread) => {
@@ -1817,10 +1966,12 @@ impl HoleDef {
         // A tapering taper pipe thread's hole is drilled at its diameter,
         // the tap drill (mitcad#733); another's bore is the size's minor
         // diameter.
-        let diameter = match &thread {
-            Some((t, data)) if !t.tapers() => data.minor,
+        let diameter = match (&thread, picked_bore) {
+            (_, Some(seat)) => seat.diameter,
+            (Some((t, data)), _) if !t.tapers() => data.minor,
             _ => ctx.positive(self.diameter)?,
         };
+        let mut slot_ends = Vec::new();
         let shape = match &self.kind {
             HoleKind::Simple => HoleShape::Simple,
             HoleKind::Counterbore { diameter: d, depth } => HoleShape::Counterbore {
@@ -1846,17 +1997,42 @@ impl HoleDef {
                 angle,
                 offset,
                 slot,
+                slot_end,
+                ..
             } => {
                 let mut optional = |id: Option<ParamId>| id.map(|id| ctx.param(id)).transpose();
                 let (angle, offset, slot) =
                     (optional(*angle)?, optional(*offset)?, optional(*slot)?);
-                nut_pocket(
-                    ctx.param(*across_flats)?,
-                    ctx.param(*depth)?,
-                    angle,
-                    offset,
-                    slot,
-                )?
+                let width = ctx.param(*across_flats)?;
+                let depth = ctx.param(*depth)?;
+                let shape = nut_pocket(width, depth, angle, offset, slot)?;
+                if width <= diameter {
+                    return Err("the nut pocket must be wider than the hole".to_owned());
+                }
+                let below = offset.unwrap_or(0.0);
+                if let Some(seat) = picked_bore {
+                    let remaining = seat.length - dot(sub(seat.origin, seat.end), seat.axis);
+                    if below + depth >= remaining {
+                        return Err(
+                            "the nut pocket must be shallower than the existing hole".to_owned()
+                        );
+                    }
+                }
+                if let Some(slot_end) = slot_end {
+                    let plane = match slot_end.resolve(ctx)? {
+                        Target::Plane(plane) => plane,
+                        Target::Face { body, face, .. } => ctx
+                            .kernel
+                            .face_plane(&body, &face)
+                            .map_err(|_| "pick a flat face for the insertion slot's exit")?,
+                        _ => {
+                            return Err("pick a flat face or plane for the insertion slot's exit"
+                                .to_owned());
+                        }
+                    };
+                    slot_ends = planar_slot_ends(positions, plane, width, below, depth)?;
+                }
+                shape
             }
         };
         let taper = match self.taper {
@@ -1946,6 +2122,8 @@ impl HoleDef {
             positions,
             diameter,
             shape,
+            slot_ends,
+            pocket_only: picked_bore.is_some(),
             tip_angle,
             end,
             bodies: participants.iter().map(|(_, s)| s.clone()).collect(),

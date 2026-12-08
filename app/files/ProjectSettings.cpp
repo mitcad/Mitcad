@@ -579,6 +579,10 @@ void ProjectSettingsDialog::read() {
                        "when these rules change.")
                   .arg(example)
             : Text::tr("Off: parts have the numbers typed in their Property Sets or the Bill of Materials."));
+    // For UI tests (mitcad#3601): the section as shown.
+    qInfo().noquote() << QStringLiteral("Project Settings part numbering: %1")
+                             .arg(numbering.isObject() ? QStringLiteral("on, next %1").arg(example)
+                                                       : QStringLiteral("off"));
   }
   m_fields->m_test->setVisible(true);
   m_fields->m_test->setEnabled(static_cast<bool>(m_host.testBroker));

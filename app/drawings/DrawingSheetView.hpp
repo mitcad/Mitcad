@@ -40,7 +40,21 @@
 // Several items are selected with Ctrl+click (mitcad#725): Delete deletes
 // them and a drag moves them together; the right button asks for the
 // sheet's menu of what is under the pointer, a double-click on a note for
-// its text.
+// its text. A drag on the blank sheet selects with a box (mitcad#3651):
+// from left to right what lies inside it, from right to left also what it
+// crosses, as the 3D view's window; with Ctrl it adds to the selection.
+// Logs "Drawing box selection: window|crossing, <n> items". Ctrl+C and
+// Ctrl+V (the platform's Copy and Paste keys) ask the workspace to copy
+// the selected items and paste them.
+//
+// A view out of date (mitcad#3649, StaleView.hpp: a whole design's or
+// component's view that does not show placements added since, or whose
+// recorded bodies are gone) has a warning marker beside its box: a button
+// with the warning's triangle and how many bodies, placed clear of the
+// views, their labels and the annotations, in pixels at any zoom. A click
+// on it says `staleMarkerClicked`. Logged as "Drawing view <id> out-of-date
+// marker at x,y: <n> not shown, <n> gone (clear)" ("(overlaps)" when no
+// place beside the box was free).
 //
 // A title block's images (mitcad#1625, the groups' `image` items) are
 // painted from their files (PNG, JPEG, SVG) under the lines. While the
@@ -68,6 +82,7 @@
 #include <QPoint>
 #include <QPointF>
 #include <QPolygonF>
+#include <QRect>
 #include <QRectF>
 #include <QSize>
 #include <QString>
@@ -80,6 +95,7 @@
 #include "DrawingTools.hpp"
 
 class QTimer;
+class QToolButton;
 
 namespace mitcad::drawings {
 
@@ -163,6 +179,8 @@ public:
   const SheetView* view(int id) const;
   // The view under a sheet point, the smallest first; 0 for none.
   int viewAt(const QPointF& sheet) const;
+  // A view's out-of-date marker (mitcad#3649), none when it has none.
+  QToolButton* staleMarker(int id) const;
 
   // The annotations: one is selected alone (then no view), or several
   // items with Ctrl+click.
@@ -174,6 +192,10 @@ public:
   QList<int> selectedAnnotations() const;
   int selectionSize() const;
   void clearSelection();
+  // These views and annotations selected (mitcad#3651: a box selection,
+  // the items just pasted), besides what is selected when `add`; ids the
+  // sheet does not show are left out. Logs "Drawing selection: …".
+  void selectItems(const QList<int>& views, const QList<int>& annotations, bool add);
   const QVector<SheetAnnotation>& annotations() const { return m_annotations; }
   const SheetAnnotation* annotation(int id) const;
   // The colors an annotation takes (mitcad#3188), as the drawing query
@@ -390,6 +412,8 @@ public:
 
 signals:
   void viewSelected(int id);
+  // A view's out-of-date marker clicked (mitcad#3649).
+  void staleMarkerClicked(int id);
   // A view dragged with the selection, by this on the sheet.
   void viewMoved(int id, QPointF delta);
   // What a tool waits for came: the view it is on (0: none) and the
@@ -437,6 +461,10 @@ signals:
   void selectionMoved(QPointF delta);
   // Delete with several items selected.
   void deleteSelectionRequested();
+  // Copy and Paste of drawing items (mitcad#3651), the standard keys with
+  // no tool on: `at` the pointer on the sheet when `atPointer`.
+  void copyRequested();
+  void pasteRequested(QPointF at, bool atPointer);
   // The right button on the sheet (with no tool): what is under the
   // pointer is selected first; `at` on the sheet, `global` on the screen.
   void contextMenuRequested(QPointF at, QPoint global);
@@ -529,6 +557,15 @@ private:
   bool detailCircle(int id, QPointF* center, double* radius) const;
   void logPlaces();
   void logAnnotations();
+  // The out-of-date markers made again for the sheet's views
+  // (mitcad#3649), and moved to their places for the zoom and the pan.
+  void updateStaleMarkers();
+  void placeStaleMarkers();
+  // Where a marker of `size` pixels goes beside a view's box, in the
+  // widget: the first place round the box clear of the other views, their
+  // labels, the annotations and the markers in `taken`, else the first
+  // place; `clear` gets whether it is clear.
+  QRect staleMarkerPlace(const SheetView& v, const QSize& size, const QVector<QRect>& taken, bool* clear) const;
   // The view whose label is under a sheet point (mitcad#1909), 0 for none.
   int labelAt(const QPointF& sheet) const;
   // The section view one of whose letters on its parent's cutting line is
@@ -544,6 +581,9 @@ private:
   bool isSelectedView(int id) const;
   bool isSelectedAnnotation(int id) const;
   void logSelection();
+  // A box selection's end (mitcad#3651): from m_dragFrom to `to` (sheet
+  // mm), a window or a crossing one.
+  void finishBox(const QPointF& to);
   // The preview of what is placed under the pointer (mitcad#725).
   void paintPreview(QPainter& painter) const;
   // The box a view would have at the pointer while it is placed, sheet
@@ -561,6 +601,8 @@ private:
   // The images' files read, by their base64 (a PNG's or a JPEG's pixels).
   mutable QHash<QString, QImage> m_imageCache;
   QVector<SheetView> m_views;
+  // The out-of-date markers by view id (mitcad#3649).
+  QHash<int, QToolButton*> m_staleMarkers;
   QVector<SheetAnnotation> m_annotations;
   QJsonArray m_groups;
   // The pens' widths and dashes by name, as the model's writers draw them
@@ -644,8 +686,10 @@ private:
   // A drag: of a view or an annotation with the selection, of the sheet
   // with the middle button, out of a view with the projected view's tool,
   // of a selected detail's circle on its parent, of a view's label
-  // (mitcad#1909).
-  enum class Drag { None, View, Pan, OutOfView, DetailCircle, Annotation, Label, Letter };
+  // (mitcad#1909), a box selection on the blank sheet (mitcad#3651).
+  enum class Drag { None, View, Pan, OutOfView, DetailCircle, Annotation, Label, Letter, Box };
+  // A box selection started with Ctrl: it adds to the selection.
+  bool m_boxAdds = false;
   // A section letter's drag (Drag::Letter, mitcad#3466): which of its
   // view's two; the letter a context menu was opened on, -1 for none.
   int m_dragLetter = 0;

@@ -850,6 +850,15 @@ fn sub_chunk_light_bulb_after(seg: &Segment, s: &Object, flag: u8) -> Option<Lig
     })
 }
 
+/// The light bulb of each component's Sketches folder (mitcad#2966), by
+/// the component's object id: the [`SKETCH_NAME_ANCHOR`] object a sketch
+/// refers to before its name is its component's Sketches folder
+/// ([`super::folders`], where the Bodies and Construction folders are read
+/// too).
+pub fn sketch_folder_light_bulbs(seg: &Segment) -> HashMap<u64, LightBulb> {
+    super::folders::folder_light_bulbs(seg, super::folders::FolderKind::Sketches)
+}
+
 /// The name a user gave a sketch: the `str16` after the reference to the
 /// [`SKETCH_NAME_ANCHOR`] object (`ref | str16 name | u8 0 | u32 n | ref[n]`,
 /// see [`light_bulb`]). It is empty while the sketch has its default name
@@ -2591,5 +2600,108 @@ mod tests {
         };
         assert_eq!(e.normal(), [0.0, 0.0, -1.0]);
         assert!(e.is_closed());
+    }
+
+    /// A segment of one component (id 30) with two sketches (ids 20, 21)
+    /// in its Sketches folder (id 10) of class `version` whose light bulb
+    /// byte is `bulb`; the folder's last reference goes to `last` (the
+    /// component, or another object to break the layout). Id 40 is the
+    /// object version 4 refers to after the light bulb.
+    fn sketch_folder_segment(version: u32, bulb: u8, last: u64) -> crate::stream::Segment {
+        use crate::stream::{ClassRecord, MetaStream, Segment};
+        let sketches = |out: &mut Vec<u8>| {
+            out.extend(2u32.to_le_bytes());
+            reference(out, 20);
+            reference(out, 21);
+        };
+        let mut bulk = Vec::new();
+        object_header(&mut bulk, 10);
+        // The root part: no references, one attribute.
+        bulk.extend([0, 1]);
+        bulk.extend(1u32.to_le_bytes());
+        for text in [&b"crv_tag_id_idx"[..], &b"IntrinsicMetaTypeuint64"[..]] {
+            bulk.extend((text.len() as u32).to_le_bytes());
+            bulk.extend(text);
+        }
+        bulk.extend(100u64.to_le_bytes());
+        if version == 4 {
+            sketches(&mut bulk);
+        }
+        bulk.extend(2u32.to_le_bytes());
+        bulk.push(bulb);
+        if version == 4 {
+            // (Round 4 left this byte out and read no file's folder of
+            // version 4.)
+            bulk.push(1);
+            reference(&mut bulk, 40);
+        }
+        bulk.push(0);
+        sketches(&mut bulk);
+        bulk.extend(2u32.to_le_bytes());
+        for sketch in [20, 21] {
+            reference(&mut bulk, sketch);
+            bulk.extend(1u32.to_le_bytes());
+        }
+        reference(&mut bulk, last);
+        let mut index = vec![(10, 0)];
+        for id in [20, 21, 30, 40] {
+            index.push((id, bulk.len() as u64));
+            object_header(&mut bulk, id);
+        }
+        let class = |guid: &str, version: u32, ids: Vec<u64>| ClassRecord {
+            guid: guid.to_owned(),
+            parent: String::new(),
+            version,
+            module: String::new(),
+            ids,
+        };
+        let meta = MetaStream {
+            segment: "Design".to_owned(),
+            h0: 0,
+            guid: String::new(),
+            magic: 0x0800_1d0e,
+            version: vec![0],
+            segment2: String::new(),
+            module: String::new(),
+            h1: [0, 0],
+            classes: vec![
+                class(SKETCH_NAME_ANCHOR, version, vec![10]),
+                class(SKETCH, 16, vec![20, 21]),
+                class(COMPONENT, 15, vec![30]),
+                class(SKETCH_LINE, 1, vec![40]),
+            ],
+            named_roots: Vec::new(),
+            index,
+            subchunks: Vec::new(),
+            next_id: None,
+            external: Vec::new(),
+            feature_versions: Vec::new(),
+            tail_ok: false,
+        };
+        Segment::new(meta, bulk)
+    }
+
+    /// The Sketches folder's light bulb of class versions 3 and 4, by its
+    /// component (mitcad#2966); anything but 0 or 1, or a folder that
+    /// does not end with its component, gives none.
+    #[test]
+    fn reads_the_light_bulb_of_a_components_sketches_folder() {
+        for version in [3, 4] {
+            for bulb in [0u8, 1] {
+                let seg = sketch_folder_segment(version, bulb, 30);
+                let bulbs = sketch_folder_light_bulbs(&seg);
+                assert_eq!(bulbs.len(), 1, "version {version}");
+                let read = &bulbs[&30];
+                assert_eq!(read.on, bulb == 1, "version {version}");
+                assert_eq!(read.raw, [bulb]);
+            }
+            let seg = sketch_folder_segment(version, 2, 30);
+            assert!(sketch_folder_light_bulbs(&seg).is_empty());
+            let seg = sketch_folder_segment(version, 0, 40);
+            assert!(sketch_folder_light_bulbs(&seg).is_empty());
+        }
+        // Another class version is laid out otherwise.
+        let seg = sketch_folder_segment(5, 0, 30);
+        assert!(sketch_folder_light_bulbs(&seg).is_empty());
     }
 }

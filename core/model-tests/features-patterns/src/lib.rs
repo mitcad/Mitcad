@@ -43,3 +43,9 @@ mod pattern_to_object_3316_tests;
 // Where a path pattern's run starts and bends along a closed chain of a
 // body's edges, and its copies turned through the bend (mitcad#3419).
 mod path_run_3419_tests;
+// A mirror whose images round only the edges they have by name (mitcad#3108).
+mod mirror_edges_by_name_tests;
+// An edge a feature found before whose faces no longer meet is refused as
+// gone because of that; one between faces that never met keeps the general
+// refusal (mitcad#3673).
+mod edge_faces_apart_3673_tests;

@@ -110,7 +110,20 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
   checked against the file's frame). The sides' faces and edges are found
   by their geometry, not by the names the decoder gives (joints have no
   history state of their own to find them in).
-- Fillets with G2 continuity or mid radii, asymmetric fillets, setback
+- A variable fillet comes with the law `natural`, the natural cubic
+  spline of its radii by arc length (straight without mid radii), which
+  is the law of the stored roundings (mitcad#3687), and a set of one edge
+  without a tangent chain with the start vertex at the start of the file's
+  edge; with mid radii it is held to the plain tolerance.
+- A chamfer's blend corner cuts the bevels across twice their largest
+  distance from the vertex; where those cuts end in one plane, the plane
+  closes the corner and cuts the faces between the bevels too, as the
+  stored bodies do (mitcad#3693: stopped 1.5 times the distance from the
+  vertex under a patch tangent to the bevels, 7 % less was taken away
+  than in the file at a block's corner and the chamfer fell back). Where
+  the cuts end in no one plane the patch is MitCad's own and the looser
+  tolerance below holds.
+- Fillets with G2 continuity, asymmetric fillets, setback
   corners, and chamfers with miter or blend corners are translated, but
   MitCad builds them by its own rules (`commands.md`, `fillet`,
   `chamfer`), so they match the history within the looser conventions
@@ -405,3 +418,66 @@ undecoded count gives the warning) and the ctest
 design under `MITCAD_F3D_REPORTED` or the `f3d-reported` folder beside
 `MITCAD_F3D_CORPUS`: every parameter read, the hole distance, width and
 pad height change the bodies within the file's clamps).
+
+## Distances between a sketch line and a face (mitcad#3697)
+
+A sketch dimension between a line of the sketch and a planar face of the
+model (`SketchDistanceBetweenLineAndPlanarSurfaceDimension`) was left out
+and the sketch came in partly: a MitCad dimension measures between entities
+of its own sketch. It is now a `line_distance` from the face's section with
+the sketch's plane (`import-replay/src/face_dimensions.rs`): the line where
+the plane cuts the face, a linked projection of the face (`section`, as
+Intersect makes it; construction, so it bounds no profile) that follows the
+face when the model changes, and the sketch's line at the file's distance
+from it, driven by the file's parameter.
+
+The stream decoder does not read which face the dimension names (an
+undecoded reference, `SCHEMA.md`), so the replay finds it by where it is:
+the planar faces of the sketch's component's bodies, and of the other
+components' through their occurrences, that are square to the sketch's
+plane and lie at the file's distance from both ends of the line within the
+import's geometric tolerance. They must all lie in one plane; of several
+faces there, the one whose section passes nearest the line's middle is
+taken. The dimension is left out, with the reason in the item's note, when
+no face is at that distance, when faces on both sides of the line are, when
+the face does not reach the sketch's plane (no section line to measure
+from), and in a copy of a sketch imported into another component.
+
+Tests: `face_dimensions::tests` (`mitcad-import-replay`: which faces are
+taken), `sketch::face_dimension_tests` (the dimension as the stream decoder
+and the API's dump give it) and `f3d.models_loft`
+(`diff_dim_kind_line_to_face` under `MITCAD_F3D_MODELS`: every item
+parametric from the streams and from the dump, the volume within 1e-6).
+
+## Distances between a sketch point and a face or construction plane (mitcad#3699)
+
+A sketch dimension between a point of the sketch and a planar face or a
+construction plane (`SketchDistanceBetweenPointAndSurfaceDimension`) was
+left out and the sketch came in partly. It now goes the way of the line's
+distance to a face above (`import-replay/src/face_dimensions.rs`): a
+`point_line_distance` from the point to the face's section with the
+sketch's plane, or, for a construction plane, to the plane's guide line on
+the sketch's plane: a linked Intersect of the plane (`{"datum": "yz"}` or
+`{"datum": "F5"}`, as [construction planes as sketch
+references](../../model-api/src/commands.md#construction-planes-axes-and-points-as-sketch-references-mitcad3238) make it), which follows the
+plane when it moves. The line's distance to a face may also be to a
+construction plane now.
+
+The candidates are the planar faces as for lines, the sketch's component's
+origin planes XY, XZ and YZ and its construction plane features before the
+sketch, those square to the sketch's plane at the file's distance from the
+point. A point has such planes on several sides more often than a line
+(a block's two opposite sides around it): then the dimension's text
+decides, the plane on the side the text lies, seen from the point (or the
+line's middle); without a text, or where it does not tell them apart, the
+dimension is left out with the reason. The API's dump names the face or
+plane with its geometry: then only the candidates in that plane are taken,
+and of a face and a construction plane in one plane the kind it names
+(from the streams, an undecoded reference, faces first).
+
+Tests: `face_dimensions::tests` (the origin plane found for a point, the
+text's side between two faces), `sketch::face_dimension_tests`
+(`a_point_s_distance_to_a_plane_waits_for_the_plane`: the stream
+decoder's and the dump's form) and `f3d.models_loft`
+(`diff_dim_target_construction_plane` and `diff_dim_target_face` under
+`MITCAD_F3D_MODELS`: every item parametric, the volume within 1e-6).

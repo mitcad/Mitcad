@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# Release from Pattern and Freeze in Place in an assembly (mitcad#3657),
+# through the real UI: the input script of
+# tools/ui-assembly-release-copy-test.sh, on the design
+# tools/ui-scripts/assembly-release-copy.json makes: a root with the
+# Assembly policy, a 2 x 3 RectangularPattern1 of Part:1 and Axis1 on
+# Hub:1's planes.
+#   1. Release from Pattern on a copy's Browser row: one undo step, the copy
+#      still placed (six cubes).
+#   2. Freeze in Place on Axis1's timeline row: one undo step.
+# Saved, so that tools/ui-assembly-release-copy-test.sh checks the
+# released copy and the fixed axis with mitcad-cli
+# (tools/ui-scripts/assembly-release-copy-check.json).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+expect-model-bodies 1 1000
+expect-ever '^Browser Root at ' 30
+expect-ever '^Browser Root/Part:[2-6] at ' 30
+expect-ever '^Timeline Axis[0-9]+ at ' 30
+expect-model-text '{"query":"components"}' active '^C0$'
+expect-model-text '{"query":"instances"}' '5.component_name' '^Part$'
+capture-undo-depth start
+
+# --- 1. A copy released from the pattern.
+mark
+context-menu-logged '^Browser Root/Part:[2-6] at ' 'Release from Pattern'
+wait-log '^Release from Pattern of Part:[2-6]: done' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"instances"}' '5.component_name' '^Part$'
+expect-model-text '{"query":"instances"}' '6.component_name' '^null$'
+
+# --- 2. The axis frozen where it is.
+mark
+context-menu-logged '^Timeline Axis[0-9]+ at ' 'Freeze in Place'
+wait-log '^Freeze in Place of Axis[0-9]+: done' 30
+wait-idle 30
+expect-undo-depth ${start} 2
+
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|from Pattern of .* refused|Freeze in Place of .* refused'

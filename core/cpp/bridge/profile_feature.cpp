@@ -154,6 +154,16 @@ std::shared_ptr<geometry::Shape> hole_tool(rust::Str feature, const HoleInput& i
   if (input.pocket_slot > 0.0) {
     spec.pocket_slot = input.pocket_slot;
   }
+  if (!input.pocket_slot_ends.empty()) {
+    if (input.pocket_slot_ends.size() != input.origins.size()) {
+      throw std::invalid_argument("the insertion slot ends do not match the hole positions");
+    }
+    for (std::size_t i = 0; i + 2 < input.pocket_slot_ends.size(); i += 3) {
+      spec.pocket_slot_ends.push_back({input.pocket_slot_ends[i], input.pocket_slot_ends[i + 1],
+                                      input.pocket_slot_ends[i + 2]});
+    }
+  }
+  spec.pocket_only = input.pocket_only;
   // Print bridging (mitcad#1516): a flag per position.
   spec.bridging = input.bridging == 1   ? geometry::Bridging::Sacrificial
                   : input.bridging == 2 ? geometry::Bridging::Stepped
@@ -215,8 +225,10 @@ std::shared_ptr<geometry::Shape> hole_tool(rust::Str feature, const HoleInput& i
   return geometry::hole_tool(spec);
 }
 
-std::shared_ptr<geometry::Shape> modeled_thread(rust::Str feature, const geometry::Shape& body,
-                                                const ThreadInput& input) {
+namespace {
+
+// The geometry library's spec of a thread (modeled_thread, threaded_shell).
+geometry::ThreadSpec thread_spec(rust::Str feature, const ThreadInput& input) {
   geometry::ThreadSpec spec;
   spec.feature = std::string(feature);
   for (const rust::String& face : input.faces) {
@@ -262,7 +274,20 @@ std::shared_ptr<geometry::Shape> modeled_thread(rust::Str feature, const geometr
   for (const std::uint8_t ends : input.undercut_ends) {
     spec.undercut_ends.push_back({(ends & 1U) != 0, (ends & 2U) != 0});
   }
-  return geometry::modeled_thread(body, spec);
+  return spec;
+}
+
+} // namespace
+
+std::shared_ptr<geometry::Shape> modeled_thread(rust::Str feature, const geometry::Shape& body,
+                                                const ThreadInput& input) {
+  return geometry::modeled_thread(body, thread_spec(feature, input));
+}
+
+std::shared_ptr<geometry::Shape> threaded_shell(rust::Str shell, rust::Str thread, const geometry::Shape& threaded,
+                                                const geometry::Shape& plain, const geometry::Shape& hollow_plain,
+                                                const ThreadInput& input, double wall) {
+  return geometry::threaded_shell(std::string(shell), threaded, plain, hollow_plain, thread_spec(thread, input), wall);
 }
 
 PlaneOutput face_plane(const geometry::Shape& shape, rust::Str face) {

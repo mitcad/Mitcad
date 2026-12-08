@@ -953,6 +953,7 @@ fn edges_along(state: &SheetState, t: f64, a: [f64; 3], b: [f64; 3]) -> (Vec<Rol
                 curve: edge.piece.curve.clone(),
                 piece: Some(edge.piece.piece),
                 range: None,
+                at: None,
             };
             let Ok(port) = port_frame_between(state, &reference, p, q) else {
                 continue;

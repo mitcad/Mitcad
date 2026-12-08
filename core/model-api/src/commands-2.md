@@ -785,7 +785,7 @@ so a project opens everywhere.
 |---|---|---|
 | `project_tree` | `session` (optional: the application's lock session), `author`, `fallback_author` (optional: who `same_owner` compares with) | below; no network and no writes |
 | `create_folder` | `path` | the folder (and those above it) with an empty placeholder, `.gitkeep` (git records files, not folders; never listed), recorded as `Add folder <path>` |
-| `new_design` | `path` (ends with `.mitcad`), `text` (optional: the design; default an empty design, `mitcad_model::file::empty_design()`), `units` (optional, not with `text`: the empty design's length unit, `mm` when left out; [New designs in other units](#new-designs-in-other-units)) | the design (folders above it made), recorded as `Add <path>` |
+| `new_design` | `path` (ends with `.mitcad`), `text` (optional: the design; default an empty design, `mitcad_model::file::empty_design()`), `units` (optional, not with `text`: the empty design's length unit, `mm` when left out; [New designs in other units](#new-designs-in-other-units)), `sketch_display` (optional, not with `text`: the empty design's sketch display, an object of the file's fields `sketch_length_decimals`, `sketch_length_trim`, `sketch_angle_decimals`, `sketch_angle_trim`; [New-design sketch display](commands.md#new-design-sketch-display-lengths-and-angles-mitcad3618)) | the design (folders above it made), recorded as `Add <path>` |
 | `move` | `from`, `to` | a design (to a design's name), another file (not to a design's name; [Other files](#other-files-of-a-project)) or a folder with everything in it, recorded as one version, `Move <from> to <to>`; folders above `to` made |
 | `delete` | `path`, `force` (default false) | a design, another file or a folder with everything in it, deleted from the folder and recorded as `Delete <path>`; the history keeps what its versions hold (restoring deleted designs is a later ticket) |
 | `add_files` | `files` (paths of files anywhere, at least one), `folder` (optional: the project's folder they go in; default its top), `allow_large` (default false) | [Other files](#other-files-of-a-project): the files copied in, recorded as `Add <path>` (several: `Add a, b and c`) |
@@ -3235,7 +3235,10 @@ semantic domains, ownership and body consumption publish atomically.
 A boundary is `{panel:{feature,slot},curve:SheetCurveId}`. Sketch curves use
 `{type:"sketch",sketch:"F2",segment:"c2[c1,c3]"}`; generated curves use
 `{type:"generated",feature:"F4",slot:13}`. Optional `piece` and directed
-`range:{first,last}` disambiguate a split reference. A missing or ambiguous
+`range:{first,last}` disambiguate a split reference; an optional `at:[u,v]`
+(a point of the panel's chart on the piece, mitcad#3726) chooses among
+fragments that share both (see "Pieces of one edge beside a partial
+flange"). A missing or ambiguous
 reference fails instead of choosing the first or nearest boundary. The graph
 records full-side coplanar adjacency even when the kernel merges physical caps.
 
@@ -4252,7 +4255,9 @@ piece?}`), `pieces` (how many pieces of the curve the panel has) and
 Corner Round/Chamfer form, incoming and outgoing in the contour's direction,
 with pieces when the curves have several) and `straight`. When a curve has
 several pieces, `at` (a point of the pick in the body's coordinates) chooses
-the nearest; without it `piece` is left out and the feature reports the
+the nearest (and the answer's `boundary` carries the chart point `at` where
+the piece number alone leaves several, mitcad#3726; an edit sends the stored
+`boundary` with the query to keep its piece); without it `piece` is left out and the feature reports the
 ambiguity. The kernel joins the coplanar caps of panels that meet at a seam
 into one face named after one of them: on a panel's surface, an `at` outside
 the named panel's material that lies on another panel's surface picks that
@@ -4422,6 +4427,15 @@ and `assembly` presets are the stricter choices.
   Assembly features that arrange occurrences (joints, as-built joints,
   joint origins, rigid groups, assembly constraints, occurrence moves,
   captured positions, patterns at points) are not modelling features.
+  Nor are Rectangular, Circular and Path Pattern and Mirror of components
+  and construction planes, axes and points (mitcad#3657): an owner with
+  the `assembly` preset holds its own datums and lays out its components
+  with patterns ([An assembly's datums and patterns of components](commands.md#an-assemblys-datums-and-patterns-of-components-mitcad3657)).
+  The base feature that holds a linked design's bodies (a linked
+  component's, and each component's of a design linked with its
+  components) belongs to the link, not to the owner: a linked design whose
+  root or sub-assembly has the `assembly` preset keeps it here, and a
+  holder with it links designs.
 - **Sketch attachment** is a sketch's `plane_link` to another owner: both
   the sketch's owner's `attach_to_others` and the other owner's
   `attachments_from_others` must allow it. It is not also checked by the
@@ -5446,7 +5460,7 @@ points*). Each is named `<part> on <target>` after the components it joins
 | `build_connect` | `junction` (an id from `build_junctions`), `part` (as `build_place`'s), `fasteners` (default true), `machining` (default true), `name` | `component`, `occurrence`, `adds`, `warnings` (a fastener that cannot be read is left out with a warning); undo step `Connect <designation>` |
 | `build_panel` | `at` (`{"occurrence", "geometry", "point"}`: a face or a slot frame of one of the frame's profiles), `part`, `thickness` (for a part whose thickness is a parameter), `parameters`, `name` | `component`, `occurrence`, `bound`, `fits` (false, with `reason`, when a fixed-width sheet is too narrow or too wide), `adds` (the clamps of a surface panel); undo step `Place <designation>` |
 | `build_remove` | `component` | `removed`: `components` (it and what it `adds`), `features` (its bound lengths, its holes in other parts, and what depends on them), `detached` (the bound lengths of other parts that end on it or start from it, detached first, so those parts keep their lengths) and `freed` (mitcad#1811: the parts placed on it, not grounded, that stay where they are, freed of it: their joint to it goes, they keep their pose as a part placed without a joint, their bound lengths to it become typed lengths as `detached` says); the joints of what goes, also those of a part joined to it from outside (a shaft through its hole), go, and what they placed stays where it is, a move of it on the timeline taken into account; `notices`: one information per freed part in words ("<part> stays where it was, no longer placed on <removed>.", its occurrence its place) and the cut-scope exclusions it dropped (mitcad#1236); the ends of profiles along sketch lines whose joints met a removed one's line are left square, one information each (mitcad#2234, *Joint conditions*); undo step `Remove <name>`, which brings all back |
-| `build_upgrade` | | `upgraded` (the connectors and fasteners placed again) and `count`: the slot connectors and their fasteners that the first placing rule placed, placed by the current one (*Where a connector goes*, mitcad#1115), and the fasteners of the current rule held by a mount frame the wrong way round, set right (mitcad#2001); undo step `Place connectors by the current rule`, none when nothing changes. The application and `mitcad-cli` run it when they open a design; a refusal leaves the design as loaded, with a warning (mitcad#1151) |
+| `build_upgrade` | | `upgraded` (the connectors and fasteners placed again) and `count`: the slot connectors and their fasteners that the first placing rule placed, placed by the current one (*Where a connector goes*, mitcad#1115), and the fasteners of the current rule held by a mount frame the wrong way round, set right (mitcad#2001); undo step `Place connectors by the current rule`, none when nothing changes. Then fasteners on a face frame whose source now lists hole frames go into the holes (commands.md, *BUILD: a connector's fasteners in its holes*, mitcad#3653; undo step `Put connectors' fasteners in their holes`). The application and `mitcad-cli` run it when they open a design; a refusal leaves the design as loaded, with a warning (mitcad#1151) |
 
 `at` says where the part goes: `{"occurrence", "geometry", "point",
 "place", "offset", "from", "direction", "snap"}`.
@@ -5866,7 +5880,9 @@ the connector lies inside the frame. Along a slot its corner seats where
 b's face towards a crosses that slot (a's end on b's side; at a shared
 mitre b's inner face, half b's section further in), and its first mate
 lies its distance from the second mate's face beyond that (`tx` an
-expression of a's length when the end is a's end B). Its fasteners get
+expression of a's length when the end is a's end B). Its fasteners go
+in its holes over slots, each entry's on its hole frames (commands.md,
+*BUILD: a connector's fasteners in its holes*, mitcad#3653), and get
 `rigid` joints on their frames: a nut by its `slot` frame, **not
 flipped** (the nut's frame and the connector's both point into the
 profile, so the nut lies in the slot), a screw or a washer with its
@@ -8486,7 +8502,9 @@ Each surface body (a solid is refused: `body F2.b0 (from Extrude1) is a
 solid; Thicken makes surface bodies solid`) becomes solids by a wall
 `thickness` thick along its faces' normals (their orientations applied),
 against them when negative, or half of it to each side with `symmetric`.
-The surface bodies stay. `operation` and `participants` are an
+The surface bodies stay, hidden in the step that starts to thicken them
+([Thicken hides its surfaces](commands.md#thicken-hides-its-surfaces-mitcad3730)).
+`operation` and `participants` are an
 extrusion's; a join, cut or intersection without `participants` works on
 every body but the thickened ones (and mesh bodies). New faces:
 `<feature>:front(<face>)` on the side the face's normal points to,
@@ -8678,7 +8696,9 @@ less, the direction mode without `direction`, the angle mode without
 ```
 
 The surface body's faces extended `distance` (more than 0, along the
-surface) past free edges (`edges` by name, or `openings`): `natural`
+surface; a negative one sets the boundary back and `to` replaces the
+distance with an object, both in `commands.md`, "Extend: a setback and
+To Object") past free edges (`edges` by name, or `openings`): `natural`
 continues the surface (an analytic surface its parameter range, a
 B-spline its polynomials), `tangent` leaves the edge tangent to it (G1),
 `curvature` also with its curvature (G2; both by OCCT's
@@ -10718,32 +10738,6 @@ a joint origin with a `mount` is a **mount frame** of its design.
   `foot`, the cells it covers along its x and y, the frame in their
   middle. A check of the feature refuses anything else (`mount: a grid
   gives its cells`).
-- **Values of the parameters** (mitcad#2691): each value of `pitch`,
-  `cells` and `footprint` is a number or, as a feature's other values, a
-  parameter's name or an expression of the design's parameters, so that
-  a configurable part's grid follows its options:
-
-  ```json
-  {"type": "joint_origin", "geometry": "xy",
-   "mount": {"name": "slots", "kind": "grid", "pitch": ["Pitch", "Pitch"], "cells": ["Cols", "Rows"]}}
-  ```
-
-  A number stays a number (in the file too, `[3, 2]`, as before); an
-  expression becomes a parameter of the joint origin (`cells_x`,
-  `cells_y`, `pitch_x`, ...; unitless for the counts) as its `offset`
-  does, and the feature query and the file give its name. The values are
-  read with the parameters at each recompute: cells and a footprint are
-  whole numbers of 1 to 10000, a pitch lengths above 0. A value that is
-  not refuses the command (`mount: a grid's cells along x must be a whole
-  number, got 2.5: use floor(…) or round(…) for a whole number`) and,
-  when a parameter change brings it in, fails the joint origin with that
-  message. Everything that reads a frame takes the numbers its values
-  give now: `mount_frames`, `mount_preview` and a placement on a grid (a
-  grid that a parameter grows takes parts on its new cells, the parts on
-  it keep theirs), an inserted part's frames (the source's values with
-  its row or options, written into its joint origins as numbers when
-  they are made or read again) and the library's `mounts` and
-  `library_check` (the design's parameters as saved).
 - `height` (a length above 0, mm, along the frame's z away from what it
   mounts on; optional, mitcad#2912): a `grid`'s free height above its
   cells (a lid, the drawer above, `"height": 42`), so that a part that
@@ -10752,8 +10746,41 @@ a joint origin with a `mount` is a **mount frame** of its design.
   grid has no ceiling, and a foot's part reaches as high as its shown
   bodies' bounds do above the foot's frame, measured with the row or
   options it is inserted in (a body turned other than in quarter turns
-  is measured by its box's corners). Any grid system: nothing of it is
-  tied to one.
+  is measured by its box's corners); an insert that places a component
+  of the design again (the same source in the same values) measures it
+  in its design in those values as the first insert did (mitcad#2949).
+  Any grid system: nothing of it is tied to one.
+- **Values of the parameters** (mitcad#2691; `height` mitcad#2949): each
+  value of `pitch`, `cells`, `footprint` and `height` is a number or, as
+  a feature's other values, a parameter's name or an expression of the
+  design's parameters, so that a configurable part's grid follows its
+  options:
+
+  ```json
+  {"type": "joint_origin", "geometry": "xy",
+   "mount": {"name": "slots", "kind": "grid", "pitch": ["Pitch", "Pitch"], "cells": ["Cols", "Rows"],
+             "height": "Units * 7 mm"}}
+  ```
+
+  A number stays a number (in the file too, `[3, 2]`, as before); an
+  expression becomes a parameter of the joint origin (`cells_x`,
+  `cells_y`, `pitch_x`, `height`, ...; unitless for the counts, mm for
+  the pitch and the height) as its `offset` does, and the feature query
+  and the file give its name. The values are read with the parameters at
+  each recompute: cells and a footprint are whole numbers of 1 to 10000,
+  a pitch and a height lengths above 0. A value that is not refuses the
+  command (`mount: a grid's cells along x must be a whole number, got
+  2.5: use floor(…) or round(…) for a whole number`, `mount: the height
+  is a length above 0`) and, when a parameter change brings it in, fails
+  the joint origin with that message. Everything that reads a frame
+  takes the numbers its values give now: `mount_frames`, `mount_preview`
+  and a placement on a grid (a grid that a parameter grows takes parts
+  on its new cells, the parts on it keep theirs; a grid's `height` that
+  a parameter lowers refuses the next part too tall for it, the parts on
+  it stay), an inserted part's frames (the source's values with its row
+  or options, written into its joint origins as numbers when they are
+  made or read again) and the library's `mounts` and `library_check`
+  (the design's parameters as saved).
 - A joint origin named `mount:<name>` without a `mount` (BUILD's parts,
   [BUILD](#build-profile-assemblies)) is a `face` frame of that name,
   fixed. A design's frames are its joint origins before the marker, not
@@ -10828,8 +10855,8 @@ frames: ceiling)`) are refused; the document is as it was.
 
 | Query | Fields | Result |
 |---|---|---|
-| `mount_frames` | `occurrence` (a path from the active component; empty: its own) | `component`, `frames`: the mount frames at the marker of the component the path ends in and of those placed in it, each `name`, `kind`, `joint`, `pitch`, `cells`, `footprint`, `height` (when given), `feature`, `occurrence` (its path name), `path`, `frame` (`{origin, x_axis, y_axis, z_axis}` in the design) |
-| `mount_preview` | `insert_component`'s fields (`link`, `name`, `transform` taken, not used; `parameters` and `config` configure the part as the insert does, so that its frames, their cells and its shape follow the options) | the part's `name` and `frames` (each `frame` in the part's coordinates, in those options); with `mount` what the placement would do: `frame`, `kind`, `joint`, `target` (`occurrence`, `path`, `geometry`, `frame_override` and `name`: side `b`), `at` (where the frame goes, in the design), `placement` (rows, in the active component), `world` (4x4, in the design), `grid` (a foot's: `feature`, `occurrence`, `path`, `pitch`, `cells`, `cell`, `footprint`, `turns`, `covers`: its cells, `height`: the grid's free height or null, `part_height`: how high the part reaches above its foot, its foot's `height` or measured, or null), or `problems` with the refusal (a part too tall for the grid's `height` too); nothing changes |
+| `mount_frames` | `occurrence` (a path from the active component; empty: its own) | `component`, `frames`: the mount frames at the marker of the component the path ends in and of those placed in it, each `name`, `kind`, `joint`, `pitch`, `cells`, `footprint`, `height` (when given; the number its value gives now), `feature`, `occurrence` (its path name), `path`, `frame` (`{origin, x_axis, y_axis, z_axis}` in the design) |
+| `mount_preview` | `insert_component`'s fields (`link`, `name`, `transform` taken, not used; `parameters` and `config` configure the part as the insert does, so that its frames, their cells and its shape follow the options) | the part's `name` and `frames` (each `frame` in the part's coordinates, in those options); with `mount` what the placement would do: `frame`, `kind`, `joint`, `target` (`occurrence`, `path`, `geometry`, `frame_override` and `name`: side `b`), `at` (where the frame goes, in the design), `placement` (rows, in the active component), `world` (4x4, in the design), `grid` (a foot's: `feature`, `occurrence`, `path`, `pitch`, `cells`, `cell`, `footprint`, `turns`, `covers`: its cells, `height`: the grid's free height (the number its value gives now) or null, `part_height`: how high the part reaches above its foot, its foot's `height` or measured, or null), or `problems` with the refusal (a part too tall for the grid's `height` too); nothing changes |
 
 `analysis_shape` with `{"shape": "mount_preview", ...}` and the same
 fields gives the part's bodies where the placement puts them, in the
@@ -10842,8 +10869,10 @@ Code: `features/joint.rs` (`MountSpec`), `document/mounts.rs` (the frames,
 inserts, the plan, grids), `api/mounts.rs`; the library side
 `core/vcs/src/library/mounts.rs`. Tests: `core/model-tests/joints/src/mount_tests.rs`
 (mock kernel), `mount_expression_tests.rs` beside it (values of the
-parameters, mitcad#2691) and, of a grid's `height`,
-`grid_height_2912_tests.rs` beside it (mock kernel),
+parameters, mitcad#2691), of a grid's `height`
+`grid_height_2912_tests.rs` beside it (mock kernel) and, a height of the
+parameters and a linked design inserted again onto a grid with a height,
+`grid_height_param_2949_tests.rs`,
 `core/vcs/src/tests/library_mounts.rs`,
 `tools/ui-mount-test.sh` and `tools/ui-windows-mount-test.ps1` (ctest
 `app.ui-windows-mount`).
@@ -13707,7 +13736,7 @@ lower left corner.
 | `add_drawing` | `component` (uid or name; the root when left out), `name` (the next free `Drawing<n>`), the first sheet's `size`, `orientation`, `projection`, `title_block`, `units`, `annotations` (below), `layout` (instead of an empty sheet: `export_drawing`'s fields without `path` and `format`, laid out as the export lays them out; the root's only) | `drawing`, `name`, `component`, `sheets`, `warnings`; undo step `Add Drawing1` |
 | `edit_drawing` | `drawing`, `name` | undo step `Rename Drawing1` |
 | `delete_drawing` | `drawing` | undo step `Delete Drawing1` |
-| `add_drawing_sheet` | `drawing`, `sheet` (where it goes; the end), `name` (`Sheet<n>`), and the sheet's fields; the others are the last sheet's (not its views and text notes, mitcad#742) | `sheet`; undo step `Add Sheet2 to Drawing1` |
+| `add_drawing_sheet` | `drawing`, `sheet` (where it goes; the end), `name` (`Sheet<n>`), and the sheet's fields; the others are the last sheet's (not its views, linked views, text notes and what is drawn on it, mitcad#742) | `sheet`; undo step `Add Sheet2 to Drawing1` |
 | `edit_drawing_sheet` | `drawing`, `sheet` (0), and the fields to change | undo step `Edit Sheet1 of Drawing1` |
 | `delete_drawing_sheet` | `drawing`, `sheet`; refused for the last one | undo step `Delete Sheet2 of Drawing1` |
 | `add_drawing_view` | `drawing`, `sheet` (0), `type`, and the fields of its type (below) | `view`; undo step `Add view 3 to Drawing1` |
@@ -17276,7 +17305,7 @@ or {"design": true}`).
 | Command | Fields | Result |
 |---|---|---|
 | `add_comment` | `text`, `target`, `author` (default `user`), optional `attachments` (images, below) | `id`, and `attachments` (the images' ids) when it has images; undo step `Add Comment C1` |
-| `edit_comment` | `id`, `text` | `changed`; undo step `Edit Comment C1`, none when the text stays |
+| `edit_comment` | `id`, and at least one of `text`, `attachments` (images to add) and `remove_attachments` (`["A2"]`); optional `reply` (from 1) for one of its replies (mitcad#3549) | `changed`, and `attachments` (the new images' ids) when it added any; undo step `Edit Comment C1` or `Edit Reply to C1`, none when nothing changes |
 | `reply_comment` | `id`, `text`, `author`, optional `attachments` | `reply` (its number from 1), and `attachments` when it has images; undo step `Reply to C1`; the status stays |
 | `retarget_comment` | `id`, `target` | `changed`; clears `orphaned` and takes the new target's place (none for a parameter or the whole design, never the old target's, mitcad#1315); undo step `Retarget C1`, none when nothing changes |
 | `address_comment` | `id`, `resolution` (not empty), `author` | status `addressed` with its `resolution` and `addressed_by`; undo step `Address C1`, none when it is addressed so already. A resolved comment is refused (`C1 is resolved: reopen it first`) |
@@ -23547,8 +23576,11 @@ made without predicting its ids:
   a clockwise arc's definition (`start`, `end`) and the `sketch` query's
   `geometry` run from the `end` written to the `start` written, but
   `a1.start` is still the point at the `start` written and `a1.end` the
-  point at the `end` written. An input where the command makes no point
-  of its own (an arc's `through`) is `null`.
+  point at the `end` written. A centre-mode arc's `end` is a direction
+  (a position only), and its `inputs.end` is the end point the arc made
+  on that side, so `a1.end` is the arc's end in every mode and either
+  turning direction (mitcad#3713). An input where the command makes no
+  point of its own (an arc's `through`) is `null`.
 
 What is checked:
 
@@ -25377,7 +25409,7 @@ machines](#cam-setups-operations-and-machines)) carry it.
 | `{"type": "turn_finish", "side", "plunge"}` | feed 0.1; `plunge` `"none"` when left out | Once along the contour; G70 over the blocks of an earlier roughing of the same contour. `plunge` (`"none"`, `"tool"`, `"free"`): into undercuts, [Turn Finishing into undercuts](commands.md#cam-turn-finishing-into-undercuts-mitcad2503); deeper than the insert cuts after a roughing that leaves less, [Turn Roughing into undercuts](commands.md#cam-turn-roughing-into-undercuts-mitcad2549) |
 | `{"type": "turn_groove", "side", "z_from", "z_to"}` | the groove's Z, or the groove's bottom face as the input; `peck`, feed 0.05 | Plunges as wide as the insert between the Z, down to the profile there |
 | `{"type": "turn_part_off", "z"}` | `z` the part's back when left out; `peck`, feed 0.05 | The blade's side towards the face cuts at the back, down to the axis |
-| `{"type": "turn_thread", "side", "pitch", "diameter", "diameter_end", "z_start", "z_end", "depth"}` | the diameter (major outside, minor inside) and the Z, or the threaded face as the input; `depth` 0.6134 of the pitch outside, 0.5413 inside; `depth_of_cut` the first pass (a third of the depth) | Passes at a constant spindle speed, each the square root of its number deeper, then a finishing pass; the cycle G76. `diameter_end` (X2 at `z_end`, `diameter` X1 at `z_start`) and `thread` `{"standard", "designation"}` (mitcad#2782): a tapered thread when X2 is not X1, every pass along the cone, written as moves (no G76); a standard thread's form sets the depth left out and a taper pipe thread's 1:16 an X2 left out, [Turn Threading from the thread table and the picked face](commands.md#turn-threading-from-the-thread-table-and-the-picked-face-mitcad2782) |
+| `{"type": "turn_thread", "side", "pitch", "diameter", "diameter_end", "z_start", "z_end", "depth", "tip_radius"}` | the diameter (major outside, minor inside) and the Z, or the threaded face as the input; `depth` 0.6134 of the pitch outside, 0.5413 inside, for a partial-profile insert corrected for its tip (`tip_radius`, the operation's Insert Tip Radius, else the tool's; mitcad#3641); `depth_of_cut` the first pass (a third of the depth) | Passes at a constant spindle speed, each the square root of its number deeper, then a finishing pass; the cycle G76. `diameter_end` (X2 at `z_end`, `diameter` X1 at `z_start`) and `thread` `{"standard", "designation"}` (mitcad#2782): a tapered thread when X2 is not X1, every pass along the cone, written as moves (no G76); a standard thread's form sets the depth left out and a taper pipe thread's 1:16 an X2 left out, [Turn Threading from the thread table and the picked face](commands.md#turn-threading-from-the-thread-table-and-the-picked-face-mitcad2782) |
 
 - **Spindle:** a constant surface speed (G96) under the limit `max_rpm`
   (G50), 200 m/min (150 in a bore, 100 grooving and threading, 80

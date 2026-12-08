@@ -11,7 +11,7 @@
 #      profiles' middle (147.96, -24.66, 57.06) and points along the face's
 #      normal there, not from the carrier plane.
 #   2. The New Body preview touches the cylinder: the automatic operation
-#      turns Join with the cylinder as Local bodies, and that Join builds
+#      turns Join with the cylinder as Local Bodies, and that Join builds
 #      (it was refused for its cut targets).
 #   3. OK adds the Join: one body, the cylinder and the profiles raised by
 #      the 10 typed in 1. (a new Extrude starts at 0, mitcad#2481):
@@ -50,7 +50,7 @@ wait-log '^Arrow direction Extrude distance: 0\.98[0-9],-0\.16[0-9],-?0\.000$' 3
 # Since the start all the same (CommandSession::takeAutoOperation logs a
 # change, not a repeated choice), and OK below shows the Join builds.
 expect-ever '^Extrude: automatic Operation = Join' 30
-expect-ever '^Extrude Local bodies: 1 body \[body F2\.b0 in O1\]' 30
+expect-ever '^Extrude Local Bodies: 1 body \[body F2\.b0 in O1\]' 30
 wait-idle
 expect-never 'Preview Extrude: failed'
 screenshot '${MITCAD_TEST_WORK}/extrude-cylinder-face.png'

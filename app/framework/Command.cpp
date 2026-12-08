@@ -124,16 +124,13 @@ LengthFormat CommandContext::lengthFormat() const {
   return format;
 }
 
-int CommandContext::sketchLengthDecimals() const {
+QJsonObject CommandContext::documentUnits() const {
   try {
-    const int places = queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
-                           .value(QStringLiteral("units"))
-                           .toObject()
-                           .value(QStringLiteral("sketch_length_decimals"))
-                           .toInt(4);
-    return std::clamp(places, 0, 12);
+    return queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+        .value(QStringLiteral("units"))
+        .toObject();
   } catch (const std::exception&) {
-    return 4;
+    return {};
   }
 }
 

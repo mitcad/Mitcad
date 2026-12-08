@@ -87,8 +87,10 @@ difference (754 cases).
 ## Not solved
 
 - With the cylinder's seam vertex on the rim (the notch turned 0.3 rad
-  away, the rim two edges), the variable loop still fails (it failed before
-  too); not traced.
+  away, the rim two edges), the variable loop still failed (it failed
+  before too): solved by
+  [3574](variable-rim-loop-with-seam-vertex-3574.md) (the radius law
+  interpolated through each edge's radii swung down to no radius).
 - The rim alone keeps edges of a tolerance of 1.05 where the notch's wall
   cuts the rounding, as a constant radius does (1.03, before the patch
   too); the loop with the notch's edge has none.

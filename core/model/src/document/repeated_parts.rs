@@ -407,6 +407,7 @@ impl<K: Kernel> Document<K> {
                             OccurrenceLink {
                                 source: OccurrencePath(source),
                                 target: OccurrencePath(context.clone()),
+                                position: None,
                             },
                         );
                         any = true;

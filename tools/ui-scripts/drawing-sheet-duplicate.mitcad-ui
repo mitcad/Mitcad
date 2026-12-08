@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: MIT
+# Duplicate Sheet, box selection, and Copy and Paste of drawing items
+# (mitcad#3651, GitHub mitcad/Mitcad#1250 and #1251) on
+# drawing-sheet-duplicate.json: Drawing1 with the front view 1, the right
+# view 2 projected from it and the note ALPHA (annotation 1); Drawing2 with
+# one sheet, not opened. Run in the Docked layout and in the Floating one.
+#   1. Duplicate Sheet on the tab's menu (after Renumber Sheets): Sheet2
+#      right after Sheet1, shown, with copies of the views (3 and 4) and
+#      of the note (annotation 2). Undo takes it away in one step, Redo
+#      brings it back.
+#   2. A drag from left to right on the blank sheet: a window, which takes
+#      what lies inside it (view 3 and the note).
+#   3. A drag from right to left: a crossing window, which also takes what
+#      it crosses (views 3 and 4).
+#   4. Delete deletes both in one step; Undo brings them back.
+#   5. Copy on the menu of the views selected; Ctrl+V with the pointer on
+#      the sheet pastes copies there (views 5 and 6), selected; Undo.
+#   6. Paste on the blank sheet's menu pastes them where it was opened;
+#      Undo.
+#   7. Duplicate Sheet on a sheet row of Drawing2, not open: its Sheet2;
+#      Drawing1 stays open with its sheet shown.
+# Run by tools/ui-drawing-sheet-duplicate-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing sheet tabs: Sheet1; current 1 Sheet1; canvas Sheet1, views 1, 2$'
+wait-log '^Drawing Sheet tab 1 at '
+wait-log '^Drawings card Drawing2/Sheet1 at '
+wait-idle
+
+# 1. Duplicate Sheet on the tab's menu.
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Duplicate Sheet'
+wait-log '^Drawing sheet menu: sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [(]disabled[)] [|] '
+wait-log '^Drawing command: (?=.*"cmd":"duplicate_drawing_sheet")(?=.*"drawing":"D1")(?=.*"sheet":0)'
+wait-log '^Drawing sheet duplicated: sheet 1 as sheet 2, Sheet2$'
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet1; current 1 Sheet1; canvas Sheet1, views 1, 2$'
+wait-idle
+mark
+key ctrl+y
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; '
+wait-log '^Drawing Sheet tab 2 at '
+wait-idle
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
+wait-log '^Drawing view 3 at '
+wait-log '^Drawing view 4 at '
+wait-idle
+
+# 2. A window from left to right: view 3 and the note inside it, not
+#    view 4.
+mark
+drawing-sheet-drag 40 175 130 50
+wait-log '^Drawing box selection: window, 2 items$'
+wait-log '^Drawing selection: view 3, annotation 2$'
+wait-idle
+
+# 3. A crossing window from right to left: views 3 and 4, which it
+#    crosses.
+mark
+drawing-sheet-drag 195 175 110 125
+wait-log '^Drawing box selection: crossing, 2 items$'
+wait-log '^Drawing selection: view 3, view 4$'
+wait-idle
+
+# 4. Delete: both in one step; Undo.
+mark
+key Delete
+wait-log '^Drawing command: \[(?=.*"cmd":"delete_drawing_view")(?=.*"view":3)'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views none$'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
+wait-idle
+
+# 5. Copy on the views' menu, Ctrl+V at the pointer; Undo.
+mark
+drawing-sheet-drag 195 175 110 125
+wait-log '^Drawing selection: view 3, view 4$'
+wait-idle
+context-menu-logged '^Drawing view 3 at ' 'Copy'
+wait-log '^Context menu: Delete [|] Copy$'
+wait-log '^Drawing items copied: 2 views, 0 annotations$'
+wait-idle
+mark
+drawing-sheet-pointer move 300 230
+key ctrl+v
+wait-log '^Drawing command: (?=.*"cmd":"paste_drawing_items")(?=.*"sheet":1)(?=.*"at":\[)'
+wait-log '^Drawing items pasted: 2 views, 0 annotations$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4, 5, 6$'
+wait-log '^Drawing selection: view 5, view 6$'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
+wait-idle
+
+# 6. Paste on the blank sheet's menu, where it was opened.
+# A real context-menu event there: a posted right click opens no menu.
+mark
+drawing-sheet-context-menu 300 230 'Paste'
+wait-log '^Context menu: Sheet… [|] Edit Title Block [|] Add Revision… [|] Add Sheet [|] Paste$'
+wait-log '^Drawing command: (?=.*"cmd":"paste_drawing_items")(?=.*"at":\[)'
+wait-log '^Drawing items pasted: 2 views, 0 annotations$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4, 5, 6$'
+wait-idle
+expect-no-log '^Drawing command refused'
+# Undo: the pasted views' rows push Drawing2's out of the Drawings card's
+# sight, and its sheet row is aimed at next.
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
+wait-log '^Drawings card Drawing2/Sheet1 at '
+wait-idle
+
+# 7. Duplicate Sheet on a sheet row of Drawing2, not open.
+mark
+context-menu-logged '^Drawings card Drawing2/Sheet1 at ' 'Duplicate Sheet'
+wait-log '^Drawing sheet row menu: D2 sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [(]disabled[)] [|] '
+wait-log '^Drawing command: (?=.*"cmd":"duplicate_drawing_sheet")(?=.*"drawing":"D2")'
+wait-log '^Drawing sheet duplicated: sheet 1 as sheet 2, Sheet2$'
+wait-idle
+# Its new row is under Drawing2's Sheet1, the card's last: below the
+# Docked layout's short Drawings dock until the card scrolls down.
+wheel-logged '^Drawings card Drawing2/Sheet1 at ' -5
+wait-log '^Drawings card Drawing2/Sheet2 at '
+wait-idle
+expect-no-log '^Drawing opened: '
+expect-no-log '^Drawing sheet [0-9]+ shown$'
+expect-no-log '^Drawing command refused'
+key Escape
+expect-never 'TestDriver: FAIL'

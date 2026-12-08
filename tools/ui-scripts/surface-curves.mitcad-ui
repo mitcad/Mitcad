@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# The Surface tab's Curves group (mitcad#3532, GitHub mitcad/Mitcad#1166)
+# through the real UI, in the layout the run starts with
+# (tools/ui-surface-curves-test.sh runs it in the Floating and the Docked
+# layout), on a 20 mm cube:
+#   1. In a 1280 x 800 window the Surface tab shown: its Curves group in
+#      sight, its buttons Curve on Face, Blend Curve, Intersection Curve
+#      and Offset Curve; its menu lists the five curve commands in order.
+#   2. In a 900 x 700 window the group, or the tab's » that holds what does
+#      not fit, still in sight.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+expect-ever '^Ribbon tab SURFACE at ' 30
+wait-idle
+sleep 300
+
+# 1. The Surface tab and its Curves group.
+mark
+click-logged '^Ribbon tab SURFACE at '
+wait-log '^Ribbon tab shown: SURFACE$'
+wait-idle
+expect-ever '^Ribbon group SURFACE/CURVES buttons: surface.curve_on_face, solid.blend_curve, solid.intersection_curve, surface.offset_curve$' 30
+wait-log '^Ribbon SURFACE/CURVES at '
+mark
+click-logged '^Ribbon SURFACE/CURVES at '
+wait-log '^Ribbon menu SURFACE/CURVES: .*Curve on Face.*Isoparametric Curve.*Blend Curve.*Intersection Curve.*Offset Curve'
+key Escape
+wait-idle
+
+# 2. A narrow window: the group, or the » holding it, in sight.
+mark
+window-resize 900 700
+wait-idle
+sleep 500
+wait-log '^Ribbon (SURFACE/CURVES|more SURFACE) at '
+expect-never 'TestDriver: FAIL'

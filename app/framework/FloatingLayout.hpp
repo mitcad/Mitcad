@@ -108,6 +108,9 @@ public:
   // it where it is anchored while it is shown.
   void addCard(GlassCard* card, Anchor anchor, const Sizing& sizing);
   void addCard(GlassCard* card, Anchor anchor) { addCard(card, anchor, Sizing()); }
+  // Side cards of a workspace that stack on the left when a right-edge
+  // panel leaves too little room for them side by side.
+  void setStackableSideCards(GlassCard* left, GlassCard* right);
   // A card of the layout anchored elsewhere (mitcad#2367: the tutorial pane
   // at the left, at the right or centred), with that place's sizing; laid
   // out at once, the card moving to its new slot over `moveMs` milliseconds
@@ -142,6 +145,14 @@ public:
   // (windowed cards, which no child widget covers) it then takes its room
   // as a shown row does. Laid out at once while shown.
   void setRowHidden(QWidget* row, bool hidden, bool overlay = false);
+  // A bottom card shown over the view (mitcad#3663, GitHub
+  // mitcad/Mitcad#1238: the Timeline's strip hidden by View › Panels ›
+  // Timeline and revealed at the view's bottom edge): placed where it
+  // would be as the lowest bottom card, raised over the cards near it (the
+  // message band, the navigation bar), which keep their places as without
+  // it; it takes no room and the view's free area stays. Logged in
+  // "Floating cards: …" as "<name> (over the view)". Laid out at once.
+  void setCardOverlay(GlassCard* card, bool overlay);
   // A top row that can give the orientation cube a corner (mitcad#2872,
   // GitHub mitcad/Mitcad#916: the toolbar panel; mitcad#3093). `freeCorner`
   // is the part of the row its contents leave free at its upper right (from
@@ -231,6 +242,7 @@ private:
     // A left card's height for its content (its column claim's want) in
     // the last layout: a split drag stops there (mitcad#1152).
     int want = -1;
+    bool overlay = false; // setCardOverlay (mitcad#3663)
   };
   struct Row {
     QPointer<QWidget> widget;
@@ -278,6 +290,8 @@ private:
   OcctViewer* m_viewer;
   QWidget* m_header;
   std::vector<Entry> m_entries;
+  QPointer<GlassCard> m_stackableLeft;
+  QPointer<GlassCard> m_stackableRight;
   std::vector<Row> m_rows; // addTopRow
   QPointer<QWidget> m_flushRow; // setFlushRow
   bool m_layoutQueued = false;

@@ -25,7 +25,8 @@
 //!   inside a component of another document is left out.
 //! - **Rows.** Side two is the row's `a`, side one its `b` (the file
 //!   measures side two's plane from side one's), except that a point or an
-//!   axis on a plane is `a` and the plane `b`:
+//!   axis on a plane is `a` and the plane `b` (whichever side the plane is
+//!   on, mitcad#3674):
 //!   - two planes, or a plane and a circle: `align` (the file's offset
 //!     along `b`'s normal);
 //!   - a point or an axis and a plane: `align` (the point, the axis at
@@ -484,7 +485,14 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                     _ => {
                         let planar = matches!(pair.0, Kind::Plane | Kind::Circle)
                             && matches!(pair.1, Kind::Plane | Kind::Circle);
-                        let on_plane = matches!(pair, (Kind::Point | Kind::Axis, Kind::Plane));
+                        // A point or an axis on a plane, whichever side
+                        // the plane is (mitcad#3674: side one's plane, side
+                        // two's point).
+                        let on_plane = matches!(
+                            pair,
+                            (Kind::Point | Kind::Axis, Kind::Plane)
+                                | (Kind::Plane, Kind::Point | Kind::Axis)
+                        );
                         let axial = !planar && !on_plane;
                         // Planes, circles and axes parallel there.
                         let off = angle.min(std::f64::consts::PI - angle);

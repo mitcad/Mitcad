@@ -54,6 +54,12 @@
 // - Flat: the region ends flat in the plane normal to the edge at the
 //   shared vertex, and the dressup ends there with a flat face.
 //
+// Where the chain runs on round corners tighter than the dressup reaches
+// (mitcad#3595), the whole chain is not built first: `full` is the body
+// with the selected edges dressed alone (dressed_alone, below), and the
+// dressup ends against the faces beyond (Face); the whole chain follows
+// where that does not build.
+//
 // The result is made by OCCT's booleans; the input shapes are not changed.
 // The faces keep the dressup's names; the face end's face is
 // <feature>:face_end(<edge>) (the selected edge it continues; one face
@@ -61,7 +67,10 @@
 // run-out's <feature>:runout(<edge>) (the edge it runs out over), the flat
 // end's <feature>:runout_end(<vertex>) (the vertex it ends at).
 
+#include <functional>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "mitcad/geometry/shape.hpp"
@@ -100,16 +109,78 @@ enum class ChainEnd { Face, RunOut, Flat };
 std::vector<PartialChain> partial_chains(const Shape& body, const std::vector<int>& owner,
                                          const std::vector<char>& chain_off, bool chamfer);
 
-// The body with the dressup `full` (built over each chain whole) kept over
+// The body with the dressup `full` (built over each chain whole, or on its
+// isolated selected edges with `selected_alone`) kept over
 // the chains' selected edges only, ending as `end` says where a selected
 // edge continues smoothly into an unselected one. Null when it cannot be
 // built: the regions, tapers or face ends fail, or the result is not one
 // valid solid that shows none of their other faces.
 ShapePtr over_selected_edges(const std::string& feature, const Shape& body, const Shape& full,
-                             const std::vector<PartialChain>& chains, ChainEnd end);
+                             const std::vector<PartialChain>& chains, ChainEnd end, bool selected_alone = false);
 
 // With the environment variable MITCAD_DEBUG_RUNOUT set, says on stderr
 // where an ending gave up and why (mitcad#2193); else nothing.
 void runout_trace(const std::string& what);
+
+// The dressup of the selected edges as the sets ask, at their full size, on
+// `piece` (a part of the body): `edges` lists each selected edge by its
+// name on the piece with the index of its set.
+using DressPiece =
+    std::function<ShapePtr(const Shape& piece, const std::vector<std::pair<int, std::string>>& edges)>;
+
+// The chains' selected edges dressed alone, for the face end where the
+// dressup over the kernel's whole chain cannot be built (mitcad#3595: a
+// bevel 16 wide along a straight edge whose chain runs on round corners
+// rounded with 3, where no bevel of that width fits). The body is cut in
+// the planes normal to the chains at the vertices where a selected edge
+// meets an unselected one; `dress` dresses the part of it between those
+// planes that holds the selected edges, where the kernel's chains end at
+// the planes, and that part is joined to the rest of the body again. The
+// result is the body with the dressup over the selected edges only, ending
+// flat in those planes, the faces there named <feature>:runout_tool; the
+// face end (over_selected_edges with ChainEnd::Face) carries it on past
+// the vertices and takes those faces away. It applies only where a corner
+// of a chain past its selected edges bends more tightly than the dressup
+// reaches and no selected edge does, which it checks by geometry before
+// any boolean or kernel call (a dressup whose whole chain fails for other
+// reasons pays nothing for it). Null where it does not apply or cannot be
+// built: a concave chain, no such corner, a plane that cuts a selected edge, the
+// selected edges not in one part, the dressup of the part failing, or the
+// parts not joining into one solid. The input is not changed.
+ShapePtr dressed_alone(const std::string& feature, const Shape& body, const std::vector<PartialChain>& chains,
+                       const DressPiece& dress);
+
+// The rounding of the selected edges on `part` (a part of the body), as
+// their sets ask, at their full size: `edges` lists each selected edge's
+// set, its name on the part and its name in the body.
+using DressPart = std::function<ShapePtr(const Shape& part,
+                                         const std::vector<std::tuple<int, std::string, std::string>>& edges)>;
+
+// A rolling-ball rounding of straight edges between two planes whose chain
+// ends at a vertex against a plane face that the rounding's section reaches
+// only past where a face beside the edge has ended (GitHub #1216, mitcad#3595:
+// the 6 mm rounding of a cap's edge along a side, after a bevel 16 by 8
+// across the cap's other end: the rounding's contact on the side meets the
+// bevel 13 mm past the edge's end, the side ends 5 mm past it, where a
+// corner rounded with 3 begins, so the kernel cannot end it on the bevel). Along a straight edge
+// between planes the rounding is its section swept straight; it ends where
+// that sweep leaves the body. The body is cut in the plane normal to the
+// edge a little before the section first meets the end face; `dress`
+// rounds the part before that plane (the kernel's rounding of the edge,
+// ending flat there), the part is joined to the rest of the body again,
+// and the section, exactly as the kernel built it, is carried straight on
+// past the plane: the material inside it that joins the section is taken
+// away, so that the rounding ends on the end face and wherever else it
+// leaves the body. `radius_of` gives each selected edge's constant radius
+// (0: not such a rounding). Checked by geometry before any boolean or
+// kernel call: one or two selected edges, each with such an end, where the
+// end face slants across the section (one contact meets it at the vertex or
+// before, the other only past where its face has ended); fillet() tries it
+// only in its outermost call, after every other way failed. Null where it
+// does not apply (more edges, an edge that is not straight, faces beside it
+// that are not planes, a concave edge, no such end) or the result is not
+// one valid closed solid. The input is not changed.
+ShapePtr rounded_past_end_faces(const std::string& feature, const Shape& body, const std::vector<int>& owner,
+                                const std::function<double(int)>& radius_of, const DressPart& dress);
 
 } // namespace mitcad::geometry::detail

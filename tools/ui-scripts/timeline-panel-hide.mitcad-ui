@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: MIT
+# View › Panels › Timeline and Timeline in Separate Window (mitcad#3663,
+# GitHub mitcad/Mitcad#1238), in a window of 1280 x 800 with a fresh profile,
+# in the layout the test starts MitCad in (Floating or Docked; the same steps
+# for both, the room read through the runner's MITCAD_TIMELINE_* patterns):
+#   1. Alt+Shift+T hides the Timeline: logged with its key, the way back said
+#      once (Information), the setting kept; the view's room grows; the
+#      reveal band shows at the view's bottom edge.
+#   2. A rest of the pointer on the band shows the strip over the view: the
+#      view's room stays. Its filter menu keeps it while the pointer is
+#      elsewhere; once the menu closes, it goes.
+#   3. Search Timeline shows it for good; Alt+Shift+T hides it again without
+#      the message; View › Panels › Timeline shows it (the room back).
+#   4. Timeline in Separate Window puts the strip in a window of its own;
+#      Alt+Shift+T with that window active hides it (the main window's
+#      shortcuts lent to it), and again from the design window shows it.
+#   5. Restore Default Layout: shown, at the bottom of the design window.
+#   6. In its window again, hidden: tools/ui-scripts/timeline-panel-hide-
+#      restart.mitcad-ui checks the next start.
+# Run by tools/ui-timeline-panel-test.sh, in both layouts.
+expect-ever 'View area' 30
+wait-idle
+window-resize 1280 800
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-log '^Timeline Box1 at ' 30
+wait-idle
+sleep 300
+expect-command-enabled view.timeline true
+expect-command-enabled view.timeline_window true
+capture shown '${MITCAD_TIMELINE_SHOWN_ROOM}' 30
+
+# 1. Hidden by its key.
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+expect-log '^Status info: Timeline hidden\. Press Alt\+Shift\+T or move the pointer to the bottom edge to show it\.$'
+wait-log '^Timeline reveal band at \d+,\d+: \d+x4$'
+expect-setting view/timelineHidden true
+wait-idle
+sleep 300
+capture hidden '${MITCAD_TIMELINE_HIDDEN_ROOM}' 15
+expect-less ${shown} ${hidden}
+
+# 2. Revealed by a rest on the band, over the view, whose room stays; its
+# filter menu keeps it while the pointer is away.
+hover-logged '^Timeline reveal band at '
+wait-log '^Timeline revealed at bottom edge: panel \d+,\d+ \d+x\d+$'
+wait-idle
+sleep 300
+capture revealedRoom '${MITCAD_TIMELINE_ROOM}' 15
+expect-near ${revealedRoom} ${hidden} 0 0
+expect-no-log '^Timeline hidden again'
+mark
+click-logged '^Timeline button filter at '
+wait-log '^Context menu: All Components [|] Active Component [|] '
+pointer-logged move '^Timeline reveal band at ' none 0 -320
+sleep 900
+expect-no-log '^Timeline hidden again'
+key Escape
+wait-log '^Timeline hidden again \(the pointer left it\)$'
+wait-idle
+
+# 3. Search Timeline shows it for good; hidden again by its key, said only
+# once; View › Panels › Timeline shows it, the room back.
+mark
+command view.search_timeline
+wait-log '^Timeline shown$'
+wait-log '^Timeline reveal band: none$'
+expect-setting view/timelineHidden false
+wait-idle
+key Escape
+wait-idle
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+wait-log '^Timeline reveal band at '
+expect-no-log '^Status info: Timeline hidden'
+mark
+menu 'View/Panels/Timeline'
+wait-log '^Timeline shown$'
+wait-log '^Timeline reveal band: none$'
+expect-setting view/timelineHidden false
+wait-idle
+sleep 300
+capture back '${MITCAD_TIMELINE_SHOWN_ROOM}' 15
+expect-near ${back} ${shown} 0 2
+
+# 4. In a window of its own; Alt+Shift+T there hides it, from the design
+# window shows it again in that window.
+mark
+command view.timeline_window
+wait-log '^Timeline in its own window: '
+expect-setting view/timelineHidden false
+wait-idle
+sleep 300
+# Floating: the TimelineWindow, "Timeline"; Docked: the floated dock, whose
+# title also names its design ("Timeline — Untitled", mitcad#3634).
+focus-dialog '^Timeline( — .+)?$'
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+expect-setting view/timelineHidden true
+expect-no-log '^Timeline reveal band at '
+focus-main
+wait-idle
+mark
+key alt+shift+t
+wait-log '^Timeline shown$'
+wait-log '${MITCAD_TIMELINE_WINDOW_SHOWN}'
+wait-idle
+
+# 5. Restore Default Layout: shown, at the bottom of the design window.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget restoreDefaultLayout
+key space
+wait-log '^Preferences: layout restored to the default$'
+key Escape
+focus-main
+wait-log '^Timeline restored to the default layout$'
+expect-setting view/timelineHidden false
+wait-idle
+sleep 300
+capture restored '${MITCAD_TIMELINE_SHOWN_ROOM}' 15
+expect-near ${restored} ${shown} 0 2
+
+# 6. In its window again, its place kept, then hidden for the next start.
+mark
+command view.timeline_window
+wait-log '^Timeline in its own window: '
+wait-idle
+# Its place is kept once the window has settled (300 ms after its last move).
+sleep 900
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+expect-setting view/timelineHidden true
+wait-idle

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# Start action (mitcad#3546), Open last design with the last design moved
+# away (tools/ui-start-action-test.sh): nothing opens, the Start page stays
+# and the status line says the design was not found; the page is usable,
+# its New Design makes a design. Last, the recent list is left with only an
+# imported file for the next launch (start-action-no-history.mitcad-ui).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever 'View area' 30
+expect-ever '^Start action: open_last_design not run \(the last design is missing\)$' 30
+wait-idle
+expect-widget-property startPage visible true
+expect-no-log '^Opened .*\.mitcad$'
+expect-ever '^Start page action New Design at ' 10
+sleep 300
+
+# The page works: its New Design.
+mark
+click-logged '^Start page action New Design at '
+expect-log '^Start page chosen: New Design$'
+wait-log '^New document$' 30
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-document-windows 1
+set-setting recentFiles '${MITCAD_TEST_WORK}/imported.step'
+expect-never 'TestDriver: FAIL'

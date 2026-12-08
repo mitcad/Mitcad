@@ -181,7 +181,7 @@ ui_expect_new "Drawing Sheet tab 2 at" "the second sheet's tab"
 settled "Drawing Sheet tab 1"
 ui_step "the first tab's menu"             ui_click_logged "Drawing Sheet tab 1" 3
 ui_expect_new "Drawing sheet menu: sheet 1" "the tab's menu"
-ui_step "Save as Template… (4 x Down)"    ui_key Down Down Down Down Return
+ui_step "choose Save as Template…"         ui_logged_menu_choose "Drawing sheet menu: sheet 1: " "Save as Template…"
 ui_expect_new "Drawing save template dialog opened: sheet 1" "its dialog"
 ui_focus_dialog '^Save as Template$'
 ui_step "Name: Company Logo"               xdotool type --delay 40 -- "Company Logo"

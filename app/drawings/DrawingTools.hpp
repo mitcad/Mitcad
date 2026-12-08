@@ -233,6 +233,10 @@ QJsonObject subjectOf(const QString& choice);
 // A view's `subject` as its Shows choice; empty when no choice is it
 // (several bodies, or a body where an occurrence places it).
 QString subjectChoice(const QJsonObject& subject);
+// Orient In's choices (mitcad#3661): a base view of a single component or
+// subassembly in its own origin and axes ("component"), or in the
+// assembly's ("assembly").
+QList<QPair<QString, QString>> frameChoices();
 
 // A row of a base view's Shows list in its panel (mitcad#1293): an
 // occurrence of the drawing's component (`body` empty) or a body where an

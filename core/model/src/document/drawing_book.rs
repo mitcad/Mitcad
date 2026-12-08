@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use super::components::{file_label, followed_link};
 use super::{DocState, Document, ModelError, invalid};
 use crate::drawing::def::{Drawing, DrawingUid};
+use crate::ids::ComponentUid;
 use crate::kernel::Kernel;
 
 fn is_false(value: &bool) -> bool {
@@ -116,6 +117,22 @@ pub struct SourceDrawing {
     /// the root).
     pub component: String,
     pub sheets: usize,
+    /// Its views, each of which a sheet of another design can show
+    /// (mitcad#3661, Insert Drawing View…), in sheet order.
+    pub views: Vec<SourceView>,
+}
+
+/// A view of a source's drawing (mitcad#3661): its id in the drawing, its
+/// kind (`base`, `projected`, `section`, `detail`), its sheet's index and
+/// name, and its label when it has one (a section's, a detail's, or its
+/// own).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceView {
+    pub id: u32,
+    pub kind: String,
+    pub sheet: usize,
+    pub sheet_name: String,
+    pub label: Option<String>,
 }
 
 /// A design whose drawings can go into the book: the design itself, or a
@@ -179,6 +196,20 @@ fn offered(state: &DocState) -> Vec<SourceDrawing> {
             name: d.name.clone(),
             component: assembly.name(d.component),
             sheets: d.sheets.len(),
+            views: d
+                .sheets
+                .iter()
+                .enumerate()
+                .flat_map(|(si, sheet)| {
+                    sheet.views.iter().map(move |v| SourceView {
+                        id: v.id,
+                        kind: v.kind.key().to_owned(),
+                        sheet: si,
+                        sheet_name: sheet.name.clone(),
+                        label: sheet.label(v.id),
+                    })
+                })
+                .collect(),
         })
         .collect()
 }
@@ -274,6 +305,48 @@ impl<K: Kernel> Document<K> {
             sources.push(source);
         }
         sources
+    }
+
+    /// The file of a linked design (mitcad#3661, a linked drawing view's
+    /// source): the link of `component` when it is still a linked
+    /// component (so that a link pointed at another file follows), else
+    /// the link saved as `path`; followed from `base` (left out: the folder
+    /// the design was read from, or the one an insert recorded while it is
+    /// not saved). In words why not: no longer linked, not followed or not
+    /// there.
+    pub fn linked_design_file(
+        &self,
+        component: Option<ComponentUid>,
+        path: &str,
+        base: Option<&Path>,
+    ) -> Result<PathBuf, String> {
+        let label = file_label(path);
+        let link = component
+            .and_then(|c| self.state.assembly.component(c))
+            .filter(|c| c.library.is_none())
+            .and_then(|c| c.link.as_ref())
+            .map(|l| l.path.clone())
+            .or_else(|| {
+                self.state
+                    .assembly
+                    .components
+                    .iter()
+                    .filter(|c| c.library.is_none())
+                    .filter_map(|c| c.link.as_ref())
+                    .find(|l| l.path == path)
+                    .map(|l| l.path.clone())
+            })
+            .ok_or_else(|| format!("{label} is no longer linked in this design"))?;
+        let base = base
+            .map(Path::to_path_buf)
+            .or_else(|| self.source_directory())
+            .or_else(|| self.link_folder(&link));
+        let file = followed_link(&link, base.as_deref())
+            .map_err(|why| format!("{}: {}", file_label(&link), why.problem()))?;
+        if !file.is_file() {
+            return Err(format!("{} is not there", file_label(&link)));
+        }
+        Ok(file)
     }
 
     /// The book's drawings in its order, each checked against `sources`

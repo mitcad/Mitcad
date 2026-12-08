@@ -1,0 +1,32 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A Build panel's own grain for the views (mitcad#2604, step 4), opened on build_panels.mitcad (S1 a 48 x 148 board, S2 a plywood sheet): a joist on edge along Y (C1) and an 18 mm sheet on its top (C2). The bodies query gives the sheet's body no grain while it runs along the longer side; build_edit's grain gives it the way the grain runs in its coordinates (width: its design's x, height: y), which the shaded view, the rendered view and the exports lay the wood textures along. Undo and null take it back; the joist never has one."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "to": {"point": [0, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_panel", "part": {"source": "S2"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(face_xp)"}}, "thickness": 18},
+  {"expect": {"query": {"query": "bodies"}, "some": {"component": "C2"}}},
+  {"expect": {"query": {"query": "bodies"}, "none": {"grain": [0, 1, 0]}}},
+  {"expect": {"query": {"query": "bodies"}, "none": {"grain": [1, 0, 0]}}},
+
+  {"comment": "Along its height: the direction y of the sheet's design, on its body only."},
+  {"cmd": "build_edit", "component": "C2", "grain": "height"},
+  {"expect": {"query": {"query": "bodies"}, "some": {"component": "C2", "grain": [0, 1, 0]}}},
+  {"expect": {"query": {"query": "bodies"}, "none": {"component": "C1", "grain": [0, 1, 0]}}},
+
+  {"comment": "Along its width: x."},
+  {"cmd": "build_edit", "component": "C2", "grain": "width"},
+  {"expect": {"query": {"query": "bodies"}, "some": {"component": "C2", "grain": [1, 0, 0]}}},
+
+  {"comment": "Undone in one step: along its height again; null takes it back to along its longer side, without a grain of its own."},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "bodies"}, "some": {"component": "C2", "grain": [0, 1, 0]}}},
+  {"cmd": "build_edit", "component": "C2", "grain": null},
+  {"expect": {"query": {"query": "bodies"}, "none": {"grain": [0, 1, 0]}}},
+  {"expect": {"query": {"query": "bodies"}, "none": {"grain": [1, 0, 0]}}},
+
+  {"comment": "Refused in words, nothing changed: another direction, and a part that is no panel."},
+  {"expect": {"command": {"cmd": "build_edit", "component": "C2", "grain": "sideways"},
+              "error_contains": "width or height"}},
+  {"expect": {"command": {"cmd": "build_edit", "component": "C1", "grain": "width"},
+              "error_contains": "only a panel"}},
+  {"expect": {"query": {"query": "bodies"}, "none": {"grain": [1, 0, 0]}}}
+]

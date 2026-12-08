@@ -8,7 +8,7 @@
 set -u
 
 UI_APP=${UI_APP:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/build/dev/app/mitcad}
-UI_LOG=$(mktemp /tmp/mitcad-ui.XXXXXX.log)
+UI_LOG=$(mktemp /tmp/mitcad-ui.log.XXXXXX)
 UI_XVFB_PID=""
 UI_RUNNER=""
 UI_WINDOW=""
@@ -158,6 +158,8 @@ ui_stop_app() {
 # reads the exit status (UI_EXIT_STATUS, which the trap function notes).
 ui_cleanup() {
   local status=${UI_EXIT_STATUS:-$?}
+  # A subshell's late failure (ui_fail_end) must not cut the cleanup short.
+  builtin trap '' USR1
   ui_stop_app
   # The other instances of a test that runs several (ui_instance).
   local instance runner
@@ -200,6 +202,11 @@ trap ui_cleanup EXIT
 # own traps of these signals instead (`trap 'ui_keep_log; exit 143' TERM`).
 trap 'exit 143' TERM HUP
 trap 'exit 130' INT
+# A failure inside a subshell (a command substitution such as
+# `xdotool mousemove $(ui_pick_at "face …") click 1`, a pipeline) ends the
+# test too (mitcad#3688): ui_fail_end there signals the test's own shell,
+# which exits with a failure's status. ui_cleanup ignores the signal.
+trap 'exit 1' USR1
 
 # Several instances of Mitcad at once (tools/ui-locks-test.sh): the helpers
 # work on the current one, its process, log, window and mark (UI_RUNNER,
@@ -237,7 +244,7 @@ ui_instance() {
   *)
     UI_INSTANCES="$UI_INSTANCES $1"
     if [ -n "$UI_CURRENT" ]; then
-      UI_LOG=$(mktemp /tmp/mitcad-ui.XXXXXX.log)
+      UI_LOG=$(mktemp /tmp/mitcad-ui.log.XXXXXX)
     fi
     UI_RUNNER=""
     UI_WINDOW=""
@@ -447,11 +454,39 @@ ui_crashed() {
 }
 
 ui_fail() {
+  ui_fail_begin
   echo "FAIL: $1"
   grep -vE "^\[(New|Thread|Detaching)|libthread_db|Using host|auto-load|debug_gdb_scripts" \
     "$UI_LOG" | tail -40
   ui_keep_log
+  ui_fail_end
+}
+
+# ui_fail_begin and ui_fail_end: the first and the last step of ui_fail, and
+# of a test's own ui_fail. Called inside a subshell (a command substitution:
+# `xdotool mousemove $(ui_pick_at "face …") click 1`), ui_fail's exit ended
+# only that subshell, and its FAIL line went into the substitution: xdotool
+# took it as words ("Unknown command: pick") and the test went on as if the
+# pick had worked, to fail later at an unrelated step (mitcad#3688). There
+# ui_fail_begin sends the report to stderr, and ui_fail_end signals the
+# test's shell (USR1, which exits with status 1) before the subshell exits.
+ui_in_subshell() { [ "${BASHPID:-$$}" != "$$" ]; }
+ui_fail_begin() {
+  if ui_in_subshell; then exec >&2; fi
+}
+ui_fail_end() {
+  if ui_in_subshell; then kill -USR1 "$$" 2> /dev/null; fi
   exit 1
+}
+
+# ui_failed_within output: the test's end after a helper failed inside a
+# command substitution (`at=$(ui_pick_at "$1") || ui_failed_within "$at"`),
+# at once, before anything uses the empty place. The output is what the
+# helper printed there: nothing from this file's ui_fail (its report went to
+# stderr), the FAIL line from a test's own ui_fail that prints to stdout.
+ui_failed_within() {
+  [ -z "$1" ] || echo "$1"
+  ui_fail_end
 }
 
 # ui_keep_log [log [instance]]: with MITCAD_UI_LOG_DIR set (tools/check-all.sh
@@ -667,13 +702,18 @@ ui_view_at() {
   echo $((X + (vx + vw * $1 / 100) * UI_SCALE)) $((Y + (vy + vh * $2 / 100) * UI_SCALE))
 }
 
-ui_view_click() { xdotool mousemove $(ui_view_at "$1" "$2") click "${3:-1}"; }
+ui_view_click() {
+  local at
+  at=$(ui_view_at "$1" "$2") || ui_failed_within "$at"
+  xdotool mousemove $at click "${3:-1}"
+}
 
 # ui_view_drag button from-x% from-y% to-x% to-y%: a drag in the 3D view.
 ui_view_drag() {
-  local i
-  ui_apart $(ui_view_at "$2" "$3")
-  xdotool mousemove $(ui_view_at "$2" "$3") mousedown "$1"
+  local i at
+  at=$(ui_view_at "$2" "$3") || ui_failed_within "$at"
+  ui_apart $at
+  xdotool mousemove $at mousedown "$1"
   for i in 1 2 3 4 5; do
     xdotool mousemove $(ui_view_at $(($2 + ($4 - $2) * i / 5)) $(($3 + ($5 - $3) * i / 5)))
     sleep 0.05
@@ -844,11 +884,12 @@ ui_logged_at() {
 
 # ui_click_logged "text" [button]: a click at the last "<text> at x,y". When
 # no place is given, ui_logged_at's failure ends the test there (inside the
-# command substitution its ui_fail only ends that subshell, and its message
-# went to xdotool as words, which then clicked nowhere, mitcad#3556).
+# command substitution its ui_fail only ended that subshell, and its message
+# went to xdotool as words, which then clicked nowhere, mitcad#3556;
+# ui_failed_within, mitcad#3688).
 ui_click_logged() {
   local at
-  at=$(ui_logged_at "$1") || { echo "$at"; exit 1; }
+  at=$(ui_logged_at "$1") || ui_failed_within "$at"
   xdotool mousemove $at click "${2:-1}"
 }
 
@@ -1157,13 +1198,19 @@ ui_sketch_at() {
 }
 
 # ui_sketch_click x y [button]: a click at a sketch point (mm).
-ui_sketch_click() { xdotool mousemove $(ui_sketch_at "$1" "$2") click "${3:-1}"; }
+ui_sketch_click() {
+  local at
+  at=$(ui_sketch_at "$1" "$2") || ui_failed_within "$at"
+  xdotool mousemove $at click "${3:-1}"
+}
 
 # ui_sketch_drag x1 y1 x2 y2: a left drag between sketch points (mm).
 ui_sketch_drag() {
-  local i fx fy tx ty
-  read -r fx fy <<< "$(ui_sketch_at "$1" "$2")"
-  read -r tx ty <<< "$(ui_sketch_at "$3" "$4")"
+  local i fx fy tx ty at
+  at=$(ui_sketch_at "$1" "$2") || ui_failed_within "$at"
+  read -r fx fy <<< "$at"
+  at=$(ui_sketch_at "$3" "$4") || ui_failed_within "$at"
+  read -r tx ty <<< "$at"
   ui_apart "$fx" "$fy"
   xdotool mousemove "$fx" "$fy" mousedown 1
   for i in 1 2 3 4 5 6 7 8; do
@@ -1240,11 +1287,46 @@ ui_menu_choose() {
   done
 }
 
+# ui_logged_menu_choose "logged prefix" "entry": picks an entry of the menu
+# just opened that logs its entries on one line after the prefix, an entry
+# that cannot be chosen marked " (disabled)" (a drawing sheet tab's
+# "Drawing sheet menu: sheet 2: Rename… | Renumber Sheets | …"), with the
+# arrow keys by its name, so that a new entry of the menu does not move the
+# test to another one. The menu opens with nothing active; the arrow keys
+# pass over the disabled entries.
+ui_logged_menu_choose() {
+  local prefix=$1 wanted=$2 line entries index=0 found="" item
+  ui_sync
+  line=$(grep -F "$prefix" "$UI_LOG" | tail -1)
+  [ -n "$line" ] || ui_fail "no '$prefix' menu logged"
+  entries=${line#*"$prefix"}
+  IFS='|' read -ra items <<< "$entries"
+  for item in "${items[@]}"; do
+    item=${item# }
+    item=${item% }
+    case "$item" in
+      *" (disabled)")
+        [ "${item% (disabled)}" != "$wanted" ] || ui_fail "'$wanted' is disabled in the menu: $entries"
+        continue
+        ;;
+    esac
+    index=$((index + 1))
+    # The labels' single ellipsis (mitcad#645) matches three dots too.
+    if [ "${item//…/...}" = "${wanted//…/...}" ]; then
+      found=$index
+      break
+    fi
+  done
+  [ -n "$found" ] || ui_fail "'$wanted' is not in the menu: $entries"
+  xdotool key --delay 80 --repeat "$found" Down
+  ui_key Return
+}
+
 # ui_double_click_logged "text": a double-click at the last "<text> at x,y";
 # no place given ends the test as in ui_click_logged.
 ui_double_click_logged() {
   local at
-  at=$(ui_logged_at "$1") || { echo "$at"; exit 1; }
+  at=$(ui_logged_at "$1") || ui_failed_within "$at"
   xdotool mousemove $at click --repeat 2 --delay 80 1
 }
 
@@ -1276,9 +1358,11 @@ ui_double_click_expect() {
 # ui_drag_logged "from text" "to text" [dx]: a left drag between two logged
 # places; dx moves the end that many pixels right (negative: left).
 ui_drag_logged() {
-  local fx fy tx ty i
-  read -r fx fy <<< "$(ui_logged_at "$1")"
-  read -r tx ty <<< "$(ui_logged_at "$2")"
+  local fx fy tx ty i at
+  at=$(ui_logged_at "$1") || ui_failed_within "$at"
+  read -r fx fy <<< "$at"
+  at=$(ui_logged_at "$2") || ui_failed_within "$at"
+  read -r tx ty <<< "$at"
   tx=$((tx + ${3:-0}))
   ui_apart "$fx" "$fy"
   xdotool mousemove "$fx" "$fy" mousedown 1
@@ -1439,13 +1523,20 @@ ui_pick_at() {
 }
 
 # ui_click_pick "text": clicks a face, edge or vertex where it was logged.
-ui_click_pick() { xdotool mousemove $(ui_pick_at "$1") click 1; }
+# No pick place for the text ends the test at this step, with ui_pick_at's
+# FAIL line naming the pick (mitcad#3688), not with a click elsewhere.
+ui_click_pick() {
+  local at
+  at=$(ui_pick_at "$1") || ui_failed_within "$at"
+  xdotool mousemove $at click 1
+}
 
 # ui_drag_from "text" dx dy: a left drag from the last "<text> at x,y" by
 # dx, dy pixels (a manipulator's handle: "Manipulator Extrude distance").
 ui_drag_from() {
-  local fx fy i
-  read -r fx fy <<< "$(ui_logged_at "$1")"
+  local fx fy i at
+  at=$(ui_logged_at "$1") || ui_failed_within "$at"
+  read -r fx fy <<< "$at"
   ui_apart "$fx" "$fy"
   xdotool mousemove "$fx" "$fy" mousedown 1
   for i in 1 2 3 4 5 6 7 8; do

@@ -353,6 +353,33 @@ TopoDS_Shape section_clip(const TopoDS_Shape& shape, const DrawingSection& secti
                : analysis::clip(shape, analysis_plane(section));
 }
 
+// Whether a shape the section leaves whole lies wholly where the section
+// takes material away, so that nothing of it is left to see (mitcad#3228):
+// a ball not sectioned in one view of a sheet that lies in front of another
+// view's plane. Its box wholly on the kept side needs no clip; otherwise
+// what section_clip leaves of it tells.
+bool wholly_taken_away(const TopoDS_Shape& shape, const DrawingSection& section,
+                       const std::optional<DrawingSectionBound>& bound) {
+  Bnd_Box box;
+  BRepBndLib::Add(shape, box, false);
+  if (box.IsVoid()) {
+    return false;
+  }
+  double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  const gp_Vec normal(section.normal);
+  bool beyond = false;
+  for (int k = 0; k < 8 && !beyond; ++k) {
+    const gp_Pnt corner((k & 1) != 0 ? x1 : x0, (k & 2) != 0 ? y1 : y0, (k & 4) != 0 ? z1 : z0);
+    beyond = gp_Vec(section.origin, corner).Dot(normal) > 0.0;
+  }
+  if (!beyond) {
+    return false;
+  }
+  const TopoDS_Shape kept = section_clip(shape, section, bound);
+  return kept.IsNull() || !TopExp_Explorer(kept, TopAbs_EDGE).More();
+}
+
 double normalized_angle(double a) {
   a = std::fmod(a, kTurn);
   if (a < 0.0) {
@@ -2907,12 +2934,15 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
       }
       TopoDS_Shape part = shape->occt();
       // A shape the section leaves whole is drawn in its outline
-      // (mitcad#3135).
+      // (mitcad#3135), unless it lies wholly on the side the section takes
+      // away, where a cut one would be gone too (mitcad#3228).
       const bool uncut = std::find(spec.uncut.begin(), spec.uncut.end(), i) != spec.uncut.end();
       if (spec.section && !uncut) {
         part = section_clip(part, *spec.section, spec.section_bound);
         add_cuts(shape->occt(), *spec.section, spec.section_bound, frame, spec.deflection, static_cast<int>(i),
                  view);
+      } else if (spec.section && wholly_taken_away(part, *spec.section, spec.section_bound)) {
+        continue;
       } else if (!locals.empty() && !uncut && !detail::has_mesh_faces(part)) {
         // Each local section cuts what lies inside its boundary in front
         // of its plane, and its plane's faces there are cut faces. Their

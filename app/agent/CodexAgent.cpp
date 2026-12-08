@@ -58,6 +58,8 @@ CodexAgent::CodexAgent(QObject* parent) : ChatAgent(parent) {
   connect(m_stopTimer, &QTimer::timeout, this, [this] {
     if (running()) {
       qInfo().noquote() << QStringLiteral("Chat: Codex did not stop its turn in %1 ms; ending it").arg(kStopMs);
+      emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
+                       {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
       m_process->kill();
     }
   });
@@ -392,6 +394,14 @@ bool CodexAgent::start(const Start& start, QString* error) {
 }
 
 bool CodexAgent::send(const Message& message, QString* error) {
+  return submit(QStringLiteral("message"), QString(), message, error);
+}
+
+bool CodexAgent::steer(const QString& id, const Message& message) {
+  return submit(QStringLiteral("steer"), id, message, nullptr);
+}
+
+bool CodexAgent::submit(const QString& op, const QString& id, const Message& message, QString* error) {
   if (!running()) {
     if (error != nullptr) {
       *error = tr("Codex is not running.");
@@ -403,7 +413,8 @@ bool CodexAgent::send(const Message& message, QString* error) {
     pictures.append(QJsonObject{{QStringLiteral("media_type"), picture.mediaType},
                                 {QStringLiteral("data"), QString::fromLatin1(picture.base64)}});
   }
-  return control({{QStringLiteral("op"), QStringLiteral("message")},
+  return control({{QStringLiteral("op"), op},
+                  {QStringLiteral("id"), id},
                   {QStringLiteral("text"), message.text},
                   {QStringLiteral("context"), message.context},
                   {QStringLiteral("handoff"), message.handoff},
@@ -462,6 +473,12 @@ void CodexAgent::handle(const QJsonArray& events) {
       const QByteArray line = item.value(QStringLiteral("line")).toString().toUtf8();
       if (m_process->write(line) != line.size()) {
         qWarning().noquote() << QStringLiteral("Chat: a line could not be given to Codex");
+        const QString id = item.value(QStringLiteral("steeringId")).toString();
+        if (!id.isEmpty()) {
+          emit panelEvent({{QStringLiteral("kind"), QStringLiteral("steering")},
+                           {QStringLiteral("id"), id},
+                           {QStringLiteral("state"), QStringLiteral("uncertain")}});
+        }
       }
       continue;
     }
@@ -546,6 +563,8 @@ void CodexAgent::stop() {
   QString error;
   if (!control({{QStringLiteral("op"), QStringLiteral("interrupt")}}, &error)) {
     qInfo().noquote() << QStringLiteral("Chat: Codex's turn could not be interrupted (%1); ending it").arg(error);
+    emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
+                     {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
     m_process->kill();
   }
 }

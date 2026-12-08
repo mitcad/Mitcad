@@ -3,7 +3,8 @@
 # #1061) on the demo block, the first of two runs of
 # tools/ui-navigation-presets-test.sh (navigation-presets-restored.mitcad-ui
 # runs after the restart):
-#   1. Preferences › Navigation lists SW, I, F, FC, BL and CA, each with a
+#   1. Preferences › Navigation lists SW, I, F, FC, BL and CA in Mouse
+#      mapping, each with its summary (mitcad#3610) and a
 #      tooltip; each chosen applies its scheme at once; the scheme chosen
 #      before comes back by its own name; CA stays chosen and is saved.
 #   2. CA in the view: a middle drag pans, middle + right orbits, a right

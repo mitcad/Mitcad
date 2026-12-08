@@ -1036,7 +1036,8 @@ CommandDef ribOrWeb(const CommandContext& context, bool web) {
           .withVisible(choiceIs(QStringLiteral("depth_type"), QStringLiteral("depth"))),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")),
       selectionInput(QStringLiteral("objects"), QObject::tr("Objects"), SelectKind::Body, 0, 0)
-          .withTooltip(QObject::tr("The bodies it joins and stops at; none: all")),
+          .withTooltip(QObject::tr("The bodies it joins and stops at; none: all"))
+          .withTargetScope(), // none picked: every eligible body (mitcad#3545)
   };
   if (!web) {
     // A rib's Direction (mitcad#1746), before Flip, which turns it:
@@ -1936,21 +1937,23 @@ CommandDef intersectionCurveCommand(const CommandContext& context) {
   // Curves of a 3D sketch too, swept along its support plane's normal
   // (mitcad#1550); its reference curves are none.
   // Or faces, surface bodies and solid bodies, which meet as they are
-  // (mitcad#1777).
+  // (mitcad#1777); or an origin or construction plane, which cuts the
+  // other input's faces and bodies: a section curve (mitcad#3532).
   const auto takes = [&context](const SelectionItem& item) {
-    return item.kind == SelectKind::Face || item.kind == SelectKind::Body || pathTakes(item, context);
+    return item.kind == SelectKind::Face || item.kind == SelectKind::Body || item.kind == SelectKind::Plane ||
+           pathTakes(item, context);
   };
   def.inputs = {
       selectionInput(QStringLiteral("first"), QObject::tr("First Curves"),
-                     SelectKind::SketchCurve | SelectKind::Face | SelectKind::Body, 1, 0)
-          .withTooltip(QObject::tr("Curves of one sketch or 3D sketch, swept along its normal; or faces and "
-                                   "bodies"))
+                     SelectKind::SketchCurve | SelectKind::Face | SelectKind::Body | SelectKind::Plane, 1, 0)
+          .withTooltip(QObject::tr("Curves of one sketch or 3D sketch, swept along its normal; or faces, bodies "
+                                   "or a plane"))
           .withAccepts(takes)
           .withRefusedHint(
               [&context](const SelectionItem& item, const CommandState&) { return pathRefusal(item, context); }),
       selectionInput(QStringLiteral("second"), QObject::tr("Second Curves"),
-                     SelectKind::SketchCurve | SelectKind::Face | SelectKind::Body, 1, 0)
-          .withTooltip(QObject::tr("Curves of another sketch at an angle to the first; or faces and bodies"))
+                     SelectKind::SketchCurve | SelectKind::Face | SelectKind::Body | SelectKind::Plane, 1, 0)
+          .withTooltip(QObject::tr("Curves of another sketch at an angle to the first; or faces, bodies or a plane"))
           .withAccepts(takes)
           .withRefusedHint(
               [&context](const SelectionItem& item, const CommandState&) { return pathRefusal(item, context); }),
@@ -1963,7 +1966,7 @@ CommandDef intersectionCurveCommand(const CommandContext& context) {
   // (mitcad#1777); else the sketch curves as a path.
   const auto sideOf = [](const Selection& items, bool chain, Built& result, const QString& input) -> QJsonValue {
     const auto shape = [](const SelectionItem& item) {
-      return item.kind == SelectKind::Face || item.kind == SelectKind::Body;
+      return item.kind == SelectKind::Face || item.kind == SelectKind::Body || item.kind == SelectKind::Plane;
     };
     const auto shapes = std::count_if(items.cbegin(), items.cend(), shape);
     if (shapes == 0) {
@@ -1971,6 +1974,13 @@ CommandDef intersectionCurveCommand(const CommandContext& context) {
     }
     if (shapes != items.size()) {
       result = Built::failure(QObject::tr("Select sketch curves, or faces and bodies, not both."), input);
+      return QJsonValue();
+    }
+    // A plane cuts the other input alone (mitcad#3532).
+    const bool plane = std::any_of(items.cbegin(), items.cend(),
+                                   [](const SelectionItem& item) { return item.kind == SelectKind::Plane; });
+    if (plane && items.size() > 1) {
+      result = Built::failure(QObject::tr("Select one plane by itself, or faces and bodies."), input);
       return QJsonValue();
     }
     QJsonArray geometry;
@@ -2894,6 +2904,240 @@ CommandDef equationCurve3dCommand(const CommandContext& context) {
              state.expression(QStringLiteral("end") + range),
              state.items(kEquationFrame).isEmpty() ? QStringLiteral(", at the origin")
                                                    : QStringLiteral(", in the picked frame"));
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Curve on Face (mitcad#3532, GitHub mitcad/Mitcad#1166): a free curve on
+// one face through fit points clicked on it, in the Surface tab's Curves
+// group. Each click on the face adds a point at the end; a click on a point
+// taken already takes it out again; a click on another face starts again
+// there. The model lays the curve on the face through the points and says
+// so when it would leave the face between them (the preview's error). An
+// edit shows the points and takes clicks the same way.
+
+namespace {
+
+const QString kCurveFace = QStringLiteral("face");
+// The fit points: {"face": <the face's key>, "points": [[x, y, z], ...]},
+// in the coordinates of the face's body, where the view's clicks give them.
+const QString kFitPoints = QStringLiteral("fit_points");
+// An edited curve's component and its links' target, for isoHome().
+const QString kCurveHome = QStringLiteral("curve_home");
+// How near (in pixels) a click must be to a point to take it out.
+constexpr double kFitPointPixels = 8.0;
+
+QJsonArray fitPoints(const CommandState& state) {
+  return state.object(kFitPoints).value(QStringLiteral("points")).toArray();
+}
+
+// The face the points were clicked on, as one key.
+QString fitFaceKey(const SelectionItem& face) {
+  return face.owner + QLatin1Char('|') + face.name + QLatin1Char('|') + face.occurrence;
+}
+
+void setFitPoints(CommandState& state, const QJsonArray& points, const QString& face) {
+  state.setObject(kFitPoints, {{QStringLiteral("face"), face}, {QStringLiteral("points"), points}});
+}
+
+std::optional<gp_Pnt> fitPoint(const QJsonValue& value) {
+  const QJsonArray p = value.toArray();
+  if (p.size() != 3) {
+    return std::nullopt;
+  }
+  return gp_Pnt(p.at(0).toDouble(), p.at(1).toDouble(), p.at(2).toDouble());
+}
+
+// A click on the face: a point added at the end, or the point clicked
+// taken out; on another face the points start again.
+void pickFitPoint(const SelectionItem& item, CommandState& state, const CommandContext& context) {
+  if (!item.at) {
+    return;
+  }
+  const gp_Pnt at((*item.at)[0], (*item.at)[1], (*item.at)[2]);
+  QJsonArray points = fitPoints(state);
+  const QString face = fitFaceKey(item);
+  if (state.object(kFitPoints).value(QStringLiteral("face")).toString() != face) {
+    points = QJsonArray();
+  }
+  const double pixel = context.pixelSize(at);
+  const double near = std::isfinite(pixel) && pixel > 0.0 ? kFitPointPixels * pixel : 0.0;
+  for (qsizetype i = 0; i < points.size(); ++i) {
+    const std::optional<gp_Pnt> taken = fitPoint(points.at(i));
+    if (taken && taken->Distance(at) <= near) {
+      points.removeAt(i);
+      setFitPoints(state, points, face);
+      qDebug().noquote() << QStringLiteral("Curve on Face: point %1 taken out, %2 left").arg(i + 1).arg(points.size());
+      return;
+    }
+  }
+  points.append(QJsonArray{at.X(), at.Y(), at.Z()});
+  setFitPoints(state, points, face);
+  qDebug().noquote() << QStringLiteral("Curve on Face: point %1 at %2, %3, %4")
+                            .arg(points.size())
+                            .arg(number(at.X()), number(at.Y()), number(at.Z()));
+}
+
+} // namespace
+
+CommandDef curveOnFaceCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("surface.curve_on_face");
+  def.name = QObject::tr("Curve on Face");
+  def.icon = QStringLiteral("curve-on-face");
+  def.tooltip = QObject::tr("A free curve through points picked on a face, lying on the face");
+  def.keywords = {QStringLiteral("freeform curve"), QStringLiteral("spline on face"), QStringLiteral("curve on surface"),
+                  QStringLiteral("3d curve"), QStringLiteral("curve"), QStringLiteral("draw")};
+  def.featureType = QStringLiteral("curve_on_face");
+  def.inputs = {
+      selectionInput(kCurveFace, QObject::tr("Face"), SelectKind::Face, 1, 1)
+          .withTooltip(QObject::tr("The face the curve lies on, and the points it runs through, clicked on it"))
+          .withoutMeshes()
+          .withOnPick(pickFitPoint)
+          .withItemsWords([](const Selection& items, const CommandState& state, const CommandContext&) {
+            if (items.isEmpty()) {
+              return QString();
+            }
+            return QObject::tr("1 face, %n point(s)", nullptr, static_cast<int>(fitPoints(state).size()));
+          }),
+  };
+  def.enabled = [&context] { return hasBodies(context); };
+  def.build = [](const CommandState& state, const CommandContext& context) {
+    const Selection& face = state.items(kCurveFace);
+    if (face.isEmpty()) {
+      return Built::failure(QObject::tr("Select a face."), kCurveFace);
+    }
+    const QJsonArray points = fitPoints(state);
+    if (points.size() < 2) {
+      return Built::failure(QObject::tr("Click the face at two points or more where the curve runs."), kCurveFace);
+    }
+    Built result;
+    result.def = {{QStringLiteral("type"), QStringLiteral("curve_on_face")},
+                  {QStringLiteral("face"), face.first().reference()},
+                  {QStringLiteral("points"), points}};
+    // A face of another component, linked from where it was picked, as an
+    // Isoparametric Curve's; the points stay in that component's
+    // coordinates, where the clicks gave them.
+    const QJsonObject links = isoFaceLinks(face.first(), isoHome(state, context, kCurveHome), context);
+    if (!links.isEmpty()) {
+      result.def.insert(QStringLiteral("links"), links);
+    }
+    return result;
+  };
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    // A linked face back in the occurrence it was picked at.
+    const QJsonObject links = feature.value(QStringLiteral("links")).toObject();
+    SelectionItem face = itemOf(feature.value(QStringLiteral("face")), context);
+    linkObject(face, links);
+    if (!face.isValid()) {
+      return;
+    }
+    // The curve's component and its links' target, for isoHome().
+    QJsonObject home;
+    try {
+      home.insert(QStringLiteral("component"),
+                  context
+                      .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                                    {QStringLiteral("uid"), feature.value(QStringLiteral("uid")).toString()}})
+                      .value(QStringLiteral("component"))
+                      .toString(QStringLiteral("C0")));
+    } catch (const std::exception&) {
+      // Not known: the active component, as for a new curve.
+    }
+    if (!links.isEmpty()) {
+      home.insert(QStringLiteral("target"), str(links.constBegin().value().toObject(), "target"));
+    }
+    state.setObject(kCurveHome, home);
+    state.setItems(kCurveFace, {face});
+    QJsonArray points;
+    for (const QJsonValue& point : feature.value(QStringLiteral("points")).toArray()) {
+      if (fitPoint(point)) {
+        points.append(point);
+      }
+    }
+    setFitPoints(state, points, fitFaceKey(face));
+  };
+  // A fixed face (a script's) cannot be shown.
+  def.canEdit = [&context](const QJsonObject& feature) {
+    return isShowable(feature.value(QStringLiteral("face")), context);
+  };
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Added curve on face through %1 points").arg(fitPoints(state).size());
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Offset Curve (mitcad#3532, GitHub mitcad/Mitcad#1166): a curve at a
+// distance from a source curve or edge, measured along one face it lies
+// on, in the Surface tab's Curves group. The source is a path (edges,
+// sketch curves, a curve feature's curve), Flip the other side; the model
+// says when the face cannot hold the offset. Planar offsets in a sketch
+// stay the sketch's Offset.
+
+CommandDef offsetCurveCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("surface.offset_curve");
+  def.name = QObject::tr("Offset Curve");
+  def.icon = QStringLiteral("offset-curve");
+  def.tooltip = QObject::tr("A curve at a distance from a curve or edge, measured along a face");
+  def.keywords = {QStringLiteral("offset"), QStringLiteral("parallel curve"), QStringLiteral("geodesic offset"),
+                  QStringLiteral("3d curve"), QStringLiteral("curve")};
+  def.featureType = QStringLiteral("offset_curve");
+  def.inputs = pathInputs(QStringLiteral("source"), QObject::tr("Source Curve"), context);
+  def.inputs += {
+      checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
+          .withTooltip(QObject::tr("Also take the curves joined to the selected ones")),
+      selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 1, 1)
+          .withTooltip(QObject::tr("The face the source lies on, along which the distance is measured"))
+          .withoutMeshes(),
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("5 mm"))
+          .withTooltip(QObject::tr("How far from the source along the face")),
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withTooltip(QObject::tr("Offset to the other side")),
+  };
+  def.enabled = [&context] { return hasBodies(context); };
+  def.build = [](const CommandState& state, const CommandContext& model) {
+    Built result;
+    const QJsonValue source =
+        pathOfInput(state, QStringLiteral("source"), state.checked(QStringLiteral("chain")), result, model);
+    if (!result.error.isEmpty()) {
+      return result;
+    }
+    if (source.isNull() || source.isUndefined()) {
+      return Built::failure(QObject::tr("Select the curve or edge to offset."), QStringLiteral("source"));
+    }
+    const Selection& face = state.items(QStringLiteral("face"));
+    if (face.isEmpty()) {
+      return Built::failure(QObject::tr("Select the face to measure along."), QStringLiteral("face"));
+    }
+    result.def = {{QStringLiteral("type"), QStringLiteral("offset_curve")},
+                  {QStringLiteral("source"), source},
+                  {QStringLiteral("face"), face.first().reference()},
+                  {QStringLiteral("distance"), state.expression(QStringLiteral("distance"))}};
+    if (state.checked(QStringLiteral("flip"))) {
+      result.def.insert(QStringLiteral("flip"), true);
+    }
+    return result;
+  };
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    loadPath(feature.value(QStringLiteral("source")), state, QStringLiteral("source"), context);
+    const SelectionItem face = itemOf(feature.value(QStringLiteral("face")), context);
+    if (face.isValid()) {
+      state.setItems(QStringLiteral("face"), {face});
+    }
+    state.setText(QStringLiteral("distance"),
+                  context.valueText(feature.value(QStringLiteral("distance")),
+                                    feature.value(QStringLiteral("uid")).toString()));
+    state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
+  };
+  def.canEdit = [&context](const QJsonObject& feature) {
+    return isShowable(feature.value(QStringLiteral("face")), context);
+  };
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Added offset curve, %1 along the face%2")
+        .arg(number(state.value(QStringLiteral("distance"))),
+             state.checked(QStringLiteral("flip")) ? QStringLiteral(", flipped") : QString());
   };
   return def;
 }

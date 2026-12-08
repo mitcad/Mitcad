@@ -26,6 +26,12 @@ enum class PressFit { None, Polygon, CrushRibs };
 // a sacrificial layer over the bore, or two stepped bridge layers.
 enum class Bridging { None, Sacrificial, Stepped };
 
+struct HoleSlotEnd {
+  double angle;
+  double roof;
+  double floor;
+};
+
 // Lengths in millimetres, angles in radians (full included angles).
 // Measured along the hole's direction from its start point:
 // - `depth` (Distance) ends the cylindrical part; the drill point is
@@ -104,6 +110,10 @@ struct HoleSpec {
   double pocket_angle = 0.0;
   double pocket_offset = 0.0;
   std::optional<double> pocket_slot;
+  // A planar slot end gives an angle and a reach at the roof and floor
+  // for every hole. Without them the numeric slot is used (mitcad#3668).
+  std::vector<HoleSlotEnd> pocket_slot_ends;
+  bool pocket_only = false; // keep the existing bore
   // Print bridging (mitcad#1516) of a counterbore, or of a nut pocket at the
   // start without a slot, that opens toward the print bed: per position
   // (none, or one per position) whether its recess is bridged. The layers

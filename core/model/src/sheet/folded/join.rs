@@ -337,6 +337,7 @@ fn sheet_edges_along(
                 curve: edge.piece.curve.clone(),
                 piece: Some(edge.piece.piece),
                 range: None,
+                at: None,
             };
             let port = port_frame_between(state, &reference, a, b)?;
             if dot(port.e, normal).abs() > 1e-9 || dot(along, port.e).abs() < (1.0 - 1e-9) * length
@@ -565,6 +566,7 @@ fn bend_part<K: Kernel>(
         curve: fixed.piece.curve.clone(),
         piece: Some(fixed.piece.piece),
         range: None,
+        at: None,
     };
     let start = port_frame_between(state, &fixed_reference, p, q)?;
     if dot(start.m, port.m) < 1.0 - 1e-9 {

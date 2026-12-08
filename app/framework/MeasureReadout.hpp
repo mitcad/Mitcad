@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+// Measure's live readout in the view (mitcad#3551, GitHub mitcad/Mitcad#1200;
+// app/COMMANDS.md "Measure's readout in the view"): what Measure draws over
+// the view beside its dimension line while its panel is open, made from the
+// same numbers and texts as the panel's rows.
+//
+//   - the signed components of the main distance as a connected path from
+//     its first point to its second, along X, then Y, then Z, each segment
+//     in its axis' color (AxisX, AxisY, AxisZ); a component under
+//     kComponentTolerance is left out;
+//   - the marks "1" and "2" at the distance's first and second point;
+//   - callouts: a name tag and a value for each shown segment and the main
+//     distance on a thin leader to the segment's middle, and one for the
+//     last pick at its click.
+//
+// Plain Qt Core and OCCT's points, without the view: InspectCommands
+// builds it, view/MeasureReadoutOverlay draws it and takes the mouse on it,
+// the unit test tests/measure_readout.cpp checks it.
+
+#include <array>
+#include <optional>
+#include <vector>
+
+#include <QHash>
+#include <QPointF>
+#include <QRectF>
+#include <QSizeF>
+#include <QString>
+
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
+
+#include "LengthUnits.hpp"
+#include "Theme.hpp"
+
+namespace mitcad {
+
+// A component shorter than this (mm) is not drawn, and reads 0.
+inline constexpr double kComponentTolerance = 1e-6;
+
+// A row of a callout: its name in a tag of its color and its value, the
+// same name, value and tooltip as the panel's row whose key it has (the
+// key the panel's rows hover by: "Δx", "2 Area").
+struct MeasureReadoutRow {
+  QString name;
+  QString value;
+  QString tip;
+  QString key;
+  ColorRole tag = ColorRole::SketchDimension;
+  // A component's row: hidden with Show Δx Δy Δz in the View off (the
+  // component part of a combined callout).
+  bool component = false;
+};
+
+struct MeasureCallout {
+  // Which callout it is ("distance", "dx", "dy", "dz", "pick"): its place
+  // on the screen is kept by it while the measurement is shown.
+  QString key;
+  // Where its leader points, in the design.
+  gp_Pnt anchor;
+  std::vector<MeasureReadoutRow> rows;
+  // A component's callout: hidden with Show Δx Δy Δz in the View off.
+  bool component = false;
+};
+
+// A segment of the components' path.
+struct MeasureSegment {
+  gp_Pnt from;
+  gp_Pnt to;
+  ColorRole role = ColorRole::AxisX;
+  QString key; // its panel row's key: "Δx"
+};
+
+struct MeasureReadout {
+  // What was measured: a new measurement forgets the callouts' places.
+  QString identity;
+  std::vector<MeasureSegment> segments;
+  std::vector<MeasureCallout> callouts;
+  // The marks "1" and "2" at the distance's points; none where the points
+  // coincide.
+  std::optional<gp_Pnt> first;
+  std::optional<gp_Pnt> second;
+  bool empty() const { return segments.empty() && callouts.empty() && !first && !second; }
+};
+
+// The signed components from `p` to `q` (q minus p), as the panel's rows
+// and the view show them.
+struct MeasureComponent {
+  QString name;  // "Δx"
+  QString value; // componentLengthInUnit's text
+  QString tip;   // what it is the difference of
+  double millimetres = 0.0;
+  bool retained = false; // at least kComponentTolerance
+  gp_Pnt from;           // its segment on the path from p to q, along X,
+  gp_Pnt to;             // then Y, then Z; empty where not retained
+  ColorRole role = ColorRole::AxisX;
+};
+std::array<MeasureComponent, 3> measureComponents(const gp_Pnt& p, const gp_Pnt& q, const LengthFormat& unit);
+// The same along the axes of another frame (mitcad#3702: Measure's Sketch
+// coordinates): `axes` are its unit X, Y and Z in the design; each value is
+// q minus p along its axis, and the path's segments run along those axes
+// in the design, so that the view's lines agree with the panel's rows.
+// `sketch` names the sketch's axes in the tooltips.
+std::array<MeasureComponent, 3> measureComponents(const gp_Pnt& p, const gp_Pnt& q, const LengthFormat& unit,
+                                                  const std::array<gp_Vec, 3>& axes, bool sketch);
+int retainedComponents(const std::array<MeasureComponent, 3>& components);
+
+// Adds the main distance from `p` to `q` and its components to `readout`:
+// two or three retained components are segments with a callout each and
+// the distance's own callout at its line's middle; one is the distance's
+// line itself, its callout the distance's row and the component's row
+// (component); none (the points coincide) is the distance's callout at the
+// one point, without marks.
+void addDistanceReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, const MeasureReadoutRow& distance,
+                        const std::array<MeasureComponent, 3>& components);
+
+// Placing the callouts on the screen (MeasureReadoutOverlay): each box
+// near its anchor, inside `view` and clear of the boxes placed before it,
+// preferably on the side away from `away` (the middle of the measured
+// points: off the part). A callout keeps its offset from its anchor as the
+// camera moves (`kept`, updated) and moves only where that offset takes it
+// into another box or out of the view; a dragged one (`dragged`) keeps its
+// offset, only pushed back inside the view.
+struct CalloutBox {
+  QString key;
+  QPointF anchor;
+  QSizeF size;
+};
+std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QRectF& view, const QPointF& away,
+                                  QHash<QString, QPointF>& kept, const QHash<QString, QPointF>& dragged);
+
+// How far `at` is from the segment `a`–`b` (the lines' hover,
+// MeasureReadoutOverlay).
+double distanceToSegment(const QPointF& at, const QPointF& a, const QPointF& b);
+
+} // namespace mitcad

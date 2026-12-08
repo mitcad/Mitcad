@@ -460,9 +460,12 @@ fn options_a_face_extrusion_has_not_are_refused() {
     let mut with_profiles = base.clone();
     with_profiles["profiles"] = json!([{"sketch": b.sketch, "region": b.region}]);
     refused(&mut b.doc, with_profiles, "takes no sketch profiles");
+    // Thin walls go around the face's boundary (mitcad#3535), not along
+    // curves or edges beside it.
     let mut thin = base.clone();
-    thin["thin"] = json!({"location": "side1", "thickness": 1});
-    refused(&mut b.doc, thin, "no thin walls");
+    thin["thin"] = json!({"location": "side1", "thickness": 1,
+                          "curves": {"sketch": b.sketch, "curves": ["c1"]}});
+    refused(&mut b.doc, thin, "follows the face's boundary");
     // Through all and up to an object are a face's extents too
     // (mitcad#2033); a start object is not: the face is where it starts.
     let mut from_object = base.clone();

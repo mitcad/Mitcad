@@ -1,0 +1,17 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A Flange beside a partial flange picked in the view (mitcad#3752; tools/ui-sheet-flange-beside-partial-test.sh and its Windows and macOS twins), the sheet of cli.sheet_flange_beside_partial_flange (mitcad#3726): sheet rules F1 (t = 3, r = 3, K = 0.3, back reference), Sketch1 F2 with a 35 x 20 rectangle at x = -30..5, y = 0..20, the sheet Face F3 (F3.b0, z = -3..0) on it, and a Contour Flange F5 (profile Sketch F4 on xz) on its edge at x = 5 between the offsets 4 and 6: its section over y = 6..16 with a 2 x 3 relief beside each end, which leaves the edge as two free stretches, y = 0..4 and y = 18..20."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":3,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"back","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[-30,0],"width":35,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":2100}},
+  {"cmd":"sketch.create","plane":"xz"},
+  {"cmd":"sketch.add_line","sketch":"F4","start":[5,0],"end":[5,-20]},
+  {"cmd":"sketch.add_line","sketch":"F4","start":"p3","end":[20,-20]},
+  {"cmd":"add_feature","def":{"type":"sheet_contour_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"sketch":"F4","curves":["c1","c4"],"extent":{"type":"offsets","start":4,"end":6}}},
+  {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":2962.115008234622}},
+  {"comment":"Both stretches are picks of one wall: a point on each names its own."},
+  {"expect":{"query":{"query":"sheet_reference","body":"F3.b0","face":"F3:sheet_side0(F2:sheet_curve(c2[c1,c3]))","at":[5,1,-1.5]},"result":{"straight":true,"boundary":{"panel":{"feature":"F3","slot":0},"piece":0}}}},
+  {"expect":{"query":{"query":"sheet_reference","body":"F3.b0","face":"F3:sheet_side0(F2:sheet_curve(c2[c1,c3]))","at":[5,19,-1.5]},"result":{"straight":true,"boundary":{"panel":{"feature":"F3","slot":0},"piece":0}}}}
+]

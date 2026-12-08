@@ -942,7 +942,7 @@ impl<K: Kernel> Document<K> {
                     .or_else(|| {
                         self.body_appearance(instance.body)
                             .and_then(|id| self.appearance(id))
-                            .map(|a| a.base_color)
+                            .map(|a| a.display_color())
                     })
                     .or_else(|| self.imported_color(instance.body));
                 visuals.push(Visual { mesh: file, color });

@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the shop drawings UI test (mitcad#3737, tools/ui-scripts/wood-shop-drawings.mitcad-ui), run on tools/cli/tests/build_panels.mitcad (S1 a 48 x 148 board, S2 a plywood sheet): the layout of cli.build_panel_joint, three joists on edge along Y (O1 to O3), an 18 mm sheet on their tops (C4) and an 18 mm sheet on the middle joist's side (C5), the standing sheet joined into the lying one by a dado 6 deep (the standing sheet 6 higher, the lying one's dado 18.2 x 6.1 along its 2000)."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "to": {"point": [0, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [1000, 0, 0]}, "to": {"point": [1000, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [2000, 0, 0]}, "to": {"point": [2000, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_panel", "part": {"source": "S2"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(face_xp)"}}, "thickness": 18},
+  {"cmd": "build_panel", "part": {"source": "S2"},
+   "at": {"occurrence": "O2", "geometry": {"mount": "F2:mount(face_yp)"}}, "thickness": 18},
+  {"cmd": "build_panel_joint", "panel": "C5", "into": "C4", "kind": "dado", "depth": 6},
+  {"expect": {"total_volume": 121673960, "tolerance": 1e-9}}
+]

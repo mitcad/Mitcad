@@ -2,7 +2,8 @@
 // Test steps for the Docked layout's docks (mitcad#1455): the window's menu
 // of its panels opened from a dock's title row (dock-title-context) and its
 // entries (expect-popup-entries), a dock's close button (dock-close), and a
-// dock shown or hidden with its View menu entry (expect-dock); a dock
+// dock shown or hidden with its View menu entry, or hidden by a page while
+// its entry keeps the user's choice (expect-dock); a dock
 // floated at a place or docked at an area, and where it is (dock-float,
 // expect-dock-float, dock-area, expect-dock-area; mitcad#2070); see
 // TestDriver.hpp.
@@ -45,6 +46,18 @@ QString entryText(QString text) {
     text.chop(1);
   }
   return text.trimmed();
+}
+
+// The panel's own name, as its View › Panels entry shows it: a floating
+// panel's title also names its design ("Browser — Bracket", mitcad#3634,
+// MainWindow::updateDesignCue), its entry does not.
+QString panelEntryTitle(const QDockWidget& dock) {
+  const QString title = dock.windowTitle();
+  const QString plain = dock.property("mitcadPanelTitle").toString();
+  if (!plain.isEmpty() && title == dock.property("mitcadPanelCueTitle").toString()) {
+    return plain;
+  }
+  return title;
 }
 
 // The dock's close button: the Docked title row's own (PanelTitleBar,
@@ -238,10 +251,19 @@ bool TestDriver::runDockStep(const QString& name, const QStringList& a, int line
             m_waitDetail = QStringLiteral("not floating and shown");
             return false;
           }
-          const QPoint at = dock->frameGeometry().topLeft() - screen->availableGeometry().topLeft();
+          const QPoint origin = screen->availableGeometry().topLeft();
+          const QPoint at = dock->frameGeometry().topLeft() - origin;
+          // A dock with the system's title bar (FloatingPanelWindow) on
+          // Windows: Qt's frame leaves out the system's invisible resize
+          // borders once the window is shown, so the place move() gave can
+          // read as the window's own top left instead (mitcad#3663).
+          const QPoint inner = dock->geometry().topLeft() - origin;
           m_waitDetail = QStringLiteral("floating at %1, %2, %3x%4")
                              .arg(at.x()).arg(at.y()).arg(dock->width()).arg(dock->height());
-          return std::abs(at.x() - x) <= 1 && std::abs(at.y() - y) <= 1 && std::abs(dock->width() - width) <= 1 &&
+          const auto placedAt = [x, y](const QPoint& p) {
+            return std::abs(p.x() - x) <= 1 && std::abs(p.y() - y) <= 1;
+          };
+          return (placedAt(at) || placedAt(inner)) && std::abs(dock->width() - width) <= 1 &&
                  std::abs(dock->height() - height) <= 1;
         },
         6, QStringLiteral("the dock '%1' does not float at %2, %3 with the size %4x%5")
@@ -293,23 +315,29 @@ bool TestDriver::runDockStep(const QString& name, const QStringList& a, int line
     return true;
   }
 
-  // expect-dock <dock> shown|hidden
+  // expect-dock <dock> shown|hidden|hidden-by-page. hidden-by-page: the
+  // dock hidden while its View › Panels entry stays checked, as for the
+  // Timeline, whose entry is the user's choice kept for every window
+  // (view.timeline, mitcad#3663): the Start page, Render or a drawing hide
+  // its dock until they close, and its entry does not change.
+  const bool byPage = a.at(1) == QLatin1String("hidden-by-page");
   const bool wantShown = a.at(1) == QLatin1String("shown");
-  if (!wantShown && a.at(1) != QLatin1String("hidden")) {
-    fail(line, QStringLiteral("expect-dock <dock> shown|hidden"));
+  if (!wantShown && !byPage && a.at(1) != QLatin1String("hidden")) {
+    fail(line, QStringLiteral("expect-dock <dock> shown|hidden|hidden-by-page"));
     return true;
   }
+  const bool wantChecked = wantShown || byPage;
   // The entry in View › Panels (mitcad#1975), found each time: a change of
   // the layout fills the menu bar again.
   const QPointer<QWidget> main = m_main;
   whenReady(
-      [this, dock, main, wantShown, shown] {
+      [this, dock, main, wantShown, wantChecked, shown] {
         QMenu* view = main ? main->findChild<QMenu*>(QStringLiteral("viewPanelsMenu")) : nullptr;
         if (dock.isNull() || view == nullptr) {
           m_waitDetail = QStringLiteral("the dock or the View menu's Panels is gone");
           return false;
         }
-        const QString title = entryText(dock->windowTitle());
+        const QString title = entryText(panelEntryTitle(*dock));
         const QAction* entry = nullptr;
         for (const QAction* action : view->actions()) {
           if (action->isCheckable() && action->isVisible() &&
@@ -330,17 +358,17 @@ bool TestDriver::runDockStep(const QString& name, const QStringList& a, int line
           entryState = entry->isChecked() ? QStringLiteral("checked") : QStringLiteral("unchecked");
         }
         m_waitDetail = QStringLiteral("dock %1, View/Panels/%2 %3").arg(dockState, title, entryState);
-        if (entry == nullptr || entry->isChecked() != wantShown) {
+        if (entry == nullptr || entry->isChecked() != wantChecked) {
           return false;
         }
         return wantShown ? isShown : dock->isHidden();
       },
       6, QStringLiteral("the dock '%1' is not %2 with its View menu entry").arg(dockName, a.at(1)),
-      [dock, dockName, wantShown] {
+      [dock, dockName, wantShown, wantChecked] {
         qDebug().noquote() << QStringLiteral("TestDriver: dock %1 %2, View/Panels/%3 %4")
                                   .arg(dockName, wantShown ? QStringLiteral("shown") : QStringLiteral("hidden"),
-                                       dock.isNull() ? QString() : entryText(dock->windowTitle()),
-                                       wantShown ? QStringLiteral("checked") : QStringLiteral("unchecked"));
+                                       dock.isNull() ? QString() : entryText(panelEntryTitle(*dock)),
+                                       wantChecked ? QStringLiteral("checked") : QStringLiteral("unchecked"));
       });
   return true;
 }

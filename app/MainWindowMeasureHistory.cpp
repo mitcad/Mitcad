@@ -57,7 +57,9 @@ MeasureHistoryView* MainWindow::createMeasureHistory(const CommandDef& def, QWid
   // A row shown again, the history cleared. Keeping a measurement as an
   // annotation is the Make tab's Annotate group (mitcad#1049,
   // MainWindowMake.cpp).
-  view->setActions({[this](int number) { showMeasurement(number); }, [this] { clearMeasureHistory(); }});
+  // Show Δx Δy Δz in the View (mitcad#3551): the readout's components.
+  view->setActions({[this](int number) { showMeasurement(number); }, [this] { clearMeasureHistory(); },
+                    [this](bool shown) { m_viewer->setMeasureComponentsShown(shown); }});
   m_measureHistoryView = view;
   return view;
 }

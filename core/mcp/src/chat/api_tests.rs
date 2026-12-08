@@ -301,6 +301,13 @@ fn anthropic_tool_loop_streams_calls_and_keeps_thinking_blocks() {
     assert_eq!(call["params"]["name"], "model_command");
     assert_eq!(call["params"]["arguments"]["command"]["cmd"], "add_feature");
 
+    assert!(
+        control(
+            &mut stream,
+            json!({"op":"steer","id":"use-this","text":"Make it taller.","context":"Selected: F2"})
+        )
+        .is_empty()
+    );
     let result = stream.feed(
         &json!({"jsonrpc": "2.0", "id": call["id"], "result": {
             "content": [{"type": "text", "text": "{\"changes\": 1}"},
@@ -308,11 +315,13 @@ fn anthropic_tool_loop_streams_calls_and_keeps_thinking_blocks() {
             "isError": false}})
         .to_string(),
     );
-    assert_eq!(kinds(&result), ["tool_result", "http"]);
+    assert_eq!(kinds(&result), ["tool_result", "steering", "http"]);
+    assert_eq!(result[1]["id"], "use-this");
+    assert_eq!(result[1]["state"], "accepted");
     assert_eq!(result[0]["id"], "toolu_1");
     assert_eq!(result[0]["error"], false);
     assert_eq!(result[0]["text"], "{\"changes\": 1}\n[image]");
-    let next = body_of(&result[1]);
+    let next = body_of(&result[2]);
     let assistant = &next["messages"][1];
     assert_eq!(assistant["role"], "assistant");
     // The thinking block goes back unchanged, with its signature.
@@ -329,8 +338,10 @@ fn anthropic_tool_loop_streams_calls_and_keeps_thinking_blocks() {
     assert_eq!(results["content"][0]["tool_use_id"], "toolu_1");
     assert_eq!(results["content"][0]["is_error"], false);
     assert_eq!(results["content"][0]["content"][1]["type"], "image");
+    assert_eq!(results["content"][1]["text"], "Make it taller.");
+    assert_eq!(results["content"][2]["text"], "Selected: F2");
 
-    let second = result[1]["id"].as_u64().unwrap();
+    let second = result[2]["id"].as_u64().unwrap();
     let streamed = lines(&[
         anthropic_event(
             "content_block_start",
@@ -869,8 +880,9 @@ fn the_kept_conversation_resumes_or_a_new_one_starts() {
     let started = control(
         &mut other,
         json!({"op": "start", "url": "https://api.anthropic.com", "session": SESSION,
-               "resume": true, "transcript": kept}),
+               "resume": true, "transcript": kept, "handoff": "Earlier discussion."}),
     );
+    assert!(control(&mut other, json!({"op":"message","text":"Follow-up."})).is_empty());
     let initialize = line_of(&started[0]);
     let answered =
         other.feed(&json!({"jsonrpc": "2.0", "id": initialize["id"], "result": {}}).to_string());
@@ -879,6 +891,13 @@ fn the_kept_conversation_resumes_or_a_new_one_starts() {
         &json!({"jsonrpc": "2.0", "id": list["id"], "result": {"tools": [{"name": "model_query"}]}}).to_string(),
     );
     assert_eq!(ready[0]["resume_failed"], true);
+    assert_eq!(ready[0]["handoff"], true);
+    let body = body_of(&ready[1]);
+    assert_eq!(
+        body["messages"][0]["content"][0]["text"],
+        "Earlier discussion."
+    );
+    assert_eq!(body["messages"][0]["content"][1]["text"], "Follow-up.");
 }
 
 #[test]
@@ -1049,4 +1068,17 @@ fn a_refused_message_with_pictures_says_so_and_is_unsent() {
                          "images": [{"media_type": "image/png", "data": large}]}))
         .unwrap_err();
     assert!(error.contains("4 MB"));
+}
+
+#[test]
+fn an_unread_correction_is_returned_on_interrupt() {
+    let mut stream = connected("anthropic", "https://api.anthropic.com", "");
+    control(&mut stream, json!({"op":"message","text":"First"}));
+    let correction = json!({"op":"steer","id":"a","text":"Correction","context":"Selection"});
+    assert!(control(&mut stream, correction.clone()).is_empty());
+    let stopped = control(&mut stream, json!({"op":"interrupt"}));
+    let receipt = stopped.iter().find(|e| e["kind"] == "steering").unwrap();
+    assert_eq!(receipt["id"], "a");
+    assert_eq!(receipt["state"], "paused");
+    assert_eq!(control(&mut stream, correction)[0]["state"], "next");
 }

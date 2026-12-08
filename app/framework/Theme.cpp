@@ -472,6 +472,21 @@ const std::vector<RoleEntry>& roleTable() {
       // Edges whatever the background (the faces are light), its dark value
       // on the dark paper of Wireframe with Hidden Edges.
       MITCAD_ROLE(HiddenEdgeSolid, hex(0x5f58a8), hex(0x9f95ea), View, HiddenEdgeSolid),
+      // The designs' tag colors (mitcad#3634): teal, orange, violet, sea
+      // green, magenta, indigo, brown and orchid, in the order designs take
+      // them, far apart in hue one after another; away from the error's red
+      // and the warning's yellow and from the accent's blue (the chosen
+      // tab's block), darker on a light theme and lighter on a dark one, at
+      // least 3:1 on the chrome's surfaces. Each is named beside its swatch
+      // (Tab Color) and the design's name stands beside it everywhere.
+      MITCAD_ROLE(DesignTag0, hex(0x158993), hex(0x19a4b0), Indicator, DesignTag0),
+      MITCAD_ROLE(DesignTag1, hex(0xc16310), hex(0xe77613), Indicator, DesignTag1),
+      MITCAD_ROLE(DesignTag2, hex(0x7a33cc), hex(0xad81df), Indicator, DesignTag2),
+      MITCAD_ROLE(DesignTag3, hex(0x198d66), hex(0x1ea97b), Indicator, DesignTag3),
+      MITCAD_ROLE(DesignTag4, hex(0xd22da1), hex(0xdf6abc), Indicator, DesignTag4),
+      MITCAD_ROLE(DesignTag5, hex(0x3939c6), hex(0x8c8cde), Indicator, DesignTag5),
+      MITCAD_ROLE(DesignTag6, hex(0xb56a4a), hex(0xc3866c), Indicator, DesignTag6),
+      MITCAD_ROLE(DesignTag7, hex(0xb339c6), hex(0xca75d7), Indicator, DesignTag7),
   };
   return table;
 }

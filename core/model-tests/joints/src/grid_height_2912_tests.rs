@@ -258,7 +258,7 @@ fn a_grids_free_height_is_checked_and_kept_in_the_file() {
     };
     let mount = def.mount.clone().unwrap();
     assert_eq!(mount.kind, MountKind::Grid);
-    assert_eq!(mount.height, Some(42.0));
+    assert_eq!(mount.height_mm(), Some(42.0));
     // The frames query gives it.
     let frames = query(&reopened, json!({"query": "mount_frames"}));
     assert_eq!(frames["frames"][0]["kind"], "grid", "{frames}");

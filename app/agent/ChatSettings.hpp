@@ -27,11 +27,13 @@ struct ChatSettings {
   QString agent = QStringLiteral("claude"); // chat/agent
   ApprovalMode approvals = ApprovalMode::ModelEdits;
   bool history = true; // chat/history
+  bool askBeforeNewConversation = true;
 
   static ChatSettings load();
   void save() const;
   bool operator==(const ChatSettings& other) const {
-    return agent == other.agent && approvals == other.approvals && history == other.history;
+    return agent == other.agent && approvals == other.approvals && history == other.history &&
+           askBeforeNewConversation == other.askBeforeNewConversation;
   }
   bool operator!=(const ChatSettings& other) const { return !(*this == other); }
 };

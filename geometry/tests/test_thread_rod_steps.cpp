@@ -12,7 +12,9 @@
 // faces away from the holes the body's own; and a cross hole into the
 // cavity of a hollow threaded rod, whose two shells the local cut joins
 // into one (the last batch of a thread on a hollow body that opens its
-// cavity took the ordinary boolean for that). A translation of the
+// cavity took the ordinary boolean for that). The face merge after a local
+// cut joins only what the cut changed (mitcad#3628): a foot's two bottoms
+// at the rod's other end stay apart. A translation of the
 // threaded body keeps its edges' and vertices' names as they were, the
 // names a shape worked them out anew would have. The thread itself works
 // its edges' and vertices' names out once, at its end (its batches and its
@@ -31,6 +33,8 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -248,6 +252,85 @@ void test_cavity_opened() {
   check_cut("a cross hole into the cavity", *body, cross_hole(), 1, kPi * 0.1 * 0.1 * 0.6, 1, "X:side", "R:cavity");
 }
 
+// The threaded rod with a foot under its lower cap: two boxes side by side
+// fused to it by OCCT alone (no face merge after it), so that the foot's
+// bottom and its two long sides are each two faces on one plane meeting
+// along an edge, as faces the merge would join. Its faces named F:foot<k>,
+// the rod's keep theirs.
+ShapePtr rod_with_split_foot() {
+  const ShapePtr rod = threaded_rod();
+  const TopoDS_Shape a = BRepPrimAPI_MakeBox(gp_Pnt(-0.2, -0.2, -1.0), gp_Pnt(0.0, 0.2, 0.0)).Shape();
+  const TopoDS_Shape b = BRepPrimAPI_MakeBox(gp_Pnt(0.0, -0.2, -1.0), gp_Pnt(0.2, 0.2, 0.0)).Shape();
+  BRepAlgoAPI_Fuse foot(a, b);
+  CHECK(foot.IsDone());
+  BRepAlgoAPI_Fuse fuse(rod->occt(), foot.Shape());
+  CHECK(fuse.IsDone());
+  std::vector<Shape::NamedFace> names;
+  ShapeMap named;
+  for (int i = 0; i < rod->face_count(); ++i) {
+    const TopoDS_Shape& face = rod->face(i);
+    if (fuse.IsDeleted(face)) {
+      continue;
+    }
+    const NCollection_List<TopoDS_Shape>& images = fuse.Modified(face);
+    if (images.IsEmpty()) {
+      names.push_back({face, rod->face_names(i)});
+      named.Add(face);
+    }
+    for (const TopoDS_Shape& image : images) {
+      names.push_back({image, rod->face_names(i)});
+      named.Add(image);
+    }
+  }
+  int k = 0;
+  for (TopExp_Explorer f(fuse.Shape(), TopAbs_FACE); f.More(); f.Next()) {
+    if (!named.Contains(f.Current())) {
+      names.push_back({f.Current(), {"F:foot" + std::to_string(k++)}});
+    }
+  }
+  return std::make_shared<Shape>(fuse.Shape(), names);
+}
+
+// The faces of `shape` on the plane z = -1 (the foot's bottom).
+int foot_bottoms(const Shape& shape) {
+  int count = 0;
+  for (int i = 0; i < shape.face_count(); ++i) {
+    const BRepAdaptor_Surface surface(shape.face(i));
+    if (surface.GetType() == GeomAbs_Plane && std::abs(surface.Plane().Location().Z() + 1.0) < 1e-9 &&
+        std::abs(std::abs(surface.Plane().Axis().Direction().Z()) - 1.0) < 1e-9) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+void test_far_faces_not_merged() {
+  // The face merge after a local cut goes through the faces the cut
+  // changed only (mitcad#3628: over the whole body it took 18 to 24 s
+  // after every hole of a pattern into a rod threaded over a metre): the
+  // foot's two bottoms at the other end of the rod stay apart, as the body
+  // had them, where the cut on the whole body joins them.
+  const ShapePtr body = rod_with_split_foot();
+  CHECK(foot_bottoms(*body) == 2);
+  const detail::LocalCounts before = detail::local_counts();
+  const ShapePtr local = cut(*body, holes({-0.15}), 200);
+  const detail::LocalCounts after = detail::local_counts();
+  const ShapePtr whole = cut(*body, holes({-0.15}), std::numeric_limits<int>::max());
+  CHECK(local != nullptr && whole != nullptr);
+  if (local == nullptr || whole == nullptr) {
+    return;
+  }
+  std::printf("thread rod steps: a hole in a body of %d faces with a foot of two bottoms: %d bottoms locally, %d on "
+              "the whole body\n",
+              body->face_count(), foot_bottoms(*local), foot_bottoms(*whole));
+  CHECK(after.named == before.named + 1);
+  CHECK(foot_bottoms(*local) == 2);
+  CHECK(foot_bottoms(*whole) == 1);
+  CHECK(BRepCheck_Analyzer(local->occt()).IsValid());
+  CHECK(!local->find_faces("H:side").empty());
+  CHECK(!local->find_faces("F:foot0").empty());
+}
+
 void test_translation_keeps_names() {
   const ShapePtr body = threaded_rod();
   Affine along;
@@ -350,6 +433,7 @@ void test_thread_names_once() {
 MITCAD_BUNDLED_TEST(thread_rod_steps) {
   test::guarded("test_hole_cuts", test::test_hole_cuts);
   test::guarded("test_cavity_opened", test::test_cavity_opened);
+  test::guarded("test_far_faces_not_merged", test::test_far_faces_not_merged);
   test::guarded("test_translation_keeps_names", test::test_translation_keeps_names);
   test::guarded("test_thread_names_once", test::test_thread_names_once);
   if (test::failures == 0) {

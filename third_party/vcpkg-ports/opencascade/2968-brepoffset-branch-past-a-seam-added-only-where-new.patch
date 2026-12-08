@@ -17,11 +17,827 @@ parts not running along those pieces are added (each ending at the
 vertex it was cut at); where no part runs along them, it is added whole
 as before.
 
+Defeaturing (BOPAlgo_RemoveFeatures), the same case's next step (MitCad's
+Shell takes away the convex roundings no wider than the wall before the
+cavity's offset): a face beside several features was extended once for
+each feature, each gap filled from an extension of its own, and the face
+came back in pieces on different surfaces, kept apart by the merge, with
+its boundaries split where the gaps were; the offset of that body was not
+done (acid-9's tower with its sixteen 1 mm roundings taken away: 29 faces
+instead of 14). Now:
+- a face beside several features on a surface other than an elementary one
+  is extended once, by the longest extension any of them asks for, and each
+  feature fills its gap from a copy of that extended face;
+- the pieces of such a face on the extension that lie within the face's
+  own surface are put back on it (the extension keeps the surface's
+  parameters), as is a face on a trimmed surface whose basis surface a
+  piece lies on, and a face beside another on the same sphere or cylinder
+  held by a copy of its surface with the same parameters; an input edge
+  between two pieces of the same face of the input (which the merge keeps)
+  becomes a copy of its own (faces of different faces of the input stay
+  apart: two halves of a sphere split at its seam are not joined);
+- after the merge, a chain of edges between the same two faces, met at
+  vertices no other edge has and all on one line or one circle, becomes
+  one edge on it, with its curves on both faces.
+The tower without its roundings then has the 14 faces and 37 edges of the
+tower built without them, its volume, and an offset with the same volume.
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2968.
 
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index b3e2b7e5..87491ffe 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -38,7 +38,22 @@
+ #include <BRepBuilderAPI_Copy.hxx>
+ #include <BRepLib.hxx>
+ 
++#include <NCollection_DataMap.hxx>
+ #include <NCollection_DynamicArray.hxx>
++#include <BRepAdaptor_Surface.hxx>
++#include <BRepTools.hxx>
++#include <BRepTools_ReShape.hxx>
++#include <Geom_Surface.hxx>
++#include <Geom_RectangularTrimmedSurface.hxx>
++#include <Geom2d_Curve.hxx>
++#include <TopoDS_Iterator.hxx>
++#include <Geom_TrimmedCurve.hxx>
++#include <Geom_Line.hxx>
++#include <GeomAPI_ProjectPointOnCurve.hxx>
++#include <GC_MakeArcOfCircle.hxx>
++#include <ShapeFix_Edge.hxx>
++#include <BRepBuilderAPI_MakeEdge.hxx>
++#include <gp_Lin.hxx>
+ 
+ #include <Precision.hxx>
+ 
+@@ -429,6 +444,15 @@ public: //! @name Setters/Getters
+   //! Caps the extension of faces adjacent to the gap.
+   void SetMaximumFaceExtension(const double theLength) { myMaximumFaceExtension = theLength; }
+ 
++  //! Sets the extensions of the adjacent faces that several features
++  //! share (by the original face): each feature fills its gap from a copy
++  //! of the same extended face, on the same surface.
++  void SetSharedExtensions(
++    const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>* theShared)
++  {
++    mySharedExtensions = theShared;
++  }
++
+   //! Gets the History object
+   const occ::handle<BRepTools_History>& History() { return myHistory; }
+ 
+@@ -631,8 +655,19 @@ private: //! @name Private methods performing the operation
+     {
+       const TopoDS_Face& aF = TopoDS::Face(theMFAdjacent(i));
+       // Extend the face
+-      TopoDS_Face aFExt;
+-      BRepLib::ExtendFace(aF, anExtLength, true, true, true, true, aFExt);
++      TopoDS_Face         aFExt;
++      const TopoDS_Shape* aShared =
++        mySharedExtensions != nullptr ? mySharedExtensions->Seek(aF) : nullptr;
++      if (aShared != nullptr)
++      {
++        // A copy of its topology, its surface the same
++        BRepBuilderAPI_Copy aCopy(*aShared, false);
++        aFExt = TopoDS::Face(aCopy.Shape());
++      }
++      else
++      {
++        BRepLib::ExtendFace(aF, anExtLength, true, true, true, true, aFExt);
++      }
+       theFaceExtFaceMap.Add(aF, aFExt);
+       myHistory->AddModified(aF, aFExt);
+     }
+@@ -931,6 +966,7 @@ private: //! @name Fields
+   // clang-format off
+   bool myRunParallel;                     //!< Defines the mode of processing of the single feature
+   double myMaximumFaceExtension = 0.0;    //!< Optional limit based on the gap width
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>* mySharedExtensions = nullptr; //!< Extensions shared by several features
+   bool myTrimByFacesBeyond;               //!< Trim the extended faces also by the faces beyond the adjacent ones
+   TopoDS_Shape myFeature;                             //!< Feature to remove
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>* myEFMap; //!< EF Connection map to find adjacent faces
+@@ -977,6 +1013,87 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     anFSMap;
+   TopExp::MapShapesAndAncestors(myInputShape, TopAbs_FACE, TopAbs_SOLID, anFSMap);
+ 
++  // The faces adjacent to several features on a surface other than an
++  // elementary one (a B-spline surface) are extended once, by the longest
++  // extension any of the features asks for, and each feature fills its gap
++  // from a copy of that face: extended on its own for each feature, the
++  // face put back together of the features' pieces kept them apart (each
++  // on a surface of its own), with edges across it where the gaps were.
++  mySharedExtensions.Clear();
++  {
++    NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>    aNbFeatures;
++    NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> aLength;
++    for (NCollection_List<TopoDS_Shape>::Iterator itFt(myFeatures); itFt.More(); itFt.Next())
++    {
++      const TopoDS_Shape& aFeature = itFt.Value();
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMFeature, aMAdjacent;
++      for (TopoDS_Iterator aIt(aFeature); aIt.More(); aIt.Next())
++      {
++        aMFeature.Add(aIt.Value());
++      }
++      for (TopoDS_Iterator aIt(aFeature); aIt.More(); aIt.Next())
++      {
++        for (TopExp_Explorer anExpE(aIt.Value(), TopAbs_EDGE); anExpE.More(); anExpE.Next())
++        {
++          const NCollection_List<TopoDS_Shape>* pLF = anEFMap.Seek(anExpE.Current());
++          if (pLF == nullptr)
++          {
++            continue;
++          }
++          for (NCollection_List<TopoDS_Shape>::Iterator itLF(*pLF); itLF.More(); itLF.Next())
++          {
++            if (!aMFeature.Contains(itLF.Value()))
++            {
++              aMAdjacent.Add(itLF.Value());
++            }
++          }
++        }
++      }
++      Bnd_Box aFeatureBox;
++      BRepBndLib::Add(aFeature, aFeatureBox);
++      const double aDiagonal   = sqrt(aFeatureBox.SquareExtent());
++      const double anExtLength = myMaximumFaceExtension > 0.0
++                                   ? std::min(aDiagonal, myMaximumFaceExtension)
++                                   : aDiagonal;
++      for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itA(aMAdjacent);
++           itA.More();
++           itA.Next())
++      {
++        const TopoDS_Shape&       aF    = itA.Value();
++        const GeomAbs_SurfaceType aType = BRepAdaptor_Surface(TopoDS::Face(aF), false).GetType();
++        if (aType == GeomAbs_Plane || aType == GeomAbs_Cylinder || aType == GeomAbs_Cone
++            || aType == GeomAbs_Sphere || aType == GeomAbs_Torus)
++        {
++          continue;
++        }
++        int* pNb = aNbFeatures.ChangeSeek(aF);
++        if (pNb == nullptr)
++        {
++          aNbFeatures.Bind(aF, 1);
++          aLength.Bind(aF, anExtLength);
++        }
++        else
++        {
++          ++(*pNb);
++          double& aL = aLength.ChangeFind(aF);
++          aL         = std::max(aL, anExtLength);
++        }
++      }
++    }
++    for (NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>::Iterator itN(aNbFeatures);
++         itN.More();
++         itN.Next())
++    {
++      if (itN.Value() < 2)
++      {
++        continue;
++      }
++      TopoDS_Face aFExt;
++      BRepLib::ExtendFace(TopoDS::Face(itN.Key()), aLength.Find(itN.Key()), true, true, true, true, aFExt);
++      mySharedExtensions.Bind(itN.Key(), aFExt);
++    }
++  }
++
+   // Tool for reconstruction of the faces adjacent to the feature
+   // in parallel threads if necessary.
+   VectorOfFillGap aVFG;
+@@ -991,6 +1108,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     aFG.SetFSConnectionMap(anFSMap);
+     aFG.SetRunParallel(myRunParallel);
+     aFG.SetMaximumFaceExtension(myMaximumFaceExtension);
++    aFG.SetSharedExtensions(&mySharedExtensions);
+   }
+ 
+   const int             aNbF = aVFG.Length();
+@@ -1057,6 +1175,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+       aFGBeyond.SetFSConnectionMap(anFSMap);
+       aFGBeyond.SetRunParallel(myRunParallel);
+       aFGBeyond.SetMaximumFaceExtension(myMaximumFaceExtension);
++      aFGBeyond.SetSharedExtensions(&mySharedExtensions);
+       aFGBeyond.SetTrimByFacesBeyond(true);
+       aFGBeyond.Perform();
+       if (aFGBeyond.HasFacesBeyond())
+@@ -1445,12 +1564,571 @@ void BOPAlgo_RemoveFeatures::UpdateHistory(const Message_ProgressRange& theRange
+ // purpose: Simplifies the result by removing extra edges and vertices
+ //          created during operation
+ //=======================================================================
++//! Whether the faces lie on the same sphere or cylinder (a piece of a face
++//! the gap filling put on the basis surface of the face's trimmed one).
++static bool OnSameElementarySurface(const TopoDS_Face& theF1, const TopoDS_Face& theF2)
++{
++  const BRepAdaptor_Surface aS1(theF1, false), aS2(theF2, false);
++  if (aS1.GetType() != aS2.GetType())
++  {
++    return false;
++  }
++  const double aTol = Precision::Confusion();
++  switch (aS1.GetType())
++  {
++    case GeomAbs_Sphere:
++      return aS1.Sphere().Location().Distance(aS2.Sphere().Location()) <= aTol
++             && std::abs(aS1.Sphere().Radius() - aS2.Sphere().Radius()) <= aTol;
++    case GeomAbs_Cylinder:
++      return std::abs(aS1.Cylinder().Radius() - aS2.Cylinder().Radius()) <= aTol
++             && aS1.Cylinder().Axis().IsParallel(aS2.Cylinder().Axis(), Precision::Angular())
++             && gp_Lin(aS1.Cylinder().Axis()).Distance(aS2.Cylinder().Location()) <= aTol;
++    default:
++      return false;
++  }
++}
++
++//! Chains of edges between the same two faces, met at vertices no other
++//! edge has, all on one line or one circle (a boundary the gap filling left
++//! in pieces, each on a curve of its own: the merge cannot join pieces on
++//! different curves), made one edge each on that line or circle, with its
++//! curves on both faces.
++static TopoDS_Shape MergeStraightChains(const TopoDS_Shape&                   theShape,
++                                        const occ::handle<BRepTools_History>& theHistory)
++{
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++    aVE, anEF;
++  TopExp::MapShapesAndUniqueAncestors(theShape, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++  TopExp::MapShapesAndUniqueAncestors(theShape, TopAbs_EDGE, TopAbs_FACE, anEF);
++  // The faces of an edge, when it has two.
++  const auto twoFaces = [&](const TopoDS_Shape& theE, TopoDS_Shape& theF1, TopoDS_Shape& theF2) {
++    const NCollection_List<TopoDS_Shape>* aLF = anEF.Seek(theE);
++    if (aLF == nullptr || aLF->Extent() != 2)
++    {
++      return false;
++    }
++    theF1 = aLF->First();
++    theF2 = aLF->Last();
++    return true;
++  };
++  const auto sameFaces = [&](const TopoDS_Shape& theE1, const TopoDS_Shape& theE2) {
++    TopoDS_Shape aA1, aA2, aB1, aB2;
++    return twoFaces(theE1, aA1, aA2) && twoFaces(theE2, aB1, aB2)
++           && ((aA1.IsSame(aB1) && aA2.IsSame(aB2)) || (aA1.IsSame(aB2) && aA2.IsSame(aB1)));
++  };
++  // The joints: vertices of two straight edges between the same two faces.
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aChainOf; // edge -> first edge
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++    aChains;
++  for (int i = 1; i <= aVE.Extent(); ++i)
++  {
++    const NCollection_List<TopoDS_Shape>& aLE = aVE(i);
++    if (aLE.Extent() != 2)
++    {
++      continue;
++    }
++    const TopoDS_Edge& aE1 = TopoDS::Edge(aLE.First());
++    const TopoDS_Edge& aE2 = TopoDS::Edge(aLE.Last());
++    if (BRep_Tool::Degenerated(aE1) || BRep_Tool::Degenerated(aE2) || !sameFaces(aE1, aE2))
++    {
++      continue;
++    }
++    // Join the chains of the two edges.
++    const TopoDS_Shape* aC1 = aChainOf.Seek(aE1);
++    const TopoDS_Shape* aC2 = aChainOf.Seek(aE2);
++    TopoDS_Shape        aKey = aC1 != nullptr ? *aC1 : (aC2 != nullptr ? *aC2 : TopoDS_Shape(aE1));
++    if (!aChains.Contains(aKey))
++    {
++      aChains.Add(aKey, NCollection_List<TopoDS_Shape>());
++    }
++    for (const TopoDS_Shape& aE : {TopoDS_Shape(aE1), TopoDS_Shape(aE2)})
++    {
++      const TopoDS_Shape* aC = aChainOf.Seek(aE);
++      if (aC == nullptr)
++      {
++        aChainOf.Bind(aE, aKey);
++        aChains.ChangeFromKey(aKey).Append(aE);
++      }
++      else if (!aC->IsSame(aKey))
++      {
++        // Two chains met: move the other one into this.
++        const TopoDS_Shape                    anOther = *aC;
++        const NCollection_List<TopoDS_Shape> aMove   = aChains.FindFromKey(anOther);
++        for (const TopoDS_Shape& aM : aMove)
++        {
++          aChainOf.Bind(aM, aKey);
++          aChains.ChangeFromKey(aKey).Append(aM);
++        }
++        aChains.ChangeFromKey(anOther).Clear();
++      }
++    }
++  }
++  occ::handle<BRepTools_ReShape> aRe = new BRepTools_ReShape();
++  bool                           isAny = false;
++  for (int i = 1; i <= aChains.Extent(); ++i)
++  {
++    const NCollection_List<TopoDS_Shape>& aChain = aChains(i);
++    if (aChain.Extent() < 2)
++    {
++      continue;
++    }
++    // The ends: the vertices of one edge of the chain only.
++    NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> aCount;
++    double                                                          aTol = 0.0;
++    for (const TopoDS_Shape& aE : aChain)
++    {
++      aTol = std::max(aTol, BRep_Tool::Tolerance(TopoDS::Edge(aE)));
++      for (TopExp_Explorer anExpV(aE, TopAbs_VERTEX); anExpV.More(); anExpV.Next())
++      {
++        int* aN = aCount.ChangeSeek(anExpV.Current());
++        if (aN == nullptr)
++        {
++          aCount.Bind(anExpV.Current(), 1);
++        }
++        else
++        {
++          ++(*aN);
++        }
++      }
++    }
++    NCollection_List<TopoDS_Shape> anEnds;
++    for (NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>::Iterator itC(aCount);
++         itC.More();
++         itC.Next())
++    {
++      if (itC.Value() == 1)
++      {
++        anEnds.Append(itC.Key());
++      }
++    }
++    if (anEnds.Extent() != 2)
++    {
++      continue;
++    }
++    // The chain walked from the end on the side the first edge starts.
++    const TopoDS_Edge aFirst = TopoDS::Edge(aChain.First().Oriented(TopAbs_FORWARD));
++    TopoDS_Vertex     aFV1, aFV2;
++    TopExp::Vertices(aFirst, aFV1, aFV2);
++    TopoDS_Vertex aVa;
++    {
++      TopoDS_Shape aEdge = aFirst, aV = aFV1;
++      for (int aGuard = 0; aGuard <= aChain.Extent() && aVa.IsNull(); ++aGuard)
++      {
++        if (aCount.Find(aV) == 1)
++        {
++          aVa = TopoDS::Vertex(aV);
++          break;
++        }
++        // The other edge of the chain at aV, and its other vertex.
++        TopoDS_Shape aNext;
++        for (const TopoDS_Shape& aE : aChain)
++        {
++          if (aE.IsSame(aEdge))
++          {
++            continue;
++          }
++          for (TopExp_Explorer anExpV(aE, TopAbs_VERTEX); anExpV.More(); anExpV.Next())
++          {
++            if (anExpV.Current().IsSame(aV))
++            {
++              aNext = aE;
++            }
++          }
++        }
++        if (aNext.IsNull())
++        {
++          break;
++        }
++        TopoDS_Vertex aN1, aN2;
++        TopExp::Vertices(TopoDS::Edge(aNext), aN1, aN2);
++        aV    = aN1.IsSame(aV) ? aN2 : aN1;
++        aEdge = aNext;
++      }
++    }
++    if (aVa.IsNull())
++    {
++      continue;
++    }
++    TopoDS_Vertex aVb = TopoDS::Vertex(anEnds.First().IsSame(aVa) ? anEnds.Last() : anEnds.First());
++    aVa.Orientation(TopAbs_FORWARD);
++    aVb.Orientation(TopAbs_FORWARD);
++    const gp_Pnt aPa = BRep_Tool::Pnt(aVa), aPb = BRep_Tool::Pnt(aVb);
++    // A point inside the chain: the middle of its longest edge.
++    gp_Pnt aPm;
++    {
++      double aLongest = -1.0;
++      for (const TopoDS_Shape& aE : aChain)
++      {
++        BRepAdaptor_Curve aC(TopoDS::Edge(aE));
++        const gp_Pnt      aP1 = aC.Value(aC.FirstParameter()), aP2 = aC.Value(aC.LastParameter());
++        if (aP1.Distance(aP2) > aLongest)
++        {
++          aLongest = aP1.Distance(aP2);
++          aPm      = aC.Value(0.5 * (aC.FirstParameter() + aC.LastParameter()));
++        }
++      }
++    }
++    // The chain's points all within the tolerance of the curve.
++    const auto onCurve = [&](const occ::handle<Geom_Curve>& theCurve) {
++      GeomAPI_ProjectPointOnCurve aProj;
++      for (const TopoDS_Shape& aE : aChain)
++      {
++        BRepAdaptor_Curve aC(TopoDS::Edge(aE));
++        for (int k = 0; k <= 4; ++k)
++        {
++          aProj.Init(aC.Value(aC.FirstParameter() + (aC.LastParameter() - aC.FirstParameter()) * k / 4.0),
++                     theCurve);
++          if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aTol)
++          {
++            return false;
++          }
++        }
++      }
++      return true;
++    };
++    occ::handle<Geom_Curve> aCurve;
++    if (aPa.Distance(aPb) > aTol)
++    {
++      occ::handle<Geom_Curve> aLine = new Geom_Line(aPa, gp_Dir(gp_Vec(aPa, aPb)));
++      if (onCurve(aLine))
++      {
++        aCurve = new Geom_TrimmedCurve(aLine, 0.0, aPa.Distance(aPb));
++      }
++    }
++    if (aCurve.IsNull())
++    {
++      GC_MakeArcOfCircle anArc(aPa, aPm, aPb);
++      if (anArc.IsDone())
++      {
++        occ::handle<Geom_TrimmedCurve> aArc = anArc.Value();
++        if (onCurve(aArc->BasisCurve()))
++        {
++          aCurve = aArc;
++        }
++      }
++    }
++    TopoDS_Shape aF1, aF2;
++    if (aCurve.IsNull() || !twoFaces(aChain.First(), aF1, aF2))
++    {
++      continue;
++    }
++    BRepBuilderAPI_MakeEdge aMakeEdge(aCurve, aVa, aVb);
++    if (!aMakeEdge.IsDone())
++    {
++      continue;
++    }
++    TopoDS_Edge aNew = aMakeEdge.Edge();
++    BRep_Builder().UpdateEdge(aNew, aTol);
++    bool hasCurves = true;
++    for (const TopoDS_Shape& aF : {aF1, aF2})
++    {
++      occ::handle<ShapeFix_Edge> aFix = new ShapeFix_Edge();
++      aFix->FixAddPCurve(aNew, TopoDS::Face(aF), false, aTol);
++      double aT1, aT2;
++      hasCurves = hasCurves && !BRep_Tool::CurveOnSurface(aNew, TopoDS::Face(aF), aT1, aT2).IsNull();
++    }
++    if (!hasCurves)
++    {
++      continue;
++    }
++    BRepLib::SameParameter(aNew, aTol);
++    aRe->Replace(aFirst, aNew);
++    for (NCollection_List<TopoDS_Shape>::Iterator itE(aChain); itE.More(); itE.Next())
++    {
++      if (!itE.Value().IsSame(aFirst))
++      {
++        aRe->Remove(itE.Value());
++      }
++    }
++    isAny = true;
++  }
++  if (!isAny)
++  {
++    return theShape;
++  }
++  const TopoDS_Shape aResult = aRe->Apply(theShape);
++  if (!theHistory.IsNull())
++  {
++    theHistory->Merge(aRe->History());
++  }
++  return aResult;
++}
++
++//! Puts the pieces of each face of the input back together where the gap
++//! filling left them apart, so that the merge makes one face of them:
++//! - a piece on the shared extension of a face's surface that lies within
++//!   that surface's bounds is put on that surface (the extension keeps the
++//!   surface's parameters, so its curves on the surface stay as they are);
++//! - an edge of the input between two pieces of the same face of the input
++//!   (which the merge keeps, as an input's edge) becomes a copy of its own,
++//!   as do the edges of the pieces moved (the input's edges are not touched).
++static TopoDS_Shape JoinPieces(
++  const TopoDS_Shape&                                                             theShape,
++  const TopoDS_Shape&                                                             theInput,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theShared,
++  const occ::handle<BRepTools_History>&                                           theHistory)
++{
++  if (theHistory.IsNull())
++  {
++    return theShape;
++  }
++  BRep_Builder                                                  aBB;
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aResFaces;
++  TopExp::MapShapes(theShape, TopAbs_FACE, aResFaces);
++  // The faces to put on the surface of the face of the input they extend.
++  NCollection_IndexedDataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aMoved;
++  for (int i = 1; i <= aResFaces.Extent(); ++i)
++  {
++    const TopoDS_Face&        aF = TopoDS::Face(aResFaces(i));
++    TopLoc_Location           aL;
++    occ::handle<Geom_Surface> aS = BRep_Tool::Surface(aF, aL);
++    for (NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itS(
++           theShared);
++         itS.More();
++         itS.Next())
++    {
++      TopLoc_Location aLE;
++      if (BRep_Tool::Surface(TopoDS::Face(itS.Value()), aLE) != aS || !(aLE == aL))
++      {
++        continue;
++      }
++      TopLoc_Location                  aLO;
++      const occ::handle<Geom_Surface>& aSO = BRep_Tool::Surface(TopoDS::Face(itS.Key()), aLO);
++      double aSU1, aSU2, aSV1, aSV2, aU1, aU2, aV1, aV2;
++      aSO->Bounds(aSU1, aSU2, aSV1, aSV2);
++      BRepTools::UVBounds(aF, aU1, aU2, aV1, aV2);
++      const double aEpsU = 1.0e-6 * std::max(1.0, aSU2 - aSU1);
++      const double aEpsV = 1.0e-6 * std::max(1.0, aSV2 - aSV1);
++      bool         isIn  = aU1 >= aSU1 - aEpsU && aU2 <= aSU2 + aEpsU && aV1 >= aSV1 - aEpsV
++                  && aV2 <= aSV2 + aEpsV;
++      for (int k = 0; k < 3 && isIn; ++k)
++      {
++        const double aU = aU1 + (aU2 - aU1) * (0.25 + 0.25 * k);
++        const double aV = aV1 + (aV2 - aV1) * (0.75 - 0.25 * k);
++        isIn = aS->Value(aU, aV).Transformed(aL.Transformation()).Distance(
++                 aSO->Value(aU, aV).Transformed(aLO.Transformation()))
++               <= Precision::Confusion();
++      }
++      if (isIn)
++      {
++        aMoved.Add(aF, itS.Key());
++      }
++      break;
++    }
++  }
++  // A face on a trimmed surface whose basis surface another face lies on
++  // (the piece the gap filling put on the basis surface of a face of the
++  // input stored on a trimmed one): put on the basis surface, whose
++  // parameters the trimmed surface keeps.
++  for (int i = 1; i <= aResFaces.Extent(); ++i)
++  {
++    const TopoDS_Face&                           aF = TopoDS::Face(aResFaces(i));
++    TopLoc_Location                              aL;
++    occ::handle<Geom_RectangularTrimmedSurface> aRTS =
++      occ::down_cast<Geom_RectangularTrimmedSurface>(BRep_Tool::Surface(aF, aL));
++    if (aRTS.IsNull() || aMoved.Contains(aF))
++    {
++      continue;
++    }
++    for (int j = 1; j <= aResFaces.Extent(); ++j)
++    {
++      TopLoc_Location aLB;
++      if (j != i && BRep_Tool::Surface(TopoDS::Face(aResFaces(j)), aLB) == aRTS->BasisSurface()
++          && aLB == aL)
++      {
++        aMoved.Add(aF, aResFaces(j));
++        break;
++      }
++    }
++  }
++  // Faces beside each other on the same sphere or cylinder held by two
++  // surfaces with the same parameters (a piece the gap filling put on a
++  // copy of the surface of the face of the input): the one put on the
++  // other's surface.
++  {
++    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++      anEFAll;
++    TopExp::MapShapesAndUniqueAncestors(theShape, TopAbs_EDGE, TopAbs_FACE, anEFAll);
++    for (int i = 1; i <= anEFAll.Extent(); ++i)
++    {
++      const NCollection_List<TopoDS_Shape>& aLF = anEFAll(i);
++      if (aLF.Extent() != 2)
++      {
++        continue;
++      }
++      const TopoDS_Face& aA = TopoDS::Face(aLF.First());
++      const TopoDS_Face& aB = TopoDS::Face(aLF.Last());
++      if (aMoved.Contains(aA) || aMoved.Contains(aB) || !OnSameElementarySurface(aA, aB))
++      {
++        continue;
++      }
++      TopLoc_Location                  aLA, aLB;
++      const occ::handle<Geom_Surface>& aSA = BRep_Tool::Surface(aA, aLA);
++      const occ::handle<Geom_Surface>& aSB = BRep_Tool::Surface(aB, aLB);
++      if (aSA == aSB && aLA == aLB)
++      {
++        continue;
++      }
++      double aU1, aU2, aV1, aV2;
++      BRepTools::UVBounds(aA, aU1, aU2, aV1, aV2);
++      bool isSame = true;
++      for (int k = 0; k < 3 && isSame; ++k)
++      {
++        const double aU = aU1 + (aU2 - aU1) * (0.25 + 0.25 * k);
++        const double aV = aV1 + (aV2 - aV1) * (0.75 - 0.25 * k);
++        isSame = aSA->Value(aU, aV).Transformed(aLA.Transformation()).Distance(
++                   aSB->Value(aU, aV).Transformed(aLB.Transformation()))
++                 <= Precision::Confusion();
++      }
++      if (isSame)
++      {
++        aMoved.Add(aA, aB);
++      }
++    }
++  }
++  // The edges to copy.
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aToCopy;
++  for (int i = 1; i <= aMoved.Extent(); ++i)
++  {
++    for (TopExp_Explorer anExpE(aMoved.FindKey(i), TopAbs_EDGE); anExpE.More(); anExpE.Next())
++    {
++      aToCopy.Add(anExpE.Current().Oriented(TopAbs_FORWARD));
++    }
++  }
++  {
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anInputEdges;
++    TopExp::MapShapes(theInput, TopAbs_EDGE, anInputEdges);
++    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++      anEF;
++    TopExp::MapShapesAndAncestors(theShape, TopAbs_EDGE, TopAbs_FACE, anEF);
++    // The face of the input each face of the result comes from.
++    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> anOrigin;
++    for (TopExp_Explorer anExpF(theInput, TopAbs_FACE); anExpF.More(); anExpF.Next())
++    {
++      const TopoDS_Shape& anIF = anExpF.Current();
++      if (aResFaces.Contains(anIF))
++      {
++        anOrigin.Bind(anIF, anIF);
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator itM(theHistory->Modified(anIF)); itM.More();
++           itM.Next())
++      {
++        if (aResFaces.Contains(itM.Value()) && !anOrigin.IsBound(itM.Value()))
++        {
++          anOrigin.Bind(itM.Value(), anIF);
++        }
++      }
++    }
++    for (int i = 1; i <= anEF.Extent(); ++i)
++    {
++      const TopoDS_Shape&                   aE  = anEF.FindKey(i);
++      const NCollection_List<TopoDS_Shape>& aLF = anEF(i);
++      if (aLF.Extent() != 2 || !anInputEdges.Contains(aE) || BRep_Tool::Degenerated(TopoDS::Edge(aE)))
++      {
++        continue;
++      }
++      if (aLF.First().IsSame(aLF.Last()))
++      {
++        continue;
++      }
++      const TopoDS_Shape* aO1 = anOrigin.Seek(aLF.First());
++      const TopoDS_Shape* aO2 = anOrigin.Seek(aLF.Last());
++      // (Faces of different faces of the input stay apart: two halves of a
++      // sphere the input has split at its seam are not joined across it.)
++      if (aO1 != nullptr && aO2 != nullptr && aO1->IsSame(*aO2))
++      {
++        aToCopy.Add(aE.Oriented(TopAbs_FORWARD));
++      }
++    }
++  }
++  if (aToCopy.IsEmpty())
++  {
++    return theShape;
++  }
++  occ::handle<BRepTools_ReShape> aReEdges = new BRepTools_ReShape();
++  for (int i = 1; i <= aToCopy.Extent(); ++i)
++  {
++    const TopoDS_Shape& aE    = aToCopy(i);
++    TopoDS_Shape        aCopy = aE.EmptyCopied();
++    for (TopoDS_Iterator itV(aE, false, true); itV.More(); itV.Next())
++    {
++      aBB.Add(aCopy, itV.Value());
++    }
++    aCopy.Closed(aE.Closed());
++    aReEdges->Replace(aE, aCopy);
++  }
++  const TopoDS_Shape             aWithCopies = aReEdges->Apply(theShape);
++  occ::handle<BRepTools_ReShape> aReFaces    = new BRepTools_ReShape();
++  for (int i = 1; i <= aMoved.Extent(); ++i)
++  {
++    const TopoDS_Face                aF = TopoDS::Face(aReEdges->Value(aMoved.FindKey(i)));
++    TopLoc_Location                  aLO;
++    const occ::handle<Geom_Surface>& aSO = BRep_Tool::Surface(TopoDS::Face(aMoved(i)), aLO);
++    TopoDS_Face                      aNF;
++    aBB.MakeFace(aNF, aSO, aLO, BRep_Tool::Tolerance(aF));
++    const TopoDS_Face aFF = TopoDS::Face(aF.Oriented(TopAbs_FORWARD));
++    for (TopoDS_Iterator itW(aFF, false, true); itW.More(); itW.Next())
++    {
++      aBB.Add(aNF, itW.Value());
++    }
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aDone;
++    for (TopExp_Explorer anExpE(aFF, TopAbs_EDGE); anExpE.More(); anExpE.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(anExpE.Current());
++      if (!aDone.Add(aE.Oriented(TopAbs_FORWARD)))
++      {
++        continue;
++      }
++      double       aT1, aT2;
++      const double aTol = BRep_Tool::Tolerance(aE);
++      if (BRep_Tool::IsClosed(aE, aFF))
++      {
++        const TopoDS_Edge         aEF = TopoDS::Edge(aE.Oriented(TopAbs_FORWARD));
++        const TopoDS_Edge         aER = TopoDS::Edge(aE.Oriented(TopAbs_REVERSED));
++        occ::handle<Geom2d_Curve> aC1 = BRep_Tool::CurveOnSurface(aEF, aFF, aT1, aT2);
++        occ::handle<Geom2d_Curve> aC2 = BRep_Tool::CurveOnSurface(aER, aFF, aT1, aT2);
++        if (aC1.IsNull() || aC2.IsNull())
++        {
++          return theShape;
++        }
++        aBB.UpdateEdge(aEF, aC1, aC2, aSO, aLO, aTol);
++      }
++      else
++      {
++        occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(aE, aFF, aT1, aT2);
++        if (aC.IsNull())
++        {
++          return theShape;
++        }
++        aBB.UpdateEdge(aE, aC, aSO, aLO, aTol);
++      }
++      aBB.Range(aE, aSO, aLO, aT1, aT2);
++    }
++    aReFaces->Replace(aFF, aNF);
++  }
++  const TopoDS_Shape aResult = aReFaces->Apply(aWithCopies);
++  theHistory->Merge(aReEdges->History());
++  theHistory->Merge(aReFaces->History());
++  return aResult;
++}
++
+ void BOPAlgo_RemoveFeatures::SimplifyResult(const Message_ProgressRange& theRange)
+ {
+   if (myShape.IsSame(myInputShape))
+   {
+     return;
+   }
++  // The pieces of each face of the input put back together where the gap
++  // filling left them apart (JoinPieces), so that the merge makes one face
++  // of them.
++  {
++    const TopoDS_Shape aMoved = JoinPieces(myShape, myInputShape, mySharedExtensions, myHistory);
++    if (!aMoved.IsSame(myShape))
++    {
++      myShape = aMoved;
++      myMapShape.Clear();
++    }
++  }
+   Message_ProgressScope aPSOuter(theRange, "Simplifyingthe result", 2);
+   // Avoid removal of the input edges and vertices
+   if (myMapShape.IsEmpty())
+@@ -1556,6 +2234,12 @@ void BOPAlgo_RemoveFeatures::SimplifyResult(const Message_ProgressRange& theRang
+   {
+     myHistory->Merge(aSDTool->History());
+   }
++  if (!mySharedExtensions.IsEmpty())
++  {
++    // The straight boundaries of the faces put back together, in pieces
++    // the merge could not join, made one edge each.
++    myShape = MergeStraightChains(myShape, HasHistory() ? myHistory : occ::handle<BRepTools_History>());
++  }
+ }
+ 
+ //=======================================================================
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
+index f3a049ac..d993f681 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
+@@ -27,6 +27,7 @@
+ #include <NCollection_IndexedDataMap.hxx>
+ #include <NCollection_IndexedMap.hxx>
+ #include <NCollection_Map.hxx>
++#include <NCollection_DataMap.hxx>
+ 
+ //! The RemoveFeatures algorithm is intended for reconstruction of
+ //! the shape by removal of the unwanted parts from it. These parts can
+@@ -208,6 +209,7 @@ public: //! @name Clearing the contents of the algorithm
+     myFacesToRemove.Clear();
+     myFeatures.Clear();
+     myInputsMap.Clear();
++    mySharedExtensions.Clear();
+   }
+ 
+ protected: //! @name Protected methods performing the removal
+@@ -279,6 +281,8 @@ protected: //! @name Fields
+                                              //! (each feature is a compound of faces)
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>
+     myInputsMap; //!< Map of all sub-shapes of the input shape
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>
++    mySharedExtensions; //!< The extensions of adjacent faces several features share
+ };
+ 
+ #endif // _BOPAlgo_RemoveFeatures_HeaderFile
 diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
-index 6a393630..6289081c 100644
+index a998fbe0..2927d810 100644
 --- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
 +++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
 @@ -62,6 +62,8 @@
@@ -33,7 +849,7 @@ index 6a393630..6289081c 100644
  
  //=======================================================================
  // function : AcrossToCap
-@@ -891,6 +893,138 @@ static bool AlongAPiece(const TopoDS_Edge& theNE, const TopoDS_Shape& theC, cons
+@@ -910,6 +912,138 @@ static bool AlongAPiece(const TopoDS_Edge& theNE, const TopoDS_Shape& theC, cons
    return true;
  }
  
@@ -172,7 +988,7 @@ index 6a393630..6289081c 100644
  //=================================================================================================
  
  void BRepOffset_Inter3d::ConnexIntByInt(
-@@ -1360,8 +1494,20 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+@@ -1379,8 +1513,20 @@ void BRepOffset_Inter3d::ConnexIntByInt(
                {
                  if (it1.Value().IsSame(aNE))
                  {

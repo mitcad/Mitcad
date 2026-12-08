@@ -86,6 +86,7 @@
 #include "../files/IamMissingFiles.hpp"
 #include "../files/NewDesignPreset.hpp"
 #include "../files/NewDesignSave.hpp"
+#include "../files/StartAction.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/BoostButton.hpp"
 #include "../framework/DiscordButton.hpp"
@@ -108,6 +109,7 @@
 #include "../framework/CommandSearch.hpp"
 #include "../framework/CompactView.hpp"
 #include "CubePlace.hpp"
+#include "PanelLayoutsPreference.hpp"
 #include "../framework/SettingsWindow.hpp"
 #include "../framework/StartupPreferences.hpp"
 #include "../framework/Theme.hpp"
@@ -366,10 +368,10 @@ const PreferencePage kAllPreferencePages[] = {
      "autosave recovery activate component ask picked face units inch new design "
      "browser features used sketches consumed language tolerance import temperature fahrenheit celsius "
      "tabs windows open_designs folder version native macos extrude operation new_body join cut automatic "
-     "save new_design computer project remote remember"},
+     "save new_design computer project remote remember decimal decimals places precision resolution"},
     {"navigation", QT_TRANSLATE_NOOP("View", "Navigation"),
-     "mouse orbit pan zoom scheme shortcuts bindings custom trackpad 3d_mouse space speed arrow key step "
-     "orbit_center cursor constrained reverse smooth transitions scroll turntable turntable_speed spin"},
+     "mouse mapping preset orbit pan zoom scheme shortcuts bindings custom trackpad 3d_mouse space speed arrow key "
+     "step orbit_center cursor constrained reverse smooth transitions scroll turntable turntable_speed spin"},
     {"display", QT_TRANSLATE_NOOP("View", "Display"),
      "camera perspective orthographic orientation view cube projection follow background environment render device gpu cuda worker optix ghost inactive components pick priority layout docked floating browser background rows card "
      "focal_length lens field_of_view anaglyph stereo "
@@ -407,12 +409,14 @@ const PreferencePage kAllPreferencePages[] = {
     // Apply Fit on sketch edit and Fit zoom (mitcad#3214).
     // Fade bodies (mitcad#3236).
     // Show viewport size (mitcad#3234).
+    // Trailing zeros of new designs' sketch lengths and angles, and the
+    // angles' places (mitcad#3618).
     {"sketch", QT_TRANSLATE_NOOP("View", "Sketch"),
      "sketch dimension first scale proportion drawn size click select selection add ctrl multiple "
      "esc escape leave exit finish unchanged profile profiles shade shading project edges face "
      "hide hidden show shown visible visibility used extrude feature eye "
      "fit zoom frame framing percent percentage fade faded faint transparent transparency bodies body "
-     "viewport width height extent span"},
+     "viewport width height extent span decimal decimals places precision trailing zeros trim angle angles"},
     // The suppliers' shops: the region of the product links and the shops
     // the Supplier filters start with (mitcad#950).
     {"suppliers", QT_TRANSLATE_NOOP("View", "Suppliers"),
@@ -1337,6 +1341,15 @@ void ViewController::syncChecks() {
 }
 
 void ViewController::setStyle(VisualStyle style) {
+  // An ordinary visual style ends the rendered view (mitcad#3777), also the
+  // one that was chosen under it: the worker stops, its frame leaves the
+  // view (a frame still on its way is not shown, RenderMode::showFrame) and
+  // the style shows with this one choice; View › Visual Style and the
+  // navigation bar check it with Rendered off (syncChecks).
+  if (m_render != nullptr && m_render->isEnabled()) {
+    m_render->setEnabled(false); // logs "Rendered view off"
+    qDebug().noquote() << QStringLiteral("Rendered view left for visual style %1").arg(visualStyleName(style));
+  }
   m_settings.style = style;
   m_settings.save();
   m_viewer.setVisualStyle(style);
@@ -1981,6 +1994,36 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   newDesignUnits->setCurrentText(general->newDesignUnits);
   newDesignUnits->setToolTip(tr("The length unit new designs start in; opened files keep their own"));
   generalForm->addRow(tr("Default &units for new designs:"), newDesignUnits);
+  // The decimal places sketch lengths start with in a new design
+  // (mitcad#3618), one choice for each unit: the field shows the unit of
+  // Default units for new designs above, and what is set for one unit stays
+  // with it while another is chosen. Opened designs keep their own (the
+  // Units dialog changes a design's).
+  auto* sketchLengthDecimals = new QSpinBox;
+  sketchLengthDecimals->setObjectName(QStringLiteral("preferencesSketchLengthDecimals"));
+  sketchLengthDecimals->setRange(0, GeneralSettings::kMaxSketchDecimals);
+  sketchLengthDecimals->setToolTip(tr("How many decimal places sketch lengths show in new designs in this unit"));
+  generalForm->addRow(tr("Default sketch len&gth decimal places:"), sketchLengthDecimals);
+  const auto sketchPlaces = std::make_shared<QHash<QString, int>>(general->newDesignSketchLengthDecimals);
+  const auto sketchPlacesUnit = std::make_shared<QString>();
+  const auto showSketchPlaces = [sketchLengthDecimals, sketchPlaces, sketchPlacesUnit](const QString& unit) {
+    const QSignalBlocker blocker(sketchLengthDecimals);
+    *sketchPlacesUnit = unit;
+    sketchLengthDecimals->setValue(sketchPlaces->value(unit, GeneralSettings::kDefaultSketchDecimals));
+    qDebug().noquote() << QStringLiteral("Preferences sketch length decimal places shown: %1 for %2")
+                              .arg(sketchLengthDecimals->value())
+                              .arg(unit);
+  };
+  showSketchPlaces(newDesignUnits->currentText());
+  // Connected before the dialog's own change handling (below), which reads
+  // the places kept.
+  connect(sketchLengthDecimals, &QSpinBox::valueChanged, sketchLengthDecimals,
+          [sketchPlaces, sketchPlacesUnit](int places) {
+            if (!sketchPlacesUnit->isEmpty()) {
+              sketchPlaces->insert(*sketchPlacesUnit, places);
+            }
+          });
+  connect(newDesignUnits, &QComboBox::currentTextChanged, sketchLengthDecimals, showSketchPlaces);
   const auto showTolerance = [importTolerance, toleranceMillimetres, toleranceUnit](const QString& unit) {
     const QSignalBlocker blocker(importTolerance);
     const UnitLengthField field =
@@ -2066,6 +2109,18 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   newDesignPreset->setToolTip(tr("The preset Quick New and the Projects panel's New Design use; File › New "
                                  "Design… always asks"));
   generalForm->addRow(tr("Default design &preset:"), newDesignPreset);
+  // What an ordinary launch does (mitcad#3546, files/StartAction.hpp): the
+  // Start page (the default), New design, Open last design or Browse for a
+  // file; saved for the next launch, nothing to restart.
+  auto* startAction = new QComboBox;
+  startAction->setObjectName(QStringLiteral("preferencesStartAction"));
+  for (const StartAction action : startActions()) {
+    startAction->addItem(startActionLabel(action), startActionId(action));
+    startAction->setItemData(startAction->count() - 1, startActionToolTip(action), Qt::ToolTipRole);
+  }
+  startAction->setCurrentIndex(std::max(0, startAction->findData(general->startAction)));
+  startAction->setToolTip(tr("What MitCad does when it starts without a file; the Start page when that fails"));
+  generalForm->addRow(tr("Start action:"), startAction);
   // The operation a new Extrude starts with (mitcad#2164, GitHub
   // mitcad/Mitcad#496): chosen from the bodies its tool touches (mitcad#289,
   // the default) or New Body. Saved when the dialog is accepted, at once in
@@ -2213,15 +2268,15 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   }
   // Sort menus (mitcad#3260, GitHub mitcad/Mitcad#1001; framework/MenuSort):
   // off by default, the toolbar's group menus and the view's, the
-  // browser's and the timeline's context menus (mitcad#3498) in their
-  // configured order; on, from A to Z within each section. Saved when the
+  // browser's and the timeline's context menus (mitcad#3498) and the
+  // navigation bar's and the View menu's Visual Style (mitcad#3635) in
+  // their configured order; on, from A to Z across separators. Saved when the
   // dialog is accepted, at once in the Settings window; every window's
   // toolbar makes its menus again.
   auto* sortMenusBox = new QCheckBox(tr("Sort &menus alphabetically"));
   sortMenusBox->setObjectName(QStringLiteral("sortMenus"));
   sortMenusBox->setChecked(sortMenus());
-  sortMenusBox->setToolTip(tr("Lists toolbar menus and the view's, browser's and timeline's context menus "
-                              "A to Z by section"));
+  sortMenusBox->setToolTip(tr("Lists toolbar, context, navigation bar and View › Visual Style menus A to Z"));
   control(generalForm, sortMenusBox);
   const auto applySortMenus = [sortMenusBox] {
     const bool on = sortMenusBox->isChecked();
@@ -2876,6 +2931,85 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, viewportSize, applyViewportSize);
   }
+  // How new designs' sketch readouts show numbers beside the lengths'
+  // places of General (mitcad#3618): decimal lengths without trailing
+  // zeros, the angles' places and their trailing zeros. A new design takes
+  // them as its own; opened designs keep theirs (the Units dialog changes a
+  // design's). Without trailing zeros a value shows at most its places, so
+  // at least one. Saved when the dialog is accepted, at once in the
+  // Settings window.
+  const SketchNumberSettings sketchNumbers = SketchNumberSettings::load();
+  auto* trimLengths = new QCheckBox(tr("&Trim trailing zeros from sketch lengths"));
+  trimLengths->setObjectName(QStringLiteral("preferencesTrimSketchLengths"));
+  trimLengths->setChecked(sketchNumbers.lengthTrim);
+  trimLengths->setToolTip(tr("New designs show sketch lengths at most with their decimal places, without zeros at "
+                             "the end"));
+  control(sketchForm, trimLengths);
+  auto* angleDecimals = new QSpinBox;
+  angleDecimals->setObjectName(QStringLiteral("preferencesSketchAngleDecimals"));
+  angleDecimals->setRange(0, GeneralSettings::kMaxSketchDecimals);
+  angleDecimals->setValue(sketchNumbers.angleDecimals);
+  angleDecimals->setToolTip(tr("How many decimal places sketch angles show in degrees in new designs"));
+  sketchForm->addRow(tr("Sketch an&gle decimal places:"), angleDecimals);
+  auto* trimAngles = new QCheckBox(tr("T&rim trailing zeros from sketch angles"));
+  trimAngles->setObjectName(QStringLiteral("preferencesTrimSketchAngles"));
+  trimAngles->setChecked(sketchNumbers.angleTrim);
+  trimAngles->setToolTip(tr("New designs show sketch angles at most with their decimal places, without zeros at "
+                            "the end"));
+  control(sketchForm, trimAngles);
+  // At least one place while trailing zeros are trimmed.
+  sketchLengthDecimals->setMinimum(sketchNumbers.lengthTrim ? 1 : 0);
+  angleDecimals->setMinimum(sketchNumbers.angleTrim ? 1 : 0);
+  connect(trimLengths, &QCheckBox::toggled, sketchLengthDecimals,
+          [sketchLengthDecimals](bool on) { sketchLengthDecimals->setMinimum(on ? 1 : 0); });
+  connect(trimAngles, &QCheckBox::toggled, angleDecimals,
+          [angleDecimals](bool on) { angleDecimals->setMinimum(on ? 1 : 0); });
+  const auto applySketchNumbers = [trimLengths, angleDecimals, trimAngles] {
+    SketchNumberSettings chosen;
+    chosen.lengthTrim = trimLengths->isChecked();
+    chosen.angleDecimals = angleDecimals->value();
+    chosen.angleTrim = trimAngles->isChecked();
+    if (chosen == SketchNumberSettings::load()) {
+      return;
+    }
+    chosen.save();
+    qDebug().noquote() << QStringLiteral("Preferences: trim trailing zeros from sketch lengths %1, sketch angle "
+                                         "decimal places %2, trim trailing zeros from sketch angles %3")
+                              .arg(onOff(chosen.lengthTrim))
+                              .arg(chosen.angleDecimals)
+                              .arg(onOff(chosen.angleTrim));
+  };
+  if (window != nullptr) {
+    connect(trimLengths, &QCheckBox::toggled, host, saving(applySketchNumbers));
+    connect(angleDecimals, &QSpinBox::valueChanged, host, saving(applySketchNumbers));
+    connect(trimAngles, &QCheckBox::toggled, host, saving(applySketchNumbers));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, trimLengths, applySketchNumbers);
+  }
+  // Show sketch points (mitcad#3625), off by default: whether the points of
+  // sketches get markers, the edited sketch's, the finished ones' shown in
+  // the 3D view and 3D sketches'. Every window and its Sketch Palette's
+  // Show points take a change at once (sketchPointsChanged). Alt+K:
+  // Alt+T on this page goes to Trim trailing zeros from sketch lengths.
+  auto* sketchPoints = new QCheckBox(tr("Show s&ketch points"));
+  sketchPoints->setObjectName(QStringLiteral("showSketchPoints"));
+  sketchPoints->setChecked(sketch::showSketchPoints());
+  sketchPoints->setToolTip(
+      tr("Draw the points on curves in every sketch; the Sketch Palette's Show points starts from this"));
+  control(sketchForm, sketchPoints);
+  const auto applySketchPoints = [sketchPoints] {
+    const bool on = sketchPoints->isChecked();
+    if (on == sketch::showSketchPoints()) {
+      return;
+    }
+    sketch::saveShowSketchPoints(on);
+    qDebug().noquote() << QStringLiteral("Preferences: show sketch points %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(sketchPoints, &QCheckBox::toggled, host, saving(applySketchPoints));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, sketchPoints, applySketchPoints);
+  }
   groups.insert(QStringLiteral("sketch"), sketchBox);
   // Suppliers (mitcad#950): the region of the product links and the shops
   // the Supplier filters start with. Saved when the dialog is accepted, at
@@ -2962,6 +3096,30 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(activationAction, &QComboBox::currentIndexChanged, host, saving(applyActivationAction));
   } else {
     connect(dialog.get(), &QDialog::accepted, activationAction, applyActivationAction);
+  }
+  // Edit in Place from a linked component's row (mitcad#3617): off by
+  // default, the row's Activate radio button disabled and no row gesture
+  // loading a source; on, its place the Edit in Place button and a
+  // double-click on the row of an Assembly design starting it. Saved when
+  // the dialog is accepted, at once in the Settings window.
+  auto* linkedRowEdit = new QCheckBox(tr("Start Edit in Place from a linked component's row"));
+  linkedRowEdit->setObjectName(QStringLiteral("preferencesLinkedRowEditInPlace"));
+  linkedRowEdit->setChecked(browserLinkedRowEditInPlace());
+  linkedRowEdit->setToolTip(
+      tr("Adds an Edit in Place button to a linked component's Browser row; a double-click starts it too"));
+  control(assemblyForm, linkedRowEdit);
+  const auto applyLinkedRowEdit = [linkedRowEdit] {
+    if (linkedRowEdit->isChecked() == browserLinkedRowEditInPlace()) {
+      return;
+    }
+    setBrowserLinkedRowEditInPlace(linkedRowEdit->isChecked());
+    qDebug().noquote() << QStringLiteral("Preferences: Edit in Place from a linked component's row %1")
+                              .arg(linkedRowEdit->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
+  };
+  if (window != nullptr) {
+    connect(linkedRowEdit, &QCheckBox::toggled, host, saving(applyLinkedRowEdit));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, linkedRowEdit, applyLinkedRowEdit);
   }
   // The folders the Missing Files dialog of an .iam import searched
   // (mitcad#2658), which the next imports search first: listed, the one
@@ -4064,7 +4222,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   auto* restoreLayout = new QPushButton(tr("Restore Default Layout"));
   restoreLayout->setObjectName(QStringLiteral("restoreDefaultLayout"));
   restoreLayout->setToolTip(
-      tr("Puts the toolbar, the menus and the Docked layout's panels back in their default places"));
+      tr("Puts the toolbar, menus, Timeline and Docked layout's panels back in their default places"));
   restoreLayout->setAutoDefault(false);
   connect(restoreLayout, &QPushButton::clicked, restoreLayout, [] {
     CommandLayoutStore::instance().restoreDefault();
@@ -4087,6 +4245,17 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     quickAccess->setMinimumWidth(quickAccess->sizeHint().width() + 8);
   }
   control(display, toolbarRow);
+  // Panel layouts (mitcad#3634, GitHub mitcad/Mitcad#1232,
+  // view/PanelLayoutsPreference.hpp): the captured arrangements of the
+  // Docked panels, the default one for new designs; each button acts at
+  // once. Only in the Docked layout, whose panels it captures. No mnemonic:
+  // every letter of its label is taken on this page.
+  if (chromeStyle() == ChromeStyle::Docked) {
+    auto* panelLayoutsLabel = new QLabel(tr("Panel layouts:"));
+    QWidget* panelLayouts = createPanelLayoutsEditor(displayBox);
+    panelLayoutsLabel->setBuddy(panelLayouts->findChild<QWidget*>(QStringLiteral("panelLayoutList")));
+    display->addRow(panelLayoutsLabel, panelLayouts);
+  }
   const auto applyRibbonLabels = [ribbonLabels] {
     const RibbonLabels chosen =
         ribbonLabelsFromId(ribbonLabels->currentData().toString()).value_or(RibbonLabels::IconsOnly);
@@ -4823,8 +4992,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   groups.insert(QStringLiteral("display"), displayBox);
 
   *commit = [this, general, top, bottom, navigation, camera, cubeProjection, background,
-             autosave, minutes, toleranceMillimetres, newDesignUnits, temperatureUnit, openInCurrent, openDesignsIn,
-             quitOnLastClose, newDesignSave, newDesignPreset,
+             autosave, minutes, toleranceMillimetres, newDesignUnits, sketchPlaces, temperatureUnit, openInCurrent,
+             openDesignsIn,
+             quitOnLastClose, newDesignSave, newDesignPreset, startAction,
              cacheBox, updatesBox, slicerBox, remoteBox, renderWorker,
              renderDevice, debugLog, debugLogApplied, texturesBox, agentsBox, chatBox, fontsBox, layoutChoice,
              layoutApplied, themeChoice, languageChoice] {
@@ -4915,6 +5085,18 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
                                 .arg(QString::number(chosen.importTolerance, 'g', 6));
     }
     chosen.newDesignUnits = newDesignUnits->currentText();
+    // Each unit's places for new designs (mitcad#3618).
+    chosen.newDesignSketchLengthDecimals = *sketchPlaces;
+    if (chosen.newDesignSketchLengthDecimals != general->newDesignSketchLengthDecimals) {
+      QStringList places;
+      for (const QString& unit : GeneralSettings::newDesignUnitChoices()) {
+        if (chosen.newDesignSketchLengthDecimals.contains(unit)) {
+          places << QStringLiteral("%1 %2").arg(chosen.sketchLengthDecimals(unit)).arg(unit);
+        }
+      }
+      qDebug().noquote() << QStringLiteral("Preferences: default sketch length decimal places %1")
+                                .arg(places.join(QStringLiteral(", ")));
+    }
     chosen.temperatureUnit = temperatureUnit->currentData().toString();
     chosen.openInCurrentWindow = openInCurrent->isChecked();
     chosen.openDesignsIn = openDesignsIn->currentData().toString();
@@ -4930,6 +5112,10 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     chosen.newDesignPreset = newDesignPreset->currentData().toString();
     if (chosen.newDesignPreset != general->newDesignPreset) {
       qDebug().noquote() << QStringLiteral("Preferences: default design preset %1").arg(chosen.newDesignPreset);
+    }
+    chosen.startAction = startAction->currentData().toString();
+    if (chosen.startAction != general->startAction) {
+      qDebug().noquote() << QStringLiteral("Preferences: start action %1").arg(chosen.startAction);
     }
     chosen.save();
     // The next new design takes it (mitcad#1036), and an untitled design
@@ -5228,12 +5414,14 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(minutes, &QSpinBox::valueChanged, host, changed);
     connect(importTolerance, &QDoubleSpinBox::valueChanged, host, changed);
     connect(newDesignUnits, &QComboBox::currentIndexChanged, host, changed);
+    connect(sketchLengthDecimals, &QSpinBox::valueChanged, host, changed);
     connect(temperatureUnit, &QComboBox::currentIndexChanged, host, changed);
     connect(openInCurrent, &QCheckBox::toggled, host, changed);
     connect(openDesignsIn, &QComboBox::currentIndexChanged, host, changed);
     connect(quitOnLastClose, &QCheckBox::toggled, host, changed);
     connect(newDesignSave, &QComboBox::currentIndexChanged, host, changed);
     connect(newDesignPreset, &QComboBox::currentIndexChanged, host, changed);
+    connect(startAction, &QComboBox::currentIndexChanged, host, changed);
     connect(cacheBox, &CachePreferencesBox::changed, host, changed);
     connect(texturesBox, &TexturePreferencesBox::changed, host, changed);
     connect(agentsBox, &mcp::AgentPreferencesBox::changed, host, changed);

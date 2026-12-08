@@ -66,8 +66,13 @@ EOF
 # since_mark "text": whether a line logged after the mark has the text.
 since_mark() { tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | grep -qF -- "$1"; }
 
+# A window high enough that Extrude's panel never scrolls (mitcad#3642: with
+# its Sketch and Manual Profile Selection rows it scrolled when the panel's
+# error message was revealed, after the fx button's place was logged).
+UI_SCREEN_HEIGHT=1100
 ui_start_display
 ui_start_app --open "$FILE"
+ui_step "a high window"          xdotool windowsize "$UI_WINDOW" 1280 1060
 ui_step "fit (F6), zoom out"     fit_view
 ui_expect_log "Timeline Extrude1 at" "the timeline is logged"
 grep -q "Failed features: [^n]" "$UI_LOG" && ui_fail "a feature failed"

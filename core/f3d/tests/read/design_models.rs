@@ -1173,8 +1173,10 @@ fn sweeps_and_lofts_match_the_reference_dumps() {
                 let theirs = sweep_inputs(item);
                 let mine = twins.get(k).map(|t| sweep_inputs(t));
                 // The options the stream decoder reads since mitcad#25 (a
-                // sweep's orientation, a loft's closed and solid flags, a
-                // pipe's section and hollow flag) where the dump has them.
+                // sweep's orientation, a loft's closed and solid flags and,
+                // since mitcad#2195, its Tangent Edges flag where the stream
+                // tells it, a pipe's section and hollow flag) where the dump
+                // has them.
                 let options = |i: &ir::TimelineItem| {
                     let d = i
                         .detail
@@ -1183,7 +1185,7 @@ fn sweeps_and_lofts_match_the_reference_dumps() {
                         .unwrap_or_default();
                     let keys: &[&str] = match kind {
                         "SweepFeature" => &["orientation"],
-                        "LoftFeature" => &["isClosed", "isSolid"],
+                        "LoftFeature" => &["isClosed", "isSolid", "isTangentEdgesMerged"],
                         _ => &["sectionType", "isHollow"],
                     };
                     keys.iter()

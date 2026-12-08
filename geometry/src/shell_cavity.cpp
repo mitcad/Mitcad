@@ -16,6 +16,7 @@
 
 #include <BOPAlgo_Alerts.hxx>
 #include <BOPAlgo_MakerVolume.hxx>
+#include <BOPDS_DS.hxx>
 #include <BOPTools_AlgoTools.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -85,6 +86,10 @@ constexpr double kTolerance = 1.0e-6;
 constexpr double kRayStart = 1.0e-4;
 // Samples per face along each parameter.
 constexpr int kSamples = 5;
+// At most this many points between faces nearer than twice the wall are
+// classified against an open shell's wall (open_wall_crossing_error), so that the
+// check stays cheap on large bodies.
+constexpr int kMostWallChecks = 256;
 
 using History = occ::handle<BRepTools_History>;
 
@@ -271,20 +276,67 @@ Crease crease(BRepClass3d_SolidClassifier& body, const TopoDS_Edge& edge, const 
 
 bool tighter_than(const TopoDS_Face& face, double radius);
 
+// Whether every point of the face lies within `reach` of its boundary: a
+// strip no wider than twice `reach` (a fin's top or end, a thread's crest or
+// flank), not a face of the body beyond such a part (mitcad#2968). A face
+// too small for its samples is narrow.
+bool narrow(const TopoDS_Face& face, double reach) {
+  BRep_Builder builder;
+  TopoDS_Compound boundary;
+  builder.MakeCompound(boundary);
+  bool any = false;
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    if (!BRep_Tool::Degenerated(TopoDS::Edge(e.Current()))) {
+      builder.Add(boundary, e.Current());
+      any = true;
+    }
+  }
+  if (!any) {
+    return false;
+  }
+  for (const Sample& sample : samples(face)) {
+    throw_if_cancelled();
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(sample.point).Vertex(), boundary);
+    if (!distance.IsDone() || distance.NbSolution() == 0 || distance.Value() > reach + kTolerance) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The parts of the body the thin faces belong to: each grows from a thin
 // face across the edges where it turns away from its neighbour (convex
 // edges, and smooth ones into convex roundings) and into the other thin
 // faces, not across the concave edges where the part stands on the rest of
-// the body. A part that reaches a removed face, or would take every kept
-// face, is left out.
+// the body. Across a convex or smooth edge it grows only into a face no
+// wider than twice the wall (`narrow` within `thickness`: a fin's top and
+// ends, a thread's crests and the flanks beside them): the body's own faces
+// beyond the part are not of it (mitcad#2968: a modelled thread running out
+// through a hole's mouth grew from its flanks over the top face into every
+// face the body's convex edges reach, and could not be taken away). A face
+// so taken in that meets another of the part along a concave edge (the
+// plane where a thread's groove stops) stands beside the part, not on it,
+// and is left out. A part that reaches a removed face, or would take every
+// kept face, is left out.
 std::vector<std::vector<int>> thin_parts(const Shape& body, const std::set<int>& thin,
-                                         const std::set<int>& removed) {
+                                         const std::set<int>& removed, double thickness) {
   std::vector<std::vector<int>> parts;
   if (thin.empty()) {
     return parts;
   }
   const EdgeFaces edge_faces(body);
   BRepClass3d_SolidClassifier classifier(body.occt());
+  // Whether each face (not thin) is narrow, measured once.
+  std::map<int, bool> narrow_faces;
+  const auto is_narrow = [&](int g) {
+    const auto known = narrow_faces.find(g);
+    if (known != narrow_faces.end()) {
+      return known->second;
+    }
+    const bool answer = narrow(body.face(g), thickness);
+    narrow_faces.emplace(g, answer);
+    return answer;
+  };
   std::set<int> grouped;
   for (const int start : thin) {
     if (grouped.count(start) > 0) {
@@ -292,7 +344,6 @@ std::vector<std::vector<int>> thin_parts(const Shape& body, const std::set<int>&
     }
     std::vector<int> part{start};
     std::set<int> in{start};
-    bool open = false;
     for (std::size_t i = 0; i < part.size(); ++i) {
       const int f = part[i];
       for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More(); e.Next()) {
@@ -304,20 +355,51 @@ std::vector<std::vector<int>> thin_parts(const Shape& body, const std::set<int>&
           if (g == f || in.count(g) > 0) {
             continue;
           }
-          const Crease kind = crease(classifier, TopoDS::Edge(e.Current()), body.face(f), body.face(g));
-          if (thin.count(g) > 0 || kind == Crease::Convex ||
-              (kind == Crease::Smooth &&
-               tighter_than(body.face(g), std::numeric_limits<double>::infinity()))) {
-            in.insert(g);
-            part.push_back(g);
-            open = open || removed.count(g) > 0;
+          if (thin.count(g) == 0) {
+            const Crease kind = crease(classifier, TopoDS::Edge(e.Current()), body.face(f), body.face(g));
+            const bool away = kind == Crease::Convex ||
+                              (kind == Crease::Smooth &&
+                               tighter_than(body.face(g), std::numeric_limits<double>::infinity()));
+            if (!away || !is_narrow(g)) {
+              continue;
+            }
           }
+          in.insert(g);
+          part.push_back(g);
         }
       }
     }
     grouped.insert(in.begin(), in.end());
-    if (!open && part.size() + removed.size() < static_cast<std::size_t>(body.face_count())) {
-      parts.push_back(part);
+    // The faces taken in (not thin) that meet another face of the part along
+    // a concave edge.
+    std::vector<int> kept_part;
+    for (const int f : part) {
+      bool beside = false;
+      if (thin.count(f) == 0) {
+        for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More() && !beside; e.Next()) {
+          const int edge = body.edge_index(e.Current());
+          if (edge < 0) {
+            continue;
+          }
+          for (const int g : edge_faces.at(edge)) {
+            if (g != f && in.count(g) > 0 &&
+                crease(classifier, TopoDS::Edge(e.Current()), body.face(f), body.face(g)) == Crease::Concave) {
+              beside = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!beside) {
+        kept_part.push_back(f);
+      }
+    }
+    bool open = false;
+    for (const int f : kept_part) {
+      open = open || removed.count(f) > 0;
+    }
+    if (!open && kept_part.size() + removed.size() < static_cast<std::size_t>(body.face_count())) {
+      parts.push_back(kept_part);
     }
   }
   return parts;
@@ -1651,13 +1733,25 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
         shell_trace("cavity: the thin part " + named(faces) + " could not be taken away");
         return false;
       }
+      // A part no thicker than twice the wall holds less than the wall
+      // times the area of its faces: a body that changes by more is not the
+      // body without it (mitcad#2968).
+      double area = 0.0;
+      for (const TopoDS_Shape& image : images) {
+        area += face_area(image);
+      }
+      if (std::abs(solid_volume(plain) - solid_volume(trimmed)) > thickness * area + kTolerance) {
+        shell_trace("cavity: the thin part " + named(faces) +
+                    " taken away changes the body by more than the wall times its area");
+        return false;
+      }
       shell_trace("cavity: the thin part " + named(faces) + " taken away");
       steps.push_back(history);
       trimmed = plain;
       taken_away.insert(faces.begin(), faces.end());
       return true;
     };
-    const std::vector<std::vector<int>> parts = thin_parts(body, thin.thin, removed);
+    const std::vector<std::vector<int>> parts = thin_parts(body, thin.thin, removed, thickness);
     std::vector<int> every;
     for (const std::vector<int>& part : parts) {
       every.insert(every.end(), part.begin(), part.end());
@@ -2299,6 +2393,143 @@ std::optional<WallThroughOpening> wall_through_opening(const Shape& body, int fa
   return least;
 }
 
+namespace {
+
+std::string crossing_error(std::vector<std::string> faces, bool leaves_gap = false) {
+  faces.erase(std::remove(faces.begin(), faces.end(), std::string()), faces.end());
+  std::sort(faces.begin(), faces.end());
+  faces.erase(std::unique(faces.begin(), faces.end()), faces.end());
+  const std::string message = leaves_gap
+      ? "shell failed; the wall would leave a gap between faces that are closer together than twice its thickness"
+      : "shell failed; the inside of the wall would cross itself where faces are closer together than twice its thickness";
+  return placed_error(message, faces.empty() ? message : message + " (" + faces_phrase(faces) + ")",
+                      face_places(faces));
+}
+
+// The offset faces with section edges in the volume maker's intersections.
+// The places use their source names so they can be painted on the body.
+std::vector<std::string> crossing_source_faces(const std::string& feature, const Shape& offset,
+                                               BOPAlgo_MakerVolume& maker) {
+  BOPDS_DS* intersections = maker.PDS();
+  if (intersections == nullptr) {
+    return {};
+  }
+  const std::string prefix = face_name(feature, "offset") + "(";
+  std::vector<std::string> faces;
+  const auto has_section = [](const BOPDS_Curve& curve) {
+    const auto& blocks = curve.PaveBlocks();
+    return std::any_of(blocks.begin(), blocks.end(), [](const occ::handle<BOPDS_PaveBlock>& block) {
+      return block->HasEdge();
+    });
+  };
+  for (const BOPDS_InterfFF& pair : intersections->InterfFF()) {
+    if (!std::any_of(pair.Curves().begin(), pair.Curves().end(), has_section)) {
+      continue;
+    }
+    for (const int index : {pair.Index1(), pair.Index2()}) {
+      const int face = offset.face_index(intersections->Shape(index));
+      if (face < 0) {
+        continue;
+      }
+      for (const std::string& name : offset.face_names(face)) {
+        if (name.rfind(prefix, 0) == 0 && name.back() == ')') {
+          faces.push_back(name.substr(prefix.size(), name.size() - prefix.size() - 1));
+        }
+      }
+    }
+  }
+  return faces;
+}
+
+// How many times the closed shells of `shape` wind round the point, counted
+// along the ray from it in direction `along`: +1 for each face the ray
+// leaves the material through, -1 for each it enters it through. 1 inside
+// a valid solid, 0 outside; 2 where faces that cross each other enclose it
+// twice. None where the ray grazes a face or meets one at its boundary.
+std::optional<int> winding(IntCurvesFace_ShapeIntersector& hits, const gp_Pnt& point, const gp_Dir& along) {
+  hits.Perform(gp_Lin(point, along), 0.0, 1.0e7);
+  int count = 0;
+  for (int i = 1; i <= hits.NbPnt(); ++i) {
+    if (hits.State(i) != TopAbs_IN) {
+      return std::nullopt;
+    }
+    const TopoDS_Face& face = hits.Face(i);
+    const BRepAdaptor_Surface surface(face, false);
+    gp_Pnt at;
+    gp_Vec du, dv;
+    surface.D1(hits.UParameter(i), hits.VParameter(i), at, du, dv);
+    gp_Vec normal = du.Crossed(dv);
+    if (normal.Magnitude() < 1.0e-12) {
+      return std::nullopt;
+    }
+    normal.Normalize();
+    if (face.Orientation() == TopAbs_REVERSED) {
+      normal.Reverse();
+    }
+    const double dot = normal.Dot(gp_Vec(along));
+    if (std::abs(dot) < 1.0e-3) {
+      return std::nullopt;
+    }
+    count += dot > 0.0 ? 1 : -1;
+  }
+  return count;
+}
+
+} // namespace
+
+std::string open_wall_crossing_error(const Shape& body, const std::set<int>& removed, double thickness,
+                                    const TopoDS_Shape& wall) {
+  try {
+    Rays rays(body);
+    IntCurvesFace_ShapeIntersector wall_hits;
+    wall_hits.Load(wall, 1.0e-7);
+    // Across less than twice the wall (a hundredth of a percent less, so
+    // that the middle lies inside the wall, not on its inside face).
+    const double reach = 2.0 * thickness * (1.0 - 1.0e-4);
+    // Directions for the count where the first grazes a face.
+    const gp_Dir skew[] = {gp_Dir(0.5773, 0.5774, 0.5776), gp_Dir(-0.2673, 0.5345, 0.8018)};
+    int checked = 0;
+    for (int f = 0; f < body.face_count(); ++f) {
+      if (removed.count(f) > 0) {
+        continue;
+      }
+      for (const Sample& sample : samples(body.face(f))) {
+        throw_if_cancelled();
+        const auto hit = rays.first(sample, reach);
+        if (!hit || removed.count(hit->first) > 0) {
+          continue;
+        }
+        const gp_Pnt middle = sample.point.Translated(gp_Vec(sample.normal.Reversed()) * (0.5 * hit->second));
+        std::optional<int> count = winding(wall_hits, middle, sample.normal);
+        for (const gp_Dir& along : skew) {
+          if (!count) {
+            count = winding(wall_hits, middle, along);
+          }
+        }
+        // The point belongs to the wall once: a wall that leaves it out, or
+        // encloses it twice (two tubes of wall crossing, the overlap counted
+        // twice), is wrong.
+        if (count && *count != 1) {
+          shell_trace(std::string("the wall's inside crosses itself: the wall ") +
+                      (*count == 0 ? "leaves out" : "encloses more than once") +
+                      " a point between two faces nearer than twice the wall");
+          return crossing_error({primary_name(body, f), primary_name(body, hit->first)}, *count == 0);
+        }
+        if (++checked >= kMostWallChecks) {
+          return {};
+        }
+      }
+    }
+    return {};
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    return {};
+  }
+}
+
 bool offset_meets_body(const TopoDS_Shape& body, const TopoDS_Shape& offset) {
   try {
     BRepAlgoAPI_Section section;
@@ -2322,30 +2553,30 @@ bool offset_meets_body(const TopoDS_Shape& body, const TopoDS_Shape& offset) {
   }
 }
 
-bool offset_crosses_itself(const TopoDS_Shape& offset) {
+std::string offset_crossing_error(const std::string& feature, const Shape& offset) {
   try {
     // One closed shell only: an offset of a body with a void in it has two,
     // and the volume inside the inner one is no overlap.
     int shells = 0;
-    for (TopExp_Explorer s(offset, TopAbs_SHELL); s.More(); s.Next()) {
+    for (TopExp_Explorer s(offset.occt(), TopAbs_SHELL); s.More(); s.Next()) {
       ++shells;
     }
     if (shells != 1) {
-      return false;
+      return {};
     }
     BOPAlgo_MakerVolume maker;
     OffsetVolumes split;
     // At least three volumes: where the faces cross in one place only (a
     // rounding's offset folding over where it vanishes) the kernel's offset
     // stands as before.
-    if (!split_into_volumes(offset, maker, split) || split.volumes < 3) {
-      return false;
+    if (!split_into_volumes(offset.occt(), maker, split) || split.volumes < 3) {
+      return {};
     }
     // Faces that do not cross bound volumes that together hold what the
     // offset holds; where they cross, the offset counts the overlaps against
     // it, and the volumes count them once more. (Sizes only: not the way the
     // faces turn.)
-    const double held = std::abs(solid_volume(as_solid(offset)));
+    const double held = std::abs(solid_volume(as_solid(offset.occt())));
     double made = 0.0;
     for (TopExp_Explorer s(maker.Shape(), TopAbs_SOLID); s.More(); s.Next()) {
       made += std::abs(solid_volume(s.Current()));
@@ -2354,14 +2585,15 @@ bool offset_crosses_itself(const TopoDS_Shape& offset) {
     if (crosses) {
       shell_trace("the offset's faces cross: " + std::to_string(split.volumes) + " volumes holding " +
                   std::to_string(made) + " against " + std::to_string(held) + " held by the offset");
+      return crossing_error(crossing_source_faces(feature, offset, maker));
     }
-    return crosses;
+    return {};
   } catch (const Cancelled&) {
     throw;
   } catch (const Standard_OutOfMemory&) {
     throw;
   } catch (const Standard_Failure&) {
-    return false;
+    return {};
   }
 }
 

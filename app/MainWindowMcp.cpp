@@ -316,6 +316,10 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   qsizetype stopped = -1;
   // The entries as they ran, their references replaced (mitcad#1897).
   QList<QJsonObject> resolved;
+  // What an array's commands put right (mitcad#3715): only once none of
+  // its entries was refused, as a refusal undoes the entries before it.
+  QStringList succeeded;
+  const QScopedValueRollback<QStringList*> held(m_heldResolves, array ? &succeeded : m_heldResolves);
   for (qsizetype i = 0; i < entries.size(); ++i) {
     QJsonObject answer;
     QString reason;
@@ -369,6 +373,10 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
     }
     // The agent's steps as one, labelled (agent).
     mcpLabelAgentChange(depth);
+  }
+  succeeded.removeDuplicates();
+  for (const QString& subject : std::as_const(succeeded)) {
+    resolveMessages(subject);
   }
   // A library the agent wrote (mitcad#2224): the open managers read the
   // libraries again, as after a manager's own change.
@@ -901,7 +909,9 @@ QJsonObject MainWindow::mcpNew(const QJsonObject& arguments) {
           projectWrite(root,
                        {{QStringLiteral("cmd"), QStringLiteral("new_design")},
                         {QStringLiteral("path"), relative},
-                        {QStringLiteral("units"), GeneralSettings::load().newDesignUnits}},
+                        {QStringLiteral("units"), GeneralSettings::load().newDesignUnits},
+                        // The preferences' sketch display (mitcad#3618).
+                        {QStringLiteral("sketch_display"), newDesignSketchDisplay()}},
                        tr("New Design"), &refused);
       refreshProjectsPanel();
       if (!answer) {

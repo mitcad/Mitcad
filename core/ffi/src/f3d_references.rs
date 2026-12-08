@@ -49,6 +49,8 @@ pub(crate) struct Imported {
     /// (mitcad#2966).
     stored_bodies: usize,
     matching_bodies: usize,
+    /// Its import's items one by one (mitcad#3690).
+    item_notes: Vec<mitcad_import::ReferenceItemReport>,
 }
 
 /// A document imported for references with how long its import took (s),
@@ -671,6 +673,7 @@ impl crate::Document {
                     entry.light_bulbs = Some(imported.light_bulbs.clone());
                     entry.stored_bodies = imported.stored_bodies;
                     entry.matching_bodies = imported.matching_bodies;
+                    entry.item_notes = imported.item_notes.clone();
                     entry.joints = (imported.joints != mitcad_import::JointReport::default())
                         .then(|| imported.joints.clone());
                     out.loaded.push(Loaded {
@@ -737,6 +740,7 @@ fn import_reference(
         joints: d.joints.clone(),
         stored_bodies: d.bodies.len(),
         matching_bodies: d.bodies.iter().filter(|b| b.matches_by_volume()).count(),
+        item_notes: d.item_notes(),
         guids: d.components.occurrence_guids.clone(),
         objects: d.components.occurrence_objects.clone(),
         object_guids: d.components.object_guids.clone(),

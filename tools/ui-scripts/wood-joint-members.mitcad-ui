@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# Wood Joint between timber members placed as sibling components, as Build
+# places them (mitcad#2825), through the real UI, with the volumes the
+# model reports, on wood-joint-members.json: Rail (C1, O1), a rail 100 x 20
+# x 60 (F1 Body1, 120000 mm3) whose end face side1 stands at x = -10, and
+# Post (C2, O2), a post 40 x 12 x 40 (F2 Body2, 19200 mm3) from x = 0 on,
+# in front of the middle of the rail's end. Shared by
+# tools/ui-wood-joint-members-test.sh (Linux),
+# tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh.
+#   1. Type Dado: the rail's end face clicked where Rail:1 shows it, the
+#      post picked where Post:1 shows it as the Other Part, Depth 30: the
+#      preview is computed (no same-component refusal). OK: the joint goes
+#      into the root; the rail's whole end grows 30, 20 60 30 = 36000 mm3;
+#      the post loses the housing to 20.1, all of its 12 x 40 there:
+#      20.1 12 40 = 9648 mm3. No body is added.
+#   2. WoodJoint1 edited to 25 deep: both members built again (20 60 25 =
+#      30000 mm3 of end, 15.1 12 40 = 7248 mm3 of housing).
+#   3. Undo twice: the edit, then the joint, each one step; both members as
+#      they were.
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+wait-log 'Body F2\.b0 in O2 at '
+
+# 1. A dado from the rail's end into the post, each in its component.
+mark
+command build.joint
+wait-log '^Command Wood Joint started'
+wait-log '^Pick places:'
+click-pick 'face F1\.b0/F1:side1( in O1)? at '
+wait-log '^Wood Joint End Face: 1 face'
+click-logged 'Body F2\.b0 in O2 at '
+wait-log '^Wood Joint Other Part: 1 body \[body F2\.b0 in O2\]'
+mark
+type-in '^Panel Wood Joint input depth at ' '30'
+wait-log '^Preview Wood Joint: ok' 60
+expect-no-log 'same component'
+capture-undo-depth joint
+key Return
+wait-log '^Added wood joint \(Dado\)' 60
+capture rail '^Body Body1 \(F1\.b0\): volume 120000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${rail} 156000
+capture post '^Body Body2 \(F2\.b0\): volume 19200\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${post} 9552
+wait-log '^Timeline WoodJoint1 at '
+expect-no-log '^New body '
+expect-undo-depth ${joint} 1
+
+# 2. Edited to 25 deep: both members again.
+mark
+dblclick-logged '^Timeline WoodJoint1 at '
+wait-log '^Editing F3 with Wood Joint'
+wait-log '^Wood Joint Other Part: 1 body \[body F2\.b0 in O2\]'
+mark
+type-in '^Panel Wood Joint input depth at ' '25'
+wait-log '^Preview Wood Joint: ok' 60
+key Return
+wait-log '^Edited F3' 60
+capture rail '^Body Body1 \(F1\.b0\): volume 156000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${rail} 150000
+capture post '^Body Body2 \(F2\.b0\): volume 9552\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${post} 11952
+
+# 3. Undo: the edit, then the joint, one step each.
+wait-idle
+mark
+key ctrl+z
+capture rail '^Body Body1 \(F1\.b0\): volume 150000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${rail} 156000
+mark
+key ctrl+z
+capture rail '^Body Body1 \(F1\.b0\): volume 156000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${rail} 120000
+capture post '^Body Body2 \(F2\.b0\): volume 9552\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${post} 19200
+expect-never 'Recompute failed|TestDriver: FAIL'

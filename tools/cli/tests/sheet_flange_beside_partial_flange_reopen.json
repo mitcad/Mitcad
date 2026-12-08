@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. sheet_flange_beside_partial_flange.json saved and opened again (mitcad#3726): each Flange recomputes on its own free stretch beside the contour flange, named by its stored point, and the Flat Pattern holds all four bends."},
+  {"expect":{"feature":"F5","status":"ok","body":"F3.b0"}},
+  {"expect":{"feature":"F6","status":"ok","body":"F3.b0"}},
+  {"expect":{"feature":"F7","status":"ok","body":"F3.b0","bodies":1}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","bends":[{"bend":{"feature":"F5","slot":0}},{"bend":{"feature":"F5","slot":1}},{"bend":{"feature":"F6","slot":0}},{"bend":{"feature":"F7","slot":0}}]}}}
+]

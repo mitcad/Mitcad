@@ -22,7 +22,9 @@ use mitcad_model::sketch::geometry::Curve2;
 use mitcad_model::sketch::inputs::{DrawnInputs, InputPoints};
 use mitcad_model::sketch::modify::{DragTarget, Item, Map2, point_input};
 use mitcad_model::sketch::offset::derived_entities;
-use mitcad_model::sketch::pattern::{CircularOptions, PatternChange, PatternKind};
+use mitcad_model::sketch::pattern::{
+    CircularOptions, PatternChange, PatternGuide, PatternKind, RectangularOptions, SizeIncrement,
+};
 use mitcad_model::sketch::regions::Region;
 use mitcad_model::sketch::scale::{ScaleDimensions, ScaleMap};
 use mitcad_model::sketch::solve::{SketchStatus, SolverItem};
@@ -544,6 +546,11 @@ named_enum! {
             // Per direction: the originals in the middle (an odd count).
             #[serde(default)]
             symmetric: [bool; 2],
+            // A guide curve and a size increment (mitcad#3525).
+            #[serde(default)]
+            guide: Option<PatternGuide>,
+            #[serde(default)]
+            size_increment: Option<SizeIncrement<ValueInput>>,
         },
         // Sketch patterns and offsets edited afterwards (P4).
         "sketch.edit_pattern" => EditPattern {
@@ -573,6 +580,12 @@ named_enum! {
             radial_count: Option<u32>,
             #[serde(default)]
             radial_spacing: Option<ValueInput>,
+            // A rectangular pattern's guide curve and size increment;
+            // `null` takes them away (mitcad#3525).
+            #[serde(default, deserialize_with = "crate::annotations::present")]
+            guide: Option<Option<PatternGuide>>,
+            #[serde(default, deserialize_with = "crate::annotations::present")]
+            size_increment: Option<Option<SizeIncrement<ValueInput>>>,
         },
         "sketch.edit_offset" => EditOffset {
             sketch: FeatureUid,
@@ -626,6 +639,12 @@ named_enum! {
             /// instead of being fixed where it is; implies `linked`.
             #[serde(default)]
             assembly_link: bool,
+            /// A saved assembly Position (mitcad#3395), by name or id: the
+            /// source, an edge, a face or a vertex of another component's
+            /// body picked with `occurrence`, is seen where the Position
+            /// puts it, and stays there; implies `linked`.
+            #[serde(default)]
+            position: Option<String>,
         },
         // Sketch mode (U2): a dimension's value dragged to another place.
         "sketch.set_dimension_text" => SetDimensionText {
@@ -1056,6 +1075,16 @@ named_enum! {
         "sketch.freeze_projection" => FreezeProjection {
             sketch: FeatureUid,
             entities: Vec<Ref>,
+        },
+        // Convert to Curve (mitcad#3633, `sketch_convert_curve.rs`): a path
+        // of joined pieces replaced by one smooth spline within `tolerance`
+        // (mm; 5 % of the median piece length when left out).
+        "sketch.convert_to_curve" => ConvertToCurve {
+            sketch: FeatureUid,
+            #[serde(with = "curves")]
+            curves: Vec<EntityUid>,
+            #[serde(default)]
+            tolerance: Option<f64>,
         },
     }
 }
@@ -2090,12 +2119,45 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 section,
                 construction,
                 assembly_link,
+                position,
             } => {
                 // Link to Assembly is a linked projection kept linked to the
                 // assembly's file (mitcad#3496).
                 let linked = linked || assembly_link;
                 let occurrence = occurrence.as_ref().map(|o| &o.0[..]);
                 let context = context.as_ref().map(|c| &c.0[..]);
+                // In a saved assembly Position (mitcad#3395): an edge, a
+                // face or a vertex of another component's body, or the
+                // section of one, always linked.
+                if let Some(position) = position {
+                    if assembly_link {
+                        return Err(ApiError(
+                            "sketch.project takes a position or assembly_link, not both".to_owned(),
+                        ));
+                    }
+                    let topo = match &source {
+                        Some(ProjectSource::Topo(name)) => Some(name),
+                        None if section => None,
+                        _ => {
+                            return Err(ApiError(
+                                "only an edge, a face or a vertex of another component's body \
+                                 can be projected in a saved position"
+                                    .to_owned(),
+                            ));
+                        }
+                    };
+                    let report = self.project_in_position(
+                        sketch,
+                        topo,
+                        body,
+                        occurrence,
+                        context,
+                        section,
+                        construction,
+                        &position,
+                    )?;
+                    return Ok(report_json(&report, self.sketch_def(sketch)));
+                }
                 let topo = match &source {
                     Some(ProjectSource::Topo(name)) => Some(name),
                     _ => None,
@@ -2386,6 +2448,11 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                     angle_tolerance,
                 )?,
             )?,
+            SketchCommand::ConvertToCurve {
+                sketch,
+                curves,
+                tolerance,
+            } => super::sketch_convert_curve::convert_to_curve(self, sketch, &curves, tolerance)?,
             command => self.edit_command(command)?,
         })
     }
@@ -3850,7 +3917,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             | C::AutoConstrain { .. }
             | C::RedefinePlane(_)
             | C::ExplodeText { .. }
-            | C::ImportPoints { .. } => {
+            | C::ImportPoints { .. }
+            | C::ConvertToCurve { .. } => {
                 unreachable!("handled above")
             }
         };
@@ -4091,6 +4159,15 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         }
                     };
                     let id = edit.arc(mode, construction)?;
+                    // Centre mode's `end` is a direction: the arc's end
+                    // point is its `inputs.end`, at the end as written
+                    // also for a clockwise arc, stored from it (mitcad#3713).
+                    if let ArcMode::Center { clockwise, .. } = mode
+                        && let Some(EntityKind::Arc { start, end, .. }) =
+                            edit.def.entity(id).map(|e| &e.kind)
+                    {
+                        drawn.made("end", if clockwise { *start } else { *end });
+                    }
                     made_ref.push(Ref::Curve(id).to_string());
                 }
                 C::Polygon {
@@ -4760,15 +4837,22 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     count,
                     spacing,
                     symmetric,
+                    guide,
+                    size_increment,
                     ..
                 } => {
-                    let id = edit.rectangular_pattern(
+                    let options = RectangularOptions {
+                        guide,
+                        size_increment: size_increment.as_ref().map(|s| (s.dimension, &s.step)),
+                    };
+                    let id = edit.rectangular_pattern_with(
                         &entities,
                         direction,
                         direction2,
                         count,
                         [&spacing[0], &spacing[1]],
                         symmetric,
+                        options,
                     )?;
                     *made_ref = pattern_made(&edit.def, id);
                 }
@@ -4784,6 +4868,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     symmetric,
                     radial_count,
                     radial_spacing,
+                    guide,
+                    size_increment,
                     ..
                 } => {
                     let held = center.as_ref().is_some_and(written_as_text);
@@ -4803,6 +4889,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         symmetric: symmetric.as_ref().map(pattern_symmetric).transpose()?,
                         radial_count,
                         radial_spacing,
+                        guide,
+                        size_increment,
                     };
                     edit.edit_pattern(pattern, &change)?;
                     if held {
@@ -5155,7 +5243,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 | C::AutoConstrain { .. }
                 | C::RedefinePlane(_)
                 | C::ExplodeText { .. }
-                | C::ImportPoints { .. } => {
+                | C::ImportPoints { .. }
+                | C::ConvertToCurve { .. } => {
                     unreachable!("handled above")
                 }
             }

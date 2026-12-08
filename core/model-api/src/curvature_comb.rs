@@ -308,6 +308,9 @@ fn comb_json(comb: &Comb, scale_by: f64) -> Value {
         "under": under,
         "teeth": teeth,
         "inflections": inflections,
+        // mitcad#3702: the curve stands still somewhere, so its smallest
+        // radius cannot be told (Measure's Smallest radius of curvature).
+        "undefined": comb.undefined,
     })
 }
 

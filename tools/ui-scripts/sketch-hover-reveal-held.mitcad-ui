@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# The hover reveal held on a revealed symbol drawn over another curve
+# (mitcad#3707), on sketch-hover-reveal-held.json (Sketch1: the line c5
+# with Horizontal k9 and its length k10, whose value lies just above c5's
+# middle, and the free line c8 across c5's middle, under k9's symbol; two
+# fixed points' Fix symbols frame the fit):
+#   1. Both shown. A rest on c5 reveals k9 and k10, each seen and picked on
+#      its own. The pointer goes on to k9's symbol, where the view hovers
+#      c8: the reveal stays on c5 past the rest time. A rest on c8 away
+#      from the symbol hands the reveal to c8.
+#   2. A hides both. A rest on c5 draws k9 and k10, the symbol clear of the
+#      value (the symbol rows keep clear of every value, also hidden ones).
+#      The pointer goes on to k9's symbol over c8 and rests there: the
+#      reveal stays; a click selects k9 and Delete deletes it.
+# The rest is 1.5 s and the linger 5 s here (MITCAD_TEST_REVEAL_MS,
+# MITCAD_TEST_REVEAL_LINGER_MS). The pointer stays within x -40..40 mm,
+# y -30..30 mm, the view's fit. Run by
+# tools/ui-sketch-hover-reveal-held-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+wait-log '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$' 10
+capture-undo-depth baseline
+
+# 1. Both shown: a rest on c5, then on to its symbol over c8.
+mark
+sketch-move -12 0
+wait-log '^Sketch hover reveals c5: constraints k9; dimensions k10; hidden kinds shown: none$' 10
+wait-log '^Sketch hover reveal drawn for c5: 1 dimension\(s\), 3 constraint symbol\(s\); highlighted k9 k10$' 10
+expect-sketch-reveal-clear c5
+screenshot '${MITCAD_TEST_WORK}/sketch-hover-reveal-held-shown.png'
+mark
+hover-logged '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$'
+# The view hovers c8 under the symbol.
+wait-log '^Sketch overlay hover: c8 in ' 10
+sleep 2500
+expect-no-log '^Sketch hover reveals c8'
+expect-no-log '^Sketch hover reveal of c5 ended'
+# On c8 away from the symbol: c8 takes over after its rest.
+mark
+sketch-move 0 -15
+wait-log '^Sketch hover reveals c8: constraints none; dimensions none; hidden kinds shown: none$' 10
+sketch-move 30 -22
+wait-log '^Sketch hover reveal of c8 ended \(the pointer left\)$' 10
+wait-idle
+
+# 2. A hides both: the symbol is clear of the value, held over c8,
+# clicked and deleted.
+mark
+key a
+wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-idle
+mark
+sketch-move -12 0
+wait-log '^Sketch hover reveals c5: constraints k9; dimensions k10; hidden kinds shown: constraints dimensions$' 10
+wait-log '^Sketch hover reveal drawn for c5: 1 dimension\(s\), 1 constraint symbol\(s\); highlighted k9 k10$' 10
+expect-sketch-reveal-clear c5
+screenshot '${MITCAD_TEST_WORK}/sketch-hover-reveal-held-hidden.png'
+mark
+hover-logged '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$'
+wait-log '^Sketch overlay hover: c8 in ' 10
+sleep 2500
+expect-no-log '^Sketch hover reveals c8'
+expect-no-log '^Sketch hover reveal of c5 ended'
+click-logged '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$'
+wait-log '^Selected: 1 constraint \[constraint k9 of F1\]$' 10
+key Delete
+wait-log '^Deleted k9$' 10
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-no-log '^Sketch hover reveals c8'
+expect-no-log '^Sketch hover reveal of c5 ended'
+sketch-move 30 -22
+wait-log '^Sketch hover reveal of c5 ended \(the pointer left\)$' 10
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

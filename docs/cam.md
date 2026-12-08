@@ -844,6 +844,34 @@ left out of the file when unset, so an older design cuts as before):
   and stays at the floor. On a way that cuts nothing the tool lifts by
   the Lift Height, goes over at the No-Engagement Feedrate (the cutting
   feed when unset) and comes down at the plunge feed.
+- **Both Ways** (`both_ways: true` in the kind, the operation's
+  `direction` saved as `climb`; GitHub #1254): an open front that runs
+  from wall to wall is cut back the other way when its end is more than
+  a tool diameter nearer the tool than its start, so the link to it is
+  shorter; the link stays at the floor, and link and cut are simulated
+  within the Maximum Engagement like any other. Closed rings, the wall
+  loops and an area's first front (also the one after its helix) keep
+  the operation's direction. With a Lift Height a front is reversed only
+  where its link removes material (so it stays down); were a reversed
+  front's link to cut nothing, the level is planned again one way.
+- **Minimum Ramp Diameter** (`min_ramp_diameter`, mm, more than 0; with
+  a helix entry): a closed area whose helix would have to be made
+  smaller than this to fit (or would plunge, or ramp, for want of any
+  room) is refused in words with the required and the largest
+  available diameter, its place given with the refusal (never in the
+  words). Stock Contours areas are entered from outside the stock and
+  are not checked. A helix asked for smaller than the minimum is
+  refused as such.
+- **Maximum Ramp Stepdown** (`max_ramp_stepdown`, mm, more than 0; with
+  a helix entry): the helix's angle is lowered so that one turn at its
+  fitted radius goes down no more than this.
+- **Ramp Clearance Height** (`ramp_clearance`, mm, 0 or more; with a
+  helix or a zig-zag ramp): the entry starts this far above each level's
+  top, at most at the retract height.
+
+The helix entry's size is `entry.diameter` (the panel's Helical Ramp
+Diameter on Pocket, Adaptive Clearing and 3D Roughing) or, as older
+designs save it, `entry.radius`; a diameter wins when both are given.
 
 ### Rest clean-up
 
@@ -2579,7 +2607,17 @@ api's rules: a message in words.
   at the slider's place (`cam_simulate` read once with snapshots); at the
   end the stock is shaded by the material it leaves over the part (grey
   nothing, teal to violet more, pink a cut into the part) with the
-  material left in words and the legend under the slider.
+  material left in words and the legend under the slider. *Next Move*
+  takes the slider to the end of the move (mitcad#3629: the source move,
+  a lathe's arc and a live tool's unrolled move one however many lines
+  draw them, `cam_toolpaths`' `source_moves`); the readouts say the work
+  offset (`work_offset`: the hand-over's on the sub-spindle), the tool
+  tip in the program's coordinates (`work_toolpath` on the
+  sub-spindle), the spindle speed (constant surface speed at the tool's
+  radius) and the feed; *Estimated run time* is the sum of the
+  operations' `duration`, partial when one failed; *Playback speed*
+  0.1× to 10×; *Show* the tool, the holder and spindle (a mill's
+  `spindle_nose`), the zones and the stock.
 - *Post Process…* asks for the setup's dialect (from its machine) and
   the file name, and writes the file; the dialect's settings are in the
   setup. On an operation's Browser row it posts that operation, or the
@@ -2777,3 +2815,99 @@ Phase 1 left on this branch, then phase 2:
       meshes (ball and bull cutters).
 - [ ] Scallop finishing (constant stepover along the surface) and pencil
       passes in the corners the finishing tools leave.
+
+## Nest Parts
+
+mitcad#3362 (GitHub mitcad/Mitcad#1127): parts of the design laid out on
+stock sheets for a CNC router, a milling setup per sheet, and one PDF of
+the job with a page per sheet. The commands are in
+`core/model-api/src/commands.md`, "Nest Parts"; the application's
+**Nest Parts…** and **Export Nest PDF…** in `app/COMMANDS.md`.
+
+**One job design.** Parts from several designs are collected in one job
+design first with Insert Component or Choose Linked Parts…; a part is a
+body as an occurrence places it, a component placed twice gives two
+parts (or one part with two copies).
+
+**Each part** lies on a planar face (its largest unless one is chosen),
+machined from above. What is packed is its outer outline seen along the
+face's normal, as a cut sheet's part has it (`cut_sheet::silhouette`);
+pockets and blind holes stay machining of the blank. Its thickness is
+its extent along the normal; it has a single nominal thickness when a
+flat face faces up at its top and one faces down at its bottom (within
+the import's 0.01 mm). The job has one thickness (given, else the parts'
+most common); a part of another thickness, and a part without a nominal
+thickness, is listed and not placed.
+
+**Grain.** A part's grain runs along its length or its width (its
+outline's longer or shorter side), is free, or is left as the part has
+it: a BUILD panel's own grain (its record's, else along its longer
+side, as the Cut List has it, `wood_list::grain_of`), an ordinary body
+free. A stock sheet's grain runs along its width (the default) or its
+height. A part with grain is turned only so that its grain runs along
+its sheet's (two turns, half a turn apart); a free part takes any
+quarter turn.
+
+**The stock** is rectangles of several sizes (as many as needed, or a
+count) and offcuts, each a closed sketch profile without holes, concave
+ones too. All have the job's thickness.
+
+**The packing** (`core/model-drawing/src/nesting.rs`) is bottom-left
+fill on the true outlines: the parts largest first, each on the first
+sheet in use where it fits, at its lowest, then leftmost valid place
+among those where its box touches the edge clearance or the spacing of a
+part there, slid down and left while it stays valid. Valid: its outline
+inside the stock's contour, at least `edge` from the contour, at least
+`spacing` from every other part (exact distances between the polygons,
+the outlines' arcs flattened to 2°). Offcuts are in use from the start,
+so they fill before a new sheet is taken; a new sheet is, of the sizes
+left on which the part fits, the one the next parts fill best (the share
+of its area they cover on an empty sheet, the smaller of two as good).
+Stocks of both grains are packed one grain at a time, the offcuts'
+first. A part larger than every stock and a part left when a counted
+stock ran out are listed. A part's holes are not used for smaller parts.
+
+**The layout is kept** with the design's CAM (`mitcad_model::cam::nest`):
+the sheets with stable ids (`S01`, `S02`, …) in the order taken, each
+with its stock's contour and its place in the design (side by side right
+of the design, the undersides at Z 0); each copy with its source (body
+and occurrence), its key (`S03-7`: the sheet's id and its number there in
+reading order), its name (its component's, `Component/Body` when the
+component has several bodies, a root body's own), its cut size and its
+placement. Reopening the design gives the same layout; the model is not
+nested again until Nest Parts runs again.
+
+**A setup per sheet.** Each sheet has a milling setup named by the nest
+and the sheet's id. Its bodies are the copies on the sheet where the
+layout places them (machined face up), its stock the sheet's box as
+thick as the job, its work zero by default the stock's top corner at
+the lowest X and Y. An operation's face, edges, sketch or point is
+picked on the part's source in the design and machines every copy of
+that source on the sheet (each moved from the source to the copy:
+`document/cam/nest.rs`, `cam_nest_moves`); a source with no copy on the
+sheet adds nothing there, so that one operation suits every sheet, and
+the sheets' setups can copy a template setup's operations. Router Edge
+milling runs its Router Edge's centre lines on every copy of the
+feature's body on the sheet, each moved as the picks are; a sheet
+without such a copy refuses it in words (mitcad#3698). The view draws
+the copies of the visible nest setups' sheets, and a face, edge or
+vertex clicked on a copy is its source's, with the source's occurrence
+(`app/COMMANDS.md`, "Nest Parts"), so the inputs can be picked on the
+sheet as well; a selection of a hidden source is highlighted on its
+copies only, and the copies stay on their sheets while a joint's drag or
+animation, a motion study or an explode view's playback moves their
+sources (mitcad#3758). Parts linked from designs of other projects (Insert
+Component with chosen parts, copied into the job's project) nest as the
+design's own, each copy keeping its linked source. Generate,
+Simulate and Post Process… then write each sheet's program for its own
+work zero. Nested again, a sheet whose id stays keeps its setup and its
+operations; the setups of sheets no longer there are deleted. A nest's
+sheets are not machined on a lathe.
+
+**The PDF** (`nesting::pdf_pages`): one page per sheet (A3 landscape) in
+the sheets' order, titled by the nest and the sheet's id with the page's
+number, the stock's size, thickness and grain; the stock's contour and
+the parts to scale; inside each part its key, name and cut size (in the
+design's length unit) when they fit, else its key alone; and the list of
+every key on the page with its part's name and cut size, so that copies
+of one name and small parts are told apart.

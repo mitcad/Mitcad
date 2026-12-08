@@ -73,6 +73,13 @@ pub(crate) enum EntityData {
         /// index of its parameter in `params` (mitcad#2627); empty or none
         /// for automatic tangents.
         targets: Vec<Option<[f64; 2]>>,
+        // Tangent handles (mitcad#3619).
+        /// The unknowns `C'(t)` (x, y) of the fit points whose tangent is
+        /// free, by fit point index; empty or none for a tangent that is
+        /// a fixed input or automatic.
+        free: Vec<Option<[usize; 2]>>,
+        /// The chord length the parameters are normalised by.
+        chord: f64,
     },
 }
 
@@ -499,7 +506,148 @@ impl System {
             params: it.params,
             ends,
             targets: it.targets,
+            free: Vec::new(),
+            chord: it.total,
         }))
+    }
+
+    // Tangent handles (mitcad#3619).
+    /// [`System::add_fitted_spline_with_tangents`] with fit points whose
+    /// tangent is free (`free[j]`, left out for false): two unknowns, the
+    /// derivative `C'(t)` there, which the curve keeps as it keeps a fixed
+    /// tangent, and which handle constraints
+    /// ([`Constraint::HandleLength`] and the others) hold. It starts at the
+    /// point's own tangent, or where it has none, at the tangent the
+    /// automatic curve has there (the curve keeps its shape). Each free
+    /// tangent adds two degrees of freedom; an end that a tangency takes
+    /// keeps one (the tangent's length), an end a smooth join takes none.
+    pub fn add_fitted_spline_with_handles(
+        &mut self,
+        fit_points: &[PointId],
+        ends: [SplineEnd; 2],
+        tangents: &[Option<[f64; 2]>],
+        free: &[bool],
+    ) -> Result<EntityId, Error> {
+        if !free.iter().any(|f| *f) {
+            return self.add_fitted_spline_with_tangents(fit_points, ends, tangents);
+        }
+        let closed = ends == [SplineEnd::Periodic, SplineEnd::Periodic];
+        let coords: Vec<[f64; 2]> = fit_points
+            .iter()
+            .map(|&p| {
+                let v = self.xy(self.pidx(p)?);
+                Ok([v.x, v.y])
+            })
+            .collect::<Result<_, Error>>()?;
+        // The automatic tangents of the freed points without one: where
+        // the curve without them has its tangent.
+        let mut own: Vec<Option<[f64; 2]>> = (0..fit_points.len())
+            .map(|j| tangents.get(j).copied().flatten())
+            .collect();
+        if (0..own.len()).any(|j| own[j].is_none() && free.get(j).copied().unwrap_or(false)) {
+            let Some(it) = interpolate_with(&coords, closed, tangents) else {
+                return Err(Error::InvalidValue(
+                    "fit points: at least two, consecutive points distinct",
+                ));
+            };
+            for (j, o) in own.iter_mut().enumerate() {
+                if o.is_none() && free.get(j).copied().unwrap_or(false) {
+                    let row = it.basis.basis_row(it.params[j], 1);
+                    let mut d = [0.0; 2];
+                    for (w, c) in row.iter().zip(&it.ctrl) {
+                        d[0] += w * c[0];
+                        d[1] += w * c[1];
+                    }
+                    if d[0].hypot(d[1]) <= 1e-12 {
+                        return Err(Error::InvalidValue(
+                            "the spline has no tangent direction at a fit point",
+                        ));
+                    }
+                    *o = Some([d[0] / it.total, d[1] / it.total]);
+                }
+            }
+        }
+        let e = self.add_fitted_spline_with_tangents(fit_points, ends, &own)?;
+        let Some(Some(EntityRec {
+            data: EntityData::Fitted { targets, .. },
+            ..
+        })) = self.entities.get(e.index())
+        else {
+            unreachable!("a fitted spline was added");
+        };
+        let targets = targets.clone();
+        let mut unknowns = vec![None; fit_points.len()];
+        // A handle's tip is the derivative times about a third of a
+        // stretch's parameter span (1 / (n - 1) of the range): weighted so
+        // that a millimetre's step of a tip counts about as a point's.
+        let stretches = fit_points.len().max(2) as f64 - 1.0;
+        let w = 1.0 / (3.0 * stretches).powi(2);
+        for (j, u) in unknowns.iter_mut().enumerate() {
+            if !free.get(j).copied().unwrap_or(false) {
+                continue;
+            }
+            let Some(d) = targets.get(j).copied().flatten() else {
+                continue;
+            };
+            let x = self.new_param(d[0], ParamKind::Length, w);
+            let y = self.new_param(d[1], ParamKind::Length, w);
+            *u = Some([x, y]);
+        }
+        if let Some(Some(EntityRec {
+            data: EntityData::Fitted { free, .. },
+            ..
+        })) = self.entities.get_mut(e.index())
+        {
+            *free = unknowns;
+        }
+        self.invalidate();
+        Ok(e)
+    }
+
+    /// The free tangent `dC/ds` of fit point `fit` of the fitted spline `e`
+    /// as solved (mitcad#3619): its derivative unknown over the chord
+    /// length; none for a tangent that is not free.
+    pub fn free_tangent(&self, e: EntityId, fit: usize) -> Option<[f64; 2]> {
+        let EntityData::Fitted { free, chord, .. } = self.ent(e).ok()? else {
+            return None;
+        };
+        let [x, y] = free.get(fit).copied().flatten()?;
+        (*chord > 0.0).then(|| [self.params[x] / chord, self.params[y] / chord])
+    }
+
+    /// A tangent handle's vector from its fit point to its tip
+    /// (mitcad#3619): `C'(t)` times a third of the stretch's parameter
+    /// span on its side, reversed before the point. None for a handle the
+    /// spline does not have or a tangent that is not free.
+    pub(crate) fn handle_arrow(&self, h: Handle) -> Option<([usize; 2], f64)> {
+        let EntityData::Fitted {
+            params, free, fit, ..
+        } = self.ent(h.spline).ok()?
+        else {
+            return None;
+        };
+        let n = fit.len();
+        // A closed spline's parameters end with its closing point's.
+        let closed = params.len() == n + 1;
+        let j = h.fit;
+        if j >= n {
+            return None;
+        }
+        let d = free.get(j).copied().flatten()?;
+        let span = if h.after {
+            if !closed && j + 1 >= n {
+                return None;
+            }
+            params[j + 1] - params[j]
+        } else if j > 0 {
+            params[j] - params[j - 1]
+        } else if closed {
+            params[n] - params[n - 1]
+        } else {
+            return None;
+        };
+        let k = span / 3.0;
+        Some((d, if h.after { k } else { -k }))
     }
 
     /// A fitted spline with a given basis, fit parameters and hidden
@@ -534,6 +682,8 @@ impl System {
             params,
             ends,
             targets: Vec::new(),
+            free: Vec::new(),
+            chord: 0.0,
         }))
     }
 
@@ -886,7 +1036,8 @@ fn check_value(c: &Constraint) -> Result<(), Error> {
         | Diameter { value, .. }
         | ArcLength { value, .. }
         | MajorRadius { value, .. }
-        | MinorRadius { value, .. } => positive(value),
+        | MinorRadius { value, .. }
+        | HandleLength { value, .. } => positive(value),
         PointLineDistance { value, .. }
         | LineDistance { value, .. }
         | TangentDistance { value, .. }
@@ -895,7 +1046,7 @@ fn check_value(c: &Constraint) -> Result<(), Error> {
         | TangentPointDistance { value, .. }
         | HorizontalDistance { value, .. }
         | VerticalDistance { value, .. } => value == 0.0 || positive(value),
-        Angle { value, .. } => (0.0..=PI).contains(&value),
+        Angle { value, .. } | HandleAngle { value, .. } => (0.0..=PI).contains(&value),
         ArcSweep { value, .. } => value > 0.0 && value < 2.0 * PI,
         Spacing { value, .. } => positive(value),
         _ => true,
@@ -904,7 +1055,7 @@ fn check_value(c: &Constraint) -> Result<(), Error> {
         Ok(())
     } else {
         Err(Error::InvalidValue(match c {
-            Angle { .. } => "the angle must be between 0 and pi",
+            Angle { .. } | HandleAngle { .. } => "the angle must be between 0 and pi",
             ArcSweep { .. } => "the sweep must be more than 0 and less than 2 pi",
             HorizontalDistance { signed: true, .. } | VerticalDistance { signed: true, .. } => {
                 "the signed distance must be a finite number"
@@ -957,7 +1108,9 @@ pub(crate) fn constraint_entities(c: &Constraint) -> Vec<EntityId> {
         | Angle { a, b, .. }
         | EqualSize(a, b)
         | TangentAt { a, b, .. }
-        | SmoothAt { a, b, .. } => vec![a, b],
+        | SmoothAt { a, b, .. }
+        // Size increments of sketch patterns (mitcad#3525).
+        | RadiusStep { a, b, .. } => vec![a, b],
         SymmetricEntities { a, b, axis }
         | SymmetricCentres { a, b, axis }
         | SymmetricEnds { a, b, axis } => vec![a, b, axis],
@@ -974,6 +1127,20 @@ pub(crate) fn constraint_entities(c: &Constraint) -> Vec<EntityId> {
             mode: SpacingMode::Along(e),
             ..
         } => vec![e],
+        // Tangent handles of fitted splines (mitcad#3619).
+        HandleHorizontal(h) | HandleVertical(h) | HandleLength { handle: h, .. } => {
+            vec![h.spline]
+        }
+        HandleParallel(h, to) | HandlePerpendicular(h, to) | HandleAngle { handle: h, to, .. } => {
+            vec![
+                h.spline,
+                match to {
+                    HandleDir::Line(e) => e,
+                    HandleDir::Handle(o) => o.spline,
+                },
+            ]
+        }
+        HandleEqual(a, b) => vec![a.spline, b.spline],
         _ => Vec::new(),
     }
 }
@@ -1024,6 +1191,8 @@ pub(crate) fn constraint_points(c: &Constraint) -> Vec<PointId> {
         TurnedVector { a0, a, b0, b, .. } => vec![a0, a, b0, b],
         // Symmetry about a point (mitcad#3394).
         SymmetricAbout { center, .. } => vec![center],
+        // Guided copies of sketch patterns (mitcad#3525).
+        Slid { a, b, .. } => vec![a, b],
         _ => Vec::new(),
     }
 }
@@ -1113,6 +1282,31 @@ impl System {
             self.ent(e)?;
         }
         match rec.def.clone() {
+            // Tangent handles of fitted splines (mitcad#3619).
+            HandleHorizontal(h) | HandleVertical(h) | HandleLength { handle: h, .. } => {
+                self.check_handle(h)?;
+            }
+            HandleEqual(a, b) => {
+                self.check_handle(a)?;
+                self.check_handle(b)?;
+            }
+            HandleParallel(h, to) | HandlePerpendicular(h, to) => {
+                self.check_handle(h)?;
+                self.direction_of(to)?;
+            }
+            HandleAngle {
+                handle,
+                to,
+                reverse,
+                ..
+            } => {
+                let a = self.handle_vector(handle)?;
+                let flip = if reverse { -1.0 } else { 1.0 };
+                let b = self.direction_of(to)?.mulf(flip);
+                let theta = a.cross(b).atan2(a.dot(b));
+                rec.flip = flip;
+                rec.side = sign(theta);
+            }
             Coincident(..)
             | FixPoint(_)
             | FixEntity(_)
@@ -1127,6 +1321,26 @@ impl System {
             Rotated { angle, .. } | TurnedDirection { angle, .. } | TurnedVector { angle, .. } => {
                 if !angle.is_finite() {
                     return Err(Error::InvalidValue("the angle must be finite"));
+                }
+            }
+            // Guided copies and size increments of sketch patterns
+            // (mitcad#3525).
+            Slid { by, direction, .. } => {
+                if !by.iter().chain(&direction).all(|v| v.is_finite()) {
+                    return Err(Error::InvalidValue("the move must be finite"));
+                }
+                if (direction[0].hypot(direction[1]) - 1.0).abs() > 1e-9 {
+                    return Err(Error::InvalidValue("the direction must be a unit vector"));
+                }
+            }
+            RadiusStep { a, b, by } => {
+                if !by.is_finite() {
+                    return Err(Error::InvalidValue("the radius step must be finite"));
+                }
+                if !matches!(self.ent(a)?, EntityData::Circle { .. })
+                    || !matches!(self.ent(b)?, EntityData::Circle { .. })
+                {
+                    return Err(Error::Unsupported("a radius step needs two circles"));
                 }
             }
             // Radial rows of sketch circular patterns (mitcad#2693).
@@ -2020,7 +2234,50 @@ impl System {
                 _ => return None,
             },
             Spacing { a, b, mode, .. } => rec.side * self.interval(a, b, mode)?,
+            // Tangent handles of fitted splines (mitcad#3619).
+            HandleLength { handle, .. } => self.handle_vector(handle).ok()?.norm(),
+            HandleAngle { handle, to, .. } => {
+                let a = self.handle_vector(handle).ok()?;
+                let b = self.direction_of(to).ok()?.mulf(rec.flip);
+                rec.side * a.cross(b).atan2(a.dot(b))
+            }
             _ => return None,
         })
+    }
+
+    // Tangent handles of fitted splines (mitcad#3619).
+    /// Checks that a handle is one the spline has, with a free tangent.
+    fn check_handle(&self, h: Handle) -> Result<(), Error> {
+        match self.ent(h.spline)? {
+            EntityData::Fitted { .. } => {}
+            _ => {
+                return Err(Error::WrongEntityKind {
+                    entity: h.spline,
+                    expected: "a fitted spline",
+                });
+            }
+        }
+        self.handle_arrow(h).map(|_| ()).ok_or(Error::InvalidValue(
+            "a handle of a fit point whose tangent is free, on a side the spline has",
+        ))
+    }
+
+    /// A handle's vector from its fit point to its tip, where it is now.
+    fn handle_vector(&self, h: Handle) -> Result<V2<f64>, Error> {
+        self.check_handle(h)?;
+        let (d, k) = self.handle_arrow(h).expect("checked");
+        Ok(V2::new(self.params[d[0]], self.params[d[1]]).mulf(k))
+    }
+
+    /// The direction a handle relation refers to, where it is now: a
+    /// line's (start to end) or a handle's.
+    fn direction_of(&self, to: HandleDir) -> Result<V2<f64>, Error> {
+        match to {
+            HandleDir::Line(e) => {
+                let (a, b) = self.line(e)?;
+                Ok(self.xy(b).sub(self.xy(a)))
+            }
+            HandleDir::Handle(h) => self.handle_vector(h),
+        }
     }
 }

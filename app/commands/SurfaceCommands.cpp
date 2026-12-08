@@ -1413,7 +1413,7 @@ CommandDef thickenCommand(const CommandContext& context) {
   def.surfaceBodiesOnly = true; // the view's context menu (mitcad#494)
   def.inputs = {
       selectionInput(QStringLiteral("bodies"), QObject::tr("Surfaces"), SelectKind::Body, 1, 0)
-          .withTooltip(QObject::tr("Surface bodies; they stay as they are"))
+          .withTooltip(QObject::tr("Surface bodies; they stay in the design, hidden"))
           .withoutMeshes(),
       valueInput(QStringLiteral("thickness"), QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("1 mm"))
           .withTooltip(QObject::tr("Along the faces' normals; negative against them")),
@@ -1835,17 +1835,60 @@ CommandDef ruledSurfaceCommand(const CommandContext& context) {
   return def;
 }
 
+// Extend's Extent (mitcad#3666): a signed Distance, or To Object, the
+// model's `to`: sketch curves of one sketch, or one edge, face, body or
+// plane.
+const QString kExtendToObject = QStringLiteral("to_object");
+
+bool extendsToObject(const CommandState& state) {
+  return state.choice(QStringLiteral("extent")) == kExtendToObject;
+}
+
+QJsonValue extendTargetOf(const Selection& items, Built& error) {
+  const QString input = QStringLiteral("to");
+  if (items.first().kind == SelectKind::SketchCurve) {
+    const QString sketch = oneSketch(items, error, input);
+    for (const SelectionItem& item : items) {
+      if (item.kind != SelectKind::SketchCurve) {
+        error = Built::failure(QObject::tr("Select sketch curves, or one edge, face, body or plane."), input);
+      }
+    }
+    return QJsonObject{{QStringLiteral("sketch"), sketch},
+                       {QStringLiteral("curves"), names(items, SelectKind::SketchCurve)}};
+  }
+  if (items.size() != 1) {
+    error = Built::failure(QObject::tr("Select one edge, face, body or plane, or sketch curves of one sketch."),
+                           input);
+    return QJsonValue();
+  }
+  return items.first().reference();
+}
+
 CommandDef extendSurfaceCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.extend", QObject::tr("Extend"), "surface-extend",
                                   QObject::tr("Extends a surface body past its open edges"));
   def.featureType = QStringLiteral("extend_surface");
   def.surfaceBodiesOnly = true; // the view's context menu (mitcad#494)
-  def.keywords << QStringLiteral("extend surface") << QStringLiteral("lengthen");
+  def.keywords << QStringLiteral("extend surface") << QStringLiteral("lengthen") << QStringLiteral("shorten")
+               << QStringLiteral("extend to");
   def.inputs = sheetEdgeInputs();
   def.inputs += {
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("5 mm")).withStepMinimum(0.0, true)
-          .withTooltip(QObject::tr("Along the surface, past the edges"))
-          .withDefaultDistance(), // mitcad#3245
+      choiceInput(QStringLiteral("extent"), QObject::tr("Extent"),
+                  {{QStringLiteral("distance"), QStringLiteral("Distance")},
+                   {kExtendToObject, QStringLiteral("To Object")}},
+                  QStringLiteral("distance"))
+          .withTooltip(QObject::tr("A distance past the edges, or up to a curve, edge, face, body or plane")),
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("5 mm"))
+          .withTooltip(QObject::tr("Along the surface past the edges; a negative distance cuts a strip off"))
+          .withDefaultDistance() // mitcad#3245
+          .withVisible([](const CommandState& s) { return !extendsToObject(s); }),
+      selectionInput(QStringLiteral("to"), QObject::tr("Object"),
+                     SelectKind::SketchCurve | SelectKind::Edge | SelectKind::Face | SelectKind::Body |
+                         SelectKind::Plane,
+                     1, 0)
+          .withoutMeshes()
+          .withTooltip(QObject::tr("Sketch curves, an edge, a face, a body or a plane the surface runs up to"))
+          .withVisible(extendsToObject),
       choiceInput(QStringLiteral("mode"), QObject::tr("Extension"),
                   {{QStringLiteral("natural"), QStringLiteral("Natural")},
                    {QStringLiteral("tangent"), QStringLiteral("Tangent")},
@@ -1861,7 +1904,20 @@ CommandDef extendSurfaceCommand(const CommandContext& context) {
     if (addSheetEdges(definition, state, result).isEmpty()) {
       return result;
     }
-    definition.insert(QStringLiteral("distance"), state.expression(QStringLiteral("distance")));
+    if (extendsToObject(state)) {
+      const Selection& to = state.items(QStringLiteral("to"));
+      if (to.isEmpty()) {
+        return Built::failure(QObject::tr("Select the object to extend up to."), QStringLiteral("to"));
+      }
+      Built error;
+      const QJsonValue target = extendTargetOf(to, error);
+      if (!error.error.isEmpty()) {
+        return error;
+      }
+      definition.insert(QStringLiteral("to"), target);
+    } else {
+      definition.insert(QStringLiteral("distance"), state.expression(QStringLiteral("distance")));
+    }
     if (state.choice(QStringLiteral("mode")) != QStringLiteral("natural")) {
       definition.insert(QStringLiteral("mode"), state.choice(QStringLiteral("mode")));
     }
@@ -1869,10 +1925,19 @@ CommandDef extendSurfaceCommand(const CommandContext& context) {
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadSheetEdges(feature, state, context);
-    loadValue(state, QStringLiteral("distance"), feature.value(QStringLiteral("distance")), feature, context);
+    if (feature.contains(QStringLiteral("to"))) {
+      state.setChoice(QStringLiteral("extent"), kExtendToObject);
+      if (const auto items = toolItems(feature.value(QStringLiteral("to")), context)) {
+        state.setItems(QStringLiteral("to"), *items);
+      }
+    } else {
+      state.setChoice(QStringLiteral("extent"), QStringLiteral("distance"));
+      loadValue(state, QStringLiteral("distance"), feature.value(QStringLiteral("distance")), feature, context);
+    }
     const QString mode = str(feature, "mode");
     state.setChoice(QStringLiteral("mode"), mode.isEmpty() ? QStringLiteral("natural") : mode);
   };
+  // An object that no longer resolves loads empty, to be picked again.
   def.canEdit = [](const QJsonObject& feature) { return sheetEdgesEditable(feature); };
   def.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Added extend of %1 edges and the open edges of %2 faces")

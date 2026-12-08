@@ -7,8 +7,8 @@
 #      context menus in their configured order: no "Menu sorted" line.
 #   2. Preferences › General › Sort menus alphabetically turned on: every
 #      window's toolbar made again.
-#   3. The SOLID CREATE menu sorted within its sections, its submenus too;
-#      Cylinder, moved within the primitives' section, starts Cylinder.
+#   3. The SOLID CREATE menu sorted across separators, its submenus too;
+#      Cylinder starts its own command from its new position.
 #   4. The face's context menu sorted, Solid and its selection-dependent
 #      More too; Solid › Fillet, moved, starts Fillet on the face.
 #   5. The browser's context menu of the cube's body and the timeline's of
@@ -18,6 +18,12 @@
 #      Here, moved, rolls the marker.
 #   6. In a sketch the Rectangles split button's arrow shows its variants
 #      from A to Z, and the button itself still starts 2-Point Rectangle.
+#   7. The navigation bar's Visual Style (in its configured order in 1) and
+#      View › Visual Style (mitcad#3635) as one A-to-Z list,
+#      Shaded with Hidden Edges before Shaded with Visible Edges Only, the
+#      render entries in the same list; a moved style chosen from
+#      either is the check of both and the bar's tooltip. The run ends in
+#      the default style, which the next runs keep.
 # The runner (tools/ui-sort-menus-test.sh) checks the logged orders.
 expect-ever 'View area'
 wait-idle
@@ -50,6 +56,13 @@ context-menu-logged '^Timeline Extrude1 at ' 'cancel'
 wait-log '^Context menu: Edit Feature [|] '
 wait-idle
 expect-no-log '^Menu sorted '
+# The navigation bar's Visual Style as configured (mitcad#3635).
+mark
+click-logged '^Navigation bar Visual Style at '
+wait-log '^Context menu: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] '
+key Escape
+wait-idle
+expect-no-log '^Menu (sorted|in configured order) '
 
 # 2. The preference turned on.
 mark
@@ -67,8 +80,8 @@ expect-setting menus/sort true
 # 3. The SOLID CREATE menu from A to Z; a moved entry runs its own command.
 mark
 click-logged '^Ribbon SOLID/CREATE at '
-wait-log '^Menu sorted SOLID/CREATE: Create Sketch [|] - [|] Emboss [|] Extrude [|] Loft [|] Revolve [|] Rib [|] Sweep [|] Web [|] - [|] '
-wait-log '^Ribbon menu SOLID/CREATE: Create Sketch [|] - [|] Emboss [|] Extrude [|] '
+wait-log '^Menu sorted SOLID/CREATE: Boundary Fill [|] Box [|] Cell Grid [|] Coil [|] Cone [|] Create Sketch [|] '
+wait-log '^Ribbon menu SOLID/CREATE: Boundary Fill [|] Box [|] Cell Grid [|] Coil [|] Cone [|] Create Sketch [|] '
 popup Cylinder
 wait-log '^Command Cylinder started' 10
 key Escape
@@ -109,7 +122,7 @@ wait-log '^Marker at 1 of 2$' 10
 wait-idle
 mark
 context-menu-logged '^Timeline Extrude1 at ' 'Roll Timeline Marker Here'
-wait-log '^Menu sorted timeline menu: '
+wait-log '^Menu sorted timeline menu: Add Comment… [|] Create Group [|] Delete [|] Discard History… [|] Edit Feature [|] Find in Browser [|] Move to Component… [|] Rename [|] Roll Timeline Marker Here [|] Suppress Features [|] Suppress When…$'
 wait-log '^Marker at 2 of 2$' 10
 wait-idle
 
@@ -136,4 +149,25 @@ key Escape
 wait-idle
 command sketch.finish
 wait-log '^Sketch finished'
+wait-idle
+
+# 7. Visual Style on the navigation bar and in the View menu from A to Z
+# (mitcad#3635); a moved style runs its own command, its check and the
+# bar's tooltip follow from either menu.
+mark
+click-logged '^Navigation bar Visual Style at '
+wait-log '^Menu sorted navigation bar Visual Style: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
+wait-log '^Context menu: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] '
+popup 'Shaded with Hidden Edges'
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-log '^Navigation bar states: .*Visual Style Shaded with Hidden Edges' 10
+wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Hidden Edges [|] ' 10
+wait-idle
+mark
+menu 'View/Visual Style/Shaded with Visible Edges Only'
+wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-log '^Navigation bar states: .*Visual Style Shaded with Visible Edges Only' 10
+wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Visible Edges Only [|] ' 10
+wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL'

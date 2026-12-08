@@ -13,6 +13,7 @@ use mitcad_model::features::FeatureDef;
 use mitcad_model::internal::build::{cross, moved_box, part_values};
 use mitcad_model::kernel::BoundingBox;
 use mitcad_model::testing::MockKernel;
+use mitcad_model_api::DocumentApi;
 use mitcad_model_build::prelude::*;
 use mitcad_model_tests_support::test_library::{
     all_ok, command, component, derived, design, occurrence, part, place, placed, query,
@@ -479,4 +480,278 @@ fn the_cut_list_lists_the_panels_as_cut_with_their_grain() {
     )
     .unwrap_err();
     assert!(e.contains("only a panel"), "{e}");
+}
+
+#[test]
+fn the_cut_list_gives_rough_sizes_and_costs_when_asked() {
+    // mitcad#2604, step 5: the shelf's two sheets and its joists, with an
+    // allowance of 50 along the grain, 10 across it and 2 to the
+    // thickness, and prices of 10 a square metre and 3 a running metre.
+    let (doc, lying, standing) = shelf();
+    let plain = query(&doc, json!({"query": "build_cut_list"}));
+    assert!(plain.get("cost").is_none(), "{plain}");
+    assert!(sheet_of(&plain, &standing).get("rough").is_none());
+    let list = query(
+        &doc,
+        json!({"query": "build_cut_list",
+               "allowance": {"length": 50, "width": 10, "thickness": 2},
+               "prices": [{"per": "m2", "price": 10}, {"per": "m", "price": 3}]}),
+    );
+    // The standing sheet's grain runs along its width (2000 x 148), the
+    // lying one's along its height (2000 x 2048).
+    // Within a micrometre: the sheets' sizes come from the placed boxes.
+    let rough = |sheet: &Value, expected: [f64; 3]| {
+        for (key, value) in ["width", "height", "thickness"].into_iter().zip(expected) {
+            assert!(
+                near(sheet["rough"][key].as_f64().unwrap(), value),
+                "{key}: {sheet}"
+            );
+        }
+    };
+    let s = sheet_of(&list, &standing);
+    rough(&s, [2050.0, 158.0, 20.0]);
+    assert!(near(s["cost"].as_f64().unwrap(), 2.96), "{s}");
+    let l = sheet_of(&list, &lying);
+    rough(&l, [2010.0, 2098.0, 20.0]);
+    assert!(near(l["cost"].as_f64().unwrap(), 40.96), "{l}");
+    // The joists: rough by their length and section; no square metres, so
+    // the running metres' price.
+    let rows = list["rows"].as_array().unwrap();
+    assert!(!rows.is_empty(), "{list}");
+    let mut total = 2.96 + 40.96;
+    for row in rows {
+        let length = row["length"].as_f64().unwrap();
+        let quantity = row["quantity"].as_f64().unwrap();
+        assert!(
+            near(row["rough"]["length"].as_f64().unwrap(), length + 50.0),
+            "{row}"
+        );
+        assert!(
+            near(row["rough"]["width"].as_f64().unwrap(), 158.0),
+            "{row}"
+        );
+        assert!(
+            near(row["rough"]["thickness"].as_f64().unwrap(), 50.0),
+            "{row}"
+        );
+        let cost = row["cost"].as_f64().unwrap();
+        assert!(near(cost, length * quantity / 1000.0 * 3.0), "{row}");
+        total += cost;
+    }
+    assert!(near(list["cost"].as_f64().unwrap(), total), "{list}");
+    // Allowances and prices below zero are refused.
+    for bad in [
+        json!({"query": "build_cut_list", "allowance": {"length": -1}}),
+        json!({"query": "build_cut_list", "prices": [{"per": "m3", "price": -5}]}),
+    ] {
+        assert!(doc.query(&bad.to_string()).is_err(), "{bad}");
+    }
+}
+
+/// Edge banding (mitcad#2604, step 5): `build_edit`'s `edge_banding` on
+/// the standing panel (2000 wide, 148 high, 18 thick), its edges kept in
+/// their order; the cut list gives the size to cut before banding (each
+/// band's thickness off across the edges it is on), the bands' length and
+/// its total; `build_parts` the banding; refusals in words change nothing;
+/// null takes it off.
+#[test]
+fn edge_banding_gives_the_size_to_cut_and_the_bands_length() {
+    let (mut doc, _lying, standing) = shelf();
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": standing["component"],
+               "edge_banding": {"edges": ["height_2", "width_2", "height_1"], "thickness": 2}}),
+    )
+    .unwrap();
+    let list = query(&doc, json!({"query": "build_cut_list"}));
+    let s = sheet_of(&list, &standing);
+    assert_eq!(
+        s["edge_banding"],
+        json!({"edges": ["width_2", "height_1", "height_2"], "thickness": 2.0}),
+        "{s}"
+    );
+    assert!(near(s["width"].as_f64().unwrap(), 2000.0), "{s}");
+    assert!(near(s["cut_width"].as_f64().unwrap(), 1996.0), "{s}");
+    assert!(near(s["cut_height"].as_f64().unwrap(), 146.0), "{s}");
+    assert!(near(s["banding_length"].as_f64().unwrap(), 2296.0), "{s}");
+    assert!(
+        near(
+            list["sheet_totals"]["banding_length"].as_f64().unwrap(),
+            2296.0
+        ),
+        "{list}"
+    );
+    // The rough size from the size to cut.
+    let rough = query(
+        &doc,
+        json!({"query": "build_cut_list", "allowance": {"length": 10, "width": 4}}),
+    );
+    let r = &sheet_of(&rough, &standing)["rough"];
+    assert!(near(r["width"].as_f64().unwrap(), 2006.0), "{r}");
+    assert!(near(r["height"].as_f64().unwrap(), 150.0), "{r}");
+    let parts = query(&doc, json!({"query": "build_parts"}));
+    let p = parts["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["component"] == standing["component"])
+        .unwrap()
+        .clone();
+    assert_eq!(p["edge_banding"]["thickness"], json!(2.0), "{p}");
+    // The thickness 1 mm when left out.
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": standing["component"],
+               "edge_banding": {"edges": ["width_1"]}}),
+    )
+    .unwrap();
+    let s = sheet_of(&query(&doc, json!({"query": "build_cut_list"})), &standing);
+    assert!(near(s["cut_height"].as_f64().unwrap(), 147.0), "{s}");
+    assert!(near(s["cut_width"].as_f64().unwrap(), 2000.0), "{s}");
+    assert!(near(s["banding_length"].as_f64().unwrap(), 2000.0), "{s}");
+    // Refused in words, nothing changed.
+    let joist = parts["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["kind"] == "timber")
+        .unwrap()["component"]
+        .clone();
+    for (edit, words) in [
+        (
+            json!({"cmd": "build_edit", "component": standing["component"],
+                   "edge_banding": {"edges": ["front"]}}),
+            "along its width or its height",
+        ),
+        (
+            json!({"cmd": "build_edit", "component": standing["component"],
+                   "edge_banding": {"edges": ["width_1"], "thickness": 0}}),
+            "at most 10 mm",
+        ),
+        (
+            json!({"cmd": "build_edit", "component": standing["component"],
+                   "edge_banding": {"edges": ["width_1"], "thickness": 12}}),
+            "at most 10 mm",
+        ),
+        (
+            json!({"cmd": "build_edit", "component": joist, "edge_banding": {"edges": ["width_1"]}}),
+            "only a panel",
+        ),
+    ] {
+        let e = command(&mut doc, edit.clone()).unwrap_err();
+        assert!(e.contains(words), "{edit}: {e}");
+    }
+    let s = sheet_of(&query(&doc, json!({"query": "build_cut_list"})), &standing);
+    assert_eq!(s["edge_banding"]["edges"], json!(["width_1"]), "{s}");
+    // Null, or no edges, takes it off.
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": standing["component"], "edge_banding": null}),
+    )
+    .unwrap();
+    let list = query(&doc, json!({"query": "build_cut_list"}));
+    let s = sheet_of(&list, &standing);
+    assert_eq!(s["edge_banding"], Value::Null, "{s}");
+    assert!(near(s["cut_height"].as_f64().unwrap(), 148.0), "{s}");
+    assert!(near(s["banding_length"].as_f64().unwrap(), 0.0), "{s}");
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": standing["component"],
+               "edge_banding": {"edges": ["width_1"]}}),
+    )
+    .unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": standing["component"],
+               "edge_banding": {"edges": []}}),
+    )
+    .unwrap();
+    let s = sheet_of(&query(&doc, json!({"query": "build_cut_list"})), &standing);
+    assert_eq!(s["edge_banding"], Value::Null, "{s}");
+}
+
+/// Panels nested on sheets (mitcad#2604, step 5; Nest Parts, mitcad#3362):
+/// without a nest every panel row says so with an empty `nested`. A panel
+/// laid out by Nest Parts is `cli.build_panel_nest`'s, on the geometry
+/// kernel: the mock kernel's faces of a panel (a derived part's, renamed)
+/// are no planes to it, so Nest Parts finds no face to lay one by.
+#[test]
+fn the_cut_list_names_where_a_panel_lies_on_a_nest() {
+    let (doc, lying, standing) = shelf();
+    let list = query(&doc, json!({"query": "build_cut_list"}));
+    for part in [&lying, &standing] {
+        let s = sheet_of(&list, part);
+        assert_eq!(s["nested"], json!([]), "{s}");
+    }
+}
+
+/// The `grain` the `bodies` query gives a body of a panel.
+fn body_grain(doc: &Document<MockKernel>, part: &Value) -> Vec<Value> {
+    let bodies = query(doc, json!({"query": "bodies"}));
+    let of_part: Vec<Value> = bodies
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["component"] == part["component"])
+        .map(|b| b.get("grain").cloned().unwrap_or(Value::Null))
+        .collect();
+    assert!(!of_part.is_empty(), "no body of {part}: {bodies}");
+    of_part
+}
+
+/// A panel's own grain in the view (mitcad#2604, step 4): the `bodies`
+/// query gives its bodies the way the grain runs, as a direction in their
+/// coordinates (its design's x for `width`, y for `height`), which the
+/// views lay their wood textures along; none while it runs along the
+/// longer side, and none for a joist. One undo takes it back.
+#[test]
+fn the_bodies_query_gives_a_panels_own_grain_for_the_view() {
+    let (mut doc, lying, standing) = shelf();
+    assert_eq!(body_grain(&doc, &lying), vec![Value::Null]);
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": lying["component"], "grain": "height"}),
+    )
+    .unwrap();
+    assert_eq!(body_grain(&doc, &lying), vec![json!([0.0, 1.0, 0.0])]);
+    // The other panel keeps its own rule.
+    assert_eq!(body_grain(&doc, &standing), vec![Value::Null]);
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": lying["component"], "grain": "width"}),
+    )
+    .unwrap();
+    assert_eq!(body_grain(&doc, &lying), vec![json!([1.0, 0.0, 0.0])]);
+    // As the model reads it for the USDZ export.
+    let body = doc
+        .bodies()
+        .into_iter()
+        .find(|b| {
+            doc.body_component(b.uid)
+                .is_some_and(|c| json!(c) == lying["component"])
+        })
+        .unwrap()
+        .uid;
+    assert_eq!(doc.body_grain(body), Some([1.0, 0.0, 0.0]));
+    command(&mut doc, json!({"cmd": "undo"})).unwrap();
+    assert_eq!(body_grain(&doc, &lying), vec![json!([0.0, 1.0, 0.0])]);
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": lying["component"], "grain": null}),
+    )
+    .unwrap();
+    assert_eq!(body_grain(&doc, &lying), vec![Value::Null]);
+    // A joist is no panel: its grain runs along its length by its faces.
+    let parts = query(&doc, json!({"query": "build_parts"}));
+    let joist = parts["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["kind"] == "timber")
+        .unwrap()
+        .clone();
+    assert!(
+        body_grain(&doc, &joist).iter().all(Value::is_null),
+        "{joist}"
+    );
 }

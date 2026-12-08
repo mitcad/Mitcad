@@ -69,3 +69,6 @@ mod sketch_symmetry_center_3394_tests;
 // Symmetry about a centre point in a sketch converted to a 3D sketch
 // (mitcad#3455).
 mod sketch_symmetry_center_3d_3455_tests;
+// Constraints and dimensions on Fit Point Spline tangent handles
+// (mitcad#3619, cloud report #1259).
+mod sketch_spline_handles_3619_tests;

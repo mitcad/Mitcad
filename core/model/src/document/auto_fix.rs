@@ -340,13 +340,15 @@ fn problem(message: &str) -> Option<Problem> {
     if is_repeats(message) {
         return Some(Problem::Repeated);
     }
-    const GONE: [&str; 6] = [
+    const GONE: [&str; 7] = [
         "has no face ",
         "has no edge ",
         "has no vertex ",
         "has no profile ",
         " no longer exists",
         " does not exist because ",
+        // An edge whose faces no longer meet (mitcad#3673).
+        " is gone: its faces ",
     ];
     if Repair::parse(message).is_some() {
         Some(Problem::Renamed)
@@ -1039,6 +1041,12 @@ mod tests {
             Some(Problem::Gone)
         );
         assert_eq!(problem("Sketch1 has no profile r{c1}"), Some(Problem::Gone));
+        assert_eq!(
+            problem(
+                "edge E{F2:a|F3:b} is gone: its faces F2:a and F3:b are on the body but no longer meet"
+            ),
+            Some(Problem::Gone)
+        );
         assert_eq!(problem("fillet built as rings"), None);
         assert_eq!(
             short("the body has no edge E{x}; existing edges of body F2.b0 that share …"),

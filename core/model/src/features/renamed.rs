@@ -264,6 +264,33 @@ fn renamed_candidates(faces: &[Vec<FaceName>], reference: &FaceName) -> Vec<Face
     found
 }
 
+/// A piece of a face (`…#k`) whose face is whole again: the one face of the
+/// body that has the piece's name without its numbers, when no face is a
+/// numbered piece of that name any more (mitcad#3554: a vise's jaw made
+/// thicker joined the two pieces of its start face, and As-built1, placed
+/// on one of them, found no face; the face it lay on is part of the whole
+/// one). None otherwise, or for a name that is no piece.
+fn whole_again(faces: &[Vec<FaceName>], reference: &FaceName) -> Option<FaceName> {
+    if reference.split.is_empty() {
+        return None;
+    }
+    let mut whole = reference.clone();
+    whole.split.clear();
+    let mut found = 0usize;
+    for name in faces.iter().flatten() {
+        let mut base = name.clone();
+        base.split.clear();
+        if base != whole {
+            continue;
+        }
+        if !name.split.is_empty() {
+            return None;
+        }
+        found += 1;
+    }
+    (found == 1).then_some(whole)
+}
+
 /// The names of the shape's faces, each face's together; none when the
 /// kernel cannot list them.
 fn face_names<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<Vec<FaceName>> {
@@ -920,28 +947,33 @@ impl<K: Kernel> EvalContext<'_, K> {
         shape: &K::Shape,
         edge: &EdgeName,
     ) -> Result<EdgeName, String> {
-        match find_edge(self.kernel, shape, edge) {
-            Ok(None) => Ok(edge.clone()),
+        let found = match find_edge(self.kernel, shape, edge) {
+            Ok(None) => edge.clone(),
             Ok(Some(found)) => {
                 let maker =
                     renamed_maker(edge.faces(), found.faces()).unwrap_or(edge.faces()[0].feature);
                 self.found_renamed("edge", edge, &found, maker);
-                Ok(found)
+                found
             }
-            Err(lost) => Err(lost.message(|| self.missing_edge_on(body, shape, edge))),
-        }
+            Err(lost) => return Err(lost.message(|| self.missing_edge_on(body, shape, edge))),
+        };
+        // Found, by its name or again by it: a later recompute that finds
+        // it gone tells why (mitcad#3673, `EvalContext::missing_edge`; the
+        // cache keeps each once).
+        self.found_edges.push(edge.clone());
+        Ok(found)
     }
 
     /// [`EvalContext::missing_edge`] followed by the existing edges of the
     /// shape that share a face with the name, as suggestions only
     /// ([`with_edge_suggestions`], mitcad#1187).
     pub(crate) fn missing_edge_on(
-        &self,
+        &mut self,
         body: BodyUid,
         shape: &K::Shape,
         edge: &EdgeName,
     ) -> String {
-        let message = self.missing_edge(body, edge);
+        let message = self.missing_edge(body, shape, edge);
         with_edge_suggestions(self.kernel, shape, body, edge, message)
     }
 
@@ -988,7 +1020,21 @@ pub(crate) fn face_for<R: super::geom_ref::Resolver>(
     face: &FaceName,
 ) -> Result<FaceName, String> {
     match find_face(r.kernel(), shape, face) {
-        Ok(None) | Err(Lost::Gone) => Ok(face.clone()),
+        Ok(None) => Ok(face.clone()),
+        Err(Lost::Gone) => {
+            // A piece of a face that is whole again: the whole face, as a
+            // sketch on such a piece lies on it (`sketch::whole_face`,
+            // mitcad#3554). Not for edges and their faces, whose lost pieces
+            // stay lost with their candidates (mitcad#1794).
+            let listed = face_names(r.kernel(), shape);
+            match whole_again(&listed, face) {
+                Some(whole) => {
+                    r.renamed("face", &face.to_string(), &whole.to_string(), face.feature);
+                    Ok(whole)
+                }
+                None => Ok(face.clone()),
+            }
+        }
         Ok(Some(found)) => {
             r.renamed("face", &face.to_string(), &found.to_string(), face.feature);
             Ok(found)
@@ -1071,6 +1117,29 @@ mod tests {
             likeness(&shell, &face("F6:offset(F3:side(c1[c4,c9])#1)")),
             None
         );
+    }
+
+    /// A piece of a face whose face is whole again finds the whole face
+    /// (mitcad#3554); while the face is still in pieces, or another face
+    /// shares the name, it does not.
+    #[test]
+    fn a_piece_of_a_face_whole_again_finds_the_whole_face() {
+        let faces = |names: &[&str]| -> Vec<Vec<FaceName>> {
+            names.iter().map(|n| vec![face(n)]).collect()
+        };
+        let piece = face("F3:start(r{c1[c4,c2],c2[c1,c3]})#0");
+        let whole = face("F3:start(r{c1[c4,c2],c2[c1,c3]})");
+        let body = faces(&["F3:start(r{c1[c4,c2],c2[c1,c3]})", "F3:end(r{c1})"]);
+        assert_eq!(renamed_candidates(&body, &piece), Vec::<FaceName>::new());
+        assert_eq!(whole_again(&body, &piece), Some(whole.clone()));
+        // Still in pieces: the piece numbers say which, none is taken.
+        let pieces = faces(&[
+            "F3:start(r{c1[c4,c2],c2[c1,c3]})#1",
+            "F3:start(r{c1[c4,c2],c2[c1,c3]})#2",
+        ]);
+        assert_eq!(whole_again(&pieces, &piece), None);
+        // A name without a piece number is no piece.
+        assert_eq!(whole_again(&body, &whole), None);
     }
 
     #[test]

@@ -899,10 +899,13 @@ pub(crate) fn edge_curves_of<K: Kernel>(
         let mut curves = curves.into_iter();
         match (curves.next(), curves.next()) {
             (None, _) => return Err(format!("path: {}", ctx.missing_edge_on(body, shape, edge))),
-            (Some(curve), None) => pieces.push(PathCurve {
-                name: edge.to_string(),
-                curve,
-            }),
+            (Some(curve), None) => {
+                ctx.found_edges.push(edge.clone());
+                pieces.push(PathCurve {
+                    name: edge.to_string(),
+                    curve,
+                });
+            }
             (Some(_), Some(_)) => {
                 return Err(format!(
                     "path: {edge} names several edges; name one with #k"

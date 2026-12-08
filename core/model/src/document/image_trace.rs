@@ -13,10 +13,12 @@
 //! Every place in a request is in the sketch's coordinates (mm), as the
 //! sketch tool picks them.
 
-use mitcad_image_trace::{self as image_trace, Detect, TraceInput, TraceOptions};
+use std::sync::{Arc, Mutex};
+
+use mitcad_image_trace::{self as image_trace, Detect, Grey, TraceInput, TraceOptions};
 use mitcad_vec3::{cross, dot, sub};
 
-use super::{Document, ModelError, invalid};
+use super::{Document, EmbeddedImage, ModelError, invalid};
 use crate::ids::{EntityUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::sketch::edit::EditReport;
@@ -167,6 +169,34 @@ impl PixelMap {
     }
 }
 
+/// The image decoded last, by its format and its file's SHA-256: the
+/// sketch tool's magnetic path asks for a trace at each move of the
+/// pointer (mitcad#2674), and a scanned drawing decoded again each time
+/// would make the path lag behind it.
+type DecodedImage = (String, String, Arc<Grey>);
+static DECODED: Mutex<Option<DecodedImage>> = Mutex::new(None);
+
+/// The image's pixels, decoded once while the same image is traced again.
+fn decoded(image: &EmbeddedImage) -> Result<Arc<Grey>, ModelError> {
+    let key = image.data.sha256();
+    if let Ok(last) = DECODED.lock()
+        && let Some((format, sha, grey)) = last.as_ref()
+        && *format == image.format
+        && sha == key
+    {
+        return Ok(Arc::clone(grey));
+    }
+    // The file's bytes as they are (`ImageData::bytes` takes only the PNG
+    // and JPEG files of appearances).
+    let bytes = crate::base64::decode(image.data.base64())
+        .map_err(|e| invalid(format!("the image is no base64 data: {e}")))?;
+    let grey = Arc::new(image_trace::decode(&image.format, &bytes).map_err(invalid)?);
+    if let Ok(mut last) = DECODED.lock() {
+        *last = Some((image.format.clone(), key.to_owned(), Arc::clone(&grey)));
+    }
+    Ok(grey)
+}
+
 /// Why nothing was traced, in words, for a trace that found nothing.
 fn nothing_found(mode: &TraceMode, left_out: usize) -> &'static str {
     match (mode, left_out > 0) {
@@ -224,11 +254,7 @@ impl<K: Kernel> Document<K> {
     pub fn trace_image_preview(&self, request: &ImageTrace) -> Result<TracePreview, ModelError> {
         let map = self.pixel_map(request.sketch, &request.image)?;
         let reference = self.image_reference(&request.image)?;
-        // The file's bytes as they are (`ImageData::bytes` takes only the
-        // PNG and JPEG files of appearances).
-        let bytes = crate::base64::decode(reference.image.data.base64())
-            .map_err(|e| invalid(format!("the image is no base64 data: {e}")))?;
-        let grey = image_trace::decode(&reference.image.format, &bytes).map_err(invalid)?;
+        let grey = decoded(&reference.image)?;
         let pixel = map.pixel();
         let settings = &request.settings;
         let least_size = settings.least_size.unwrap_or(10.0 * pixel).max(0.0);

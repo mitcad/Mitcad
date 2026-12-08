@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+# Insert Drawing View… (mitcad#3661) on main.mitcad, which links
+# brace.mitcad (tools/ui-linked-drawing-view-test.sh): the dialog offers
+# brace's drawing Brace and its front view; OK places it on the Assembly
+# sheet as one undo step, selected with its panel (where it is defined, its
+# scale, Edit in Source Drawing). Edit in Source Drawing opens brace.mitcad
+# in a window of its own with Brace's view selected; its view rescaled and
+# saved there, the Assembly sheet is drawn again. All geometry is synthetic.
+wait-idle
+capture-document-window main
+mark
+dblclick-logged '^Browser Root/Drawings/Assembly at '
+wait-log '^Drawing opened: D1 Assembly, sheet 1 of 1'
+wait-idle
+capture-undo-depth before
+
+# 1. The dialog: brace's drawing and its view at its own scale.
+mark
+command drawing.insert_view
+focus-dialog '^Insert Drawing View$'
+button '^OK$'
+focus-main
+wait-log '^Insert Drawing View dialog: brace[.]mitcad, Brace, view 1, scale auto$'
+wait-log '^Drawing command: (?=.*"cmd":"add_linked_drawing_view")(?=.*"source":"brace[.]mitcad")(?=.*"source_drawing":"D1")(?=.*"source_view":1[,}])'
+wait-log '^Drawing linked view placed: view 1 of brace[.]mitcad$'
+wait-log '^Drawing linked view 1 panel: brace[.]mitcad › Brace › Base View 1, scale Its Own Drawing.s [(]1:1[)]$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-undo-depth ${before} 1
+
+# 2. Its menu: edited in its own drawing, opened with the view selected.
+mark
+context-menu-logged '^Drawing view 1 at ' 'Edit in Source Drawing'
+wait-log '^Drawing linked view 1: Edit in Source Drawing [(]brace[.]mitcad, D1, sheet 0, view 1[)]$'
+wait-log '^Open Linked Design: .*/brace[.]mitcad$'
+wait-log '^Open Linked Design: drawing D1, sheet 0, view 1 selected$' 60
+wait-idle
+expect-document-windows 2
+capture-document-window brace
+
+# 3. Saved there: the Assembly sheet drawn again from brace.mitcad.
+mark
+model-command '{"cmd":"edit_drawing_view","drawing":"D1","view":1,"scale":"1:2"}'
+wait-idle
+command file.save
+wait-log 'Saved .*brace[.]mitcad' 30
+wait-log '^Linked design saved in another tab: brace[.]mitcad$' 30
+focus-document-window main
+wait-log '^Drawing refreshed: a linked design changed$' 60
+wait-idle
+expect-never 'TestDriver: FAIL'
+quit

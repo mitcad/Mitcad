@@ -4,7 +4,9 @@
 //! A script is a JSON array of steps: commands (`{"cmd": ...}`, see
 //! `commands.md`), previews (`{"preview": {"cmd": "add_feature", ...}}`,
 //! mitcad#2444: the command evaluated as a command panel previews it,
-//! nothing committed, its status required to be ok), expectations
+//! nothing committed, its status required to be ok; with
+//! `"error_contains"` beside `"preview"`, mitcad#2697, required to be an
+//! error containing that text), expectations
 //! (`{"expect": {...}}`) and comments (`{"comment": "..."}`). An
 //! expectation checks the document after the steps before it:
 //!
@@ -249,7 +251,17 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
                     .map_or_else(|| "preview".to_owned(), |t| format!("preview {t}"));
                 let answer = DocumentApi::preview(self, &command.to_string()).map_err(fail)?;
                 let report = read_json(&answer).map_err(fail)?;
-                if report["status"] != "ok" {
+                // A preview that is to fail (mitcad#2697): `"error_contains"`
+                // beside it, its status an error containing the text.
+                if let Some(part) = step.get("error_contains").and_then(Value::as_str) {
+                    let error = report["error"].as_str().unwrap_or_default();
+                    if report["status"] != "error" || !error.contains(part) {
+                        return Err(fail(ApiError(format!(
+                            "expected the preview to fail with “{part}”, its status is {}: {}",
+                            report["status"], report["error"]
+                        ))));
+                    }
+                } else if report["status"] != "ok" {
                     return Err(fail(ApiError(format!(
                         "the preview's status is {}: {}",
                         report["status"], report["error"]

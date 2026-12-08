@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the panel grain and edge banding UI test (tools/ui-scripts/panel-grain-banding.mitcad-ui), run on tools/cli/tests/build_panels.mitcad (S1 a 48 x 148 board, S2 a plywood sheet): a joist on edge along Y (C1, O1, DerivedComponent1) and an 18 mm sheet on its top (C2, O2, DerivedComponent2)."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "to": {"point": [0, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_panel", "part": {"source": "S2"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(face_xp)"}}, "thickness": 18}
+]

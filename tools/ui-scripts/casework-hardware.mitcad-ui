@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+# Casework's Hinges and Drawer Slides (mitcad#2604, step 3; mitcad#3737)
+# through the real UI, on the empty design casework.json, with the test's
+# own component library test-cabinet-hardware fetched (tools/ui-wood-lib.sh:
+# Cup hinge test, its mount frame door at its origin, z into the door;
+# Drawer slide test, its frame side at its origin, z towards the cabinet's
+# side). Shared by tools/ui-casework-hardware-test.sh (Linux),
+# tools/ui-windows-wood-test.ps1 (app.ui-windows-casework-hardware) and
+# tools/ui-macos-wood-test.sh (app.ui-macos-casework-hardware).
+#   1. Casework offers the library's hinge in Hinges and its slide in
+#      Drawer Slides (logged when it starts).
+#   2. A cabinet 600 x 300 x 720 with one shelf and two doors (2 mm gaps,
+#      716 mm high), Hinges Cup hinge test: OK places two hinges on each
+#      door's back by the hinge's mount frame, four occurrences of it; the
+#      first (Left Door Hinge 1) has its frame, the occurrence's origin, at
+#      22.5 mm in from the door's hinged edge and 100 mm above its bottom:
+#      x 2 + 22.5 = 24.5, y 0 (the door's back), z 2 + 100 = 102. One undo
+#      step with the casework.
+#   3. A drawer 400 x 450 x 150 with butt corners, Drawer Slides Drawer
+#      slide test: a pair, the left one's frame on its slide's plane 12.7 mm
+#      (the Slide Clearance) out from the drawer's side at its front, halfway
+#      up: x -12.7, y 0, z 75. One undo step.
+expect-ever 'View area'
+wait-idle
+capture-undo-depth start
+
+# 1. The library's hinge and slide offered.
+mark
+command build.casework
+wait-log '^Command Casework started'
+wait-log '^Casework hardware: [1-9][0-9]* hinge\(s\), [1-9][0-9]* slide\(s\) in the libraries$'
+
+# 2. A cabinet with two doors and their hinges.
+qt-choice input_type 'Cabinet'
+wait-log '^Panel Casework input doors at '
+type-in '^Panel Casework input width at ' '600'
+type-in '^Panel Casework input depth at ' '300'
+type-in '^Panel Casework input height at ' '720'
+type-in '^Panel Casework input shelves at ' '1'
+mark
+qt-choice input_doors 'Two'
+wait-log '^Panel Casework input hinges at '
+expect-choice-text hinges '^None$'
+qt-choice input_hinges 'Cup hinge test'
+expect-choice-text hinges '^Cup hinge test$'
+mark
+key Return
+wait-log '^Casework cabinet, 600' 120
+wait-idle 120
+expect-model-text '{"query":"components"}' occurrences '^(?:(?!"name":"Cup hinge test).)*(?:"name":"Cup hinge test[^"]*"(?:(?!"name":"Cup hinge test).)*){4}$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Cup hinge test:1.world.0.3' '^(?:24\.5(?:0000[0-9]*)?|24\.4999[0-9]*)$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Cup hinge test:1.world.1.3' '^-?(?:0|[0-9.]+e-[0-9]+|0\.0000[0-9]*)$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Cup hinge test:1.world.2.3' '^(?:102(?:\.0000[0-9]*)?|101\.9999[0-9]*)$'
+expect-undo-depth ${start} 1
+
+# 3. A drawer and its pair of slides.
+capture-undo-depth cabinet
+mark
+command build.casework
+wait-log '^Command Casework started'
+qt-choice input_type 'Drawer'
+wait-log '^Panel Casework input slides at '
+type-in '^Panel Casework input width at ' '400'
+type-in '^Panel Casework input depth at ' '450'
+type-in '^Panel Casework input height at ' '150'
+qt-choice input_corner 'Butt'
+expect-choice-text slides '^None$'
+qt-choice input_slides 'Drawer slide test'
+expect-choice-text slides '^Drawer slide test$'
+mark
+key Return
+wait-log '^Casework drawer, 400' 120
+wait-idle 120
+expect-model-text '{"query":"components"}' occurrences '^(?:(?!"name":"Drawer slide test).)*(?:"name":"Drawer slide test[^"]*"(?:(?!"name":"Drawer slide test).)*){2}$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Drawer slide test:1.world.0.3' '^(?:-12\.7(?:0000[0-9]*)?|-12\.6999[0-9]*)$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Drawer slide test:1.world.2.3' '^(?:75(?:\.0000[0-9]*)?|74\.9999[0-9]*)$'
+expect-undo-depth ${cabinet} 1
+expect-never 'Recompute failed|TestDriver: FAIL|Casework: OK refused'

@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-bom-edit-test.sh (mitcad#3601) that is not opened, parts/bracket.mitcad of the project Bench: Base (C1, a 20 mm cube), named as the open design's Base and with the same id, and Bracket (C2, a 30 x 10 x 5 mm box)."},
+  {"cmd": "create_component", "name": "Base"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 20, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Bracket"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [40, 0],
+    "length": 30, "width": 10, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 2}}
+]

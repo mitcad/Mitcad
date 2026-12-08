@@ -6,6 +6,10 @@
 use crate::topo::{RegionKey, SegmentKey};
 use serde::{Deserialize, Serialize};
 
+// A region's exact area and centre and the point test on its curves
+// (mitcad#3714).
+mod measure;
+
 /// Places sketch coordinates in 3D: p = origin + u x_axis + v y_axis. The
 /// axes are unit vectors at right angles; the normal is x_axis × y_axis.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -159,6 +163,43 @@ pub struct ProfileLoop {
     pub segments: Vec<ProfileSegment>,
 }
 
+impl ProfileLoop {
+    /// Per segment, whether the loop runs through it against its own
+    /// direction (mitcad#1587): each segment is joined to the end of the
+    /// one before it, the first one runs toward the second.
+    pub(crate) fn reversed(&self) -> Vec<bool> {
+        let distance = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+        let ends = |segment: &ProfileSegment| {
+            let samples = segment.geometry.sample();
+            samples.first().copied().zip(samples.last().copied())
+        };
+        let mut reversed = Vec::with_capacity(self.segments.len());
+        let mut end: Option<[f64; 2]> = None;
+        for (i, segment) in self.segments.iter().enumerate() {
+            let Some((first, last)) = ends(segment) else {
+                reversed.push(false);
+                continue;
+            };
+            let reverse = match end {
+                Some(end) => distance(end, last) < distance(end, first),
+                None => self
+                    .segments
+                    .get(i + 1)
+                    .is_some_and(|next| match ends(next) {
+                        Some((a, b)) => {
+                            let near = |p: [f64; 2]| distance(p, a).min(distance(p, b));
+                            near(first) < near(last)
+                        }
+                        None => false,
+                    }),
+            };
+            end = Some(if reverse { first } else { last });
+            reversed.push(reverse);
+        }
+        reversed
+    }
+}
+
 /// A planar region of a sketch: the first loop is the outer boundary, the
 /// others are holes.
 #[derive(Debug, Clone, PartialEq)]
@@ -195,31 +236,12 @@ impl ProfileRegion {
     /// coordinates (mitcad#1587): its segments joined end to end, each
     /// turned round where its own direction runs against the loop's.
     pub fn polygons(&self) -> Vec<Vec<[f64; 2]>> {
-        let distance = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
         self.loops
             .iter()
             .map(|l| {
                 let mut points: Vec<[f64; 2]> = Vec::new();
-                for (i, segment) in l.segments.iter().enumerate() {
+                for (segment, reverse) in l.segments.iter().zip(l.reversed()) {
                     let mut samples = segment.geometry.sample();
-                    let (Some(&first), Some(&last)) = (samples.first(), samples.last()) else {
-                        continue;
-                    };
-                    let reverse = match points.last() {
-                        Some(&end) => distance(end, last) < distance(end, first),
-                        // The first segment runs toward the second.
-                        None => l.segments.get(i + 1).is_some_and(|next| {
-                            let next = next.geometry.sample();
-                            let near = |p: [f64; 2]| {
-                                next.first()
-                                    .zip(next.last())
-                                    .map_or(f64::INFINITY, |(a, b)| {
-                                        distance(p, *a).min(distance(p, *b))
-                                    })
-                            };
-                            near(first) < near(last)
-                        }),
-                    };
                     if reverse {
                         samples.reverse();
                     }
@@ -231,8 +253,12 @@ impl ProfileRegion {
     }
 
     /// The region's area (mm², the outer loop less the holes) and centre
-    /// of area in sketch coordinates, from sampled loops (mitcad#1587).
-    pub fn area_and_centre(&self) -> (f64, [f64; 2]) {
+    /// of area in sketch coordinates, from sampled loops (mitcad#1587):
+    /// 16 chords an arc, a spline's control polygon. Text explode matches
+    /// its old and new regions by it (`sketch_explode_text.rs`); the
+    /// `profiles` query measures with the exact
+    /// [`area_and_centre`](Self::area_and_centre) (mitcad#3714).
+    pub fn sampled_area_and_centre(&self) -> (f64, [f64; 2]) {
         let mut area = 0.0;
         let mut moment = [0.0; 2];
         for (i, polygon) in self.polygons().iter().enumerate() {
@@ -319,7 +345,10 @@ impl ProfileRegion {
 
     /// Whether a point in sketch coordinates lies inside the region (in
     /// its outer loop and outside its holes, by the sampled loops;
-    /// mitcad#1587).
+    /// mitcad#1587). Sweep's path crossing and the profile offset's
+    /// revolve-axis check take this one; the `profiles` query's `point`
+    /// decides on the curves themselves with
+    /// [`encloses`](Self::encloses) (mitcad#3714).
     pub fn contains(&self, point: [f64; 2]) -> bool {
         let mut inside = false;
         for polygon in self.polygons() {

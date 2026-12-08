@@ -18,7 +18,9 @@
 //! placements and the other component's bodies it reads, so the recompute
 //! cache keys on them like on the feature's own inputs.
 
-use crate::assembly::{Assembly, inverse};
+use std::collections::BTreeMap;
+
+use crate::assembly::{Assembly, Occurrence, inverse};
 use crate::features::joint::OccurrencePath;
 use crate::ids::{ComponentUid, OccurrenceUid};
 use crate::joints::path_component;
@@ -147,7 +149,7 @@ pub fn first_path(
         return Ok(given.to_vec());
     }
     fn walk(
-        assembly: &Assembly,
+        children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         parent: ComponentUid,
         component: ComponentUid,
         path: &mut Vec<OccurrenceUid>,
@@ -158,20 +160,23 @@ pub fn first_path(
         if path.len() >= 64 {
             return false;
         }
-        for o in assembly.children(parent) {
+        for o in children.get(&parent).into_iter().flatten() {
             if path.contains(&o.uid) {
                 continue;
             }
             path.push(o.uid);
-            if walk(assembly, o.component, component, path) {
+            if walk(children, o.component, component, path) {
                 return true;
             }
             path.pop();
         }
         false
     }
+    // Every component's occurrences at once (mitcad#3721: a search of the
+    // whole list for each occurrence walked through).
+    let children = assembly.children_by_parent();
     let mut path = Vec::new();
-    if walk(assembly, ComponentUid::ROOT, component, &mut path) {
+    if walk(&children, ComponentUid::ROOT, component, &mut path) {
         Ok(path)
     } else {
         Err(format!(
@@ -200,6 +205,7 @@ pub fn link_for(
     Ok(Some(OccurrenceLink {
         source: OccurrencePath(source.to_vec()),
         target: OccurrencePath(first_path(assembly, component, target)?),
+        position: None,
     }))
 }
 

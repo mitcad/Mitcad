@@ -199,6 +199,31 @@ format 74) needs, and every format has:
   of older designs `least_face_piece_order`, the order of pieces this
   import already names; nothing changes.
 
+The reported design itself came in with two failures more, fixed for
+every format (mitcad#3220; test `cli.solidcraft_enclosure_reported` on the
+design, `format-74-pattern-flush-root` for both):
+
+- **A pattern or mirror of a primitive.** A box or cylinder that does not
+  stand on an origin plane is placed on a hidden construction plane the
+  import adds; the pattern copied that plane with the box and failed ("a
+  construction plane has no tool body"). The import's hidden helpers are
+  now left out of a pattern's or mirror's features (kept only when the
+  feature made nothing else).
+- **An edge named after a flush face.** Where a join leaves two features'
+  faces in one plane (a post's side flush with a wider shank's), the
+  joined face keeps one name: SolidCraft's the one feature's, MitCad's
+  maybe the other's. A fillet whose edge the file names after the post's
+  side found no edge between the named faces and fell back to its pick,
+  which lay where the edge was before an edit. When the named faces have
+  no edge between them, the faces of their bodies that lie in their planes
+  (within 0.01 mm, facing the same way) stand for them, the pick choosing
+  among the edges between those.
+
+The fields format 64 to 74 add that the import does not read (a fillet's
+or chamfer's `edge_refs`, the boxes and directions of its picked edges)
+stay covered by the newer-design warning; the names and picks it reads
+place the edges.
+
 ## 3D curves and frame members (mitcad#2157)
 
 **3D curves** (`spatial.rs`). A sketch's 3D curves (SolidCraft's

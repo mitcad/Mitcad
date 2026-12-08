@@ -44,6 +44,10 @@ constexpr double kPointMarkerOutline = 1.6;
 constexpr double kPointDotRadius = 1.5;
 constexpr double kPointBallRadius = 5.6;
 constexpr double kPointBallOutline = 1.4;
+// A lone point with Show points off (mitcad#3669): a cross in the marker's
+// outline colour, its arms reaching kPointCrossHalf along each axis.
+constexpr double kPointCrossHalf = 3.5;
+constexpr double kPointCrossWidth = 1.6;
 
 // A point's marker on a light or a dark background: a light fill
 // everywhere; the outline dark on a light background and light enough to
@@ -57,6 +61,7 @@ QColor pointBallOutline();
 
 void paintPointMarker(QPainter& painter, const QPointF& at, const PointMarkerLook& look);
 void paintPointBall(QPainter& painter, const QPointF& at, const QColor& color);
+void paintPointCross(QPainter& painter, const QPointF& at, const PointMarkerLook& look);
 
 // The same as images for OCCT's markers, `ratio` device pixels per view
 // pixel (OCCT draws a marker image pixel for pixel): odd sized, centred on
@@ -66,6 +71,9 @@ QImage pointMarkerImage(const PointMarkerLook& look, double ratio);
 QImage pointBallImage(const QColor& color, double ratio);
 QString pointMarkerKey(const PointMarkerLook& look, double ratio);
 QString pointBallKey(const QColor& color, double ratio);
+// The cross of a lone point (mitcad#3669), the plain marker's size.
+QImage pointCrossImage(const PointMarkerLook& look, double ratio);
+QString pointCrossKey(const PointMarkerLook& look, double ratio);
 
 // The overlay's highlights in view pixels (SketchOverlay::highlightLayers).
 struct HighlightStroke {

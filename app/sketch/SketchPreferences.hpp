@@ -153,6 +153,10 @@ signals:
   // saveHidePlanesWhileSketching or resetHidePlanesWhileSketching changed
   // it (mitcad#3315): the main window draws the datums again.
   void hidePlanesChanged(bool on);
+  // saveShowSketchPoints changed it, or an import set it
+  // (followShowSketchPoints, mitcad#3625): every window's view and Sketch
+  // Palette take it as their Show points.
+  void sketchPointsChanged(bool on);
 };
 
 // "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,
@@ -168,5 +172,26 @@ bool hidePlanesWhileSketching();
 void saveHidePlanesWhileSketching(bool on);
 // No saved value (Restore Defaults): the default above applies again.
 void resetHidePlanesWhileSketching();
+
+// "Show sketch points" (mitcad#3625, settings "sketch/showSketchPoints"),
+// off by default: whether the end, center and lone points of sketches get
+// markers, the edited 2D sketch's, the finished 2D sketches' shown in the
+// 3D view and 3D sketches'. Hidden markers still pick, hover, drag and snap
+// (OcctViewer::setSketchPointsHidden). The Sketch Palette's Show points
+// starts from it and changes it for the rest of the session only
+// (sessionShowPoints); this is what is saved. It replaces the palette's
+// saved "sketch/showPoints" of before, which is no longer read: its false
+// meant what the default now is, and its true does not turn this on.
+bool showSketchPoints();
+// Saves it; a change resets the session's Show points to it and tells
+// every window (SketchPreferenceNotifier::sketchPointsChanged).
+void saveShowSketchPoints(bool on);
+// The session's Show points to the saved preference, and every window told
+// (an import of preferences, which writes the setting itself).
+void followShowSketchPoints();
+// Show points for this session: as the palette last set it, in any window,
+// else the preference.
+bool sessionShowPoints();
+void setSessionShowPoints(bool on);
 
 } // namespace mitcad::sketch

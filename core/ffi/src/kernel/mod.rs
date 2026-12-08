@@ -139,6 +139,10 @@ pub mod connected_pieces;
 pub mod profile_offset;
 // Copies of edges as free curves for Reference Geometry (mitcad#3360).
 pub mod edge_copies;
+// Free curves of given geometry: a sketch written to IGES (mitcad#3540).
+pub mod free_curves;
+// The order of a split face's pieces: patterns built once (mitcad#3751).
+pub mod piece_order;
 
 use std::sync::Arc;
 
@@ -373,6 +377,7 @@ impl Kernel for OcctKernel {
                     value2: 0.0,
                     start_vertex: String::new(),
                     mid: Vec::new(),
+                    natural: false,
                     reference_face: String::new(),
                     flip: false,
                     curvature: set.curvature,
@@ -392,6 +397,7 @@ impl Kernel for OcctKernel {
                         end,
                         start_vertex,
                         mid,
+                        natural,
                     } => {
                         out.kind = dressup::ffi::FilletKind::Variable;
                         out.value = start;
@@ -399,6 +405,7 @@ impl Kernel for OcctKernel {
                         out.start_vertex =
                             start_vertex.map(ToString::to_string).unwrap_or_default();
                         out.mid = mid.iter().flat_map(|&(p, r)| [p, r]).collect();
+                        out.natural = natural;
                     }
                     FilletSize::Asymmetric {
                         distance1,
@@ -1253,6 +1260,38 @@ impl Kernel for OcctKernel {
         let input = profile_feature::thread_input(spec);
         abandon::abandonable(move || {
             profile_feature::ffi::modeled_thread(&feature, occt(&body)?, &input).map_err(failed)
+        })
+    }
+
+    fn threaded_shell(
+        &self,
+        shell: FeatureUid,
+        threaded: &Self::Shape,
+        plain: &Self::Shape,
+        hollow_plain: &Self::Shape,
+        spec: &ThreadSpec<'_>,
+        wall: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        // (Given up on a cancel as the thread itself is, mitcad#2887.)
+        occt(threaded)?;
+        occt(plain)?;
+        occt(hollow_plain)?;
+        let (threaded, plain, hollow_plain) =
+            (threaded.clone(), plain.clone(), hollow_plain.clone());
+        let shell = shell.to_string();
+        let thread = spec.feature.to_string();
+        let input = profile_feature::thread_input(spec);
+        abandon::abandonable(move || {
+            profile_feature::ffi::threaded_shell(
+                &shell,
+                &thread,
+                occt(&threaded)?,
+                occt(&plain)?,
+                occt(&hollow_plain)?,
+                &input,
+                wall,
+            )
+            .map_err(failed)
         })
     }
 
@@ -3922,6 +3961,34 @@ impl Kernel for OcctKernel {
         })
     }
 
+    fn insertion_prism(
+        &self,
+        feature: FeatureUid,
+        part: &Self::Shape,
+        axis_at: [f64; 3],
+        direction: [f64; 3],
+        travel: f64,
+        from_back: bool,
+    ) -> Result<(Self::Shape, bool), KernelError> {
+        occt(part)?;
+        let part = part.clone();
+        let feature = feature.to_string();
+        abandon::abandonable(move || {
+            let mut axis_covers_silhouette = false;
+            let shape = solid_offset::ffi::insertion_prism(
+                &feature,
+                occt(&part)?,
+                axis_at,
+                direction,
+                travel,
+                from_back,
+                &mut axis_covers_silhouette,
+            )
+            .map_err(failed)?;
+            Ok((shape, axis_covers_silhouette))
+        })
+    }
+
     // What a shape's validity check finds (Convert Mesh's refusal of an
     // invalid solid, mitcad#3085).
     fn validity_problems(&self, shape: &Self::Shape) -> Result<Vec<String>, KernelError> {
@@ -4126,6 +4193,95 @@ impl Kernel for OcctKernel {
             .map(|c| c.as_ref().map(ToString::to_string).unwrap_or_default())
             .collect();
         edge_copies::ffi::with_free_curve_names(occt(shape)?, &curves).map_err(failed)
+    }
+
+    // Curves on faces (mitcad#3532; intersection_curve.rs's bridge,
+    // `geometry::curve_on_face`).
+
+    fn curve_on_face(
+        &self,
+        shape: &Self::Shape,
+        face: &FaceName,
+        points: &[[f64; 3]],
+    ) -> Result<mitcad_model::Curve3, KernelError> {
+        let flat: Vec<f64> = points.iter().flatten().copied().collect();
+        let curve = intersection_curve::ffi::curve_on_face(occt(shape)?, &face.to_string(), &flat)
+            .map_err(failed)?;
+        Ok(intersection_curve::curve(&curve))
+    }
+
+    fn offset_curve_on_face(
+        &self,
+        shape: &Self::Shape,
+        face: &FaceName,
+        source: &[mitcad_model::PathCurve],
+        distance: f64,
+    ) -> Result<Vec<mitcad_model::Curve3>, KernelError> {
+        let source: Vec<sweeps::ffi::SweepCurve> = source.iter().map(sweeps::curve).collect();
+        let curves = intersection_curve::ffi::offset_curve_on_face(
+            occt(shape)?,
+            &face.to_string(),
+            &source,
+            distance,
+        )
+        .map_err(failed)?;
+        Ok(curves.iter().map(intersection_curve::curve).collect())
+    }
+
+    // Free curves of given geometry: a sketch written to IGES (mitcad#3540;
+    // free_curves.rs).
+    fn free_curves(&self, curves: &[mitcad_model::Curve3]) -> Result<Self::Shape, KernelError> {
+        free_curves::free_curves(curves)
+    }
+
+    // Extend up to an object (mitcad#3666; surface_offsets.rs).
+    fn extend_surface_to(
+        &self,
+        body: &Self::Shape,
+        edges: &[EdgeName],
+        openings: &[mitcad_model::OpeningEdges<'_>],
+        target: &mitcad_model::surface_modelling::ExtendTarget<'_, Self::Shape>,
+        mode: mitcad_model::ExtendMode,
+    ) -> Result<Self::Shape, KernelError> {
+        use mitcad_model::surface_modelling::ExtendTarget;
+        let body = occt(body)?;
+        let edges = names(edges);
+        let openings = surface_offsets::openings(openings);
+        let mode = surface_offsets::extend_mode(mode);
+        match target {
+            ExtendTarget::Curves(curves) => {
+                let curves: Vec<sweeps::ffi::SweepCurve> =
+                    curves.iter().map(sweeps::curve).collect();
+                surface_offsets::ffi::extend_surface_to_curves(
+                    body, &edges, &openings, &curves, mode,
+                )
+            }
+            ExtendTarget::Faces { shape, faces } => {
+                let faces: Vec<String> = faces.iter().map(ToString::to_string).collect();
+                surface_offsets::ffi::extend_surface_to_faces(
+                    body,
+                    &edges,
+                    &openings,
+                    occt(shape)?,
+                    &faces,
+                    mode,
+                )
+            }
+            ExtendTarget::Plane { origin, normal } => {
+                surface_offsets::ffi::extend_surface_to_plane(
+                    body, &edges, &openings, *origin, *normal, mode,
+                )
+            }
+        }
+        .map_err(failed)
+    }
+
+    // The order of a split face's pieces: patterns built once (mitcad#3751;
+    // piece_order.rs).
+    fn piece_order(&self, shape: &Self::Shape, faces: &[usize]) -> Result<Vec<usize>, KernelError> {
+        let order = piece_order::ffi::face_piece_order(occt(shape)?, &item_indices(faces)?)
+            .map_err(failed)?;
+        Ok(order.into_iter().map(|k| k as usize).collect())
     }
 }
 

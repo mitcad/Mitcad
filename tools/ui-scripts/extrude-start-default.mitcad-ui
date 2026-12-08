@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: MIT
+# Extrude's start Offset (mitcad#3731) on extrude-start-default.json.
+# 0.5 in sets 12.7 mm only on Offset, and switching to Object clears an
+# untouched default. An explicit offset, including zero, is kept. The
+# joined preview moves to the other side on Flip Start Offset. Cut and
+# Join keep their chosen operation, and edits and Repeat keep their offset.
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+command view.fit
+wait-idle 30
+expect-model-bodies 1 8000
+set-setting panels/defaultDistance '0.5 in'
+
+# Join stays selected as the preview moves from z = 12.7 to z = -12.7.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+expect-choice-text start '^Profile Plane$'
+wait-idle 30
+expect-no-log 'Panel Extrude start_offset: default distance'
+type-in '^Panel Extrude input distance at ' '40 mm'
+qt-choice input_operation 'Join'
+wait-idle 30
+mark
+qt-choice input_start 'Offset'
+wait-log '^Panel Extrude start_offset: default distance 12[.]7 mm$'
+expect-input-text start_offset '^12[.]7 mm$'
+expect-choice-text operation '^Join$'
+expect-shown-body F2.b0 - 8523.2 -10 20 0 10 40 52.7
+
+qt-choice input_start 'Object'
+wait-idle 30
+expect-input-text start_offset '^0 mm$'
+mark
+qt-choice input_start 'Offset'
+wait-log '^Panel Extrude start_offset: default distance 12[.]7 mm$'
+expect-input-text start_offset '^12[.]7 mm$'
+button '^Flip Start Offset$'
+expect-input-text start_offset '^-12[.]7 mm$'
+expect-choice-text operation '^Join$'
+expect-shown-body F2.b0 - 8320 -10 20 -12.7 10 40 27.3
+qt-choice input_start 'Object'
+wait-idle 30
+expect-input-text start_offset '^-12[.]7 mm$'
+qt-choice input_start 'Offset'
+type-in '^Panel Extrude input start_offset at ' '3 mm'
+qt-choice input_start 'Object'
+wait-idle 30
+expect-input-text start_offset '^3 mm$'
+qt-choice input_start 'Offset'
+wait-idle 30
+expect-input-text start_offset '^3 mm$'
+type-in '^Panel Extrude input start_offset at ' '0 mm'
+qt-choice input_start 'Object'
+qt-choice input_start 'Offset'
+wait-idle 30
+expect-input-text start_offset '^0 mm$'
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle 30
+
+# Commit a Cut at the default offset, then change the preference to show
+# that Repeat and editing still use the offset kept by OK.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+type-in '^Panel Extrude input distance at ' '40 mm'
+qt-choice input_operation 'Cut'
+mark
+qt-choice input_start 'Offset'
+wait-log '^Panel Extrude start_offset: default distance 12[.]7 mm$'
+expect-choice-text operation '^Cut$'
+expect-shown-body F2.b0 - 7883.2
+mark
+button '^OK$'
+wait-log '^Added extrude [(]Cut[)]' 30
+expect-model-bodies 1 7883.2
+
+set-setting panels/defaultDistance '0.25 in'
+focus-widget modelView
+mark
+key Return
+wait-log '^Repeat Extrude [(]Enter[)]'
+wait-log '^Command Extrude started'
+expect-choice-text start '^Offset$'
+expect-input-text start_offset '^12[.]7 mm$'
+expect-no-log 'Panel Extrude start_offset: default distance'
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle 30
+
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Extrude'
+expect-choice-text start '^Offset$'
+expect-input-text start_offset '^12[.]7( mm)?$'
+expect-no-log 'Panel Extrude start_offset: default distance'
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+command edit.undo
+expect-model-bodies 1 8000
+
+# Commit the reverse Join at the same default as the signed preview.
+set-setting panels/defaultDistance '0.5 in'
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+type-in '^Panel Extrude input distance at ' '40 mm'
+qt-choice input_operation 'Join'
+qt-choice input_start 'Offset'
+expect-input-text start_offset '^12[.]7 mm$'
+button '^Flip Start Offset$'
+expect-shown-body F2.b0 - 8320 -10 20 -12.7 10 40 27.3
+mark
+button '^OK$'
+wait-log '^Added extrude [(]Join[)]' 30
+expect-model-bodies 1 8320
+command edit.undo
+expect-model-bodies 1 8000
+
+# Off starts at zero as before, including when Offset is the first choice.
+set-setting panels/defaultDistance '0 mm'
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+qt-choice input_start 'Offset'
+wait-idle 30
+expect-input-text start_offset '^0 mm$'
+expect-no-log 'Panel Extrude start_offset: default distance'
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+expect-never 'Recompute failed|TestDriver: FAIL'

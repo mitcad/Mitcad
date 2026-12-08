@@ -1,0 +1,135 @@
+{
+  "about": "SPDX-License-Identifier: MIT. Trim's and Break's piece around a pick (mitcad#3681): one list of cases for the model (trim_pieces_3681_tests.rs: what sketch.trim removes and sketch.break splits off) and the app (app/tests/sketch_trim_piece.cpp: what the tools preview), so that the two cannot drift apart. Each case: the sketch's points (free) and curves, the curve picked and where, and the piece between its cuts, its ends in the order along the curve (a closed curve counter-clockwise), or \"whole\" when the curve has no cut that bounds a piece (Trim removes it, Break refuses).",
+  "cases": [
+    {
+      "name": "a circle with two lone points on it, the top half picked (the report)",
+      "points": {"p1": [0, 0], "p2": [-40, 0], "p3": [40, 0]},
+      "curves": [{"id": "c1", "type": "circle", "center": "p1", "radius": 40}],
+      "curve": "c1",
+      "at": [-10.605119, 38.568529],
+      "piece": [[40, 0], [-40, 0]]
+    },
+    {
+      "name": "the same circle picked elsewhere on its top half (the report's second click)",
+      "points": {"p1": [0, 0], "p2": [-40, 0], "p3": [40, 0]},
+      "curves": [{"id": "c1", "type": "circle", "center": "p1", "radius": 40}],
+      "curve": "c1",
+      "at": [19.31789, 35.025978],
+      "piece": [[40, 0], [-40, 0]]
+    },
+    {
+      "name": "the same circle, the bottom half picked",
+      "points": {"p1": [0, 0], "p2": [-40, 0], "p3": [40, 0]},
+      "curves": [{"id": "c1", "type": "circle", "center": "p1", "radius": 40}],
+      "curve": "c1",
+      "at": [0, -40],
+      "piece": [[-40, 0], [40, 0]]
+    },
+    {
+      "name": "a circle with one lone point on it: no piece",
+      "points": {"p1": [0, 0], "p2": [-40, 0]},
+      "curves": [{"id": "c1", "type": "circle", "center": "p1", "radius": 40}],
+      "curve": "c1",
+      "at": [0, 40],
+      "piece": "whole"
+    },
+    {
+      "name": "a circle with a lone point and a line crossing it once",
+      "points": {"p1": [0, 0], "p2": [0, -20], "p3": [0, 30]},
+      "curves": [
+        {"id": "c1", "type": "circle", "center": "p1", "radius": 20},
+        {"id": "c2", "type": "line", "start": "p3", "end": "p1"}
+      ],
+      "curve": "c1",
+      "at": [20, 0],
+      "piece": [[0, -20], [0, 20]]
+    },
+    {
+      "name": "a line with a lone point on it, the start's side picked",
+      "points": {"p1": [0, 0], "p2": [30, 0], "p3": [10, 0]},
+      "curves": [{"id": "c1", "type": "line", "start": "p1", "end": "p2"}],
+      "curve": "c1",
+      "at": [5, 0],
+      "piece": [[0, 0], [10, 0]]
+    },
+    {
+      "name": "a line with a lone point on it, the end's side picked",
+      "points": {"p1": [0, 0], "p2": [30, 0], "p3": [10, 0]},
+      "curves": [{"id": "c1", "type": "line", "start": "p1", "end": "p2"}],
+      "curve": "c1",
+      "at": [20, 0],
+      "piece": [[10, 0], [30, 0]]
+    },
+    {
+      "name": "a line between a lone point on it and a line crossing it",
+      "points": {"p1": [0, 0], "p2": [30, 0], "p3": [10, 0], "p4": [20, -5], "p5": [20, 5]},
+      "curves": [
+        {"id": "c1", "type": "line", "start": "p1", "end": "p2"},
+        {"id": "c2", "type": "line", "start": "p4", "end": "p5"}
+      ],
+      "curve": "c1",
+      "at": [15, 0],
+      "piece": [[10, 0], [20, 0]]
+    },
+    {
+      "name": "a line another line ends on, and a point lying off it",
+      "points": {"p1": [0, 0], "p2": [30, 0], "p3": [15, 0], "p4": [15, 10], "p5": [25, 0.5]},
+      "curves": [
+        {"id": "c1", "type": "line", "start": "p1", "end": "p2"},
+        {"id": "c2", "type": "line", "start": "p3", "end": "p4"}
+      ],
+      "curve": "c1",
+      "at": [22, 0],
+      "piece": [[15, 0], [30, 0]]
+    },
+    {
+      "name": "a line whose end another line's end shares: no cut there",
+      "points": {"p1": [0, 0], "p2": [30, 0], "p3": [30, 0], "p4": [30, 10]},
+      "curves": [
+        {"id": "c1", "type": "line", "start": "p1", "end": "p2"},
+        {"id": "c2", "type": "line", "start": "p3", "end": "p4"}
+      ],
+      "curve": "c1",
+      "at": [10, 0],
+      "piece": "whole"
+    },
+    {
+      "name": "an arc with a lone point on it",
+      "points": {"p1": [0, 0], "p2": [10, 0], "p3": [-10, 0], "p4": [0, 10]},
+      "curves": [{"id": "c1", "type": "arc", "center": "p1", "start": "p2", "end": "p3"}],
+      "curve": "c1",
+      "at": [7.0710678118654755, 7.0710678118654755],
+      "piece": [[10, 0], [0, 10]]
+    },
+    {
+      "name": "an ellipse with two lone points on it: its own major point does not cut it",
+      "points": {"p1": [0, 0], "p2": [10, 0], "p3": [0, 5], "p4": [0, -5]},
+      "curves": [{"id": "c1", "type": "ellipse", "center": "p1", "major": "p2", "minor_radius": 5}],
+      "curve": "c1",
+      "at": [10, 0],
+      "piece": [[0, -5], [0, 5]]
+    },
+    {
+      "name": "a line through a circle's centre: cut where it crosses the circle, not at the centre",
+      "points": {"p1": [0, 0], "p2": [-25, 0], "p3": [25, 0]},
+      "curves": [
+        {"id": "c1", "type": "line", "start": "p2", "end": "p3"},
+        {"id": "c2", "type": "circle", "center": "p1", "radius": 10}
+      ],
+      "curve": "c1",
+      "at": [3, 0],
+      "piece": [[-10, 0], [10, 0]]
+    },
+    {
+      "name": "a circle with a point at a line's crossing: one cut there",
+      "points": {"p1": [0, 0], "p2": [-30, 0], "p3": [30, 0], "p4": [20, 0], "p5": [-20, 0]},
+      "curves": [
+        {"id": "c1", "type": "circle", "center": "p1", "radius": 20},
+        {"id": "c2", "type": "line", "start": "p2", "end": "p3"}
+      ],
+      "curve": "c1",
+      "at": [0, 20],
+      "piece": [[20, 0], [-20, 0]]
+    }
+  ]
+}

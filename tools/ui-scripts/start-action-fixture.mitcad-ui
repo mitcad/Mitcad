@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Start action (mitcad#3546), the first launch of tools/ui-start-action-test.sh:
+# the runner opens last.mitcad, which puts it on the recent list; such a
+# launch shows no Start page and runs no Start action. Preferences › General
+# shows Start action at its default, Show Start page, with its four choices;
+# Open last design is chosen and saved for the next launch (Preferences is a
+# dialog on Linux, applied with OK).
+expect-ever '^Start page at launch: off \(a file opens\)$' 30
+expect-ever 'View area' 30
+wait-log '^Opened .*last\.mitcad$' 60
+wait-idle
+# A fresh profile has no documents/startAction yet: the default shows in
+# Preferences' combo box below.
+
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesStartAction currentText 'Show Start page'
+expect-widget-property preferencesStartAction count 4
+qt-choice preferencesStartAction 'Open last design'
+expect-widget-property preferencesStartAction currentText 'Open last design'
+key Return
+wait-log '^Preferences: start action open_last_design$' 10
+focus-main
+wait-idle
+expect-setting documents/startAction open_last_design
+expect-never '^Start action'
+expect-never 'TestDriver: FAIL'

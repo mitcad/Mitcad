@@ -25,9 +25,15 @@ struct Setback {
 // named <feature>:corner(<vertex>) and <feature>:<role>(<edge>)) at the
 // corners, and the parts of the roundings or bevels within a corner's
 // distance of its vertex, replaced by an N-sided patch (OCCT's plate
-// surface, BRepOffsetAPI_MakeFilling) tangent to the faces around the hole.
+// surface, BRepOffsetAPI_MakeFilling). `tangent` (the fillets' setback
+// corners): the patch is tangent to the roundings where it replaces their
+// parts. Otherwise (the chamfers' blend corners, mitcad#3693) it meets the
+// bevels at an angle, as it meets the faces; where the ends of the cuts
+// across the bevels lie in one plane, that plane also cuts the faces
+// between the bevels (their pieces at the corner go with the hole) and the
+// patch is that plane.
 // The patch is named <feature>:corner(<vertex>); the rest keep their names.
 ShapePtr setback_corners(const std::string& feature, const char* role, const Shape& body, const Shape& dressed,
-                         const std::vector<Setback>& corners);
+                         const std::vector<Setback>& corners, bool tangent);
 
 } // namespace mitcad::geometry::detail

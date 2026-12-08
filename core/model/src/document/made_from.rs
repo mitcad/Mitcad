@@ -17,10 +17,49 @@
 //! attributes, so they stay what the user set: clearing a copy's own
 //! material makes it take its source's again.
 
+use std::collections::BTreeMap;
+
 use super::Document;
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::material::Material;
+use crate::recompute::Recomputed;
+
+/// The body and the bodies it was made from by `from` (one step back),
+/// nearest first, each at most once.
+fn chain_of(uid: BodyUid, from: impl Fn(BodyUid) -> Option<BodyUid>) -> Vec<BodyUid> {
+    let mut chain = vec![uid];
+    let mut at = uid;
+    while let Some(next) = from(at).filter(|next| *next != at) {
+        if chain.contains(&next) {
+            break;
+        }
+        chain.push(next);
+        at = next;
+    }
+    chain
+}
+
+/// The body each new body of an evaluated design was made from
+/// (mitcad#3103), from all its features' results: what a linked design's
+/// copies take their look from when the design is read into another one
+/// (mitcad#3623, `linked_looks.rs`).
+pub(super) fn made_from_map<S>(result: &Recomputed<S>) -> BTreeMap<BodyUid, BodyUid> {
+    result
+        .results
+        .iter()
+        .filter_map(|r| r.output.as_ref())
+        .flat_map(|output| output.made_from.iter())
+        .filter(|(uid, from)| uid != from)
+        .map(|(uid, from)| (*uid, *from))
+        .collect()
+}
+
+/// The body and the bodies it was made from in `made` (as
+/// [`made_from_map`] gives them), nearest first.
+pub(super) fn made_chain_in(made: &BTreeMap<BodyUid, BodyUid>, uid: BodyUid) -> Vec<BodyUid> {
+    chain_of(uid, |at| made.get(&at).copied())
+}
 
 impl<K: Kernel> Document<K> {
     /// The body a body was made from by the feature that made it (a
@@ -40,16 +79,7 @@ impl<K: Kernel> Document<K> {
     /// The body and the bodies it was made from, nearest first (each at
     /// most once).
     fn made_chain(&self, uid: BodyUid) -> Vec<BodyUid> {
-        let mut chain = vec![uid];
-        let mut at = uid;
-        while let Some(from) = self.made_from(at) {
-            if chain.contains(&from) {
-                break;
-            }
-            chain.push(from);
-            at = from;
-        }
-        chain
+        chain_of(uid, |at| self.made_from(at))
     }
 
     /// The body whose material a body is made of when no component's

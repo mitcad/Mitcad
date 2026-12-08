@@ -1,0 +1,514 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A cut whose section with a face runs within the section's tolerance
+beside the face's seam (mitcad#3638, follow-up of mitcad#3382 and
+mitcad#3620). The case: a plate 1 mm thick from a closed spline outline
+2100 mm around (a cubic over [0, 1], its closing point the side face's
+seam), cut non-destructively by a notch 0.48 across and 0.5 deep centred
+on the outline beside the closing point, the closing point 1e-6 mm
+outside the notch. The notch's side meets the plate's side along a
+vertical line at u = 9.35e-10 of the side face, 1e-6 mm from the seam;
+the section between a spline face and a cylinder has the tolerance 5e-6
+(ToleranceFF), so it lies within its tolerance of the seam's upper part
+and has to become that part of the seam. Five steps.
+
+1. IntWalk_IWalking::Cadrage: a walking point was on a border of the
+   surface's domain within Precision::PConfusion (1e-9) of it in the
+   parameters. Every step of the walk along the line beside the seam was
+   held on u = 0, the seam, where no solution lies, and the line was
+   dropped. In a direction where the surface closes on itself (its bound
+   a seam) a point is now on the bound within the surface's resolution of
+   the walk's 3D tolerance there, never more than PConfusion (Perform sets
+   it, myBorderTol, a member of IntPatch_TheIWalking and
+   Contap_TheIWalking); elsewhere the bound is the face's own edge and
+   PConfusion stays. OCCT's fillets intersect their blend surfaces through
+   this walk: a first version that took the resolution in every direction
+   made a three-edge corner of a reported wave band's rounding fail
+   ("Geom_BSplineSurface: Weights values too small") together with dev's
+   fillet patches 3680, 3484 and 3306.
+
+2. BOPAlgo_PaveFiller::PerformEF: for a seam edge (two pcurves on a closed
+   surface of its own) and a face it does not meet, where the edge/face
+   intersection's analytic shortcut (IntTools_BeanFaceIntersector::
+   FastComputeAnalytic, a line parallel to a cylinder's axis) gives no
+   distance, the distance is measured (the largest of the pave block's
+   ends and middle from the face's whole surface, SeamDistanceToFace) and
+   kept for the edge and the face (myDistances), as the general path keeps
+   its minimal distance. ProcessExistingPaveBlocks then hands a seam lying
+   within the section's tolerance of the other face to the post treatment
+   of the section, which splits the seam where the section ends and makes
+   the part they share one edge. The seam, a line 1e-6 mm from the notch's
+   side, got no distance: the section stayed a second edge crossing the
+   seam in the side face's wire (BRepCheck_SelfIntersectingWire). A first
+   version recorded every analytic shortcut's distance; only seams need it.
+
+3. BOPAlgo_PaveFiller::Clear clears those distances with the data
+   structure they belong to: a pave filler run again (DRAW's bfillds)
+   took an earlier run's distance for the edge and face of the same
+   indices.
+
+4. BOPTools_AlgoTools3D::DoSplitSEAMOnFace takes a split of a seam for one
+   on the seam where its middle and both its ends lie within the edge's
+   tolerance of the seam's line in 3D too (the ends as well: near a pole
+   every point is close to the seam), not only where its middle lies
+   within the surface's resolution of the seam in the parameters. The
+   resolution holds for the whole surface (the
+   fastest its parameter runs anywhere): the seam's upper part, now the
+   section's edge 2e-6 mm beside the seam (u = 1.87e-9, the resolution
+   1.7e-9), got no second pcurve a period away, the face builder lost the
+   side face's main piece and the cut came out empty; with the closing
+   point 1.4e-6 mm inside the notch (the stress corpus's placement) it
+   lost the notch's piece of it and the common part was the whole notch.
+
+5. BOPAlgo_PaveFiller::MakeBlocks: an existing pave block of one face
+   that IsExistingPaveBlock found for a section, and that the edge/face
+   step found within the section's tolerance of the other face (the
+   distance of step 2 or of the general path), is not taken when it runs
+   on, beyond an end of the section that is not one of its ends, off one
+   of the two faces
+   (IsLongerThanSection): the section covers only a part of it. With the
+   notch 5e-7 mm off the closing point the walk finds the line on the seam
+   itself; the whole seam, down to the plate's bottom, was taken for the
+   section from the top to the notch's bottom and went into the notch's
+   face: the whole notch was cut away (also before the patch). The section
+   is now an edge of its own, handed to the post treatment with the seam
+   as in step 2. Otherwise a pave block is taken whole as before: one lying
+   on both faces beyond the section's end too (a closed rim, a half of
+   whose circular section ends on it), and one with no such distance (a
+   section ending a hair inside an edge, whose end vertex the post
+   treatment fuses into it: OCCT's boolean/volumemaker B1, B2, G7, G8 and
+   H1 failed their bopcheck when such edges were refused too).
+
+The notch placed from 1e-5 mm outside to 1e-5 mm inside the closing point
+(4e-6, 3e-6, 2e-6, 1.5e-6, 1e-6, 7e-7, 5e-7, 2e-7 and 0 mm outside, the
+stress corpus's 1.4e-6 and 1e-6, 3e-6 mm inside) now cuts valid, one
+solid, removing 0.0450919 mm3 each, as the notch 1e-5 mm off does; before
+the patch 7e-7 to 4e-6 mm outside were invalid (1e-6 and 7e-7 removing
+0.0871419), 5e-7 took out the whole notch (0.0904779) and 1e-6 mm inside
+left no solid. The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3638.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+index 3d3a3a50..54926671 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+@@ -140,6 +140,10 @@ void BOPAlgo_PaveFiller::Clear()
+   delete myDS;
+   myDS = nullptr;
+   myIncreasedSS.Clear();
++  // mitcad#3638: the edge/face distances belong to the data structure just
++  // deleted (its indices); kept, a filler run again took an earlier run's
++  // distance for an edge and face of the same indices.
++  myDistances.Clear();
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index ec9037d1..7c470732 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -34,6 +34,9 @@
+ #include <BRep_Tool.hxx>
+ #include <Standard_ErrorHandler.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
++#include <Geom_Surface.hxx>
++#include <algorithm>
++#include <initializer_list>
+ #include <gp_Pnt.hxx>
+ #include <IntTools_CommonPrt.hxx>
+ #include <IntTools_Context.hxx>
+@@ -56,6 +59,11 @@
+ #include <BRepAdaptor_Surface.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <gp_Vec.hxx>
++#include <BRep_TEdge.hxx>
++#include <BRep_CurveRepresentation.hxx>
++#include <GeomAPI_ProjectPointOnSurf.hxx>
++#include <algorithm>
++#include <initializer_list>
+ 
+ //=================================================================================================
+ 
+@@ -269,6 +277,58 @@ bool IsInsideBeyondTheBoundary(const gp_Pnt&                        theP,
+ }
+ } // namespace
+ 
++namespace
++{
++// mitcad#3638: the distance between a seam edge (an edge with two pcurves
++// on a closed surface of its own) and a face it does not meet, where the
++// edge/face intersection's analytic shortcut gave none: the largest
++// distance of the pave block's ends and middle from the face's surface
++// (RealLast where the edge is no seam or a point does not project). The
++// edge/face step keeps it, and ProcessExistingPaveBlocks hands a seam lying
++// within a section's tolerance of the other face to the post treatment,
++// which splits it where the section ends: a notch's side 1e-6 mm beside a
++// spline plate's seam, parallel to it, was a second edge crossing the seam.
++double SeamDistanceToFace(const TopoDS_Edge&                  theE,
++                          const occ::handle<BOPDS_PaveBlock>& thePB,
++                          const TopoDS_Face&                  theF)
++{
++  bool bSeam = false;
++  const BRep_TEdge* aTE = static_cast<const BRep_TEdge*>(theE.TShape().get());
++  for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator it(aTE->Curves());
++       it.More() && !bSeam;
++       it.Next())
++  {
++    bSeam = it.Value()->IsCurveOnClosedSurface();
++  }
++  double                        aF1, aL1;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theE, aF1, aL1);
++  if (!bSeam || aC.IsNull() || thePB.IsNull())
++  {
++    return RealLast();
++  }
++  // The distance from the face's whole surface, as the analytic shortcut
++  // measures it (the edge may run past the face's own bounds).
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theF);
++  if (aS.IsNull())
++  {
++    return RealLast();
++  }
++  double aT1, aT2;
++  thePB->Range(aT1, aT2);
++  double aDist = 0.;
++  for (const double aT : {aT1, 0.5 * (aT1 + aT2), aT2})
++  {
++    GeomAPI_ProjectPointOnSurf aProj(aC->Value(aT), aS);
++    if (!aProj.IsDone() || !aProj.NbPoints())
++    {
++      return RealLast();
++    }
++    aDist = std::max(aDist, aProj.LowerDistance());
++  }
++  return aDist;
++}
++} // namespace
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+@@ -456,7 +516,14 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+     aNbCPrts                                               = aCPrts.Length();
+     if (!aNbCPrts)
+     {
+-      if (aEdgeFace.MinimalDistance() < RealLast() && aEdgeFace.MinimalDistance() > aTolE + aTolF)
++      double aMinDist = aEdgeFace.MinimalDistance();
++      if (aMinDist == RealLast())
++      {
++        // mitcad#3638: the analytic shortcuts give no distance (a seam
++        // parallel to a cylinder's axis); for a seam it is measured here.
++        aMinDist = SeamDistanceToFace(aE, aEdgeFace.PaveBlock(), aF);
++      }
++      if (aMinDist < RealLast() && aMinDist > aTolE + aTolF)
+       {
+         const occ::handle<BOPDS_PaveBlock>& aPB = aEdgeFace.PaveBlock();
+         aPB->Range(aT1, aT2);
+@@ -465,7 +532,7 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+         {
+           pList = myDistances.Bound(BOPDS_Pair(nE, nF), NCollection_List<EdgeRangeDistance>());
+         }
+-        pList->Append(EdgeRangeDistance(aT1, aT2, aEdgeFace.MinimalDistance()));
++        pList->Append(EdgeRangeDistance(aT1, aT2, aMinDist));
+       }
+       continue;
+     }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index b487088f..8e63631d 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -889,6 +889,81 @@ static void UpdateSavedTolerance(const BOPDS_PDS&                  theDS,
+   }
+ }
+ 
++//=======================================================================
++// mitcad#3638: whether the existing pave block thePBEx found for the
++// section's pave block thePB runs on, beyond an end of the section that is
++// not one of its vertices, off one of the two faces: then the section
++// covers only a part of it. IsExistingPaveBlock takes a pave block for the
++// section when the section's ends lie on it, at its vertices or not; taken
++// whole, such a pave block went with all its length into the face it did
++// not lie on (a notch's side found on a plate's seam 5e-7 mm beside it, from
++// the seam's top to the notch's bottom halfway down, took the whole seam,
++// and the whole notch was cut away). A pave block that lies on both faces
++// beyond the section's end too (a closed rim, a half of whose circular
++// section ends on it) is taken whole as before.
++//=======================================================================
++static bool IsLongerThanSection(const occ::handle<BOPDS_PaveBlock>&  thePB,
++                                const IntTools_Curve&                theIC,
++                                const occ::handle<BOPDS_PaveBlock>&  thePBEx,
++                                const TopoDS_Face&                   theF1,
++                                const TopoDS_Face&                   theF2,
++                                const double                         theTol,
++                                const BOPDS_PDS&                     theDS,
++                                const occ::handle<IntTools_Context>& theContext)
++{
++  if (!thePBEx->HasEdge())
++  {
++    return false;
++  }
++  int nV[2], nVEx[2];
++  thePB->Indices(nV[0], nV[1]);
++  thePBEx->Indices(nVEx[0], nVEx[1]);
++  double aT[2];
++  thePB->Range(aT[0], aT[1]);
++  double aTEx1, aTEx2;
++  thePBEx->Range(aTEx1, aTEx2);
++  const TopoDS_Edge& aEEx  = TopoDS::Edge(theDS->Shape(thePBEx->Edge()));
++  const double       aTolE = BRep_Tool::Tolerance(aEEx);
++  BRepAdaptor_Curve  aBAC(aEEx);
++  // The pave block's ends: its vertices and its curve's points there.
++  const gp_Pnt aPEx[2] = {aBAC.Value(aTEx1), aBAC.Value(aTEx2)};
++  for (int k = 0; k < 2; ++k)
++  {
++    if (nV[k] == nVEx[0] || nV[k] == nVEx[1])
++    {
++      continue;
++    }
++    gp_Pnt aP;
++    theIC.D0(aT[k], aP);
++    const double aTolV  = BRep_Tool::Tolerance(TopoDS::Vertex(theDS->Shape(nV[k])));
++    bool         bAtEnd = false;
++    for (int j = 0; j < 2 && !bAtEnd; ++j)
++    {
++      const TopoDS_Vertex& aVEx    = TopoDS::Vertex(theDS->Shape(nVEx[j]));
++      const double         aTolEnd = aTolV + BRep_Tool::Tolerance(aVEx) + theTol;
++      bAtEnd = aP.Distance(BRep_Tool::Pnt(aVEx)) <= aTolEnd || aP.Distance(aPEx[j]) <= aTolEnd;
++    }
++    if (bAtEnd)
++    {
++      continue;
++    }
++    double aTx, aD;
++    if (theContext->ComputePE(aP, theTol + aTolE + aTolV, aEEx, aTx, aD) != 0 || aTx <= aTEx1
++        || aTx >= aTEx2)
++    {
++      continue;
++    }
++    // One of the two parts of the pave block about that point is the
++    // section's; the other one lies on both faces or not.
++    if (!theContext->IsValidPointForFaces(aBAC.Value(0.5 * (aTEx1 + aTx)), theF1, theF2, theTol)
++        || !theContext->IsValidPointForFaces(aBAC.Value(0.5 * (aTx + aTEx2)), theF1, theF2, theTol))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+@@ -1208,6 +1283,43 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+         //
+         bExist =
+           IsExistingPaveBlock(aPB, aNC, aTolR3D, aMPBOnIn, aPBTree, aMPBCommon, aPBOut, aTolNew);
++        // mitcad#3638: a pave block of one face that the edge/face step found
++        // within the section's tolerance of the other face (the distance
++        // ProcessExistingPaveBlocks goes by), and that runs on beyond the
++        // section's end off the faces, is not the section's: the section is
++        // an edge of its own, and ProcessExistingPaveBlocks hands the pave
++        // block to the post treatment with it, which splits it where the
++        // section ends.
++        if (bExist)
++        {
++          const bool bOnF1 =
++            (aFI1.PaveBlocksOn().Contains(aPBOut) || aFI1.PaveBlocksIn().Contains(aPBOut));
++          const bool bOnF2 =
++            (aFI2.PaveBlocksOn().Contains(aPBOut) || aFI2.PaveBlocksIn().Contains(aPBOut));
++          const NCollection_List<EdgeRangeDistance>* pDist =
++            bOnF1 == bOnF2
++              ? nullptr
++              : myDistances.Seek(BOPDS_Pair(aPBOut->OriginalEdge(), bOnF1 ? nF2 : nF1));
++          bool bNear = false;
++          if (pDist && aPBOut->HasEdge())
++          {
++            double aTx1, aTx2;
++            aPBOut->Range(aTx1, aTx2);
++            const double aTolSum =
++              aTolR3D + BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(aPBOut->Edge())));
++            for (NCollection_List<EdgeRangeDistance>::Iterator itD(*pDist); itD.More() && !bNear;
++                 itD.Next())
++            {
++              const EdgeRangeDistance& aRD = itD.Value();
++              bNear = aRD.Distance <= aTolSum && aRD.First <= aTx2 && aTx1 <= aRD.Last;
++            }
++          }
++          if (bNear
++              && IsLongerThanSection(aPB, aIC, aPBOut, aF1, aF2, aTolR3D, myDS, myContext))
++          {
++            bExist = false;
++          }
++        }
+         if (bExist)
+         {
+           bool bInF1 =
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools3D.cxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools3D.cxx
+index 44f5e132..81b99888 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools3D.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools3D.cxx
+@@ -163,14 +163,47 @@ bool BOPTools_AlgoTools3D::DoSplitSEAMOnFace(const TopoDS_Edge& aSplit, const To
+   dU = aGAS.UResolution(aTol);
+   dV = aGAS.VResolution(aTol);
+   //
++  // mitcad#3638: the split lies on the seam where its middle is within the
++  // surface's resolution of the bound in the parameters, or where its middle
++  // and both its ends lie within the edge's tolerance of the seam's line in
++  // 3D (the ends too: near a pole every point is close to the seam). The
++  // resolution holds for the whole surface, the fastest its parameter runs
++  // anywhere: on a spline plate's side 2100 mm around over [0, 1] a section
++  // 2e-6 mm beside the seam, of tolerance 5e-6, lay 1.87e-9 off the bound
++  // and past it (1.7e-9), and got no second pcurve.
++  const gp_Pnt2d aP2D3[3]  = {aP2D, C2D1->Value(a), C2D1->Value(b)};
++  const auto     isOnBound = [&](const double theDist,
++                             const double theRes,
++                             const double thePeriod,
++                             const bool   theIsU,
++                             const double theBound) {
++    if (theDist < theRes)
++    {
++      return true;
++    }
++    if (theDist >= 0.1 * thePeriod)
++    {
++      return false;
++    }
++    for (const gp_Pnt2d& aP : aP2D3)
++    {
++      const gp_Pnt aPB = theIsU ? aS->Value(theBound, aP.Y()) : aS->Value(aP.X(), theBound);
++      if (aS->Value(aP.X(), aP.Y()).Distance(aPB) >= aTol)
++      {
++        return false;
++      }
++    }
++    return true;
++  };
++  //
+   if (anUPeriod > 0.)
+   {
+-    if (fabs(anU - aUmin) < dU)
++    if (isOnBound(fabs(anU - aUmin), dU, anUPeriod, true, aUmin))
+     {
+       bIsLeft = true;
+       anU1    = anU + anUPeriod;
+     }
+-    else if (fabs(anU - aUmax) < dU)
++    else if (isOnBound(fabs(anU - aUmax), dU, anUPeriod, true, aUmax))
+     {
+       bIsLeft = false;
+       anU1    = anU - anUPeriod;
+@@ -179,12 +212,12 @@ bool BOPTools_AlgoTools3D::DoSplitSEAMOnFace(const TopoDS_Edge& aSplit, const To
+   //
+   if (anVPeriod > 0.)
+   {
+-    if (fabs(anV - aVmin) < dV)
++    if (isOnBound(fabs(anV - aVmin), dV, anVPeriod, false, aVmin))
+     {
+       bIsLeft = true;
+       anV1    = anV + anVPeriod;
+     }
+-    else if (fabs(anV - aVmax) < dV)
++    else if (isOnBound(fabs(anV - aVmax), dV, anVPeriod, false, aVmax))
+     {
+       bIsLeft = false;
+       anV1    = anV - anVPeriod;
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TheIWalking.hxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TheIWalking.hxx
+index 5be9167f..68a13541 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TheIWalking.hxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_TheIWalking.hxx
+@@ -225,6 +225,8 @@ private:
+   NCollection_DataMap<int, NCollection_List<int>> PointLineLine;
+   NCollection_Sequence<occ::handle<IntPatch_TheIWLineOfTheIWalking>> lines;
+   bool                                                               ToFillHoles;
++  // mitcad#3638: how near a parameter bound a walking point is on it (Cadrage).
++  math_Vector myBorderTol;
+ };
+ 
+ #define ThePointOfPath IntSurf_PathPoint
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+index 41ee94f1..d4784e70 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+@@ -104,7 +104,8 @@ IntWalk_IWalking::IntWalk_IWalking(const double Epsilon,
+       UM(0.0),
+       Vm(0.0),
+       VM(0.0),
+-      ToFillHoles(theToFillHoles)
++      ToFillHoles(theToFillHoles),
++      myBorderTol(1, 2)
+ {
+ }
+ 
+@@ -243,6 +244,18 @@ void IntWalk_IWalking::Perform(const ThePOPIterator& Pnts1,
+ 
+   tolerance(1) = ThePSurfaceTool::UResolution(Caro, Precision::Confusion());
+   tolerance(2) = ThePSurfaceTool::VResolution(Caro, Precision::Confusion());
++  // mitcad#3638: in a direction where the surface closes on itself the
++  // bound is its seam, beside which a line may run within micrometres: a
++  // point is on it within the surface's resolution of the 3D confusion
++  // there, never more than PConfusion. Elsewhere the bound is the face's
++  // own edge and PConfusion stays (OCCT's fillets intersect their blend
++  // surfaces through this walk).
++  myBorderTol(1) = ThePSurfaceTool::IsUClosed(Caro)
++                     ? std::min(Precision::PConfusion(), tolerance(1))
++                     : Precision::PConfusion();
++  myBorderTol(2) = ThePSurfaceTool::IsVClosed(Caro)
++                     ? std::min(Precision::PConfusion(), tolerance(2))
++                     : Precision::PConfusion();
+ 
+   Func.Set(Caro);
+ 
+@@ -357,6 +370,18 @@ void IntWalk_IWalking::Perform(const ThePOPIterator& Pnts1,
+ 
+   tolerance(1) = ThePSurfaceTool::UResolution(Caro, Precision::Confusion());
+   tolerance(2) = ThePSurfaceTool::VResolution(Caro, Precision::Confusion());
++  // mitcad#3638: in a direction where the surface closes on itself the
++  // bound is its seam, beside which a line may run within micrometres: a
++  // point is on it within the surface's resolution of the 3D confusion
++  // there, never more than PConfusion. Elsewhere the bound is the face's
++  // own edge and PConfusion stays (OCCT's fillets intersect their blend
++  // surfaces through this walk).
++  myBorderTol(1) = ThePSurfaceTool::IsUClosed(Caro)
++                     ? std::min(Precision::PConfusion(), tolerance(1))
++                     : Precision::PConfusion();
++  myBorderTol(2) = ThePSurfaceTool::IsVClosed(Caro)
++                     ? std::min(Precision::PConfusion(), tolerance(2))
++                     : Precision::PConfusion();
+ 
+   Um = ThePSurfaceTool::FirstUParameter(Caro);
+   Vm = ThePSurfaceTool::FirstVParameter(Caro);
+@@ -469,10 +494,16 @@ bool IntWalk_IWalking::Cadrage(math_Vector& BornInf,
+   double U1 = UVap(1) + Step * Duvx * StepSign;
+   double V1 = UVap(2) + Step * Duvy * StepSign;
+ 
+-  bool infu = (U1 <= BornInf(1) + Precision::PConfusion());
+-  bool supu = (U1 >= BornSup(1) - Precision::PConfusion());
+-  bool infv = (V1 <= BornInf(2) + Precision::PConfusion());
+-  bool supv = (V1 >= BornSup(2) - Precision::PConfusion());
++  // mitcad#3638: on a closed direction's bound (its seam) within the
++  // surface's resolution, not PConfusion: on a side face 2100 mm around
++  // over [0, 1] the section line 1e-6 mm beside its seam lies 9.35e-10 from
++  // the bound, and the walk locked it onto the seam and lost it.
++  const double aTolU = myBorderTol(1);
++  const double aTolV = myBorderTol(2);
++  bool         infu  = (U1 <= BornInf(1) + aTolU);
++  bool         supu  = (U1 >= BornSup(1) - aTolU);
++  bool         infv  = (V1 <= BornInf(2) + aTolV);
++  bool         supv  = (V1 >= BornSup(2) - aTolV);
+ 
+   double theStepU, theStepV;
+ 
+diff --git a/src/ModelingAlgorithms/TKHLR/Contap/Contap_TheIWalking.hxx b/src/ModelingAlgorithms/TKHLR/Contap/Contap_TheIWalking.hxx
+index 97494317..984d2f6b 100644
+--- a/src/ModelingAlgorithms/TKHLR/Contap/Contap_TheIWalking.hxx
++++ b/src/ModelingAlgorithms/TKHLR/Contap/Contap_TheIWalking.hxx
+@@ -224,6 +224,8 @@ private:
+   NCollection_DataMap<int, NCollection_List<int>> PointLineLine;
+   NCollection_Sequence<occ::handle<Contap_TheIWLineOfTheIWalking>> lines;
+   bool                                                             ToFillHoles;
++  // mitcad#3638: how near a parameter bound a walking point is on it (Cadrage).
++  math_Vector myBorderTol;
+ };
+ 
+ #define ThePointOfPath IntSurf_PathPoint

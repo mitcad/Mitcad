@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use super::manifest::{Manifest, ManifestComponent, Problems, valid_id};
+use super::slots::{Section, SlotSize};
 
 /// What a BUILD part is.
 pub const ROLES: [&str; 6] = ["profile", "connector", "fastener", "panel", "linear", "cap"];
@@ -741,6 +742,31 @@ fn frame_names<'a>(part: &BuildPart<'a>) -> BTreeSet<&'a str> {
 
 fn check_connector(part: &BuildPart<'_>, connector: &Value, label: &str, out: &mut Problems) {
     let frames = frame_names(part);
+    let listed = part.frames();
+    let kind_of = |name: &str| {
+        listed
+            .iter()
+            .find(|(n, _)| *n == name)
+            .and_then(|(_, f)| f.get("kind").and_then(Value::as_str))
+    };
+    // A frame on a slot: one that mates with a slot, or a face frame that
+    // mates with nothing (a plate's middle).
+    let mates: Vec<(&str, &str)> = connector
+        .get("mates")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            Some((
+                m.get("frame")?.as_str()?,
+                m.get("to").and_then(Value::as_str).unwrap_or(""),
+            ))
+        })
+        .collect();
+    let on_slot = |name: &str| match mates.iter().find(|(f, _)| *f == name) {
+        Some((_, to)) => *to == "slot",
+        None => kind_of(name) == Some("face"),
+    };
     match connector.get("junctions").and_then(Value::as_array) {
         Some(junctions) if !junctions.is_empty() => {
             for junction in junctions {
@@ -808,9 +834,28 @@ fn check_connector(part: &BuildPart<'_>, connector: &Value, label: &str, out: &m
         .flatten()
         .enumerate()
     {
-        // Wood fasteners (an outer connector's) name their hole frames,
-        // their count and the member they go into.
+        // A slot connector's fasteners name their face frame and the hole
+        // frames of that face they go into (mitcad#3653); wood fasteners
+        // (an outer connector's) name their hole frames, their count and
+        // the member they go into.
+        let face = fastener.get("frame").and_then(Value::as_str);
         match fastener.get("frames").and_then(Value::as_array) {
+            Some(holes) if !part.is_outer() => {
+                frame_known(face, &format!("fasteners[{i}]"), out);
+                for (j, hole) in holes.iter().enumerate() {
+                    let name = hole.as_str();
+                    frame_known(name, &format!("fasteners[{i}].frames[{j}]"), out);
+                    if let Some(name) = name
+                        && let Some(kind) = kind_of(name)
+                        && kind != "hole"
+                    {
+                        out.error(format!(
+                            "{label}: build.connector.fasteners[{i}].frames[{j}] names the frame \
+                             {name}, which is no hole (kind {kind}, not hole)"
+                        ));
+                    }
+                }
+            }
             Some(holes) => {
                 for (j, hole) in holes.iter().enumerate() {
                     frame_known(hole.as_str(), &format!("fasteners[{i}].frames[{j}]"), out);
@@ -832,11 +877,20 @@ fn check_connector(part: &BuildPart<'_>, connector: &Value, label: &str, out: &m
                     ));
                 }
             }
-            None => frame_known(
-                fastener.get("frame").and_then(Value::as_str),
-                &format!("fasteners[{i}]"),
-                out,
-            ),
+            None => {
+                frame_known(face, &format!("fasteners[{i}]"), out);
+                // A face on a slot without hole frames: its hardware goes
+                // on the face frame's origin, not into the face's holes.
+                if !part.is_outer()
+                    && let Some(face) = face
+                    && on_slot(face)
+                {
+                    out.warn(format!(
+                        "{label}: build.connector.fasteners[{i}] names no hole frames (frames): \
+                         its fastener goes on {face}'s origin, not into the face's holes"
+                    ));
+                }
+            }
         }
         for key in ["nut", "screw", "washer", "nail"] {
             if let Some(reference) = fastener.get(key).filter(|r| !r.is_null()) {
@@ -1570,7 +1624,22 @@ pub fn check_design(
         && let Some(length) = length
     {
         check_profile_layout(component, label, design, length, &mounts, out);
+        check_profile_slots(&part, component, label, design, length, &mounts, out);
     }
+}
+
+/// The extrusion by the length that makes a profile in the layout.
+fn profile_extrusion<'a>(design: &'a Value, length: &str) -> Option<&'a Value> {
+    features(design).find(|f| {
+        f.get("type").and_then(Value::as_str) == Some("extrude")
+            && f.get("extent")
+                .is_some_and(|e| e.get("type").and_then(Value::as_str) == Some("distance"))
+            && slot_uses(
+                design,
+                f.get("extent").and_then(|e| e.get("distance")),
+                length,
+            )
+    })
 }
 
 fn check_profile_layout(
@@ -1582,16 +1651,7 @@ fn check_profile_layout(
     out: &mut Problems,
 ) {
     let path = &component.path;
-    let extrusion = features(design).find(|f| {
-        f.get("type").and_then(Value::as_str) == Some("extrude")
-            && f.get("extent")
-                .is_some_and(|e| e.get("type").and_then(Value::as_str) == Some("distance"))
-            && slot_uses(
-                design,
-                f.get("extent").and_then(|e| e.get("distance")),
-                length,
-            )
-    });
+    let extrusion = profile_extrusion(design, length);
     match extrusion {
         None => out.error(format!(
             "{label}: {path}: no extrusion by {length} makes the profile (the layout: the \
@@ -1683,6 +1743,111 @@ fn check_profile_layout(
                     }
                 }
             }
+        }
+    }
+}
+
+/// A profile's slot frames against its section (mitcad#3656): a slot frame
+/// on a side of the section lies on an opening of the outline that holds a
+/// slot of the profile's system (`build.slot.opening`, else the system's
+/// slot width, and `build.slot.depth`, with the shares of
+/// [`slots`](super::slots)); an opening that holds one without a slot
+/// frame is a warning. A section without openings on its sides (an
+/// outline drawn plain), one the check cannot read or one off XY is not
+/// judged, nor a frame off its side.
+fn check_profile_slots(
+    part: &BuildPart<'_>,
+    component: &ManifestComponent,
+    label: &str,
+    design: &Value,
+    length: &str,
+    mounts: &BTreeMap<&str, &Value>,
+    out: &mut Problems,
+) {
+    if part.is_timber() {
+        return;
+    }
+    let slot = part.block("slot");
+    let size_of = |key: &str| {
+        slot.and_then(|s| s.get(key))
+            .and_then(|v| quantity(v, Kind::Length).ok())
+            .filter(|v| *v > 0.0)
+    };
+    let system_slot = part
+        .value
+        .get("system")
+        .and_then(|s| System::from_value(s).ok())
+        .and_then(|s| s.slot);
+    let size = SlotSize {
+        opening: size_of("opening").or(system_slot),
+        depth: size_of("depth"),
+    };
+    if size.opening.is_none() && size.depth.is_none() {
+        return;
+    }
+    let Some(sketch) = profile_extrusion(design, length)
+        .and_then(|e| e.get("profiles"))
+        .and_then(|p| p.get(0))
+        .and_then(|p| p.get("sketch"))
+        .and_then(Value::as_str)
+        .and_then(|uid| feature(design, uid))
+    else {
+        return;
+    };
+    if sketch
+        .get("plane")
+        .is_some_and(|plane| plane.as_str() != Some("xy"))
+    {
+        return;
+    }
+    let Some(section) = Section::read(sketch) else {
+        return;
+    };
+    let openings = section.openings();
+    if openings.is_empty() {
+        return;
+    }
+    let path = &component.path;
+    let mut framed = vec![false; openings.len()];
+    for (name, frame) in mounts {
+        let (Some((side, _)), Some((origin, _))) = (slot_frame(name), fixed_frame(frame)) else {
+            continue;
+        };
+        let (across, at) = section.side(side);
+        if (origin[across] - at).abs() > 1e-3 {
+            continue;
+        }
+        let along = origin[1 - across];
+        let found = openings
+            .iter()
+            .position(|o| o.side == side && o.from - 1e-3 <= along && along <= o.to + 1e-3);
+        match found {
+            None => out.error(format!(
+                "{label}: {path}: the slot frame {name} lies on no opening of the section's \
+                 {side} side"
+            )),
+            Some(i) => {
+                framed[i] = true;
+                if let Err(why) = openings[i].fits(size) {
+                    out.error(format!(
+                        "{label}: {path}: the slot frame {name} lies on a groove that holds no \
+                         slot of the profile: {why}"
+                    ));
+                }
+            }
+        }
+    }
+    for side in PROFILE_SIDES {
+        let missing = openings
+            .iter()
+            .zip(&framed)
+            .filter(|(o, framed)| o.side == side && !**framed && o.fits(size).is_ok())
+            .count();
+        if missing > 0 {
+            out.warn(format!(
+                "{label}: {path}: slots of the section's {side} side without a slot frame: \
+                 {missing}"
+            ));
         }
     }
 }

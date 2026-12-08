@@ -10,7 +10,10 @@ cmake_minimum_required(VERSION 3.24)
 #   sheet_walls_reported.json         before the cut one valid sheet whose
 #                                     Flat Pattern holds all eight bends;
 #                                     as saved no sheet (the report's red
-#                                     Flat Pattern); Square to Sheet one
+#                                     Flat Pattern), the cut's warning and
+#                                     the Flat Pattern's reason saying so
+#                                     in words (mitcad#3729); Square to
+#                                     Sheet one
 #                                     valid sheet with a valid Flat Pattern,
 #                                     the mirrored and patterned parts
 #                                     included, also after Recompute All;

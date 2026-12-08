@@ -490,9 +490,13 @@ impl<K: Kernel> Document<K> {
     /// Another occurrence of the component `made` placed as an insert
     /// places it (at the transform, or by a mount frame), in one undo step
     /// `undo`: an insert in the values of a component the design has.
+    /// `source` is its design in those values, in which the part's height
+    /// above its feet is measured (mitcad#2949).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn place_shared(
         &mut self,
         made: ComponentUid,
+        source: &DocState,
         options: &InsertOptions,
         parent: ComponentUid,
         undo: String,
@@ -517,9 +521,11 @@ impl<K: Kernel> Document<K> {
                 part_height: None,
             })
             .collect();
-        // How high it reaches above its feet (mitcad#2912).
+        // How high it reaches above its feet (mitcad#2912): measured in its
+        // design in these values, as the first insert measured it
+        // (mitcad#2949).
         if options.mount.is_some() {
-            self.measure_component_feet(made, &mut mounts);
+            self.measure_source_feet(source, &mut mounts)?;
         }
         let plan = match &options.mount {
             Some(mount) => Some(self.plan_mount(&mounts, mount, &name)?),
@@ -541,6 +547,9 @@ impl<K: Kernel> Document<K> {
         let transform = plan.as_ref().map_or(dropped, |p| p.placement);
         self.apply(|state| {
             let occurrence = state.assembly.place(made, parent, transform);
+            // Another placement of a linked design whose mechanism can
+            // move: Flexible, as a new one is (mitcad#3608).
+            state.flexible_by_default(occurrence);
             let joint = match &plan {
                 Some(plan) => Some(super::mounts::attach_mount(
                     state, parent, occurrence, &frames, plan,

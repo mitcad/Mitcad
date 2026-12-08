@@ -5,7 +5,7 @@
     {
       "id": "hinge-concealed-35",
       "name": "Concealed cup hinge 35 mm",
-      "description": "A concealed (cup) hinge for a cabinet door: a 35 mm cup bored C deep into the door's back (z = 0 the door's back face, the cup below it), an arm A long along +X to the side, and a plate on the cabinet's side, taller by the crank K of a half overlay or inset door.",
+      "description": "A concealed (cup) hinge for a cabinet door: a 35 mm cup bored C deep into the door's back (z = 0 the door's back face, the cup below it), an arm A long along +X to the side, and a plate on the cabinet's side, taller by the crank K of a half overlay or inset door. Its mount frame door is the cup's centre on the door's back, z into the door, x along the arm: Casework places it there.",
       "category": "cabinet-hardware",
       "make": "model",
       "keywords": ["hinge", "cup hinge", "concealed hinge", "cabinet", "door", "woodwork"],
@@ -25,6 +25,7 @@
           "type": "box", "plane": "xy", "corner": ["A - T", "-P / 2"], "length": "T", "width": "P",
           "height": "H + K", "operation": "join"}}
       ],
+      "frames": [{"name": "door", "kind": "face", "origin": [0, 0, 0], "z": [0, 0, -1], "x": [1, 0, 0]}],
       "designation": "Concealed hinge 35 mm {Overlay}",
       "default": "Full overlay",
       "rows": [
@@ -74,7 +75,7 @@
     {
       "id": "drawer-slide-ball-bearing",
       "name": "Ball-bearing drawer slide",
-      "description": "A full-extension ball-bearing drawer slide, closed: the cabinet member L long along +X, H high, against the cabinet's side at y = 0, and the drawer member beside it, together T thick (the room Casework leaves for a slide on each side of a drawer, 12.7 mm).",
+      "description": "A full-extension ball-bearing drawer slide, closed: the cabinet member L long along +X, H high, against the cabinet's side at y = 0, and the drawer member beside it, together T thick (the room Casework leaves for a slide on each side of a drawer, 12.7 mm). Its mount frame side is the cabinet member's outer face at its front end, 22.5 mm up, z towards the cabinet's side, x along the slide: Casework places it there.",
       "category": "cabinet-hardware",
       "make": "model",
       "keywords": ["drawer slide", "drawer runner", "ball bearing", "full extension", "cabinet", "drawer"],
@@ -90,6 +91,7 @@
           "type": "box", "plane": "xy", "corner": [0, "T / 2"], "length": "L - G", "width": "T / 2",
           "height": "H - G", "operation": "join"}}
       ],
+      "frames": [{"name": "side", "kind": "face", "origin": [0, 0, 22.5], "z": [0, -1, 0], "x": [1, 0, 0]}],
       "designation": "Drawer slide {Length}",
       "default": "450",
       "rows": [

@@ -25,6 +25,11 @@
 // rim's two ends, once its end piece was carried across the seam, were joined
 // over the notch and the notch's own bevel was dropped (a valid solid 2.8
 // too large). Each is one valid solid with the exact mitre's volume.
+//
+// The notch within a width or so of the seam (mitcad#3616): the chamfer with
+// the notch 0.7, 1.0 and 1.6 clear, the exact mitre's volume; the loop
+// rounded 1 (0.3, 0.5, 0.8 clear) and 2 (0.7, 1.0, 1.6 clear), the volume of
+// the notch turned away. Each was an invalid solid before.
 
 #include <cmath>
 #include <cstdio>
@@ -38,12 +43,14 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_Map.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <gp.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 
 #include "port_test.hpp"
 
@@ -213,9 +220,115 @@ void test_cone_rim_and_notch_chamfered_beside_the_seam() {
   }
 }
 
+// mitcad#3616: the notch within a width or so of the seam. The end piece
+// past the seam is then longer than the quarter of the blend's width the
+// step first took, and the corner at the notch's near vertex still reaches
+// back across the seam: the bevels' contacts on the top cross 1.6 back along
+// the rim from the notch's vertex (rounded 1: 0.87). Before, the chamfer with
+// the notch 0.7 to 1.6 clear and the roundings of 1 (0.3 to 0.8 clear) and 2
+// (0.7 to 1.6 clear) were invalid solids, the end piece's face running round
+// the whole cone.
+void test_cone_rim_and_notch_chamfered_within_a_width_of_the_seam() {
+  // (In the lab each took the exact mitre's volume, 50951.7422 left.)
+  for (const double clear : {0.7, 1.0, 1.6}) {
+    check_chamfer_clear_of_the_seam(clear);
+  }
+}
+
+// The frustum of 25 to 10 with the notch of 1.2 centred on its top's rim,
+// its near side `clear` from the seam past the angle `turn`, the top's loop
+// rounded r: the volume taken away, or -1 when not one valid solid.
+double big_cone_rounding_taken(double clear, double turn, double r) {
+  const double       a = 2.0 * std::asin(kNotch / 20.0) + clear / 10.0 + turn;
+  const gp_Pnt       foot(10.0 * std::cos(a), 10.0 * std::sin(a), 40.0);
+  const TopoDS_Shape notch = BRepPrimAPI_MakeCylinder(gp_Ax2(foot, gp::DZ(), gp::DX()), kNotch, 10.0).Shape();
+  const TopoDS_Shape body  = BRepAlgoAPI_Cut(big_cone(), notch).Shape();
+  CHECK(port::valid(body));
+  const std::vector<TopoDS_Edge> edges = top_edges(body);
+  // (The rim, split at the seam's vertex, and the notch's arc.)
+  CHECK(edges.size() == 3);
+  const TopoDS_Shape result = rounded_as_mitcad(body, edges, r);
+  const bool         ok     = !result.IsNull() && port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1;
+  if (!ok) {
+    std::printf("cone rounded %g, notch %g clear of the seam (turned %g): not one valid solid\n", r, clear, turn);
+    return -1.0;
+  }
+  const double volume = port::volume_of(body) - port::volume_of(result);
+  std::printf("cone rounded %g, notch %g clear of the seam (turned %g): took %.8f\n", r, clear, turn, volume);
+  return volume;
+}
+
+void test_cone_rim_and_notch_rounded_within_a_width_of_the_seam() {
+  // (In the lab each left the volume of the notch turned away: 51002.5464
+  // rounded 1, 50981.3956 rounded 2.)
+  for (const double r : {1.0, 2.0}) {
+    const double away = big_cone_rounding_taken(1.0, 0.3, r);
+    CHECK(away > 1.0);
+    const std::vector<double> clears = r == 1.0 ? std::vector<double>{0.3, 0.5, 0.8} : std::vector<double>{0.7, 1.0, 1.6};
+    for (const double clear : clears) {
+      const double beside = big_cone_rounding_taken(clear, 0.0, r);
+      CHECK(beside > 0.0);
+      CHECK(std::abs(beside - away) <= 1e-5 * away);
+    }
+  }
+}
+
+// The step only where the piece past the seam lies on the analytic piece's
+// surface: a cylinder of 20 (80 tall) with a notch of 2.4 whose near side is
+// 6 clear of the seam, the rim split at the seam's vertex, the piece from the
+// seam to the notch rounded from 2.8 to 5.6 halfway and back, the notch's
+// edge 2.8. The rest of the rim is a torus whose contacts meet the piece's
+// ends; carried on across the piece it took the piece's place and the body
+// took the constant radius' 208.19. In the lab the variable piece is kept:
+// one valid solid taking 220.841.
+void test_variable_piece_past_the_seam_kept() {
+  const TopoDS_Shape cylinder =
+    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp::DZ(), gp::DX()), 20.0, 80.0).Shape();
+  const double       a = (2.4 + 6.0) / 20.0;
+  const TopoDS_Shape notch =
+    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(20.0 * std::cos(a), 20.0 * std::sin(a), 40.0), gp::DZ(), gp::DX()), 2.4,
+                             80.0)
+      .Shape();
+  const TopoDS_Shape body = BRepAlgoAPI_Cut(cylinder, notch).Shape();
+  CHECK(port::valid(body));
+  const std::vector<TopoDS_Edge> piece = port::edges_where(body, [](const gp_Pnt& m) {
+    return std::abs(m.Z() - 80.0) < 1e-6 && std::abs(std::hypot(m.X(), m.Y()) - 20.0) < 1e-4 && m.Y() > 0.0
+           && m.Y() < 6.0;
+  });
+  const std::vector<TopoDS_Edge> notch_edge = port::edges_where(body, [a](const gp_Pnt& m) {
+    return std::abs(m.Z() - 80.0) < 1e-6
+           && std::abs(std::hypot(m.X() - 20.0 * std::cos(a), m.Y() - 20.0 * std::sin(a)) - 2.4) < 1e-4;
+  });
+  // (The piece's middle lies 3 along the rim from the seam.)
+  CHECK(piece.size() == 1);
+  CHECK(notch_edge.size() == 1);
+  BRepFilletAPI_MakeFillet     fillet(body);
+  NCollection_Array1<gp_Pnt2d> law(1, 3);
+  law(1) = gp_Pnt2d(0.0, 2.8);
+  law(2) = gp_Pnt2d(0.5, 5.6);
+  law(3) = gp_Pnt2d(1.0, 2.8);
+  fillet.Add(law, piece.front());
+  NCollection_Array1<gp_Pnt2d> constant(1, 2);
+  constant(1) = gp_Pnt2d(0.0, 2.8);
+  constant(2) = gp_Pnt2d(1.0, 2.8);
+  fillet.Add(constant, notch_edge.front());
+  const TopoDS_Shape result = port::built(fillet, "fillet");
+  const bool         ok     = !result.IsNull() && port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1;
+  if (!ok) {
+    std::printf("cylinder, variable piece past the seam: not one valid solid\n");
+  }
+  CHECK(ok);
+  const double taken = port::volume_of(body) - port::volume_of(result);
+  std::printf("cylinder, variable piece past the seam: took %.6f\n", taken);
+  CHECK(std::abs(taken - 220.841) <= 1e-4 * 220.841);
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("3433", test_funnel_rounded_narrower_than_the_notch);
 MITCAD_PORT_TEST("3433", test_funnel_rounded_wider_than_the_notch);
 MITCAD_PORT_TEST("3433", test_tall_tip_rounded);
 MITCAD_PORT_TEST("3433", test_cone_rim_and_notch_chamfered_beside_the_seam);
+MITCAD_PORT_TEST("3433", test_cone_rim_and_notch_chamfered_within_a_width_of_the_seam);
+MITCAD_PORT_TEST("3433", test_cone_rim_and_notch_rounded_within_a_width_of_the_seam);
+MITCAD_PORT_TEST("3433", test_variable_piece_past_the_seam_kept);

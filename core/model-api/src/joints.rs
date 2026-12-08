@@ -1418,6 +1418,10 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
                     if let Some(v) = r.value {
                         value["value"] = json!(v);
                     }
+                    // The later feature that moved it off (mitcad#3727).
+                    if let Some(by) = r.moved_off_by {
+                        value["moved_off_by"] = json!(by);
+                    }
                 }
                 value
             })

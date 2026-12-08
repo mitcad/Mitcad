@@ -1,0 +1,53 @@
+{
+  "format": "solidcraft/74",
+  "name": "Format 74 pattern and flush root",
+  "units": "mm",
+  "params": [],
+  "features": [
+    {
+      "id": 1, "name": "BaseBlock", "type": "box", "body_names": ["Base"],
+      "param_names": ["d1", "d2", "d3"],
+      "corner": [0, 0, 0], "length": "30", "width": "20", "height": "10",
+      "operation": "new_body", "least_face_piece_order": true
+    },
+    {
+      "id": 2, "name": "Vent", "type": "box",
+      "param_names": ["d4", "d5", "d6"],
+      "corner": [2, 2, 5], "length": "2", "width": "16", "height": "10",
+      "operation": "cut", "participants": ["Base"], "least_face_piece_order": true
+    },
+    {
+      "id": 3, "name": "Vents", "type": "pattern",
+      "param_names": ["d7", "d8"],
+      "features": [2],
+      "pattern": {"type": "rectangular", "dir1": [1.0, 0.0, 0.0], "count1": "5", "spacing1": "5"},
+      "least_face_piece_order": true
+    },
+    {
+      "id": 4, "name": "LidPlate", "type": "box", "body_names": ["Lid"],
+      "param_names": ["d9", "d10", "d11"],
+      "corner": [0, 0, 20], "length": "30", "width": "20", "height": "2",
+      "operation": "new_body", "least_face_piece_order": true
+    },
+    {
+      "id": 5, "name": "Post", "type": "box",
+      "param_names": ["d12", "d13", "d14"],
+      "corner": [26, 5, 14], "length": "2", "width": "4", "height": "6",
+      "operation": "join", "participants": ["Lid"], "least_face_piece_order": true
+    },
+    {
+      "id": 6, "name": "Shank", "type": "box",
+      "param_names": ["d15", "d16", "d17"],
+      "corner": [26, 4, 16], "length": "3", "width": "6", "height": "4",
+      "operation": "join", "participants": ["Lid"], "least_face_piece_order": true
+    },
+    {
+      "id": 7, "name": "Roots", "type": "fillet", "body": "Lid",
+      "param_names": ["d18"],
+      "edges": [[29.0, 7.0, 20.0], [26.0, 17.0, 20.0], [27.5, 4.0, 20.0], [27.5, 10.0, 20.0]],
+      "edge_names": ["F4:-z|F6:+x", "F4:-z|F5:-x", "F4:-z|F6:-y", "F4:-z|F6:+y"],
+      "radius": "1", "least_face_piece_order": true
+    }
+  ],
+  "next_id": 8
+}

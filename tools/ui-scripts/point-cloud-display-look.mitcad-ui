@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: MIT
+# Pictures of Point Cloud Display (mitcad#3533), a one-off visual check for
+# the ticket, run by tools/ui-point-cloud-display-look.sh once in each
+# layout on point-cloud-display.json (the design of
+# tools/ui-scripts/point-cloud-display.mitcad-ui). Saves in
+# ${MITCAD_TEST_WORK}:
+#   point-cloud-display-panel.png         the window: the panel's defaults
+#   point-cloud-display-panel-box.png     the window: Point Size 1, Opacity
+#                                         60, the clip box with its arrows
+#                                         and edges, X To 9.5
+#   point-cloud-display-clipped-box.png   the view after OK: 15 of 26 points
+#   point-cloud-display-panel-sketch.png  the window in the placed
+#                                         component's sketch: Clip To Sketch
+#                                         Plane, Sketch Distance 1
+#   point-cloud-display-clipped-sketch.png the view after OK, in the sketch:
+#                                         8 of 26 points
+#   point-cloud-display-all.png           the view after Show All Points
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-ever '^Browser Root/Point Clouds/Scan at ' 30
+expect-ever '^Point clouds drawn: Scan 26 points$' 30
+# The component's row folded: the cloud's row stays in the Browser's view
+# when the sketch adds its rows.
+mark
+click-logged '^Browser arrow Root/Body2:1 at '
+wait-log '^Browser Root/Point Clouds/Scan at ' 30
+wait-idle
+
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Point Cloud Display'
+wait-log '^Command Point Cloud Display started' 20
+wait-log '^Inspect Point Cloud Display: Scan: ' 30
+wait-idle 60
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/point-cloud-display-panel.png'
+mark
+type-in '^Panel Point Cloud Display input point_size at ' '1'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, ' 30
+wait-idle
+mark
+type-in '^Panel Point Cloud Display input opacity at ' '60'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 60% opaque, ' 30
+wait-idle
+mark
+click-logged '^Panel Point Cloud Display input clip at '
+wait-log '^Point Cloud Display: Clip Points = on' 20
+wait-log '^Manipulator Point Cloud Display box_x_max at ' 30
+wait-idle 60
+mark
+type-in '^Panel Point Cloud Display input box_x_max at ' '9.5 mm'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 60% opaque, clip box on, 15 of 26 points$' 30
+wait-idle 60
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/point-cloud-display-panel-box.png'
+mark
+button '^OK$'
+wait-log '^Point cloud display kept: Scan: ' 30
+wait-idle 60
+sleep 500
+screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-clipped-box.png'
+
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch ' 30
+wait-idle 60
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Point Cloud Display'
+wait-log '^Command Point Cloud Display started' 20
+wait-idle 60
+mark
+qt-choice input_clip_to 'Sketch Plane'
+wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 60% opaque, clip sketch plane on, 8 of 26 points$' 30
+wait-idle 60
+sleep 500
+screenshot '${MITCAD_TEST_WORK}/point-cloud-display-panel-sketch.png'
+mark
+button '^OK$'
+wait-log '^Point cloud display kept: Scan: ' 30
+wait-idle 60
+sleep 500
+screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-clipped-sketch.png'
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Show All Points'
+wait-log '^Point cloud Scan clip off$' 20
+wait-idle
+sleep 500
+screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-all.png'
+mark
+command sketch.finish
+wait-idle 60
+expect-never 'OCCT view event failed|TestDriver: FAIL'

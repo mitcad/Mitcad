@@ -64,4 +64,10 @@ pub struct OccurrenceLink {
     /// To the component of the feature that uses it.
     #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
     pub target: OccurrencePath,
+    /// The saved assembly Position the geometry is seen in (mitcad#3395),
+    /// by its id: both occurrences placed, and the geometry's bodies made,
+    /// as the design has them with the Position's joint and parameter
+    /// values. None: as the design is now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<u32>,
 }

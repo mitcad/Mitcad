@@ -117,6 +117,7 @@ fn rim(slot: u32) -> BoundaryRef {
         curve: curve(slot, 3),
         piece: None,
         range: None,
+        at: None,
     }
 }
 

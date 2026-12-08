@@ -147,10 +147,11 @@ add_dependencies(appimage mitcad mitcad-cli mitcad-render mitcad-thumbnailer)
 # what it bundles, runs it with a clean environment on a hidden display and
 # updates it from a local manifest signed with a key made for the test. It
 # runs once the appimage target has made this build's AppImage; skipped
-# otherwise.
+# otherwise. Its tapered Extrudes of a reported design (mitcad#2881, when
+# the private test files have it) take minutes of the timeout.
 if(BUILD_TESTING)
   add_test(NAME app.appimage
     COMMAND bash "${PROJECT_SOURCE_DIR}/tools/appimage-test.sh" --skip-stale
             "${CMAKE_BINARY_DIR}/${mitcad_appimage}" "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-release>")
-  set_tests_properties(app.appimage PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+  set_tests_properties(app.appimage PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1200)
 endif()

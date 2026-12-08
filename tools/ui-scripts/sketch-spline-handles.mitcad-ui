@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# A Fit Point Spline's tangent handles picked in Sketch Dimension and the
+# constraint tools (mitcad#3619, cloud report #1259), on
+# sketch-spline-handles.json's Sketch1: the spline c4 through the fixed
+# points p1 (-30, 0), p2 (0, 0), p3 (30, 0), p1's and p2's own tangents
+# [0.8, 0.6] (p1's after tip at (-22, 6), p2's at (8, 6), each handle
+# 10 mm), the fixed level line c7 at y = -20.
+#   1. Sketch Dimension: a click on p1's after tip picks the handle, the
+#      next click places its length, 10.00 offered; 12 typed adds the
+#      handle_length. One free direction is left (dof 1).
+#   2. Horizontal/Vertical: a click on that tip, now at (-20.4, 7.2),
+#      alone completes the constraint, horizontal by its nearer direction:
+#      the tip goes to (-18, 0) and the sketch is fully constrained again.
+#   3. Sketch Dimension: p2's after tip, then the line c7, then a click
+#      above them places the angle from the handle to the line, about
+#      36.87 offered (shown with every digit, 36.8699); 45 typed adds
+#      the handle_angle (dof 1, its length left).
+#   4. Equal: p2's after tip (about (7.1, 7.1)) and p1's (-18, 0): their
+#      lengths equal, the sketch fully constrained without construction
+#      lines (dof 0).
+#   5. Undo takes the Equal back (dof 1), Redo brings it again (dof 0).
+# Run by tools/ui-sketch-spline-handles-test.sh (Linux),
+# app.ui-windows-sketch-spline-handles and app.ui-macos-sketch-spline-handles.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+
+# 1. A handle's length.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click -22 6
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click -40 20
+wait-log '^Sketch value editor at .* with 10[.]00' 10
+key ctrl+a
+type 12
+key Return
+wait-log '^Added dimension k[0-9]+ handle_length d[0-9]+ = 12 mm$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=handle_length.handle '^c4:p1:after$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+
+# 2. The handle level, by one pick.
+mark
+command sketch.constraint.horizontal_vertical
+wait-log '^Sketch tool Horizontal/Vertical$' 10
+sketch-click -20.4 7.2
+wait-log '^Added constraint handle_horizontal k[0-9]+ on c4:p1:after$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=handle_horizontal.handle '^c4:p1:after$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+key Escape
+wait-log '^Sketch tool ended: Horizontal/Vertical$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-spline-handles-level.png'
+
+# 3. An inner handle's angle to the line.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click 8 6
+sketch-click 10 -20
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 15 18
+wait-log '^Sketch value editor at .* with (d[0-9]+ = )?36[.]8(7|69)' 10
+key ctrl+a
+type 45
+key Return
+wait-log '^Added dimension k[0-9]+ handle_angle d[0-9]+ = 45( deg|°)?$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=handle_angle.to '^c7$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+
+# 4. The two handles equal: fully constrained.
+mark
+command sketch.constraint.equal
+wait-log '^Sketch tool Equal$' 10
+sketch-click 7.1 7.1
+sketch-click -18 0
+wait-log '^Added constraint handle_equal k[0-9]+ on c4:p2:after, c4:p1:after$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=handle_equal.b '^c4:p1:after$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+key Escape
+wait-log '^Sketch tool ended: Equal$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-spline-handles.png'
+
+# 5. Undo and Redo.
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=handle_equal.b '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=handle_equal.b '^c4:p1:after$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+expect-never 'TestDriver: FAIL'

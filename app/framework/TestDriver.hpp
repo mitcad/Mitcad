@@ -294,6 +294,26 @@
 //                           device pixel ratio wide (less half a pixel),
 //                           and wider than ${narrower} when given; its
 //                           width in device pixels into ${var} (mitcad#2063)
+//   view-point-size <framebuffer px>|none|own  the marker size the renderer
+//                           gets for every shown point cloud, below Point
+//                           Cloud Display's one-pixel floor too; none draws
+//                           no points (the frame behind them), own each
+//                           cloud's size again; logs "Point cloud marker
+//                           size: ..." (no driver prefix) with the GL context's
+//                           point size range (mitcad#3761)
+//   view-point-footprint <var> <x,y,z> [<background image>]  the device
+//                           pixels within 2 of where the model point
+//                           projects that differ from the background (the
+//                           picture, else the median of the pixels 5 and 7
+//                           away) by a contrast of 0.02 or more (channel
+//                           differences over 765): their count into ${var};
+//                           logs "TestDriver: view point footprint ..."
+//                           with their logical count, summed contrast and
+//                           peak (mitcad#3761)
+//   view-image-difference <image>  logs how many of the OCCT framebuffer's
+//                           pixels differ from a capture-view-image picture
+//                           ("TestDriver: view image difference ...", a
+//                           record, not a check; mitcad#3761)
 //   expect-view-smooth <most %>  wait until, in the middle of a command's
 //                           see-through preview on the screen, at most that
 //                           share of the framebuffer's pixels have a step in
@@ -475,6 +495,12 @@
 //                           including solved points, curves and constraints
 //   expect-sketch-dimension-clear <text regex>   visible text clear of all
 //                           shown glyph bounds, with ordinary pick targets
+//   expect-sketch-reveal-clear <entity>   the hover reveals the curve or
+//                           point's constraints and dimensions, and each
+//                           symbol and value it reveals lies wholly in the
+//                           view, overlaps no other symbol or value drawn
+//                           and is what a click at its middle picks
+//                           (mitcad#3707)
 //   expect-sketch-dimensions-apart <text regex>   at least two dimensions'
 //                           values match, and none of their drawn value
 //                           boxes overlaps another (mitcad#1673)
@@ -495,6 +521,9 @@
 //   drawing-sheet-wheel <x> <y> <notches> [count]  <count> wheel events of
 //                           <notches> at a drawing sheet point (mm), one
 //                           per tick
+//   drawing-sheet-context-menu <x> <y> cancel|<entry>  a context-menu
+//                           event at a drawing sheet point (mm), then its
+//                           entry chosen or the menu cancelled (mitcad#3651)
 //   drawing-sheet-hold <x> <y>  a left press held still at a drawing sheet
 //                           point (mm) until the sheet logs "Drawing pick
 //                           list at" (at most 3 s), then let go there
@@ -580,6 +609,11 @@
 //                           not; fails while the View menu has no entry
 //                           for it; logs "TestDriver: dock <dock> shown,
 //                           View/<name> checked"
+//   expect-dock <dock> hidden-by-page  the dock hidden while its View
+//                           menu entry stays checked: a page (the Start
+//                           page, Render, a drawing) hides a panel whose
+//                           entry is the user's choice, the Timeline
+//                           (View › Panels › Timeline, mitcad#3663)
 //   dock-float <dock> <x> <y> <w> <h>  the dock floated, its frame's top
 //                           left x, y from the main window's screen's
 //                           available area's top left, w x h large
@@ -872,6 +906,9 @@
 //                           a menu entry, a key or a queued call then
 //                           meets a busy model, with nothing to give way
 //                           (mitcad#2500)
+//   queue-cloud-action-refresh queue the real Cloud signals during a held
+//                           job, leaving a stale Revolve action to check
+//                           after the job.
 //   expect-native-history-wheel  mouse/trackpad history scrolling reaches
 //                           both endpoints without leaving the history strip
 //   test-manipulator-feedback check actual subpixel length/angle overlay
@@ -928,6 +965,8 @@
 //                           subsequent input still uses its logged place
 //   focus-widget <objectName> focus a visible Qt widget in the target window
 //                           or active popup; it becomes screenshot-dialog's target
+//   wheel-widget <objectName> <notches>  turn the wheel over the center of
+//                           a visible widget in the target window
 //   dialog-resize <w> <h>   resize the focused Qt dialog in logical pixels
 //   expect-dialog-appearance light|dark inspect its actual palette and scale;
 //                           MITCAD_UI_REQUIRE_RETINA=1 additionally requires 2x
@@ -1309,6 +1348,7 @@ private:
   void testCellEditorWhole();
   void testFormulaToken(const QString& text, const QString& kind);
   void sendWheel(const QPoint& windowPos, int notches, Qt::KeyboardModifiers modifiers);
+  void sendWheelTo(QWidget* target, const QPoint& global, int notches, Qt::KeyboardModifiers modifiers);
   // The main window (or the 3D view only), cut to `crop` when given.
   bool saveScreenshot(const QString& path, bool viewOnly, QWidget* crop = nullptr);
   // screenshot-screen in a headless test: the visible Qt windows composed.

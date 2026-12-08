@@ -187,8 +187,9 @@ fn a_threads_handedness_comes_in_and_its_inputs_are_read() {
 }
 
 /// A modelled thread (mitcad#57) comes in with the file's diameters: the
-/// thread alone first (it sizes its part of the face itself). Mitcad
-/// models only the 60-degree threads: a modelled pipe thread falls back.
+/// thread alone first (it sizes its part of the face itself). A modelled
+/// pipe thread comes in modelled too, on the 55-degree profile
+/// (mitcad#3606).
 #[test]
 fn modelled_threads_take_the_files_diameters() {
     let kernel = || TestKernel {
@@ -217,14 +218,32 @@ fn modelled_threads_take_the_files_diameters() {
     let info = json!({"_type": "ThreadInfo", "threadType": "ISO Metric profile",
         "threadDesignation": "M10x1.5", "threadClass": "6g", "isInternal": false,
         "majorDiameter": 0.985, "minorDiameter": 0.8141, "pitchDiameter": 0.8928});
-    // A modelled pipe thread on the same face, in a design of its own: the
-    // modelled metric thread's crest lies inside the face and leaves no
-    // piece of it (mitcad#433).
+    // A modelled pipe thread, in a design of its own: G 1/4 on a shaft of
+    // its major diameter, 13.157 mm (the file gives no diameters: the
+    // size's basic ones).
+    let pipe_radius = 1.3157 / 2.0;
+    let mut pipe_items = items.clone();
+    pipe_items[0]["detail"]["curves"][0]["radius"] = json!(pipe_radius);
+    let mut pipe_reference = Document::new(kernel());
+    import_design(
+        &mut pipe_reference,
+        &timeline_dump(pipe_items.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let pipe_side = pipe_reference.bodies()[0]
+        .shape
+        .faces
+        .iter()
+        .find(|f| f.role == "side")
+        .cloned()
+        .expect("a side face");
     let pipe = json!({"_type": "ThreadInfo", "threadType": "BSP Pipe Threads",
                       "threadDesignation": "G 1/4-19", "threadClass": "A"});
-    let mut modelled_pipe = thread_item(2, pipe, true, 1.0, point);
+    let mut modelled_pipe =
+        thread_item(2, pipe, true, 1.0, face_point(&pipe_side).map(|x| x / 10.0));
     modelled_pipe["detail"]["isModeled"] = json!(true);
-    let mut pipe_items = items.clone();
+    modelled_pipe["detail"]["inputCylindricalFaces"][0]["geometry"]["radius"] = json!(pipe_radius);
     pipe_items.push(modelled_pipe);
     let mut modelled = thread_item(2, info, true, 1.0, point);
     modelled["detail"]["isModeled"] = json!(true);
@@ -268,15 +287,32 @@ fn modelled_threads_take_the_files_diameters() {
         &mut NoGeometry,
         &Options::default(),
     );
-    assert_ne!(report.items[2].outcome, Outcome::Parametric);
-    assert!(
-        report.items[2]
-            .note
-            .as_deref()
-            .is_some_and(|n| n.contains("Whitworth")),
+    assert_eq!(
+        report.items[2].outcome,
+        Outcome::Parametric,
         "{}",
         report.text()
     );
+    let def: Value =
+        serde_json::from_str::<Value>(&doc.query(r#"{"query": "feature", "uid": "F3"}"#).unwrap())
+            .unwrap()["def"]
+            .clone();
+    assert_eq!(def["type"], "thread", "{def}");
+    assert_eq!(def["modeled"], true, "{def}");
+    assert_eq!(def["thread"]["standard"], "whitworth", "{def}");
+    assert_eq!(def["thread"]["designation"], "G 1/4", "{def}");
+    // The basic Whitworth profile (h = 0.640327 P, P = 25.4/19) with its
+    // flanks at 27.5 degrees to the radius.
+    let spec = doc.kernel().mock.specs.borrow().join("\n");
+    assert!(
+        spec.contains(&format!("thread {pipe_side} pitch ")),
+        "{spec}"
+    );
+    assert!(
+        spec.contains(" diameters 13.1570/11.4450/12.3010 "),
+        "{spec}"
+    );
+    assert!(spec.contains(" flanks 27.5000 deg"), "{spec}");
 }
 
 /// A thread sizes its face to the thread's major diameter first, as the

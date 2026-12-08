@@ -299,6 +299,18 @@ mod ffi {
         /// mitcad#1036): no undo step, not modified.
         fn new_design_document_in(unit: &str) -> Result<Box<Document>>;
         fn new_design_document_from_preset(unit: &str, preset: &str) -> Result<Box<Document>>;
+        /// A new, empty design as new_design_document_from_preset (an
+        /// empty `preset` is hybrid) with `sketch_display` as its sketch
+        /// display (mitcad#3618: the preferences for new designs, a JSON
+        /// object of the file's fields `sketch_length_decimals`,
+        /// `sketch_length_trim`, `sketch_angle_decimals`,
+        /// `sketch_angle_trim`; empty: as before): no undo step, not
+        /// modified.
+        fn new_design_document_with(
+            unit: &str,
+            preset: &str,
+            sketch_display: &str,
+        ) -> Result<Box<Document>>;
         /// The preset of the design in the file at `path` (mitcad#3547:
         /// the design lists' icons), read from its saved policies and
         /// structure without loading it: `hybrid`, `assembly`, `part`, or
@@ -1190,6 +1202,24 @@ fn new_design_document_from_preset(unit: &str, preset: &str) -> Result<Box<Docum
     Ok(Box::new(Document(
         mitcad_model::Document::new_design_from_preset(OcctKernel, length, preset),
     )))
+}
+
+fn new_design_document_with(
+    unit: &str,
+    preset: &str,
+    sketch_display: &str,
+) -> Result<Box<Document>, String> {
+    let length = mitcad_model::file::parse_length_unit(unit)?;
+    let preset = if preset.is_empty() {
+        mitcad_model::policy::DesignPreset::Hybrid
+    } else {
+        mitcad_model::policy::DesignPreset::from_id(preset)
+            .ok_or_else(|| format!("{preset} is not a design preset"))?
+    };
+    let display = mitcad_model::SketchDisplay::from_json_text(sketch_display)?;
+    Ok(Box::new(Document(mitcad_model::Document::new_design_with(
+        OcctKernel, length, preset, &display,
+    ))))
 }
 
 fn design_preset_of_file(path: &str) -> Result<String, String> {

@@ -411,14 +411,17 @@ const char* const kUsage = R"(usage:
       with a coordinate system's name or uid writes them in its frame
       (STEP, IGES, BRep, OBJ, STL, 3MF), --occurrence (Arm:1/Pin:2) only
       what that occurrence places.
-  mitcad-cli export-sketch <file.mitcad> <sketch> <out.dxf> [--unit mm|cm|m|in|ft] [--r12]
+  mitcad-cli export-sketch <file.mitcad> <sketch> <out.dxf|out.iges> [--unit mm|cm|m|in|ft] [--r12]
                            [--construction] [--no-points]
       Writes the geometry of a sketch (uid or name) to a DXF file (R2000,
       or R12 with --r12), in the design's length unit unless --unit says
       otherwise. Construction curves and center lines are left out unless
       --construction writes them, on the layer construction. The sketch's
       free-standing points are written as POINT entities on the layer
-      POINTS unless --no-points leaves them out.
+      POINTS unless --no-points leaves them out. An .igs or .iges file gets
+      the same curves as wire geometry in sketch coordinates (no points),
+      in the design's length unit (mm when it is none of mm, cm, m, in and
+      ft) unless --unit says otherwise.
   mitcad-cli export-flat <file.mitcad> <body> <out.dxf> [--unit mm|cm|m|in|ft]
                          [--back] [--tangents] [--r12]
       Writes the Flat Pattern of a sheet-metal body (uid or name) to a DXF

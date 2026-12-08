@@ -281,15 +281,18 @@ CommentsWindow::CommentsWindow(QWidget* parent) : QDialog(parent) {
   m_reopen->setToolTip(tr("The comment needs more work: open again, with a reply if you give one"));
   m_reply = new QPushButton(tr("Re&ply…"), this);
   m_reply->setToolTip(tr("Answers the selected reply, or the comment's latest one"));
+  m_edit = new QPushButton(tr("&Edit…"), this);
+  m_edit->setToolTip(tr("Changes the text and images of the selected comment or reply"));
   m_retarget = new QPushButton(tr("Retar&get"), this);
   m_retarget->setToolTip(tr("Pins a comment whose target is gone to another face, edge, body or feature"));
   m_delete = new QPushButton(themeIcon(QStringLiteral("delete")), tr("&Delete"), this);
   m_resolve->setObjectName(QStringLiteral("commentsResolve"));
   m_reopen->setObjectName(QStringLiteral("commentsReopen"));
   m_reply->setObjectName(QStringLiteral("commentsReply"));
+  m_edit->setObjectName(QStringLiteral("commentsEdit"));
   m_retarget->setObjectName(QStringLiteral("commentsRetarget"));
   m_delete->setObjectName(QStringLiteral("commentsDelete"));
-  for (QPushButton* button : {m_resolve, m_reopen, m_reply, m_retarget, m_delete}) {
+  for (QPushButton* button : {m_resolve, m_reopen, m_reply, m_edit, m_retarget, m_delete}) {
     button->setAutoDefault(false);
     buttons->addWidget(button);
   }
@@ -308,6 +311,7 @@ CommentsWindow::CommentsWindow(QWidget* parent) : QDialog(parent) {
   connect(m_resolve, &QPushButton::clicked, this, [this] { clickedButton("Resolve", m_actions.resolve); });
   connect(m_reopen, &QPushButton::clicked, this, [this] { clickedButton("Reopen", m_actions.reopen); });
   connect(m_reply, &QPushButton::clicked, this, [this] { clickedButton("Reply", m_actions.reply); });
+  connect(m_edit, &QPushButton::clicked, this, [this] { clickedButton("Edit", m_actions.edit); });
   connect(m_retarget, &QPushButton::clicked, this, [this] { clickedButton("Retarget", m_actions.retarget); });
   connect(m_delete, &QPushButton::clicked, this, [this] { clickedButton("Delete", m_actions.remove); });
   connect(close, &QPushButton::clicked, this, &QDialog::close);
@@ -495,6 +499,7 @@ void CommentsWindow::followSelection() {
   m_resolve->setEnabled(comment != nullptr && status != QLatin1String("resolved"));
   m_reopen->setEnabled(comment != nullptr && status != QLatin1String("open"));
   m_reply->setEnabled(comment != nullptr);
+  m_edit->setEnabled(comment != nullptr);
   m_delete->setEnabled(comment != nullptr);
   m_retarget->setEnabled(comment != nullptr && comment->orphaned);
   const QString row = id.isEmpty() ? QStringLiteral("none")
@@ -575,11 +580,19 @@ void CommentsWindow::openImage(const QString& image) {
   if (found == nullptr || !m_actions.imageBytes) {
     return;
   }
-  const QByteArray bytes = m_actions.imageBytes(comment->id, image);
+  // Copied: a refresh while the viewer is open replaces the comments.
+  const QString commentId = comment->id;
+  const QString title = tr("Comment %1: %2").arg(comment->number).arg(found->name);
+  const QString name = found->name;
+  const QByteArray bytes = m_actions.imageBytes(commentId, image);
   if (bytes.isEmpty()) {
     return;
   }
-  showCommentImage(this, bytes, tr("Comment %1: %2").arg(comment->number).arg(found->name), found->name);
+  // Remove Image (mitcad#3549): the viewer closes, then the image goes.
+  const bool removable = static_cast<bool>(m_actions.removeImage);
+  if (showCommentImage(this, bytes, title, name, removable) && m_actions.removeImage) {
+    m_actions.removeImage(commentId, image);
+  }
 }
 
 void CommentsWindow::clickedButton(const char* name, const std::function<void(const QString&)>& action) {
@@ -622,7 +635,7 @@ void CommentsWindow::logLayout() {
   const std::pair<const char*, const QWidget*> places[] = {
       {"filter Open", m_open},  {"filter Addressed", m_addressed}, {"filter Resolved", m_resolved},
       {"Resolve", m_resolve},   {"Reopen", m_reopen},             {"Reply", m_reply},
-      {"Retarget", m_retarget}, {"Delete", m_delete}};
+      {"Edit", m_edit},         {"Retarget", m_retarget},         {"Delete", m_delete}};
   for (const auto& [name, widget] : places) {
     lines << QStringLiteral("Comments %1 at %2%3")
                  .arg(QLatin1String(name), at(widget, widget->rect().center()),
@@ -686,7 +699,7 @@ void CommentsWindow::logLayout() {
 }
 
 std::optional<QString> askCommentText(QWidget* parent, const QString& title, const QString& what, bool optional,
-                                      const CommentEntry& answers, CommentImageChoice* images) {
+                                      const CommentEntry& answers, CommentImageChoice* images, const QString& initial) {
   QDialog dialog(parent);
   dialog.setWindowTitle(title);
   dialog.setObjectName(QStringLiteral("commentDialog"));
@@ -720,6 +733,11 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
   text->setMinimumWidth(360);
   // At least four lines; it grows with the dialog.
   text->setMinimumHeight(text->fontMetrics().lineSpacing() * 4 + 12);
+  if (!initial.isEmpty()) {
+    // Edit… (mitcad#3549): the entry's text, the cursor at its end.
+    text->setPlainText(initial);
+    text->moveCursor(QTextCursor::End);
+  }
   auto* label = new QLabel(QObject::tr("&Text:"), &dialog);
   label->setBuddy(text);
   layout->addWidget(label);
@@ -728,6 +746,8 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
     dialog.resize(560, 460);
   }
   // Images (mitcad#2011): a file, or a capture of the view marked up.
+  // While editing (mitcad#3549), a row per image with its own Remove Image.
+  std::function<void()> fillRows;
   if (images != nullptr) {
     auto* row = new QHBoxLayout;
     auto* chosen = new QLabel(&dialog);
@@ -748,7 +768,68 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
     row->addStretch(1);
     layout->addLayout(row);
     layout->addWidget(chosen);
-    const auto show = [images, chosen, remove] {
+    if (images->editing) {
+      remove->hide();
+      chosen->hide();
+      auto* rows = new QWidget(&dialog);
+      rows->setObjectName(QStringLiteral("commentImageRows"));
+      auto* rowsLayout = new QVBoxLayout(rows);
+      rowsLayout->setContentsMargins(0, 0, 0, 0);
+      layout->addWidget(rows);
+      fillRows = [images, rows, rowsLayout, &fillRows] {
+        // The old rows go once the click that removed one is done.
+        for (QWidget* old : rows->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+          old->hide();
+          old->deleteLater();
+        }
+        QStringList logged;
+        const auto addRow = [&](const QString& shown, const QString& key, const QString& objectName,
+                                const std::function<void()>& take) {
+          auto* line = new QWidget(rows);
+          auto* lineLayout = new QHBoxLayout(line);
+          lineLayout->setContentsMargins(0, 0, 0, 0);
+          auto* name = new QLabel(shown, line);
+          name->setWordWrap(true);
+          auto* button = new QPushButton(QObject::tr("Remove Image"), line);
+          button->setObjectName(objectName);
+          button->setAutoDefault(false);
+          button->setToolTip(QObject::tr("Removes this image from the comment or reply"));
+          button->setAccessibleDescription(shown);
+          lineLayout->addWidget(name, 1);
+          lineLayout->addWidget(button);
+          rowsLayout->addWidget(line);
+          QObject::connect(button, &QPushButton::clicked, line, [take, key, &fillRows] {
+            take();
+            qDebug().noquote() << QStringLiteral("Comment dialog image removed: %1").arg(key);
+            fillRows();
+          });
+        };
+        for (const CommentImage& image : std::as_const(images->existing)) {
+          if (images->removed.contains(image.id)) {
+            continue;
+          }
+          const QString id = image.id;
+          logged << QStringLiteral("%1 %2").arg(id, image.name);
+          addRow(commentImageText(image), id, QStringLiteral("commentRemoveImage_%1").arg(id),
+                 [images, id] { images->removed << id; });
+        }
+        for (qsizetype i = 0; i < images->chosen.size(); ++i) {
+          const CommentImageFile& image = images->chosen.at(i);
+          const QString key = QStringLiteral("new %1").arg(image.name);
+          logged << key;
+          addRow(QObject::tr("%1, %2 × %3").arg(image.name).arg(image.width).arg(image.height), key,
+                 QStringLiteral("commentRemoveImage_new%1").arg(i + 1), [images, i] { images->chosen.removeAt(i); });
+        }
+        rows->setVisible(!logged.isEmpty());
+        qDebug().noquote() << QStringLiteral("Comment dialog image rows: %1")
+                                  .arg(logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral(", ")));
+      };
+    }
+    const auto show = [images, chosen, remove, &fillRows] {
+      if (images->editing) {
+        if (fillRows) fillRows();
+        return;
+      }
       QStringList names;
       for (const CommentImageFile& image : std::as_const(images->chosen)) {
         names << QObject::tr("%1, %2 × %3").arg(image.name).arg(image.width).arg(image.height);

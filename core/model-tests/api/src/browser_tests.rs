@@ -179,7 +179,8 @@ fn sketches_and_construction_features_are_shown_and_hidden_with_undo_and_saved()
 }
 
 /// mitcad#7: a sketch hides when a feature first uses it and shows again
-/// when the last one goes; the user's light bulb wins in between.
+/// when the last one goes; the user's light bulb wins in between, until
+/// another feature starts to use the sketch (mitcad#3605).
 #[test]
 fn a_sketch_hides_with_its_first_consumer_and_shows_after_its_last() {
     let mut doc = Document::new(MockKernel::default());
@@ -204,14 +205,14 @@ fn a_sketch_hides_with_its_first_consumer_and_shows_after_its_last() {
     command(&mut doc, json!({"cmd": "redo"}));
     assert_eq!(light_bulb(&doc, "F1"), HIDDEN);
 
-    // Shown by hand, it stays shown through a recompute and a second
-    // consumer.
+    // Shown by hand, it stays shown through a recompute; a second consumer
+    // hides it again (mitcad#3605, GitHub mitcad/Mitcad#1215).
     set_visible(&mut doc, "F1", true);
     assert_eq!(light_bulb(&doc, "F1"), SHOWN_BY_HAND);
     command(&mut doc, json!({"cmd": "recompute"}));
     assert_eq!(light_bulb(&doc, "F1"), SHOWN_BY_HAND);
     let second = extrude(&mut doc, "F1", &regions[1]);
-    assert_eq!(light_bulb(&doc, "F1"), SHOWN_BY_HAND);
+    assert_eq!(light_bulb(&doc, "F1"), HIDDEN);
 
     // Deleting one of two consumers changes nothing; deleting the last
     // shows the sketch by default, in the delete's undo step.

@@ -25,3 +25,6 @@ mod sketch_pattern_last_copy_2058_tests;
 // The sketch Circular Pattern's Flip, Symmetric and radial rows
 // (mitcad#2693).
 mod sketch_circular_pattern_2693_tests;
+// The sketch Rectangular Pattern's Guide Curve and Size Increment
+// (mitcad#3525).
+mod sketch_pattern_guide_3525_tests;

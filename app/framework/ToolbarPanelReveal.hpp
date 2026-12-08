@@ -6,6 +6,7 @@
 #include <QPoint>
 #include <QPointer>
 #include <QRect>
+#include <QString>
 #include <QTimer>
 #include <QWidget>
 
@@ -48,6 +49,12 @@ public:
     // Docked panel over the view across the window's width, mitcad#2527);
     // optional.
     std::function<void()> place;
+    // What the log lines name ("Toolbar panel reveal band at …"), and the
+    // band's object name: the Timeline's bottom strip shown the same way at
+    // the view's bottom edge (mitcad#3663, GitHub mitcad/Mitcad#1238) is
+    // "Timeline" with "timelineRevealBand".
+    QString subject = QStringLiteral("Toolbar panel");
+    QString bandName = QStringLiteral("toolbarPanelRevealBand");
   };
 
   // How long the pointer rests on the band before the panel shows, and how

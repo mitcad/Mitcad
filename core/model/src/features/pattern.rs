@@ -297,6 +297,12 @@ pub struct RectangularPatternDef<P = ParamId> {
     /// unused.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub follow: Option<super::component_pattern::FollowPattern>,
+    /// Of a pattern of components (mitcad#3657): the copies released from
+    /// it, ordinary occurrences now, which it no longer makes
+    /// ([`super::component_pattern::ReleasedCopy`], by their sources and
+    /// steps). An edit that leaves it out keeps it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub released: Vec<super::component_pattern::ReleasedCopy>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -369,6 +375,9 @@ pub struct CircularPatternDef<P = ParamId> {
     /// As [`RectangularPatternDef::follow`]: the axes stay unused.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub follow: Option<super::component_pattern::FollowPattern>,
+    /// As [`RectangularPatternDef::released`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub released: Vec<super::component_pattern::ReleasedCopy>,
 }
 
 /// The second axis of a circular pattern (mitcad#1588): its own quantity,
@@ -503,6 +512,9 @@ pub struct PathPatternDef<P = ParamId> {
     /// As [`RectangularPatternDef::follow`]: the path stays unused.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub follow: Option<super::component_pattern::FollowPattern>,
+    /// As [`RectangularPatternDef::released`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub released: Vec<super::component_pattern::ReleasedCopy>,
 }
 
 fn yes() -> bool {
@@ -695,6 +707,7 @@ impl<P> RectangularPatternDef<P> {
             layout: self.layout,
             context: self.context.clone(),
             follow: self.follow.clone(),
+            released: self.released.clone(),
         })
     }
 
@@ -761,6 +774,7 @@ impl<P> CircularPatternDef<P> {
             axis_occurrence: clone,
             context: clone,
             follow: clone,
+            released: clone,
         }
     }
 }
@@ -798,6 +812,7 @@ impl<P> PathPatternDef<P> {
             path_occurrence: clone,
             context: clone,
             follow: clone,
+            released: clone,
         }
     }
 }
@@ -6439,6 +6454,7 @@ impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
                 self.context.as_ref(),
                 &copies,
                 None,
+                &self.released,
             );
         }
         let (elements, scaling) = self.elements(ctx)?;
@@ -6471,6 +6487,7 @@ impl<K: Kernel> Evaluate<K> for CircularPatternDef {
                 self.context.as_ref(),
                 &copies,
                 None,
+                &self.released,
             );
         }
         let (elements, scaling) = self.elements(ctx)?;
@@ -6502,6 +6519,7 @@ impl<K: Kernel> Evaluate<K> for PathPatternDef {
                 self.context.as_ref(),
                 &copies,
                 None,
+                &self.released,
             );
         }
         let (elements, scaling) = self.elements(ctx)?;

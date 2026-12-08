@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Linked designs while the holder is open (mitcad#1416), on holder.mitcad
 # linking part.mitcad (a 10 mm cube) in the same folder: selecting the
-# linked occurrence shows nothing; an edit of it (Activate Component) shows
-# "part is linked from part.mitcad" with Open Linked Design, which opens the
+# linked occurrence shows nothing; an edit of it (Activate Component, which
+# the model refuses; its row's menu has Edit in Place and Open Linked Design
+# in its place, mitcad#3617) shows "part is linked from part.mitcad" with
+# Edit in Place and Open Linked Design, whose Open Linked Design opens the
 # part in a tab of its own; the part changed and saved in that tab, the
 # holder's band says "part.mitcad changed" with Update, which takes the new
 # bodies as one undo step; the context menu's Open Linked Design brings the
@@ -22,10 +24,12 @@ click-logged '^Browser Root/part:1 at '
 wait-idle
 expect-no-log '^Message band action: Open Linked Design$'
 
-# An edit of the linked component: the notice instead of the bare failure.
+# An edit of the linked component: the notice instead of the bare failure,
+# with Edit in Place beside Open Linked Design (mitcad#3617).
 mark
-context-menu-logged '^Browser Root/part:1 at ' 'Activate Component'
+model-command-refused '{"cmd":"activate_component","component":"C1"}'
 wait-log '^Message band: info part is linked from part[.]mitcad$'
+expect-log '^Message band action: Edit in Place$'
 expect-log '^Message band action: Open Linked Design$'
 expect-no-log '^Message band: error part is linked from'
 expect-undo-depth ${holderUndo} 0

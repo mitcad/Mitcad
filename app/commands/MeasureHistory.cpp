@@ -17,10 +17,13 @@ bool MeasureHistory::record(Row row) {
     return false;
   }
   // The same picks again (a change of the model, the row shown again):
-  // the row keeps its place and number.
+  // the row keeps its place and number. Shown in other coordinates
+  // (mitcad#3702: Measure's Coordinates), it takes them, so that showing it
+  // again shows it so.
   for (Row& existing : m_rows) {
     if (existing.key == row.key) {
-      if (existing.values == row.values && existing.picked == row.picked && !existing.gone) {
+      if (existing.values == row.values && existing.picked == row.picked && existing.choices == row.choices &&
+          !existing.gone) {
         return false;
       }
       row.number = existing.number;

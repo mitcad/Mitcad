@@ -113,6 +113,11 @@ struct FilletSet {
   // smooth interpolation of all the radii, level at the ends; round a
   // closed chain (start and end radius equal) a periodic one (mitcad#2972).
   std::vector<std::pair<double, double>> mid;
+  // Variable (mitcad#3687): along an open chain the radius follows the
+  // natural cubic spline of all the radii by arc length instead (no bend
+  // at the ends; straight from the start to the end radius without mid
+  // radii). Round a closed chain the law is the periodic one either way.
+  bool natural = false;
   // Asymmetric: the face the first distance is measured on; empty for the
   // first face of each edge's name. `flip` takes the edge's other face.
   std::string reference_face;

@@ -28,7 +28,10 @@ expect-dock-area timelineDock bottom
 expect-dock projectsDock shown
 expect-dock browserDock shown
 expect-dock commandDock shown
+# Hidden as View › Panels › Timeline's choice, which the file carries
+# (mitcad#3663): the entry unchecked.
 expect-dock timelineDock hidden
+expect-setting view/timelineHidden true
 
 # The toolbar customization: Revolve has no button in Create, but is still
 # in its menu.

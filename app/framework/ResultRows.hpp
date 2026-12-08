@@ -32,7 +32,10 @@ inline constexpr char kResultPlaceProperty[] = "mitcadResultPlace";
 // the pair's values first, the main one in a larger type, then a group for
 // each pick under a header that folds it ("Selection 1: cylindrical
 // face"). Each row is one line, its name in its group's column and its
-// value beside it, never wrapped or cut; where the panel is too narrow for
+// value beside it, never wrapped or cut; the column narrows past a long
+// name where that name would put another row's value under its name, the
+// long name's value then right after it (mitcad#3723); where the panel is
+// too narrow for
 // both (coordinates far from the origin, or a large font) the value goes on
 // a line of its own under its name, and the row asks for both lines'
 // height in its size hints as well as in heightForWidth (mitcad#2956). A
@@ -52,7 +55,9 @@ inline constexpr char kResultPlaceProperty[] = "mitcadResultPlace";
 // folded|unfolded", Copy "Panel <command> result copied <name>: <value>".
 // A row with places (Inspection::Value::places, mitcad#1979) calls
 // setRowHovered's function with its key while the pointer comes over it
-// (true) and leaves it (false).
+// (true) and leaves it (false); a group with places (Inspection::Group::
+// places, mitcad#3702: a chain's curves) calls it with "group <n>" while
+// the pointer is over its header.
 class ResultRows : public QFrame {
   Q_DECLARE_TR_FUNCTIONS(mitcad::ResultRows)
 
@@ -77,6 +82,11 @@ public:
   // row that has one is clicked with the left button; logged "Panel
   // <command> result <name> clicked: <link>".
   void setRowClicked(std::function<void(const QString&)> clicked) { m_rowClicked = std::move(clicked); }
+  // The row the pointer is over in the 3D view (mitcad#3551: a line or a
+  // callout row of Measure's readout), drawn in the hovered row's fill;
+  // empty: none. Logs "Panel <command> result <key> highlighted" or "…
+  // result highlight none" when it changes.
+  void setHighlighted(const QString& key);
 
 private:
   struct Row {
@@ -101,6 +111,7 @@ private:
   QWidget* m_content = nullptr; // made again for each answer
   std::function<void(const QString&, bool)> m_rowHovered;
   std::function<void(const QString&)> m_rowClicked;
+  QString m_highlighted; // setHighlighted's row
 };
 
 } // namespace mitcad

@@ -135,8 +135,8 @@ void TestDriver::testNavigationControls(const QString& mode) {
                              .arg(spaceMouseLockRotationCommand(), button->currentText());
     return;
   }
-  // The named presets (mitcad#3138): each listed by its abbreviation with a
-  // tooltip, chosen applies its scheme at once to the page and the view;
+  // The named presets (mitcad#3138): each listed by its abbreviation and
+  // its summary (mitcad#3610) with a tooltip, chosen applies its scheme at once to the page and the view;
   // the entry chosen before comes back by its own name with its scheme; CA
   // stays chosen for the restart (`presets`), and after it the list shows
   // CA again (`preset-restored`).
@@ -144,7 +144,7 @@ void TestDriver::testNavigationControls(const QString& mode) {
     const auto shows = [controls, scheme, window](const NavigationPresetSpec& spec) {
       const NavigationSettings chosen = controls->chosen();
       const NavigationSettings& live = window->viewer().navigation();
-      return scheme->currentText() == QLatin1String(spec.label) && chosen.scheme == spec.scheme &&
+      return scheme->currentText() == navigationPresetChoiceText(spec) && chosen.scheme == spec.scheme &&
              chosen.preset == spec.preset && live.scheme == spec.scheme && live.preset == spec.preset;
     };
     const NavigationPresetSpec* ca = navigationPresetSpec(NavigationPreset::Ca);
@@ -153,12 +153,15 @@ void TestDriver::testNavigationControls(const QString& mode) {
       qInfo().noquote() << QStringLiteral("Navigation controls: preset CA restored");
       return;
     }
+    // The list is called Mouse mapping (mitcad#3610).
+    if (!check(scheme->accessibleName() == QStringLiteral("Mouse mapping"),
+               QStringLiteral("the navigation list is not called Mouse mapping"))) return;
     const int previous = scheme->currentIndex();
     const QString previousName = scheme->currentText();
     const NavigationScheme previousScheme = controls->chosen().scheme;
     for (const NavigationPresetSpec& spec : kNavigationPresets) {
       const QString label = QLatin1String(spec.label);
-      const int index = scheme->findText(label);
+      const int index = scheme->findText(navigationPresetChoiceText(spec));
       if (!check(index >= 0 && !scheme->itemData(index, Qt::ToolTipRole).toString().isEmpty(),
                  QStringLiteral("the preset %1 is not listed with a tooltip").arg(label))) return;
       scheme->setCurrentIndex(index);
@@ -171,7 +174,7 @@ void TestDriver::testNavigationControls(const QString& mode) {
                    back.preset == NavigationPreset::None && window->viewer().navigation().scheme == previousScheme &&
                    window->viewer().navigation().preset == NavigationPreset::None,
                QStringLiteral("choosing '%1' again did not restore its scheme").arg(previousName))) return;
-    scheme->setCurrentIndex(scheme->findText(QStringLiteral("CA")));
+    scheme->setCurrentIndex(ca != nullptr ? scheme->findText(navigationPresetChoiceText(*ca)) : -1);
     if (!check(ca != nullptr && shows(*ca), QStringLiteral("the CA preset was not chosen"))) return;
     qInfo().noquote() << QStringLiteral("Navigation controls: presets SW, I, F, FC, BL, CA applied with tooltips, "
                                         "'%1' restored, CA chosen")

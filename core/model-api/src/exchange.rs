@@ -555,6 +555,30 @@ pub(super) fn dxf_unit<K: Kernel>(
     mitcad_model::exchange::dxf_export_unit(units, design).map_err(ApiError)
 }
 
+/// The length unit an IGES file of a sketch is written in (mitcad#3540):
+/// a unit IGES files have (millimetres, centimetres, metres, inches or
+/// feet). Another unit is refused when the export names it (`named`) and
+/// gives millimetres when it is only the design's.
+pub(super) fn iges_unit(
+    unit: mitcad_model::expr::LengthUnit,
+    named: bool,
+) -> Result<LengthUnit, ApiError> {
+    use mitcad_model::expr::LengthUnit as Unit;
+    Ok(match unit {
+        Unit::Millimetre => LengthUnit::Millimeter,
+        Unit::Centimetre => LengthUnit::Centimeter,
+        Unit::Metre => LengthUnit::Meter,
+        Unit::Inch => LengthUnit::Inch,
+        Unit::Foot => LengthUnit::Foot,
+        _ if !named => LengthUnit::Millimeter,
+        _ => {
+            return Err(ApiError(
+                "IGES files are written in mm, cm, m, in or ft".to_owned(),
+            ));
+        }
+    })
+}
+
 /// An export's warnings as a person reads them (mitcad#1727,
 /// `docs/ui-conventions.md` "What a message says"): where a warning of
 /// `warnings` is written for agents (the missing printer profile, naming
@@ -1189,11 +1213,16 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             .extension()
             .and_then(|e| e.to_str())
             .map(str::to_ascii_lowercase);
-        if extension.as_deref() != Some("dxf") {
-            return Err(ApiError(format!(
-                "{}: sketches are exported to .dxf files",
-                command.path
-            )));
+        match extension.as_deref() {
+            Some("dxf") => {}
+            // The sketch's curves as wire geometry (mitcad#3540).
+            Some("igs" | "iges") => return self.export_sketch_iges_command(&command),
+            _ => {
+                return Err(ApiError(format!(
+                    "{}: sketches are exported to .iges or .dxf files",
+                    command.path
+                )));
+            }
         }
         let version = match command.version.as_deref() {
             None | Some("r2000") => mitcad_dxf::DxfVersion::R2000,
@@ -1210,15 +1239,7 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         };
         // The sketch of a name it shares with other features (its extrude,
         // mitcad#1107); an unknown uid is reported by the export.
-        let is_sketch = |def: &FeatureDef| matches!(def, FeatureDef::Sketch(_));
-        let sketch = match self.feature_by_text(&command.sketch, Some(&is_sketch))? {
-            Some(entry) => entry.uid,
-            None => command
-                .sketch
-                .trim()
-                .parse::<FeatureUid>()
-                .map_err(|_| ApiError(format!("no feature is named {}", command.sketch)))?,
-        };
+        let sketch = self.exported_sketch(&command.sketch)?;
         let unit = dxf_unit(self, command.units.as_deref())?;
         let entities = self.export_sketch_dxf(
             sketch,
@@ -1356,9 +1377,47 @@ trait ExchangeLocal<K: Kernel> {
     /// move last), the plate's centre, the bodies kept as assembled and
     /// the bed faces that cannot be used.
     fn on_bed_json(&self, on_bed: &OnBed) -> Value;
+
+    /// The sketch `export_sketch` names: by its name (of a name it shares
+    /// with other features, the sketch's, mitcad#1107) or its uid; an
+    /// unknown uid is reported by the export.
+    fn exported_sketch(&self, sketch: &str) -> Result<FeatureUid, ApiError>;
+
+    /// `export_sketch` to an `.igs`/`.iges` file (mitcad#3540): the
+    /// sketch's curves as wire geometry, in `units` (`mm`, `cm`, `m`, `in`
+    /// or `ft`; the design's unit when it is one of those, else
+    /// millimetres).
+    fn export_sketch_iges_command(&self, command: &ExportSketchCommand) -> Result<Value, ApiError>;
 }
 
 impl<K: Kernel> ExchangeLocal<K> for Document<K> {
+    fn exported_sketch(&self, sketch: &str) -> Result<FeatureUid, ApiError> {
+        let is_sketch = |def: &FeatureDef| matches!(def, FeatureDef::Sketch(_));
+        match self.feature_by_text(sketch, Some(&is_sketch))? {
+            Some(entry) => Ok(entry.uid),
+            None => sketch
+                .trim()
+                .parse::<FeatureUid>()
+                .map_err(|_| ApiError(format!("no feature is named {sketch}"))),
+        }
+    }
+
+    fn export_sketch_iges_command(&self, command: &ExportSketchCommand) -> Result<Value, ApiError> {
+        let sketch = self.exported_sketch(&command.sketch)?;
+        let named = command.units.is_some();
+        let unit = iges_unit(dxf_unit(self, command.units.as_deref())?, named)?;
+        let curves = self.export_sketch_iges(sketch, &command.path, unit, command.construction)?;
+        Ok(json!({
+            "path": command.path,
+            "format": "iges",
+            "curves": curves,
+            "units": unit,
+            "construction": command.construction,
+            // IGES files of a sketch hold its curves only.
+            "points": false,
+        }))
+    }
+
     fn on_bed_json(&self, on_bed: &OnBed) -> Value {
         let rows_of = |transform: Option<Transform>| {
             transform.map(|t| {

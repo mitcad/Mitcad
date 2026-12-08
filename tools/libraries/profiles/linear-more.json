@@ -678,7 +678,7 @@
     "designation": "Aluminium plate for slewing ring bearing BB-RT-01-60-ES",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bearing","kind":"face"},{"name":"back","kind":"face"}],
       "linear": {"kind":"plate"}
     },
@@ -885,7 +885,7 @@
     "designation": "Hexagon axle SW19 L=165, for internal motor",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"shaft","kind":"shaft"}],
       "linear": {"kind":"shaft"}
     },

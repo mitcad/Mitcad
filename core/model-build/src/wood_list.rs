@@ -5,7 +5,8 @@
 //! its size as cut, the parts in its joints included (a panel grown into a
 //! dado or with a tongue, `panel_joint.rs`), its grain direction (the
 //! part's own, else along its longer side), its area, volume, board feet
-//! and mass.
+//! and mass, and its edge banding (the banded edges, the band's length and
+//! the size to cut before banding).
 
 use std::collections::BTreeMap;
 
@@ -76,6 +77,16 @@ pub struct SheetRow {
     pub volume: f64,
     pub board_feet: f64,
     pub mass: Option<f64>,
+    /// Its edge banding (`build_edit`'s `edge_banding`): the banded edges
+    /// and the band's thickness; None without.
+    pub edge_banding: Option<crate::EdgeBanding>,
+    /// The size to cut before banding: its width and height less the
+    /// band's thickness for each banded edge across them; its size as cut
+    /// without banding.
+    pub cut_width: f64,
+    pub cut_height: f64,
+    /// The bands' length over the quantity, mm.
+    pub banding_length: f64,
 }
 
 /// The grain a panel has: its record's, else along its longer side (the
@@ -113,8 +124,12 @@ pub(crate) fn sheet_rows<K: Kernel>(
         let config = def.config.as_deref();
         let machining = doc.part_joinery(&info);
         let material = info.meta.material.clone().unwrap_or_default();
+        let banding = info.record.edge_banding.clone();
+        let (cut_width, cut_height) = banding
+            .as_ref()
+            .map_or((width, height), |b| b.cut_size(width, height));
         let key = format!(
-            "{}|{config:?}|{}|{}|{}|{}|{}|{}|{:?}",
+            "{}|{config:?}|{}|{}|{}|{}|{}|{}|{:?}|{:?}",
             source.id,
             round(width),
             round(height),
@@ -125,7 +140,10 @@ pub(crate) fn sheet_rows<K: Kernel>(
             machining
                 .iter()
                 .map(|m| (m.kind.clone(), m.size.map(|s| s.map(round))))
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>(),
+            banding
+                .as_ref()
+                .map(|b| (b.edges.clone(), round(b.thickness)))
         );
         let volume = width * height * thickness / 1e9;
         let density = info.meta.density();
@@ -149,6 +167,10 @@ pub(crate) fn sheet_rows<K: Kernel>(
             volume: 0.0,
             board_feet: 0.0,
             mass: density.map(|d| d * volume),
+            edge_banding: banding.clone(),
+            cut_width,
+            cut_height,
+            banding_length: 0.0,
         });
         row.quantity += quantity;
         row.components.push(info.component);
@@ -156,6 +178,10 @@ pub(crate) fn sheet_rows<K: Kernel>(
         row.area = row.width * row.height * n / 1e6;
         row.volume = volume * n;
         row.board_feet = row.volume * BOARD_FEET_PER_CUBIC_METRE;
+        row.banding_length = row
+            .edge_banding
+            .as_ref()
+            .map_or(0.0, |b| b.length(row.width, row.height) * n);
         cut.push(info.component);
     }
     (groups.into_values().collect(), cut)
@@ -184,5 +210,25 @@ mod tests {
             grain_of(Some("sideways"), 800.0, 300.0),
             (Grain::Width, false)
         );
+    }
+
+    /// A shelf 800 wide and 300 high banded 2 mm on its front edge (along
+    /// its width) and both ends (along its height): cut 796 x 298 before
+    /// banding, 800 + 2 x 300 = 1400 mm of band.
+    #[test]
+    fn edge_banding_gives_the_size_to_cut_and_the_bands_length() {
+        let banding = crate::EdgeBanding {
+            edges: vec!["width_1".into(), "height_1".into(), "height_2".into()],
+            thickness: 2.0,
+        };
+        assert_eq!(banding.counts(), (1, 2));
+        assert_eq!(banding.cut_size(800.0, 300.0), (796.0, 298.0));
+        assert_eq!(banding.length(800.0, 300.0), 1400.0);
+        let all = crate::EdgeBanding {
+            edges: crate::EDGE_BANDING_EDGES.map(str::to_owned).to_vec(),
+            thickness: 1.0,
+        };
+        assert_eq!(all.cut_size(800.0, 300.0), (798.0, 298.0));
+        assert_eq!(all.length(800.0, 300.0), 2200.0);
     }
 }

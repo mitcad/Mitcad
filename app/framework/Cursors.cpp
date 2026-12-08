@@ -3,15 +3,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <vector>
 
 #include <QColor>
 #include <QHash>
 #include <QIcon>
 #include <QImage>
+#include <QLineF>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QPointF>
+#include <QRectF>
 #include <QSettings>
 #include <QtGlobal>
 
@@ -44,10 +48,11 @@ struct Metrics {
   int centre = 0; // the first pixel of the centre line, in x and in y
   int badgeOffset = 10;
   int badgeSize = 12;
+  int constructionOffset = 24; // the construction badge's left from the centre line
   int size = 0;
 };
 
-Metrics metrics(qreal unit) {
+Metrics metrics(qreal unit, bool construction = false) {
   Metrics m;
   m.line = std::max(1, static_cast<int>(std::floor(unit)));
   m.gap = qRound(2.0 * unit);
@@ -55,8 +60,53 @@ Metrics metrics(qreal unit) {
   m.centre = m.arm + m.line; // the left arm's halo starts at 0
   m.badgeOffset = qRound(10.0 * unit);
   m.badgeSize = qRound(12.0 * unit);
+  m.constructionOffset = m.badgeOffset + m.badgeSize + qRound(2.0 * unit);
   m.size = std::max(m.centre + m.line + m.arm + m.line, m.centre + m.badgeOffset + m.badgeSize);
+  if (construction) {
+    m.size = std::max(m.size, m.centre + m.constructionOffset + m.badgeSize);
+  }
   return m;
+}
+
+// The construction badge's plate (mitcad#3652): beside the tool's badge.
+QRect constructionRect(const Metrics& m) {
+  return QRect(m.centre + m.constructionOffset, m.centre + m.badgeOffset, m.badgeSize, m.badgeSize);
+}
+
+// The construction badge: an opaque white plate in a dark outline, and on
+// it construction geometry's mark, a diagonal broken in the middle, in
+// the construction orange on a dark rim (the Construction command's icon,
+// drawn so that its edge reads at 3:1 and more on the plate).
+void paintConstructionBadge(QPainter& painter, const Metrics& m, qreal unit) {
+  const QRectF plate(constructionRect(m));
+  const qreal outline = m.line;
+  painter.save();
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(QPen(kArm, outline));
+  painter.setBrush(opaqueHalo());
+  painter.drawRoundedRect(plate.adjusted(outline / 2.0, outline / 2.0, -outline / 2.0, -outline / 2.0), 2.0 * unit,
+                          2.0 * unit);
+  const qreal inset = 2.5 * unit;
+  const QPointF from(plate.left() + inset, plate.bottom() - inset);
+  const QPointF to(plate.right() - inset, plate.top() + inset);
+  const QPointF along = to - from;
+  // Two dashes and a gap between them, 3 px wide at the standard size.
+  const QLineF dashes[] = {QLineF(from, from + along * 0.35), QLineF(from + along * 0.65, to)};
+  const qreal width = 3.0 * unit;
+  // The dark rim on each side of the orange core, never under one device
+  // pixel: a thinner rim on the diagonal only tints its antialiased pixels
+  // and no longer reads against the plate or the orange at ratio 1.
+  const qreal rim = std::max(1.0, 0.7 * unit);
+  painter.setBrush(Qt::NoBrush);
+  painter.setPen(QPen(kArm, width, Qt::SolidLine, Qt::FlatCap));
+  for (const QLineF& dash : dashes) {
+    painter.drawLine(dash);
+  }
+  painter.setPen(QPen(viewColor(ColorRole::SketchConstruction, false), width - 2.0 * rim, Qt::SolidLine, Qt::FlatCap));
+  for (const QLineF& dash : dashes) {
+    painter.drawLine(dash);
+  }
+  painter.restore();
 }
 
 qreal unitOf(qreal dpr, qreal scale) { return std::max(dpr, 0.5) * std::clamp(scale, 1.0, 2.0); }
@@ -89,8 +139,8 @@ void fillFrame(QPainter& painter, const QRect& outer, int width, const QColor& c
 
 } // namespace
 
-PrecisionCursorLayout precisionCursorLayout(qreal dpr, qreal scale) {
-  const Metrics m = metrics(unitOf(dpr, scale));
+PrecisionCursorLayout precisionCursorLayout(qreal dpr, qreal scale, bool construction) {
+  const Metrics m = metrics(unitOf(dpr, scale), construction);
   PrecisionCursorLayout layout;
   layout.gap = gapRect(m);
   const int reach = m.arm + m.line;
@@ -99,12 +149,16 @@ PrecisionCursorLayout precisionCursorLayout(qreal dpr, qreal scale) {
   const int hot = qRound(m.centre / std::max(dpr, 0.5));
   layout.hotSpot = QPoint(hot, hot);
   layout.size = m.size;
+  if (construction) {
+    layout.construction = constructionRect(m);
+  }
   return layout;
 }
 
-QPixmap precisionCursorPixmap(const QString& toolIcon, qreal dpr, bool snapping, qreal scale, bool highContrast) {
+QPixmap precisionCursorPixmap(const QString& toolIcon, qreal dpr, bool snapping, qreal scale, bool highContrast,
+                              bool construction) {
   const qreal unit = unitOf(dpr, scale);
-  const Metrics m = metrics(unit);
+  const Metrics m = metrics(unit, construction);
   QImage image(m.size, m.size, QImage::Format_ARGB32_Premultiplied);
   image.fill(Qt::transparent);
   QPainter painter(&image);
@@ -154,24 +208,31 @@ QPixmap precisionCursorPixmap(const QString& toolIcon, qreal dpr, bool snapping,
     painter.drawRoundedRect(QRectF(badge), 2.0 * unit, 2.0 * unit);
     painter.drawPixmap(badge, icon.pixmap(badge.size(), 1.0));
   }
+  if (construction) {
+    paintConstructionBadge(painter, m, unit);
+  }
   painter.end();
   QPixmap pixmap = QPixmap::fromImage(image);
   pixmap.setDevicePixelRatio(std::max(dpr, 0.5));
   return pixmap;
 }
 
-QCursor precisionCursor(const QString& toolIcon, qreal dpr, bool snapping, bool highContrast) {
+QCursor precisionCursor(const QString& toolIcon, qreal dpr, bool snapping, bool highContrast, bool construction) {
   static const qreal scale = pointerScale();
   static QHash<QString, QCursor> cache;
-  const QString key =
-      QStringLiteral("%1|%2|%3|%4").arg(toolIcon).arg(dpr).arg(snapping ? 1 : 0).arg(highContrast ? 1 : 0);
+  const QString key = QStringLiteral("%1|%2|%3|%4|%5")
+                          .arg(toolIcon)
+                          .arg(dpr)
+                          .arg(snapping ? 1 : 0)
+                          .arg(highContrast ? 1 : 0)
+                          .arg(construction ? 1 : 0);
   const auto cached = cache.constFind(key);
   if (cached != cache.cend()) {
     return cached.value();
   }
-  const PrecisionCursorLayout layout = precisionCursorLayout(dpr, scale);
-  const QCursor cursor(precisionCursorPixmap(toolIcon, dpr, snapping, scale, highContrast), layout.hotSpot.x(),
-                       layout.hotSpot.y());
+  const PrecisionCursorLayout layout = precisionCursorLayout(dpr, scale, construction);
+  const QCursor cursor(precisionCursorPixmap(toolIcon, dpr, snapping, scale, highContrast, construction),
+                       layout.hotSpot.x(), layout.hotSpot.y());
   cache.insert(key, cursor);
   return cursor;
 }
@@ -245,15 +306,132 @@ QCursor pointerArrowCursor(qreal dpr) {
   return cursor;
 }
 
+namespace {
+
+// The sketch pen (mitcad#3609) in logical pixels of the standard size,
+// along its axis from the tip (up and to the right, at 45 degrees) and
+// across it: the lead at the tip, the sharpened wood to the body, the body
+// to its flat back end, a band across it near that end (as the sketch
+// pencil icon's, app/icons/sketch.svg).
+constexpr qreal kPenLead = 2.2;
+constexpr qreal kPenCone = 5.5;
+constexpr qreal kPenBand = 15.5;
+constexpr qreal kPenLength = 18.5;
+constexpr qreal kPenHalfWidth = 2.4;
+constexpr int kPenInset = 2;  // the tip from the picture's bottom left corner
+constexpr int kPenSize = 24;  // the picture's side
+constexpr qreal kPenOutline = 1.0;
+constexpr qreal kPenHalo = 1.0;             // beyond the outline
+constexpr qreal kPenHaloHighContrast = 1.5; // the high-contrast arrow's
+
+// The pen's body: the sketch pencil's violet, its light value on any
+// background (the outline and the halo carry the contrast).
+QColor penBody() {
+  QColor violet = iconRoleColour(IconRole::SketchAccent, false, true);
+  violet.setAlpha(255);
+  return violet;
+}
+
+} // namespace
+
+SketchPenLayout sketchPenLayout(qreal dpr, qreal scale) {
+  const qreal factor = std::clamp(scale, 1.0, 2.0);
+  SketchPenLayout layout;
+  const int side = qRound(kPenSize * factor); // in logical pixels
+  const int inset = qRound(kPenInset * factor);
+  layout.hotSpot = QPoint(inset, side - 1 - inset);
+  layout.size = qRound(kPenSize * factor * std::max(dpr, 0.5));
+  return layout;
+}
+
+QPixmap sketchPenPixmap(qreal dpr, qreal scale, bool highContrast) {
+  const qreal ratio = std::max(dpr, 0.5);
+  const qreal factor = std::clamp(scale, 1.0, 2.0);
+  const SketchPenLayout layout = sketchPenLayout(dpr, scale);
+  QImage image(layout.size, layout.size, QImage::Format_ARGB32_Premultiplied);
+  image.fill(Qt::transparent);
+  QPainter painter(&image);
+  painter.setRenderHint(QPainter::Antialiasing);
+  // In logical pixels of the standard size; the tip in the middle of the
+  // hot spot's device pixel, so that the pick point is the drawn tip.
+  painter.scale(ratio * factor, ratio * factor);
+  const QPointF tip((layout.hotSpot.x() + 0.5 / ratio) / factor, (layout.hotSpot.y() + 0.5 / ratio) / factor);
+  const qreal s = std::sqrt(0.5);
+  const auto at = [&tip, s](qreal along, qreal across) {
+    // Along: up and to the right; across: down and to the right.
+    return tip + QPointF(s * (along + across), s * (across - along));
+  };
+  const auto polygon = [](std::initializer_list<QPointF> corners) {
+    QPainterPath path;
+    bool first = true;
+    for (const QPointF& corner : corners) {
+      if (first) {
+        path.moveTo(corner);
+        first = false;
+      } else {
+        path.lineTo(corner);
+      }
+    }
+    path.closeSubpath();
+    return path;
+  };
+  const qreal w = kPenHalfWidth;
+  const qreal lead = w * kPenLead / kPenCone;
+  const QPainterPath outline =
+      polygon({at(0.0, 0.0), at(kPenCone, -w), at(kPenLength, -w), at(kPenLength, w), at(kPenCone, w)});
+  // The halo under the outline: white at 85 %, opaque and wider with the
+  // high-contrast pointer.
+  const QColor halo = highContrast ? opaqueHalo() : kHalo;
+  const qreal haloWidth = highContrast ? kPenHaloHighContrast : kPenHalo;
+  painter.setBrush(Qt::NoBrush);
+  painter.setPen(QPen(halo, kPenOutline + 2.0 * haloWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  painter.drawPath(outline);
+  // The wood light, the body violet, the lead dark.
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(opaqueHalo());
+  painter.drawPath(polygon({at(0.0, 0.0), at(kPenCone, -w), at(kPenCone, w)}));
+  painter.setBrush(penBody());
+  painter.drawPath(polygon({at(kPenCone, -w), at(kPenLength, -w), at(kPenLength, w), at(kPenCone, w)}));
+  painter.setBrush(kArm);
+  painter.drawPath(polygon({at(0.0, 0.0), at(kPenLead, -lead), at(kPenLead, lead)}));
+  // The dark outline, the wood's edge and the band over them.
+  painter.setBrush(Qt::NoBrush);
+  painter.setPen(QPen(kArm, kPenOutline, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  painter.drawPath(outline);
+  painter.drawLine(at(kPenCone, -w), at(kPenCone, w));
+  painter.drawLine(at(kPenBand, -w), at(kPenBand, w));
+  painter.end();
+  QPixmap pixmap = QPixmap::fromImage(image);
+  pixmap.setDevicePixelRatio(ratio);
+  return pixmap;
+}
+
+QCursor sketchPenCursor(qreal dpr, bool highContrast) {
+  static const qreal scale = pointerScale();
+  static QHash<QString, QCursor> cache;
+  const QString key = QStringLiteral("%1|%2").arg(dpr).arg(highContrast ? 1 : 0);
+  const auto cached = cache.constFind(key);
+  if (cached != cache.cend()) {
+    return cached.value();
+  }
+  const SketchPenLayout layout = sketchPenLayout(dpr, scale);
+  const QCursor cursor(sketchPenPixmap(dpr, scale, highContrast), layout.hotSpot.x(), layout.hotSpot.y());
+  cache.insert(key, cursor);
+  return cursor;
+}
+
 QCursor viewCursor(const ViewCursorState& state, qreal dpr) {
   if (state.sketchInput) {
-    return precisionCursor(state.toolIcon, dpr, state.snapping, state.highContrast);
+    return precisionCursor(state.toolIcon, dpr, state.snapping, state.highContrast, state.construction);
   }
   if (state.hand != ViewHand::None) {
     return QCursor(state.hand == ViewHand::Closed ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
   }
   if (state.drag) {
     return QCursor(Qt::SizeAllCursor);
+  }
+  if (state.sketchEditing) {
+    return sketchPenCursor(dpr, state.highContrast);
   }
   return state.highContrast ? pointerArrowCursor(dpr) : QCursor(Qt::ArrowCursor);
 }

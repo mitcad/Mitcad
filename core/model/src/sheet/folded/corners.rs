@@ -184,6 +184,7 @@ fn tangent_to_bend(state: &SheetState, c: &SheetCorner) -> bool {
             curve: curve.clone(),
             piece,
             range: None,
+            at: None,
         };
         let Ok(edge) = boundary(state, &reference) else {
             return false;
@@ -216,6 +217,7 @@ fn on_port(state: &SheetState, c: &SheetCorner) -> bool {
             curve: curve.clone(),
             piece,
             range: None,
+            at: None,
         };
         let Ok(edge) = boundary(state, &reference) else {
             return true;
@@ -414,12 +416,14 @@ fn corner_tool(
         curve: c.incoming.clone(),
         piece: c.incoming_piece,
         range: None,
+        at: None,
     };
     let outgoing = BoundaryRef {
         panel: c.panel,
         curve: c.outgoing.clone(),
         piece: c.outgoing_piece,
         range: None,
+        at: None,
     };
     let a = boundary(state, &incoming)?.clone();
     let b = boundary(state, &outgoing)?.clone();

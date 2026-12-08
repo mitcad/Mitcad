@@ -319,3 +319,70 @@ fn a_failed_feature_stops_the_array_and_keeps_what_ran() {
     assert_eq!(features[1]["type"], "extrude", "{timeline}");
     assert_eq!(features[1]["status"], "error", "{timeline}");
 }
+
+/// A chain of centre-mode arcs in one array (mitcad#3713): the first arc's
+/// `end` is a direction, and its result names the end point the arc made
+/// there as `inputs.end`, so the second arc starts at it, joined, whichever
+/// way the first arc turns.
+#[test]
+fn a_center_mode_arc_names_its_end_point_for_the_next_entry() {
+    let center: [f64; 2] = [14.571, 321.38];
+    let start: [f64; 2] = [17.029, 323.1];
+    let toward: [f64; 2] = [12.079, 319.711];
+    // The first arc's end: on its circle, toward the direction written.
+    let radius = (start[0] - center[0]).hypot(start[1] - center[1]);
+    let (dx, dy) = (toward[0] - center[0], toward[1] - center[1]);
+    let length = dx.hypot(dy);
+    let end_at = [
+        center[0] + dx / length * radius,
+        center[1] + dy / length * radius,
+    ];
+    for clockwise in [false, true] {
+        let mut d = Document::new(MockKernel::default());
+        let entries = vec![
+            json!({"cmd": "sketch.create", "plane": "yz", "upright": true, "as": "sf"}),
+            json!({"cmd": "sketch.arc", "sketch": {"ref": "sf.uid"}, "mode": "center",
+                   "center": center, "start": start, "end": toward,
+                   "clockwise": clockwise, "as": "a1"}),
+            json!({"cmd": "sketch.arc", "sketch": {"ref": "sf.uid"}, "mode": "center",
+                   "center": center, "start": {"ref": "a1.end"}, "end": [15.37, 318.488]}),
+        ];
+        let ran = run(&mut d, &entries);
+        assert_eq!(ran["applied"], true, "clockwise {clockwise}: {ran}");
+        assert_eq!(ran["ran"], 3, "{ran}");
+        // The array's steps as one, as the servers merge them.
+        command(
+            &mut d,
+            json!({"cmd": "merge_undo", "depth": 0, "label": "Commands"}),
+        );
+        assert_eq!(undo_depth(&d), 1, "{ran}");
+        let results = &ran["results"];
+        let sk = results[0]["uid"].as_str().unwrap().to_owned();
+        let s = sketch(&d, &sk);
+        // a1.end is the first arc's end point, where its direction points.
+        let a1_end = &results[1]["inputs"]["end"];
+        assert!(a1_end.is_string(), "{}", results[1]);
+        assert_at(&s, a1_end, end_at);
+        let a1_start = &results[1]["inputs"]["start"];
+        assert_at(&s, a1_start, start);
+        // Stored counter-clockwise: a clockwise arc from its end as written.
+        let arc = entity(&s, &results[1]["made"][0]);
+        if clockwise {
+            assert_eq!(arc["start"], *a1_end, "{arc}");
+            assert_eq!(arc["end"], *a1_start, "{arc}");
+        } else {
+            assert_eq!(arc["start"], *a1_start, "{arc}");
+            assert_eq!(arc["end"], *a1_end, "{arc}");
+        }
+        // The second arc starts at that same point: joined.
+        assert_eq!(results[2]["inputs"]["start"], *a1_end, "{}", results[2]);
+        let second = entity(&s, &results[2]["made"][0]);
+        assert_eq!(second["start"], *a1_end, "{second}");
+        assert!(results[2]["inputs"]["end"].is_string(), "{}", results[2]);
+        // One undo takes the whole array back.
+        command(&mut d, json!({"cmd": "undo"}));
+        assert_eq!(undo_depth(&d), 0);
+        let timeline = query(&d, json!({"query": "timeline"}));
+        assert_eq!(timeline["features"], json!([]), "{timeline}");
+    }
+}

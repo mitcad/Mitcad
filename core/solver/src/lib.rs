@@ -102,3 +102,5 @@ pub use spatial::SpatialDir;
 pub use spatial::SpatialAlong;
 // Points on offsets of curves (mitcad#2278).
 pub use types::OffsetAt;
+// Tangent handles of fitted splines (mitcad#3619).
+pub use types::{Handle, HandleDir};

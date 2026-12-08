@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3619: the Fit Point Spline c4 through the fixed points p1 (-30, 0), p2 (0, 0) and p3 (30, 0), the chords 30 mm, with its own tangents [0.8, 0.6] at p1 and p2 (each handle 10 mm long: p1's after tip at (-22, 6), p2's after tip at (8, 6)) and an automatic one at p3; the fixed level line c7 from p5 (-30, -20) to p6 (30, -20). Two fixed points frame the view. Every point is fixed and no tangent is free, so the sketch is fully constrained before any handle relation."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-30, 0], "fixed": true},
+      {"id": "p2", "type": "point", "at": [0, 0], "fixed": true},
+      {"id": "p3", "type": "point", "at": [30, 0], "fixed": true},
+      {"id": "c4", "type": "fitted_spline", "points": ["p1", "p2", "p3"],
+       "tangents": [{"point": "p1", "tangent": [0.8, 0.6]}, {"point": "p2", "tangent": [0.8, 0.6]}]},
+      {"id": "p5", "type": "point", "at": [-30, -20], "fixed": true},
+      {"id": "p6", "type": "point", "at": [30, -20], "fixed": true},
+      {"id": "c7", "type": "line", "start": "p5", "end": "p6"},
+      {"id": "p8", "type": "point", "at": [-45, -35], "fixed": true},
+      {"id": "p9", "type": "point", "at": [45, 35], "fixed": true}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "dof": 0, "constraints": []}}}
+]

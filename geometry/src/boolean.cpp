@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <BOPAlgo_Alerts.hxx>
+#include <BOPAlgo_GlueEnum.hxx>
 #include <Message_Alert.hxx>
 #include <Message_Report.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -72,6 +73,7 @@
 #include "history.hpp"
 #include "invalid_result.hpp"
 #include "local_boolean.hpp"
+#include "moved_seams.hpp"
 #include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/contact.hpp"
 #include "mitcad/geometry/query.hpp"
@@ -993,12 +995,54 @@ std::unique_ptr<BRepAlgoAPI_BooleanOperation> make_operation(BooleanOp op) {
 // `seen` (if given) gets the copies of the targets, whose faces the result
 // shares where it kept them. `unused` (if given) tells whether OCCT warned
 // that it left pieces of the result unused (detail::leaves_pieces_unused).
+// An exact operation that fails or whose result is invalid is made again on
+// the targets with the seams the tool comes near moved away from it
+// (moved_seams.hpp, mitcad#3678) before it refuses; `seams_moved` marks
+// that second run. `glue` asks OCCT's gluing of shifted shapes
+// (BOPAlgo_GlueShift: no section curves of face pairs, only edges and
+// vertices intersected), for a join of solids that only touch (glued_join
+// in merged_boolean checks that the result is their union).
 detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const Shape*, int>>& targets,
                                 const Shape& tool, int tool_tag, bool simplify = true,
                                 std::vector<TopoDS_Shape>* seen = nullptr, bool reduce = true,
                                 bool* split = nullptr, double fuzzy = 0.0, bool* lost = nullptr,
-                                bool* unused = nullptr) {
+                                bool* unused = nullptr, bool seams_moved = false, bool glue = false) {
   PhaseTrace trace(std::string(operation_name(op)));
+  // (mitcad#3678) The operation on the targets whose faces that go round
+  // an axis have their seams moved away from the tool (a Circular Pattern
+  // of an emboss and its rounding on a revolved vase: the copy whose foot
+  // lay on the vase's face across that face's seam left the join invalid,
+  // "the tool body runs along a curved face of the body right on its
+  // seam"; the face is the same with its seam elsewhere). None where no
+  // seam moves, or the operation fails there too: the first failure then
+  // stands, in its own words.
+  const auto with_seams_moved = [&]() -> std::optional<detail::FaceNamer> {
+    if (seams_moved || fuzzy > 0.0) {
+      return std::nullopt;
+    }
+    std::vector<ShapePtr> moved;
+    std::vector<std::pair<const Shape*, int>> again;
+    for (const auto& [target, tag] : targets) {
+      ShapePtr away = detail::seams_moved_from(*target, tool);
+      again.emplace_back(away ? away.get() : target, tag);
+      if (away) {
+        moved.push_back(std::move(away));
+      }
+    }
+    if (moved.empty()) {
+      return std::nullopt;
+    }
+    trace.note("seams moved=" + std::to_string(moved.size()));
+    try {
+      return run_operation(op, again, tool, tool_tag, true, seen, reduce, split, 0.0, lost, unused, true, glue);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception&) {
+      // (OCCT's Standard_Failure is a std::exception too.)
+      trace.note("seams moved: failed too");
+      return std::nullopt;
+    }
+  };
   if (tracing()) {
     std::string faces;
     for (const auto& target : targets) {
@@ -1037,6 +1081,10 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   if (fuzzy > 0.0) {
     operation->SetFuzzyValue(fuzzy);
   }
+  if (glue) {
+    operation->SetGlue(BOPAlgo_GlueShift);
+    trace.note("glue");
+  }
   // As before T0e: OCCT copies the sub-shapes whose tolerances it widens.
   operation->SetNonDestructive(true);
   // The face and edge pairs are intersected on all cores: booleans were
@@ -1052,6 +1100,9 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   detail::build(*operation);
   trace.mark("bop");
   if (!operation->IsDone() || operation->HasErrors()) {
+    if (std::optional<detail::FaceNamer> away = with_seams_moved()) {
+      return std::move(*away);
+    }
     throw std::runtime_error("the boolean operation failed");
   }
   if (unused != nullptr) {
@@ -1144,7 +1195,8 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
       // them, as where the merge breaks it; boolean() joins those on one
       // plane, cylinder, cone, sphere or torus afterwards.
       trace.note("the merge failed");
-      return run_operation(op, targets, tool, tool_tag, false, seen, reduce, split, fuzzy, lost, unused);
+      return run_operation(op, targets, tool, tool_tag, false, seen, reduce, split, fuzzy, lost, unused,
+                           seams_moved, glue);
     }
   }
   if (const int faces = remove_internal_edges(operation->Shape()); faces > 0) {
@@ -1214,14 +1266,30 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     // corpus design: its merged faces made a shell that cannot be
     // oriented); then the result keeps the faces as the operation left
     // them.
-    return run_operation(op, targets, tool, tool_tag, false, seen, reduce, split, fuzzy, lost, unused);
+    return run_operation(op, targets, tool, tool_tag, false, seen, reduce, split, fuzzy, lost, unused,
+                         seams_moved, glue);
   }
   if (!simplify && !untouched) {
     // A refusal says why in words (mitcad#3157, invalid_result.hpp).
     const detail::ExplainInvalid explain = [&](const detail::CheckFinding& finding) {
       return detail::invalid_boolean_cause(finding, namer.result(), inputs, fuzzy);
     };
-    detail::require_valid_where_changed(namer.result(), kept, "the boolean operation", &report, explain);
+    // Where the seams moved do not help either (with_seams_moved), the
+    // refusal is the first result's, in its words.
+    std::exception_ptr refused;
+    try {
+      detail::require_valid_where_changed(namer.result(), kept, "the boolean operation", &report, explain);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::runtime_error&) {
+      refused = std::current_exception();
+    }
+    if (refused) {
+      if (std::optional<detail::FaceNamer> away = with_seams_moved()) {
+        return std::move(*away);
+      }
+      std::rethrow_exception(refused);
+    }
     trace.note(report.whole != nullptr ? std::string("checked=whole-") + report.whole
                                        : "checked=" + std::to_string(report.faces) + "-faces");
   }
@@ -1261,7 +1329,8 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   const std::optional<detail::FarFeatures::Restored> restored = far->restore(operation->Shape(), *operation);
   trace.mark("restore");
   if (!restored) {
-    return run_operation(op, targets, tool, tool_tag, simplify, seen, false, split, fuzzy, lost);
+    return run_operation(op, targets, tool, tool_tag, simplify, seen, false, split, fuzzy, lost, nullptr,
+                         seams_moved, glue);
   }
   ShapeMap replaced;
   for (const auto& entry : restored->replaced) {
@@ -1986,6 +2055,58 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
         }
         return std::nullopt;
       };
+      // (mitcad#3678) The join of solids that only touch, made by OCCT's
+      // gluing of shifted shapes (run_operation's `glue`: the faces' edges
+      // and vertices are intersected, no section curves of face pairs), and
+      // kept only where it is their union: one valid piece holding the tool
+      // and every target, no target holding material in common with the
+      // tool (overlaps: no ball inside both), and the piece of their
+      // volumes added up (within 1e-6, the integrals' noise as lies_within
+      // takes it: the reported vase's three copies, their rounding bands
+      // tangent to its spline face, came to 0.32 mm3 of 438337). None
+      // otherwise. The copies of an emboss and its rounding that Optimized
+      // joins to a revolved vase (the material the features added) stand
+      // on the vase's spline face with the rounding's band tangent to it
+      // along the foot: the exact join left no solid at all (its section
+      // of the band and the face, tangent along a curve, is lost), where
+      // the copies merely touch the vase.
+      const auto glued_join = [&](const std::vector<std::pair<const Shape*, int>>& joined)
+          -> std::optional<std::vector<detail::FaceNamer::Piece>> {
+        std::vector<detail::FaceNamer::Piece> solids;
+        try {
+          solids = run_operation(op, joined, tool, tool_tag, true, nullptr, false, nullptr, 0.0, nullptr, nullptr,
+                                 false, true)
+                       .pieces();
+        } catch (const Cancelled&) {
+          throw;
+        } catch (const std::exception&) {
+          trace.note("glued join failed");
+          return std::nullopt;
+        }
+        if (solids.size() != 1 || solids.front().sources.count(tool_tag) == 0 ||
+            !std::all_of(joined.begin(), joined.end(),
+                         [&](const auto& entry) { return solids.front().sources.count(entry.second) > 0; })) {
+          trace.note("glued join: not one piece of them all");
+          return std::nullopt;
+        }
+        for (const auto& entry : joined) {
+          if (overlaps(*entry.first, tool)) {
+            trace.note("glued join: the tool overlaps a target");
+            return std::nullopt;
+          }
+        }
+        double expected = volume(tool);
+        for (const auto& entry : joined) {
+          expected += volume(*entry.first);
+        }
+        const double got = volume(*solids.front().shape);
+        if (!(std::abs(got - expected) <= 1.0e-6 * std::max(1.0, std::abs(expected)))) {
+          trace.note("glued join: volume " + std::to_string(got) + " of " + std::to_string(expected));
+          return std::nullopt;
+        }
+        trace.note("glued join");
+        return solids;
+      };
       // (mitcad#2384) Whether the pieces of a join that hold the tool do
       // not reach as far as the tool or a target they merged, by more than
       // kReachSlack (or four times the caller's tolerance): a union reaches
@@ -2198,6 +2319,11 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
         if (solids.empty() || lost_volume(solids, joined, copies)) {
           if (std::optional<std::vector<detail::FaceNamer::Piece>> fuzzy = without_volume_loss(joined)) {
             solids = std::move(*fuzzy);
+          }
+        }
+        if (solids.empty()) {
+          if (std::optional<std::vector<detail::FaceNamer::Piece>> glued = glued_join(joined)) {
+            solids = std::move(*glued);
           }
         }
         if (solids.empty()) {
@@ -2600,7 +2726,24 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
       const bool local =
           std::find(made_locally.begin(), made_locally.end(), piece.shape.get()) != made_locally.end();
       trace.note(std::string(local ? "local" : "whole") + "-faces=" + std::to_string(piece.shape->face_count()));
-      piece.shape = detail::join_same_surfaces(piece.shape);
+      if (local) {
+        // (mitcad#3628) Only what the local cut changed: the faces it kept
+        // are its target's as they were, which the join over the whole
+        // body went through again after every hole of a pattern (18 to
+        // 24 s each on a rod threaded over a metre).
+        ShapeMap kept;
+        for (const std::size_t t : piece.sources) {
+          if (t < targets.size() && targets[t] != nullptr) {
+            TopExp::MapShapes(targets[t]->occt(), TopAbs_FACE, kept);
+          }
+        }
+        detail::JoinNearCounts counts;
+        piece.shape = detail::join_same_surfaces_near(piece.shape, kept, &counts);
+        trace.note("groups=" + std::to_string(counts.groups) + " near-groups=" + std::to_string(counts.near_groups) +
+                   " near-seams=" + std::to_string(counts.seams));
+      } else {
+        piece.shape = detail::join_same_surfaces(piece.shape);
+      }
       trace.mark("join");
       // (mitcad#2979) Never a body of negative volume.
       if (!local && encloses_negative_volume(*piece.shape)) {

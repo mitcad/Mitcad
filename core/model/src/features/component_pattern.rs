@@ -29,6 +29,14 @@
 //!   nearly at right angles to the mirror plane ([`mirrored_placement`]). A
 //!   component symmetric about that plane comes out as its exact mirror
 //!   image; any other comes out turned, not mirrored.
+//! - A copy can be released (mitcad#3657, `Document::release_pattern_copy`):
+//!   it becomes an ordinary occurrence where it is, and the pattern lists it
+//!   in its `released` copies ([`ReleasedCopy`], by its source and step, a
+//!   Pattern at Points' by its source and target), so that it no longer
+//!   makes it, whatever its quantities become. A joint may move a copy the
+//!   pattern still owns (it comes after the pattern in the timeline and
+//!   wins); release the copy to delete it, make it unique or give it a
+//!   component or a parent of its own.
 
 use serde::{Deserialize, Serialize};
 
@@ -36,7 +44,7 @@ use super::pattern::{
     CircularPatternDef, PathPatternDef, PatternObjects, RectangularLayout, RectangularPatternDef,
     positions, quantity, repeated,
 };
-use super::point_pattern::{PatternInstance, axis_in, placement, plane_in};
+use super::point_pattern::{PatternInstance, PointReference, axis_in, placement, plane_in};
 use super::{
     EvalContext, FeatureDef, FeatureEntry, FeatureOutput, OccurrencePath, PlacementChange,
     References,
@@ -56,6 +64,94 @@ use super::geom_ref::GeomRef;
 /// A mirror's copy is `[1, 0, 0]`, the copy at a Pattern at Points' n-th
 /// target `[n, 0, 0]`.
 pub type Step = [i32; 3];
+
+/// A copy of a pattern or mirror of components, or of a Pattern at
+/// Points, that was released (mitcad#3657): an ordinary occurrence now,
+/// which the pattern no longer makes. Keyed as the copy was
+/// ([`PatternInstance`]): by its source and its step for a Rectangular,
+/// Circular or Path Pattern or a Mirror, so that changing a grid's
+/// quantities keeps the same copy out; by its source and target for a
+/// Pattern at Points.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleasedCopy {
+    /// The source occurrence's absolute path, as the copy's key had it.
+    pub source: OccurrencePath,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<Step>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<PointReference>,
+}
+
+impl ReleasedCopy {
+    /// The released copy of a pattern-owned occurrence's key.
+    pub(crate) fn of(key: &PatternInstance) -> Self {
+        Self {
+            source: key.source.clone(),
+            step: key.step,
+            target: key.target.clone(),
+        }
+    }
+
+    /// Whether this is the copy `key` names (its feature aside).
+    pub(crate) fn is(&self, key: &PatternInstance) -> bool {
+        self.source == key.source && self.step == key.step && self.target == key.target
+    }
+}
+
+/// The copies a pattern, mirror or Pattern at Points of components no
+/// longer makes (mitcad#3657); none for other features.
+pub(crate) fn released(def: &FeatureDef) -> &[ReleasedCopy] {
+    match def {
+        FeatureDef::RectangularPattern(d) => &d.released,
+        FeatureDef::CircularPattern(d) => &d.released,
+        FeatureDef::PathPattern(d) => &d.released,
+        FeatureDef::Mirror(d) => &d.released,
+        FeatureDef::PatternAtPoints(d) => &d.released,
+        _ => &[],
+    }
+}
+
+/// [`released`], to add to: None for a feature that makes no copies of
+/// components.
+pub(crate) fn released_mut(def: &mut FeatureDef) -> Option<&mut Vec<ReleasedCopy>> {
+    let objects_and_list = match def {
+        FeatureDef::RectangularPattern(d) => (&d.objects, &mut d.released),
+        FeatureDef::CircularPattern(d) => (&d.objects, &mut d.released),
+        FeatureDef::PathPattern(d) => (&d.objects, &mut d.released),
+        FeatureDef::Mirror(d) => (&d.objects, &mut d.released),
+        FeatureDef::PatternAtPoints(d) => (&d.objects, &mut d.released),
+        _ => return None,
+    };
+    match objects_and_list {
+        (PatternObjects::Components { .. }, list) => Some(list),
+        _ => None,
+    }
+}
+
+/// Whether a pattern of components still repeats the source of a released
+/// copy (and, a Pattern at Points, has its target): what an edit keeps of
+/// its `released` (mitcad#3657).
+pub(crate) fn still_makes(def: &FeatureDef, copy: &ReleasedCopy) -> bool {
+    let objects = match def {
+        FeatureDef::PatternAtPoints(d) => {
+            if copy.target.as_ref().is_some_and(|t| !d.targets.contains(t)) {
+                return false;
+            }
+            &d.objects
+        }
+        _ => match repeated(def) {
+            Some((objects, _)) => objects,
+            None => return false,
+        },
+    };
+    matches!(objects, PatternObjects::Components { occurrences } if occurrences.contains(&copy.source))
+}
+
+/// Whether the copy `key` names is among `released`.
+pub(crate) fn is_released(released: &[ReleasedCopy], key: &PatternInstance) -> bool {
+    released.iter().any(|r| r.is(key))
+}
 
 /// The pattern a set of components follows (mitcad#3111): a Rectangular,
 /// Circular or Path Pattern, or a Pattern at Points, usually of holes, in
@@ -148,10 +244,14 @@ pub(crate) fn paths(def: &FeatureDef) -> Vec<&OccurrencePath> {
     out
 }
 
-/// [`paths`], to change (occurrences renamed or re-pointed).
+/// [`paths`], to change (occurrences renamed or re-pointed), with the
+/// sources of the copies it released (mitcad#3657), whose keys follow the
+/// sources.
 pub(crate) fn paths_mut(def: &mut FeatureDef) -> Vec<&mut OccurrencePath> {
     let mut out: Vec<&mut OccurrencePath> = Vec::new();
-    let objects = match def {
+    // The sources of the copies it released go with the others
+    // (mitcad#3657).
+    let (objects, released) = match def {
         FeatureDef::RectangularPattern(d) => {
             out.extend(d.context.iter_mut());
             for direction in std::iter::once(&mut d.direction1)
@@ -161,31 +261,32 @@ pub(crate) fn paths_mut(def: &mut FeatureDef) -> Vec<&mut OccurrencePath> {
                 out.extend(direction.occurrence.iter_mut());
             }
             out.extend(d.follow.iter_mut().filter_map(|f| f.occurrence.as_mut()));
-            &mut d.objects
+            (&mut d.objects, &mut d.released)
         }
         FeatureDef::CircularPattern(d) => {
             out.extend(d.context.iter_mut());
             out.extend(d.axis_occurrence.iter_mut());
             out.extend(d.axis2.iter_mut().filter_map(|a| a.occurrence.as_mut()));
             out.extend(d.follow.iter_mut().filter_map(|f| f.occurrence.as_mut()));
-            &mut d.objects
+            (&mut d.objects, &mut d.released)
         }
         FeatureDef::PathPattern(d) => {
             out.extend(d.context.iter_mut());
             out.extend(d.path_occurrence.iter_mut());
             out.extend(d.follow.iter_mut().filter_map(|f| f.occurrence.as_mut()));
-            &mut d.objects
+            (&mut d.objects, &mut d.released)
         }
         FeatureDef::Mirror(d) => {
             out.extend(d.context.iter_mut());
             out.extend(d.plane_occurrence.iter_mut());
-            &mut d.objects
+            (&mut d.objects, &mut d.released)
         }
         _ => return out,
     };
     if let PatternObjects::Components { occurrences } = objects {
         out.extend(occurrences.iter_mut());
     }
+    out.extend(released.iter_mut().map(|r| &mut r.source));
     out
 }
 
@@ -691,8 +792,9 @@ pub(crate) fn mirrored_placement(
 }
 
 /// Places the copies of the sources: every source at every copy, each in
-/// the occurrence the definition state keeps for it (`step`). `mirror`:
-/// the copies are mirror images in the plane of this unit normal
+/// the occurrence the definition state keeps for it (`step`), but the
+/// copies `released` (mitcad#3657), which are ordinary occurrences now.
+/// `mirror`: the copies are mirror images in the plane of this unit normal
 /// ([`mirrored_placement`]).
 pub(crate) fn place_copies<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -700,6 +802,7 @@ pub(crate) fn place_copies<K: Kernel>(
     context: Option<&OccurrencePath>,
     copies: &[(Step, Transform)],
     mirror: Option<[f64; 3]>,
+    released: &[ReleasedCopy],
 ) -> Result<FeatureOutput<K::Shape>, String> {
     // Read even missing paths, so that undo or a restored occurrence
     // evaluates the feature again; a missing one never resolves to the
@@ -710,6 +813,10 @@ pub(crate) fn place_copies<K: Kernel>(
         }
     }
     let local = local_frame(ctx, context)?;
+    // The copies by their sources and steps: a search of every occurrence
+    // per copy grew with the square of the copies (mitcad#3721).
+    let assembly = ctx.env.assembly;
+    let placed_copies = assembly.pattern_copies(ctx.uid);
     let mut placements = Vec::new();
     for source in occurrences {
         if crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &source.0).is_err() {
@@ -720,17 +827,12 @@ pub(crate) fn place_copies<K: Kernel>(
                 .to_owned()
         })?);
         for (step, element) in copies {
-            let uid = ctx
-                .env
-                .assembly
-                .occurrences
-                .iter()
-                .find(|o| {
-                    o.pattern.as_ref().is_some_and(|p| {
-                        p.feature == ctx.uid && &p.source == source && p.step == Some(*step)
-                    })
-                })
-                .map(|o| o.uid)
+            if is_released(released, &instance(ctx.uid, source, *step)) {
+                continue;
+            }
+            let uid = placed_copies
+                .get(&(source.0.as_slice(), *step))
+                .copied()
                 .ok_or_else(|| {
                     "a copy of a repeated component is not set up; edit the pattern to place it"
                         .to_owned()

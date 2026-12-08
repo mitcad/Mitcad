@@ -315,7 +315,36 @@ void readoutTests() {
   CHECK(mitcad::curvatureInUnit(0.2, 1, mm) == 0.2);
 }
 
+// Measure's signed components (mitcad#3551): the sign kept, never "-0", a
+// retained component too small for the usual decimals shown with more, in
+// decimal units and with fractional inches; below 1e-6 mm a zero.
+void componentTests() {
+  const mitcad::LengthFormat mm{QStringLiteral("mm"), mitcad::LengthDisplay::Decimal};
+  const mitcad::LengthFormat in{QStringLiteral("in"), mitcad::LengthDisplay::Decimal};
+  const mitcad::LengthFormat fractional{QStringLiteral("in"), mitcad::LengthDisplay::FractionalInches};
+  CHECK(mitcad::componentLengthInUnit(30.0, mm) == QStringLiteral("30 mm"));
+  CHECK(mitcad::componentLengthInUnit(-20.0, mm) == QStringLiteral("-20 mm"));
+  CHECK(mitcad::componentLengthInUnit(-10.0, mm) == QStringLiteral("-10 mm"));
+  // Rounded to zero by three decimals: more, the sign kept.
+  CHECK(mitcad::componentLengthInUnit(0.0004, mm) == QStringLiteral("0.0004 mm"));
+  CHECK(mitcad::componentLengthInUnit(-0.0004, mm) == QStringLiteral("-0.0004 mm"));
+  CHECK(mitcad::componentLengthInUnit(0.000002, mm) == QStringLiteral("0.000002 mm"));
+  // Below what is kept: zero, never "-0".
+  CHECK(mitcad::componentLengthInUnit(-0.0000004, mm) == QStringLiteral("0 mm"));
+  CHECK(mitcad::componentLengthInUnit(-0.0, mm) == QStringLiteral("0 mm"));
+  // A unit of four decimals: 0.001 mm is 0.0000394 in.
+  CHECK(mitcad::componentLengthInUnit(-0.001, in) == QStringLiteral("-0.00004 in"));
+  CHECK(mitcad::componentLengthInUnit(25.4, in) == QStringLiteral("1 in"));
+  // Fractional inches: whole 64ths as the design shows them, a component
+  // under half a 64th in decimals of an inch.
+  CHECK(mitcad::componentLengthInUnit(-12.7, fractional) == QStringLiteral("-1/2\""));
+  CHECK(mitcad::componentLengthInUnit(0.01016, fractional) == QStringLiteral("0.0004 in"));
+  CHECK(mitcad::componentLengthInUnit(-0.01016, fractional) == QStringLiteral("-0.0004 in"));
+  CHECK(mitcad::componentLengthInUnit(0.0, fractional) == QStringLiteral("0\""));
+}
+
 int lengthUnitsTests() {
+  componentTests();
   sizeTests();
   niceTests();
   defaultTests();

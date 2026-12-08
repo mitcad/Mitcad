@@ -183,7 +183,25 @@ component and of its occurrences is drawn whole, also in a subassembly.
 A drawing sheet can still cut such a part (**Edit Hatching…** on a
 section view, `edit_drawing_hatch` with `"sectioned": true`). The
 library that comes with MitCad marks its screws, nuts, washers and other
-fasteners, and its shafts, as not sectioned.
+fasteners, its shafts and axles, its lead screws and threaded rods, and
+any part of a category of pins, dowels or keys as not sectioned
+(`tools/libraries/make-profile-library.py`, `is_not_sectioned`; a group
+file's own `not_sectioned` on a part wins). A design kept as a command
+script says it with `not_sectioned` in its `designs.json` entry
+(mitcad#3228).
+
+**Rolling elements of a bearing.** The flag belongs to the whole
+component: set on a bearing it would leave its rings uncut too, while by
+ISO 128-44 only the balls or rollers are drawn whole. So a bearing stays
+cut, and the drawing sheet sets its rolling elements not sectioned, each
+a body of its own: **Edit Hatching…** on a ball the section cuts, with
+Section set to Not Sectioned (`edit_drawing_hatch` with `body` and
+`"sectioned": false`). Only the balls a section's plane passes through
+are cut, so a section through a bearing's axis needs this for two of
+them; the choice holds in every view of the sheet, after saving too
+(`tools/cli/section-hatch-bearing-test.py`). The bearings that come with
+MitCad model their rings and seals only, no balls, and are cut as a
+whole.
 
 ### Standards and suppliers of rows
 
@@ -475,19 +493,21 @@ that name. It is fixed.
 | `face` | On the face that the component lies with. Its z points out of the component | A flat face or a plane, where you click, face to face | `rigid` (fixed), `planar` (free on the face: it slides and turns), `revolute` (it turns) |
 | `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
 | `hole` | On the axis of the component's hole. Its z points out of the face that goes on | A shaft: its round face or its end rim | As `shaft` |
-| `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above) | Other components stand on it. With `height`, one that reaches higher is refused | `rigid` |
+| `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above; like the others a number or an expression of the parameters) | Other components stand on it. With `height`, one that reaches higher is refused | `rigid` |
 | `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits) and optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
 
-**Values that follow the parameters.** A grid's `pitch` and `cells`
-and a foot's `footprint` can be expressions of the design's parameters
-instead of numbers (mitcad#2691): a cable tray whose number of slots is
-an option gives its grid `"cells": ["Cols", "Rows"]` and
-`"pitch": ["Pitch", "Pitch"]`. In the Mount Frame fields you type the
+**Values that follow the parameters.** A grid's `pitch`, `cells` and
+`height` and a foot's `footprint` and `height` can be expressions of
+the design's parameters instead of numbers (mitcad#2691; the heights
+mitcad#2949): a cable tray whose number of slots is an option gives its
+grid `"cells": ["Cols", "Rows"]` and `"pitch": ["Pitch", "Pitch"]`, and
+a case whose depth is an option gives its grid `"height": "Depth - 8
+mm"`, so that its ceiling follows it. In the Mount Frame fields you type the
 expression as in any other value field, or open the Formula Editor. The
 values are read again with the parameters, so a configured component's
 grid has the cells of its row or options. Cells and a footprint must
 come out as whole numbers of 1 or more (`round(…)` or `floor(…)` make
-one), a pitch as lengths above 0. Joint Origin does not take another
+one), a pitch and a height as lengths above 0. Joint Origin does not take another
 value, and a parameter change that brings one in makes the Joint Origin
 fail with the value that is wrong. A design whose frames have plain
 numbers is read and saved as before.
@@ -773,6 +793,22 @@ The fields of the block:
 - Profiles have `section` (the outer size), `slot` (the depth from the
   face, the opening and the inner width) and `mass_per_metre`. MitCad
   uses `slot` to size panels and to fit nuts.
+- `material` (mitcad#3660): what the placed part is made of. A block with
+  a `density` alone (kg/m³) is the built-in material of that density: an
+  aluminium slot profile's `{"density": 2700}` is Aluminum, a steel
+  tube's `{"density": 7850}` Steel. `make-profile-library.py` gives every
+  profile one (its `density`, else aluminium's), and the aluminium plates,
+  brackets, bars and collars get it in their group file; a part sold in
+  aluminium and steel has it in each `Material` row's `build`. A part
+  without a `material` gets none from its library. In MitCad's parts
+  library (mitcad#3675) the laser-cut plates of a plain LP number are
+  aluminium (the supplier's AlMg3) and those of an SB number steel (the
+  default Steel where the block names no material); a
+  lead screw nut in an aluminium housing is of its housing, its main
+  body; the stainless tube is the built-in Stainless Steel
+  (`{"density": 8000}`), while its rows' mass per metre stays at its
+  standard's 7970 kg/m³. A part without a build block carries no
+  material; its group file says why in `no_material`.
 - `area_parameter` (optional; mitcad#1328): a section of a typed size,
   whose design's sizes are options that any value within their limits
   can take. It names the design's parameter whose value is the section's
@@ -870,6 +906,17 @@ profile the same way:
 - `fasteners`: the nut and the screw that each mate brings, and
   optionally a `washer`. They are library references. A configuration
   row is given by its name.
+- `fasteners[].frames` (mitcad#3653): the **hole frames** of the entry's
+  face (`frame`). A hole frame has kind `hole`. It lies at a through
+  hole's centre on the face, its z as the face frame's (into the
+  profile) and its x along an elongated hole. It has the hole's
+  `diameter` and, for an elongated hole, its `length`. Build puts the
+  entry's nut, screw and washer into each hole frame that lies over a
+  slot. A hole over no slot stays empty: over an end, over a closed
+  side, or a mounting plate's holes for a device. An entry without
+  `frames` puts its hardware on the face frame's origin, in the middle
+  of the face. A connector on a profile's end (a cube connector) keeps
+  it that way: its screw goes into the end's bore.
 - `machining`: what the connector must have cut into a profile. `on` is
   `a` or `b`. `frame` is its `end` or `slot` frame. The cut is a hole
   with `diameter`, `depth` and an optional `thread`.
@@ -953,10 +1000,29 @@ In the design, it makes sure that:
   - An extrusion by its length along +Z of a section on XY
   - `end_a`, `end_b` and the slot frames where the layout puts them
   - `end_b` on a plane parallel to XY, offset by the length
+- A profile's slot frames lie on slots (mitcad#3656). The section is
+  read from the extrusion's sketch. A slot frame on a side of the section
+  lies on an opening of the outline that holds a slot of the profile's
+  system, measured as the generator's automatic frames are. A frame on a
+  narrower or shallower groove, or on a closed part of a side, is an
+  error. An opening that holds a slot and has no slot frame is a
+  warning. A section without openings on its sides, or with curves that
+  the check does not read (ellipses, conics, splines through points), is
+  not checked.
 
 A library reference must name a component (and row) of the library
 itself, or of a fetched library. A reference to a library that is not
 fetched is a warning.
+
+A slot connector's hole frames (mitcad#3653):
+
+- Each frame that `fasteners[].frames` names is a frame of kind `hole`
+  that the part lists.
+- A fastener entry of a face on a slot without hole frames is a
+  warning.
+- In the application and in `mitcad-cli library check`, each hole frame
+  lies on a hole of the design, within 0.5 mm of the hole's centre. A
+  frame off its hole, or on material, is an error.
 
 **Not expressible yet.** These components are in the library in the nearest
 form:
@@ -1190,7 +1256,7 @@ the application runs.
   faces that the sheet covers.
 - `stock`: `[[width, height], …]`, the sheet sizes sold, in mm.
 - `material`
-  `{product: "plywood" | "osb" | "chipboard", species, finish, grade, density}`.
+  `{product: "plywood" | "osb" | "chipboard" | "mdf", species, finish, grade, density}`.
 - Thicknesses as rows.
 - The design is a box from the origin. Its width goes along X, its
   height along Y and its thickness along +Z. Its back is on z = 0. Its
@@ -1488,7 +1554,8 @@ that MitCad offers. It is kept in a repository of its own
   - Wood screws, connector screws, ring shank nails and structural
     screws
   - Angle brackets, joist hangers and post bases
-  - Spruce and birch plywood, OSB and chipboard sheets
+  - Spruce and birch plywood, OSB, chipboard and MDF sheets (MDF 3 to
+    30 mm, in 1220 x 2440, 1220 x 2800 and 2070 x 2800 sheets: mitcad#2604)
 
   Their group files' notes give the grounds of the densities.
 - The profiled boards. They are MitCad's own parametric sections, in
@@ -1554,7 +1621,9 @@ Its categories are those of both kinds of component, in seven main groups
   wheels, and cabinet hinges and drawer slides (`cabinet-hardware`:
   a 35 mm concealed cup hinge in full overlay, half overlay and inset, a
   butt hinge 25 to 75 mm and a ball-bearing drawer slide 250 to 550 mm,
-  generic parts modelled from their dimensions, mitcad#2604)
+  generic parts modelled from their dimensions, mitcad#2604; the hinge's
+  mount frame `door` and the slide's `side` are where Casework places
+  them)
 - **Workshop**: the Gridfinity designs (`gridfinity`, `Workshop/Gridfinity`)
 
 `make-profile-library.py` names each category under its main group
@@ -1605,8 +1674,10 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
   stay. `--commit` records the result on top of them and tags it. The
   default tag is `v2.13.0`, the next version to publish. 2.13.0 adds the
   Gridfinity designs (mitcad#2691), the inch hex cap screws, hex nuts
-  and plain washers (mitcad#3195) and the US dimensional lumber in
-  nominal inch sizes (mitcad#3210). 2.12.0 gave every
+  and plain washers (mitcad#3195), the US dimensional lumber in
+  nominal inch sizes (mitcad#3210), the slot connectors' hole frames
+  (mitcad#3653) and the metal Build parts' materials (mitcad#3660,
+  mitcad#3675). 2.12.0 gave every
   part cut to length a length option with its stock lengths (mitcad#1950).
   2.11.0 added the
   square and rectangular steel tubes to ASTM A500 (HSS) in inch sizes and
@@ -1624,6 +1695,19 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
   a rendered preview ([Previews](#previews)).
 - `make-profile-library.py` makes the Build components
   ([The Build components](#the-build-components)).
+- `connector_holes.py` (mitcad#3653) reads the through holes of each slot
+  connector's faces from the supplier's STEP file. The faces are those
+  its fasteners go on. With `--write`, it lists one hole frame per hole
+  in the group files: in `frames`, `build.frames` and the entry's
+  `fasteners[].frames`. A hole is read from the inner loops of the flat
+  faces parallel to the face, on it and up to 20 mm behind it. Loops
+  that overlap make one hole. The narrowest of them, 3.9 mm to 14.5 mm
+  across, is its bore: its extent gives the centre and size. A loop on
+  the face alone is a recess or a groove, not a hole.
+  `make-profile-library.py` reads the same holes when it makes a part.
+  It warns of a hole frame that lies on none of them, and of a face with
+  holes and no hole frames. Sources placed by `place` or by
+  transformations are not read; their fasteners stay on the face frames.
 - Each of these two makes a library `mitcad-parts` of its own components on
   its own. Their tests do this. With `--merge`, each keeps the other's
   components in the manifest at `--out`.
@@ -2278,7 +2362,16 @@ row's.
 **`density`** (a component's or the group file's, kg/m³): a section's mass
 per metre is its volume per length times the density. When neither
 names a density, it is aluminium's, 2.7 g/cm³. A component's
-`build.material.density` defaults to it.
+`build.material.density` defaults to it, and a profile without a
+`build.material` gets `{"density": …}` of it (mitcad#3660), so that it is
+placed as the built-in material of that density (Aluminum) and not left
+without one. Test: `cli.profile_materials`.
+
+**`no_material`** (a text; mitcad#3675): why the part has no library
+material, for a part that the supplier's data gives a metal but that has
+no build block to carry it (it mounts on no slot profile), or whose metal
+the supplier leaves open. The generator refuses it beside a
+`build.material`; the manifest does not get it.
 
 **`appearance`**: a library appearance's id (`steel_satin`), a
 finish's name (`zinc_plated`, `stainless`, `black_oxide` or `brass`,
@@ -2318,7 +2411,16 @@ is the default.
 - `{"auto": "profile"}` (the default for `section`) finds the ends,
   bores and slots of a profile from its section. It names them by the
   layout above. A slot is a gap between the straight pieces of the
-  outline on a side. A bore is a circle inside the outline.
+  outline on a side that holds a slot of the profile's system
+  (mitcad#3656). Its neck (the narrowest width in the first half of its
+  depth) is at least 85 % of `build.slot.opening`, or of the system's
+  slot width without it. Its depth (from the side to the first curve
+  straight in from its middle) is at least 75 % of `build.slot.depth`. A
+  gap that runs through the section has no depth to test. A narrower or
+  shallower groove gets no frame: a groove between two slots, a shallow
+  groove backed by a wall, a marking notch. The generator reports each
+  one. The slots of a side are numbered without them. A bore is a circle
+  inside the outline.
 - `{"auto": "profile", "add": [...]}` adds frames to those found.
 - A frame found that `build.frames` does not list, or a frame listed and
   not found, is reported as a warning.

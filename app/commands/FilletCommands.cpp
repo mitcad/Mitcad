@@ -594,6 +594,12 @@ CommandDef filletCommand(const CommandContext& context) {
         if (!radii.isEmpty()) {
           sizeDef.insert(QStringLiteral("mid"), radii);
         }
+        // The law the set was loaded with (an imported fillet's natural
+        // law, mitcad#3687): the panel has no input for it and keeps it.
+        const QString law = row.text(QStringLiteral("law"));
+        if (!law.isEmpty()) {
+          sizeDef.insert(QStringLiteral("law"), law);
+        }
       } else if (size == QStringLiteral("spline")) {
         QJsonArray radii{row.expression(QStringLiteral("radius"))};
         for (const QJsonValue& radius : controls[static_cast<std::size_t>(i)]) {
@@ -713,6 +719,9 @@ CommandDef filletCommand(const CommandContext& context) {
         state.setText(midKey(mids, "position"), number(mid.value(QStringLiteral("position")).toDouble()));
         loadValue(state, midKey(mids, "radius"), mid.value(QStringLiteral("radius")), feature, context);
         ++mids;
+      }
+      if (size.contains(QStringLiteral("law"))) {
+        state.setText(rowKey(i, "law"), str(size, "law"));
       }
       state.setChoice(rowKey(i, "continuity"),
                       set.value(QStringLiteral("continuity")).toString(QStringLiteral("tangent")));

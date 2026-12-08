@@ -30,7 +30,10 @@ use crate::place::{
     detach, refuse, value_in,
 };
 use crate::prelude::*;
-use crate::{BuildItem, BuildMeta, BuildRecord, BuildRole, LibrarySourceDef, PartRef};
+use crate::{
+    BuildItem, BuildMeta, BuildRecord, BuildRole, ConnectorMeta, FastenerMeta, LibrarySourceDef,
+    MetaValue, PartRef,
+};
 use mitcad_model::expr::Unit;
 use mitcad_model::features::bound_length::{BoundMode, BoundTo, RayDirection};
 use mitcad_model::features::derived_part::{CutBack, DerivedPartDef, Ends};
@@ -75,6 +78,116 @@ pub struct ConnectInput {
     /// Joinery instead of a part.
     #[serde(default)]
     pub joint: Option<crate::joinery::JointInput>,
+    // A slot connector's side and slot (mitcad#3654).
+    /// Its legs swapped between the two profiles, from where the default
+    /// rule puts them (`plan_connect_by`).
+    #[serde(default)]
+    pub flip: bool,
+    /// On a side of profile a with two or more slots: which slot (counted
+    /// from 1 by the slot frames' numbers), or each slot (one connector per
+    /// slot); left out, the default rule's.
+    #[serde(default)]
+    pub slot: Option<SlotChoice>,
+}
+
+/// Which slot of a side a connector goes on (mitcad#3654): `build_connect`'s
+/// `slot`, a number from 1 or `each`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotChoice {
+    /// The slot of this number on the side, counted from 1 as the slot
+    /// frames are numbered (`slot_x+_1`, `slot_x+_2`, … `slot_x+_10`).
+    Number(u32),
+    /// Every slot of the side: one connector on each.
+    Each,
+}
+
+impl<'de> Deserialize<'de> for SlotChoice {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Number(u64),
+            Text(String),
+        }
+        let number = |n: u64| -> Result<SlotChoice, D::Error> {
+            u32::try_from(n)
+                .ok()
+                .filter(|n| *n >= 1)
+                .map(SlotChoice::Number)
+                .ok_or_else(|| {
+                    serde::de::Error::custom(format!("slot {n}: slots are counted from 1"))
+                })
+        };
+        match Raw::deserialize(deserializer)? {
+            Raw::Number(n) => number(n),
+            Raw::Text(text) if text == "each" => Ok(SlotChoice::Each),
+            Raw::Text(text) => match text.trim().parse::<u64>() {
+                Ok(n) => number(n),
+                Err(_) => Err(serde::de::Error::custom(format!(
+                    "slot {text}: a number from 1, or each"
+                ))),
+            },
+        }
+    }
+}
+
+/// A slot frame's number: the digits after its name's last `_`
+/// (`slot_x+_10` is 10), so that slots are counted by number and not by
+/// name (mitcad#3654: `_10` sorts before `_2`); None for a name without.
+pub(crate) fn slot_number(name: &str) -> Option<u32> {
+    name.rsplit_once('_').and_then(|(_, n)| n.parse().ok())
+}
+
+/// A direction made to point the canonical way (mitcad#3654): towards +Z,
+/// else +Y, else +X, so that a default does not depend on which way round a
+/// frame's axis happens to lie.
+fn canonical(v: V3) -> V3 {
+    for i in [2, 1, 0] {
+        if v[i].abs() > 1e-6 {
+            return if v[i] < 0.0 { scale(v, -1.0) } else { v };
+        }
+    }
+    v
+}
+
+/// How far a connector's centre must lie off another for its default side
+/// to tell them apart (mitcad#3654), millimetres.
+const LEAN: f64 = 1e-3;
+
+/// The centre of a part's bodies in its own coordinates (mitcad#3654): of
+/// their volumes when the kernel measures them, else of their box.
+fn body_centre<K: Kernel>(doc: &Document<K>, bodies: &[K::Shape]) -> Option<V3> {
+    let mut volume = 0.0;
+    let mut moment = [0.0; 3];
+    let mut measured = !bodies.is_empty();
+    for body in bodies {
+        match doc.kernel().mass_properties(body) {
+            Ok(m) if m.volume.is_finite() && m.volume.abs() > 1e-12 => {
+                volume += m.volume.abs();
+                moment = add(moment, scale(m.center, m.volume.abs()));
+            }
+            _ => {
+                measured = false;
+                break;
+            }
+        }
+    }
+    if measured && volume > 0.0 {
+        return Some(scale(moment, 1.0 / volume));
+    }
+    bounds_of(doc.kernel(), bodies).map(|b| [0, 1, 2].map(|i| (b.min[i] + b.max[i]) / 2.0))
+}
+
+/// Where a connector seats with a given mate on profile a's frame: the
+/// first mate's frame, the slide's value and its millimetres along the
+/// frame, the turn about it and the connector's placement in the BUILD
+/// host's coordinates.
+struct Seated {
+    own: String,
+    value: ValueInput,
+    tx: f64,
+    angle: f64,
+    placement: Transform,
 }
 
 fn yes() -> bool {
@@ -172,6 +285,21 @@ pub struct ConnectPlan {
     pub warnings: Vec<String>,
     pub designation: String,
     pub junction: Junction,
+    // Its side and slot (mitcad#3654).
+    /// Its second mate on profile a and its first on b: the default
+    /// rule's side, turned by `flip`.
+    pub flipped: bool,
+    /// Whether it can flip: its two mates go on the same kind of frame.
+    pub flips: bool,
+    /// The slot of a's side it is on, counted from 1 by number, and how
+    /// many slots (frames of its mate's kind) that side has.
+    pub slot: u32,
+    pub slots: u32,
+    /// The slot frame of a it is on.
+    pub slot_frame: String,
+    /// The direction across the slot its body leans to (a side wall's
+    /// edge), in the design's coordinates; None when it is even.
+    pub leans: Option<V3>,
 }
 
 /// A panel planned.
@@ -327,6 +455,43 @@ pub(crate) fn make_piece(
     record.joint = Some(joint);
     state.assembly.component_mut(made).expect("made").build = Some(record);
     Ok((made, occurrence, part))
+}
+
+/// Makes a planned connector in `state` with its fasteners and the holes
+/// `holes` (of its plan's): the component, its occurrence, its derived part
+/// and what it added.
+fn make_connector(
+    state: &mut DocState,
+    plan: &ConnectPlan,
+    holes: &[Hole],
+    active: ComponentUid,
+) -> Result<(ComponentUid, OccurrenceUid, FeatureUid, Vec<BuildItem>), ModelError> {
+    let (made, occurrence, part) = make_piece(state, &plan.connector, active)?;
+    let mut adds = Vec::new();
+    for fastener in &plan.fasteners {
+        let mut fastener = fastener.clone();
+        fastener.b.occurrence = OccurrencePath(vec![occurrence]);
+        if let GeomRef::Mount { feature, .. } = &mut fastener.b.geometry {
+            *feature = part;
+        }
+        fastener.record.added_by = Some(made);
+        let (c, _, _) = make_piece(state, &fastener, active)?;
+        adds.push(BuildItem::Component(c));
+    }
+    for hole in holes {
+        let def: FeatureDef<ValueInput> = serde_json::from_value(hole.def.clone())
+            .map_err(|e| refuse(format!("the connector's hole: {e}")))?;
+        let uid = add_feature(state, def, hole.component)?;
+        adds.push(BuildItem::Feature(uid));
+    }
+    if let Some(record) = state
+        .assembly
+        .component_mut(made)
+        .and_then(|c| c.build.as_mut())
+    {
+        record.adds = adds.clone();
+    }
+    Ok((made, occurrence, part, adds))
 }
 
 /// The new part's evaluated frames and box in its own coordinates.
@@ -529,78 +694,281 @@ fn own_hold(used: &SourceUse, mounts: &BTreeMap<String, Transform>) -> (Option<S
     (own, in_slot)
 }
 
-/// A connector's fasteners on its frames (`placement` the connector's, for
-/// the frames' places), held as [`holds`] says; what cannot be read goes
-/// into `warnings`.
-#[allow(clippy::type_complexity)]
-fn fastener_pieces<K: Kernel>(
-    doc: &Document<K>,
-    source: &SourceUse,
-    mounts: &BTreeMap<String, Transform>,
-    bodies: &[K::Shape],
-    placement: &Transform,
-    warnings: &mut Vec<String>,
-) -> Result<(Vec<Piece>, Vec<(String, Transform)>), ModelError> {
-    let label = source.def.label();
-    let connector = source.meta.connector.clone().unwrap_or_default();
-    let mut pieces = Vec::new();
-    let mut frames = Vec::new();
-    for fastener in &connector.fasteners {
-        let Some(frame) = mounts.get(&fastener.frame) else {
-            warnings.push(format!("{label} has no frame {}", fastener.frame));
+/// How far a connector's hole frame may lie off a profile's face and still
+/// be on it, mm (mitcad#3653).
+const ON_FACE: f64 = 0.5;
+
+/// A slot of a profile in the BUILD host (mitcad#3653): its frame (x along
+/// the profile, z out of it) and the profile's placement there, half the
+/// slot's opening and the profile's extent along its axis (its own z).
+#[derive(Debug, Clone)]
+struct HostSlot {
+    frame: Transform,
+    profile: Transform,
+    half: f64,
+    along: [f64; 2],
+}
+
+/// The slots of the profiles in the BUILD host, in its coordinates.
+fn host_slots<K: Kernel>(doc: &Document<K>) -> Vec<HostSlot> {
+    let mut out = Vec::new();
+    for info in doc.build_parts_info() {
+        // A nut's own `slot` frame is no slot to fasten to.
+        let slots = info.slots();
+        if info.meta.role != BuildRole::Profile || slots.is_empty() {
+            continue;
+        }
+        let (Some(path), Some(bounds)) = (
+            doc.placed_in_host(info.component),
+            doc.part_bounds(info.component),
+        ) else {
             continue;
         };
-        frames.push((fastener.frame.clone(), placement.after(frame)));
-        // All of the frame's hardware read first: the washer's thickness
-        // and the head's size go into the seats.
-        let mut read = Vec::new();
-        for (kind, reference) in [
-            (Hardware::Nut, &fastener.nut),
-            (Hardware::Screw, &fastener.screw),
-            (Hardware::Washer, &fastener.washer),
-        ] {
-            let Some(reference) = reference else {
-                continue;
-            };
-            let part = request_of(reference, &source.def);
-            let used = match doc.fastener_source(&part) {
-                Ok(used) => used,
-                Err(e) => {
-                    warnings.push(format!("fastener {} is left out: {e}", reference.component));
-                    continue;
-                }
-            };
-            let (fmounts, fbounds) = evaluated(doc, &used, &[])?;
-            let (own, in_slot) = own_hold(&used, &fmounts);
-            let along = bears_along_z(&used, own.as_deref());
-            read.push((
-                Held {
-                    kind,
-                    in_slot,
-                    along,
-                    bounds: fbounds,
-                },
-                used,
-                own,
-            ));
+        let profile = doc.path_transform(&path);
+        let opening = info
+            .meta
+            .slot
+            .as_ref()
+            .and_then(|s| s.opening.as_ref())
+            .and_then(MetaValue::millimetres)
+            .or_else(|| info.meta.system.as_ref().and_then(|s| s.slot))
+            .unwrap_or(8.0);
+        for (_, frame) in slots {
+            out.push(HostSlot {
+                frame: profile.after(frame),
+                profile,
+                half: opening / 2.0,
+                along: [bounds.min[2], bounds.max[2]],
+            });
         }
-        let held: Vec<Held> = read
+    }
+    out
+}
+
+/// Whether a connector's hole frame `hole` (in the BUILD host, z into the
+/// profile it fastens to) lies over one of `slots` (mitcad#3653): on the
+/// slot's face (within [`ON_FACE`]), facing it, within the slot's opening
+/// across it and along the profile's body. The turn about the hole's z
+/// that lays a nut along that slot: a quarter turn when the hole's x runs
+/// across it.
+fn over_slot(hole: &Transform, slots: &[HostSlot]) -> Option<f64> {
+    let [h, hx, _, hz] = parts(hole);
+    slots.iter().find_map(|slot| {
+        let [o, sx, sy, sz] = parts(&slot.frame);
+        let d = sub(h, o);
+        let local = inverse(&slot.profile).apply_point(h);
+        let on = dot(hz, sz) < -1.0 + 1e-6
+            && dot(d, sz).abs() <= ON_FACE
+            && dot(d, sy).abs() <= slot.half + 1e-6
+            && local[2] >= slot.along[0] - 1e-6
+            && local[2] <= slot.along[1] + 1e-6;
+        let turn = if dot(hx, sx).abs() < 0.5 {
+            PI / 2.0
+        } else {
+            0.0
+        };
+        on.then_some(turn)
+    })
+}
+
+/// The frame of a's side a connector goes on and its placement in the
+/// BUILD host (mitcad#3653): the slot frame it was planned on
+/// (`planned`, `placement`), or the middle of that side (a side with two
+/// or more slots, mitcad#2002), the connector moved across by as much,
+/// when more of its hole frames lie over slots there: a bracket as wide
+/// as a 60 side, its holes across it over both slots, stands centred.
+fn centred_on_side<K: Kernel>(
+    doc: &Document<K>,
+    a: &PartInfo,
+    a_path: &[OccurrenceUid],
+    planned: (String, Transform),
+    (connector, mounts): (&ConnectorMeta, &BTreeMap<String, Transform>),
+    placement: Transform,
+    slots: &[HostSlot],
+) -> (String, Transform) {
+    let (name, frame) = planned;
+    let holes: Vec<&Transform> = connector
+        .fasteners
+        .iter()
+        .flat_map(|f| f.frames.iter())
+        .filter_map(|h| mounts.get(h))
+        .collect();
+    if holes.is_empty() {
+        return (name, placement);
+    }
+    let over = |at: &Transform| {
+        holes
             .iter()
-            .map(|(h, _, _)| Held {
-                kind: h.kind,
-                in_slot: h.in_slot,
-                along: h.along,
-                bounds: h.bounds,
-            })
-            .collect();
-        let (ways, found) = holds(doc, bodies, frame, &held);
-        if !found {
+            .filter(|h| over_slot(&at.after(h), slots).is_some())
+            .count()
+    };
+    let [origin, x, _, z] = parts(&frame);
+    let Some((middle, at)) = a.middles.iter().find(|(_, m)| {
+        let [_, mx, _, mz] = parts(m);
+        dot(mx, x) > 1.0 - 1e-9 && dot(mz, z) > 1.0 - 1e-9
+    }) else {
+        return (name, placement);
+    };
+    let shift = doc
+        .path_transform(a_path)
+        .apply_vector(sub(at.translation, origin));
+    let centred = Transform::translation(shift).after(&placement);
+    if over(&centred) > over(&placement) {
+        (middle.clone(), centred)
+    } else {
+        (name, placement)
+    }
+}
+
+/// The frames a fastener entry puts hardware on, each with the turn of its
+/// nut (mitcad#3653): with hole frames, those of them over a slot of
+/// `slots` (none over a slot: none, without a warning); without hole
+/// frames, or with none of them in the design (a design made before the
+/// library listed them), its face frame, as before.
+fn fastener_holes(
+    fastener: &FastenerMeta,
+    mounts: &BTreeMap<String, Transform>,
+    placement: &Transform,
+    slots: &[HostSlot],
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> Vec<(String, f64)> {
+    let listed: Vec<&String> = fastener
+        .frames
+        .iter()
+        .filter(|name| mounts.contains_key(*name))
+        .collect();
+    if listed.is_empty() {
+        if !fastener.frames.is_empty() {
             warnings.push(format!(
-                "{label}: no wall found behind {}; the screw's head is at the profile's face",
+                "{label}'s design has none of the hole frames of {}; its fastener goes on the face frame",
                 fastener.frame
             ));
         }
-        for ((_, used, own), (flip, own_override)) in read.into_iter().zip(ways) {
+        return vec![(fastener.frame.clone(), 0.0)];
+    }
+    for name in &fastener.frames {
+        if !mounts.contains_key(name) {
+            warnings.push(format!("{label} has no frame {name}"));
+        }
+    }
+    listed
+        .into_iter()
+        .filter_map(|name| {
+            over_slot(&placement.after(&mounts[name]), slots).map(|turn| (name.clone(), turn))
+        })
+        .collect()
+}
+
+/// A connector's fasteners (`fasteners`, of its source's connector block)
+/// on its frames (`placement` the connector's in the BUILD host, for the
+/// frames' places): each entry's hardware in each of its holes over a slot
+/// of `slots` ([`fastener_holes`]), held as [`holds`] says; what cannot be
+/// read goes into `warnings`.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn fastener_pieces<K: Kernel>(
+    doc: &Document<K>,
+    source: &SourceUse,
+    fasteners: &[FastenerMeta],
+    mounts: &BTreeMap<String, Transform>,
+    bodies: &[K::Shape],
+    placement: &Transform,
+    slots: &[HostSlot],
+    warnings: &mut Vec<String>,
+) -> Result<(Vec<Piece>, Vec<(String, Transform)>), ModelError> {
+    let label = source.def.label();
+    let mut pieces = Vec::new();
+    let mut frames = Vec::new();
+    for fastener in fasteners {
+        let holes = fastener_holes(fastener, mounts, placement, slots, &label, warnings);
+        fastener_hardware(
+            doc,
+            source,
+            fastener,
+            &holes,
+            (mounts, bodies, placement),
+            (&mut pieces, &mut frames),
+            warnings,
+        )?;
+    }
+    Ok((pieces, frames))
+}
+
+/// A connector's frames by name, its bodies and its placement.
+type ConnectorShape<'a, S> = (&'a BTreeMap<String, Transform>, &'a [S], &'a Transform);
+
+/// A fastener entry's hardware in its holes (each a frame and its nut's
+/// turn): the pieces and the frames' places go into `out`.
+#[allow(clippy::type_complexity)]
+fn fastener_hardware<K: Kernel>(
+    doc: &Document<K>,
+    source: &SourceUse,
+    fastener: &FastenerMeta,
+    holes: &[(String, f64)],
+    (mounts, bodies, placement): ConnectorShape<'_, K::Shape>,
+    out: (&mut Vec<Piece>, &mut Vec<(String, Transform)>),
+    warnings: &mut Vec<String>,
+) -> Result<(), ModelError> {
+    let label = source.def.label();
+    let (pieces, frames) = out;
+    if holes.is_empty() {
+        return Ok(());
+    }
+    // All of the entry's hardware read first, once: the washer's
+    // thickness and the head's size go into the seats.
+    let mut read = Vec::new();
+    for (kind, reference) in [
+        (Hardware::Nut, &fastener.nut),
+        (Hardware::Screw, &fastener.screw),
+        (Hardware::Washer, &fastener.washer),
+    ] {
+        let Some(reference) = reference else {
+            continue;
+        };
+        let part = request_of(reference, &source.def);
+        let used = match doc.fastener_source(&part) {
+            Ok(used) => used,
+            Err(e) => {
+                warnings.push(format!("fastener {} is left out: {e}", reference.component));
+                continue;
+            }
+        };
+        let (fmounts, fbounds) = evaluated(doc, &used, &[])?;
+        let (own, in_slot) = own_hold(&used, &fmounts);
+        let along = bears_along_z(&used, own.as_deref());
+        read.push((
+            Held {
+                kind,
+                in_slot,
+                along,
+                bounds: fbounds,
+            },
+            used,
+            own,
+        ));
+    }
+    let held: Vec<Held> = read
+        .iter()
+        .map(|(h, _, _)| Held {
+            kind: h.kind,
+            in_slot: h.in_slot,
+            along: h.along,
+            bounds: h.bounds,
+        })
+        .collect();
+    for (name, turn) in holes {
+        let Some(frame) = mounts.get(name) else {
+            warnings.push(format!("{label} has no frame {name}"));
+            continue;
+        };
+        frames.push((name.clone(), placement.after(frame)));
+        let (ways, found) = holds(doc, bodies, frame, &held);
+        if !found {
+            warnings.push(format!(
+                "{label}: no wall found behind {name}; the screw's head is at the profile's face"
+            ));
+        }
+        for ((_, used, own), (flip, own_override)) in read.iter().zip(ways) {
             let flabel = used.def.label();
             let designation =
                 crate::parts::designation(&used.def, used.config.as_deref(), &BTreeMap::new());
@@ -610,11 +978,11 @@ fn fastener_pieces<K: Kernel>(
                 } else {
                     designation
                 },
-                source: used,
+                source: used.clone(),
                 values: BTreeMap::new(),
                 kind: JointKind::Rigid,
                 slide: SlideAxis::Z,
-                own,
+                own: own.clone(),
                 own_override,
                 // On the connector, once it exists (its occurrence and part
                 // fill in when it is made).
@@ -622,13 +990,13 @@ fn fastener_pieces<K: Kernel>(
                     occurrence: OccurrencePath::default(),
                     geometry: GeomRef::Mount {
                         feature: mitcad_model::ids::FeatureUid(0),
-                        name: fastener.frame.clone(),
+                        name: name.clone(),
                     },
                     direction: None,
                     frame_override: None,
                 },
                 flip,
-                angle: 0.0,
+                angle: *turn,
                 slide_value: None,
                 record: BuildRecord {
                     role: BuildRole::Fastener,
@@ -638,7 +1006,7 @@ fn fastener_pieces<K: Kernel>(
             });
         }
     }
-    Ok((pieces, frames))
+    Ok(())
 }
 
 /// Whether two placements are the same within a nanometre.
@@ -728,6 +1096,198 @@ fn reversed_fasteners<K: Kernel>(
         .collect()
 }
 
+/// A connector of the current rule whose fasteners sit on face frames that
+/// its source now lists hole frames for (mitcad#3653): the connector, its
+/// source, those fasteners (components) and the fastener entries of those
+/// faces.
+struct Unholed {
+    connector: ComponentUid,
+    source: SourceUse,
+    old: Vec<ComponentUid>,
+    fasteners: Vec<FastenerMeta>,
+}
+
+/// The connectors whose fasteners go into their holes ([`Unholed`]): a slot
+/// connector placed by the current rule, its source's fastener entries
+/// with hole frames, all of them in its design, and a fastener of its on
+/// such an entry's face frame (placed before the library listed the
+/// holes, one in the middle of the face).
+fn unholed<K: Kernel>(doc: &Document<K>) -> Vec<Unholed> {
+    let mut out = Vec::new();
+    for c in &doc.assembly().components {
+        let Some(record) = c.build.as_ref() else {
+            continue;
+        };
+        if record.role != BuildRole::Connector
+            || record.rule != Some(CONNECT_RULE)
+            || record.junction.is_none()
+        {
+            continue;
+        }
+        // Read without the geometry: what its record and its source say.
+        let Some(id) = record.source else {
+            continue;
+        };
+        let config = doc
+            .part_info(c.uid)
+            .and_then(|i| i.def.and_then(|d| d.config));
+        let Some(source) = held_source(doc, id, config) else {
+            continue;
+        };
+        let Some(meta) = source.meta.connector.as_ref() else {
+            continue;
+        };
+        if source.meta.role != BuildRole::Connector || source.meta.wood.is_some() || meta.is_outer()
+        {
+            continue;
+        }
+        let listed = |name: &String| source.meta.frames.iter().any(|f| f.name == *name);
+        let holed: Vec<&FastenerMeta> = meta
+            .fasteners
+            .iter()
+            .filter(|f| !f.frames.is_empty() && f.frames.iter().all(listed))
+            .collect();
+        if holed.is_empty() {
+            continue;
+        }
+        let mut faces = BTreeSet::new();
+        let mut old = Vec::new();
+        for f in &doc.assembly().components {
+            let Some(r) = f.build.as_ref() else {
+                continue;
+            };
+            if r.role != BuildRole::Fastener || r.added_by != Some(c.uid) {
+                continue;
+            }
+            let Some(def) = r.joint.and_then(|j| joint_input(doc, j)) else {
+                continue;
+            };
+            let GeomRef::Mount { name, .. } = &def.b.geometry else {
+                continue;
+            };
+            if holed.iter().any(|h| h.frame == *name) {
+                faces.insert(name.clone());
+                old.push(f.uid);
+            }
+        }
+        if old.is_empty() {
+            continue;
+        }
+        let fasteners = holed
+            .into_iter()
+            .filter(|h| faces.contains(&h.frame))
+            .cloned()
+            .collect();
+        out.push(Unholed {
+            connector: c.uid,
+            source,
+            old,
+            fasteners,
+        });
+    }
+    out
+}
+
+/// `build_upgrade`'s last step (mitcad#3653): the fasteners of a connector
+/// that sit on a face frame its source now lists hole frames for go, and
+/// the face's fasteners go into its holes over a slot, as `build_connect`
+/// places them now; the connector stays where it is. Adds the connectors
+/// and their new fasteners to `moved`. Once done, nothing sits on such a
+/// face frame: a second upgrade changes nothing.
+fn fill_holes<K: Kernel>(
+    doc: &mut Document<K>,
+    mut moved: Vec<ComponentUid>,
+) -> Result<Vec<ComponentUid>, ModelError> {
+    let found = unholed(doc);
+    if found.is_empty() {
+        return Ok(moved);
+    }
+    doc.recompute();
+    let slots = host_slots(doc);
+    let active = doc.build_host();
+    doc.state().editable(active)?;
+    // Each connector: the plans that remove its old fasteners, where it
+    // is, its part and the new fasteners.
+    let mut work = Vec::new();
+    for item in found {
+        let (Some(path), Some(part)) = (
+            doc.placed_in_host(item.connector),
+            doc.part_info(item.connector).and_then(|i| i.part),
+        ) else {
+            continue;
+        };
+        let Ok((mounts, bodies)) = evaluated_bodies(doc, &item.source, &[]) else {
+            continue;
+        };
+        let placement = doc.path_transform(&path);
+        let mut warnings = Vec::new();
+        let Ok((pieces, _)) = fastener_pieces(
+            doc,
+            &item.source,
+            &item.fasteners,
+            &mounts,
+            &bodies,
+            &placement,
+            &slots,
+            &mut warnings,
+        ) else {
+            continue;
+        };
+        let removals: Vec<RemovePlan> = item
+            .old
+            .iter()
+            .filter_map(|c| doc.plan_remove(*c).ok())
+            .collect();
+        if removals.len() != item.old.len() {
+            continue;
+        }
+        work.push((item.connector, item.old, removals, path, part, pieces));
+    }
+    if work.is_empty() {
+        return Ok(moved);
+    }
+    let made = doc.apply(|state| {
+        let mut made = Vec::new();
+        for (connector, old, removals, path, part, pieces) in &work {
+            for plan in removals {
+                apply_remove(state, plan)?;
+            }
+            let mut adds = Vec::new();
+            for piece in pieces {
+                let mut piece = piece.clone();
+                piece.b.occurrence = OccurrencePath(path.clone());
+                if let GeomRef::Mount { feature, .. } = &mut piece.b.geometry {
+                    *feature = *part;
+                }
+                piece.record.added_by = Some(*connector);
+                let (c, _, _) = make_piece(state, &piece, active)?;
+                adds.push(c);
+            }
+            if let Some(record) = state
+                .assembly
+                .component_mut(*connector)
+                .and_then(|c| c.build.as_mut())
+            {
+                record
+                    .adds
+                    .retain(|item| !matches!(item, BuildItem::Component(c) if old.contains(c)));
+                record
+                    .adds
+                    .extend(adds.iter().map(|c| BuildItem::Component(*c)));
+            }
+            made.push(*connector);
+            made.extend(adds);
+        }
+        Ok(("Put connectors' fasteners in their holes".to_owned(), made))
+    })?;
+    for c in made {
+        if !moved.contains(&c) {
+            moved.push(c);
+        }
+    }
+    Ok(moved)
+}
+
 /// A joint's definition in command form.
 fn joint_input<K: Kernel>(doc: &Document<K>, joint: FeatureUid) -> Option<JointDef<ValueInput>> {
     let entry = doc.feature(joint)?;
@@ -761,8 +1321,24 @@ pub trait ConnectBuild<K: Kernel> {
     /// recompute, no undo step) when there are none.
     fn build_upgrade(&mut self) -> Result<Vec<ComponentUid>, ModelError>;
 
-    /// Places a connector at a junction (`build_connect`).
+    /// Places a connector at a junction (`build_connect`): with `slot`
+    /// `each`, one on each slot of the side, in one undo step.
     fn build_connect(&mut self, input: &ConnectInput) -> Result<Placed, ModelError>;
+
+    /// Plans what `build_connect` places (mitcad#3654): one connector, or
+    /// with `slot` `each` one on each slot of the side, the first slot's
+    /// first.
+    fn plan_connects(&self, input: &ConnectInput) -> Result<Vec<ConnectPlan>, ModelError>;
+
+    /// `build_edit` of a slot connector's Flip and Slot (mitcad#3654): it is
+    /// placed anew at its junction with them (its holes too; its fasteners
+    /// stay on its frames), and its record keeps them. None when the edit
+    /// has neither or the component is no connector.
+    fn edit_connector(
+        &mut self,
+        component: ComponentUid,
+        input: &crate::place::EditInput,
+    ) -> Result<Option<Vec<String>>, ModelError>;
 
     /// Plans a panel on a picked face of a frame's profile.
     fn plan_panel(&self, input: &PanelInput) -> Result<PanelPlan, ModelError>;
@@ -855,9 +1431,16 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             .iter()
             .find(|m| m.frame != mate_a.frame)
             .cloned();
-        let own_a = *mounts
-            .get(&mate_a.frame)
-            .ok_or_else(|| refuse(format!("{label} has no frame {}", mate_a.frame)))?;
+        // Flip swaps the mates (mitcad#3654): only when both go on the same
+        // kind of frame, so that either goes where the other did.
+        let flips = mate_b
+            .as_ref()
+            .is_some_and(|m| m.to == mate_a.to && mounts.contains_key(&m.frame));
+        if input.flip && !flips {
+            return Err(refuse(format!(
+                "{label} does not flip: it has no second leg that goes where its first does"
+            )));
+        }
         let a_path = self
             .placed_in_host(a.component)
             .ok_or_else(|| refuse(format!("{} is not placed in the BUILD host", a.name)))?;
@@ -881,75 +1464,227 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             .iter()
             .filter(|(n, _)| a.frame_kind(n) == mate_a.to)
             .collect();
-        let (a_frame_name, a_frame) = candidates
-            .iter()
-            .max_by(|x, y| {
-                let d = |t: &Transform| dot(world_a.apply_vector(z_axis(t)), b_axis);
-                d(x.1).total_cmp(&d(y.1))
-            })
-            .map(|(n, t)| ((*n).clone(), **t))
-            .ok_or_else(|| refuse(format!("{} has no {} frame for {label}", a.name, mate_a.to)))?;
-        // How far from the corner the first mate is, and which way its arm
-        // to b turns.
-        let (h, turn) = match &mate_b {
-            Some(m) => match mounts.get(&m.frame) {
-                Some(own_b) => {
-                    let n_b = z_axis(own_b);
-                    let h = dot(sub(own_a.translation, own_b.translation), n_b).abs();
-                    let c = dot(x_axis(&own_a), n_b);
-                    let turn = if a_end_b { c < 0.0 } else { c > 0.0 };
-                    (h, turn)
-                }
-                None => (0.0, false),
-            },
-            None => (0.0, false),
+        let facing = |t: &Transform| dot(world_a.apply_vector(z_axis(t)), b_axis);
+        // The frames of that side (mitcad#3654): every frame turned as far
+        // towards b, by their numbers (`_10` after `_9`). The first rule
+        // took the last of them by name.
+        let side: Vec<(String, Transform)> = match rule {
+            ConnectRule::First => candidates
+                .iter()
+                .max_by(|x, y| facing(x.1).total_cmp(&facing(y.1)))
+                .map(|(n, t)| vec![((*n).clone(), **t)])
+                .unwrap_or_default(),
+            ConnectRule::Current => {
+                let best = candidates
+                    .iter()
+                    .map(|(_, t)| facing(t))
+                    .fold(f64::NEG_INFINITY, f64::max);
+                let mut side: Vec<(String, Transform)> = candidates
+                    .iter()
+                    .filter(|(_, t)| facing(t) >= best - 1e-6)
+                    .map(|(n, t)| ((*n).clone(), **t))
+                    .collect();
+                side.sort_by(|x, y| {
+                    slot_number(&x.0)
+                        .cmp(&slot_number(&y.0))
+                        .then_with(|| x.0.cmp(&y.0))
+                });
+                side
+            }
         };
+        if side.is_empty() {
+            return Err(refuse(format!(
+                "{} has no {} frame for {label}",
+                a.name, mate_a.to
+            )));
+        }
+        // Across the side, the canonical way (mitcad#3654): the slots' y
+        // axis (their x runs along a, their z out of the side).
+        let across = canonical(world_a.apply_vector(parts(&side[0].1)[2]));
+        let at_of = |t: &Transform| world_a.apply_point(t.translation);
+        let index = match input.slot {
+            Some(SlotChoice::Number(n)) => {
+                let n = n as usize;
+                if !(1..=side.len()).contains(&n) {
+                    return Err(refuse(format!(
+                        "there is no slot {n} on that side of {}: slots on it: {}",
+                        a.name,
+                        side.len()
+                    )));
+                }
+                n - 1
+            }
+            // `each` is planned slot by slot (`plan_connects`); alone, the
+            // first.
+            Some(SlotChoice::Each) => 0,
+            // The default: the first slot by its place across the side, not
+            // by its name.
+            None => (1..side.len()).fold(0, |best, k| {
+                if dot(at_of(&side[k].1), across) < dot(at_of(&side[best].1), across) - 1e-6 {
+                    k
+                } else {
+                    best
+                }
+            }),
+        };
+        let (a_frame_name, a_frame) = side[index].clone();
+        // How far from the corner the first mate is, and which way its arm
+        // to b turns, measured from b's face where a's slot crosses it.
+        let slot = world_a.after(&a_frame);
+        let along = x_axis(&slot);
+        let towards_b = if a_end_b { along } else { scale(along, -1.0) };
         // Where b's face towards a crosses a's slot, from a's end A: the
         // connector's corner seats there (mitcad#1115). On b's side that is
         // a's end itself; where two mitred ends meet, b's inner face lies
         // a section further in. Only along a slot: its x runs along a.
-        let slot = world_a.after(&a_frame);
-        let along = x_axis(&slot);
-        let towards_b = if a_end_b { along } else { scale(along, -1.0) };
         let seat = if rule == ConnectRule::Current && a.frame_kind(&a_frame_name) == "slot" {
             face_along(self, &b, slot.translation, along, towards_b)
         } else {
             None
         };
-        let (value, tx) = match (a_end_b, a.length) {
-            (true, Some((id, l))) => {
-                let back = seat.map_or(0.0, |s| snap(l - s));
-                let d = h + back;
-                (
-                    ValueInput::Name(format!(
-                        "{} - {}",
-                        self.parameters().name(id),
-                        mitcad_model::internal::build::round(d)
-                    )),
-                    l - d,
-                )
-            }
-            // A profile without a length parameter (library profiles name
-            // `build.length`; a part of another source may not): its end B is known only by the seat measured from end A, the
-            // connector `h` back from it (mitcad#1150); without a seat it
-            // stays `h` from the slot's origin, as before.
-            (true, None) => {
-                let tx = seat.map_or(h, |s| snap(s - h));
-                (ValueInput::Number(tx), tx)
-            }
-            (false, _) => {
-                let d = h + seat.map_or(0.0, snap);
-                (ValueInput::Number(d), d)
-            }
+        // The connector with mate `first` on a's frame and `second` on b.
+        let seat_with = |first: &crate::Mate, second: Option<&crate::Mate>| {
+            let own_first = *mounts
+                .get(&first.frame)
+                .ok_or_else(|| refuse(format!("{label} has no frame {}", first.frame)))?;
+            let (h, turn) = match second.and_then(|m| mounts.get(&m.frame)) {
+                Some(own_second) => {
+                    let n_b = z_axis(own_second);
+                    let h = dot(sub(own_first.translation, own_second.translation), n_b).abs();
+                    let c = dot(x_axis(&own_first), n_b);
+                    let turn = if a_end_b { c < 0.0 } else { c > 0.0 };
+                    (h, turn)
+                }
+                None => (0.0, false),
+            };
+            let (value, tx) = match (a_end_b, a.length) {
+                (true, Some((id, l))) => {
+                    let back = seat.map_or(0.0, |s| snap(l - s));
+                    let d = h + back;
+                    (
+                        ValueInput::Name(format!(
+                            "{} - {}",
+                            self.parameters().name(id),
+                            mitcad_model::internal::build::round(d)
+                        )),
+                        l - d,
+                    )
+                }
+                // A profile without a length parameter (library profiles name
+                // `build.length`; a part of another source may not): its end B
+                // is known only by the seat measured from end A, the
+                // connector `h` back from it (mitcad#1150); without a seat it
+                // stays `h` from the slot's origin, as before.
+                (true, None) => {
+                    let tx = seat.map_or(h, |s| snap(s - h));
+                    (ValueInput::Number(tx), tx)
+                }
+                (false, _) => {
+                    let d = h + seat.map_or(0.0, snap);
+                    (ValueInput::Number(d), d)
+                }
+            };
+            let angle = if turn { PI } else { 0.0 };
+            let frame_b = self
+                .path_transform(&a_path)
+                .after(&a_frame)
+                .after(&Transform::translation([tx, 0.0, 0.0]));
+            let placement = frame_b
+                .after(&mitcad_model::internal::joints::alignment(angle, 0.0, true))
+                .after(&inverse(&own_first));
+            Ok::<Seated, ModelError>(Seated {
+                own: first.frame.clone(),
+                value,
+                tx,
+                angle,
+                placement,
+            })
         };
-        let angle = if turn { PI } else { 0.0 };
-        let frame_b = self
-            .path_transform(&a_path)
-            .after(&a_frame)
-            .after(&Transform::translation([tx, 0.0, 0.0]));
-        let placement = frame_b
-            .after(&mitcad_model::internal::joints::alignment(angle, 0.0, true))
-            .after(&inverse(&own_a));
+        let unflipped = seat_with(&mate_a, mate_b.as_ref())?;
+        let swapped = match &mate_b {
+            Some(m) if flips => Some(seat_with(m, Some(&mate_a))?),
+            _ => None,
+        };
+        // The default side (mitcad#3654), the same whichever profile is a:
+        // the body's centre (a side wall's edge) towards the middle of a's
+        // side, else the canonical way across it; a connector whose legs
+        // differ, its first mate on the profile nearer level (then nearer
+        // across Y); one the same either way as it is.
+        let host = self.host_placement();
+        let centre = body_centre(self, &bodies);
+        let slot_at = at_of(&a_frame);
+        let towards = if side.len() >= 2 {
+            let middle = scale(
+                side.iter().fold([0.0; 3], |m, (_, t)| add(m, at_of(t))),
+                1.0 / side.len() as f64,
+            );
+            let off = dot(sub(middle, slot_at), across);
+            if off.abs() > 1e-6 {
+                scale(across, off.signum())
+            } else {
+                across
+            }
+        } else {
+            across
+        };
+        let default_flip = match (&swapped, centre) {
+            (Some(p1), Some(c)) if rule == ConnectRule::Current => {
+                let c0 = host.after(&unflipped.placement).apply_point(c);
+                let c1 = host.after(&p1.placement).apply_point(c);
+                let lean = dot(sub(c1, c0), towards);
+                if lean.abs() > LEAN {
+                    lean > 0.0
+                } else if norm(sub(c1, c0)) > LEAN {
+                    // Nearer level, then nearer across Y: |z|, then |y| of
+                    // the axis.
+                    let key = |axis: V3| (axis[2].abs(), axis[1].abs());
+                    let ka = key(world_of(self, &a).apply_vector([0.0, 0.0, 1.0]));
+                    let kb = key(world_of(self, &b).apply_vector([0.0, 0.0, 1.0]));
+                    if (kb.0 - ka.0).abs() > 1e-6 {
+                        kb.0 < ka.0
+                    } else {
+                        kb.1 < ka.1 - 1e-6
+                    }
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        };
+        let flipped = swapped.is_some() && (default_flip != input.flip);
+        let seated = match swapped {
+            Some(p1) if flipped => p1,
+            _ => unflipped,
+        };
+        let tx = seated.tx;
+        // Which way across the slot its body leans, as placed (a move
+        // across to the side's middle below moves its body and the line
+        // alike).
+        let leans = centre.and_then(|c| {
+            let off = dot(
+                sub(host.after(&seated.placement).apply_point(c), slot_at),
+                across,
+            );
+            (off.abs() > LEAN).then(|| scale(across, off.signum()))
+        });
+        // Centred across a's side when more of its holes lie over slots
+        // there (mitcad#3653), unless the user chose its slot
+        // (mitcad#3654); the first rule (`build_upgrade`'s "where it was")
+        // knew no holes.
+        let profile_slots = host_slots(self);
+        let (a_frame_name, placement) = if rule == ConnectRule::Current && input.slot.is_none() {
+            centred_on_side(
+                self,
+                &a,
+                &a_path,
+                (a_frame_name, a_frame),
+                (&connector, &mounts),
+                seated.placement,
+                &profile_slots,
+            )
+        } else {
+            (a_frame_name, seated.placement)
+        };
         let designation =
             crate::parts::designation(&source.def, source.config.as_deref(), &BTreeMap::new());
         let name = input.name.clone().unwrap_or_else(|| {
@@ -965,23 +1700,38 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             name,
             kind: JointKind::Slider,
             slide: SlideAxis::X,
-            own: Some(mate_a.frame.clone()),
+            own: Some(seated.own.clone()),
             own_override: None,
             b: origin_of(&a_path, a_part, &a_frame_name),
             flip: true,
-            angle,
-            slide_value: Some((Motion::Tx, value)),
+            angle: seated.angle,
+            slide_value: Some((Motion::Tx, seated.value)),
             record: BuildRecord {
                 role: BuildRole::Connector,
                 junction: Some(junction.id.clone()),
                 rule: Some(CONNECT_RULE),
+                // The user's choices, kept to place it anew (mitcad#3654).
+                connector_flip: input.flip,
+                connector_slot: match input.slot {
+                    Some(SlotChoice::Number(n)) => Some(n),
+                    _ => None,
+                },
                 ..BuildRecord::default()
             },
         };
         let mut warnings = Vec::new();
         // Its fasteners on their frames.
         let (fasteners, fastener_frames) = if input.fasteners {
-            fastener_pieces(self, &source, &mounts, &bodies, &placement, &mut warnings)?
+            fastener_pieces(
+                self,
+                &source,
+                &connector.fasteners,
+                &mounts,
+                &bodies,
+                &placement,
+                &profile_slots,
+                &mut warnings,
+            )?
         } else {
             (Vec::new(), Vec::new())
         };
@@ -1046,6 +1796,12 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             warnings,
             designation,
             junction,
+            flipped,
+            flips,
+            slot: u32::try_from(index + 1).unwrap_or(u32::MAX),
+            slots: u32::try_from(side.len()).unwrap_or(u32::MAX),
+            slot_frame: a_frame_name,
+            leans,
         })
     }
 
@@ -1057,7 +1813,11 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         if self.is_wood_connect(input) {
             return self.build_wood_connect(input);
         }
-        let plan = self.plan_connect(input)?;
+        // One connector, or one on each slot of the side (mitcad#3654).
+        let plans = self.plan_connects(input)?;
+        let Some(plan) = plans.first() else {
+            return Err(refuse("nothing to connect"));
+        };
         let active = self.build_host();
         self.state().editable(active)?;
         let label = format!(
@@ -1069,32 +1829,31 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             }
         );
         self.apply(|state| {
-            let (made, occurrence, part) = make_piece(state, &plan.connector, active)?;
-            let mut adds = Vec::new();
-            for fastener in &plan.fasteners {
-                let mut fastener = fastener.clone();
-                fastener.b.occurrence = OccurrencePath(vec![occurrence]);
-                if let GeomRef::Mount { feature, .. } = &mut fastener.b.geometry {
-                    *feature = part;
-                }
-                fastener.record.added_by = Some(made);
-                let (c, _, _) = make_piece(state, &fastener, active)?;
-                adds.push(BuildItem::Component(c));
+            let mut made_all = Vec::new();
+            let mut holes_made: Vec<serde_json::Value> = Vec::new();
+            for plan in &plans {
+                // A hole two connectors of `each` both need is cut once.
+                let holes: Vec<Hole> = plan
+                    .holes
+                    .iter()
+                    .filter(|h| !holes_made.contains(&h.def))
+                    .cloned()
+                    .collect();
+                holes_made.extend(holes.iter().map(|h| h.def.clone()));
+                made_all.push(make_connector(state, plan, &holes, active)?);
             }
-            for hole in &plan.holes {
-                let def: FeatureDef<ValueInput> = serde_json::from_value(hole.def.clone())
-                    .map_err(|e| refuse(format!("the connector's hole: {e}")))?;
-                let uid = add_feature(state, def, hole.component)?;
-                adds.push(BuildItem::Feature(uid));
-            }
-            let record = state
+            let (made, occurrence, part, adds) = made_all[0].clone();
+            let joint = state
                 .assembly
-                .component_mut(made)
-                .and_then(|c| c.build.as_mut())
-                .expect("made");
-            record.adds = adds.clone();
-            let joint = record.joint;
+                .component(made)
+                .and_then(|c| c.build.as_ref())
+                .and_then(|r| r.joint);
             let name = state.assembly.name(made);
+            let members = if made_all.len() > 1 {
+                made_all.iter().map(|m| m.0).collect()
+            } else {
+                Vec::new()
+            };
             Ok((
                 label,
                 Placed {
@@ -1109,10 +1868,204 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                     place: "junction",
                     fits: None,
                     set: Vec::new(),
-                    members: Vec::new(),
+                    members,
                 },
             ))
         })
+    }
+
+    fn plan_connects(&self, input: &ConnectInput) -> Result<Vec<ConnectPlan>, ModelError> {
+        if input.slot != Some(SlotChoice::Each) {
+            return Ok(vec![self.plan_connect(input)?]);
+        }
+        let one = |n: u32| {
+            self.plan_connect(&ConnectInput {
+                slot: Some(SlotChoice::Number(n)),
+                ..input.clone()
+            })
+        };
+        let first = one(1)?;
+        let mut plans = Vec::new();
+        for n in 2..=first.slots {
+            plans.push(one(n)?);
+        }
+        plans.insert(0, first);
+        Ok(plans)
+    }
+
+    fn edit_connector(
+        &mut self,
+        component: ComponentUid,
+        input: &crate::place::EditInput,
+    ) -> Result<Option<Vec<String>>, ModelError> {
+        if input.flip.is_none() && input.slot.is_none() {
+            return Ok(None);
+        }
+        let Some(info) = self.part_info(component) else {
+            return Ok(None);
+        };
+        if info.record.role != BuildRole::Connector {
+            if input.slot.is_some() {
+                return Err(refuse(format!(
+                    "{} is no connector: Slot is a connector's",
+                    info.name
+                )));
+            }
+            return Ok(None);
+        }
+        let (Some(junction), Some(joint), Some(id), Some(part)) = (
+            info.record.junction.clone(),
+            info.record.joint,
+            info.record.source,
+            info.part,
+        ) else {
+            return Err(refuse(format!(
+                "{} is not placed at a junction: it has no Flip or Slot",
+                info.name
+            )));
+        };
+        if input.at.is_some()
+            || input.rotate.is_some()
+            || input.length.is_some()
+            || input.ends.is_some()
+            || input.tilt.is_some()
+            || input.config.is_some()
+            || !input.parameters.is_empty()
+            || input.machining.is_some()
+        {
+            return Err(refuse(
+                "a connector's Flip and Slot are edited on their own: send the other fields in another build_edit",
+            ));
+        }
+        let config = info.def.as_ref().and_then(|d| d.config.clone());
+        let Some(source) = held_source(self, id, config.clone()) else {
+            return Err(refuse(format!("{}'s source is gone", info.name)));
+        };
+        // Slot connectors only: timber's are placed by their own rules.
+        if source.meta.wood.is_some()
+            || source.meta.connector.as_ref().is_some_and(|c| c.is_outer())
+        {
+            return Err(refuse(format!(
+                "{} is no slot connector: it has no Flip or Slot",
+                info.name
+            )));
+        }
+        let flip = input.flip.unwrap_or(info.record.connector_flip);
+        let slot = input.slot.or(info.record.connector_slot);
+        // Its holes are placed anew with it when it has them all.
+        let holes: Vec<FeatureUid> = info
+            .record
+            .adds
+            .iter()
+            .filter_map(|item| match item {
+                BuildItem::Feature(f) => Some(*f),
+                BuildItem::Component(_) => None,
+            })
+            .collect();
+        // The hardware it brought, placed anew in its holes over slots
+        // where it now stands (mitcad#3653), when all of it can go.
+        let old: Vec<ComponentUid> = info
+            .record
+            .adds
+            .iter()
+            .filter_map(|item| match item {
+                BuildItem::Component(c) => Some(*c),
+                BuildItem::Feature(_) => None,
+            })
+            .collect();
+        let removals: Vec<RemovePlan> = old
+            .iter()
+            .filter_map(|c| self.plan_remove(*c).ok())
+            .collect();
+        let refit = !old.is_empty() && removals.len() == old.len();
+        let path = self
+            .placed_in_host(component)
+            .ok_or_else(|| refuse(format!("{} is not placed in the BUILD host", info.name)))?;
+        let active = self.build_host();
+        let plan = self.plan_connect(&ConnectInput {
+            junction,
+            part: PartInput {
+                source: Some(id),
+                config,
+                ..PartInput::default()
+            },
+            fasteners: refit,
+            machining: !holes.is_empty(),
+            flip,
+            slot: slot.map(SlotChoice::Number),
+            ..ConnectInput::default()
+        })?;
+        let mut def = joint_input(self, joint)
+            .ok_or_else(|| refuse(format!("{}'s joint is gone", info.name)))?;
+        let piece = &plan.connector;
+        if let Some(own) = &piece.own {
+            def.a.geometry = GeomRef::Mount {
+                feature: part,
+                name: own.clone(),
+            };
+        }
+        def.b = piece.b.clone();
+        def.flip = piece.flip;
+        def.angle = (piece.angle.abs() > 1e-12).then_some(ValueInput::Number(piece.angle));
+        if let Some((motion, value)) = &piece.slide_value {
+            def.position.insert(*motion, value.clone());
+        }
+        let mut hole_defs = Vec::new();
+        if holes.len() == plan.holes.len() {
+            for (uid, hole) in holes.iter().zip(&plan.holes) {
+                let hole_def: FeatureDef<ValueInput> = serde_json::from_value(hole.def.clone())
+                    .map_err(|e| refuse(format!("the connector's hole: {e}")))?;
+                hole_defs.push((*uid, hole_def));
+            }
+        }
+        let mut changed = Vec::new();
+        if input.flip.is_some() {
+            changed.push("flip".to_owned());
+        }
+        if input.slot.is_some() {
+            changed.push("slot".to_owned());
+        }
+        let label = format!("Edit {}", info.name);
+        self.apply(|state| {
+            state.edit_feature(joint, &FeatureDef::Joint(def.clone()))?;
+            for (uid, hole_def) in &hole_defs {
+                state.edit_feature(*uid, hole_def)?;
+            }
+            let mut adds = Vec::new();
+            if refit {
+                for plan in &removals {
+                    apply_remove(state, plan)?;
+                }
+                for piece in &plan.fasteners {
+                    let mut piece = piece.clone();
+                    piece.b.occurrence = OccurrencePath(path.clone());
+                    if let GeomRef::Mount { feature, .. } = &mut piece.b.geometry {
+                        *feature = part;
+                    }
+                    piece.record.added_by = Some(component);
+                    let (c, _, _) = make_piece(state, &piece, active)?;
+                    adds.push(c);
+                }
+            }
+            if let Some(record) = state
+                .assembly
+                .component_mut(component)
+                .and_then(|c| c.build.as_mut())
+            {
+                record.connector_flip = flip;
+                record.connector_slot = slot;
+                if refit {
+                    record
+                        .adds
+                        .retain(|item| !matches!(item, BuildItem::Component(c) if old.contains(c)));
+                    record
+                        .adds
+                        .extend(adds.iter().map(|c| BuildItem::Component(*c)));
+                }
+            }
+            Ok((label, ()))
+        })?;
+        Ok(Some(changed))
     }
 
     fn build_upgrade(&mut self) -> Result<Vec<ComponentUid>, ModelError> {
@@ -1132,7 +2085,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         // Fasteners of the current rule held the wrong way (mitcad#2001).
         let reversed = reversed_fasteners(self);
         if first.is_empty() && reversed.is_empty() {
-            return Ok(Vec::new());
+            return fill_holes(self, Vec::new());
         }
         // A test hook (mitcad#1151): with MITCAD_TEST_BUILD_UPGRADE_REFUSED
         // set, a design with parts of the first rule is refused as an edit
@@ -1223,7 +2176,10 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             };
             let washer_of = |frame: &str| -> Option<String> {
                 let meta = source.meta.connector.as_ref()?;
-                let f = meta.fasteners.iter().find(|f| f.frame == frame)?;
+                let f = meta
+                    .fasteners
+                    .iter()
+                    .find(|f| f.frame == frame || f.frames.iter().any(|h| h == frame))?;
                 Some(f.washer.as_ref()?.component.clone())
             };
             // Each frame's hardware: (component, joint, its definition,
@@ -1308,7 +2264,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             }
         }
         if edits.is_empty() {
-            return Ok(Vec::new());
+            return fill_holes(self, Vec::new());
         }
         self.apply(|state| {
             for (joint, def) in &edits {
@@ -1325,7 +2281,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             }
             Ok(("Place connectors by the current rule".to_owned(), ()))
         })?;
-        Ok(moved)
+        fill_holes(self, moved)
     }
 
     fn plan_panel(&self, input: &PanelInput) -> Result<PanelPlan, ModelError> {

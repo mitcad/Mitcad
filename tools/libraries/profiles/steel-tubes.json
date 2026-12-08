@@ -5,7 +5,7 @@
     "Furniture tubes: EN 10305-5:2016 Table 6, the square sizes of welded cold-sized square precision tubes (E195, E220, E235; +CR1). Corners: T <= 2.5 mm outer 0.5 T with a sharp inner corner; T 3 to 4 mm outer 1.75 T, inner 0.75 T. Tolerances: the side as each size gives; the wall T <= 1.5 mm +-0.15 mm, over 1.5 mm +-0.1 T or +-0.35 mm, whichever is smaller.",
     "Density 7850 kg/m3: the sections are modelled exactly, so a row's mass per metre is the standard's (CHS 48.3x3.2 3.56 kg/m, SHS 40x40x3 3.30 kg/m, 30x30x1.5 1.34 kg/m).",
     "Rectangular tubes (mitcad#892): EN 10219-2 cold-formed rectangular hollow sections from 40x20 to 400x300, with the square tubes' corner radii (RHS 100x50x4 8.59 kg/m); EN 10305-5:2016 Table 6, the rectangular sizes of the furniture tubes from 20x10 to 120x60, with their corners and tolerances (40x20x2 1.75 kg/m). Width x height, the width the longer side.",
-    "Stainless tubes (mitcad#892): EN ISO 1127 Table 3, the outside diameters and wall thicknesses of austenitic stainless steel tubes up to 323.9 mm (the sizes of EN 10216-5 seamless and EN 10217-7 welded tubes), at the standard's conventional density 7970 kg/m3 (42.4x2 2.02 kg/m).",
+    "Stainless tubes (mitcad#892): EN ISO 1127 Table 3, the outside diameters and wall thicknesses of austenitic stainless steel tubes up to 323.9 mm (the sizes of EN 10216-5 seamless and EN 10217-7 welded tubes), at the standard's conventional density 7970 kg/m3 (42.4x2 2.02 kg/m), the mass per metre the cut list shows. The placed tube is of the built-in Stainless Steel (mitcad#3675: its build material 8000 kg/m3, 0.4 % above the standard's density, which no built-in material has).",
     "Inch tubes (mitcad#1328): ASTM A500 cold-formed welded square and rectangular hollow structural sections (HSS, Grade B/C), the sizes and nominal wall thicknesses (decimal gauge walls 0.065, 0.083, 0.100, 0.120, 0.134, 0.238 in and fractions 1/8 to 7/8 in) checked against a producer's published A500 section property tables (Atlas Tube, 'ASTM A500 Section Properties - Squares' and '- Rectangles', the sizes of 1 to 12 in). Written by us from those dimensions in inches, stored in mm (25.4 mm per inch). Corners for calculation: outer radius 2 t, inner radius t on the nominal wall t; with them a row's mass per metre is the tables' nominal weight within 0.5 % (HSS 3x3x3/16 6.87 lb/ft = 10.22 kg/m, 4x4x1/4 12.21 lb/ft, 4x2x1/4 8.81 lb/ft, 1x1x0.083 0.98 lb/ft). Stock lengths 20 ft (6096 mm) and 24 ft (7315.2 mm).",
     "ASTM A513 mechanical tubing (mitcad#1328) is left out: no published size table with corner radii for calculation could be verified (the standard gives maximum corner radii and no list of sizes).",
     "Tubes of a typed size (mitcad#1328): a square and a rectangular tube whose sides and wall are typed (an open configuration table, B or W and H 10 to 400 mm, T 0.5 to 20 mm), with EN 10219-2's corner radii for calculation as formulas of T; the rules refuse a wall of a third of the side or more and corners that do not fit the side. The parameter A is the section's exact area, which the cut list's mass reads (build.area_parameter); the rows are named presets."
@@ -368,7 +368,7 @@
       "appearance": "stainless",
       "build": {
         "role": "profile",
-        "material": {"density": 7970},
+        "material": {"density": 8000},
         "length": {"parameter": "L", "min": 10, "max": 6000, "default": 1000, "stock": [6000]}
       }
     },

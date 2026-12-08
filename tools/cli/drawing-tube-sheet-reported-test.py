@@ -35,8 +35,13 @@ the sheet draws (`stroke sheet`, both in view millimetres) and checks:
   with it off, in the trace, the SVG and the PDF.
 
 The cases: the report's styles; Hidden Edges off in every view; Tangent
-Edges off in every view. Skipped when the folder or the archive is not
-there.
+Edges off in every view. The reporter's own design of GitHub #982, whose
+archive is in `github-982/` under MITCAD_MITCAD_REPORTED (mitcad#3271),
+holds the same body (only its paint and the order of the Shell's removed
+ends differ) with the report's drawing as saved: its Drawing1 is written
+as it is, without an edit, and checked as the report's styles are. Each
+design is skipped when its folder or archive is not there, the test when
+neither is.
 
   python3 drawing-tube-sheet-reported-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -51,9 +56,10 @@ import subprocess
 import sys
 import zipfile
 
-ARCHIVE = "da176d16"  # the reporter's archive
-DESIGN = "ddf7f403"  # the design in it
-FOLDER = "github-686"
+# The reports' folders under MITCAD_MITCAD_REPORTED, each with the content
+# ids of the reporter's archive and of the design in it.
+GITHUB_686 = ("github-686", "da176d16", "ddf7f403")  # given the report's views by edits
+GITHUB_982 = ("github-982", "5d7e18ee", "523cdb36")  # the report's drawing as saved
 SKIP = "drawing tube sheet reported: skipped"
 TIMEOUT = 600
 DRAWING = "D1"
@@ -107,27 +113,31 @@ def content_id(path):
         return hashlib.sha256(f.read()).hexdigest()[:8]
 
 
-def find_design(work):
+def find_design(work, source):
+    """The design of a report's archive, unpacked into a folder of its own
+    in WORK (both reports' designs have the same file name), or None when
+    the folder or the archive is not there."""
+    name, archive_id, design_id = source
     reported = os.environ.get("MITCAD_MITCAD_REPORTED", "")
-    folder = os.path.join(reported, FOLDER)
+    folder = os.path.join(reported, name)
     if not reported or not os.path.isdir(folder):
-        print(f"{SKIP} (MITCAD_MITCAD_REPORTED/{FOLDER} is not there)")
+        print(f"not run: MITCAD_MITCAD_REPORTED/{name} is not there")
         return None
     archives = [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.endswith(".zip")]
-    archive = next((a for a in archives if content_id(a) == ARCHIVE), None)
+    archive = next((a for a in archives if content_id(a) == archive_id), None)
     if archive is None:
-        print(f"{SKIP} (no archive {ARCHIVE} in {folder})")
+        print(f"not run: no archive {archive_id} in {folder}")
         return None
-    unpacked = os.path.join(work, "unpacked")
+    unpacked = os.path.join(work, "unpacked", name)
     os.makedirs(unpacked, exist_ok=True)
     with zipfile.ZipFile(archive) as z:
         z.extractall(unpacked)
     for root, _, names in os.walk(unpacked):
         for n in names:
             path = os.path.join(root, n)
-            if n.endswith(".mitcad") and content_id(path) == DESIGN:
+            if n.endswith(".mitcad") and content_id(path) == design_id:
                 return path
-    sys.exit(f"the archive {ARCHIVE} holds no design {DESIGN}")
+    sys.exit(f"the archive {archive_id} holds no design {design_id}")
 
 
 def styled(cli_path, work, design, index, styles):
@@ -307,12 +317,22 @@ def main():
     ap.add_argument("--work", required=True)
     args = ap.parse_args()
     os.makedirs(args.work, exist_ok=True)
-    design = find_design(args.work)
-    if design is None:
+    design = find_design(args.work, GITHUB_686)
+    saved = find_design(args.work, GITHUB_982)
+    if design is None and saved is None:
+        print(f"{SKIP} (neither report's archive is there)")
         return 0
     failures = []
-    for index, (name, styles, hidden, tangent) in enumerate(CASES, start=1):
-        path = styled(args.cli, args.work, design, index, styles)
+    runs = []
+    if design is not None:
+        for index, (name, styles, hidden, tangent) in enumerate(CASES, start=1):
+            runs.append((name, styled(args.cli, args.work, design, index, styles), index, hidden, tangent))
+    if saved is not None:
+        # The reporter's drawing as saved has the report's styles: hidden
+        # and tangent edges as the first case sets them.
+        _, _, hidden, tangent = CASES[0]
+        runs.append(("GitHub #982's drawing as saved", saved, "982", hidden, tangent))
+    for name, path, index, hidden, tangent in runs:
         trace, svg, pdf = export(args.cli, args.work, path, index)
         found, summary = check(name, traced(trace), svg, pdf, hidden, tangent)
         failures += found

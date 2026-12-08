@@ -7,6 +7,10 @@
 //! the router sits on must face up the setup's Z, and the operation's tool
 //! must be that bit (the same profile and sizes), so nothing is chosen
 //! twice.
+//!
+//! On a nest's sheet (mitcad#3698) the Router Edge's body stands for its
+//! copies there: its centre lines are run where each copy lies, as the
+//! other operations' picks are (`nest.rs`, `cam_nest_moves`).
 
 use std::sync::Arc;
 
@@ -27,6 +31,7 @@ const NOT_BUILT: &str = "The Router Edge the operation runs is not built or fail
 const OTHER_BIT: &str = "The operation's tool is not the router bit its Router Edge cuts with: choose a router bit of the same profile and sizes.";
 const NOT_UP: &str = "The face the Router Edge's router sits on does not face up the setup's Z axis: set the setup's work axes so that the router comes down onto it.";
 const NO_BIT: &str = "The setup's machine has no router bit like the one the Router Edge cuts with: add it to the machine's tool library.";
+const NOT_ON_SHEET: &str = "No part on this nest sheet has the Router Edge the operation runs: its part is on other sheets.";
 
 /// Adds `seg` to the end of a centre line: a straight one that goes on in
 /// line with the straight one before it (a run on past a free end, the
@@ -89,12 +94,14 @@ impl<K: Kernel> Document<K> {
     }
 
     /// What Router Edge milling's fingerprint follows: the Router Edge's
-    /// last build (its bit and centre lines) and where the occurrence
-    /// places its body, or why there is none.
+    /// last build (its bit and centre lines), where the occurrence places
+    /// its body and, on a nest's sheet, where its copies there lie
+    /// (mitcad#3698: nesting again moves the cut), or why there is none.
     pub(super) fn cam_router_fingerprint(
         &self,
         feature: FeatureUid,
         occurrence: &OccurrencePath,
+        sf: Option<&SetupFrame>,
         f: &mut Fingerprint,
     ) {
         let (body, run) = match self.cam_router_feature(feature) {
@@ -105,10 +112,11 @@ impl<K: Kernel> Document<K> {
             }
         };
         let _ = serde_json::to_writer(&mut *f, &*run);
-        match self.cam_input_placement(&CamInput::Body {
+        let input = CamInput::Body {
             body,
             occurrence: occurrence.clone(),
-        }) {
+        };
+        match self.cam_input_placement(&input) {
             Ok(placement) => {
                 for c in placement
                     .linear
@@ -123,10 +131,29 @@ impl<K: Kernel> Document<K> {
                 f.str(&e);
             }
         }
+        if let Some(sf) = sf
+            && sf.nest.is_some()
+        {
+            match self.cam_nest_moves(sf, &input) {
+                Ok(moves) => {
+                    f.u64(moves.len() as u64);
+                    for m in moves {
+                        for c in m.linear.iter().flatten().chain(&m.translation) {
+                            f.f64(*c);
+                        }
+                    }
+                }
+                Err(e) => {
+                    f.str(&e);
+                }
+            }
+        }
     }
 
     /// What Router Edge milling of `feature` with `tool` runs in the
-    /// setup's work coordinates, its body placed by `occurrence`.
+    /// setup's work coordinates, its body placed by `occurrence`; on a
+    /// nest's sheet where each copy of that body there lies (mitcad#3698),
+    /// the copies in the sheet's order.
     pub(super) fn cam_router_paths(
         &self,
         feature: FeatureUid,
@@ -141,39 +168,49 @@ impl<K: Kernel> Document<K> {
         if !run.bit.same_cutter(bit) {
             return Err(OTHER_BIT.to_owned());
         }
-        let placement = self.cam_input_placement(&CamInput::Body {
+        let input = CamInput::Body {
             body,
             occurrence: occurrence.clone(),
-        })?;
-        let axis = sf.frame.direction(placement.apply_vector(run.axis));
-        if axis[2] < (1.0 - 1e-6) * norm(axis) {
-            return Err(NOT_UP.to_owned());
+        };
+        let picked = self.cam_input_placement(&input)?;
+        // One move outside nests; one per copy on a nest's sheet, none
+        // when the sheet has no copy of the body.
+        let moves = self.cam_nest_moves(sf, &input)?;
+        if moves.is_empty() {
+            return Err(NOT_ON_SHEET.to_owned());
         }
-        let mut paths = Vec::with_capacity(run.chains.len());
+        let mut paths = Vec::with_capacity(run.chains.len() * moves.len());
         let mut bottom = None;
-        for chain in &run.chains {
-            let mut segs: Vec<outline::Seg> = Vec::new();
-            for curve in &chain.curves {
-                if let Some(piece) = outline::piece_of_curve(curve) {
-                    for seg in outline::work_segments(&piece.placed(&placement), &sf.frame) {
-                        join_straight(&mut segs, seg);
+        for moved in &moves {
+            let placement = moved.after(&picked);
+            let axis = sf.frame.direction(placement.apply_vector(run.axis));
+            if axis[2] < (1.0 - 1e-6) * norm(axis) {
+                return Err(NOT_UP.to_owned());
+            }
+            for chain in &run.chains {
+                let mut segs: Vec<outline::Seg> = Vec::new();
+                for curve in &chain.curves {
+                    if let Some(piece) = outline::piece_of_curve(curve) {
+                        for seg in outline::work_segments(&piece.placed(&placement), &sf.frame) {
+                            join_straight(&mut segs, seg);
+                        }
                     }
                 }
+                let (Some(first), Some(last)) = (segs.first(), segs.last()) else {
+                    continue;
+                };
+                bottom.get_or_insert(first.a[2]);
+                let mut vertices: Vec<Vertex> = segs
+                    .iter()
+                    .map(|s| Vertex::new(s.a[0], s.a[1], s.bulge))
+                    .collect();
+                paths.push(if chain.closed {
+                    Contour::closed(vertices)
+                } else {
+                    vertices.push(Vertex::line(last.b[0], last.b[1]));
+                    Contour::open(vertices)
+                });
             }
-            let (Some(first), Some(last)) = (segs.first(), segs.last()) else {
-                continue;
-            };
-            bottom.get_or_insert(first.a[2]);
-            let mut vertices: Vec<Vertex> = segs
-                .iter()
-                .map(|s| Vertex::new(s.a[0], s.a[1], s.bulge))
-                .collect();
-            paths.push(if chain.closed {
-                Contour::closed(vertices)
-            } else {
-                vertices.push(Vertex::line(last.b[0], last.b[1]));
-                Contour::open(vertices)
-            });
         }
         let bottom = bottom.ok_or_else(|| "The Router Edge has nothing to cut.".to_owned())?;
         Ok(RouterPaths {

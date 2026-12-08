@@ -50,8 +50,11 @@ constexpr double kRadiusSpread = 1.0e-3;
 
 // Whether the geometry kernel's draft tilts the face about its section by
 // a plane square to the pull direction: a plane not parallel to that
-// plane, a cylinder or cone about an axis along the pull direction, a
-// side extruded along it.
+// plane, a cone about an axis along the pull direction, a cylinder or a
+// side extruded along a direction that runs closer to the pull direction
+// than to that plane (an extruded outline's rounded end drafted about a
+// sloped plane is a side of the wall, port patch 3597, mitcad#3597; a
+// rounding along a rim runs across the pull direction and is no side).
 bool runs_along(const TopoDS_Face& face, const gp_Dir& pull) {
   const BRepAdaptor_Surface surface(face, false);
   const double square = 1.0 - Precision::Angular();
@@ -59,11 +62,11 @@ bool runs_along(const TopoDS_Face& face, const gp_Dir& pull) {
   case GeomAbs_Plane:
     return std::abs(surface.Plane().Axis().Direction().Dot(pull)) < square;
   case GeomAbs_Cylinder:
-    return std::abs(surface.Cylinder().Axis().Direction().Dot(pull)) >= square;
+    return std::abs(surface.Cylinder().Axis().Direction().Dot(pull)) > kSideAlongPull;
   case GeomAbs_Cone:
     return std::abs(surface.Cone().Axis().Direction().Dot(pull)) >= square;
   case GeomAbs_SurfaceOfExtrusion:
-    return std::abs(surface.Direction().Dot(pull)) >= square;
+    return std::abs(surface.Direction().Dot(pull)) > kSideAlongPull;
   default:
     return false;
   }

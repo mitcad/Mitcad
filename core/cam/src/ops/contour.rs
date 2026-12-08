@@ -571,6 +571,7 @@ pub fn contour_with_part(
     let space = EntrySpace {
         helix_fits: &fits,
         min_ramp: tool.radius(),
+        max_helix_step: None,
     };
     let tab_top = op.tabs.map(|t| op.depths.bottom + t.height);
     let mut b = PathBuilder::new();

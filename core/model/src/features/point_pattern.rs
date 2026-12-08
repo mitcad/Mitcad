@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Translation-only patterns driven by persistent point references (mitcad#197).
 
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -17,7 +19,7 @@ use super::{
 use mitcad_vec3::sub;
 
 use crate::assembly::{Assembly, inverse};
-use crate::ids::{BodyUid, ComponentUid, FeatureUid};
+use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::transform::Transform;
@@ -44,8 +46,156 @@ pub struct PointPatternDef<P = ParamId> {
     pub context: Option<OccurrencePath>,
     #[serde(default)]
     pub compute: ComputeOption,
+    /// Of components (mitcad#3657): the copies released from it, ordinary
+    /// occurrences now, which it no longer makes, by their sources and
+    /// targets ([`super::component_pattern::ReleasedCopy`]). An edit that
+    /// leaves it out keeps it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub released: Vec<super::component_pattern::ReleasedCopy>,
     #[serde(skip)]
     pub marker: PhantomData<P>,
+}
+
+/// A key of a [`PointMap`] with its value.
+type PointEntry<'a, V> = (&'a [OccurrenceUid], &'a PointReference, V);
+
+/// Values by a source occurrence path and a target point (mitcad#3760):
+/// the copies a Pattern at Points placed, or the targets and copies an
+/// edit has seen, found in one step each instead of a search of the
+/// whole list per target. A point reference has no hash of its own (it
+/// may hold coordinates), so the map hashes [`hash_point`], which equal
+/// references share, and tells apart the references of one hash by their
+/// equality. The first value of a key is kept, as a search of a list in
+/// its order finds.
+pub(crate) struct PointMap<'a, V> {
+    by_hash: HashMap<u64, Vec<PointEntry<'a, V>>>,
+}
+
+impl<V> Default for PointMap<'_, V> {
+    fn default() -> Self {
+        Self {
+            by_hash: HashMap::new(),
+        }
+    }
+}
+
+impl<'a, V> PointMap<'a, V> {
+    /// Keeps `value` for `source` and `target` unless the key has one
+    /// already; whether it was new.
+    pub(crate) fn insert(
+        &mut self,
+        source: &'a [OccurrenceUid],
+        target: &'a PointReference,
+        value: V,
+    ) -> bool {
+        let bucket = self
+            .by_hash
+            .entry(point_key_hash(source, target))
+            .or_default();
+        if bucket.iter().any(|(s, t, _)| *s == source && *t == target) {
+            return false;
+        }
+        bucket.push((source, target, value));
+        true
+    }
+
+    /// The value kept for `source` and `target`, if any.
+    pub(crate) fn get(&self, source: &[OccurrenceUid], target: &PointReference) -> Option<&V> {
+        self.by_hash
+            .get(&point_key_hash(source, target))?
+            .iter()
+            .find(|(s, t, _)| *s == source && *t == target)
+            .map(|(_, _, value)| value)
+    }
+}
+
+fn point_key_hash(source: &[OccurrenceUid], target: &PointReference) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    source.hash(&mut hasher);
+    hash_point(target, &mut hasher);
+    hasher.finish()
+}
+
+/// Feeds a point reference to `hasher` so that equal references hash
+/// alike (mitcad#3760): every field the equality compares, a coordinate
+/// by its bits with -0 as 0 (equal to it).
+fn hash_point<H: Hasher>(reference: &PointReference, hasher: &mut H) {
+    fn numbers<H: Hasher>(values: &[f64], hasher: &mut H) {
+        for v in values {
+            (if *v == 0.0 { 0 } else { v.to_bits() }).hash(hasher);
+        }
+    }
+    match &reference.point {
+        GeomRef::Origin(origin) => {
+            0u8.hash(hasher);
+            origin.hash(hasher);
+        }
+        GeomRef::Datum(uid) => {
+            1u8.hash(hasher);
+            uid.hash(hasher);
+        }
+        GeomRef::Face { body, face } => {
+            2u8.hash(hasher);
+            body.hash(hasher);
+            face.hash(hasher);
+        }
+        GeomRef::Edge { body, edge } => {
+            3u8.hash(hasher);
+            body.hash(hasher);
+            edge.hash(hasher);
+        }
+        GeomRef::Vertex { body, vertex } => {
+            4u8.hash(hasher);
+            body.hash(hasher);
+            vertex.hash(hasher);
+        }
+        GeomRef::Body(body) => {
+            5u8.hash(hasher);
+            body.hash(hasher);
+        }
+        GeomRef::SketchCurves { sketch, curves } => {
+            6u8.hash(hasher);
+            sketch.hash(hasher);
+            curves.hash(hasher);
+        }
+        GeomRef::SketchPoint { sketch, point } => {
+            7u8.hash(hasher);
+            sketch.hash(hasher);
+            point.hash(hasher);
+        }
+        GeomRef::FixedPlane {
+            origin,
+            normal,
+            x_axis,
+        } => {
+            8u8.hash(hasher);
+            numbers(origin, hasher);
+            numbers(normal, hasher);
+            x_axis.is_some().hash(hasher);
+            if let Some(x_axis) = x_axis {
+                numbers(x_axis, hasher);
+            }
+        }
+        GeomRef::FixedAxis { origin, direction } => {
+            9u8.hash(hasher);
+            numbers(origin, hasher);
+            numbers(direction, hasher);
+        }
+        GeomRef::FixedPoint(p) => {
+            10u8.hash(hasher);
+            numbers(p, hasher);
+        }
+        GeomRef::Mount { feature, name } => {
+            11u8.hash(hasher);
+            feature.hash(hasher);
+            name.hash(hasher);
+        }
+    }
+    reference
+        .occurrence
+        .as_ref()
+        .map(|path| path.0.as_slice())
+        .hash(hasher);
 }
 
 /// Preview metadata. The point is in feature coordinates; world is in
@@ -85,6 +235,7 @@ impl<P> PointPatternDef<P> {
             anchor: clone,
             context: clone,
             compute: copy,
+            released: clone,
             marker: phantom,
         }
     }
@@ -115,6 +266,17 @@ impl<P> PointPatternDef<P> {
         paths.extend(self.context.iter_mut());
         if let PatternObjects::Components { occurrences } = &mut self.objects {
             paths.extend(occurrences.iter_mut());
+        }
+        // The keys of the copies it released follow the sources and targets
+        // (mitcad#3657).
+        for released in &mut self.released {
+            paths.push(&mut released.source);
+            paths.extend(
+                released
+                    .target
+                    .iter_mut()
+                    .filter_map(|t| t.occurrence.as_mut()),
+            );
         }
         paths
     }
@@ -580,25 +742,32 @@ impl<K: Kernel> Evaluate<K> for PointPatternDef {
             policy: policy.to_owned(),
         });
         if let PatternObjects::Components { occurrences } = &self.objects {
+            // The copies by their sources and targets: a search of every
+            // occurrence per copy grew with the square of the copies
+            // (mitcad#3760).
+            let assembly = ctx.env.assembly;
+            let copies = assembly.point_copies(ctx.uid);
             let mut placements = Vec::new();
             for source in occurrences {
                 let original = local.after(&placement(ctx, source)?);
                 for (target, element) in self.targets.iter().zip(&elements[1..]) {
-                    let instance = ctx
-                        .env
-                        .assembly
-                        .occurrences
-                        .iter()
-                        .find(|o| {
-                            o.pattern.as_ref().is_some_and(|p| {
-                                p.feature == ctx.uid
-                                    && &p.source == source
-                                    && p.target.as_ref() == Some(target)
-                            })
-                        })
+                    // A copy released from it is an ordinary occurrence
+                    // (mitcad#3657).
+                    let key = PatternInstance {
+                        feature: ctx.uid,
+                        source: source.clone(),
+                        target: Some(target.clone()),
+                        step: None,
+                    };
+                    if super::component_pattern::is_released(&self.released, &key) {
+                        continue;
+                    }
+                    let instance = copies
+                        .get(&source.0, target)
+                        .copied()
                         .ok_or_else(|| "pattern occurrence definition is missing".to_owned())?;
                     placements.push(PlacementChange::Set(
-                        instance.uid,
+                        instance,
                         element.transform.after(&original),
                     ));
                 }

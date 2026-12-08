@@ -45,6 +45,7 @@
 #include "view/AnchoredDashes.hpp"
 #include "view/HiddenEdgeLines.hpp"
 #include "view/HiddenEdgeStylePreference.hpp"
+#include "view/InstancedCopies.hpp"
 #include "view/SketchDashLines.hpp"
 #include "view/PickFacing.hpp"
 #include "view/PickSpread.hpp"
@@ -1165,12 +1166,13 @@ QString viewTextureKey(const Appearance& a) {
   if (!a.hasTexture || a.texture.uv || a.texture.file.isEmpty()) {
     return QString();
   }
-  return QStringLiteral("%1|%2|%3|%4|%5")
+  return QStringLiteral("%1|%2|%3|%4|%5|%6")
       .arg(a.texture.file)
       .arg(a.texture.width)
       .arg(a.texture.height)
       .arg(a.texture.rotation)
-      .arg(a.texture.grain ? 2 : a.texture.planar ? 1 : 0);
+      .arg(a.texture.grain ? 2 : a.texture.planar ? 1 : 0)
+      .arg(a.texture.tint.name(QColor::HexRgb));
 }
 
 // The same faces in the same colours and textures.
@@ -1199,6 +1201,8 @@ ViewLook viewLookOf(const Appearance* appearance, const QColor& color) {
   look.projection = texture.grain    ? ViewProjection::Grain
                     : texture.planar ? ViewProjection::Planar
                                      : ViewProjection::Box;
+  // The image times the texture's tint (mitcad#3712).
+  look.tint = occtColor(texture.tint.isValid() ? texture.tint : QColor(Qt::white));
   return look;
 }
 
@@ -1211,7 +1215,8 @@ occ::handle<TexturedBody> texturedBodyOf(const geometry::Shape& named, const App
                                          const QColor& color, const std::vector<BodyDisplay::FaceLook>& faceLooks,
                                          VisualStyle visual, const std::shared_ptr<const ViewEdges>& edges,
                                          const std::shared_ptr<const MeshShading>& meshShading,
-                                         const std::array<double, 2>& grainOffset) {
+                                         const std::array<double, 2>& grainOffset,
+                                         const render::GrainDirection& grainAlong) {
   if (!shadedFaces(visual)) {
     return occ::handle<TexturedBody>();
   }
@@ -1228,7 +1233,8 @@ occ::handle<TexturedBody> texturedBodyOf(const geometry::Shape& named, const App
   if (std::none_of(looks.begin(), looks.end(), [](const ViewLook& look) { return !look.texture.IsNull(); })) {
     return occ::handle<TexturedBody>();
   }
-  return new TexturedBody(std::move(looks), std::move(faceLook), edges, named.occt(), grainOffset, meshShading);
+  return new TexturedBody(std::move(looks), std::move(faceLook), edges, named.occt(), grainOffset, meshShading,
+                          grainAlong);
 }
 
 // The same faces with the same look in the rendered view.
@@ -1318,7 +1324,8 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
                                       const QColor& paper, bool sectioned,
                                       const std::shared_ptr<const ViewEdges>& edges,
                                       const std::shared_ptr<const MeshShading>& meshShading,
-                                      const std::array<double, 2>& grainOffset) {
+                                      const std::array<double, 2>& grainOffset,
+                                      const render::GrainDirection& grainAlong) {
   const TopoDS_Shape& shape = named.occt();
   // Its lines from the copies of its edges where it has them (mitcad#1633);
   // a mesh body shaded with its sharp edges kept (mitcad#2795).
@@ -1360,7 +1367,7 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
   // takes the textured presentation, which draws the face groups' colours
   // too.
   const occ::handle<TexturedBody> textured =
-      texturedBodyOf(named, appearance, color, faceLooks, visual, edges, meshShading, grainOffset);
+      texturedBodyOf(named, appearance, color, faceLooks, visual, edges, meshShading, grainOffset, grainAlong);
   const bool faceColors = !faceLooks.empty() && shadedFaces(visual) && textured.IsNull();
   occ::handle<AIS_ColoredShape> colored;
   if (faceColors) {
@@ -1485,9 +1492,10 @@ occ::handle<AIS_Shape> makeBody(const geometry::Shape& named, BodyDisplay::Style
                                 const QColor& paper, bool sectioned,
                                 const std::shared_ptr<const ViewEdges>& edges,
                                 const std::shared_ptr<const MeshShading>& meshShading,
-                                const std::array<double, 2>& grainOffset) {
+                                const std::array<double, 2>& grainOffset,
+                                const render::GrainDirection& grainAlong) {
   occ::handle<AIS_Shape> body = makeBodyObject(named, style, color, appearance, faceLooks, visual, paper, sectioned,
-                                               edges, meshShading, grainOffset);
+                                               edges, meshShading, grainOffset, grainAlong);
   if (!drawerMeshes(named)) {
     body->Attributes()->SetAutoTriangulation(false);
   }
@@ -2783,8 +2791,9 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
     if (!body.shape) {
       continue;
     }
-    const std::string key =
-        body.occurrence.empty() ? body.uid : body.uid + "@" + body.occurrence;
+    // A nested copy (mitcad#3698) beside the body itself: a key of its own.
+    const std::string key = (body.occurrence.empty() ? body.uid : body.uid + "@" + body.occurrence) +
+                            (body.nestCopy.empty() ? std::string() : "#" + body.nestCopy);
     // A placed body is the body's own shape with the occurrence's
     // transformation on the object, so that picks find its named faces.
     const TopoDS_Shape& shape = body.shape->occt();
@@ -2797,13 +2806,14 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
     auto existing = m_bodies.find(key);
     if (existing != m_bodies.end() && existing->second.style == style && existing->second.inactive == inactive &&
         existing->second.transparent == body.transparent &&
-        existing->second.object->Shape().IsEqual(shape) &&
+        !existing->second.object.IsNull() && existing->second.object->Shape().IsEqual(shape) &&
         sameTransformation(existing->second.placement.Transformation(), body.placement.Transformation()) &&
         existing->second.component == body.component && existing->second.componentColor == body.componentColor &&
         existing->second.color == body.color &&
         viewTextureKey(existing->second.appearance) == viewTextureKey(body.appearance) &&
         existing->second.sectioned == body.sectioned && existing->second.tone == body.tone &&
-        existing->second.fade == body.fade && sameFaceColors(existing->second.faceLooks, body.faceLooks)) {
+        existing->second.fade == body.fade && sameFaceColors(existing->second.faceLooks, body.faceLooks) &&
+        existing->second.grain == body.grain) {
       BodyEntry entry = existing->second;
       entry.shape = body.shape; // the same geometry may come with new names
       entry.ghosted = ghosted;
@@ -2822,12 +2832,13 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
     }
     if (existing != m_bodies.end() && existing->second.style == style && existing->second.inactive == inactive &&
         existing->second.transparent == body.transparent &&
-        existing->second.object->Shape().IsEqual(shape) && existing->second.component == body.component &&
+        !existing->second.object.IsNull() && existing->second.object->Shape().IsEqual(shape) &&
+        existing->second.component == body.component &&
         existing->second.componentColor == body.componentColor &&
         existing->second.color == body.color && existing->second.sectioned == body.sectioned &&
         existing->second.tone == body.tone && existing->second.fade == body.fade &&
         viewTextureKey(existing->second.appearance) == viewTextureKey(body.appearance) &&
-        sameFaceColors(existing->second.faceLooks, body.faceLooks)) {
+        sameFaceColors(existing->second.faceLooks, body.faceLooks) && existing->second.grain == body.grain) {
       // Only placed elsewhere (a component moved, a Move's drag, mitcad#838):
       // its objects move, nothing is drawn anew from its faces.
       BodyEntry entry = existing->second;
@@ -2866,9 +2877,11 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
     entry.color = body.color;
     entry.appearance = body.appearance;
     entry.faceLooks = body.faceLooks;
+    entry.grain = body.grain;
     entry.sectioned = body.sectioned;
     entry.tone = body.tone;
     entry.fade = body.fade;
+    entry.nestCopy = body.nestCopy;
     showBody(entry);
     ++shown;
     kept.emplace(key, entry);
@@ -2880,6 +2893,7 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
   }
   const bool changed = shown > 0 || restyled > 0 || placed > 0 || !m_bodies.empty();
   m_bodies = std::move(kept);
+  showInstancedCopies(); // the copies drawn instanced (mitcad#3742)
   if (m_firstFit.shown(wasEmpty, designBodies(m_bodies))) {
     m_fitPending = true;
     m_framingNewDesign = false; // the bodies, not the origin
@@ -3035,6 +3049,7 @@ void OcctViewer::setTransparentLevel(int percent) {
       redrawn = true;
     }
   }
+  showInstancedCopies();
   logSeeThrough();
   if (redrawn) {
     sceneChanged();
@@ -3097,9 +3112,11 @@ std::vector<BodyDisplay> OcctViewer::shownBodies() const {
     body.color = entry.color;
     body.appearance = entry.appearance;
     body.faceLooks = entry.faceLooks;
+    body.grain = entry.grain;
     body.transparent = entry.transparent;
     body.sectioned = entry.sectioned;
     body.fade = entry.fade;
+    body.nestCopy = entry.nestCopy; // mitcad#3698
     bodies.push_back(body);
   }
   return bodies;
@@ -3130,6 +3147,7 @@ void OcctViewer::setGhosts(const QStringList& occurrences) {
     }
     ghosts += ghosted ? 1 : 0;
   }
+  showInstancedCopies();
   // The highlights on ghosts let clicks through; the others take them again.
   for (const occ::handle<AIS_Shape>& highlight : m_highlights) {
     activatePicking(highlight);
@@ -3223,6 +3241,7 @@ void OcctViewer::applyInactiveGhosts(bool faded) {
       showBody(entry);
     }
   }
+  showInstancedCopies();
   // Sketch entities, profiles and datums: pale or not, redrawn in place.
   const auto restyle = [this, faded](const occ::handle<AIS_Shape>& object) {
     const auto info = m_pickInfo.find(object.get());
@@ -3452,6 +3471,20 @@ void OcctViewer::applyBackground() {
 }
 
 void OcctViewer::showBody(BodyEntry& entry) {
+  entry.instanceLook = instanceLook(entry);
+  if (!entry.instanceLook.empty()) {
+    // One of a set's copies (mitcad#3742): drawn by showInstancedCopies(),
+    // once every body of the change is known.
+    entry.object.Nullify();
+    entry.hiddenEdges.Nullify();
+    entry.visibleEdges.Nullify();
+    m_instancesPending = true;
+    return;
+  }
+  drawBody(entry);
+}
+
+void OcctViewer::drawBody(BodyEntry& entry, bool shared) {
   const TopoDS_Shape& shape = entry.shape->occt();
   QColor color = entry.color;
   const bool componentColors = m_componentColors && entry.style != BodyDisplay::Style::New;
@@ -3542,7 +3575,8 @@ void OcctViewer::showBody(BodyEntry& entry) {
                           inactive || seeThrough || translucent ? BodyDisplay::Style::Ghost : entry.style, color,
                          componentColors ? nullptr : &entry.appearance,
                          componentColors ? std::vector<BodyDisplay::FaceLook>{} : entry.faceLooks,
-                         m_visualStyle, m_paper, entry.sectioned, entry.edges, entry.meshShading, grainOffset);
+                         m_visualStyle, m_paper, entry.sectioned, entry.edges, entry.meshShading, grainOffset,
+                         entry.grain);
   if (const auto* textured = dynamic_cast<const TexturedBody*>(entry.object.get())) {
     // For the UI tests (mitcad#2186): which bodies the view draws with
     // textures, and (mitcad#2605) each one's grain offset.
@@ -3554,6 +3588,18 @@ void OcctViewer::showBody(BodyEntry& entry) {
     if (!m_loggedTexturedBodies.contains(look)) {
       m_loggedTexturedBodies.insert(look);
       qDebug().noquote() << look;
+    }
+    // A Build panel's own grain (mitcad#2604): the way its textures run.
+    if (const render::GrainDirection& along = textured->grainAlong()) {
+      const QString grain = QStringLiteral("View textured body %1: grain along %2 %3 %4")
+                                .arg(QString::fromStdString(entry.uid))
+                                .arg((*along)[0], 0, 'f', 3)
+                                .arg((*along)[1], 0, 'f', 3)
+                                .arg((*along)[2], 0, 'f', 3);
+      if (!m_loggedTexturedBodies.contains(grain)) {
+        m_loggedTexturedBodies.insert(grain);
+        qDebug().noquote() << grain;
+      }
     }
   }
   if (entry.style == BodyDisplay::Style::New && entry.tone != 0) {
@@ -3611,29 +3657,33 @@ void OcctViewer::showBody(BodyEntry& entry) {
       qDebug().noquote() << look;
     }
   }
-  const bool placed = !entry.placement.IsIdentity();
+  // An instanced set's shared objects (mitcad#3742) stay where the body's
+  // shape is: each copy places them.
+  const bool placed = !shared && !entry.placement.IsIdentity();
   if (placed) {
     entry.object->SetLocalTransformation(entry.placement.Transformation());
   }
-  PickInfo info;
-  info.item = {SelectKind::Body, QString::fromStdString(entry.uid), QString(), QString()};
-  if (geometry::body_kind(shape) == geometry::BodyKind::Mesh) {
-    // Inputs of surface operations do not take it (mitcad#399).
-    info.item.geometry = QStringLiteral("mesh");
-  }
-  info.item.occurrence = QString::fromStdString(entry.occurrence);
-  info.body = entry.shape;
   const bool normal = entry.style == BodyDisplay::Style::Normal;
-  const bool wire = normal && !inactive && m_visualStyle == VisualStyle::Wireframe;
-  // A consumed tool where another occurrence shows it is picked there
-  // (mitcad#561).
-  const bool tool = entry.style == BodyDisplay::Style::Tool || entry.style == BodyDisplay::Style::CutTool;
-  display(entry.object, wire ? AIS_WireFrame : AIS_Shaded, std::move(info), normal || tool);
+  if (!shared) {
+    PickInfo info;
+    info.item = {SelectKind::Body, QString::fromStdString(entry.uid), QString(), QString()};
+    if (geometry::body_kind(shape) == geometry::BodyKind::Mesh) {
+      // Inputs of surface operations do not take it (mitcad#399).
+      info.item.geometry = QStringLiteral("mesh");
+    }
+    info.item.occurrence = QString::fromStdString(entry.occurrence);
+    info.body = entry.shape;
+    const bool wire = normal && !inactive && m_visualStyle == VisualStyle::Wireframe;
+    // A consumed tool where another occurrence shows it is picked there
+    // (mitcad#561).
+    const bool tool = entry.style == BodyDisplay::Style::Tool || entry.style == BodyDisplay::Style::CutTool;
+    display(entry.object, wire ? AIS_WireFrame : AIS_Shaded, std::move(info), normal || tool);
+  }
   entry.hiddenEdges.Nullify();
   entry.visibleEdges.Nullify();
   // A transparent body's edges are its own face boundaries.
   if (!normal || inactive || seeThrough || !drawsEdgeLayers(m_visualStyle)) {
-    if (normal) {
+    if (normal && !shared) {
       applyRenderedVisibility(entry);
     }
     return;
@@ -3656,6 +3706,9 @@ void OcctViewer::showBody(BodyEntry& entry) {
   entry.visibleEdges = new AIS_Shape(edges);
   drawWithoutMeshing(entry.visibleEdges);
   setEdgeStyle(entry.visibleEdges, paperFaces(m_visualStyle) ? wireColor(color) : kEdgeColor, 1.0);
+  if (shared) {
+    return; // the copies take their layers (showInstancedCopies)
+  }
   for (const auto& [object, layer] :
        {std::pair{entry.hiddenEdges, m_hiddenLayer}, std::pair{entry.visibleEdges, m_edgeLayer}}) {
     if (object.IsNull()) {
@@ -3681,12 +3734,251 @@ void OcctViewer::placeBody(BodyEntry& entry, const TopLoc_Location& placement) {
 }
 
 void OcctViewer::removeBody(BodyEntry& entry) {
+  if (!entry.instanceLook.empty()) {
+    removeInstancedCopy(entry);
+    return;
+  }
   remove(entry.object);
   for (occ::handle<AIS_Shape>* edges : {&entry.hiddenEdges, &entry.visibleEdges}) {
     if (!edges->IsNull()) {
       m_context->Remove(*edges, false);
       edges->Nullify();
     }
+  }
+}
+
+namespace {
+
+// The fewest copies of a body in one look that make an instanced set
+// (mitcad#3742): a few are drawn as before, each by objects of its own; a
+// component's pattern of many shares one presentation. A set keeps its
+// copies when fewer are left, until the bodies are drawn anew.
+constexpr std::size_t kInstancedCopies = 8;
+
+} // namespace
+
+std::string OcctViewer::instanceLook(const BodyEntry& entry) const {
+  // A copy of a component's body (an occurrence's) in the look of every
+  // other: a ghost, an inactive or a see-through body, a preview or a
+  // sectioned one has looks and picks of its own.
+  if (!entry.shape || entry.occurrence.empty() || !entry.nestCopy.empty() ||
+      entry.style != BodyDisplay::Style::Normal || entry.ghosted || entry.inactive || entry.transparent ||
+      entry.fade > 0.0 || entry.sectioned || entry.tone != 0 || drawnTranslucent(entry)) {
+    return std::string();
+  }
+  // Textures are laid with each placed body's own offset into their images
+  // (mitcad#2605): a textured copy is drawn by objects of its own.
+  if (!viewTextureKey(entry.appearance).isEmpty() ||
+      std::any_of(entry.faceLooks.begin(), entry.faceLooks.end(), [](const BodyDisplay::FaceLook& look) {
+        return !viewTextureKey(look.appearance).isEmpty();
+      })) {
+    return std::string();
+  }
+  const TopoDS_Shape& shape = entry.shape->occt();
+  if (shape.IsNull()) {
+    return std::string();
+  }
+  // The same B-rep where its component has it, and what its look in the
+  // view is made of (makeBody): its colour, its palette colour, its faces'
+  // colours.
+  QString look = QStringLiteral("%1|%2|%3|%4|%5")
+                     .arg(static_cast<qulonglong>(reinterpret_cast<quintptr>(shape.TShape().get())), 0, 16)
+                     .arg(static_cast<int>(shape.Orientation()))
+                     .arg(static_cast<qulonglong>(shape.Location().HashCode()))
+                     .arg(entry.color.isValid() ? entry.color.name(QColor::HexArgb) : QStringLiteral("-"))
+                     .arg(entry.componentColor);
+  for (const BodyDisplay::FaceLook& face : entry.faceLooks) {
+    look += QStringLiteral("|%1:").arg(face.color.isValid() ? face.color.name(QColor::HexArgb) : QStringLiteral("-"));
+    for (const int index : face.faces) {
+      look += QStringLiteral("%1,").arg(index);
+    }
+  }
+  return look.toStdString();
+}
+
+void OcctViewer::showInstancedCopies() {
+  if (m_instancesPending) {
+    m_instancesPending = false;
+    // The bodies showBody left here, by their looks.
+    std::map<std::string, std::vector<BodyEntry*>> waiting;
+    for (auto& [key, entry] : m_bodies) {
+      (void)key;
+      if (!entry.instanceLook.empty() && entry.object.IsNull()) {
+        waiting[entry.instanceLook].push_back(&entry);
+      }
+    }
+    // Picked as display() picks a body: by its faces.
+    const int selectionMode = AIS_Shape::SelectionMode(TopAbs_FACE);
+    for (auto& [look, entries] : waiting) {
+      auto found = m_instanceSets.find(look);
+      if (found == m_instanceSets.end() && entries.size() < kInstancedCopies) {
+        for (BodyEntry* entry : entries) {
+          entry->instanceLook.clear();
+          drawBody(*entry);
+        }
+        continue;
+      }
+      const bool made = found == m_instanceSets.end();
+      if (made) {
+        // The shared objects, in the look of the first copy, where the
+        // body's shape is.
+        BodyEntry first = *entries.front();
+        first.placement = TopLoc_Location();
+        drawBody(first, true);
+        InstanceSet set;
+        set.body = first.object;
+        set.hiddenEdges = first.hiddenEdges;
+        set.visibleEdges = first.visibleEdges;
+        set.edges = first.edges;
+        set.meshShading = first.meshShading;
+        set.displayMode = m_visualStyle == VisualStyle::Wireframe ? AIS_WireFrame : AIS_Shaded;
+        set.bodySet = new InstancedSet();
+        if (!set.hiddenEdges.IsNull()) {
+          set.hiddenSet = new InstancedSet();
+        }
+        if (!set.visibleEdges.IsNull()) {
+          set.visibleSet = new InstancedSet();
+        }
+        found = m_instanceSets.emplace(look, std::move(set)).first;
+      }
+      InstanceSet& set = found->second;
+      for (BodyEntry* entry : entries) {
+        entry->edges = set.edges;
+        entry->meshShading = set.meshShading;
+        const auto copyOf = [this, &set, entry](const occ::handle<AIS_Shape>& shared,
+                                                const occ::handle<AIS_InteractiveObject>& into,
+                                                std::optional<Graphic3d_ZLayerId> layer) {
+          occ::handle<AIS_Shape> copy;
+          if (shared.IsNull() || into.IsNull()) {
+            return copy;
+          }
+          copy = new InstancedCopy(shared, set.edges, set.meshShading);
+          if (!entry->placement.IsIdentity()) {
+            copy->SetLocalTransformation(entry->placement.Transformation());
+          }
+          if (layer) {
+            m_context->SetZLayer(copy, *layer);
+          }
+          into->AddChild(copy);
+          return copy;
+        };
+        entry->object = copyOf(set.body, set.bodySet, std::nullopt);
+        entry->hiddenEdges = copyOf(set.hiddenEdges, set.hiddenSet, m_hiddenLayer);
+        entry->visibleEdges = copyOf(set.visibleEdges, set.visibleSet, m_edgeLayer);
+        // Picked as drawBody's own object is: the copy's occurrence named.
+        PickInfo info;
+        info.item = {SelectKind::Body, QString::fromStdString(entry->uid), QString(), QString()};
+        if (geometry::body_kind(entry->shape->occt()) == geometry::BodyKind::Mesh) {
+          info.item.geometry = QStringLiteral("mesh");
+        }
+        info.item.occurrence = QString::fromStdString(entry->occurrence);
+        info.body = entry->shape;
+        m_pickInfo[entry->object.get()] = std::move(info);
+        ++set.copies;
+        if (!made) {
+          // A copy joining a set already drawn: displayed as a child of it.
+          m_context->Display(entry->object, set.displayMode, selectionMode, false);
+          for (const occ::handle<AIS_Shape>* edges : {&entry->hiddenEdges, &entry->visibleEdges}) {
+            if (!edges->IsNull()) {
+              m_context->Display(*edges, AIS_WireFrame, -1, false);
+            }
+          }
+          activatePicking(entry->object);
+          applyRenderedVisibility(*entry);
+        }
+      }
+      if (made) {
+        // The set with every copy at once: one object for the context.
+        m_context->Display(set.bodySet, set.displayMode, selectionMode, false);
+        for (const occ::handle<AIS_InteractiveObject>* edges : {&set.hiddenSet, &set.visibleSet}) {
+          if (!edges->IsNull()) {
+            m_context->Display(*edges, AIS_WireFrame, -1, false);
+          }
+        }
+        for (BodyEntry* entry : entries) {
+          activatePicking(entry->object);
+          applyRenderedVisibility(*entry);
+        }
+        // For the UI tests (mitcad#3742): each set as it is made.
+        qDebug().noquote() << QStringLiteral("View instanced set %1: %2 copies%3")
+                                  .arg(QString::fromStdString(entries.front()->uid))
+                                  .arg(entries.size())
+                                  .arg(set.hiddenSet.IsNull() && set.visibleSet.IsNull()
+                                           ? QString()
+                                           : QStringLiteral(", edges in their layers"));
+      }
+    }
+  }
+  logInstancedCopies();
+}
+
+void OcctViewer::removeInstancedCopy(BodyEntry& entry) {
+  const bool drawn = !entry.object.IsNull();
+  for (occ::handle<AIS_Shape>* object : {&entry.object, &entry.hiddenEdges, &entry.visibleEdges}) {
+    if (object->IsNull()) {
+      continue;
+    }
+    m_pickInfo.erase(object->get());
+    PrsMgr_PresentableObject* const set = (*object)->Parent();
+    m_context->Remove(*object, false);
+    if (set != nullptr) {
+      set->RemoveChild(*object);
+    }
+    object->Nullify();
+  }
+  const auto found = m_instanceSets.find(entry.instanceLook);
+  entry.instanceLook.clear();
+  if (!drawn || found == m_instanceSets.end()) {
+    return;
+  }
+  InstanceSet& set = found->second;
+  set.copies = set.copies > 0 ? set.copies - 1 : 0;
+  if (set.copies == 0) {
+    removeInstanceSet(set);
+    m_instanceSets.erase(found);
+  }
+}
+
+void OcctViewer::removeInstanceSet(InstanceSet& set) {
+  for (occ::handle<AIS_InteractiveObject>* object : {&set.bodySet, &set.hiddenSet, &set.visibleSet}) {
+    if (!object->IsNull()) {
+      m_context->Remove(*object, false);
+      object->Nullify();
+    }
+  }
+  // The shared objects were never displayed; their pick structures, made
+  // for no copy, go as the context lets a connected reference's go.
+  for (occ::handle<AIS_Shape>* shared : {&set.body, &set.hiddenEdges, &set.visibleEdges}) {
+    if (!shared->IsNull()) {
+      m_context->Remove(*shared, false);
+      shared->Nullify();
+    }
+  }
+}
+
+void OcctViewer::logInstancedCopies() {
+  std::size_t own = 0;
+  std::size_t copies = 0;
+  for (const auto& [key, entry] : m_bodies) {
+    (void)key;
+    if (entry.object.IsNull()) {
+      continue;
+    }
+    ++(entry.instanceLook.empty() ? own : copies);
+  }
+  const std::size_t sets = m_instanceSets.size();
+  // The objects the context displays for the bodies: one per body drawn
+  // alone, one per set.
+  const QString line = QStringLiteral("%1 for %2 bodies (%3 drawn alone, %4 copies in %5 instanced %6)")
+                           .arg(own + sets)
+                           .arg(own + copies)
+                           .arg(own)
+                           .arg(copies)
+                           .arg(sets)
+                           .arg(sets == 1 ? QStringLiteral("set") : QStringLiteral("sets"));
+  if (line != m_loggedInstances) {
+    m_loggedInstances = line;
+    qDebug().noquote() << QStringLiteral("View body objects: %1").arg(line);
   }
 }
 
@@ -3776,6 +4068,7 @@ void OcctViewer::setComponentColors(bool on) {
     removeBody(entry);
     showBody(entry);
   }
+  showInstancedCopies();
   sceneChanged();
 }
 
@@ -3787,6 +4080,7 @@ void OcctViewer::recolorComponentBodies() {
     removeBody(entry);
     showBody(entry);
   }
+  showInstancedCopies();
   sceneChanged();
 }
 
@@ -3796,6 +4090,7 @@ void OcctViewer::redrawBodies() {
     entry.occluder.reset(); // its faces' triangles anew when next asked
     showBody(entry);
   }
+  showInstancedCopies();
   sceneChanged();
 }
 
@@ -3809,6 +4104,7 @@ void OcctViewer::setVisualStyle(VisualStyle style) {
     removeBody(entry);
     showBody(entry);
   }
+  showInstancedCopies();
   logSeeThrough(); // the wireframe styles draw none see-through
   sceneChanged();
 }
@@ -3980,10 +4276,13 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
     look.constrained = entity.constrained;
     look.reference = entity.reference;
     look.temporary = entity.temporary;
-    look.spatial = entity.spatial;
     look.darkFace = darkSketchFace(entity.faceColor);
-    // Show points off (mitcad#1705, mitcad#1764): no marker, still pickable.
+    look.centre = entity.centre;
+    look.lone = entity.lone;
+    // Show points off (mitcad#1705, mitcad#1764): no marker on a curve's
+    // points, still pickable; a lone point as a cross (mitcad#3669).
     look.hidden = sketchPointHidden(look);
+    look.crossed = sketchPointCrossed(look);
     PickInfo info;
     info.item = {isPoint ? SelectKind::SketchPoint : SelectKind::SketchCurve, entity.sketch,
                  entity.id, entity.geometry};
@@ -4089,18 +4388,25 @@ QImage OcctViewer::sketchPointMarker(const occ::handle<AIS_Shape>& object, const
     key = QStringLiteral("hidden %1").arg(ratio);
     return blank;
   }
+  if (look.crossed) {
+    // A lone point with Show points off (mitcad#3669): a small cross in the
+    // marker's colours, so that it can be found.
+    key = sketch::pointCrossKey(marker, ratio);
+    return sketch::pointCrossImage(marker, ratio);
+  }
   key = sketch::pointMarkerKey(marker, ratio);
   return sketch::pointMarkerImage(marker, ratio);
 }
 
 Quantity_Color OcctViewer::sketchCurveColor(const occ::handle<AIS_Shape>& object, const SketchEntityLook& look) const {
-  // A fully constrained curve (a centre line too) in the custom style's
-  // colour while it is on (mitcad#3201).
+  // Construction curves keep their dashes and take the constrained colour
+  // when fully constrained (mitcad#3685).
+  const Quantity_Color fixed = m_backgroundDark ? kConstrainedColorDark : kConstrainedColor;
   const Quantity_Color own = customConstrainedStroke(look) ? occtColor(m_constrainedLook.color)
                              : look.reference              ? kReferenceColor
-                             : look.construction           ? kConstructionColor
+                             : look.construction           ? (look.constrained ? fixed : kConstructionColor)
                              : look.centerline  ? (m_backgroundDark ? kCenterlineColorDark : kCenterlineColor)
-                             : look.constrained ? (m_backgroundDark ? kConstrainedColorDark : kConstrainedColor)
+                             : look.constrained ? fixed
                                                 : kSketchColor;
   // Pale outside the active component (mitcad#420); a little lighter when
   // shown only for a command (mitcad#546).
@@ -4414,12 +4720,12 @@ void OcctViewer::refreshSketchHighlightLines() {
 bool OcctViewer::hasSketchHalo(const SketchEntityLook& look) const {
   // None under a curve in the custom style (mitcad#3201): its colour is the
   // user's, not the background's.
-  return !look.point && !look.reference && !look.construction && (look.centerline || look.constrained) &&
+  return !look.point && !look.reference && (look.constrained || (look.centerline && !look.construction)) &&
          (m_backgroundDark || look.darkFace) && !customConstrainedStroke(look);
 }
 
 bool OcctViewer::customConstrainedStroke(const SketchEntityLook& look) const {
-  return m_constrainedLook.custom && look.constrained && !look.point && !look.reference && !look.construction;
+  return m_constrainedLook.custom && look.constrained && !look.point && !look.reference;
 }
 
 double OcctViewer::sketchCurveWidth(const SketchEntityLook& look, double plain) const {
@@ -4455,14 +4761,15 @@ void OcctViewer::setConstrainedCurveLook(const ConstrainedCurveLook& look) {
 }
 
 void OcctViewer::logConstrainedCurves() {
-  // The fully constrained curves (not construction or projected geometry),
-  // those outlined and those drawn through the bodies; the first one's
-  // line and its copy's as OCCT draws them.
+  // The fully constrained curves, those outlined and those drawn through
+  // the bodies; the first one's line and its copy's as OCCT draws them.
   int curves = 0;
   int outlined = 0;
   int through = 0;
   QString line;
   QString throughLine;
+  QString fixedConstruction;
+  QString freeConstruction;
   const auto drawnLine = [](const occ::handle<AIS_Shape>& object) {
     const occ::handle<Prs3d_LineAspect>& aspect = object->Attributes()->WireAspect();
     if (aspect.IsNull()) {
@@ -4474,8 +4781,20 @@ void OcctViewer::logConstrainedCurves() {
   };
   for (const occ::handle<AIS_Shape>& object : m_sketchEntities) {
     const auto look = m_sketchEntityLooks.find(object.get());
-    if (look == m_sketchEntityLooks.end() || look->second.point || look->second.reference ||
-        look->second.construction || !look->second.constrained) {
+    if (look == m_sketchEntityLooks.end() || look->second.point || look->second.reference) {
+      continue;
+    }
+    if (look->second.construction) {
+      QString& stroke = look->second.constrained ? fixedConstruction : freeConstruction;
+      if (stroke.isEmpty()) {
+        const auto dashed = occ::handle<SketchDashLines>::DownCast(object);
+        stroke = drawnLine(object);
+        if (!dashed.IsNull() && dashed->dash() == SketchDash::Dashed) {
+          stroke += QStringLiteral(", dashed");
+        }
+      }
+    }
+    if (!look->second.constrained) {
       continue;
     }
     if (curves++ == 0) {
@@ -4506,6 +4825,12 @@ void OcctViewer::logConstrainedCurves() {
     text += QStringLiteral("%1 curves %2, %3 outlined, ").arg(curves).arg(line).arg(outlined);
     text += through == 0 ? QStringLiteral("none through")
                          : QStringLiteral("%1 through %2").arg(through).arg(throughLine);
+  }
+  if (!fixedConstruction.isEmpty()) {
+    text += QStringLiteral("; constrained construction %1").arg(fixedConstruction);
+  }
+  if (!freeConstruction.isEmpty()) {
+    text += QStringLiteral("; free construction %1").arg(freeConstruction);
   }
   if (text != m_loggedConstrainedCurves) {
     m_loggedConstrainedCurves = text;
@@ -4538,11 +4863,10 @@ void OcctViewer::updateSketchHalo(const occ::handle<AIS_Shape>& object, const Sk
 }
 
 void OcctViewer::styleSketchHalo(const occ::handle<AIS_Shape>& halo, const SketchEntityLook& look) const {
-  // The line's own pattern, so that a centre line's gaps stay gaps, laid on
-  // the curve as the line's (mitcad#3076).
+  // Keep the gaps of centre lines and construction curves open.
   const double width = kSketchHaloWidth * lineRatio();
   setEdgeStyle(halo, m_backgroundDark ? kSketchHaloDark : kSketchHaloLight, width);
-  setSketchDash(halo, look.centerline ? SketchDash::DashDot : SketchDash::Solid, width);
+  setSketchDash(halo, sketchDashOf(sketchLineType(look.construction, look.centerline)), width);
 }
 
 QColor OcctViewer::sketchHaloColor() const {
@@ -4604,15 +4928,14 @@ void OcctViewer::logSketchLayers() {
 }
 
 void OcctViewer::logSketchPointMarkers() {
-  int drawn = 0;
-  int hidden = 0;
+  SketchPointMarkers markers;
   for (const occ::handle<AIS_Shape>& object : m_sketchEntities) {
     const auto look = m_sketchEntityLooks.find(object.get());
     if (look != m_sketchEntityLooks.end() && look->second.point) {
-      ++(look->second.hidden ? hidden : drawn);
+      countSketchPointMarker(look->second, markers);
     }
   }
-  const QString line = QStringLiteral("%1 drawn, %2 hidden").arg(drawn).arg(hidden);
+  const QString line = sketchPointMarkerCounts(markers);
   if (line != m_loggedPointMarkers) {
     m_loggedPointMarkers = line;
     qDebug().noquote() << QStringLiteral("Sketch point markers: %1").arg(line);
@@ -4628,13 +4951,41 @@ OcctViewer::SketchPointMarkers OcctViewer::sketchPointMarkers(const QString& ske
         info->second.item.owner != sketch) {
       continue;
     }
-    ++(look->second.hidden ? markers.hidden : markers.drawn);
+    countSketchPointMarker(look->second, markers);
   }
   return markers;
 }
 
+void OcctViewer::countSketchPointMarker(const SketchEntityLook& look, SketchPointMarkers& markers) const {
+  // A centre's marker and a lone point's cross apart (mitcad#3669): Show
+  // points off leaves both in sight.
+  if (look.hidden) {
+    ++markers.hidden;
+  } else if (look.crossed) {
+    ++markers.crossed;
+  } else if (look.centre) {
+    ++markers.centres;
+  } else {
+    ++markers.drawn;
+  }
+}
+
+QString OcctViewer::sketchPointMarkerCounts(const SketchPointMarkers& markers) {
+  return QStringLiteral("%1 drawn, %2 hidden (centres %3, crosses %4)")
+      .arg(markers.drawn)
+      .arg(markers.hidden)
+      .arg(markers.centres)
+      .arg(markers.crossed);
+}
+
 bool OcctViewer::sketchPointHidden(const SketchEntityLook& look) const {
-  return m_sketchPointsHidden && look.point && !look.spatial;
+  // Only the points on curves (mitcad#3669), of 3D sketches too
+  // (mitcad#3625): a centre keeps its marker, a lone point gets its cross.
+  return m_sketchPointsHidden && look.point && !look.centre && !look.lone;
+}
+
+bool OcctViewer::sketchPointCrossed(const SketchEntityLook& look) const {
+  return m_sketchPointsHidden && look.point && look.lone;
 }
 
 void OcctViewer::setSketchPointsHidden(bool hidden) {
@@ -4651,10 +5002,12 @@ void OcctViewer::setSketchPointsHidden(bool hidden) {
       continue;
     }
     const bool pointHidden = sketchPointHidden(look->second);
-    if (pointHidden == look->second.hidden) {
+    const bool pointCrossed = sketchPointCrossed(look->second);
+    if (pointHidden == look->second.hidden && pointCrossed == look->second.crossed) {
       continue;
     }
     look->second.hidden = pointHidden;
+    look->second.crossed = pointCrossed;
     styleSketchEntity(object, look->second);
     m_context->Redisplay(object, false);
     updateSketchThrough(object, look->second); // no faint marker without its marker
@@ -4699,8 +5052,8 @@ void OcctViewer::restyleSketchEntities() {
     if (look == m_sketchEntityLooks.end()) {
       continue;
     }
-    const bool recoloured = !look->second.reference && !look->second.construction &&
-                            (look->second.centerline || look->second.constrained);
+    const bool recoloured = !look->second.reference &&
+                            (look->second.constrained || (look->second.centerline && !look->second.construction));
     if (!recoloured && !look->second.point) {
       continue;
     }
@@ -5898,6 +6251,10 @@ void OcctViewer::setPreview(const TopoDS_Shape& shape, PreviewStyle style) {
     m_context->Remove(edges, false);
   }
   m_previewEdges.clear();
+  // So does Measure's readout (mitcad#3551).
+  if (m_measureReadoutOverlay != nullptr) {
+    setMeasureReadout(MeasureReadout(), MeasureReadoutActions());
+  }
   // A measurement's dimension line and end marks are an optional overlay:
   // drawn and logged from their usable parts only, so that an edge without
   // a curve cannot take Measure down; its values stay in the panel
@@ -9177,6 +9534,12 @@ bool OcctViewer::isCovered(const QPointF& position) const {
       (m_cubeHandle->isVisible() || (!m_nativeControls && QRectF(cubeSquare()).contains(position)))) {
     return true;
   }
+  // Measure's callouts in the view take a press (a drag, Copy): a point
+  // there picks nothing (0.84.0-rc1: a pick place under the first pick's
+  // callout).
+  if (m_measureReadoutOverlay != nullptr && m_measureReadoutOverlay->takesPress(position)) {
+    return true;
+  }
   // The handles of a command, where a press stays with them (mitcad#1105).
   if (!m_handleAreasOwner.isNull() &&
       std::any_of(m_handleAreas.begin(), m_handleAreas.end(), [&position](const HandleArea& area) {
@@ -10312,6 +10675,7 @@ void OcctViewer::setBackground(const QColor& top, const QColor& bottom, bool gra
         removeBody(entry);
         showBody(entry);
       }
+      showInstancedCopies();
     }
     // What is pale outside the active component fades towards the new
     // background (mitcad#420).
@@ -10490,6 +10854,26 @@ void OcctViewer::updateHiddenEdgeDashes(bool restyle) {
     }
     m_context->Redisplay(lines, false);
     ++bodies;
+    pieces += lines->pieces();
+  }
+  // An instanced set's dashes (mitcad#3742): laid once in the shared
+  // presentation, which its copies draw.
+  for (auto& [look, set] : m_instanceSets) {
+    (void)look;
+    const occ::handle<HiddenEdgeLines> lines = occ::handle<HiddenEdgeLines>::DownCast(set.hiddenEdges);
+    if (lines.IsNull()) {
+      continue;
+    }
+    if (restyle) {
+      setEdgeStyle(lines, color, 1.0);
+    }
+    if (!lines->setPeriod(period) && !restyle) {
+      continue;
+    }
+    // Not displayed itself: its presentation computed again in place.
+    lines->SetToUpdate();
+    m_context->MainPrsMgr()->Update(lines, AIS_WireFrame);
+    bodies += set.copies;
     pieces += lines->pieces();
   }
   if (bodies > 0) {
@@ -12592,6 +12976,8 @@ void OcctViewer::paintView() {
     // Create Sketch's plane under the pointer marked (mitcad#3231), shown
     // from the next frame.
     updatePlaneHoverCue();
+    // Move/Copy's point a click takes marked (mitcad#3544).
+    updatePointHoverCue();
   }
   // The point under the mouse on it (mitcad#417), once per move of the
   // mouse over the view: a frame drawn for anything else (a preview) after
@@ -12816,11 +13202,19 @@ Aspect_VKeyFlags OcctViewer::viewFlags(Qt::KeyboardModifiers modifiers) const {
   return m_f4Press ? kF4Drag : m_cubePress ? kCubeDrag : toVKeyFlags(modifiers);
 }
 
-void OcctViewer::setSketchInput(bool enabled, const QString& toolIcon) {
+void OcctViewer::setSketchInput(bool enabled, const QString& toolIcon, bool construction) {
   m_sketchInput = enabled;
   m_sketchToolIcon = enabled ? toolIcon : QString();
   m_sketchSnapping = false;
+  m_sketchConstruction = enabled && construction;
   updateCursor(true);
+}
+
+void OcctViewer::setSketchConstruction(bool construction) {
+  if (m_sketchInput && construction != m_sketchConstruction) {
+    m_sketchConstruction = construction;
+    updateCursor(true);
+  }
 }
 
 void OcctViewer::setSketchSnapping(bool snapping) {
@@ -12828,6 +13222,14 @@ void OcctViewer::setSketchSnapping(bool snapping) {
     m_sketchSnapping = snapping;
     updateCursor(false);
   }
+}
+
+void OcctViewer::setSketchEditing(bool editing) {
+  if (editing == m_sketchEditing) {
+    return;
+  }
+  m_sketchEditing = editing;
+  updateCursor(true);
 }
 
 void OcctViewer::setDragCursor(bool shown) {
@@ -12849,7 +13251,7 @@ void OcctViewer::setHighContrastPointer(bool on) {
     return;
   }
   m_highContrastPointer = on;
-  if (m_sketchInput) {
+  if (m_sketchInput || sketchPenShown()) {
     updateCursor(true);
     return;
   }
@@ -12862,13 +13264,19 @@ void OcctViewer::updateCursor(bool log) {
   state.sketchInput = m_sketchInput;
   state.toolIcon = m_sketchToolIcon;
   state.snapping = m_sketchSnapping;
+  state.construction = m_sketchInput && m_sketchConstruction;
   state.hand = m_handCursor == HandCursor::Closed ? ViewHand::Closed
                : m_handCursor == HandCursor::Open ? ViewHand::Open
                                                   : ViewHand::None;
   state.drag = m_dragCursor;
   state.highContrast = m_highContrastPointer;
+  state.sketchEditing = m_sketchEditing;
   setCursor(viewCursor(state, devicePixelRatioF()));
   if (!log) {
+    return;
+  }
+  if (sketchPenShown()) {
+    logSketchPen(); // mitcad#3609
     return;
   }
   if (!m_sketchInput) {
@@ -12883,17 +13291,41 @@ void OcctViewer::updateCursor(bool log) {
   }
   const QCursor shown = cursor();
   const QSizeF size = shown.pixmap().deviceIndependentSize();
-  qDebug().noquote() << QStringLiteral("Sketch cursor: bitmap %1x%2, hot spot %3,%4, ratio %5, icon %6%7")
+  qDebug().noquote() << QStringLiteral("Sketch cursor: bitmap %1x%2, hot spot %3,%4, ratio %5, icon %6%7%8")
                             .arg(qRound(size.width()))
                             .arg(qRound(size.height()))
                             .arg(shown.hotSpot().x())
                             .arg(shown.hotSpot().y())
                             .arg(devicePixelRatioF())
                             .arg(m_sketchToolIcon.isEmpty() ? QStringLiteral("none") : m_sketchToolIcon,
-                                 m_highContrastPointer ? QStringLiteral(", high contrast") : QString());
+                                 m_highContrastPointer ? QStringLiteral(", high contrast") : QString(),
+                                 m_sketchConstruction ? QStringLiteral(", construction") : QString());
+}
+
+bool OcctViewer::sketchPenShown() const {
+  return m_sketchEditing && !m_sketchInput && m_handCursor == HandCursor::None && !m_dragCursor;
+}
+
+void OcctViewer::logSketchPen() const {
+  const QCursor shown = cursor();
+  const QPixmap pixmap = shown.pixmap();
+  const QSizeF size = pixmap.deviceIndependentSize();
+  qDebug().noquote() << QStringLiteral("Sketch cursor: pen, hot spot %1,%2, %3x%4, ratio %5, %6x%7 device pixels%8")
+                            .arg(shown.hotSpot().x())
+                            .arg(shown.hotSpot().y())
+                            .arg(qRound(size.width()))
+                            .arg(qRound(size.height()))
+                            .arg(devicePixelRatioF())
+                            .arg(pixmap.width())
+                            .arg(pixmap.height())
+                            .arg(m_highContrastPointer ? QStringLiteral(", high contrast") : QString());
 }
 
 void OcctViewer::logViewCursor() const {
+  if (sketchPenShown()) {
+    logSketchPen();
+    return;
+  }
   const QCursor shown = cursor();
   if (shown.shape() != Qt::BitmapCursor) {
     // The hand and the move cursor stay the system's.

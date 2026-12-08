@@ -30,10 +30,13 @@
 // left side (the Floating layout's Drawings card, mitcad#1990), which thus
 // stands in a column of its own, its top level with the bar's; a card at
 // the right side narrows the bar's controls. So it shows the same in
-// every layout. Logs "Drawing column at x,y beside card x,y WxH" (or
-// "beside no card") when it changes.
+// every layout. The Chat card on the view's right edge (mitcad#3645) is in
+// the view's overlay insets: the bar, the sheet and its panel end left of
+// it. Logs "Drawing column at x,y beside card x,y WxH" (or "beside no
+// card") and "Drawing column ends at x" when they change.
 // While it is open the window shows the ribbon's DRAWING tab and, in the
-// Floating layout, no card but the browser (MainWindow).
+// Floating layout, no card but the Drawings card and the Chat card as Chat
+// has it (MainWindow::drawingCards).
 //
 // Logs "Drawing area x,y WxH, view x,y WxH": its rectangle and the 3D
 // view's in the window.
@@ -99,12 +102,15 @@
 
 class QAction;
 class QComboBox;
+class QContextMenuEvent;
 class QFormLayout;
 class QHBoxLayout;
 class QKeyEvent;
 class QVBoxLayout;
 class QLabel;
 class QMenu;
+class QMouseEvent;
+class QWheelEvent;
 class QScrollArea;
 class QTabBar;
 class QTimer;
@@ -171,6 +177,11 @@ public:
   // sheet in its middle, with its bend notes, and selected (its panel
   // shown). False with the model's reason shown when it is refused.
   bool placeFlatPattern(const QString& body);
+  // Insert Drawing View… (mitcad#3661): a view of a linked design's drawing
+  // placed on the sheet shown (`choice`: add_linked_drawing_view's source,
+  // source_drawing, source_view, scale and base), in its middle clear of
+  // the views, and selected. False with the model's reason shown.
+  bool placeLinkedView(const QJsonObject& choice);
   // Esc:a tool's picks go (the sheet's own), else the tool, else the
   // selection; the drawing stays open (mitcad#725).
   void escape();
@@ -178,6 +189,11 @@ public:
   // with the model's reason shown. `units`: a DXF file's length unit when
   // not its sheet's (or the design's) (mitcad#1408).
   bool exportTo(const QString& path, const QString& units = QString());
+  // Include View Warnings (mitcad#3649): the out-of-date views' markers
+  // in the PDF, SVG and DXF files exported (`include_view_warnings`), for
+  // review copies; off by default and when the application starts.
+  void setIncludeViewWarnings(bool on);
+  bool includeViewWarnings() const { return m_includeViewWarnings; }
   // File › Print (mitcad#1089): the drawing's sheets (a cut sheet's one) as
   // SVG files in `folder`, as its export writes them, without a status
   // message; empty with the model's reason in `error` when they could not be
@@ -284,6 +300,10 @@ signals:
   // The tool on (its id, "drawing.base_view"), or none (empty): the
   // ribbon's buttons show it checked.
   void toolChanged(const QString& id);
+  // Edit in Source Drawing of a linked drawing view (mitcad#3661): its
+  // design (`source`, its link's path), its drawing (`D2`), the sheet
+  // and the view there, to be opened with the view selected.
+  void linkedSourceOpened(const QString& source, const QString& drawing, int sheet, int view);
 
 protected:
   bool event(QEvent* event) override;
@@ -291,8 +311,23 @@ protected:
   void keyPressEvent(QKeyEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
   void showEvent(QShowEvent* event) override;
+  // What the drawing's controls leave ends at the drawing (mitcad#3644):
+  // Qt hands an ignored mouse, menu or wheel event on to the parent, the 3D
+  // view under the drawing, which opened the modeling menu on a right
+  // click's release on a sheet tab (before the tab's own menu on Windows).
+  void mousePressEvent(QMouseEvent* event) override;
+  void mouseReleaseEvent(QMouseEvent* event) override;
+  void mouseDoubleClickEvent(QMouseEvent* event) override;
+  void mouseMoveEvent(QMouseEvent* event) override;
+  void contextMenuEvent(QContextMenuEvent* event) override;
+  void wheelEvent(QWheelEvent* event) override;
 
 private:
+  // A mouse event the drawing's controls left, taken (mitcad#3644); a
+  // right button's logged with where it began ("the sheet tabs", "the
+  // drawing bar", "the drawing").
+  void keepMouse(QMouseEvent* event, const char* what);
+  QString inputPlace(const QPoint& at) const;
   // The Drawings card's rows (mitcad#2620): a view or an annotation the
   // sheet lists selected alone (false when it lists neither); the panel
   // filled and the card told after the sheet's selection changed; a hidden
@@ -343,6 +378,11 @@ private:
   // selection again.
   void applyTool();
   void fillViewPanel(int view);
+  // A linked drawing view's panel (mitcad#3661): where it is defined, its
+  // scale here and Edit in Source Drawing.
+  void fillLinkedViewPanel(int view, const QJsonObject& json);
+  // Edit in Source Drawing (linkedSourceOpened).
+  void openLinkedSource(int view);
   // An annotation's properties (mitcad#707 phase 2): its value, type,
   // format, tolerance (#702's dialog), text, letter, frame or finish.
   void fillAnnotationPanel(int annotation);
@@ -451,8 +491,21 @@ private:
   // along its edge (`edit_drawing_annotation` with `slide`, mitcad#1295).
   void annotationTipMoved(int annotation, QPointF delta);
   void deleteAnnotation(int annotation);
+  // A Bill of Materials' missing balloons added once (mitcad#3646): the
+  // model's `add_missing_balloons`, then the status bar says how many were
+  // added and which items got none, and why.
+  void addMissingBalloons(int table);
   // Runs one field's change of an annotation after the event that made it.
   void editAnnotation(const QJsonObject& command);
+  // Re-attach (mitcad#3643): a broken annotation whose pick names geometry a
+  // linked design no longer has takes another pick, its settings kept.
+  // startReattach waits for a click on its view (Esc: endReattach);
+  // reattachTo replaces pick `index` with `pick` (`edit_drawing_annotation`,
+  // one undo step).
+  void startReattach(int annotation);
+  void endReattach();
+  bool reattachPick(int view, QPointF at);
+  void reattachTo(int annotation, int index, const QJsonObject& pick);
   // A base view's Shows list (subjectChoices): the drawing's component,
   // its occurrences and its bodies by name.
   QList<QPair<QString, QString>> subjects() const;
@@ -581,8 +634,8 @@ private:
   // (mitcad#759).
   void dropPicks();
   void sheetMenu(int index, const QPoint& at);
-  // The entries of a sheet tab's menu (Rename…, Delete Sheet, Edit Title
-  // Block, Save as Template…) for the sheet `index` of `drawing` (its
+  // The entries of a sheet tab's menu (Rename…, Renumber Sheets, Delete
+  // Sheet, Edit Title Block, Save as Template…) for the sheet `index` of `drawing` (its
   // name, its drawing's count of sheets, whether it has a template), shared
   // by the tabs and the Drawings card's sheet rows (mitcad#3129); the
   // entries' texts, for the log. `openDrawing` opens `drawing` when it is
@@ -597,6 +650,28 @@ private:
   // the sheet `index` of `drawing`; in the drawing open it is shown, as the
   // bar's + shows its sheet.
   void addSheetAfter(const QString& drawing, int index);
+  // Renumber Sheets (mitcad#3650): the default sheet names of `drawing`
+  // (Sheet1, Sheet2, …) numbered in the sheets' order, custom names kept;
+  // one undo step, none when they already match (the status bar says so).
+  void renumberSheets(const QString& drawing);
+  // Duplicate Sheet (mitcad#3651): a copy of the sheet `index` of `drawing`
+  // right after it, with copies of its views, annotations, notes and lines
+  // that are edited on their own; in the drawing open it is shown.
+  void duplicateSheet(const QString& drawing, int index);
+  // The sheet `sheet` of the drawing open shown after it was added: the
+  // title block edited goes, as do the tool's picks (Add Sheet, Duplicate
+  // Sheet).
+  void showAddedSheet(int sheet);
+  // Copy (mitcad#3651): the selected views (whole) and annotations, text
+  // notes and lines to the clipboard, as `copy_drawing_items` gives them.
+  void copySelection();
+  // Paste (mitcad#3651): what Copy put on the clipboard onto the sheet
+  // shown, its middle at `at` (sheet mm), else moved a little on the sheet
+  // it came from (in place on another); the copies selected. Copies of
+  // another drawing or design are refused in words.
+  void pasteItems(std::optional<QPointF> at);
+  // Whether the clipboard holds drawing items Paste takes.
+  bool canPaste() const;
   // A revision of the table edited (or deleted) in its dialog.
   void editRevision(const QString& letter);
   // Save as Template… of a sheet tab's menu: the sheet's template under a
@@ -649,11 +724,20 @@ private:
   // (mitcad#2620); 0: none.
   int m_pendingView = 0;
   int m_pendingAnnotation = 0;
+  // Items just pasted (mitcad#3651), selected once the sheet lists them.
+  QList<int> m_pastedViews;
+  QList<int> m_pastedAnnotations;
   QJsonObject m_drawQuery;
   int m_drawGeneration = 0;
   QElapsedTimer m_drawClock;
   QTimer* m_drawNoteTimer = nullptr;
   const DrawingToolDef* m_tool = nullptr;
+  // The annotation being re-attached (mitcad#3643; 0: none), the pick it
+  // replaces, its view and type.
+  int m_reattach = 0;
+  int m_reattachIndex = -1;
+  int m_reattachView = 0;
+  QString m_reattachType;
   // The tools' options, by tool id and option id, kept between uses.
   QHash<QString, QHash<QString, QString>> m_options;
   // The Shows choice taken from the selection (setSelectionSubject): the
@@ -749,6 +833,7 @@ private:
   QString m_loggedButtons;
   QString m_loggedTitle;
   QString m_loggedColumn; // place
+  QString m_loggedColumnEnd; // place
   QString m_loggedRevisions;
   QString m_loggedModelItems;
   // The views' own line styles and the pens their lines take, as logged
@@ -775,6 +860,11 @@ private:
   QString m_cutWarnings;
   // Show Cutting Paths is on (mitcad#2553), and the state last logged.
   bool m_cuttingPaths = false;
+  // Include View Warnings (mitcad#3649) and its item in the bar's Export…
+  // menu; the sheet tabs' out-of-date marks as logged last.
+  bool m_includeViewWarnings = false;
+  QAction* m_viewWarningsAction = nullptr;
+  QString m_loggedStaleTabs;
   QString m_loggedCutting;
   // The cutting paths' state of the drawing query's answer: logged and in
   // the status bar when it changes.

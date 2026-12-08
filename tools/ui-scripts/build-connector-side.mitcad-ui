@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# A connector's side and slot (mitcad#3654), on build-connector-side.json
+# with the library the runner makes (a 20x40 profile with two slots on each
+# long side, a bracket with a side wall on one edge): Rung lying along +X
+# at z = 500, Upright standing at the origin, their ends meeting in an L
+# whose profile a is Upright, its x+ side's slots at y = -10 (1) and 10
+# (2). Seen from the right (+X).
+#   1. Connector: the bracket previewed by default on slot 1 of 2, its wall
+#      towards the side's middle (leans +Y), not flipped.
+#   2. Flip (the panel's check box): the wall on the other edge (leans -Y).
+#   3. F with the pointer over the view reverses Flip: off, then on again.
+#   4. Tab steps Slot (Default, 1, 2, Each Slot): slot 2, flipped (its wall
+#      away from the middle, +Y); Connect places it there.
+#   5. Each Slot: two brackets previewed, one connected on each slot in one
+#      step.
+# Run by tools/ui-build-connector-side-test.sh (Linux),
+# tools/ui-windows-build-connector-side-test.ps1 (Windows) and
+# tools/ui-macos-build-connector-side-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The default: slot 1 of 2, its wall towards the side's middle.
+mark
+command build.connector
+wait-log '^Command Connector started' 30
+wait-log '^Inspect Connector: junction .*, preview Wall bracket test with 0 fastener[(]s[)], slot 1 of 2 slot_x[+]_1, flip off, leans 0,1,0' 30
+wait-idle
+
+# 2. Flip, the panel's check box: the wall on the other edge.
+mark
+click-logged '^Panel Connector input flip at '
+wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0' 30
+wait-idle
+
+# 3. F over the view reverses Flip: off, then on again.
+focus-main
+move-view-point 10,0,250
+wait-idle
+mark
+key F
+wait-log '^Connector: F reverses Flip' 10
+wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip off, leans 0,1,0' 30
+wait-idle
+mark
+key F
+wait-log '^Connector: F reverses Flip' 10
+wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0' 30
+wait-idle
+
+# 4. Tab steps Slot: Default, then 1, then 2; Connect places it there.
+mark
+key Tab
+wait-log '^Connector: Tab steps Slot' 10
+wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0' 30
+wait-idle
+mark
+key Tab
+wait-log '^Connector: Tab steps Slot' 10
+wait-log '^Inspect Connector: .*, slot 2 of 2 slot_x[+]_2, flip on, leans 0,1,0' 30
+wait-idle
+mark
+key Return
+wait-log '^Connected Wall bracket test at junction .*, flipped, slot 2' 60
+wait-idle 30
+
+# 5. Each Slot: one on each slot, in one step.
+mark
+qt-choice input_slot 'Each Slot'
+wait-log '^Inspect Connector: .*, slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0, 2 connectors' 30
+wait-idle
+mark
+key Return
+wait-log '^Connected Wall bracket test at junction .*, flipped, each slot [(]2[)]' 60
+wait-idle 30
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

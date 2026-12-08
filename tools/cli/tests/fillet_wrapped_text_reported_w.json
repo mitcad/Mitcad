@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #995's design (mitcad#2992; opened with --open, never committed; tools/cli/fillet-wrapped-text-reported-test.cmake): a text in the bundled font on a rod's side, developed, joined 5 out (Extrude2 F4), ten letters' end faces rounded with 0.25 (Fillet1 ... Fillet10, F5 ... F14). The w's end face (glyph 8) rounded with 0.25, Tangent Chain on, Rolling Ball corners: previewed, then committed (Fillet11 F15), one body, without a note, the rounding along the edge of the w's bottom flat (its wall F4:side(t1.g8.c0)#32, where the kernel's walk stopped before) there, the ten saved fillets still without a note."},
+  {"expect": {"bodies": 1}},
+  {"preview": {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g8.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0", "sets": [
+    {"faces": ["F4:end(r{t1.g8.c0})"], "size": {"type": "constant", "radius": 0.25}, "tangent_chain": true}]}},
+  {"expect": {"feature": "F15", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F15"}, "result": {"status": "ok", "level": null}}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F2.b0", "has_face": "F15:fillet(E{F4:end(r{t1.g8.c0})|F4:side(t1.g8.c0)#32})"}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"feature": "Fillet3", "status": "ok"}},
+  {"expect": {"feature": "Fillet4", "status": "ok"}},
+  {"expect": {"feature": "Fillet5", "status": "ok"}},
+  {"expect": {"feature": "Fillet6", "status": "ok"}},
+  {"expect": {"feature": "Fillet7", "status": "ok"}},
+  {"expect": {"feature": "Fillet8", "status": "ok"}},
+  {"expect": {"feature": "Fillet9", "status": "ok"}},
+  {"expect": {"feature": "Fillet10", "status": "ok"}}
+]

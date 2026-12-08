@@ -19,8 +19,9 @@
 // selected ("Markup selected: 2 arc" or "none"), and the end ("Markup
 // attached: capture.png 300 x 200, 2 shapes: line, arc", "Markup
 // cancelled"); the viewer "Comment image viewer opened: <title>: 300 x
-// 200", its zoom ("Comment image viewer zoom: fit 1.00" or "2.00") and
-// "Comment image saved: <path>".
+// 200", its zoom ("Comment image viewer zoom: fit 1.00" or "2.00"),
+// "Comment image saved: <path>" and "Comment image viewer remove: <title>"
+// (Remove Image, mitcad#3549).
 
 #include <optional>
 
@@ -63,7 +64,11 @@ std::optional<CommentImageFile> captureAndAnnotate(QWidget* parent, QWidget* vie
 
 // The viewer of an image: fit at first, zoom with the wheel or its
 // buttons, pan by dragging, Save Image As… writes its bytes as they are.
-void showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& title, const QString& name);
+// With `offerRemove` (an image of a comment or a reply in the Comments
+// panel, mitcad#3549) it offers Remove Image, which closes it and returns
+// true: the caller removes that image; false when it was closed otherwise.
+bool showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& title, const QString& name,
+                      bool offerRemove = false);
 
 // A small picture of an image, at most `size`; null when its bytes are no
 // image.

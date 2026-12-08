@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: MIT
+# Saved Positions of an assembly in the UI (mitcad#3705, follow-up of
+# mitcad#3395), on tools/ui-scripts/assembly-positions.json: a carriage on a
+# slider along a chassis at 0, the saved Positions Low (40 mm) and High
+# (120 mm), and the root's Sketch1 projecting the carriage's top face in Low.
+# Run in the Floating and the Docked layout by the platforms' wrappers.
+#   1. The Browser's Positions folder lists Low and High; High is renamed
+#      Top from its context menu (the projection keeps it by its id).
+#   2. In Sketch1, the projected line selected: Projection Position is
+#      enabled and in the SKETCH tab's MODIFY menu and the line's context
+#      menu; from there its Position picked again (Top), OK, and undone.
+#   3. Project: the Position chooser is hidden until the carriage's top face
+#      is picked where its occurrence shows it; Top chosen, the new
+#      projection is made in Top (Sketch1 projects that face in Low
+#      already: the same face in Low again is not projected again).
+#   4. A double-click on Low's row shows the design there.
+#   5. Delete on Top's row; Undo brings it back.
+#   6. Capture Position from the folder's context menu: its panel, a name
+#      typed, OK.
+#   7. Show Position's panel shows Top.
+wait-idle
+expect-model-bodies 2 88000
+capture-model-text sketch '{"query":"timeline"}' 'features.name=Sketch1.uid'
+
+# 1. The Positions folder; High renamed Top. In the Docked layout the
+#    Browser opens folded (its rows would not fit), so the folder is opened
+#    as a person does: its row clicked and Right, which opens a folded
+#    folder and in an open one only goes to its first row. Its rows are
+#    logged once they are in sight (no mark: in the Floating layout they
+#    were logged as the design opened).
+wait-log '^Browser Root/Positions at ' 30
+wait-idle
+click-logged '^Browser Root/Positions at '
+wait-log '^Browser selected: Root/Positions$' 10
+# The keys go to the view unless the tree has the focus.
+focus-widget modelBrowserTree
+key Right
+wait-log '^Browser Root/Positions/Low at ' 30
+wait-log '^Browser Root/Positions/High at ' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/assembly-positions-browser.png'
+mark
+context-menu-logged '^Browser Root/Positions/High at ' 'Rename'
+wait-log '^Renaming Root/Positions/High$'
+wait-idle
+key Ctrl+a
+type 'Top'
+key Return
+wait-log '^Renamed High to Top$'
+wait-log '^Browser Root/Positions/Top at '
+wait-idle
+expect-model-text '{"query":"assembly_positions"}' 'positions.1.name' '^Top$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.position' '^1$'
+
+# 2. Projection Position on the projected line: in the MODIFY menu and the
+#    line's context menu; Top picked again for it, then undone.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch ${sketch} ' 20
+wait-idle
+capture-model-text line '{"query":"sketch","uid":"${sketch}"}' 'entities.type=line.id'
+mark
+sketch-click-curve ${line}
+wait-log '^Selected: 1 sketch curve' 10
+wait-idle
+expect-command-enabled sketch.projection_position true
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: .*Projection Position' 10
+key Escape
+wait-idle
+mark
+sketch-click-curve ${line} right
+wait-log '^Context menu: .*Projection Position' 10
+popup 'Projection Position'
+wait-log '^Command Projection Position started' 10
+wait-idle
+mark
+qt-choice input_position 'Top'
+wait-log '^Preview Projection Position: ok' 30
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/assembly-positions-repick.png'
+mark
+click-logged '^Panel Projection Position OK at '
+wait-log '^Projection position: 1 projection\(s\) seen in position Top$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.position' '^2$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.position' '^1$'
+
+# 3. Project in a Position: the chooser only for a pick of another
+#    component's geometry; the carriage's top face (over the chassis's
+#    middle) picked and Top chosen: a curve of its own beside the one in
+#    Low, as the same edge in another Position is.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Panel Project input position at [0-9]+,[0-9]+ [(]hidden[)]$' 10
+wait-idle
+sketch-click 100 20
+wait-log '^Project Geometry: 1 face' 10
+wait-log '^Panel Project input position at [0-9]+,[0-9]+$' 10
+wait-idle
+mark
+qt-choice input_position 'Top'
+wait-log '^Preview Project: ok' 30
+wait-idle
+expect-no-log '^Panel Project error: '
+expect-no-log '^Preview Project: ok, warning: a curve is in the sketch already'
+mark
+click-logged '^Panel Project OK at '
+wait-log '^Projected 1 item\(s\)' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.1.link.position' '^2$'
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+# The hint shown as the sketch finished takes a row of the Floating
+# layout's window and makes the Browser's card shorter (its last rows out
+# of sight) until it fades; the rows are clicked after that.
+wait-log '^Message band freed: ' 30
+wait-idle
+
+# 4. Low shown by a double-click on its row (no panel: the rows stay where
+#    they were logged).
+mark
+dblclick-logged '^Browser Root/Positions/Low at '
+wait-log '^Showed position Low$' 20
+wait-idle
+expect-model-text '{"query":"joints"}' 'joints.0.values.tx' '^(40|39[.]9{6,}[0-9]*|40[.]0{6,}[0-9]*)$'
+
+# 5. Top deleted from its row's menu; Undo brings it back, and its row is
+#    logged again in every layout (it was gone). Top, the Browser's last
+#    row, is brought into sight first with End in the tree, as a person
+#    scrolls to a row: the Browser logs its rows whenever they move, so its
+#    row's last logged place is then where it is.
+focus-widget modelBrowserTree
+key End
+wait-log '^Browser selected: Root/Positions/Top$' 10
+wait-idle
+mark
+context-menu-logged '^Browser Root/Positions/Top at ' 'Delete'
+wait-log '^Deleted position Top$' 20
+wait-idle
+expect-model-text '{"query":"assembly_positions"}' 'positions.1' '^null$'
+mark
+command edit.undo
+wait-log '^Undo: ' 10
+wait-log '^Browser Root/Positions/Top at ' 20
+wait-idle
+expect-model-text '{"query":"assembly_positions"}' 'positions.1.name' '^Top$'
+
+# 6. Capture Position from the folder's menu, named Middle (the design is
+#    in Low).
+mark
+context-menu-logged '^Browser Root/Positions at ' 'Capture Position'
+wait-log '^Command Capture Position started' 10
+wait-idle
+type-in '^Panel Capture Position input name at ' 'Middle'
+wait-idle
+mark
+click-logged '^Panel Capture Position OK at '
+wait-log '^Captured position Middle$' 20
+wait-idle
+expect-model-text '{"query":"assembly_positions"}' 'positions.2.name' '^Middle$'
+wait-log '^Browser Root/Positions/Middle at ' 20
+wait-idle
+
+# 7. Top shown by Show Position's panel. Last: no Browser row is clicked
+#    after a panel closed (the Floating layout lays the rows out again
+#    then, the Docked one does not).
+mark
+command assemble.show_position
+wait-log '^Command Show Position started' 10
+wait-idle
+# It opens on the first saved Position, without an error.
+expect-no-log '^Panel Show Position error: '
+qt-choice input_position 'Top'
+wait-idle
+mark
+click-logged '^Panel Show Position OK at '
+wait-log '^Showed position Top$' 20
+wait-idle
+expect-model-text '{"query":"joints"}' 'joints.0.values.tx' '^(120|119[.]9{6,}[0-9]*|120[.]0{6,}[0-9]*)$'
+# The projections made in Positions stay in theirs.
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.position' '^1$'
+expect-never 'OCCT view event failed|Recompute failed'
+quit

@@ -1038,7 +1038,7 @@ QString itemText(const Sketch3dModel& model, const Sketch3dItem& item, const QSt
 }
 
 QString itemWords(const Sketch3dModel& model, const Sketch3dItem& item, const QString& unit, double millimetres,
-                  int decimals, const SourceNames& names) {
+                  NumberStyle decimals, const SourceNames& names, NumberStyle angleStyle) {
   // Its kind and number, what it is on by their kinds and numbers
   // (mitcad#1652): no ids.
   const QString name = entityName(model, item.id);
@@ -1060,7 +1060,7 @@ QString itemWords(const Sketch3dModel& model, const Sketch3dItem& item, const QS
   if (item.dimension) {
     const QJsonValue measured = item.json.value(QStringLiteral("measured"));
     if (measured.isDouble() && isAngle(item)) {
-      text = Text::tr("%1: %2°").arg(text, angleNumberText(measured.toDouble()));
+      text = Text::tr("%1: %2°").arg(text, angleNumberText(measured.toDouble(), angleStyle));
     } else if (measured.isDouble()) {
       text = Text::tr("%1: %2 %3").arg(text, lengthText(measured.toDouble(), millimetres, decimals), unit);
     }
@@ -1084,7 +1084,7 @@ QString itemWords(const Sketch3dModel& model, const Sketch3dItem& item, const QS
   return state.isEmpty() ? text : Text::tr("%1; %2").arg(text, state.join(QStringLiteral("; ")));
 }
 
-QString itemValueText(const Sketch3dItem& item, double millimetres, int decimals) {
+QString itemValueText(const Sketch3dItem& item, double millimetres, NumberStyle decimals, NumberStyle angleStyle) {
   if (!item.dimension) {
     return QString();
   }
@@ -1092,7 +1092,7 @@ QString itemValueText(const Sketch3dItem& item, double millimetres, int decimals
     // As the readouts show it (mitcad#3401).
     const QJsonValue measured = item.json.value(QStringLiteral("measured"));
     if (measured.isDouble() && isAngle(item)) {
-      return QStringLiteral("%1 deg").arg(angleNumberText(measured.toDouble()));
+      return QStringLiteral("%1 deg").arg(angleNumberText(measured.toDouble(), angleStyle));
     }
     return measured.isDouble() ? lengthText(measured.toDouble(), millimetres, decimals) : QString();
   }
@@ -1136,7 +1136,7 @@ std::vector<AxisGuide> axisGuides(const Sketch3dModel& model, Relation3 relation
 }
 
 std::vector<DimensionLabel> dimensionLabels(const Sketch3dModel& model, const QString& unit, double millimetres,
-                                            int decimals) {
+                                            NumberStyle decimals, NumberStyle angleStyle) {
   std::vector<DimensionLabel> out;
   const auto pointAt = [&model](const QString& id) -> std::optional<Xyz> {
     const Sketch3dPoint* p = model.point(id);
@@ -1176,7 +1176,7 @@ std::vector<DimensionLabel> dimensionLabels(const Sketch3dModel& model, const QS
     if (item.type == QStringLiteral("offset")) {
       name = Text::tr("%1, Delta %2").arg(name, item.json.value(QStringLiteral("axis")).toString().toUpper());
     }
-    QString value = isAngle(item) ? Text::tr("%1°").arg(angleNumberText(measured.toDouble()))
+    QString value = isAngle(item) ? Text::tr("%1°").arg(angleNumberText(measured.toDouble(), angleStyle))
                                   : Text::tr("%1 %2").arg(lengthText(measured.toDouble(), millimetres, decimals), unit);
     if (item.driven) {
       value = Text::tr("(%1)").arg(value);

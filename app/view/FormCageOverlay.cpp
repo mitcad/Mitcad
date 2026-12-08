@@ -31,7 +31,7 @@ constexpr double kVertexReach = 9.0; // px
 constexpr double kEdgeReach = 7.0;   // px
 constexpr double kClickSlop = 5.0;   // px a click may move and stay a click
 
-double distanceToSegment(const QPointF& p, const QPointF& a, const QPointF& b) {
+double cageSegmentDistance(const QPointF& p, const QPointF& a, const QPointF& b) {
   const QPointF ab = b - a;
   const double length2 = QPointF::dotProduct(ab, ab);
   const double t = length2 > 1e-12 ? std::clamp(QPointF::dotProduct(p - a, ab) / length2, 0.0, 1.0) : 0.0;
@@ -200,7 +200,7 @@ FormCageOverlay::Hit FormCageOverlay::hitAt(const QPointF& position) const {
       if (!finite(a) || !finite(b)) {
         continue;
       }
-      const double distance = distanceToSegment(position, a, b);
+      const double distance = cageSegmentDistance(position, a, b);
       if (distance <= nearest) {
         nearest = distance;
         best.valid = true;

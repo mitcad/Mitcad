@@ -6,9 +6,11 @@
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/high-contrast-pointer.mitcad-ui tools/ui-scripts/sketch-halo-face.json
 # Preferences › Display › High-contrast pointer (mitcad#3368): on, the 3D
-# view's arrow the high-contrast arrow and the Line tool's precision cross
+# view's arrow the high-contrast arrow, the sketch editor's idle pen
+# (mitcad#3609) its high-contrast form and the Line tool's precision cross
 # its high-contrast form, the same hot spots, a click selecting the face
-# under the pointer; off, the system's arrow and the plain cross again.
+# under the pointer; off, the plain pen, the plain cross and, the sketch
+# finished, the system's arrow again.
 # Through the real UI, the input script
 # tools/ui-scripts/high-contrast-pointer.mitcad-ui (also run by the macOS
 # test) on tools/ui-scripts/sketch-halo-face.json. Runs at device pixel
@@ -52,8 +54,22 @@ ui_expect_log "3D view cursor: high-contrast arrow, hot spot 2,2, 24x24, ratio $
   "the high-contrast arrow drawn at ratio $UI_SCALE, its tip the hot spot"
 ui_expect_log "Sketch cursor: bitmap 32x32, hot spot 10,10, ratio $UI_SCALE, icon line, high contrast" \
   'the high-contrast cross in the Line tool, the same hot spot'
+# The idle sketch pen (mitcad#3609): its tip the hot spot at 2,21 of a
+# 24 x 24 picture drawn at the ratio, with either contrast (whole lines:
+# the plain one is the start of the high-contrast one).
+pen="Sketch cursor: pen, hot spot 2,21, 24x24, ratio $UI_SCALE, ${device}x$device device pixels"
+if grep -qxF -- "$pen, high contrast" "$UI_LOG"; then
+  echo "ok   the high-contrast pen in the edited sketch, drawn at ratio $UI_SCALE"
+else
+  ui_fail "no '$pen, high contrast' in the log"
+fi
 ui_expect_log 'Preferences: high-contrast pointer off' 'the preference saved off'
-ui_expect_log '3D view cursor: arrow' "the system's arrow again"
+if grep -qxF -- "$pen" "$UI_LOG"; then
+  echo "ok   the plain pen with the preference off, drawn at ratio $UI_SCALE"
+else
+  ui_fail "no '$pen' in the log"
+fi
+ui_expect_log 'Sketch cursor: arrow' "the system's arrow again after Finish Sketch"
 ui_expect_log "Sketch cursor: bitmap 32x32, hot spot 10,10, ratio $UI_SCALE, icon line" 'the plain cross again'
-ui_expect_log 'TestDriver: done' 'on, a click, the Line tool, off'
+ui_expect_log 'TestDriver: done' 'on, a click, the pen, the Line tool, off'
 ui_finish "UI high-contrast pointer at device pixel ratio $UI_SCALE"

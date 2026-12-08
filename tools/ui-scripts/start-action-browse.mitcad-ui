@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Start action (mitcad#3546), Browse for a file (tools/ui-start-action-test.sh):
+# Open's file dialog (This computer's) opens by itself once the window
+# shows; canceled, the Start page stays, nothing opened. Then New design
+# for the next launch (start-action-new-design.mitcad-ui).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start action: browse$' 30
+focus-dialog '^Open$'
+sleep 300
+key Escape
+focus-main
+wait-idle
+expect-widget-property startPage visible true
+expect-never '^Opened .*\.mitcad$'
+set-setting documents/startAction new_design
+expect-never 'TestDriver: FAIL'

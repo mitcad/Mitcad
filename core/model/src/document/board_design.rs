@@ -573,6 +573,7 @@ pub(crate) fn board_design<K: Kernel>(
                             material: None,
                             appearance: None,
                             face_appearances: BTreeMap::new(),
+                            source: None,
                         });
                         colors.push(ModelColors {
                             color: body.color,
@@ -1310,6 +1311,7 @@ impl Builder {
             material: None,
             appearance: None,
             face_appearances: BTreeMap::new(),
+            source: None,
         };
         let uid = self.add_def(
             &FeatureDef::Base(BaseDef::new(vec![body])),

@@ -149,3 +149,17 @@ mod open_contour_3045_tests;
 // Router Edge milling: a Router Edge's cut run with its own router bit
 // (mitcad#2604, step 7).
 mod router_edge_2604_tests;
+// Insert Tip Radius on Turn Threading and the partial-profile depth
+// without a standard; old operations keep their programs (mitcad#3641,
+// GitHub mitcad/Mitcad#1253).
+mod threading_3641_tests;
+// Parts nested on stock sheets, a setup and a PDF page per sheet
+// (mitcad#3362).
+mod nest_3362_tests;
+// What Simulate reads beside the drawn moves: the work offset, each drawn
+// move's source move, the sub-spindle's program moves, a mill's tool
+// stick-out and spindle nose (mitcad#3629, GitHub mitcad/Mitcad#1210).
+mod simulate_readout_3629_tests;
+// Router Edge milling on each nested copy, and parts linked from two
+// projects nested together (mitcad#3698).
+mod nest_3698_tests;

@@ -179,6 +179,49 @@ fn a_new_design_takes_the_units_given() {
 }
 
 #[test]
+fn a_new_design_takes_the_sketch_display_given() {
+    // mitcad#3618: the application's sketch display for new designs.
+    let scratch = Scratch::new("folders-sketch-display");
+    let repo = empty_project(&scratch);
+    done(
+        &repo,
+        json!({"cmd": "new_design", "path": "short.mitcad", "units": "in", "preset": "part",
+               "sketch_display": {"sketch_length_decimals": {"mm": 2, "in": 4},
+                                  "sketch_length_trim": true, "sketch_angle_decimals": 2,
+                                  "sketch_angle_trim": true}}),
+    );
+    let text = fs::read_to_string(repo.root().join("short.mitcad")).unwrap();
+    let file: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(file["units"]["length"], "in", "{text}");
+    // Four places for inches is the default: left out.
+    assert_eq!(file["sketch_length_decimals"], json!({"mm": 2}), "{text}");
+    assert_eq!(file["sketch_length_trim"], true, "{text}");
+    assert_eq!(file["sketch_angle_decimals"], 2, "{text}");
+    assert_eq!(file["sketch_angle_trim"], true, "{text}");
+    let opened = Document::from_json(&text, MockKernel::default()).unwrap();
+    assert!(opened.sketch_length_trim() && opened.sketch_angle_trim());
+    assert_eq!(opened.sketch_angle_decimals(), 2);
+    // A display that is not one, or with a design's own text: refused,
+    // nothing written.
+    for command in [
+        json!({"cmd": "new_design", "path": "a.mitcad", "author": AUTHOR,
+               "sketch_display": {"sketch_angle_decimals": 13}}),
+        json!({"cmd": "new_design", "path": "b.mitcad", "author": AUTHOR,
+               "sketch_display": {"sketch_length_decimals": {"deg": 2}}}),
+        json!({"cmd": "new_design", "path": "c.mitcad", "author": AUTHOR,
+               "sketch_display": {}, "text": mitcad_model::file::empty_design()}),
+    ] {
+        assert!(repo.command(&command.to_string()).is_err(), "{command}");
+    }
+    for name in ["a", "b", "c"] {
+        assert!(
+            !repo.root().join(format!("{name}.mitcad")).exists(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn nested_folders_and_new_designs_are_versions() {
     let scratch = Scratch::new("folders-nested");
     let repo = empty_project(&scratch);

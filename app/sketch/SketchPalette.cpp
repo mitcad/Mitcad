@@ -11,10 +11,15 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHash>
+#include <QIcon>
+#include <QImage>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLayout>
+#include <QList>
 #include <QMenu>
+#include <QPainter>
+#include <QPixmap>
 #include <QPoint>
 #include <QAbstractButton>
 #include <QPushButton>
@@ -27,13 +32,16 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QtLogging>
+#include <QtMath>
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <initializer_list>
 #include <utility>
 
 #include "CurvatureCombFields.hpp"
+#include "../framework/Application.hpp"
 #include "../framework/CommandLayout.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Command.hpp"
@@ -113,6 +121,138 @@ QPoint indicatorCenter(const QAbstractButton* button, QStyle::SubElement element
   option.text = button->text();
   const QRect indicator = button->style()->subElementRect(element, &option, button);
   return GlassCard::mapToHost(button, indicator.center());
+}
+
+// How a checked palette button is drawn, for UI tests (mitcad#3709):
+// "outline accent yes, fill accent no, icon shown yes (icon marks 120, 118
+// shown, fill #c3d2ea)". The button drawn into an image: its top edge's
+// middle in the accent colour (the outline). The icon's marks: its pixels
+// that stand out from the window's colour as it is drawn unchecked (line
+// work, not its pale surfaces), found in the drawn button where they match
+// best. The fill: the commonest colour around the icon inside the button,
+// the family button's corner left out; the accent is a fill. The icon
+// shows when at least half its marks stand out from that fill.
+QString checkedLook(QToolButton* button, const QPalette& palette) {
+  // The colours of the palette the button's style sheet was made from
+  // (styleButton): the button's own palette is the style sheet's, whose
+  // window colour may be transparent and read as a dark theme.
+  QColor window = palette.color(QPalette::Window);
+  window.setAlpha(255);
+  const QColor accent = accentColor(palette);
+  // Over that opaque background: a grab leaves what the button does not
+  // paint transparent, and a translucent tint must count as the colour it
+  // shows (an image without alpha, so that no pixel keeps the colour of a
+  // nearly transparent one).
+  const QPixmap shot = button->grab();
+  const qreal ratio = shot.devicePixelRatio();
+  QImage image(shot.size(), QImage::Format_RGB32);
+  image.setDevicePixelRatio(ratio); // drawn pixel for pixel
+  image.fill(window);
+  {
+    QPainter painter(&image);
+    painter.drawPixmap(0, 0, shot);
+  }
+  if (image.width() < 8 || image.height() < 8) {
+    return QStringLiteral("not drawn");
+  }
+  // The largest difference of one channel.
+  const auto distance = [](QRgb a, QRgb b) {
+    return std::max({std::abs(qRed(a) - qRed(b)), std::abs(qGreen(a) - qGreen(b)), std::abs(qBlue(a) - qBlue(b))});
+  };
+  const int middle = image.width() / 2;
+  const bool outline = distance(image.pixel(middle, 0), accent.rgb()) <= 70 ||
+                       distance(image.pixel(middle, 1), accent.rgb()) <= 70;
+  QRect corner;
+  if (const auto* family = dynamic_cast<const PaletteFamilyButton*>(button)) {
+    const QRect rect = family->cornerRect();
+    corner = QRect(qFloor(rect.x() * ratio), qFloor(rect.y() * ratio), qCeil(rect.width() * ratio),
+                   qCeil(rect.height() * ratio));
+  }
+  // The icon as the button draws it (checked: its On state), and over the
+  // window's colour as it shows unchecked: its marks stand out there.
+  QImage icon = button->icon()
+                    .pixmap(button->iconSize(), ratio, QIcon::Normal, QIcon::On)
+                    .toImage()
+                    .convertToFormat(QImage::Format_ARGB32);
+  if (icon.isNull()) {
+    return QStringLiteral("outline accent %1, no icon").arg(outline ? QStringLiteral("yes") : QStringLiteral("no"));
+  }
+  icon.setDevicePixelRatio(ratio);
+  QImage plain(icon.size(), QImage::Format_RGB32);
+  plain.setDevicePixelRatio(ratio);
+  plain.fill(window);
+  {
+    QPainter painter(&plain);
+    painter.drawImage(0, 0, icon);
+  }
+  QList<QPoint> marks;
+  for (int y = 0; y < icon.height(); ++y) {
+    for (int x = 0; x < icon.width(); ++x) {
+      if (distance(plain.pixel(x, y), window.rgb()) > 60) {
+        marks.append(QPoint(x, y));
+      }
+    }
+  }
+  // Where the button drew it: centred, give or take the rounding; the
+  // place where its opaque marks match the drawn pixels best.
+  const QPoint centred((image.width() - icon.width()) / 2, (image.height() - icon.height()) / 2);
+  const int reach = qCeil(2 * ratio);
+  QPoint at = centred;
+  qint64 best = -1;
+  for (int dy = -reach; dy <= reach; ++dy) {
+    for (int dx = -reach; dx <= reach; ++dx) {
+      const QPoint offset = centred + QPoint(dx, dy);
+      qint64 cost = 0;
+      for (const QPoint& mark : std::as_const(marks)) {
+        const QPoint drawn = mark + offset;
+        if (!image.rect().contains(drawn)) {
+          cost += 255;
+        } else if (qAlpha(icon.pixel(mark)) >= 200) {
+          cost += distance(image.pixel(drawn), icon.pixel(mark));
+        }
+      }
+      if (best < 0 || cost < best) {
+        best = cost;
+        at = offset;
+      }
+    }
+  }
+  // The fill: the commonest colour inside the outline where the icon
+  // draws nothing.
+  const int inset = qCeil(2 * ratio);
+  const QRect inside = image.rect().adjusted(inset, inset, -inset, -inset);
+  const QRect iconBox(at, icon.size());
+  QHash<QRgb, int> counts;
+  for (int y = inside.top(); y <= inside.bottom(); ++y) {
+    for (int x = inside.left(); x <= inside.right(); ++x) {
+      const QPoint pixel(x, y);
+      if (corner.contains(pixel) || (iconBox.contains(pixel) && qAlpha(icon.pixel(pixel - at)) >= 16)) {
+        continue;
+      }
+      counts[image.pixel(pixel)] += 1;
+    }
+  }
+  QRgb fill = image.pixel(middle, std::min(image.height() - 1, inset));
+  int most = 0;
+  for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+    if (it.value() > most) {
+      most = it.value();
+      fill = it.key();
+    }
+  }
+  qsizetype shown = 0;
+  for (const QPoint& mark : std::as_const(marks)) {
+    const QPoint drawn = mark + at;
+    if (image.rect().contains(drawn) && distance(image.pixel(drawn), fill) > 40) {
+      ++shown;
+    }
+  }
+  const auto yesNo = [](bool value) { return value ? QStringLiteral("yes") : QStringLiteral("no"); };
+  return QStringLiteral("outline accent %1, fill accent %2, icon shown %3 (icon marks %4, %5 shown, fill %6)")
+      .arg(yesNo(outline), yesNo(distance(fill, accent.rgb()) <= 40), yesNo(!marks.isEmpty() && shown * 2 >= marks.size()))
+      .arg(marks.size())
+      .arg(shown)
+      .arg(QColor::fromRgb(fill).name());
 }
 
 } // namespace
@@ -297,6 +437,11 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     m_dimensionText->addItems({tr("Value"), tr("Name"), tr("Name = value")});
     m_dimensionText->setToolTip(tr("What a dimension shows: its value, its parameter's name (d3) or both"));
     m_dimensionText->setFocusPolicy(Qt::NoFocus);
+    // The Windows session 0 test uses the wheel to select this option
+    // because its popups close immediately (ui-windows-lib.ps1).
+    if (qEnvironmentVariableIntValue("MITCAD_TEST_WHEEL_CHOOSES") == 1) {
+      Application::keepFieldWheelHandling(*m_dimensionText);
+    }
     label->setBuddy(m_dimensionText);
     row->addWidget(label);
     row->addWidget(m_dimensionText, 1);
@@ -315,8 +460,9 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     optionLayout->addLayout(row);
   }
   // Off, the points are drawn only under the pointer and when selected
-  // (mitcad#1705); remembered for the next sketches, and the finished
-  // sketches shown follow it too (mitcad#1764).
+  // (mitcad#1705); the finished sketches shown and 3D sketches follow it
+  // too (mitcad#1764). It starts from Preferences › Sketch › Show sketch
+  // points and holds for the rest of the session (mitcad#3625).
   m_points = check(tr("Show points"), QStringLiteral("palettePoints"),
                    tr("Draw the end, center and sketch points; hidden points still snap and show under the "
                       "pointer"));
@@ -654,8 +800,21 @@ void SketchPalette::setUpButton(QToolButton* button) const {
     // Around its icon at this run's Icon size (mitcad#1846: a fixed 34 px
     // cut the 44 px icon at 200 %).
     button->setFixedSize(uiIconSize(34, 34));
-    styleButton(button);
+  } else {
+    // Docked (mitcad#3709): the same look, not the platform style's
+    // checked state, which may fill the button in the accent colour of the
+    // icons' strokes and hide the icon. At least as large as a platform
+    // style's tool button around this icon.
+    button->setMinimumSize(uiIconSize(28, 28));
   }
+  styleButton(button);
+  // For UI tests (mitcad#3709): how the button looks as its tool comes on.
+  connect(button, &QToolButton::toggled, this, [this, button](bool on) {
+    if (on && button->isVisible()) {
+      qDebug().noquote() << QStringLiteral("Palette %1 checked look: %2")
+                                .arg(button->objectName(), checkedLook(button, palette()));
+    }
+  });
 }
 
 QToolButton* SketchPalette::familyButton(const QString& group, const QString& family, const QStringList& variants,
@@ -722,8 +881,9 @@ QToolButton* SketchPalette::familyButton(const QString& group, const QString& fa
   // Its corner's place logged again whenever the button moves in the window
   // (mitcad#3403): rows that show above it after the palette's places were
   // logged (the solve's notices, a hint) move it, and a UI test rests the
-  // pointer on the corner where the log says.
-  new PlaceWatcher(button, [this, button] { logFamilyCorner(button); });
+  // pointer on the corner where the log says. The click places too
+  // (mitcad#3785, logCreatePlaces).
+  new PlaceWatcher(button, [this] { logCreatePlaces(); });
   Family entry;
   entry.button = button;
   entry.primary = primary;
@@ -786,15 +946,30 @@ void SketchPalette::styleButton(QToolButton* button) const {
 #else
   // The card's flat button (setFlatCardButton), checked as the ribbon's
   // are: tinted and outlined in the accent colour (mitcad#1027: the tool
-  // on). Set again when the palette changes (changeEvent).
+  // on), never filled (docs/ui-conventions.md, a checked toggle). Set
+  // again when the palette changes (changeEvent). Both layouts
+  // (mitcad#3709): a platform style's checked look filled the Docked
+  // palette's buttons in the accent, the colour of the icons' strokes.
   const QColor accent = accentColor(palette());
+  // Hover and pressed: the Floating card's grey tints; Docked, the States
+  // table's, the text colour at about 8 % and 14 %.
+  QString hover = QStringLiteral("rgba(128, 128, 128, 40)");
+  QString pressed = QStringLiteral("rgba(128, 128, 128, 80)");
+  if (chromeStyle() != ChromeStyle::Floating) {
+    const QColor text = palette().color(QPalette::ButtonText);
+    const auto tint = [&text](int alpha) {
+      return QStringLiteral("rgba(%1, %2, %3, %4)").arg(text.red()).arg(text.green()).arg(text.blue()).arg(alpha);
+    };
+    hover = tint(20);
+    pressed = tint(36);
+  }
   button->setStyleSheet(QStringLiteral(
       "QToolButton { border: none; background: transparent; border-radius: 6px; padding: 2px; }"
-      "QToolButton:hover { background: rgba(128, 128, 128, 40); }"
-      "QToolButton:pressed { background: rgba(128, 128, 128, 80); }"
-      "QToolButton:checked { border: 1px solid %1; background: rgba(%2, %3, %4, 51); padding: 1px; }"
+      "QToolButton:hover { background: %1; }"
+      "QToolButton:pressed { background: %2; }"
+      "QToolButton:checked { border: 1px solid %3; background: rgba(%4, %5, %6, 51); padding: 1px; }"
       "QToolButton:disabled { background: transparent; }")
-                            .arg(accent.name())
+                            .arg(hover, pressed, accent.name())
                             .arg(accent.red())
                             .arg(accent.green())
                             .arg(accent.blue()));
@@ -929,6 +1104,10 @@ void SketchPalette::chooseCreateTools(const QStringList& pinned) {
     return;
   }
   for (QToolButton* button : std::as_const(m_createButtons)) {
+    // A new button may come at the same address: its places are logged
+    // afresh.
+    m_loggedCorners.remove(button);
+    m_loggedPlaces.remove(button);
     delete button; // out of the grid with it
   }
   m_createButtons.clear();
@@ -948,6 +1127,9 @@ void SketchPalette::chooseCreateTools(const QStringList& pinned) {
         if (button == nullptr) {
           continue;
         }
+        // Its click place logged again whenever it moves (mitcad#3785), as
+        // a family button's.
+        new PlaceWatcher(button, [this] { logCreatePlaces(); });
         // The tool on shows checked (its action's state, MainWindow).
         const QString name = paletteToolName(planned.id);
         connect(button, &QToolButton::toggled, this, [name](bool on) {
@@ -981,15 +1163,10 @@ void SketchPalette::logButtons() const {
     QHash<int, int> perRow; // buttons by their top
     for (const QToolButton* button : buttons) {
       // Where to click it, or out of sight when the palette has scrolled
-      // it away.
-      const QRect shown = button->visibleRegion().boundingRect();
-      if (shown.isEmpty()) {
-        qDebug().noquote() << QStringLiteral("Palette %1 out of sight").arg(button->objectName());
-      } else {
-        const QPoint center = GlassCard::mapToHost(button, shown.center());
-        qDebug().noquote()
-            << QStringLiteral("Palette %1 at %2,%3").arg(button->objectName()).arg(center.x()).arg(center.y());
-      }
+      // it away; kept for logButtonPlace (mitcad#3785).
+      const QString place = buttonPlaceLine(button);
+      m_loggedPlaces.insert(button, place);
+      qDebug().noquote() << place;
       const QPoint corner = button->mapTo(view, QPoint(0, 0));
       // Beyond the view's width, or smaller than its icon (mitcad#1846).
       if (corner.x() < 0 || corner.x() + button->width() > view->width() ||
@@ -1068,21 +1245,57 @@ void SketchPalette::logFamilyCorner(const QToolButton* button) const {
   }
 }
 
+QString SketchPalette::buttonPlaceLine(const QToolButton* button) const {
+  // The middle of the part in sight, or out of sight when the palette has
+  // scrolled it away.
+  const QRect shown = button->visibleRegion().boundingRect();
+  if (shown.isEmpty()) {
+    return QStringLiteral("Palette %1 out of sight").arg(button->objectName());
+  }
+  const QPoint center = GlassCard::mapToHost(button, shown.center());
+  return QStringLiteral("Palette %1 at %2,%3").arg(button->objectName()).arg(center.x()).arg(center.y());
+}
+
+void SketchPalette::logButtonPlace(const QToolButton* button) const {
+  const QString line = buttonPlaceLine(button);
+  if (m_loggedPlaces.value(button) != line) {
+    m_loggedPlaces.insert(button, line);
+    qDebug().noquote() << line;
+  }
+}
+
+void SketchPalette::logCreatePlaces() const {
+  // Every button, not only the one that moved: a place is the middle of the
+  // part in sight, and a row that moves off another (the palette's first
+  // layout overlapped its rows) changes the other's without moving it.
+  for (const QToolButton* button : m_createButtons) {
+    if (!button->isVisible()) {
+      continue;
+    }
+    logButtonPlace(button);
+  }
+  for (auto it = m_families.cbegin(); it != m_families.cend(); ++it) {
+    if (it.value().button != nullptr && it.value().button->isVisible()) {
+      logFamilyCorner(it.value().button);
+    }
+  }
+}
+
 void SketchPalette::changeEvent(QEvent* event) {
   QWidget::changeEvent(event);
   if ((event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) &&
       m_title != nullptr) {
     refreshTitle();
-    if (chromeStyle() == ChromeStyle::Floating) {
-      for (QToolButton* button : std::as_const(m_createButtons)) {
-        styleButton(button);
-      }
-      for (QToolButton* button : std::as_const(m_constraintButtons)) {
-        styleButton(button);
-      }
-      for (QToolButton* button : {m_symbolFilter, m_symbolFilterClear}) {
-        styleButton(button);
-      }
+    // Both layouts (mitcad#3709): the accent and the text's tint follow
+    // the theme.
+    for (QToolButton* button : std::as_const(m_createButtons)) {
+      styleButton(button);
+    }
+    for (QToolButton* button : std::as_const(m_constraintButtons)) {
+      styleButton(button);
+    }
+    for (QToolButton* button : {m_symbolFilter, m_symbolFilterClear}) {
+      styleButton(button);
     }
   }
 }

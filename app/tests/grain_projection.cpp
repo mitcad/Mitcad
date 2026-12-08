@@ -228,6 +228,47 @@ int grainProjectionTests() {
     d.id = "F3.b0@O3";
     CHECK(c.lookKey() != d.lookKey());
   }
+  {
+    // A panel 800 wide and 300 high whose grain is set along its height
+    // (mitcad#2604, rule 7.; the model's
+    // a_panels_own_grain_runs_its_way_on_the_faces_along_it): its big
+    // faces and its side edges take the grain along Y, not mirrored; its
+    // front edge across the grain keeps its longest side; a direction 45
+    // degrees out of a face's plane still runs along it, 80 degrees not.
+    using mitcad::render::grainAxesAlong;
+    const mitcad::render::GrainDirection height = V3{0, 1, 0};
+    const auto along = [](const std::vector<Triangle>& triangles, const mitcad::render::GrainDirection& direction) {
+      return grainAxesAlong(triangles.size(), [&triangles](std::size_t i) { return triangles[i]; }, direction);
+    };
+    const std::vector<Triangle> topFace = rectangle({0, 0, t}, {l, 0, 0}, {0, w, 0});
+    const GrainAxes top = along(topFace, height);
+    CHECK(close(top.u, {0, 1, 0}) && close(top.v, {-1, 0, 0}));
+    CHECK(close(cross(top.u, top.v), {0, 0, 1}));
+    const GrainAxes plain = along(topFace, std::nullopt);
+    const GrainAxes rule = axesOf(topFace);
+    CHECK(close(plain.u, rule.u) && close(plain.v, rule.v));
+    const GrainAxes bottom = along(rectangle({0, 0, 0}, {0, w, 0}, {l, 0, 0}), height);
+    CHECK(close(bottom.u, {0, 1, 0}) && close(cross(bottom.u, bottom.v), {0, 0, -1}));
+    const GrainAxes side = along(rectangle({l, 0, 0}, {0, w, 0}, {0, 0, t}), height);
+    CHECK(close(side.u, {0, 1, 0}));
+    const std::vector<Triangle> frontFace = rectangle({0, 0, 0}, {l, 0, 0}, {0, 0, t});
+    const GrainAxes front = along(frontFace, height);
+    CHECK(close(front.u, axesOf(frontFace).u) && close(front.u, {1, 0, 0}));
+    const double kPi = 3.14159265358979323846;
+    const GrainAxes tilted = along(topFace, V3{0, std::cos(kPi / 4), std::sin(kPi / 4)});
+    CHECK(close(tilted.u, {0, 1, 0}));
+    const GrainAxes steep = along(topFace, V3{0, std::cos(80 * kPi / 180), std::sin(80 * kPi / 180)});
+    CHECK(close(steep.u, {1, 0, 0}));
+    // The rendered view: a body with its own grain has a look of its own.
+    mitcad::render::BodyData e;
+    e.id = "F3.b0";
+    e.mesh = "mesh";
+    e.materialKey = "pine";
+    e.material.textureGrain = true;
+    mitcad::render::BodyData f = e;
+    f.grain = V3{0, 1, 0};
+    CHECK(e.lookKey() != f.lookKey());
+  }
   return failures;
 }
 MITCAD_UNIT_TEST(grainProjectionTests);

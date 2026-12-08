@@ -52,6 +52,17 @@ gp_Pnt2d point2(const QJsonValue& xy) {
   return gp_Pnt2d(a.at(0).toDouble(), a.at(1).toDouble());
 }
 
+// Keep the sketch's dimension axes in its query, and order the radii
+// for OCCT while building the displayed edge (mitcad#3684).
+gp_Elips orderedEllipse(const gp_Ax2& axes, double rx, double ry, double& shift) {
+  if (rx >= ry) {
+    shift = 0.0;
+    return gp_Elips(axes, rx, ry);
+  }
+  shift = -kTwoPi / 4.0;
+  return gp_Elips(gp_Ax2(axes.Location(), axes.Direction(), axes.YDirection()), ry, rx);
+}
+
 // A curve of the sketch in model space; null when it cannot be built.
 TopoDS_Shape curveShape(const QString& type, const QJsonObject& g, const geometry::Frame& frame) {
   const gp_Dir normal = frame.normal();
@@ -88,16 +99,17 @@ TopoDS_Shape curveShape(const QString& type, const QJsonObject& g, const geometr
   if (type == QStringLiteral("ellipse") || type == QStringLiteral("elliptical_arc")) {
     const double major = number(g, "major_radius");
     const double minor = number(g, "minor_radius");
-    if (minor <= kTiny || major < minor) {
+    if (major <= kTiny || minor <= kTiny) {
       return TopoDS_Shape();
     }
-    const gp_Elips ellipse(axes(point2(g.value(QStringLiteral("center"))), number(g, "rotation")),
-                           major, minor);
+    const gp_Ax2 axis = axes(point2(g.value(QStringLiteral("center"))), number(g, "rotation"));
+    double shift = 0.0;
+    const gp_Elips ellipse = orderedEllipse(axis, major, minor, shift);
     if (type == QStringLiteral("ellipse")) {
       return BRepBuilderAPI_MakeEdge(ellipse).Edge();
     }
     const double start = number(g, "start_angle");
-    return BRepBuilderAPI_MakeEdge(ellipse, start, span(start, number(g, "end_angle"))).Edge();
+    return BRepBuilderAPI_MakeEdge(ellipse, start + shift, span(start, number(g, "end_angle")) + shift).Edge();
   }
   if (g.contains(QStringLiteral("control"))) {
     // A NURBS: knots as a full vector (clamped uniform when left out).
@@ -275,19 +287,6 @@ TopoDS_Shape spatialSpline(const SpatialFrame& frame, const QJsonArray& control,
   return BRepBuilderAPI_MakeEdge(curve).Edge();
 }
 
-// An ellipse about `normal` with the radius `rx` along `x` and `ry` across
-// it: gp_Elips wants the larger as its major radius, so a taller one turns
-// a quarter (its parameters then run a quarter behind: `shift`).
-gp_Elips spatialEllipse(const gp_Pnt& center, const gp_Dir& normal, const gp_Dir& x, double rx, double ry,
-                        double& shift) {
-  if (rx >= ry) {
-    shift = 0.0;
-    return gp_Elips(gp_Ax2(center, normal, x), rx, ry);
-  }
-  shift = -kTwoPi / 4.0;
-  return gp_Elips(gp_Ax2(center, normal, normal.Crossed(x)), ry, rx);
-}
-
 // A reference curve's geometry (the `sketch3d` query's `geometry` of a
 // `reference` curve) in the component's coordinates.
 TopoDS_Shape spatialReference(const SpatialFrame& frame, const QJsonObject& g) {
@@ -320,7 +319,7 @@ TopoDS_Shape spatialReference(const SpatialFrame& frame, const QJsonObject& g) {
       return closed ? BRepBuilderAPI_MakeEdge(circle).Edge() : BRepBuilderAPI_MakeEdge(circle, start, end).Edge();
     }
     double shift = 0.0;
-    const gp_Elips ellipse = spatialEllipse(c, n, along, major, minor, shift);
+    const gp_Elips ellipse = orderedEllipse(gp_Ax2(c, n, along), major, minor, shift);
     return closed ? BRepBuilderAPI_MakeEdge(ellipse).Edge()
                   : BRepBuilderAPI_MakeEdge(ellipse, start + shift, end + shift).Edge();
   }
@@ -703,18 +702,39 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
   // The ends of the curves: of a derived offset's spline (P4) only they are
   // shown, its other control points are the offset's, not handles to drag.
   QSet<QString> ends;
+  // With Show points off (mitcad#3669) only the points on curves lose their
+  // markers: a curve's centre keeps it, a point no curve refers to is drawn
+  // as a cross. The fields a curve names its points in, as SketchModel
+  // reads them (start, end, center, major, apex, control, points, handles).
+  QSet<QString> centres;
+  QSet<QString> onCurves;
   for (const QJsonValue& value : sketch.value(QStringLiteral("entities")).toArray()) {
     const QJsonObject entity = value.toObject();
+    if (text(entity, "type") == QStringLiteral("point")) {
+      continue;
+    }
     for (const char* field : {"start", "end", "center"}) {
       ends << entity.value(QLatin1String(field)).toString();
     }
+    for (const char* field : {"start", "end", "center", "major", "apex"}) {
+      onCurves << entity.value(QLatin1String(field)).toString();
+    }
+    centres << entity.value(QStringLiteral("center")).toString();
     for (const char* field : {"control", "points"}) {
       const QJsonArray ids = entity.value(QLatin1String(field)).toArray();
       if (!ids.isEmpty()) {
         ends << ids.first().toString() << ids.last().toString();
       }
+      for (const QJsonValue& id : ids) {
+        onCurves << id.toString();
+      }
+    }
+    for (const QJsonValue& handle : entity.value(QStringLiteral("handles")).toArray()) {
+      onCurves << handle.toObject().value(QStringLiteral("point")).toString();
     }
   }
+  centres.remove(QString());
+  onCurves.remove(QString());
   for (const QJsonValue& value : sketch.value(QStringLiteral("entities")).toArray()) {
     const QJsonObject entity = value.toObject();
     // The line that stands for a sketch axis and its far end (mitcad#500):
@@ -738,6 +758,13 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
           continue;
         }
         display.geometry = QStringLiteral("point");
+        display.centre = centres.contains(display.id);
+        display.lone = !onCurves.contains(display.id);
+        // A line drawn from a lone point changes how it is drawn, not the
+        // point's own entry: kept apart in the signature.
+        display.signature += display.centre ? QStringLiteral(" centre")
+                             : display.lone ? QStringLiteral(" lone")
+                                            : QStringLiteral(" on curve");
         const gp_Pnt2d at = point2(entity.value(QStringLiteral("at")));
         display.shape =
             BRepBuilderAPI_MakeVertex(surface ? surface->point(mitcad::sketch::V2{at.X(), at.Y()}) : frame.point(at))
@@ -822,6 +849,31 @@ std::vector<SketchEntityDisplay> spatialSketchEntities(const QJsonObject& sketch
     }
     return frame.point(*found);
   };
+  // Show points off hides only the points on curves, of 3D sketches too
+  // (mitcad#3669, mitcad#3625): a curve's centre keeps its marker, a point
+  // no curve refers to is drawn as a cross. The fields a curve names its
+  // points in (start, end, center, major, control, points).
+  QSet<QString> centres;
+  QSet<QString> onCurves;
+  for (const QJsonValue& value : sketch.value(QStringLiteral("curves")).toArray()) {
+    const QJsonObject curve = value.toObject();
+    for (const char* field : {"start", "end", "center", "major"}) {
+      const QJsonValue id = curve.value(QLatin1String(field));
+      if (id.isString()) {
+        onCurves << id.toString();
+      }
+    }
+    if (curve.value(QStringLiteral("center")).isString()) {
+      centres << curve.value(QStringLiteral("center")).toString();
+    }
+    for (const char* field : {"control", "points"}) {
+      for (const QJsonValue& id : curve.value(QLatin1String(field)).toArray()) {
+        onCurves << id.toString();
+      }
+    }
+  }
+  centres.remove(QString());
+  onCurves.remove(QString());
   for (const QJsonValue& value : sketch.value(QStringLiteral("points")).toArray()) {
     const QJsonObject point = value.toObject();
     const auto at = pointAt(point.value(QStringLiteral("id")));
@@ -833,7 +885,14 @@ std::vector<SketchEntityDisplay> spatialSketchEntities(const QJsonObject& sketch
     display.id = text(point, "id");
     display.geometry = QStringLiteral("point");
     display.constrained = point.value(QStringLiteral("determined")).toBool();
-    display.signature = QString::fromUtf8(compactJson(point)) + placed;
+    display.centre = centres.contains(display.id);
+    display.lone = !onCurves.contains(display.id);
+    // A curve drawn from a lone point changes how it is drawn: kept apart
+    // in the signature, as a 2D sketch's.
+    display.signature = QString::fromUtf8(compactJson(point)) + placed +
+                        (display.centre ? QStringLiteral(" centre")
+                         : display.lone ? QStringLiteral(" lone")
+                                        : QStringLiteral(" on curve"));
     display.shape = BRepBuilderAPI_MakeVertex(*at).Vertex();
     result.push_back(display);
   }
@@ -897,7 +956,7 @@ std::vector<SketchEntityDisplay> spatialSketchEntities(const QJsonObject& sketch
         if (center && major && toMajor.Magnitude() > kTiny && minor > kTiny) {
           double shift = 0.0;
           const gp_Elips ellipse =
-              spatialEllipse(*center, planeNormal, gp_Dir(toMajor), toMajor.Magnitude(), minor, shift);
+              orderedEllipse(gp_Ax2(*center, planeNormal, gp_Dir(toMajor)), toMajor.Magnitude(), minor, shift);
           if (type == QStringLiteral("ellipse")) {
             display.shape = BRepBuilderAPI_MakeEdge(ellipse).Edge();
           } else {
@@ -954,11 +1013,6 @@ std::vector<SketchEntityDisplay> spatialSketchEntities(const QJsonObject& sketch
     display.signature = QString::fromUtf8(compactJson(t)) + placed;
     display.shape = outline;
     result.push_back(display);
-  }
-  // A 3D sketch's points keep their markers with Show points off
-  // (mitcad#1764): the Sketch Palette's setting, which 3D sketches lack.
-  for (SketchEntityDisplay& entity : result) {
-    entity.spatial = true;
   }
   return result;
 }

@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The open design of tools/ui-bom-edit-test.sh (mitcad#3601), assembly.mitcad of the project Bench: Base (C1, occurrence O1) a 40 x 30 x 10 mm box; Rail (C2, O2) a 50 x 10 x 10 mm box placed twice (O2, O3); Drawing1 (D1): a base view from the top and its Bill of Materials (Item, Name, Part Number) with a balloon on each row, Base item 1 and Rail item 2."},
+  {"cmd": "create_component", "name": "Base"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 40, "width": 30, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Rail"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [60, 0],
+    "length": 50, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "copy_occurrence", "occurrence": "O2", "transform": [[1, 0, 0, 0], [0, 1, 0, 20], [0, 0, 1, 0]]},
+  {"expect": {"bodies": 2}},
+  {"cmd": "add_drawing", "name": "Drawing1", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [150, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list", "at": [300, 280],
+    "table": {"columns": ["item", "name", "part_number"]}, "balloons": true}
+]

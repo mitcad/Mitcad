@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The members of the Wood Joint members UI test (tools/ui-scripts/wood-joint-members.mitcad-ui): Rail (C1, O1), a rail 100 long, 20 across and 60 high (Box1 F1 Body1, 120000 mm3) placed so that its end face side1 stands at x = -10, and Post (C2, O2), a post 40 x 12 x 40 (Box2 F2 Body2, 19200 mm3) from x = 0 on, in front of the middle of the rail's end, each placed once in the root."},
+  {"cmd": "create_component", "name": "Rail", "transform": {"translation": [-110, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 20, "height": 60, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Post", "transform": {"translation": [0, 4, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 12, "height": 40, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"}
+]

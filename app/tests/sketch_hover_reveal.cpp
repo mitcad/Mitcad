@@ -5,6 +5,10 @@
 // its Fix symbol when it is fixed; nothing of an unrelated one and nothing
 // for an id the sketch lacks. And Hide/Show Constraints and Dimensions in
 // all four starting combinations of Show dimensions and Show constraints.
+// And the step list's reveal of a hidden constraint (mitcad#3647, GitHub
+// mitcad/Mitcad#1241): a step of one constraint or a constraint's row
+// reveals it, a step of several items or a geometry row nothing; the hover
+// and the selection keep it each on its own, and a deletion ends both.
 #include "UnitTests.hpp"
 #include "sketch/HoverReveal.hpp"
 #include "sketch/SketchModel.hpp"
@@ -156,6 +160,69 @@ void toggle() {
   CHECK(kRevealLingerMs > 0);
 }
 
+void stepTargets() {
+  const SketchModel model = sketch();
+  // A Tangent-like step of one constraint: its cell and its hover list.
+  CHECK(stepRevealTarget(model, QString(), listOf({"k12"}), true) == QStringLiteral("k12"));
+  // Not while the pointer is on neither.
+  CHECK(stepRevealTarget(model, QString(), listOf({"k12"}), false).isEmpty());
+  // A step of several items: nothing as a whole, its constraint's row only.
+  const QStringList line = listOf({"p1", "p2", "c3", "k11"});
+  CHECK(stepRevealTarget(model, QString(), line, true).isEmpty());
+  CHECK(stepRevealTarget(model, QStringLiteral("k11"), line, true) == QStringLiteral("k11"));
+  // A row of a curve, a point or a dimension reveals no constraint, and
+  // does not fall back to the step's.
+  CHECK(stepRevealTarget(model, QStringLiteral("c3"), line, true).isEmpty());
+  CHECK(stepRevealTarget(model, QStringLiteral("p1"), listOf({"p1"}), true).isEmpty());
+  CHECK(stepRevealTarget(model, QStringLiteral("k15"), listOf({"k15"}), true).isEmpty());
+  // A step of one dimension or one point: no constraint.
+  CHECK(stepRevealTarget(model, QString(), listOf({"k15"}), true).isEmpty());
+  CHECK(stepRevealTarget(model, QString(), listOf({"p9"}), true).isEmpty());
+  // An id the sketch lacks.
+  CHECK(stepRevealTarget(model, QString(), listOf({"k99"}), true).isEmpty());
+  CHECK(stepRevealTarget(model, QStringLiteral("k99"), line, true).isEmpty());
+}
+
+void stepSources() {
+  StepReveal reveal;
+  CHECK(reveal.empty());
+  CHECK(reveal.describe() == QStringLiteral("none"));
+  CHECK(!reveal.shows(QString()));
+  // The hover alone.
+  reveal.hovered = QStringLiteral("k12");
+  CHECK(reveal.shows(QStringLiteral("k12")));
+  CHECK(!reveal.shows(QStringLiteral("k11")));
+  CHECK(reveal.describe() == QStringLiteral("k12 (hover)"));
+  // Another constraint selected meanwhile (not revealed): not kept.
+  CHECK(!reveal.followSelection(listOf({"k11"})));
+  CHECK(!reveal.shows(QStringLiteral("k11")));
+  // Clicked while revealed: kept by the selection too.
+  CHECK(reveal.followSelection(listOf({"k11", "k12"})));
+  CHECK(reveal.describe() == QStringLiteral("k12 (hover, selection)"));
+  CHECK(!reveal.followSelection(listOf({"k11", "k12"})));
+  // The hover ends: the selection keeps it.
+  reveal.hovered.clear();
+  CHECK(reveal.shows(QStringLiteral("k12")));
+  CHECK(reveal.describe() == QStringLiteral("k12 (selection)"));
+  // Another step hovered: both, the hovered one first.
+  reveal.hovered = QStringLiteral("k13");
+  CHECK(reveal.describe() == QStringLiteral("k13 (hover), k12 (selection)"));
+  // Deselected: the hover still shows its own, the deselected goes.
+  CHECK(reveal.followSelection(QStringList()));
+  CHECK(!reveal.shows(QStringLiteral("k12")));
+  CHECK(reveal.shows(QStringLiteral("k13")));
+  CHECK(reveal.describe() == QStringLiteral("k13 (hover)"));
+  // Selected again and then deleted: the sketch without it ends both.
+  CHECK(reveal.followSelection(listOf({"k13"})));
+  CHECK(!reveal.keepOnly(ids({"k11", "k12", "k13"})));
+  CHECK(reveal.keepOnly(ids({"k11", "k12"})));
+  CHECK(reveal.empty());
+  CHECK(reveal.describe() == QStringLiteral("none"));
+  // Undone: nothing comes back by itself.
+  CHECK(!reveal.keepOnly(ids({"k11", "k12", "k13"})));
+  CHECK(!reveal.shows(QStringLiteral("k13")));
+}
+
 } // namespace
 
 int sketchHoverRevealTests() {
@@ -163,6 +230,8 @@ int sketchHoverRevealTests() {
   curves();
   points();
   toggle();
+  stepTargets();
+  stepSources();
   return failures;
 }
 

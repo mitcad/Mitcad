@@ -529,6 +529,32 @@ void ownTextureCoordinatesTests() {
   CHECK(scaledMaterial.contains(QStringLiteral("metallicRoughnessTexture")));
   CHECK(std::abs(scaledMaterial.value(QStringLiteral("roughnessFactor")).toDouble() - 0.5) < 1e-6);
   CHECK(std::abs(scaledMaterial.value(QStringLiteral("metallicFactor")).toDouble() - 0.25) < 1e-6);
+  // Without a tint the image's factor is white, the base colour not
+  // written over it.
+  const QJsonArray whiteFactor = material.value(QStringLiteral("baseColorFactor")).toArray();
+  CHECK(material.contains(QStringLiteral("baseColorTexture")));
+  CHECK(whiteFactor.size() == 4 && whiteFactor.at(0).toDouble() == 1.0 && whiteFactor.at(1).toDouble() == 1.0 &&
+        whiteFactor.at(2).toDouble() == 1.0);
+
+  // A texture's tint (mitcad#3712) is glTF's base colour factor, the
+  // base colour image kept.
+  std::vector<web::PageBody> tintedBodies = bodies;
+  tintedBodies[0].material.baseColor = {0.9f, 0.1f, 0.1f};
+  tintedBodies[0].material.textureTint = {0.25f, 0.5f, 0.125f};
+  const web::PageGlb tintedGlb = web::pageGlb(tintedBodies, 1.0);
+  CHECK(tintedGlb.warnings.isEmpty());
+  const QJsonObject tintedMaterial = glbJson(tintedGlb.glb)
+                                         .value(QStringLiteral("materials"))
+                                         .toArray()
+                                         .at(0)
+                                         .toObject()
+                                         .value(QStringLiteral("pbrMetallicRoughness"))
+                                         .toObject();
+  CHECK(tintedMaterial.contains(QStringLiteral("baseColorTexture")));
+  const QJsonArray tintFactor = tintedMaterial.value(QStringLiteral("baseColorFactor")).toArray();
+  CHECK(tintFactor.size() == 4);
+  CHECK(std::abs(tintFactor.at(0).toDouble() - 0.25) < 1e-6 && std::abs(tintFactor.at(1).toDouble() - 0.5) < 1e-6 &&
+        std::abs(tintFactor.at(2).toDouble() - 0.125) < 1e-6 && tintFactor.at(3).toDouble() == 1.0);
 
   // Without its own coordinates the mesh's image is projected as box.
   auto plain = std::make_shared<render::MeshData>(*squareMesh());

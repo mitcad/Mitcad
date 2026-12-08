@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <vector>
 
+#include <QColor>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -33,6 +34,16 @@ struct PointCloudDrawn {
   // The points a shown Point Cloud Deviation did not measure (mitcad#2265):
   // drawn dimmed (ColorRole::DeviationUnmeasured), without colours.
   bool unmeasured = false;
+  // How it is drawn (Point Cloud Display, mitcad#3533; view/PointCloudDisplay.hpp):
+  // its points' size in the framebuffer's pixels, one color for every
+  // point when valid (else the file's colors, or the theme's neutral for a
+  // cloud without them or with `themeColor`), and its opacity (1: solid).
+  // `clipped`: a clip left some of the cloud's points out of `points`.
+  double pointSize = 2.0;
+  bool themeColor = false;
+  QColor color;
+  double opacity = 1.0;
+  bool clipped = false;
   std::size_t count() const { return points.size() / 3; }
 };
 
@@ -62,7 +73,9 @@ QStringList shownPointClouds(const QJsonArray& entries);
 // For UI tests, when it changes: "Point clouds drawn: PointCloud1 120
 // points, Scan 4 points coloured", or "Point clouds drawn: none"; a
 // deviation's points it did not measure "PointCloud1 21 points not
-// measured" (mitcad#2265).
+// measured" (mitcad#2265); a clipped cloud's "PointCloud1 40 points
+// clipped", a look other than the default's "(1 px, 50% opaque, one
+// color)" after it (mitcad#3533).
 QString pointCloudsLog(const std::vector<PointCloudDrawn>& drawn);
 
 } // namespace mitcad

@@ -130,7 +130,8 @@ private:
   void applyFamilyVariant(const QString& path);
   // Remember variants and Share variants with toolbar show the options.
   void refreshVariantOptions();
-  // Floating: a command button's flat look with its checked state.
+  // A command button's flat look with its checked state, in both layouts
+  // (mitcad#3709).
   void styleButton(QToolButton* button) const;
   // Logs the Create and Constraints buttons' places, their rows and
   // whether any is clipped (mitcad#1027).
@@ -139,6 +140,16 @@ private:
   // at x,y" (or out of sight), when it differs from the one last logged
   // (mitcad#3403).
   void logFamilyCorner(const QToolButton* button) const;
+  // A Create or Modify button's click place, "Palette paletteFamily_Lines
+  // at x,y" (or out of sight), as logButtons() logs it (mitcad#3785).
+  QString buttonPlaceLine(const QToolButton* button) const;
+  // Logs that place when it differs from the one last logged (mitcad#3785):
+  // the button moved after the palette's places were logged.
+  void logButtonPlace(const QToolButton* button) const;
+  // logButtonPlace and logFamilyCorner for every Create and Modify button
+  // in sight; what changed is logged (mitcad#3785). Called by each of their
+  // PlaceWatchers.
+  void logCreatePlaces() const;
   // Logs whether every row is whole within the panel (mitcad#1825: at a
   // large Text size and Icon size the Docked panel cut the labels).
   void logRows() const;
@@ -214,6 +225,9 @@ private:
   QHash<QString, Family> m_families;
   // Each family button's corner line last logged (UI tests, mitcad#3403).
   mutable QHash<const QToolButton*, QString> m_loggedCorners;
+  // Each Create and Modify button's place line last logged (UI tests,
+  // mitcad#3785).
+  mutable QHash<const QToolButton*, QString> m_loggedPlaces;
   // Below the groups (mitcad#3202): Remember variants and Share variants
   // with toolbar (ToolVariants).
   QCheckBox* m_rememberVariants = nullptr;

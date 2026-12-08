@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The assembly of tools/ui-linked-drawing-view-test.sh (mitcad#3661), run in the folder of brace.mitcad: brace linked once and a drawing Assembly of no view."},
+  {"cmd": "insert_component", "path": "brace.mitcad"},
+  {"cmd": "add_drawing", "name": "Assembly", "size": "A3"}
+]

@@ -26,3 +26,6 @@ mitcad-solidcraft = { path = "../../solidcraft" }
 mitcad-import-solidcraft = { path = "../../import-solidcraft" }
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).
 mitcad-model-tests-support = { path = "../support" }
+# The design import's replay for the mock kernel, compiled there once
+# (mitcad#3741).
+mitcad-model-tests-support-import = { path = "../support-import" }

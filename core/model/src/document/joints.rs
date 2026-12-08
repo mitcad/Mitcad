@@ -902,6 +902,19 @@ impl<K: Kernel> Document<K> {
                 (!by.is_empty()).then(|| (*o, by.join(", ")))
             })
             .collect();
+        // An occurrence whose own placement an earlier feature's linked
+        // geometry reads before a joint places it (mitcad#3596: a sketch on
+        // another component's face) keeps its own placement too: written,
+        // it would move that geometry in its component the other way, and
+        // the joint would then place the occurrence elsewhere. The joint's
+        // start values put it where the drag left it, which the release
+        // check below makes sure of.
+        let read_by_links: Vec<OccurrenceUid> = placements
+            .iter()
+            .map(|(o, _)| *o)
+            .filter(|o| !positioned.iter().any(|(p, _)| p == o))
+            .filter(|o| own_placement_linked(&self.state, &self.result.joints, *o))
+            .collect();
         // Where those are before the drag: with motions that returned on
         // release (mitcad#2812), one may stay there instead.
         let before: BTreeMap<OccurrenceUid, crate::transform::Transform> = if any_returned {
@@ -919,10 +932,13 @@ impl<K: Kernel> Document<K> {
         self.apply_checked(
             |state| {
                 for (o, transform) in &placements {
-                    if positioned.iter().any(|(p, _)| p == o) {
+                    if positioned.iter().any(|(p, _)| p == o) || read_by_links.contains(o) {
                         continue;
                     }
                     state.assembly.occurrence_mut(*o).expect("exists").transform = *transform;
+                    // A pose it started from goes (mitcad#3494): the drag
+                    // keeps where it left it as its own placement.
+                    state.assembly.poses.reset(*o);
                 }
                 for (uid, def) in &edits {
                     state.edit_feature(*uid, def)?;
@@ -1012,6 +1028,55 @@ fn same_placement(a: &crate::transform::Transform, b: &crate::transform::Transfo
     let rotation = (0..3).all(|r| (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= 1e-6));
     let translation = (0..3).all(|i| (a.translation[i] - b.translation[i]).abs() <= 1e-3);
     rotation && translation
+}
+
+/// Whether a feature before the first joint that places `occurrence`
+/// reads its own placement through linked geometry (mitcad#3596): a
+/// sketch on a face of another component, a linked projection or another
+/// link (`policy::feature_links`) whose source or target path goes through
+/// it, past the part both paths share (that part cancels out of the link's
+/// transform, `links.rs`). Only when that first joint is a Joint, which
+/// keeps a drag's free motions as its start values and so places the
+/// occurrence without its own placement: an as-built joint or a
+/// constraint set takes where the occurrence is from that placement.
+fn own_placement_linked(
+    state: &super::DocState,
+    joints: &crate::joints::JointsState,
+    occurrence: OccurrenceUid,
+) -> bool {
+    use crate::links::OccurrenceLinkExt;
+    let index = |uid: FeatureUid| state.features.iter().position(|f| f.uid == uid);
+    let Some(first) = joints
+        .active
+        .iter()
+        .filter(|j| j.under.is_empty() && j.a.iter().chain(&j.b).any(|o| *o == occurrence))
+        .filter_map(|j| index(j.uid))
+        .min()
+    else {
+        return false;
+    };
+    if !matches!(state.features[first].def, FeatureDef::Joint(_)) {
+        return false;
+    }
+    state.features[..first]
+        .iter()
+        .filter(|f| !f.suppressed)
+        .any(|f| {
+            crate::policy::feature_links(&f.def)
+                .into_iter()
+                .any(|link| {
+                    let Ok(target) = link.target_path(&state.assembly, f.component) else {
+                        return false;
+                    };
+                    let source = &link.source.0;
+                    let shared = source
+                        .iter()
+                        .zip(&target)
+                        .take_while(|(s, t)| s == t)
+                        .count();
+                    source[shared..].contains(&occurrence) || target[shared..].contains(&occurrence)
+                })
+        })
 }
 
 /// Refuses a drag after which a joint, as-built joint, rigid group,

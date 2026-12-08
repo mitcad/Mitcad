@@ -486,7 +486,10 @@ void MainWindow::createChat() {
     button->setObjectName(QStringLiteral("titleChat"));
     auto* row = new QHBoxLayout(button);
     row->setContentsMargins(4, 2, 4, 3);
-    row->addWidget(new RibbonButton(action, uiIconSize(18)));
+    auto* chatButton = new RibbonButton(action, uiIconSize(18));
+    // Named for the UI tests (mitcad#3645): its check state beside the card's.
+    chatButton->setObjectName(QStringLiteral("titleChatButton"));
+    row->addWidget(chatButton);
     // Flat in the Floating row, as the bar's other icon buttons (mitcad#1990).
     button->setFlat(titleBar->isFloatingRow());
     titleBar->setChatButton(button);

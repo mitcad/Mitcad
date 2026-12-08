@@ -1347,3 +1347,263 @@ fn a_source_removed_and_added_again_lists_each_component_once() {
     assert_eq!(gone["changed"].as_array().map(Vec::len), Some(2), "{gone}");
     assert!(ids(&run(picker)).is_empty(), "both clones left out");
 }
+
+/// A slot connector's fasteners name the hole frames of their face
+/// (mitcad#3653): each a frame of kind `hole` the part lists, without the
+/// timber fasteners' `count` and `on`. A fastener of a face on a slot
+/// without hole frames is a warning: its hardware goes on the face frame's
+/// origin, between the holes. (Whether a hole frame lies on a hole of the
+/// design is the geometry kernel's check, `library_check` in the
+/// application and `mitcad-cli`.)
+#[test]
+fn slot_connectors_name_the_hole_frames_of_their_faces() {
+    let scratch = Scratch::new("library-build-hole-frames");
+    let cache = LibraryCache::new(scratch.join("cache"));
+    let holed = |frames: Value| {
+        let mut parts = components();
+        let bracket = &mut parts.as_array_mut().unwrap()[1]["build"];
+        bracket["frames"].as_array_mut().unwrap().push(
+            json!({"name": "mount_a_hole_1", "kind": "hole", "diameter": "6.4 mm",
+                         "length": "9 mm"}),
+        );
+        bracket["connector"]["fasteners"][0]["frames"] = frames;
+        parts
+    };
+    let mut files = designs();
+    files[1].1 = block(&["mount_a", "mount_b", "mount_a_hole_1"]);
+
+    // Its hole frame: no error, and no warning for that face.
+    let good = scratch.join("good");
+    write_library(&good, holed(json!(["mount_a_hole_1"])), &files);
+    let (errors, warnings) = check(&cache, &good);
+    assert_eq!(errors, Vec::<String>::new());
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| w.contains("bracket-b8: build.connector.fasteners[0] names no hole frames")),
+        "{warnings:#?}"
+    );
+
+    // A face frame in place of a hole frame, and a frame the part lacks.
+    let bad = scratch.join("bad");
+    write_library(&bad, holed(json!(["mount_b", "mount_a_hole_2"])), &files);
+    let (errors, _) = check(&cache, &bad);
+    let has = |text: &str| errors.iter().any(|e| e.contains(text));
+    assert!(
+        has(
+            "bracket-b8: build.connector.fasteners[0].frames[0] names the frame mount_b, which is no hole (kind face, not hole)"
+        ),
+        "{errors:#?}"
+    );
+    assert!(
+        has(
+            "bracket-b8: build.connector.fasteners[0].frames[1] names the frame mount_a_hole_2, which the part does not list"
+        ),
+        "{errors:#?}"
+    );
+    assert!(
+        !errors.iter().any(|e| e.contains(".on names the member")),
+        "a slot connector's fasteners need no member: {errors:#?}"
+    );
+
+    // No hole frames: a warning.
+    let plain = scratch.join("plain");
+    write_library(&plain, components(), &designs());
+    let (errors, warnings) = check(&cache, &plain);
+    assert_eq!(errors, Vec::<String>::new());
+    assert!(
+        warnings.iter().any(|w| w.contains(
+            "bracket-b8: build.connector.fasteners[0] names no hole frames (frames): its fastener \
+             goes on mount_a's origin, not into the face's holes"
+        )),
+        "{warnings:#?}"
+    );
+}
+
+/// The corners of a 30 x 30 section (mitcad#3656), counter-clockwise: a
+/// slot of the B8 system (an 8.2 mm neck 2 mm long, then 12 mm wide, 8 mm
+/// deep in all) on the y- and x+ sides, a groove 5 mm wide and 6 mm deep
+/// on y+ and one 12 mm wide and 1 mm deep on x-.
+const GROOVED: [[f64; 2]; 28] = [
+    [-15.0, -15.0],
+    [-4.1, -15.0],
+    [-4.1, -13.0],
+    [-6.0, -13.0],
+    [-6.0, -7.0],
+    [6.0, -7.0],
+    [6.0, -13.0],
+    [4.1, -13.0],
+    [4.1, -15.0],
+    [15.0, -15.0],
+    [15.0, -4.1],
+    [13.0, -4.1],
+    [13.0, -6.0],
+    [7.0, -6.0],
+    [7.0, 6.0],
+    [13.0, 6.0],
+    [13.0, 4.1],
+    [15.0, 4.1],
+    [15.0, 15.0],
+    [2.5, 15.0],
+    [2.5, 9.0],
+    [-2.5, 9.0],
+    [-2.5, 15.0],
+    [-15.0, 15.0],
+    [-15.0, 6.0],
+    [-14.0, 6.0],
+    [-14.0, -6.0],
+    [-15.0, -6.0],
+];
+
+/// The 30 x 30 profile in the layout with the GROOVED section and these
+/// slot frames (name, origin, outward direction).
+fn grooved_profile(slots: &[(&str, [f64; 3], [f64; 3])]) -> String {
+    let mut commands = vec![
+        json!({"cmd": "add_parameter", "name": "L", "expression": "100 mm"}),
+        json!({"cmd": "sketch.create"}),
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [-15, -15], "width": 30, "height": 30}),
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+            "profiles": [{"sketch": "F1", "region": SQUARE}],
+            "extent": {"type": "distance", "distance": "L"}, "operation": "new_body"}}),
+        json!({"cmd": "add_feature", "name": "End B plane", "def": {"type": "construction_plane",
+            "definition": {"type": "offset", "plane": "xy", "distance": "L"}}}),
+        json!({"cmd": "add_feature", "name": "mount:end_a", "def": {
+            "type": "joint_origin", "geometry": "xy", "flip": true}}),
+        json!({"cmd": "add_feature", "name": "mount:end_b", "def": {
+            "type": "joint_origin", "geometry": "F3"}}),
+        frame("core", [0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+    ];
+    for (name, origin, normal) in slots {
+        commands.push(frame(name, *origin, *normal, [0.0, 0.0, 1.0]));
+    }
+    // The section as the parts library's generator writes it: fixed
+    // points and the lines between them, in place of the rectangle the
+    // commands drew (`library check` reads the file without computing it).
+    let mut file: Value = serde_json::from_str(&design(&commands)).unwrap();
+    let n = GROOVED.len();
+    let mut entities: Vec<Value> = GROOVED
+        .iter()
+        .enumerate()
+        .map(|(i, at)| json!({"id": format!("p{}", i + 1), "type": "point", "at": at, "fixed": true}))
+        .collect();
+    entities.extend((0..n).map(|i| {
+        json!({"id": format!("c{}", n + i + 1), "type": "line", "start": format!("p{}", i + 1),
+               "end": format!("p{}", (i + 1) % n + 1), "fixed": true})
+    }));
+    let sketch = file["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["uid"] == "F1")
+        .unwrap();
+    // Only what the generator writes: the rectangle's constraints and the
+    // rest name curves that are no longer there.
+    *sketch = json!({"uid": "F1", "name": "Section", "type": "sketch", "plane": "xy",
+                     "entities": entities});
+    // The extrusion's region is the new outline: each line with the one
+    // before it and the one after it, as region keys name them.
+    let line = |i: usize| format!("c{}", n + (i % n) + 1);
+    let region = (0..n)
+        .map(|i| format!("{}[{},{}]", line(i), line(i + n - 1), line(i + 1)))
+        .collect::<Vec<_>>()
+        .join(",");
+    let extrude = file["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["type"] == "extrude")
+        .unwrap();
+    extrude["profiles"][0]["region"] = json!(format!("r{{{region}}}"));
+    file.to_string()
+}
+
+#[test]
+fn slot_frames_lie_on_openings_that_fit_the_slot() {
+    let scratch = Scratch::new("library-build-slot-openings");
+    let cache = LibraryCache::new(scratch.join("cache"));
+    let library = |folder: &str, slots: &[(&str, [f64; 3], [f64; 3])]| {
+        let mut parts = components();
+        parts.as_array_mut().unwrap().truncate(1);
+        parts[0]["build"]["frames"] = json!([
+            {"name": "end_a", "kind": "end"}, {"name": "end_b", "kind": "end"},
+            {"name": "core", "kind": "bore", "diameter": "6.8 mm"}]);
+        for (name, _, _) in slots {
+            parts[0]["build"]["frames"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"name": name, "kind": "slot"}));
+        }
+        let dir = scratch.join(folder);
+        write_library(
+            &dir,
+            parts,
+            &[("profiles/p30-b8.mitcad", grooved_profile(slots))],
+        );
+        check(&cache, &dir)
+    };
+    let x_plus = ("slot_x+_1", [15.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let y_minus = ("slot_y-_1", [0.0, -15.0, 0.0], [0.0, -1.0, 0.0]);
+
+    // A frame on each slot: nothing to say of them, the narrow and the
+    // shallow groove need none.
+    let (errors, warnings) = library("good", &[x_plus, y_minus]);
+    assert_eq!(errors, Vec::<String>::new());
+    assert!(
+        !warnings.iter().any(|w| w.contains("slot frame")),
+        "{warnings:#?}"
+    );
+
+    // A frame on the shallow groove and one on the side's closed part are
+    // errors; the slot without a frame is a warning.
+    let (errors, warnings) = library(
+        "shallow",
+        &[
+            x_plus,
+            ("slot_x-_1", [-15.0, 0.0, 0.0], [-1.0, 0.0, 0.0]),
+            ("slot_x+_2", [15.0, 10.0, 0.0], [1.0, 0.0, 0.0]),
+        ],
+    );
+    let has = |text: &str| errors.iter().any(|e| e.contains(text));
+    assert!(
+        has(
+            "p30-b8: profiles/p30-b8.mitcad: the slot frame slot_x-_1 lies on a groove that \
+             holds no slot of the profile: it is 1 mm deep, shallower than the slot's 9 mm"
+        ),
+        "{errors:#?}"
+    );
+    assert!(
+        has(
+            "p30-b8: profiles/p30-b8.mitcad: the slot frame slot_x+_2 lies on no opening of \
+             the section's x+ side"
+        ),
+        "{errors:#?}"
+    );
+    assert!(!has("slot_x+_1"), "{errors:#?}");
+    assert!(
+        warnings.iter().any(|w| w
+            == "p30-b8: profiles/p30-b8.mitcad: slots of the section's y- side without a slot \
+                frame: 1"),
+        "{warnings:#?}"
+    );
+    assert!(
+        !warnings.iter().any(|w| w.contains("y+ side")),
+        "{warnings:#?}"
+    );
+
+    // A frame on the narrow groove: narrower than the slot's opening.
+    let (errors, _) = library(
+        "narrow",
+        &[
+            x_plus,
+            y_minus,
+            ("slot_y+_1", [0.0, 15.0, 0.0], [0.0, 1.0, 0.0]),
+        ],
+    );
+    assert!(
+        errors.iter().any(|e| e.contains(
+            "the slot frame slot_y+_1 lies on a groove that holds no slot of the profile: its \
+             neck is 5 mm wide, narrower than the slot's 8.2 mm"
+        )),
+        "{errors:#?}"
+    );
+}

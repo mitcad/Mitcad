@@ -19,7 +19,12 @@
 //! The structure (components, occurrences, flags, the active component)
 //! is part of the definition state, so undo and the design file cover it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+#[cfg(feature = "testing")]
+use std::sync::Arc;
+#[cfg(feature = "testing")]
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{PoisonError, RwLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -667,6 +672,12 @@ pub struct Assembly {
     pub next_occurrence: u32,
     /// The root component's policy (mitcad#220).
     pub root_policy: Policy,
+    /// Where occurrences are posed for this session (mitcad#3494,
+    /// `assembly_pose.rs`): never saved, and equal in every state.
+    pub poses: crate::assembly_pose::AssemblyPoses,
+    /// Where each occurrence is in `occurrences`, by its uid (mitcad#3721):
+    /// never saved, and no part of the state's value.
+    index: OccurrenceIndex,
 }
 
 impl Default for Assembly {
@@ -679,7 +690,97 @@ impl Default for Assembly {
             active: ComponentUid::ROOT,
             next_component: 1,
             next_occurrence: 1,
+            poses: crate::assembly_pose::AssemblyPoses::default(),
+            index: OccurrenceIndex::default(),
         }
+    }
+}
+
+/// The occurrences' places in [`Assembly::occurrences`] by their uids
+/// (mitcad#3721: a component pattern with thousands of copies looked each
+/// one up by going through all of them). `occurrences` is a public list
+/// that commands change in place, so the index trusts nothing it holds:
+/// a place is used only when the occurrence there has the uid looked up,
+/// and an occurrence it does not find where it says (moved, added or
+/// removed since) is looked for in the whole list and the index made
+/// again from it. A lookup is then as right as a search of the list, and
+/// reads one place while the list stays as it was.
+#[derive(Default)]
+struct OccurrenceIndex {
+    at: RwLock<HashMap<OccurrenceUid, usize>>,
+    /// How many occurrences the lookups read: shared by an assembly's
+    /// copies (the tests' operation counter, [`Assembly::lookups`]).
+    #[cfg(feature = "testing")]
+    lookups: Arc<AtomicU64>,
+}
+
+impl OccurrenceIndex {
+    /// Counts `n` occurrences read by a lookup (tests only).
+    #[cfg_attr(not(feature = "testing"), allow(unused_variables))]
+    fn count(&self, n: usize) {
+        #[cfg(feature = "testing")]
+        self.lookups.fetch_add(n as u64, Ordering::Relaxed);
+    }
+
+    /// Where `uid` is in `list`, if anywhere.
+    fn position(&self, list: &[Occurrence], uid: OccurrenceUid) -> Option<usize> {
+        let kept = self
+            .at
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&uid)
+            .copied();
+        if let Some(at) = kept.filter(|at| list.get(*at).is_some_and(|o| o.uid == uid)) {
+            self.count(1);
+            return Some(at);
+        }
+        self.count(list.len());
+        let at = list.iter().position(|o| o.uid == uid)?;
+        // The list changed since the index was made: made again from it.
+        self.count(list.len());
+        let mut index = self.at.write().unwrap_or_else(PoisonError::into_inner);
+        index.clear();
+        for (i, o) in list.iter().enumerate() {
+            index.entry(o.uid).or_insert(i);
+        }
+        Some(at)
+    }
+
+    /// Notes that `uid` was put at `at` (by [`Assembly::place`]).
+    fn placed(&mut self, uid: OccurrenceUid, at: usize) {
+        self.at
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(uid, at);
+    }
+}
+
+impl Clone for OccurrenceIndex {
+    fn clone(&self) -> Self {
+        Self {
+            at: RwLock::new(
+                self.at
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone(),
+            ),
+            #[cfg(feature = "testing")]
+            lookups: Arc::clone(&self.lookups),
+        }
+    }
+}
+
+/// An index is no part of the assembly's value: two assemblies with the
+/// same occurrences are equal whatever their indexes hold.
+impl PartialEq for OccurrenceIndex {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for OccurrenceIndex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OccurrenceIndex")
     }
 }
 
@@ -725,12 +826,79 @@ impl Assembly {
             .map_or_else(|| uid.to_string(), |c| c.name.clone())
     }
 
+    /// An occurrence by its uid, through the index (mitcad#3721).
     pub fn occurrence(&self, uid: OccurrenceUid) -> Option<&Occurrence> {
-        self.occurrences.iter().find(|o| o.uid == uid)
+        let at = self.index.position(&self.occurrences, uid)?;
+        self.occurrences.get(at)
     }
 
     pub fn occurrence_mut(&mut self, uid: OccurrenceUid) -> Option<&mut Occurrence> {
-        self.occurrences.iter_mut().find(|o| o.uid == uid)
+        let at = self.index.position(&self.occurrences, uid)?;
+        self.occurrences.get_mut(at)
+    }
+
+    /// How many occurrences the lookups of this assembly and of its copies
+    /// have read so far (mitcad#3721): one for a lookup by uid the index
+    /// answers, every occurrence for a search of the whole list or an
+    /// index made. The tests' operation counter: a design's lookups grow
+    /// with its occurrences, not with their square.
+    #[cfg(feature = "testing")]
+    pub fn lookups(&self) -> u64 {
+        self.index.lookups.load(Ordering::Relaxed)
+    }
+
+    /// The occurrences placed directly in each component, in the order of
+    /// `occurrences` (mitcad#3721): [`Assembly::children`] of every
+    /// component at once, for a walk through the whole tree.
+    pub fn children_by_parent(&self) -> BTreeMap<ComponentUid, Vec<&Occurrence>> {
+        self.index.count(self.occurrences.len());
+        let mut out: BTreeMap<ComponentUid, Vec<&Occurrence>> = BTreeMap::new();
+        for o in &self.occurrences {
+            out.entry(o.parent).or_default().push(o);
+        }
+        out
+    }
+
+    /// The copies a Rectangular, Circular or Path Pattern or a Mirror of
+    /// components `feature` placed (mitcad#3111), by their sources and
+    /// steps (mitcad#3721: a lookup per copy went through every
+    /// occurrence). The first one of a key, as a search of the list finds.
+    pub(crate) fn pattern_copies(
+        &self,
+        feature: FeatureUid,
+    ) -> HashMap<(&[OccurrenceUid], crate::features::component_pattern::Step), OccurrenceUid> {
+        self.index.count(self.occurrences.len());
+        let mut out = HashMap::new();
+        for o in &self.occurrences {
+            if let Some(p) = &o.pattern
+                && p.feature == feature
+                && p.target.is_none()
+                && let Some(step) = p.step
+            {
+                out.entry((p.source.0.as_slice(), step)).or_insert(o.uid);
+            }
+        }
+        out
+    }
+
+    /// The copies a Pattern at Points `feature` placed, by their sources
+    /// and targets (mitcad#3760: a lookup per copy went through every
+    /// occurrence). The first one of a key, as a search of the list finds.
+    pub(crate) fn point_copies(
+        &self,
+        feature: FeatureUid,
+    ) -> crate::features::point_pattern::PointMap<'_, OccurrenceUid> {
+        self.index.count(self.occurrences.len());
+        let mut out = crate::features::point_pattern::PointMap::default();
+        for o in &self.occurrences {
+            if let Some(p) = &o.pattern
+                && p.feature == feature
+                && let Some(target) = &p.target
+            {
+                out.insert(p.source.0.as_slice(), target, o.uid);
+            }
+        }
+        out
     }
 
     /// The linked component whose design `component` is a component of,
@@ -791,12 +959,16 @@ impl Assembly {
     }
 
     /// The occurrences placed directly in a component.
+    /// A search of every occurrence: [`Assembly::children_by_parent`] for
+    /// many components.
     pub fn children(&self, parent: ComponentUid) -> impl Iterator<Item = &Occurrence> {
+        self.index.count(self.occurrences.len());
         self.occurrences.iter().filter(move |o| o.parent == parent)
     }
 
     /// The occurrences of a component.
     pub fn occurrences_of(&self, component: ComponentUid) -> impl Iterator<Item = &Occurrence> {
+        self.index.count(self.occurrences.len());
         self.occurrences
             .iter()
             .filter(move |o| o.component == component)
@@ -891,14 +1063,32 @@ impl Assembly {
         parent: ComponentUid,
         transform: Transform,
     ) -> OccurrenceUid {
-        let uid = OccurrenceUid(self.next_occurrence);
-        self.next_occurrence += 1;
-        let number = self
-            .occurrences_of(component)
+        let number = self.next_number(component);
+        self.place_numbered(component, parent, transform, number)
+    }
+
+    /// The number in the name of a component's next occurrence.
+    pub(crate) fn next_number(&self, component: ComponentUid) -> u32 {
+        self.occurrences_of(component)
             .map(|o| o.number)
             .max()
             .unwrap_or(0)
-            + 1;
+            + 1
+    }
+
+    /// [`Assembly::place`] with the number in the new occurrence's name
+    /// ([`Assembly::next_number`], counted on by the caller for many
+    /// occurrences at once: mitcad#3721).
+    pub(crate) fn place_numbered(
+        &mut self,
+        component: ComponentUid,
+        parent: ComponentUid,
+        transform: Transform,
+        number: u32,
+    ) -> OccurrenceUid {
+        let uid = OccurrenceUid(self.next_occurrence);
+        self.next_occurrence += 1;
+        self.index.placed(uid, self.occurrences.len());
         self.occurrences.push(Occurrence {
             uid,
             component,
@@ -978,7 +1168,11 @@ impl Assembly {
                 (!tree.envelopes.is_empty()).then_some((c.uid, tree))
             })
             .collect();
-        self.walk(
+        // Every component's occurrences at once: a search of the whole
+        // list for each component placed grew with the square of the
+        // occurrences (mitcad#3721).
+        let children = self.children_by_parent();
+        Self::walk(
             ComponentUid::ROOT,
             Transform::IDENTITY,
             true,
@@ -988,6 +1182,7 @@ impl Assembly {
             },
             bodies,
             &envelopes,
+            &children,
             &mut out,
         );
         out
@@ -995,7 +1190,6 @@ impl Assembly {
 
     #[allow(clippy::too_many_arguments)]
     fn walk(
-        &self,
         component: ComponentUid,
         transform: Transform,
         visible: bool,
@@ -1003,6 +1197,7 @@ impl Assembly {
         placement: &dyn Fn(&[OccurrenceUid], OccurrenceUid) -> Transform,
         bodies: &dyn Fn(&[OccurrenceUid], ComponentUid) -> Vec<BodyUid>,
         envelopes: &BTreeMap<ComponentUid, &LinkTree>,
+        children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         out: &mut Vec<Instance>,
     ) {
         let tree = envelopes.get(&component).copied();
@@ -1029,13 +1224,13 @@ impl Assembly {
         if envelope.is_some() || path.len() >= MAX_DEPTH {
             return;
         }
-        for o in self.children(component) {
+        for o in children.get(&component).into_iter().flatten() {
             if path.contains(&o.uid) {
                 continue;
             }
             let placed = transform.after(&placement(path, o.uid));
             path.push(o.uid);
-            self.walk(
+            Self::walk(
                 o.component,
                 placed,
                 visible && o.visible,
@@ -1043,6 +1238,7 @@ impl Assembly {
                 placement,
                 bodies,
                 envelopes,
+                children,
                 out,
             );
             path.pop();
@@ -1761,5 +1957,77 @@ mod tests {
             error,
             "Arm:2 would be placed by a transform that is not a rotation and a translation"
         );
+    }
+
+    /// The occurrence index (mitcad#3721) answers as a search of the list
+    /// does after the public list was changed in place: occurrences
+    /// removed, reordered and added without [`Assembly::place`], in the
+    /// assembly and in a copy of it.
+    #[test]
+    fn the_occurrence_index_follows_the_list_changed_in_place() {
+        let mut a = Assembly::default();
+        let part = a.create(None, None);
+        let placed: Vec<OccurrenceUid> = (0..6)
+            .map(|k| a.place(part, ComponentUid::ROOT, shift(f64::from(k))))
+            .collect();
+        let numbers: Vec<u32> = placed
+            .iter()
+            .map(|o| a.occurrence(*o).unwrap().number)
+            .collect();
+        assert_eq!(numbers, vec![1, 2, 3, 4, 5, 6]);
+        let agree = |a: &Assembly| {
+            for uid in (0..10).map(OccurrenceUid) {
+                assert_eq!(
+                    a.occurrence(uid),
+                    a.occurrences.iter().find(|o| o.uid == uid),
+                    "{uid}"
+                );
+            }
+        };
+        agree(&a);
+        a.occurrences.retain(|o| o.uid != placed[1]);
+        agree(&a);
+        a.occurrences.reverse();
+        agree(&a);
+        let mut moved = a.occurrences.remove(0);
+        moved.uid = OccurrenceUid(9);
+        a.occurrences.insert(2, moved);
+        agree(&a);
+        a.occurrence_mut(OccurrenceUid(9)).unwrap().transform = shift(90.0);
+        assert_eq!(
+            a.occurrences[2].transform,
+            shift(90.0),
+            "the occurrence the index found is the one in the list"
+        );
+        let mut copy = a.clone();
+        copy.occurrences.swap(0, 3);
+        copy.occurrences.truncate(4);
+        agree(&copy);
+        agree(&a);
+        assert_eq!(copy.next_number(part), 7);
+    }
+
+    /// [`Assembly::children_by_parent`] lists every component's
+    /// occurrences as [`Assembly::children`] does, in the same order.
+    #[test]
+    fn children_by_parent_lists_what_children_does() {
+        let mut a = Assembly::default();
+        let arm = a.create(None, None);
+        let pin = a.create(None, None);
+        a.place(arm, ComponentUid::ROOT, Transform::IDENTITY);
+        a.place(pin, arm, Transform::IDENTITY);
+        a.place(arm, ComponentUid::ROOT, Transform::IDENTITY);
+        a.place(pin, arm, shift(1.0));
+        let by_parent = a.children_by_parent();
+        for c in [ComponentUid::ROOT, arm, pin] {
+            let listed: Vec<OccurrenceUid> = by_parent
+                .get(&c)
+                .into_iter()
+                .flatten()
+                .map(|o| o.uid)
+                .collect();
+            let found: Vec<OccurrenceUid> = a.children(c).map(|o| o.uid).collect();
+            assert_eq!(listed, found, "{c}");
+        }
     }
 }

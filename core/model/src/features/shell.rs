@@ -25,19 +25,28 @@
 //! joined so to one of another thickness is refused, both painted. Where
 //! the walls around a face cannot meet its own thickness, the shell fails
 //! painting that face.
+//!
+//! A body whose last changes are modelled straight threads (mitcad#3703):
+//! with the wall only inside and no threaded face removed, the body as it
+//! was before the threads is hollowed and the threads are cut again into
+//! the hollowed body (a long thread's thousands of faces are more than
+//! the kernel's offset can take); a wall no thicker than a thread's depth
+//! is refused ([`ShellDef::before_threads`]).
 
 use serde::{Deserialize, Serialize};
 
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
+use super::thread::{ThreadDef, length_text};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
-use crate::ids::BodyUid;
-use crate::kernel::{Kernel, ShellFace, ShellSpec};
+use crate::ids::{BodyUid, FeatureUid};
+use crate::kernel::{Kernel, KernelError, ShellFace, ShellSpec, ThreadSpec};
 use crate::parameters::ParamId;
 use crate::topo::FaceName;
+use crate::transform::Transform;
 
 /// Faces whose wall has a thickness of its own (mitcad#2443): `inside`
 /// and `outside` in place of the shell's; a side left out keeps the
@@ -251,14 +260,262 @@ impl<K: Kernel> Evaluate<K> for ShellDef {
         };
         thicknesses(inside, outside)?;
         let shape = ctx.surface_body(self.body)?;
-        let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
+        // A body whose last changes are modelled threads: hollowed as it was
+        // before them, the threads cut again into the hollowed body
+        // (mitcad#3703).
+        let hollow = match self.before_threads(ctx, inside, outside)? {
+            Some(hollow) => hollow,
+            None => self.hollowed(ctx, &shape, inside, outside)?,
+        };
+        Ok(FeatureOutput {
+            changes: vec![BodyChange::Set(self.body, hollow)],
+            ..FeatureOutput::default()
+        })
+    }
+}
+
+/// A modelled thread among the body's last changes (mitcad#3703): the
+/// feature and its definition.
+type LastThread = (FeatureUid, ThreadDef);
+
+/// A threaded face whose wall is no thicker than the thread is deep
+/// (mitcad#3733): the face (as the body before the thread names it), the
+/// wall under it, whether it is internal, and the refusal in words where
+/// the wall cannot follow the thread.
+struct ThinThread {
+    face: FaceName,
+    wall: f64,
+    internal: bool,
+    refusal: String,
+}
+
+/// The modelled threads that made the body's last changes before the
+/// shell, in timeline order (mitcad#3703): the features before it that set
+/// the body, back from the shell for as long as each is a modelled straight
+/// thread without an undercut; none where the last feature that set the
+/// body is something else.
+fn last_threads<K: Kernel>(ctx: &EvalContext<'_, K>, body: BodyUid) -> Vec<LastThread> {
+    let env = ctx.env;
+    let mut threads = Vec::new();
+    for result in env.history.iter().rev() {
+        if !result.status.is_ok() || result.shape_set(body).is_none() {
+            continue;
+        }
+        match env.feature(result.uid).map(|entry| &entry.def) {
+            Some(FeatureDef::Thread(def))
+                if def.modeled && !def.tapers() && def.undercut.is_none() =>
+            {
+                threads.push((result.uid, def.clone()));
+            }
+            _ => break,
+        }
+    }
+    threads.reverse();
+    threads
+}
+
+impl ShellDef {
+    /// The shell of a body whose last changes are modelled threads
+    /// (mitcad#3703): the body as it was before the threads hollowed, and
+    /// the threads cut again into the hollowed body on the same faces. A
+    /// thread of many turns has thousands of faces, which the geometry
+    /// kernel's offset of the threaded body cannot take in any useful time;
+    /// the body before them has a few. Done where the wall runs only inside
+    /// (the threaded faces stay where they are) and every face it names is
+    /// on the body before the threads, none of them a threaded face; refused
+    /// in words where the wall under a threaded face is not thicker than the
+    /// thread's depth (the thread would cut through it). None where the
+    /// shell is built on the threaded body as it is.
+    fn before_threads<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        inside: f64,
+        outside: f64,
+    ) -> Result<Option<K::Shape>, String> {
+        if inside <= 0.0 || outside > 0.0 {
+            return Ok(None);
+        }
+        let threads = last_threads(ctx, self.body);
+        let Some((first, _)) = threads.first() else {
+            return Ok(None);
+        };
+        let Some(plain) = ctx.body_before(*first, self.body) else {
+            return Ok(None);
+        };
+        // Each thread's faces on this body, as the body before the threads
+        // names them.
+        let mut threaded: Vec<(FeatureUid, &ThreadDef, Vec<FaceName>)> = Vec::new();
+        for (uid, def) in &threads {
+            let mut faces = Vec::new();
+            for face in def.faces.iter().filter(|f| f.body == self.body) {
+                let Ok(found) = ctx.face_or(&plain, &face.face, String::new) else {
+                    return Ok(None);
+                };
+                faces.push(found);
+            }
+            threaded.push((*uid, def, faces));
+        }
+        // No face the shell removes is a threaded face, and every face it
+        // names is on the body before the threads.
+        let is_threaded =
+            |face: &FaceName| threaded.iter().any(|(_, _, faces)| faces.contains(face));
+        let named = self
+            .faces
+            .iter()
+            .chain(self.face_thicknesses.iter().flat_map(|e| e.faces.iter()));
+        for face in named {
+            if is_threaded(face) {
+                if self.faces.contains(face) {
+                    return Ok(None);
+                }
+            } else if super::renamed::find_face(ctx.kernel, &plain, face).is_err() {
+                return Ok(None);
+            }
+        }
+        // The wall under each threaded face thicker than the thread's depth;
+        // where it is not, its inside follows the thread (mitcad#3733,
+        // `following`), or the shell is refused.
+        let unit = ctx.env.params.context().default_length_unit;
+        let mut thin: Option<ThinThread> = None;
+        for (_, def, faces) in &threaded {
+            for face in faces {
+                let Ok(cylinder) = ctx.kernel.face_cylinder(&plain, face) else {
+                    return Ok(None);
+                };
+                let depth = def.modelled_depth(ctx, &cylinder)?;
+                let wall = match self
+                    .face_thicknesses
+                    .iter()
+                    .find(|e| e.faces.contains(face))
+                    .and_then(|e| e.inside)
+                {
+                    Some(id) => ctx.param(id)?,
+                    None => inside,
+                };
+                if wall <= depth {
+                    let said = format!(
+                        "the shell's wall of {} is not thicker than the modeled thread's depth of \
+                         {} under a threaded face: the thread would cut through the wall; make the \
+                         wall thicker than the thread is deep",
+                        length_text(wall, unit),
+                        length_text(depth, unit)
+                    );
+                    let refusal = face_error(face, &said);
+                    if thin.is_some() {
+                        // (The wall follows one threaded face only.)
+                        return Err(refusal);
+                    }
+                    thin = Some(ThinThread {
+                        face: face.clone(),
+                        wall,
+                        internal: cylinder.internal,
+                        refusal,
+                    });
+                }
+            }
+        }
+        if let Some(thin) = thin {
+            return self
+                .following(ctx, &plain, &threaded, thin, inside, outside)
+                .map(Some);
+        }
+        let mut hollow = self.hollowed(ctx, &plain, inside, outside)?;
+        // The threads' own warnings are theirs, not the shell's.
+        let (warnings, infos) = (ctx.warnings.len(), ctx.infos.len());
+        for (uid, def, faces) in &threaded {
+            let on: Vec<(FaceName, Option<Transform>)> =
+                faces.iter().map(|face| (face.clone(), None)).collect();
+            hollow = def.thread_on(ctx, *uid, self.body, &hollow, &on)?;
+        }
+        ctx.warnings.truncate(warnings);
+        ctx.infos.truncate(infos);
+        Ok(Some(hollow))
+    }
+
+    /// The shell of a body whose last change is a modelled thread whose
+    /// depth the wall under its face does not exceed (mitcad#3733): the
+    /// inside of the wall follows the thread (the offset of the threaded
+    /// body), built by the kernel from the threaded body, the body before
+    /// the thread hollowed by this shell and the thread's input as the
+    /// thread builds it ([`Kernel::threaded_shell`]). Done for a closed
+    /// void with sharp corners and one thread on one external face without
+    /// end chamfers or fades; refused in the words of `thin` otherwise, and
+    /// where the kernel builds no such shells.
+    fn following<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        plain: &K::Shape,
+        threads: &[(FeatureUid, &ThreadDef, Vec<FaceName>)],
+        thin: ThinThread,
+        inside: f64,
+        outside: f64,
+    ) -> Result<K::Shape, String> {
+        let [(uid, def, faces)] = threads else {
+            return Err(thin.refusal);
+        };
+        if !self.faces.is_empty()
+            || self.rounded
+            || faces.len() != 1
+            || thin.internal
+            || def.chamfer.is_some()
+            || def.fade.is_some()
+            || def.undercut.is_some()
+        {
+            return Err(thin.refusal);
+        }
+        let threaded = ctx.surface_body(self.body)?;
+        let hollow_plain = self.hollowed(ctx, plain, inside, outside)?;
+        let shell = ctx.uid;
+        let wall = thin.wall;
+        let mut unsupported = false;
+        // The thread's own warnings are its, not the shell's.
+        let (warnings, infos) = (ctx.warnings.len(), ctx.infos.len());
+        let mut apply =
+            |kernel: &K, shape: &K::Shape, spec: &ThreadSpec<'_>| -> Result<K::Shape, String> {
+                match kernel.threaded_shell(shell, &threaded, shape, &hollow_plain, spec, wall) {
+                    Ok(hollow) => Ok(hollow),
+                    Err(KernelError::Unsupported(_)) => {
+                        unsupported = true;
+                        Err(String::new())
+                    }
+                    Err(error) => Err(kernel_error(error)),
+                }
+            };
+        let hollow = def.thread_on_by(
+            ctx,
+            *uid,
+            self.body,
+            plain,
+            std::slice::from_ref(&thin.face),
+            &mut apply,
+        );
+        ctx.warnings.truncate(warnings);
+        ctx.infos.truncate(infos);
+        if unsupported {
+            return Err(thin.refusal);
+        }
+        let hollow = hollow?;
+        ctx.warn_notes(&hollow);
+        Ok(hollow)
+    }
+
+    /// The kernel's shell of `shape`, the body or the body before its last
+    /// modelled threads (mitcad#3703), with the faces the shell names on it.
+    fn hollowed<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        shape: &K::Shape,
+        inside: f64,
+        outside: f64,
+    ) -> Result<K::Shape, String> {
+        let faces = require_faces(ctx, self.body, shape, &self.faces)?;
         // Each face with its own thickness, a side left out at the shell's
         // (mitcad#2443).
         let mut own = Vec::new();
         for entry in &self.face_thicknesses {
             let own_inside = own_side(ctx, entry, entry.inside, inside)?;
             let own_outside = own_side(ctx, entry, entry.outside, outside)?;
-            for face in require_faces(ctx, self.body, &shape, &entry.faces)? {
+            for face in require_faces(ctx, self.body, shape, &entry.faces)? {
                 own.push(ShellFace {
                     face,
                     inside: own_inside,
@@ -276,15 +533,12 @@ impl<K: Kernel> Evaluate<K> for ShellDef {
         };
         let hollow = ctx
             .kernel
-            .shell(ctx.uid, &shape, &spec)
+            .shell(ctx.uid, shape, &spec)
             .map_err(kernel_error)?;
         // Where the wall does not fit (parts no thicker than it, left solid)
         // or runs past faces too small for it to follow (mitcad#1233).
         ctx.warn_notes(&hollow);
-        Ok(FeatureOutput {
-            changes: vec![BodyChange::Set(self.body, hollow)],
-            ..FeatureOutput::default()
-        })
+        Ok(hollow)
     }
 }
 

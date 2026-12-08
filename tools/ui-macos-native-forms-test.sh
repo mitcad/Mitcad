@@ -6,7 +6,7 @@
 # check-all sources: app/commands/HoleCommands.cpp app/commands/HoleSizes app/framework/CommandSession.cpp
 # Compact AppKit selection and command cards (mitcad#815): the selection
 # card's whole Create actions as pointer targets, Extrude's aligned rows
-# with OK/Cancel and Local bodies in view, the fx expression tools,
+# with OK/Cancel and Local Bodies in view, the fx expression tools,
 # 3D Print's Send/Cancel, and a Hole field's mark and Reset to size
 # (mitcad#980), at the normal and a narrow window, light and dark.
 set -u

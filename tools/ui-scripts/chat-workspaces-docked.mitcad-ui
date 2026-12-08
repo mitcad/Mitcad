@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+# Chat in the Drawing and Render workspaces of the Docked layout
+# (mitcad#3645, GitHub mitcad/Mitcad#1239) on chat-workspaces.json (a block
+# and Drawing1 with a base view), run by tools/ui-chat-workspaces-test.sh.
+# Each step checks the Chat dock as it is shown with View › Panels › Chat's
+# check (expect-dock) and the top bar's Chat button's check:
+#   1. Drawing opened with Chat hidden: the top bar's Chat shows the dock,
+#      its close button hides it, View › Panels › Chat shows it again; the
+#      drawing closed: still shown.
+#   2. Render opened with Chat shown: the dock stays at the right with the
+#      workspace's docks at their own areas; Chat hides it, Ctrl+Shift+L
+#      shows it; Restore Default Layout during Render keeps it shown and
+#      the workspace's docks; its close button hides it; Design again:
+#      still hidden, the Browser back.
+#   3. Render opened with Chat hidden: Chat shows it; Design again: still
+#      shown.
+wait-idle
+window-resize 1400 900
+wait-idle
+expect-dock chatDock hidden
+expect-widget-property titleChatButton checked false
+
+# 1. Drawing, Chat hidden on entry: the top bar's Chat, the dock's close
+#    button and View › Panels › Chat.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing sheet view '
+wait-idle
+expect-dock chatDock hidden
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat shown$'
+wait-idle
+expect-dock chatDock shown
+expect-widget-property titleChatButton checked true
+dock-close chatDock
+expect-dock chatDock hidden
+expect-widget-property titleChatButton checked false
+menu View/Panels/Chat
+expect-dock chatDock shown
+expect-widget-property titleChatButton checked true
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+sleep 300
+expect-dock chatDock shown
+expect-widget-property titleChatButton checked true
+
+# 2. Render with Chat shown on entry.
+mark
+show-workspace RENDER
+wait-log '^Render workspace opened$' 30
+wait-idle
+sleep 500
+wait-idle
+expect-dock chatDock shown
+expect-dock-area chatDock right
+expect-dock-area renderLeftPanel left
+expect-dock-area renderSettingsPanel right
+expect-dock-area renderBarPanel bottom
+expect-dock browserDock hidden
+expect-widget-property titleChatButton checked true
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat hidden$'
+wait-idle
+expect-dock chatDock hidden
+expect-widget-property titleChatButton checked false
+mark
+key ctrl+shift+l
+wait-log '^Chat shown$'
+wait-idle
+expect-dock chatDock shown
+expect-widget-property titleChatButton checked true
+# Restore Default Layout during Render: Chat as it was, the workspace's
+# docks shown, the model's still hidden.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget restoreDefaultLayout
+key space
+wait-log '^Preferences: layout restored to the default$'
+key Escape
+focus-main
+expect-log '^Dock state: the default arrangement restored: ' 10
+wait-idle
+sleep 300
+expect-dock chatDock shown
+expect-widget-property titleChatButton checked true
+expect-widget-property renderSettingsPanel visible true
+expect-widget-property renderLeftPanel visible true
+expect-dock browserDock hidden
+dock-close chatDock
+expect-dock chatDock hidden
+expect-widget-property titleChatButton checked false
+mark
+show-workspace DESIGN
+wait-log '^Render workspace closed$' 30
+wait-idle
+sleep 300
+expect-dock browserDock shown
+expect-dock chatDock hidden
+expect-widget-property titleChatButton checked false
+
+# 3. Render with Chat hidden on entry: shown there, kept shown in Design.
+mark
+show-workspace RENDER
+wait-log '^Render workspace opened$' 30
+wait-idle
+sleep 300
+expect-dock chatDock hidden
+mark
+invoke-widget titleChatButton click
+wait-log '^Chat shown$'
+wait-idle
+expect-dock chatDock shown
+mark
+show-workspace DESIGN
+wait-log '^Render workspace closed$' 30
+wait-idle
+sleep 300
+expect-dock chatDock shown
+expect-dock browserDock shown
+expect-widget-property titleChatButton checked true
+expect-never 'TestDriver: FAIL'

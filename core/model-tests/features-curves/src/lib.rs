@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the MitCad model through its JSON api (mitcad#777): the curve
 //! tools: Intersection Curve, Helix Curve, a surface Helix, Isoparametric
-//! Curve, Blend Curve and 3D Equation Curve.
+//! Curve, Blend Curve, 3D Equation Curve, Curve on Face and Offset Curve.
 //!
 //! Split from `features-profile` so that cargo compiles the two in
 //! parallel (mitcad#2867, core/model-tests/README.md).
@@ -34,3 +34,6 @@ mod equation_curve_paths_3579_tests;
 // The near pass along a part of a Pipe's path, and a Sweep whose profile
 // is wider around the path than the curve comes to itself (mitcad#3590).
 mod equation_curve_parts_3590_tests;
+// Curve on Face, Offset Curve and an Intersection Curve of a plane and a
+// body (mitcad#3532).
+mod curves_on_faces_3532_tests;

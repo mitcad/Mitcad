@@ -88,6 +88,10 @@
 #include "report/ReportCenter.hpp"
 #include "update/InstallationCheck.hpp"
 #include "update/OpenSslConfiguration.hpp"
+#ifdef Q_OS_MACOS
+#include "update/UpdateInstaller.hpp"
+#include "update/UpdateSettings.hpp"
+#endif
 #include "view/SmallCirclesPreference.hpp"
 #include "view/ComponentColorsPreference.hpp"
 #include "webbrowser/BrowserComponent.hpp"
@@ -598,6 +602,21 @@ int runApplication(int argc, char* argv[]) {
   // The interface language (mitcad#1460): its catalogues installed before
   // any window or command definition takes its texts.
   mitcad::startInterfaceLanguage(parser.value(languageOption));
+#ifdef Q_OS_MACOS
+  const QString installing = mitcad::macUpdateInProgress(mitcad::UpdateSource::fromEnvironment().currentVersion);
+  if (!installing.isEmpty()) {
+    qInfo().noquote() << "Update: installation already in progress, closing this start for" << installing;
+    if (!mitcad::headlessUiTest()) {
+      QMessageBox message(QMessageBox::Information, QStringLiteral("MitCad"),
+                          QCoreApplication::translate("Update", "MitCad is being updated to %1. It will reopen after the update.")
+                              .arg(installing),
+                          QMessageBox::Ok);
+      QTimer::singleShot(3000, &message, &QDialog::accept);
+      message.exec();
+    }
+    return 0;
+  }
+#endif
 
   if (parser.isSet(uiOption)) {
     const QString ui = parser.value(uiOption);
@@ -1030,9 +1049,23 @@ int runApplication(int argc, char* argv[]) {
 
   // Unsaved work of sessions that did not end normally (P8c), once the
   // window shows; a screenshot run asks nothing.
-  if (!parser.isSet(noRecoveryOption) && !parser.isSet(screenshotOption)) {
-    QTimer::singleShot(0, &window, [&window] { window.recoverAtStart(); });
-  }
+  // Then Preferences' Start action (mitcad#3546), in the same turn so that it
+  // never runs while the recovery question waits: not when the launch opens
+  // a link (its own or one the system sends) or a file the system sends, nor
+  // when recovery found work to offer.
+  const bool recoverAtStart = !parser.isSet(noRecoveryOption) && !parser.isSet(screenshotOption);
+  QTimer::singleShot(0, &window, [&window, &fileOpenFilter, recoverAtStart, linkAtStart = !startLink.isEmpty()] {
+    if (recoverAtStart) {
+      window.recoverAtStart();
+    }
+    QString before;
+    if (linkAtStart) {
+      before = QStringLiteral("a link opens");
+    } else if (fileOpenFilter.received()) {
+      before = QStringLiteral("the system opens a file");
+    }
+    window.runStartActionAtLaunch(before);
+  });
   // The point data of full imports that earlier runs closed without saving
   // or left behind (mitcad#3434), in the background; what the recovery
   // folder's autosaved designs name stays.

@@ -3,7 +3,8 @@
 // keeps the fields' values in the settings (commands/<command>/<input>),
 // an edit and Cancel keep nothing; a new panel starts with the value read
 // back, or with the default when none is kept or it does not evaluate in
-// the design at hand. A choice marked so keeps its option (mitcad#1868).
+// the design at hand. A choice marked so keeps its option (mitcad#1868),
+// a check on or off (mitcad#3642: Extrude's Manual Profile Selection).
 #include "UnitTests.hpp"
 #include "framework/RememberedValues.hpp"
 
@@ -232,6 +233,37 @@ void choiceTests() {
   CHECK(start.text == QStringLiteral("bend_line"));
   CHECK(!start.fromMemory);
   CHECK(start.remembered == QStringLiteral("outside"));
+  QSettings().remove(QStringLiteral("commands"));
+}
+
+// A check marked to remember (mitcad#3642): Extrude's Manual Profile
+// Selection, off until a new extrusion's OK keeps it on; an edit and Cancel
+// keep nothing, and a kept text that is no check's is the default.
+void checkTests() {
+  QSettings().remove(QStringLiteral("commands"));
+  const QString extrude = QStringLiteral("solid.extrude");
+  const QString manual = QStringLiteral("manual_profiles");
+  mitcad::PanelStart start = mitcad::panelStartCheck(extrude, manual, false);
+  CHECK(start.text == mitcad::rememberedCheckText(false));
+  CHECK(!start.fromMemory);
+  mitcad::rememberPanelValues(extrude, fields(manual, mitcad::rememberedCheckText(true)), true, true);
+  mitcad::rememberPanelValues(extrude, fields(manual, mitcad::rememberedCheckText(true)), false, false);
+  CHECK(mitcad::rememberedValue(extrude, manual).isEmpty());
+  mitcad::rememberPanelValues(extrude, fields(manual, mitcad::rememberedCheckText(true)), true, false);
+  CHECK(QSettings().value(QStringLiteral("commands/solid.extrude/manual_profiles")).toString() == QStringLiteral("on"));
+  start = mitcad::panelStartCheck(extrude, manual, false);
+  CHECK(start.text == QStringLiteral("on"));
+  CHECK(start.fromMemory);
+  // Turned off on the next OK: off again.
+  mitcad::rememberPanelValues(extrude, fields(manual, mitcad::rememberedCheckText(false)), true, false);
+  start = mitcad::panelStartCheck(extrude, manual, false);
+  CHECK(start.text == QStringLiteral("off"));
+  CHECK(start.fromMemory);
+  // Not a check's text: the default.
+  QSettings().setValue(QStringLiteral("commands/solid.extrude/manual_profiles"), QStringLiteral("maybe"));
+  start = mitcad::panelStartCheck(extrude, manual, true);
+  CHECK(start.text == QStringLiteral("on"));
+  CHECK(!start.fromMemory);
   QSettings().remove(QStringLiteral("commands"));
 }
 
@@ -479,6 +511,7 @@ int rememberedValuesTests() {
   storeTests();
   lengthTests();
   choiceTests();
+  checkTests();
   panelSettingsTests();
   keptLengthTests();
   QSettings::setDefaultFormat(format);

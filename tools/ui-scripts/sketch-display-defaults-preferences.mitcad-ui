@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# New-design sketch display (mitcad#3618), the first start on a fresh
+# profile: the preferences set, the open design unchanged by them.
+#   1. The untitled design at the start: fixed places, four for angles.
+#   2. Preferences › General: Default sketch length decimal places 2 for mm
+#      and 4 for in, each shown again as its unit is chosen under Default
+#      units for new designs; OK saves both.
+#   3. Opened again: 2 for mm, 4 for in.
+#   4. Preferences › Sketch: Trim trailing zeros from sketch lengths,
+#      Sketch angle decimal places 2, Trim trailing zeros from sketch
+#      angles; OK saves them.
+#   5. The open design keeps its own: the Units dialog shows 4 places,
+#      no trimming.
+# Run by tools/ui-sketch-display-defaults-test.sh (Linux), before
+# sketch-display-defaults-design.mitcad-ui on a new start.
+expect-ever 'View area'
+expect-ever '^New design sketch display: \{"sketch_angle_decimals":4,"sketch_angle_trim":false,"sketch_length_decimals":\{\},"sketch_length_trim":false\}$'
+wait-idle
+
+# 2. The lengths' places for mm and in.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences sketch length decimal places shown: 4 for mm$'
+expect-widget-property preferencesSketchLengthDecimals value 4
+focus-widget preferencesSketchLengthDecimals
+key ctrl+a
+type 2
+expect-widget-property preferencesSketchLengthDecimals value 2
+qt-choice newDesignUnits in
+wait-log '^Preferences sketch length decimal places shown: 4 for in$'
+focus-widget preferencesSketchLengthDecimals
+key ctrl+a
+type 3
+key ctrl+a
+type 4
+qt-choice newDesignUnits mm
+wait-log '^Preferences sketch length decimal places shown: 2 for mm$'
+expect-widget-property preferencesSketchLengthDecimals value 2
+focus-widget newDesignUnits
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: default sketch length decimal places 2 mm, 4 in$'
+expect-setting units/sketchLengthDecimals/mm 2
+expect-setting units/sketchLengthDecimals/in 4
+expect-no-log '^Preferences: default units for new designs '
+wait-idle
+
+# 3. Opened again: each unit's own.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences sketch length decimal places shown: 2 for mm$'
+qt-choice newDesignUnits in
+wait-log '^Preferences sketch length decimal places shown: 4 for in$'
+expect-widget-property preferencesSketchLengthDecimals value 4
+qt-choice newDesignUnits mm
+wait-log '^Preferences sketch length decimal places shown: 2 for mm$'
+key Escape
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+
+# 4. Trailing zeros and the angles' places.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesTrimSketchLengths checked false
+expect-widget-property preferencesSketchAngleDecimals value 4
+expect-widget-property preferencesTrimSketchAngles checked false
+focus-widget preferencesTrimSketchLengths
+key space
+focus-widget preferencesSketchAngleDecimals
+key ctrl+a
+type 2
+focus-widget preferencesTrimSketchAngles
+key space
+expect-widget-property preferencesSketchAngleDecimals minimum 1
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: trim trailing zeros from sketch lengths on, sketch angle decimal places 2, trim trailing zeros from sketch angles on$'
+expect-setting sketch/trimLengthZeros true
+expect-setting sketch/angleDecimals 2
+expect-setting sketch/trimAngleZeros true
+wait-idle
+
+# 5. The open design keeps its own.
+mark
+command manage.units
+wait-log '^Units dialog: sketch length decimal places 4 for mm$'
+wait-log '^Units dialog: trim lengths off, sketch angle decimal places 4, trim angles off$'
+focus-dialog '^Units$'
+expect-widget-property unitsTrimLengths checked false
+expect-widget-property unitsAngleDecimals value 4
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Units: '
+expect-never 'TestDriver: FAIL'

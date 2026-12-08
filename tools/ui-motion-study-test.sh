@@ -6,13 +6,19 @@
 # makes: Plate:1 (a 40 x 40 x 10 block, grounded), Pin:1 (a 10 x 10 x 20
 # block) sliding along x on the plate (Joint1), Knob:1 (a 10 x 10 x 5
 # block) turning on the plate (Joint2), and the study Open keying both: the
-# pin 15 mm and the knob 90 degrees at step 20 of 20.
+# pin 15 mm and the knob 90 degrees at step 20 of 20; the study Swing of
+# 100 steps keys the knob 0 degrees at step 0.
 #   - The browser's Motion Studies folder lists the study.
 #   - Motion Study (search) opens its panel; Play plays it to its last
 #     step, the joints following (previews only: no undo step).
 #   - Add Key at step 0 with a value typed; Keep Position plays the study
 #     to the shown step in the design, one undo step, saved and checked by
 #     mitcad-cli.
+#   - Keys at later steps (mitcad#3728): Swing's knob keyed 0, 60, 0, -60
+#     and 0 degrees at steps 0, 25, 50, 75 and 100, the step slider moved
+#     with the keyboard (Alt+S) and its frame shown before each key; every
+#     key kept and listed, the frames between them on the keys' line, the
+#     keys saved and listed again when the study opens again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-motion-study-test.sh
@@ -59,7 +65,9 @@ sed "s/RECT/$RECT/g" > "$WORK/model.json" << 'EOF'
           "frame_override": {"origin": [30, 30, 10]}}},
   {"cmd": "add_motion_study", "name": "Open", "steps": 20, "keys": [
     {"joint": "Joint1", "motion": "tx", "points": [[0, 0], [20, 15]]},
-    {"joint": "Joint2", "motion": "rz", "points": [[0, 0], [20, "90 deg"]]}]}
+    {"joint": "Joint2", "motion": "rz", "points": [[0, 0], [20, "90 deg"]]}]},
+  {"cmd": "add_motion_study", "name": "Swing", "steps": 100, "keys": [
+    {"joint": "Joint2", "motion": "rz", "points": [[0, 0]]}]}
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
@@ -124,7 +132,70 @@ ui_mark
 ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
 check "the key in the file" \
-  '{"expect": {"query": {"query": "motion_studies"}, "result": [{"name": "Open", "keys": [{"motion": "tx", "points": [[0, 5], [20, 15]]}, {"motion": "rz"}]}]}}'
+  '{"expect": {"query": {"query": "motion_studies"}, "result": [{"name": "Open", "keys": [{"motion": "tx", "points": [[0, 5], [20, 15]]}, {"motion": "rz"}]}, {"name": "Swing"}]}}'
+
+echo "--- Keys at later steps of a 100-step study (mitcad#3728)"
+ui_mark
+ui_step "open Swing (double-click)"      ui_double_click_logged "Browser Root/Motion Studies/Swing"
+ui_expect_new "Motion study Swing opened: 100 steps, 1 keys" "the 100-step study's panel"
+ui_expect_new "Keys of Joint2 rz in Swing: 0: 0 deg" "its one key, the knob's turn"
+ui_focus_dialog "Motion Study"
+# key_at "keys" step "value": the slider moved by the keys (Alt+S gives it
+# the keyboard; none: where it is) to the step, whose frame is shown, the
+# value typed and keyed there (Add Key), the knob's turn chosen as the
+# study's first keyed motion.
+key_at() {
+  if [ -n "$1" ]; then
+    ui_mark
+    # shellcheck disable=SC2086 # the keys, one word each
+    ui_step "step $2 (Alt+S, $1)"        ui_key alt+s $1
+    ui_expect_new "Motion study Swing shows step $2: Joint2 rz" "the slider and the frame at step $2"
+  fi
+  ui_step "the value field (Alt+V)"      ui_key alt+v
+  ui_type_text "$3"
+  ui_mark
+  ui_step "add key (Alt+K)"              ui_key alt+k
+  ui_expect_new "Key added to Swing: Joint2 rz at step $2: $3" "keyed $3 at step $2"
+}
+key_at "" 0 "0 deg"
+key_at "Page_Up Page_Up Right Right Right Right Right" 25 "60 deg"
+key_at "Page_Up Page_Up Right Right Right Right Right" 50 "0 deg"
+key_at "Page_Up Page_Up Right Right Right Right Right" 75 "-60 deg"
+key_at "End" 100 "0 deg"
+ui_expect_log "Keys of Joint2 rz in Swing: 0: 0 deg, 25: 60 deg, 50: 0 deg, 75: -60 deg, 100: 0 deg" \
+  "all five keys kept in the knob's row"
+
+echo "--- The motion along the keys"
+ui_mark
+ui_step "step 0 (Alt+S, Home)"           ui_key alt+s Home
+ui_expect_new "Motion study Swing shows step 0: Joint2 rz 0 deg" "step 0: 0 degrees"
+ui_step "step 40 (Page Up x4)"           ui_key Page_Up Page_Up Page_Up Page_Up
+ui_expect_new "Motion study Swing shows step 40: Joint2 rz 24 deg" "step 40: 24 degrees, back from 60"
+ui_step "step 60 (Page Up x2)"           ui_key Page_Up Page_Up
+ui_expect_new "Motion study Swing shows step 60: Joint2 rz -24 deg" "step 60: -24 degrees, on to -60"
+ui_step "step 75 (Page Up, Right x5)"    ui_key Page_Up Right Right Right Right Right
+ui_expect_new "Motion study Swing shows step 75: Joint2 rz -60 deg" "step 75: -60 degrees"
+ui_mark
+ui_step "keep (Alt+T)"                   ui_key alt+t
+ui_expect_new "Kept Swing at step 75: Joint2 rz -60 deg" "kept at step 75"
+ui_expect_new "Motion study Swing closed" "the panel closed"
+ui_focus_main
+ui_mark
+ui_key ctrl+s
+ui_expect_new "Saved $FILE" "saved"
+check "the five keys in the file" \
+  '{"expect": {"query": {"query": "motion_studies"}, "result": [{"name": "Open"}, {"name": "Swing", "steps": 100, "keys": [{"motion": "rz", "points": [[0, 0], [25, 1.0471975511965976], [50, 0], [75, -1.0471975511965976], [100, 0]]}]}]}}'
+
+echo "--- The saved study opened again"
+ui_mark
+ui_step "open Swing (double-click)"      ui_double_click_logged "Browser Root/Motion Studies/Swing"
+ui_expect_new "Motion study Swing opened: 100 steps, 1 keys" "the panel again"
+ui_expect_new "Keys of Joint2 rz in Swing: 0: 0 deg, 25: 60 deg, 50: 0 deg, 75: -60 deg, 100: 0 deg" \
+  "the five keys listed"
+ui_focus_dialog "Motion Study"
+ui_step "close (Esc)"                    ui_key Escape
+ui_expect_log "Motion study Swing closed" "closed"
+ui_focus_main
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI motion study test"

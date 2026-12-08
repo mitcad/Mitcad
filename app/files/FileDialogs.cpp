@@ -320,6 +320,16 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     return index >= kTypeCount ? type->itemData(index).toString() : QString();
   };
   form->addRow(QObject::tr("&Type:"), type);
+  // What an IGES file holds (mitcad#3540): the bodies (the default), or a
+  // sketch's curves as wire geometry, such as a whole-body Intersect's
+  // section for wire EDM or laser engraving; offered with sketches only.
+  auto* source = new QComboBox;
+  source->setObjectName(QStringLiteral("exportSource"));
+  source->addItem(QObject::tr("Bodies"), QStringLiteral("bodies"));
+  source->addItem(QObject::tr("Sketch"), QStringLiteral("sketch"));
+  source->setCurrentIndex(0);
+  source->setToolTip(QObject::tr("The bodies, or the curves of a sketch as wire geometry in sketch coordinates"));
+  form->addRow(QObject::tr("Source:"), source);
   // The bodies written: every body, those the design shows (mitcad#3191:
   // STL and 3MF without plates, so that hidden bodies do not print over the
   // shown one) or the selected ones (the items' data: all, visible,
@@ -466,8 +476,9 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
   // The rows a type uses; the file's extension follows the type and the
   // type the extension typed.
   // The rows of the model's types, hidden for another kind of file.
-  const QList<QWidget*> modelRows{bodies, coordinates, unit, refinement, stlFormat, sketchBox, dxfUnit,
-                                  construction, pointsBox, plateBox, slicerBox, onBed, centerBox, dropBox};
+  const QList<QWidget*> modelRows{bodies,       coordinates, unit,     refinement, stlFormat,
+                                  sketchBox,    dxfUnit,     construction, pointsBox, plateBox,
+                                  slicerBox,    onBed,       centerBox, dropBox,   source};
   const auto showRows = [=] {
     const bool other = !otherOf(type->currentIndex()).isEmpty();
     form->setRowVisible(fileRow, !other);
@@ -493,12 +504,17 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     const bool threeMf = format == QStringLiteral("3mf");
     const bool platesChosen = threeMf && hasPlates && !plateBox->currentData().toString().isEmpty();
     const bool bed = platesChosen || (threeMf && onBed->isChecked());
-    form->setRowVisible(bodies, format != QStringLiteral("dxf") && !page && !platesChosen && !urdf);
+    // An IGES file of a sketch's curves (mitcad#3540): the sketch and the
+    // unit, no bodies and no coordinates (sketch coordinates).
+    const bool iges = format == QStringLiteral("iges");
+    form->setRowVisible(source, iges && !sketches.isEmpty());
+    const bool sketchIges = iges && !sketches.isEmpty() && source->currentData().toString() == QLatin1String("sketch");
+    form->setRowVisible(bodies, format != QStringLiteral("dxf") && !page && !platesChosen && !urdf && !sketchIges);
     // Visible bodies for the files that print the bodies directly
     // (mitcad#3191); the plates keep their own bodies.
     fillBodies(format == QStringLiteral("stl") || (threeMf && !platesChosen));
-    form->setRowVisible(coordinates,
-                        chooseCoordinates && format != QStringLiteral("dxf") && !page && !gltf && !bed && !urdf);
+    form->setRowVisible(coordinates, chooseCoordinates && format != QStringLiteral("dxf") && !page && !gltf && !bed &&
+                                         !urdf && !sketchIges);
     form->setRowVisible(plateBox, threeMf && hasPlates);
     form->setRowVisible(slicerBox, threeMf);
     form->setRowVisible(onBed, threeMf && !platesChosen);
@@ -510,7 +526,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     form->setRowVisible(unit, format == QStringLiteral("step") || format == QStringLiteral("iges"));
     form->setRowVisible(refinement, mesh);
     form->setRowVisible(stlFormat, format == QStringLiteral("stl"));
-    form->setRowVisible(sketchBox, format == QStringLiteral("dxf"));
+    form->setRowVisible(sketchBox, format == QStringLiteral("dxf") || sketchIges);
     form->setRowVisible(dxfUnit, format == QStringLiteral("dxf"));
     form->setRowVisible(construction, format == QStringLiteral("dxf"));
     form->setRowVisible(pointsBox, format == QStringLiteral("dxf"));
@@ -533,6 +549,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     }
   });
   QObject::connect(plateBox, &QComboBox::currentIndexChanged, &dialog, [=](int) { showRows(); });
+  QObject::connect(source, &QComboBox::currentIndexChanged, &dialog, [=](int) { showRows(); });
   QObject::connect(onBed, &QCheckBox::toggled, &dialog, [=](bool) { showRows(); });
   QObject::connect(slicerBox, &QComboBox::currentIndexChanged, &dialog, [=](int) {
     // Cura has one build plate: a file per plate instead of one file.
@@ -590,6 +607,11 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                                      ? QStringLiteral("Visible bodies (%1)").arg(visibleBodies)
                                      : QStringLiteral("All bodies"));
 
+  // What an IGES file can hold (mitcad#3540), for UI tests.
+  if (!sketches.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Export dialog sources: bodies (bodies | sketch)");
+  }
+
   if (!others.isEmpty()) {
     QStringList offeredOthers;
     for (const auto& otherEntry : others) {
@@ -635,6 +657,15 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
       } else if (!occurrences && choice.coordinates == QStringLiteral("design")) {
         choice.coordinates.clear(); // as before: nothing to choose by
       }
+    }
+    if (choice.format == QStringLiteral("iges") && !sketches.isEmpty() &&
+        source->currentData().toString() == QLatin1String("sketch")) {
+      // A sketch's curves (mitcad#3540): in sketch coordinates, no bodies.
+      choice.source = QStringLiteral("sketch");
+      choice.selectedOnly = false;
+      choice.visibleOnly = false;
+      choice.coordinates.clear();
+      choice.frame.clear();
     }
     if (choice.format == QStringLiteral("urdf")) {
       // The whole design where it places the bodies (mitcad#2100).
@@ -715,6 +746,11 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                                                        choice.dialect.isEmpty() ? QStringLiteral("none")
                                                                                 : choice.dialect,
                                                        choice.onBed ? QStringLiteral(", on the bed") : QString())
+                                            : QString()) +
+                                       // A sketch's curves to IGES (mitcad#3540).
+                                       (choice.source == QStringLiteral("sketch")
+                                            ? QStringLiteral(", source sketch %1, unit %2")
+                                                  .arg(sketchBox->currentText(), choice.unit)
                                             : QString()));
     // Remembered for the next export (mitcad#1164); a sketch's DXF keeps
     // the type the bodies were exported as.

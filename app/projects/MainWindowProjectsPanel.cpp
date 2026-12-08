@@ -745,7 +745,9 @@ void MainWindow::createDesignInProject(const QString& root, const QString& path,
                    {{QStringLiteral("cmd"), QStringLiteral("new_design")},
                     {QStringLiteral("path"), path},
                     {QStringLiteral("units"), units},
-                    {QStringLiteral("preset"), preset}},
+                    {QStringLiteral("preset"), preset},
+                    // The preferences' sketch display (mitcad#3618).
+                    {QStringLiteral("sketch_display"), newDesignSketchDisplay()}},
                    tr("New Design"), &refused);
   refreshProjectsPanel();
   if (!answer) {

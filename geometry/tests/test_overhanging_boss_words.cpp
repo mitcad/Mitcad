@@ -12,7 +12,10 @@
 //   geometry kernel. Port patch 3385 lets the chamfer's maker tell where
 //   its computation stopped, as the fillet's does; the refusal now says
 //   that (a bevel along an edge, a corner at a vertex and why). Built or
-//   refused in those words, never the bare guess.
+//   refused in those words, never the bare guess. Since round 3 the corner
+//   names its cause: the rim's bevel (convex) and the boss foot's (concave)
+//   meet in a sharp corner of the top, where one would take away what the
+//   other adds; the same for the loop rounded with radius 0.2.
 // - The side drafted 3 degrees about the bottom: it was refused as "draft
 //   failed; the neighbouring faces cannot follow the drafted faces", the
 //   kernel's draft failing without a cause, though the draft takes the boss
@@ -145,6 +148,49 @@ void test_chamfer_says_where_the_kernel_stops() {
     std::printf("  chamfer refused: %s\n", said.c_str());
     CHECK(said.find("the distance may be too large for the edges") == std::string::npos);
     CHECK(said.find("bevel") != std::string::npos || said.find("geometry kernel") != std::string::npos);
+    // The cause in words (mitcad#3385, round 3): the rim's bevel and the
+    // boss foot's meet in a sharp corner of the top, not the kernel's
+    // "two faces met round the vertex share no edge".
+    CHECK(said.find("cannot join the bevels at a vertex where a convex edge and a concave edge meet at ") !=
+          std::string::npos);
+    CHECK(said.find(" degrees on the face between them") != std::string::npos);
+    CHECK(said.find("share no edge") == std::string::npos ||
+          said.find("share no edge") > said.find("[placed: "));
+  }
+}
+
+// The top's loop rounded with radius 0.2 (the stress corpus's rounding of
+// the rim and the boss's foot): the convex rounding of the rim and the
+// concave one of the boss's foot meet where the foot reaches the rim in a
+// sharp corner of the top (11 degrees at one end, tangent at the other),
+// narrower than the roundings reach: one would take away what the other
+// adds. Built (one valid solid), or refused in those words, never the
+// kernel's "two faces met round the vertex share no edge".
+void test_fillet_says_the_roundings_oppose_in_a_sharp_corner() {
+  const ShapePtr body = plate_with_boss();
+  std::vector<std::string> edges;
+  for (int i = 0; i < body->edge_count(); ++i) {
+    const std::array<int, 2> at = body->edge_faces(i);
+    const bool on_top = (at[0] >= 0 && face_matches(body->face_names(at[0]), "F1:top")) ||
+                        (at[1] >= 0 && face_matches(body->face_names(at[1]), "F1:top"));
+    if (on_top) {
+      edges.push_back(body->edge_name(i));
+    }
+  }
+  CHECK(edges.size() >= 2);
+  try {
+    const ShapePtr result = fillet("F3", *body, edges, 0.2);
+    std::printf("  fillet built\n");
+    CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+    CHECK(solid_count(*result) == 1);
+  } catch (const std::exception& error) {
+    const std::string said = error.what();
+    std::printf("  fillet refused: %s\n", said.c_str());
+    CHECK(said.find("cannot join the roundings at a vertex where a convex edge and a concave edge meet at ") !=
+          std::string::npos);
+    CHECK(said.find(" degrees on the face between them") != std::string::npos);
+    CHECK(said.find("share no edge") == std::string::npos ||
+          said.find("share no edge") > said.find("[placed: "));
   }
 }
 
@@ -179,6 +225,8 @@ void test_draft_says_why_the_boss_does_not_help() {
 MITCAD_BUNDLED_TEST(overhanging_boss_words) {
   test::guarded("chamfer says where the kernel stops", test::test_chamfer_says_where_the_kernel_stops);
   test::guarded("draft says why the boss does not help", test::test_draft_says_why_the_boss_does_not_help);
+  test::guarded("fillet says the roundings oppose in a sharp corner",
+                test::test_fillet_says_the_roundings_oppose_in_a_sharp_corner);
   if (test::failures == 0) {
     std::puts("test_overhanging_boss_words: all checks passed");
   }

@@ -108,7 +108,7 @@
       }
     ],
     "build": {
-      "role": "panel",
+      "role": "panel", "material": {"density": 2700},
       "systems": [
         {"type":"I","slot":5},
         {"type":"B","slot":6},

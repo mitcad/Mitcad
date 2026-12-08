@@ -23,10 +23,20 @@ const QString kScrewSize = QStringLiteral("clearance_size");
 const QString kFit = QStringLiteral("clearance_fit");
 const QString kScrewFamily = QStringLiteral("clearance_family");
 const QString kMetric = QStringLiteral("metric");
+const QString kNutPocket = QStringLiteral("nut_pocket");
+const QString kPocketNut = QStringLiteral("pocket_nut");
+const QString kPocketWidth = QStringLiteral("pocket_across_flats");
+const QString kPocketDepth = QStringLiteral("pocket_depth");
+const QString kPocketClearance = QStringLiteral("pocket_clearance");
+const QString kPocketSeat = QStringLiteral("pocket_seat");
 const QString kCustom = QStringLiteral("custom");
 const QString kThreadMajor = QStringLiteral("thread_major");
 
 bool customThread(const CommandState& state) { return state.choice(QStringLiteral("standard")) == kCustom; }
+bool nutPocket(const CommandState& state) {
+  return state.choice(QStringLiteral("type")) == kNutPocket &&
+         state.choice(QStringLiteral("tap")) != QStringLiteral("press_fit");
+}
 
 namespace {
 
@@ -137,6 +147,16 @@ HoleSize holeSizeFrom(const QJsonObject& sized) {
   const QJsonObject countersink = sized.value(QStringLiteral("countersink")).toObject();
   entry.csDiameter = countersink.value(QStringLiteral("diameter")).toDouble(kNone);
   entry.csAngle = countersink.value(QStringLiteral("angle")).toDouble(kNone);
+  const auto nutOf = [&sized](const QString& name) -> std::optional<std::pair<double, double>> {
+    const QJsonObject nut = sized.value(name).toObject();
+    if (nut.isEmpty()) {
+      return std::nullopt;
+    }
+    return std::make_pair(nut.value(QStringLiteral("across_flats")).toDouble(),
+                          nut.value(QStringLiteral("height")).toDouble());
+  };
+  entry.nut = nutOf(QStringLiteral("nut"));
+  entry.thinNut = nutOf(QStringLiteral("thin_nut"));
   return entry;
 }
 
@@ -169,7 +189,7 @@ void addRecesses(SizedFields& sized, const HoleSize& size, bool countersink) {
 
 // What the size's values are for, for the log: `M6 normal`, `M6x1`.
 QString sizedName(const CommandState& state) {
-  if (state.choice(QStringLiteral("tap")) == kClearance) {
+  if (state.choice(QStringLiteral("tap")) == kClearance || nutPocket(state)) {
     return QStringLiteral("%1 %2").arg(state.choice(kScrewSize), state.choice(kFit));
   }
   return customThread(state) ? QStringLiteral("custom %1").arg(number(state.value(kThreadMajor)))
@@ -361,17 +381,29 @@ const HoleSize* holeSizeOf(const CommandContext& context, const QString& size) {
 SizedFields sizedFields(const CommandState& state, const CommandContext& model) {
   SizedFields sized;
   const QString tap = state.choice(QStringLiteral("tap"));
-  if (tap == kClearance) {
+  if (tap == kClearance || nutPocket(state)) {
     const HoleSize* size = holeSizeOf(model, state.choice(kScrewSize));
     if (size == nullptr) {
       return sized;
     }
     sized.size = size->size;
     const QString fit = state.choice(kFit);
-    if (size->clearance.contains(fit)) {
+    const QJsonValue seat = state.object(kPocketSeat).value(QStringLiteral("diameter"));
+    if (nutPocket(state) && seat.isDouble()) {
+      sized.values.append({QStringLiteral("diameter"), seat.toDouble()});
+    } else if (size->clearance.contains(fit)) {
       sized.values.append({QStringLiteral("diameter"), size->clearance.value(fit)});
     }
-    addRecesses(sized, *size, true);
+    if (nutPocket(state)) {
+      const auto& nut = state.choice(kPocketNut) == QStringLiteral("thin") ? size->thinNut : size->nut;
+      const double clearance = state.value(kPocketClearance);
+      if (nut && std::isfinite(clearance) && clearance >= 0.0) {
+        sized.values.append({kPocketWidth, nut->first + clearance});
+        sized.values.append({kPocketDepth, nut->second + clearance});
+      }
+    } else {
+      addRecesses(sized, *size, true);
+    }
   } else if (tap == QStringLiteral("tapped")) {
     // The thread's countersink, and the counterbore and counterdrill of the
     // screw of its nominal size (one size of the table with them: the
@@ -439,7 +471,9 @@ void fillSized(CommandState& state, const CommandContext& model) {
   };
   for (const auto& [id, wanted] : sized.values) {
     following.insert(id, true);
-    if (keep(id)) {
+    const bool boreOfExisting = id == QStringLiteral("diameter") && nutPocket(state) &&
+                                !state.object(kPocketSeat).isEmpty();
+    if (!boreOfExisting && keep(id)) {
       continue;
     }
     setSized(state, id, wanted, model);
@@ -517,6 +551,9 @@ void markLoaded(const QJsonObject& feature, CommandState& state, const CommandCo
     }
     if (!prefix.isEmpty() && id.startsWith(prefix)) {
       return kind.value(id.mid(3));
+    }
+    if (type == kNutPocket && (id == kPocketWidth || id == kPocketDepth)) {
+      return kind.value(id == kPocketWidth ? QStringLiteral("across_flats") : QStringLiteral("depth"));
     }
     return QJsonValue(QJsonValue::Undefined);
   };

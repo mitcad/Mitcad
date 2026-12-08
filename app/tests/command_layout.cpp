@@ -378,6 +378,9 @@ void shippedDefaultTests() {
   CHECK(home("cut_sheet.post") == QStringLiteral("CUT SHEET/CUTTING"));
   CHECK(home("make.cam_setup") == QStringLiteral("MAKE_CNC/SETUP"));
   CHECK(home("make.cam_machines") == QStringLiteral("MAKE_CNC/SETUP"));
+  // Nest Parts… and Export Nest PDF… (mitcad#3362).
+  CHECK(home("make.cam_nest_parts") == QStringLiteral("MAKE_CNC/SETUP"));
+  CHECK(home("make.cam_nest_pdf") == QStringLiteral("MAKE_CNC/SETUP"));
   CHECK(home("make.cam_contour") == QStringLiteral("MAKE_CNC/2D MILLING"));
   CHECK(home("make.cam_waterline_finish") == QStringLiteral("MAKE_CNC/3D MILLING"));
   // Router Edge milling beside the 2D milling (mitcad#2604, step 7).

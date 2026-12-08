@@ -28,13 +28,94 @@
 //! placements are those paths', not the occurrence's own: they are kept
 //! apart ([`InsidePlacements`]), and an object of the occurrence's own
 //! path, where the file has one, gives its placements.
+//!
+//! An object without a path is of the occurrence its first item made,
+//! except where that item is a pattern of occurrences (mitcad#3674): the
+//! pattern's record names the occurrences it copies, and each copy's
+//! object has the pattern as its first item and the copy's stored
+//! transform as its matrix. Such an object is the copy's, the occurrence
+//! of the same component whose stored transform that matrix is *(a design
+//! with two patterns, whose copies' objects otherwise replaced the copied
+//! occurrences' own: their inserts and the relationship that moved one,
+//! which then showed where its last copy is)*.
+//!
+//! Several objects without a path may name the same first item: the
+//! occurrence's own and those of paths that go on inside it, to the
+//! occurrences of the component of another document it places, whose
+//! levels inside are not references here *(an inserted design's objects
+//! list, before the component, `03 | u32 n | n × u32`: the occurrence's
+//! number, then those of the levels inside; mitcad#3674)*. The occurrence's
+//! own is the one whose first matrix is its stored transform (the first
+//! step is the item that made it, at that transform); the others are left
+//! out. Without such an object, or with several, the last one read stands.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use super::super::classes::*;
 use super::super::ir::{IDENTITY, InsidePlacements, Mat4, OccurrenceNode, PlacementStep};
 use super::super::stream::{Segment, u32_at};
-use super::{item_occurrence, rigid_matrix};
+use super::{item_occurrence, mat4, occurrence_info, rigid_matrix};
+
+/// Items whose records name the occurrences they copy, not the copies.
+const COPYING_ITEMS: [&str; 2] = [RECTANGULAR_OCCURRENCE_PATTERN, CIRCULAR_OCCURRENCE_PATTERN];
+
+/// How far, cm, a copy's stored transform may be from its object's
+/// matrix (both are the same doubles in the designs read).
+const SAME_MATRIX: f64 = 1e-9;
+
+/// The occurrences with a stored transform: object id, component, the
+/// key of the document it is of, transform. Read once, when a pattern's
+/// object first asks ([`path_less_occurrence`]).
+pub(super) type Stored = OnceCell<Vec<(u64, u64, Option<u64>, Mat4)>>;
+
+/// The occurrence an object of no path is of (see the module
+/// documentation): the one its first item made, or the copy an occurrence
+/// pattern made whose stored transform is the step's `matrix`; None when
+/// no one copy is.
+pub(super) fn path_less_occurrence(
+    seg: &Segment,
+    item: u64,
+    matrix: &Mat4,
+    stored: &Stored,
+) -> Option<u64> {
+    let named = item_occurrence(seg, item)?;
+    if !seg
+        .guid_of(item)
+        .is_some_and(|g| COPYING_ITEMS.contains(&g))
+    {
+        return Some(named);
+    }
+    let all = stored.get_or_init(|| {
+        seg.objects_of(OCCURRENCE)
+            .filter_map(|o| occurrence_info(seg, o.id))
+            .filter_map(|i| {
+                let m = i.matrix?;
+                Some((i.object_id, i.component, i.context, mat4(&m)))
+            })
+            .collect()
+    });
+    let (_, component, context, _) = all.iter().find(|o| o.0 == named)?;
+    let mut copies = all
+        .iter()
+        .filter(|o| o.0 != named && o.1 == *component && o.2 == *context && same(&o.3, matrix));
+    let copy = copies.next()?;
+    copies.next().is_none().then_some(copy.0)
+}
+
+/// Whether two placements are the same (within [`SAME_MATRIX`]).
+fn same(a: &Mat4, b: &Mat4) -> bool {
+    (0..3).all(|r| (0..4).all(|c| (a[r][c] - b[r][c]).abs() <= SAME_MATRIX))
+}
+
+/// Whether `matrix` is the occurrence's stored transform: an object whose
+/// first step it is, is the occurrence's own (see the module
+/// documentation).
+fn at_stored(seg: &Segment, occurrence: u64, matrix: &Mat4) -> bool {
+    occurrence_info(seg, occurrence)
+        .and_then(|i| i.matrix)
+        .is_some_and(|m| same(&mat4(&m), matrix))
+}
 
 /// The most steps read from one object.
 const MAX_STEPS: u32 = 100_000;
@@ -122,7 +203,9 @@ pub(super) fn history(seg: &Segment, id: u64) -> Option<History> {
 type Steps = Vec<(u64, Mat4)>;
 
 /// Every occurrence's placements in the root component `root`: by path
-/// where the object names it, else by the occurrence the first item made.
+/// where the object names it, else by the occurrence the first item made
+/// (a pattern's copy, [`path_less_occurrence`]; its own object before
+/// those of paths on inside it, [`at_stored`]).
 /// Paths that go on inside a component of another document are kept apart,
 /// by the path down to its occurrence: they are not that occurrence's own.
 pub(super) struct Histories {
@@ -139,6 +222,10 @@ impl Histories {
             by_occurrence: HashMap::new(),
             inside: HashMap::new(),
         };
+        let stored = Stored::new();
+        // The occurrences whose object without a path starts at their
+        // stored transform: their own, which no other replaces.
+        let mut own = std::collections::HashSet::new();
         for o in seg.objects_of(OCCURRENCE_PLACEMENTS) {
             let Some(h) = history(seg, o.id) else {
                 continue;
@@ -157,11 +244,17 @@ impl Histories {
             }
             if !h.path.is_empty() {
                 out.by_path.insert(h.path, h.steps);
-            } else if let Some(occurrence) = h
+            } else if let Some((occurrence, first)) = h
                 .steps
                 .first()
-                .and_then(|(item, _)| item_occurrence(seg, *item))
+                .and_then(|(item, m)| path_less_occurrence(seg, *item, m, &stored).map(|o| (o, *m)))
             {
+                if at_stored(seg, occurrence, &first) {
+                    own.insert(occurrence);
+                } else if own.contains(&occurrence) {
+                    // A path on inside it (see the module documentation).
+                    continue;
+                }
                 out.by_occurrence.insert(occurrence, h.steps);
             }
         }

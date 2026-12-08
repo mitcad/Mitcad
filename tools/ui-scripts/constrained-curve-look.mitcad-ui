@@ -50,6 +50,24 @@ command view.environment.dark
 wait-log '^Sketch halos: 3 dark$'
 wait-log '^Sketch constrained curves: automatic \(color #209a48, line width normal kept\); 2 curves [0-9.]+ px \(2 x ratio [0-9.]+\) in #[0-9a-f]{6}, 2 outlined, '
 
+# The construction line keeps its dashes as its color follows its constraint state.
+mark
+model-command '{"cmd":"sketch.set_construction","sketch":"F2","curves":["c1"],"construction":true}'
+wait-log '^Sketch constrained curves: .*; free construction [0-9.]+ px in #[0-9a-f]{6}, dashed$'
+mark
+model-command '{"cmd":"sketch.set_fixed","sketch":"F2","entities":["c1"],"fixed":true}'
+wait-log '^Sketch constrained curves: .*; 3 curves [0-9.]+ px \(2 x ratio [0-9.]+\) in (#[0-9a-f]{6}), 3 outlined, .*; constrained construction [0-9.]+ px in \1, dashed$'
+wait-log '^Sketch halos: 4 dark$'
+mark
+command view.environment.light
+wait-log '^Sketch constrained curves: .*; 3 curves [0-9.]+ px \(2 x ratio [0-9.]+\) in (#[0-9a-f]{6}), 0 outlined, .*; constrained construction [0-9.]+ px in \1, dashed$'
+mark
+command edit.undo
+wait-log '^Sketch constrained curves: .*; free construction [0-9.]+ px in #[0-9a-f]{6}, dashed$'
+command edit.undo
+command view.environment.dark
+wait-log '^Sketch halos: 3 dark$'
+
 # 2. The custom style: on, a color, Thick.
 mark
 command tools.preferences.sketch
@@ -89,11 +107,15 @@ command view.environment.dark
 wait-log '^Sketch halos: 1 dark$'
 wait-idle
 
-# 3. A curve that becomes fully constrained takes the style, and gives it
-# back when it no longer is.
+# 3. A construction curve that becomes fully constrained takes the style
+# and keeps the dashes. Undo returns it to its original look.
+model-command '{"cmd":"sketch.set_construction","sketch":"F2","curves":["c1"],"construction":true}'
 mark
 model-command '{"cmd":"sketch.set_fixed","sketch":"F2","entities":["c1"],"fixed":true}'
-wait-log '^Sketch constrained curves: custom, color #d02090, line width thick; 3 curves [0-9.]+ px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, '
+wait-log '^Sketch constrained curves: custom, color #d02090, line width thick; 3 curves ([0-9.]+) px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, .*; constrained construction \1 px in #d02090, dashed$'
+mark
+command edit.undo
+wait-log '^Sketch constrained curves: .*; free construction [0-9.]+ px in #[0-9a-f]{6}, dashed$'
 mark
 command edit.undo
 wait-log '^Sketch constrained curves: custom, color #d02090, line width thick; 2 curves [0-9.]+ px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, '

@@ -205,7 +205,10 @@ wall, cut out; lab case
   the short piece kept from its first walk in `ComputeData`, the walk across
   the seam of a closed, non-periodic surface in `WalkedAcrossSeamAtEnd` and
   in port patch 2970's join over the notch, the join's guide sampled from
-  the end piece and the one before it.
+  the end piece and the one before it. Traced further in mitcad#3576's
+  second round (the end piece's second walk in `ComputeData`, and where
+  keeping its first walk leads):
+  [notched-plate-rim-and-cap-3172.md](notched-plate-rim-and-cap-3172.md#the-top-loop-at-the-closing-point-traced-further-mitcad3576-second-round).
 - **The variable-radius cone** (S8416, 56 at the seam rising to 112
   opposite): a variable rounding is walked, not analytic, so this step does
   not apply; the variable rims beside a cylinder's seam fail alike

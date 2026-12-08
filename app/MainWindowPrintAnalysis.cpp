@@ -261,6 +261,8 @@ void MainWindow::showPrintOverlay(const QJsonObject& computed) {
   // unit (mitcad#3449); a unit change computes the shown analysis again
   // (followPrintAnalysis' key) and the open panel's.
   const QJsonObject overlay = withDesignUnit(computed, lengthUnit());
+  // Shown again as it is when its cloud's clip changes (mitcad#3533).
+  m_printOverlayComputed = computed;
   // Overhangs, walls too thin to print and narrow gaps (mitcad#1519) are
   // categories with a legend, not warnings or errors: violet, magenta and
   // teal for the view's background,
@@ -293,10 +295,13 @@ void MainWindow::showPrintOverlay(const QJsonObject& computed) {
   // Radius' under-limit color.
   addCurvatureCombOverlay(
       overlay, {viewColor(ColorRole::PreviewTarget, dark), viewColor(ColorRole::PrintThin, dark)}, drawn);
-  m_viewer->setPrintOverlay(drawn);
   // A point cloud a shown deviation colours: its measured points are the
-  // deviation's (mitcad#2240), the others drawn dimmed (mitcad#2265).
+  // deviation's (mitcad#2240), the others drawn dimmed (mitcad#2265); the
+  // measured points clipped as their cloud is, in their colors
+  // (mitcad#3533).
   const DeviationSample sample = deviationSampleOf(overlay);
+  clipDeviationOverlay(sample.cloud, drawn);
+  m_viewer->setPrintOverlay(drawn);
   if (sample != m_deviationSample) {
     m_deviationSample = sample;
     drawPointClouds();

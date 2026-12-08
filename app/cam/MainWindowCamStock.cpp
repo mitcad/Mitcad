@@ -90,7 +90,8 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
                              .arg(turned.triangleCount());
     if (!turned.empty()) {
       m_camTurnedStock = true;
-      m_viewer->setCamStock(turned);
+      m_camTurnedMesh = turned;
+      drawCamStock();
     }
     // The whole program cut out of the bar in 3D (mitcad#2319): drawn in
     // place of the revolved section when it reads, its volumes logged.
@@ -106,7 +107,8 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
                              .arg(solid.value(QStringLiteral("rapid_cuts")).toArray().size());
     if (!cubes.empty()) {
       m_camTurnedStock = true;
-      m_viewer->setCamStock(cubes);
+      m_camTurnedMesh = cubes;
+      drawCamStock();
     }
     // The sub-spindle's outline and where it is as each operation cuts
     // (mitcad#2405): drawn at the slider's place (showCamSubSpindle).
@@ -247,7 +249,7 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
                     .arg(modelMessage(userText(str(cuts.first().toObject(), "message")))));
   }
   m_camStock = std::move(stock);
-  m_viewer->setCamStock(cam::stockMesh(m_camStock->grid, m_camStock->heights, m_camStock->frame));
+  drawCamStock();
 }
 
 void MainWindow::showCamStock(int index) {
@@ -275,11 +277,7 @@ void MainWindow::showCamStock(int index) {
   stock.shown = snapshot;
   stock.atEnd = atEnd;
   const bool shaded = atEnd && !stock.part.empty() && !stock.remaining.isEmpty();
-  const double tolerance = stock.remaining.value(QStringLiteral("tolerance")).toDouble(0.01);
-  const double thickest = std::max({stock.remaining.value(QStringLiteral("max")).toDouble(),
-                                    stock.remaining.value(QStringLiteral("beside")).toDouble(), 2.0 * tolerance});
-  m_viewer->setCamStock(
-      cam::stockMesh(stock.grid, stock.heights, stock.frame, shaded ? &stock.part : nullptr, tolerance, thickest));
+  drawCamStock();
   qDebug().noquote() << QStringLiteral("CAM stock at snapshot %1 of %2").arg(snapshot + 1).arg(stock.places.size());
   if (shaded && !stock.remainingLogged) {
     stock.remainingLogged = true;
@@ -293,8 +291,31 @@ void MainWindow::showCamStock(int index) {
   }
 }
 
+bool MainWindow::camStockHidden() const { return m_camStockHidden; }
+
+void MainWindow::drawCamStock() {
+  if (m_camStockHidden) {
+    if (m_camStock || m_camTurnedStock) {
+      m_viewer->setCamStock(cam::StockMesh{});
+    }
+    return;
+  }
+  if (m_camStock) {
+    const CamStockPlayback& stock = *m_camStock;
+    const bool shaded = stock.atEnd && !stock.part.empty() && !stock.remaining.isEmpty();
+    const double tolerance = stock.remaining.value(QStringLiteral("tolerance")).toDouble(0.01);
+    const double thickest = std::max({stock.remaining.value(QStringLiteral("max")).toDouble(),
+                                      stock.remaining.value(QStringLiteral("beside")).toDouble(), 2.0 * tolerance});
+    m_viewer->setCamStock(
+        cam::stockMesh(stock.grid, stock.heights, stock.frame, shaded ? &stock.part : nullptr, tolerance, thickest));
+  } else if (m_camTurnedStock) {
+    m_viewer->setCamStock(m_camTurnedMesh);
+  }
+}
+
 void MainWindow::showCamSubSpindle(int operation, const QString& name) {
   m_camMachineLines.clear();
+  m_camZoneLines.clear();
   if (!m_camSubSpindle) {
     return;
   }
@@ -321,12 +342,13 @@ void MainWindow::showCamMachineParts(int operation, const QString& name, const c
   if (!m_camMachineDrawn) {
     return;
   }
-  // The zones where they are as the operation cuts, after the
-  // sub-spindle's lines; the turret's body round the tool's point.
+  // The zones where they are as the operation cuts, apart from the
+  // sub-spindle's lines (Simulate's Machine zones, mitcad#3629); the
+  // turret's body round the tool's point with them.
   const QJsonArray zones =
       cam::operationEntry(m_camMachineDrawn->zones, operation).value(QStringLiteral("zones")).toArray();
   const std::vector<float> zoneSegments = cam::zoneLines(zones, m_camMachineDrawn->frame);
-  m_camMachineLines.insert(m_camMachineLines.end(), zoneSegments.begin(), zoneSegments.end());
+  m_camZoneLines = zoneSegments;
   int moving = 0;
   for (const QJsonValue& value : zones) {
     moving += value.toObject().value(QStringLiteral("moving")).toBool() ? 1 : 0;
@@ -373,10 +395,12 @@ void MainWindow::clearCamStock() {
   const bool shown = m_camStock.has_value() || m_camTurnedStock;
   m_camStock.reset();
   m_camTurnedStock = false;
+  m_camTurnedMesh = cam::StockMesh{};
   // The sub-spindle drawn with it (mitcad#2405), the zones and the turret
   // (mitcad#2412).
   m_camSubSpindle.reset();
   m_camMachineLines.clear();
+  m_camZoneLines.clear();
   m_loggedCamSubSpindle.clear();
   m_camMachineDrawn.reset();
   m_loggedCamZones.clear();

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# Shop drawings of the wooden parts from the Cut List (mitcad#2604, step 5;
+# mitcad#3737) through the real UI, on wood-shop-drawings.json (three joists
+# on edge along Y, an 18 mm sheet on their tops, C4, and an 18 mm sheet on
+# the middle joist's side, C5, joined into the lying one by a dado 6 deep).
+# Shared by tools/ui-wood-shop-drawings-test.sh (Linux),
+# tools/ui-windows-wood-test.ps1 (app.ui-windows-wood-shop-drawings) and
+# tools/ui-macos-wood-test.sh (app.ui-macos-wood-shop-drawings).
+#   1. Cut List: its Panels table lists the sheets.
+#   2. Shop Drawings under the table: one drawing, Drawing1, with a sheet
+#      for each part (at least the two panels), in one undo step.
+#   3. The drawing's notes give each panel's size as cut (18 thick) and
+#      grain, and the lying sheet's dado with its size: the joint shown.
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+expect-model-text '{"query":"drawings"}' '0' '^null$'
+
+# 1. The Cut List's Panels table.
+mark
+command build.cut_list
+focus-dialog '^Cut List$'
+wait-log '^Cut list panel: ' 30
+wait-idle
+capture-undo-depth before
+
+# 2. Shop Drawings.
+mark
+button '.*' cutListShopDrawings
+wait-log '^Shop drawings Drawing1: ([2-9]|[1-9][0-9]+) sheet\(s\)$' 120
+expect-no-log '^Shop drawings not made: '
+key Escape
+expect-dialog-gone '^Cut List$'
+focus-main
+wait-idle
+expect-undo-depth ${before} 1
+
+# 3. The drawing: a sheet per part, the joint in the lying sheet's notes.
+capture-model-text shop '{"query":"drawings"}' '0.drawing'
+expect-model-text '{"query":"drawings"}' '0.name' '^Drawing1$'
+expect-model-text '{"query":"drawing","drawing":"${shop}","geometry":false}' sheets '"text":"Size as cut: [0-9.]+ x [0-9.]+ x 18 mm"'
+expect-model-text '{"query":"drawing","drawing":"${shop}","geometry":false}' sheets '"text":"Grain: along its (width|height)"'
+expect-model-text '{"query":"drawing","drawing":"${shop}","geometry":false}' sheets '"text":"dado [0-9.]+ x [0-9.]+( x [0-9.]+)? mm"'
+expect-never 'Recompute failed|TestDriver: FAIL'

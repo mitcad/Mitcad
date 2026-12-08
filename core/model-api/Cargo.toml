@@ -28,3 +28,8 @@ serde_json.workspace = true
 [dev-dependencies]
 # The mock kernel and the shared fixtures of the model's tests.
 mitcad-model = { workspace = true, features = ["testing"] }
+# The model code that the api reaches, compiled once for the mock kernel
+# there (mitcad#3741): this crate's tests link it instead of compiling it
+# again. A dev-dependency on a crate above this one, which cargo allows;
+# the tests' own api is still this crate's.
+mitcad-model-tests-support = { path = "../model-tests/support" }

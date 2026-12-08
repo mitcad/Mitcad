@@ -90,8 +90,97 @@ pub fn configure_libraries(json: &str) -> Result<String, VcsError> {
 
 /// Runs a library command (commands.md, "Component libraries"); a fetch
 /// reports its progress to `control` and stops when it is cancelled.
+/// `library_check` also holds the slot connectors' hole frames to their
+/// holes, with the geometry kernel ([`hole_frame_errors`]).
 pub fn library_command(json: &str, control: &SyncControl) -> Result<String, VcsError> {
-    api::command(json, &cache(), None, Some(control.control()))
+    let answer = api::command(json, &cache(), None, Some(control.control()))?;
+    let is_check = serde_json::from_str::<Value>(json)
+        .ok()
+        .is_some_and(|c| c.get("cmd").and_then(Value::as_str) == Some("library_check"));
+    if !is_check {
+        return Ok(answer);
+    }
+    let Ok(mut value) = serde_json::from_str::<Value>(&answer) else {
+        return Ok(answer);
+    };
+    let Some(dir) = value.get("dir").and_then(Value::as_str).map(PathBuf::from) else {
+        return Ok(answer);
+    };
+    let errors = hole_frame_errors(&dir);
+    if errors.is_empty() {
+        return Ok(answer);
+    }
+    if let Some(list) = value.get_mut("errors").and_then(Value::as_array_mut) {
+        list.extend(errors.into_iter().map(Value::String));
+    }
+    value["ok"] = json!(false);
+    Ok(value.to_string())
+}
+
+/// The errors of the slot connectors' hole frames of the library in `dir`
+/// (mitcad#3653): each connector whose `fasteners[]` list hole frames is
+/// evaluated with the geometry kernel, and each hole frame must lie on a
+/// hole of its bodies, within 0.5 mm of its centre
+/// ([`mitcad_model::build::hole_frame_problems`]). A design that cannot be
+/// read or evaluated is the rest of the check's to name.
+fn hole_frame_errors(dir: &std::path::Path) -> Vec<String> {
+    use crate::kernel::OcctKernel;
+    let Ok(text) =
+        std::fs::read_to_string(dir.join(mitcad_vcs::library::manifest::LIBRARY_MANIFEST))
+    else {
+        return Vec::new();
+    };
+    let Ok(manifest) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else {
+        return Vec::new();
+    };
+    let mut errors = Vec::new();
+    for component in manifest
+        .get("components")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(build) = component.get("build").filter(|b| b.is_object()) else {
+            continue;
+        };
+        let Ok(meta) = serde_json::from_value::<mitcad_model::build::BuildMeta>(build.clone())
+        else {
+            continue;
+        };
+        let holed = meta
+            .connector
+            .as_ref()
+            .is_some_and(|c| !c.is_outer() && c.fasteners.iter().any(|f| !f.frames.is_empty()));
+        let (Some(id), Some(path)) = (
+            component.get("id").and_then(Value::as_str),
+            component.get("path").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        if !holed {
+            continue;
+        }
+        let Ok(design) = std::fs::read_to_string(dir.join(path)) else {
+            continue;
+        };
+        let Ok(doc) = mitcad_model::Document::from_json(&design, OcctKernel) else {
+            continue;
+        };
+        let Ok(evaluated) =
+            mitcad_model::internal::features::evaluate_source(&OcctKernel, doc.state())
+        else {
+            continue;
+        };
+        for problem in mitcad_model::build::hole_frame_problems(
+            &OcctKernel,
+            &meta,
+            &evaluated.mounts,
+            &evaluated.bodies,
+        ) {
+            errors.push(format!("{id}: {problem}"));
+        }
+    }
+    errors
 }
 
 /// The JSON answer of a library command as text for people.

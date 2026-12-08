@@ -1,0 +1,50 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fonts: Font_FTFont's array of fallback faces has an entry for every Unicode
+subset, Arabic included, so an Arabic letter the font lacks no longer reads
+past its end (mitcad#3561, follow-up of mitcad#3514).
+
+Font_FTFont keeps one fallback face per Unicode subset in
+myFallbackFaces[Font_UnicodeSubset_NB], indexed by the subset of the
+character (CharSubset). Font_UnicodeSubset_NB was defined as
+Font_UnicodeSubset_Arabic, the last subset itself rather than the number of
+subsets, so the array had three entries for four subsets. For an Arabic
+letter the font lacks, loadGlyph and RenderGlyph (through
+findAndInitFallback) read myFallbackFaces[Font_UnicodeSubset_Arabic], one
+entry past the end: the member after the array, the font's own FT_Face
+pointer, taken as a handle to a Font_FTFont. It was never null, so no
+fallback face was looked for, and the FreeType face was used as a font:
+sketch text in the bundled font with an Arabic letter crashed on Windows in
+FT_Get_Char_Index under Font_FTFont::loadGlyph (mitcad#3514, which worked
+round it by not asking for an Arabic fallback face).
+
+- Font_UnicodeSubset_NB is the number of subsets
+  (Font_UnicodeSubset_Arabic + 1). The array gets its fourth entry, the
+  Arabic letter's fallback face is looked for with
+  Font_FontMgr::FindFallbackFont (its "arabic" aliases) like those of the
+  other subsets, and the loops over the fallback faces (GlyphMaxSizeX,
+  GlyphMaxSizeY, GlyphsNumber) see it as well. Characters of the other
+  subsets take the same faces as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3561.
+
+Upstream: new; the count of an enumeration, the fallback lookup is as it was.
+
+diff --git a/src/Visualization/TKService/Font/Font_UnicodeSubset.hxx b/src/Visualization/TKService/Font/Font_UnicodeSubset.hxx
+--- a/src/Visualization/TKService/Font/Font_UnicodeSubset.hxx
++++ b/src/Visualization/TKService/Font/Font_UnicodeSubset.hxx
+@@ -23,9 +23,11 @@ enum Font_UnicodeSubset
+   Font_UnicodeSubset_Arabic,  //!< Arabic  characters
+ };
+
++//! The number of Unicode subsets: the size of a font's array of fallback
++//! faces, which is indexed by the subset (Arabic the last one).
+ enum
+ {
+-  Font_UnicodeSubset_NB = Font_UnicodeSubset_Arabic
++  Font_UnicodeSubset_NB = Font_UnicodeSubset_Arabic + 1
+ };
+
+ #endif // _Font_UnicodeSubset_HeaderFile

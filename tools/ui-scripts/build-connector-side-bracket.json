@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic bracket of the connector side UI test (mitcad#3654, tools/ui-build-connector-side-test.sh): two plates 3 thick and 9 wide (y from -4.5 to 4.5), legs 30 long, arm a on z = 0 along +X and arm b on x = 0 along +Z, and a side wall 2 thick on one edge only (y from -6.5 to -4.5, 15 by 15 in the corner), each a body of its own, so that it looks different each way round; its frames 15 from the corner, mount_a under arm a and mount_b behind arm b, both to a slot."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, -4.5], "length": 30, "width": 9, "height": 3, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, -4.5], "length": 3, "width": 9, "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, -6.5], "length": 15, "width": 2, "height": 15, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "mount:mount_a", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [15, 0, 0], "z_axis": [0, 0, -1], "x_axis": [1, 0, 0]}}},
+  {"cmd": "add_feature", "name": "mount:mount_b", "def": {"type": "joint_origin", "geometry": "origin",
+    "frame_override": {"origin": [0, 0, 15], "z_axis": [-1, 0, 0], "x_axis": [0, 0, 1]}}},
+  {"expect": {"bodies": 3}}
+]

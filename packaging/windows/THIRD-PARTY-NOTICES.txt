@@ -7,6 +7,13 @@ Qt 6 (Qt6*.dll, plugins in bin)
   other builds of the same Qt version. Qt's source code is available from
   https://download.qt.io/ and https://www.qt.io/ .
 
+Qt PDF and Qt's WebP image plugin (Qt6Pdf.dll, imageformats\qwebp.dll in bin)
+  Licence: GNU LGPL version 3, as Qt; linked dynamically. They read the PDF
+  and WebP files attached in the chat. Qt PDF contains PDFium (BSD-3-Clause,
+  Copyright The PDFium Authors) and the libraries PDFium builds on, under
+  their own permissive licences listed in Qt PDF's documentation; the WebP
+  plugin contains libwebp (BSD-3-Clause, Copyright Google Inc.).
+
 Qt's translations (bin\translations\qtbase_*.qm)
   Licence: BSD-3-Clause (Qt's translations module, qttranslations), shipped
   unchanged as Qt builds them; the texts of Qt's standard dialogs and buttons

@@ -672,6 +672,7 @@ impl<K: Kernel> Document<K> {
                 );
                 return self.place_shared(
                     shared,
+                    &configured.state,
                     options,
                     parent,
                     undo,

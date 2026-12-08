@@ -46,3 +46,6 @@ libc = "0.2.190"
 # The mock geometry kernel for documents read from older versions.
 mitcad-model = { workspace = true, features = ["testing"] }
 mitcad-model-api = { path = "../model-api" }
+# The api and the model for the mock kernel, compiled there once
+# (mitcad#3741): the tests link them instead of compiling them again.
+mitcad-model-tests-support = { path = "../model-tests/support" }

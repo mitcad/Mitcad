@@ -1,0 +1,131 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a plate's top outline rounded with half its thickness first, then
+its bottom outline with the same radius, where the outline's corners are
+arcs of that radius (mitcad#3708): the second rounding takes the side
+faces away and meets the first at mid height, the corners' balls standing
+still on the corner faces' top edges.
+
+The case: a 60 degree wedge of radius 120 whose three corners are rounded
+with 10, 20 thick; its top outline rounded with 10, then its bottom outline
+with 10 (and a rectangle 150 x 90 with corners of 10 the same way). The
+first rounding leaves each side face 10 high below it; at each corner the
+ball of the second stands still while its contact sweeps round the corner
+face (a cylinder of the ball's radius) along that face's top edge, where
+the first rounding's ball piece of the same sphere meets it. Rounded in one
+fillet (3578) both outlines built; the second of two failed (the walk over
+the corner: "Path failed", error status 2), and MitCad built it 0.1 %
+smaller.
+
+- ChFi3d_StandingBall: the sweep had to lie inside the corner face (its
+  middle classified IN). Along the face's top edge it lies ON its boundary:
+  a sweep that runs along an edge of the face other than the one it starts
+  from, within the ball's tolerance all along, is taken too.
+- ChFi3d_StandingBallPiece: the ball piece's ends on side ons were set on
+  their arcs only. Where an end lies at a vertex of its arc (here the top
+  vertices of the corner face's upright edges, where the straight pieces
+  end too), it is that vertex as well, as the straight pieces' ends are:
+  without it the contact along the edge was moved onto the first rounding's
+  ball piece (ChFi3d_ContactsAlongFaceEdges) with ends that were no vertices
+  of it, and that piece came out as a face of no area (an invalid solid).
+- ChFi3d_Builder::PerformSetOfKPart, StandingBallsInGap: a ball piece from
+  the next piece backwards (EndBall) took its section from the guide's
+  normal planes only; where the piece before ends with the same ball at the
+  sweep's far end (the wedge's corner between its outer arc and a side,
+  whose torus piece starts no ball of its own), the ball piece runs from
+  there, as StartBall runs up to the next piece where it starts with the
+  same ball. The section's search found no sign change at the gap's very
+  start and the walk was left the whole corner.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3708.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index f0180792..a1af1d8d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -24023,6 +24023,35 @@ static bool ChFi3d_StandingBall(const TopOpeBRepDS_DataStructure&   DStr,
+       }
+       return aClass.Perform(gp_Pnt2d(u, v)) == TopAbs_IN;
+     };
++    // A sweep along an edge of Fc other than CP's (mitcad#3708): the contact
++    // runs on Fc's boundary, where an earlier rounding of the same ball's
++    // radius about the same centre meets Fc (the bottom of a plate whose top
++    // was rounded with half its thickness, a corner of the outline rounded
++    // with that radius): the sweep between 0 and a lies within tolBall of
++    // that edge all along.
++    const auto alongEdge = [&](const occ::handle<Geom_Circle>& theCirc, const double a) {
++      for (TopExp_Explorer ex(FcF, TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++        double             f = 0., l = 0.;
++        const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(E, f, l);
++        if (aC.IsNull() || BRep_Tool::Degenerated(E) || E.IsSame(CP.Arc()))
++        {
++          continue;
++        }
++        bool anAlong = true;
++        for (int k = 1; k < 8 && anAlong; k++)
++        {
++          GeomAPI_ProjectPointOnCurve aPr(theCirc->Value(a * k / 8.), aC, f, l);
++          anAlong = aPr.NbPoints() > 0 && aPr.LowerDistance() <= tolBall;
++        }
++        if (anAlong)
++        {
++          return true;
++        }
++      }
++      return false;
++    };
+     bool found = false;
+     for (const double aSense : {1., -1.})
+     {
+@@ -24049,7 +24078,7 @@ static bool ChFi3d_StandingBall(const TopOpeBRepDS_DataStructure&   DStr,
+           double a = 0., w = 0.;
+           anExt.Parameters(i, a, w);
+           if (anExt.Distance(i) > tolBall || a <= 1.e-6 || a >= 2. * M_PI - 1.e-6
+-              || (found && a >= Ball.Sweep) || !inside(aCirc->Value(0.5 * a)))
++              || (found && a >= Ball.Sweep) || !(inside(aCirc->Value(0.5 * a)) || alongEdge(aCirc, a)))
+           {
+             continue;
+           }
+@@ -24283,6 +24312,18 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_StandingBallPiece(TopOpeBRepDS_DataSt
+     CP.Reset();
+     CP.SetPoint(aP);
+     CP.SetArc(tol3d, anArc, aW, aTr);
++    // (An end at a vertex of its arc, mitcad#3708: where the sweep runs
++    // along Fc's edge from vertex to vertex, the bottom of a plate whose top
++    // was rounded with the ball's radius, the end is that vertex too, as
++    // D's end there is.)
++    for (const TopoDS_Vertex& aV : {TopExp::FirstVertex(anArc), TopExp::LastVertex(anArc)})
++    {
++      if (!aV.IsNull() && aP.Distance(BRep_Tool::Pnt(aV)) <= tol3d + BRep_Tool::Tolerance(aV))
++      {
++        CP.SetVertex(aV);
++        break;
++      }
++    }
+     CP.SetParameter(k == 0 ? W1 : W2);
+     G->ChangeVertex(k == 0, opp).SetParameter(k == 0 ? W1 : W2);
+   }
+@@ -25082,8 +25123,18 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+     }
+     if (G1 - G0 > tolesp && ChFi3d_StandingBall(DStr, Next, true, R, tolapp3d, myEFMap, aBall))
+     {
+-      double W1 = 0.;
+-      if (ChFi3d_StandingBallSection(Spine, aBall.Pfar, aBall.q, G0, G1, false, W1))
++      // (From Prev where it ends with the same ball at the sweep's far end,
++      // as StartBall runs up to Next: a corner of the outline rounded with
++      // the ball's radius between an arc and a line, mitcad#3708.)
++      double     W1    = 0.;
++      const bool aSame = StartBall.IsNull() && !Prev.IsNull()
++                         && Prev->Vertex(false, aBall.ons).Point().Distance(aBall.Pfar) <= 10. * tolapp3d
++                         && Prev->Vertex(false, 3 - aBall.ons).Point().Distance(aBall.q) <= 10. * tolapp3d;
++      if (aSame)
++      {
++        W1 = G0;
++      }
++      if (aSame || ChFi3d_StandingBallSection(Spine, aBall.Pfar, aBall.q, G0, G1, false, W1))
+       {
+         EndBall = ChFi3d_StandingBallPiece(DStr, Next, true, aBall, R, W1, G1, tolapp3d);
+       }

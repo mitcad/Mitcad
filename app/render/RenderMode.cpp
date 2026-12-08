@@ -372,7 +372,9 @@ void RenderMode::sendScene() {
   int meshed = 0;
   const std::vector<BodyDisplay> shown = m_viewer.shownBodies();
   for (const BodyDisplay& body : shown) {
-    const std::string id = body.occurrence.empty() ? body.uid : body.uid + "@" + body.occurrence;
+    // A nested copy beside the body (mitcad#3698): an id of its own.
+    const std::string id = (body.occurrence.empty() ? body.uid : body.uid + "@" + body.occurrence) +
+                           (body.nestCopy.empty() ? std::string() : "#" + body.nestCopy);
     const TopoDS_Shape& shape = body.shape->occt();
     // A shape meshed before keeps its hash: an unchanged body, one shown
     // again, another placement or material are not meshed again.
@@ -441,6 +443,7 @@ void RenderMode::sendScene() {
                      .arg(look.appearance.id.isEmpty() ? QStringLiteral("default") : look.appearance.id);
     }
     entry.faces = render::faceMaterialsOf(faces);
+    entry.grain = body.grain; // a Build panel's own grain (mitcad#2604)
     // A transparent body (mitcad#1093): its looks with less opacity.
     if (body.transparent) {
       render::seeThrough(entry);

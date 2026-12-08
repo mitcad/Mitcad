@@ -224,6 +224,13 @@ public:
   // build().
   void setPanel(QWidget* search);
   bool isPanel() const { return m_panel; }
+  // setPanel: a widget of the window's own in the card's tab row right
+  // before the command search field (mitcad#3617: Finish Edit in Place while
+  // a design is edited in place), shown and hidden by its owner; named in
+  // panelParts as "ribbonTabRow_<object name>" while it shows. Nothing
+  // without the panel (the macOS Docked toolbar takes it with
+  // addTabRowEndWidget before its search field).
+  void addBesideSearch(QWidget* widget);
   // The macOS Docked layout's workspace selector (the Classic
   // presentation, mitcad#2082; Windows and Linux have the toolbar panel,
   // setPanel, in both layouts): the toolbar panel's block (card material, the
@@ -768,6 +775,7 @@ private:
   QPointer<QWidget> m_workspaceList;         // the selector's list while it exists (mitcad#2370)
   QString m_guideWorkspace;                  // setGuideWorkspace
   QPointer<QWidget> m_search;                // the search field in the panel
+  QList<QPointer<QWidget>> m_besideSearch;   // addBesideSearch (mitcad#3617)
   std::vector<std::pair<QString, QRect>> m_panelParts; // as last told
   QRect m_panelCutout; // setPanelCutout (mitcad#2872)
   int m_panelTabRowShift = 0; // the tab row's extra right margin beside the cut-out (mitcad#3093)

@@ -9,6 +9,12 @@
 //! into `support` (items `pub(super)`) and into the `use support::{..}`
 //! list below, which lets every module reach it through `use super::*`.
 
+// The api and the model for the mock kernel, and the replay for it, come
+// compiled from these crates instead of being compiled again here
+// (mitcad#3741); the tests' `TestKernel` still compiles them for itself.
+use mitcad_model_tests_support as _;
+use mitcad_model_tests_support_import as _;
+
 #[allow(unused_imports)]
 use mitcad_dump::Dump;
 #[allow(unused_imports)]

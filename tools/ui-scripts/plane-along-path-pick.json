@@ -1,0 +1,11 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Plane Along Path with its path picked in the view (mitcad#3700), tools/ui-plane-along-path-pick-test.sh: a 60 x 40 x 20 block (Sketch1 F1, Extrude1 F2.b0; its top edges along c1 at y = 0 and c2 at x = 60, from (0, 0, 20) round the corner at (60, 0, 20) to (60, 40, 20)); Sketch2 (F3) on XY, in front of the block, with two lines joined end to end, c1 from (0, -30) to (60, -30) and c4 from (60, -30) to (60, -70), 100 mm (a sketch numbers its curves and points with one counter, a line taking its curve id before its two points). The test makes Plane1 (F4) on Sketch2's two lines. All geometry is synthetic."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[0,0],"width":60,"height":40},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":20},"operation":"new_body"}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_line","sketch":"F3","start":[0,-30],"end":[60,-30]},
+  {"cmd":"sketch.add_line","sketch":"F3","start":[60,-30],"end":[60,-70]},
+  {"expect":{"bodies":1}}
+]

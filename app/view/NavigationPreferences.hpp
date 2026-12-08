@@ -103,6 +103,29 @@ inline QString navigationPresetTip(NavigationPreset preset) {
   return {};
 }
 
+// A named preset's entry in the Mouse mapping and Start from lists
+// (mitcad#3610, GitHub mitcad/Mitcad#1209): its abbreviation and its pan,
+// orbit and zoom in a few words, so that a preset is recognized by
+// keyboard as well as by its tooltip; the keys as the table names them. A
+// key alone goes with the middle drag, as in the Move without a click
+// scheme's name; the wheel zooms in every preset and is not named.
+inline QString navigationPresetChoiceText(const NavigationPresetSpec& spec) {
+  QString text;
+  switch (spec.preset) {
+  case NavigationPreset::Sw: text = QObject::tr("SW (middle orbits, Ctrl pans, Shift zooms)"); break;
+  case NavigationPreset::I: text = QObject::tr("I (middle pans, Shift orbits, F4 + left orbits)"); break;
+  case NavigationPreset::F: text = QObject::tr("F (middle pans, Shift orbits, Ctrl + Shift zooms)"); break;
+  case NavigationPreset::Fc: text = QObject::tr("FC (middle pans, middle + right orbits)"); break;
+  case NavigationPreset::Bl: text = QObject::tr("BL (middle orbits, Shift pans, Ctrl zooms)"); break;
+  case NavigationPreset::Ca: text = QObject::tr("CA (middle pans, middle + right orbits, right tap zooms)"); break;
+  case NavigationPreset::None: text = QLatin1String(spec.label); break;
+  }
+#ifdef Q_OS_MACOS
+  text.replace(QStringLiteral("Ctrl"), QStringLiteral("Command"));
+#endif
+  return text;
+}
+
 // Pure artwork shared by the Qt guide and its native AppKit image view.
 // The caller supplies font, palette and logical size; no QWidget is drawn.
 inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const NavigationSettings& settings,
@@ -294,7 +317,8 @@ public:
     m_seed = new QComboBox;
     m_seed->setObjectName(QStringLiteral("navigationStartFrom"));
     // The named presets (mitcad#3138) after the schemes, before Custom, by
-    // their abbreviations, each with a tooltip of what its buttons do.
+    // their abbreviations and a summary of their pan, orbit and zoom
+    // (mitcad#3610), each with a tooltip of what its buttons do.
     bool presetsAdded = false;
     const auto addPresets = [this, &presetsAdded](bool beforeCustom) {
       presetsAdded = true;
@@ -305,9 +329,10 @@ public:
         tip.replace(QStringLiteral("Ctrl"), QStringLiteral("Command")); // as the table names the keys
 #endif
         const int choice = kPresetChoice + int(spec.preset);
-        m_scheme->addItem(QLatin1String(spec.label), choice);
+        const QString text = navigationPresetChoiceText(spec);
+        m_scheme->addItem(text, choice);
         m_scheme->setItemData(m_scheme->count() - 1, tip, Qt::ToolTipRole);
-        m_seed->addItem(QLatin1String(spec.label), choice);
+        m_seed->addItem(text, choice);
         m_seed->setItemData(m_seed->count() - 1, tip, Qt::ToolTipRole);
       }
       if (beforeCustom) m_scheme->insertSeparator(m_scheme->count());
@@ -321,7 +346,11 @@ public:
     m_scheme->setCurrentIndex(m_scheme->findData(choiceOf(settings)));
     m_seed->setCurrentIndex(m_seed->findData(settings.scheme == NavigationScheme::Custom
                                                  ? int(NavigationScheme::MiddlePan) : choiceOf(settings)));
-    top->addRow(tr("Pan, zoom, orbit shortcuts:"), m_scheme);
+    // Mouse mapping (mitcad#3610, GitHub mitcad/Mitcad#1209): the list of
+    // ready-made mappings, the named presets among them, and Custom.
+    m_scheme->setAccessibleName(tr("Mouse mapping"));
+    m_scheme->setToolTip(tr("How the mouse and the trackpad pan, orbit and zoom: a ready-made mapping or Custom"));
+    top->addRow(tr("Mouse mapping:"), m_scheme);
     auto* seedRow = new QHBoxLayout;
     seedRow->addWidget(m_seed, 1);
     auto* seed = new QPushButton(tr("Start from"));

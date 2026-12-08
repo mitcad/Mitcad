@@ -3,7 +3,7 @@
 # What the Linux UI test library leaves of the application's logs in /tmp
 # when a test ends (mitcad#3612; the ctest repo.ui-test-logs). The library
 # (tools/ui-test-lib.sh) writes each test's application log to
-# /tmp/mitcad-ui.*.log; on the test nodes /tmp is in memory, and the logs of
+# /tmp/mitcad-ui.log.*; on the test nodes /tmp is in memory, and the logs of
 # passed tests filled it. Checked without the app: small scripts source the
 # library with stand-ins for xdotool and Xvfb and end in different ways:
 #

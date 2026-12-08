@@ -131,8 +131,8 @@ pub use mitcad_import_base::outcomes;
 pub use mitcad_import_base::report_status;
 pub use report::{
     BodyReport, ComponentReport, DesignReport, ImportReport, InputProvenance, ItemReport,
-    JointReport, LightBulbReport, LowMemoryReport, Outcome, ReferenceReport, ReplacedReport,
-    ReplayResult, RetryQuestionReport, RetryReport, StopReport,
+    JointReport, LightBulbReport, LowMemoryReport, Outcome, ReferenceItemReport, ReferenceReport,
+    ReplacedReport, ReplayResult, RetryQuestionReport, RetryReport, StopReport,
 };
 
 use params::ParamMap;
@@ -422,7 +422,10 @@ impl Candidate {
             let own_set = |set: &Value| {
                 set["continuity"] == "curvature"
                     || set["size"]["type"] == "asymmetric"
-                    || set["size"]["mid"].as_array().is_some_and(|m| !m.is_empty())
+                    // (Mid radii by the natural law follow the file's own
+                    // law, mitcad#3687.)
+                    || (set["size"]["mid"].as_array().is_some_and(|m| !m.is_empty())
+                        && set["size"]["law"] != "natural")
             };
             let fillet = def["type"] == "fillet"
                 && (def["rolling_ball_corners"] == false
@@ -839,6 +842,9 @@ pub fn replay_design<K: ImportKernel>(
     importer.timeline_notes();
     importer.learn_write();
     importer.finish_references();
+    // The Bodies, Sketches and Construction folders the file hides
+    // (mitcad#2966).
+    importer.folders();
     let Importer {
         doc, mut report, ..
     } = importer;
@@ -1133,6 +1139,8 @@ mod ribs;
 pub mod mirror_component;
 // Holes where their body has no material (mitcad#2966).
 pub mod empty_holes;
+// Sketch dimensions between a line and a planar face (mitcad#3697).
+mod face_dimensions;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -1173,18 +1181,38 @@ pub fn can_change(bound: f64, change: f64) -> bool {
 /// still holds as they were (the ASM history keeps a body a join merged
 /// into another): `mergeable` mm³ of the bodies that state has unchanged
 /// may add to its prism.
-pub fn feasible(name: &str, mut c: Vec<Candidate>, change: f64, mergeable: f64) -> Vec<Candidate> {
+pub fn feasible(name: &str, c: Vec<Candidate>, change: f64, mergeable: f64) -> Vec<Candidate> {
+    feasible_any(name, c, &[(change, mergeable)])
+}
+
+/// [`feasible`] for several changes the state may ask for, each with its
+/// mergeable volume: a candidate whose prism can make any of them stays.
+/// The file's own change, from its state before the item (mitcad#3108),
+/// and the change from the replay's bodies before it each fail where the
+/// other holds: the replay's bodies may carry an earlier item's difference
+/// within the tolerance (mitcad#3108: 47 mm³ on a large body against a cut
+/// of 938 mm³), and the file's state before the item may hold material
+/// that the replay's earlier items already took away, which the file's
+/// change then counts beside the extrusion's own (mitcad#2966: a blade
+/// assembly's cut of 44.2 mm³ asked for 49.3 mm³, 5.2 mm³ more than its
+/// prism holds, so its definition was not tried).
+pub fn feasible_any(name: &str, mut c: Vec<Candidate>, changes: &[(f64, f64)]) -> Vec<Candidate> {
     let before = c.len();
     let joins = |c: &Candidate| c.defs.last().is_some_and(|d| d["operation"] == "join");
     c.retain(|c| {
         !bounded(c)
-            || c.predicted
-                .is_some_and(|p| can_change(if joins(c) { p + mergeable } else { p }, change))
+            || c.predicted.is_some_and(|p| {
+                changes.iter().any(|&(change, mergeable)| {
+                    can_change(if joins(c) { p + mergeable } else { p }, change)
+                })
+            })
     });
     if c.len() < before {
+        let changes: Vec<String> = changes.iter().map(|(c, _)| format!("{c:.3}")).collect();
         trace!(
-            "{name}: {} of {before} extrusions cannot change the volume by {change:.3}",
-            before - c.len()
+            "{name}: {} of {before} extrusions cannot change the volume by {}",
+            before - c.len(),
+            changes.join(" or ")
         );
     }
     c
@@ -1850,6 +1878,11 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 &self.captures.inside,
             );
             self.report.components.positions_inside.extend(more);
+            // What it hides inside them (mitcad#2966).
+            let mut left_out = 0;
+            self.report.components.hidden_inside =
+                references::hidden_inside(self.dump, &self.components, s, &mut left_out);
+            self.report.components.hidden_inside_left_out += left_out;
         }
         let captures = &self.captures;
         components::assign_items(
@@ -2115,6 +2148,58 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 report.construction_shown_in_file += usize::from(on);
             }
             report.differ_from_file += usize::from(shown != on);
+        }
+    }
+
+    /// The Bodies, Sketches and Construction folders the file hides
+    /// (mitcad#2966): a component whose folder's light bulb is off has that
+    /// folder's eye closed, so nothing in it shows whatever the items' own
+    /// light bulbs say, which stay as the file has them
+    /// ([`Importer::light_bulbs`], the bodies' in `appearance.rs`). Where
+    /// the file does not tell, the folder stays shown. Done last (display
+    /// state only, read by nothing the import does after it), part of the
+    /// import's undo step; the copies of the component take the folders'
+    /// eyes with them.
+    fn folders(&mut self) {
+        use mitcad_model::Folder;
+        let dump = self.dump;
+        for folder in [Folder::Sketches, Folder::Bodies, Folder::Construction] {
+            let mut hidden: Vec<ComponentUid> = dump
+                .components
+                .iter()
+                .flatten()
+                .filter(|c| {
+                    let on = match folder {
+                        Folder::Bodies => c.is_bodies_folder_light_bulb_on,
+                        Folder::Construction => c.is_construction_folder_light_bulb_on,
+                        _ => c.is_sketch_folder_light_bulb_on,
+                    };
+                    on == Some(false)
+                })
+                .filter_map(|c| c.f3d.as_ref()?.object_id)
+                .filter_map(|object| self.components.of_object(object))
+                .collect();
+            hidden.sort();
+            hidden.dedup();
+            for component in hidden {
+                if !self.doc.folder_shown(component, folder) {
+                    continue;
+                }
+                match self.doc.set_folder_visible(component, folder, false) {
+                    Ok(()) => {
+                        let report = &mut self.report.light_bulbs;
+                        match folder {
+                            Folder::Bodies => report.body_folders_hidden += 1,
+                            Folder::Construction => report.construction_folders_hidden += 1,
+                            _ => report.sketch_folders_hidden += 1,
+                        }
+                    }
+                    Err(_) => self
+                        .report
+                        .warnings
+                        .push("a folder the file hides could not be hidden".to_owned()),
+                }
+            }
         }
     }
 
@@ -4519,35 +4604,40 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
 
     /// [`feasible`] against the item's own state ([`Target`]), which is
     /// asked for only where a candidate's prism bounds its change; None when
-    /// the state cannot be rebuilt. (`now`: the solids of the bodies before
-    /// the item; `volumes`: the change the state asks for and the volume of
-    /// the bodies it keeps unchanged, once known.)
+    /// the state cannot be rebuilt. (`nows`: the solids before the item the
+    /// change is measured from, the file's state before it and the bodies
+    /// before it, [`feasible_any`]; `volumes`: the changes the state asks
+    /// for and the volumes of the bodies it keeps unchanged, once known.)
     fn feasible_for(
         &mut self,
         name: &str,
         candidates: Vec<Candidate>,
         target: &Target,
-        now: &[Sig],
-        volumes: &mut Option<(f64, f64)>,
+        nows: &[Vec<Sig>],
+        volumes: &mut Option<Vec<(f64, f64)>>,
     ) -> Option<Vec<Candidate>> {
         if !candidates.iter().any(bounded) {
             return Some(candidates);
         }
-        let (change, mergeable) = match *volumes {
-            Some(v) => v,
-            None => {
-                let target = self.target_sigs(target)?;
-                let change = target.iter().map(|s| s.volume).sum::<f64>()
-                    - now.iter().map(|s| s.volume).sum::<f64>();
-                let mergeable: f64 = now
-                    .iter()
-                    .filter(|s| target.iter().any(|t| t.same(s)))
-                    .map(|s| s.volume)
-                    .sum();
-                *volumes.insert((change, mergeable))
-            }
-        };
-        Some(feasible(name, candidates, change, mergeable))
+        if volumes.is_none() {
+            let target = self.target_sigs(target)?;
+            let pairs = nows
+                .iter()
+                .map(|now| {
+                    let change = target.iter().map(|s| s.volume).sum::<f64>()
+                        - now.iter().map(|s| s.volume).sum::<f64>();
+                    let mergeable: f64 = now
+                        .iter()
+                        .filter(|s| target.iter().any(|t| t.same(s)))
+                        .map(|s| s.volume)
+                        .sum();
+                    (change, mergeable)
+                })
+                .collect();
+            *volumes = Some(pairs);
+        }
+        let changes = volumes.as_deref().unwrap_or_default();
+        Some(feasible_any(name, candidates, changes))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4636,8 +4726,20 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         // Extrusions whose prism holds less than the state adds or
         // removes (or that change the volume the other way) are not tried;
         // they are left out before the likeliest are chosen. (The state is
-        // asked for here only where such an extrusion is among them.)
-        let now = self.current_sigs();
+        // asked for here only where such an extrusion is among them.) The
+        // change is the file's own, from the state before the item where it
+        // was rebuilt (mitcad#3108): the bodies before it may carry an
+        // earlier item's difference within the tolerance, which on a large
+        // body is several percent of a small item's change (47 mm³ of 1e-6
+        // on a body of 47 000 cm³, against a cut of 938 mm³). The change
+        // from the bodies before it counts too (mitcad#2966): the file's
+        // state may hold material the replay's earlier items already took
+        // away, which the file's change counts beside the item's own
+        // ([`feasible_any`]).
+        let mut now = vec![self.current_sigs()];
+        if let Some(reference) = reference {
+            now.insert(0, reference.to_vec());
+        }
         let mut volumes = None;
         let mut translated = match translated {
             Ok(c) => match self.feasible_for(&name, c, target_state, &now, &mut volumes) {

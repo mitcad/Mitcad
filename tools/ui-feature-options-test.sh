@@ -14,7 +14,8 @@
 #     0.008 x), with the Rail Point shown (Square to Path by default,
 #     mitcad#469; the same along these straight rails).
 #   - Pattern on Path: the frustum's body three times 25 apart along a chain
-#     of two sketch lines (30 along X, then up Y).
+#     of two sketch lines (30 along X, then up Y), with Sketch1 shown again
+#     after the rail sweep's new use hid it (mitcad#3605).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-feature-options-test.sh [screenshot.png]
@@ -127,6 +128,11 @@ ui_expect_volume "New body Body2 (F5.b0): volume \([0-9.]*\) mm3" \
   "$(awk 'BEGIN { printf "%.6f", 40 * (1.4 ^ 3 - 1) / (3 * 0.008) }')" "between the rails" 1e-5
 
 echo "=== Pattern on Path along a chain of two lines"
+# Sweep2 is a new use of Sketch1, so the sketch hides again (mitcad#3605):
+# its light bulb shows it once more for the chain.
+ui_mark
+ui_step "show Sketch1 again (Browser)"     ui_click_logged "Browser eye Root/Sketches/Sketch1"
+ui_expect_new "Visibility Root/Sketches/Sketch1: shown" "the chain's sketch shown"
 ui_mark
 ui_step "pattern on path (search)"         ui_command "Pattern on Path"
 ui_step "pick Body1"                       ui_click_logged "Body F4.b0"

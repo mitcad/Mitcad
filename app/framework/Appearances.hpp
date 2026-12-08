@@ -12,6 +12,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 
 #include <QByteArray>
 #include <QColor>
@@ -78,13 +79,16 @@ struct AppearanceTexture {
   QString missing = QString();
   // normal, roughness, metalness, occlusion (textureMapNames()).
   std::array<AppearanceMap, kTextureMapCount> maps = {};
+  // The colour the base colour image is multiplied by (mitcad#3712, the
+  // model's `tint`), sRGB; white when it has none.
+  QColor tint = QColor(Qt::white);
 
   bool operator==(const AppearanceTexture& o) const {
     return path == o.path && width == o.width && height == o.height && rotation == o.rotation &&
            planar == o.planar && uv == o.uv && grain == o.grain && embedded == o.embedded &&
            imageSha256 == o.imageSha256 &&
            file == o.file &&
-           maps == o.maps;
+           maps == o.maps && tint == o.tint;
   }
   bool operator!=(const AppearanceTexture& o) const { return !(*this == o); }
 };
@@ -132,6 +136,12 @@ QJsonObject appearanceFields(const Appearance& appearance);
 const Appearance* findAppearance(const QVector<Appearance>& appearances, const QString& id);
 // The appearances by id, for looking up many bodies.
 QHash<QString, Appearance> appearancesById(const QVector<Appearance>& appearances);
+
+// The way a body's own wood grain runs (mitcad#2604): the `bodies` query's
+// `grain` of a body, a unit vector in its coordinates where its Build
+// panel sets the grain; none otherwise (or not three finite numbers).
+// Textures laid along the grain follow it (render/GrainProjection.hpp).
+std::optional<std::array<double, 3>> bodyGrainOf(const QJsonObject& body);
 
 // A preview swatch: a sphere lit by a soft sky and a light from the upper
 // left, over a checkerboard that shows transmission and opacity; `size`

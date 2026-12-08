@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Panel layouts and design tags (mitcad#3634): a start whose default
+# capture has the floating Browser on a screen no longer connected (the
+# runner renamed its kept screen): the new design takes the capture with
+# the Browser back in its dock at the left, the log naming it; only that
+# panel is docked.
+# Run by tools/ui-panel-layouts-test.sh (Linux).
+expect-ever "^Panel layout 'Floating Browser' restored: .*, browserDock docked: screen gone" 20
+expect-ever 'View area' 30
+wait-idle
+expect-dock-area browserDock left
+expect-dock browserDock shown
+expect-never 'TestDriver: FAIL'

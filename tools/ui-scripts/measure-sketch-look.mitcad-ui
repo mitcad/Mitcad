@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+# Pictures of Measure's sketch rows, chains and coordinates (mitcad#3702)
+# for the visual check, on tools/ui-scripts/measure-sketch.json; run by
+# tools/ui-measure-sketch-look.sh in each layout, background and text size
+# (${MITCAD_TEST_SHOT} names the run, ${MITCAD_TEST_BACKGROUND} is the
+# view's background command). Each picture is the main window:
+#   line      the line in Sketch coordinates: Start, End, Direction, Angle
+#   points    two sketch points, Δx and Δy along the sketch's axes in the
+#             panel and in the view
+#   arc       the arc of 270 degrees: Sweep angle, Start, End, Center
+#   spline    the fit point spline, its Smallest radius of curvature row
+#             hovered: its point painted
+#   chain     the open chain, its group's header hovered: its curves
+#             painted
+#   centers   two circles' Center distance
+wait-idle
+command view.environment.${MITCAD_TEST_BACKGROUND}
+command view.top
+command view.fit
+wait-idle
+
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c10 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Selection 1: sketch line: .*Angle = '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_SHOT}-line.png'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/p45 at '
+expect-log '^Measure Selection 1: 1 sketch point'
+mark
+click-logged '^Sketch entity F2/p8 at '
+expect-log '^Measure Selection 2: 1 sketch point'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Measure readout: 2 lines'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_SHOT}-points.png'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c14 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Selection 1: sketch arc: .*Sweep angle = '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_SHOT}-arc.png'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c27 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+wait-log '^Panel Measure result Selection 1: sketch spline: .*Smallest radius of curvature = '
+wait-idle
+hover-logged '^Panel Measure result 1 Smallest radius of curvature at '
+wait-log '^Panel Measure result 1 Smallest radius of curvature hovered: '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_SHOT}-spline.png'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c5 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Chain [(]3 curves[)]: '
+wait-idle
+hover-logged '^Panel Measure result group 2 at '
+wait-log '^Panel Measure result group 2 hovered: '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_SHOT}-chain.png'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c34 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+mark
+click-logged '^Sketch entity F2/c36 at '
+expect-log '^Measure Selection 2: 1 sketch curve'
+wait-log '^Panel Measure result values: .*Center distance = '
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/${MITCAD_TEST_SHOT}-centers.png'
+key Escape
+expect-log '^Command Measure cancelled$'

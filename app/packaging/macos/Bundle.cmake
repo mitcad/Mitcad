@@ -294,6 +294,11 @@ Qt ${Qt6_VERSION}: GNU LGPL-3.0, linked dynamically (the QtCore, QtGui, ... fram
   in Contents/Frameworks). The licence text is https://www.gnu.org/licenses/lgpl-3.0.txt and the source code is available from
   https://download.qt.io/ and https://www.qt.io/ (Qt-* files here, if the Qt
   installation had them).
+Qt PDF and Qt's WebP image plugin (QtPdf.framework, PlugIns/imageformats/libqwebp.dylib):
+  GNU LGPL-3.0 as Qt, linked dynamically; they read the PDF and WebP files attached in
+  the chat. Qt PDF contains PDFium (BSD-3-Clause, Copyright The PDFium Authors) and the
+  libraries PDFium builds on, under their own permissive licences listed in Qt PDF's
+  documentation; the WebP plugin contains libwebp (BSD-3-Clause, Copyright Google Inc.).
 Qt's translations (Contents/Resources/translations/qtbase_*.qm): BSD-3-Clause
   (Qt's translations module, qttranslations), shipped unchanged as Qt builds
   them; the texts of Qt's standard dialogs and buttons in MitCad's interface

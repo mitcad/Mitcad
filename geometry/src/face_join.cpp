@@ -1545,7 +1545,10 @@ bool winds_round(const TopoDS_Face& face) {
   return turn > (seam ? 2.0 * kTurn : kTurn) - kOneSurfaceAngle;
 }
 
-std::vector<SurfaceGroup> same_surface_groups(const Shape& body) {
+// With `kept` (join_same_surfaces_near) only the groups that hold a face
+// not among it; `found`, when given, gets the count of all.
+std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap* kept = nullptr,
+                                              int* found = nullptr) {
   AncestorMap edge_faces;
   TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, edge_faces);
   const auto count = static_cast<std::size_t>(body.face_count());
@@ -1603,9 +1606,16 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body) {
     by_root[root(a)].inside.push_back(e);
   }
   std::vector<SurfaceGroup> groups;
+  const auto changed = [&](int f) { return kept == nullptr || !kept->Contains(body.face(f)); };
   for (auto& entry : by_root) {
     const std::vector<int>& faces = entry.second.faces;
-    if (faces.size() > 1 && !entry.second.inside.empty() &&
+    if (faces.size() < 2 || entry.second.inside.empty()) {
+      continue;
+    }
+    if (found != nullptr) {
+      ++*found;
+    }
+    if (std::any_of(faces.begin(), faces.end(), changed) &&
         std::none_of(faces.begin(), faces.end(), [&body](int f) { return winds_round(body.face(f)); })) {
       groups.push_back(std::move(entry.second));
     }
@@ -2117,13 +2127,18 @@ bool seam_in_pieces(const TopoDS_Face& face) {
 // `body` with each face whose seam is in pieces (seam_in_pieces) made anew
 // from its other edges with one seam (OCCT's shape healing, its missing
 // seam put in: the edges of the rims it crosses split there, in the
-// neighbouring faces too). Faces it cannot make so stay as they are.
-ShapePtr with_single_seams(const ShapePtr& body) {
+// neighbouring faces too). Faces it cannot make so stay as they are. With
+// `unchanged` (join_same_surfaces_near) only the faces not among it;
+// `seams`, when given, gets the count of the faces to make anew.
+ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nullptr, int* seams = nullptr) {
   std::vector<int> faces;
   for (int i = 0; i < body->face_count(); ++i) {
-    if (seam_in_pieces(body->face(i))) {
+    if ((unchanged == nullptr || !unchanged->Contains(body->face(i))) && seam_in_pieces(body->face(i))) {
       faces.push_back(i);
     }
+  }
+  if (seams != nullptr) {
+    *seams = static_cast<int>(faces.size());
   }
   if (faces.empty()) {
     return body;
@@ -2240,7 +2255,7 @@ ShapePtr with_single_seams(const ShapePtr& body) {
   return seamed;
 }
 
-ShapePtr joined_on_surfaces(const ShapePtr& body);
+ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept = nullptr, JoinNearCounts* counts = nullptr);
 
 } // namespace
 
@@ -2251,13 +2266,32 @@ ShapePtr join_same_surfaces(const ShapePtr& body) {
   return with_single_seams(joined_on_surfaces(body));
 }
 
-namespace {
-
-ShapePtr joined_on_surfaces(const ShapePtr& body) {
+ShapePtr join_same_surfaces_near(const ShapePtr& body, const ShapeMap& kept, JoinNearCounts* counts) {
+  if (counts != nullptr) {
+    *counts = JoinNearCounts{};
+  }
   if (!body || body->face_count() < 2) {
     return body;
   }
-  const std::vector<SurfaceGroup> groups = same_surface_groups(*body);
+  const ShapePtr joined = joined_on_surfaces(body, &kept, counts);
+  // (A join works on a copy of the body, none of whose faces are `kept`'s:
+  // its seams are then looked at over the whole body, as join_same_surfaces
+  // does, the time of the join over it spent already.)
+  return with_single_seams(joined, joined == body ? &kept : nullptr, counts != nullptr ? &counts->seams : nullptr);
+}
+
+namespace {
+
+ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNearCounts* counts) {
+  if (!body || body->face_count() < 2) {
+    return body;
+  }
+  int found = 0;
+  const std::vector<SurfaceGroup> groups = same_surface_groups(*body, kept, &found);
+  if (counts != nullptr) {
+    counts->groups = found;
+    counts->near_groups = static_cast<int>(groups.size());
+  }
   if (groups.empty()) {
     return body;
   }

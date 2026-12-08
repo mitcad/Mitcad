@@ -3,7 +3,9 @@
 // mitcad/Mitcad#473): the picks' words with each owner asked once, the
 // chip's tooltip (the first ten, then "and N more", above the hint), the
 // lists' one open state in the settings and its notice to the panels, and
-// the row of a list under the pointer. On Qt's offscreen platform.
+// the row of a list under the pointer; an operation's target bodies' own
+// open state and their scope in words (mitcad#3545). On Qt's offscreen
+// platform.
 #include "UnitTests.hpp"
 #include "framework/InputPicks.hpp"
 
@@ -129,10 +131,45 @@ int inputPicksTests() {
     setInputPicksShown(false);
     check(!inputPicksShown() && told == std::vector<bool>({true, false}), "closed and told");
     check(!QSettings().value(QStringLiteral("commandPanel/picksShown"), true).toBool(), "closed in the settings");
+
+    // The lists of an operation's target bodies (mitcad#3545): a state of
+    // their own, so that opening them leaves the other lists as they were.
+    std::vector<bool> targetTold;
+    const QMetaObject::Connection targetConnection =
+        QObject::connect(&InputPicksState::instance(), &InputPicksState::targetShownChanged,
+                         [&targetTold](bool shown) { targetTold.push_back(shown); });
+    check(!targetPicksShown(), "the target lists closed by default");
+    setTargetPicksShown(true);
+    check(targetPicksShown() && targetTold == std::vector<bool>{true}, "the target lists opened and told once");
+    check(!inputPicksShown() && told.size() == 2, "the other lists stay closed, nothing told to them");
+    check(QSettings().value(QStringLiteral("commandPanel/targetPicksShown")).toBool(),
+          "the target lists remembered in the settings");
+    check(!QSettings().value(QStringLiteral("commandPanel/picksShown"), true).toBool(),
+          "the other lists' setting unchanged");
+    setTargetPicksShown(true);
+    check(targetTold.size() == 1, "the target lists opened again: nothing told");
+    setInputPicksShown(true);
+    check(targetPicksShown() && targetTold.size() == 1, "opening the other lists leaves the target lists");
+    setInputPicksShown(false);
+    setTargetPicksShown(false);
+    check(!targetPicksShown() && targetTold == std::vector<bool>({true, false}), "the target lists closed and told");
+    QObject::disconnect(targetConnection);
     QObject::disconnect(connection);
     QCoreApplication::setOrganizationName(organization);
     QCoreApplication::setApplicationName(application);
     QSettings::setDefaultFormat(format);
+  }
+
+  // An operation's target bodies in words (mitcad#3545): the automatic
+  // scope while none is picked, then the count and the picks by name.
+  {
+    check(targetScopeText(0) == QStringLiteral("All eligible bodies"), "no pick: all eligible bodies");
+    check(targetScopeText(1) == QStringLiteral("1 selected"), "one pick: 1 selected");
+    check(targetScopeText(3) == QStringLiteral("3 selected"), "three picks: 3 selected");
+    check(targetPickRows({}) == QStringList{QStringLiteral("All eligible bodies")}, "no pick: the scope's row alone");
+    check(targetPickRows({QStringLiteral("Body1"), QStringLiteral("Body2")}) ==
+              QStringList({QStringLiteral("1. Body1"), QStringLiteral("2. Body2")}),
+          "the picks by name, numbered, without the scope's row");
   }
 
   // The row under the pointer.

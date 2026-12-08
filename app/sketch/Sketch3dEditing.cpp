@@ -811,7 +811,7 @@ QString Sketch3dController::dragText() const {
   if (preview.shortOf && preview.reached && preview.target) {
     return tr("%1: it stops %2 %3 short of the pointer, as far as the relations let it")
         .arg(head,
-             formatLength(sketch::distance(*preview.reached, *preview.target), millimetres(), lengthDecimals()),
+             formatLength(sketch::distance(*preview.reached, *preview.target), millimetres(), lengthStyle()),
              unit());
   }
   return head;

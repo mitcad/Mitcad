@@ -266,7 +266,9 @@ pub(crate) fn writes(
         | D::CoordinateSystem(_)
         | D::BlendCurve(_)
         | D::ReferenceEdges(_)
-        | D::EquationCurve(_) => Writes::Nothing,
+        | D::EquationCurve(_)
+        | D::CurveOnFace(_)
+        | D::OffsetCurve(_) => Writes::Nothing,
         _ if entry.def.active_cut_scope().is_some() => Writes::All,
         D::Extrude(e) => by_operation(e.operation, &e.participants),
         D::Revolve(r) => by_operation(r.operation, &r.participants),
@@ -287,6 +289,8 @@ pub(crate) fn writes(
                 .into_iter()
                 .chain(c.tools.iter().map(|tool| tool.body)),
         ),
+        // A shared picked occurrence can get machined bodies of its own.
+        D::PocketInsert(_) => Writes::All,
         D::Move(m) => Writes::bodies(m.bodies.iter().copied()),
         D::ComponentFromBodies(c) => Writes::bodies(c.bodies.iter().copied()),
         D::BodyTransfer(t) => Writes::bodies(t.bodies.iter().copied()),

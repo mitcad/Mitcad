@@ -169,13 +169,17 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                          {"cmd": "add_comment", "text": "Check this size", "target": {"parameter": "w"}}]
         }),
         "edit_comment" => json!({
-            "description": "Changes a comment's text. Result: changed.",
+            "description": "Edits a comment or, with reply, one of its replies: its text, images removed and images attached after the ones it keeps, all checked first and one undo step; give at least one of text, attachments and remove_attachments. The author, the time, the target, the status and the resolution stay; kept images keep their ids. Result: changed (false when nothing changes), and attachments (the new images' ids) when it attached any.",
             "properties": {
                 "id": comment(),
-                "text": text("Its new text")
+                "reply": {"type": "integer", "minimum": 1, "description": "The reply to edit, from 1 as the comments query lists them; left out: the comment itself"},
+                "text": text("Its new text; left out: the text stays"),
+                "attachments": attachments(),
+                "remove_attachments": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Images of this comment or reply to remove (A2), as the comments query lists them; replace an image by removing it and attaching another"}
             },
-            "required": ["id", "text"],
-            "examples": [{"cmd": "edit_comment", "id": "C1", "text": "Make this wall 4 mm"}]
+            "required": ["id"],
+            "examples": [{"cmd": "edit_comment", "id": "C1", "text": "Make this wall 4 mm"},
+                         {"cmd": "edit_comment", "id": "C1", "reply": 2, "remove_attachments": ["A3"]}]
         }),
         "reply_comment" => json!({
             "description": "Replies to a comment; its status stays. Result: reply (its number from 1), and attachments (the images' ids) when it has images.",

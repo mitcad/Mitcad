@@ -193,16 +193,34 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // Isolate (BrowserController::componentIsolationTarget, its full path),
   // offered when they all lie in one placed occurrence; not for the root's
   // geometry.
-  const auto addIsolation = [this, &addCall](const Selection& items) {
+  // Their tooltips (mitcad#3603, GitHub mitcad/Mitcad#1212) tell the two
+  // apart before either runs: on body geometry alone Isolate keeps the
+  // selected bodies and Isolate Component the picked placement; beside a
+  // component or other items Isolate's own description. Shown in the
+  // sorted copy too (it shares the actions and copies the menu's tooltip
+  // visibility); "Context menu tip Isolate: …" logged as an entry becomes
+  // the active one.
+  const auto withTip = [&menu](const QString& tip) {
+    QAction* action = menu.actions().constLast();
+    action->setToolTip(tip);
+    menu.setToolTipsVisible(true);
+    const QString label = action->text();
+    connect(action, &QAction::hovered, &menu, [label, tip] {
+      qDebug().noquote() << QStringLiteral("Context menu tip %1: %2").arg(label, tip);
+    });
+  };
+  const auto addIsolation = [this, &addCall, &withTip](const Selection& items) {
     if (m_controller == nullptr) {
       return;
     }
     if (const CommandDef* def = m_registry->find(QStringLiteral("view.isolate"));
         def != nullptr && !items.isEmpty() && m_controller->offersIsolate(items)) {
       addCall(def->icon, def->name, [this, items] { m_controller->isolateItems(items); });
+      withTip(std::all_of(items.begin(), items.end(), onBody) ? tr("Shows only the selected bodies") : def->tooltip);
       if (const SelectionItem component = m_controller->componentIsolationTarget(items); component.isValid()) {
         addCall(def->icon, tr("Isolate Component"),
                 [this, component] { m_controller->isolateItems(Selection{component}); });
+        withTip(tr("Shows the picked component placement, including its visible bodies and nested components"));
       }
     }
     if (const CommandDef* def = m_registry->find(QStringLiteral("view.unisolate"));

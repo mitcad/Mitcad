@@ -1698,3 +1698,47 @@ fn primitives_without_participants_reach_every_body() {
         }
     }
 }
+
+/// A pattern of a box cut that stands on a hidden helper plane copies
+/// the box, not the plane (mitcad#3220: a reported enclosure's vent
+/// patterns failed as "a construction_plane has no tool body"). The
+/// volumes, and the root fillet whose edge a flush post's side names, are
+/// checked with OCCT by `tools/cli/solidcraft-test.cmake`.
+#[test]
+fn a_pattern_of_a_primitive_copies_it_without_its_plane() {
+    let (doc, report) = import(
+        "format-74-pattern-flush-root.solidcraft.json",
+        &SolidcraftOptions::default(),
+    );
+    assert_eq!(outcome(&report, "Vents"), Outcome::Parametric);
+    let vent = doc
+        .features()
+        .find(|f| f.name == "Vent")
+        .expect("the vent")
+        .uid;
+    let vents = doc
+        .features()
+        .find(|f| f.name == "Vents")
+        .expect("the pattern");
+    match &vents.def {
+        FeatureDef::RectangularPattern(p) => match &p.objects {
+            mitcad_model::features::PatternObjects::Features { features } => {
+                assert_eq!(features, &[vent]);
+            }
+            other => panic!("the pattern copies {other:?}"),
+        },
+        other => panic!("Vents is no rectangular pattern: {other:?}"),
+    }
+    // The vent's plane is there, hidden, before the vent.
+    let entry = report
+        .features
+        .iter()
+        .find(|f| f.name == "Vent")
+        .expect("the vent's record");
+    assert_eq!(entry.features.len(), 2, "{:?}", entry.features);
+    let plane: FeatureUid = entry.features[0].parse().expect("a feature id");
+    assert!(matches!(
+        doc.feature(plane).map(|f| &f.def),
+        Some(FeatureDef::ConstructionPlane(_))
+    ));
+}

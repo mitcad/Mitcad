@@ -124,6 +124,7 @@ void MainWindow::addRenderPanels() {
     const auto room = [] { return 100000; }; // all there is, the layout's limit
     m_floating->addCard(m_renderCards[0], FloatingLayout::Anchor::TopLeft, {300, room, 1.0, false});
     m_floating->addCard(m_renderCards[1], FloatingLayout::Anchor::TopRight, {340, room, 1.0, false});
+    m_floating->setStackableSideCards(m_renderCards[0], m_renderCards[1]);
     m_floating->addCard(m_renderCards[2], FloatingLayout::Anchor::Bottom,
                         {0, [this] { return m_controller->timeline()->sizeHint().height(); }, 1.0, false});
     for (const auto& part : parts) {
@@ -168,7 +169,10 @@ void MainWindow::updateRenderWorkspace(const QString& tab) {
     }
     refreshRenderWorkspace();
     if (m_floating != nullptr) {
-      m_floating->showOnlyCards(names);
+      // The Chat card stays shown or hidden as Chat has it (mitcad#3645,
+      // GitHub mitcad/Mitcad#1239): on the right edge, the Settings card
+      // left of it.
+      m_floating->showOnlyCards(names + QStringList{QStringLiteral("chatCard")});
       for (GlassCard* card : std::as_const(m_renderCards)) {
         card->setVisible(true);
       }
@@ -184,8 +188,11 @@ void MainWindow::updateRenderWorkspace(const QString& tab) {
       m_renderHiddenDocks.clear();
       m_renderHiddenSizes.clear();
       m_renderAreaPlaces.clear();
+      // The Chat panel stays as Chat has it (mitcad#3645, GitHub
+      // mitcad/Mitcad#1239): its button and its dock's close button show
+      // and hide it in the workspace, and leaving the workspace keeps that.
       for (QDockWidget* dock : findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
-        if (!dock->isHidden() && !m_renderDocks.contains(dock)) {
+        if (!dock->isHidden() && !m_renderDocks.contains(dock) && dock != m_chatContainer.data()) {
           m_renderHiddenDocks << dock->objectName();
           m_renderHiddenSizes.insert(dock->objectName(), dock->size());
           const int area = dockWidgetArea(dock);

@@ -1,0 +1,89 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Draft of a free-form side (patches 2971, 3080, 3459): a closed edge whose
+vertex lies just off the side's closing point keeps its whole turn, and a
+seam line that lies on the seam within its edge's tolerance is the drafted
+side's seam (mitcad#3755).
+
+The case: a closed fitted spline through eight points (closing at
+(1200, 0), clamped as MitCad keeps it) extruded 1000 high, its top rim
+rounded with 64, a hole of radius 75, 500 deep, centred 1124.99999 out on
+x (its wall 1e-5 inside the outline's closing point), cut with the fuzzy
+value 1e-3. MitCad's Draft of the side (3 degrees about the bottom) takes
+the rounding away and then the hole (BRepAlgoAPI_Defeaturing), joins the
+rims' pieces (ShapeUpgrade_UnifySameDomain) and drafts that plain prism:
+the result was valid and had no volume. Defeaturing left the rims' common
+vertex with the seam 2e-4 off the closing point (tolerances 1.4e-4 and
+3.6e-4), and the seam a line leaning 4.8e-8 rad (its edge's tolerance
+4.79e-5).
+
+1. Draft_Modification::NewParameter puts the first vertex of an edge on a
+closed curve at the curve's start where its point lies within its
+tolerance of the closing point (patch 3080). The last vertex of a closed
+edge (the same vertex) kept its own parameter: on the drafted side's
+periodic section (patch 3459), run the way the old rim ran, that came out
+8e-9, just past the start, so the rim ran from the start to there, 5e-5
+long instead of the whole curve, and the side and the top had no
+area. The last vertex of a closed edge is now a whole turn past the first
+(the period added on a periodic curve, the last parameter on a closed
+one); the condition is topological (the edge's two vertices are one, the
+edge not degenerated), as a closed edge is the whole closed curve.
+
+2. SeamOnDraftedExtrusion (patch 2971) gives a seam on the drafted side its
+two p-curves, the iso lines at the side's first and last u, where the new
+ruling passes through the side's closing point on the neutral plane. It
+required that within 100 * Precision::Confusion(); the leaning seam met
+the neutral plane 4.75e-5 off it, so its new line was projected onto the
+side instead, one p-curve for both sides of the seam, and the side's wire
+did not close in its parameters (an unorientable shell). The line may now
+lie that far off plus the edge's own tolerance: an edge lies on its face
+within its tolerance, so a seam edge's line meets the neutral plane within
+that of the closing point. Beyond it (the same line with the edge's
+tolerance set to 3e-5) it is projected as before.
+
+Each change alone leaves the case failing: without the first the plain
+prism drafts with no volume, without the second it drafts invalid (as it
+does with the rims' pieces not joined). With both it drafts valid, of the
+plain prism's drafted volume, and the hole cut again and the rim rounded
+again give one valid solid.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+index 999d0a10..5d93c4d7 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+@@ -104,7 +104,13 @@ static occ::handle<Geom2d_Curve> SeamOnDraftedExtrusion(const TopoDS_Edge&
+   gp_Vec       aDU, aDV;
+   aNew->D1(aU, 0., aP, aDU, aDV);
+   const gp_Lin aLin = aLine->Lin();
+-  if (aP.Distance(aLin.Location()) > 100. * Precision::Confusion()
++  // mitcad#3755: the seam line lies on the seam within the edge's own
++  // tolerance. A seam that Defeaturing rebuilt (a rounding and a hole beside
++  // the closing point taken away) leans 4.8e-8 rad: its line meets the
++  // neutral plane 4.75e-5 off the closing point, within the edge's
++  // tolerance of 4.79e-5. Projected onto the drafted side instead, it got
++  // one p-curve for both of its sides, and the side's wire did not close.
++  if (aP.Distance(aLin.Location()) > 100. * Precision::Confusion() + BRep_Tool::Tolerance(theE)
+       || std::abs(aDV.Magnitude() - 1.) > 100. * Precision::Confusion())
+   {
+     return aNull;
+@@ -563,7 +569,18 @@ bool Draft_Modification::NewParameter(const TopoDS_Vertex& V,
+     }
+ 
+     FV.Orientation(E.Orientation());
+-    if (!V.IsEqual(FV) && P <= paramf)
++    // mitcad#3755: the last vertex of a closed edge (its first vertex again)
++    // is a whole turn past the first. Where the first was put at the
++    // closing point above, the last kept its own parameter, which can lie
++    // just past the start (a vertex 2e-4 off the closing point of a drafted
++    // side's periodic section, its parameter 8e-9): the edge then ran from
++    // the start to there, 5e-5 long instead of the whole closed
++    // curve, and the drafted body had no volume.
++    if (!V.IsEqual(FV) && V.IsSame(FV) && !BRep_Tool::Degenerated(E))
++    {
++      P = GC->IsPeriodic() ? paramf + GC->Period() : GC->LastParameter();
++    }
++    else if (!V.IsEqual(FV) && P <= paramf)
+     {
+       if (GC->IsPeriodic())
+       {

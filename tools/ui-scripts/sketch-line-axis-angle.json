@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "An empty sketch on XY for tools/ui-scripts/sketch-line-axis-angle.mitcad-ui (mitcad#3598): F1 (Sketch1) for Line chains whose first line has a typed Angle."},
+  {"cmd": "sketch.create"}
+]

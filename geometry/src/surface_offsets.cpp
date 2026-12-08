@@ -72,8 +72,18 @@
 #include <TopoDS_Wire.hxx>
 #include <gp_Trsf.hxx>
 
+// A negative Extend distance and Extend up to an object (mitcad#3666).
+#include <BRepAlgoAPI_Splitter.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepOffsetAPI_NormalProjection.hxx>
+#include <Bnd_Box.hxx>
+#include <ElSLib.hxx>
+#include <Standard_Failure.hxx>
+
 #include "face_select.hpp"
 #include "free_loops.hpp"
+#include "spine.hpp"
 #include "history.hpp"
 #include "mitcad/geometry/surfaces.hpp"
 #include "sheet_edges.hpp"
@@ -1156,7 +1166,10 @@ struct Reach {
   gp_Vec out_to;
 };
 
-Reach reach_of(const TopoDS_Edge& edge, const TopoDS_Face& face, const Walk& walk, double distance) {
+// `sense` -1 walks into the face instead (a setback, mitcad#3666); `out_from`
+// and `out_to` point away from the face either way.
+Reach reach_of(const TopoDS_Edge& edge, const TopoDS_Face& face, const Walk& walk, double distance,
+               double sense = 1.0) {
   Reach reach;
   reach.edge = edge;
   double first = 0.0;
@@ -1172,7 +1185,7 @@ Reach reach_of(const TopoDS_Edge& edge, const TopoDS_Face& face, const Walk& wal
   for (int i = 0; i <= samples; ++i) {
     const double t = reach.from + (reach.to - reach.from) * i / samples;
     const gp_Vec out(detail::across_edge(edge, face, t));
-    reach.far.push_back(walk.path(reach.pcurve->Value(t), out, distance).back());
+    reach.far.push_back(walk.path(reach.pcurve->Value(t), out * sense, distance).back());
     if (i == 0) {
       reach.out_from = out;
     }
@@ -1439,6 +1452,698 @@ double joining_tolerance(const Shape& body, const std::vector<TopoDS_Shape>& ext
   return gap > 0.0 ? std::min(kJoin, 1.5 * gap) : kSewing;
 }
 
+// The picked edges by face, in the order picked; each must be a free edge
+// of the surface's open boundary.
+std::map<int, std::vector<int>> picked_by_face(const Shape& body, const std::vector<std::string>& edges,
+                                               const std::vector<OpeningEdges>& openings) {
+  const detail::EdgeFaces edge_faces(body);
+  std::map<int, std::vector<int>> by_face;
+  for (const int e : picked_edges(body, edges, openings)) {
+    const std::vector<int> faces = edge_faces.at(e);
+    if (faces.size() != 1 || BRep_Tool::IsClosed(body.edge(e), body.face(faces.front()))) {
+      const std::string why = " is not on the surface's open boundary";
+      throw std::invalid_argument(
+          edge_error(body.edge_name(e), "extend: an edge" + why, "extend: edge " + body.edge_name(e) + why));
+    }
+    by_face[faces.front()].push_back(e);
+  }
+  return by_face;
+}
+
+// Each face of the body (by index), those of `by_face` extended `distance`
+// past their picked edges (see extend_surface in the header), the others
+// as they are.
+std::vector<TopoDS_Shape> extended_faces(const Shape& body, const std::map<int, std::vector<int>>& by_face,
+                                         double distance, ExtendMode mode) {
+  std::map<int, std::array<bool, 4>> sides; // face -> sides to extend
+  // Planar faces trimmed inside their planes -> their edges to extend
+  // past (mitcad#1955).
+  std::map<int, std::vector<TopoDS_Edge>> planes;
+  // Faces extended Natural past edges that need not run along their
+  // parameter range's sides -> those edges (mitcad#2525): curved faces
+  // trimmed inside their surfaces, and planes past curved edges.
+  std::map<int, std::vector<TopoDS_Edge>> trims;
+  for (const auto& [f, picked] : by_face) {
+    const TopoDS_Face& face = body.face(f);
+    std::vector<TopoDS_Edge> list;
+    for (const int e : picked) {
+      list.push_back(body.edge(e));
+    }
+    if (planar(face) && !untrimmed(face)) {
+      // Straight edges as the planar path takes them; past a curved one
+      // the plane continues as itself in every mode.
+      const bool straight = std::all_of(list.begin(), list.end(), [](const TopoDS_Edge& edge) {
+        return BRepAdaptor_Curve(edge).GetType() == GeomAbs_Line;
+      });
+      (straight ? planes : trims)[f] = list;
+      continue;
+    }
+    std::vector<int> along;
+    for (const int e : picked) {
+      along.push_back(side_of(body.edge(e), face));
+    }
+    if (mode == ExtendMode::Natural &&
+        (!untrimmed(face) || std::any_of(along.begin(), along.end(), [](int side) { return side < 0; }))) {
+      trims[f] = list;
+      continue;
+    }
+    for (std::size_t i = 0; i < picked.size(); ++i) {
+      const int e = picked[i];
+      if (along[i] < 0) {
+        const std::string why = ", which does not run along a side of its face's parameter range";
+        throw std::invalid_argument(edge_error(body.edge_name(e), "unsupported: extend of an edge" + why,
+                                               "unsupported: extend of edge " + body.edge_name(e) + why));
+      }
+      sides[f][static_cast<std::size_t>(along[i])] = true;
+    }
+  }
+  std::vector<TopoDS_Shape> parts;
+  for (int f = 0; f < body.face_count(); ++f) {
+    const auto found = sides.find(f);
+    const auto plane = planes.find(f);
+    const auto trim = trims.find(f);
+    parts.push_back(plane != planes.end()  ? TopoDS_Shape(extended_planar_face(body.face(f), plane->second, distance))
+                    : trim != trims.end()  ? TopoDS_Shape(extended_past_trims(body.face(f), trim->second, distance))
+                    : found == sides.end() ? TopoDS_Shape(body.face(f))
+                                           : TopoDS_Shape(extended_face(body.face(f), found->second, distance, mode)));
+  }
+  return parts;
+}
+
+// The faces sewn into the body again, with their names; `changed` the
+// faces that are new (their far corners joined as joining_tolerance says).
+ShapePtr sewn_faces(const Shape& body, const std::vector<TopoDS_Shape>& parts, const std::vector<TopoDS_Shape>& changed) {
+  std::vector<Shape::NamedFace> named;
+  for (int f = 0; f < body.face_count(); ++f) {
+    named.push_back({parts[static_cast<std::size_t>(f)], body.face_names(f)});
+  }
+  const Shape faces(detail::compound_or_single(parts), named);
+  return stitch({&faces}, joining_tolerance(body, changed));
+}
+
+// The faces of `by_face` among the parts.
+std::vector<TopoDS_Shape> changed_parts(const std::vector<TopoDS_Shape>& parts,
+                                        const std::map<int, std::vector<int>>& by_face) {
+  std::vector<TopoDS_Shape> changed;
+  for (const auto& entry : by_face) {
+    changed.push_back(parts[static_cast<std::size_t>(entry.first)]);
+  }
+  return changed;
+}
+
+// The pieces an operation made of `shapes` (they themselves when it left
+// them as they were), from its history.
+std::vector<TopoDS_Shape> images_of(BRepAlgoAPI_Splitter& splitter, const std::vector<TopoDS_Shape>& shapes) {
+  std::vector<TopoDS_Shape> images;
+  for (const TopoDS_Shape& shape : shapes) {
+    const NCollection_List<TopoDS_Shape>& modified = splitter.Modified(shape);
+    if (!modified.IsEmpty()) {
+      for (const TopoDS_Shape& image : modified) {
+        images.push_back(image);
+      }
+    } else if (!splitter.IsDeleted(shape)) {
+      images.push_back(shape);
+    }
+  }
+  return images;
+}
+
+// Whether any edge of the face is among the edges.
+bool has_edge_among(const TopoDS_Shape& face, const std::vector<TopoDS_Shape>& edges) {
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    if (among(edges, e.Current())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The face split by the tools (edges on it, or shapes that cross it): its
+// pieces, and the splitter for their history. Throws when the split fails.
+std::vector<TopoDS_Shape> split_face(const TopoDS_Face& face, const NCollection_List<TopoDS_Shape>& tools,
+                                     BRepAlgoAPI_Splitter& splitter, const char* failure) {
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(face);
+  splitter.SetArguments(arguments);
+  splitter.SetTools(tools);
+  splitter.SetNonDestructive(true);
+  splitter.Build();
+  if (!splitter.IsDone() || splitter.HasErrors()) {
+    throw std::runtime_error(failure);
+  }
+  std::vector<TopoDS_Shape> pieces;
+  for (TopExp_Explorer f(splitter.Shape(), TopAbs_FACE); f.More(); f.Next()) {
+    pieces.push_back(f.Current());
+  }
+  return pieces;
+}
+
+// --- Setback: a negative Extend distance (mitcad#3666, GitHub
+// mitcad/Mitcad#1236)
+//
+// A strip `setback` wide is taken off a face along each run of its picked
+// edges (picked edges that follow each other in a wire), measured along the
+// face's own surface: from each point of the run a geodesic square to the
+// edge, into the face and `setback` long, ends on the strip's inner
+// boundary (on the surface continued as Natural continues it, so that the
+// boundary may run a little past the face). Where two picked edges of a run
+// meet, their inner boundaries meet at the mitre (cut back where they cross,
+// carried on to meet where they part); a corner sharper than
+// kMinEndAngleDegrees allows is refused. At an end of a run, where the
+// face's neighbouring edge comes into the strip at kMinEndAngleDegrees or
+// more, the inner boundary runs on until it has left the face (the strip
+// ends along the neighbour); where the neighbour runs on beside the edge's
+// line or turns away from the strip, it turns square back to the run's
+// end. The face is split along those curves and the pieces that border
+// picked edges are left out: one piece must remain.
+
+// Whether a strip set back from a run of picked edges ends along the face's
+// neighbouring edge at the run's end `vertex` (at uv): the neighbour comes
+// into the strip at least as steeply as kMinEndAngleDegrees (`out` points
+// away from the face, square to the run's edge there).
+bool ends_along(const TopoDS_Edge& neighbour, const TopoDS_Vertex& vertex, const gp_Pnt2d& uv, const gp_Vec& out,
+                const Walk& walk) {
+  gp_Vec along;
+  if (neighbour.IsNull() || BRep_Tool::Degenerated(neighbour) ||
+      !continuation(neighbour, vertex, gp_Dir(walk.normal(uv)), along)) {
+    return true;
+  }
+  return along.Dot(out) >= flattest();
+}
+
+// The points of the geodesic from uv along `direction` until it has left
+// the face, one step past where it left (uv not among them); none when uv
+// lies outside the face already. Throws when it does not leave the face
+// within eight setbacks (a neighbour at kMinEndAngleDegrees is crossed
+// within 1 / tan(15 degrees), 3.7 setbacks).
+std::vector<gp_Pnt2d> run_off(gp_Pnt2d uv, gp_Vec direction, const Walk& walk, const TopoDS_Face& face,
+                              double setback) {
+  const auto outside = [&](const gp_Pnt2d& p) {
+    const BRepClass_FaceClassifier classifier(face, p, 1.0e-7);
+    return classifier.State() == TopAbs_OUT;
+  };
+  std::vector<gp_Pnt2d> points;
+  if (outside(uv)) {
+    return points;
+  }
+  constexpr int chunks = 16;
+  for (int c = 0; c < chunks; ++c) {
+    const std::vector<gp_Pnt2d> path = walk.path(uv, direction, setback / 2.0);
+    for (std::size_t i = 1; i < path.size(); ++i) {
+      points.push_back(path[i]);
+      if (outside(path[i])) {
+        const gp_Vec step(walk.point(path[i - 1]), walk.point(path[i]));
+        if (step.Magnitude() > 1.0e-12) {
+          points.push_back(walk.path(path[i], step, step.Magnitude()).back());
+        }
+        return points;
+      }
+    }
+    direction = gp_Vec(walk.point(path[path.size() - 2]), walk.point(path.back()));
+    uv = path.back();
+  }
+  throw std::invalid_argument("extend: the setback's inner boundary does not reach the face's boundary beside "
+                              "the picked edges");
+}
+
+// Where the inner boundaries of two picked edges that follow each other in
+// a wire meet, `a` entering their vertex and `b` leaving it: the mitre,
+// along the geodesic between their directions into the face.
+gp_Pnt2d inner_joint(const Reach& a, const Reach& b, const Walk& walk, double setback) {
+  const double cosine = std::clamp(a.out_to.Dot(b.out_from), -1.0, 1.0);
+  if (cosine < 1.0 - 1.0e-6 && std::sqrt((1.0 + cosine) / 2.0) < flattest()) {
+    throw std::invalid_argument("unsupported: a setback round a sharp corner between picked edges");
+  }
+  return walk.path(a.pcurve->Value(a.to), -(a.out_to + b.out_from), setback * std::sqrt(2.0 / (1.0 + cosine)))
+      .back();
+}
+
+// An inner boundary (points in the walk's parameters, as its edge runs)
+// ending at the mitre `corner`: its point at the edge's end and those at or
+// past the mitre (along `along`, the edge's direction there) left out.
+void end_at(std::vector<gp_Pnt2d>& path, const gp_Pnt2d& corner, const gp_Vec& along, const Walk& walk) {
+  const gp_Pnt mitre = walk.point(corner);
+  path.pop_back();
+  while (path.size() > 1 && gp_Vec(mitre, walk.point(path.back())).Dot(along) >= 0.0) {
+    path.pop_back();
+  }
+  path.push_back(corner);
+}
+
+// The same at the start: starting at the mitre, the points before it left
+// out.
+void start_at(std::vector<gp_Pnt2d>& path, const gp_Pnt2d& corner, const gp_Vec& along, const Walk& walk) {
+  const gp_Pnt mitre = walk.point(corner);
+  path.erase(path.begin());
+  while (path.size() > 1 && gp_Vec(mitre, walk.point(path.front())).Dot(along) <= 0.0) {
+    path.erase(path.begin());
+  }
+  path.insert(path.begin(), corner);
+}
+
+// Throws when the inner boundary of the edge (as `reach` walked it, before
+// its ends were changed) turns back against the edge: the setback is wider
+// than the edge's curve allows (the boundary would fold over itself).
+void require_unfolded(const Reach& reach, const Walk& walk) {
+  const BRepAdaptor_Curve curve(reach.edge);
+  const bool reversed = reach.edge.Orientation() == TopAbs_REVERSED;
+  const std::size_t n = reach.far.size();
+  for (std::size_t i = 0; i + 1 < n; ++i) {
+    const double t = reach.from + (reach.to - reach.from) * static_cast<double>(i) / static_cast<double>(n - 1);
+    gp_Pnt p;
+    gp_Vec along;
+    curve.D1(t, p, along);
+    if (reversed) {
+      along.Reverse();
+    }
+    const gp_Vec step(walk.point(reach.far[i]), walk.point(reach.far[i + 1]));
+    if (step.Magnitude() > 1.0e-9 && step.Dot(along) <= 0.0) {
+      throw std::invalid_argument("extend: the setback is wider than the curve of a picked edge allows: the strip's "
+                                  "inner boundary would fold over itself");
+    }
+  }
+}
+
+// The cuts along the inner boundaries of the runs of picked edges of the
+// wire (`forward`: the face's own orientation), built on `host` (a face on
+// the continued surface), appended to `cuts`.
+void inner_cuts(const TopoDS_Wire& wire, const TopoDS_Face& forward, const TopoDS_Face& host,
+                const std::vector<TopoDS_Shape>& picked, const Walk& walk, double setback,
+                NCollection_List<TopoDS_Shape>& cuts) {
+  std::vector<TopoDS_Edge> order;
+  for (BRepTools_WireExplorer x(wire, forward); x.More(); x.Next()) {
+    order.push_back(x.Current());
+  }
+  const std::size_t n = order.size();
+  std::vector<bool> marks;
+  for (const TopoDS_Edge& edge : order) {
+    marks.push_back(among(picked, edge));
+  }
+  const bool all = std::all_of(marks.begin(), marks.end(), [](bool m) { return m; });
+  if (n == 0 || std::none_of(marks.begin(), marks.end(), [](bool m) { return m; })) {
+    return;
+  }
+  // From an unpicked edge, so that no run wraps round the start.
+  std::size_t start = 0;
+  while (!all && marks[start]) {
+    ++start;
+  }
+  std::size_t i = 0;
+  while (i < n) {
+    const std::size_t at = (start + i) % n;
+    if (!marks[at]) {
+      ++i;
+      continue;
+    }
+    std::vector<Reach> run;
+    while (i < n && marks[(start + i) % n]) {
+      run.push_back(reach_of(order[(start + i) % n], forward, walk, setback, -1.0));
+      require_unfolded(run.back(), walk);
+      ++i;
+    }
+    const std::size_t m = run.size();
+    std::vector<std::vector<gp_Pnt2d>> paths;
+    for (const Reach& reach : run) {
+      paths.push_back(reach.far);
+    }
+    // The mitres where the run's edges meet (a closed run: also its last
+    // and first).
+    std::vector<TopoDS_Vertex> joints;
+    for (std::size_t k = 0; k + 1 < m || (all && k < m); ++k) {
+      const Reach& a = run[k];
+      const Reach& b = run[(k + 1) % m];
+      const gp_Pnt2d corner = inner_joint(a, b, walk, setback);
+      end_at(paths[k], corner, running(a.edge, true), walk);
+      start_at(paths[(k + 1) % m], corner, running(b.edge, false), walk);
+      joints.push_back(vertex_at(walk.point(corner)));
+    }
+    // Strips along neighbouring picked edges that overlap past one of them
+    // leave its inner boundary running backwards.
+    for (std::size_t k = 0; k < m; ++k) {
+      const gp_Vec chord(BRep_Tool::Pnt(TopExp::FirstVertex(run[k].edge, true)),
+                         BRep_Tool::Pnt(TopExp::LastVertex(run[k].edge, true)));
+      const gp_Vec inner(walk.point(paths[k].front()), walk.point(paths[k].back()));
+      if (chord.Magnitude() > 1.0e-9 && inner.Dot(chord) <= 0.0) {
+        throw std::invalid_argument("extend: the setback is too wide for the picked edges: the strips along "
+                                    "neighbouring edges would overlap past one of them");
+      }
+    }
+    if (all) {
+      for (std::size_t k = 0; k < m; ++k) {
+        cuts.Append(edge_through(paths[k], joints[(k + m - 1) % m], joints[k], host));
+      }
+      continue;
+    }
+    const TopoDS_Edge& before = order[(at + n - 1) % n];
+    const TopoDS_Edge& after = order[(start + i) % n];
+    const TopoDS_Vertex first = TopExp::FirstVertex(run.front().edge, true);
+    const TopoDS_Vertex last = TopExp::LastVertex(run.back().edge, true);
+    const gp_Pnt2d first_uv = run.front().pcurve->Value(run.front().from);
+    const gp_Pnt2d last_uv = run.back().pcurve->Value(run.back().to);
+    std::vector<gp_Pnt2d>& head = paths.front();
+    std::vector<gp_Pnt2d>& tail = paths.back();
+    // The run's start: on backwards until off the face, or square back to
+    // its first vertex.
+    TopoDS_Vertex head_end;
+    if (ends_along(before, first, first_uv, run.front().out_from, walk)) {
+      const std::vector<gp_Pnt2d> off =
+          run_off(head.front(), gp_Vec(walk.point(head[1]), walk.point(head[0])), walk, forward, setback);
+      head.insert(head.begin(), off.rbegin(), off.rend());
+      head_end = vertex_at(walk.point(head.front()));
+    } else {
+      head_end = vertex_at(walk.point(head.front()));
+      std::vector<gp_Pnt2d> square = walk.path(first_uv, -run.front().out_from, setback);
+      square.back() = head.front();
+      cuts.Append(edge_through(square, vertex_at(BRep_Tool::Pnt(first)), head_end, host));
+    }
+    // Its end alike, on forwards or square back to its last vertex.
+    TopoDS_Vertex tail_end;
+    if (ends_along(after, last, last_uv, run.back().out_to, walk)) {
+      const std::size_t z = tail.size();
+      const std::vector<gp_Pnt2d> off =
+          run_off(tail.back(), gp_Vec(walk.point(tail[z - 2]), walk.point(tail[z - 1])), walk, forward, setback);
+      tail.insert(tail.end(), off.begin(), off.end());
+      tail_end = vertex_at(walk.point(tail.back()));
+    } else {
+      tail_end = vertex_at(walk.point(tail.back()));
+      std::vector<gp_Pnt2d> square = walk.path(last_uv, -run.back().out_to, setback);
+      square.back() = tail.back();
+      std::reverse(square.begin(), square.end());
+      cuts.Append(edge_through(square, tail_end, vertex_at(BRep_Tool::Pnt(last)), host));
+    }
+    for (std::size_t k = 0; k < m; ++k) {
+      cuts.Append(edge_through(paths[k], k == 0 ? head_end : joints[k - 1], k + 1 == m ? tail_end : joints[k], host));
+    }
+  }
+}
+
+// The face with a strip `setback` wide taken off along the picked edges
+// (see above). Built on a copy: the input face is only read.
+TopoDS_Face setback_face(const TopoDS_Face& face, const std::vector<TopoDS_Edge>& edges, double setback) {
+  BRepBuilderAPI_Copy copier(face, true, false);
+  const TopoDS_Face copy = TopoDS::Face(copier.Shape());
+  std::vector<TopoDS_Shape> picked;
+  for (const TopoDS_Edge& edge : edges) {
+    picked.push_back(copier.ModifiedShape(edge));
+  }
+  TopLoc_Location location;
+  const occ::handle<Geom_Surface> own = BRep_Tool::Surface(copy, location);
+  if (own.IsNull()) {
+    throw std::invalid_argument("extend: a face has no surface");
+  }
+  // Long enough for the inner boundary to run off the face (run_off).
+  const occ::handle<Geom_Surface> surface = natural_surface(own, 10.0 * setback);
+  const Walk walk(location.IsIdentity()
+                      ? surface
+                      : occ::handle<Geom_Surface>(
+                            occ::down_cast<Geom_Surface>(surface->Transformed(location.Transformation()))));
+  BRep_Builder builder;
+  TopoDS_Face host;
+  builder.MakeFace(host, surface, location, BRep_Tool::Tolerance(copy));
+  const TopoDS_Face forward = TopoDS::Face(copy.Oriented(TopAbs_FORWARD));
+  NCollection_List<TopoDS_Shape> cuts;
+  for (TopoDS_Iterator w(forward); w.More(); w.Next()) {
+    if (w.Value().ShapeType() == TopAbs_WIRE) {
+      inner_cuts(TopoDS::Wire(w.Value()), forward, host, picked, walk, setback, cuts);
+    }
+  }
+  // The cuts' vertices within reach of their curves.
+  BRep_Builder together;
+  TopoDS_Compound all;
+  together.MakeCompound(all);
+  for (const TopoDS_Shape& cut : cuts) {
+    together.Add(all, cut);
+  }
+  BRepLib::UpdateTolerances(all);
+  BRepAlgoAPI_Splitter splitter;
+  const std::vector<TopoDS_Shape> pieces =
+      split_face(copy, cuts, splitter, "extend: the face could not be cut along the setback");
+  const std::vector<TopoDS_Shape> borders = images_of(splitter, picked);
+  std::vector<TopoDS_Shape> kept;
+  for (const TopoDS_Shape& piece : pieces) {
+    if (!has_edge_among(piece, borders)) {
+      kept.push_back(piece);
+    }
+  }
+  if (kept.empty()) {
+    throw std::invalid_argument("extend: the setback is as wide as the face or wider: nothing of the face would be "
+                                "left");
+  }
+  if (kept.size() > 1) {
+    throw std::invalid_argument("extend: the setback would cut the face into separate pieces");
+  }
+  if (!BRepCheck_Analyzer(kept.front()).IsValid()) {
+    throw std::runtime_error("extend: the setback would leave the face with an invalid boundary");
+  }
+  return TopoDS::Face(kept.front());
+}
+
+// --- Extend up to an object (mitcad#3666)
+//
+// Each face is extended (as a positive distance extends it) far enough to
+// pass the target, then split where the target meets the extended face
+// (curves fall onto it along its normals; faces and planes cut it) and the
+// piece that holds the face kept. Far enough: the farthest any point of
+// the picked edges lies from the target, a quarter more and 1 mm, doubled
+// while the target does not bound every face's continuation (at most three
+// times: a target along a curved surface lies farther along it than in
+// space).
+
+// How a target bounds a face's continuation.
+enum class Bound {
+  Reached, // the face's continuation stops at the target all across
+  Unmet,   // the target does not meet the continuation
+  Partly,  // the continuation runs on past the target beside it
+  Crosses, // the target crosses the face itself
+};
+
+// The target as one shape: the curves' edges, or the faces; null for a
+// plane.
+TopoDS_Shape target_shape(const ExtendTarget& target) {
+  const int kinds = static_cast<int>(!target.curves.empty()) + static_cast<int>(target.body != nullptr) +
+                    static_cast<int>(target.plane.has_value());
+  if (kinds != 1) {
+    throw std::invalid_argument("extend: give one object to extend up to: curves, faces or a plane");
+  }
+  std::vector<TopoDS_Shape> shapes;
+  if (!target.curves.empty()) {
+    for (const ModelCurve& curve : target.curves) {
+      if (curve.kind != ModelCurveKind::Point) {
+        shapes.push_back(detail::model_edge(curve));
+      }
+    }
+    if (shapes.empty()) {
+      throw std::invalid_argument("extend: the curves to extend up to have no length");
+    }
+  } else if (target.body != nullptr) {
+    detail::require_surfaces(target.body->occt(), "extend");
+    if (target.faces.empty()) {
+      for (int f = 0; f < target.body->face_count(); ++f) {
+        shapes.push_back(target.body->face(f));
+      }
+    } else {
+      for (const int f : detail::resolve_faces(*target.body, target.faces, "faces to extend up to")) {
+        shapes.push_back(target.body->face(f));
+      }
+    }
+    if (shapes.empty()) {
+      throw std::invalid_argument("extend: the body to extend up to has no faces");
+    }
+  } else {
+    return TopoDS_Shape();
+  }
+  return detail::compound_or_single(shapes);
+}
+
+// The farthest any point along the picked edges lies from the target.
+double target_distance(const Shape& body, const std::map<int, std::vector<int>>& by_face, const ExtendTarget& target,
+                       const TopoDS_Shape& shape) {
+  double farthest = 0.0;
+  for (const auto& entry : by_face) {
+    for (const int e : entry.second) {
+      const BRepAdaptor_Curve curve(body.edge(e));
+      for (int i = 0; i <= 8; ++i) {
+        const gp_Pnt p = curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / 8);
+        double distance = 0.0;
+        if (target.plane) {
+          distance = target.plane->Distance(p);
+        } else {
+          BRepExtrema_DistShapeShape measure(BRepBuilderAPI_MakeVertex(p).Vertex(), shape);
+          if (!measure.IsDone()) {
+            throw std::runtime_error("extend: the distance to the object to extend up to could not be measured");
+          }
+          distance = measure.Value();
+        }
+        farthest = std::max(farthest, distance);
+      }
+    }
+  }
+  return farthest;
+}
+
+double distance_between(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+  BRepExtrema_DistShapeShape measure(a, b);
+  return measure.IsDone() ? measure.Value() : std::numeric_limits<double>::max();
+}
+
+// Points inside the face: those of a 7 x 7 grid over its parameters that
+// lie in it.
+std::vector<gp_Pnt> inside_points(const TopoDS_Face& face) {
+  double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+  BRepTools::UVBounds(face, u1, u2, v1, v2);
+  const BRepAdaptor_Surface surface(face, false);
+  std::vector<gp_Pnt> points;
+  for (int i = 1; i <= 7; ++i) {
+    for (int j = 1; j <= 7; ++j) {
+      const gp_Pnt2d uv(u1 + (u2 - u1) * i / 8.0, v1 + (v2 - v1) * j / 8.0);
+      const BRepClass_FaceClassifier classifier(face, uv, 1.0e-7);
+      if (classifier.State() == TopAbs_IN) {
+        points.push_back(surface.Value(uv.X(), uv.Y()));
+      }
+    }
+  }
+  return points;
+}
+
+// Whether every point of the edge (33 along it) lies within `tolerance` of
+// the surface (its untrimmed basis: a curve running on past the face is
+// still on it).
+bool lies_on(const TopoDS_Edge& edge, occ::handle<Geom_Surface> surface, double tolerance) {
+  if (surface.IsNull() || BRep_Tool::Degenerated(edge)) {
+    return false;
+  }
+  for (occ::handle<Geom_RectangularTrimmedSurface> trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface);
+       !trimmed.IsNull(); trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+    surface = trimmed->BasisSurface();
+  }
+  const BRepAdaptor_Curve curve(edge);
+  for (int i = 0; i <= 32; ++i) {
+    const gp_Pnt p = curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / 32);
+    GeomAPI_ProjectPointOnSurf foot(p, surface);
+    if (foot.NbPoints() == 0 || foot.LowerDistance() > tolerance) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// How the target bounds the continuation of `face`, `extended` (the face
+// extended past its picked edges); when it reaches it, `result` the piece of
+// `extended` on the face's side.
+Bound bounded_face(const TopoDS_Face& face, const TopoDS_Face& extended, const ExtendTarget& target,
+                   const TopoDS_Shape& shape, TopoDS_Face& result) {
+  constexpr double kOn = 1.0e-5;
+  NCollection_List<TopoDS_Shape> tools;
+  if (target.plane) {
+    // The plane as a face reaching well past the extended face.
+    Bnd_Box box;
+    BRepBndLib::Add(extended, box);
+    const gp_Pnt low = box.CornerMin();
+    const gp_Pnt high = box.CornerMax();
+    const double size = 2.0 * low.Distance(high) + 1.0;
+    double u = 0.0;
+    double v = 0.0;
+    ElSLib::Parameters(*target.plane, gp_Pnt((low.XYZ() + high.XYZ()) / 2.0), u, v);
+    tools.Append(BRepBuilderAPI_MakeFace(*target.plane, u - size, u + size, v - size, v + size).Face());
+  } else if (!target.curves.empty()) {
+    // The curves as they fall onto the extended face along its normals,
+    // within its boundary. A curve that lies on the face's surface already
+    // (mitcad#3735) is its own fall onto it and goes to the splitter as it
+    // is, which cuts the face with its parts within it: the projection
+    // follows a curve within the face's parameters only from where it
+    // finds it and does not carry it across a periodic surface's seam, so
+    // that a closed circle or ellipse on a cylinder that ran across the
+    // seam lost its part on the face past it, the cut then not reaching
+    // across.
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(extended);
+    BRepOffsetAPI_NormalProjection projection(extended);
+    projection.SetLimit(true);
+    bool projecting = false;
+    for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      if (lies_on(edge, surface, BRep_Tool::Tolerance(edge) + BRep_Tool::Tolerance(extended))) {
+        tools.Append(edge);
+      } else {
+        projection.Add(edge);
+        projecting = true;
+      }
+    }
+    if (projecting) {
+      try {
+        projection.Build();
+      } catch (const Standard_Failure&) {
+        return Bound::Unmet;
+      }
+      if (!projection.IsDone()) {
+        return Bound::Unmet;
+      }
+      for (TopExp_Explorer e(projection.Projection(), TopAbs_EDGE); e.More(); e.Next()) {
+        tools.Append(e.Current());
+      }
+    }
+  } else {
+    tools.Append(shape);
+  }
+  if (tools.IsEmpty()) {
+    return Bound::Unmet;
+  }
+  BRepAlgoAPI_Splitter splitter;
+  const std::vector<TopoDS_Shape> pieces =
+      split_face(extended, tools, splitter, "extend: the continuation could not be cut where it meets the object");
+  const std::vector<gp_Pnt> inside = inside_points(face);
+  if (inside.empty() || pieces.empty()) {
+    throw std::runtime_error("extend: the face's side of the object could not be found");
+  }
+  // The piece that holds the face: every point inside the face on it, and
+  // as large as the face at least.
+  const TopoDS_Vertex probe = BRepBuilderAPI_MakeVertex(inside.front()).Vertex();
+  const auto holding = std::find_if(pieces.begin(), pieces.end(),
+                                    [&](const TopoDS_Shape& piece) { return distance_between(probe, piece) <= kOn; });
+  if (holding == pieces.end()) {
+    throw std::runtime_error("extend: the face's side of the object could not be found");
+  }
+  const TopoDS_Shape& source = *holding;
+  for (const gp_Pnt& point : inside) {
+    if (distance_between(BRepBuilderAPI_MakeVertex(point).Vertex(), source) > kOn) {
+      return Bound::Crosses;
+    }
+  }
+  const double area = face_area(face);
+  if (face_area(source) < area - 1.0e-6 * std::max(1.0, area)) {
+    return Bound::Crosses;
+  }
+  // The far edges of the extended face (neither end nor middle on the
+  // face) must be cut off.
+  std::vector<TopoDS_Shape> far;
+  for (TopExp_Explorer e(extended, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    if (BRep_Tool::Degenerated(edge) || among(far, edge)) {
+      continue;
+    }
+    TopoDS_Vertex a;
+    TopoDS_Vertex b;
+    TopExp::Vertices(edge, a, b);
+    const BRepAdaptor_Curve curve(edge);
+    const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
+    if (!a.IsNull() && !b.IsNull() && distance_between(a, face) > kSewing && distance_between(b, face) > kSewing &&
+        distance_between(BRepBuilderAPI_MakeVertex(middle).Vertex(), face) > kSewing) {
+      far.push_back(edge);
+    }
+  }
+  if (has_edge_among(source, images_of(splitter, far))) {
+    // Met but not cut across (a target too short, ending inside the
+    // continuation), or not met at all.
+    std::vector<TopoDS_Shape> list;
+    for (const TopoDS_Shape& tool : tools) {
+      list.push_back(tool);
+    }
+    const bool met = distance_between(extended, detail::compound_or_single(list)) <= kOn;
+    return met ? Bound::Partly : Bound::Unmet;
+  }
+  result = TopoDS::Face(source);
+  return Bound::Reached;
+}
+
 } // namespace
 
 ShapePtr offset_surface(const std::string& feature, const Shape& body, const std::vector<std::string>& faces,
@@ -1653,86 +2358,91 @@ ShapePtr ruled_surface(const Shape& body, const RuledSpec& spec) {
 
 ShapePtr extend_surface(const Shape& body, const std::vector<std::string>& edges,
                         const std::vector<OpeningEdges>& openings, double distance, ExtendMode mode) {
-  detail::require_positive("the extension", distance);
+  detail::require_finite("the extension", distance);
+  if (distance == 0.0) {
+    throw std::invalid_argument("the extension must not be zero");
+  }
   detail::require_surfaces(body.occt(), "extend");
   if (TopExp_Explorer(body.occt(), TopAbs_SOLID).More()) {
     throw std::invalid_argument("extend: the body is a solid; only surface bodies are extended");
   }
   return detail::run("extend", [&] {
-    const detail::EdgeFaces edge_faces(body);
-    std::map<int, std::array<bool, 4>> sides; // face -> sides to extend
-    // Planar faces trimmed inside their planes -> their edges to extend
-    // past (mitcad#1955).
-    std::map<int, std::vector<TopoDS_Edge>> planes;
-    // Faces extended Natural past edges that need not run along their
-    // parameter range's sides -> those edges (mitcad#2525): curved faces
-    // trimmed inside their surfaces, and planes past curved edges.
-    std::map<int, std::vector<TopoDS_Edge>> trims;
-    // The picked edges by face, in the order picked.
-    std::map<int, std::vector<int>> by_face;
-    for (const int e : picked_edges(body, edges, openings)) {
-      const std::vector<int> faces = edge_faces.at(e);
-      if (faces.size() != 1 || BRep_Tool::IsClosed(body.edge(e), body.face(faces.front()))) {
-        const std::string why = " is not on the surface's open boundary";
-        throw std::invalid_argument(
-            edge_error(body.edge_name(e), "extend: an edge" + why, "extend: edge " + body.edge_name(e) + why));
-      }
-      by_face[faces.front()].push_back(e);
-    }
-    for (const auto& [f, picked] : by_face) {
-      const TopoDS_Face& face = body.face(f);
-      std::vector<TopoDS_Edge> list;
-      for (const int e : picked) {
-        list.push_back(body.edge(e));
-      }
-      if (planar(face) && !untrimmed(face)) {
-        // Straight edges as the planar path takes them; past a curved one
-        // the plane continues as itself in every mode.
-        const bool straight = std::all_of(list.begin(), list.end(), [](const TopoDS_Edge& edge) {
-          return BRepAdaptor_Curve(edge).GetType() == GeomAbs_Line;
-        });
-        (straight ? planes : trims)[f] = list;
-        continue;
-      }
-      std::vector<int> along;
-      for (const int e : picked) {
-        along.push_back(side_of(body.edge(e), face));
-      }
-      if (mode == ExtendMode::Natural &&
-          (!untrimmed(face) || std::any_of(along.begin(), along.end(), [](int side) { return side < 0; }))) {
-        trims[f] = list;
-        continue;
-      }
-      for (std::size_t i = 0; i < picked.size(); ++i) {
-        const int e = picked[i];
-        if (along[i] < 0) {
-          const std::string why = ", which does not run along a side of its face's parameter range";
-          throw std::invalid_argument(edge_error(body.edge_name(e), "unsupported: extend of an edge" + why,
-                                                 "unsupported: extend of edge " + body.edge_name(e) + why));
-        }
-        sides[f][static_cast<std::size_t>(along[i])] = true;
-      }
-    }
+    const std::map<int, std::vector<int>> by_face = picked_by_face(body, edges, openings);
     std::vector<TopoDS_Shape> parts;
-    std::vector<Shape::NamedFace> named;
-    std::vector<TopoDS_Shape> extended;
-    for (int f = 0; f < body.face_count(); ++f) {
-      const auto found = sides.find(f);
-      const auto plane = planes.find(f);
-      const auto trim = trims.find(f);
-      const TopoDS_Shape face =
-          plane != planes.end()  ? TopoDS_Shape(extended_planar_face(body.face(f), plane->second, distance))
-          : trim != trims.end()  ? TopoDS_Shape(extended_past_trims(body.face(f), trim->second, distance))
-          : found == sides.end() ? TopoDS_Shape(body.face(f))
-                                 : TopoDS_Shape(extended_face(body.face(f), found->second, distance, mode));
-      parts.push_back(face);
-      named.push_back({face, body.face_names(f)});
-      if (plane != planes.end() || trim != trims.end() || found != sides.end()) {
-        extended.push_back(face);
+    if (distance > 0.0) {
+      parts = extended_faces(body, by_face, distance, mode);
+    } else {
+      // A setback (mitcad#3666): the strips taken off.
+      for (int f = 0; f < body.face_count(); ++f) {
+        const auto picked = by_face.find(f);
+        if (picked == by_face.end()) {
+          parts.push_back(body.face(f));
+          continue;
+        }
+        std::vector<TopoDS_Edge> list;
+        for (const int e : picked->second) {
+          list.push_back(body.edge(e));
+        }
+        parts.push_back(setback_face(body.face(f), list, -distance));
       }
     }
-    const Shape faces(detail::compound_or_single(parts), named);
-    return stitch({&faces}, joining_tolerance(body, extended));
+    return sewn_faces(body, parts, changed_parts(parts, by_face));
+  });
+}
+
+// Extend up to an object (mitcad#3666).
+ShapePtr extend_surface_to(const Shape& body, const std::vector<std::string>& edges,
+                           const std::vector<OpeningEdges>& openings, const ExtendTarget& target,
+                           ExtendMode mode) {
+  detail::require_surfaces(body.occt(), "extend");
+  if (TopExp_Explorer(body.occt(), TopAbs_SOLID).More()) {
+    throw std::invalid_argument("extend: the body is a solid; only surface bodies are extended");
+  }
+  return detail::run("extend", [&] {
+    const std::map<int, std::vector<int>> by_face = picked_by_face(body, edges, openings);
+    const TopoDS_Shape shape = target_shape(target);
+    double reach = 1.25 * target_distance(body, by_face, target, shape) + 1.0;
+    Bound worst = Bound::Unmet;
+    for (int attempt = 0; attempt < 4; ++attempt, reach *= 2.0) {
+      std::vector<TopoDS_Shape> parts;
+      try {
+        parts = extended_faces(body, by_face, reach, mode);
+      } catch (const Cancelled&) {
+        throw;
+      } catch (...) {
+        // A longer continuation than the surface allows (one that would
+        // run round onto itself): the last attempt's finding stands.
+        if (attempt == 0) {
+          throw;
+        }
+        break;
+      }
+      Bound how = Bound::Reached;
+      for (const auto& entry : by_face) {
+        const std::size_t f = static_cast<std::size_t>(entry.first);
+        TopoDS_Face piece;
+        const Bound bound = bounded_face(body.face(entry.first), TopoDS::Face(parts[f]), target, shape, piece);
+        if (bound == Bound::Crosses) {
+          throw std::invalid_argument("extend: the object to extend up to crosses the surface itself, not only its "
+                                      "continuation past the edges");
+        }
+        if (bound == Bound::Reached) {
+          parts[f] = piece;
+        } else if (how != Bound::Partly) {
+          how = bound;
+        }
+      }
+      if (how == Bound::Reached) {
+        return sewn_faces(body, parts, changed_parts(parts, by_face));
+      }
+      worst = how;
+    }
+    if (worst == Bound::Partly) {
+      throw std::invalid_argument("extend: the object to extend up to does not reach across the whole continuation "
+                                  "of the edges: the surface would run on past it beside it");
+    }
+    throw std::invalid_argument("extend: the object to extend up to does not meet the continuation of the surface "
+                                "past the edges");
   });
 }
 

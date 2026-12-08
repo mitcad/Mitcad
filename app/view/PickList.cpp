@@ -152,7 +152,11 @@ bool PickList::eventFilter(QObject* watched, QEvent* event) {
     // there is the view's again).
     const auto* mouse = static_cast<QMouseEvent*>(event);
     const QRect inScreen(mapToGlobal(QPoint(0, 0)), size());
-    if (isVisible() && !inScreen.contains(mouse->globalPosition().toPoint())) {
+    const QPoint pressed = mouse->globalPosition().toPoint();
+    // Nor on its companion (mitcad#3544: the close-up beside it).
+    const bool onCompanion = m_companion && m_companion->isVisible() &&
+                             QRect(m_companion->mapToGlobal(QPoint(0, 0)), m_companion->size()).contains(pressed);
+    if (isVisible() && !inScreen.contains(pressed) && !onCompanion) {
       closeFor(QStringLiteral("click elsewhere"));
     }
     break;

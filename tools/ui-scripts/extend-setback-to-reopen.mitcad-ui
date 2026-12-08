@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Extend's setback and To Object kept with the design (mitcad#3735): the
+# design extend-setback-to.mitcad-ui saved, opened again. The wall is as it
+# was saved (720 mm2: 5 set back at the top, down to the block's top face
+# at z = -3); Extend1 opens with its Distance of -5; Extend2 opens with
+# Extent To Object and the block's face (its preview made with it); after
+# Escape, depth -16 moves the block's top to z = -6 and the wall follows it
+# (840 mm2); saved again (extend-setback-to-reopen-check.json checks it).
+# Run after extend-setback-to.mitcad-ui by tools/ui-extend-setback-to-test.sh
+# (Linux), tools/ui-windows-extend-setback-to-test.ps1 (Windows) and
+# tools/ui-macos-extend-setback-to-test.sh (macOS).
+expect-ever 'View area' 60
+wait-idle 60
+command view.fit
+wait-idle
+expect-never 'Failed features: [^n]'
+capture-model-number area '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.area
+expect-near ${area} 720 1e-6 0.01
+
+# Extend1: Distance -5.
+expect-ever '^Timeline Extend1 at ' 30
+mark
+dblclick-logged '^Timeline Extend1 at '
+wait-log '^Editing F7 with Extend$' 30
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+expect-choice-text extent '^Distance$'
+expect-input-text distance '^-5( mm)?$'
+mark
+focus-main
+key Escape
+wait-log '^Command Extend cancelled$' 20
+wait-idle 60
+
+# Extend2: To Object, the block's face.
+expect-ever '^Timeline Extend2 at ' 30
+mark
+dblclick-logged '^Timeline Extend2 at '
+wait-log '^Editing F8 with Extend$' 30
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+expect-choice-text extent '^To Object$'
+expect-no-log '^Preview Extend: not built|^Message band: hint Extend: select object'
+mark
+focus-main
+key Escape
+wait-log '^Command Extend cancelled$' 20
+wait-idle 60
+
+# The target moved again after reopening: the wall follows it.
+mark
+model-command '{"cmd":"set_parameter","name":"depth","value":-16}'
+wait-idle 60
+expect-never 'Failed features: [^n]'
+capture-model-number area '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.area
+expect-near ${area} 840 1e-6 0.01
+capture-model-number bottom '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.bbox.min.2
+expect-near ${bottom} -6 0 0.001
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT
+# Editing the Bill of Materials (mitcad#3538, its UI test mitcad#3601) in
+# the project Bench that the wrapper makes: assembly.mitcad, open
+# (tools/ui-scripts/bom-edit-assembly.json: Base once, Rail twice and
+# Drawing1 with a Bill of Materials and its balloons), and
+# parts/bracket.mitcad, not open (tools/ui-scripts/bom-edit-bracket.json:
+# another Base, of the same id C1, and Bracket). The wrapper runs it once
+# Docked and once Floating, each on a new copy of the project.
+#   1. Design scope: Base's Part Number, Supplier and a property column
+#      (Mark) typed in their cells, each one set_property and one undo
+#      step of the design; the drawing's table shows the new number and
+#      its balloons keep their items; Undo and Redo through the design.
+#   2. Project Settings' Part numbering section: off, turned on, a prefix
+#      and a suffix, each recorded; the next number shown.
+#   3. Project scope: the rows of both designs with a Design column, the
+#      open design's unsaved number read from its window; a number another
+#      part has refused; a cell of the design that is not open set in its
+#      file; Assign Missing Part Numbers gives the three parts without one
+#      distinct numbers of the sequence, in both designs, and Project
+#      Settings shows the next one.
+# Run by tools/ui-bom-edit-test.sh (Linux) and
+# tools/ui-windows-bom-edit-test.ps1 (Windows).
+wait-idle 60
+
+# 0. The drawing before: its list's items, a balloon on each and no part
+# number in its table.
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations.type=parts_list.label '^1 Base x1; 2 Rail x2$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations '"label":"1",(?:(?!"label").)*"type":"balloon"'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations '"label":"2",(?:(?!"label").)*"type":"balloon"'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.groups '^(?!.*"text":"BASE-1")'
+
+# 1. Design scope: the cells typed in place.
+capture-undo-depth before
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+expect-log '^Build parts list view: list$'
+expect-log '^Build BOM row: 1 x Base$'
+expect-log '^Build BOM row: 2 x Rail$'
+expect-log '^Build BOM part number: Base: \(none\)$'
+expect-widget-property buildPartsList rowCount 2
+expect-widget-property buildPartsScope visible true
+expect-widget-property buildPartsAssign visible false
+# A property column, Mark: empty and settable.
+mark
+focus-widget buildPartsColumns
+key Ctrl+a
+type Mark
+key Tab
+expect-log '^Build parts list columns: Mark$'
+expect-log '^Build parts list row: Base: $'
+wait-log '^Build BOM cell Base Mark at ' 10
+# Worked out, never set: no place to edit it.
+expect-no-log '^Build BOM cell Base Quantity at '
+mark
+dialog-dblclick-logged '^Build BOM cell Base Part Number at '
+key Ctrl+a
+type BASE-1
+key Return
+wait-log '^Build BOM cell set: Base Part Number: BASE-1$' 20
+wait-log '^Build BOM part number: Base: BASE-1$' 20
+wait-idle
+mark
+dialog-dblclick-logged '^Build BOM cell Base Supplier at '
+key Ctrl+a
+type Acme
+key Return
+wait-log '^Build BOM cell set: Base Supplier: Acme$' 20
+wait-log '^Build BOM row: 1 x Base$' 20
+wait-idle
+mark
+dialog-dblclick-logged '^Build BOM cell Base Mark at '
+key Ctrl+a
+type M-7
+key Return
+wait-log '^Build BOM cell set: Base Mark: M-7$' 20
+wait-log '^Build parts list row: Base: M-7$' 20
+wait-idle
+expect-no-log '^Build BOM cell refused: '
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+# Three undo steps of the design, the values on Base itself.
+expect-undo-depth ${before} 3
+expect-model-text '{"query":"parts_list"}' rows.name=Base.part_number '^BASE-1$'
+expect-model-text '{"query":"parts_list"}' rows.name=Base.supplier '^Acme$'
+expect-model-text '{"query":"parts_list","properties":["Mark"]}' rows.name=Base.properties.Mark '^M-7$'
+# The drawing: the number in its table, the items and balloons as before.
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.groups '"text":"BASE-1"'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations.type=parts_list.label '^1 Base x1; 2 Rail x2$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations '"label":"1",(?:(?!"label").)*"type":"balloon"'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations '"label":"2",(?:(?!"label").)*"type":"balloon"'
+# Undo and Redo through the design.
+command edit.undo
+wait-idle
+expect-model-text '{"query":"parts_list","properties":["Mark"]}' rows.name=Base.properties.Mark '^(null)?$'
+command edit.redo
+wait-idle
+expect-model-text '{"query":"parts_list","properties":["Mark"]}' rows.name=Base.properties.Mark '^M-7$'
+
+# 2. Project Settings' Part numbering section.
+mark
+command file.project_settings
+focus-dialog '^Project Settings - Bench$'
+wait-log '^Project Settings part numbering: off$' 10
+wait-idle
+expect-widget-property projectPartNumbering checked false
+expect-widget-property projectPartNumberPrefix enabled false
+mark
+button '^Number parts automatically$'
+wait-log '^Project Settings: part numbering on, prefix .., suffix .., 4 digits, recorded: [0-9a-f]{7}$' 20
+wait-log '^Project Settings part numbering: on, next 0001$' 10
+expect-widget-property projectPartNumbering checked true
+expect-widget-property projectPartNumberPrefix enabled true
+mark
+focus-widget projectPartNumberPrefix
+key Ctrl+a
+type BN-
+key Tab
+wait-log '^Project Settings: part numbering on, prefix .BN-., suffix .., 4 digits, recorded: [0-9a-f]{7}$' 20
+mark
+focus-widget projectPartNumberSuffix
+key Ctrl+a
+type -A
+key Tab
+wait-log '^Project Settings: part numbering on, prefix .BN-., suffix .-A., 4 digits, recorded: [0-9a-f]{7}$' 20
+wait-log '^Project Settings part numbering: on, next BN-0001-A$' 10
+mark
+key Escape
+wait-log '^Project Settings closed$' 10
+focus-main
+wait-idle
+
+# 3. Project scope.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+expect-widget-property buildPartsScope visible true
+expect-widget-property buildPartsAssign visible true
+mark
+qt-choice buildPartsScope 'Project'
+wait-log '^Build BOM scope: project$' 10
+wait-log '^Build BOM project row: bracket: 1 x Bracket$' 60
+expect-log '^Build BOM project row: assembly: 1 x Base$'
+expect-log '^Build BOM project row: assembly: 2 x Rail$'
+expect-log '^Build BOM project row: bracket: 1 x Base$'
+expect-widget-property buildPartsList rowCount 4
+# The open design's unsaved number, from its window.
+expect-log '^Build BOM part number: assembly/Base: BASE-1$'
+expect-log '^Build BOM part number: bracket/Base: \(none\)$'
+wait-idle
+# The open design's number typed on the other design's Base (the same id
+# C1): refused while the project numbers its parts.
+mark
+dialog-dblclick-logged '^Build BOM cell bracket/Base Part Number at '
+key Ctrl+a
+type BASE-1
+key Return
+wait-log '^Build BOM cell refused: Base Part Number: BASE-1 is taken$' 10
+wait-log '^Build BOM part number: bracket/Base: \(none\)$' 20
+expect-widget-property buildPartsNote visible true
+wait-idle
+# A cell of the design that is not open: set in its file, saved.
+mark
+dialog-dblclick-logged '^Build BOM cell bracket/Bracket Supplier at '
+key Ctrl+a
+type Bolt Co
+key Return
+wait-log '^Build BOM: parts/bracket[.]mitcad changed and saved: Set Supplier of Bracket$' 60
+wait-log '^Build BOM cell set: parts/bracket[.]mitcad/Bracket Supplier: Bolt Co$' 60
+wait-log '^Build BOM project row: bracket: 1 x Bracket$' 60
+wait-idle
+# Assign Missing Part Numbers: Rail, the other Base and Bracket, each a
+# number of its own, in the design's window and in the file.
+mark
+button '^Assign Missing Part Numbers$'
+wait-log '^Part numbers reserved: BN-0001-A, BN-0002-A, BN-0003-A$' 60
+wait-log '^Build BOM: assembly[.]mitcad changed in its window: Assign Part Numbers$' 60
+wait-log '^Build BOM: parts/bracket[.]mitcad changed and saved: Assign Part Numbers$' 60
+wait-log '^Build BOM assign: assembly[.]mitcad: 1 number\(s\)$' 60
+wait-log '^Build BOM assign: parts/bracket[.]mitcad: 2 number\(s\)$' 60
+wait-log '^Build BOM part number: bracket/Bracket: BN-000[123]-A$' 60
+expect-log '^Build BOM part number: assembly/Base: BASE-1$'
+expect-log '^Build BOM part number: assembly/Rail: BN-000[123]-A$'
+expect-log '^Build BOM part number: bracket/Base: BN-000[123]-A$'
+expect-no-log '^Build BOM shared part numbers: '
+expect-no-log '^Build BOM assign refused: '
+wait-idle
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+# The open design's new number in the drawing's table too.
+expect-model-text '{"query":"parts_list"}' rows.name=Rail.part_number '^BN-000[123]-A$'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.groups '"text":"BN-000[123]-A"'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations.type=parts_list.label '^1 Base x1; 2 Rail x2$'
+# The sequence moved past the numbers given.
+mark
+command file.project_settings
+focus-dialog '^Project Settings - Bench$'
+wait-log '^Project Settings part numbering: on, next BN-0004-A$' 10
+key Escape
+wait-log '^Project Settings closed$' 10
+focus-main
+expect-never 'Parts list not read|^Build BOM: .* not read: |^Part numbers not read: '

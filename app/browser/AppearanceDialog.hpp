@@ -19,6 +19,7 @@ class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -90,7 +91,16 @@ private:
 
   void addNumber(QFormLayout* form, const char* key, const QString& label, double low, double high,
                  double step, const QString& tip);
-  void addColor(QFormLayout* form, const char* key, const QString& label);
+  // A colour field in a row of its own, or with `beside` at the end of
+  // that row after a label of its own (the tint beside the base color,
+  // mitcad#3712, which adds no height); returns the row.
+  QHBoxLayout* addColor(QFormLayout* form, const char* key, const QString& label, QHBoxLayout* beside = nullptr);
+  // The colour a colour field shows of `a`: its base colour, its
+  // emission colour or its texture's tint (mitcad#3712).
+  static QColor fieldColor(const Appearance& a, const char* key);
+  // A colour field's new colour sent to the model: the tint as a field
+  // of the texture, the others as the appearance's.
+  void changeColor(const char* key, const QColor& color);
   const Appearance* current() const;
   // Whether the model can change now; else says so.
   bool canChange();
@@ -136,6 +146,7 @@ private:
   QComboBox* m_class = nullptr; // what it is a look of (mitcad#1102)
   QVector<NumberField> m_numbers;
   QVector<ColorField> m_colors;
+  QLabel* m_tintLabel = nullptr; // the texture's tint (mitcad#3712), shown with a texture
   QLabel* m_info = nullptr;
   QLineEdit* m_texturePath = nullptr;
   QPushButton* m_textureChoose = nullptr;

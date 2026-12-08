@@ -368,36 +368,59 @@ start) on `sketch-fit-on-edit.json`.
 
 The Sketch Palette's **Show points** (`palettePoints`,
 `SketchController::setShowPoints`; mitcad#1705, GitHub mitcad/Mitcad#262)
-is on by default and remembered per user (settings `sketch/showPoints`):
-every sketch opens as it was last set. Off, the end points, center points
-and lone sketch points of every shown sketch, the edited one and the
-finished ones (mitcad#1764, GitHub mitcad/Mitcad#290), are drawn without
-their markers (`OcctViewer::setSketchPointsHidden`: an empty marker image,
-so that the points stay in the scene and the view still detects and picks
-them), and the overlay paints no markers over a highlighted curve's points
-either. Everything else on points works as before: in the edited sketch
-the point under the pointer is drawn as the hover (its ball), selected
-points get their balls in and outside sketch mode, the tools snap to
-points, points are dragged, and constraints take them. Finishing the sketch
-keeps its points as the setting says, so that a sketch finished with Show
-points off stays without point markers until Show points is checked again
-in any sketch. 3D sketches keep their point markers (their palette has no
-Show points; `SketchEntityDisplay::spatial`). The setting is one per user:
-the view sets it as the window opens (`SketchController`'s constructor),
-and a change in one document window applies to the others too
-(`SketchController::applyShowPoints`). The palette is no taller for the
-box: Look At shares the 3D Sketch box's row, so that the Create buttons
-stay in sight in a 1024x768 window (`app.ui-windows-sketch-palette-create`).
-Logs: `Sketch Sketch1 opens with Show points on|off` as a sketch opens,
-`Show points on|off` when the checkbox changes it, and `Sketch point
-markers: <n> drawn, <m> hidden` whenever the view's count changes; the UI
-test step `expect-sketch-point-markers <sketch uid> drawn|hidden` checks
-one sketch's points in the view and logs `TestDriver: sketch F1 point
-markers: <n> drawn, <m> hidden`. Tests (on, off with a hover, a drag and a
-selection, finished off with another sketch shown, remembered, on again in
-the other sketch and finished):
-`tools/ui-sketch-show-points-test.sh` and `app.ui-windows-sketch-show-points`
-(the shared script `tools/ui-scripts/sketch-show-points.mitcad-ui`).
+is off by default since mitcad#3625. It starts from Preferences › Sketch ›
+**Show sketch points** (`showSketchPoints`, settings
+`sketch/showSketchPoints`, off by default; `sketch::showSketchPoints`), and
+a change in the palette holds for the rest of the session in every
+document window (`sketch::sessionShowPoints`): the preference is what is
+saved. The palette's own saved `sketch/showPoints` of before is no longer
+read (its false meant the new default; its true does not turn the markers
+on). Off, the points on curves (a curve's start, end, major, apex,
+control, fit and handle points) of every shown sketch, the edited one, the
+finished ones (mitcad#1764, GitHub mitcad/Mitcad#290) and 3D sketches
+(mitcad#3625), are drawn without their markers
+(`OcctViewer::setSketchPointsHidden`: an empty marker image, so that the
+points stay in the scene and the view still detects and picks them), and
+the overlay paints no markers over a highlighted curve's points either.
+Only those (mitcad#3669): a circle's, arc's or ellipse's center point keeps
+its marker (the overlay paints it over a highlighted curve too), and a lone
+point, one no curve refers to, is drawn as a small cross in its marker's
+color (`sketch::pointCrossImage`), so that it can still be found
+(`framework/ModelShapes`' `sketchEntities` and `spatialSketchEntities` tell
+them apart: `SketchEntityDisplay::centre` and `lone`). Everything else on
+points works as before: in the edited 2D sketch the point under the
+pointer is drawn as the hover (its ball), in an edited 3D sketch too (its
+overlay's ball, `Sketch3dController::hoverPoint`), selected points get
+their balls in and outside sketch mode, the tools snap to points, points
+are dragged, and constraints take them. Finishing the sketch keeps its
+points as Show points says. The view takes Show points as the window opens
+(`SketchController`'s constructor), a change in one document window's
+palette applies to the others too (`SketchController::applyShowPoints`),
+and a change of the preference (saved in Preferences, restored by Restore
+Defaults or imported) resets every window's Show points to it at once
+(`SketchPreferenceNotifier::sketchPointsChanged`). The palette is no taller
+for the box: Look At shares the 3D Sketch box's row, so that the Create
+buttons stay in sight in a 1024x768 window
+(`app.ui-windows-sketch-palette-create`). Logs: `Sketch Sketch1 opens with
+Show points on|off` as a sketch opens, `Show points on|off` when the
+checkbox changes it, `Preferences: show sketch points on|off` when the
+preference does, `3D sketch hover ball: p2` when an edited 3D sketch's
+hidden point comes under the pointer, and `Sketch point markers: <n> drawn,
+<m> hidden (centres <c>, crosses <k>)` whenever the view's count changes;
+the UI test step `expect-sketch-point-markers <sketch uid> drawn|hidden`
+checks one sketch's points in the view (drawn: no point hidden and no
+cross; hidden: no point on a curve drawn) and logs `TestDriver: sketch F1
+point markers: <n> drawn, <m> hidden (centres <c>, crosses <k>)`. Tests
+(first start, from settings whose old `sketch/showPoints` is true: no
+markers on the points on curves of the 2D sketches nor the 3D sketch, the
+circle's center marker and the lone points' crosses, the 3D sketch's hover
+ball and the Line tool's snap to its point, the 2D sketch's hover, drag
+and selection of hidden points, the palette on for the session, the
+preference turned on with a sketch open; second start: kept, then off):
+`tools/ui-sketch-show-points-test.sh`, `app.ui-windows-sketch-show-points`
+and `app.ui-macos-sketch-show-points` (the shared scripts
+`tools/ui-scripts/sketch-show-points.mitcad-ui` and
+`sketch-show-points-restart.mitcad-ui`).
 
 `sketch::SketchController` is sketch mode: an event filter on the view's
 mouse events; it keeps the edited sketch as the `sketch` query gives it
@@ -854,10 +877,10 @@ the palette without the scroll area, keeps it as the palette's last row.
   command runs, the command's action is checkable and checked, so its
   ribbon button, its menu entry and its palette button show it; it is
   made uncheckable again when the tool ends, so the menus show no check
-  boxes beside the tools that are off. In the Floating layout the
-  palette's flat buttons show checked as the ribbon's do, tinted and
-  outlined in the accent color (`SketchPalette::styleButton`, set again
-  when the palette changes). A click on a Create button starts its tool
+  boxes beside the tools that are off. In both layouts (the Docked one
+  since mitcad#3709) the palette's flat buttons show checked as the
+  ribbon's do, tinted and outlined in the accent color, never filled
+  (`SketchPalette::styleButton`, set again when the palette changes). A click on a Create button starts its tool
   as the ribbon's does.
 
 Logs, for UI tests: `Palette create tools: line, point, rectangle, circle,
@@ -896,7 +919,7 @@ Diameter Circle), Arcs (default 3-Point Arc), Other Geometry (Ellipse, the
 polygons, the slots, the splines; no default), Text, Patterns
 (Rectangular Pattern, Circular Pattern, Mirror; no default), Project / Include
 (Project, Intersect, Clean Up Projections, Clean Up Stale Projections,
-Project Again);
+Project Again, Trace Image (mitcad#2674));
 Sketch Dimension follows on its own. Offset, Edit Pattern, Edit
 Offset and Edit Text are in MODIFY. The toolbar row has the Lines split
 button, the Point button, the other three split buttons (Rectangles,
@@ -2482,7 +2505,7 @@ unless the preview failed; mitcad#2069, GitHub mitcad/Mitcad#474) is
 drawn with a fill as faint as the joint highlight's tint
 (`kLightTransparency`), keeps its face boundaries in the input's color at
 the highlight width, and gets no copy through the bodies, so that an
-Extrude Join's target (Local bodies, `Input2`) no longer reads as red and
+Extrude Join's target (Local Bodies, `Input2`) no longer reads as red and
 no longer lies over the blue added material. The idle selection keeps its
 look and its copy. Tests: `tools/ui-extrude-join-tint-test.sh`,
 `app.ui-windows-extrude-join-tint` and `app.ui-macos-extrude-join-tint`,
@@ -5922,8 +5945,8 @@ isolationTargets`, by its path, so not one reached only through a parent,
 a child or a body; `BrowserNode::isolatedTarget`) shows the `filter` icon in
 the accent color left of its eye, with the tooltip *Isolated component*,
 whatever its eye shows. In Classic it is in a slot before the eye in the
-row's decoration (`EyeIconEngine::setMarkerSlot`), which every row with an
-eye keeps while anything is isolated (`BrowserDelegate::setMarkerSlot`, set
+row's decoration (`EyeIconEngine::setMarkerSlots`), which every row with an
+eye keeps while anything is isolated (`BrowserDelegate::setMarkerSlots`, set
 by `rebuild`), so that the eyes stay in line; on Right it is the column's
 leftmost part on that row (`BrowserDelegate::Parts::isolated`; ui-conventions, Browser
 rows). Logged when it comes and goes (`Browser isolated marker
@@ -6540,8 +6563,14 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   `active` already. A refused activation shows the model's reason as any
   refused command; the move stays and the dialog closes, so that it is
   neither repeated nor undone. Unchecked, canceled and refused moves
-  activate nothing. Log line: `Activated Bracket after the move`. Test:
-  `app.unit` (`moveToComponentTests`). These explicit moves send `destination`; Hybrid
+  activate nothing. Log lines: `Activated Bracket after the move`, and
+  the Browser's `Browser active component: Root/Bracket:1` (the rows
+  whose Activate radio button is on, when they change; mitcad#3637).
+  Tests: `app.unit` (`moveToComponentTests`) and
+  `tools/ui-move-activate-destination-test.sh` (Floating and Docked:
+  unchecked, checked and Create New moves dragged in the Browser, the
+  active component in the Browser and the model, and where the next
+  Offset Plane goes). These explicit moves send `destination`; Hybrid
   Assembly keeps its automatic new-component behavior. Move the Features
   That Made It into the Component uses `move_history_into_component` for a
   `component_from_bodies` feature. Log lines: `Hybrid assembly question: Root
@@ -6991,7 +7020,13 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   library's are read-only; New is `create_appearance` with `based_on` the
   selected one (named "<name> Copy"), each field change one
   `edit_appearance` undo step (colors as `#rrggbb` or from a color
-  dialog), Delete `delete_appearance`. **Class** (`appearanceClass`,
+  dialog), Delete `delete_appearance`. **Tint** (`appearance_tint`,
+  mitcad#3712), beside Base color in its row (both hex fields narrower,
+  so that the form keeps its height and the dialog's body fits without
+  scrolling) and shown while the appearance has a texture, is the
+  texture's `tint`: the listed texture sent back with it
+  (logged `Appearance <id> texture tint [[r,g,b]]`; white is not kept), the
+  swatch and preview showing the image times it. **Class** (`appearanceClass`,
   mitcad#1102: Metal, General Plastic, FDM Plastic, Resin, Wood or Other; the
   library's shown, disabled) is `edit_appearance`'s `class` (logged
   `Appearance <id> class = fdm_plastic`): a material's Add… and the
@@ -8675,9 +8710,10 @@ build with a message.
   `height`: the room above the cells, 0: no limit, mitcad#2912), for a
   foot Pitch X and Y, Footprint X and Y and Height (its `height`, where
   the component's size gives a wrong one; 0: from its size); the
-  feature's `mount`. Pitch, Cells and Footprint take expressions of the
-  design's parameters as other value fields do (`Cols`, Formula Editor;
-  mitcad#2691): a number with or without a unit is written as a number,
+  feature's `mount`. Pitch, Cells, Footprint and the heights take
+  expressions of the design's parameters as other value fields do
+  (`Cols`, Formula Editor; mitcad#2691, the heights mitcad#2949): a
+  number with or without a unit is written as a number,
   anything else as typed, and edited again it shows as typed.
   Logged as `Added joint
   origin JointOrigin1: origin (0, 0, 0), normal (0, 0, 1), mount head
@@ -8849,23 +8885,36 @@ build with a message.
   `motion/MotionStudyDialog`, mitcad#454): a panel beside the window, not a
   command (the window stays usable; a command or a sketch pauses it): the
   study (the first, or a new `Study1` when there is none; the browser's
-  Play opens another), Steps, the step slider, Play/Pause (Alt+P), Loop,
+  Play opens another), Steps, the step slider (Step, Alt+S: arrows, Page
+  Up/Down by 10, Home, End), Play/Pause (Alt+P), Loop,
   Speed (0.25x to 4x of one step per 40 ms frame), the keys per joint
-  motion with their points and the value at the step, Add Key (Alt+K: the
-  joint motion chosen at the current step, with the typed Value (Alt+V)
-  or where the joint is), Remove Key (the selected row's point at the
-  step) and Keep Position (Alt+T: `play_study` to the shown step, one undo
-  step, then it closes). Each frame and each slider move is the `preview`
-  of `play_study` from the step shown before, shown through its
+  motion (one row each, listing all its points as `step: value` in the
+  order of their steps) and the value at the step, Add Key (Alt+K: the
+  joint motion chosen at the current step, with the typed Value (Alt+V;
+  a typographic minus `−` is read as `-`) or where the joint is; the
+  study's first keyed motion is chosen when it opens, and a row chosen in
+  the list chooses its motion), Remove Key (the selected row's point at
+  the step) and Keep Position (Alt+T: `play_study` to the shown step, one
+  undo step, then it closes). Each frame and each slider move is the
+  `preview` of `play_study` from the step shown before, shown through its
   `placements` on the bodies as shown when the panel opened; a contact
   pauses it at the step where the bodies touch, and the panel says where.
-  Closing it (Close, Esc) clears the preview. Logs: `Motion study Open
-  opened: 20 steps, 2 keys`, `Playing Open from step 0`, `Played Open to
-  step 20: Joint1 tx 15 mm, Joint2 rz 90 deg`, `Paused Open at step 7
-  (paused): …`, `Playback of Push stopped at step 5.005: stopped at
-  contact: …`, `Key added to Open: Joint1 tx at step 0: 5 mm`, `Kept Open
-  at step 20: …`, `Motion study Open closed`. Tests:
-  `tools/ui-motion-study-test.sh`, `tools/ui-contact-test.sh`.
+  A job in the background gives way to a frame; a slider move refused
+  while the design computes puts the slider back at the step shown and
+  says so in the panel. Add Key (mitcad#3728) ends a playback first and
+  keys the step shown, chooses the motion's row and says in the panel how
+  many keys the motion has; a refused key says why in the panel (the
+  window's refusal, also a busy design). Closing it (Close, Esc) clears
+  the preview. Logs: `Motion study Open opened: 20 steps, 2 keys`, `Keys
+  of Joint1 tx in Open: 0: 0 mm, 20: 15 mm` (each keyed motion when it
+  opens, the keyed one after Add Key), `Motion study Open shows step 7:
+  Joint1 tx 5.25 mm, …` (a slider move), `Playing Open from step 0`,
+  `Played Open to step 20: Joint1 tx 15 mm, Joint2 rz 90 deg`, `Paused
+  Open at step 7 (paused): …`, `Playback of Push stopped at step 5.005:
+  stopped at contact: …`, `Key added to Open: Joint1 tx at step 0: 5 mm`,
+  `Key not added to Open: Joint1 tx at step 4: …`, `Kept Open at step 20:
+  …`, `Motion study Open closed`. Tests: `tools/ui-motion-study-test.sh`,
+  `tools/ui-contact-test.sh`.
 - **Exploded views** (mitcad#2113; the model's side in commands.md,
   "Exploded views"):
   - **Explode…** (`assemble.explode`, `MainWindowExplode.cpp`,
@@ -18274,18 +18323,39 @@ when no dot was ever shown or clicked.
 An edit opens with Keep Selected when the split has a `keep` and sends
 that `keep` as it is until a dot is clicked; Pieces shows the numbers of
 the pieces its first preview keeps. Picking other bodies or another tool
-sets Keep back to All Pieces and clears Pieces (the pieces are new; that
-preview lists them for the next Selected); a changed offset, extension or
-direction keeps the picks, as the model finds the kept pieces again.
-Changing Keep clears Pieces. The log line of a click is
-`Split Body Pieces: 1` (UI tests).
+forgets the pieces chosen: when some were chosen (numbers in Pieces, or
+an edited split's own `keep`), Keep goes back to All Pieces and Pieces is
+cleared (the pieces are new; that preview lists them for the next
+Selected). Keep Selected with no piece chosen yet stays Selected
+(mitcad#3745, GitHub mitcad/Mitcad#1303: Keep set before the tool is
+picked): the first preview of the new bodies and tool is one of every
+piece, only to list them (`PieceChoices::listed`; `previewReported` builds
+again at once, so it is never drawn and OK never takes it), and the panel
+then asks for the dots as above. The command session redraws the view's
+handles and toggles whenever `previewReported` changes the inputs, so the
+dots of the listed pieces show although no preview is drawn. A changed offset, extension or direction
+keeps the picks, as the model finds the kept pieces again. Changing Keep
+clears Pieces. The log line of a click is `Split Body Pieces: 1` (UI
+tests).
+
+Several faces picked as the Splitting Tool, all of them faces of the
+Bodies to Split, are picks meant as the pieces to keep: the panel refuses
+them with `Several faces of the body being split make no splitting tool:
+pick one plane, face or body. To keep only some of the solids and sheets
+that a body holds apart, set Type to Separate Pieces.` (mitcad#3745), on
+the Splitting Tool, instead of the general `Select one plane, face or
+body, or sketch curves of one sketch.` of `toolOf`
+(`commands/CommandSupport.cpp`), which other several picks still get.
 
 The UI tests `tools/ui-scripts/split-body-keep-selected.mitcad-ui` (a
 box split by a plane, Keep Selected, the dot of one piece clicked: one
-body after OK, half the box) and
+body after OK, half the box),
 `tools/ui-scripts/split-body-keep-all.mitcad-ui` (Keep left at All
-Pieces, OK without a click: both pieces remain) run them on the real
-kernel.
+Pieces, OK without a click: both pieces remain) and
+`tools/ui-scripts/split-body-keep-before-tool.mitcad-ui` (Keep Selected
+before the tool, Keep still Selected after the plane is picked and a dot
+clicked; two faces of the box as the tool refused with the Separate
+Pieces message) run them on the real kernel.
 
 ### Split Body's tools of other components
 
@@ -18348,6 +18418,14 @@ A:1, and the cut following A:1 moved 5 mm up.
 - The view's camera stays where it is, so the design shows turned against
   the origin and the grid; named views (`Home` among them) turn with the
   design.
+- The previews run through `DocumentHost::runPreviewCommand`
+  (mitcad#3715): a refused turn is said in the dialog's details only, not
+  in the message band, so Cancel leaves no error behind; a previewed turn
+  puts nothing right. OK calls `commandApplied`, which puts right an
+  earlier refusal of Reorient Design (an agent's, over MCP, too) in the
+  band and the Docked status line, as the command's success outside the
+  dialog does (docs/ui-conventions.md, "The message band"); logged
+  `Command applied: command/reorient_design/design`.
 
 Logs: `Reorient Design dialog opened`, `Reorient Design preview: <turn>:
 <n> features, <n> moves, <n> components`, `Reorient Design preview refused:
@@ -18355,6 +18433,8 @@ Logs: `Reorient Design dialog opened`, `Reorient Design preview: <turn>:
 Design: <turn>` (`90 degrees about X`, `XZ becomes XY`) and for each placed
 body `Reorient Design body <name>: box (x, y, z) - (x, y, z)` (in the
 design's coordinates, to 1e-6 mm). Tests: `tools/ui-reorient-design-test.sh`,
+`tools/ui-reorient-refusal-put-right-test.sh` (mitcad#3715: a refused turn
+put right by the next one, over MCP and from the dialog),
 `tools/ui-windows-reorient-design-test.ps1` (ctest
 `app.ui-windows-reorient-design`; the root's menu cannot open in session 0,
 so the command comes from a shortcut there).
@@ -18711,7 +18791,9 @@ model's `profile` query names the region a key means now
   row in words: `1. Body3`, `2. Face of Body1`, as the idle card names
   them (`CommandContext::itemText`), never a topological name, an id or a
   coordinate. Its ✕ (`remove_pick_<input>`) takes out the row chosen. One
-  open or closed state serves every list of every panel (about 70 inputs
+  open or closed state serves every list of every panel (an operation's
+  target bodies have a state of their own, mitcad#3545, COMMANDS.md "An
+  operation's target bodies in a row of their own"; about 70 inputs
   of several picks), closed by default so that panels keep their size,
   remembered in the settings (`commandPanel/picksShown`, in Export
   Settings' layout group): opening the list in one panel opens it in every

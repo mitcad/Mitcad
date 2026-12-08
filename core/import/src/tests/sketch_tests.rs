@@ -307,6 +307,9 @@ fn light_bulbs_are_kept_where_they_differ_from_the_default() {
             construction_shown: 1,
             construction_shown_in_file: 1,
             differ_from_file: 0,
+            sketch_folders_hidden: 0,
+            body_folders_hidden: 0,
+            construction_folders_hidden: 0,
         }
     );
     assert!(

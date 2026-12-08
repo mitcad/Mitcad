@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy's point picks on a converted mesh (mitcad#3544, GitHub
+# mitcad/Mitcad#1191): the input script of tools/ui-move-point-close-up-test.sh
+# on the design tools/ui-scripts/move-point-close-up.json makes: a faceted
+# solid from a mesh (F5.b0, a block 2..22 in x and y, 0..20 in z, with a
+# 0.5 mm cube on its corner), whose corners at the tip lie a few pixels
+# apart in the isometric view; the nearest to the eye is (22, 21.5, 20.5).
+#   1. Bodies, Point to Point, Origin Point active: the pointer over the tip
+#      marks the point a click takes ("View point pick cue").
+#   2. A press held still there lists the corners under it and shows the
+#      close-up beside the list, with a mark per point; the pointer over the
+#      list's second row marks that point in the close-up and in the view,
+#      over the close-up's first mark the first row; a click on that mark
+#      fills Origin Point with the nearest corner, as its row would, and
+#      the close-up closes with the list.
+#   3. Target Point active: held again, Esc closes the list and the
+#      close-up and fills nothing; the origin clicked is the Target Point.
+#   4. Along All, OK: the tip's corner at the origin (the body from (-20,
+#      -19.5, -20.5) to (0, 0.5, 0)).
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+expect-shown-body F5.b0 - 8000.125 2 2 0 22 22 20.5
+# Zoomed out about the block's middle (3 notches, 1.45 times farther):
+# the tip nearer the view's middle, so that the close-up has room beside
+# the list in a small window too (Windows' 1024 x 768 screen: "Pick
+# close-up: no room" with the tip by the view's right edge).
+wheel-view-point 12,12,10 -3
+wait-idle
+# Panned left (middle button): the list and the close-up clear of the
+# command card at the view's right (Windows: a list under the card takes
+# no hover).
+drag-view-point 12,12,10 -250 0 middle
+wait-idle
+
+# --- 1. Move/Copy on the body, Point to Point, Origin Point active.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+mark
+click-view-point 12,12,20
+wait-log '^Move/Copy Objects: 1 body'
+wait-idle
+mark
+qt-choice input_type 'Point to Point'
+wait-log '^Move/Copy: Move Type = Point to Point$'
+wait-idle
+mark
+click-logged '^Panel Move/Copy input from at '
+wait-idle
+mark
+move-view-point 22,21.5,20.5
+wait-log '^View point pick cue: vertex \S+ of F5[.]b0 at [0-9]+,[0-9]+$'
+screenshot-view '${MITCAD_TEST_WORK}/move-point-cue.png'
+
+# --- 2. Held: the list and the close-up beside it.
+mark
+hold-view-point 22,21.5,20.5
+wait-log '^Pick list at [0-9]+,[0-9]+: [2-9][0-9]* items: vertex \S+ of F5[.]b0 '
+capture tip '^Pick list row 1 vertex (\S+) of F5[.]b0 '
+wait-log '^Pick close-up at [0-9]+,[0-9]+: [0-9]+x[0-9]+, 2x of [0-9]+x[0-9]+ at [0-9]+,[0-9]+: [2-9][0-9]* points$'
+wait-log '^Pick close-up point 1 vertex ${tip:re} of F5[.]b0 \[.*\] at [0-9]+,[0-9]+$'
+wait-log '^Pick close-up point [2-9][0-9]* vertex \S+ of F5[.]b0 '
+expect-no-log '^Move/Copy Origin Point: '
+screenshot-view '${MITCAD_TEST_WORK}/move-point-close-up.png'
+# The list's second row: that point marked in the close-up and in the view.
+mark
+hover-logged '^Pick list row 2 '
+wait-log '^Pick list hover vertex \S+ of F5[.]b0$'
+wait-log '^Pick close-up shows 2$'
+wait-log '^View point pick cue: vertex \S+ of F5[.]b0 at '
+# The close-up's first mark: the first row.
+mark
+hover-logged '^Pick close-up point 1 '
+wait-log '^Pick list hover vertex ${tip:re} of F5[.]b0$'
+wait-log '^Pick close-up shows 1$'
+wait-log '^View point pick cue: vertex ${tip:re} of F5[.]b0 at '
+screenshot-view '${MITCAD_TEST_WORK}/move-point-close-up-hover.png'
+# Its click: Origin Point, as the row's would.
+mark
+click-logged '^Pick close-up point 1 '
+wait-log '^Pick list chose vertex ${tip:re} of F5[.]b0 '
+wait-log '^Pick list closed: chosen$'
+wait-log '^Pick close-up closed$'
+wait-log '^Move/Copy Origin Point: 1 vertex \[vertex ${tip:re} of F5[.]b0\]$'
+wait-idle
+
+# --- 3. Target Point: Esc closes the list and the close-up; the origin.
+mark
+click-logged '^Panel Move/Copy input to at '
+wait-idle
+mark
+hold-view-point 22,21.5,20.5
+wait-log '^Pick close-up at '
+key Escape
+wait-log '^Pick list closed: Esc$'
+wait-log '^Pick close-up closed$'
+wait-idle
+expect-no-log '^Move/Copy Target Point: '
+mark
+click-view-point 0,0,0
+wait-log '^Move/Copy Target Point: 1 '
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+
+# --- 4. Along All (the default), OK: the tip's corner at the origin.
+expect-shown-body F5.b0 - 8000.125 -20 -19.5 -20.5 0 0.5 0
+mark
+key Return
+wait-log '^Moved '
+wait-idle
+expect-shown-body F5.b0 - 8000.125 -20 -19.5 -20.5 0 0.5 0
+expect-never 'OCCT view event failed|Recompute failed|Close-up failed|TestDriver: FAIL'

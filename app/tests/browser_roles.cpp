@@ -51,10 +51,13 @@ struct StyleOptionAccess : QStyledItemDelegate {
 using InitStyleOption = void (QStyledItemDelegate::*)(QStyleOptionViewItem*, const QModelIndex&) const;
 
 // A row's look: its name's colour and its light bulb's icon name (eye,
-// eye-off, eye-half; empty without a bulb).
+// eye-off, eye-half; empty without a bulb), and its decoration's width at
+// 16 px icons (the Classic eye's markers' slots before the bulb,
+// mitcad#3243, mitcad#3604).
 struct Look {
   QColor text;
   QString bulb;
+  int decoration = 0;
 };
 
 Look look(QTreeWidget* tree, const QModelIndex& index) {
@@ -72,6 +75,7 @@ Look look(QTreeWidget* tree, const QModelIndex& index) {
   (delegate->*initStyleOption)(&option, index);
   found.text = option.palette.color(QPalette::Text);
   found.bulb = option.icon.name();
+  found.decoration = option.decorationSize.width();
   return found;
 }
 
@@ -282,6 +286,144 @@ void usedSketchesTests() {
   CHECK(!rows.contains(QStringLiteral("Root/Features")));
 }
 
+// An isolated body's marker (mitcad#3604, GitHub mitcad/Mitcad#1213): a
+// body row is marked by its exact body uid and occurrence path in the
+// isolation, as Isolate from the view's menu, a Browser row or the command
+// leaves it; not the same body in another placement, nor a body shown
+// through an isolated occurrence. A top-level body, several targets, and a
+// target that is also unselectable (both markers, two slots before every
+// Classic eye while it is).
+void isolatedBodyMarkerTests(const DocumentSnapshot& base) {
+  DocumentSnapshot snapshot = base;
+  DocumentSnapshot::Occurrence second = snapshot.occurrences.at(0);
+  second.uid = QStringLiteral("O2");
+  second.name = QStringLiteral("Bracket:2");
+  second.path = QStringLiteral("O2");
+  snapshot.occurrences.append(second);
+  SelectionItem block;
+  block.kind = SelectKind::Body;
+  block.owner = QStringLiteral("F2.b0");
+  block.occurrence = QStringLiteral("O1");
+  SelectionItem glass;
+  glass.kind = SelectKind::Body;
+  glass.owner = QStringLiteral("F1.b0");
+  SelectionItem bracket;
+  bracket.kind = SelectKind::Component;
+  bracket.occurrence = QStringLiteral("O1");
+
+  // The matching itself.
+  CHECK(DocumentSnapshot::isolationTargetsBody({block}, QStringLiteral("F2.b0"), QStringLiteral("O1")));
+  CHECK(!DocumentSnapshot::isolationTargetsBody({block}, QStringLiteral("F2.b0"), QStringLiteral("O2")));
+  CHECK(!DocumentSnapshot::isolationTargetsBody({block}, QStringLiteral("F2.b0"), QString()));
+  CHECK(!DocumentSnapshot::isolationTargetsBody({block}, QStringLiteral("F1.b0"), QStringLiteral("O1")));
+  CHECK(DocumentSnapshot::isolationTargetsBody({glass}, QStringLiteral("F1.b0"), QString()));
+  CHECK(!DocumentSnapshot::isolationTargetsBody({bracket}, QStringLiteral("F2.b0"), QStringLiteral("O1")));
+  CHECK(!DocumentSnapshot::isolationTargetsBody({bracket}, QString(), QStringLiteral("O1")));
+  CHECK(!DocumentSnapshot::isolationTargetsBody(Selection(), QStringLiteral("F1.b0"), QString()));
+  // A body isolated is no occurrence isolated.
+  CHECK(!DocumentSnapshot::isolationTargets({block}, QStringLiteral("O1")));
+
+  // The marker slots: none, one while anything is isolated or unselectable,
+  // two while an isolated item is also unselectable.
+  CHECK(DocumentSnapshot::markerSlots(Selection(), Selection()) == 0);
+  CHECK(DocumentSnapshot::markerSlots({block}, Selection()) == 1);
+  CHECK(DocumentSnapshot::markerSlots(Selection(), {glass}) == 1);
+  CHECK(DocumentSnapshot::markerSlots({block}, {glass}) == 1);
+  CHECK(DocumentSnapshot::markerSlots({block, glass}, {glass}) == 2);
+  SelectionItem otherBlock = block;
+  otherBlock.occurrence = QStringLiteral("O2");
+  CHECK(DocumentSnapshot::markerSlots({block}, {otherBlock}) == 1);
+  CHECK(DocumentSnapshot::markerSlots({bracket}, {bracket}) == 2);
+
+  // The body in one of its two placements, a top-level body: the rows.
+  const auto marks = [](const BrowserPanel& panel, const QString& name, const QString& occurrence) {
+    for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
+      if (row.node.name == name && row.node.occurrence == occurrence) {
+        return row.node.isolatedTarget ? 1 : 0;
+      }
+    }
+    return -1; // no such row
+  };
+  {
+    DocumentSnapshot one = snapshot;
+    one.isolation = {block};
+    BrowserPanel panel;
+    panel.rebuild(one, false);
+    CHECK(marks(panel, QStringLiteral("Block"), QStringLiteral("O1")) == 1);
+    CHECK(marks(panel, QStringLiteral("Block"), QStringLiteral("O2")) == 0);
+    CHECK(marks(panel, QStringLiteral("Bracket:1"), QStringLiteral("O1")) == 0);
+    CHECK(marks(panel, QStringLiteral("Bracket:2"), QStringLiteral("O2")) == 0);
+    CHECK(marks(panel, QStringLiteral("Glass"), QString()) == 0);
+  }
+  {
+    DocumentSnapshot top = snapshot;
+    top.isolation = {glass};
+    BrowserPanel panel;
+    panel.rebuild(top, false);
+    CHECK(marks(panel, QStringLiteral("Glass"), QString()) == 1);
+    CHECK(marks(panel, QStringLiteral("Block"), QStringLiteral("O1")) == 0);
+    CHECK(marks(panel, QStringLiteral("Block"), QStringLiteral("O2")) == 0);
+  }
+  {
+    // Several targets: a body of each placement level and an occurrence.
+    DocumentSnapshot several = snapshot;
+    SelectionItem other = block;
+    other.occurrence = QStringLiteral("O2");
+    several.isolation = {glass, other};
+    BrowserPanel panel;
+    panel.rebuild(several, false);
+    CHECK(marks(panel, QStringLiteral("Glass"), QString()) == 1);
+    CHECK(marks(panel, QStringLiteral("Block"), QStringLiteral("O2")) == 1);
+    CHECK(marks(panel, QStringLiteral("Block"), QStringLiteral("O1")) == 0);
+    CHECK(marks(panel, QStringLiteral("Bracket:2"), QStringLiteral("O2")) == 0);
+  }
+  {
+    // A hidden target keeps its marker.
+    DocumentSnapshot hidden = snapshot;
+    hidden.isolation = {glass};
+    hidden.bodies[QStringLiteral("F1.b0")].visible = false;
+    BrowserPanel panel;
+    panel.rebuild(hidden, false);
+    CHECK(marks(panel, QStringLiteral("Glass"), QString()) == 1);
+  }
+  {
+    // Isolated and not selectable: both markers' slots before the eye on
+    // every Classic eye row, the eyes in line; the marker and the
+    // selectability cue both kept.
+    DocumentSnapshot both = snapshot;
+    both.isolation = {glass};
+    both.unselectable = {glass};
+    BrowserPanel panel;
+    panel.rebuild(both, false);
+    for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
+      if (row.node.name == QStringLiteral("Glass")) {
+        CHECK(row.node.isolatedTarget);
+        CHECK(row.node.unselectable);
+      }
+    }
+    auto* tree = panel.findChild<QTreeWidget*>();
+    CHECK(tree != nullptr);
+    if (tree != nullptr) {
+      const int twoSlots = 4 * 16 + 3 * 4;
+      CHECK(look(tree, rowNamed(tree, QStringLiteral("Glass"))).decoration == twoSlots);
+      CHECK(look(tree, rowNamed(tree, QStringLiteral("Bracket:1"))).decoration == twoSlots);
+      CHECK(look(tree, rowNamed(tree, QStringLiteral("Block"))).decoration == twoSlots);
+    }
+    // Unisolated: one slot again for the unselectable marker alone.
+    both.isolation.clear();
+    panel.rebuild(both, false);
+    if (tree != nullptr) {
+      CHECK(look(tree, rowNamed(tree, QStringLiteral("Glass"))).decoration == 3 * 16 + 2 * 4);
+    }
+    for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
+      if (row.node.name == QStringLiteral("Glass")) {
+        CHECK(!row.node.isolatedTarget);
+        CHECK(row.node.unselectable);
+      }
+    }
+  }
+}
+
 // Isolate (mitcad#1700): the eyes show what the view shows. Bracket:1
 // shown and isolated, Glass in the root left out: Glass's eye and its
 // Bodies folder's are the dimmed closed eye (only the isolation hides them),
@@ -340,8 +482,14 @@ void isolationEyeTests() {
       } else if (row.node.name == QStringLiteral("Block")) {
         CHECK(!row.node.isolatedOut);
         CHECK(row.eyeOn);
+        // Shown through its isolated occurrence: no marker (mitcad#3604).
+        CHECK(!row.node.isolatedTarget);
       }
     }
+    // One marker slot before every Classic eye while anything is isolated
+    // (mitcad#3243), marked or not: 16 px icons, 4 px gaps.
+    CHECK(look(tree, rowNamed(tree, QStringLiteral("Bracket:1"))).decoration == 3 * 16 + 2 * 4);
+    CHECK(look(tree, rowNamed(tree, QStringLiteral("Glass"))).decoration == 3 * 16 + 2 * 4);
   }
 
   {
@@ -374,13 +522,23 @@ void isolationEyeTests() {
       CHECK(look(tree, rowNamed(tree, QStringLiteral("Block"))).bulb == QStringLiteral("eye"));
       CHECK(look(tree, rowNamed(tree, QStringLiteral("Glass"))).bulb == QStringLiteral("eye-isolated"));
     }
-    // Shown through the body isolated in it: no marker (mitcad#3243).
+    // Shown through the body isolated in it: no marker (mitcad#3243). The
+    // body isolated itself has one (mitcad#3604), Glass beside it none.
+    bool blockFound = false;
     for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
       if (row.node.name == QStringLiteral("Bracket:1")) {
         CHECK(!row.node.isolatedTarget);
+      } else if (row.node.name == QStringLiteral("Block")) {
+        blockFound = true;
+        CHECK(row.node.isolatedTarget);
+      } else if (row.node.name == QStringLiteral("Glass")) {
+        CHECK(!row.node.isolatedTarget);
       }
     }
+    CHECK(blockFound);
   }
+
+  isolatedBodyMarkerTests(snapshot);
 }
 
 // The folders' own eyes (mitcad#1771): the root's Sketches and Bodies

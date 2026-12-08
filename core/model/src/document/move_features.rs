@@ -1069,6 +1069,7 @@ fn follow_references(
             FeatureDef::Sweep(s) => !s.body_links.is_empty(),
             FeatureDef::IsoparametricCurve(i) => !i.links.is_empty(),
             FeatureDef::BlendCurve(b) => !b.links.is_empty(),
+            FeatureDef::CurveOnFace(c) => !c.links.is_empty(),
             FeatureDef::ShaftSpline(s) => s.mate_link.is_some(),
             FeatureDef::SplitBody(s) => !s.tool_links.is_empty(),
             FeatureDef::Extrude(x) => !x.object_links.is_empty(),
@@ -1087,6 +1088,8 @@ fn follow_references(
             FeatureDef::Envelope(e) => !e.bodies.is_empty(),
             def => has_origins(def),
         };
+        // Sketch profiles of other components (mitcad#3553, mitcad#3585).
+        let changes = changes || !f.def.profile_links().is_empty();
         if !changes {
             continue;
         }
@@ -1127,6 +1130,12 @@ fn follow_references(
             // A Blend Curve from another component's edge (mitcad#3118).
             FeatureDef::BlendCurve(blend) => {
                 for (body, link) in &mut blend.links {
+                    follow(link, &BTreeSet::from([body.feature]), own);
+                }
+            }
+            // A Curve on Face on another component's face (mitcad#3532).
+            FeatureDef::CurveOnFace(curve) => {
+                for (body, link) in &mut curve.links {
                     follow(link, &BTreeSet::from([body.feature]), own);
                 }
             }
@@ -1270,6 +1279,14 @@ fn follow_references(
                 }
             }
             _ => {}
+        }
+        // Sketch profiles of other components (mitcad#3553, mitcad#3585):
+        // a moved sketch is seen through the new occurrence, and a moved
+        // feature sees them from it, as a construction plane's datums.
+        for slot in def.profile_slots_mut() {
+            if let Some(link) = slot.link {
+                follow(link, &BTreeSet::from([*slot.sketch]), own);
+            }
         }
         if def != f.def {
             Arc::make_mut(f).def = def;

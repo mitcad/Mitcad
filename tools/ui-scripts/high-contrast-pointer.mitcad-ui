@@ -9,11 +9,14 @@
 #      tip the hot spot at 2,2 of a 24 x 24 picture drawn at the screen's
 #      ratio. A click on a face of the block selects it, as the hover's
 #      pick place says (the pick reads the pointer's position as before).
-#   3. Sketch1 edited, the Line tool: the precision cross in its
-#      high-contrast form, the same 32 x 32 picture and hot spot 10,10;
-#      Esc ends the tool and the high-contrast arrow is back.
-#   4. Off in sketch mode: saved, the system's arrow at once; the Line tool
-#      shows the plain precision cross again; Esc gives the arrow.
+#   3. Sketch1 edited: the idle sketch pen (mitcad#3609) with the
+#      high-contrast halo, its tip the hot spot at 2,21 of a 24 x 24
+#      picture; the Line tool: the precision cross in its high-contrast
+#      form, the same 32 x 32 picture and hot spot 10,10; Esc ends the
+#      tool and the high-contrast pen is back.
+#   4. Off in sketch mode: saved, the plain pen at once; the Line tool
+#      shows the plain precision cross again; Esc gives the pen; Finish
+#      Sketch the system's arrow.
 # Run by tools/ui-high-contrast-pointer-test.sh (Linux, at device pixel
 # ratio 1 and 2) and tools/ui-macos-high-contrast-pointer-test.sh, where
 # Preferences is the Settings window (no OK, a change saved as it is
@@ -63,10 +66,12 @@ key Escape
 expect-selection 0 0
 wait-idle
 
-# 3. A sketch tool: the high-contrast cross, the same hot spot.
+# 3. The idle pen, then a sketch tool: the high-contrast cross, the same
+# hot spot.
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F2 \(Sketch1\)' 30
+wait-log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels, high contrast$'
 wait-idle
 mark
 command sketch.line
@@ -76,10 +81,11 @@ wait-idle
 mark
 focus-main
 key Escape
-wait-log '^3D view cursor: high-contrast arrow, hot spot 2,2, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$'
+wait-log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels, high contrast$'
 wait-idle
+expect-no-log '^3D view cursor: '
 
-# 4. Off in sketch mode: the system's arrow and the plain cross.
+# 4. Off in sketch mode: the plain pen and the plain cross.
 mark
 command tools.preferences.display
 focus-dialog '^(Preferences|Settings)$'
@@ -91,7 +97,7 @@ key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Preferences|Settings)$'
 focus-main
 wait-log '^Preferences: high-contrast pointer off$'
-wait-log '^3D view cursor: arrow$'
+wait-log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$'
 expect-setting view/highContrastPointer false
 wait-idle
 mark
@@ -102,11 +108,12 @@ wait-idle
 mark
 focus-main
 key Escape
-wait-log '^Sketch cursor: arrow$'
+wait-log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$'
 wait-idle
 expect-no-log '^3D view cursor: '
 mark
 command sketch.finish
 wait-log '^Sketch finished'
+wait-log '^Sketch cursor: arrow$'
 wait-idle
 expect-never 'TestDriver: FAIL|OCCT view event failed'

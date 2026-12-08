@@ -204,7 +204,7 @@ wait-log '^Motion study Swing opened: ' 30
 focus-dialog '^Motion Study$'
 wait-idle
 mark
-key alt+p
+button '^Play$'
 wait-log '^Playing Swing from step ' 30
 wait-log '^Played Swing to step 20: ' 60
 wait-log '^View turntable: turns on while a playback poses the bodies, at [0-9.]+ deg$'

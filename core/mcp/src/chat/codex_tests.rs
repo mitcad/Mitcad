@@ -1050,3 +1050,46 @@ fn a_refused_effort_level_ends_the_turn_as_a_refusal_in_the_same_thread() {
     assert_eq!(other[0]["error"], true);
     assert!(other[0].get("effort_refused").is_none());
 }
+
+#[test]
+fn steering_waits_for_the_turn_id_and_distinguishes_fallback_from_uncertainty() {
+    let mut stream = ready();
+    stream
+        .control(&json!({"op":"message", "text":"First"}))
+        .unwrap();
+    let correction =
+        json!({"op":"steer", "id":"a", "text":"Actually, this.", "context":"Selection"});
+    assert!(stream.control(&correction).unwrap().is_empty());
+    let started = feed(
+        &mut stream,
+        json!({"method":"turn/started","params":{
+        "threadId":"thr_1", "turn":{"id":"turn_1"}}}),
+    );
+    let steer = written(&started);
+    assert_eq!(steer.len(), 1);
+    assert_eq!(steer[0]["method"], "turn/steer");
+    assert_eq!(steer[0]["params"]["threadId"], "thr_1");
+    assert_eq!(steer[0]["params"]["expectedTurnId"], "turn_1");
+    assert_eq!(steer[0]["params"]["input"][1]["text"], "Selection");
+    let accepted = feed(
+        &mut stream,
+        json!({"id":steer[0]["id"],"result":{"turnId":"turn_1"}}),
+    );
+    assert_eq!(shown(&accepted)[0]["state"], "accepted");
+
+    for (error, expected) in [
+        (json!({"code":-32602, "message":"no active turn"}), "next"),
+        (
+            json!({"code":-32603, "message":"connection lost"}),
+            "uncertain",
+        ),
+    ] {
+        let written_steer = written(&stream.control(&correction).unwrap());
+        let reply = feed(
+            &mut stream,
+            json!({"id":written_steer[0]["id"],"error":error}),
+        );
+        assert_eq!(shown(&reply)[0]["state"], expected);
+        assert!(written(&reply).is_empty());
+    }
+}

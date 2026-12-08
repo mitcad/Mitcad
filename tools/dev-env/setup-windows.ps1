@@ -94,6 +94,21 @@ if (-not (Test-Path $qtDir)) {
     Invoke-Checked { & (Join-Path $aqt 'Scripts\aqt.exe') install-qt windows desktop $QtVersion win64_msvc2022_64 -O (Join-Path $Root 'Qt') }
   } finally { Pop-Location }
 }
+# The chat's WebP and PDF references (mitcad#3550): Qt's WebP image plugin
+# (qtimageformats) and Qt PDF (qtpdf), added to an installation made
+# before them as well (aqt's --noarchives: the modules alone).
+if (-not (Test-Path (Join-Path $qtDir 'lib\cmake\Qt6Pdf')) -or
+    -not (Test-Path (Join-Path $qtDir 'plugins\imageformats\qwebp.dll'))) {
+  $aqt = Join-Path $Root 'tools\aqt'
+  if (-not (Test-Path (Join-Path $aqt 'Scripts\aqt.exe'))) {
+    Invoke-Checked { py -3.12 -m venv $aqt }
+    Invoke-Checked { & (Join-Path $aqt 'Scripts\pip.exe') install --quiet $AqtSpec }
+  }
+  Push-Location $env:TEMP
+  try {
+    Invoke-Checked { & (Join-Path $aqt 'Scripts\aqt.exe') install-qt windows desktop $QtVersion win64_msvc2022_64 -m qtimageformats qtpdf --noarchives -O (Join-Path $Root 'Qt') }
+  } finally { Pop-Location }
+}
 # The interface languages (mitcad#1460) need Qt's Linguist tools (lrelease,
 # lupdate) and Qt's translations (qtbase_<code>.qm), which aqt's base
 # install has (qttools, qttranslations).

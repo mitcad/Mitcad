@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# A Build panel's grain in the view, turned (mitcad#2604, step 4;
+# mitcad#3737), through the real UI, on panel-grain-view.json (a joist on
+# edge along Y, DerivedComponent1, and an 18 mm sheet on its top,
+# DerivedComponent2 in C2, its body F2.b0 in the built-in Plywood - Birch,
+# whose texture is laid along the grain). Shared by
+# tools/ui-panel-grain-view-test.sh (Linux), tools/ui-windows-wood-test.ps1
+# (app.ui-windows-panel-grain-view) and tools/ui-macos-wood-test.sh
+# (app.ui-macos-panel-grain-view).
+#   1. The shaded view draws the sheet with the plywood's texture; its grain
+#      runs along its longer side, by the faces: no grain of its own.
+#   2. Its Derived Component's Grain Along the Width, OK: the view draws
+#      the sheet again, its texture along its design's x (`grain along 1 0
+#      0`).
+#   3. The grain turned: Along the Height, OK: along its design's y (`grain
+#      along 0 1 0`), never across the sheet's thickness.
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+wait-log '^View textured body F2\.b0[^:]*: [0-9]+ textured looks, grain offset ' 30
+expect-no-log 'View textured body F2\.b0[^:]*: grain along '
+
+# 2. Along its width.
+mark
+dblclick-logged '^Timeline DerivedComponent2 at '
+wait-log 'with Derived Component'
+wait-log ', grain longer; changes: none'
+expect-choice-text grain '^Along the Longer Side$'
+qt-choice input_grain 'Along the Width'
+wait-log 'changes: grain width' 30
+key Return
+wait-log '^Derived component C2 edited: grain width' 60
+wait-log '^View textured body F2\.b0[^:]*: grain along 1\.000 0\.000 0\.000$' 30
+
+# 3. Turned: along its height.
+wait-idle
+mark
+dblclick-logged '^Timeline DerivedComponent2 at '
+wait-log ', grain width; changes: none'
+expect-choice-text grain '^Along the Width$'
+qt-choice input_grain 'Along the Height'
+wait-log 'changes: grain height' 30
+key Return
+wait-log '^Derived component C2 edited: grain height' 60
+wait-log '^View textured body F2\.b0[^:]*: grain along 0\.000 1\.000 0\.000$' 30
+expect-never 'View textured body F2\.b0[^:]*: grain along -?0\.000 -?0\.000 -?1\.000'
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: MIT
+# Editing comments and replies (mitcad#3549), the second part, in the
+# Floating layout: the design comments-edit.mitcad-ui edited and saved,
+# opened again. The edited texts, the kept images with their ids and the
+# new ones are there; Edit… on reply 1 attaches photo.png and removes it
+# again on its row before OK, and changes the text: A3 stays, nothing is
+# attached. Run by tools/ui-comments-edit-test.sh.
+wait-idle
+expect-ever '^Comment C1: open, user, Design: Round these corners 2 mm$' 30
+expect-ever '^Comment C1 image A6: photo[.]png, image/png, 256 x 256$' 30
+expect-ever '^Comment C1 reply 2: claude-code: Which radius, 2 or 3 mm[?]$' 30
+expect-ever '^Comment C1 reply 2 image A7: capture[.]png, image/png, [0-9]+ x [0-9]+$' 30
+expect-ever '^Comment C2: addressed, claude-code, [^:]+: Check the wall thickness near the hole$' 30
+
+mark
+command view.comments
+focus-dialog '^Comments$'
+wait-log '^Comments row C1 at '
+dialog-click-logged '^Comments row C1 at '
+wait-log '^Comments selected: C1$'
+wait-log '^Comments details images: C1: A2 second[.]png, A6 photo[.]png, A3 third[.]png, A7 capture[.]png$'
+mark
+dialog-click-logged '^Comments row C1 reply 1 at '
+wait-log '^Comments selected: C1 reply 1$'
+dialog-click-logged '^Comments Edit at -?[0-9]+,-?[0-9]+$'
+wait-log '^Comments Edit clicked: C1$'
+focus-dialog '^Edit Reply 1 to Comment 1$'
+wait-log '^Comment dialog image rows: A3 third[.]png$'
+expect-dialog-fits
+mark
+button '^Attach Image' commentAttachImage
+focus-dialog '^Attach Image$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/photo.png"
+key Return
+wait-log '^Comment image chosen: photo[.]png, 256 x 256$'
+focus-dialog '^Edit Reply 1 to Comment 1$'
+wait-log '^Comment dialog image rows: A3 third[.]png, new photo[.]png$'
+mark
+button '^Remove Image$' commentRemoveImage_new1
+wait-log '^Comment dialog image removed: new photo[.]png$'
+wait-log '^Comment dialog image rows: A3 third[.]png$'
+focus-widget commentText
+key Ctrl+a
+type 'Like this one'
+mark
+key Return
+wait-log '^Comment edited: C1 reply 1$'
+wait-log '^Comment C1 reply 1: user: Like this one$'
+focus-dialog '^Comments$'
+expect-ever '^Comments details images: C1 reply 1: A3 third[.]png$' 10
+button '^Close$' commentsClose
+focus-main
+expect-never 'TestDriver: FAIL'

@@ -339,9 +339,14 @@ impl Builder<'_> {
                 .and_then(|&h| super::placements::history(seg, h))
         {
             let path: Vec<u64> = if h.path.is_empty() {
+                // A pattern's copy is no occurrence its record names
+                // (mitcad#3674).
+                let stored = super::placements::Stored::new();
                 h.steps
                     .first()
-                    .and_then(|(item, _)| super::item_occurrence(seg, *item))
+                    .and_then(|(item, m)| {
+                        super::placements::path_less_occurrence(seg, *item, m, &stored)
+                    })
                     .into_iter()
                     .collect()
             } else {

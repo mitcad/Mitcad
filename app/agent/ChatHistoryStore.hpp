@@ -69,6 +69,8 @@ public:
   QByteArray read(const QString& designPath, qint64 limit = kReadLimit) const;
   QByteArray readKey(const QString& key, qint64 limit = kReadLimit) const;
   bool append(const QString& designPath, const QByteArray& lines) const;
+  // Replace only the history the caller read, leaving it intact on failure.
+  bool replace(const QString& designPath, const QByteArray& previous, const QByteArray& lines) const;
   // The design has a history file that is not empty.
   bool hasHistory(const QString& designPath) const;
   // The design was saved under another path (Save As, renamed): its

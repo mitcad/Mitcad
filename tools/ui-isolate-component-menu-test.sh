@@ -18,6 +18,11 @@
 #   - A body of Part hidden by its light bulb: Isolate Component leaves it
 #     hidden, Unisolate shows the rest again and keeps it hidden.
 #   - Floating: Isolate Component and Unisolate from a face's menu.
+#   - The tooltips (mitcad#3603, GitHub mitcad/Mitcad#1212), Docked and
+#     Floating: on a face, Isolate "Shows only the selected bodies" and
+#     Isolate Component "Shows the picked component placement, including
+#     its visible bodies and nested components"; the root's body's Isolate
+#     the same as a face's.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-isolate-component-menu-test.sh
@@ -63,6 +68,9 @@ cat > "$WORK/model.json" << EOF
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
+TIP_BODIES="Shows only the selected bodies"
+TIP_COMPONENT="Shows the picked component placement, including its visible bodies and nested components"
+
 ALL="F2.b0 in O1, F2.b0 in O3, F4.b0 in O1, F4.b0 in O3, F6.b0 in O1/O2, F6.b0 in O3/O2, F8.b0"
 
 # sorted "a, b, c": the list's entries in sorted order, ", " between them.
@@ -101,6 +109,22 @@ expect_menu() {
   echo "ok   $3"
 }
 
+# expect_tip "entry" "tip" description: the entry of the context menu just
+# opened, made the active one with the arrow keys as ui_menu_choose does,
+# logs its tooltip; the menu closed again with Escape.
+expect_tip() {
+  local index
+  ui_expect_new "Context menu: " "the context menu opened"
+  index=$(menu_entries | grep -nxF "$1" | head -1 | cut -d: -f1)
+  [ -n "$index" ] || ui_fail "$3: '$1' is not in the menu: $(menu_entries | paste -sd '|')"
+  index=$((index - $(ui_menu_skipped $((index - 1)))))
+  ui_sync
+  ui_mark
+  xdotool key --delay 80 --repeat "$index" Down
+  ui_expect_new "Context menu tip $1: $2" "$3"
+  ui_step "Escape (close the menu)"        ui_key Escape
+}
+
 # isolated_line "text": the last "Isolated ..." line is exactly that.
 isolated_line() {
   local line
@@ -135,6 +159,15 @@ ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                         ui_key F6
 expect_shown "$ALL" "everything shown"
+
+echo "--- The tooltips of Isolate and Isolate Component on a face"
+ui_mark
+ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+expect_tip "Isolate" "$TIP_BODIES" "Isolate's tooltip: the selected bodies"
+ui_mark
+ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+expect_tip "Isolate Component" "$TIP_COMPONENT" "Isolate Component's tooltip: the picked placement"
+ui_step "Escape (clear the selection)"     ui_key Escape
 
 echo "--- A face of Part's body in Part:1: Isolate, then Isolate Component"
 ui_mark
@@ -177,6 +210,9 @@ ui_step "right-click the root's body"      ui_click_logged "Body F8.b0" 3
 expect_menu "Isolate" yes "the root's body offers Isolate"
 expect_menu "Isolate Component" no "and no Isolate Component"
 ui_step "Escape (close the menu)"          ui_key Escape
+ui_mark
+ui_step "right-click the root's body"      ui_click_logged "Body F8.b0" 3
+expect_tip "Isolate" "$TIP_BODIES" "the root's body: Isolate's tooltip the selected bodies"
 ui_step "Escape (clear the selection)"     ui_key Escape
 ui_mark
 ui_step "click Body1 in Part:1"            ui_click_logged "Body F2.b0 in O1"
@@ -210,6 +246,12 @@ echo "=== Floating"
 ui_start_app --open "$FILE" --chrome=floating
 ui_step "fit (F6)"                         ui_key F6
 expect_shown "$ALL" "Floating: everything shown (the design as saved)"
+ui_mark
+ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+expect_tip "Isolate" "$TIP_BODIES" "Floating: Isolate's tooltip"
+ui_mark
+ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
+expect_tip "Isolate Component" "$TIP_COMPONENT" "Floating: Isolate Component's tooltip"
 ui_mark
 ui_step "right-click Body1 in Part:1"      ui_click_logged "Body F2.b0 in O1" 3
 expect_menu "Isolate Component" yes "Floating: Isolate Component offered"

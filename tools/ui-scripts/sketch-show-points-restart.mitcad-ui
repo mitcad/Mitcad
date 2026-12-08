@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Sketch › Show sketch points (mitcad#3625), the start after
+# sketch-show-points.mitcad-ui (which left it on), on the same
+# sketch-show-points.json:
+#   1. Kept across the restart: every sketch draws its point markers,
+#      Sketch1, Sketch2 and 3DSketch1, and Sketch1 opens with the Sketch
+#      Palette's Show points checked.
+#   2. Turned off in Preferences › Sketch while the sketch is open: saved
+#      off, the palette's Show points unchecked by it and no marker on a
+#      point on a curve drawn at once (the circle centre's marker and the
+#      lone points' crosses stay, mitcad#3669); finished, no sketch draws
+#      those markers.
+# Preferences is a dialog on Windows and Linux (applied with OK) and the
+# Settings window on macOS (applied as it changes).
+# Run by tools/ui-sketch-show-points-test.sh (Linux),
+# tools/ui-windows-sketch-show-points-test.ps1 (Windows) and
+# tools/ui-macos-sketch-show-points-test.sh (macOS) after
+# sketch-show-points.mitcad-ui, with the same settings.
+expect-ever 'View area'
+wait-idle
+expect-setting sketch/showSketchPoints true
+
+# 1. Kept: every point drawn, Sketch1 opens with Show points on.
+expect-ever '^Sketch point markers: [1-9][0-9]* drawn, 0 hidden \(centres 1, crosses 0\)$'
+expect-no-log '^Sketch point markers: [0-9]+ drawn, [1-9][0-9]* hidden'
+expect-sketch-point-markers F1 drawn
+expect-sketch-point-markers F2 drawn
+expect-sketch-point-markers F3 drawn
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show points on$'
+wait-idle
+expect-widget-property palettePoints checked true
+expect-sketch-point-markers F1 drawn
+
+# 2. Off in Preferences with the sketch open: the palette follows at once.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget showSketchPoints
+expect-widget-property showSketchPoints checked true
+key space
+expect-widget-property showSketchPoints checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: show sketch points off$'
+expect-setting sketch/showSketchPoints false
+wait-log '^Sketch point markers: 0 drawn, 4 hidden \(centres 1, crosses 3\)$'
+wait-idle
+expect-widget-property palettePoints checked false
+expect-sketch-point-markers F1 hidden
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-sketch-point-markers F1 hidden
+expect-sketch-point-markers F2 hidden
+expect-sketch-point-markers F3 hidden
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

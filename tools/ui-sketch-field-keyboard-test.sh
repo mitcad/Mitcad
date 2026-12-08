@@ -72,9 +72,9 @@ ui_step "sketch dimension (D)"           ui_key d
 ui_step "pick the line"                  ui_sketch_click 20 0
 ui_step "place its value"                ui_sketch_click 20 10
 ui_expect_new "Sketch value editor at" "the dimension editor opened"
-ui_step "open MODIFY from the ribbon"    ui_click_logged "Ribbon SKETCH/MODIFY"
-# Offset is the ninth entry of MODIFY (after Extend to Meet, mitcad#2178).
-ui_step "choose Offset"                  ui_key Down Down Down Down Down Down Down Down Down Return
+# Offset chosen in MODIFY's menu by its name, not by its place, which moves
+# as the group gains entries (Convert to Curve, mitcad#3633).
+ui_step "choose Offset from MODIFY"      ui_ribbon_menu_choose "Offset" SKETCH/MODIFY
 ui_expect_new "Command Offset started" "Offset started from the ribbon"
 ui_expect_new "Sketch value editor closed" "the retired tool's editor closed"
 ui_step "cancel Offset (Esc)"            ui_key Escape

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <limits>
 #include <memory>
@@ -224,6 +225,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A line drawn solid all along a segment between two model points
     // (mitcad#3035).
     {"expect-view-line-solid", 4, 4, TestDriver::kIdle},
+    // Point clouds' sizes in the framebuffer (mitcad#3761): the size handed
+    // to the renderer, a point's footprint and two frames' difference.
+    {"view-point-size", 1, 1, TestDriver::kIdle},
+    {"view-point-footprint", 2, 3, TestDriver::kIdle},
+    {"view-image-difference", 1, 1, TestDriver::kIdle},
 };
 
 // A colour written #rrggbb, or a view colour role's name: its colour on a
@@ -1006,6 +1012,205 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
         },
         6, QStringLiteral("the view's line from %1 to %2 is not solid").arg(a.at(0), a.at(1)),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: view line solid: %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("view-point-size")) {
+    // view-point-size <framebuffer px>|none|own (mitcad#3761): the size the
+    // renderer gets for every shown point cloud, below Point Cloud
+    // Display's one-pixel floor too; none draws no points (the frame behind
+    // them), own each cloud's size again. Logs "Point cloud marker size:
+    // ..." with the GL context's point sizes, without the driver's prefix:
+    // the driver's own lines are not searched (record), and the script
+    // waits for this one.
+    auto* view = qobject_cast<OcctViewer*>(viewer());
+    if (view == nullptr) {
+      fail(line, QStringLiteral("OCCT viewport missing"));
+      return;
+    }
+    double size = 0.0;
+    if (a.at(0) == QLatin1String("none")) {
+      size = -1.0;
+    } else if (a.at(0) != QLatin1String("own") && (!toNumber(a.at(0), size) || !(size > 0.0))) {
+      fail(line, QStringLiteral("view-point-size <framebuffer px>|none|own"));
+      return;
+    }
+    qDebug().noquote() << view->setTestPointSize(size);
+  } else if (name == QLatin1String("view-point-footprint")) {
+    // view-point-footprint <var> <x,y,z> [<background image>] (mitcad#3761):
+    // the device pixels a point drawn at the model point lights in the
+    // OCCT framebuffer, within 2 pixels of where it projects: each pixel's
+    // contrast with the background (the sum of the channels' differences
+    // over 765), lit from 0.02. The background is the picture given (the
+    // same view without the points, view-point-size none), else the median
+    // of the pixels 5 and 7 away. The lit count into ${var}; logs
+    // "TestDriver: view point footprint ...".
+    gp_Pnt point;
+    if (!modelPoint(a.at(1), point)) {
+      fail(line, QStringLiteral("view-point-footprint <var> <x,y,z> [<background image>]"));
+      return;
+    }
+    QImage background;
+    if (a.size() > 2) {
+      background = QImage(a.at(2));
+      if (background.isNull()) {
+        fail(line, QStringLiteral("view-point-footprint: no picture %1").arg(a.at(2)));
+        return;
+      }
+    }
+    const QString variable = a.at(0);
+    const QString where = a.at(1);
+    const auto lit = std::make_shared<int>(0);
+    whenReady(
+        [this, point, where, background, lit] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr || m_main.isNull()) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer();
+          const qreal ratio = view->devicePixelRatioF();
+          // The device pixel the point projects into, unrounded until then.
+          const QPointF projected = view->toWidgetF(point) * ratio;
+          const QPoint pixel(static_cast<int>(std::floor(projected.x())), static_cast<int>(std::floor(projected.y())));
+          constexpr int kWithin = 2;
+          if (frame.isNull() || !frame.rect().adjusted(kWithin, kWithin, -kWithin, -kWithin).contains(pixel)) {
+            m_waitDetail = QStringLiteral("%1,%2 is outside the view's frame").arg(pixel.x()).arg(pixel.y());
+            return false;
+          }
+          if (!background.isNull() && background.size() != frame.size()) {
+            m_waitDetail = QStringLiteral("the background picture is %1x%2, the frame %3x%4")
+                               .arg(background.width())
+                               .arg(background.height())
+                               .arg(frame.width())
+                               .arg(frame.height());
+            return false;
+          }
+          // The median of 16 pixels around, per channel, when no picture.
+          QColor around;
+          if (background.isNull()) {
+            std::array<std::vector<int>, 3> channels;
+            for (const int reach : {5, 7}) {
+              for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                  if (dx == 0 && dy == 0) {
+                    continue;
+                  }
+                  const QPoint at(std::clamp(pixel.x() + dx * reach, 0, frame.width() - 1),
+                                  std::clamp(pixel.y() + dy * reach, 0, frame.height() - 1));
+                  const QColor c = frame.pixelColor(at);
+                  channels[0].push_back(c.red());
+                  channels[1].push_back(c.green());
+                  channels[2].push_back(c.blue());
+                }
+              }
+            }
+            int rgb[3] = {0, 0, 0};
+            for (std::size_t k = 0; k < 3; ++k) {
+              std::vector<int>& values = channels[k];
+              std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2),
+                               values.end());
+              rgb[k] = values[values.size() / 2];
+            }
+            around = QColor(rgb[0], rgb[1], rgb[2]);
+          }
+          int count = 0;
+          double summed = 0.0;
+          double peak = 0.0;
+          QPoint peakAt = pixel;
+          for (int dy = -kWithin; dy <= kWithin; ++dy) {
+            for (int dx = -kWithin; dx <= kWithin; ++dx) {
+              const QPoint at = pixel + QPoint(dx, dy);
+              const QColor c = frame.pixelColor(at);
+              const QColor b = background.isNull() ? around : background.pixelColor(at);
+              const double contrast =
+                  (std::abs(c.red() - b.red()) + std::abs(c.green() - b.green()) + std::abs(c.blue() - b.blue())) /
+                  765.0;
+              if (contrast >= 0.02) {
+                ++count;
+                summed += contrast;
+              }
+              if (contrast > peak) {
+                peak = contrast;
+                peakAt = at;
+              }
+            }
+          }
+          *lit = count;
+          m_waitDetail = QStringLiteral("at %1: %2 device pixels lit (%3 logical pixels at ratio %4), "
+                                        "summed contrast %5, peak %6 at %7,%8, against %9")
+                             .arg(where)
+                             .arg(count)
+                             .arg(count / (ratio * ratio), 0, 'g', 3)
+                             .arg(ratio)
+                             .arg(summed, 0, 'f', 3)
+                             .arg(peak, 0, 'f', 3)
+                             .arg(peakAt.x())
+                             .arg(peakAt.y())
+                             .arg(background.isNull() ? QStringLiteral("the pixels around it")
+                                                      : QStringLiteral("the background picture"));
+          return true;
+        },
+        6, QStringLiteral("no view pixels at %1").arg(where),
+        [this, variable, lit] {
+          m_vars.insert(variable, QString::number(*lit));
+          qDebug().noquote() << QStringLiteral("TestDriver: view point footprint %1").arg(m_waitDetail);
+        });
+  } else if (name == QLatin1String("view-image-difference")) {
+    // view-image-difference <image> (mitcad#3761): how the OCCT framebuffer
+    // differs from a picture of capture-view-image, pixel by pixel; logs
+    // "TestDriver: view image difference: ..." (a record, not a check).
+    const QImage original(a.at(0));
+    if (original.isNull()) {
+      fail(line, QStringLiteral("view-image-difference: no picture %1").arg(a.at(0)));
+      return;
+    }
+    const QString file = QFileInfo(a.at(0)).fileName();
+    whenReady(
+        [this, original, file] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage current = view->grabFramebuffer();
+          if (current.size() != original.size()) {
+            m_waitDetail = QStringLiteral("the frame is %1x%2, the picture %3x%4")
+                               .arg(current.width())
+                               .arg(current.height())
+                               .arg(original.width())
+                               .arg(original.height());
+            return false;
+          }
+          int differ = 0;
+          int clearly = 0;
+          int largest = 0;
+          for (int y = 0; y < current.height(); ++y) {
+            for (int x = 0; x < current.width(); ++x) {
+              const QColor p = original.pixelColor(x, y);
+              const QColor c = current.pixelColor(x, y);
+              const int off =
+                  std::abs(p.red() - c.red()) + std::abs(p.green() - c.green()) + std::abs(p.blue() - c.blue());
+              if (off > 0) {
+                ++differ;
+              }
+              if (off > 30) {
+                ++clearly;
+              }
+              largest = std::max(largest, off);
+            }
+          }
+          m_waitDetail = QStringLiteral("from %1: %2 of %3x%4 framebuffer pixels differ, %5 by more than 30, "
+                                        "the largest by %6 (of 765)")
+                             .arg(file)
+                             .arg(differ)
+                             .arg(current.width())
+                             .arg(current.height())
+                             .arg(clearly)
+                             .arg(largest);
+          return true;
+        },
+        6, QStringLiteral("the view's frame cannot be compared with %1").arg(file),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: view image difference %1").arg(m_waitDetail); });
   }
 }
 

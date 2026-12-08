@@ -251,9 +251,10 @@ fn commands_build_a_part_and_queries_describe_it() {
     );
     assert_eq!(
         query(&doc, json!({"query": "profiles"})),
-        // In the sketch's outline set (mitcad#2194).
-        json!([{"sketch": "F1", "sketch_name": "Sketch1", "region": REGION, "consumed": true,
-                "outline": true}])
+        // In the sketch's outline set (mitcad#2194); the sketch's component
+        // (mitcad#3642).
+        json!([{"sketch": "F1", "sketch_name": "Sketch1", "component": "C0", "region": REGION,
+                "consumed": true, "outline": true}])
     );
     assert_eq!(
         query(&doc, json!({"query": "feature", "uid": "F2"}))["def"],
@@ -265,7 +266,8 @@ fn commands_build_a_part_and_queries_describe_it() {
         json!({"features": 2, "marker": 2, "bodies": 1, "undo": "Add Extrude1", "redo": null,
                "units": {"length": "mm", "angle": "deg", "length_display": "decimal",
                          "sketch_length_decimals": 4,
-                         "sketch_length_decimals_by_unit": {"um": 4, "mm": 4, "cm": 4, "m": 4, "km": 4, "in": 4, "ft": 4, "yd": 4, "mi": 4, "mil": 4}},
+                         "sketch_length_decimals_by_unit": {"um": 4, "mm": 4, "cm": 4, "m": 4, "km": 4, "in": 4, "ft": 4, "yd": 4, "mi": 4, "mil": 4},
+                         "sketch_length_trim": false, "sketch_angle_decimals": 4, "sketch_angle_trim": false},
                "warnings": [], "undo_depth": 3,
                "display": {"origin": false, "isolated": []}, "revision": 3, "modified": true})
     );
@@ -409,7 +411,8 @@ fn parameters_take_expressions_and_units() {
         query(&doc, json!({"query": "document"}))["units"],
         json!({"length": "in", "angle": "deg", "length_display": "decimal",
                "sketch_length_decimals": 4,
-               "sketch_length_decimals_by_unit": {"um": 4, "mm": 4, "cm": 4, "m": 4, "km": 4, "in": 4, "ft": 4, "yd": 4, "mi": 4, "mil": 4}})
+               "sketch_length_decimals_by_unit": {"um": 4, "mm": 4, "cm": 4, "m": 4, "km": 4, "in": 4, "ft": 4, "yd": 4, "mi": 4, "mil": 4},
+               "sketch_length_trim": false, "sketch_angle_decimals": 4, "sketch_angle_trim": false})
     );
     command(
         &mut doc,

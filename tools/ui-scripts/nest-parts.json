@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Nest Parts (mitcad#3698), tools/ui-nest-parts-test.sh: two boards 18 mm thick on the root, a side 300 x 200 (Box1, F1.b0) and a shelf 200 x 100 (Box2, F2.b0) beside it."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 300, "width": 200, "height": 18, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [400, 0],
+    "length": 200, "width": 100, "height": 18, "operation": "new_body"}},
+  {"expect": {"bodies": 2}}
+]

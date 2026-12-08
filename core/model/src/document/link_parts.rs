@@ -68,6 +68,10 @@ pub(super) struct ChosenShapes<S> {
     pub found: Vec<bool>,
     /// Per chosen part, its name in the design (the saved one when gone).
     pub names: Vec<String>,
+    /// Per body, where it comes from in the design with its faces' names
+    /// there (mitcad#3643), when what the design gives each body was asked
+    /// for; else none.
+    pub sources: Vec<Option<crate::features::LinkedSource>>,
 }
 
 /// The chosen parts of a design read for a link: the base feature's
@@ -312,8 +316,10 @@ impl<K: Kernel> Document<K> {
         parts: &[LinkPart],
         previous: Option<(&[BaseBody], bool)>,
     ) -> Result<ChosenRead, ModelError> {
-        let shapes = self.design_shapes_chosen(source, path, Some(origin), Some(parts))?;
-        let fresh = self.base_bodies(&shapes.bodies)?;
+        let mut shapes = self.design_shapes_chosen(source, path, Some(origin), Some(parts))?;
+        let mut fresh = self.base_bodies(&shapes.bodies)?;
+        // Each records where its faces come from (mitcad#3643).
+        super::linked_faces::give_sources(&mut fresh, std::mem::take(&mut shapes.sources));
         let mut faces = Vec::with_capacity(shapes.bodies.len());
         for body in &shapes.bodies {
             let count = self
@@ -911,7 +917,10 @@ fn retain_unlinked_frames(
 /// The bodies `after` of a linked base feature `feature` take what their
 /// design gives them (`looks`, one per body that is not kept), as
 /// `DocState::give_linked_looks` gives them; the kept bodies (their
-/// numbers in `kept`: saved bodies of parts gone) keep theirs.
+/// numbers in `kept`: saved bodies of parts gone) keep theirs. The bodies
+/// take the names their design gives them too (mitcad#3623,
+/// `DocState::give_linked_names`), unless nothing was read for them (a
+/// link shown by its envelope).
 pub(super) fn give_chosen_looks(
     state: &mut DocState,
     feature: FeatureUid,
@@ -920,6 +929,9 @@ pub(super) fn give_chosen_looks(
     looks: &[SourceLook],
     kept: &BTreeSet<u32>,
 ) {
+    if !looks.is_empty() {
+        state.give_linked_names(feature, before, after);
+    }
     if kept.is_empty() {
         state.give_linked_looks(feature, before, after, looks);
         return;

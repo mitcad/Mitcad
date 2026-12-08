@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# New-design sketch display (mitcad#3618), MitCad started again after
+# sketch-display-defaults-preferences.mitcad-ui set two places for mm, four
+# for in, trailing zeros trimmed for lengths and angles and two places for
+# angles:
+#   1. The untitled design at the start takes them as its own, with no
+#      undo step.
+#   2. A sketch made in it (lengths of 25, 12.5 and 12.256 and an angle of
+#      30.25°): the drawn texts read 25, 12.5, 12.26 and 30.25°.
+#   3. The Units dialog shows the design's choices; trimming off for
+#      lengths and angles and three places for angles in one undo step:
+#      25.00, 12.50, 12.26 and 30.250°.
+#   4. Undo takes them back as one step.
+# Run by tools/ui-sketch-display-defaults-test.sh (Linux).
+expect-ever 'View area'
+expect-ever '^New design sketch display: \{"sketch_angle_decimals":2,"sketch_angle_trim":true,"sketch_length_decimals":\{"in":4,"mm":2\},"sketch_length_trim":true\}$'
+wait-idle
+
+# 2. A sketch with lengths and an angle.
+mark
+model-command '{"cmd":"sketch.create","plane":"xy"}'
+model-command '{"cmd":"sketch.add_line","sketch":"F1","start":[0,0],"end":[25,0]}'
+model-command '{"cmd":"sketch.add_line","sketch":"F1","start":[0,10],"end":[12.5,10]}'
+model-command '{"cmd":"sketch.add_line","sketch":"F1","start":[0,20],"end":[12.256,20]}'
+model-command '{"cmd":"sketch.add_line","sketch":"F1","start":[40,0],"end":[48.638355052,5.03773977]}'
+model-command '{"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"length","line":"c1"},"value":25,"text":[12,-4]}'
+model-command '{"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"length","line":"c4"},"value":12.5,"text":[6,6]}'
+model-command '{"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"length","line":"c7"},"value":12.256,"text":[6,16]}'
+model-command '{"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"angle","a":"c1","b":"c10","reverse_a":false,"reverse_b":false},"text":[55,2]}'
+wait-idle
+capture-undo-depth drawn
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Dimension texts: k1 25, k2 12[.]5, k3 12[.]26, k4 (30[.]25|149[.]75)°$'
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 3. The design's own choices in the Units dialog: one undo step.
+mark
+command manage.units
+wait-log '^Units dialog: sketch length decimal places 2 for mm$'
+wait-log '^Units dialog: trim lengths on, sketch angle decimal places 2, trim angles on$'
+focus-dialog '^Units$'
+expect-widget-property unitsTrimLengths checked true
+expect-widget-property unitsAngleDecimals value 2
+expect-widget-property unitsTrimAngles checked true
+expect-widget-property unitsSketchDecimals minimum 1
+focus-widget unitsTrimLengths
+key space
+focus-widget unitsTrimAngles
+key space
+focus-widget unitsAngleDecimals
+key ctrl+a
+type 3
+focus-widget unitsLength
+key Return
+focus-main
+wait-log '^Units: trim lengths off, sketch angle decimal places 3, trim angles off$'
+expect-no-log '^Units: (mm|cm|m|in|ft)$'
+expect-no-log '^Units: sketch length decimal places '
+wait-idle
+expect-undo-depth ${drawn} 1
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Dimension texts: k1 25[.]00, k2 12[.]50, k3 12[.]26, k4 (30[.]250|149[.]750)°$'
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. Undo: the design's choices back in one step.
+mark
+command edit.undo
+wait-log '^Undo: Sketch Decimal Places$'
+wait-idle
+expect-undo-depth ${drawn} 0
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Dimension texts: k1 25, k2 12[.]5, k3 12[.]26, k4 (30[.]25|149[.]75)°$'
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'TestDriver: FAIL'

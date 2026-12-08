@@ -59,6 +59,16 @@ mod physical_decimals;
 mod property_forms;
 // How the design shows lengths (mitcad#3252).
 mod length_display;
+// An assembly's datums and patterns of components (mitcad#3657).
+mod assembly_policy;
+// Assembly Pose (mitcad#3494).
+mod assembly_poses;
+// Parts nested on stock sheets for a CNC router (mitcad#3362).
+mod nest;
+// Saved Positions of an assembly (mitcad#3395).
+mod assembly_positions;
+// Discard History (mitcad#3720).
+mod discard_history;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -88,6 +98,11 @@ const FAMILIES: &[Family] = &[
     (physical_decimals::COMMANDS, physical_decimals::spec),
     (property_forms::COMMANDS, property_forms::spec),
     (length_display::COMMANDS, length_display::spec),
+    (assembly_policy::COMMANDS, assembly_policy::spec),
+    (assembly_poses::COMMANDS, assembly_poses::spec),
+    (nest::COMMANDS, nest::spec),
+    (assembly_positions::COMMANDS, assembly_positions::spec),
+    (discard_history::COMMANDS, discard_history::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.

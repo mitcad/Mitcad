@@ -547,9 +547,8 @@ bool TestDriver::runWindowFitStep(const QString& name, const QStringList& a, int
   if (name == QLatin1String("fit-main-frame") || name == QLatin1String("expect-main-frame")) {
     int width = 0;
     int height = 0;
-    // `least`: the height raised to the window's own minimum where its
-    // layout cannot be that short (mitcad#1590: a dock's minimum on top of
-    // the platform's bars).
+    // `least`: raise each dimension to the window's own minimum where its
+    // layout needs more room (including the platform's bars).
     const bool least = a.size() > 2 && a.at(2) == QLatin1String("least");
     if (mac::test::active() || !m_main || !toInt(a.at(0), width) || !toInt(a.at(1), height) ||
         width < 300 || height < 200 || width > 10000 || height > 10000 || (a.size() > 2 && !least)) {
@@ -562,9 +561,9 @@ bool TestDriver::runWindowFitStep(const QString& name, const QStringList& a, int
       if (!least) {
         return QSize(width, height);
       }
-      const int margins = top->frameGeometry().height() - top->height();
-      const int lowest = top->minimumSizeHint().expandedTo(top->minimumSize()).height() + margins;
-      return QSize(width, std::max(height, lowest));
+      const QSize margins = top->frameGeometry().size() - top->size();
+      const QSize lowest = top->minimumSizeHint().expandedTo(top->minimumSize()) + margins;
+      return QSize(width, height).expandedTo(lowest);
     };
     // The screen's own available area, logical: on a real desktop the window
     // server may keep a window's frame within it, below the window's minimum.

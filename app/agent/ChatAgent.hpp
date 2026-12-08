@@ -145,6 +145,9 @@ public:
   virtual bool running() const = 0;
   virtual bool start(const Start& start, QString* error) = 0;
   virtual bool send(const Message& message, QString* error) = 0;
+  // False leaves this correction with the panel. True promises a
+  // steering event for this ID, or an exit that leaves delivery uncertain.
+  virtual bool steer(const QString&, const Message&) { return false; }
   virtual void stop() = 0;
   virtual void shutdown() = 0;
 

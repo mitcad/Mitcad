@@ -15,6 +15,22 @@
 namespace mitcad::cmd {
 namespace {
 
+// The root component's uid.
+const QString kRootComponent = QStringLiteral("C0");
+
+// The active component's uid, the root's when the model cannot say.
+QString activeComponentOf(const CommandContext& context) {
+  try {
+    const QString active =
+        context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+            .value(QStringLiteral("active"))
+            .toString();
+    return active.isEmpty() ? kRootComponent : active;
+  } catch (const std::exception&) {
+    return kRootComponent;
+  }
+}
+
 bool sameFace(const SelectionItem& a, const SelectionItem& b) {
   // The view's pick names the occurrence that an edited definition's item
   // may leave empty (the root's, or the profiles' own).
@@ -77,9 +93,13 @@ QString profilesRefused(const SelectionItem& item, const Selection& held, bool p
                            "set Start to Object; to extrude the face, clear Profiles first.");
 }
 
-std::optional<SelectionItem> automaticProfile(const QJsonArray& profiles) {
-  const auto unused = [](const QJsonValue& value) {
-    return !value.toObject().value(QStringLiteral("consumed")).toBool();
+std::optional<SelectionItem> automaticProfile(const QJsonArray& profiles, const QString& component) {
+  // An unused row of `component`'s sketches (mitcad#3642); a row without
+  // its component is the root's.
+  const auto unused = [&component](const QJsonValue& value) {
+    const QJsonObject row = value.toObject();
+    return !row.value(QStringLiteral("consumed")).toBool() &&
+           (component.isEmpty() || row.value(QStringLiteral("component")).toString(kRootComponent) == component);
   };
   QString sketch;
   for (const QJsonValue& value : profiles) {
@@ -142,9 +162,39 @@ void markCrossing(CommandState& state, const QString& sketch) {
 // query.
 bool codeRegions(Selection& profiles, const SelectionItem& chosen, const QJsonObject& model, const QJsonArray& all);
 
+// The rows of `sketch` in `profiles`, the model's `profiles` query.
+QJsonArray rowsOf(const QJsonArray& profiles, const QString& sketch) {
+  QJsonArray rows;
+  for (const QJsonValue& value : profiles) {
+    if (value.toObject().value(QStringLiteral("sketch")).toString() == sketch) {
+      rows.append(value);
+    }
+  }
+  return rows;
+}
+
+// The profile a command takes by itself: of the active component's
+// sketches (mitcad#3642), not of a newer sketch of another component,
+// which the log names.
+std::optional<SelectionItem> activeComponentProfile(const QJsonArray& all, const CommandContext& context) {
+  const QString active = activeComponentOf(context);
+  const std::optional<SelectionItem> chosen = automaticProfile(all, active);
+  const std::optional<SelectionItem> anywhere = automaticProfile(all);
+  if (anywhere && (!chosen || chosen->owner != anywhere->owner)) {
+    qDebug().noquote() << QStringLiteral("Profiles: the newest unused profile is of %1 in another component than "
+                                         "the active %2: %3")
+                              .arg(anywhere->owner, active,
+                                   chosen ? QStringLiteral("%1 taken instead").arg(chosen->owner)
+                                          : QStringLiteral("none taken"));
+  }
+  return chosen;
+}
+
 // newestProfile's start, of the outline set first for Extrude and Revolve
-// (`outlines`, mitcad#2194).
-void startProfiles(CommandState& state, const CommandContext& context, bool outlines) {
+// (`outlines`, mitcad#2194); of `only`'s regions when given (Extrude's
+// Sketch, mitcad#3642), else of the active component's sketches.
+void startProfiles(CommandState& state, const CommandContext& context, bool outlines,
+                   const QString& only = QString()) {
   Selection& profiles = state.items(QStringLiteral("profiles"));
   if (!profiles.isEmpty()) {
     return;
@@ -152,7 +202,8 @@ void startProfiles(CommandState& state, const CommandContext& context, bool outl
   // A profile the sketch's own curves bound, before the leftover region
   // of the face it lies on (mitcad#1226).
   const QJsonArray all = context.queryArray(QStringLiteral("profiles"));
-  const std::optional<SelectionItem> chosen = automaticProfile(all);
+  const std::optional<SelectionItem> chosen =
+      only.isEmpty() ? activeComponentProfile(all, context) : automaticProfile(rowsOf(all, only));
   if (!chosen) {
     return;
   }
@@ -298,6 +349,198 @@ void newestOutline(CommandState& state, const CommandContext& context) {
     return;
   }
   startProfiles(state, context, true);
+}
+
+namespace {
+
+// The state's text naming the sketch Extrude's Sketch held last
+// (mitcad#3642): Profiles were filled for it, and its picks leave when
+// another sketch is chosen.
+const char* const kSketchHeld = "sketch_held";
+
+bool ofSketch(const SelectionItem& item, const QString& sketch) {
+  return (item.kind == SelectKind::Profile || item.kind == SelectKind::SketchCurve ||
+          item.kind == SelectKind::Sketch) &&
+         item.owner == sketch;
+}
+
+// Extrude's Sketch set to `sketch` at `occurrence` (empty: none), without
+// its reaction (sketchChosen).
+void holdSketch(CommandState& state, const QString& sketch, const QString& occurrence = QString()) {
+  Selection held;
+  if (!sketch.isEmpty()) {
+    held.append({SelectKind::Sketch, sketch, QString(), QString(), occurrence});
+  }
+  state.setItems(QString::fromLatin1(kSketchInput), held);
+  state.setText(QString::fromLatin1(kSketchHeld), sketch);
+}
+
+// Profiles of `sketch` as Extrude's Sketch fills them with Manual Profile
+// Selection off: as the command's start takes them of that sketch alone
+// (its outline set, a QR code whole, else its newest unused region), at
+// `occurrence`.
+void fillFromSketch(CommandState& state, const CommandContext& context, const QString& sketch,
+                    const QString& occurrence) {
+  markCrossing(state, QString());
+  startProfiles(state, context, true, sketch);
+  for (SelectionItem& item : state.items(QStringLiteral("profiles"))) {
+    if (item.owner == sketch && item.occurrence.isEmpty()) {
+      item.occurrence = occurrence;
+    }
+  }
+}
+
+} // namespace
+
+SelectionItem sketchOfPick(const SelectionItem& picked) {
+  if (picked.kind != SelectKind::Profile && picked.kind != SelectKind::SketchCurve) {
+    return picked;
+  }
+  return {SelectKind::Sketch, picked.owner, QString(), QString(), picked.occurrence};
+}
+
+void followProfilesSketch(CommandState& state) {
+  QString sketch;
+  QString occurrence;
+  bool several = false;
+  const Selection profiles = state.items(QStringLiteral("profiles"));
+  for (const SelectionItem& item : profiles) {
+    // A body face, or body edges a thin extrusion follows (mitcad#3535):
+    // no sketch.
+    if (item.kind == SelectKind::Face || item.kind == SelectKind::Edge) {
+      holdSketch(state, QString());
+      return;
+    }
+    if (item.kind != SelectKind::Profile && item.kind != SelectKind::SketchCurve && item.kind != SelectKind::Sketch) {
+      continue;
+    }
+    if (sketch.isEmpty()) {
+      sketch = item.owner;
+      occurrence = item.occurrence;
+    } else if (item.owner != sketch) {
+      several = true;
+    }
+  }
+  if (!sketch.isEmpty() && !several) {
+    holdSketch(state, sketch, occurrence);
+  }
+}
+
+void startSketchProfiles(CommandState& state, const CommandContext& context) {
+  Selection& profiles = state.items(QStringLiteral("profiles"));
+  const bool manual = state.checked(QString::fromLatin1(kManualProfiles));
+  if (manual) {
+    // A whole sketch selected before: the Sketch, its regions left for
+    // clicks; regions selected before stay as they are.
+    std::optional<SelectionItem> whole;
+    for (const SelectionItem& item : profiles) {
+      if (item.kind == SelectKind::Sketch) {
+        whole = item;
+      }
+    }
+    if (whole) {
+      profiles.erase(std::remove_if(profiles.begin(), profiles.end(),
+                                    [](const SelectionItem& item) { return item.kind == SelectKind::Sketch; }),
+                     profiles.end());
+      holdSketch(state, whole->owner, whole->occurrence);
+      qDebug().noquote() << QStringLiteral("Extrude Sketch: %1 selected before, its areas left for clicks")
+                                .arg(whole->owner);
+      return;
+    }
+    if (profiles.isEmpty()) {
+      // The sketch the command would take regions of, none of them taken.
+      const std::optional<SelectionItem> chosen =
+          activeComponentProfile(context.queryArray(QStringLiteral("profiles")), context);
+      holdSketch(state, chosen ? chosen->owner : QString());
+      qDebug().noquote() << QStringLiteral("Extrude Sketch: %1, its areas left for clicks")
+                                .arg(chosen ? chosen->owner : QStringLiteral("none"));
+      return;
+    }
+  } else {
+    newestOutline(state, context);
+  }
+  followProfilesSketch(state);
+}
+
+void sketchChosen(CommandState& state, const CommandContext& context) {
+  const Selection& held = state.items(QString::fromLatin1(kSketchInput));
+  const QString sketch = held.isEmpty() ? QString() : held.first().owner;
+  const QString occurrence = held.isEmpty() ? QString() : held.first().occurrence;
+  const QString before = state.text(QString::fromLatin1(kSketchHeld));
+  state.setText(QString::fromLatin1(kSketchHeld), sketch);
+  if (sketch == before) {
+    return;
+  }
+  Selection& profiles = state.items(QStringLiteral("profiles"));
+  const auto left = profiles.size();
+  if (sketch.isEmpty()) {
+    // The Sketch cleared: the picks of the sketch it held leave.
+    profiles.erase(std::remove_if(profiles.begin(), profiles.end(),
+                                  [&before](const SelectionItem& item) { return ofSketch(item, before); }),
+                   profiles.end());
+  } else {
+    // Another sketch: Profiles start again with it.
+    profiles.clear();
+  }
+  markCrossing(state, QString());
+  const bool manual = state.checked(QString::fromLatin1(kManualProfiles));
+  if (!sketch.isEmpty() && !manual) {
+    fillFromSketch(state, context, sketch, occurrence);
+  }
+  qDebug().noquote() << QStringLiteral("Extrude Sketch: %1 chosen (before %2), %3 picks left out, %4 taken")
+                            .arg(sketch.isEmpty() ? QStringLiteral("none") : sketch,
+                                 before.isEmpty() ? QStringLiteral("none") : before)
+                            .arg(static_cast<qlonglong>(left - (sketch.isEmpty() ? profiles.size() : 0)))
+                            .arg(manual || sketch.isEmpty() ? QStringLiteral("none by itself")
+                                                            : QString::number(profiles.size()));
+}
+
+bool manualSketchPick(const SelectionItem& picked, CommandState& state, const CommandContext& context) {
+  if (picked.kind != SelectKind::Sketch || !state.checked(QString::fromLatin1(kManualProfiles))) {
+    return false;
+  }
+  Selection& profiles = state.items(QStringLiteral("profiles"));
+  profiles.erase(std::remove_if(profiles.begin(), profiles.end(),
+                                [](const SelectionItem& item) { return item.kind == SelectKind::Sketch; }),
+                 profiles.end());
+  state.setItems(QString::fromLatin1(kSketchInput),
+                 {SelectionItem{SelectKind::Sketch, picked.owner, QString(), QString(), picked.occurrence}});
+  sketchChosen(state, context);
+  return true;
+}
+
+void manualProfilesChanged(CommandState& state, const CommandContext& context) {
+  const Selection& held = state.items(QString::fromLatin1(kSketchInput));
+  if (held.isEmpty()) {
+    return;
+  }
+  const QString sketch = held.first().owner;
+  const QString occurrence = held.first().occurrence;
+  Selection& profiles = state.items(QStringLiteral("profiles"));
+  // The Sketch's regions leave either way: on, for clicks; off, for its
+  // outline set.
+  profiles.erase(std::remove_if(profiles.begin(), profiles.end(),
+                                [&sketch](const SelectionItem& item) {
+                                  return item.kind == SelectKind::Profile && item.owner == sketch;
+                                }),
+                 profiles.end());
+  markCrossing(state, QString());
+  const bool manual = state.checked(QString::fromLatin1(kManualProfiles));
+  if (!manual) {
+    fillFromSketch(state, context, sketch, occurrence);
+  }
+  qDebug().noquote() << QStringLiteral("Extrude Manual Profile Selection %1: Profiles hold %2 of %3")
+                            .arg(manual ? QStringLiteral("on") : QStringLiteral("off"))
+                            .arg(static_cast<qlonglong>(profiles.size()))
+                            .arg(sketch);
+}
+
+QString manualProfilesNote(const CommandState& state) {
+  if (!state.checked(QString::fromLatin1(kManualProfiles)) || state.items(QString::fromLatin1(kSketchInput)).isEmpty() ||
+      !state.items(QStringLiteral("profiles")).isEmpty()) {
+    return QString();
+  }
+  return QObject::tr("Click the areas of the selected sketch that you want to extrude.");
 }
 
 QString crossingNote(const CommandState& state, const CommandContext& context) {

@@ -947,12 +947,15 @@ pub(super) fn thread_undercut_json(query: &ThreadUndercutQuery) -> Result<Value,
 /// X2 over `length` (its standard length when left out), the depth left out
 /// at `pitch` (the standard's when left out) for a tool of `tool_angle`
 /// (the form's when left out) and, a partial-profile insert, `tip_radius`.
+/// Without `designation` (mitcad#3641), a thread typed without a standard:
+/// only the depths at `pitch`, as the generation takes them.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CamThreadStandardQuery {
     #[serde(default)]
     standard: ThreadStandard,
-    designation: String,
+    #[serde(default)]
+    designation: Option<String>,
     #[serde(default)]
     inside: bool,
     #[serde(default)]
@@ -968,19 +971,41 @@ pub(crate) struct CamThreadStandardQuery {
 /// The `cam_thread_standard` query: refused in words for a size the table
 /// does not have, a multi-start thread or a thread of a size of its own;
 /// a depth the generation would refuse (a partial-profile insert it has no
-/// correction for) is left out, with `depth_problem` saying why.
+/// correction for, a tip radius below zero) is left out, with
+/// `depth_problem` saying why, so that the size and the taper still answer.
 pub(super) fn cam_thread_standard_json(query: &CamThreadStandardQuery) -> Result<Value, ApiError> {
     use mitcad_model::cam::threading::{ThreadCut, auto_depth};
     if query.length.is_some_and(|l| !(l.is_finite() && l > 0.0)) {
         return Err(ApiError("A thread's length must be above zero.".to_owned()));
     }
-    let cut = ThreadCut::lookup(
-        query.standard,
-        &query.designation,
-        query.inside,
-        query.length,
-    )
-    .map_err(ApiError)?;
+    // The depth left out, as the generation works it out, or why it is not
+    // known.
+    let depth = |form, pitch, angle| {
+        if query
+            .tip_radius
+            .is_some_and(|r| !(r.is_finite() && r >= 0.0))
+        {
+            return Err("The Insert Tip Radius must be zero or more.".to_owned());
+        }
+        auto_depth(form, pitch, query.inside, angle, query.tip_radius)
+    };
+    let Some(designation) = &query.designation else {
+        // No standard (mitcad#3641): the pitch's depths for the insert.
+        let pitch = query
+            .pitch
+            .filter(|p| p.is_finite() && *p > 0.0)
+            .ok_or_else(|| ApiError("Give the thread's pitch.".to_owned()))?;
+        let mut value = json!({
+            "full_depth": auto_depth(None, pitch, query.inside, 60.0, None).map_err(ApiError)?,
+        });
+        match depth(None, pitch, query.tool_angle.unwrap_or(60.0)) {
+            Ok(d) => value["depth"] = json!(d),
+            Err(problem) => value["depth_problem"] = json!(problem),
+        }
+        return Ok(value);
+    };
+    let cut = ThreadCut::lookup(query.standard, designation, query.inside, query.length)
+        .map_err(ApiError)?;
     let pitch = query
         .pitch
         .filter(|p| p.is_finite() && *p > 0.0)
@@ -996,14 +1021,12 @@ pub(super) fn cam_thread_standard_json(query: &CamThreadStandardQuery) -> Result
         "taper": cut.taper,
         "full_depth": cut.form.depth(pitch, query.inside),
     });
-    match auto_depth(
+    match depth(
         Some(cut.form),
         pitch,
-        query.inside,
         query.tool_angle.unwrap_or(cut.form.angle()),
-        query.tip_radius,
     ) {
-        Ok(depth) => value["depth"] = json!(depth),
+        Ok(d) => value["depth"] = json!(d),
         Err(problem) => value["depth_problem"] = json!(problem),
     }
     Ok(value)

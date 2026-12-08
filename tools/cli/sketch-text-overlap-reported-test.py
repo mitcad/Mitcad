@@ -35,11 +35,11 @@ Each step is a `mitcad-cli run`:
 3. The same sketch made again with one Extrude per letter (F2 on), and
    one per piece of a letter of more than one (the i). Each letter's
    volume is its regions' area times 5 within LETTER_TOLERANCE: the area
-   is measured on the loops' sampled points (`profiles`), which differs
-   from the exact one by up to about 1.7 % on these curved letters
-   (letters of straight lines alone agree exactly), while a counter
-   filled or a piece left out changes it by that whole area (an i's dot
-   20 % of the letter, an R's bowl most of it).
+   is measured on the loops' curves (`profiles`, exact since mitcad#3714;
+   before, on sampled points, up to about 1.7 % off on these curved
+   letters), while a counter filled or a piece left out changes it by
+   that whole area (an i's dot 20 % of the letter, an R's bowl most of
+   it).
    Extrude1's volume is the letters' exactly (VOLUME_TOLERANCE, kernel
    volumes both), and an i's two pieces add up to it: nothing is lost
    when every letter is one Extrude.
@@ -73,12 +73,11 @@ ARIAL_BLACK_PATHS = ["/usr/share/fonts/truetype/msttcorefonts/ariblk.ttf",
 HEIGHT = 10.0  # mm, the texts' size
 DEPTH = 5.0  # mm, the Extrude's distance
 # Relative, a letter's volume against its regions' area times DEPTH: the
-# area is measured on the loops' sampled points, up to about 1.7 % from the
-# exact one on these fonts' curves (the first bundle run: c 1.7 %, s 1.6 %,
-# o 1.2 %; letters of straight lines exact); a counter filled or a piece
-# left out changes it by that whole area (an i's dot 20 % of the letter, an
-# R's bowl most of it).
-LETTER_TOLERANCE = 3e-2
+# area is measured on the loops' curves (mitcad#3714; on sampled points
+# before, up to 1.7 % off on these fonts' curves), so the two agree far
+# inside this; a counter filled or a piece left out changes it by that
+# whole area (an i's dot 20 % of the letter, an R's bowl most of it).
+LETTER_TOLERANCE = 1e-3
 # Relative, kernel volumes against kernel volumes of the same solids.
 VOLUME_TOLERANCE = 1e-6
 
@@ -295,7 +294,7 @@ def main():
     off = [f"{what}: {got:.3f} mm3 built, {expected:.3f} expected" for what, _, got, expected in measured
            if abs(got - expected) > LETTER_TOLERANCE * expected]
     check(not off, f"letters whose volume is not their regions' area times {DEPTH} mm (within "
-          f"{100 * LETTER_TOLERANCE:g} %, the sampled area's error): " + "; ".join(off))
+          f"{100 * LETTER_TOLERANCE:g} %): " + "; ".join(off))
     letters_sum = sum(got for _, whole, got, _ in measured if whole)
     check(abs(built - letters_sum) <= VOLUME_TOLERANCE * letters_sum,
           f"Extrude1 of every letter has {built:.6f} mm3, the letters extruded one by one {letters_sum:.6f} mm3")

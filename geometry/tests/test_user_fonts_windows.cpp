@@ -570,20 +570,37 @@ int install_and_check() {
 }
 
 // The bundled font asked for a letter it does not have, an Arabic one, and
-// a letter after it. OCCT's fallback face of an Arabic letter is read past
-// the end of its array, on the font's face pointer, and the outlines
-// crashed on Windows (mitcad#3514); text.cpp does not ask OCCT for that
-// fallback, so the letter takes the font's own missing glyph. A ctest of
-// its own (--bundled-letter), apart from the current user's fonts.
+// a letter after it. OCCT takes the letter from its Arabic fallback face,
+// on Windows Times New Roman's. Before port patch 3561 that face's entry
+// lay past the end of OCCT's array of fallback faces, on the font's face
+// pointer, and the outlines crashed (mitcad#3514); mitcad#3514's
+// workaround gave the letter the bundled font's missing glyph instead
+// (mitcad#3561 took it out). Expected: the letter's outlines and advance
+// those of the same text in Times New Roman, not the bundled font's
+// missing glyph (that of a private-use character no font has), and the
+// Latin letter after it the bundled font's own. A ctest of its own
+// (--bundled-letter), apart from the current user's fonts.
 int bundled_missing_letter() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   step("the bundled font with a letter it does not have");
-  const TextOutlines text = text_outlines("", false, false, "\xD8\xA8O");
+  const TextOutlines text = text_outlines("", false, false, "\xD8\xA8O"); // U+0628 ARABIC LETTER BEH, O
   CHECK(!text.fallback);
   CHECK(text.family == kBundledFont);
   CHECK(text.glyphs.size() == 2);
   if (text.glyphs.size() == 2) {
     CHECK(text.glyphs[1].contours.size() == 2 && text.glyphs[1].advance > 0.1);
+    step("the letter's outlines from the Arabic fallback face");
+    const GlyphOutline& letter = text.glyphs[0];
+    CHECK(!letter.contours.empty());
+    CHECK(letter.advance > 0.1);
+    const TextOutlines missing = text_outlines("", false, false, "\xEE\x80\x80"); // U+E000, private use
+    CHECK(missing.glyphs.size() == 1 && !same_glyph(letter, missing.glyphs[0]));
+    const TextOutlines times = text_outlines("Times New Roman", false, false, "\xD8\xA8O");
+    if (times.fallback) {
+      std::fprintf(stderr, "Times New Roman is not installed: the Arabic fallback face is not proven.\n");
+    }
+    CHECK(!times.fallback);
+    CHECK(times.glyphs.size() == 2 && same_glyph(letter, times.glyphs[0]));
   }
   return test::failures == 0 ? 0 : 1;
 }

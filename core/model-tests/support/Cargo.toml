@@ -15,3 +15,6 @@ doctest = false
 mitcad-model = { workspace = true, features = ["testing"] }
 mitcad-model-api = { path = "../../model-api" }
 serde_json.workspace = true
+# The api's queries for the mock kernel, compiled there once, below this
+# crate (mitcad#3741).
+mitcad-model-tests-support-queries = { path = "../support-queries" }

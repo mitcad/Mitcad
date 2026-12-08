@@ -23,5 +23,6 @@ mod perpendicular_rounds;
 mod radial_rows_2693;
 mod robustness;
 mod sketches;
+mod spline_handles_3619;
 mod symmetric_about_3394;
 mod symmetric_about_drag_3455;

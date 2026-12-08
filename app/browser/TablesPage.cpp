@@ -37,6 +37,7 @@
 #include <QWheelEvent>
 #include <QtLogging>
 
+#include "../framework/Application.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
@@ -129,7 +130,10 @@ namespace {
 // while the list is closed. Alt+Down, F4 and Space open the list.
 class UnitBox : public QComboBox {
 public:
-  UnitBox() { setFocusPolicy(Qt::StrongFocus); }
+  UnitBox() {
+    setFocusPolicy(Qt::StrongFocus);
+    Application::keepFieldWheelHandling(*this);
+  }
 
 protected:
   void wheelEvent(QWheelEvent* event) override { event->ignore(); }

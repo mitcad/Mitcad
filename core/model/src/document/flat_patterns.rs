@@ -586,8 +586,23 @@ impl<K: Kernel> Document<K> {
         edge: Option<&str>,
         at: Option<[f64; 3]>,
     ) -> Result<Value, String> {
+        self.sheet_reference_kept_json(body, face, edge, at, None)
+    }
+
+    /// [`Self::sheet_reference_json`] with the boundary an edit loaded for
+    /// the wall (`boundary` of the query, mitcad#3726): without a point
+    /// picked, it chooses which piece of a wall of several the answer
+    /// names, and a piece that is gone is refused in words.
+    pub fn sheet_reference_kept_json(
+        &self,
+        body: BodyUid,
+        face: Option<&str>,
+        edge: Option<&str>,
+        at: Option<[f64; 3]>,
+        stored: Option<&crate::sheet::BoundaryRef>,
+    ) -> Result<Value, String> {
         let (state, thickness) = self.sheet_at(body)?;
-        let answer = crate::sheet::pick::reference(state, thickness, face, edge, at);
+        let answer = crate::sheet::pick::reference_kept(state, thickness, face, edge, at, stored);
         // An edge between the walls of two panels that its names do not
         // place (mitcad#3520: a wall's side named after the panel whose
         // side lies in one plane with it) is placed by where it runs too.

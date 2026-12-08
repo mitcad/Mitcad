@@ -1,0 +1,28 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Insert Tip Radius on Turn Threading (mitcad#3641, GitHub mitcad/Mitcad#1253): a rod 12.7 mm across and 80 long (F1.b0), turned on a lathe about the design's Z (its face at Z 80 is the work's Z 0), a two-axis lathe on the Fanuc turning dialect with a full-profile threading insert (4, the reported T4) and a partial-profile one with a 0.05 mm tip (5); Setup 1 with canned cycles."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 12.7, "height": 80,
+    "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "lathe",
+    "machine": {
+      "name": "Lathe",
+      "controller": "fanuc_turning",
+      "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
+      "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
+      "max_feed": 5000,
+      "rapid_feed": 20000,
+      "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
+    },
+    "tools": {"tools": [
+      {"number": 4, "name": "Thread", "shape": {"kind": "threading", "angle": 60},
+       "diameter": 16, "flute_length": 3, "length": 30},
+      {"number": 5, "name": "Partial thread", "shape": {"kind": "threading", "angle": 60, "tip_radius": 0.05},
+       "diameter": 16, "flute_length": 3, "length": 30}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "lathe",
+    "stock":{"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5},
+    "post": {"canned_cycles": true}
+  }}
+]

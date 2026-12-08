@@ -1072,3 +1072,41 @@ fn a_refused_effort_level_ends_the_turn_and_the_session_goes_on() {
     assert_eq!(shown(&events)[0]["subtype"], "effort_unsupported");
     assert_eq!(written(&events)[0]["method"], "session/prompt");
 }
+
+#[test]
+fn steering_uses_only_the_advertised_extension_and_keeps_cancellation_explicit() {
+    let request = json!({"op":"steer","id":"a","text":"Correction","context":"Selection"});
+    let mut unsupported = ready(true);
+    prompt(&mut unsupported, "First");
+    assert_eq!(unsupported.control(&request).unwrap()[0]["state"], "next");
+
+    let mut stream = AcpStream::default();
+    start(&mut stream, json!({}));
+    let mut handshake = initialized(true, true);
+    handshake["result"]["_meta"]["steering"]["supported"] = json!(true);
+    feed(&mut stream, handshake);
+    feed(
+        &mut stream,
+        json!({"jsonrpc":"2.0","id":1,"result":{"sessionId":"sess_1"}}),
+    );
+    let first = prompt(&mut stream, "First");
+    let steer = written(&stream.control(&request).unwrap());
+    assert_eq!(steer[0]["method"], "_session/steering");
+    assert_eq!(
+        steer[0]["params"]["_meta"]["steering"]["idleBehavior"],
+        "promptRequired"
+    );
+    let reply = feed(
+        &mut stream,
+        json!({"jsonrpc":"2.0","id":steer[0]["id"],"result":{"outcome":"injected"}}),
+    );
+    assert_eq!(shown(&reply)[0]["state"], "accepted");
+    let cancel = stream.control(&json!({"op":"interrupt"})).unwrap();
+    assert_eq!(written(&cancel)[0]["method"], "session/cancel");
+    assert!(!shown(&cancel).iter().any(|e| e["kind"] == "turn_end"));
+    let ended = feed(
+        &mut stream,
+        json!({"jsonrpc":"2.0","id":first["id"],"result":{"stopReason":"end_turn"}}),
+    );
+    assert!(shown(&ended).iter().any(|e| e["kind"] == "turn_end"));
+}

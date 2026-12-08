@@ -56,6 +56,8 @@ pub mod cage;
 pub use mitcad_f3d_decode::{classes, curve, decode, learn, recipe, sketch, stream, writer};
 // The design's mesh bodies (mitcad#1366).
 pub use mitcad_f3d_decode::mesh;
+// The components' folders' light bulbs (mitcad#2966).
+pub use mitcad_f3d_decode::folders;
 
 // Python's character tables, for the names `build` keeps.
 use mitcad_f3d_decode::unicode;

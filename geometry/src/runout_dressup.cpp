@@ -5,21 +5,28 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass_FaceClassifier.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_LocalOperation.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
@@ -28,7 +35,9 @@
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -53,6 +62,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gce_MakeCirc.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Dir.hxx>
@@ -1036,16 +1046,15 @@ gp_Pnt middle_of_edge(const TopoDS_Edge& edge) {
 // the result with flat ends; mitcad#2193): the dressup's cross-section in
 // the plane normal to the edge at the vertex, exactly as the kernel built
 // it there (the cap's edges on the dressup's faces), closed round the edge
-// outside the body, and swept straight on past the vertex along the edge's
-// direction by `length`. The cross-section's ends go on out of the
-// material at right angles to the faces they lie on, so that the prism
-// crosses those faces there instead of touching them. Its face swept from
-// the cross-section is <feature>:face_end(<selected edge>), the others
+// outside the body, and swept on past the vertex. The cross-section's ends
+// go out of the material at right angles to the faces they lie on, so the
+// tool crosses those faces there. Its face swept from the cross-section
+// is <feature>:face_end(<selected edge>), the others
 // `tool`. Null when it cannot be made (a concave edge, a cross-section that
 // is not one open curve between the edge's two faces).
-ShapePtr face_end_prism(const std::string& feature, const Shape& body, const Shape& flat,
-                        const std::vector<int>& caps, const Transition& transition, const EdgeFaces& faces_of,
-                        double length, const std::string& tool) {
+ShapePtr face_end_sweep(const std::string& feature, const Shape& body, const Shape& flat,
+                       const std::vector<int>& caps, const Transition& transition, const EdgeFaces& faces_of,
+                       double length, const std::string& tool, bool follow_circle = false) {
   if (caps.empty()) {
     return failed("face end: no cap");
   }
@@ -1200,42 +1209,67 @@ ShapePtr face_end_prism(const std::string& feature, const Shape& body, const Sha
   if (!profile.IsDone()) {
     return failed("face end: no profile face");
   }
-  BRepPrimAPI_MakePrism prism(profile.Face(), along * length);
-  build(prism);
-  if (!prism.IsDone()) {
-    return failed("face end: no prism");
-  }
   // The cross-section's edges in the profile, by their middles.
   std::vector<gp_Pnt> middles;
   for (TopExp_Explorer it(cross, TopAbs_EDGE); it.More(); it.Next()) {
     middles.push_back(middle_of_edge(TopoDS::Edge(it.Current())));
   }
   const std::string continued = face_name(feature, "face_end", body.edge_name(transition.selected));
-  FaceNamer namer(prism.Shape());
-  for (TopExp_Explorer it(profile.Face(), TopAbs_EDGE); it.More(); it.Next()) {
-    const gp_Pnt middle = middle_of_edge(TopoDS::Edge(it.Current()));
-    const bool on_cross = std::any_of(middles.begin(), middles.end(),
-                                      [&](const gp_Pnt& m) { return m.Distance(middle) < 1.0e-6 * (1.0 + reach); });
-    namer.generated(prism, it.Current(), on_cross ? continued : tool);
-  }
-  for (TopExp_Explorer it(prism.Shape(), TopAbs_FACE); it.More(); it.Next()) {
-    if (!namer.named(it.Current())) {
-      namer.add(it.Current(), tool);
+  const auto named_sweep = [&](BRepBuilderAPI_MakeShape& maker) -> ShapePtr {
+    build(maker);
+    if (!maker.IsDone()) {
+      return failed("face end: the cross-section does not sweep");
     }
+    FaceNamer namer(maker.Shape());
+    for (TopExp_Explorer it(profile.Face(), TopAbs_EDGE); it.More(); it.Next()) {
+      const gp_Pnt middle = middle_of_edge(TopoDS::Edge(it.Current()));
+      const bool on_cross = std::any_of(middles.begin(), middles.end(),
+                                        [&](const gp_Pnt& m) { return m.Distance(middle) < 1.0e-6 * (1.0 + reach); });
+      namer.generated(maker, it.Current(), on_cross ? continued : tool);
+    }
+    for (TopExp_Explorer it(maker.Shape(), TopAbs_FACE); it.More(); it.Next()) {
+      if (!namer.named(it.Current())) {
+        namer.add(it.Current(), tool);
+      }
+    }
+    namer.finish();
+    return namer.shape();
+  };
+  const BRepAdaptor_Curve path(edge);
+  if (follow_circle && path.GetType() == GeomAbs_Circle) {
+    // At a circular edge the tangent sweep leaves the original cone or
+    // torus at the cap. Rotate its section about the same axis so the
+    // end continues on that surface until it leaves the body.
+    const gp_Circ circle = path.Circle();
+    gp_Ax1 axis = circle.Axis();
+    const gp_Vec radial(circle.Location(), s->p);
+    const gp_Dir outward(radial);
+    for (const gp_Pnt& point : {head, tail, head_out, tail_out, far}) {
+      if (gp_Vec(circle.Location(), point).Dot(gp_Vec(outward)) <= 1.0e-6) {
+        return failed("face end: the cross-section reaches the circular edge's axis");
+      }
+    }
+    if (gp_Vec(axis.Direction()).Crossed(radial).Dot(along) < 0.0) {
+      axis.Reverse();
+    }
+    // The local end must not wrap around to a remote part of the body.
+    const double angle = std::min(kPi / 2.0, length / circle.Radius());
+    BRepPrimAPI_MakeRevol revol(profile.Face(), axis, angle, true);
+    return named_sweep(revol);
   }
-  namer.finish();
-  return namer.shape();
+  BRepPrimAPI_MakePrism prism(profile.Face(), along * length);
+  return named_sweep(prism);
 }
 
 // The result with flat ends (`flat`) with each transition's flat end
-// carried on as its face end: the face ends' prisms, each clipped to the
+// carried on as its face end: the face ends' sweeps, each clipped to the
 // region kept round the unselected edges it runs on into (`regions`, its
 // transition's run: the prism takes away the body's material only there),
 // cut away. Null when one cannot be made.
 ShapePtr face_ends(const std::string& feature, const Shape& body, const ShapePtr& flat,
                    const std::vector<ShapePtr>& regions, const std::vector<Transition>& transitions,
-                   const std::string& tool) {
-  // The prisms run on past the regions.
+                   const std::string& tool, bool selected_alone) {
+  // The sweeps run on past the regions.
   Bnd_Box box;
   for (const ShapePtr& region : regions) {
     BRepBndLib::Add(region->occt(), box);
@@ -1246,31 +1280,56 @@ ShapePtr face_ends(const std::string& feature, const Shape& body, const ShapePtr
   const double length = std::sqrt(box.SquareExtent()) + 1.0;
   EdgeFaces faces_of;
   TopExp::MapShapesAndAncestors(flat->occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
-  std::vector<std::pair<ShapePtr, std::size_t>> prisms; // with their runs
+  std::vector<std::pair<ShapePtr, std::size_t>> sweeps; // with their runs
   for (const Transition& transition : transitions) {
     if (transition.run >= regions.size()) {
       return failed("face end: a vertex without its region");
     }
     std::vector<int> caps; // the cap's pieces
-    for (int f = 0; f < flat->face_count(); ++f) {
-      if (face_matches(flat->face_names(f), transition.cap)) {
-        caps.push_back(f);
+    const TopoDS_Edge& edge = body.edge(transition.selected);
+    gp_Pnt point;
+    gp_Vec tangent;
+    if (selected_alone) {
+      const BRepAdaptor_Curve curve(edge);
+      curve.D1(BRep_Tool::Parameter(transition.vertex, edge), point, tangent);
+      if (tangent.SquareMagnitude() <= 1.0e-24) {
+        return failed("face end: no tangent at the isolated end");
       }
+    }
+    for (int f = 0; f < flat->face_count(); ++f) {
+      if (selected_alone) {
+        if (!face_matches(flat->face_names(f), tool)) {
+          continue;
+        }
+        const BRepAdaptor_Surface surface(flat->face(f), false);
+        // The clipped body's own cap already exists. It keeps the cutter's
+        // name because the material beyond it was joined back before this
+        // step. Match it to the transition by its plane.
+        if (surface.GetType() != GeomAbs_Plane ||
+            !surface.Plane().Axis().Direction().IsParallel(gp_Dir(tangent), 1.0e-9) ||
+            surface.Plane().Distance(point) > 1.0e-6 * length) {
+          continue;
+        }
+      } else if (!face_matches(flat->face_names(f), transition.cap)) {
+        continue;
+      }
+      caps.push_back(f);
     }
     if (caps.empty()) {
       return failed("face end: the cap " + transition.cap + " is not in the result with flat ends");
     }
-    const ShapePtr prism = face_end_prism(feature, body, *flat, caps, transition, faces_of, length, tool);
-    if (!prism) {
+    const ShapePtr sweep =
+        face_end_sweep(feature, body, *flat, caps, transition, faces_of, length, tool, selected_alone);
+    if (!sweep) {
       return nullptr;
     }
-    prisms.emplace_back(prism, transition.run);
+    sweeps.emplace_back(sweep, transition.run);
   }
   ShapePtr result = flat;
-  for (const auto& [prism, run] : prisms) {
-    const BooleanResult clipped = boolean(BooleanOp::Intersect, {prism.get()}, *regions[run]);
+  for (const auto& [sweep, run] : sweeps) {
+    const BooleanResult clipped = boolean(BooleanOp::Intersect, {sweep.get()}, *regions[run]);
     if (clipped.pieces.empty()) {
-      return failed("face end: the prism misses the region");
+      return failed("face end: the sweep misses the region");
     }
     for (const BooleanPiece& piece : clipped.pieces) {
       const BooleanResult made = boolean(BooleanOp::Cut, {result.get()}, *piece.shape);
@@ -1279,7 +1338,7 @@ ShapePtr face_ends(const std::string& feature, const Shape& body, const ShapePtr
       }
       result = single(made);
       if (!result) {
-        return failed("face end: cutting the clipped prism away gives " + std::to_string(made.pieces.size()) +
+        return failed("face end: cutting the clipped sweep away gives " + std::to_string(made.pieces.size()) +
                       " pieces");
       }
     }
@@ -1352,16 +1411,25 @@ std::vector<PartialChain> partial_chains(const Shape& body, const std::vector<in
 }
 
 ShapePtr over_selected_edges(const std::string& feature, const Shape& body, const Shape& full,
-                             const std::vector<PartialChain>& chains, ChainEnd end) {
+                             const std::vector<PartialChain>& chains, ChainEnd end, bool selected_alone) {
   const std::string tool = face_name(feature, "runout_tool");
   std::vector<const PartialChain*> convex_chains;
   std::vector<const PartialChain*> concave_chains;
+  bool use_isolated_ends = false;
   for (const PartialChain& chain : chains) {
     const std::optional<bool> is_convex = chain_convex(body, chain);
     if (!is_convex) {
       return failed("a chain's selected edge is neither convex nor concave");
     }
     (*is_convex ? convex_chains : concave_chains).push_back(&chain);
+    if (selected_alone && !use_isolated_ends) {
+      for (std::size_t i = 0; i < chain.edges.size(); ++i) {
+        if (chain.selected[i] != 0 && BRepAdaptor_Curve(body.edge(chain.edges[i])).GetType() != GeomAbs_Line) {
+          use_isolated_ends = true;
+          break;
+        }
+      }
+    }
   }
   // The face end takes material away: convex chains only.
   if (end == ChainEnd::Face && !concave_chains.empty()) {
@@ -1378,15 +1446,18 @@ ShapePtr over_selected_edges(const std::string& feature, const Shape& body, cons
     if (convex_regions.empty()) {
       return nullptr;
     }
-    for (const ShapePtr& region : convex_regions) {
-      const BooleanResult kept = boolean(BooleanOp::Intersect, {&body}, *region);
-      if (kept.pieces.empty()) {
-        return failed("the body has nothing inside a region kept");
-      }
-      for (const BooleanPiece& piece : kept.pieces) {
-        result = single(boolean(BooleanOp::Join, {result.get()}, *piece.shape));
-        if (!result) {
-          return failed("putting the body back inside a region kept gives more than one solid");
+    // The isolated ends already have the unselected part of the body.
+    if (!use_isolated_ends) {
+      for (const ShapePtr& region : convex_regions) {
+        const BooleanResult kept = boolean(BooleanOp::Intersect, {&body}, *region);
+        if (kept.pieces.empty()) {
+          return failed("the body has nothing inside a region kept");
+        }
+        for (const BooleanPiece& piece : kept.pieces) {
+          result = single(boolean(BooleanOp::Join, {result.get()}, *piece.shape));
+          if (!result) {
+            return failed("putting the body back inside a region kept gives more than one solid");
+          }
         }
       }
     }
@@ -1417,7 +1488,7 @@ ShapePtr over_selected_edges(const std::string& feature, const Shape& body, cons
     if (convex_regions.empty() || transitions.empty()) {
       return failed("face end: no vertex to end at");
     }
-    result = face_ends(feature, body, result, convex_regions, transitions, tool);
+    result = face_ends(feature, body, result, convex_regions, transitions, tool, use_isolated_ends);
     if (!result) {
       return nullptr;
     }
@@ -1493,6 +1564,640 @@ ShapePtr over_selected_edges(const std::string& feature, const Shape& body, cons
     return failed("the result is not valid");
   }
   result->copy_notes(full);
+  return result;
+}
+
+namespace {
+
+// A plane normal to a chain where a selected edge meets an unselected one:
+// through the vertex, `out` along the chain away from the selected edge.
+struct EndPlane {
+  gp_Pnt p;
+  gp_Dir out;
+};
+
+// The direction along `edge` out of it at its vertex `vertex`; none where
+// the edge has no tangent there.
+std::optional<gp_Dir> out_of(const TopoDS_Edge& edge, const TopoDS_Vertex& vertex) {
+  const BRepAdaptor_Curve curve(edge);
+  const double u = BRep_Tool::Parameter(vertex, edge);
+  gp_Pnt p;
+  gp_Vec d1;
+  curve.D1(u, p, d1);
+  if (d1.Magnitude() < 1.0e-12) {
+    return std::nullopt;
+  }
+  const bool at_last = std::abs(u - curve.LastParameter()) < std::abs(u - curve.FirstParameter());
+  return gp_Dir(at_last ? d1 : -d1);
+}
+
+// Points along an edge: its ends and three between.
+std::vector<gp_Pnt> points_along(const TopoDS_Edge& edge) {
+  const BRepAdaptor_Curve curve(edge);
+  std::vector<gp_Pnt> points;
+  for (int k = 0; k <= 4; ++k) {
+    points.push_back(curve.Value(curve.FirstParameter() + 0.25 * k * (curve.LastParameter() - curve.FirstParameter())));
+  }
+  return points;
+}
+
+// Whether two edges run on one curve between the same ends.
+bool same_edge(const TopoDS_Edge& a, const TopoDS_Edge& b, double within) {
+  const std::vector<gp_Pnt> pa = points_along(a);
+  const std::vector<gp_Pnt> pb = points_along(b);
+  const bool forward = pa.front().Distance(pb.front()) <= within && pa.back().Distance(pb.back()) <= within;
+  const bool backward = pa.front().Distance(pb.back()) <= within && pa.back().Distance(pb.front()) <= within;
+  return (forward || backward) && pa[2].Distance(pb[2]) <= within;
+}
+
+// The smallest radius of curvature of an edge, at nine points along it;
+// infinite for a straight edge.
+double least_radius(const TopoDS_Edge& edge) {
+  const BRepAdaptor_Curve curve(edge);
+  if (curve.GetType() == GeomAbs_Line) {
+    return std::numeric_limits<double>::infinity();
+  }
+  double most = 0.0;
+  for (int k = 0; k <= 8; ++k) {
+    const double u = curve.FirstParameter() + k * (curve.LastParameter() - curve.FirstParameter()) / 8.0;
+    BRepLProp_CLProps props(curve, u, 2, 1.0e-9);
+    most = std::max(most, std::abs(props.Curvature()));
+  }
+  return most > 0.0 ? 1.0 / most : std::numeric_limits<double>::infinity();
+}
+
+// Whether the dressup over the chain's whole length fails for the corners
+// past its selected edges (mitcad#3595): an unselected edge of the chain
+// bends more tightly than the dressup reaches from it (a bevel 16 wide
+// round corners rounded with 3), while no selected edge does. Geometry
+// only, no kernel and no boolean, so that a dressup whose whole chain fails
+// for other reasons (the .f3d import's candidate definitions among them)
+// fails as quickly as before and never pays for the part between the
+// planes (bundle-dev-505: a reported design's fillet ran out of its time).
+bool tighter_past_selected(const Shape& body, const PartialChain& chain) {
+  const std::optional<std::vector<Stretch>> stretches = stretches_of(body, chain);
+  if (!stretches || stretches->empty()) {
+    return false;
+  }
+  double reach = 0.0;
+  for (const Stretch& stretch : *stretches) {
+    for (const Section& s : stretch.sections) {
+      reach = std::max(reach, s.reach);
+    }
+  }
+  if (!(reach > 0.0)) {
+    return false;
+  }
+  const bool tight = std::any_of(stretches->begin(), stretches->end(), [&](const Stretch& stretch) {
+    return stretch.curvature > 0.0 && 1.0 / stretch.curvature < reach;
+  });
+  if (!tight) {
+    return false;
+  }
+  for (std::size_t i = 0; i < chain.edges.size(); ++i) {
+    if (chain.selected[i] != 0 && least_radius(body.edge(chain.edges[i])) <= reach) {
+      return false;
+    }
+  }
+  return true;
+}
+
+} // namespace
+
+ShapePtr dressed_alone(const std::string& feature, const Shape& body, const std::vector<PartialChain>& chains,
+                       const DressPiece& dress) {
+  const std::string tool = face_name(feature, "runout_tool");
+  std::vector<EndPlane> planes;
+  std::vector<std::pair<int, int>> selected; // (body edge, set)
+  for (const PartialChain& chain : chains) {
+    // (The face end takes material away: convex chains only.)
+    const std::optional<bool> is_convex = chain_convex(body, chain);
+    if (!is_convex || !*is_convex) {
+      return failed("alone: a chain that is not convex");
+    }
+    if (!tighter_past_selected(body, chain)) {
+      return failed("alone: no corner past the selected edges is tighter than the dressup reaches");
+    }
+    const std::size_t n = chain.edges.size();
+    for (std::size_t i = 0; i < n; ++i) {
+      if (chain.selected[i] == 0) {
+        continue;
+      }
+      selected.emplace_back(chain.edges[i], chain.set);
+      const TopoDS_Edge& edge = body.edge(chain.edges[i]);
+      for (const bool next : {false, true}) {
+        if (!chain.closed && (next ? i + 1 == n : i == 0)) {
+          continue; // (an open chain's end: the kernel ends the dressup there)
+        }
+        const std::size_t j = next ? (i + 1) % n : (i + n - 1) % n;
+        if (j == i || chain.selected[j] != 0) {
+          continue;
+        }
+        TopoDS_Vertex vertex;
+        if (!TopExp::CommonVertex(edge, body.edge(chain.edges[j]), vertex) || vertex.IsNull()) {
+          return failed("alone: no vertex between a selected edge and the next");
+        }
+        const std::optional<gp_Dir> out = out_of(edge, vertex);
+        if (!out) {
+          return failed("alone: no direction of a selected edge at its vertex");
+        }
+        planes.push_back({BRep_Tool::Pnt(vertex), *out});
+      }
+    }
+  }
+  if (planes.empty() || selected.empty()) {
+    return failed("alone: no vertex where a selected edge meets an unselected one");
+  }
+  Bnd_Box box;
+  BRepBndLib::Add(body.occt(), box);
+  if (box.IsVoid()) {
+    return failed("alone: an empty body");
+  }
+  const double size = std::sqrt(box.SquareExtent());
+  const double within = 1.0e-6 * (1.0 + size);
+  // No plane cuts a selected edge: every edge lies on the selected side of
+  // every plane.
+  for (const EndPlane& plane : planes) {
+    for (const std::pair<int, int>& own : selected) {
+      for (const gp_Pnt& q : points_along(body.edge(own.first))) {
+        if (gp_Vec(plane.p, q).Dot(gp_Vec(plane.out)) > within) {
+          return failed("alone: a plane at a selected edge's end cuts a selected edge");
+        }
+      }
+    }
+  }
+  // The space on the selected side of every plane: a box round the body,
+  // cut down to it.
+  box.Enlarge(size + 1.0);
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double z0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+  double z1 = 0.0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  TopoDS_Shape space = BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1)).Solid();
+  for (const EndPlane& plane : planes) {
+    const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(plane.p, plane.out)).Face();
+    const TopoDS_Shape half = BRepPrimAPI_MakeHalfSpace(face, plane.p.Translated(-gp_Vec(plane.out))).Solid();
+    BRepAlgoAPI_Common common(space, half);
+    common.SetRunParallel(false);
+    build(common);
+    if (!common.IsDone() || common.HasErrors()) {
+      return failed("alone: the space between the planes is not made");
+    }
+    space = common.Shape();
+  }
+  TopoDS_Shape solid;
+  int solids = 0;
+  for (TopExp_Explorer it(space, TopAbs_SOLID); it.More(); it.Next()) {
+    solid = it.Current();
+    ++solids;
+  }
+  if (solids != 1) {
+    return failed("alone: the space between the planes is " + std::to_string(solids) + " solids");
+  }
+  std::vector<Shape::NamedFace> tool_faces;
+  for (TopExp_Explorer it(solid, TopAbs_FACE); it.More(); it.Next()) {
+    tool_faces.push_back({it.Current(), {tool}});
+  }
+  const Shape cutter(solid, tool_faces);
+  // The part of the body between the planes that holds every selected
+  // edge, each found there by its curve.
+  const BooleanResult inside = boolean(BooleanOp::Intersect, {&body}, cutter);
+  ShapePtr part;
+  std::vector<std::pair<int, std::string>> edges;
+  std::vector<ShapePtr> rest;
+  for (const BooleanPiece& piece : inside.pieces) {
+    std::vector<std::pair<int, std::string>> found;
+    for (const std::pair<int, int>& own : selected) {
+      for (int e = 0; e < piece.shape->edge_count(); ++e) {
+        if (!BRep_Tool::Degenerated(piece.shape->edge(e)) && !piece.shape->edge_name(e).empty() &&
+            same_edge(body.edge(own.first), piece.shape->edge(e), within)) {
+          found.emplace_back(own.second, piece.shape->edge_name(e));
+          break;
+        }
+      }
+    }
+    if (!part && found.size() == selected.size()) {
+      part = piece.shape;
+      edges = found;
+    } else {
+      rest.push_back(piece.shape);
+    }
+  }
+  if (!part) {
+    return failed("alone: no part between the planes holds every selected edge");
+  }
+  ShapePtr result;
+  try {
+    OCC_CATCH_SIGNALS
+    result = dress(*part, edges);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_Failure& failure) {
+    return failed(std::string("alone: the dressup of the part failed: ") + failure.what());
+  } catch (const std::exception& error) {
+    return failed(std::string("alone: the dressup of the part failed: ") + error.what());
+  }
+  if (!result) {
+    return failed("alone: the dressup of the part is not made");
+  }
+  // The body beyond the planes, and the parts between them without the
+  // selected edges, joined to it again.
+  const BooleanResult beyond = boolean(BooleanOp::Cut, {&body}, cutter);
+  for (const BooleanPiece& piece : beyond.pieces) {
+    rest.push_back(piece.shape);
+  }
+  for (const ShapePtr& piece : rest) {
+    result = single(boolean(BooleanOp::Join, {result.get()}, *piece));
+    if (!result) {
+      return failed("alone: the dressed part and the rest of the body do not join into one solid");
+    }
+  }
+  if (!is_valid(result->occt())) {
+    return failed("alone: the body with the dressed part is not valid");
+  }
+  return result;
+}
+
+namespace {
+
+// Whether a point of a straight edge's line lies on its segment (`within`
+// of it, between its ends).
+bool on_segment(const gp_Pnt& q, const gp_Pnt& a, const gp_Pnt& b, double within) {
+  const gp_Vec ab(a, b);
+  const double length = ab.Magnitude();
+  if (!(length > within)) {
+    return false;
+  }
+  const gp_Vec u = ab / length;
+  const gp_Vec aq(a, q);
+  const double along = aq.Dot(u);
+  return along >= -within && along <= length + within && (aq - u * along).Magnitude() <= within;
+}
+
+// The solid on the kept side of every plane (`out` points away from it): a
+// box round the body cut down to it; null where it is not one solid.
+std::optional<TopoDS_Shape> space_before(const Shape& body, const std::vector<EndPlane>& planes) {
+  Bnd_Box box;
+  BRepBndLib::Add(body.occt(), box);
+  if (box.IsVoid()) {
+    return std::nullopt;
+  }
+  box.Enlarge(std::sqrt(box.SquareExtent()) + 1.0);
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double z0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+  double z1 = 0.0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  TopoDS_Shape space = BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1)).Solid();
+  for (const EndPlane& plane : planes) {
+    const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(plane.p, plane.out)).Face();
+    const TopoDS_Shape half = BRepPrimAPI_MakeHalfSpace(face, plane.p.Translated(-gp_Vec(plane.out))).Solid();
+    BRepAlgoAPI_Common common(space, half);
+    common.SetRunParallel(false);
+    build(common);
+    if (!common.IsDone() || common.HasErrors()) {
+      return std::nullopt;
+    }
+    space = common.Shape();
+  }
+  TopoDS_Shape solid;
+  int solids = 0;
+  for (TopExp_Explorer it(space, TopAbs_SOLID); it.More(); it.Next()) {
+    solid = it.Current();
+    ++solids;
+  }
+  if (solids != 1) {
+    return std::nullopt;
+  }
+  return solid;
+}
+
+} // namespace
+
+ShapePtr rounded_past_end_faces(const std::string& feature, const Shape& body, const std::vector<int>& owner,
+                                const std::function<double(int)>& radius_of, const DressPart& dress) {
+  const std::string tool = face_name(feature, "runout_tool");
+  std::vector<int> selected;
+  for (int e = 0; e < body.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+    if (owner[static_cast<std::size_t>(e)] >= 0) {
+      selected.push_back(e);
+    }
+  }
+  if (selected.empty()) {
+    return failed("past end faces: no selected edge");
+  }
+  // (A short chain only, each of its edges at such an end: a rounding of
+  // many edges that fails, as the .f3d import's candidate definitions of a
+  // fin's and its legs' roundings do, never pays for this, bundle-dev-526.)
+  if (selected.size() > 2) {
+    return failed("past end faces: more than two selected edges");
+  }
+  Bnd_Box bounds;
+  BRepBndLib::Add(body.occt(), bounds);
+  if (bounds.IsVoid()) {
+    return failed("past end faces: an empty body");
+  }
+  const double size = std::sqrt(bounds.SquareExtent());
+  const double within = 1.0e-6 * (1.0 + size);
+  using Ancestors = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
+  Ancestors faces_at;
+  Ancestors edges_at;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_FACE, faces_at);
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_EDGE, edges_at);
+  // The ends where the rounding's section reaches the end face only past
+  // where a face beside the edge has ended (geometry only).
+  struct End {
+    int edge = -1;
+    TopoDS_Vertex vertex;
+  };
+  std::vector<End> ends;
+  std::vector<EndPlane> planes;
+  for (const int e : selected) {
+    const TopoDS_Edge& edge = body.edge(e);
+    if (BRepAdaptor_Curve(edge).GetType() != GeomAbs_Line) {
+      return failed("past end faces: a selected edge that is not straight");
+    }
+    const auto faces = two_faces(body, e);
+    if (!faces) {
+      return failed("past end faces: a selected edge not between two faces");
+    }
+    const TopoDS_Face& a = body.face(faces->first);
+    const TopoDS_Face& b = body.face(faces->second);
+    if (BRepAdaptor_Surface(a, false).GetType() != GeomAbs_Plane ||
+        BRepAdaptor_Surface(b, false).GetType() != GeomAbs_Plane) {
+      return failed("past end faces: a face beside a selected edge that is not a plane");
+    }
+    const std::optional<bool> is_convex = convex(edge, a, b);
+    if (!is_convex || !*is_convex) {
+      return failed("past end faces: a selected edge that is not convex");
+    }
+    const double radius = radius_of(e);
+    if (!(radius > 0.0)) {
+      return failed("past end faces: a selected edge without a constant radius");
+    }
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(edge, first, last);
+    const double length = BRep_Tool::Pnt(first).Distance(BRep_Tool::Pnt(last));
+    for (const TopoDS_Vertex& vertex : {first, last}) {
+      const int iv = faces_at.FindIndex(vertex);
+      const int ie = edges_at.FindIndex(vertex);
+      if (vertex.IsNull() || iv == 0 || ie == 0) {
+        continue;
+      }
+      // (A vertex another selected edge goes on from is no end.)
+      bool inner = false;
+      for (const TopoDS_Shape& other : edges_at.FindFromIndex(ie)) {
+        const int index = body.edge_index(other);
+        inner = inner || (index >= 0 && index != e && owner[static_cast<std::size_t>(index)] >= 0);
+      }
+      if (inner) {
+        continue;
+      }
+      // The one face at the vertex besides the edge's two: a plane.
+      std::vector<int> others;
+      for (const TopoDS_Shape& face : faces_at.FindFromIndex(iv)) {
+        const int index = body.face_index(face);
+        if (index >= 0 && index != faces->first && index != faces->second &&
+            std::find(others.begin(), others.end(), index) == others.end()) {
+          others.push_back(index);
+        }
+      }
+      if (others.size() != 1) {
+        continue;
+      }
+      const TopoDS_Face& end_face = body.face(others.front());
+      const BRepAdaptor_Surface end_surface(end_face, false);
+      if (end_surface.GetType() != GeomAbs_Plane) {
+        continue;
+      }
+      RunOutSize rounding;
+      rounding.fillet = true;
+      rounding.radius = radius;
+      const std::optional<Section> s =
+          section_at(edge, a, b, true, rounding, -1, at_vertex(edge, vertex), vertex.IsSame(last));
+      if (!s) {
+        continue;
+      }
+      // Where the contact lines on the two faces meet the end face's plane,
+      // along the edge past the vertex (negative: before it).
+      const gp_Pln end_plane = end_surface.Plane();
+      const gp_Vec n(end_plane.Axis().Direction());
+      const double across = n.Dot(gp_Vec(s->t));
+      if (std::abs(across) < 1.0e-9) {
+        continue;
+      }
+      const auto meets = [&](const gp_Pnt& p) { return gp_Vec(p, end_plane.Location()).Dot(n) / across; };
+      const double on_a = meets(s->c1);
+      const double on_b = meets(s->c2);
+      bool leaves = false;
+      for (const auto& [contact, at, face] :
+           {std::make_tuple(s->c1, on_a, &a), std::make_tuple(s->c2, on_b, &b)}) {
+        if (at > within) {
+          const gp_Pnt q = contact.Translated(gp_Vec(s->t) * at);
+          leaves = leaves || BRepClass_FaceClassifier(*face, q, within).State() == TopAbs_OUT;
+        }
+      }
+      // (The end face slants across the section: the other contact meets
+      // it at the vertex or before, as the bevel on the cap.)
+      if (!leaves || !(std::min(on_a, on_b) <= within)) {
+        continue;
+      }
+      // The plane a tenth of the radius before the section first meets
+      // the end face.
+      const double back = std::min({0.0, on_a, on_b}) - 0.1 * radius;
+      if (-back >= length - within) {
+        return failed("past end faces: the edge is shorter than its rounding's end");
+      }
+      ends.push_back({e, vertex});
+      planes.push_back({s->p.Translated(gp_Vec(s->t) * back), s->t});
+    }
+  }
+  if (ends.empty()) {
+    return failed("past end faces: no end where the rounding leaves a face beside its edge before the end face");
+  }
+  for (const int e : selected) {
+    if (std::none_of(ends.begin(), ends.end(), [&](const End& end) { return end.edge == e; })) {
+      return failed("past end faces: a selected edge without such an end");
+    }
+  }
+  runout_trace("past end faces: " + std::to_string(ends.size()) + " ends");
+  // Every other selected edge on the kept side of every plane.
+  for (const EndPlane& plane : planes) {
+    for (const int e : selected) {
+      if (std::any_of(ends.begin(), ends.end(), [&](const End& end) { return end.edge == e; })) {
+        continue;
+      }
+      for (const gp_Pnt& q : points_along(body.edge(e))) {
+        if (gp_Vec(plane.p, q).Dot(gp_Vec(plane.out)) > within) {
+          return failed("past end faces: a plane cuts another selected edge");
+        }
+      }
+    }
+  }
+  const std::optional<TopoDS_Shape> space = space_before(body, planes);
+  if (!space) {
+    return failed("past end faces: the space before the planes is not one solid");
+  }
+  std::vector<Shape::NamedFace> tool_faces;
+  for (TopExp_Explorer it(*space, TopAbs_FACE); it.More(); it.Next()) {
+    tool_faces.push_back({it.Current(), {tool}});
+  }
+  const Shape cutter(*space, tool_faces);
+  // The part before the planes that holds every selected edge (each cut
+  // edge as its piece there), and the rest of the body.
+  const BooleanResult inside = boolean(BooleanOp::Intersect, {&body}, cutter);
+  ShapePtr part;
+  std::vector<std::tuple<int, std::string, std::string>> edges;
+  std::vector<ShapePtr> rest;
+  for (const BooleanPiece& piece : inside.pieces) {
+    std::vector<std::tuple<int, std::string, std::string>> found;
+    for (const int e : selected) {
+      const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(body.edge(e)));
+      const gp_Pnt b = BRep_Tool::Pnt(TopExp::LastVertex(body.edge(e)));
+      std::string best;
+      double longest = 0.0;
+      for (int k = 0; k < piece.shape->edge_count(); ++k) {
+        const TopoDS_Edge& candidate = piece.shape->edge(k);
+        if (BRep_Tool::Degenerated(candidate) || piece.shape->edge_name(k).empty() ||
+            BRepAdaptor_Curve(candidate).GetType() != GeomAbs_Line) {
+          continue;
+        }
+        const gp_Pnt p = BRep_Tool::Pnt(TopExp::FirstVertex(candidate));
+        const gp_Pnt q = BRep_Tool::Pnt(TopExp::LastVertex(candidate));
+        if (on_segment(p, a, b, within) && on_segment(q, a, b, within) && p.Distance(q) > longest) {
+          longest = p.Distance(q);
+          best = piece.shape->edge_name(k);
+        }
+      }
+      if (!best.empty()) {
+        found.emplace_back(owner[static_cast<std::size_t>(e)], best, body.edge_name(e));
+      }
+    }
+    if (!part && found.size() == selected.size()) {
+      part = piece.shape;
+      edges = found;
+    } else {
+      rest.push_back(piece.shape);
+    }
+  }
+  if (!part) {
+    return failed("past end faces: no part before the planes holds every selected edge");
+  }
+  ShapePtr result;
+  try {
+    OCC_CATCH_SIGNALS
+    result = dress(*part, edges);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_Failure& failure) {
+    return failed(std::string("past end faces: the rounding of the part failed: ") + failure.what());
+  } catch (const std::exception& error) {
+    return failed(std::string("past end faces: the rounding of the part failed: ") + error.what());
+  }
+  if (!result) {
+    return failed("past end faces: the rounding of the part is not made");
+  }
+  const BooleanResult beyond = boolean(BooleanOp::Cut, {&body}, cutter);
+  for (const BooleanPiece& piece : beyond.pieces) {
+    rest.push_back(piece.shape);
+  }
+  for (const ShapePtr& piece : rest) {
+    result = single(boolean(BooleanOp::Join, {result.get()}, *piece));
+    if (!result) {
+      return failed("past end faces: the rounded part and the rest of the body do not join into one solid");
+    }
+  }
+  // Each end's section, as the kernel built it in its plane, carried
+  // straight on: the material inside it that joins the section taken away.
+  const double length = size + 1.0;
+  for (std::size_t k = 0; k < ends.size(); ++k) {
+    const EndPlane& plane = planes[k];
+    const gp_Pln cut(plane.p, plane.out);
+    std::vector<int> caps;
+    for (int f = 0; f < result->face_count(); ++f) {
+      if (!face_matches(result->face_names(f), tool)) {
+        continue;
+      }
+      const BRepAdaptor_Surface surface(result->face(f), false);
+      if (surface.GetType() == GeomAbs_Plane &&
+          surface.Plane().Axis().Direction().IsParallel(plane.out, 1.0e-9) &&
+          cut.Distance(surface.Plane().Location()) <= within) {
+        caps.push_back(f);
+      }
+    }
+    if (caps.empty()) {
+      return failed("past end faces: no flat end in the plane");
+    }
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+    TopExp::MapShapesAndAncestors(result->occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+    Transition transition;
+    transition.selected = ends[k].edge;
+    transition.vertex = ends[k].vertex;
+    transition.cap = tool;
+    const ShapePtr prism = face_end_sweep(feature, body, *result, caps, transition, faces_of, length, tool);
+    if (!prism) {
+      return nullptr;
+    }
+    // (Only the material inside the prism that joins the flat end: the
+    // rounding ends where it leaves the body.)
+    const BooleanResult inside_prism = boolean(BooleanOp::Intersect, {prism.get()}, *result);
+    bool joined = false;
+    for (const BooleanPiece& piece : inside_prism.pieces) {
+      bool touches = false;
+      for (const int cap : caps) {
+        BRepExtrema_DistShapeShape distance(piece.shape->occt(), result->face(cap));
+        touches = touches || (distance.IsDone() && distance.Value() <= 1.0e3 * within);
+      }
+      if (!touches) {
+        continue;
+      }
+      const BooleanResult made = boolean(BooleanOp::Cut, {result.get()}, *piece.shape);
+      if (!made.touched.empty() && !made.touched.front()) {
+        continue;
+      }
+      ShapePtr cut_away = single(made);
+      if (!cut_away) {
+        return failed("past end faces: cutting the section's sweep away gives " +
+                      std::to_string(made.pieces.size()) + " pieces");
+      }
+      result = cut_away;
+      joined = true;
+      // (The caps are gone or moved: the next piece is measured against
+      // the faces as they are now.)
+      break;
+    }
+    if (!joined) {
+      return failed("past end faces: the section's sweep takes nothing away");
+    }
+  }
+  if (holds_role(*result, feature, "runout_tool")) {
+    return failed("past end faces: the result still shows the tools' faces");
+  }
+  for (const int e : selected) {
+    const std::string own = feature + ":fillet(" + body.edge_name(e) + ")";
+    bool kept = false;
+    for (int f = 0; f < result->face_count() && !kept; ++f) {
+      for (const std::string& name : result->face_names(f)) {
+        kept = kept || name.compare(0, own.size(), own) == 0;
+      }
+    }
+    if (!kept) {
+      return failed("past end faces: a selected edge's rounding is lost");
+    }
+  }
+  int solids = 0;
+  for (TopExp_Explorer it(result->occt(), TopAbs_SOLID); it.More(); it.Next()) {
+    ++solids;
+  }
+  if (solids != 1 || !is_valid(result->occt())) {
+    return failed("past end faces: the result is not one valid solid");
+  }
   return result;
 }
 

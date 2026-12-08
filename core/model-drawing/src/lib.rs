@@ -62,6 +62,9 @@ mod center_reach_tests;
 // chain line per axis (mitcad#3526).
 #[cfg(test)]
 mod centerline_axis_tests;
+// Parts nested on stock sheets for a CNC router and the job's PDF
+// (mitcad#3362).
+pub mod nesting;
 
 use std::sync::Arc;
 
@@ -134,6 +137,36 @@ pub struct ProjectionCache {
     /// (mitcad#1112: every view draws its threads by convention, and
     /// measuring a modelled thread's face is slow, mitcad#878).
     threads: std::sync::Mutex<Option<(u64, std::sync::Arc<serde_json::Value>)>>,
+    /// Linked drawing views drawn from their designs' files (mitcad#3661),
+    /// by the file's text, the drawing, the view and the scale: reading and
+    /// working out a linked design is slow, so a sheet drawn again, or a
+    /// linked view moved, reads it only after the file changed.
+    linked: Entries<LinkedDrawn>,
+}
+
+/// How many linked drawing views [`ProjectionCache`] keeps.
+const CACHED_LINKED: usize = 64;
+
+/// A linked drawing view drawn in its own design (mitcad#3661): its
+/// groups (its lines, label, dimensions and annotations) with its anchor at
+/// the sheet's origin, their box, and the view's words as its design names
+/// it.
+#[derive(Debug, Clone, PartialEq)]
+#[doc(hidden)]
+pub struct LinkedDrawn {
+    pub groups: Vec<sheet::Group>,
+    pub bounds: compose::Bounds,
+    /// Its drawing's name now.
+    pub drawing: String,
+    /// The view's kind (`base`, `section`, …) and its label, if any.
+    pub kind: String,
+    pub label: Option<String>,
+    /// The index of the sheet of its drawing that holds it.
+    pub sheet: usize,
+    /// The scale it was drawn at.
+    pub scale: f64,
+    /// Its sheet's warnings about this view, as its design gives them.
+    pub warnings: Vec<String>,
 }
 
 /// What one body shows on a section, a detail or a broken view, from its
@@ -198,6 +231,15 @@ impl ProjectionCache {
 
     pub fn keep_shading(&self, key: u128, value: std::sync::Arc<Shading>) {
         keep(&self.shading, key, value, CACHED_PROJECTIONS);
+    }
+
+    /// A linked drawing view drawn before (mitcad#3661).
+    pub fn linked_view(&self, key: u128) -> Option<std::sync::Arc<LinkedDrawn>> {
+        cached(&self.linked, key)
+    }
+
+    pub fn keep_linked_view(&self, key: u128, value: std::sync::Arc<LinkedDrawn>) {
+        keep(&self.linked, key, value, CACHED_LINKED);
     }
 
     pub fn geometry(&self, key: u128) -> Option<std::sync::Arc<annotate::BodyGeometry>> {
@@ -323,5 +365,5 @@ pub mod internal {
     pub use crate::compose::{
         CalloutStyle, HoleInput, HoleText, hole_callout, hole_text, sketch_dimension,
     };
-    pub use crate::{BodyInView, ProjectionCache, Shading, Silhouettes};
+    pub use crate::{BodyInView, LinkedDrawn, ProjectionCache, Shading, Silhouettes};
 }

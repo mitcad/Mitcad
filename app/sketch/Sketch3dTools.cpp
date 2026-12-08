@@ -175,6 +175,34 @@ TypedValue& noField() {
 
 } // namespace
 
+bool followsConstruction(Sketch3dTool tool) {
+  switch (tool) {
+  case Sketch3dTool::None:
+  case Sketch3dTool::Point:
+  case Sketch3dTool::Fillet:
+  case Sketch3dTool::Text:
+    return false;
+  case Sketch3dTool::Line:
+  case Sketch3dTool::ArcThreePoint:
+  case Sketch3dTool::ArcCenter:
+  case Sketch3dTool::ArcTangent:
+  case Sketch3dTool::SplineFit:
+  case Sketch3dTool::SplineControl:
+  case Sketch3dTool::CircleCenter:
+  case Sketch3dTool::CircleTwoPoint:
+  case Sketch3dTool::CircleThreePoint:
+  case Sketch3dTool::Ellipse:
+  case Sketch3dTool::RectangleTwoPoint:
+  case Sketch3dTool::RectangleCenter:
+  case Sketch3dTool::RectangleThreePoint:
+  case Sketch3dTool::PolygonCircumscribed:
+  case Sketch3dTool::PolygonInscribed:
+  case Sketch3dTool::PolygonEdge:
+    return true;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------------------
 // Names
 
@@ -374,7 +402,9 @@ void Sketch3dController::startTool(Sketch3dTool tool) {
   m_rotation = RotationDrag();
   m_ringHover.reset();
   m_loggedHandles.clear();
-  m_viewer.setSketchInput(true, QString::fromLatin1(toolIcon(tool)));
+  // The construction badge while the next pick makes construction geometry
+  // (mitcad#3652).
+  m_viewer.setSketchInput(true, QString::fromLatin1(toolIcon(tool)), m_construction && followsConstruction(tool));
   toolLog(QStringLiteral("3D sketch tool %1: started; %2, anchor %3")
               .arg(logName(tool), placementText(toolPlacement()), xyzText(m_anchor)));
   if (m_hasPointer) {
@@ -441,6 +471,7 @@ void Sketch3dController::detachFromView() {
   m_chainCurve.clear();
   m_focusField.clear();
   m_hoverText.clear();
+  m_hoverPoint.clear();
   m_hasPointer = false;
   m_pointerInView = false;
   // A palette row the pointer leaves as its card goes paints nothing.
@@ -695,6 +726,10 @@ void Sketch3dController::setKeepPlane(bool keep) {
 void Sketch3dController::setConstruction(bool construction) {
   m_construction = construction;
   toolLog(QStringLiteral("3D sketch construction: %1").arg(construction ? QStringLiteral("on") : QStringLiteral("off")));
+  if (toolActive()) {
+    // The running tool's cursor follows at once (mitcad#3652).
+    m_viewer.setSketchConstruction(construction && followsConstruction(m_tool));
+  }
   emit toolStateChanged();
   updateOverlay();
 }
@@ -1243,7 +1278,7 @@ QString Sketch3dController::measured(const QString& id) const {
   if (m_tool == Sketch3dTool::Fillet) {
     // The radius the pointer drags at the picked corner.
     return id == QStringLiteral("radius") && m_filletCorner && m_filletDragged
-               ? formatLength(*m_filletDragged, millimetres(), lengthDecimals())
+               ? formatLength(*m_filletDragged, millimetres(), lengthStyle())
                : QString();
   }
   if (isShapeTool(m_tool) && id != QStringLiteral("dx") && id != QStringLiteral("dy") && id != QStringLiteral("dz")) {
@@ -1256,7 +1291,7 @@ QString Sketch3dController::measured(const QString& id) const {
   // Along the manipulator's axes (a rotated plane's, mitcad#1661).
   const Xyz d = inFrame(m_place.frame, sub(*m_hoverAt, from.at));
   const double unitMm = millimetres();
-  const int places = lengthDecimals();
+  const NumberStyle places = lengthStyle();
   if (id == QStringLiteral("dx")) {
     return formatLength(d[0], unitMm, places);
   }

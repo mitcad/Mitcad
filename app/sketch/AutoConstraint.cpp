@@ -33,6 +33,13 @@ QString otherDirection(const QString& type) {
   if (type == QStringLiteral("vertical_points")) {
     return QStringLiteral("horizontal_points");
   }
+  // A spline's tangent handle (mitcad#3619).
+  if (type == QStringLiteral("handle_horizontal")) {
+    return QStringLiteral("handle_vertical");
+  }
+  if (type == QStringLiteral("handle_vertical")) {
+    return QStringLiteral("handle_horizontal");
+  }
   return {};
 }
 

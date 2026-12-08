@@ -118,3 +118,17 @@ mod skeleton_links_3537_tests;
 // The timeline's direct references to other components' geometry, for the
 // Browser's markers on both ends (mitcad#3288).
 mod geometry_links_3288_tests;
+// Sketch profiles of another component kept through copies, moves into
+// other components, Move Features into a Component, Save Component as
+// Design and Replace Component (mitcad#3585).
+mod profile_links_3585_tests;
+// A new linked subassembly starts Flexible when its mechanism can move
+// (mitcad#3608).
+mod linked_flexible_default_3608_tests;
+
+// A linked design's copies keep the look of the body they were made from,
+// and its bodies their names (mitcad#3623).
+mod linked_names_looks_3623_tests;
+// The faces of a linked design followed by their names there, Re-attach's
+// proposal and Update Link's hold (mitcad#3643).
+mod linked_face_names_3643_tests;

@@ -44,11 +44,14 @@ every feature recomputing without an error but the ones named:
   threads in the base and the jaw fail with their misfit in words: the
   file keeps the thread's size as its own, it does not follow the hole;
 - the base's length 120 -> 144 mm makes the base larger and the jaw's
-  thickness 12 -> 14 mm the jaw: the jaw's Fillet3 and Fillet4 (and for the
-  thickness As-built1) fail, the file's own (open): the Jaw sketch's
+  thickness 12 -> 14 mm the jaw; the jaw's Fillet3 is refused saying why,
+  its edges gone because their faces no longer meet (mitcad#3673: the
+  opened design's first recompute found them), and Fillet4, which
+  rounds Fillet3's faces, with it: the file's own, as the Jaw sketch's
   outline hangs on four lines the file keeps fixed, not linked to the
-  face, so the jaw stays where it was while the groove's end moves, and
-  the edges between them that the roundings name are gone.
+  face, so the jaw stays where it was while the groove's end moves (the
+  source design cannot round those edges either); As-built1 finds its
+  face by its name.
 
 Skipped when the folder or the design is not there.
 
@@ -235,19 +238,23 @@ def main():
         if thick is not None and "Base" in base and not thick.get("Base", 0.0) > base["Base"]:
             failures.append(f"the base's thickness 10 mm does not make the base larger: "
                             f"{thick.get('Base')}")
-        # Open, the file's own (mitcad#3554): the Jaw sketch's outline hangs
-        # on four lines the file keeps fixed (not linked to the face), so the
-        # jaw stays where it was while the base's length or the jaw's
-        # thickness moves the groove's end: the edges the roundings name
-        # between the groove's end and the jaw's end are gone (and, for the
-        # thickness, the jaw's start face As-built1 is placed by).
-        lost = {"Fillet3": (["has no edge"], 1), "Fillet4": (["does not exist"], 1)}
+        # The file's own (mitcad#3554): the Jaw sketch's outline hangs on four
+        # lines the file keeps fixed (not linked to the face), so the jaw
+        # stays where it was while the base's length or the jaw's thickness
+        # moves the groove's end. Fillet3's edges between the groove's end
+        # and the jaw's end are then gone, their faces no longer meeting (the
+        # source design cannot round them either), and Fillet3 is refused
+        # saying so: it found them in the opened design's first recompute
+        # (mitcad#3673). Fillet4 rounds Fillet3's faces. As-built1 finds its
+        # face, a piece of the jaw's start face that the thickness made whole
+        # again, by its name.
+        lost = {"Fillet3": (["is gone: its faces", "no longer meet"], 1),
+                "Fillet4": (["does not exist because Fillet3 failed"], 1)}
         longer = change("base-length-144", [("base_l", "144 mm")], lost)
         if longer is not None and "Base" in base and not longer.get("Base", 0.0) > base["Base"]:
             failures.append(f"the base's length 144 mm does not make the base larger: "
                             f"{longer.get('Base')}")
-        lost_too = dict(lost, **{"As-built1": (["no such face"], 1)})
-        wider = change("jaw-thickness-14", [("jaw_t", "14 mm")], lost_too)
+        wider = change("jaw-thickness-14", [("jaw_t", "14 mm")], lost)
         if wider is not None and not wider.get(jaw, 0.0) > base[jaw] * (1 + VOLUME_TOLERANCE):
             failures.append(f"the jaw's thickness 14 mm does not make the jaw larger: {wider.get(jaw)}")
         # The screw's diameter 12 -> 14 mm: the holes in the base and the jaw

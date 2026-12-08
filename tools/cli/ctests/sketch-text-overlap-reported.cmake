@@ -7,7 +7,8 @@
 # installed. Every letter is one region of ink with its counters open (T
 # and t without seams, e with a body and a counter, R, A and B with their
 # counters), no closed curves cross; each letter extruded by itself has its
-# regions' (sampled) area times the distance within 3 %, and one Extrude of
+# regions' area (on their curves, mitcad#3714) times the distance within
+# 0.1 %, and one Extrude of
 # every letter has the letters' sum exactly, recomputed and opened again.
 # Skipped without the folder or the font.
 find_package(Python3 COMPONENTS Interpreter QUIET)

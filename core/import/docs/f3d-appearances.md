@@ -130,7 +130,10 @@ and older, construction axes and points stay unknown. The fixed planes
 the import makes itself to carry a sketch are hidden (mitcad#2704,
 below). Copies of a
 sketch imported into another component take its light bulb too
-(mitcad#1802; before they followed the default). The report
+(mitcad#1802; before they followed the default). A component whose
+Sketches, Construction or Bodies folder the file hides has that folder's
+eye closed, its items' own light bulbs kept (mitcad#2966, *Folders' light
+bulbs* below). The report
 counts sketches and construction features, those with unknown light bulb
 and those kept (`light_bulbs`), and of those whose light bulb the file
 tells, how many are shown after the import against how many the file
@@ -144,10 +147,36 @@ Occurrences: the file keeps one object (class `2BB3BB69`,
 and none for those shown. Its last reference list is the path (`u32 n | n
 × ref occurrence`, from the root component down); a top-level occurrence
 of a component of another document has an empty list and the object refers
-to that one occurrence of the file only; a path that goes on inside another
-document names its levels there by context references and is that
-document's own (its file holds it). The decoder turns `isLightBulbOn` off
-on the occurrence node at the path; the others stay unknown (shown).
+to that one occurrence of the file only. The decoder turns `isLightBulbOn` off
+on the occurrence node at the path; the others stay unknown (shown). A
+path that goes on inside a component of another document names its levels
+there by context references (each an object id in its own document's
+file, from the outermost down). Such a path is not the other document's
+own (mitcad#2966): in a reported assembly package 56 of the top design's
+121 such paths end at an occurrence that its own document shows (test pads
+and jumpers of the electronics boards, parts of the planetary gearboxes,
+of a sensor and of the shell) and 44 at one it hides as well; of the
+paths of its documents into further documents, 7 name a document the
+package keeps in a later version and 14 one it does not keep. The decoder gives
+them as the outer occurrence's `_f3d.hidden_inside`; the import names
+their levels by the GUIDs the other documents' imports give them
+(`references::hidden_inside`) and, once the copies are filled, hides the
+copied occurrence each leads to (`Linker::finish`); the report counts
+them (`components.hidden_inside_applied`, `hidden_inside_left_out`, the
+line `occurrences inside components of other documents hidden as in the
+file`). Before, the import left them to the other documents' files and
+showed them. Checked against the API reference dumps, whose occurrence
+trees list the occurrences inside components of other documents with
+their light bulbs: in the two designs with such paths whose dumps list
+those levels, the paths and the occurrences inside whose light bulb is
+off agree in number (13 and 13; 30 and 30: a driver board's connectors
+and jumpers). In the package the top design's paths hide 96 occurrences
+in the copies, none not found: 28 round test pads of a board, the second
+stage of both planetary gearboxes (five planets, the ring and the output
+sun each, with the gear sketches of 12 of them), parts of a sensor and of
+the shell. Tests: `core.f3d-design`
+(`hidden_occurrences_turn_their_light_bulbs_off`), `core.import`
+(`what_a_design_hides_inside_a_component_of_another_document_is_hidden`).
 Against the API reference dumps: the hidden occurrences of all 35 designs
 that have any agree by count per component (two designs name the
 components differently), and in one design of 113 occurrences one by one.
@@ -207,7 +236,7 @@ list them. Tests: `core.model.assembly` (`copy_light_bulbs_tests.rs`),
 and, on the reported package, the diagnosis script
 `tools/cli/f3d-reported-package-test.py` (run by hand, mitcad#2738).
 
-**What the package does not tell (mitcad#2966).** After these fixes the
+**What the package did not seem to tell (mitcad#2966).** After these fixes the
 same package still shows 30 sketches: 12 sketches of 7 documents (the
 base's five, one each of a wheel document, three gears, the gearbox shell
 and its lid) and their copies. Each is shown because its own document's
@@ -225,9 +254,9 @@ code) found nothing in the package that hides them:
   positions and their entries (`7F5A0426`, `8C188F11`, the snapshots),
   joints' references and appearance overrides (`5C6811EC`, `5E0EFC66`).
   None refers to a sketch, a sketch's folder or a list of sketches of a
-  linked document. One override of the top design names a sketch's name
-  anchor (`5275CBA4`) in the same layout as its four overrides of bodies:
-  one object, where 30 copies are shown.
+  linked document. One override of the top design names a component's
+  Sketches folder (`5275CBA4`, below) in the same layout as its four
+  overrides of bodies: one object, where 30 copies are shown.
 - **The documents' own components.** Each design keeps one list of its
   sketches (class `3A7E4411`, named `SketchesRoot` twice, then `u32 n`
   and the sketches' references): its bytes but the references are the same
@@ -251,14 +280,11 @@ whose sketch shows: all the same but for references, object ids and
 counters. The one class whose content differs (`A8635B5F`) is a list of
 references in one and empty in the other, not a flag.
 
-So no record found in a design's segment keeps a component's Sketches
-folder light bulb, and the package gives no per-occurrence or
-per-component state that hides these sketches. Where the folder's light
-bulb is kept (another stream of the file, or a record the comparison did
-not reach) is open; finding it needs a pair of files that differ in that
-light bulb alone (the same design saved with its Sketches folder shown and
-hidden), as the light bulbs of the sketch classes were settled. Until then
-the sketches the package's documents show come in shown.
+So the package gives no per-occurrence state that hides these sketches.
+The comparison missed the record that keeps the folder's light bulb: the
+object a sketch refers to before its name, taken for a name anchor, is
+the component's Sketches folder itself, and its light bulb byte differs
+(*Folders' light bulbs*, below).
 
 **What the stored previews show (mitcad#2966).** Each document of a
 package keeps the preview the source application drew when it was saved
@@ -291,9 +317,98 @@ them (import of the release 0.81.0 in the import lab):
   byte is known to be 0 for hidden sketches only: no API reference dump
   has a shown sketch of that class.
 
-So the reference pair is still needed for these 16 (the same design
-saved with its Sketches folder shown and hidden, or with one class 16
-sketch shown and hidden); the gear sketches need no change.
+14 of the 16 are settled by their folders (*Folders' light bulbs*,
+below). Of the 14 gear sketches, 12 are hidden with their occurrences:
+the top design hides the second stage of both gearboxes (*Occurrences*
+above, its paths inside components of other documents); the previews'
+circles cannot be told from the first stage's ring gear sketch, which
+stays shown (2). The last 2 of the 16, the older wheel document's sketch
+placed twice, have their own light bulb and their folder's on, their
+occurrences shown and no path of any design hiding them: they stay shown,
+as the file has them. With the folders and these paths read, the
+package's import shows 4 sketches (import lab, 6.12.2026), all four as the
+file tells.
+
+### Folders' light bulbs (mitcad#2966)
+
+Each component keeps one object per Browser folder with a light bulb of
+its own: its **Sketches** folder (class `5275CBA4`,
+`classes::SKETCH_NAME_ANCHOR`: the object a sketch refers to right before
+its name and entity list), its **Construction** folder (`A8635B5F`,
+`classes::CONSTRUCTION_FOLDER`) and its **Bodies** folder (an object of
+`CD57BC48`, `classes::BLOB_HOLDER`, whose other objects are the
+components' body blob holders). The three classes are subclasses of one
+folder class; the browser segment (`FusionBrowserSegmentType1`, not
+decoded otherwise) has one node per folder that refers to it, with the
+items' nodes as its children. After the root part each keeps a part of
+its own, which holds the folder's light bulb, then the part they share:
+`u8 0 | ref list (the folder's items) | u32 n | n × (ref, u32) | ref
+component`. Before it, by class version:
+
+| Folder | Version | Part before `u8 0 | ref list` |
+|---|---|---|
+| Sketches | 3 | `u32 | u8 light bulb` |
+| Sketches | 4 | `ref list | u32 | u8 light bulb | u8 1 | ref` |
+| Construction | 1 | `u32 | u32 | u32 | u8 light bulb` |
+| Construction | 2, 3 | `ref list | 3 (2) or 4 (3) × u32 | u8 light bulb | u8 1 | ref` |
+| Bodies | 4 | `u8 0 | u32 | ref list | u8 light bulb | ref or u8 0 | ref | u8 | ref` |
+
+1 is on, 0 off; off hides everything in the folder whatever the items'
+own light bulbs say. Where a folder lists its items twice, both lists must
+hold the same items. `folders::folder_light_bulbs` reads them by
+component; the decoder's dump gives them as the component's
+`isSketchFolderLightBulbOn`, `isBodiesFolderLightBulbOn` and
+`isConstructionFolderLightBulbOn`, and the import closes the component's
+folder eyes where they are off (`Importer::folders`, at the end of the
+import; the `set_folder_visible` state,
+[commands.md](../../model-api/src/commands.md), *Folder eyes of copied
+components and of imported designs*); the copies of the component take
+the eyes with them. A folder laid out otherwise gives nothing, and the
+folder stays shown. In the corpora (`MITCAD_F3D_CORPUS`,
+`MITCAD_F3D_BACKUP`, the reported designs; one folder of each kind per
+component, 2 557 each) every Sketches folder reads but 64 (9 of version
+3, 55 of version 4, all empty) and every Construction folder but 55 (all
+empty); of the Bodies class, 2 461 objects read as Bodies folders and
+2 491 are blob holders or laid out otherwise.
+
+Round 4 read the Sketches folder of version 4 without the `u8 1` after
+the light bulb and so read none of that version: of the folders that hold
+sketches, 186 of version 4 have 0, among them all the API reference
+dumps' hidden ones.
+
+Settled against the API reference dumps:
+
+- **Sketches** (each sketch's `isLightBulbOn` and `isVisible` known): of
+  the components with sketches whose light bulb is on that could be told
+  apart (35, all of version 4), the 32 whose sketches show have 1, the
+  three whose sketches do not show (in two designs, one of them saved
+  twice) have 0; one more is in another document. No dump has version 3.
+- **Construction** (each plane's, axis's and point's `isLightBulbOn` and
+  `isVisible` known): of the components with construction geometry whose
+  light bulb is on, the 5 whose geometry shows have 1, the 4 whose
+  geometry does not show (three designs, one saved twice) have 0.
+- **Bodies** (the dumps give each body's `isVisible` only; its own light
+  bulb is the body record's, *Bodies' light bulbs* above): of 1 729 Bodies
+  folders with bodies, 2 have 0: the root of one design saved twice, whose
+  final body has its own light bulb on and does not show; in the same
+  design's two other saves, with 1, that body's own light bulb is off.
+  None of the 337 components whose bodies all show has 0.
+
+**In the reported package**, of the 108 Sketches folders with sketches 4
+have 0: the base plate's (31 sketches, of them the five whose own light
+bulb is on), the gearbox shell's and its lid's (one shown sketch each)
+and one internal gear component's (none shown, version 4). These are 14
+of the 16 placed sketches the top design's preview does not draw; the
+gear sketches the previews draw are in folders with 1. Seven documents
+hide their Construction folder (each with planes in it); none hides a
+Bodies folder.
+
+Test: `core.f3d-decode` (`reads_the_light_bulb_of_a_components_folders`,
+`reads_the_light_bulb_of_a_components_sketches_folder`), `core.import`
+(`a_sketches_folder_the_file_hides_is_hidden_in_the_import_and_its_copies`,
+`the_bodies_and_construction_folders_the_file_hides_are_hidden`); on the
+package, `tools/cli/f3d-reported-package-test.py` counts the components
+whose folders the saved design hides.
 
 ### Light bulbs of sketch classes 15 to 17 (mitcad#2449)
 

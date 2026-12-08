@@ -7,7 +7,7 @@
 # Extrude takes the sketch's circle (r{c1}, radius 22.36 about (0, 60)): its
 # highlight lies on the face, its middle at (117.43, -90.63, 60), where the
 # region flat on the carrier plane had it at (118.75, -91.65, 60); the New
-# Body preview turns Join with the cylinder as Local bodies, and OK adds
+# Body preview turns Join with the cylinder as Local Bodies, and OK adds
 # the Join (it was refused for its cut targets).
 # Run by tools/ui-extrude-cylinder-face-test.sh when the design is there.
 expect-ever 'View area'
@@ -31,7 +31,7 @@ wait-log '^View highlight places: .*profile F3/r\{c1\} in O1 at 117\.[3-5],-90\.
 # Since the start: the first preview, once 10 mm is typed, chooses Join
 # with the cylinder (a repeated choice logs no new line).
 expect-ever '^Extrude: automatic Operation = Join' 30
-expect-ever '^Extrude Local bodies: 1 body \[body F2\.b0 in O1\]' 30
+expect-ever '^Extrude Local Bodies: 1 body \[body F2\.b0 in O1\]' 30
 wait-idle
 expect-never 'Preview Extrude: failed'
 

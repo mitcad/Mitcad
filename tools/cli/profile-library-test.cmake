@@ -9,7 +9,8 @@
 # out with its reason; the library checked and recorded as v1.0.0,
 # its manifest's BUILD fields and frames, a profile's design cut to another
 # length with end B following it, the library fetched, searched by role,
-# system and part number, and the connectors that fit a junction. Nothing
+# system and part number, and the connectors that fit a junction; a
+# profile of aluminium's density alone (mitcad#3660). Nothing
 # goes over the network.
 #
 # cmake -DCLI=<mitcad-cli> -DGIT=<git> -DPYTHON=<python3> -DGENERATOR=<make-profile-library.py>
@@ -276,6 +277,11 @@ string(JSON height GET "${manifest}" components 1 build section height)
 same("${width} x ${height}" "20 mm x 40 mm" "the section's size")
 string(JSON mass GET "${manifest}" components 1 build mass_per_metre)
 same("${mass}" "1.664 kg" "the mass per metre of aluminium")
+# Its material (mitcad#3660): aluminium's density alone, which a placed
+# profile reads as the built-in Aluminum, though the group file gives none.
+string(JSON density GET "${manifest}" components 1 build material density)
+string(JSON fields LENGTH "${manifest}" components 1 build material)
+same("${density} ${fields}" "2700 1" "the profile's material (aluminium's density alone)")
 frames(2 "mount_a;mount_b")
 
 # The designs hold their features in the root: no components, occurrences,

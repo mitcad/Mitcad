@@ -65,7 +65,10 @@ QStringList MainWindow::docksShownOutside() const {
   // The docks the Start page, the Render workspace or a drawing hid are
   // kept as the user had them outside those pages.
   QStringList shownOutside = m_startHiddenDocks;
-  for (const QStringList* list : {&m_renderHiddenDocks, &m_drawingHiddenDocks}) {
+  // So are the floating docks hidden while another design's tab is shown,
+  // or under the active design's floating docks (mitcad#3634).
+  for (const QStringList* list :
+       {&m_renderHiddenDocks, &m_drawingHiddenDocks, &m_pageHiddenDocks, &m_coveredDocks}) {
     for (const QString& name : *list) {
       if (!shownOutside.contains(name)) {
         shownOutside << name;
@@ -163,11 +166,25 @@ void MainWindow::restoreDockArrangement(bool first, MainWindow* from) {
     qInfo().noquote() << QStringLiteral("Dock state: none saved, the default arrangement");
     return;
   }
-  const DockRestore result = restoreDockState(*this, kept, m_defaultDockAreas, dockArrangementLeftOut(), first);
-  keepProjectsChoice();
+  applyKeptDocks(kept, first, QStringLiteral("Dock state"));
+}
+
+bool MainWindow::applyKeptDocks(const KeptDockState& kept, bool keepFloating, const QString& label) {
+  // The Projects panel as its own setting has it (View › Projects,
+  // mitcad#2082), whatever the arrangement shows: the dock's show and hide
+  // while it is applied tick View › Projects, which
+  // applyFollowedDockVisibility reads.
+  QAction* projects = m_registry->action(QStringLiteral("view.projects"));
+  const bool projectsShown = projects != nullptr && projects->isChecked();
+  const DockRestore result =
+      restoreDockState(*this, kept, m_defaultDockAreas, dockArrangementLeftOut(), keepFloating);
+  if (projects != nullptr && projects->isChecked() != projectsShown) {
+    const QSignalBlocker blocker(projects);
+    projects->setChecked(projectsShown);
+  }
   if (!result.restored) {
-    qInfo().noquote() << QStringLiteral("Dock state ignored: %1; the default arrangement").arg(result.ignored);
-    return;
+    qInfo().noquote() << QStringLiteral("%1 ignored: %2; the default arrangement").arg(label, result.ignored);
+    return false;
   }
   m_dockStateRestored = true;
   applyFollowedDockVisibility();
@@ -187,7 +204,8 @@ void MainWindow::restoreDockArrangement(bool first, MainWindow* from) {
   for (const QString& docked : result.docked) {
     detail += QStringLiteral(", ") + docked;
   }
-  qInfo().noquote() << QStringLiteral("Dock state restored: %1").arg(detail);
+  qInfo().noquote() << QStringLiteral("%1 restored: %2").arg(label, detail);
+  return true;
 }
 
 void MainWindow::keepDockLayoutForExport() {
@@ -237,8 +255,12 @@ void MainWindow::restoreDefaultDocks() {
   }
   auto* chat = qobject_cast<QDockWidget*>(m_chatContainer.data());
   const bool chatShown = chat != nullptr && !chat->isHidden();
-  const bool start = startPageShown();
-  const bool render = m_renderWorkspace != nullptr && m_renderWorkspace->isOpen();
+  // Nothing floats in the default arrangement: no floating dock waits for
+  // its design's tab or for the active design's to move (mitcad#3634).
+  m_pageHiddenDocks.clear();
+  m_pageHiddenFrames.clear();
+  m_coveredDocks.clear();
+  m_coveredFrames.clear();
   const QList<QDockWidget*> docks = findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly);
   // The docks' own show and hide while they are arranged are no choice of
   // the user's: their close buttons' handlers (View › Projects remembered,
@@ -261,40 +283,7 @@ void MainWindow::restoreDefaultDocks() {
       chat->setVisible(chatShown);
     }
     applyFollowedDockVisibility();
-    // The page in front keeps the view to itself: the docks the default
-    // arrangement shows are hidden behind it, and come back when it closes.
-    if (start) {
-      m_startHiddenDocks.clear();
-      for (QDockWidget* dock : docks) {
-        if (!dock->isHidden()) {
-          m_startHiddenDocks << dock->objectName();
-          dock->hide();
-        }
-      }
-    } else if (render) {
-      m_renderHiddenDocks.clear();
-      for (QDockWidget* dock : docks) {
-        if (m_renderDocks.contains(dock)) {
-          dock->show();
-        } else if (!dock->isHidden()) {
-          m_renderHiddenDocks << dock->objectName();
-          dock->hide();
-        }
-      }
-    } else if (m_drawingDocksHidden) {
-      // The drawing keeps the model's docks the default arrangement shows.
-      m_drawingHiddenDocks.clear();
-      for (QDockWidget* dock : docks) {
-        if (drawingHiddenDockNames().contains(dock->objectName()) && !dock->isHidden()) {
-          m_drawingHiddenDocks << dock->objectName();
-          dock->hide();
-        }
-      }
-      // Its Drawings dock stays (mitcad#2620).
-      if (m_drawingsDock != nullptr) {
-        m_drawingsDock->show();
-      }
-    }
+    hideDocksBehindPage(docks);
   }
   for (const auto& [toggle, was] : blocked) {
     toggle->blockSignals(was);
@@ -317,6 +306,46 @@ void MainWindow::restoreDefaultDocks() {
   // The view moved: its layout logged again for the UI tests.
   if (m_loggedWindowSize.isValid()) {
     TestSync::singleShot(0, this, [this] { logLayout(); });
+  }
+}
+
+void MainWindow::hideDocksBehindPage(const QList<QDockWidget*>& docks) {
+  // The page in front keeps the view to itself: the docks the arrangement
+  // shows are hidden behind it, and come back when it closes.
+  if (startPageShown()) {
+    m_startHiddenDocks.clear();
+    for (QDockWidget* dock : docks) {
+      if (!dock->isHidden()) {
+        m_startHiddenDocks << dock->objectName();
+        dock->hide();
+      }
+    }
+  } else if (m_renderWorkspace != nullptr && m_renderWorkspace->isOpen()) {
+    // The Chat panel stays in the workspace as View › Chat has it
+    // (mitcad#3645).
+    auto* chat = qobject_cast<QDockWidget*>(m_chatContainer.data());
+    m_renderHiddenDocks.clear();
+    for (QDockWidget* dock : docks) {
+      if (m_renderDocks.contains(dock)) {
+        dock->show();
+      } else if (!dock->isHidden() && dock != chat) {
+        m_renderHiddenDocks << dock->objectName();
+        dock->hide();
+      }
+    }
+  } else if (m_drawingDocksHidden) {
+    // The drawing keeps the model's docks the arrangement shows.
+    m_drawingHiddenDocks.clear();
+    for (QDockWidget* dock : docks) {
+      if (drawingHiddenDockNames().contains(dock->objectName()) && !dock->isHidden()) {
+        m_drawingHiddenDocks << dock->objectName();
+        dock->hide();
+      }
+    }
+    // Its Drawings dock stays (mitcad#2620).
+    if (m_drawingsDock != nullptr) {
+      m_drawingsDock->show();
+    }
   }
 }
 
@@ -411,7 +440,8 @@ void MainWindow::showDocksAgain(const QStringList& names) {
       keeper = &m_drawingHiddenDocks;
     } else if (start) {
       keeper = &m_startHiddenDocks;
-    } else if (render && !m_renderDocks.contains(dock)) {
+    } else if (render && !m_renderDocks.contains(dock) && dock != m_chatContainer.data()) {
+      // The Chat panel shows in the workspace too (mitcad#3645).
       keeper = &m_renderHiddenDocks;
     }
     if (keeper != nullptr) {

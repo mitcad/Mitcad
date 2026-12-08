@@ -68,4 +68,64 @@ AnnotationDisplay toggledAnnotations(const AnnotationDisplay& now) {
   return AnnotationDisplay{show, show};
 }
 
+bool StepReveal::followSelection(const QStringList& selectedConstraints) {
+  bool changed = false;
+  // A deselection or a deletion: what left the selection is not kept.
+  for (qsizetype i = selected.size() - 1; i >= 0; --i) {
+    if (!selectedConstraints.contains(selected.at(i))) {
+      selected.removeAt(i);
+      changed = true;
+    }
+  }
+  // Selected while revealed (a click on its step, its row or its symbol).
+  if (!hovered.isEmpty() && selectedConstraints.contains(hovered) && !selected.contains(hovered)) {
+    selected << hovered;
+    changed = true;
+  }
+  return changed;
+}
+
+bool StepReveal::keepOnly(const QSet<QString>& constraints) {
+  bool changed = false;
+  if (!hovered.isEmpty() && !constraints.contains(hovered)) {
+    hovered.clear();
+    changed = true;
+  }
+  for (qsizetype i = selected.size() - 1; i >= 0; --i) {
+    if (!constraints.contains(selected.at(i))) {
+      selected.removeAt(i);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+QString StepReveal::describe() const {
+  QStringList parts;
+  if (!hovered.isEmpty()) {
+    parts << (selected.contains(hovered) ? QStringLiteral("%1 (hover, selection)") : QStringLiteral("%1 (hover)"))
+                 .arg(hovered);
+  }
+  for (const QString& id : selected) {
+    if (id != hovered) {
+      parts << QStringLiteral("%1 (selection)").arg(id);
+    }
+  }
+  return parts.isEmpty() ? QStringLiteral("none") : parts.join(QStringLiteral(", "));
+}
+
+QString stepRevealTarget(const SketchModel& model, const QString& row, const QStringList& stepItems, bool overStep) {
+  const auto isConstraint = [&model](const QString& id) {
+    return !id.isEmpty() && std::any_of(model.constraints.begin(), model.constraints.end(),
+                                        [&id](const ConstraintData& k) { return k.id == id; });
+  };
+  if (!row.isEmpty()) {
+    return isConstraint(row) ? row : QString();
+  }
+  if (overStep && stepItems.size() == 1 && isConstraint(stepItems.first())) {
+    return stepItems.first();
+  }
+  return {};
+}
+
 } // namespace mitcad::sketch

@@ -14,6 +14,13 @@
 
 #include <DESTEP_Parameters.hxx>
 #include <IFSelect_ReturnStatus.hxx>
+#include <Interface_InterfaceModel.hxx>
+#include <Interface_Protocol.hxx>
+#include <StepData_StepModel.hxx>
+#include <StepRepr_NextAssemblyUsageOccurrence.hxx>
+#include <StepRepr_RepresentationContext.hxx>
+#include <StepVisual_MechanicalDesignGeometricPresentationRepresentation.hxx>
+#include <StepVisual_StyledItem.hxx>
 #include <OSD_FileSystem.hxx>
 #include <STEPControl_Reader.hxx>
 #include <STEPCAFControl_Reader.hxx>
@@ -121,6 +128,110 @@ public:
   }
 };
 
+// The presentations of the parts' colours in a fixed order (mitcad#3747).
+// OCCT's writer adds them (MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_
+// REPRESENTATION, one per part with a coloured body, and with each the
+// styles and colours it is the first to use) last, in the order of a map
+// keyed by the parts' shapes, whose hash is the shapes' place in memory: a
+// design of two coloured parts was written with them in one order or the
+// other from one write to the next. Here they are taken in the order of
+// the numbers of their representation contexts and of the items they
+// colour (entities written before them, so numbered the same in every
+// write), each added with what it uses as OCCT adds it; the entities
+// before the first of them keep their numbers. A model that holds reports
+// (of a read, not a write) is left as it is.
+void order_presentations(const occ::handle<Interface_InterfaceModel>& model) {
+  if (model.IsNull() || model->Protocol().IsNull()) {
+    return;
+  }
+  struct Presentation {
+    std::vector<int> key;
+    occ::handle<Standard_Transient> entity;
+  };
+  std::vector<Presentation> presentations;
+  std::vector<occ::handle<Standard_Transient>> entities;
+  const int count = model->NbEntities();
+  entities.reserve(static_cast<std::size_t>(count));
+  std::size_t first = 0;
+  for (int i = 1; i <= count; ++i) {
+    if (model->IsReportEntity(i)) {
+      return;
+    }
+    entities.push_back(model->Value(i));
+    const occ::handle<StepVisual_MechanicalDesignGeometricPresentationRepresentation> presentation =
+        occ::down_cast<StepVisual_MechanicalDesignGeometricPresentationRepresentation>(entities.back());
+    if (presentation.IsNull()) {
+      continue;
+    }
+    if (presentations.empty()) {
+      first = entities.size() - 1;
+    }
+    Presentation entry;
+    entry.entity = presentation;
+    entry.key.push_back(model->Number(presentation->ContextOfItems()));
+    if (const occ::handle<NCollection_HArray1<occ::handle<StepRepr_RepresentationItem>>> items =
+            presentation->Items();
+        !items.IsNull()) {
+      for (int k = items->Lower(); k <= items->Upper(); ++k) {
+        const occ::handle<StepVisual_StyledItem> styled = occ::down_cast<StepVisual_StyledItem>(items->Value(k));
+        entry.key.push_back(styled.IsNull() || styled->Item().IsNull() ? 0 : model->Number(styled->Item()));
+      }
+    }
+    presentations.push_back(std::move(entry));
+  }
+  if (presentations.size() < 2) {
+    return;
+  }
+  std::stable_sort(presentations.begin(), presentations.end(),
+                   [](const Presentation& a, const Presentation& b) { return a.key < b.key; });
+  model->ClearEntities();
+  for (std::size_t i = 0; i < first; ++i) {
+    model->AddEntity(entities[i]);
+  }
+  for (const Presentation& presentation : presentations) {
+    model->AddWithRefs(presentation.entity);
+  }
+  // Anything after the first presentation that none of them uses, in its
+  // order (OCCT adds nothing else there; kept should that change).
+  for (std::size_t i = first; i < entities.size(); ++i) {
+    if (!model->Contains(entities[i])) {
+      model->AddEntity(entities[i]);
+    }
+  }
+  if (model->NbEntities() != count) {
+    // Not expected: the references reached more or fewer entities than
+    // OCCT added. The file is then written as OCCT ordered it.
+    model->ClearEntities();
+    for (const occ::handle<Standard_Transient>& entity : entities) {
+      model->AddEntity(entity);
+    }
+  }
+}
+
+// The assembly's occurrences (NEXT_ASSEMBLY_USAGE_OCCURRENCE) numbered 1,
+// 2, … in the file's order (mitcad#3747). OCCT numbers them by a counter
+// that runs on through the program's life, so a second export of the same
+// design in one session got other numbers. An id that is not a number
+// (not OCCT's counter) is kept; the numbers stay unique in the file.
+void number_occurrences(const occ::handle<Interface_InterfaceModel>& model) {
+  if (model.IsNull()) {
+    return;
+  }
+  int number = 0;
+  for (int i = 1; i <= model->NbEntities(); ++i) {
+    const occ::handle<StepRepr_NextAssemblyUsageOccurrence> occurrence =
+        occ::down_cast<StepRepr_NextAssemblyUsageOccurrence>(model->Value(i));
+    if (occurrence.IsNull()) {
+      continue;
+    }
+    const occ::handle<TCollection_HAsciiString> id = occurrence->Id();
+    if (id.IsNull() || id->IsEmpty() || !id->IsIntegerValue()) {
+      continue;
+    }
+    occurrence->SetId(new TCollection_HAsciiString(++number));
+  }
+}
+
 // Writes a document to a STEP file (the caller holds the exchange lock),
 // naming the representation items of `items` once it is transferred.
 void write_document(const occ::handle<TDocStd_Document>& document, const std::string& path,
@@ -141,6 +252,9 @@ void write_document(const occ::handle<TDocStd_Document>& document, const std::st
   if (!writer.Transfer(document, parameters)) {
     throw Error("cannot write STEP file " + path);
   }
+  // The same design, the same file (mitcad#3747).
+  order_presentations(writer.ChangeWriter().Model());
+  number_occurrences(writer.ChangeWriter().Model());
   // XCAF's writer names products and instances only: the solids and sheets
   // of a part made of several bodies get their bodies' names here
   // (read_step reads them back as the bodies' names). Their shells carry

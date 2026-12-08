@@ -1005,7 +1005,8 @@ std::optional<CommentImageFile> captureAndAnnotate(QWidget* parent, QWidget* vie
   return dialog.result();
 }
 
-void showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& title, const QString& name) {
+bool showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& title, const QString& name,
+                      bool offerRemove) {
   const QImage image = QImage::fromData(bytes);
   QDialog dialog(parent);
   dialog.setWindowTitle(title);
@@ -1027,6 +1028,19 @@ void showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& t
   QPushButton* zoomOut = add(QCoreApplication::translate("mitcad::CommentImages", "Zoom Out"), QStringLiteral("commentImageZoomOut"), QString());
   buttons->addStretch(1);
   QPushButton* save = add(QCoreApplication::translate("mitcad::CommentImages", "Save Image As…"), QStringLiteral("commentImageSave"), QCoreApplication::translate("mitcad::CommentImages", "Saves the image as a file"));
+  // This image taken off its comment or reply (mitcad#3549): one undo step,
+  // the viewer closed.
+  bool removeChosen = false;
+  if (offerRemove) {
+    QPushButton* remove = add(QCoreApplication::translate("mitcad::CommentImages", "Remove Image"),
+                              QStringLiteral("commentImageRemove"),
+                              QCoreApplication::translate("mitcad::CommentImages", "Removes this image from its comment or reply"));
+    QObject::connect(remove, &QPushButton::clicked, &dialog, [&dialog, &removeChosen, title] {
+      removeChosen = true;
+      qDebug().noquote() << QStringLiteral("Comment image viewer remove: %1").arg(title);
+      dialog.accept();
+    });
+  }
   QPushButton* close = add(QCoreApplication::translate("mitcad::CommentImages", "Close"), QStringLiteral("commentImageClose"), QString());
   layout->addLayout(buttons);
   QObject::connect(fit, &QPushButton::clicked, view, [view] { view->fit(); });
@@ -1069,6 +1083,7 @@ void showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& t
   execDialog(&dialog);
   view->zoomed = nullptr;
   qDebug().noquote() << QStringLiteral("Comment image viewer closed: %1").arg(title);
+  return removeChosen;
 }
 
 QImage commentThumbnail(const QByteArray& bytes, const QSize& size) {

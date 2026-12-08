@@ -48,6 +48,14 @@ double length(const TopoDS_Shape& shape);
 // Total area of the faces of a shape, each shared face counted once.
 double area(const TopoDS_Shape& shape);
 
+// A face's total boundary length (mitcad#3551, Measure's "Total boundary
+// length"): the lengths of its outer boundary and of every hole's boundary
+// added together, each edge counted once; a seam (the edge where a closed
+// surface such as a cylinder's meets itself) and a degenerated edge (a
+// cone's apex) bound nothing and are left out. Throws Error for a shape
+// that is not a face.
+double boundary_length(const TopoDS_Shape& face);
+
 // A circular edge or arc, or a cylindrical or spherical face.
 struct Circle {
   Vec3 center; // circle centre; for a cylinder the axis point nearest the face's middle

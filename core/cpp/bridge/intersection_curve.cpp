@@ -15,6 +15,7 @@
 #include <gp_Vec.hxx>
 
 #include "bridge/sweeps.hpp"
+#include "mitcad/geometry/curve_on_face.hpp"
 #include "mitcad/geometry/intersection_curve.hpp"
 #include "mitcad/geometry/iso_curve.hpp"
 #include "mitcad_bridge/kernel/intersection_curve.h"
@@ -182,6 +183,22 @@ rust::Vec<CrossingCurve> iso_curves(const geometry::Shape& shape, rust::Str face
     }
   }
   return result;
+}
+
+CrossingCurve curve_on_face(const geometry::Shape& shape, rust::Str face, rust::Slice<const double> points) {
+  if (points.size() % 3 != 0) {
+    throw std::invalid_argument("the points of a curve on a face need three coordinates each");
+  }
+  std::vector<gp_Pnt> through;
+  for (std::size_t i = 0; i + 2 < points.size(); i += 3) {
+    through.emplace_back(points[i], points[i + 1], points[i + 2]);
+  }
+  return convert(geometry::curve_on_face(shape, std::string(face), through));
+}
+
+rust::Vec<CrossingCurve> offset_curve_on_face(const geometry::Shape& shape, rust::Str face,
+                                              rust::Slice<const SweepCurve> source, double distance) {
+  return converted(geometry::offset_curve_on_face(shape, std::string(face), chain(source), distance));
 }
 
 } // namespace mitcad::bridge

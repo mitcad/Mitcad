@@ -31,6 +31,13 @@
 //! `assembly_projections.rs`), for which the mode keeps where each body
 //! shown is in the holder ([`InPlaceSource`]).
 //!
+//! A component inside a design linked with its components (mitcad#2209), a
+//! sub-assembly of it, is edited in place too (mitcad#3657): the design
+//! edited is the linked design's own file, with the assembly around the
+//! linked design as its context and that component active in it
+//! ([`InPlaceContext::inner`]); when the mode ends, the linked design takes
+//! the edit as a whole.
+//!
 //! When the mode ends, the holder takes the design's bodies as Update Link
 //! does, in one undo step `Edit in Place <name>`
 //! ([`Document::take_in_place_edit`]); its link records the file's digest
@@ -77,6 +84,10 @@ pub struct InPlaceContext<S> {
     /// links it: Link to Assembly refuses geometry made from the design
     /// through other designs (mitcad#3557).
     pub(crate) holder: Option<Arc<HolderDesign>>,
+    /// A component inside a design linked with its components edited in
+    /// place (mitcad#3657): the design's own component it stands for,
+    /// active while the design is edited. None: the design's root.
+    pub inner: Option<ComponentUid>,
 }
 
 /// Where a body of the assembly shown around a design edited in place is
@@ -132,11 +143,11 @@ pub struct InPlaceMode {
 
 impl<K: Kernel> Document<K> {
     /// The link of a component that may be edited in place (mitcad#2321): a
-    /// design linked from a file, shown in full. Refused with the reason
-    /// in words for anything else: a library part, a component inside a
-    /// design linked with its components (mitcad#2209), a design linked
-    /// with options (its options are its own) and one shown by its
-    /// envelope.
+    /// design linked from a file, shown in full; for a component inside a
+    /// design linked with its components (mitcad#2209), that design's link
+    /// (mitcad#3657). Refused with the reason in words for anything else: a
+    /// library part, a design linked with options (its options are its own)
+    /// and one shown by its envelope.
     fn in_place_link(&self, component: ComponentUid) -> Result<&ExternalLink, ModelError> {
         let a = &self.state.assembly;
         if !a.exists(component) || component.is_root() {
@@ -146,12 +157,26 @@ impl<K: Kernel> Document<K> {
             )));
         }
         let name = a.name(component);
-        if let Some(linked) = a.linked_in(component) {
-            return Err(invalid(format!(
-                "{name} is part of {}, a linked design: edit {} in place, or open it",
-                a.name(linked),
-                a.name(linked)
-            )));
+        // A component inside a design linked with its components: that
+        // design is edited, with the component active (mitcad#3657).
+        if let Some(linked) = a.linked_in(component).filter(|l| *l != component) {
+            let gone = a
+                .component(linked)
+                .and_then(|c| c.link.as_ref())
+                .and_then(|l| l.tree.as_ref())
+                .is_some_and(|tree| {
+                    tree.components
+                        .iter()
+                        .filter(|c| c.component == component)
+                        .all(|c| c.gone)
+                });
+            if gone {
+                return Err(invalid(format!(
+                    "{name} is no longer in the design of {}; Update Link reads it again",
+                    a.name(linked)
+                )));
+            }
+            return self.in_place_link(linked);
         }
         let def = a.component(component).expect("exists");
         let Some(link) = def.link.as_ref() else {
@@ -201,6 +226,12 @@ impl<K: Kernel> Document<K> {
         component: ComponentUid,
     ) -> Result<InPlaceContext<K::Shape>, ModelError> {
         let link = self.in_place_link(component)?;
+        // A component inside a design linked with its components
+        // (mitcad#3657): the assembly around that design, which is edited
+        // with the component active.
+        let clicked = component;
+        let inner = self.in_place_inner(clicked);
+        let component = self.in_place_holder(clicked);
         // A component that stands for its design's one component
         // (mitcad#2429) lies where the design's root places that one.
         let top = link
@@ -263,7 +294,7 @@ impl<K: Kernel> Document<K> {
         let design = followed_link(&link.path, base.as_deref()).ok();
         Ok(InPlaceContext {
             component,
-            name: a.name(component),
+            name: a.name(clicked),
             bodies,
             sources,
             edited_name: a.path_name(&path),
@@ -274,7 +305,40 @@ impl<K: Kernel> Document<K> {
                 base,
                 design,
             })),
+            inner,
         })
+    }
+
+    /// The linked component whose design is edited in place for
+    /// `component`: itself, or the design linked with its components that
+    /// holds it (mitcad#3657).
+    fn in_place_holder(&self, component: ComponentUid) -> ComponentUid {
+        let a = &self.state.assembly;
+        let mut at = component;
+        // A tree never holds its own component; bounded all the same.
+        for _ in 0..64 {
+            match a.linked_in(at) {
+                Some(linked) if linked != at => at = linked,
+                _ => break,
+            }
+        }
+        at
+    }
+
+    /// The design's own component that a component inside a design linked
+    /// with its components stands for (mitcad#3657), when that design is the
+    /// one edited; None for a linked design itself.
+    fn in_place_inner(&self, component: ComponentUid) -> Option<ComponentUid> {
+        let a = &self.state.assembly;
+        let linked = a.linked_in(component).filter(|l| *l != component)?;
+        if self.in_place_holder(component) != linked {
+            return None;
+        }
+        let tree = a.component(linked)?.link.as_ref()?.tree.as_ref()?;
+        tree.components
+            .iter()
+            .find(|c| c.component == component && !c.gone)
+            .map(|c| c.source)
     }
 
     /// Starts editing this design in place in `holder` (its name as the
@@ -302,6 +366,14 @@ impl<K: Kernel> Document<K> {
         let occurrence = next
             .assembly
             .place(made, ComponentUid::ROOT, Transform::IDENTITY);
+        // A sub-assembly edited from the assembly around its design
+        // (mitcad#3657): active, as the component the user is in.
+        if let Some(inner) = context.inner
+            && !inner.is_root()
+            && next.assembly.exists(inner)
+        {
+            next.assembly.active = inner;
+        }
         let feature = if context.bodies.is_empty() {
             None
         } else {
@@ -485,10 +557,15 @@ impl<K: Kernel> Document<K> {
     /// The state a save writes: while the design is edited in place, without
     /// the assembly around it (mitcad#2321).
     pub(crate) fn saved_state(&self) -> Cow<'_, DocState> {
-        match &self.in_place {
+        let mut saved = match &self.in_place {
             Some(mode) => Cow::Owned(without_context(&self.state, mode)),
             None => Cow::Borrowed(&self.state),
+        };
+        let found_edges = self.found_edges_to_save(&saved);
+        if !found_edges.is_empty() {
+            saved.to_mut().found_edges = Arc::new(found_edges);
         }
+        saved
     }
 
     /// Whether an undo or redo step may be taken while the design is edited
@@ -508,6 +585,9 @@ impl<K: Kernel> Document<K> {
         base: Option<&Path>,
     ) -> Result<LinksUpdated, ModelError> {
         let link = self.in_place_link(component)?.clone();
+        // A component inside a design linked with its components: that
+        // design takes the edit as a whole (mitcad#3657).
+        let component = self.in_place_holder(component);
         let name = self.state.assembly.name(component);
         let base = base
             .map(Path::to_path_buf)
@@ -540,6 +620,7 @@ impl<K: Kernel> Document<K> {
                 updated: Vec::new(),
                 messages,
                 layers_left_out: Vec::new(),
+                ..LinksUpdated::default()
             });
         }
         let label = format!("Edit in Place {name}");
@@ -560,6 +641,7 @@ impl<K: Kernel> Document<K> {
             updated: vec![component],
             messages,
             layers_left_out: Vec::new(),
+            ..LinksUpdated::default()
         })
     }
 
@@ -637,6 +719,7 @@ fn in_place_notice(reference: &CutReference) -> String {
         CutKind::Joint => "its joint to the assembly",
         CutKind::Point => "its point on the assembly",
         CutKind::Axis => "its axis on the assembly",
+        CutKind::Profile => "its profiles of the assembly's sketch",
     };
     if reference.frozen {
         format!("{name}: {what} is fixed where it is now; it will not follow the assembly")

@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: MIT
+# Extend's negative Distance and its Extent To Object (mitcad#3735, the
+# panel of mitcad#3666) on extend-setback-to.json: the surface wall F2.b0,
+# 40 x 20 in the plane y = 0 (800 mm2), Sketch2 F3 in its plane with c1
+# under it at z = -6 and c4 beside it, and the block F6.b0 under it whose
+# top face is at z = depth + 10 (depth = -18: z = -8).
+#   1. A setback: Extend on the wall's top edge alone (Whole Opening off),
+#      Distance -5: the preview is made, OK adds Extend1 (F7), the wall
+#      40 x 15 (600 mm2).
+#   2. To Object, a sketch curve: Extend on the bottom edge, Extent To
+#      Object; without an object the panel says what is missing and OK is
+#      off; c1, a curve lying exactly on the wall's continuation: OK adds
+#      Extend2 (F8), the wall down to z = -6 (840 mm2).
+#   3. Extend2 edited: its panel loads To Object and c1; c1 clicked off, the
+#      block's top face picked: the wall down to z = -8 (920 mm2).
+#   4. The target moved: depth -13 lifts the block's top to z = -3, and
+#      Extend2 follows it (720 mm2).
+#   5. An invalid target: in Extend2's edit c4, beside the wall's
+#      continuation, is refused in words and OK is off; Escape leaves the
+#      design as it was.
+#   6. Saved (tools/ui-scripts/extend-setback-to-check.json checks the
+#      file; extend-setback-to-reopen.mitcad-ui opens it again).
+# Run by tools/ui-extend-setback-to-test.sh (Linux),
+# tools/ui-windows-extend-setback-to-test.ps1 (Windows) and
+# tools/ui-macos-extend-setback-to-test.sh (macOS).
+expect-ever 'View area' 60
+wait-idle 60
+command view.fit
+wait-idle
+capture-model-number area '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.area
+expect-near ${area} 800 1e-6 0.01
+
+# 1. A setback of the top edge alone, previewed, then OK.
+mark
+command surface.extend
+wait-log '^Command Extend started' 30
+wait-idle
+click-pick 'edge F2[.]b0/[{]"at":\[20,0,20\],'
+wait-log '^Extend Edges: 1 edge ' 20
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+wait-log '^Panel Extend input whole_opening at ' 20
+mark
+click-logged '^Panel Extend input whole_opening at '
+wait-log '^Extend: Whole Opening = off$' 10
+wait-log '^Extend Edges: 1 edge [[]edge [{]"at":\[20,0,20\]' 20
+wait-idle 60
+mark
+type-in '^Panel Extend input distance at ' '-5'
+wait-log '^Extend Distance: -5' 20
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+expect-no-log '^Preview Extend: (failed|not built)'
+expect-widget-property commandOk enabled true
+mark
+button '^OK$'
+wait-log '^Added Extend as F7$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+capture-model-number area '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.area
+expect-near ${area} 600 1e-6 0.01
+capture-model-number top '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.bbox.max.2
+expect-near ${top} 15 0 0.001
+
+# 2. To Object: the bottom edge up to the sketch curve c1, which lies
+# exactly on the wall's continuation.
+mark
+command surface.extend
+wait-log '^Command Extend started' 30
+wait-idle
+click-pick 'edge F2[.]b0/[{]"at":\[20,0,0\],'
+wait-log '^Extend Edges: 1 edge ' 20
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+wait-log '^Panel Extend input whole_opening at ' 20
+mark
+click-logged '^Panel Extend input whole_opening at '
+wait-log '^Extend: Whole Opening = off$' 10
+wait-log '^Extend Edges: 1 edge [[]edge [{]"at":\[20,0,0\]' 20
+wait-idle 60
+mark
+qt-choice input_extent 'To Object'
+wait-log '^Extend: Extent = To Object$' 10
+# The empty Object input is taken at once and asked for.
+wait-log '^Message band: hint Extend: select object[.]' 30
+wait-idle 60
+expect-ever '^Panel Extend input to at (?!.*[(]hidden[)])' 20
+expect-widget-property commandOk enabled false
+mark
+expect-ever '^Sketch entity F3/c1 at ' 20
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Extend Object: 1 sketch curve' 20
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Extend as F8$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+capture-model-number area '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.area
+expect-near ${area} 840 1e-6 0.01
+capture-model-number bottom '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.bbox.min.2
+expect-near ${bottom} -6 0 0.001
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.to.sketch' '^F3$'
+
+# 3. Extend2 edited: the curve clicked off, the block's top face picked.
+expect-ever '^Timeline Extend2 at ' 30
+mark
+dblclick-logged '^Timeline Extend2 at '
+wait-log '^Editing F8 with Extend$' 30
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+expect-choice-text extent '^To Object$'
+mark
+click-logged '^Panel Extend input to at '
+expect-ever '^Sketch entity F3/c1 at ' 20
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Extend Object: nothing$' 20
+wait-log '^Message band: hint Extend: select object[.]' 30
+wait-idle 60
+expect-widget-property commandOk enabled false
+mark
+click-pick 'face F6[.]b0/F6:end[(]'
+wait-log '^Extend Object: 1 face [[]face F6:end[(]' 20
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F8' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+capture-model-number area '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.area
+expect-near ${area} 920 1e-6 0.01
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.to.body' '^F6[.]b0$'
+
+# 4. The target moved: the block's top at z = -3, Extend2 recomputed.
+mark
+model-command '{"cmd":"set_parameter","name":"depth","value":-13}'
+wait-idle 60
+expect-never 'Failed features: [^n]'
+capture-model-number area '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.area
+expect-near ${area} 720 1e-6 0.01
+capture-model-number bottom '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.bbox.min.2
+expect-near ${bottom} -3 0 0.001
+
+# 5. An invalid target: c4, beside the continuation, refused in words.
+mark
+dblclick-logged '^Timeline Extend2 at '
+wait-log '^Editing F8 with Extend$' 30
+wait-log '^Preview Extend: ok' 60
+wait-idle 60
+mark
+click-logged '^Panel Extend input to at '
+click-pick 'face F6[.]b0/F6:end[(]'
+wait-log '^Extend Object: nothing$' 20
+wait-idle 60
+expect-ever '^Sketch entity F3/c4 at ' 20
+mark
+click-logged '^Sketch entity F3/c4 at '
+wait-log '^Extend Object: 1 sketch curve' 20
+wait-log '^Preview Extend: failed: .*the object to extend up to does not meet the continuation of the surface' 60
+wait-idle 60
+expect-widget-property commandOk enabled false
+mark
+focus-main
+key Escape
+wait-log '^Command Extend cancelled$' 20
+wait-idle 60
+capture-model-number area '{"query":"faces","body":"F2.b0","geometry":true,"limit":10}' faces.0.area
+expect-near ${area} 720 1e-6 0.01
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.to.body' '^F6[.]b0$'
+
+# 6. Saved.
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

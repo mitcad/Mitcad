@@ -163,4 +163,12 @@ QString areaInUnit(double squareMillimetres, const LengthFormat& format);
 QString volumeInUnit(double cubicMillimetres, const LengthFormat& format);
 QString coordinateInUnit(double millimetres, const LengthFormat& format);
 
+// A signed component of a distance as Measure shows it (mitcad#3551: its
+// Δx, Δy and Δz in the panel and in the view): lengthInUnit's text, its
+// sign kept, never "-0". A component of at least `kept` mm that this text
+// would show as zero gets more decimals of the unit, as many as show it
+// (at most 12), its sign kept; with fractional inches that is the decimals
+// of an inch ("0.0004 in"). A smaller one is zero ("0 mm", "0\"").
+QString componentLengthInUnit(double millimetres, const LengthFormat& format, double kept = 1e-6);
+
 } // namespace mitcad

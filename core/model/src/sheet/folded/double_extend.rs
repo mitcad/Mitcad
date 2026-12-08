@@ -328,6 +328,7 @@ pub(super) fn extend_panel<K: Kernel>(
         curve: piece.curve,
         piece: Some(piece.piece),
         range: None,
+        at: None,
     }))
 }
 

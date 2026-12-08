@@ -196,6 +196,12 @@ struct PatternData {
   // one the rows run at right angles to the first (mitcad#1969).
   V2 direction{1.0, 0.0};
   std::optional<V2> direction2;
+  // A rectangular pattern's guide curve and guided point, and the
+  // dimension of its size increment, whose step is `values[2]`
+  // (mitcad#3525); empty when it has none.
+  QString guideCurve;
+  QString guidePoint;
+  QString sizeDimension;
 };
 
 // An instance of a design's sketch block (mitcad#2110; commands.md,
@@ -264,6 +270,14 @@ struct ProjectionData {
   QString body;        // empty: any body
   QString occurrence;  // its link's source: where another component's geometry was picked
   bool linked = false; // it has a link (geometry of another component)
+  // Its source is a body's edge, face or vertex (not another sketch's
+  // geometry, a construction item or an intersection curve): with a link
+  // from another component it can be seen in a saved Position
+  // (mitcad#3705, `set_projection_position`).
+  bool topo = false;
+  // The saved Position it is seen in (its link's `position`, the id as
+  // text, mitcad#3395); empty: the design as it is.
+  QString position;
   QStringList entities;
   bool stale = false; // it did not follow its source all the way (kept, lost, unfollowed, stale)
   bool section = false; // section curves: where the sketch's plane cuts the source face (mitcad#389)
@@ -430,6 +444,21 @@ public:
   static QString midpointId(const QString& curve);
   QString midpointCurve(const QString& id) const;
   bool isMidpoint(const QString& id) const { return !midpointCurve(id).isEmpty(); }
+  // A Fit Point Spline's tangent handle as a pick (mitcad#3619): the tip
+  // before or after a fit point, `c4:p3:before` or `c4:p3:after`, a line
+  // from the fit point to the tip that the handle constraints and
+  // dimensions hold. handle() is where the model places it; none for
+  // another id, a side the spline has no tip on, or an equation curve.
+  struct HandlePick {
+    QString curve;
+    QString point;
+    bool after = true;
+    V2 at;
+    V2 tip;
+  };
+  static QString handleId(const QString& curve, const QString& point, bool after);
+  std::optional<HandlePick> handle(const QString& id) const;
+  bool isHandle(const QString& id) const { return handle(id).has_value(); }
   // A fixed point at the sketch origin, which stands for the origin.
   QString originPoint() const;
   // The sketch's axes and origin as picks (mitcad#500). The line that

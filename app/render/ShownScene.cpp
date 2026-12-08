@@ -22,10 +22,14 @@ bool writeShownScene(const OcctViewer& viewer, const QString& folder, const QStr
   for (const BodyDisplay& body : shown) {
     SceneBody scene;
     scene.name = body.occurrence.empty() ? body.uid : body.uid + "@" + body.occurrence;
+    if (!body.nestCopy.empty()) {
+      scene.name += "#" + body.nestCopy; // a nested copy beside the body (mitcad#3698)
+    }
     scene.shape = body.shape->occt();
     scene.placement = body.placement.Transformation();
     scene.appearance = body.appearance;
     scene.transparent = body.transparent; // mitcad#1093
+    scene.grain = body.grain;             // mitcad#2604
     looks.push_back(&body.appearance);
     for (const BodyDisplay::FaceLook& look : body.faceLooks) {
       scene.faces.push_back({look.faces, look.appearance});

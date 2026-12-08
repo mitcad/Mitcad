@@ -113,6 +113,25 @@ toolbar_choose() {
   ui_key Return
 }
 
+# place_current family: the family button's newest click place lies on the
+# button whose corner was logged last: the corner's middle a little right of
+# and below it (the corner is the button's lower right part). The palette
+# logs a button's place again whenever it moves (mitcad#3785); a place left
+# from the palette's first, unsettled layout lay above the button, and the
+# click there started no tool.
+place_current() {
+  local place corner px py cx cy
+  ui_sync
+  place=$(grep -F "Palette paletteFamily_$1 at " "$UI_LOG" | tail -1)
+  corner=$(grep -F "Palette paletteFamily_$1 corner at " "$UI_LOG" | tail -1)
+  read -r px py <<< "$(sed -n 's/.* at \([0-9]*\),\([0-9]*\)$/\1 \2/p' <<< "$place")"
+  read -r cx cy <<< "$(sed -n 's/.* at \([0-9]*\),\([0-9]*\)$/\1 \2/p' <<< "$corner")"
+  [ -n "$py" ] && [ -n "$cy" ] || ui_fail "no place or corner logged for the $1 button: '$place', '$corner'"
+  [ "$cx" -ge "$px" ] && [ "$cx" -le $((px + 20)) ] && [ "$cy" -ge "$py" ] && [ "$cy" -le $((py + 20)) ] ||
+    ui_fail "the $1 button's place is not where its corner is: '$place', '$corner'"
+  echo "ok   the $1 button's place is current"
+}
+
 # settings_clear: no remembered options or choices before a start.
 settings_clear() {
   mkdir -p "$XDG_CONFIG_HOME/Mitcad"
@@ -174,6 +193,8 @@ for layout in floating docked; do
   ui_expect_new "Palette family Lines: line_midpoint" "the Lines button shows Midpoint Line"
   ui_expect_new "Sketch tool Midpoint Line" "the Midpoint Line tool started"
   ui_step "end the tool (Esc)"             ui_key Escape
+  # The tool's hint moved the palette while it was on (mitcad#3785).
+  place_current Lines
   ui_mark
   ui_step "the Lines button"               ui_click_logged "Palette paletteFamily_Lines"
   ui_expect_new "Sketch tool Midpoint Line" "the button starts Midpoint Line"
@@ -191,6 +212,7 @@ for layout in floating docked; do
   ui_step "end the tool (Esc)"             ui_key Escape
   no_new_line "Palette family Lines: " "Lines keeps Midpoint Line"
   no_new_line "Ribbon split SKETCH/CREATE/" "the toolbar keeps its configured defaults"
+  place_current Lines
   ui_mark
   ui_step "the Lines button"               ui_click_logged "Palette paletteFamily_Lines"
   ui_expect_new "Sketch tool Midpoint Line" "the button still starts Midpoint Line"

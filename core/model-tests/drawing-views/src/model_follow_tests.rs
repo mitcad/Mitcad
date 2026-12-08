@@ -6,7 +6,10 @@
 //! sketch dimensions of a placed component drawn where its occurrences put
 //! them, once per placement (mitcad#744); a datum's new letter reaching the
 //! frames of the model and of every drawing, and a model frame referring to
-//! a drawing's datum label without a warning (mitcad#745).
+//! a drawing's datum label without a warning (mitcad#745); a view of one
+//! occurrence oriented in its component keeps its place and dimensions as
+//! the occurrence moves and turns, one oriented in the assembly follows it
+//! (mitcad#3661).
 
 use serde_json::{Value, json};
 
@@ -281,6 +284,134 @@ fn a_moved_occurrence_takes_the_drawings_views_dimensions_and_balloons_along() {
     // Undo restores the old paths with the hierarchy.
     command(&mut doc, json!({"cmd": "undo"}));
     intact(&doc, &plate);
+
+    // mitcad#3661: the view of Plate:1 alone is oriented in Plate:1 (its
+    // own origin and axes), so it keeps its place and its dimension when
+    // Plate:1 is moved and turned in the assembly. A second view of it
+    // oriented in the assembly follows the occurrence.
+    assert_eq!(view_of(&doc, 1)["frame"], "component");
+    assert_eq!(view_of(&doc, 2)["frame"], "assembly");
+    let in_assembly = added(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
+               "at": [100, 60], "scale": "1:1", "frame": "assembly",
+               "subject": {"type": "occurrence", "occurrence": plate}}),
+    );
+    assert_eq!(view_of(&doc, in_assembly)["frame"], "assembly");
+    let own = box_of(&doc, 1);
+    let assembled = box_of(&doc, in_assembly);
+    // Moved up 25 mm: the front view of the assembly sees it 25 mm higher.
+    command(
+        &mut doc,
+        json!({"cmd": "set_occurrence_transform", "occurrence": plate,
+               "transform": {"translation": [0, 0, 25]}}),
+    );
+    intact(&doc, &plate);
+    assert_eq!(annotation_of(&doc, "D1", dimension)["label"], "40");
+    same_box(box_of(&doc, 1), own);
+    same_box(box_of(&doc, in_assembly), shifted(assembled, [0.0, 25.0]));
+    // Flipped over (half a turn about x) as well: Plate:1's own front is
+    // still its front; the assembly's view sees it 5 mm lower, its top now
+    // under it.
+    command(
+        &mut doc,
+        json!({"cmd": "set_occurrence_transform", "occurrence": plate,
+               "transform": {"translation": [0, 0, 25],
+                             "rotation": {"axis": [1, 0, 0], "angle": std::f64::consts::PI}}}),
+    );
+    intact(&doc, &plate);
+    assert_eq!(annotation_of(&doc, "D1", dimension)["label"], "40");
+    same_box(box_of(&doc, 1), own);
+    same_box(box_of(&doc, in_assembly), shifted(assembled, [0.0, 20.0]));
+
+    // Saved and opened again: the frame is kept, the views as they were.
+    let saved = doc.to_json();
+    let text: Value = serde_json::from_str(&saved).unwrap();
+    let views = &text["drawings"][0]["sheets"][0]["views"];
+    assert_eq!(views[0]["frame"], "component", "{views}");
+    assert!(views[2].get("frame").is_none(), "{views}");
+    let reopen = |text: &str| {
+        let kernel = MockKernel::default();
+        kernel.lists_geometry.set(true);
+        *kernel.edge_curves.borrow_mut() = doc.kernel().edge_curves.borrow().clone();
+        let mut opened = Document::from_json(text, kernel).unwrap();
+        opened.recompute();
+        opened
+    };
+    let opened = reopen(&saved);
+    assert_eq!(view_of(&opened, 1)["frame"], "component");
+    same_box(box_of(&opened, 1), own);
+
+    // A drawing saved before frames (no field) opens oriented in the
+    // assembly, as it was drawn then, and can be switched.
+    let mut old_file = text.clone();
+    old_file["drawings"][0]["sheets"][0]["views"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("frame");
+    let mut old = reopen(&old_file.to_string());
+    assert_eq!(view_of(&old, 1)["frame"], "assembly");
+    same_box(box_of(&old, 1), shifted(own, [0.0, 20.0]));
+    command(
+        &mut old,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "frame": "component"}),
+    );
+    assert_eq!(view_of(&old, 1)["frame"], "component");
+    same_box(box_of(&old, 1), own);
+    command(&mut old, json!({"cmd": "undo"}));
+    assert_eq!(view_of(&old, 1)["frame"], "assembly");
+
+    // Only a single occurrence is oriented in its component: the whole
+    // design is refused, and a view whose subject becomes the design is
+    // oriented in the assembly again.
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "frame": "component"}),
+    );
+    assert!(
+        error.contains("only when it shows one occurrence"),
+        "{error}"
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
+               "subject": {"type": "design"}}),
+    );
+    assert_eq!(view_of(&doc, 1)["frame"], "assembly");
+}
+
+/// A view of D1's first sheet as the `drawing` query lists it.
+fn view_of(doc: &Document<MockKernel>, id: u64) -> Value {
+    sheet_of(doc, "D1")["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == id)
+        .cloned()
+        .unwrap_or_else(|| panic!("no view {id} in D1"))
+}
+
+/// A view's box on the sheet.
+fn box_of(doc: &Document<MockKernel>, id: u64) -> [[f64; 2]; 2] {
+    let view = view_of(doc, id);
+    let corner = |i: usize| {
+        [0, 1].map(|k| {
+            view["box"][i][k]
+                .as_f64()
+                .unwrap_or_else(|| panic!("{view}"))
+        })
+    };
+    [corner(0), corner(1)]
+}
+
+fn shifted(b: [[f64; 2]; 2], by: [f64; 2]) -> [[f64; 2]; 2] {
+    b.map(|p| [p[0] + by[0], p[1] + by[1]])
+}
+
+fn same_box(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) {
+    for (p, q) in a.iter().zip(&b) {
+        assert!(near(p[0], q[0]) && near(p[1], q[1]), "{a:?} != {b:?}");
+    }
 }
 
 #[test]

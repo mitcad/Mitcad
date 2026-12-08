@@ -57,6 +57,20 @@ pub struct LinksUpdated {
     /// silkscreen layer that could not be built (mitcad#3161), as Insert
     /// Board reports them (mitcad#3009); the lines in `messages` say why.
     pub layers_left_out: Vec<BoardLayersLeftOut>,
+    /// The items the update leaves broken (mitcad#3643): those that use a
+    /// face of a linked body that is no longer there.
+    pub broken: Vec<super::BrokenByLink>,
+    /// Not made, because it would leave `broken` items and that was asked
+    /// to be shown first (`update_link_checked`): nothing changed.
+    pub held: bool,
+}
+
+/// What Update Link would do (`Document::plan_link_update`, mitcad#3643):
+/// its answer, and when anything is to change the undo step's label, the
+/// state it makes and the lines applying it adds.
+struct PlannedUpdate {
+    done: LinksUpdated,
+    ready: Option<(String, DocState, Vec<String>)>,
 }
 
 /// A linked board read again with layers left out (mitcad#3161): the
@@ -131,6 +145,67 @@ impl<K: Kernel> Document<K> {
         component: Option<ComponentUid>,
         base: Option<&Path>,
     ) -> Result<LinksUpdated, ModelError> {
+        self.update_link_checked(component, base, false)
+    }
+
+    /// [`Document::update_link`]; with `hold_if_breaking` (mitcad#3643,
+    /// Update Link's preview) an update that would leave items broken (the
+    /// features, model annotations and drawings' annotations that use a
+    /// face of a linked body that is no longer there, found as the update
+    /// itself finds them) is not made: the answer lists them in `broken`
+    /// with `held` set, and the design and its undo history stay as they
+    /// were. Either way `broken` lists what the update leaves broken.
+    pub fn update_link_checked(
+        &mut self,
+        component: Option<ComponentUid>,
+        base: Option<&Path>,
+        hold_if_breaking: bool,
+    ) -> Result<LinksUpdated, ModelError> {
+        let PlannedUpdate { mut done, ready } = self.plan_link_update(component, base)?;
+        let Some((label, next, more)) = ready else {
+            return Ok(done);
+        };
+        // What it would leave broken, before anything changes
+        // (mitcad#3643): the design and its undo history stay as they were.
+        if hold_if_breaking && !done.broken.is_empty() {
+            done.held = true;
+            return Ok(done);
+        }
+        let more = self.apply(|state| {
+            *state = next;
+            Ok((label, more))
+        })?;
+        done.messages.extend(more);
+        Ok(done)
+    }
+
+    /// Update Link's preview as a question (mitcad#3643, the
+    /// `link_update_preview` query): what [`Document::update_link`] would
+    /// do now, the same reads and the same following of the linked faces,
+    /// nothing changed: the components it would update, its lines (with
+    /// those of the faces it would mark as gone) and the items it would
+    /// leave broken.
+    pub fn link_update_preview(
+        &self,
+        component: Option<ComponentUid>,
+        base: Option<&Path>,
+    ) -> Result<LinksUpdated, ModelError> {
+        let PlannedUpdate { mut done, ready } = self.plan_link_update(component, base)?;
+        if let Some((_, _, more)) = ready {
+            done.messages.extend(more);
+        }
+        Ok(done)
+    }
+
+    /// What Update Link would do (part of `update_link_checked` and
+    /// `link_update_preview`): the answer without the lines of applying it,
+    /// and, when anything is to change, the undo step's label, the state it
+    /// makes and its lines.
+    fn plan_link_update(
+        &self,
+        component: Option<ComponentUid>,
+        base: Option<&Path>,
+    ) -> Result<PlannedUpdate, ModelError> {
         if let Some(uid) = component {
             let a = &self.state.assembly;
             if !a.exists(uid) {
@@ -153,7 +228,7 @@ impl<K: Kernel> Document<K> {
         let mut trees = Vec::new();
         let mut rows = Vec::new();
         let mut layers_left_out = Vec::new();
-        let updates = self.file_link_updates(
+        let mut updates = self.file_link_updates(
             base.as_deref(),
             &only,
             &mut messages,
@@ -161,6 +236,22 @@ impl<K: Kernel> Document<K> {
             &mut rows,
             &mut layers_left_out,
         )?;
+        // An unchanged file read only so that its bodies record their
+        // faces' names (mitcad#3643) is left to the design's next opening,
+        // which has no undo step: Update Link changes what changed. One read
+        // for its bodies' names (mitcad#3623) is made.
+        let face_names_only = |link: &ExternalLink, digest: &str| {
+            digest == link.digest && link.looks && !self.state.link_names_wanted(link)
+        };
+        updates.retain(|u| !(u.7.is_none() && face_names_only(&u.1, &u.2)));
+        trees.retain(|t| {
+            let link = self
+                .state
+                .assembly
+                .component(t.component)
+                .and_then(|c| c.link.as_ref());
+            !link.is_some_and(|l| face_names_only(l, &t.digest))
+        });
         let mut updated: Vec<ComponentUid> = sources
             .iter()
             .map(|s| s.component)
@@ -198,10 +289,14 @@ impl<K: Kernel> Document<K> {
                     None => "Every linked design is up to date".to_owned(),
                 });
             }
-            return Ok(LinksUpdated {
-                updated,
-                messages,
-                layers_left_out,
+            return Ok(PlannedUpdate {
+                done: LinksUpdated {
+                    updated,
+                    messages,
+                    layers_left_out,
+                    ..LinksUpdated::default()
+                },
+                ready: None,
             });
         }
         let label = match component {
@@ -218,17 +313,18 @@ impl<K: Kernel> Document<K> {
         // A file read again leaves its old source unused (mitcad#801).
         next.prune_library_sources(&before);
         // The references to the linked bodies' faces stay on their faces
-        // (mitcad#3087).
-        more.extend(self.follow_linked_faces(&before, &mut next)?);
-        let more = self.apply(|state| {
-            *state = next;
-            Ok((label, more))
-        })?;
-        messages.extend(more);
-        Ok(LinksUpdated {
-            updated,
-            messages,
-            layers_left_out,
+        // (mitcad#3087), by their names first (mitcad#3643).
+        let followed = self.follow_linked_faces_reported(&before, &mut next)?;
+        more.extend(followed.messages);
+        Ok(PlannedUpdate {
+            done: LinksUpdated {
+                updated,
+                messages,
+                layers_left_out,
+                broken: followed.broken,
+                held: false,
+            },
+            ready: Some((label, next, more)),
         })
     }
 
@@ -255,8 +351,9 @@ impl<K: Kernel> Document<K> {
     /// changed or could not be read or taken. Only a file in the design's
     /// project is read (mitcad#929). A link made before mitcad#1921
     /// (`ExternalLink::looks` false) is read once even when its file is
-    /// unchanged, so that its bodies take their materials (mitcad#1923).
-    /// A design linked with its components (mitcad#2209) is read with
+    /// unchanged, so that its bodies take their materials (mitcad#1923);
+    /// so is one whose bodies show generated names where the design names
+    /// them (mitcad#3623, `linked_names.rs`). A design linked with its components (mitcad#2209) is read with
     /// them, into `trees`. The purchased items an unchanged file gives
     /// components that do not keep them yet go into `rows` (mitcad#2950).
     /// A linked board taken without a copper or silkscreen layer that could
@@ -321,8 +418,20 @@ impl<K: Kernel> Document<K> {
             };
             // Unchanged: read only for the materials of a link made before
             // them (mitcad#1923); a link shown by its envelope has none.
+            // Also for the names of the bodies of a link saved before they
+            // took them (mitcad#3623).
             let once = new_digest == link.digest;
-            if once && (link.looks || link.envelope.is_some()) {
+            let names =
+                once && link.looks && link.board.is_none() && self.state.link_names_wanted(&link);
+            // A link whose bodies record no names of their faces yet
+            // (mitcad#3643) is read once too: the unchanged file is the
+            // revision its bodies were read from, so the names it gives are
+            // theirs.
+            if once
+                && (link.looks || link.envelope.is_some())
+                && !names
+                && !self.link_lacks_face_names(&link)
+            {
                 // A link saved before its components kept the design's
                 // purchased items (mitcad#2941) takes them, without its
                 // bodies read again (mitcad#2950). A file without any keeps
@@ -505,7 +614,14 @@ impl<K: Kernel> Document<K> {
             };
             match read {
                 Ok((read, envelopes)) => {
-                    messages.push(format!("{name} is updated from {}", link.path));
+                    // An unchanged file read for its bodies' names
+                    // (mitcad#3623); read only to record its faces' names
+                    // (mitcad#3643), nothing to say.
+                    if once && link.looks && self.state.link_names_wanted(&link) {
+                        messages.push(format!("{name} takes the body names of {}", link.path));
+                    } else if !(once && link.looks) {
+                        messages.push(format!("{name} is updated from {}", link.path));
+                    }
                     trees.push(TreeUpdate {
                         component,
                         digest: new_digest,
@@ -608,7 +724,12 @@ impl<K: Kernel> Document<K> {
             Ok((bodies, mounts, looks)) => {
                 if !once {
                     messages.push(format!("{name} is updated from {}", link.path));
-                } else if super::linked_looks::gives_any(&looks) {
+                } else if link.looks && self.state.link_names_wanted(&link) {
+                    // Read for its bodies' names (mitcad#3623).
+                    messages.push(format!("{name} takes the body names of {}", link.path));
+                } else if !link.looks && super::linked_looks::gives_any(&looks) {
+                    // Not when read only to record its faces' names
+                    // (mitcad#3643): its materials came with it before.
                     messages.push(format!("{name} takes the materials of {}", link.path));
                 }
                 messages.append(&mut gone);

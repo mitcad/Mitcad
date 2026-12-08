@@ -94,3 +94,10 @@ mod move_planes_3413_tests;
 // Save as Single Body: an assembly's or an occurrence's visible solids as
 // one body of a design of its own (mitcad#3421).
 mod single_body_3421_tests;
+
+// Pocket Insert: the seated part and its target cut are one timeline edit.
+mod pocket_insert_3672_tests;
+
+// Discard History: a component's bodies without the features that made
+// them, with Flatten (mitcad#3720).
+mod discard_history_3720_tests;

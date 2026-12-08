@@ -103,6 +103,7 @@
 #include "../sketch/SketchOverlay.hpp"
 #include "../sketch/SketchTool.hpp"
 #include "../browser/TimelineWidget.hpp"
+#include "../cloud/CloudController.hpp"
 #include "GlassCard.hpp"
 #include "Ribbon.hpp"
 #include "TestSync.hpp"
@@ -154,6 +155,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-feature-shown", 2, 2, TestDriver::kIdle},
     // A job of the test's own that holds the model (true|false, mitcad#2500).
     {"hold-model-job", 1, 1, TestDriver::kPlain},
+    {"queue-cloud-action-refresh", 0, 0, TestDriver::kPlain},
     // A value of a model query's answer as text matches a regular
     // expression (mitcad#2695: a linked component's `link_options`).
     {"expect-model-text", 3, 3, TestDriver::kIdle},
@@ -623,6 +625,28 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
       gate->store(false);
       fail(line, QStringLiteral("hold-model-job true: the job did not start")); return;
     }
+  } else if (name == QLatin1String("queue-cloud-action-refresh")) {
+    auto* window = qobject_cast<MainWindow*>(mainWindow);
+    auto* cloud = window ? window->findChild<CloudController*>() : nullptr;
+    auto* revolve = window ? window->findChild<QAction*>(QStringLiteral("command_solid.revolve"),
+                                                        Qt::FindDirectChildrenOnly) : nullptr;
+    if (!cloud || !revolve || !window->modelBusy() || revolve->isEnabled()) {
+      fail(line, QStringLiteral("queue-cloud-action-refresh requires a held job on a blank design")); return;
+    }
+    // A stale enabled action lets the script see that the real refresh runs
+    // after the job. Deliver Cloud's real signals from the Qt event queue.
+    revolve->setEnabled(true);
+    QMetaObject::invokeMethod(cloud, [this, window, cloud, revolve, line] {
+      if (!window->modelBusy()) {
+        fail(line, QStringLiteral("Cloud signals missed the held job")); return;
+      }
+      emit cloud->accountChanged();
+      emit cloud->enabledChanged(false);
+      if (!revolve->isEnabled()) {
+        fail(line, QStringLiteral("Revolve refreshed before the job ended")); return;
+      }
+      qInfo("Qt test: Cloud signals delivered during the held job");
+    }, Qt::QueuedConnection);
   } else if (name == QLatin1String("expect-model-text")) {
     // As capture-model-text, compared at once (mitcad#2695). A path part
     // `key=value` takes an array's first object whose `key` is that text

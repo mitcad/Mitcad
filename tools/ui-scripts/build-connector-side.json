@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the connector side UI test (mitcad#3654; tools/ui-build-connector-side-test.sh): the test library's 20x40 profile with two slots on each long side (LIBRARY_URL, replaced by the test) placed by BUILD twice: Rung lying along +X from the origin, 300 long, resting on z = 480 (its axis at z = 500), then Upright standing at the origin, 500 long. Their ends meet at (0, 0, 500): an L whose profile a is Upright, the newer, its x+ side at x = 10 facing Rung with its slots at y = -10 (slot_x+_1) and y = 10 (slot_x+_2). All geometry is synthetic."},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-two-slot-test"},
+   "at": {"point": [0, 0, 480], "direction": [1, 0, 0]}, "length": 300, "name": "Rung"},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-two-slot-test"},
+   "at": {"point": [0, 0, 0]}, "length": 500, "name": "Upright"},
+  {"expect": {"bodies": 2}}
+]

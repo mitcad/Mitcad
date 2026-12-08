@@ -273,7 +273,7 @@ std::optional<Xyz> Sketch3dController::shapeHover(const Xyz& at) const {
 
 QString Sketch3dController::shapeMeasured(const QString& id) const {
   const double unitMm = millimetres();
-  const int places = lengthDecimals();
+  const NumberStyle places = lengthStyle();
   if (id == QStringLiteral("sides")) {
     return QString::number(sides());
   }

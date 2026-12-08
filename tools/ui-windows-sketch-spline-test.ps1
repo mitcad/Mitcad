@@ -41,6 +41,9 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'sketch.spline' = 'F7'; 'sketch.constraint.tangent' = 'F8' } -StepPause 0
+# The points' markers drawn (Preferences > Sketch > Show sketch points, off
+# by default since mitcad#3625), which step 0 paints over the highlights.
+Add-Content -Encoding ascii (Join-Path $script:UiSettings 'Mitcad\Mitcad.ini') @('[sketch]', 'showSketchPoints=true')
 if (-not $Cli) {
   $Cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
     ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1

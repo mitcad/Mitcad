@@ -265,6 +265,27 @@ fn a_join_may_change_the_volume_by_the_bodies_it_merges() {
 }
 
 #[test]
+fn an_extrusion_stays_that_can_make_the_files_change_or_the_replays() {
+    // mitcad#2966: a cut whose prism holds 44.2 mm³. The file's state
+    // before it holds 5.2 mm³ that the replay's earlier items took away,
+    // so the file's own change is 49.3 mm³ (more than the prism) and the
+    // change from the replay's bodies 44.2 mm³. Against the file's change
+    // alone it was not tried; it stays when either change can be made.
+    let mut cut = Candidate::new(json!({"type": "extrude", "operation": "cut",
+        "extent": {"type": "distance", "distance": 1.0}}));
+    cut.predicted = Some(-44.2);
+    let file = (-49.35, 0.0);
+    let replay = (-44.22, 0.0);
+    assert!(feasible("Extrude18", vec![cut.clone()], file.0, file.1).is_empty());
+    assert_eq!(
+        feasible_any("Extrude18", vec![cut.clone()], &[file, replay]).len(),
+        1
+    );
+    // A change neither can make leaves it out.
+    assert!(feasible_any("Extrude18", vec![cut], &[file, (-60.0, 0.0)]).is_empty());
+}
+
+#[test]
 fn commented_clamping_parameters_stay_live_and_undecoded_ones_are_said() {
     // A user parameter with a comment that clamps another with a min/max
     // chain, and the extrude distance using it (mitcad#3357): the chain

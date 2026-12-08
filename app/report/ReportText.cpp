@@ -357,9 +357,18 @@ QString DesignZipLogMasker::maskMessage(const QString& message) const {
     }
   }
 
-  // Tab labels use the stem. Elsewhere match only complete file names,
-  // so a design called Open does not remove the Open event's name.
-  if (text.startsWith(QLatin1String("Document tabs shown:")) || text.startsWith(QLatin1String("Title row tabs:"))) {
+  // Tab labels, and the lines that name a design as its tab does (its
+  // tag color, its floating panels), use the stem. Elsewhere match only
+  // complete file names, so a design called Open does not remove the Open
+  // event's name.
+  static const QStringList stemLabels{
+      QStringLiteral("Document tabs shown:"), QStringLiteral("Title row tabs:"),
+      QStringLiteral("Document tab colors:"), QStringLiteral("Design cue:"),
+      QStringLiteral("Floating panels covered by the active design's:"),
+      QStringLiteral("Floating panels uncovered:")};
+  const bool namesStems = std::any_of(stemLabels.cbegin(), stemLabels.cend(),
+                                      [&text](const QString& label) { return text.startsWith(label); });
+  if (namesStems) {
     if (!m_tabNames.pattern().isEmpty()) {
       const qsizetype payload = text.indexOf(QLatin1Char(':')) + 1;
       text = text.left(payload) + text.mid(payload).replace(m_tabNames, QStringLiteral("<file>"));

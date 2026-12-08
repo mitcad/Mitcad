@@ -492,7 +492,8 @@ bool ApiAgent::start(const Start& start, QString* error) {
                                 {QStringLiteral("model"), model},
                                 {QStringLiteral("session"), start.session},
                                 {QStringLiteral("resume"), start.resume},
-                                {QStringLiteral("transcript"), transcript}},
+                                {QStringLiteral("transcript"), transcript},
+                                {QStringLiteral("handoff"), start.handoff}},
                                error);
   if (!started) {
     ++m_conversation;
@@ -508,12 +509,21 @@ bool ApiAgent::start(const Start& start, QString* error) {
 }
 
 bool ApiAgent::send(const Message& message, QString* error) {
+  return submit(QStringLiteral("message"), QString(), message, error);
+}
+
+bool ApiAgent::steer(const QString& id, const Message& message) {
+  return submit(QStringLiteral("steer"), id, message, nullptr);
+}
+
+bool ApiAgent::submit(const QString& op, const QString& id, const Message& message, QString* error) {
   QJsonArray pictures;
   for (const Picture& picture : message.pictures) {
     pictures.append(QJsonObject{{QStringLiteral("media_type"), picture.mediaType},
                                 {QStringLiteral("data"), QString::fromLatin1(picture.base64)}});
   }
-  return control({{QStringLiteral("op"), QStringLiteral("message")},
+  return control({{QStringLiteral("op"), op},
+                  {QStringLiteral("id"), id},
                   {QStringLiteral("text"), message.text},
                   {QStringLiteral("context"), message.context},
                   {QStringLiteral("handoff"), message.handoff},
@@ -787,6 +797,9 @@ void ApiAgent::stop() {
   QString error;
   if (!control({{QStringLiteral("op"), QStringLiteral("interrupt")}}, &error)) {
     qInfo().noquote() << QStringLiteral("Chat: %1's message could not be stopped (%2)").arg(name(), error);
+    emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
+                     {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
+    endConversation(error);
   }
 }
 

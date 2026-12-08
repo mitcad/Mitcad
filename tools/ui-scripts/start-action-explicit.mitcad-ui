@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# Start action (mitcad#3546), a launch that opens a file
+# (tools/ui-start-action-test.sh): with New design chosen, the runner opens
+# moved.mitcad; the file comes first: no Start page, no Start action, one
+# design.
+expect-ever '^Start page at launch: off \(a file opens\)$' 30
+expect-ever 'View area' 30
+wait-log '^Opened .*moved\.mitcad$' 60
+wait-idle
+sleep 1500
+expect-setting documents/startAction new_design
+expect-never '^Start action'
+expect-never '^New document$'
+expect-document-windows 1
+expect-never 'TestDriver: FAIL'

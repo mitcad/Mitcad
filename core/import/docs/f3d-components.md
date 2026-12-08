@@ -1662,7 +1662,9 @@ constraint (side two `a`, side one `b`; a point or an axis on a plane is
 or an axis on a plane `align` with the offset above it, two axes (or an
 axis and a circle) `align` (concentric), two circles `insert`, a
 centring `center` (`a`, `a2` side one's faces, `b`, `b2` side two's), an
-angle `angle`. Each frame goes on geometry of the side's component at the
+angle `angle`; a point or an axis on a plane is that whichever side the
+plane is on (mitcad#3674: a row picking side one's face and side two's
+point). Each frame goes on geometry of the side's component at the
 item's point of the timeline that gives its plane, axis, circle or point
 (planar faces through its origin across z, cylindrical and conical faces
 about z, circular edges centred on it, spheres centred on it; the one
@@ -1675,7 +1677,13 @@ offset come from the references as MitCad resolves them where the file
 places the occurrences (the `constraint_row` query's measures): planes,
 circles and axes must be parallel there (within 1e-5 rad) and the offset
 the parameter or its negative (within 1e-4 mm); the offset stays the
-file's parameter.
+file's parameter. Where the file places the occurrences is read from
+their placement objects (SCHEMA.md, `_f3d.placements`): the copies an
+occurrence pattern made and the paths on inside a component of another
+document have objects of their own that name no path, which until
+mitcad#3674 could replace the copied or placing occurrence's own (a
+profile then shown where its last copy is, a sub-assembly where one of
+its parts is) and made rows look as if they did not hold.
 
 **Checked when added.** The set is added; every occurrence must stay
 where it was, where the file places it after the item, or where it ends
@@ -2930,3 +2938,56 @@ of the layout: `core/sketch/src/text_wrap_ink_3554_tests.rs`.
 `cli.f3d_reported_context_texts` checks clr and base_t with no failed
 feature and the expected size change, and base_l and jaw_t failing exactly
 Fillet3 and Fillet4 (and As-built1), with their size changes.
+
+### The vise's base length and jaw thickness: the file's own (mitcad#3554, third round)
+
+The jaw outline's anchor lines stay as the file stores them: fixed and not
+linked (the import adds no link). With base_l 120 -> 144 mm or jaw_t
+12 -> 14 mm the groove's end (`base_l - jaw_t - 15 mm`) moves away from the
+jaw's end, which the fixed lines keep in place, and the import finds by
+their names what is still there:
+
+- **As-built1** (jaw_t) is placed on a piece (`#0`) of the jaw's start
+  face; the thicker jaw makes that face whole again, and the body has it
+  under the same name without the piece number. A face reference of a
+  joint, constraint, mount or other geometry reference (`renamed::face_for`)
+  to a piece of a face that is whole again now finds the whole face, when no
+  face is a numbered piece of that name any more (`renamed::whole_again`,
+  `core/model/src/features/renamed.rs`), as a sketch on such a piece already
+  lies on the whole face (`sketch::whole_face`); As-built1 warns "found as"
+  and places the joint. Edges and the faces of edges keep their lost pieces
+  lost, with their candidates (mitcad#1794: a projection of an edge of a
+  piece the shape no longer has stays as it was and offers the pieces).
+- **Fillet3** names two edges between the groove's end and the end of the
+  jaw's Extrude3. Both faces are still on the body, but they no longer
+  meet: the edges are gone, not renamed, and the source design cannot
+  round them either (its fixed lines keep the jaw where they keep it here).
+  This is the file's own behaviour. Fillet3 is refused saying why (mitcad#3673):
+  "an edge is gone: the two faces it ran between no longer meet", the edge
+  and its two faces painted; agents read "edge E{…} is gone: its faces …
+  and … are on the body but no longer meet" with the edges of its faces as
+  suggestions. The timeline as it is now has no trace of the edges; what
+  tells them apart from an edge between two faces that never met (a name
+  that was never an edge, which keeps "the body has no such edge") is that
+  Fillet3 found them in the recompute before the change: each evaluation
+  records the edges it found by their names, and the document's result
+  cache keeps them per feature for the session (`Cache::found_edges`,
+  `core/model/src/recompute.rs`; [the refusal](../../model-api/src/commands.md#an-edge-gone-because-its-faces-no-longer-meet-mitcad3673)).
+  The change runs on the opened design, whose first recompute finds them.
+  **Fillet4** rounds edges of Fillet3's faces and fails with it ("an edge
+  does not exist because Fillet3 failed").
+
+| the vise's parameter changes | rebuilds without a failed feature |
+|---|---|
+| jaw_h 25 -> 30, clr 0.3 -> 0.5, base_t 8 -> 10 | 3 / 3 |
+| screw_d 12 -> 14 | decided: the two M12 threads fail with the misfit in words (the file's own size) |
+| base_l 120 -> 144, jaw_t 12 -> 14 | decided, the file's own: Fillet3 refused (its edges are gone, their faces no longer meet), Fillet4 with it; every other feature, As-built1 among them, finds its references |
+
+Tests: `cli.f3d_reported_context_texts` (base_l and jaw_t failing exactly
+Fillet3, its edges gone because their faces no longer meet (mitcad#3673),
+and Fillet4; As-built1 no longer among the failures),
+`a_piece_of_a_face_whole_again_finds_the_whole_face`
+(`core/model/src/features/renamed.rs`), and
+`an_edge_whose_faces_no_longer_meet_is_refused_as_gone` with
+`an_edge_between_faces_that_never_met_keeps_the_general_refusal`
+(`core/model-tests/features-patterns/src/edge_faces_apart_3673_tests.rs`).

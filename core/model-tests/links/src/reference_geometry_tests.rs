@@ -167,7 +167,11 @@ fn faces_of_solids_in_two_components_become_one_named_surface_body_that_follows_
         json!({"cmd": "export", "path": "port.step", "bodies": ["BC_PORT"]}),
     );
     let written = doc.kernel().written.borrow().last().cloned().unwrap();
-    assert_eq!(written.2, vec![("BC_PORT".to_owned(), None)]);
+    // In the look of a body without an appearance (mitcad#3677).
+    assert_eq!(
+        written.2,
+        vec![("BC_PORT".to_owned(), Some([0.8, 0.8, 0.8]))]
+    );
 
     // A's block made higher, then A moved up: the body follows both.
     let a_top =

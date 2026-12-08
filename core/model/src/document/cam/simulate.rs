@@ -91,6 +91,15 @@ impl<K: Kernel> Document<K> {
         max_nodes: usize,
     ) -> Result<HeightMap, String> {
         Ok(match &setup.stock {
+            // A nest's sheet is the box of its stock (mitcad#3362).
+            _ if sf.nest.is_some() => HeightMap::of_box(
+                &Bounds {
+                    min: sf.stock_min,
+                    max: sf.stock_max,
+                },
+                finest,
+                max_nodes,
+            ),
             Stock::AroundBodies { .. } => HeightMap::of_box(
                 &Bounds {
                     min: sf.stock_min,

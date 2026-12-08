@@ -11,6 +11,8 @@
 
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+// Extend up to a plane (mitcad#3666).
+#include <gp_Pln.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 // Curves of free edges (mitcad#2395).
@@ -81,8 +83,40 @@ enum class ExtendMode { Natural, Tangent, Curvature };
 // kept and the extension's sides continuing its neighbouring edges. The
 // faces keep their names; the body's faces are sewn again, far corners of
 // neighbouring faces' extensions within 0.01 mm of each other together.
+//
+// A negative `distance` sets the boundary back instead (mitcad#3666): a
+// strip as wide is taken off each face along its picked edges, measured
+// along its own surface (the mode does not matter); see setback_face in
+// the source for how the strip ends. Throws, in words, when nothing of a
+// face would be left, when the strip would cut a face into separate
+// pieces or leave it an invalid boundary (an inner boundary that folds
+// over itself), and for a sharp corner between picked edges.
 ShapePtr extend_surface(const Shape& body, const std::vector<std::string>& edges,
                         const std::vector<OpeningEdges>& openings, double distance, ExtendMode mode);
+
+// Extend up to an object (mitcad#3666): what the continuation of the
+// surface stops at. Curves in model space (sketch curves, edges of a
+// body; one off the surface bounds it where it falls onto it along the
+// surface's normals), the faces of `body` named in `faces` (every face
+// when none), or an unbounded plane. One of the three; `body` is only
+// read and must outlive the call.
+struct ExtendTarget {
+  std::vector<ModelCurve> curves;
+  const Shape* body = nullptr;
+  std::vector<std::string> faces;
+  std::optional<gp_Pln> plane;
+};
+
+// The surface body with the faces along the edges (as extend_surface
+// picks them) continued, in `mode`, up to the target: each face extended
+// far enough to pass it (as extend_surface extends it), then cut where the
+// target meets the continuation and the side holding the face kept. The
+// faces keep their names. Throws, in words, when the target does not meet
+// a face's continuation, meets only part of it (the continuation would run
+// past it beside the target), or crosses the face itself.
+ShapePtr extend_surface_to(const Shape& body, const std::vector<std::string>& edges,
+                           const std::vector<OpeningEdges>& openings, const ExtendTarget& target,
+                           ExtendMode mode);
 
 // Curves of free edges (mitcad#2395: a loft's section of a surface body's
 // free edges): the free edges `opening` picks, as the features above pick

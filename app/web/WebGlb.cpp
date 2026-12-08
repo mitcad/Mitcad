@@ -232,7 +232,7 @@ public:
   // render::grainOffset, mitcad#2605).
   int mesh(const render::MeshData& data, int bodyMaterial,
            const std::vector<std::pair<int, const render::FaceMaterial*>>& faces,
-           const std::array<double, 2>& grainOffset);
+           const std::array<double, 2>& grainOffset, const render::GrainDirection& grainAlong);
   // Whether a material lays its images along the grain.
   bool alongGrain(int material) const {
     return material >= 0 && static_cast<std::size_t>(material) < m_projections.size() &&
@@ -389,8 +389,9 @@ int GlbWriter::material(const render::MaterialData& m) {
     const int color = texture(QStringLiteral("base|") + file, file,
                               [&file](EncodedImage& image, QString& why) { return encodedImage(file, image, why); });
     if (color >= 0) {
-      // The image gives the base colour.
-      base = {1.0, 1.0, 1.0};
+      // The image gives the base colour, times the texture's tint
+      // (mitcad#3712), which glTF's factor is.
+      base = {m.textureTint[0], m.textureTint[1], m.textureTint[2]};
       pbr.insert(QStringLiteral("baseColorTexture"), QJsonObject{{QStringLiteral("index"), color}});
       textured = true;
     }
@@ -481,7 +482,7 @@ int GlbWriter::material(const render::MaterialData& m) {
 
 int GlbWriter::mesh(const render::MeshData& data, int bodyMaterial,
                     const std::vector<std::pair<int, const render::FaceMaterial*>>& faces,
-                    const std::array<double, 2>& grainOffset) {
+                    const std::array<double, 2>& grainOffset, const render::GrainDirection& grainAlong) {
   const std::size_t triangles = data.indices.size() / 3;
   const std::size_t vertices = data.positions.size() / 3;
   // Each triangle's material: the body's, or its face's.
@@ -548,7 +549,7 @@ int GlbWriter::mesh(const render::MeshData& data, int bodyMaterial,
       // Each vertex's grain coordinates (mitcad#2186), by its face.
       // With the body's grain offset (mitcad#2605), as the views lay them.
       const render::GrainMesh grain =
-          projection.grain ? render::grainMeshOf(data, grainOffset) : render::GrainMesh{};
+          projection.grain ? render::grainMeshOf(data, grainOffset, grainAlong) : render::GrainMesh{};
       std::vector<float> points;
       std::vector<float> directions;
       std::vector<float> uv;
@@ -735,11 +736,16 @@ int bodyMesh(GlbWriter& writer, QHash<QString, int>& meshes, const PageBody& bod
   const std::string grainKey = render::grainKey(body.uid.toStdString(), body.occurrence.toStdString());
   if (grain) {
     key += QStringLiteral("|grain of ") + QString::fromStdString(grainKey);
+    // Its own grain's direction (mitcad#2604).
+    if (body.grain) {
+      key += QStringLiteral(" along %1,%2,%3").arg((*body.grain)[0]).arg((*body.grain)[1]).arg((*body.grain)[2]);
+    }
   }
   int mesh = meshes.value(key, -2);
   if (mesh == -2) {
     mesh = writer.mesh(*body.mesh, material, faces,
-                       grain ? render::grainOffset(grainKey) : std::array<double, 2>{0.0, 0.0});
+                       grain ? render::grainOffset(grainKey) : std::array<double, 2>{0.0, 0.0},
+                       grain ? body.grain : render::GrainDirection{});
     meshes.insert(key, mesh);
   }
   return mesh;

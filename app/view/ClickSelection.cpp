@@ -23,10 +23,10 @@ bool saveViewClickAddsToSelection(bool on) {
 }
 
 bool clickKeepsSelection(const ClickSelectionRule& rule, bool pickedSomething, Qt::KeyboardModifiers modifiers) {
-  const bool sketchClick = rule.sketching && !rule.window;
-  const Qt::KeyboardModifiers adding =
-      sketchClick ? Qt::KeyboardModifiers(Qt::ControlModifier) : (Qt::ControlModifier | Qt::ShiftModifier);
-  const bool addingKey = bool(modifiers & adding);
+  // Ctrl or Shift adds everywhere, sketch mode included (mitcad#3607,
+  // GitHub mitcad/Mitcad#1219); Shift there also widens the click to the
+  // filter's empty rows, which the view decides before the pick arrives.
+  const bool addingKey = bool(modifiers & (Qt::ControlModifier | Qt::ShiftModifier));
   if (rule.clickAdds && !rule.window) {
     return pickedSomething || addingKey;
   }

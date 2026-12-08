@@ -146,7 +146,9 @@ fn spec_value(spec: &MountSpec) -> Value {
     if let Some(footprint) = spec.footprint_counts() {
         value["footprint"] = json!(footprint);
     }
-    if let Some(height) = spec.height {
+    // A grid's free height, a foot's part's height (mitcad#2912), the
+    // number a value of the parameters gives (mitcad#2949).
+    if let Some(height) = spec.height_mm() {
         value["height"] = json!(height);
     }
     value
@@ -254,7 +256,7 @@ fn entry_of(
     // A grid's free height, a foot's part's height (mitcad#2912).
     if let Some(height) = entry.get("height").filter(|v| !v.is_null()) {
         match quantity(height, Kind::Length) {
-            Ok(h) if h > 0.0 && h.is_finite() => spec.height = Some(h),
+            Ok(h) if h > 0.0 && h.is_finite() => spec.height = Some(MountValue::Number(h)),
             Ok(h) => {
                 out.error(format!(
                     "{label}: mount frame {name}: height is {h} mm; it must be above 0"
@@ -318,7 +320,7 @@ fn same(a: &MountSpec, b: &MountSpec) -> bool {
         (None, None) => true,
         _ => false,
     };
-    let height = match (a.height, b.height) {
+    let height = match (a.height_mm(), b.height_mm()) {
         (Some(x), Some(y)) => (x - y).abs() < 1e-6,
         (None, None) => true,
         _ => false,
@@ -342,7 +344,7 @@ fn describe(spec: &MountSpec) -> String {
     if let Some(pitch) = spec.pitch_mm() {
         text.push_str(&format!(", pitch {} × {} mm", pitch[0], pitch[1]));
     }
-    if let Some(height) = spec.height {
+    if let Some(height) = spec.height_mm() {
         text.push_str(&format!(", height {height} mm"));
     }
     text

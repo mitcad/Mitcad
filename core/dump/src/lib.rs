@@ -211,6 +211,15 @@ record! {
         "sketches" => sketches: Vec<String>,
         "occurrence_count" => occurrence_count: i64,
         "feature_count" => feature_count: i64,
+        /// The light bulb of the component's Sketches folder
+        /// (mitcad#2966): off, it hides all the component's sketches
+        /// whatever their own light bulbs say. Absent where it is not
+        /// known (shown).
+        "isSketchFolderLightBulbOn" => is_sketch_folder_light_bulb_on: bool,
+        /// The same of its Bodies folder (its bodies) and of its
+        /// Construction folder (its construction planes, axes and points).
+        "isBodiesFolderLightBulbOn" => is_bodies_folder_light_bulb_on: bool,
+        "isConstructionFolderLightBulbOn" => is_construction_folder_light_bulb_on: bool,
         "_f3d" => f3d: ComponentF3d,
     }
 }
@@ -275,6 +284,12 @@ record! {
         /// these with the inner levels' placements taken off, which only
         /// the other document's file gives.
         "inside_placements" => inside_placements: Vec<InsidePlacements>,
+        /// Of an occurrence of a component of another document: the paths
+        /// through it to occurrences inside that component whose light
+        /// bulbs this design turns off (mitcad#2966), each the levels
+        /// inside from the outermost down as object ids in their
+        /// documents' files ([`InsidePlacements::inner`]).
+        "hidden_inside" => hidden_inside: Vec<Vec<u64>>,
     }
 }
 

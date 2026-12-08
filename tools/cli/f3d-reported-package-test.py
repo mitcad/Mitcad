@@ -32,7 +32,9 @@ below is the state looked for; a count past it is printed as a finding):
   sketch a document hides; every document's construction features have the
   file's light bulb too, and the saved design shows no more of them than
   the file does (mitcad#2704: the planes the import makes to carry sketches
-  are hidden);
+  are hidden); the components whose Sketches folder the file hides have it
+  hidden in the saved design (at least SKETCH_FOLDERS_HIDDEN_AT_LEAST,
+  mitcad#2966);
 - placements: each solid of the STEP file has a body of the import of its
   volume (within 1 %) whose centre of mass lies within TOLERANCE of the
   solid's: the occurrences are where the file places them. The solids
@@ -214,6 +216,22 @@ UNKNOWN_CONSTRUCTION_BULBS_AT_MOST = 0
 # 14 planes in the design (the documents placed twice copy theirs) and the
 # 28 fixed planes the import made for copies of the gear sketches.
 SHOWN_PLANES_AT_MOST = 5
+# The components of the saved design whose Sketches folder is hidden
+# (mitcad#2966): the four documents' components whose folder the file
+# hides (the base plate's, the gearbox shell's, its lid's and one internal
+# gear's), each copied wherever it is placed. 0 before: their sketches with
+# the light bulb on (5, 1, 1 and none; each placed twice) were shown.
+SKETCH_FOLDERS_HIDDEN_AT_LEAST = 4
+# The same of the Construction folders: seven documents' components hide
+# theirs (each holding planes), and of the Bodies folders: none.
+CONSTRUCTION_FOLDERS_HIDDEN_AT_LEAST = 7
+BODY_FOLDERS_HIDDEN_AT_LEAST = 0
+# The occurrences inside components of other documents that the top
+# design hides (mitcad#2966): 96 in the import lab (test pads, jumpers and
+# connectors of the electronics boards, the second stage of both planetary
+# gearboxes, parts of a sensor and of the shell), none not found. 0 before:
+# those paths were left to the other documents' files.
+HIDDEN_INSIDE_AT_LEAST = 96
 # The top design's joints that do not come in as joints (kept as as-built
 # joints or left out). 31 before mitcad#2530, all kept as as-built joints:
 # none of its joints (class version 5) had its sides read. With them read,
@@ -377,15 +395,31 @@ def replayed_items(report):
 
 def shown_construction(path):
     """The construction planes, axes and points of a saved design whose
-    light bulb is on (no `"visible": false`), as `name (component)`."""
+    light bulb is on (no `"visible": false`) and whose component's
+    Construction folder is not hidden by its eye (mitcad#2966), as `name
+    (component)`."""
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
     names = {c.get("uid"): c.get("name") for c in doc.get("components", [])}
+    folders = (doc.get("display") or {}).get("folders") or {}
     return sorted(f"{f.get('name')} ({names.get(f.get('component'), 'root')})"
                   for f in doc.get("features", [])
                   if f.get("type") in ("construction_plane", "construction_axis",
                                        "construction_point")
-                  and f.get("visible", True) is not False)
+                  and f.get("visible", True) is not False
+                  and not (folders.get(f.get("component") or "C0") or {}).get("construction"))
+
+
+def hidden_folders(path, folder):
+    """The components of a saved design whose `folder` (`sketches`,
+    `bodies`, `construction`) is hidden by its eye (`display.folders`,
+    mitcad#2966), by name."""
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    names = {c.get("uid"): c.get("name") for c in doc.get("components", [])}
+    folders = (doc.get("display") or {}).get("folders") or {}
+    return sorted(str(names.get(uid, uid)) for uid, hidden in folders.items()
+                  if hidden.get(folder))
 
 
 def compare_designs(path, reference_path):
@@ -588,6 +622,31 @@ def main():
     print(f"note {len(shown)} construction features shown: {', '.join(shown)}")
     if len(shown) > SHOWN_PLANES_AT_MOST:
         finding(f"construction features shown, more than the file's {SHOWN_PLANES_AT_MOST}", shown)
+    # Folders (mitcad#2966): those the file hides are hidden in the
+    # documents' imports and in their copies in the design.
+    for folder, key, at_least in (
+            ("Sketches", "sketches", SKETCH_FOLDERS_HIDDEN_AT_LEAST),
+            ("Construction", "construction", CONSTRUCTION_FOLDERS_HIDDEN_AT_LEAST),
+            ("Bodies", "bodies", BODY_FOLDERS_HIDDEN_AT_LEAST)):
+        folders = hidden_folders(saved, key)
+        field = {"sketches": "sketch", "bodies": "body"}.get(key, key) + "_folders_hidden"
+        in_documents = sum((d.get("light_bulbs") or {}).get(field, 0)
+                           for d in documents.values())
+        print(f"note {len(folders)} components with their {folder} folder hidden in the "
+              f"design ({in_documents} in the documents' imports; recorded: at least "
+              f"{at_least}): {', '.join(folders)}")
+        if len(folders) < at_least:
+            finding(f"components with their {folder} folder hidden, fewer than {at_least}",
+                    folders)
+    # What the top design hides inside components of other documents
+    # (mitcad#2966): every path whose levels the documents have.
+    components = report.get("components") or {}
+    print(f"note occurrences inside components of other documents hidden as in the file: "
+          f"{components.get('hidden_inside_applied', 0)} "
+          f"({components.get('hidden_inside_left_out', 0)} not found)")
+    if components.get("hidden_inside_applied", 0) < HIDDEN_INSIDE_AT_LEAST:
+        finding(f"occurrences inside components of other documents hidden, fewer than "
+                f"{HIDDEN_INSIDE_AT_LEAST}")
 
     # Fallbacks, each document once.
     fallbacks = [f"(top design) {i.get('name')}: {i.get('note')}" for i in report.get("items", [])

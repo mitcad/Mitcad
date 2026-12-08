@@ -44,6 +44,7 @@
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Vec2d.hxx>
 
 #include "../src/dressup_check.hpp"
@@ -1025,16 +1026,29 @@ void test_fillet_corner_types() {
   one.radius = 2;
   CHECK(near(volume(*fillet("F5", *block(), {one}, false)), 48000.0 - fillet_loss(2) * 20));
 
-  // Chamfer blend corners (K90): the same corner bevelled 2 mm, the bevels
-  // stopped 3 mm from the vertex and a patch between them.
+  // Chamfer blend corners (K90, mitcad#3693): the same corner bevelled
+  // 2 mm, the bevels stopped 4 mm from the vertex (60, 0, 20) and a plane
+  // across them, x - y + z = 74, a hexagon through the faces and the
+  // bevels: the corner the .f3d files store.
   ChamferSet bevels;
   bevels.edges = three.edges;
   bevels.spec.distance = 2;
   const ShapePtr blended = chamfer("F5", *block(), {bevels}, ChamferCorner::Blend);
   CHECK(faces_named(*blended, corner) == 1);
-  // (Measured; OCCT's own corner: 47765.333, the miter 47766.)
-  CHECK_NEAR_TOL(accurate_volume(*blended), 47769.27, 1e-6);
-  CHECK(std::abs(accurate_volume(*blended) - volume(*chamfer("F5", *block(), {bevels}))) < 5.0);
+  CHECK(blended->face_count() == 10);
+  // (The polyhedron's volume; OCCT's own corner: 47765.333, the miter 47766.)
+  CHECK_NEAR_TOL(accurate_volume(*blended), 47752.0, 1e-6);
+  for (int f = 0; f < blended->face_count(); ++f) {
+    if (has_name(blended->face_names(f), corner)) {
+      const BRepAdaptor_Surface patch(blended->face(f));
+      CHECK(patch.GetType() == GeomAbs_Plane);
+      if (patch.GetType() == GeomAbs_Plane) {
+        const gp_Pln plane = patch.Plane();
+        CHECK(std::abs(std::abs(plane.Axis().Direction().Dot(gp_Dir(1, -1, 1))) - 1.0) < 1e-9);
+        CHECK(plane.Distance(gp_Pnt(56, 0, 18)) < 1e-6);
+      }
+    }
+  }
   CHECK(edge_names_unique(*blended));
 }
 

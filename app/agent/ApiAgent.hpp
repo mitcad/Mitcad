@@ -85,6 +85,7 @@ public:
   bool running() const override;
   bool start(const Start& start, QString* error) override;
   bool send(const Message& message, QString* error) override;
+  bool steer(const QString& id, const Message& message) override;
   void stop() override;
   void shutdown() override;
 
@@ -115,6 +116,7 @@ private:
   void listModels(const QString& base, const QString& key, int generation);
   void setModels(const QJsonArray& listed);
   bool control(const QJsonObject& request, QString* error);
+  bool submit(const QString& op, const QString& id, const Message& message, QString* error);
   void handle(const QJsonArray& events);
   void writeMcp(const QByteArray& line);
   void readMcp();

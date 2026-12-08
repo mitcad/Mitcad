@@ -10,7 +10,8 @@
 // round pair up ("Computing section <label> started", then "done in" or
 // "cancelled after"). The next round starts before the ended one's result
 // is handled, which still comes first, and start() says what it stopped or
-// replaced (mitcad#3408).
+// replaced (mitcad#3408). runs() tells a View round that runs from one that
+// waits or was told to stop (mitcad#3662).
 #include "UnitTests.hpp"
 #include "framework/SectionWorker.hpp"
 
@@ -367,6 +368,25 @@ int sectionWorkerTests() {
     CHECK(waitUntil([&] { return after.delivered; }));
     CHECK(told.left && !told.delivered);
     CHECK(waitUntil([&] { return worker.idle(); }));
+
+    // runs() (mitcad#3662: a drag's newer plane lets a View round that runs
+    // land): a View round that runs, not one waiting behind a preview's
+    // round, nor one told to stop.
+    Blocking previewFirst;
+    Blocking viewBehind;
+    CHECK(!worker.runs(SectionWorker::Kind::View));
+    worker.start(SectionWorker::Kind::Preview, QStringLiteral("preview"), previewFirst.work(ui), previewFirst.done());
+    CHECK(waitUntil([&] { return previewFirst.started.load(); }));
+    CHECK(worker.runs(SectionWorker::Kind::Preview) && !worker.runs(SectionWorker::Kind::View));
+    worker.start(SectionWorker::Kind::View, QStringLiteral("view"), viewBehind.work(ui), viewBehind.done());
+    CHECK(worker.busyWith(SectionWorker::Kind::View) && !worker.runs(SectionWorker::Kind::View));
+    previewFirst.release = true;
+    CHECK(waitUntil([&] { return viewBehind.started.load(); }));
+    CHECK(worker.runs(SectionWorker::Kind::View) && !worker.runs(SectionWorker::Kind::Preview));
+    worker.cancel();
+    CHECK(!worker.runs(SectionWorker::Kind::View));
+    CHECK(waitUntil([&] { return viewBehind.left.load() && worker.idle(); }));
+    CHECK(previewFirst.delivered && !viewBehind.delivered);
 
     // A round whose work throws: its error is delivered.
     QString error;

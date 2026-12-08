@@ -111,6 +111,11 @@ enum class Sketch3dTool {
 // through its first point.
 bool isShapeTool(Sketch3dTool tool);
 
+// The tool's new geometry follows Construction (mitcad#3652): every
+// drawing tool but Point, Text and Fillet, as the 3D Sketch Palette shows
+// the box; its precision cursor then shows the construction badge.
+bool followsConstruction(Sketch3dTool tool);
+
 // What a tool shows over the view, in local coordinates.
 struct Sketch3dPreview {
   enum class Style {
@@ -186,6 +191,10 @@ public:
   // <the agents' text with ids> | shown: <the words>".
   void setHover(const SelectionItem& item);
   const QString& hoverText() const { return m_hoverText; }
+  // The sketch's own point under the pointer (empty: none), which the
+  // overlay draws as the hover's ball while the view draws no point
+  // markers (Show points off, mitcad#3625).
+  const QString& hoverPoint() const { return m_hoverPoint; }
   // The selected entities of the sketch, described in words (one line
   // each), and the same for agents and the log, with the ids.
   QStringList selectionTexts() const;
@@ -213,8 +222,11 @@ public:
   // The document's length unit and its size in mm.
   QString unit() const;
   double millimetres() const;
-  // The decimal places of lengths in that unit (mitcad#3401).
-  int lengthDecimals() const;
+  // How lengths in that unit are shown (their decimal places, mitcad#3401,
+  // fixed or without trailing zeros, mitcad#3618) and how angles are
+  // (the design's angle places, mitcad#3618).
+  NumberStyle lengthStyle() const;
+  NumberStyle angleStyle() const;
   // A local point of the sketch in the design: the frame, then where the
   // view shows its component (once).
   gp_Pnt designPoint(const Xyz& local) const;
@@ -639,6 +651,7 @@ private:
   gp_Trsf m_placement;
   Sketch3dOverlay* m_overlay = nullptr;
   QString m_hoverText;
+  QString m_hoverPoint; // mitcad#3625
   QString m_paletteHover;        // the palette's row under the pointer
   QJsonArray m_paletteHoverPlaces; // what the view paints for it
   std::optional<Relation3> m_axisGuide; // an axis button under the pointer (mitcad#2662)

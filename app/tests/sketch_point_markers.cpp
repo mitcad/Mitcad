@@ -242,6 +242,19 @@ void imageTests() {
   CHECK(pointMarkerKey(fixedLook, 1.0) != pointMarkerKey(fixedLook, 2.0));
   CHECK(pointMarkerKey(fixedLook, 1.0) == pointMarkerKey(pointMarkerLook(PointState::Constrained, false), 1.0));
   CHECK(pointBallKey(kSelection, 1.0) != pointBallKey(kHover, 1.0));
+  // A lone point's cross with Show points off (mitcad#3669): the marker's
+  // size, the outline's colour in the middle and along the diagonals,
+  // nothing on the axes away from the middle, no fill.
+  const QImage cross = pointCrossImage(fixedLook, 1.0);
+  CHECK(cross.format() == QImage::Format_RGBA8888);
+  CHECK(cross.width() == one.width() && cross.height() == one.height());
+  const int c = cross.width() / 2;
+  CHECK(cross.pixelColor(c, c).alpha() > 200 && alike(cross.pixelColor(c, c), fixedLook.outline, 40));
+  CHECK(cross.pixelColor(c + 2, c + 2).alpha() > 150 && cross.pixelColor(c - 2, c + 2).alpha() > 150);
+  CHECK(cross.pixelColor(c + 3, c).alpha() < 60 && cross.pixelColor(c, c - 3).alpha() < 60);
+  CHECK(cross.pixelColor(0, 0).alpha() == 0);
+  CHECK(pointCrossKey(fixedLook, 1.0) != pointMarkerKey(fixedLook, 1.0));
+  CHECK(pointCrossKey(fixedLook, 1.0) != pointCrossKey(freeLook, 1.0));
 }
 
 // The lengths of the runs of pixels in `color` along row y, from x = from

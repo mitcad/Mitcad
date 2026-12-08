@@ -374,6 +374,7 @@ pub(super) fn convert<K: Kernel>(
             curve: from_piece.curve.clone(),
             piece: Some(from_piece.piece),
             range: None,
+            at: None,
         };
         let port = port_frame(&state, &boundary)?;
         // Which way the face after the bend runs from it.

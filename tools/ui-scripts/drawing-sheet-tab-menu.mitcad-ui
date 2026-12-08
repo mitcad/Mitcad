@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+# Right clicks on the drawing bar's sheet tabs (mitcad#3644, GitHub
+# mitcad/Mitcad#1247) on drawing-sheet-tab-menu.json: Drawing1 with fourteen
+# sheets in a 1024 x 720 window, so that its tabs need their scroll
+# buttons. Run in the layout the wrapper starts (Docked and Floating).
+#   1. A right click on the shown sheet's tab: the drawing keeps its press
+#      and its release, the 3D view under the drawing opens no menu of its
+#      own; the menu request the platform sends with the click (on the
+#      press on Linux, on the release on Windows) opens the tab's menu
+#      once, Rename…, Renumber Sheets, Duplicate Sheet, Delete Sheet,
+#      Edit Title Block and Save as Template… (disabled: these sheets have
+#      no template, as before), closed again.
+#      The same a second time.
+#   2. Another sheet's tab: the same, with that sheet's menu; the right
+#      click does not show its sheet.
+#   3. The tabs' scroll button and the bar's space no control takes (the
+#      drawing's name; with this many tabs the bar has no empty stretch
+#      left): no menu at all, neither the drawing's nor the 3D view's.
+#   4. A left click on a tab still shows its sheet.
+#   5. The drawing closed, a right click in the 3D view opens the view's
+#      own menu again.
+# Run by tools/ui-drawing-sheet-tab-menu-test.sh (Linux),
+# tools/ui-windows-drawing-sheet-tab-menu-test.ps1 (Windows) and
+# tools/ui-macos-drawing-sheet-tab-menu-test.sh (macOS).
+expect-ever 'View area' 30
+window-resize 1024 720
+wait-idle
+expect-ever '^Browser Root/Drawings/Drawing1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 14'
+wait-log '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sheet tabs scroll right at '
+wait-log '^Drawing name at '
+wait-idle
+sleep 300
+
+# 1. The shown sheet's tab, twice.
+mark
+click-logged '^Drawing Sheet tab 1 at ' right
+wait-log '^Drawing kept right press on the sheet tabs$'
+wait-log '^Drawing kept right release on the sheet tabs$'
+wait-idle
+sleep 300
+expect-no-log '^Context menu: '
+expect-no-qt-popup
+context-menu-logged '^Drawing Sheet tab 1 at ' cancel
+wait-log '^Drawing sheet menu: sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)]$'
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Context menu: '
+mark
+wait-idle
+sleep 300
+expect-no-log '^Drawing sheet menu: '
+mark
+click-logged '^Drawing Sheet tab 1 at ' right
+wait-log '^Drawing kept right release on the sheet tabs$'
+wait-idle
+sleep 300
+expect-no-log '^Context menu: '
+context-menu-logged '^Drawing Sheet tab 1 at ' cancel
+wait-log '^Drawing sheet menu: sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)]$'
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Context menu: '
+
+# 2. Another sheet's tab: its own menu; the right click shows no sheet.
+mark
+click-logged '^Drawing Sheet tab 2 at ' right
+wait-log '^Drawing kept right release on the sheet tabs$'
+wait-idle
+sleep 300
+expect-no-log '^Context menu: '
+expect-no-log '^Drawing sheet 2 shown$'
+expect-no-log '^Drawing sheet tab pressed: '
+context-menu-logged '^Drawing Sheet tab 2 at ' cancel
+wait-log '^Drawing sheet menu: sheet 2: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)]$'
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Context menu: '
+expect-no-log '^Drawing sheet menu: sheet (?!2:)'
+
+# 3. The scroll button and the drawing's name: no menu. (Esc after the
+# request, which closes a menu, finds none and does nothing on the sheet.)
+mark
+click-logged '^Drawing sheet tabs scroll right at ' right
+wait-log '^Drawing kept right release on the sheet tabs$'
+wait-idle
+sleep 300
+context-menu-logged '^Drawing sheet tabs scroll right at ' cancel
+wait-log '^Drawing sheet menu: none$'
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Context menu: '
+expect-no-log '^Drawing sheet menu: sheet '
+mark
+click-logged '^Drawing name at ' right
+wait-log '^Drawing kept right release on the drawing bar$'
+wait-idle
+sleep 300
+context-menu-logged '^Drawing name at ' cancel
+wait-log '^Drawing menu request kept on the drawing bar$'
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Context menu: '
+expect-no-log '^Drawing sheet menu: '
+expect-no-log '^Drawing closed$'
+
+# 4. A left click on a tab still shows its sheet.
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sheet tab pressed: 2$'
+wait-log '^Drawing sheet 2 shown$'
+wait-idle
+expect-no-log '^Context menu: '
+
+# 5. Closed: the 3D view's own menu on a right click there.
+mark
+command drawing.close
+wait-log '^Drawing closed$'
+wait-idle
+sleep 300
+mark
+click 50 50 right
+wait-log '^Context menu: '
+key Escape
+wait-idle
+expect-no-qt-popup
+expect-never 'TestDriver: FAIL'

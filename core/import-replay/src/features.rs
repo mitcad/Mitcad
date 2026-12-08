@@ -348,6 +348,19 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 resolved.other
             );
         }
+        // Distances between a line or a point and a planar face or a
+        // construction plane (mitcad#3697, mitcad#3699): from the face's
+        // section with the sketch's plane or the plane's guide line, a
+        // projection of its own (after the linked curves', which it is none
+        // of).
+        let face_sections = self.face_dimensions(&mut parts, &frame, copy.is_some());
+        if face_sections.made > 0 {
+            notes.push(format!(
+                "{} distances to faces or construction planes measured from where they cross the \
+                 sketch's plane",
+                face_sections.made
+            ));
+        }
         let frame_def = geom::relative_frame(&plane_frame, &frame);
         let made_params = self.offset_params(&mut parts);
         // Every constraint and dimension the file has, active (level 0); the
@@ -455,6 +468,17 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     }
                     if project {
                         def["projections"] = json!(resolved.projections);
+                    }
+                    // The faces' sections, whatever is tried for the
+                    // linked curves (mitcad#3697).
+                    if !face_sections.projections.is_empty() {
+                        let mut all = if project {
+                            resolved.projections.clone()
+                        } else {
+                            Vec::new()
+                        };
+                        all.extend(face_sections.projections.iter().cloned());
+                        def["projections"] = json!(all);
                     }
                     // Patterns and offsets go with the constraints.
                     if level < 2 {
@@ -5321,6 +5345,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     let mut size = json!({"type": "variable",
                         "start": self.value_or(&s.start_radius, "start radius")?,
                         "end": self.value_or(&s.end_radius, "end radius")?});
+                    if let Some(vertex) = self.variable_start_vertex(s, d) {
+                        size["start_vertex"] = json!(vertex);
+                    }
                     let radii = s.mid_radii.clone().unwrap_or_default();
                     // Positions as parameters, or as plain numbers.
                     let positions: Vec<Option<f64>> = match &s.mid_positions {
@@ -5355,6 +5382,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     if !mid.is_empty() {
                         size["mid"] = Value::Array(mid);
                     }
+                    // The stored rounding's radius runs through the radii
+                    // as their natural cubic spline by arc length, straight
+                    // without mid radii (mitcad#3687: within 2 µm of the
+                    // stored edges).
+                    size["law"] = json!("natural");
                     sections.push(vec![Section::Fillet(mean)]);
                     size
                 }
@@ -5406,8 +5438,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .collect();
             json!({"type": "fillet", "body": body, "sets": sets, "rolling_ball_corners": rolling})
         };
-        let mut candidates =
-            self.dressup(&sets, &sections, &make, read_constant_fillet_inputs(d))?;
+        let inputs_read = read_constant_fillet_inputs(d) || read_variable_fillet_inputs(d, &sizes);
+        let mut candidates = self.dressup(&sets, &sections, &make, inputs_read)?;
         // Asymmetric: which face takes which offset is not settled (K88),
         // the other reading next to each definition (as for chamfers).
         if sizes.iter().any(|s| s["type"] == "asymmetric") {
@@ -5430,6 +5462,32 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .collect();
         }
         Ok(candidates)
+    }
+
+    /// The vertex a variable set's radius starts at (mitcad#3687): the
+    /// file's start radius sits at the start of the set's edge, so for a
+    /// set of one edge without a tangent chain, the vertex of the edge's
+    /// body at the edge's start point. None where the set is a chain or
+    /// the vertex is not found (the kernel's start of the chain then).
+    fn variable_start_vertex(&self, s: &EdgeSet, d: &FilletDetail) -> Option<String> {
+        if s.is_tangent_chain.or(d.is_tangent_chain) != Some(false) {
+            return None;
+        }
+        let [Reference::Edge(edge)] = s.edges.as_deref()? else {
+            return None;
+        };
+        let vertex = Fingerprint {
+            object_type: Some("BRepVertex".to_owned()),
+            point: Some(edge.start_point.flatten()?),
+            body: edge.body.clone(),
+            component: edge.component.clone(),
+            occurrence: edge.occurrence.clone(),
+            f3d: edge.f3d.clone(),
+            ..Fingerprint::default()
+        };
+        let (edge_body, _) = refs::resolve_edge(self.doc, edge)?;
+        let (body, name) = refs::resolve_vertex(self.doc, &vertex)?;
+        (body == edge_body).then(|| name.to_string())
     }
 
     pub fn chamfer(&mut self, d: &ChamferDetail) -> Result<Vec<Candidate>, String> {
@@ -6524,6 +6582,46 @@ fn read_constant_fillet_inputs(d: &FilletDetail) -> bool {
                         p.unit.as_deref() == Some("mm")
                             && p.value.is_some_and(|v| v.is_finite() && v > 0.0)
                     })
+                    && s.is_tangent_chain.is_some()
+                    && s.continuity.as_deref() == Some("TangentSurfaceContinuityType")
+                    && named_edges_read(&s.edges)
+            })
+    })
+}
+
+/// Whether every input of a fillet of variable radius sets is a decoded
+/// field (mitcad#3687), as [`read_constant_fillet_inputs`] for constant
+/// ones: each set's start and end radius and its mid radii lengths with
+/// their positions plain numbers, the start vertex at the start point of
+/// the set's edge (`sizes`, the sets' translated sizes, have it), a G1
+/// set with its tangent flag, and edges named by the stream.
+fn read_variable_fillet_inputs(d: &FilletDetail, sizes: &[Value]) -> bool {
+    if d.is_rolling_ball_corner != Some(true) || d.is_g2 == Some(true) {
+        return false;
+    }
+    let length = |r: Option<&Reference>| {
+        r.and_then(Reference::parameter).is_some_and(|p| {
+            p.unit.as_deref() == Some("mm") && p.value.is_some_and(|v| v.is_finite() && v > 0.0)
+        })
+    };
+    d.edge_sets.as_ref().is_some_and(|sets| {
+        !sets.is_empty()
+            && sets.len() == sizes.len()
+            && sets.iter().zip(sizes).all(|(s, size)| {
+                let radii = s.mid_radii.as_deref().unwrap_or_default();
+                let mid = size["mid"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                s.edge_set_type.as_deref() == Some("VariableRadiusFilletEdgeSet")
+                    && length(s.start_radius.as_ref())
+                    && length(s.end_radius.as_ref())
+                    && radii.iter().all(|r| length(Some(r)))
+                    && radii.len() == mid.len()
+                    && mid
+                        .iter()
+                        .all(|m| m["position"].as_f64().is_some_and(|v| v > 0.0 && v < 1.0))
+                    && size["start_vertex"].is_string()
                     && s.is_tangent_chain.is_some()
                     && s.continuity.as_deref() == Some("TangentSurfaceContinuityType")
                     && named_edges_read(&s.edges)
@@ -7631,5 +7729,44 @@ mod tests {
         assert_eq!(chains, vec![names[..3].to_vec(), vec![names[3].clone()]]);
         let _tight = refs::GeometricTolerance::set(1e-7);
         assert_eq!(tangent_chains(&kernel, &(), &names).len(), 3);
+    }
+
+    #[test]
+    fn a_variable_fillet_reads_its_inputs_with_its_start_vertex() {
+        // mitcad#3687: the sizes decoded, the edge named by the stream and
+        // the start vertex found at the edge's start point.
+        let parameter = |name: &str, value: f64, unit: &str| json!({"kind": "parameter", "name": name, "value": value, "unit": unit});
+        let detail: FilletDetail = serde_json::from_value(json!({
+            "isRollingBallCorner": true, "isG2": false,
+            "edgeSets": [{"_type": "VariableRadiusFilletEdgeSet",
+                "continuity": "TangentSurfaceContinuityType", "isTangentChain": false,
+                "startRadius": parameter("d6", 0.5, "mm"), "endRadius": parameter("d7", 1.0, "mm"),
+                "midRadii": [parameter("d8", 0.6, "mm")], "midPositions": [parameter("d9", 0.25, "")],
+                "edges": [{"kind": "edge", "objectType": "BRepEdge", "mid_point": [3.0, 0.0, 2.0],
+                    "length": 6.0, "start_point": [0.0, 0.0, 2.0], "end_point": [6.0, 0.0, 2.0],
+                    "_f3d": {"object_id": 7, "recipe": "edge",
+                             "entities": [[{"tag": "t", "kind": 0, "ops": [3]}]]}}]}]
+        }))
+        .unwrap();
+        let size = |vertex: Option<&str>| {
+            let mut size = json!({"type": "variable", "start": "d6", "end": "d7",
+                "mid": [{"position": 0.25, "radius": "d8"}], "law": "natural"});
+            if let Some(v) = vertex {
+                size["start_vertex"] = json!(v);
+            }
+            size
+        };
+        assert!(read_variable_fillet_inputs(
+            &detail,
+            &[size(Some("V{F2:a|F2:b|F2:c}"))]
+        ));
+        // Without the start vertex the start is the kernel's: not read.
+        assert!(!read_variable_fillet_inputs(&detail, &[size(None)]));
+        // Nor a constant fillet's rule.
+        assert!(!read_constant_fillet_inputs(&detail));
+        // A mid position outside the chain.
+        let mut outside = size(Some("V{F2:a|F2:b|F2:c}"));
+        outside["mid"][0]["position"] = json!(1.5);
+        assert!(!read_variable_fillet_inputs(&detail, &[outside]));
     }
 }

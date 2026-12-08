@@ -20,6 +20,8 @@
 #   3. A square sketch in component Brace, whose occurrence is turned a
 #      quarter about X (mitcad#958): Extrude's distance arrow points along
 #      the sketch's normal in the design (-Y), not the component's +Z.
+#      Brace stays active: Extrude takes a profile by itself only of the
+#      active component's sketches (mitcad#3642).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-extrude-face-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -76,8 +78,7 @@ Set-Content -Encoding ascii $turnedJson (@'
 [
   {"cmd": "create_component", "name": "Brace", "transform": [[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 30]]},
   {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 20, "height": 20},
-  {"cmd": "activate_component", "component": "Root"}
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 20, "height": 20}
 ]
 '@)
 $imported = Join-Path $work 'imported.mitcad'

@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# A drawing dimension's own texts on lines of their own (mitcad#3664,
+# GitHub mitcad/Mitcad#1249) on drawing-dimension-lines.json: a block with a
+# .5 in hole through it, seen end on in Drawing1's top view (ASME, inches)
+# at 1:1, the hole's centre at sheet (150, 150), its rim 6.35 mm from it.
+#   1. Dimension: the hole's rim up and right of its centre, then where
+#      the text goes: a diameter, Ø.5.
+#   2. Selected, its panel's Text Before, a box of lines: 2x typed, Tab
+#      applies it, 2x Ø.5 on one line.
+#   3. Text After: Enter makes a line break, THRU ALL typed after it, Tab
+#      applies it: THRU ALL on a line of its own below (the label's lines
+#      with " / " between them). Undo takes it off, redo puts it back.
+#   4. Replace Value of two lines (Enter between them), then cleared with
+#      Tab: the measured value again, its own texts' lines kept. (The
+#      Measured row it adds logs the panel's places again.)
+# Run by tools/ui-drawing-dimension-lines-test.sh (Linux),
+# tools/ui-windows-drawing-dimension-lines-test.ps1 (Windows) and
+# tools/ui-macos-drawing-dimension-lines-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. The diameter: the rim at 45 degrees, clear of the centre mark's
+#    lines, then up and right of the hole.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+drawing-sheet-click 154.49 154.49
+wait-log '^Drawing picked [a-z ]+ [(]1[)]'
+wait-log '^Drawing placing view'
+wait-idle
+drawing-sheet-click 175 172
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"dimension")'
+wait-log '^Drawing annotations drawn: 1 = .[.]50*$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 2. Text Before: 2x, applied by Tab.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel dimension texts: before , after $'
+wait-log '^Drawing panel drawingAnnotationBefore at '
+wait-idle
+click-logged '^Drawing panel drawingAnnotationBefore at '
+type '2x'
+key Tab
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"before":"2x")'
+wait-log '^Drawing annotations drawn: 1 = 2x .[.]50*$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Text After: a line break, then THRU ALL. (No mark first: the panel
+#    shown again after step 2's edit may be logged.)
+wait-log '^Drawing panel dimension texts: before 2x, after $'
+wait-log '^Drawing panel drawingAnnotationAfter at '
+wait-idle
+mark
+click-logged '^Drawing panel drawingAnnotationAfter at '
+key Return
+type 'THRU ALL'
+expect-no-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"after")'
+key Tab
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"after":".nTHRU ALL")'
+wait-log '^Drawing annotations drawn: 1 = 2x .[.]50* / THRU ALL$'
+wait-log '^Drawing panel dimension texts: before 2x, after .nTHRU ALL$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 2x .[.]50*$'
+wait-idle
+mark
+command edit.redo
+wait-log '^Drawing annotations drawn: 1 = 2x .[.]50* / THRU ALL$'
+wait-idle
+
+# 4. Replace Value of two lines, then cleared. The dimension is still
+#    selected (a click on it again logs nothing new) and redo showed its
+#    panel again, its boxes where they were: the box of lines keeps its
+#    height whatever its text.
+wait-log '^Drawing panel Replace Value: empty, placeholder .[.]50*$'
+wait-idle
+mark
+click-logged '^Drawing panel drawingAnnotationReplace at '
+type 'SEE NOTE'
+key Return
+type '4 PLACES'
+key Tab
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"replace":"SEE NOTE.n4 PLACES")'
+wait-log '^Drawing annotations drawn: 1 = 2x SEE NOTE / 4 PLACES / THRU ALL$'
+wait-log '^Drawing panel Replace Value: SEE NOTE.n4 PLACES, measured .[.]50* beside it$'
+expect-no-log '^Drawing command refused'
+wait-idle
+wait-log '^Drawing panel drawingAnnotationReplace at '
+mark
+click-logged '^Drawing panel drawingAnnotationReplace at '
+key ctrl+a
+key BackSpace
+key Tab
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"replace":null)'
+wait-log '^Drawing annotations drawn: 1 = 2x .[.]50* / THRU ALL$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

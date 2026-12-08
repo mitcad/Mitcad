@@ -146,8 +146,9 @@ std::optional<QString> steppedValue(const QString& text, ParameterKind kind, dou
 
 ValueStepLimit sketchDimensionStepLimit(const QString& type, bool signedOffset) {
   ValueStepLimit limit;
-  if (signedOffset || type == QLatin1String("angle") || type == QLatin1String("arc_angle")) {
-    return limit; // ValueRange::Signed; an angle (an arc's sweep too) is left as typed
+  if (signedOffset || type == QLatin1String("angle") || type == QLatin1String("arc_angle") ||
+      type == QLatin1String("handle_angle")) {
+    return limit; // ValueRange::Signed; an angle (an arc's sweep, a spline handle's too) is left as typed
   }
   static const char* const kNotNegative[] = {"horizontal_distance",    "vertical_distance",
                                              "point_line_distance",    "line_distance",

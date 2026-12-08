@@ -247,5 +247,20 @@ CommandDef equationCurve3dCommand(const CommandContext& context);
 // tab's Modify group beside Fillet and Chamfer, a router bit's profile
 // along edges of a face or a groove along a path on it.
 CommandDef routerEdgeCommand(const CommandContext& context);
+// MoveCommands.cpp (mitcad#3494): Pose Component in the Assembly tab's
+// Assemble group, Move/Copy's panel and handles on components, posing them
+// for the session without a timeline feature (the model's pose_by_move).
+CommandDef poseCommand(const CommandContext& context);
+// JointCommands.cpp (mitcad#3395): Capture Position and Show Position in
+// the Assembly tab's Assemble group, the saved Positions of an assembly
+// that Project and Intersect see other components' geometry in.
+CommandDef capturePositionCommand(const CommandContext& context);
+CommandDef showPositionCommand(const CommandContext& context);
+
+// SweepCommands.cpp (mitcad#3532): Curve on Face and Offset Curve in the
+// Surface tab's Curves group, a free curve through points picked on a face
+// and a curve at a distance from a source curve measured along a face.
+CommandDef curveOnFaceCommand(const CommandContext& context);
+CommandDef offsetCurveCommand(const CommandContext& context);
 
 } // namespace mitcad::cmd

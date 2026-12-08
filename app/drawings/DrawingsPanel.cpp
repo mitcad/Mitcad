@@ -14,6 +14,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QStyleOptionViewItem>
@@ -25,9 +26,11 @@
 #include <QtLogging>
 
 #include "DrawingTools.hpp"
+#include "StaleView.hpp"
 #include "browser/BrowserPreferences.hpp"
 #include "browser/BrowserRows.hpp"
 #include "framework/Dialogs.hpp"
+#include "framework/NoticeLevel.hpp"
 #include "framework/PanelTree.hpp"
 #include "framework/PlaceWatcher.hpp"
 #include "framework/TestSync.hpp"
@@ -56,7 +59,9 @@ QString viewName(const QString& type, int id, const QString& letter) {
   const QString kind = type == QStringLiteral("base")        ? DrawingsPanel::tr("Base View")
                        : type == QStringLiteral("projected") ? DrawingsPanel::tr("Projected View")
                        : type == QStringLiteral("section")   ? DrawingsPanel::tr("Section View")
-                                                             : DrawingsPanel::tr("Detail View");
+                       // A view of a linked design's drawing (mitcad#3661).
+                       : type == QStringLiteral("linked") ? DrawingsPanel::tr("Linked View")
+                                                          : DrawingsPanel::tr("Detail View");
   const QString name = DrawingsPanel::tr("%1 %2").arg(kind).arg(id);
   if (letter.isEmpty()) {
     return name;
@@ -313,6 +318,17 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
     logged << (frame ? tr("Frame") : QStringLiteral("%1 (hidden)").arg(tr("Frame")));
     logged << (block ? tr("Title Block") : QStringLiteral("%1 (hidden)").arg(tr("Title Block")));
   }
+  // Its views out of date (mitcad#3649): the warning's triangle on the
+  // sheet's row and theirs, the views from them traced to them.
+  QSet<int> staleViews;
+  for (const QJsonValue& id : sheet.value(QStringLiteral("out_of_date_views")).toArray()) {
+    staleViews.insert(id.toInt());
+  }
+  if (!staleViews.isEmpty()) {
+    sheetRow->setIcon(0, noticeIcon(NoticeLevel::Warning));
+    sheetRow->setToolTip(0, tr("%1: %n view(s) out of date", nullptr, static_cast<int>(staleViews.size()))
+                                .arg(sheetRow->text(0)));
+  }
   // The views, each under the view it comes from (a parent comes before
   // the views from it), with its annotations.
   QHash<int, QTreeWidgetItem*> viewRows;
@@ -331,6 +347,16 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
                      hidden ? tr("Show it on the sheet again") : tr("Hide it on the sheet, with its annotations"));
     const QString label = view.value(QStringLiteral("label")).toString();
     viewRow->setToolTip(0, label.isEmpty() ? name : tr("%1: %2").arg(name, label));
+    const int staleBase = view.value(QStringLiteral("out_of_date_from")).toInt();
+    const bool stale = staleMarked(view) || staleViews.contains(staleBase);
+    if (staleMarked(view)) {
+      viewRow->setToolTip(0, tr("%1: out of date, %2").arg(name, staleText(view)));
+    } else if (stale) {
+      viewRow->setToolTip(0, tr("%1: out of date, as the view it is made from").arg(name));
+    }
+    if (stale) {
+      viewRow->setIcon(0, noticeIcon(NoticeLevel::Warning));
+    }
     setGray(viewRow, hidden);
     viewRows.insert(id, viewRow);
     QStringList notes;
@@ -353,6 +379,9 @@ void DrawingsPanel::addContents(QTreeWidgetItem* sheetRow, const QJsonObject& sh
     }
     if (shown) {
       QString line = hidden ? QStringLiteral("%1 (hidden)").arg(name) : name;
+      if (stale) {
+        line += QStringLiteral(" (out of date)");
+      }
       if (!notes.isEmpty()) {
         line += QStringLiteral(" [%1]").arg(notes.join(QStringLiteral(", ")));
       }

@@ -120,7 +120,8 @@ enum class ColorRole {
   SketchDriven,
   SketchDimension,
   SketchAxis,   // the sketch's axes and origin in the overlay
-  SketchPicked, // a reference or trim pick while a tool runs
+  SketchPicked, // a reference or trim pick while a tool runs (not a geometric
+                // constraint's, which takes the Selection color, mitcad#3648)
   SketchPreview,
   SketchGuide,
   SketchTrim, // what a trim removes (a remove preview)
@@ -238,6 +239,18 @@ enum class ColorRole {
   // background preset; the dark value only where the line lies on the
   // background's paper (Wireframe with Hidden Edges on a dark background).
   HiddenEdgeSolid,
+  // The designs' tag colors (mitcad#3634, GitHub mitcad/Mitcad#1232,
+  // framework/DesignTags.hpp): each open design's own, on its document tab
+  // and its floating panels beside its name; none of the status hues nor
+  // the accent's blue, at least 3:1 on the chrome's surfaces.
+  DesignTag0,
+  DesignTag1,
+  DesignTag2,
+  DesignTag3,
+  DesignTag4,
+  DesignTag5,
+  DesignTag6,
+  DesignTag7,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.

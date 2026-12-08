@@ -199,3 +199,88 @@ fn the_snapshot_is_what_the_design_file_keeps() {
         None::<Value>
     );
 }
+
+#[test]
+fn legacy_conversations_can_be_reopened_without_duplicating_or_leaking_context() {
+    let line = |entry| {
+        request(&json!({"op": "history_entry", "entry": entry})).unwrap()["line"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let mut log = [
+        line(json!({"role": "user", "time": "2026-10-29T10:00:00Z", "text": "first chat",
+                    "agent": "claude", "session": "old"})),
+        line(json!({"role": "assistant", "text": "first answer", "agent": "claude", "session": "old"})),
+        line(json!({"role": "notice", "event": "new_conversation"})),
+        line(json!({"role": "user", "text": "second chat", "agent": "codex", "session": "other"})),
+        line(json!({"role": "notice", "event": "new_session"})),
+        line(json!({"role": "notice", "event": "new_conversation"})),
+        line(json!({"role": "notice", "event": "new_conversation"})),
+    ].concat();
+    let earlier = |content: &str| {
+        request(&json!({"op": "history_earlier", "content": content})).unwrap()["conversations"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let select = |content: &str, id: &str| {
+        request(&json!({
+            "op": "history_select", "content": content, "id": id, "migration": "migration"
+        }))
+        .unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let choices = earlier(&log);
+    assert_eq!(choices.len(), 2);
+    assert_eq!(choices[1]["first"], "2026-10-29T10:00:00Z");
+    assert_eq!(choices[1]["user_count"], 1);
+    assert_eq!(choices[1]["assistant_count"], 1);
+    log = select(&log, choices[1]["id"].as_str().unwrap());
+    let read = request(&json!({"op": "history_read", "content": log})).unwrap();
+    assert_eq!(read["resume_session"], "");
+    let handoff = request(&json!({"op": "history_handoff", "content": log})).unwrap();
+    let handoff = handoff["text"].as_str().unwrap();
+    assert!(handoff.contains("first chat"));
+    assert!(!handoff.contains("second chat"));
+    log += &line(json!({"role": "user", "text": "new in the reopened chat",
+                        "agent": "codex", "session": "reopened"}));
+    let choices = earlier(&log);
+    assert_eq!(choices.len(), 1);
+    log = select(&log, choices[0]["id"].as_str().unwrap());
+    let choices = earlier(&log);
+    assert_eq!(choices.len(), 1);
+    assert_eq!(choices[0]["id"], "migration-0");
+    assert_eq!(choices[0]["user_count"], 2);
+    log = select(&log, "migration-0");
+    let read = request(&json!({"op": "history_read", "content": log})).unwrap();
+    assert!(
+        read["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["text"] == "new in the reopened chat")
+    );
+    assert_eq!(read["resume_session"], "");
+    assert!(
+        request(
+            &json!({"op": "history_select", "content": log, "id": "missing", "migration": "x"})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn resume_candidate_requires_the_latest_messages_in_the_selected_chat() {
+    let content = [
+        json!({"role": "user", "text": "initial", "agent": "claude", "session": "first"}),
+        json!({"role": "assistant", "text": "continued", "agent": "codex", "session": "second"}),
+        json!({"role": "notice", "text": "older session state", "agent": "claude", "session": "first"}),
+    ].iter().map(|entry| request(&json!({"op": "history_entry", "entry": entry}))
+        .unwrap()["line"].as_str().unwrap().to_owned()).collect::<String>();
+    let read = request(&json!({"op": "history_read", "content": content})).unwrap();
+    assert_eq!(read["resume_agent"], "codex");
+    assert_eq!(read["resume_session"], "second");
+}

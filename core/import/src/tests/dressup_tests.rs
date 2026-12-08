@@ -308,6 +308,11 @@ fn fillet_and_chamfer_options_come_in_as_their_definitions() {
             _ if set["size"]["type"] == "variable" => {
                 assert_eq!(set["size"]["mid"][0]["position"], 0.25);
                 assert_eq!(value(&set["size"]["mid"][0]["radius"]), Some(3.0));
+                // The file's own law through the radii (mitcad#3687): held
+                // to the plain tolerance.
+                assert_eq!(set["size"]["law"], "natural");
+                assert_eq!(Candidate::new(def.clone()).tolerance(), history::RELATIVE);
+                continue;
             }
             _ => {
                 assert_eq!(set["size"]["type"], "asymmetric");

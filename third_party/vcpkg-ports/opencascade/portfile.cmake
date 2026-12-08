@@ -439,6 +439,22 @@ vcpkg_from_github(
         3576-brepoffset-edge-image-vanishing-inside-a-notchs-offset.patch
         3382-bop-seam-edge-along-a-tools-face-within-tolerance.patch
         3500-chfi3d-variable-radius-walk-on-a-short-wall-past-a-reflex-vertex.patch
+        3574-chfi3d-variable-radius-law-without-swings-and-run-on-cut-at-a-regular-section.patch
+        3470-chfi3d-chamfer-of-a-cone-rim-and-notch-beside-the-seam.patch
+        3597-draft-side-extruded-off-the-pull-direction.patch
+        2992-brepblend-walk-turning-about-a-still-point-of-the-edge-gets-its-transitions.patch
+        3599-brepoffset-face-of-smooth-edges-loops-made-of-their-images.patch
+        3375-chfi3d-stripe-ending-where-its-two-faces-meet-again.patch
+        3689-chfi3d-ball-rolls-on-a-cliff-before-tangent-faces-beyond.patch
+        3680-chfi3d-two-corner-of-ends-on-walls-either-side-of-a-short-piece.patch
+        3484-chfi3d-bevel-corner-beside-a-torus-seam.patch
+        3306-chfi3d-chamfer-across-tangent-edges-on-through-a-seam-vertex.patch
+        3561-font-fallback-face-of-every-unicode-subset.patch
+        3757-brepblend-step-leaving-a-face-over-a-cut-out.patch
+        3708-chfi3d-plate-rounded-top-then-bottom-at-half-its-thickness-past-corners-of-that-radius.patch
+        3749-chfi3d-walk-past-a-spline-face-again-on-its-tangent-run-on.patch
+        3755-draft-closed-rim-whole-turn-and-seam-within-its-tolerance.patch
+        3638-bop-section-line-beside-a-seam-within-tolerance.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

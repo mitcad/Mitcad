@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
 [workspace]
 resolver = "3"
-members = ["model", "ffi", "solver", "f3d", "dxf", "import", "vcs", "zip", "freecad", "3mf", "update", "ipt", "mcp", "usdz", "ifc", "cfb", "rvt", "solidcraft", "dwg", "vec3", "dump", "asm", "f3d-names", "f3d-file", "f3d-design", "expr", "print-keys", "import-base", "import-ifc", "import-rvt", "import-fcstd", "model-api", "model-tests/support", "model-tests/api", "model-tests/appearance", "model-tests/analysis", "model-tests/sketch", "model-tests/sketch-refs", "model-tests/features-profile", "model-tests/features-solid", "model-tests/parts", "model-tests/sheet", "model-tests/assembly", "model-tests/joints", "model-tests/links", "model-tests/drawing", "model-tests/drawing-views", "model-tests/print", "model-tests/files", "model-tests/build-frames", "model-tests/build-timber", "model-base", "model-testkit", "model-build", "model-diff", "model-drawing", "sketch", "f3d-decode", "import-solidcraft", "import-replay", "import-joints", "import-sheet", "import-primitives", "../tools/testrun", "import-appearances", "ffi-staticlib", "model-tests/imports", "preview", "thumbnailer", "thumbnailer-capi", "3dm", "cam", "model-tests/cam", "subdiv", "gltf", "serp", "test-time", "pcb", "image-trace", "model-tests/features-patterns", "model-tests/features-construction", "model-tests/features-flex", "model-tests/features-surface", "model-tests/features-extrude", "model-tests/features-sweep", "model-tests/features-curves", "model-tests/features-holes", "model-tests/files-exchange", "model-tests/files-formats", "model-tests/files-designs", "model-tests/sketch-offset", "model-tests/sketch-edit", "model-tests/sketch-constraints", "model-tests/sketch-curves", "model-tests/sketch-patterns", "model-tests/sketch-points", "model-tests/sketch-text", "cloud"]
+members = ["model", "ffi", "solver", "f3d", "dxf", "import", "vcs", "zip", "freecad", "3mf", "update", "ipt", "mcp", "usdz", "ifc", "cfb", "rvt", "solidcraft", "dwg", "vec3", "dump", "asm", "f3d-names", "f3d-file", "f3d-design", "expr", "print-keys", "import-base", "import-ifc", "import-rvt", "import-fcstd", "model-api", "model-tests/support", "model-tests/api", "model-tests/appearance", "model-tests/analysis", "model-tests/sketch", "model-tests/sketch-refs", "model-tests/features-profile", "model-tests/features-solid", "model-tests/parts", "model-tests/sheet", "model-tests/assembly", "model-tests/joints", "model-tests/links", "model-tests/drawing", "model-tests/drawing-views", "model-tests/print", "model-tests/files", "model-tests/build-frames", "model-tests/build-timber", "model-base", "model-testkit", "model-build", "model-diff", "model-drawing", "sketch", "f3d-decode", "import-solidcraft", "import-replay", "import-joints", "import-sheet", "import-primitives", "../tools/testrun", "import-appearances", "ffi-staticlib", "model-tests/imports", "preview", "thumbnailer", "thumbnailer-capi", "3dm", "cam", "model-tests/cam", "subdiv", "gltf", "serp", "test-time", "pcb", "image-trace", "model-tests/features-patterns", "model-tests/features-construction", "model-tests/features-flex", "model-tests/features-surface", "model-tests/features-extrude", "model-tests/features-sweep", "model-tests/features-curves", "model-tests/features-holes", "model-tests/files-exchange", "model-tests/files-formats", "model-tests/files-designs", "model-tests/sketch-offset", "model-tests/sketch-edit", "model-tests/sketch-constraints", "model-tests/sketch-curves", "model-tests/sketch-patterns", "model-tests/sketch-points", "model-tests/sketch-text", "cloud", "model-tests/support-queries", "model-tests/support-import"]
 
 [workspace.package]
-version = "0.83.0"
+version = "0.84.0"
 edition = "2024"
 license = "MIT"
 rust-version = "1.89"
@@ -15,7 +15,7 @@ cxx = "1.0.202"
 mitcad-model = { path = "model" }
 serde = { version = "1.0.229", features = ["derive"] }
 # float_roundtrip: parsed numbers equal the saved ones exactly.
-serde_json = { version = "1.0.151", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 
 # The dev profile (the CMake Debug build and cargo test) optimises, so that
 # the tests run faster: the dependencies fully, Mitcad's own crates a
@@ -52,3 +52,36 @@ debug-assertions = false
 # build it with CARGO_PROFILE_TEST_DEBUG=true.
 [profile.test]
 debug = "line-tables-only"
+
+# The model itself, in cargo test, without debug information (mitcad#3741):
+# its own unit tests compile the whole model once more, with every generic
+# function for the mock kernel, and no crate below them can compile that
+# for them (they make the model's types of their own), so that test build
+# and the model's library under it are the largest compiles of the Rust
+# test build. Without line tables both need less memory. What a test
+# shows is the same: a panic's message still names its file and line (the
+# location is compiled in, not read from debug information); only a
+# backtraces' frames in the model's code (RUST_BACKTRACE, which the ctests
+# do not set) lose their lines, the function names stay. To get them back,
+# or to step through the model in a debugger, build the tests with
+# `--config 'profile.test.package.mitcad-model.debug=true'`.
+#
+# And without optimisation (mitcad#3754): without debug information that
+# test build still peaked at 7-9 GB, most of it the optimiser's work on
+# the whole model and its mock-kernel instances, which nothing can share
+# (the unit tests reach the model's private items, so they cannot move
+# into the model-tests crates without opening the model up). At opt-level
+# 0 the model's own unit tests and the model's library in the other
+# crates' test builds compile with far less memory and time. The
+# trade-off: the model's own code runs slower in the tests (its unit
+# tests took about 4 s in all at opt-level 1, the model-tests crates
+# under 15 s each); the generic document code those crates run is
+# compiled at their own opt-level 1 in `core/model-tests/support`, and
+# the solver, the sketch and the other crates below keep theirs. The
+# results are the same: no fast-math, the same overflow checks and debug
+# assertions as before. The application's builds (the dev and release
+# profiles) are not affected. To time the model's code in a test, build
+# with `--config 'profile.test.package.mitcad-model.opt-level=1'`.
+[profile.test.package.mitcad-model]
+debug = false
+opt-level = 0

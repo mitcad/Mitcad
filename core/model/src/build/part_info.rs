@@ -336,4 +336,20 @@ impl<K: Kernel> Document<K> {
             part_number,
         })
     }
+
+    /// The way a body's wood grain runs when its part sets it (mitcad#2604):
+    /// a Build panel whose Grain is `width` along its design's x, `height`
+    /// along its y, as a unit vector in the body's coordinates (its
+    /// component's, where the panel's design lies). None for every other
+    /// body: its textures take each face's longest side
+    /// (`appearance::grain_axes_along`).
+    pub fn body_grain(&self, body: crate::ids::BodyUid) -> Option<[f64; 3]> {
+        let component = self.body_component(body)?;
+        let record = self.state().assembly.component(component)?.build.as_ref()?;
+        match record.grain.as_deref().map(str::trim) {
+            Some("width") => Some([1.0, 0.0, 0.0]),
+            Some("height") => Some([0.0, 1.0, 0.0]),
+            _ => None,
+        }
+    }
 }

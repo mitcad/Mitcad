@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A queued Cloud signal must leave command availability alone while the
+# model is busy and refresh it when the job ends (mitcad#3640).
+wait-idle
+expect-command-enabled solid.revolve false
+hold-model-job true
+queue-cloud-action-refresh
+wait-log '^Qt test: Cloud signals delivered during the held job$'
+expect-model-busy true
+hold-model-job false
+wait-idle
+expect-command-enabled solid.revolve false
+expect-no-log '^The document was read while a job computes it'

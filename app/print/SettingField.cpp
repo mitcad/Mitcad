@@ -36,7 +36,6 @@
 #include <QTableWidgetItem>
 #include <QToolButton>
 #include <QVBoxLayout>
-#include <QWheelEvent>
 #include <QtLogging>
 
 #include "../framework/Dialogs.hpp"
@@ -54,26 +53,10 @@ constexpr int kEditorWidth = 240;
 constexpr int kNumberWidth = 150;
 constexpr int kUnitWidth = 80;
 
-// A drop-down that leaves the wheel to the form that scrolls unless it has
-// the keyboard (mitcad#655).
-class WheelSafeComboBox : public QComboBox {
-public:
-  WheelSafeComboBox() { setFocusPolicy(Qt::StrongFocus); }
-
-protected:
-  void wheelEvent(QWheelEvent* event) override {
-    if (hasFocus()) {
-      QComboBox::wheelEvent(event);
-    } else {
-      event->ignore();
-    }
-  }
-};
-
 // One slicer's preset field (mitcad#1062): an editable drop-down whose
 // list is asked for each time it opens (the installed slicer's presets),
 // the typed text kept.
-class PresetComboBox : public WheelSafeComboBox {
+class PresetComboBox : public QComboBox {
 public:
   std::function<QStringList()> names;
 
@@ -428,7 +411,7 @@ void SettingField::build() {
     return m_line;
   };
   const auto comboField = [this]() {
-    auto* combo = new WheelSafeComboBox;
+    auto* combo = new QComboBox;
     m_combo = combo;
     m_combo->setPlaceholderText(tr("Slicer default"));
     connect(m_combo, &QComboBox::activated, this, [this](int index) {
@@ -486,7 +469,7 @@ void SettingField::build() {
         editor->addWidget(m_unitLabel);
         break;
       }
-      auto* units = new WheelSafeComboBox;
+      auto* units = new QComboBox;
       m_unitBox = units;
       m_unitBox->addItem(m_key.unit.isEmpty() ? QStringLiteral("mm") : m_key.unit);
       m_unitBox->addItem(QStringLiteral("%"));

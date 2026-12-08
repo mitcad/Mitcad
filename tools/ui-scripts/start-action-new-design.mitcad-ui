@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# Start action (mitcad#3546), New design in the Docked layout
+# (tools/ui-start-action-test.sh): the Start page's New Design runs by
+# itself once the window shows: a new design in the default units, in the
+# launch's window, the page left for it.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start action: new_design$' 30
+wait-log '^New document$' 30
+wait-idle
+expect-ever '^Start page hidden$' 10
+expect-widget-property startPage visible false
+expect-document-windows 1
+sleep 1000
+expect-never '^Open dialog'
+expect-never 'TestDriver: FAIL'

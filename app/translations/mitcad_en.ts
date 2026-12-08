@@ -12,12 +12,126 @@
     </message>
 </context>
 <context>
+    <name>ChatReferences</name>
+    <message numerus="yes">
+        <source>The PDF file has no page %1; it has %n page(s).</source>
+        <translation>
+            <numerusform>The PDF file has no page %1; it has %n page.</numerusform>
+            <numerusform>The PDF file has no page %1; it has %n pages.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ComponentForm</name>
     <message numerus="yes">
         <source>All %n occurrences</source>
         <translation>
             <numerusform>All %n occurrences</numerusform>
             <numerusform>All %n occurrences</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>DiscardHistory</name>
+    <message numerus="yes">
+        <source>%n feature(s)</source>
+        <translation>
+            <numerusform>%n feature</numerusform>
+            <numerusform>%n features</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sketch(es)</source>
+        <translation>
+            <numerusform>%n sketch</numerusform>
+            <numerusform>%n sketches</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n construction plane(s), axis/axes or point(s)</source>
+        <translation>
+            <numerusform>%n construction plane, axis or point</numerusform>
+            <numerusform>%n construction planes, axes or points</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n joint(s) or other assembly feature(s)</source>
+        <translation>
+            <numerusform>%n joint or other assembly feature</numerusform>
+            <numerusform>%n joints or other assembly features</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n placed component(s) go; their bodies stay where they are.</source>
+        <translation>
+            <numerusform>%n placed component goes; its bodies stay where they are.</numerusform>
+            <numerusform>%n placed components go; their bodies stay where they are.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them suppressed: that work will be lost.</source>
+        <translation>
+            <numerusform>%n of them is suppressed: that work will be lost.</numerusform>
+            <numerusform>%n of them are suppressed: that work will be lost.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them after the timeline marker: that work will be lost.</source>
+        <translation>
+            <numerusform>%n of them is after the timeline marker: that work will be lost.</numerusform>
+            <numerusform>%n of them are after the timeline marker: that work will be lost.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n body(s) will be kept without history.</source>
+        <translation>
+            <numerusform>%n body will be kept without history.</numerusform>
+            <numerusform>%n bodies will be kept without history.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n body(s) without history already stay as they are.</source>
+        <translation>
+            <numerusform>%n body without history already stays as it is.</numerusform>
+            <numerusform>%n bodies without history already stay as they are.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sheet metal body(s) keep the features their flat patterns are built from.</source>
+        <translation>
+            <numerusform>%n sheet metal body keeps the features its flat pattern is built from.</numerusform>
+            <numerusform>%n sheet metal bodies keep the features their flat patterns are built from.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n BUILD part(s) keep the features that make them.</source>
+        <translation>
+            <numerusform>%n BUILD part keeps the features that make it.</numerusform>
+            <numerusform>%n BUILD parts keep the features that make them.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked, library, BUILD or sheet metal component(s) stay placed where they are.</source>
+        <translation>
+            <numerusform>%n linked, library, BUILD or sheet metal component stays placed where it is.</numerusform>
+            <numerusform>%n linked, library, BUILD or sheet metal components stay placed where they are.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>DrawingStaleView</name>
+    <message numerus="yes">
+        <source>%n body(s) not shown</source>
+        <translation>
+            <numerusform>%n body not shown</numerusform>
+            <numerusform>%n bodies not shown</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n recorded body(s) gone</source>
+        <translation>
+            <numerusform>%n recorded body gone</numerusform>
+            <numerusform>%n recorded bodies gone</numerusform>
         </translation>
     </message>
 </context>
@@ -482,6 +596,55 @@
             <numerusform>Under the limit: %n portions</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n line(s)</source>
+        <translation>
+            <numerusform>%n line</numerusform>
+            <numerusform>%n lines</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n arc(s)</source>
+        <translation>
+            <numerusform>%n arc</numerusform>
+            <numerusform>%n arcs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n circle(s)</source>
+        <translation>
+            <numerusform>%n circle</numerusform>
+            <numerusform>%n circles</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n spline(s)</source>
+        <translation>
+            <numerusform>%n spline</numerusform>
+            <numerusform>%n splines</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n closed outline(s)</source>
+        <translation>
+            <numerusform>%n closed outline</numerusform>
+            <numerusform>%n closed outlines</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n small piece(s) left out</source>
+        <translation>
+            <numerusform>%n small piece left out</numerusform>
+            <numerusform>%n small pieces left out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>1 face, %n point(s)</source>
+        <translation>
+            <numerusform>1 face, %n point</numerusform>
+            <numerusform>1 face, %n points</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -850,6 +1013,13 @@
         <translation>
             <numerusform>, %n rolled back</numerusform>
             <numerusform>, %n rolled back</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: keeps %2; %n sketch(es) project in it</source>
+        <translation>
+            <numerusform>%1: keeps %2; %n sketch projects in it</numerusform>
+            <numerusform>%1: keeps %2; %n sketches project in it</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1321,6 +1491,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n curve(s)</source>
+        <translation>
+            <numerusform>%n curve</numerusform>
+            <numerusform>%n curves</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n body(ies)</source>
         <translation>
             <numerusform>%n body</numerusform>
@@ -1495,6 +1672,44 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>%n surface or mesh bodies left out: only solid bodies go into the single body.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>and %n more</source>
+        <translation>
+            <numerusform>and %n more</numerusform>
+            <numerusform>and %n more</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Updating leaves %n item(s) broken: they use geometry that is no longer in the linked design.</source>
+        <translation>
+            <numerusform>Updating leaves %n item broken: it uses geometry that is no longer in the linked design.</numerusform>
+            <numerusform>Updating leaves %n items broken: they use geometry that is no longer in the linked design.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sheet(s) used, each with a setup of its own; parts nested: %1.</source>
+        <translation>
+            <numerusform>%n sheet used, with a setup of its own; parts nested: %1.</numerusform>
+            <numerusform>%n sheets used, each with a setup of its own; parts nested: %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sheet(s) used; parts nested: %1. Not nested:
+%2</source>
+        <translation>
+            <numerusform>%n sheet used; parts nested: %1. Not nested:
+%2</numerusform>
+            <numerusform>%n sheets used; parts nested: %1. Not nested:
+%2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n sheet(s) of %1 to %2.</source>
+        <translation>
+            <numerusform>Exported %n sheet of %1 to %2.</numerusform>
+            <numerusform>Exported %n sheets of %1 to %2.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MaterialsPanel</name>
@@ -1510,6 +1725,16 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n skipped: a material of the same name is there already.</numerusform>
             <numerusform>%n skipped: a material of the same name is there already.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::MotionStudyDialog</name>
+    <message numerus="yes">
+        <source>Key added at step %1: this motion has %n key(s), all listed in its row.</source>
+        <translation>
+            <numerusform>Key added at step %1: this motion has %n key, all listed in its row.</numerusform>
+            <numerusform>Key added at step %1: this motion has %n keys, all listed in its row.</numerusform>
         </translation>
     </message>
 </context>
@@ -1898,10 +2123,24 @@ What is not sent within %n seconds is sent the next time the project opens.</num
 <context>
     <name>mitcad::agent::ChatController</name>
     <message numerus="yes">
-        <source>%n waiting message(s) were not sent.</source>
+        <source>%n selected</source>
         <translation>
-            <numerusform>%n waiting message was not sent.</numerusform>
-            <numerusform>%n waiting messages were not sent.</numerusform>
+            <numerusform>%n selected</numerusform>
+            <numerusform>%n selected</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open comment(s)</source>
+        <translation>
+            <numerusform>%n open comment</numerusform>
+            <numerusform>%n open comments</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n attached picture(s)</source>
+        <translation>
+            <numerusform>%n attached picture</numerusform>
+            <numerusform>%n attached pictures</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1926,6 +2165,34 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%1 takes no pictures: the %n attached picture would not reach it.</numerusform>
             <numerusform>%1 takes no pictures: the %n attached pictures would not reach it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>A message may carry at most %n picture(s).</source>
+        <translation>
+            <numerusform>A message may carry at most %n picture.</numerusform>
+            <numerusform>A message may carry at most %n pictures.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The PDF file has %n page(s). Pages to attach, such as 1, 3-5:</source>
+        <translation>
+            <numerusform>The PDF file has %n page. Pages to attach, such as 1, 3-5:</numerusform>
+            <numerusform>The PDF file has %n pages. Pages to attach, such as 1, 3-5:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The PDF file has no page %1; it has %n page(s).</source>
+        <translation>
+            <numerusform>The PDF file has no page %1; it has %n page.</numerusform>
+            <numerusform>The PDF file has no page %1; it has %n pages.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The message has room for %n more picture(s): choose fewer pages.</source>
+        <translation>
+            <numerusform>The message has room for %n more picture: choose fewer pages.</numerusform>
+            <numerusform>The message has room for %n more pictures: choose fewer pages.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1988,6 +2255,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>%1: %n sheet(s), one for each part</source>
+        <translation>
+            <numerusform>%1: %n sheet, one for each part</numerusform>
+            <numerusform>%1: %n sheets, one for each part</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n Flat Pattern(s) added to %1</source>
         <translation>
             <numerusform>%n Flat Pattern added to %1</numerusform>
@@ -2009,6 +2283,48 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%1 (%n time)</numerusform>
             <numerusform>%1 (%n times)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n view(s) out of date</source>
+        <translation>
+            <numerusform>%n view out of date</numerusform>
+            <numerusform>%n views out of date</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Added %n balloon(s).</source>
+        <translation>
+            <numerusform>Added %n balloon.</numerusform>
+            <numerusform>Added %n balloons.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>No balloon for %n item(s) without a straight edge in the view: %1.</source>
+        <translation>
+            <numerusform>No balloon for %n item without a straight edge in the view: %1.</numerusform>
+            <numerusform>No balloons for %n items without a straight edge in the view: %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>No balloon for %n item(s) whose balloon would show the number of another Bill of Materials on this view: %1.</source>
+        <translation>
+            <numerusform>No balloon for %n item whose balloon would show the number of another Bill of Materials on this view: %1.</numerusform>
+            <numerusform>No balloons for %n items whose balloons would show the number of another Bill of Materials on this view: %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>No room for the balloon of %n item(s): %1.</source>
+        <translation>
+            <numerusform>No room for the balloon of %n item: %1.</numerusform>
+            <numerusform>No room for the balloons of %n items: %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n item(s)</source>
+        <translation>
+            <numerusform>Copied %n item</numerusform>
+            <numerusform>Copied %n items</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2054,6 +2370,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%1: %n sheet</numerusform>
             <numerusform>%1: %n sheets</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n view(s) out of date</source>
+        <translation>
+            <numerusform>%1: %n view out of date</numerusform>
+            <numerusform>%1: %n views out of date</numerusform>
         </translation>
     </message>
 </context>

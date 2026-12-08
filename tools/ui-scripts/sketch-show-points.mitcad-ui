@@ -1,50 +1,107 @@
 # SPDX-License-Identifier: MIT
-# The Sketch Palette's Show points (mitcad#1705, GitHub mitcad/Mitcad#262,
-# settings sketch/showPoints, on by default), on sketch-show-points.json
-# (Sketch1: two lines, a lone point at (-10, 5) and two free points that
-# frame the view's fit):
-#   1. On (the default): Edit Sketch1 opens with Show points checked and
-#      every point's marker drawn.
-#   2. Unchecked: logged and saved; the view draws no point marker.
-#   3. Hidden points still work: the pointer over the first line's end
-#      point (20, -15) shows it as the hover (its ball, painted by the
-#      overlay); a drag moves it, and the points drawn again after the drag
-#      are still without markers; a click on the lone point selects it and
-#      its ball is drawn.
-#   4. Finished with it off (mitcad#1764, GitHub mitcad/Mitcad#290): the
-#      points of Sketch1 and of Sketch2 (a line and a lone point in the top
-#      left corner) stay without markers outside sketch mode.
-#   5. Remembered: Edit Sketch1 again opens with Show points off.
-#   6. Checked again in Sketch2: every marker drawn, and after Finish both
-#      sketches' points are drawn.
-# The pointer stays within x -30..30 mm, y -25..25 mm: the free part of the
-# view after the fit also in session 0's 1024x768 window on Windows.
-# Run by tools/ui-sketch-show-points-test.sh (Linux) and
-# tools/ui-windows-sketch-show-points-test.ps1 (Windows).
+# Sketch point markers (mitcad#1705, GitHub mitcad/Mitcad#262; mitcad#1764,
+# GitHub mitcad/Mitcad#290; off by default since mitcad#3625; with them off
+# only the points on curves lose their markers since mitcad#3669): the
+# Sketch Palette's Show points and Preferences › Sketch › Show sketch points
+# (settings sketch/showSketchPoints, off by default), from a profile whose
+# old saved Show points (sketch/showPoints) is true, which no longer counts,
+# on sketch-show-points.json (Sketch1: two lines, a circle at (24, -5), a
+# lone point at (-10, 5) and two free points that frame the view's fit;
+# Sketch2: a line and a lone point in the top left corner; 3DSketch1: a
+# line from p1 to p2 in the bottom left):
+#   1. The default: no sketch draws the markers of its points on curves,
+#      not Sketch1, Sketch2 nor 3DSketch1; Sketch1's circle centre keeps its
+#      marker and the lone points are drawn as crosses (mitcad#3669).
+#   2. 3DSketch1 edited: its points without markers; the pointer over p2
+#      describes it and draws its hover ball, and the Line tool snaps to p1.
+#   3. Edit Sketch1: it opens with Show points unchecked, the lines' points
+#      without markers, the centre's marker and the crosses drawn. Hidden
+#      points still work: the pointer over the first line's end point
+#      (20, -15) shows it as the hover (its ball, painted by the overlay); a
+#      drag moves it, and the points drawn again after the drag are still
+#      without markers; a click on the lone point selects it and its ball is
+#      drawn. Finished: every sketch's points on curves stay without markers
+#      outside sketch mode, the centre with its marker and the lone points
+#      as crosses.
+#   4. Show points checked in Sketch2: every marker drawn, and after Finish
+#      every sketch's points are drawn, 3DSketch1's too; the next edit of
+#      Sketch1 opens with it checked (for the rest of the session).
+#   5. Unchecked there, then Preferences › Sketch › Show sketch points
+#      turned on while the sketch is open: saved, the palette's Show points
+#      checked again by it and every marker drawn at once.
+# Left on, which the next start reads (sketch-show-points-restart.mitcad-ui).
+# The counts are read from the view's own log line ("Sketch point markers:
+# <n> drawn, <m> hidden (centres <c>, crosses <k>)", every shown sketch's
+# points: a sketch edited rolls the timeline back to it, so the sketches
+# after it are not shown meanwhile).
+# Preferences is a dialog on Windows and Linux (applied with OK) and the
+# Settings window on macOS (applied as it changes). Return (OK) is pressed
+# in the empty search field (mitcad#2187).
+# The pointer stays within x -30..30 mm, y -25..25 mm in Sketch1: the free
+# part of the view after the fit also in session 0's 1024x768 window on
+# Windows. 3DSketch1's points are found where the view logs them.
+# Run by tools/ui-sketch-show-points-test.sh (Linux),
+# tools/ui-windows-sketch-show-points-test.ps1 (Windows) and
+# tools/ui-macos-sketch-show-points-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
+command view.fit
+wait-idle
 
-# 1. On (the default): every point drawn.
+# 1. The default: no marker on a point on a curve anywhere, the old saved
+#    Show points notwithstanding.
+expect-setting sketch/showPoints true
+expect-ever '^Sketch point markers: 0 drawn, 8 hidden \(centres 1, crosses 4\)$'
+expect-no-log '^Sketch point markers: [1-9]'
+expect-sketch-point-markers F1 hidden
+expect-sketch-point-markers F2 hidden
+expect-sketch-point-markers F3 hidden
+screenshot '${MITCAD_TEST_WORK}/sketch-show-points-default.png'
+
+# 2. A 3D sketch without its point markers: the hover and a snap still find
+#    its points.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F3 [(]3DSketch1[)]'
+wait-log '^3D sketch entity F3/p2 at '
+wait-idle
+expect-sketch-point-markers F3 hidden
+mark
+hover-logged '^3D sketch entity F3/p2 at '
+wait-log '^3D sketch hover: Point p2 '
+wait-log '^3D sketch hover ball: p2$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-show-points-3d-hover.png'
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started'
+wait-idle
+mark
+hover-logged '^3D sketch entity F3/p1 at '
+wait-log '^3D sketch snap: Point: p1 at '
+wait-idle
+expect-no-log '^Sketch point markers: [1-9]'
+key Escape
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-sketch-point-markers F3 hidden
+
+# 3. Sketch1 opens with Show points off (the centre's marker and the lone
+#    points' crosses drawn); hidden points still take the hover, a drag and
+#    a selection.
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
-expect-log '^Sketch Sketch1 opens with Show points on$'
-key F6
-wait-idle
-expect-widget-property palettePoints checked true
-expect-ever '^Sketch point markers: [1-9][0-9]* drawn, 0 hidden$'
-expect-no-log '^Sketch point markers: [0-9]+ drawn, [1-9][0-9]* hidden$'
-
-# 2. Unchecked: no point marker drawn.
-mark
-button '^Show points$' palettePoints
-wait-log '^Show points off$'
-wait-log '^Sketch point markers: 0 drawn, [1-9][0-9]* hidden$'
+expect-log '^Sketch Sketch1 opens with Show points off$'
+wait-log '^Sketch point markers: 0 drawn, 4 hidden \(centres 1, crosses 3\)$'
+command view.fit
 wait-idle
 expect-widget-property palettePoints checked false
-expect-setting sketch/showPoints false
-
-# 3. The hover, a drag and a selection of hidden points.
+expect-sketch-point-markers F1 hidden
+expect-no-log '^Sketch point markers: [1-9]'
 mark
 sketch-move 20 -15
 wait-log '^Sketch overlay: point markers over highlights; 0 curves, 1 point highlighted, 0 markers over them$' 10
@@ -71,35 +128,23 @@ mark
 sketch-click 25 5
 wait-log '^Selected: nothing'
 wait-idle
-
-# 4. Finished with Show points off (mitcad#1764): Sketch1's points and
-#    Sketch2's stay without markers outside sketch mode; no marker is
-#    drawn again as the sketch is finished.
 mark
 command sketch.finish
 wait-log '^Sketch finished$'
 wait-idle
 expect-sketch-point-markers F1 hidden
 expect-sketch-point-markers F2 hidden
+expect-sketch-point-markers F3 hidden
+# Every sketch shown (mitcad#3669): Sketch1's four line ends, Sketch2's
+# two and 3DSketch1's two hidden, Sketch1's circle centre drawn, the four
+# lone points as crosses.
+expect-log '^Sketch point markers: 0 drawn, 8 hidden \(centres 1, crosses 4\)$'
 expect-no-log '^Sketch point markers: [1-9]'
 screenshot '${MITCAD_TEST_WORK}/sketch-show-points-finished-off.png'
 
-# 5. Remembered: the sketch opens with Show points off again.
-mark
-dblclick-logged '^Timeline Sketch1 at '
-wait-log '^Editing sketch F1 \(Sketch1\)'
-expect-log '^Sketch Sketch1 opens with Show points off$'
-wait-idle
-expect-sketch-point-markers F1 hidden
-expect-widget-property palettePoints checked false
-mark
-command sketch.finish
-wait-log '^Sketch finished$'
-wait-idle
-expect-sketch-point-markers F1 hidden
-
-# 6. Checked again in another sketch: every point drawn, Sketch2's while
-#    it is edited and both sketches' after it is finished (mitcad#1764).
+# 4. Checked in Sketch2: every point drawn, Sketch2's while it is edited
+#    and every sketch's after it is finished, the 3D sketch's too; Sketch1
+#    then opens with it checked.
 mark
 dblclick-logged '^Timeline Sketch2 at '
 wait-log '^Editing sketch F2 \(Sketch2\)'
@@ -109,10 +154,9 @@ expect-widget-property palettePoints checked false
 mark
 button '^Show points$' palettePoints
 wait-log '^Show points on$'
-wait-log '^Sketch point markers: [1-9][0-9]* drawn, 0 hidden$'
+wait-log '^Sketch point markers: [1-9][0-9]* drawn, 0 hidden \(centres 1, crosses 0\)$'
 wait-idle
 expect-widget-property palettePoints checked true
-expect-setting sketch/showPoints true
 screenshot '${MITCAD_TEST_WORK}/sketch-show-points-on.png'
 mark
 command sketch.finish
@@ -120,6 +164,49 @@ wait-log '^Sketch finished$'
 wait-idle
 expect-sketch-point-markers F1 drawn
 expect-sketch-point-markers F2 drawn
-expect-no-log '^Sketch point markers: [0-9]+ drawn, [1-9][0-9]* hidden$'
+expect-sketch-point-markers F3 drawn
+expect-no-log '^Sketch point markers: [0-9]+ drawn, [1-9][0-9]* hidden'
 screenshot '${MITCAD_TEST_WORK}/sketch-show-points-finished-on.png'
-expect-never 'Recompute failed|TestDriver: FAIL'
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show points on$'
+wait-idle
+expect-widget-property palettePoints checked true
+
+# 5. Unchecked again, then the preference turned on with the sketch open:
+#    saved, and the palette's Show points follows it at once.
+mark
+button '^Show points$' palettePoints
+wait-log '^Show points off$'
+wait-log '^Sketch point markers: 0 drawn, 4 hidden \(centres 1, crosses 3\)$'
+wait-idle
+expect-widget-property palettePoints checked false
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+# The check box focused first: the step logs every widget of its name and
+# the window it is in, then sets the window the steps below read.
+focus-widget showSketchPoints
+expect-widget-property showSketchPoints checked false
+key space
+expect-widget-property showSketchPoints checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: show sketch points on$'
+expect-setting sketch/showSketchPoints true
+wait-log '^Sketch point markers: [1-9][0-9]* drawn, 0 hidden \(centres 1, crosses 0\)$'
+wait-idle
+expect-widget-property palettePoints checked true
+expect-sketch-point-markers F1 drawn
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-sketch-point-markers F1 drawn
+expect-sketch-point-markers F2 drawn
+expect-sketch-point-markers F3 drawn
+expect-setting sketch/showSketchPoints true
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

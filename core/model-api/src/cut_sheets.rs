@@ -58,6 +58,9 @@ use mitcad_vec3::{dot, unit_div as unit};
 
 // The cutting paths and the plasma program (mitcad#2553).
 pub(super) mod cutting;
+// Parts nested on stock sheets for a CNC router, a setup per sheet and
+// the job's PDF (mitcad#3362).
+pub(super) mod nest;
 
 fn yes() -> bool {
     true

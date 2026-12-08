@@ -3,7 +3,7 @@
 
 // C++ half of core/ffi/src/kernel/intersection_curve.rs (mitcad#1405; the
 // curve tools' helices and sections of shapes, mitcad#1777; isoparametric
-// curves, mitcad#2522).
+// curves, mitcad#2522; curves on faces and offset curves, mitcad#3532).
 
 #include <array>
 #include <cstddef>
@@ -43,5 +43,14 @@ rust::Vec<CrossingCurve> shape_section(const ShapeList& first, rust::Slice<const
 rust::Vec<CrossingCurve> iso_curves(const geometry::Shape& shape, rust::Str face, bool hold_u,
                                     rust::Slice<const double> fractions, rust::Slice<const double> through,
                                     rust::Vec<std::size_t>& curves);
+
+// The curve on a face through points (mitcad#3532, geometry::curve_on_face):
+// `points` x0, y0, z0, x1, ... in order.
+CrossingCurve curve_on_face(const geometry::Shape& shape, rust::Str face, rust::Slice<const double> points);
+
+// The curve `distance` mm from the chain `source` along a face, its pieces
+// in order (mitcad#3532, geometry::offset_curve_on_face).
+rust::Vec<CrossingCurve> offset_curve_on_face(const geometry::Shape& shape, rust::Str face,
+                                              rust::Slice<const SweepCurve> source, double distance);
 
 } // namespace mitcad::bridge

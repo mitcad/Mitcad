@@ -648,30 +648,26 @@
       "build": {
         "role": "connector",
         "systems": [{"type":"I","slot":8,"grid":40}],
-        "frames": [{"name":"mount","kind":"face"},{"name":"axle","kind":"bore","diameter":"12 mm"}],
+        "frames": [
+          {"name":"mount","kind":"face"},
+          {"name":"axle","kind":"bore","diameter":"12 mm"},
+          {"name":"mount_hole_1","kind":"hole","diameter":"8.5 mm"},
+          {"name":"mount_hole_2","kind":"hole","diameter":"8.5 mm"}
+        ],
         "connector": {
           "junctions": ["surface"],
           "space": "outer",
           "mates": [{"frame":"mount","to":"slot"}],
           "fasteners": [
-            {
-              "frame": "mount",
-              "nut": {"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},
-              "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-            }
+            {"frame":"mount","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_hole_1","mount_hole_2"]}
           ]
         }
       },
       "frames": [
         {"name":"mount","origin":[0,-22.05,0],"z":[0,0,-1],"x":[0,1,0],"kind":"face"},
-        {
-          "name": "axle",
-          "origin": [0,-200,2.5],
-          "z": [0,0,1],
-          "x": [1,0,0],
-          "kind": "bore",
-          "diameter": "12 mm"
-        }
+        {"name":"axle","origin":[0,-200,2.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore","diameter":"12 mm"},
+        {"name":"mount_hole_1","origin":[0,-42.05,0],"z":[0,0,-1],"x":[0,1,0],"kind":"hole","diameter":"8.5 mm"},
+        {"name":"mount_hole_2","origin":[0,-2.05,0],"z":[0,0,-1],"x":[0,1,0],"kind":"hole","diameter":"8.5 mm"}
       ]
     }
   ]

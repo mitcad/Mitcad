@@ -1012,6 +1012,23 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         })
     }
 
+    /// Whether pattern or mirror `objects` (features) hold a fillet or a
+    /// chamfer the replay made (mitcad#3108).
+    fn rounds_among(&self, objects: &Value) -> bool {
+        objects["features"].as_array().is_some_and(|features| {
+            features
+                .iter()
+                .filter_map(|f| f.as_str()?.parse::<mitcad_model::FeatureUid>().ok())
+                .filter_map(|uid| self.doc.feature(uid))
+                .any(|f| {
+                    matches!(
+                        f.def,
+                        mitcad_model::FeatureDef::Fillet(_) | mitcad_model::FeatureDef::Chamfer(_)
+                    )
+                })
+        })
+    }
+
     /// The objects of `variants` with each pattern of features among them
     /// replaced by the features it repeats, once (mitcad#2529). MitCad's
     /// pattern of a pattern places the inner pattern's originals at every
@@ -2192,6 +2209,24 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                 }
                             }),
                     );
+                }
+                // An `.ipt` mirror's images of the fillets and chamfers
+                // among its features round only the edges they have by
+                // their names (mitcad#3108): each such definition so first,
+                // then as it was (the edges also found at their mirrored
+                // places); the history tells.
+                if get("_ipt_edges_by_name").and_then(Value::as_bool) == Some(true) {
+                    out = out
+                        .into_iter()
+                        .flat_map(|c| {
+                            let by_name = self.rounds_among(&c.defs[0]["objects"]).then(|| {
+                                let mut by_name = c.clone();
+                                by_name.defs[0]["edges_by_name"] = json!(true);
+                                by_name
+                            });
+                            by_name.into_iter().chain(std::iter::once(c))
+                        })
+                        .collect();
                 }
                 Ok(out)
             }
@@ -3474,6 +3509,27 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
         defs.push((def, false));
         defs.extend(offsets_after.map(|offsets| (offsets, false)));
+        // A `.ipt` hole with a drill point up to a face that is not square
+        // to it (mitcad#3108: up to another hole's flat bottom tilted 2
+        // degrees) ending on the face first, as the file's state has it,
+        // with no drill point, as a flat hole does (mitcad#2834); then
+        // ending where its axis meets the face, its drill point past it,
+        // which leaves a wedge where the face falls away from the axis.
+        if ends_on_slanted_face(d) {
+            defs = defs
+                .into_iter()
+                .flat_map(|(def, guess)| {
+                    let on = (def["extent"]["type"] == "to_object"
+                        && def["extent"].get("follow").is_none())
+                    .then(|| {
+                        let mut on = def.clone();
+                        on["extent"]["follow"] = json!(true);
+                        (on, guess)
+                    });
+                    on.into_iter().chain(std::iter::once((def, guess)))
+                })
+                .collect();
+        }
         let mut out = Vec::new();
         for (def, guess) in defs {
             out.extend(
@@ -4101,7 +4157,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     spec.get("standard").cloned().unwrap_or(json!("iso_metric")),
                 )
                 .map_err(|e| e.to_string())?;
-            standard.check_modeled()?;
+            // (A taper pipe thread tapers, below, where the file gives its
+            // taper.)
+            standard.check_modeled(taper_diameters(info).is_some())?;
             let data = mitcad_model::features::thread_table::lookup(
                 standard,
                 spec["designation"].as_str().unwrap_or_default(),
@@ -4564,7 +4622,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     spec.get("standard").cloned().unwrap_or(json!("iso_metric")),
                 )
                 .map_err(|e| e.to_string())?;
-            standard.check_modeled()?;
+            // (A taper pipe thread tapers, below, where the file gives its
+            // taper.)
+            standard.check_modeled(taper_diameters(info).is_some())?;
             def["modeled"] = json!(true);
             // Ended at the wall's ends, as the file's threads are: a
             // countersink above keeps its lip (mitcad#1302).
@@ -6042,6 +6102,32 @@ fn decoded_line(v: Option<&Value>) -> Option<Value> {
 /// is the depth the file keeps (`_f3d_through_all`, mitcad#96).
 fn through_all_lead(d: &Map<String, Value>) -> bool {
     d.get("_f3d_through_all").and_then(Value::as_bool) == Some(true)
+}
+
+/// Whether a hole up to a face (`.ipt` holes, `_ipt_end_on_face`) ends on
+/// a planar face that is not square to it (mitcad#3108): its normal leans
+/// off the hole's decoded direction (none without one).
+fn ends_on_slanted_face(d: &Map<String, Value>) -> bool {
+    let Some(extent) = d.get("extentDefinition").and_then(Value::as_object) else {
+        return false;
+    };
+    if extent.get("_ipt_end_on_face").and_then(Value::as_bool) != Some(true) {
+        return false;
+    }
+    let Some(Reference::Face(fp)) = extent.get("entity").and_then(reference) else {
+        return false;
+    };
+    let Some(geometry) = fp
+        .geometry
+        .as_ref()
+        .filter(|g| g.geometry_type.as_deref() == Some("Plane"))
+    else {
+        return false;
+    };
+    match (geometry.normal, hole_direction(d)) {
+        (Some(n), Some(v)) => geom::dot(n, v).abs() < 1.0 - 1e-9,
+        _ => false,
+    }
 }
 
 /// A hole's decoded direction (`_ipt_direction`, mitcad#2830): the unit

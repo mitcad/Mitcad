@@ -53,6 +53,7 @@ pub mod types {
     pub const MATRIX4D: u8 = 15;
     pub const VEC2F: u8 = 20;
     pub const VEC3F: u8 = 24;
+    pub const VEC4F: u8 = 28;
     pub const TOKEN_LIST_OP: u8 = 32;
     pub const PATH_LIST_OP: u8 = 34;
     pub const TOKEN_VECTOR: u8 = 41;
@@ -414,6 +415,13 @@ fn pack(value: &Value, tables: &mut Tables, out: &mut Vec<u8>) -> u64 {
                 out.extend(c.to_le_bytes());
             }
             rep(VEC3F, offset)
+        }
+        Value::Vec4f(v) => {
+            let offset = at(out);
+            for c in v {
+                out.extend(c.to_le_bytes());
+            }
+            rep(VEC4F, offset)
         }
         Value::Matrix4d(m) => {
             let offset = at(out);

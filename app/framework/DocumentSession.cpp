@@ -119,7 +119,18 @@ struct DocumentSession::BackgroundEvaluation {
 
 rust::Box<Document> newDesignDocument() {
   const QString units = GeneralSettings::load().newDesignUnits;
-  rust::Box<Document> document = new_design_document_in(rustStr(units.toUtf8()));
+  // With the preferences' sketch display for new designs (mitcad#3618) as
+  // its initial state; refused (it never should be), as before.
+  const QString display = newDesignSketchDisplayText();
+  rust::Box<Document> document = [&units, &display] {
+    try {
+      return new_design_document_with(rustStr(units.toUtf8()), rustStr(QByteArray()), rustStr(display.toUtf8()));
+    } catch (const std::exception& e) {
+      qWarning().noquote() << QStringLiteral("The new design's sketch display was not taken: %1").arg(errorText(e));
+      return new_design_document_in(rustStr(units.toUtf8()));
+    }
+  }();
+  qInfo().noquote() << QStringLiteral("New design sketch display: %1").arg(display);
   showNewDesignOrigin(*document);
   return document;
 }

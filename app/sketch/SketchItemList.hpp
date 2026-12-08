@@ -19,6 +19,7 @@ class QEvent;
 
 class QKeyEvent;
 class QLabel;
+class QMenu;
 class QMouseEvent;
 class QResizeEvent;
 
@@ -63,7 +64,11 @@ class SketchModel;
 // item's row. A selected cell is drawn as the timeline draws one (a tint
 // of the accent colour and its ring) with its icon in its own colours, a
 // step whose items are all inactive with its icon in the disabled colours,
-// and an inactive item's row so too (mitcad#1763). Texts follow
+// and an inactive item's row so too (mitcad#1763). While Show constraints
+// hides the constraints, a step of one constraint and a constraint's row
+// reveal that constraint's symbol in the view (mitcad#3647,
+// SketchController::setStepHover), and their context menu has Delete for
+// that constraint alone. Texts follow
 // docs/ui-conventions.md: no ids, names or coordinates.
 //
 // For UI tests it logs "Sketch steps: s1 project x8, s2 rectangle x12
@@ -80,7 +85,8 @@ class SketchModel;
 // and for the hover list "Sketch step s1 hover list: Project: c2 line,
 // p3 point", "Sketch step item c2 at x,y" for its rows, "Sketch step item
 // c2 hovered" (or none), "Sketch step item c2 clicked" and "Sketch step
-// hover list closed".
+// hover list closed"; "Sketch step s3 menu: Delete" and "Sketch step item
+// k8 menu: Delete" for the menus.
 class SketchItemList : public QListWidget {
   Q_OBJECT
 
@@ -175,6 +181,15 @@ private:
   void hideHoverListLater();
   void hoverRow(const QString& id);
   void logRowPlaces();
+  // The step list's reveal of a hidden constraint (mitcad#3647): the
+  // constraint of the row under the pointer, else of a step of one
+  // constraint whose cell or hover list the pointer is on, handed to
+  // SketchController::setStepHover (and highlighted in the view as a row
+  // is); nothing for a step of several items as a whole.
+  void updateStepReveal();
+  // The sketch's Delete for the constraint alone, added to `menu` (its
+  // words to `entries`, for the log).
+  void addDeleteAction(QMenu& menu, const QString& constraint, QStringList& entries);
 
   SketchController& m_c;
   bool m_marking = false; // the cells' selection set from the view's
@@ -196,6 +211,7 @@ private:
   QString m_hoverKey;   // the step it shows
   QRect m_hoverCell;    // where its cell is, in the list's viewport
   QString m_hoveredRow; // the item its row under the pointer highlights
+  QString m_cellHighlight; // the constraint a step of one highlights (mitcad#3647)
   QString m_loggedRowPlaces;
   bool m_inCell = false;
   bool m_inHoverList = false;

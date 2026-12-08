@@ -34,7 +34,9 @@
 # sketch points. The panel has no Keep as Dimension or Annotate: keeping
 # is the Make tab's (mitcad#1049). Each distance's line has two end marks;
 # a sketch corner against the line that ends there is a zero distance with
-# one end mark and no line (mitcad#2989).
+# one end mark and no line (mitcad#2989). Two vertices' and two sketch
+# points' distance is named Distance, a point and a line's Minimum
+# distance (mitcad#3611).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-measure-test.sh [screenshot.png]
@@ -346,6 +348,7 @@ ui_expect_new "Measure Selection 1: 1 vertex" "the body's vertex, not the sketch
 ui_step "pick the other top corner"        xdotool mousemove $((X + c2x * UI_SCALE)) $((Y + c2y * UI_SCALE)) click 1
 ui_expect_new "Measure Selection 2: 1 vertex" "the other body vertex"
 ui_expect_new "distance 120" "the corners 120 apart"
+ui_expect_new "Panel Measure result values: Distance = 120 mm, " "two vertices' distance named Distance (mitcad#3611)"
 # Its dimension line with an end mark at each corner (mitcad#2989).
 ui_expect_new "Preview measurement wire lines: from " "the line between the corners drawn"
 ui_expect_new "; end marks 2" "with its two end marks"
@@ -363,7 +366,12 @@ ui_expect_new "Measure Selection 1: 1 sketch point" "the sketch point"
 ui_step "pick its corner p6"               ui_click_logged "Sketch entity F1/p6"
 ui_expect_new "Measure Selection 2: 1 sketch point" "the other sketch point"
 ui_expect_new "distance 120" "the points 120 apart"
-ui_expect_new "Panel Measure result Selection 1: sketch point: Position = (" "the sketch points' groups"
+ui_expect_new "Panel Measure result values: Distance = 120 mm, " "two sketch points' distance named Distance (mitcad#3611)"
+ui_expect_new "Panel Measure result Selection 1: sketch point: X = " "the sketch points' groups, X, Y and Z (mitcad#3551)"
+# The readout in the view (mitcad#3551): the components' lines from point 1
+# to point 2 and their callouts, the same values as the panel's rows.
+ui_expect_new "Measure readout: " "the readout over the view"
+ui_expect_new "marks 1 and 2" "the distance's points marked 1 and 2"
 ui_expect_new "; end marks 2" "the points' line with its two end marks"
 ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"

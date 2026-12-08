@@ -190,6 +190,13 @@ QStringList MainWindow::sketchAxisPicks() const {
   return axes;
 }
 
+// A command's input that takes the edited sketch's dimensions (mitcad#3525:
+// Rectangular Pattern's Size Dimension): the sketch picks them by their
+// values while the panel runs.
+bool MainWindow::sketchDimensionsPickable() const {
+  return m_session && m_commandInSketch && m_session->activeTakes(SelectKind::SketchDimension);
+}
+
 // A command's inputs that pick points with the sketch's snaps
 // (InputDef::sketchSnaps, mitcad#1563: Move/Copy's Point to Point).
 bool MainWindow::sketchSnapsPickable() const {
@@ -234,6 +241,37 @@ void MainWindow::dragSketchHandle(const SketchHandle& handle, double x, double y
   if (!handle.y.isEmpty() && m_session) {
     m_session->handleDragged(handle.y, y);
   }
+}
+
+// The running command's own use of the pointer in the sketch
+// (CommandDef::sketchPointer, mitcad#2674: Trace Image). Finish (a
+// double-click that ends a magnetic path, a click on its start) presses
+// OK once the event is over.
+bool MainWindow::sketchPointerTaken() const {
+  return m_session && m_commandInSketch && m_session->takesSketchPointer();
+}
+
+SketchPointerAnswer MainWindow::sketchPointerEvent(const SketchPointerEvent& event) {
+  if (!sketchPointerTaken()) {
+    return SketchPointerAnswer::Ignored;
+  }
+  const SketchPointerAnswer answer = m_session->sketchPointerEvent(event);
+  if (answer == SketchPointerAnswer::Finish) {
+    qDebug().noquote() << QStringLiteral("Sketch pointer of %1: OK").arg(m_session->def().name);
+    TestSync::singleShot(0, this, [this] {
+      if (m_session && m_commandInSketch) {
+        confirm();
+      }
+    });
+  }
+  return answer;
+}
+
+std::vector<SketchGuide> MainWindow::sketchGuides() const {
+  if (!m_session || !m_commandInSketch) {
+    return {};
+  }
+  return m_session->sketchGuides();
 }
 
 Selection MainWindow::sketchWindowItems(const Selection& items) const {

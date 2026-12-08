@@ -103,6 +103,9 @@ pub enum CutKind {
     Point,
     /// A move's axis picked on another component (mitcad#1069).
     Axis,
+    /// A feature takes the profiles of a sketch of another component
+    /// (mitcad#3553, mitcad#3585).
+    Profile,
 }
 
 impl CutKind {
@@ -117,6 +120,7 @@ impl CutKind {
             Self::Joint => "joint",
             Self::Point => "point",
             Self::Axis => "axis",
+            Self::Profile => "profile",
         }
     }
 }
@@ -158,6 +162,7 @@ impl CutReference {
             CutKind::Joint => format!("{name}: its joint to {target}, {done}"),
             CutKind::Point => format!("{name}: its point on {target}, {done}"),
             CutKind::Axis => format!("{name}: its axis on {target}, {done}"),
+            CutKind::Profile => format!("{name}: its profiles of {target}, {done}"),
         }
     }
 }
@@ -402,11 +407,28 @@ impl<K: Kernel> Document<K> {
         inside: &BTreeSet<ComponentUid>,
         references: &mut Vec<CutReference>,
     ) -> Result<(), ModelError> {
+        self.freeze_features(state, made_in, is_outside, inside, None, references)
+    }
+
+    /// [`Document::freeze_scoped`] of one feature only (`only`), or of
+    /// every feature of the components `inside`: Freeze in Place of a
+    /// construction plane, axis or point (mitcad#3657,
+    /// `assembly_policy.rs`).
+    pub(super) fn freeze_features(
+        &self,
+        state: &mut DocState,
+        made_in: Option<ComponentUid>,
+        is_outside: &dyn Fn(&[OccurrenceUid]) -> bool,
+        inside: &BTreeSet<ComponentUid>,
+        only: Option<FeatureUid>,
+        references: &mut Vec<CutReference>,
+    ) -> Result<(), ModelError> {
         let a = &self.state.assembly;
         let outside = |link: &OccurrenceLink| is_outside(&link.source.0);
         let uids: Vec<FeatureUid> = self.state.features[..self.state.marker]
             .iter()
             .filter(|f| inside.contains(&f.component))
+            .filter(|f| only.is_none_or(|uid| uid == f.uid))
             .map(|f| f.uid)
             .collect();
         // Bodies a feature of another component made in it come first.
@@ -419,6 +441,8 @@ impl<K: Kernel> Document<K> {
         // same link, the same feature's result) takes the same copy, so
         // that two features reading one body leave one copy (mitcad#1150).
         let mut copies: Vec<(FrozenKey, Renames)> = Vec::new();
+        // And the copies of sketches whose profiles they take (mitcad#3585).
+        let mut copied = super::profile_links::SketchCopies::new();
         for (i, uid) in uids.iter().enumerate() {
             let Some(position) = state.position(*uid) else {
                 continue;
@@ -631,6 +655,19 @@ impl<K: Kernel> Document<K> {
                             .apply_point(*point);
                     }
                 }
+                // A Curve on Face on a face outside (mitcad#3532): its fit
+                // points move with the frozen copy, as an Isoparametric
+                // Curve's point.
+                FeatureDef::CurveOnFace(curve) => {
+                    if let GeomRef::Face { body, .. } = &curve.face
+                        && let Some((_, link)) = bodies.iter().find(|(b, _)| b == body)
+                    {
+                        let moved = self.frozen_transform(entry.component, link)?;
+                        for point in &mut curve.points {
+                            *point = moved.apply_point(*point);
+                        }
+                    }
+                }
                 _ => {}
             }
             // The cut targets outside of an Extrude's, a Revolve's or a
@@ -676,6 +713,8 @@ impl<K: Kernel> Document<K> {
                 }
             }
             self.freeze_points(&entry, &mut def, is_outside, references);
+            // Profiles of sketches outside (mitcad#3585): of a sketch copy.
+            self.freeze_profiles(state, &entry, &mut def, &outside, &mut copied, references)?;
             // The renames of this feature, and of the copies made for it by
             // body (for the features after it).
             let mut renames = Renames::default();
@@ -1273,7 +1312,7 @@ impl<K: Kernel> Document<K> {
     /// The link's move from the linked component's coordinates into
     /// `component`'s by the placements now, as a frozen copy of the linked
     /// body is moved ([`Self::frozen_shape`]).
-    fn frozen_transform(
+    pub(super) fn frozen_transform(
         &self,
         component: ComponentUid,
         link: &OccurrenceLink,
@@ -1747,7 +1786,10 @@ impl<K: Kernel> Document<K> {
                     .iter()
                     .any(|o| a.occurrence(*o).is_some_and(|o| o.component == component))
             };
-            let body = |b: BodyUid| {
+            let body = |b: BodyUid, link: &OccurrenceLink| {
+                if !seen_in(link) {
+                    return None;
+                }
                 renames
                     .bodies
                     .get(&b.to_string())
@@ -1763,7 +1805,7 @@ impl<K: Kernel> Document<K> {
                     let mapped = rename_def(&entry.def, &rename)?;
                     let changed = mapped.is_some();
                     let mut def = mapped.unwrap_or_else(|| entry.def.clone());
-                    if !relink(&mut def, &seen_in, &body, &cut) && !changed {
+                    if !relink(&mut def, &body, &cut) && !changed {
                         continue;
                     }
                     FeatureEntry {
@@ -1811,7 +1853,7 @@ pub(super) fn rename_picks(
 }
 
 /// The component and every component placed in it, through any depth.
-fn subtree(a: &Assembly, component: ComponentUid) -> BTreeSet<ComponentUid> {
+pub(super) fn subtree(a: &Assembly, component: ComponentUid) -> BTreeSet<ComponentUid> {
     let mut inside = BTreeSet::from([component]);
     let mut todo = vec![component];
     while let Some(c) = todo.pop() {
@@ -1826,7 +1868,7 @@ fn subtree(a: &Assembly, component: ComponentUid) -> BTreeSet<ComponentUid> {
 
 /// The components inside `component` (`inside`, its subtree) that only it
 /// holds, through any depth: they go with it when it is replaced by a link.
-fn only_held(
+pub(super) fn only_held(
     a: &Assembly,
     component: ComponentUid,
     inside: &BTreeSet<ComponentUid>,
@@ -1851,14 +1893,14 @@ fn only_held(
 
 /// The links of an outer feature's definition after Replace with a Link
 /// (mitcad#1144), which the text renames cannot reach: the body link maps
-/// are keyed by body, so a link `seen_in` the replaced component is
-/// re-keyed by `body` to the base feature's body, and every link's source
-/// and target through the component end at its occurrence (`cut`). True
-/// when anything changed.
-fn relink(
+/// are keyed by body, so a key is re-keyed by `body` (given the key and
+/// its link, None: it stays), and every link's source and target take
+/// the path `cut` gives (through the replaced component: ending at its
+/// occurrence). True when anything changed. Discard History re-points
+/// its outer links so too (mitcad#3720, `discard_history.rs`).
+pub(super) fn relink(
     def: &mut FeatureDef,
-    seen_in: &dyn Fn(&OccurrenceLink) -> bool,
-    body: &dyn Fn(BodyUid) -> Option<BodyUid>,
+    body: &dyn Fn(BodyUid, &OccurrenceLink) -> Option<BodyUid>,
     cut: &dyn Fn(&[OccurrenceUid]) -> Option<Vec<OccurrenceUid>>,
 ) -> bool {
     let shorten = |link: &mut OccurrenceLink| {
@@ -1874,11 +1916,7 @@ fn relink(
     let rekey = |map: &mut BTreeMap<BodyUid, OccurrenceLink>| {
         let mut changed = false;
         for (key, mut link) in std::mem::take(map) {
-            let renamed = if seen_in(&link) {
-                body(key).unwrap_or(key)
-            } else {
-                key
-            };
+            let renamed = body(key, &link).unwrap_or(key);
             changed |= renamed != key;
             changed |= shorten(&mut link);
             map.insert(renamed, link);
@@ -1901,6 +1939,7 @@ fn relink(
         FeatureDef::Sweep(s) => rekey(&mut s.body_links),
         FeatureDef::IsoparametricCurve(i) => rekey(&mut i.links),
         FeatureDef::BlendCurve(b) => rekey(&mut b.links),
+        FeatureDef::CurveOnFace(c) => rekey(&mut c.links),
         FeatureDef::SplitBody(s) => rekey(&mut s.tool_links),
         FeatureDef::Derive(d) => rekey(&mut d.links),
         FeatureDef::Combine(c) => {
@@ -2018,6 +2057,7 @@ fn take_outside_bodies(
         FeatureDef::Sweep(sweep) => take_links(&mut sweep.body_links, outside, &mut bodies),
         FeatureDef::IsoparametricCurve(iso) => take_links(&mut iso.links, outside, &mut bodies),
         FeatureDef::BlendCurve(blend) => take_links(&mut blend.links, outside, &mut bodies),
+        FeatureDef::CurveOnFace(curve) => take_links(&mut curve.links, outside, &mut bodies),
         FeatureDef::SplitBody(split) => take_links(&mut split.tool_links, outside, &mut bodies),
         FeatureDef::Derive(derive) => take_links(&mut derive.links, outside, &mut bodies),
         FeatureDef::Combine(combine) => {
@@ -2100,7 +2140,7 @@ fn clear_seat_link(def: &mut FeatureDef) {
 /// (`None` for one left out), from [`Document::frame_parts_now`].
 type FrameParts = ([f64; 3], Option<[f64; 3]>, Option<[f64; 3]>);
 
-fn note(
+pub(super) fn note(
     references: &mut Vec<CutReference>,
     entry: &FeatureEntry,
     kind: CutKind,
@@ -2236,7 +2276,7 @@ fn keep_links(
 }
 
 /// `O1/O4`: an occurrence path's text; None for any other text.
-fn occurrence_path(text: &str) -> Option<Vec<OccurrenceUid>> {
+pub(super) fn occurrence_path(text: &str) -> Option<Vec<OccurrenceUid>> {
     if text.is_empty() {
         return None;
     }
@@ -2248,8 +2288,8 @@ fn occurrence_path(text: &str) -> Option<Vec<OccurrenceUid>> {
 /// New names of bodies and faces: bodies by their uid's text, faces by
 /// their canonical name.
 #[derive(Debug, Default, Clone)]
-struct Renames {
-    bodies: HashMap<String, String>,
+pub(super) struct Renames {
+    pub(super) bodies: HashMap<String, String>,
     faces: HashMap<String, FaceName>,
 }
 
@@ -2273,7 +2313,7 @@ impl Renames {
     /// The faces of a body of the base feature `uid`, named from
     /// `first`, by the names they had; names of features `keep` refuses
     /// stay. Returns the next body's first face.
-    fn add_faces(
+    pub(super) fn add_faces(
         &mut self,
         uid: FeatureUid,
         first: u32,
@@ -2354,7 +2394,7 @@ impl Renames {
 
     /// The new text of a reference: a body's uid, a face's, an edge's or a
     /// vertex's name; None when it stays.
-    fn text(&self, text: &str) -> Option<String> {
+    pub(super) fn text(&self, text: &str) -> Option<String> {
         if let Some(body) = self.bodies.get(text) {
             return Some(body.clone());
         }
@@ -2385,10 +2425,10 @@ impl Renames {
 }
 
 /// Marks a parameter in the JSON form of a renamed definition.
-const PARAM: char = '\u{1}';
+pub(super) const PARAM: char = '\u{1}';
 
 /// Fields of definitions that are texts, not references.
-const TEXT_FIELDS: [&str; 5] = ["name", "source", "text", "font", "brep"];
+pub(super) const TEXT_FIELDS: [&str; 5] = ["name", "source", "text", "font", "brep"];
 
 /// A definition with the references `rename` renames, in its JSON form
 /// (as `copy.rs` maps a copy's); None when none changed.

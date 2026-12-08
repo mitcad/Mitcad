@@ -222,9 +222,12 @@ void test_brep_round_trips(const fs::path& dir) {
       CHECK(body->find_faces(uid.substr(0, uid.find('.')) + ":import(6)").size() == 1);
     }
   }
-  // STEP keeps the name; the BRep body is named after the file.
+  // STEP keeps the name; the BRep body is named after the file. The STEP
+  // file carries the block's look (mitcad#3677), which comes back as the
+  // body's appearance, listed before its name; BRep files hold no colour.
   const std::string bodies(document->query(R"({"query": "bodies"})"));
-  CHECK(contains(bodies, R"j({"name":"Bracket (2)","uid":"F4.b0"})j"));
+  CHECK(contains(bodies, R"j("name":"Bracket (2)","uid":"F4.b0"})j"));
+  CHECK(contains(bodies, R"j({"appearance":"custom)j"));
   CHECK(contains(bodies, R"({"name":"block","uid":"F6.b0"})"));
 
   // A fillet on an edge of the imported STEP body.

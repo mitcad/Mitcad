@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Start action (mitcad#3546), Open last design with no design on the recent
+# list, only an imported file (tools/ui-start-action-test.sh): nothing
+# opens, the Start page stays. Then Browse for a file for the next launch
+# (start-action-browse.mitcad-ui).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever 'View area' 30
+expect-ever '^Start action: open_last_design not run \(no recent design\)$' 30
+wait-idle
+expect-widget-property startPage visible true
+expect-never '^Opened .*\.mitcad$'
+set-setting documents/startAction browse
+expect-never 'TestDriver: FAIL'

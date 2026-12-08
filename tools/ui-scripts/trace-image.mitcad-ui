@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: MIT
+# Trace Image (mitcad#2674) on trace-image.json (two images of a dark
+# 20 x 10 mm plate on white paper on XY: Image1 centred on the origin, its
+# plate from (-10, -5) to (10, 5); Image2 centred on (40, 0); an empty
+# Sketch1 on XY), each mode through the real UI:
+#   1. Whole Image: the plate's outline previewed as four lines in one
+#      closed outline; OK is one undo step; undone.
+#   2. A click on Image2 in the view chooses it; a Least Size larger than
+#      the plate is refused in words (OK stays off); Esc.
+#   3. Region, Box: a box dragged over the left half traces three lines,
+#      no closed outline; Esc.
+#   4. Region, Paint: a stroke brushed along the top edge traces one line;
+#      Backspace takes it back; Esc.
+#   5. Magnetic: clicks at three corners, the live path following the
+#      pointer; Backspace takes back the last point; the corners clicked
+#      again and a click on the first point closes the path, which presses
+#      OK: one closed outline, one undo step; undone.
+#   6. Magnetic, ended by a double-click: an open path along the top edge.
+#   7. Brush Corridor: a corridor brushed along the bottom edge traces one
+#      line; OK.
+# Run by tools/ui-trace-image-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+command view.fit
+wait-idle
+capture-undo-depth baseline
+
+# 1. Whole Image.
+mark
+command sketch.trace_image
+wait-log '^Command Trace Image started'
+wait-log '^Trace Image images on the sketch.s plane: Image1, Image2$'
+wait-log '^Preview Trace Image: 4 lines, 0 arcs, 0 circles, 0 splines, 1 closed, '
+wait-log '^Preview Trace Image: ok'
+screenshot '${MITCAD_TEST_WORK}/trace-image-whole.png'
+mark
+key Return
+wait-log '^Added Trace Image$'
+expect-log '^Traced Image1 \(whole\): 4 lines, 0 arcs, 0 circles, 0 splines, 1 closed, '
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# 2. Image2 picked in the view; a refusal in words.
+mark
+command sketch.trace_image
+wait-log '^Command Trace Image started'
+wait-log '^Preview Trace Image: ok'
+mark
+sketch-click 40 0
+wait-log '^Trace Image image picked in the view: Image2$'
+wait-log '^Preview Trace Image: 4 lines, 0 arcs, 0 circles, 0 splines, 1 closed, '
+mark
+type-in '^Panel Trace Image input least_size at ' '50 mm'
+wait-log '^Preview Trace Image: failed: .*smaller than the least size'
+expect-no-log '^Preview Trace Image: ok'
+mark
+key Escape
+wait-log '^Command Trace Image cancelled'
+expect-undo-depth ${baseline} 0
+
+# 3. Region, Box: the left half.
+mark
+command sketch.trace_image
+wait-log '^Command Trace Image started'
+qt-choice input_mode 'Region'
+wait-idle
+mark
+sketch-drag -12 -7 0 7
+wait-log '^Trace Image region box '
+wait-log '^Preview Trace Image: 3 lines, 0 arcs, 0 circles, 0 splines, 0 closed, '
+mark
+key Escape
+wait-log '^Command Trace Image cancelled'
+expect-undo-depth ${baseline} 0
+
+# 4. Region, Paint: a stroke along the top edge, then taken back.
+mark
+command sketch.trace_image
+wait-log '^Command Trace Image started'
+qt-choice input_mode 'Region'
+wait-idle
+qt-choice input_region 'Paint'
+wait-idle
+mark
+sketch-drag -7 5 7 5
+wait-log '^Trace Image region painted: 1 strokes$'
+wait-log '^Preview Trace Image: 1 lines, 0 arcs, 0 circles, 0 splines, 0 closed, '
+mark
+sketch-move 0 -8
+key backspace
+wait-log '^Trace Image painted stroke taken back: 0 left$'
+mark
+key Escape
+wait-log '^Command Trace Image cancelled'
+expect-undo-depth ${baseline} 0
+
+# 5. Magnetic: round the plate, closed by a click on its first point.
+mark
+command sketch.trace_image
+wait-log '^Command Trace Image started'
+qt-choice input_mode 'Magnetic'
+wait-idle
+mark
+sketch-click -10 5
+wait-log '^Trace Image magnetic point 1 at '
+sketch-click 10 5
+wait-log '^Trace Image magnetic point 2 at '
+wait-log '^Preview Trace Image: ok'
+sketch-click 10 -5
+wait-log '^Trace Image magnetic point 3 at '
+mark
+sketch-move 0 -5
+wait-log '^Trace Image live path: [0-9]+ points to '
+mark
+sketch-move -9 -6
+key backspace
+wait-log '^Trace Image magnetic point taken back: 2 left$'
+mark
+sketch-click 10 -5
+wait-log '^Trace Image magnetic point 3 at '
+sketch-click -10 -5
+wait-log '^Trace Image magnetic point 4 at '
+screenshot '${MITCAD_TEST_WORK}/trace-image-magnetic.png'
+mark
+sketch-click -10 5
+wait-log '^Trace Image magnetic path closed: 4 points$'
+wait-log '^Sketch pointer of Trace Image: OK$'
+wait-log '^Added Trace Image$'
+expect-log '^Traced Image1 \(magnetic\): [0-9]+ lines, 0 arcs, 0 circles, 0 splines, 1 closed, '
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# 6. Magnetic, ended by a double-click.
+mark
+command sketch.trace_image
+wait-log '^Command Trace Image started'
+qt-choice input_mode 'Magnetic'
+wait-idle
+mark
+sketch-click -9 5
+wait-log '^Trace Image magnetic point 1 at '
+sketch-dblclick 9 5
+wait-log '^Trace Image magnetic path ended: 2 points$'
+wait-log '^Added Trace Image$'
+expect-log '^Traced Image1 \(magnetic\): [0-9]+ lines, 0 arcs, 0 circles, 0 splines, 0 closed, '
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# 7. Brush Corridor along the bottom edge.
+mark
+command sketch.trace_image
+wait-log '^Command Trace Image started'
+qt-choice input_mode 'Brush Corridor'
+wait-idle
+mark
+sketch-drag -8 -5 8 -5
+wait-log '^Trace Image corridor brushed: '
+wait-log '^Preview Trace Image: 1 lines, 0 arcs, 0 circles, 0 splines, 0 closed, '
+screenshot '${MITCAD_TEST_WORK}/trace-image-corridor.png'
+mark
+key Return
+wait-log '^Added Trace Image$'
+expect-undo-depth ${baseline} 1
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

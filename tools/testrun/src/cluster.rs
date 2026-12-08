@@ -159,6 +159,13 @@ pub struct Reading {
 
 /// The agent's JSON: `mem.total`, `mem.available` (bytes), `cores` (a
 /// load per thread) and `cpu` (the load in percent).
+///
+/// `mem.reserved_unused` (bytes) is what the node's compile and import
+/// scopes (node-run.sh's `run-p*-i*.scope` with a `MemoryMax`) may still
+/// grow into: in the kernel's available memory now, but not free for tests,
+/// so it is taken off `available` (owner 7.12.2026: compile jobs grew to
+/// 10-13 GB beside tests placed on their early, small size, and the nodes
+/// thrashed). An older agent without it counts as 0.
 pub fn parse_reading(json: &str) -> Result<Reading, String> {
     let root: Value =
         serde_json::from_str(json).map_err(|e| format!("the agent's JSON does not parse: {e}"))?;
@@ -166,6 +173,7 @@ pub fn parse_reading(json: &str) -> Result<Reading, String> {
     let (Some(total), Some(available)) = (memory("total"), memory("available")) else {
         return Err("the agent tells no memory (not sampled yet)".to_owned());
     };
+    let available = available.saturating_sub(memory("reserved_unused").unwrap_or(0));
     let threads = root["cores"].as_array().map_or(0, Vec::len);
     if threads == 0 {
         return Err("the agent tells no threads".to_owned());
@@ -867,6 +875,19 @@ mod tests {
         let ok = "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{\"a\": 1}";
         assert_eq!(body(ok), Ok("{\"a\": 1}"));
         assert!(body("HTTP/1.0 500 Oops\r\n\r\n{}").is_err());
+    }
+
+    #[test]
+    fn the_compile_scopes_unused_reservation_is_not_available() {
+        let json = r#"{"cpu": 0.0, "cores": [0.0, 0.0],
+            "mem": {"total": 17179869184, "available": 12884901888,
+                    "reserved_unused": 8589934592}}"#;
+        assert_eq!(parse_reading(json).unwrap().available, 4 << 30);
+        // More reserved than available: nothing is left, never below 0.
+        let json = r#"{"cpu": 0.0, "cores": [0.0],
+            "mem": {"total": 17179869184, "available": 4294967296,
+                    "reserved_unused": 13958643712}}"#;
+        assert_eq!(parse_reading(json).unwrap().available, 0);
     }
 
     #[test]

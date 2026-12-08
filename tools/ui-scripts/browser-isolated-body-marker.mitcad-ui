@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: MIT
+# The Browser's isolated body marker (mitcad#3604, GitHub mitcad/Mitcad#1213)
+# on the design of tools/ui-scripts/browser-isolated-body-marker.json: Base
+# (F2.b0) in the root, and Bolt:1 (O1) and Bolt:2 (O2), two occurrences of
+# Bolt, whose body is Shank (F1.b0). Seen from above, left to right: Base,
+# Bolt:1, Bolt:2.
+#   0. Nothing isolated: no row has the marker.
+#   1. Isolate from the view's menu on Bolt:1's Shank: only that row is
+#      marked (not Bolt:2's Shank, the same body in the other placement, nor
+#      Bolt:1 or Base), the tooltip "Isolated body"; left of the eye, the eye
+#      left of the name, the eyes in one line. A click on its eye hides it
+#      and the marker stays; another click shows it.
+#   2. Isolate Component on the same pick: Bolt:1's row is marked ("Isolated
+#      component"), its Shank no longer.
+#   3. Isolate on the pick again, then Unisolate: the marker goes; Undo
+#      brings it back, Redo takes it away.
+#   4. Bolt:2's Shank and Base selected in the view, Isolate from the menu:
+#      both marked (a top-level body and one of two placements), not
+#      Bolt:1's Shank nor Bolt:2.
+#   5. Base's Selectable off from its row: both markers, the filter nearest
+#      the eye and the crossed pointer left of it, each with its tooltip;
+#      the eyes still in one line.
+#   6. Preferences › Display › Browser Show eye: Right. Both markers left of
+#      Base's eye in the column, the name before them; the eye column where
+#      it is on the other rows; a click on Base's eye takes it out of the
+#      isolation (the marker goes), Undo brings it back.
+#   7. Selectable on again, Unisolate, and the eye back in Classic.
+# Run in the Floating and the Docked layout by
+# tools/ui-browser-isolated-body-marker-test.sh (Linux) and in the Floating
+# layout by tools/ui-macos-browser-isolated-body-marker-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+sleep 300
+
+# 0. Nothing isolated.
+expect-ever '^Browser controls: activate classic, eye classic$'
+expect-ever '^Browser Root/Bolt:2/Bodies/Shank at ' 30
+expect-ever '^Body F1[.]b0 in O1 at ' 30
+expect-never '^Browser isolated marker '
+
+# 1. Isolate from the view's menu on Bolt:1's Shank: only that row marked.
+mark
+click-logged '^Body F1[.]b0 in O1 at ' right
+wait-log '^Context menu: ' 20
+popup 'Isolate'
+wait-log '^Isolated body F1[.]b0 in O1$'
+wait-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: shown$'
+wait-log '^Browser eye Root/Bodies/Base: isolated out$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Bolt:2/Bodies/Shank: shown$'
+expect-no-log '^Browser isolated marker Root/Bolt:1: shown$'
+expect-no-log '^Browser isolated marker Root/Bodies/Base: shown$'
+expect-ever '^Browser isolated marker Root/Bolt:1/Bodies/Shank tooltip "Isolated body"$' 10
+# Left of the eye, the eye left of the name (Classic).
+capture markerRight '^Browser isolated marker Root/Bolt:1/Bodies/Shank spans [0-9]+-([0-9]+), eye '
+capture eyeLeft '^Browser isolated marker Root/Bolt:1/Bodies/Shank spans [^,]+, eye ([0-9]+)-'
+capture eyeRight '^Browser isolated marker Root/Bolt:1/Bodies/Shank spans [^,]+, eye [0-9]+-([0-9]+), name '
+capture nameLeft '^Browser isolated marker Root/Bolt:1/Bodies/Shank spans [^,]+, eye [^,]+, name ([0-9]+)-'
+expect-less ${markerRight} ${eyeLeft}
+expect-less ${eyeRight} ${nameLeft}
+# The eyes in one line, marked or not.
+capture eye '^Browser eye Root/Bolt:1/Bodies/Shank at ([0-9]+),'
+capture otherEye '^Browser eye Root/Bolt:2/Bodies/Shank at ([0-9]+),'
+expect-near ${eye} ${otherEye} 0 0.5
+# Its eye still clicks: hidden by its light bulb, it keeps the marker.
+mark
+click-logged '^Browser eye Root/Bolt:1/Bodies/Shank at '
+wait-log '^Visibility Root/Bolt:1/Bodies/Shank: hidden$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: hidden$'
+mark
+click-logged '^Browser eye Root/Bolt:1/Bodies/Shank at '
+wait-log '^Visibility Root/Bolt:1/Bodies/Shank: shown$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: hidden$'
+
+# 2. Isolate Component on the same pick: the occurrence's row marked.
+mark
+click-logged '^Body F1[.]b0 in O1 at ' right
+wait-log '^Context menu: ' 20
+popup 'Isolate Component'
+wait-log '^Isolated component '
+wait-log '^Browser isolated marker Root/Bolt:1: shown$'
+wait-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: hidden$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Bolt:2'
+expect-ever '^Browser isolated marker Root/Bolt:1 tooltip "Isolated component"$' 10
+
+# 3. The body again, then Unisolate; Undo and Redo follow the isolation.
+mark
+click-logged '^Body F1[.]b0 in O1 at ' right
+wait-log '^Context menu: ' 20
+popup 'Isolate'
+wait-log '^Isolated body F1[.]b0 in O1$'
+wait-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: shown$'
+wait-log '^Browser isolated marker Root/Bolt:1: hidden$'
+wait-idle
+mark
+command view.unisolate
+wait-log '^Unisolated$'
+wait-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: hidden$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Unisolate'
+wait-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: shown$'
+wait-idle
+expect-no-log '^Browser isolated marker Root/Bolt:2/Bodies/Shank: shown$'
+mark
+command edit.redo
+wait-log '^Redo: Unisolate'
+wait-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: hidden$'
+wait-idle
+
+# 4. Two bodies selected in the view and Isolate from its menu: a top-level
+#    body and one of two placements, each marked. Bolt:2 first, at the
+#    right, before a selection card can float over that side.
+focus-widget modelView
+key Escape
+wait-idle
+mark
+click-logged '^Body F1[.]b0 in O2 at '
+wait-log '^Selected: 1 '
+wait-idle
+click-logged '^Body F2[.]b0 at ' left ctrl
+wait-log '^Selected: 2 '
+wait-idle
+mark
+click-logged '^Body F2[.]b0 at ' right
+wait-log '^Context menu: ' 20
+popup 'Isolate'
+wait-log '^Isolated body '
+wait-log '^Browser isolated marker Root/Bodies/Base: shown$'
+wait-log '^Browser isolated marker Root/Bolt:2/Bodies/Shank: shown$'
+wait-log '^Browser eye Root/Bolt:1/Bodies/Shank: isolated out$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Bolt:1/Bodies/Shank: shown$'
+expect-no-log '^Browser isolated marker Root/Bolt:2: shown$'
+focus-widget modelView
+key Escape
+wait-idle
+
+# 5. Base not selectable as well: both markers, the filter nearest the eye.
+mark
+context-menu-logged '^Browser Root/Bodies/Base at ' 'Selectable'
+wait-log '^Selectable Root/Bodies/Base: off$'
+wait-log '^Browser unselectable marker Root/Bodies/Base: shown$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Bodies/Base: hidden$'
+capture offRight '^Browser unselectable marker Root/Bodies/Base spans [0-9]+-([0-9]+), eye '
+capture isoLeft '^Browser isolated marker Root/Bodies/Base spans ([0-9]+)-'
+capture isoRight '^Browser isolated marker Root/Bodies/Base spans [0-9]+-([0-9]+), eye '
+capture eyeLeft '^Browser isolated marker Root/Bodies/Base spans [^,]+, eye ([0-9]+)-'
+capture eyeRight '^Browser isolated marker Root/Bodies/Base spans [^,]+, eye [0-9]+-([0-9]+), name '
+capture nameLeft '^Browser isolated marker Root/Bodies/Base spans [^,]+, eye [^,]+, name ([0-9]+)-'
+expect-less ${offRight} ${isoLeft}
+expect-less ${isoRight} ${eyeLeft}
+expect-less ${eyeRight} ${nameLeft}
+expect-ever '^Browser isolated marker Root/Bodies/Base tooltip "Isolated body"$' 10
+expect-ever '^Browser unselectable marker Root/Bodies/Base tooltip "Not selectable in the view"$' 10
+# The eyes in one line: Base's and Bolt:2's Bodies folder's, one level
+# deep alike; Bolt:2's Shank's with Bolt:1's.
+capture baseEye '^Browser eye Root/Bodies/Base at ([0-9]+),'
+capture folderEye '^Browser eye Root/Bolt:2/Bodies at ([0-9]+),'
+expect-near ${baseEye} ${folderEye} 0 0.5
+capture shankEye '^Browser eye Root/Bolt:2/Bodies/Shank at ([0-9]+),'
+capture otherEye '^Browser eye Root/Bolt:1/Bodies/Shank at ([0-9]+),'
+expect-near ${shankEye} ${otherEye} 0 0.5
+
+# 6. The eye on the right: both markers left of it in the column.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property browserEyePlace currentIndex 0
+qt-choice browserEyePlace 'Right'
+key Return
+wait-log '^Preferences: browser show eye right$'
+focus-main
+wait-log '^Browser controls: activate classic, eye right$'
+wait-idle
+sleep 500
+capture offLeft '^Browser unselectable marker Root/Bodies/Base spans ([0-9]+)-'
+capture offRight '^Browser unselectable marker Root/Bodies/Base spans [0-9]+-([0-9]+), eye '
+capture isoLeft '^Browser isolated marker Root/Bodies/Base spans ([0-9]+)-'
+capture isoRight '^Browser isolated marker Root/Bodies/Base spans [0-9]+-([0-9]+), eye '
+capture eyeLeft '^Browser isolated marker Root/Bodies/Base spans [^,]+, eye ([0-9]+)-'
+capture nameRight '^Browser isolated marker Root/Bodies/Base spans [^,]+, eye [^,]+, name [0-9]+-([0-9]+)$'
+expect-less ${offRight} ${isoLeft}
+expect-less ${isoRight} ${eyeLeft}
+expect-less ${nameRight} ${offLeft}
+# The eye column where it is on the other rows.
+capture baseEye '^Browser eye Root/Bodies/Base at ([0-9]+),'
+capture shankEye '^Browser eye Root/Bolt:1/Bodies/Shank at ([0-9]+),'
+expect-near ${baseEye} ${shankEye} 0 1
+# Base's eye clicks: one of two isolated items, it leaves the isolation.
+mark
+click-logged '^Browser eye Root/Bodies/Base at '
+wait-log '^Isolation: removed Root/Bodies/Base$'
+wait-log '^Browser isolated marker Root/Bodies/Base: hidden$'
+wait-idle
+expect-no-log '^Browser unselectable marker Root/Bodies/Base: hidden$'
+mark
+command edit.undo
+wait-log '^Browser isolated marker Root/Bodies/Base: shown$'
+wait-idle
+
+# 7. Selectable on, Unisolate, and the eye back in Classic.
+mark
+context-menu-logged '^Browser Root/Bodies/Base at ' 'Selectable'
+wait-log '^Selectable Root/Bodies/Base: on$'
+wait-log '^Browser unselectable marker Root/Bodies/Base: hidden$'
+wait-idle
+mark
+command view.unisolate
+wait-log '^Unisolated$'
+wait-log '^Browser isolated marker Root/Bodies/Base: hidden$'
+wait-log '^Browser isolated marker Root/Bolt:2/Bodies/Shank: hidden$'
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice browserEyePlace 'Classic'
+key Return
+wait-log '^Preferences: browser show eye classic$'
+focus-main
+wait-log '^Browser controls: activate classic, eye classic$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

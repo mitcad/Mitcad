@@ -274,6 +274,14 @@ in the OCCT lab on the chain with 3304 (lab case
   refused on the build before 3304, and their runs on a build with it are
   still to be made.
 
+## Fourth round: the items run with MitCad (mitcad#3484)
+
+The named stress scripts were run with mitcad-cli on dev 40103d819d; the
+notch wall's edge on the torus is solved by port patch 3484, and the
+variable-radius items build with MitCad. The results, and the thin and
+small tori left, are in
+[fillet-rim-and-notch-wall-beside-a-torus-seam-3484.md](fillet-rim-and-notch-wall-beside-a-torus-seam-3484.md).
+
 ## Reports and tests
 
 - `geometry.port.3304`

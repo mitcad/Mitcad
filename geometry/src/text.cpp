@@ -65,21 +65,13 @@ constexpr unsigned int kResolution = 4800;
 constexpr double kPixelsPerEm = kResolution;
 constexpr double kUnitsPerEm = 64.0 * kResolution;
 
-// OCCT's FreeType font with its glyph loading exposed.
+// OCCT's FreeType font with its glyph loading exposed. A character the font
+// lacks comes from OCCT's fallback face of its script, an Arabic letter's
+// too since port patch 3561 (mitcad#3561; before it, the Arabic entry lay
+// past OCCT's array of those faces and the outlines crashed, mitcad#3514).
 class OutlineFont : public Font_FTFont {
 public:
-  // Readies the font for a character, before its glyph is loaded. OCCT
-  // takes a character the font lacks from a fallback face of its script,
-  // but its array of those faces has one entry too few
-  // (Font_UnicodeSubset_NB equals Font_UnicodeSubset_Arabic): the entry of
-  // an Arabic letter lies past it, on the font's own face pointer, which
-  // was then used as a font, and the outlines crashed (mitcad#3514). An
-  // Arabic letter the font lacks takes the font's own missing glyph.
-  void prepare(char32_t c) { SetUseUnicodeSubsetFallback(fallback_ && !IsCharFromArabic(c)); }
   bool load(char32_t c) { return loadGlyph(c); }
-
-private:
-  bool fallback_ = ToUseUnicodeSubsetFallback();
 };
 
 struct Loaded {
@@ -582,7 +574,6 @@ TextOutlines text_outlines(const std::string& family, bool bold, bool italic, co
     const char32_t c = chars[i];
     if (c != U'\n' && c != U'\r') {
       const char32_t next = i + 1 < chars.size() && chars[i + 1] != U'\n' ? chars[i + 1] : 0;
-      font.prepare(c);
       if (const FT_Outline* outline = font.renderGlyphOutline(c)) {
         glyph.contours = contours_of(outline);
       }

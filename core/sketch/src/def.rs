@@ -1156,7 +1156,17 @@ impl SketchDef {
                 pattern::check_value(slot, v).map_err(|e| format!("{} {e}", name(*id)))?;
                 values.push(v);
             }
-            out.extend(pattern.bindings(&values, &index));
+            // A size increment leaves every copy a size (mitcad#3525).
+            if let (Some(k), Some(step)) = (pattern.size_dimension(), values.get(2))
+                && let Some(base) = self
+                    .dimensions
+                    .iter()
+                    .find(|d| d.id == k)
+                    .and_then(|d| d.value)
+            {
+                pattern.check_increment(value(base)?, *step)?;
+            }
+            out.extend(pattern.bindings(&values, &index, &self.dimensions));
         }
         // Block instances keep their block's shape (mitcad#2110).
         out.extend(self.block_bindings());
@@ -1833,8 +1843,28 @@ impl<P> SketchDef<P> {
                 let about = if axis.is_position() { ANY } else { LINE };
                 check_kinds(&index, &id.to_string(), &[(*axis, about)])
             }
-            _ => Ok(()),
+            // A handle the spline does not have, or the other side of the
+            // same fit point (mitcad#3619): the solver would only call it
+            // an invalid value.
+            kind => crate::spline_handles::check_constraint(
+                &index,
+                &self.equations,
+                &id.to_string(),
+                kind,
+            ),
         }
+    }
+
+    /// A new dimension's tangent handles (mitcad#3619), refused in words
+    /// before the sketch is solved with it, as
+    /// [`SketchDef::check_new_constraint`] refuses a constraint's.
+    pub fn check_new_dimension(
+        &self,
+        id: ConstraintUid,
+        kind: &DimensionKind,
+    ) -> Result<(), String> {
+        let index = EntityIndex::new(&self.entities);
+        crate::spline_handles::check_dimension(&index, &self.equations, &id.to_string(), kind)
     }
 
     /// Whether the plane takes the origin chosen on it (mitcad#3204,
@@ -2127,6 +2157,19 @@ impl<P> SketchDef<P> {
                 } => {
                     crate::spacing::check(&index, &what, anchors, *mode, *direction)?;
                 }
+                // Tangent handles of fit point splines (mitcad#3619).
+                K::HandleHorizontal { .. }
+                | K::HandleVertical { .. }
+                | K::HandleParallel { .. }
+                | K::HandlePerpendicular { .. }
+                | K::HandleEqual { .. } => {
+                    crate::spline_handles::check_constraint(
+                        &index,
+                        &self.equations,
+                        &what,
+                        &c.kind,
+                    )?;
+                }
             }
             let refs = c.kind.refs();
             if refs.windows(2).any(|w| w[0] == w[1]) || mid_with_own_curve(&refs) {
@@ -2220,6 +2263,16 @@ impl<P> SketchDef<P> {
                     }
                     vec![(cv(*circle), ROUND), (p(*point), ANY)]
                 }
+                // Tangent handles of fit point splines (mitcad#3619).
+                D::HandleLength { .. } | D::HandleAngle { .. } => {
+                    crate::spline_handles::check_dimension(
+                        &index,
+                        &self.equations,
+                        &what,
+                        &d.kind,
+                    )?;
+                    Vec::new()
+                }
             };
             check_kinds(&index, &what, &refs)?;
             if let Some(text) = d.text
@@ -2250,6 +2303,16 @@ impl<P> SketchDef<P> {
                 return Err(format!("pattern {} is used more than once or is k0", p.id));
             }
             p.check(&index)?;
+            // A size increment's dimension sizes an original circle
+            // (mitcad#3525).
+            if let Some(k) = p.size_dimension()
+                && p.sized_circle(&self.dimensions, &index).is_none()
+            {
+                return Err(format!(
+                    "pattern {}: the size increment's {k} is no diameter or radius of a patterned circle",
+                    p.id
+                ));
+            }
         }
         for o in &self.offsets {
             if o.id.0 == 0 || !constraint_ids.insert(o.id) {

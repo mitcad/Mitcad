@@ -21,7 +21,7 @@ type 5
 expect-log 'Preview Extrude: failed'
 expect-log 'Cut target C0@: eligible, unchecked, outside'
 expect-no-log 'Extrude: automatic Operation'
-expect-no-log 'Extrude Local bodies: .*body F4.b0|Extrude Local bodies: .*body F5.b0'
+expect-no-log 'Extrude Local Bodies: .*body F4.b0|Extrude Local Bodies: .*body F5.b0'
 mark
 focus-widget input_distance
 key ctrl+a

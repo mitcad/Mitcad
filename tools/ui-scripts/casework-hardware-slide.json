@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic drawer slide of the Casework hardware UI test (mitcad#3737, tools/ui-scripts/casework-hardware.mitcad-ui; no supplier's files): a member 450 long along +X, 12.7 thick along +Y and 45 high from the origin, and its mount frame side at the origin, z towards the cabinet's side (-Y), x along the slide, as the generic slide of the component library has it (tools/libraries/profiles/cabinet-hardware.json). 450 x 12.7 x 45 = 257175 mm3."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 450, "width": 12.7, "height": 45, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 0], "normal": [0, -1, 0], "x_axis": [1, 0, 0]},
+    "mount": {"name": "side", "kind": "face"}}},
+  {"expect": {"bodies": 1}}
+]

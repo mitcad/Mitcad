@@ -4,13 +4,15 @@
 //! `G 1/4` and `1/4-18 NPT`, with the basic dimensions of the standard's
 //! profile, in millimetres: the 60-degree profile of ISO 68-1 (ISO metric
 //! and Unified), the 55-degree Whitworth profile (BSW, BSF and the parallel
-//! pipe threads G of ISO 228-1), the taper pipe threads tapered 1:16 on
-//! the diameter (mitcad#733): NPT's 60-degree profile (ASME B1.20.1, its
-//! size at the pipe's outside diameter) and the 55-degree one of ISO 7-1
-//! (`R 1/2` external, `Rc 1/2` internal), the tyre valve threads of ISO
-//! 4570 (`5V1`, `8V1`; the 60-degree profile) and the metric trapezoidal
-//! threads of ISO 2904 (`Tr8x1.5`, a multi-start one by its lead and pitch
-//! `Tr10x4(P2)`; the 30-degree profile of ISO 2901). A custom thread
+//! pipe threads G of ISO 228-1, with G 1 3/8, G 3 1/4 and G 3 3/4 of the
+//! older British Standard Pipe series, mitcad#3569), the taper pipe
+//! threads tapered 1:16 on the diameter (mitcad#733): NPT's 60-degree
+//! profile (ASME B1.20.1, its size at the pipe's outside diameter) and
+//! the 55-degree one of ISO 7-1 (`R 1/2` external, `Rc 1/2` internal), the
+//! tyre valve threads of ISO 4570 (`5V1`, `8V1`; the 60-degree profile)
+//! and the metric trapezoidal threads of ISO 2904 (`Tr8x1.5`, a
+//! multi-start one by its lead and pitch `Tr10x4(P2)`; the 30-degree
+//! profile of ISO 2901). A custom thread
 //! (mitcad#893) is not in the table: its major diameter and pitch are given
 //! ([`ThreadData::custom`]), on the 60-degree profile.
 
@@ -27,7 +29,8 @@ pub enum ThreadStandard {
     IsoMetric,
     Unified,
     /// British Standard Whitworth (BSW), Fine (BSF) and Pipe (G, parallel):
-    /// the 55-degree profile (mitcad#4).
+    /// the 55-degree profile (mitcad#4), modelled with flat crests and
+    /// roots (mitcad#3606).
     Whitworth,
     /// American National Standard taper pipe threads (mitcad#4), tapered
     /// 1:16 on the diameter (mitcad#733).
@@ -45,7 +48,8 @@ pub enum ThreadStandard {
     Trapezoidal,
     /// ISO 7-1 taper pipe threads (BSPT): `R 1/2` external, `Rc 1/2`
     /// internal, the 55-degree profile tapered 1:16 on the diameter
-    /// (mitcad#733); cosmetic only.
+    /// (mitcad#733); modelled only tapered, with flat crests and roots
+    /// (mitcad#3606).
     IsoTaper,
     /// A thread of a major diameter and pitch of one's own (mitcad#893):
     /// not in the table, the 60-degree profile of ISO 68-1 at that size
@@ -761,29 +765,27 @@ impl ThreadStandard {
         }
     }
 
-    /// Whether a modelled thread can be cut: the geometry cuts the
-    /// 60-degree basic profile, straight or tapered (NPT, mitcad#733), and
-    /// the 30-degree trapezoidal one (mitcad#893), which the Whitworth and
-    /// ISO 7-1 (55 degrees) threads are not.
-    pub fn check_modeled(self) -> Result<(), String> {
+    /// Whether a modelled thread of the standard can be cut, `taper` when
+    /// it is to taper (mitcad#733). The geometry cuts every standard's
+    /// profile at its [`flank_angle`](Self::flank_angle): the 60-degree
+    /// one, the 30-degree trapezoidal one (mitcad#893) and the 55-degree
+    /// one of the Whitworth and ISO 7-1 threads (mitcad#3606), each with
+    /// flat crests and roots on its diameters. A taper pipe thread (NPT,
+    /// ISO 7-1) is cut only tapered: without `taper` (threads saved before)
+    /// it is straight, which its standard does not know.
+    pub fn check_modeled(self, taper: bool) -> Result<(), String> {
         match self {
-            Self::IsoMetric
-            | Self::Unified
-            | Self::TyreValve
-            | Self::FormingScrew
-            | Self::Npt
-            | Self::Trapezoidal
-            | Self::Custom => Ok(()),
-            Self::Whitworth => Err(
-                "a Whitworth thread cannot be modeled: Mitcad cuts the 60-degree and the \
-                 trapezoidal profiles; make it cosmetic"
+            Self::Npt if !taper => Err(
+                "an NPT thread cannot be modeled straight: Mitcad cuts it tapered (`taper`); make \
+                 it cosmetic or tapered"
                     .to_owned(),
             ),
-            Self::IsoTaper => Err(
-                "an ISO 7-1 taper pipe thread cannot be modeled: Mitcad cuts the 60-degree and \
-                 the trapezoidal profiles; make it cosmetic"
+            Self::IsoTaper if !taper => Err(
+                "an ISO 7-1 thread cannot be modeled straight: MitCad cuts it tapered; make it \
+                 cosmetic or tapered"
                     .to_owned(),
             ),
+            _ => Ok(()),
         }
     }
 
@@ -1026,7 +1028,7 @@ mod tests {
             "Metric Forming Screw Threads"
         );
         assert!(check_class(ThreadStandard::FormingScrew, "6g", Some(false)).is_ok());
-        assert!(ThreadStandard::FormingScrew.check_modeled().is_ok());
+        assert!(ThreadStandard::FormingScrew.check_modeled(false).is_ok());
     }
 
     #[test]
@@ -1073,7 +1075,7 @@ mod tests {
         assert!(check_class(ThreadStandard::Trapezoidal, "7H", Some(true)).is_ok());
         assert!(check_class(ThreadStandard::Trapezoidal, "6g", None).is_err());
         // Modelled with ISO 2901's profile (mitcad#893).
-        assert!(ThreadStandard::Trapezoidal.check_modeled().is_ok());
+        assert!(ThreadStandard::Trapezoidal.check_modeled(false).is_ok());
         assert!(close(
             ThreadStandard::Trapezoidal.flank_angle(),
             15f64.to_radians()
@@ -1168,7 +1170,7 @@ mod tests {
         assert!(sizes(ThreadStandard::Custom).is_empty());
         let (external, internal) = classes(ThreadStandard::Custom);
         assert!(external.is_empty() && internal.is_empty());
-        assert!(ThreadStandard::Custom.check_modeled().is_ok());
+        assert!(ThreadStandard::Custom.check_modeled(false).is_ok());
         assert!(!ThreadStandard::ALL.contains(&ThreadStandard::Custom));
         assert_eq!(ThreadStandard::Custom.title(), "Custom");
     }
@@ -1259,6 +1261,42 @@ mod tests {
         let pipe = lookup(ThreadStandard::Whitworth, "G1/4").unwrap();
         assert_eq!(pipe.designation, "G 1/4");
         assert!(close(pipe.major, 13.157) && close(pipe.pitch, 25.4 / 19.0));
+        // The three sizes of the older British Standard Pipe series that
+        // fitting catalogues still list beside ISO 228-1's (mitcad#3569),
+        // 11 threads per inch, their basic minor diameters D - 2 h.
+        for (designation, major, minor) in [
+            ("G 1 3/8", 44.323, 41.366),
+            ("G 3 1/4", 93.980, 91.023),
+            ("G 3 3/4", 106.680, 103.723),
+        ] {
+            let g = lookup(ThreadStandard::Whitworth, designation).unwrap();
+            assert_eq!(g.designation, designation);
+            assert!(close(g.major, major), "{designation}: {}", g.major);
+            assert!(close(g.pitch, 25.4 / 11.0), "{designation}: {}", g.pitch);
+            assert!((g.minor - minor).abs() < 1e-3, "{designation}: {}", g.minor);
+            assert!(
+                close(g.minor, major - 2.0 * 0.640327 * 25.4 / 11.0),
+                "{designation}: {}",
+                g.minor
+            );
+        }
+        // Listed in nominal size order among the pipe sizes, each with its
+        // own designation.
+        let pipes: Vec<SizeEntry> = sizes(ThreadStandard::Whitworth)
+            .into_iter()
+            .filter(|s| s.size.starts_with("G "))
+            .collect();
+        let names: Vec<&str> = pipes.iter().map(|s| s.size.as_str()).collect();
+        for (before, size, after) in [
+            ("G 1 1/4", "G 1 3/8", "G 1 1/2"),
+            ("G 3", "G 3 1/4", "G 3 1/2"),
+            ("G 3 1/2", "G 3 3/4", "G 4"),
+        ] {
+            let at = names.iter().position(|n| *n == size).unwrap();
+            assert_eq!((names[at - 1], names[at + 1]), (before, after), "{names:?}");
+            assert_eq!(pipes[at].designations, [size]);
+        }
+        assert!(pipes.windows(2).all(|w| w[0].major < w[1].major));
         // NPT at the pipe's outside diameter, h = 0.8 P.
         let npt = lookup(ThreadStandard::Npt, "1 1/4-11.5 NPT").unwrap();
         assert!(close(npt.major, 1.66 * 25.4) && close(npt.depth, 0.8 * 25.4 / 11.5));
@@ -1269,12 +1307,37 @@ mod tests {
         assert!(close(valve.major, 7.798) && close(valve.pitch, 0.794));
         assert!(close(valve.depth, 0.625 * 3f64.sqrt() / 2.0 * 0.794));
         assert!(lookup(ThreadStandard::TyreValve, "8V9").is_err());
-        assert!(ThreadStandard::TyreValve.check_modeled().is_ok());
-        // The geometry cuts 60-degree threads, straight or tapered.
-        assert!(ThreadStandard::Unified.check_modeled().is_ok());
-        assert!(ThreadStandard::Whitworth.check_modeled().is_err());
-        assert!(ThreadStandard::Npt.check_modeled().is_ok());
-        assert!(ThreadStandard::IsoTaper.check_modeled().is_err());
+        assert!(ThreadStandard::TyreValve.check_modeled(false).is_ok());
+        // The geometry cuts 60-degree threads, straight or tapered, and the
+        // 55-degree Whitworth and ISO 7-1 ones (mitcad#3606); a taper pipe
+        // thread only tapered.
+        assert!(ThreadStandard::Unified.check_modeled(false).is_ok());
+        assert!(ThreadStandard::Whitworth.check_modeled(false).is_ok());
+        assert!(ThreadStandard::Npt.check_modeled(true).is_ok());
+        assert!(ThreadStandard::IsoTaper.check_modeled(true).is_ok());
+        let straight = ThreadStandard::Npt.check_modeled(false).unwrap_err();
+        assert!(
+            straight.contains("cannot be modeled straight"),
+            "{straight}"
+        );
+        let straight = ThreadStandard::IsoTaper.check_modeled(false).unwrap_err();
+        assert!(
+            straight.contains("an ISO 7-1 thread cannot be modeled straight"),
+            "{straight}"
+        );
+        // 55 degrees: flanks at 27.5 degrees to the radius, h = 0.640327 P
+        // deep, half a pitch wide at the pitch diameter, so that the flat
+        // crests and roots are P/6 wide, the standard's truncation
+        // (3/4-12 BSF: d 19.050, d2 17.695, d1 16.339, flats 0.353).
+        let bsf = lookup(ThreadStandard::Whitworth, "3/4-12 BSF").unwrap();
+        let flank = bsf.flank_angle();
+        assert!((flank - 27.5f64.to_radians()).abs() < 1e-12);
+        assert!((bsf.major - 19.05).abs() < 1e-9);
+        assert!((bsf.pitch_diameter - 17.6946).abs() < 1e-4);
+        assert!((bsf.minor - 16.3393).abs() < 1e-4);
+        let flat = bsf.pitch / 2.0 - (bsf.major - bsf.minor) / 2.0 * flank.tan();
+        assert!((flat - bsf.pitch / 6.0).abs() < 1e-6, "{flat}");
+        assert!((flat - 0.3528).abs() < 1e-4, "{flat}");
     }
 
     #[test]

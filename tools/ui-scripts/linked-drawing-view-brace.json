@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The linked design of tools/ui-linked-drawing-view-test.sh (mitcad#3661): a 40 x 30 x 20 mm box at the origin, Body1, with its drawing Brace (D1, A3): a front view at 1:1 (view 1) and a note BRACE. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
+  {"expect": {"bodies": 1}},
+  {"cmd": "add_drawing", "name": "Brace", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [150, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "at": [140, 90], "text": "BRACE"}
+]

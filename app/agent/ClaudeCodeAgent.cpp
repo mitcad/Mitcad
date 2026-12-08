@@ -12,6 +12,8 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QTimer>
+#include <QUuid>
+#include <utility>
 #include <QtLogging>
 
 #ifndef Q_OS_WIN
@@ -53,6 +55,8 @@ ClaudeCodeAgent::ClaudeCodeAgent(const QString& program, const QString& id, cons
   connect(m_stopTimer, &QTimer::timeout, this, [this] {
     if (running()) {
       qInfo().noquote() << QStringLiteral("Chat: Claude Code did not stop its turn in %1 ms; ending it").arg(kStopMs);
+      emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
+                       {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
       m_process->kill();
     }
   });
@@ -345,6 +349,11 @@ bool ClaudeCodeAgent::start(const Start& start, QString* error) {
   m_pending.clear();
   m_errors.clear();
   m_stopping = false;
+  m_steeringSupported = false;
+  m_interruptReceipts = false;
+  m_pendingSteering.clear();
+  m_interrupt.clear();
+  m_stoppedTurn = {};
   m_process = new QProcess(this);
   m_process->setProgram(m_program);
   m_process->setArguments(arguments);
@@ -382,6 +391,22 @@ bool ClaudeCodeAgent::start(const Start& start, QString* error) {
 }
 
 bool ClaudeCodeAgent::send(const Message& message, QString* error) {
+  return submit(message, {}, error);
+}
+
+bool ClaudeCodeAgent::steer(const QString& id, const Message& message) {
+  if (!running() || !m_steeringSupported || !m_pendingSteering.isEmpty() || m_stopping) {
+    return false;
+  }
+  m_pendingSteering = id;
+  QString error;
+  if (!submit(message, id, &error)) {
+    confirmSteering(QStringLiteral("uncertain"), error);
+  }
+  return true;
+}
+
+bool ClaudeCodeAgent::submit(const Message& message, const QString& id, QString* error) {
   if (!running()) {
     if (error != nullptr) {
       *error = tr("Claude Code is not running.");
@@ -395,6 +420,7 @@ bool ClaudeCodeAgent::send(const Message& message, QString* error) {
   }
   const QJsonObject answer = chatRequest({{QStringLiteral("op"), QStringLiteral("claude_message")},
                                          {QStringLiteral("text"), message.text},
+                                         {QStringLiteral("steering_id"), id},
                                          {QStringLiteral("context"), message.context},
                                          {QStringLiteral("handoff"), message.handoff},
                                          {QStringLiteral("images"), pictures}});
@@ -427,11 +453,7 @@ void ClaudeCodeAgent::readOutput() {
       const QJsonArray panelEvents = QJsonDocument::fromJson(QByteArray::fromStdString(events)).array();
       for (const QJsonValue& value : panelEvents) {
         const QJsonObject item = value.toObject();
-        if (item.value(QStringLiteral("kind")).toString() == QStringLiteral("turn_end")) {
-          m_stopTimer->stop();
-          m_stopping = false;
-        }
-        emit panelEvent(item);
+        handleOutput(item);
         if (m_process != reading) {
           return; // the conversation was ended meanwhile
         }
@@ -448,6 +470,67 @@ void ClaudeCodeAgent::readOutput() {
   }
 }
 
+void ClaudeCodeAgent::confirmSteering(const QString& state, const QString& text) {
+  if (m_pendingSteering.isEmpty()) {
+    return;
+  }
+  const QString id = std::exchange(m_pendingSteering, {});
+  emit panelEvent({{QStringLiteral("kind"), QStringLiteral("steering")}, {QStringLiteral("id"), id},
+                   {QStringLiteral("state"), state}, {QStringLiteral("text"), text}});
+}
+
+void ClaudeCodeAgent::finishStop() {
+  if (m_stoppedTurn.isEmpty() || !m_interrupt.isEmpty()) {
+    return;
+  }
+  m_stopTimer->stop();
+  m_stopping = false;
+  const QJsonObject turn = std::exchange(m_stoppedTurn, {});
+  emit panelEvent(turn);
+}
+
+void ClaudeCodeAgent::handleOutput(const QJsonObject& item) {
+  const QString kind = item.value(QStringLiteral("kind")).toString();
+  if (kind == QStringLiteral("init")) {
+    const QJsonArray capabilities = item.value(QStringLiteral("capabilities")).toArray();
+    m_interruptReceipts = capabilities.contains(QStringLiteral("interrupt_receipt_v1")) &&
+                          capabilities.contains(QStringLiteral("interrupt_cancel_queued_v1"));
+    m_steeringSupported = m_interruptReceipts && capabilities.contains(QStringLiteral("msg_lifecycle_v1"));
+  } else if (kind == QStringLiteral("steering")) {
+    if (item.value(QStringLiteral("id")).toString() == m_pendingSteering) {
+      confirmSteering(QStringLiteral("accepted"));
+    }
+    return;
+  } else if (kind == QStringLiteral("interrupt_receipt")) {
+    if (m_interrupt.isEmpty() || item.value(QStringLiteral("id")).toString() != m_interrupt) {
+      return;
+    }
+    m_interrupt.clear();
+    const QJsonArray cancelled = item.value(QStringLiteral("cancelled")).toArray();
+    const QJsonArray stillQueued = item.value(QStringLiteral("still_queued")).toArray();
+    if (cancelled.contains(m_pendingSteering) && !stillQueued.contains(m_pendingSteering)) {
+      confirmSteering(QStringLiteral("paused"));
+    } else if (!m_pendingSteering.isEmpty()) {
+      confirmSteering(QStringLiteral("uncertain"), tr("Claude Code did not confirm cancellation of the correction."));
+      emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
+                       {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
+      m_process->kill();
+      return;
+    }
+    if (!item.value(QStringLiteral("success")).toBool() && m_stoppedTurn.isEmpty()) {
+      emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
+                       {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
+    }
+    finishStop();
+    return;
+  } else if (kind == QStringLiteral("turn_end") && m_stopping) {
+    m_stoppedTurn = item;
+    finishStop();
+    return;
+  }
+  emit panelEvent(item);
+}
+
 void ClaudeCodeAgent::processEnded(int code) {
   QProcess* process = m_process;
   if (process == nullptr) {
@@ -460,6 +543,11 @@ void ClaudeCodeAgent::processEnded(int code) {
       return; // the conversation was ended meanwhile
     }
   }
+  if (!m_interrupt.isEmpty()) {
+    emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
+                     {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
+  }
+  confirmSteering(QStringLiteral("uncertain"), tr("Claude Code ended before confirming the correction."));
   const bool stopped = m_stopping;
   const QString errors = lastLines(m_errors);
   m_process = nullptr;
@@ -478,6 +566,21 @@ void ClaudeCodeAgent::stop() {
     return;
   }
   m_stopping = true;
+  if (m_interruptReceipts) {
+    m_interrupt = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QJsonObject interrupt{{QStringLiteral("type"), QStringLiteral("control_request")},
+                                {QStringLiteral("request_id"), m_interrupt},
+                                {QStringLiteral("request"), QJsonObject{
+                                    {QStringLiteral("subtype"), QStringLiteral("interrupt")},
+                                    {QStringLiteral("cancel_queued"), true}}}};
+    QByteArray line = QJsonDocument(interrupt).toJson(QJsonDocument::Compact);
+    line += '\n';
+    m_stopTimer->start(kStopMs);
+    if (m_process->write(line) != line.size()) {
+      m_process->kill();
+    }
+    return;
+  }
 #ifdef Q_OS_WIN
   // No console Ctrl+C reaches a program started without a console of its
   // own: the process ends, and the next message resumes its session.

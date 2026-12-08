@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The boards of the Wood Joint UI test (tools/ui-scripts/wood-joint.mitcad-ui), as tools/ui-mortise-tenon-test.sh's: three rails 100 long, 20 across and 60 high (Box1 F1, Box3 F3, Box5 F5; 120000 mm3 each) whose end faces side1 stand at x = -10, and in front of the middle of each rail's end a post 40 x 12 x 40 from x = 0 on (Box2 F2, Box4 F4, Box6 F6; 19200 mm3 each); the pairs at y 0, 200 and 100."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-110, 0], "length": 100, "width": 20, "height": 60, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 4], "length": 40, "width": 12, "height": 40, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-110, 200], "length": 100, "width": 20, "height": 60, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 204], "length": 40, "width": 12, "height": 40, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-110, 100], "length": 100, "width": 20, "height": 60, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 104], "length": 40, "width": 12, "height": 40, "operation": "new_body"}}
+]

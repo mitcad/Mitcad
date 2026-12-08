@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #995's design with one more letter's end face rounded and saved by fillet_wrapped_text_reported_w.json, _t1.json or _t2.json (mitcad#2992; tools/cli/fillet-wrapped-text-reported-test.cmake), opened again: every feature recomputed, one body, the new Fillet11 (F15) and the ten saved fillets without a note."},
+  {"cmd": "recompute", "all": true},
+  {"expect": {"bodies": 1}},
+  {"expect": {"feature": "F15", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F15"}, "result": {"status": "ok", "level": null}}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"feature": "Fillet3", "status": "ok"}},
+  {"expect": {"feature": "Fillet4", "status": "ok"}},
+  {"expect": {"feature": "Fillet5", "status": "ok"}},
+  {"expect": {"feature": "Fillet6", "status": "ok"}},
+  {"expect": {"feature": "Fillet7", "status": "ok"}},
+  {"expect": {"feature": "Fillet8", "status": "ok"}},
+  {"expect": {"feature": "Fillet9", "status": "ok"}},
+  {"expect": {"feature": "Fillet10", "status": "ok"}}
+]

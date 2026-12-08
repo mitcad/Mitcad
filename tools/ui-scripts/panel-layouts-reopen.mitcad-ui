@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# Panel layouts and design tags (mitcad#3634), the start after
+# panel-layouts-capture.mitcad-ui, with first.mitcad open:
+#   1. first.mitcad opens with its own arrangement (the Browser at the
+#      right) and its violet tab color.
+#   2. second.mitcad, without one of its own, opens with the default.
+#   3. Back on first's tab, Apply gives it the default capture, and Tab
+#      Color › Automatic its own tag again. MitCad ends: first's own
+#      arrangement is forgotten, being the default's.
+# Run by tools/ui-panel-layouts-test.sh (Linux).
+expect-ever '^Design panel layout: first[.]mitcad opens with its own$' 30
+expect-ever 'View area' 30
+wait-idle
+expect-dock-area browserDock right
+expect-dock browserDock shown
+
+# 2. A design without its own arrangement: the default.
+mark
+open-file "${MITCAD_TEST_WORK}/second.mitcad"
+wait-log "^Panel layout 'Floating Browser' restored: .*browserDock floating" 30
+wait-log '^Document tab colors: .first. violet [|] .second. orange$' 30
+wait-idle
+expect-dock-area browserDock floating
+
+# 3. Back to the default.
+mark
+document-tab-click 0
+wait-idle
+expect-dock-area browserDock right
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget panelLayoutApply
+key space
+wait-log "^Panel layout 'Floating Browser' restored: .*browserDock floating" 10
+key Escape
+wait-idle
+expect-dock-area browserDock floating
+mark
+document-tab-context 0
+popup 'Tab Color/Automatic'
+wait-log '^Design tab color: automatic teal$' 10
+wait-log '^Document tab colors: .first. teal [|] .second. orange$' 10
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -52,6 +52,7 @@ private:
   QComboBox* m_agent = nullptr;
   QComboBox* m_approvals = nullptr;
   QCheckBox* m_history = nullptr;
+  QCheckBox* m_askBeforeNewConversation = nullptr;
   QPushButton* m_clear = nullptr;
   QPushButton* m_reset = nullptr;
   struct ApiRow {

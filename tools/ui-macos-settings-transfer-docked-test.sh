@@ -115,14 +115,18 @@ check 'grep -qx "panel projectsDock left true" <<< "$source_layout"' "1. the fil
 check 'grep -qx "place right 0 browserDock" <<< "$source_layout" && grep -qx "place right 1 commandDock" <<< "$source_layout"' \
   "1. the file carries the Browser above the Command panel at the right"
 check '[ "$(ini_value "$file" projects panelTopBar)" = true ]' "1. the file carries the Projects panel's choice"
+check '[ "$(ini_value "$file" view timelineHidden)" = true ]' "1. the file carries the Timeline's choice (hidden)"
 check 'grep -q "solid\.revolve" "$file"' "1. the file carries the toolbar customization"
 check '! grep -q "^\[dockState\]" "$file"' "1. the file has no kept Qt arrangement (dockState)"
 
 # A file of an older version: no Docked panels, no Projects choice of the
-# top bar's layouts; the layout group still listed.
-awk '/^\[/ { section = $0 } section != "[dockLayout]" && !(section == "[projects]" && /^panelTopBar=/)' "$file" > "$older"
+# top bar's layouts, no Timeline choice (mitcad#3663); the layout group
+# still listed.
+awk '/^\[/ { section = $0 }
+  section != "[dockLayout]" && !(section == "[projects]" && /^panelTopBar=/) && !(section == "[view]" && /^timelineHidden=/)' \
+  "$file" > "$older"
 check 'grep -q "^groups=.*layout" "$older"' "the older file lists the layout group"
-check '! grep -qE "^\[dockLayout\]|^panelTopBar=" "$older"' "the older file has none of the new entries"
+check '! grep -qE "^\[dockLayout\]|^panelTopBar=|^timelineHidden=" "$older"' "the older file has none of the new entries"
 
 # A fresh profile for the destination.
 export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-destination

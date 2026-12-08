@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::{choice, flag, text, value_input};
 
 /// The commands with a schema here, in the reference's order.
-pub(super) const COMMANDS: &[&str] = &["add_casework"];
+pub(super) const COMMANDS: &[&str] = &["add_casework", "add_shop_drawings"];
 
 /// A whole count.
 fn count(description: &str) -> Value {
@@ -49,13 +49,26 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "lid_offset": value_input("box with a sliding lid: its groove's distance below the top edge (default half the thickness)"),
                 "front_thickness": value_input("drawer: the front's thickness (default the panels' thickness)"),
                 "front_overlay": value_input("drawer: how far the front reaches past the box on each side, at the top and the bottom (default 10 mm)"),
-                "slide_clearance": value_input("drawer, or cabinet with drawers: the room for a slide on each side (default 12.7 mm); a drawer's slides' outer faces are construction planes")
+                "slide_clearance": value_input("drawer, or cabinet with drawers: the room for a slide on each side (default 12.7 mm); a drawer's slides' outer faces are construction planes"),
+                "hinges": {"type": "object", "description": "cabinet with doors: a library's hinge placed by its first mount frame on each door's back (insert_component's library: id, url, rev, component, config), two to four per door by its height", "properties": {"id": {"type": "string"}, "url": {"type": "string"}, "rev": {"type": "string"}, "component": {"type": "string"}, "config": {"type": "string"}}, "required": ["id", "component"]},
+                "slides": {"type": "object", "description": "drawer, or cabinet with drawers: a library's drawer slide placed by its first mount frame on each side of each drawer, at the front and halfway up the drawer (insert_component's library)", "properties": {"id": {"type": "string"}, "url": {"type": "string"}, "rev": {"type": "string"}, "component": {"type": "string"}, "config": {"type": "string"}}, "required": ["id", "component"]}
             },
             "required": ["type", "width", "depth", "height"],
             "examples": [
                 {"cmd": "add_casework", "type": "cabinet", "width": 800, "depth": 300, "height": 1200, "shelves": 3, "material": "plywood_birch"},
                 {"cmd": "add_casework", "type": "box", "width": 200, "depth": 120, "height": 80, "lid": "sliding"},
                 {"cmd": "add_casework", "type": "drawer", "width": 400, "depth": 450, "height": 150, "corner": "dovetail_half_blind"}
+            ]
+        }),
+        "add_shop_drawings" => json!({
+            "description": "Makes shop drawings of the wooden parts in one undo step (Shop Drawings Drawing1): a drawing with a sheet per part, named after it, with a base view looking at its largest face, the views right of it and above it (the dados, grooves and tongues on its edges), the drawing's automatic dimensions, and notes: its size (a Build panel's as cut, from the cut list), material, grain, edge banding and size before banding, and the joints it is in. The parts: the bodies given, else every Build panel and every body a Wood Joint joins (a casework's panels too). Refused in words without parts. Result: drawing, name, sheets [{sheet, body, name, views, notes}]. model_reference {\"section\": \"Shop drawings of the wooden parts\"}.",
+            "properties": {
+                "bodies": {"type": "array", "items": {"type": "string"}, "description": "The parts' body uids; left out: every panel and every body a wood joint joins"},
+                "name": text("The drawing's name; default the next free Drawing<n>")
+            },
+            "examples": [
+                {"cmd": "add_shop_drawings"},
+                {"cmd": "add_shop_drawings", "bodies": ["F2.b0", "F5.b0"], "name": "Bookshelf"}
             ]
         }),
         _ => return None,

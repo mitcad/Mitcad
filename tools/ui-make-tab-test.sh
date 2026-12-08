@@ -275,7 +275,7 @@ ui_expect_new "Ribbon tab shown: MAKE_CNC" "the CNC tab shown"
 for group in SETUP "2D MILLING" "3D MILLING" TURNING TOOLPATH MATERIALS ANNOTATE INSPECT; do
   ui_expect_new "Ribbon MAKE_CNC/$group at" "its $group group"
 done
-group_menu "MAKE_CNC/SETUP" "New Setup | Machines and Tools…"
+group_menu "MAKE_CNC/SETUP" "New Setup | Machines and Tools… | Nest Parts… | Export Nest PDF…"
 group_menu "MAKE_CNC/2D MILLING" "Facing | Contour | Pocket | Adaptive Clearing | Rest Machining | Drill | Router Edge Milling"
 group_menu "MAKE_CNC/3D MILLING" "3D Roughing | Raster Finishing | Waterline Finishing"
 group_menu "MAKE_CNC/TURNING" "Turn Facing | Turn Roughing | Turn Finishing | Grooving | Parting Off | Threading | Points Profile"

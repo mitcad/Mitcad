@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "CommentImages.hpp"
@@ -37,12 +38,13 @@ namespace mitcad {
 // comment is on with its status ("Open, waiting for your answer" while an
 // agent's question waits for the user), with the images of the comment and
 // of each reply as thumbnails under their text (mitcad#2011): a click on
-// one opens it in the viewer (view/CommentImages.hpp). Resolve, Reopen,
-// Reply…, Delete and,
-// for a comment whose target is gone, Retarget act on the comment
-// selected, each one undo step of the model's comment commands through the
-// actions. It follows the model (setComments after every refresh), its
-// selection and filter kept.
+// one opens it in the viewer (view/CommentImages.hpp), which offers
+// Remove Image for that image (mitcad#3549). Resolve, Reopen, Reply…,
+// Edit… (the selected comment or reply: its text and images, mitcad#3549),
+// Delete and, for a comment whose target is gone, Retarget act on the
+// comment selected, each one undo step of the model's comment commands
+// through the actions. It follows the model (setComments after every
+// refresh), its selection and filter kept.
 //
 // For UI tests it logs its rows when they change ("Comments row C1: open,
 // user, Body1 › face, make this hole an M6 thread, resolution: -, replies:
@@ -68,11 +70,17 @@ public:
     std::function<void(const QString& id)> resolve;
     std::function<void(const QString& id)> reopen;
     std::function<void(const QString& id)> reply;
+    // Edit… (mitcad#3549): the selected row's comment, or its reply
+    // (selectedReply()).
+    std::function<void(const QString& id)> edit;
     std::function<void(const QString& id)> remove;
     std::function<void(const QString& id)> retarget;
     // An image's bytes (mitcad#2011): the `comment_attachment` query's,
     // empty when it cannot be read.
     std::function<QByteArray(const QString& comment, const QString& image)> imageBytes;
+    // The viewer's Remove Image (mitcad#3549): that image taken off its
+    // comment or reply; the viewer offers it only with this action.
+    std::function<void(const QString& comment, const QString& image)> removeImage;
   };
 
   explicit CommentsWindow(QWidget* parent);
@@ -114,6 +122,7 @@ private:
   QPushButton* m_resolve = nullptr;
   QPushButton* m_reopen = nullptr;
   QPushButton* m_reply = nullptr;
+  QPushButton* m_edit = nullptr;
   QPushButton* m_delete = nullptr;
   QPushButton* m_retarget = nullptr;
   bool m_filling = false;
@@ -129,18 +138,31 @@ private:
 
 // What the text dialog offers for images (mitcad#2011): Attach Image… and
 // Capture and Annotate…, the images chosen kept in `chosen`.
+// With `editing` (Edit…, mitcad#3549) the entry's own images are in
+// `existing`: every image, its own and the ones chosen, is listed on a row
+// of its own with Remove Image, and the ids of the own ones removed are
+// kept in `removed` (Remove Images, which clears the chosen ones, is not
+// offered then).
 struct CommentImageChoice {
   std::function<std::optional<CommentImageFile>(QWidget* parent)> attachFile;
   std::function<std::optional<CommentImageFile>(QWidget* parent)> capture;
   QVector<CommentImageFile> chosen;
+  bool editing = false;
+  QVector<CommentImage> existing;
+  QStringList removed;
 };
 
-// Asks for a comment's text, or a reply's (Reply…, Reopen): `title` is the
-// dialog's ("Add Comment", "Reply to Comment 3"), `what` what it is on.
+// Asks for a comment's text, or a reply's (Reply…, Reopen, Edit…): `title`
+// is the dialog's ("Add Comment", "Reply to Comment 3", "Edit Reply 2 to
+// Comment 3"), `what` what it is on, `initial` the text it starts with
+// (Edit…: the entry's own).
 // With `images` (Add Comment…, Reply…; mitcad#2011) it offers Attach
 // Image… and Capture and Annotate… under the text, lists the images chosen
 // with Remove Images, and logs "Comment dialog image: <name>, <w> x <h>"
-// and "Comment dialog images: none".
+// and "Comment dialog images: none"; while editing, the rows after each
+// change ("Comment dialog image rows: A1 capture.png, new photo.png" or
+// "none"), each row's Remove Image ("Comment dialog image removed: A1" or
+// "new photo.png").
 // With `answers` (mitcad#2010), the reply or the comment the reply answers
 // is shown whole above the text box, wrapped, scrolled and selectable; the
 // text box grows with the dialog. Enter takes the text, Shift+Enter starts
@@ -150,6 +172,6 @@ struct CommentImageChoice {
 // "Comment dialog: <text>" (lines joined with " / ").
 std::optional<QString> askCommentText(QWidget* parent, const QString& title, const QString& what,
                                       bool optional = false, const CommentEntry& answers = CommentEntry(),
-                                      CommentImageChoice* images = nullptr);
+                                      CommentImageChoice* images = nullptr, const QString& initial = QString());
 
 } // namespace mitcad

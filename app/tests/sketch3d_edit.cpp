@@ -499,6 +499,11 @@ void labelTests() {
   // Rounded after the conversion, with the places asked for (mitcad#3401).
   const std::vector<DimensionLabel> six = dimensionLabels(m, QStringLiteral("in"), 25.4, 6);
   CHECK(six.size() == 2 && six[0].text == QStringLiteral("Length 1: 1.181102 in"));
+  // Without trailing zeros (mitcad#3618): 30 mm at two places is "30".
+  const std::vector<DimensionLabel> trimmed =
+      dimensionLabels(m, QStringLiteral("mm"), 1.0, NumberStyle(2, true), NumberStyle(2, true));
+  CHECK(trimmed.size() == 2 && trimmed[0].text == QStringLiteral("Length 1: 30 mm") &&
+        trimmed[1].text == QStringLiteral("Offset 1, Delta Z: (20 mm)"));
   for (const Sketch3dItem& item : m.items) {
     if (!item.dimension) {
       continue;

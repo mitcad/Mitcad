@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A Build panel nested on a sheet, as the cut list names it (mitcad#2604, step 5; Nest Parts, mitcad#3362), on the geometry kernel, opened on build_panels.mitcad (S1 a 48 x 148 board, S2 a plywood sheet): a joist on edge along Y (C1) and an 18 mm sheet on its top (C2, 2000 x 48 x 18). Before a nest the cut list's panel row has nested []; Nest Parts lays the sheet's body out on a 2440 x 1220 stock, and the row then names the copy: nest 1, sheet S01, key S01-1."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "to": {"point": [0, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_panel", "part": {"source": "S2"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(face_xp)"}}, "thickness": 18},
+  {"expect": {"query": {"query": "build_cut_list"}, "result": {"sheets": [{"components": ["C2"], "nested": []}]}}},
+  {"expect": {"query": {"query": "bodies"}, "some": {"uid": "F2.b0", "component": "C2"}}},
+  {"cmd": "nest_parts", "parts": [{"body": "F2.b0"}],
+   "stocks": [{"kind": "rectangle", "width": 2440, "height": 1220}]},
+  {"expect": {"query": {"query": "build_cut_list"},
+              "result": {"sheets": [{"components": ["C2"], "nested": [{"nest": 1, "sheet": "S01", "key": "S01-1"}]}]}}}
+]

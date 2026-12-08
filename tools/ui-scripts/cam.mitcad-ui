@@ -142,13 +142,53 @@ wait-log '^CAM stock: Setup 1, [1-9][0-9]* x [1-9][0-9]* nodes, [1-9][0-9]* snap
 wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, plain$'
 # The stock as cut shown by itself: the uncut stock set aside.
 wait-log '^CAM uncut stock: 1 setup\(s\): box; 24 vertices, 12 triangles, 12 edge\(s\), under the cut stock$'
+# The run time of the four operations, none failed (mitcad#3629); the
+# readouts at the start: the setup's G54, the first move a rapid.
+wait-log '^CAM simulate run time: Setup 1: [0-9.]+ min; holder (yes|no), zones no$'
+wait-log '^CAM simulate readout: G54 main; tip [-0-9.]+, [-0-9.]+, [-0-9.]+; rpm [0-9]+; feed rapid$'
 focus-dialog '^Simulate$'
+expect-dialog-fits
+# Next Move (mitcad#3629): from the start to the end of the second move.
+mark
+button '^Next Move$' camSimulateNextMove
+wait-log '^CAM simulate next move from 0 to [1-9][0-9]*$'
+wait-log '^CAM simulate at [0-9]+ of [0-9]+: Facing 1, move 2$'
+wait-log '^CAM simulate readout: G54 main; tip [-0-9.]+, [-0-9.]+, [-0-9.]+; rpm [0-9]+; feed ([0-9.]+|rapid)$'
+# Play at 10× to the end; Next Move there stays at the end.
+mark
+qt-choice camSimulateRate '10×'
+wait-log '^CAM simulate playback speed: 10$'
+button '^Play$' camSimulatePlay
+wait-log '^CAM simulate playing from [0-9]+ at 10×$'
+wait-log '^CAM simulate played to the end$' 60
+button '^Next Move$' camSimulateNextMove
+wait-log '^CAM simulate next move from ([0-9]+) to \1$'
 focus-widget camSimulateSlider
 key End
 wait-log '^CAM simulate at ([0-9]+) of \1: Drill 1, move [0-9]+$'
 wait-log '^CAM toolpath overlay: .*; tool at '
 wait-log '^CAM remaining material: Setup 1: max [0-9.]+, mean [0-9.]+, gouge [0-9.]+, beside [0-9.]+, [0-9]+ place\(s\)$'
 wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, by the material left$'
+# The graphics (mitcad#3629): the tool hidden and back; the stock hidden
+# with the uncut stock, and back as it was at the end.
+mark
+button '^Tool$' camSimulateShowTool
+wait-log '^CAM simulate graphics: tool off, holder on, zones on, stock on$'
+wait-log '^CAM toolpath overlay: [0-9]+ groups, [0-9]+ segments \([^;]*\)$'
+mark
+button '^Tool$' camSimulateShowTool
+wait-log '^CAM toolpath overlay: .*; tool at '
+mark
+button '^Stock$' camSimulateShowStock
+wait-log '^CAM simulate graphics: tool on, holder on, zones on, stock off$'
+wait-log '^CAM stock overlay: none$'
+wait-log '^CAM uncut stock: none$'
+mark
+button '^Stock$' camSimulateShowStock
+wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, by the material left$'
+wait-log '^CAM uncut stock: 1 setup\(s\): box; 24 vertices, 12 triangles, 12 edge\(s\), under the cut stock$'
+mark
+focus-dialog '^Simulate$'
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'

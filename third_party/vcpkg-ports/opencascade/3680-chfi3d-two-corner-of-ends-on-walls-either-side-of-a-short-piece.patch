@@ -1,0 +1,770 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the corner of two roundings at a convex vertex whose contacts on
+their common face cross on the piece before the last of one of them, its
+last piece running along an edge of that face shorter than the corner's
+set-back (mitcad#3680, MitCad Cloud report #1324, GitHub #995).
+
+The case: the bundled font's t wrapped around a rod and raised 5, its top
+rim rounded whole. The foot corner turns by 73 degrees from the hook's last
+curve piece (0.29 long on the cap at text height 20, 0.22 at 15) into the
+straight foot. The roundings meeting there are set back 1.38 radii along
+both edges, past that piece from a radius of 0.22 (0.16 at height 15):
+their contacts on the cap cross on the hook's piece before the last (A),
+while the last piece (B) and the foot's rounding (O) meet the pivot, the
+walls' common edge at the corner, at one point P.
+
+- ChFi3d_Builder::PerformTwoCornerAcrossJoint, from PerformTwoCornerbyInter
+  where the last pieces' contacts do not cross: O is cut by A from the
+  crossing X of the contacts to the point Y where O's blend crosses the
+  joint of A and B, and by B from Y to P; A ends at that cut and at the
+  joint's part from Y to its point W on A's other face; B keeps the part
+  between that part, its contact on its other face from W to P and the cut
+  Y-P (its contact on the cap lies wholly under O's blend) and is put in
+  the data structure as a face of its own, as PerformMoreSurfdata puts a
+  last piece cut by the face at the end. Before, PerformTwoCornerbyInter
+  crossed B's contact, extended past its start, with O's and cut B alone:
+  A was left overlapping O (at 0.24, height 20, the check of the stripes'
+  edges raised: the two roundings intersect each other), or the corner
+  came out unorientable (0.25, an open wire).
+- The same from ChFi3d_FilBuilder::PerformTwoCorner where O's piece at the
+  vertex has no common face with B: O's ball, near the corner, cannot reach
+  the cap past the short piece, and O starts by rolling on the edges of B's
+  and A's walls (up to three pieces; from 0.22 at height 15, 0.3 at 20).
+  Those pieces lie wholly on the side the corner takes away and are
+  dropped, and O's regular piece is continued to P: along its own surface
+  and contact where they are elementary, else by its surface's extension
+  (GeomLib::ExtendSurfByLength along the guide, as PerformMoreSurfdata
+  continues a piece), taken only where the extension keeps the piece's own
+  parameters and its contact's iso reaches P within ten tolerances; the
+  extension's contact on the wall is an edge of its own from P to the
+  piece's start. Before, PerformTwoCorner dropped B and the rolling piece,
+  and the corner of A and the regular piece, whose points on the walls lie
+  on no common arc, failed ("Failed to get p-curve of edge"); the flat t
+  at 0.2 crashed in it.
+
+Upstream: new; corners whose last pieces' contacts cross, and corners
+where no piece before the last crosses the other's contact, are unchanged.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index bf38c816..66864d91 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -331,6 +331,13 @@ public:
+   //! the end. Returns false (nothing changed) where the corner is not so.
+   Standard_EXPORT bool PerformTwoCornerAtRideEnd(const int Index);
+ 
++  //! The corner of two stripes at vertex Index whose contacts on their
++  //! common face cross on the piece before the last of one of them, its
++  //! last piece running along a short edge of that face (mitcad#3680):
++  //! the other blend cut by both pieces, the last piece kept as a face of
++  //! its own. Returns false (nothing changed) where the corner is not so.
++  Standard_EXPORT bool PerformTwoCornerAcrossJoint(const int Index);
++
+   //! The corner of two stripes at vertex Index where one (the rider)
+   //! meets, on the face between them, no piece of the other but the corner
+   //! of three blends at the other's other end, whose patch continues the
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index 324b90db..cac7af29 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -71,6 +71,20 @@
+ #include <TopOpeBRepDS_Point.hxx>
+ #include <gp_Vec2d.hxx>
+ #include <cmath>
++#include <algorithm>
++#include <TopOpeBRepDS_SolidSurfaceInterference.hxx>
++#include <TopOpeBRepDS_Transition.hxx>
++#include <Geom_Circle.hxx>
++#include <Geom_ElementarySurface.hxx>
++#include <Geom_Line.hxx>
++#include <Geom_RectangularTrimmedSurface.hxx>
++#include <Geom_TrimmedCurve.hxx>
++#include <Geom2d_TrimmedCurve.hxx>
++#include <Geom2d_Line.hxx>
++#include <Geom_BoundedSurface.hxx>
++#include <GeomProjLib.hxx>
++#include <NCollection_DataMap.hxx>
++#include <TopTools_ShapeMapHasher.hxx>
+ 
+ //=======================================================================
+ // function : ChFi3d_CutAcrossSeam
+@@ -207,6 +221,644 @@ static void Reduce(const double& p1, const double& p2, occ::handle<GeomAdaptor_C
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_SideOneOrientation
++// purpose  : The orientation, on the blend's surface, of the contact on
++//            side 1 of a SurfData both of whose sides lie on faces (as
++//            ChFi3d_FilDS's trafil1).
++//=======================================================================
++static TopAbs_Orientation ChFi3d_SideOneOrientation(TopOpeBRepDS_DataStructure&         DStr,
++                                                    const occ::handle<ChFiDS_SurfData>& Fd)
++{
++  if (Fd->IndexOfS1() > 0)
++  {
++    const TopAbs_Orientation o =
++      TopAbs::Compose(DStr.Shape(Fd->IndexOfS1()).Orientation(), Fd->Orientation());
++    return TopAbs::Compose(TopAbs::Reverse(Fd->InterferenceOnS1().Transition()), o);
++  }
++  const TopAbs_Orientation o =
++    TopAbs::Compose(DStr.Shape(Fd->IndexOfS2()).Orientation(), Fd->Orientation());
++  return TopAbs::Reverse(TopAbs::Compose(TopAbs::Reverse(Fd->InterferenceOnS2().Transition()), o));
++}
++
++//=======================================================================
++// function : ChFi3d_EndCurveOrientation
++// purpose  : The orientation, on a blend's surface, of a curve at its end
++//            (theFirst) whose parameter runs from the side-1 end of that
++//            end towards its side-2 end (theOneToTwo) or back: as
++//            ChFi3d_FilDS's end sections, which run from side 1 to side 2.
++//=======================================================================
++static TopAbs_Orientation ChFi3d_EndCurveOrientation(const TopAbs_Orientation theSideOne,
++                                                     const bool               theFirst,
++                                                     const bool               theOneToTwo)
++{
++  const TopAbs_Orientation o = theFirst ? TopAbs::Reverse(theSideOne) : theSideOne;
++  return theOneToTwo ? o : TopAbs::Reverse(o);
++}
++
++//=======================================================================
++// function : ChFi3d_TwoCornerAcrossJoint
++// purpose  : The corner of two roundings meeting at a convex vertex whose
++//            contacts on their common face cross on the piece before the
++//            last of one of them (T), its last piece (B) running along a
++//            short edge of that face (mitcad#3680: a letter's foot corner
++//            of 73 degrees after a curve piece shorter than the set-back
++//            of the radius). The other one (O) is cut by A, the piece
++//            before B, from the crossing X to the point Y where O's blend
++//            crosses the joint of A and B, and by B from Y to the point P
++//            on the pivot, where B's and O's contacts on their other faces
++//            meet. A ends at the cut X-Y and at the joint's part from Y to
++//            its point on the other face, W; B keeps only the part between
++//            that part, its contact on the other face from W to P and the
++//            cut Y-P (its contact on the common face lies wholly under O's
++//            blend), and is put in the data structure as a face of its own,
++//            as PerformMoreSurfdata puts the last piece cut by the face at
++//            the end. Nothing is changed when any step fails.
++//=======================================================================
++static bool ChFi3d_TwoCornerAcrossJoint(TopOpeBRepDS_DataStructure&       DStr,
++                                        const occ::handle<ChFiDS_Stripe>& T,
++                                        const int                         SensT,
++                                        const occ::handle<ChFiDS_Stripe>& O,
++                                        const int                         IO,
++                                        const int                         SensO,
++                                        const TopoDS_Vertex&              Vtx,
++                                        const double                      tol3d,
++                                        const double                      tol2d,
++                                        NCollection_List<ChFiDS_Regul>&   reglist,
++                                        NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>* EVIMap)
++{
++  if (T == O || T->SetOfSurfData().IsNull() || O->SetOfSurfData().IsNull())
++  {
++    return false;
++  }
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqT = T->ChangeSetOfSurfData()->ChangeSequence();
++  const int nT = SeqT.Length();
++  if (nT < 2 || IO < 1 || IO > O->SetOfSurfData()->Length())
++  {
++    return false;
++  }
++  const bool                         isfT = (SensT == 1), isfO = (SensO == 1);
++  const int                          IB = isfT ? 1 : nT, IA = isfT ? 2 : nT - 1;
++  const occ::handle<ChFiDS_SurfData> A  = SeqT.Value(IA);
++  const occ::handle<ChFiDS_SurfData> B  = SeqT.Value(IB);
++  if (A->Surf() == B->Surf() || A->IndexOfS1() <= 0 || A->IndexOfS2() <= 0 || B->IndexOfS1() <= 0
++      || B->IndexOfS2() <= 0)
++  {
++    return false;
++  }
++
++  // The crossing of A's and O's contacts on their common face: on O's
++  // piece at the vertex, or on the next one when that piece is a start of O
++  // rolling over the edge of A's face (R, below).
++  const int                    nO  = O->SetOfSurfData()->Length();
++  int                          IFo = IO, nDrop = 0;
++  occ::handle<ChFiDS_SurfData> Fo  = O->SetOfSurfData()->Value(IO);
++  occ::handle<ChFiDS_SurfData> R;
++  double                       UA = 0., UO = 0.;
++  TopoDS_Face                  FaCo;
++  bool                         SameSide = false, visavis = false;
++  int                          jA = 0, jO = 0;
++  if (Fo->IndexOfS1() <= 0 || Fo->IndexOfS2() <= 0
++      || !ChFi3d_IsInFront(DStr, T, O, IA, IO, SensT, SensO, UA, UO, FaCo, SameSide, jA, jO, visavis, Vtx, true)
++      || !visavis)
++  {
++    // (Up to three pieces: a start rolling over the edges of B's and of
++    // A's face in turn.)
++    R = Fo;
++    for (nDrop = 1; nDrop <= 3; nDrop++)
++    {
++      IFo = isfO ? IO + nDrop : IO - nDrop;
++      if (IFo < 1 || IFo > nO)
++      {
++        return false;
++      }
++      Fo = O->SetOfSurfData()->Value(IFo);
++      if (Fo->IndexOfS1() > 0 && Fo->IndexOfS2() > 0
++          && ChFi3d_IsInFront(DStr, T, O, IA, IFo, SensT, SensO, UA, UO, FaCo, SameSide, jA, jO, visavis, Vtx, true)
++          && visavis)
++      {
++        break;
++      }
++    }
++    if (nDrop > 3)
++    {
++      return false;
++    }
++  }
++  const int kA = 3 - jA, kO = 3 - jO;
++  // B on the same common face, on another face than A on its other side.
++  if (B->Index(jA) != A->Index(jA) || B->Index(kA) == A->Index(kA))
++  {
++    return false;
++  }
++  const ChFiDS_CommonPoint& cpB = B->Vertex(isfT, kA);
++  if (!cpB.IsOnArc())
++  {
++    return false;
++  }
++  // (R: O's start rolling on the edges between the common face and B's
++  // and A's other faces, from the pivot to Fo's start, where Fo's contact on
++  // the common face leaves it across those edges: O's ball cannot reach the
++  // common face past the short piece. T cuts those edges and faces away
++  // near the vertex, and the corner keeps of O only what lies on the side
++  // of its other face: Fo continued to the pivot, along its own surface and
++  // contact where they are elementary, else by its surface's extension.)
++  double                           UOR = 0.;
++  occ::handle<Geom_BoundedSurface> Ext; // Fo's surface continued, a walked one
++  bool                             extAtStart = true, extSameSense = true;
++  gp_Pnt2d                         uvExt;
++  occ::handle<Geom_Curve>          ExtC;
++  occ::handle<Geom2d_Curve>        ExtPS, ExtPF;
++  double                           tolExt = tol3d;
++  if (!R.IsNull())
++  {
++    if (!R->Vertex(isfO, kO).IsOnArc() || !R->Vertex(isfO, kO).Arc().IsSame(cpB.Arc()))
++    {
++      return false;
++    }
++    for (int k = 0; k < nDrop; k++)
++    {
++      const occ::handle<ChFiDS_SurfData>& Rk = O->SetOfSurfData()->Value(isfO ? IO + k : IO - k);
++      if (Rk->Index(kO) != Fo->Index(kO) || (Rk->Index(jO) != A->Index(kA) && Rk->Index(jO) != B->Index(kA)))
++      {
++        return false;
++      }
++    }
++    occ::handle<Geom_Surface> So = DStr.Surface(Fo->Surf()).Surface();
++    if (So->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface)))
++    {
++      So = occ::down_cast<Geom_RectangularTrimmedSurface>(So)->BasisSurface();
++    }
++    const ChFiDS_FaceInterference& FiO = Fo->Interference(kO);
++    if (FiO.LineIndex() <= 0 || DStr.Curve(FiO.LineIndex()).Curve().IsNull() || FiO.PCurveOnSurf().IsNull()
++        || FiO.PCurveOnFace().IsNull())
++    {
++      return false;
++    }
++    occ::handle<Geom_Curve> Co = DStr.Curve(FiO.LineIndex()).Curve();
++    if (Co->IsKind(STANDARD_TYPE(Geom_TrimmedCurve)))
++    {
++      Co = occ::down_cast<Geom_TrimmedCurve>(Co)->BasisCurve();
++    }
++    if (So->IsKind(STANDARD_TYPE(Geom_ElementarySurface))
++        && (Co->IsKind(STANDARD_TYPE(Geom_Line)) || Co->IsKind(STANDARD_TYPE(Geom_Circle))))
++    {
++      GeomAPI_ProjectPointOnCurve aProj(cpB.Point(), Co);
++      if (aProj.NbPoints() == 0 || aProj.LowerDistance() > 10. * tol3d)
++      {
++        return false;
++      }
++      UOR = aProj.LowerDistanceParameter();
++    }
++    else
++    {
++      // A walked blend: its surface continued past its start along the
++      // guide (V) by its own extension, as PerformMoreSurfdata continues a
++      // piece the face at the end cuts; the extension is taken where it
++      // reaches the pivot's point along the contact's iso (U) within ten
++      // tolerances, the ball's contact with the other face there.
++      Ext = occ::down_cast<Geom_BoundedSurface>(DStr.Surface(Fo->Surf()).Surface()->Copy());
++      const gp_Pnt2d uv0 = FiO.PCurveOnSurf()->Value(FiO.Parameter(isfO));
++      const gp_Pnt2d uv1 = FiO.PCurveOnSurf()->Value(FiO.Parameter(!isfO));
++      if (Ext.IsNull() || std::abs(uv0.X() - uv1.X()) > tol2d || std::abs(uv0.Y() - uv1.Y()) <= tol2d)
++      {
++        return false;
++      }
++      extAtStart = uv0.Y() < uv1.Y();
++      GeomLib::ExtendSurfByLength(Ext,
++                                  2. * cpB.Point().Distance(Fo->Vertex(isfO, kO).Point()) + 10. * tol3d,
++                                  2,
++                                  false,
++                                  !extAtStart);
++      const occ::handle<Geom_Surface>& Sold = DStr.Surface(Fo->Surf()).Surface();
++      if (Ext->Value(uv0.X(), uv0.Y()).Distance(Sold->Value(uv0.X(), uv0.Y())) > Precision::Confusion()
++          || Ext->Value(uv1.X(), uv1.Y()).Distance(Sold->Value(uv1.X(), uv1.Y())) > Precision::Confusion())
++      {
++        return false;
++      }
++      const occ::handle<Geom_Curve> aIso = Ext->UIso(uv0.X());
++      GeomAPI_ProjectPointOnCurve   aProj(cpB.Point(), aIso);
++      if (aProj.NbPoints() == 0 || aProj.LowerDistance() > 10. * tol3d
++          || (extAtStart ? aProj.LowerDistanceParameter() >= uv0.Y() : aProj.LowerDistanceParameter() <= uv0.Y()))
++      {
++        return false;
++      }
++      UOR = aProj.LowerDistanceParameter();
++      uvExt.SetCoord(uv0.X(), UOR);
++      ExtC = new Geom_TrimmedCurve(aIso, std::min(UOR, uv0.Y()), std::max(UOR, uv0.Y()));
++      ExtPS = new Geom2d_Line(gp_Pnt2d(uv0.X(), 0.), gp_Dir2d(0., 1.));
++      ExtPF = GeomProjLib::Curve2d(ExtC,
++                                   ExtC->FirstParameter(),
++                                   ExtC->LastParameter(),
++                                   BRep_Tool::Surface(TopoDS::Face(DStr.Shape(Fo->Index(kO)))),
++                                   tolExt);
++      // (The contact's parameter runs as V, or against it.)
++      extSameSense = (uv1.Y() - uv0.Y()) * (FiO.Parameter(!isfO) - FiO.Parameter(isfO)) > 0.;
++      if (ExtPF.IsNull())
++      {
++        return false;
++      }
++      tolExt = std::max(tolExt, aProj.LowerDistance());
++    }
++  }
++  // B's and O's ends on their other faces at one point of one arc, the pivot.
++  const ChFiDS_CommonPoint& cpO = R.IsNull() ? Fo->Vertex(isfO, kO) : cpB;
++  if (!cpO.IsOnArc() || !cpB.Arc().IsSame(cpO.Arc()) || cpB.Point().Distance(cpO.Point()) > 10. * tol3d)
++  {
++    return false;
++  }
++  // A's end at the joint on its other face (B's start there).
++  const ChFiDS_CommonPoint& cpW = A->Vertex(isfT, kA);
++  if (cpW.Point().Distance(B->Vertex(!isfT, kA).Point()) > 10. * tol3d)
++  {
++    return false;
++  }
++
++  const occ::handle<Geom_Surface>& SA = DStr.Surface(A->Surf()).Surface();
++  const occ::handle<Geom_Surface>& SB = DStr.Surface(B->Surf()).Surface();
++  occ::handle<GeomAdaptor_Surface> HSA = ChFi3d_BoundSurf(DStr, A, jA, kA);
++  occ::handle<GeomAdaptor_Surface> HSB = ChFi3d_BoundSurf(DStr, B, jA, kA);
++  occ::handle<GeomAdaptor_Surface> HSO =
++    Ext.IsNull() ? ChFi3d_BoundSurf(DStr, Fo, jO, kO) : new GeomAdaptor_Surface(Ext);
++
++  // X.
++  gp_Pnt X;
++  ChFi3d_ComputesIntPC(A->Interference(jA), Fo->Interference(jO), HSA, HSO, UA, UO, X);
++  const gp_Pnt2d uvAX = A->Interference(jA).PCurveOnSurf()->Value(UA);
++  const gp_Pnt2d uvOX = Fo->Interference(jO).PCurveOnSurf()->Value(UO);
++  // (The crossing lies inside A's contact: B's does not reach O's.)
++  {
++    const double f = A->Interference(jA).FirstParameter(), l = A->Interference(jA).LastParameter();
++    if (UA < f - Precision::PConfusion() || UA > l + Precision::PConfusion())
++    {
++      return false;
++    }
++  }
++
++  // The joint of A and B, on A's surface, from its point on side 1 to side 2.
++  const ChFiDS_FaceInterference& A1 = A->InterferenceOnS1();
++  const ChFiDS_FaceInterference& A2 = A->InterferenceOnS2();
++  occ::handle<Geom_Curve>        Cj;
++  occ::handle<Geom2d_Curve>      PCj;
++  double                         pjf = 0., pjl = 0., tolj = tol3d;
++  ChFi3d_ComputeArete(A->Vertex(isfT, 1),
++                      A1.PCurveOnSurf()->Value(A1.Parameter(isfT)),
++                      A->Vertex(isfT, 2),
++                      A2.PCurveOnSurf()->Value(A2.Parameter(isfT)),
++                      SA,
++                      Cj,
++                      PCj,
++                      pjf,
++                      pjl,
++                      tol3d,
++                      tol2d,
++                      tolj,
++                      0);
++  if (Cj.IsNull() || PCj.IsNull() || pjl - pjf <= Precision::PConfusion())
++  {
++    return false;
++  }
++  // Y: O's blend across the joint.
++  occ::handle<GeomAdaptor_Curve> HCj  = new GeomAdaptor_Curve(Cj, pjf, pjl);
++  gp_Pnt2d                       uvOY;
++  double                         wY   = 0.5 * (pjf + pjl);
++  if (!ChFi3d_IntCS(HSO, HCj, uvOY, wY))
++  {
++    return false;
++  }
++  const gp_Pnt Y = Cj->Value(wY);
++  if (Y.Distance(A->Vertex(isfT, 1).Point()) <= 10. * tol3d || Y.Distance(A->Vertex(isfT, 2).Point()) <= 10. * tol3d)
++  {
++    return false;
++  }
++  const gp_Pnt2d uvAY = PCj->Value(wY);
++  // Y on B's surface.
++  gp_Pnt2d uvBY;
++  {
++    const ChFiDS_FaceInterference& B1 = B->InterferenceOnS1();
++    const ChFiDS_FaceInterference& B2 = B->InterferenceOnS2();
++    occ::handle<Geom_Curve>        CjB;
++    occ::handle<Geom2d_Curve>      PCjB;
++    double                         f = 0., l = 0., tr = tol3d;
++    ChFi3d_ComputeArete(B->Vertex(!isfT, 1),
++                        B1.PCurveOnSurf()->Value(B1.Parameter(!isfT)),
++                        B->Vertex(!isfT, 2),
++                        B2.PCurveOnSurf()->Value(B2.Parameter(!isfT)),
++                        SB,
++                        CjB,
++                        PCjB,
++                        f,
++                        l,
++                        tol3d,
++                        tol2d,
++                        tr,
++                        0);
++    if (CjB.IsNull() || PCjB.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_ProjectPointOnCurve aProj(Y, CjB, f, l);
++    if (aProj.NbPoints() == 0 || aProj.LowerDistance() > std::max(10. * tol3d, 2. * tolj))
++    {
++      return false;
++    }
++    uvBY = PCjB->Value(aProj.LowerDistanceParameter());
++  }
++
++  // P: B's and O's contacts on their other faces, at the pivot.
++  double UBP = B->Interference(kA).Parameter(isfT), UOP = Fo->Interference(kO).Parameter(isfO);
++  gp_Pnt P   = cpB.Point();
++  if (R.IsNull())
++  {
++    ChFi3d_ComputesIntPC(B->Interference(kA), Fo->Interference(kO), HSB, HSO, UBP, UOP, P);
++  }
++  else
++  {
++    UOP = UOR;
++  }
++  const gp_Pnt2d uvBP = B->Interference(kA).PCurveOnSurf()->Value(UBP);
++  const gp_Pnt2d uvOP = Ext.IsNull() ? Fo->Interference(kO).PCurveOnSurf()->Value(UOP) : uvExt;
++
++  // The cuts: G1 = A x O from X to Y, G2 = B x O from Y to P, G3 the
++  // joint from W to Y.
++  NCollection_Array1<double> Pardeb(1, 4), Parfin(1, 4);
++  occ::handle<Geom_Curve>    G1, G2, G3;
++  occ::handle<Geom2d_Curve>  P1A, P1O, P2B, P2O, P3A, P3B;
++  double                     tol1 = tol3d, tol2 = tol3d, tol3 = tol3d, tol3b = tol3d;
++  Pardeb(1) = uvAX.X();
++  Pardeb(2) = uvAX.Y();
++  Pardeb(3) = uvOX.X();
++  Pardeb(4) = uvOX.Y();
++  Parfin(1) = uvAY.X();
++  Parfin(2) = uvAY.Y();
++  Parfin(3) = uvOY.X();
++  Parfin(4) = uvOY.Y();
++  if (!ChFi3d_ComputeCurves(HSA, HSO, Pardeb, Parfin, G1, P1A, P1O, tol3d, tol2d, tol1))
++  {
++    return false;
++  }
++  Pardeb(1) = uvBY.X();
++  Pardeb(2) = uvBY.Y();
++  Pardeb(3) = uvOY.X();
++  Pardeb(4) = uvOY.Y();
++  Parfin(1) = uvBP.X();
++  Parfin(2) = uvBP.Y();
++  Parfin(3) = uvOP.X();
++  Parfin(4) = uvOP.Y();
++  if (!ChFi3d_ComputeCurves(HSB, HSO, Pardeb, Parfin, G2, P2B, P2O, tol3d, tol2d, tol2))
++  {
++    return false;
++  }
++  const gp_Pnt2d uvAW = A->Interference(kA).PCurveOnSurf()->Value(A->Interference(kA).Parameter(isfT));
++  const gp_Pnt2d uvBW = B->Interference(kA).PCurveOnSurf()->Value(B->Interference(kA).Parameter(!isfT));
++  ChFiDS_CommonPoint cpY;
++  cpY.SetPoint(Y);
++  double p3f = 0., p3l = 0.;
++  ChFi3d_ComputeArete(cpW, uvAW, cpY, uvAY, SA, G3, P3A, p3f, p3l, tol3d, tol2d, tol3, 0);
++  if (G3.IsNull() || P3A.IsNull() || p3l - p3f <= Precision::PConfusion())
++  {
++    return false;
++  }
++  ChFi3d_ComputePCurv(G3, uvBW, uvBY, P3B, SB, p3f, p3l, tol3d, tol3b);
++  if (P3B.IsNull())
++  {
++    return false;
++  }
++  // B's contact on its other face, from W to P (its line, cut at both).
++  const ChFiDS_FaceInterference& FiB  = B->Interference(kA);
++  const int                      IcB  = FiB.LineIndex();
++  const int                      IshB = B->Index(kA);
++  if (IcB <= 0 || DStr.Curve(IcB).Curve().IsNull() || FiB.PCurveOnFace().IsNull())
++  {
++    return false;
++  }
++
++  // The points' tolerances cover the curves' ends meeting there.
++  const auto gap = [](const occ::handle<Geom_Curve>& C, const double t, const gp_Pnt& Q) {
++    return C->Value(t).Distance(Q);
++  };
++  const double tolX = std::max({tol1,
++                                A->Vertex(isfT, jA).Tolerance(),
++                                Fo->Vertex(isfO, jO).Tolerance(),
++                                gap(G1, G1->FirstParameter(), X)});
++  const double tolY = std::max({tol1,
++                                tol2,
++                                tol3,
++                                tol3b,
++                                gap(G1, G1->LastParameter(), Y),
++                                gap(G2, G2->FirstParameter(), Y)});
++  const double tolP = std::max({tol2, cpO.Tolerance(), cpB.Tolerance(), P.Distance(cpO.Point()),
++                                gap(G2, G2->LastParameter(), cpO.Point())});
++  const double tolW = std::max({tol3, cpW.Tolerance(), gap(G3, p3f, cpW.Point())});
++
++  // ------------------------------------------------------------------
++  // The data structure (nothing above has changed anything).
++  // ------------------------------------------------------------------
++  const TopAbs_Orientation oA = ChFi3d_SideOneOrientation(DStr, A);
++  const TopAbs_Orientation oB = ChFi3d_SideOneOrientation(DStr, B);
++  const TopAbs_Orientation oO = ChFi3d_SideOneOrientation(DStr, Fo);
++
++  // The points.
++  ChFiDS_CommonPoint cpX;
++  cpX.SetPoint(X);
++  cpX.SetTolerance(tolX);
++  const int IX = DStr.AddPoint(TopOpeBRepDS_Point(X, tolX));
++  const int IY = DStr.AddPoint(TopOpeBRepDS_Point(Y, tolY));
++  ChFiDS_CommonPoint& cpWc = A->ChangeVertex(isfT, kA);
++  cpWc.SetTolerance(std::max(cpWc.Tolerance(), tolW));
++  const int  IW    = ChFi3d_IndexPointInDS(cpWc, DStr);
++  const bool isVxW = cpWc.IsVertex();
++  if (!R.IsNull() && Ext.IsNull())
++  {
++    // O from Fo continued to the pivot along its elementary surface: its
++    // contact there and the point. (The contact's line and p-curves
++    // untrimmed, so that the edge may run on along them.)
++    ChFiDS_FaceInterference& FiO = Fo->ChangeInterference(kO);
++    TopOpeBRepDS_Curve&      Cc  = DStr.ChangeCurve(FiO.LineIndex());
++    if (Cc.Curve()->IsKind(STANDARD_TYPE(Geom_TrimmedCurve)))
++    {
++      Cc.ChangeCurve() = occ::down_cast<Geom_TrimmedCurve>(Cc.Curve())->BasisCurve();
++    }
++    if (FiO.PCurveOnSurf()->IsKind(STANDARD_TYPE(Geom2d_TrimmedCurve)))
++    {
++      FiO.ChangePCurveOnSurf() = occ::down_cast<Geom2d_TrimmedCurve>(FiO.PCurveOnSurf())->BasisCurve();
++    }
++    if (FiO.PCurveOnFace()->IsKind(STANDARD_TYPE(Geom2d_TrimmedCurve)))
++    {
++      FiO.ChangePCurveOnFace() = occ::down_cast<Geom2d_TrimmedCurve>(FiO.PCurveOnFace())->BasisCurve();
++    }
++    FiO.SetParameter(UOR, isfO);
++    Fo->ChangeVertex(isfO, kO) = cpB;
++  }
++  // P: O's end on its other face, or (Fo continued by its extension) the
++  // end of the extension's contact, Fo keeping its own start there (W0).
++  ChFiDS_CommonPoint cpP = Ext.IsNull() ? Fo->Vertex(isfO, kO) : cpB;
++  cpP.SetTolerance(std::max({cpP.Tolerance(), tolP, tolExt}));
++  if (Ext.IsNull())
++  {
++    Fo->ChangeVertex(isfO, kO) = cpP;
++  }
++  const int  IP    = ChFi3d_IndexPointInDS(cpP, DStr);
++  const bool isVxP = cpP.IsVertex();
++  int        IOend = IP;
++  if (!Ext.IsNull())
++  {
++    ChFiDS_CommonPoint& cpW0 = Fo->ChangeVertex(isfO, kO);
++    cpW0.SetTolerance(std::max(cpW0.Tolerance(), tolExt));
++    IOend = ChFi3d_IndexPointInDS(cpW0, DStr);
++    // The extended surface replaces Fo's.
++    const int anOld = Fo->Surf();
++    Fo->ChangeSurf(DStr.AddSurface(TopOpeBRepDS_Surface(Ext, DStr.ChangeSurface(anOld).Tolerance())));
++    if (EVIMap != nullptr)
++    {
++      for (NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>::Iterator it(*EVIMap);
++           it.More();
++           it.Next())
++      {
++        for (NCollection_List<int>::Iterator itl(it.ChangeValue()); itl.More(); itl.Next())
++        {
++          if (itl.Value() == anOld)
++          {
++            itl.ChangeValue() = Fo->Surf();
++          }
++        }
++      }
++    }
++    // P on the pivot (no stripe's end there).
++    const int Iarc = DStr.AddShape(cpB.Arc());
++    DStr.ChangeShapeInterferences(Iarc).Append(
++      ChFi3d_FilPointInDS(cpB.TransitionOnArc(), Iarc, IP, cpB.ParameterOnArc(), isVxP));
++  }
++  if (!R.IsNull())
++  {
++    NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqO = O->ChangeSetOfSurfData()->ChangeSequence();
++    SeqO.Remove(isfO ? IO : IO - nDrop + 1, isfO ? IO + nDrop - 1 : IO);
++  }
++
++  // A and O end at X on the common face.
++  A->ChangeVertex(isfT, jA) = cpX;
++  A->ChangeInterference(jA).SetParameter(UA, isfT);
++  Fo->ChangeVertex(isfO, jO) = cpX;
++  Fo->ChangeInterference(jO).SetParameter(UO, isfO);
++  T->SetIndexPoint(IX, isfT, jA);
++  T->SetIndexPoint(IW, isfT, kA);
++  O->SetIndexPoint(IX, isfO, jO);
++  O->SetIndexPoint(IOend, isfO, kO);
++
++  const auto addCurve = [&](const occ::handle<Geom_Curve>& C,
++                            const double                   f,
++                            const double                   l,
++                            const double                   tol,
++                            const int                      Ifirst,
++                            const bool                     vxFirst,
++                            const int                      Ilast,
++                            const bool                     vxLast) {
++    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(C, tol));
++    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, Ifirst, f, vxFirst));
++    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, Ilast, l, vxLast));
++    return Ic;
++  };
++  const auto onSurf = [&](const int Ic, const int Isurf, const occ::handle<Geom2d_Curve>& PC, const TopAbs_Orientation Or) {
++    DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(Ic, Isurf, PC, Or));
++  };
++
++  // G1, X to Y: on A and on O, from their common-face side inwards.
++  const int I1 = addCurve(G1, G1->FirstParameter(), G1->LastParameter(), tol1, IX, false, IY, false);
++  onSurf(I1, A->Surf(), P1A, ChFi3d_EndCurveOrientation(oA, isfT, jA == 1));
++  onSurf(I1, Fo->Surf(), P1O, ChFi3d_EndCurveOrientation(oO, isfO, jO == 1));
++  // G2, Y to P: on B and on O, towards their other side.
++  const int I2 = addCurve(G2, G2->FirstParameter(), G2->LastParameter(), tol2, IY, false, IP, isVxP);
++  onSurf(I2, B->Surf(), P2B, ChFi3d_EndCurveOrientation(oB, isfT, kA == 2));
++  onSurf(I2, Fo->Surf(), P2O, ChFi3d_EndCurveOrientation(oO, isfO, kO == 2));
++  // G3, W to Y: on A at its end, on B at its other end, from the other side.
++  const int I3 = addCurve(G3, p3f, p3l, std::max(tol3, tol3b), IW, isVxW, IY, false);
++  onSurf(I3, A->Surf(), P3A, ChFi3d_EndCurveOrientation(oA, isfT, kA == 1));
++  onSurf(I3, B->Surf(), P3B, ChFi3d_EndCurveOrientation(oB, !isfT, kA == 1));
++  {
++    ChFiDS_Regul aReg;
++    aReg.SetCurve(I3);
++    aReg.SetS1(A->Surf(), false);
++    aReg.SetS2(B->Surf(), false);
++    reglist.Append(aReg);
++  }
++  // B's contact on its other face, from W to P.
++  {
++    const double f = FiB.FirstParameter(), l = FiB.LastParameter();
++    DStr.ChangeCurveInterferences(IcB).Append(
++      ChFi3d_FilPointInDS(TopAbs_FORWARD, IcB, isfT ? IP : IW, f, isfT ? isVxP : isVxW));
++    DStr.ChangeCurveInterferences(IcB).Append(
++      ChFi3d_FilPointInDS(TopAbs_REVERSED, IcB, isfT ? IW : IP, l, isfT ? isVxW : isVxP));
++    onSurf(IcB, B->Surf(), FiB.PCurveOnSurf(), kA == 1 ? oB : TopAbs::Reverse(oB));
++    DStr.ChangeShapeInterferences(IshB).Append(ChFi3d_FilCurveInDS(IcB, IshB, FiB.PCurveOnFace(), FiB.Transition()));
++    ChFiDS_Regul aReg;
++    aReg.SetCurve(IcB);
++    aReg.SetS1(B->Surf(), false);
++    aReg.SetS2(IshB, true);
++    reglist.Append(aReg);
++  }
++  // Fo's extension's contact on its other face, from P to Fo's start W0.
++  if (!Ext.IsNull())
++  {
++    const int  IshO  = Fo->Index(kO);
++    const bool PlowV = extAtStart; // P at the lower V
++    const int  Ie    = addCurve(ExtC,
++                            ExtC->FirstParameter(),
++                            ExtC->LastParameter(),
++                            tolExt,
++                            PlowV ? IP : IOend,
++                            PlowV ? isVxP : false,
++                            PlowV ? IOend : IP,
++                            PlowV ? false : isVxP);
++    const ChFiDS_FaceInterference& FiO   = Fo->Interference(kO);
++    const TopAbs_Orientation       oSide = kO == 1 ? oO : TopAbs::Reverse(oO);
++    onSurf(Ie, Fo->Surf(), ExtPS, extSameSense ? oSide : TopAbs::Reverse(oSide));
++    DStr.ChangeShapeInterferences(IshO).Append(
++      ChFi3d_FilCurveInDS(Ie,
++                          IshO,
++                          ExtPF,
++                          extSameSense ? FiO.Transition() : TopAbs::Reverse(FiO.Transition())));
++    ChFiDS_Regul aReg;
++    aReg.SetCurve(Ie);
++    aReg.SetS1(Fo->Surf(), false);
++    aReg.SetS2(IshO, true);
++    reglist.Append(aReg);
++  }
++  // B, a face of the solid of its own; T ends with A.
++  DStr.ChangeShapeInterferences(T->SolidIndex())
++    .Append(new TopOpeBRepDS_SolidSurfaceInterference(TopOpeBRepDS_Transition(B->Orientation()),
++                                                      TopOpeBRepDS_SOLID,
++                                                      T->SolidIndex(),
++                                                      TopOpeBRepDS_SURFACE,
++                                                      B->Surf()));
++  SeqT.Remove(IB);
++  T->InDS(isfT);
++  O->InDS(isfO);
++  return true;
++}
++
++//=================================================================================================
++
++bool ChFi3d_Builder::PerformTwoCornerAcrossJoint(const int Index)
++{
++  if (myVDataMap(Index).Extent() != 2)
++  {
++    return false;
++  }
++  const TopoDS_Vertex&              Vtx = myVDataMap.FindKey(Index);
++  TopOpeBRepDS_DataStructure&       DStr = myDS->ChangeDS();
++  const occ::handle<ChFiDS_Stripe>& st1  = myVDataMap(Index).First();
++  const occ::handle<ChFiDS_Stripe>& st2  = myVDataMap(Index).Last();
++  if (st1 == st2)
++  {
++    return false;
++  }
++  int       Sens1 = 0, Sens2 = 0;
++  const int I1 = ChFi3d_IndexOfSurfData(Vtx, st1, Sens1);
++  const int I2 = ChFi3d_IndexOfSurfData(Vtx, st2, Sens2);
++  return ChFi3d_TwoCornerAcrossJoint(DStr, st1, Sens1, st2, I2, Sens2, Vtx, tolapp3d, tol2d, myRegul, &myEVIMap)
++         || ChFi3d_TwoCornerAcrossJoint(DStr, st2, Sens2, st1, I1, Sens1, Vtx, tolapp3d, tol2d, myRegul, &myEVIMap);
++}
++
+ //=======================================================================
+ // function : PerformTwoCornerbyInter
+ // purpose  : Performs PerformTwoCorner by intersection.
+@@ -289,6 +941,13 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     done = false;
+     return done;
+   }
++  // (The contacts cross on the piece before the last of one of the
++  // roundings, the last one running along a short edge: mitcad#3680.)
++  if (!OkinterCC && PerformTwoCornerAcrossJoint(Index))
++  {
++    done = true;
++    return done;
++  }
+   if (!OkinterCC)
+   {
+     // The intersection of pcurves is calculated without restricting them by
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+index b18d52f9..ce2ede35 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+@@ -288,6 +288,14 @@ void ChFi3d_FilBuilder::PerformTwoCorner(const int Index)
+                                true);
+ 
+   bool trouve = false;
++  // (The contacts cross on the piece before the last of one of the
++  // roundings, the other's start rolling over the edges of that one's
++  // faces: mitcad#3680.)
++  if (!Okvisavis && PerformTwoCornerAcrossJoint(Index))
++  {
++    done = true;
++    return;
++  }
+   if (!Okvisavis)
+   {
+ 

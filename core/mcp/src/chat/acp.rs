@@ -58,12 +58,13 @@ const SERVER: &str = "mitcad";
 const MAX_ARGUMENTS: usize = 64;
 
 /// What a request of ours was, to read its answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Asked {
     Initialize,
     NewSession,
     LoadSession,
     Prompt,
+    Steer(String),
     SetModel,
     SetEffort,
 }
@@ -95,6 +96,7 @@ pub struct AcpStream {
     // What the agent said it can (initialize).
     load_session: bool,
     images: bool,
+    steering: bool,
     session: Option<String>,
     // A loaded session's replay runs: its updates are MitCad's history.
     loading: bool,
@@ -465,6 +467,7 @@ impl AcpStream {
         match text_field(request, "op") {
             "start" => self.start(request),
             "message" => self.message(request),
+            "steer" => self.steer(request),
             "interrupt" => Ok(self.interrupt()),
             other => Err(format!(
                 "unknown control “{}” of the custom agent",
@@ -532,7 +535,7 @@ impl AcpStream {
         self.request(Asked::NewSession, "session/new", params)
     }
 
-    fn message(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+    fn input(request: &Value) -> Result<Vec<Value>, String> {
         let text = text_field(request, "text").trim();
         if text.is_empty() {
             return Err("a message needs its text".to_owned());
@@ -552,6 +555,34 @@ impl AcpStream {
         for (media, data) in pictures(request)? {
             prompt.push(json!({"type": "image", "mimeType": media, "data": data}));
         }
+        Ok(prompt)
+    }
+
+    fn steer(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+        let id = text_field(request, "id");
+        if id.is_empty() {
+            return Err("a correction needs its identifier".to_owned());
+        }
+        let Some(session) = self
+            .session
+            .clone()
+            .filter(|_| self.steering && self.prompt.is_some() && !self.cancelled)
+        else {
+            return Ok(vec![super::steering_event(id, "next", "")]);
+        };
+        let prompt = Self::input(request)?;
+        let mut write = self.request(
+            Asked::Steer(id.to_owned()),
+            "_session/steering",
+            json!({"sessionId": session, "prompt": prompt,
+                   "_meta": {"steering": {"idleBehavior": "promptRequired"}}}),
+        );
+        write["steeringId"] = json!(id);
+        Ok(vec![write])
+    }
+
+    fn message(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+        let prompt = Self::input(request)?;
         // The effort level chosen in the panel (mitcad#3311): one of the
         // agent's own values; empty: Default.
         let effort = text_field(request, "effort");
@@ -696,7 +727,22 @@ impl AcpStream {
             return Vec::new();
         };
         let result = message.get("result").unwrap_or(&Value::Null);
-        if let Some(error) = message.get("error").filter(|error| !error.is_null()) {
+        let failure = message.get("error").filter(|error| !error.is_null());
+        if let Asked::Steer(id) = asked {
+            let state = match (
+                result["outcome"].as_str(),
+                result["reason"].as_str(),
+                failure,
+            ) {
+                (Some("injected"), _, None) => "accepted",
+                (Some("promptRequired"), Some("noRunningTurn"), None) => "next",
+                (_, _, Some(error)) if error["code"] == -32601 => "next",
+                _ => "uncertain",
+            };
+            let text = failure.map(error_message).unwrap_or_default();
+            return vec![super::steering_event(&id, state, &text)];
+        }
+        if let Some(error) = failure {
             return self.refused(asked, &error_message(error));
         }
         match asked {
@@ -704,6 +750,7 @@ impl AcpStream {
             Asked::NewSession => self.session_started(result, false),
             Asked::LoadSession => self.session_started(result, true),
             Asked::Prompt => self.prompt_ended(result),
+            Asked::Steer(_) => Vec::new(),
             Asked::SetModel | Asked::SetEffort => {
                 self.configuring = false;
                 if asked == Asked::SetEffort
@@ -734,6 +781,10 @@ impl AcpStream {
             .unwrap_or(false);
         self.images = capabilities
             .pointer("/promptCapabilities/image")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        self.steering = result
+            .pointer("/_meta/steering/supported")
             .and_then(Value::as_bool)
             .unwrap_or(false);
         match self.resume.clone() {
@@ -913,6 +964,7 @@ impl AcpStream {
 
     fn refused(&mut self, asked: Asked, message: &str) -> Vec<Value> {
         match asked {
+            Asked::Steer(_) => Vec::new(),
             Asked::Initialize => vec![end(&format!(
                 "The custom agent refused to start: {message}"
             ))],

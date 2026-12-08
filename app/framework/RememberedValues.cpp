@@ -52,6 +52,13 @@ PanelStart panelStartChoice(const QString& command, const QString& input, const 
                         [&offered](const QString& option) { return offered.contains(option); });
 }
 
+QString rememberedCheckText(bool checked) { return checked ? QStringLiteral("on") : QStringLiteral("off"); }
+
+PanelStart panelStartCheck(const QString& command, const QString& input, bool defaultChecked) {
+  return panelStartChoice(command, input, rememberedCheckText(defaultChecked),
+                          {rememberedCheckText(true), rememberedCheckText(false)});
+}
+
 void rememberPanelValues(const QString& command, const QVector<QPair<QString, QString>>& fields,
                          bool committed, bool editing) {
   if (!committed || editing || command.isEmpty()) {

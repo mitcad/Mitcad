@@ -259,6 +259,8 @@ fn takes_circle(def: &SketchDef, arc: EntityUid, ends: [EntityUid; 2]) -> bool {
         if let crate::pattern::PatternKind::Circular { center, .. } = &p.kind {
             refs.push(Ref::Point(*center));
         }
+        // A guide curve (mitcad#3525).
+        refs.extend(p.guide().map(|g| Ref::Curve(g.curve)));
         !on(&refs)
     });
     let offsets = def.offsets.iter().all(|o| {

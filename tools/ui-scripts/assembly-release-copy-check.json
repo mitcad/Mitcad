@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design tools/ui-scripts/assembly-release-copy.mitcad-ui saved (mitcad#3657), opened again by mitcad-cli: one copy of RectangularPattern1 (F5) released from it, still one of the six placed cubes, and Axis1 (F4) frozen in place, a fixed axis without links. Hub:1 (O2) deleted then: Axis1 stays and the six cubes too."},
+  {"expect": {"feature": "F5", "status": "ok", "bodies": 1, "instances": 6}},
+  {"expect": {"query": {"query": "feature", "uid": "F5"}, "result": {"type": "rectangular_pattern",
+    "def": {"released": [{"source": "O1"}]}}}},
+  {"expect": {"query": {"query": "feature", "uid": "F4"}, "result": {"type": "construction_axis",
+    "status": "ok", "def": {"definition": {"type": "fixed"}}}}},
+  {"cmd": "delete_occurrence", "occurrence": "O2"},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"feature": "F5", "status": "ok", "bodies": 1, "instances": 6}}
+]

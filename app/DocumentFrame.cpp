@@ -2,6 +2,7 @@
 #include "DocumentFrame.hpp"
 #include "MainWindow.hpp"
 #include "WindowManager.hpp"
+#include "framework/DesignTags.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/FitToScreen.hpp"
 #include "framework/Icons.hpp"
@@ -21,8 +22,10 @@
 #include <QDragEnterEvent>
 #include <QtLogging>
 #include <QDropEvent>
+#include <QEvent>
 #include <QEnterEvent>
 #include <QFileInfo>
+#include <QIcon>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMenuBar>
@@ -30,6 +33,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
+#include <QPointF>
 #include <QPointer>
 #include <QSettings>
 #include <QStackedWidget>
@@ -126,6 +130,9 @@ public:
     setExpanding(false);
     setElideMode(Qt::ElideMiddle);
     setAcceptDrops(true);
+    // The design's tag dot as the style's tab icon (mitcad#3634): small, so
+    // that a tab grows by little more than the dot.
+    setIconSize(uiIconSize(QSize(12, 12)));
   }
   // In a Floating title row (mitcad#1990): each design a flat tab on the
   // bar, its name (a • after it while edited) and its ×, the shown one on a
@@ -202,7 +209,17 @@ protected:
   int nameRoom(int index) const {
     return std::max(QFontMetrics(nameFont(false)).horizontalAdvance(tabText(index)),
                     QFontMetrics(nameFont(true)).horizontalAdvance(tabText(index))) +
-           24;
+           24 + nameLeft() - 12;
+  }
+  // The design's tag dot left of its name (mitcad#3634), in the room left
+  // of the name and a few pixels more: its diameter, where the name starts
+  // in its tab (12 without the dot) and the dot's color.
+  static int dotDiameter() { return uiIconSize(7); }
+  static int nameLeft() { return 6 + dotDiameter() + 5; }
+  QColor dotColor(int index) const {
+    const auto pages = m_frame.documents();
+    const MainWindow* page = index >= 0 && index < pages.size() ? pages[index] : nullptr;
+    return page != nullptr ? page->designDotColor(palette()) : QColor();
   }
   int closeRoom(int index) const {
     const QWidget* close = tabButton(index, QTabBar::RightSide);
@@ -214,6 +231,15 @@ protected:
   void leaveEvent(QEvent* event) override {
     QTabBar::leaveEvent(event);
     if (m_rowStyle) update();
+  }
+  // A theme changed: the tabs' dots take its colors (mitcad#3634).
+  void changeEvent(QEvent* event) override {
+    QTabBar::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange) {
+      for (MainWindow* page : m_frame.documents()) {
+        if (page != nullptr) m_frame.documentCueChanged(page);
+      }
+    }
   }
   void paintEvent(QPaintEvent* event) override {
     QStringList shown;
@@ -244,6 +270,11 @@ protected:
         painter.setBrush(selected ? accentColor(pal) : themeColor(ColorRole::HoverFill, pal));
         painter.drawRoundedRect(block, kControlRadius, kControlRadius);
       }
+      // The design's tag dot (mitcad#3634) before its name; on the accent
+      // with a ring in the color for text on it, so that it reads on the
+      // block whatever its own color.
+      paintDesignDot(painter, QPointF(tab.left() + 6 + dotDiameter() / 2.0, block.center().y()), dotDiameter(),
+                     dotColor(i), selected ? themeColor(ColorRole::AccentText, pal) : QColor());
       // The name left of the close button, elided in the middle; on the
       // accent in the color for text on it.
       const QRect name = nameRect(i);
@@ -281,7 +312,8 @@ protected:
     const QRect tab = tabRect(index);
     const QWidget* close = tabButton(index, QTabBar::RightSide);
     const int right = close != nullptr && !close->isHidden() ? close->geometry().left() - 4 : tab.right() - 10;
-    return QRect(tab.left() + 12, tab.top(), std::max(0, right - tab.left() - 12), tab.height());
+    const int left = tab.left() + nameLeft();
+    return QRect(left, tab.top(), std::max(0, right - left), tab.height());
   }
   // A tab inserted in the row gets the row's × too; also once the tab bar
   // is done with it, should it add the style's button after this.
@@ -680,6 +712,11 @@ void DocumentFrame::updateDocument(MainWindow* document) {
   if (document->isWindowModified()) title += QStringLiteral(" •");
   m_tabs->setTabText(index, title);
   m_tabs->setTabToolTip(index, path);
+  // Its tag dot (mitcad#3634): painted in the top bar's row, the tab's icon
+  // in the frame's own row.
+  const QColor dot = document->designDotColor(m_tabs->palette());
+  m_tabs->setTabIcon(index, dot.isValid() ? QIcon(designDotPixmap(dot, uiIconSize(12), devicePixelRatioF())) : QIcon());
+  logTabColors();
   if (document == activeDocument()) {
     setWindowTitle(document->windowTitle());
     setWindowModified(document->isWindowModified());
@@ -746,6 +783,24 @@ void DocumentFrame::documentShownChanged(MainWindow* document) {
   if (m_stack->indexOf(document) < 0) return;
   updateDocument(document);
   updateChrome();
+}
+void DocumentFrame::documentCueChanged(MainWindow* document) {
+  if (m_stack->indexOf(document) < 0) return;
+  updateDocument(document);
+  m_tabs->update();
+}
+void DocumentFrame::logTabColors() {
+  QStringList tabs;
+  const auto pages = documents();
+  for (int index = 0; index < pages.size(); ++index) {
+    if (pages[index] == nullptr) continue;
+    tabs << QStringLiteral("'%1' %2").arg(pages[index]->designCueName(), pages[index]->designDotDescription());
+  }
+  const QString line = QStringLiteral("Document tab colors: %1").arg(tabs.join(QStringLiteral(" | ")));
+  if (line != m_loggedTabColors) {
+    m_loggedTabColors = line;
+    qInfo().noquote() << line;
+  }
 }
 void DocumentFrame::placeTabs(MainWindow* host) {
   auto* tabs = static_cast<DocumentTabs*>(m_tabs);
@@ -866,8 +921,41 @@ void DocumentFrame::showTabMenu(int index, const QPoint& point) {
   QAction* folder = menu.addAction(tr("Show in Folder"));
   folder->setEnabled(!document->documentFilePath().isEmpty());
   QAction* detach = menu.addAction(tr("Move to New Window"));
+  // Tab Color (mitcad#3634): the design's own tag, one of the tags by its
+  // name, or any color; its floating panels follow. The design's name
+  // stands beside the dot everywhere, so no choice depends on the color.
+  menu.addSeparator();
+  QMenu* colors = menu.addMenu(tr("Tab Color"));
+  colors->setObjectName(QStringLiteral("documentTabColorMenu"));
+  const QColor current = document->designTagOverride();
+  QAction* automatic = colors->addAction(tr("Automatic"));
+  automatic->setCheckable(true);
+  automatic->setChecked(!current.isValid());
+  automatic->setToolTip(tr("The color MitCad gave the design, one no other open design has"));
+  colors->addSeparator();
+  QList<QAction*> named;
+  for (int tag = 0; tag < kDesignTagCount; ++tag) {
+    const QColor color = designTagColor(tag, false);
+    QAction* action = colors->addAction(
+        QIcon(designDotPixmap(designTagColor(tag, m_tabs->palette()), uiIconSize(16), devicePixelRatioF())),
+        designTagName(tag));
+    action->setCheckable(true);
+    action->setChecked(current.isValid() && current == color);
+    action->setData(color);
+    named << action;
+  }
+  colors->addSeparator();
+  QAction* other = colors->addAction(tr("Other Color…"));
   QAction* chosen = execMenu(&menu, point);
   if (!frame || !guard) return;
+  if (chosen == automatic) { guard->setDesignTagOverride(QColor()); return; }
+  if (named.contains(chosen)) { guard->setDesignTagOverride(chosen->data().value<QColor>()); return; }
+  if (chosen == other) {
+    const QColor start = guard->designDotColor(m_tabs->palette());
+    const QColor picked = dialogColor(start, this, tr("Tab Color"));
+    if (picked.isValid() && guard) guard->setDesignTagOverride(picked);
+    return;
+  }
   if (chosen == close) { if (m_manager) m_manager->closeDesign(document); }
   else if (chosen == others) { auto pages = documents(); pages.removeAll(document); closeDocuments(pages); }
   else if (chosen == all) closeDocuments(documents());

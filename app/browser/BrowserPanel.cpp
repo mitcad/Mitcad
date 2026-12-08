@@ -137,8 +137,11 @@ constexpr int kValuesRole = Qt::UserRole + 19;
 // name, shown while the pointer is over the row or the row is selected,
 // which opens its options' card.
 constexpr int kOptionsRole = Qt::UserRole + 20;
-// A component's row whose occurrence is itself isolated (mitcad#3243): the
-// isolated marker, the filter icon in the accent colour, left of its eye.
+// A row whose item is itself isolated: a component's occurrence
+// (mitcad#3243) or a body in its occurrence (mitcad#3604). The isolated
+// marker, the filter icon in the accent colour, left of its eye; the
+// marker's tooltip ("Isolated component", "Isolated body"), none without
+// one.
 constexpr int kIsolatedTargetRole = Qt::UserRole + 21;
 // A feature row of the Features folder (mitcad#3199): how many sketch rows
 // are under it, its first children; its sketch buttons while they are on
@@ -146,12 +149,23 @@ constexpr int kIsolatedTargetRole = Qt::UserRole + 21;
 constexpr int kSketchButtonsRole = Qt::UserRole + 22;
 // A body's or a sketch's row whose Selectable is off in its occurrence
 // (mitcad#3244): the unselectable marker, the crossed pointer in the accent
-// colour, left of its eye, in the isolated marker's place.
+// colour, left of its eye, in the isolated marker's place; left of the
+// isolated marker on a row that has both (mitcad#3604).
 constexpr int kUnselectableRole = Qt::UserRole + 23;
 // A row at one end of a geometry link between components (mitcad#3288): the
 // lines its marker's tooltip lists ("Uses Extrude1 in Bracket:1", "Used by
 // Sketch2 in Plate:1"), one per counterpart; none without one.
 constexpr int kGeometryLinksRole = Qt::UserRole + 24;
+// A placed component's row whose Assembly Pose is not its default
+// (mitcad#3494, BrowserNode::assemblyPose): "on" or "as_built", its marker
+// left of its eye in the isolated marker's place when that slot is free.
+constexpr int kAssemblyPoseRole = Qt::UserRole + 25;
+// A linked component's row (mitcad#3617, BrowserPanel::setLinkedRows): the
+// control in its Activate radio button's place, a LinkedControl as an int
+// (Unavailable: the radio button disabled; EditInPlace: the Edit in Place
+// button), and that control's tooltip; none on other rows.
+constexpr int kLinkedControlRole = Qt::UserRole + 26;
+constexpr int kLinkedTipRole = Qt::UserRole + 27;
 // Every item data role of the rows, each a number of its own: two features
 // that once shared one (mitcad#1143) misread each other's values, a
 // transparent row's name painted red. A new role goes in this block and in
@@ -160,7 +174,8 @@ constexpr int kRowRoles[] = {kEyeRole,      kRadioRole, kLinkedRole,         kBi
                              kEyeBoundRole, kMakeRole,  kEyeTransparentRole, kTextRole,     kSharedRole,
                              kEyeIsolatedRole, kOwnerMarkRole, kComponentColorRole, kEyeParentRole,
                              kEditNameRole, kValuesRole, kOptionsRole, kIsolatedTargetRole, kSketchButtonsRole,
-                             kUnselectableRole, kGeometryLinksRole};
+                             kUnselectableRole, kGeometryLinksRole, kAssemblyPoseRole, kLinkedControlRole,
+                             kLinkedTipRole};
 constexpr bool rowRolesDistinct() {
   for (std::size_t i = 0; i < std::size(kRowRoles); ++i) {
     for (std::size_t j = i + 1; j < std::size(kRowRoles); ++j) {
@@ -303,18 +318,59 @@ QString rowTone(const QTreeWidgetItem* item) {
   }
 }
 
-// The marker left of a row's eye: the isolated component's (mitcad#3243,
-// `filter`) or the unselectable body's or sketch's (mitcad#3244,
-// `select-off`); empty: none. A row is never both (Isolate marks
-// component rows, Selectable body and sketch rows).
-QString rowMarkerIcon(const QModelIndex& index) {
-  if (index.data(kIsolatedTargetRole).toBool()) {
-    return QStringLiteral("filter");
+// The markers left of a row's eye, the one nearest the eye first: the
+// isolated item's (`filter`: an isolated component's, mitcad#3243, or
+// body's, mitcad#3604), then the unselectable item's (mitcad#3244,
+// `select-off`). A body or a placed component that is both isolated and
+// not selectable has both, the filter nearest the eye (mitcad#3604);
+// empty: none.
+QStringList rowMarkers(const QModelIndex& index) {
+  QStringList markers;
+  if (!index.data(kIsolatedTargetRole).toString().isEmpty()) {
+    markers << QStringLiteral("filter");
   }
   if (index.data(kUnselectableRole).toBool()) {
-    return QStringLiteral("select-off");
+    markers << QStringLiteral("select-off");
   }
-  return QString();
+  // The Assembly Pose marker (mitcad#3494) when neither is there, in the
+  // isolated marker's place: the move arrows while an unjoined component
+  // can be posed, the as-built mark while a joined one shows where it is
+  // built.
+  if (markers.isEmpty()) {
+    const QString pose = index.data(kAssemblyPoseRole).toString();
+    if (pose == QStringLiteral("on")) {
+      markers << QStringLiteral("move");
+    } else if (pose == QStringLiteral("as_built")) {
+      markers << QStringLiteral("as-built-joint");
+    }
+  }
+  return markers;
+}
+
+// Whether a row's marker is its Assembly Pose marker (mitcad#3494), which a
+// click turns off or on.
+bool assemblyPoseMarker(const QModelIndex& index) {
+  return index.data(kIsolatedTargetRole).toString().isEmpty() && !index.data(kUnselectableRole).toBool() &&
+         !index.data(kAssemblyPoseRole).toString().isEmpty();
+}
+
+// The tooltip of the marker nearest a row's eye (Parts::isolated): the
+// Assembly Pose marker's (mitcad#3494), else the isolated item's
+// (mitcad#3243, mitcad#3604: "Isolated component", "Isolated body").
+// `data`: the row's item data by role.
+QString isolatedMarkerTip(const std::function<QVariant(int)>& data) {
+  const QString isolated = data(kIsolatedTargetRole).toString();
+  const QString pose = data(kAssemblyPoseRole).toString();
+  if (isolated.isEmpty() && !data(kUnselectableRole).toBool() && !pose.isEmpty()) {
+    // mitcad#3494: what the Assembly Pose shows, and what a click does.
+    return pose == QStringLiteral("on")
+               ? BrowserPanel::tr("Assembly Pose on: drag it in the view to pose it. Click to turn it off")
+               : BrowserPanel::tr("Assembly Pose off: shown where it is built. Click to turn it on");
+  }
+  return isolated;
+}
+QString isolatedMarkerTip(const QModelIndex& index) {
+  return isolatedMarkerTip([&index](int role) { return index.data(role); });
 }
 
 // The row marker (mitcad#3243, mitcad#3244): the icon named `icon` in
@@ -346,13 +402,14 @@ public:
 
   void setDimmed() { m_dimmed = true; }
 
-  // The row marker's slot before the bulb (mitcad#3243), the bulb and the
-  // icon after it; the marker `icon` in it in `ink` (invalid: the slot
-  // empty).
-  void setMarkerSlot(const QColor& ink, const QString& icon) {
-    m_slot = true;
+  // The row markers' slots before the bulb (mitcad#3243; two while a row
+  // has both markers, mitcad#3604), the bulb and the icon after them; the
+  // markers `icons` in them in `ink`, the first in the slot nearest the
+  // bulb (none: the slots empty).
+  void setMarkerSlots(int slotCount, const QColor& ink, const QStringList& icons) {
+    m_slots = slotCount;
     m_marker = ink;
-    m_markerIcon = icon;
+    m_markerIcons = icons;
   }
 
   // The bulb of a row that follows a Show When condition (mitcad#863): the
@@ -369,12 +426,13 @@ public:
   void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override {
     const int side = rect.height();
     int left = rect.left();
-    if (m_slot) {
-      if (m_marker.isValid()) {
-        paintIsolatedMarker(painter, QRect(left, rect.top(), side, side), m_marker, m_markerIcon);
-      }
-      left += side + kGap;
+    // The markers right-aligned to the bulb, the first nearest it.
+    for (int i = 0; i < m_markerIcons.size() && i < m_slots; ++i) {
+      const int slot = m_slots - 1 - i;
+      paintIsolatedMarker(painter, QRect(left + slot * (side + kGap), rect.top(), side, side), m_marker,
+                          m_markerIcons.at(i));
     }
+    left += m_slots * (side + kGap);
     const QRect eye(left, rect.top(), side, side);
     if (m_dimmed) {
       painter->save();
@@ -408,9 +466,9 @@ public:
       copy->setBadge(m_accent, m_base, m_text);
     }
     copy->m_dimmed = m_dimmed;
-    copy->m_slot = m_slot;
+    copy->m_slots = m_slots;
     copy->m_marker = m_marker;
-    copy->m_markerIcon = m_markerIcon;
+    copy->m_markerIcons = m_markerIcons;
     return copy;
   }
 
@@ -447,9 +505,9 @@ private:
   QIcon m_icon;
   QString m_bulb;
   bool m_dimmed = false;
-  bool m_slot = false; // mitcad#3243: the marker's slot before the bulb
-  QColor m_marker;     // the marker in it; invalid: none
-  QString m_markerIcon; // its icon (mitcad#3244: the isolated or the unselectable marker)
+  int m_slots = 0;            // mitcad#3243, mitcad#3604: the markers' slots before the bulb
+  QColor m_marker;            // the markers' ink
+  QStringList m_markerIcons;  // their icons, the one nearest the bulb first (rowMarkers)
   bool m_badge = false;
   QColor m_accent;
   QColor m_base;
@@ -580,8 +638,13 @@ public:
   struct Parts {
     QRect name;  // the name's text as drawn
     QRect eye;   // the light bulb (empty without one)
-    // The isolated marker left of the eye (mitcad#3243; empty without one).
+    // The isolated marker left of the eye (mitcad#3243, mitcad#3604; empty
+    // without one).
     QRect isolated;
+    // The unselectable marker left of the eye (mitcad#3244), or left of the
+    // isolated marker on a row that has both (mitcad#3604); empty without
+    // one.
+    QRect unselectable;
     QRect radio; // the radio button (empty without one)
     // The row's icon (mitcad#3547: the Root row's preset icon is clicked);
     // empty on a row whose light bulb leads in its place (Classic).
@@ -636,9 +699,10 @@ public:
   // The isolated marker's slot (mitcad#3243): while anything is isolated,
   // every row with a Classic eye keeps the room for the marker before it,
   // so that the eyes stay in line whether a row is marked or not, and all
-  // of them move back together when the isolation ends.
-  void setMarkerSlot(bool on) { m_markerSlot = on; }
-  bool markerSlot() const { return m_markerSlot; }
+  // of them move back together when the isolation ends. Two slots while a
+  // row has both markers (mitcad#3604); 0: none.
+  void setMarkerSlots(int slotCount) { m_markerSlots = slotCount; }
+  int markerSlots() const { return m_markerSlots; }
   bool activeTint() const { return m_activeTint; }
 
   // The feature rows' sketch buttons (mitcad#3199): on while Preferences >
@@ -770,9 +834,16 @@ public:
     style(opt)->drawControl(QStyle::CE_ItemViewItem, &opt, painter, opt.widget);
     if (!editing(index) && !at.radio.isEmpty()) {
       const bool active = index.data(kRadioRole).toBool();
-      themeIcon(active ? QStringLiteral("radio-on") : QStringLiteral("radio-off"))
-          .paint(painter, at.radio, Qt::AlignCenter,
-                 opt.state & QStyle::State_Selected ? QIcon::Selected : QIcon::Normal);
+      // A linked component's row (mitcad#3617): the radio button disabled,
+      // or the Edit in Place button in its place.
+      const int linked = index.data(kLinkedControlRole).toInt();
+      const bool unavailable = linked == static_cast<int>(BrowserPanel::LinkedControl::Unavailable);
+      const bool edit = linked == static_cast<int>(BrowserPanel::LinkedControl::EditInPlace);
+      const QString icon = edit ? QStringLiteral("edit") : active ? QStringLiteral("radio-on") : QStringLiteral("radio-off");
+      themeIcon(icon).paint(painter, at.radio, Qt::AlignCenter,
+                            unavailable                              ? QIcon::Disabled
+                            : opt.state & QStyle::State_Selected ? QIcon::Selected
+                                                                     : QIcon::Normal);
     }
     // The eye in the right column (mitcad#2223): the same bulb as in the
     // decoration, alone; under a rename editor it waits, as the radio does.
@@ -783,10 +854,14 @@ public:
       QIcon(eyeEngine(opt, index, QIcon()))
           .paint(painter, bulb, Qt::AlignCenter,
                  opt.state & QStyle::State_Selected ? QIcon::Selected : QIcon::Normal);
-      // The isolated marker left of it (mitcad#3243), or the unselectable
-      // one (mitcad#3244).
+      // The isolated marker left of it (mitcad#3243, mitcad#3604), and the
+      // unselectable one (mitcad#3244) left of that or of the eye.
+      // The Assembly Pose marker (mitcad#3494) in the isolated one's place.
       if (!at.isolated.isEmpty()) {
-        paintIsolatedMarker(painter, at.isolated, isolatedMarkerInk(opt), rowMarkerIcon(index));
+        paintIsolatedMarker(painter, at.isolated, isolatedMarkerInk(opt), rowMarkers(index).value(0));
+      }
+      if (!at.unselectable.isEmpty()) {
+        paintIsolatedMarker(painter, at.unselectable, isolatedMarkerInk(opt), QStringLiteral("select-off"));
       }
     }
     // The fx badge (mitcad#862): a solid pill with the count of the
@@ -871,11 +946,9 @@ public:
     // The eye in the right column (mitcad#2223) is not in the decoration.
     if (m_eyeRight && index.data(kEyeRole).isValid()) {
       size.rwidth() += kGap + option.decorationSize.height();
-      // And the isolated or unselectable marker left of it (mitcad#3243,
-      // mitcad#3244; in Classic it is in the decoration).
-      if (!rowMarkerIcon(index).isEmpty()) {
-        size.rwidth() += kGap + option.decorationSize.height();
-      }
+      // And the isolated and unselectable markers left of it (mitcad#3243,
+      // mitcad#3244, mitcad#3604; in Classic they are in the decoration).
+      size.rwidth() += static_cast<int>(rowMarkers(index).size()) * (kGap + option.decorationSize.height());
     }
     if (const int count = index.data(kBindingsRole).toInt(); count > 0) {
       size.rwidth() += kGap + bindingsWidth(option.font, count);
@@ -902,9 +975,11 @@ public:
       const Parts at = parts(option, index);
       QString tip;
       if (at.isolated.contains(event->pos())) {
-        // mitcad#3243; mitcad#3244: Selectable off in the row's menu.
-        tip = index.data(kUnselectableRole).toBool() ? BrowserPanel::tr("Not selectable in the view")
-                                                      : BrowserPanel::tr("Isolated component");
+        // The Assembly Pose marker's (mitcad#3494), else "Isolated
+        // component" or "Isolated body" (mitcad#3243, mitcad#3604).
+        tip = isolatedMarkerTip(index);
+      } else if (at.unselectable.contains(event->pos())) {
+        tip = BrowserPanel::tr("Not selectable in the view"); // mitcad#3244: Selectable off in its menu
       } else if (at.eye.contains(event->pos())) {
         // A conditioned row's bulb says what a click does to it (mitcad#863).
         // Left out by Isolate alone (mitcad#1700): a click shows it too and
@@ -919,7 +994,12 @@ public:
           tip = index.data(kEyeRole).toBool() ? BrowserPanel::tr("Hide") : BrowserPanel::tr("Show");
         }
       } else if (at.radio.contains(event->pos())) {
-        tip = BrowserPanel::tr("Activate");
+        // A linked component's control says what it does, or why it does
+        // nothing (mitcad#3617).
+        tip = index.data(kLinkedTipRole).toString();
+        if (tip.isEmpty()) {
+          tip = BrowserPanel::tr("Activate");
+        }
       } else if (at.make.contains(event->pos())) {
         tip = index.data(kMakeRole).toString(); // mitcad#1049
       } else if (at.links.contains(event->pos())) {
@@ -991,21 +1071,23 @@ protected:
     }
     // The light bulb before the icon, as one decoration; in the right
     // column (mitcad#2223) paint() draws it alone and the icon stays as is.
-    // An isolated component's marker (mitcad#3243) before the bulb, in the
-    // same decoration.
+    // An isolated component's or body's marker (mitcad#3243, mitcad#3604)
+    // before the bulb, in the same decoration.
     if (index.data(kEyeRole).isValid() && !m_eyeRight) {
       const int side = option->decorationSize.height();
       EyeIconEngine* engine = eyeEngine(*option, index, option->icon);
       // The slot on every such row while anything is isolated, the marker
       // in it on the marked rows.
-      // The unselectable marker (mitcad#3244) in the same slot.
-      const QString marker = rowMarkerIcon(index);
-      const bool slot = m_markerSlot || !marker.isEmpty();
-      if (slot) {
-        engine->setMarkerSlot(marker.isEmpty() ? QColor() : isolatedMarkerInk(*option), marker);
+      // The unselectable marker (mitcad#3244) in the same slot, or in a
+      // second one left of the isolated marker (mitcad#3604), which every
+      // such row keeps while any row has both.
+      const QStringList markers = rowMarkers(index);
+      const int slotCount = std::max(m_markerSlots, static_cast<int>(markers.size()));
+      if (slotCount > 0) {
+        engine->setMarkerSlots(slotCount, isolatedMarkerInk(*option), markers);
       }
       option->icon = QIcon(engine);
-      option->decorationSize = QSize((slot ? 3 * side + 2 * kGap : 2 * side + kGap), side);
+      option->decorationSize = QSize((2 + slotCount) * side + (1 + slotCount) * kGap, side);
       option->features |= QStyleOptionViewItem::HasDecoration;
     }
   }
@@ -1077,23 +1159,37 @@ private:
     const bool radioAfterName = radio && !m_activateRight;
     const bool radioRight = radio && m_activateRight;
     const bool eyeRight = eye && m_eyeRight;
-    // The isolated marker (mitcad#3243) or the unselectable one
-    // (mitcad#3244): left of the eye, in either place.
-    const bool marked = eye && !rowMarkerIcon(index).isEmpty();
+    // The isolated marker (mitcad#3243, mitcad#3604) and the unselectable
+    // one (mitcad#3244): left of the eye, in either place, the isolated
+    // one nearest the eye.
+    const QStringList markers = eye ? rowMarkers(index) : QStringList();
+    const int marked = static_cast<int>(markers.size());
     Parts parts;
+    // Each marker's place, given where the eye begins: the first a gap
+    // left of it, the next a gap left of that.
+    const auto placeMarkers = [&](int eyeLeft, int top) {
+      for (int i = 0; i < marked; ++i) {
+        const QRect rect(eyeLeft - (i + 1) * (side + kGap), top, side, side);
+        // The filter, or the Assembly Pose marker (mitcad#3494) in its
+        // place.
+        if (markers.at(i) == QLatin1String("select-off")) {
+          parts.unselectable = rect;
+        } else {
+          parts.isolated = rect;
+        }
+      }
+    };
     if (!(eye && !eyeRight)) {
       parts.icon = decoration;
     }
     if (eye && !eyeRight) {
       // In Classic the marker's slot leads the decoration on every row with
-      // an eye while anything is isolated, the eye after it.
-      const bool slot = m_markerSlot || marked;
-      const int eyeLeft = decoration.left() + (slot ? side + kGap : 0);
+      // an eye while anything is isolated, the eye after it (two slots
+      // while a row has both markers, mitcad#3604).
+      const int slotCount = std::max(m_markerSlots, marked);
+      const int eyeLeft = decoration.left() + slotCount * (side + kGap);
       parts.eye = QRect(eyeLeft, opt.rect.top(), side + kGap / 2, opt.rect.height());
-      if (marked) {
-        parts.isolated =
-            QRect(decoration.left(), decoration.top() + (decoration.height() - side) / 2, side, side);
-      }
+      placeMarkers(eyeLeft, decoration.top() + (decoration.height() - side) / 2);
     }
     // The right column's room on this row, from the column's right edge to
     // its leftmost part: the radio button's place, which every row keeps
@@ -1101,7 +1197,7 @@ private:
     // whether a row has a radio button or not, then the eye's left of it.
     int column = radioRight ? side : 0;
     if (eyeRight) {
-      column = (m_activateRight ? side + kGap : 0) + side + (marked ? side + kGap : 0);
+      column = (m_activateRight ? side + kGap : 0) + side + marked * (side + kGap);
     }
     int columnEnd = 0;
     int textWidth = text.width();
@@ -1194,10 +1290,7 @@ private:
       if (eyeRight) {
         const int eyeEnd = columnEnd - (m_activateRight ? side + kGap : 0);
         parts.eye = QRect(eyeEnd - side + 1, opt.rect.top(), side, opt.rect.height());
-        if (marked) {
-          parts.isolated =
-              QRect(parts.eye.left() - kGap - side, opt.rect.top() + (opt.rect.height() - side) / 2, side, side);
-        }
+        placeMarkers(parts.eye.left(), opt.rect.top() + (opt.rect.height() - side) / 2);
       }
       parts.end = std::max(parts.end, columnEnd);
     }
@@ -1208,7 +1301,7 @@ private:
   bool m_eyeRight = false;
   BrowserRowSpacing m_spacing = BrowserRowSpacing::Standard; // mitcad#2513
   bool m_activeTint = false;                                 // mitcad#2618
-  bool m_markerSlot = false;                                 // mitcad#3243
+  int m_markerSlots = 0;                                     // mitcad#3243, mitcad#3604
   QPersistentModelIndex m_hovered;                           // mitcad#2778
   QPersistentModelIndex m_menuRow;                           // mitcad#3262
   QPersistentModelIndex m_dropName;                          // mitcad#3194
@@ -1631,13 +1724,13 @@ public:
     viewport()->update();
   }
 
-  // The isolated marker's slot (mitcad#3243): the rows laid out again when
-  // it comes or goes.
-  void setMarkerSlot(bool on) {
-    if (on == m_delegate->markerSlot()) {
+  // The isolated marker's slots (mitcad#3243, mitcad#3604): the rows laid
+  // out again when they come or go.
+  void setMarkerSlots(int slotCount) {
+    if (slotCount == m_delegate->markerSlots()) {
       return;
     }
-    m_delegate->setMarkerSlot(on);
+    m_delegate->setMarkerSlots(slotCount);
     scheduleDelayedItemsLayout();
     viewport()->update();
   }
@@ -2510,6 +2603,16 @@ private:
     }
     const BrowserNode node = m_panel.nodeOf(item);
     const BrowserDelegate::Parts parts = partsOf(item);
+    // The Assembly Pose marker left of the eye (mitcad#3494) turns it off
+    // or on; a double click's second press does nothing more.
+    if (node.hasEye && !parts.isolated.isEmpty() && parts.isolated.contains(at) &&
+        assemblyPoseMarker(indexFromItem(item, kName))) {
+      if (!doubleClick) {
+        qDebug().noquote() << QStringLiteral("Browser assembly pose click %1").arg(node.path);
+        emit m_panel.assemblyPoseClicked(node);
+      }
+      return true;
+    }
     if (node.hasEye && parts.eye.contains(at)) {
       qDebug().noquote() << QStringLiteral("Eye click %1 (%2)")
                                 .arg(node.path.isEmpty() ? node.name : node.path,
@@ -2792,6 +2895,29 @@ void BrowserPanel::setRowSpacing(BrowserRowSpacing spacing) {
   emit contentHeightChanged();
   queueRowsRegion();
   TestSync::singleShot(0, this, [this] { logLayout(); });
+}
+
+void BrowserPanel::markLinkedControl(QTreeWidgetItem* item, const QString& component) {
+  // A linked component's row (mitcad#3617): the control in its Activate
+  // radio button's place, from what the controller says of its component.
+  if (item == nullptr || !m_linkedRows) {
+    return;
+  }
+  const LinkedRowControl linked = m_linkedRows(component);
+  if (linked.control == LinkedControl::None) {
+    return;
+  }
+  item->setData(kName, kLinkedControlRole, static_cast<int>(linked.control));
+  item->setData(kName, kLinkedTipRole, linked.tooltip);
+  item->setData(kName, Qt::AccessibleDescriptionRole, linked.tooltip);
+  // A log line for the UI tests, when a row's control changes.
+  const QString path = m_nodes.value(item).path;
+  const QString state =
+      linked.control == LinkedControl::EditInPlace ? QStringLiteral("Edit in Place") : QStringLiteral("unavailable");
+  if (m_loggedLinkedControls.value(path) != state) {
+    m_loggedLinkedControls.insert(path, state);
+    qDebug().noquote() << QStringLiteral("Browser linked control %1: %2").arg(path, state);
+  }
 }
 
 void BrowserPanel::setHighlightActive(bool on) {
@@ -3629,6 +3755,10 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("construction-set:") + node.uid + at;
   case BrowserNode::Type::ComponentVariants: // mitcad#2691
     return QStringLiteral("component-variants:") + node.uid + at;
+  case BrowserNode::Type::Positions: // mitcad#3705
+    return QStringLiteral("positions");
+  case BrowserNode::Type::Position:
+    return QStringLiteral("position:") + node.uid;
   case BrowserNode::Type::None:
     break;
   }
@@ -3757,11 +3887,32 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                                         : QStringLiteral("Browser eye %1: not hidden with a parent").arg(stored.path));
     }
   }
-  // An occurrence isolated itself (mitcad#3243): the isolated marker left of
-  // its eye, whatever the eye shows; logged when it comes and goes, for the
-  // UI tests ("Browser isolated marker Root/Bolt:1: shown", "...: hidden").
+  // An occurrence isolated itself (mitcad#3243), or a body (mitcad#3604):
+  // the isolated marker left of its eye, whatever the eye shows, its
+  // tooltip naming which; logged when it comes and goes, for the UI tests
+  // ("Browser isolated marker Root/Bolt:1: shown", "...: hidden").
   if (node.hasEye && node.isolatedTarget) {
-    item->setData(kName, kIsolatedTargetRole, true);
+    item->setData(kName, kIsolatedTargetRole,
+                  node.type == BrowserNode::Type::Body ? tr("Isolated body") : tr("Isolated component"));
+  }
+  // A placed component's Assembly Pose when not its default (mitcad#3494):
+  // its marker; logged when it changes ("Browser assembly pose marker
+  // Root/Arm:1: on", "...: as_built", "...: none").
+  if (node.type == BrowserNode::Type::Component && !node.occurrence.isEmpty()) {
+    if (node.hasEye && !node.assemblyPose.isEmpty()) {
+      item->setData(kName, kAssemblyPoseRole, node.assemblyPose);
+    }
+    const QString logged = m_loggedAssemblyPoses.value(stored.path);
+    if (node.assemblyPose != logged) {
+      if (node.assemblyPose.isEmpty()) {
+        m_loggedAssemblyPoses.remove(stored.path);
+      } else {
+        m_loggedAssemblyPoses.insert(stored.path, node.assemblyPose);
+      }
+      qDebug().noquote() << QStringLiteral("Browser assembly pose marker %1: %2")
+                                .arg(stored.path, node.assemblyPose.isEmpty() ? QStringLiteral("none")
+                                                                              : node.assemblyPose);
+    }
   }
   // A body or a sketch the view does not pick in this occurrence
   // (mitcad#3244): the unselectable marker in the same place; logged when
@@ -3860,6 +4011,7 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                          node.type == BrowserNode::Type::PointCloud ||   // mitcad#2240
                          node.type == BrowserNode::Type::ExplodeView ||  // mitcad#2113
                          node.type == BrowserNode::Type::ConstructionSet || // mitcad#2514
+                         node.type == BrowserNode::Type::Position ||        // mitcad#3705
                          (node.type == BrowserNode::Type::NamedView &&
                           node.uid.startsWith(QStringLiteral("named:")));
   if (renamable) {
@@ -3882,7 +4034,8 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                     node.type == BrowserNode::Type::SelectionSets || node.type == BrowserNode::Type::PointClouds ||
                     node.type == BrowserNode::Type::Decals || node.type == BrowserNode::Type::ExplodeViews ||
                     node.type == BrowserNode::Type::ConstructionSet || // mitcad#2514: its new items in sight
-                    node.type == BrowserNode::Type::ComponentVariants; // mitcad#2691: its occurrences' values
+                    node.type == BrowserNode::Type::ComponentVariants || // mitcad#2691: its occurrences' values
+                    node.type == BrowserNode::Type::Positions;           // mitcad#3705
   item->setExpanded(m_expanded.value(key, open));
   return item;
 }
@@ -3940,6 +4093,9 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     node.mesh = body.mesh;
     // Left out by Isolate (mitcad#1700): its eye off, its name greyed.
     node.isolatedOut = !DocumentSnapshot::isolationShows(snapshot.isolation, uid, occurrence);
+    // Isolated itself, by its uid in this occurrence (mitcad#3604): the
+    // isolated marker; not a body shown through an isolated occurrence.
+    node.isolatedTarget = DocumentSnapshot::isolationTargetsBody(snapshot.isolation, uid, occurrence);
     // Its folder hidden (mitcad#1771): greyed, its own eye as it is.
     const bool drawn = shown && bodiesOn && body.visible && !node.isolatedOut;
     const QString feature = uid.section(QLatin1Char('.'), 0, 0);
@@ -4782,11 +4938,97 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   const int scroll = m_tree->verticalScrollBar()->value();
 
   m_building = true;
+  // Occurrences moved to another parent since the last rebuild (Move to
+  // Component…, a drag, their Undo and Redo) keep their rows' fold states
+  // and their rows' rows' (mitcad#3632): the states move to their new paths
+  // before the rows are made.
+  {
+    QVector<QPair<QString, QString>> occurrences;
+    const std::function<void(const QVector<DocumentSnapshot::Occurrence>&)> collect =
+        [&](const QVector<DocumentSnapshot::Occurrence>& level) {
+          for (const DocumentSnapshot::Occurrence& placed : level) {
+            occurrences.append(qMakePair(placed.path, placed.uid + QLatin1Char('|') + placed.component));
+            collect(placed.children);
+          }
+        };
+    collect(snapshot.occurrences);
+    const QHash<QString, QString> moved = movedOccurrences(m_occurrenceIds, occurrences);
+    if (!moved.isEmpty()) {
+      moveFoldKeys(m_expanded, moved);
+      QStringList paths;
+      for (const QPair<QString, QString>& occurrence : std::as_const(m_occurrenceIds)) {
+        if (moved.contains(occurrence.first)) {
+          paths << QStringLiteral("%1 -> %2").arg(occurrence.first, moved.value(occurrence.first));
+        }
+      }
+      qDebug().noquote() << QStringLiteral("Browser folds moved with %1 occurrence(s): %2")
+                                .arg(paths.size())
+                                .arg(paths.join(QStringLiteral(", ")));
+    }
+    // The occurrences made since the last rebuild (mitcad#3665): a pasted
+    // copy among them takes its source's states (carryFoldFrom). None on a
+    // first rebuild, where every occurrence is new.
+    m_newOccurrences.clear();
+    if (!m_occurrenceIds.isEmpty()) {
+      QSet<QString> known;
+      for (const QPair<QString, QString>& occurrence : std::as_const(m_occurrenceIds)) {
+        known.insert(occurrence.first);
+      }
+      for (const QString& path : moved) {
+        known.insert(path);
+      }
+      for (const QPair<QString, QString>& occurrence : std::as_const(occurrences)) {
+        if (!known.contains(occurrence.first)) {
+          m_newOccurrences << occurrence.first;
+        }
+      }
+    }
+    m_occurrenceIds = occurrences;
+    // The copy a template waits for: the pasted occurrence's path, else the
+    // first new occurrence that is not inside another new one. A state left
+    // at its path (a paste taken back by Undo had the same uid) is not the
+    // copy's.
+    if (m_carryFold && m_carriedFoldTarget.isEmpty()) {
+      for (const QString& path : std::as_const(m_newOccurrences)) {
+        const QString parent = path.section(QLatin1Char('/'), 0, -2);
+        if (parent.isEmpty() || !m_newOccurrences.contains(parent)) {
+          m_carriedFoldTarget = path;
+          break;
+        }
+      }
+    }
+    if (m_carryFold && m_newOccurrences.contains(m_carriedFoldTarget)) {
+      for (auto it = m_expanded.begin(); it != m_expanded.end();) {
+        const qsizetype at = it.key().lastIndexOf(QLatin1Char('@'));
+        const QString occurrence = at >= 0 ? it.key().mid(at + 1) : QString();
+        if (at >= 0 && (occurrence == m_carriedFoldTarget ||
+                        occurrence.startsWith(m_carriedFoldTarget + QLatin1Char('/')))) {
+          it = m_expanded.erase(it);
+        } else {
+          ++it;
+        }
+      }
+    }
+  }
   // The isolated marker's slot before every Classic eye while anything is
   // isolated (mitcad#3243), and while a body or a sketch is unselectable
-  // (mitcad#3244), whose marker takes the same slot.
+  // (mitcad#3244), whose marker takes the same slot; a second slot while an
+  // isolated item is also unselectable, whose row has both (mitcad#3604).
   m_unselectable = snapshot.unselectable;
-  m_tree->setMarkerSlot(!snapshot.isolation.isEmpty() || !snapshot.unselectable.isEmpty());
+  // And while a component's Assembly Pose is not its default (mitcad#3494),
+  // whose marker takes the first slot too (only on a row without the other
+  // markers), so that the eyes line up.
+  std::function<bool(const QVector<DocumentSnapshot::Occurrence>&)> anyPoseMarker =
+      [&anyPoseMarker](const QVector<DocumentSnapshot::Occurrence>& level) {
+        return std::any_of(level.begin(), level.end(), [&anyPoseMarker](const DocumentSnapshot::Occurrence& o) {
+          return o.assemblyPoseOn != o.joined || anyPoseMarker(o.children);
+        });
+      };
+  int markerSlotCount = DocumentSnapshot::markerSlots(snapshot.isolation, snapshot.unselectable);
+  if (markerSlotCount == 0 && anyPoseMarker(snapshot.occurrences)) {
+    markerSlotCount = 1;
+  }
+  m_tree->setMarkerSlots(markerSlotCount);
   m_tree->clear();
   m_nodes.clear();
   // The components' bars (mitcad#1876), by component uid: the timeline's
@@ -4920,6 +5162,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         if (memberNode.type == BrowserNode::Type::Component && active &&
             snapshot.component(memberNode.component) != nullptr) {
           memberRow->setData(kName, kRadioRole, snapshot.activeComponent == memberNode.component);
+          markLinkedControl(memberRow, memberNode.component); // mitcad#3617
         }
         names << (active ? memberNode.name : memberNode.name + QStringLiteral(" (inactive)"));
       }
@@ -5021,6 +5264,13 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     // Isolated itself (mitcad#3243): the marker, by its path, so that it
     // stays while its eye or a parent's hides it.
     row.isolatedTarget = DocumentSnapshot::isolationTargets(snapshot.isolation, occurrence.path);
+    // Its Assembly Pose when not the default (mitcad#3494): on while
+    // unjoined, off while joined.
+    if (occurrence.assemblyPoseOn && !occurrence.joined) {
+      row.assemblyPose = QStringLiteral("on");
+    } else if (!occurrence.assemblyPoseOn && occurrence.joined) {
+      row.assemblyPose = QStringLiteral("as_built");
+    }
     const DocumentSnapshot::Component* def = snapshot.component(occurrence.component);
     // Renamed as its component, by the stored name without the occurrence
     // number (mitcad#2692); a name that ends in `:2` itself stays whole.
@@ -5114,6 +5364,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       setNameRole(item, ColorRole::TextHidden);
     }
     item->setData(kName, kRadioRole, snapshot.activeComponent == occurrence.component);
+    markLinkedControl(item, occurrence.component); // mitcad#3617
     // A configurable component's gear (mitcad#2778): on the rows whose
     // menu offers Edit Options… (a library part, a linked design).
     if (def != nullptr && (def->library || def->linked)) {
@@ -5684,10 +5935,47 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       }
     }
   }
+  // Saved Positions of the assembly (mitcad#3705), beside the motion
+  // studies: a row per Position, which a double-click shows; renamed and
+  // deleted as the other rows are.
+  if (!snapshot.assemblyPositions.isEmpty()) {
+    BrowserNode folder;
+    folder.type = BrowserNode::Type::Positions;
+    folder.component = rootNode.uid;
+    folder.name = tr("Positions");
+    QTreeWidgetItem* positions = addRow(rootItem, folder, QStringLiteral("folder"));
+    for (const QJsonValue& value : snapshot.assemblyPositions) {
+      const QJsonObject position = value.toObject();
+      BrowserNode row;
+      row.type = BrowserNode::Type::Position;
+      row.component = rootNode.uid;
+      row.uid = QString::number(position.value(QStringLiteral("id")).toInt());
+      row.name = position.value(QStringLiteral("name")).toString();
+      QStringList kept;
+      for (const QJsonValue& joint : position.value(QStringLiteral("joints")).toArray()) {
+        const QJsonObject j = joint.toObject();
+        const QString motion = QStringLiteral("%1 %2").arg(j.value(QStringLiteral("name")).toString(),
+                                                           j.value(QStringLiteral("motion")).toString());
+        const QString in = j.value(QStringLiteral("occurrence_name")).toString();
+        kept << (in.isEmpty() ? motion : tr("%1 in %2").arg(motion, in));
+      }
+      for (const QJsonValue& parameter : position.value(QStringLiteral("parameters")).toArray()) {
+        kept << parameter.toObject().value(QStringLiteral("name")).toString();
+      }
+      const int users = static_cast<int>(position.value(QStringLiteral("users")).toArray().size());
+      addRow(positions, row, QStringLiteral("position"),
+             tr("%1: keeps %2; %n sketch(es) project in it", nullptr, users)
+                 .arg(row.name, kept.isEmpty() ? tr("nothing") : kept.join(QStringLiteral(", "))));
+    }
+  }
 
   // The selection sets' eyes (mitcad#3263): their members' own rows are
   // all built now.
   applySetEyes();
+  // A pasted copy's rows as its source's (mitcad#3665).
+  if (m_carryFold && !m_carriedFoldTarget.isEmpty()) {
+    applyCarriedFold(m_carriedFoldTarget);
+  }
   restoreRows(selected, current);
   m_building = false;
   applyGeometryLinks(snapshot); // mitcad#3288
@@ -5695,6 +5983,21 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   applyOwnerMarks();  // and the owners' marks (mitcad#1704)
   logRowColours();    // mitcad#1104
   logComponentColors(); // mitcad#1876
+  // For the UI tests (mitcad#3637): the rows whose Activate radio button is
+  // on (the root's, or each occurrence of the active component), by their
+  // paths, when they change.
+  QStringList activeRows;
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if ((*it)->data(kName, kRadioRole).toBool()) {
+      activeRows << nodeOf(*it).path;
+    }
+  }
+  const QString activeLine =
+      QStringLiteral("Browser active component: %1").arg(activeRows.join(QStringLiteral(", ")));
+  if (activeLine != m_loggedActiveComponent) {
+    m_loggedActiveComponent = activeLine;
+    qDebug().noquote() << activeLine;
+  }
   m_tree->verticalScrollBar()->setValue(scroll);
   emit contentHeightChanged();
   QTimer::singleShot(0, this, &BrowserPanel::logLayout);
@@ -6449,8 +6752,204 @@ void BrowserPanel::designOpened() {
   // The design before's open and folded rows are not this one's.
   m_expanded.clear();
   m_foldedSelection.clear();
+  m_occurrenceIds.clear(); // its occurrences moved nowhere (mitcad#3632)
+  m_newOccurrences.clear();
+  m_carryFold = false; // nothing of the design before is pasted with its folds (mitcad#3665)
+  m_carriedFoldTarget.clear();
   m_fitPending = true;
   queueFit();
+}
+
+QHash<QString, QString> BrowserPanel::movedOccurrences(const QVector<QPair<QString, QString>>& before,
+                                                      const QVector<QPair<QString, QString>>& after) {
+  QSet<QString> beforePaths;
+  for (const QPair<QString, QString>& occurrence : before) {
+    beforePaths.insert(occurrence.first);
+  }
+  QSet<QString> afterPaths;
+  for (const QPair<QString, QString>& occurrence : after) {
+    afterPaths.insert(occurrence.first);
+  }
+  // The paths gone, by uid and component, in the tree's order.
+  QHash<QString, QStringList> gone;
+  for (const QPair<QString, QString>& occurrence : before) {
+    if (!afterPaths.contains(occurrence.first)) {
+      gone[occurrence.second].append(occurrence.first);
+    }
+  }
+  QHash<QString, QString> moved;
+  if (gone.isEmpty()) {
+    return moved;
+  }
+  // How many of their first occurrences two paths share.
+  const auto shared = [](const QString& a, const QString& b) {
+    const QStringList first = a.split(QLatin1Char('/'));
+    const QStringList second = b.split(QLatin1Char('/'));
+    int count = 0;
+    while (count < first.size() && count < second.size() && first.at(count) == second.at(count)) {
+      ++count;
+    }
+    return count;
+  };
+  for (const QPair<QString, QString>& occurrence : after) {
+    const QString& path = occurrence.first;
+    if (beforePaths.contains(path)) {
+      continue;
+    }
+    const auto candidates = gone.find(occurrence.second);
+    if (candidates == gone.end() || candidates->isEmpty()) {
+      continue; // a new occurrence (a paste, an insert), not a moved one
+    }
+    int best = 0;
+    int bestShared = -1;
+    for (int index = 0; index < candidates->size(); ++index) {
+      const int count = shared(candidates->at(index), path);
+      if (count > bestShared) {
+        best = index;
+        bestShared = count;
+      }
+    }
+    moved.insert(candidates->takeAt(best), path);
+  }
+  return moved;
+}
+
+void BrowserPanel::moveFoldKeys(QHash<QString, bool>& expanded, const QHash<QString, QString>& moved) {
+  if (moved.isEmpty()) {
+    return;
+  }
+  QSet<QString> arrived;
+  for (const QString& path : moved) {
+    arrived.insert(path);
+  }
+  QHash<QString, bool> kept;
+  QHash<QString, bool> carried;
+  for (auto it = expanded.cbegin(); it != expanded.cend(); ++it) {
+    const qsizetype at = it.key().lastIndexOf(QLatin1Char('@'));
+    const QString occurrence = at >= 0 ? it.key().mid(at + 1) : QString();
+    if (at >= 0 && moved.contains(occurrence)) {
+      carried.insert(it.key().left(at + 1) + moved.value(occurrence), it.value());
+    } else if (at < 0 || !arrived.contains(occurrence)) {
+      kept.insert(it.key(), it.value()); // a state left at a new path from before is dropped
+    }
+  }
+  for (auto it = carried.cbegin(); it != carried.cend(); ++it) {
+    kept.insert(it.key(), it.value());
+  }
+  expanded = kept;
+}
+
+QTreeWidgetItem* BrowserPanel::occurrenceRow(const QString& path) const {
+  if (path.isEmpty()) {
+    return nullptr;
+  }
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    if (it.value().type == BrowserNode::Type::Component && it.value().occurrence == path &&
+        !it.value().isSetMember()) {
+      return it.key();
+    }
+  }
+  return nullptr;
+}
+
+void BrowserPanel::captureFold(const QTreeWidgetItem* item, FoldTemplate* into) const {
+  const BrowserNode node = nodeOf(item);
+  into->type = node.type;
+  into->name = node.name;
+  into->branch = item->childCount() > 0;
+  into->expanded = item->isExpanded();
+  into->children.resize(static_cast<std::size_t>(item->childCount()));
+  for (int index = 0; index < item->childCount(); ++index) {
+    captureFold(item->child(index), &into->children[static_cast<std::size_t>(index)]);
+  }
+}
+
+void BrowserPanel::applyFold(QTreeWidgetItem* item, const FoldTemplate& from) {
+  // Only a state the source's row showed (a row with rows under it); a row
+  // without rows keeps its default.
+  if (from.branch && item->childCount() > 0) {
+    m_expanded.insert(keyOf(nodeOf(item)), from.expanded);
+    if (item->isExpanded() != from.expanded) {
+      item->setExpanded(from.expanded);
+    }
+  }
+  // The rows below: by kind and name, then the rest by kind in order (a
+  // renamed row of Paste New's new components); a row of neither keeps its
+  // default.
+  const int count = item->childCount();
+  std::vector<bool> used(from.children.size(), false);
+  std::vector<const FoldTemplate*> match(static_cast<std::size_t>(count), nullptr);
+  for (const bool byName : {true, false}) {
+    for (int index = 0; index < count; ++index) {
+      if (match[static_cast<std::size_t>(index)] != nullptr) {
+        continue;
+      }
+      const BrowserNode node = nodeOf(item->child(index));
+      for (std::size_t candidate = 0; candidate < from.children.size(); ++candidate) {
+        const FoldTemplate& source = from.children[candidate];
+        if (!used[candidate] && source.type == node.type && (!byName || source.name == node.name)) {
+          used[candidate] = true;
+          match[static_cast<std::size_t>(index)] = &source;
+          break;
+        }
+      }
+    }
+  }
+  for (int index = 0; index < count; ++index) {
+    if (const FoldTemplate* source = match[static_cast<std::size_t>(index)]) {
+      applyFold(item->child(index), *source);
+    }
+  }
+}
+
+void BrowserPanel::carryFoldFrom(const QString& source) {
+  m_carryFold = false;
+  m_carriedFold = FoldTemplate();
+  m_carriedFoldSource.clear();
+  m_carriedFoldTarget.clear();
+  const QTreeWidgetItem* row = occurrenceRow(source);
+  if (row == nullptr) {
+    return;
+  }
+  captureFold(row, &m_carriedFold);
+  m_carriedFoldSource = nodeOf(row).path;
+  m_carryFold = true;
+}
+
+void BrowserPanel::carryFoldTo(const QString& path) {
+  if (!m_carryFold) {
+    return; // carried by the paste's rebuild
+  }
+  if (path.isEmpty()) {
+    m_carryFold = false; // the paste was refused
+    m_carriedFold = FoldTemplate();
+    m_carriedFoldSource.clear();
+    m_carriedFoldTarget.clear();
+    return;
+  }
+  m_carriedFoldTarget = path;
+  if (applyCarriedFold(path)) {
+    emit contentHeightChanged();
+    QTimer::singleShot(0, this, &BrowserPanel::logLayout);
+  }
+}
+
+bool BrowserPanel::applyCarriedFold(const QString& path) {
+  QTreeWidgetItem* row = occurrenceRow(path);
+  if (row == nullptr) {
+    return false; // its rows come with a later rebuild
+  }
+  const bool wasBuilding = m_building;
+  m_building = true; // the states are set here, not remembered by the signals
+  applyFold(row, m_carriedFold);
+  m_building = wasBuilding;
+  qDebug().noquote()
+      << QStringLiteral("Browser folds carried from %1 to %2").arg(m_carriedFoldSource, nodeOf(row).path);
+  m_carryFold = false;
+  m_carriedFold = FoldTemplate();
+  m_carriedFoldSource.clear();
+  m_carriedFoldTarget.clear();
+  return true;
 }
 
 int BrowserPanel::availableHeight() const {
@@ -7198,21 +7697,29 @@ void BrowserPanel::logLayout() {
     if (!parts.eye.isEmpty()) {
       place(QStringLiteral("Browser eye %1").arg(node.path), parts.eye);
     }
-    if (!parts.isolated.isEmpty()) {
-      // The isolated marker (mitcad#3243), and the spans of it, the eye and
-      // the name across the row, in the window's x, so that a test sees
-      // them apart ("Browser isolated marker Root/Bolt:1 spans 40-55, eye
-      // 60-77, name 100-140").
-      // A body's or a sketch's unselectable marker (mitcad#3244) in its
-      // place: "Browser unselectable marker Root/Bodies/Body1 at x,y".
-      const QString marker = node.unselectable ? QStringLiteral("unselectable") : QStringLiteral("isolated");
-      place(QStringLiteral("Browser %1 marker %2").arg(marker, node.path), parts.isolated);
-      const auto span = [this](const QRect& rect) {
-        const int left = GlassCard::mapToHost(m_tree->viewport(), rect.topLeft()).x();
-        return QStringLiteral("%1-%2").arg(left).arg(left + rect.width() - 1);
-      };
+    // The isolated marker (mitcad#3243, mitcad#3604), and the spans of it,
+    // the eye and the name across the row, in the window's x, so that a
+    // test sees them apart ("Browser isolated marker Root/Bolt:1 spans
+    // 40-55, eye 60-77, name 100-140"), and its tooltip ("Browser isolated
+    // marker Root/Bodies/Body1 tooltip "Isolated body"").
+    // A body's or a sketch's unselectable marker (mitcad#3244) the same:
+    // "Browser unselectable marker Root/Bodies/Body1 at x,y"; left of the
+    // isolated one on a row that has both.
+    const auto span = [this](const QRect& rect) {
+      const int left = GlassCard::mapToHost(m_tree->viewport(), rect.topLeft()).x();
+      return QStringLiteral("%1-%2").arg(left).arg(left + rect.width() - 1);
+    };
+    const auto placeMarker = [&](const QString& marker, const QRect& rect, const QString& tip) {
+      place(QStringLiteral("Browser %1 marker %2").arg(marker, node.path), rect);
       lines << QStringLiteral("Browser %1 marker %2 spans %3, eye %4, name %5")
-                   .arg(marker, node.path, span(parts.isolated), span(parts.eye), span(parts.name));
+                   .arg(marker, node.path, span(rect), span(parts.eye), span(parts.name));
+      lines << QStringLiteral("Browser %1 marker %2 tooltip \"%3\"").arg(marker, node.path, tip);
+    };
+    if (!parts.isolated.isEmpty()) {
+      placeMarker(QStringLiteral("isolated"), parts.isolated, isolatedMarkerTip([item](int role) { return item->data(kName, role); }));
+    }
+    if (!parts.unselectable.isEmpty()) {
+      placeMarker(QStringLiteral("unselectable"), parts.unselectable, tr("Not selectable in the view"));
     }
     if (!parts.radio.isEmpty()) {
       place(QStringLiteral("Browser radio %1").arg(node.path), parts.radio);

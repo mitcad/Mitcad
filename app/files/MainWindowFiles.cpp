@@ -937,7 +937,7 @@ void MainWindow::closeDocument() {
     return;
   }
   qInfo() << "Document closed";
-  showHint(tr("Create a sketch to start modeling. S searches for commands."));
+  showSketchHint(tr("Create a sketch to start modeling. S searches for commands."));
 }
 
 namespace {
@@ -2694,12 +2694,19 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
     return;
   }
   QJsonObject command;
+  // A sketch's curves as wire geometry in an IGES file (mitcad#3540), in
+  // the unit chosen; construction geometry left out.
+  const bool sketchIges = choice->format == QStringLiteral("iges") && choice->source == QStringLiteral("sketch");
   if (choice->format == QStringLiteral("dxf")) {
     command = cmd("export_sketch", {{QStringLiteral("sketch"), choice->sketch},
                                     {QStringLiteral("path"), choice->path},
                                     {QStringLiteral("units"), choice->dxfUnit},
                                     {QStringLiteral("construction"), choice->dxfConstruction},
                                     {QStringLiteral("points"), choice->dxfPoints}});
+  } else if (sketchIges) {
+    command = cmd("export_sketch", {{QStringLiteral("sketch"), choice->sketch},
+                                    {QStringLiteral("path"), choice->path},
+                                    {QStringLiteral("units"), choice->unit}});
   } else {
     command = cmd("export", {{QStringLiteral("path"), choice->path}, {QStringLiteral("format"), choice->format}});
     if (choice->selectedOnly) {
@@ -2789,8 +2796,9 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
   }
   QString what = choice->format == QStringLiteral("dxf")
                      ? tr("%1 entities").arg(result.value(QStringLiteral("entities")).toInt())
-                     : tr("%n body(ies)", nullptr,
-                          static_cast<int>(result.value(QStringLiteral("bodies")).toArray().size()));
+                 : sketchIges ? tr("%n curve(s)", nullptr, result.value(QStringLiteral("curves")).toInt())
+                              : tr("%n body(ies)", nullptr,
+                                   static_cast<int>(result.value(QStringLiteral("bodies")).toArray().size()));
   if (choice->format == QStringLiteral("step") || choice->format == QStringLiteral("iges")) {
     what += QStringLiteral(", ") + choice->unit;
   }

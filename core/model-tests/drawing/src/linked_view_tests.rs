@@ -1,0 +1,470 @@
+// SPDX-License-Identifier: MIT
+//! Linked drawing views (mitcad#3661) on the mock kernel: an assembly
+//! sheet shows a view of a linked design's own drawing with its dimension
+//! and annotations, drawn from the file as it is now, at a place and a
+//! scale of its own; what is saved to the source reaches it, also in an
+//! export and after the assembly is opened again; moving, scaling and
+//! deleting it change only the assembly; the same view placed twice and
+//! equal drawing names of two designs stay apart; a renamed source drawing
+//! is followed, and a source view or file that is gone keeps the placement
+//! with the reason. Through the application:
+//! `tools/ui-linked-drawing-view-test.sh`.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use mitcad_model::Document;
+use mitcad_model::datum::CurveGeometry;
+use mitcad_model::ids::BodyUid;
+use mitcad_model::kernel::Kernel;
+use mitcad_model::testing::MockKernel;
+use mitcad_model_api::DocumentApi;
+
+const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
+
+fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
+    let result = doc
+        .command(&command.to_string())
+        .unwrap_or_else(|e| panic!("{command}: {e}"));
+    serde_json::from_str(&result).unwrap()
+}
+
+fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
+    match doc.command(&command.to_string()) {
+        Ok(result) => panic!("{command} was accepted: {result}"),
+        Err(e) => e.to_string(),
+    }
+}
+
+fn query(doc: &Document<MockKernel>, query: Value) -> Value {
+    let answer = doc
+        .query(&query.to_string())
+        .unwrap_or_else(|e| panic!("{query}: {e}"));
+    serde_json::from_str(&answer).unwrap()
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+fn base(dir: &Path) -> String {
+    dir.to_string_lossy().into_owned()
+}
+
+/// A kernel that measures picks on the blocks' front uprights (the
+/// names of a block's first two edges, `edges`).
+fn kernel(edges: &[(String, CurveGeometry)]) -> MockKernel {
+    let kernel = MockKernel::default();
+    kernel.measures_selections.set(true);
+    kernel.lists_geometry.set(true);
+    for (name, curve) in edges {
+        kernel
+            .edge_curves
+            .borrow_mut()
+            .insert(name.clone(), curve.clone());
+    }
+    kernel
+}
+
+/// A 40 x 30 x 20 block with a drawing Brace: a front view (1) with a
+/// 40 mm dimension across its uprights and a text BRACE, and a projected
+/// view (2) right of it. Returns it with the uprights' curves.
+fn brace() -> (Document<MockKernel>, Vec<(String, CurveGeometry)>) {
+    let mut doc = Document::new(kernel(&[]));
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+        ]),
+    );
+    let body: BodyUid = "F2.b0".parse().unwrap();
+    let names: Vec<String> = doc
+        .kernel()
+        .edges(doc.body_shape(body).unwrap())
+        .unwrap()
+        .into_iter()
+        .filter_map(|e| e.name)
+        .collect();
+    let edges = vec![
+        (
+            names[0].clone(),
+            CurveGeometry::Line {
+                start: [0.0, 0.0, 0.0],
+                end: [0.0, 0.0, 20.0],
+            },
+        ),
+        (
+            names[1].clone(),
+            CurveGeometry::Line {
+                start: [40.0, 0.0, 0.0],
+                end: [40.0, 0.0, 20.0],
+            },
+        ),
+    ];
+    for (name, curve) in &edges {
+        doc.kernel()
+            .edge_curves
+            .borrow_mut()
+            .insert(name.clone(), curve.clone());
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing", "name": "Brace", "size": "A3"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
+               "at": [150, 120], "scale": "1:1"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1,
+               "side": "right"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
+               "picks": [{"body": "F2.b0", "edge": names[0]}, {"body": "F2.b0", "edge": names[1]}]}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "view": 1,
+               "at": [140, 100], "text": "BRACE"}),
+    );
+    (doc, edges)
+}
+
+/// The folder: `brace.mitcad` and `other.mitcad` (each a brace with its
+/// drawing Brace), and the assembly that links brace twice and other once,
+/// with a drawing Assembly of no view.
+fn project(name: &str) -> (std::path::PathBuf, Document<MockKernel>) {
+    let dir = mitcad_model::testing::unique_temp_dir(name);
+    let (source, edges) = brace();
+    std::fs::write(dir.join("brace.mitcad"), source.to_json()).unwrap();
+    std::fs::write(dir.join("other.mitcad"), source.to_json()).unwrap();
+    let mut main = Document::new(kernel(&edges));
+    for file in ["brace.mitcad", "brace.mitcad", "other.mitcad"] {
+        command(
+            &mut main,
+            json!({"cmd": "insert_component", "path": file, "base": base(&dir)}),
+        );
+    }
+    command(
+        &mut main,
+        json!({"cmd": "add_drawing", "name": "Assembly", "size": "A3"}),
+    );
+    (dir, main)
+}
+
+/// The source design read from its file, worked out, to be edited and
+/// saved back.
+fn open(dir: &Path, file: &str, main: &Document<MockKernel>) -> Document<MockKernel> {
+    let path = dir.join(file);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut doc = Document::from_json_at(&text, &path, main.kernel().fork().unwrap()).unwrap();
+    doc.recompute();
+    doc
+}
+
+fn save(dir: &Path, file: &str, doc: &Document<MockKernel>) {
+    std::fs::write(dir.join(file), doc.to_json()).unwrap();
+}
+
+fn place(main: &mut Document<MockKernel>, dir: &Path, file: &str, at: [f64; 2]) -> u64 {
+    let added = command(
+        main,
+        json!({"cmd": "add_linked_drawing_view", "drawing": "D1", "source": file,
+               "source_drawing": "D1", "source_view": 1, "at": at, "scale": "1:2",
+               "base": base(dir)}),
+    );
+    added["view"].as_u64().unwrap_or_else(|| panic!("{added}"))
+}
+
+fn sheet(doc: &Document<MockKernel>) -> Value {
+    query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone()
+}
+
+fn view_of(sheet: &Value, id: u64) -> Value {
+    sheet["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == id)
+        .cloned()
+        .unwrap_or_else(|| panic!("no view {id}: {sheet}"))
+}
+
+/// The texts the groups of a linked view draw on the sheet.
+fn texts(sheet: &Value, id: u64) -> Vec<String> {
+    let group = format!("L{id}");
+    sheet["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["id"] == group.as_str())
+        .flat_map(|g| g["items"].as_array().unwrap().clone())
+        .filter_map(|i| i["text"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn box_of(view: &Value) -> [[f64; 2]; 2] {
+    let corner = |i: usize| [0, 1].map(|k| view["box"][i][k].as_f64().unwrap());
+    [corner(0), corner(1)]
+}
+
+#[test]
+fn the_linked_designs_offer_their_drawings_and_views() {
+    let (dir, main) = project("linked-sources");
+    let offered = query(
+        &main,
+        json!({"query": "linked_drawing_views", "base": base(&dir)}),
+    );
+    let sources = offered["sources"].as_array().unwrap();
+    // Each linked design once, though brace is placed twice; not the
+    // assembly's own drawings.
+    let designs: Vec<&str> = sources
+        .iter()
+        .map(|s| s["design"].as_str().unwrap())
+        .collect();
+    assert_eq!(designs, ["brace.mitcad", "other.mitcad"], "{offered}");
+    let drawing = &sources[0]["drawings"][0];
+    assert_eq!(drawing["name"], "Brace");
+    assert_eq!(drawing["drawing"], "D1");
+    let views: Vec<(u64, &str)> = drawing["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| (v["view"].as_u64().unwrap(), v["type"].as_str().unwrap()))
+        .collect();
+    assert_eq!(views, [(1, "base"), (2, "projected")], "{drawing}");
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+#[test]
+fn a_linked_view_shows_the_sources_view_and_follows_what_is_saved_there() {
+    let (dir, mut main) = project("linked-view");
+    let before = std::fs::read_to_string(dir.join("brace.mitcad")).unwrap();
+    let id = place(&mut main, &dir, "brace.mitcad", [120.0, 150.0]);
+    assert_eq!(
+        query(&main, json!({"query": "document"}))["undo"],
+        format!("Add view {id} to Assembly")
+    );
+    let drawn = sheet(&main);
+    let view = view_of(&drawn, id);
+    assert_eq!(view["type"], "linked", "{view}");
+    assert_eq!(view["source"], "brace.mitcad");
+    assert_eq!(view["source_drawing"], "D1");
+    assert_eq!(view["source_view"], 1);
+    assert_eq!(view["source_name"], "Brace");
+    assert_eq!(view["source_sheet"], 0);
+    assert_eq!(view["scale_text"], "1:2");
+    assert_eq!(view["group"], format!("L{id}"));
+    assert_ne!(view["broken"], true, "{view}");
+    // Its middle where it was put, its dimension and text with it, drawn
+    // in the source (the dimension measured there: 40).
+    let b = box_of(&view);
+    assert!(
+        near((b[0][0] + b[1][0]) / 2.0, 120.0) && near((b[0][1] + b[1][1]) / 2.0, 150.0),
+        "{view}"
+    );
+    let words = texts(&drawn, id);
+    assert!(words.iter().any(|t| t == "40"), "{words:?}");
+    assert!(words.iter().any(|t| t == "BRACE"), "{words:?}");
+    // The `drawings` query lists it under its sheet.
+    let drawings = query(&main, json!({"query": "drawings"}));
+    assert_eq!(drawings[0]["sheets"][0]["contents"][0]["type"], "linked");
+
+    // Edited and saved in the source: the next draw shows it.
+    let mut source = open(&dir, "brace.mitcad", &main);
+    command(
+        &mut source,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 2,
+               "text": "BRACE REV B"}),
+    );
+    save(&dir, "brace.mitcad", &source);
+    let saved = std::fs::read_to_string(dir.join("brace.mitcad")).unwrap();
+    let words = texts(&sheet(&main), id);
+    assert!(words.iter().any(|t| t == "BRACE REV B"), "{words:?}");
+
+    // Moved, scaled and hidden here: the source file stays as it is.
+    command(
+        &mut main,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "move": [20, 0]}),
+    );
+    let moved = box_of(&view_of(&sheet(&main), id));
+    assert!(near(moved[0][0], b[0][0] + 20.0), "{moved:?} {b:?}");
+    command(
+        &mut main,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "scale": "parent"}),
+    );
+    assert_eq!(view_of(&sheet(&main), id)["scale_text"], "1:1");
+    assert_eq!(view_of(&sheet(&main), id)["own_scale"], false);
+    // What its own drawing defines is edited there.
+    let error = refused(
+        &mut main,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": id, "direction": "top"}),
+    );
+    assert!(error.contains("edited in its own drawing"), "{error}");
+    // Nor does it take views or annotations of its own here.
+    let error = refused(
+        &mut main,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": id,
+               "at": [300, 150]}),
+    );
+    assert!(error.contains("in its own drawing"), "{error}");
+    let error = refused(
+        &mut main,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": id, "type": "text",
+               "at": [40, 40], "text": "NOTE"}),
+    );
+    assert!(error.contains("in its own drawing"), "{error}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("brace.mitcad")).unwrap(),
+        saved
+    );
+    assert_ne!(saved, before);
+
+    // Printed: the export draws it as the source is now.
+    let svg = dir.join("assembly.svg");
+    command(
+        &mut main,
+        json!({"cmd": "export_drawing", "drawing": "D1", "path": base(&svg)}),
+    );
+    let printed = std::fs::read_to_string(&svg).unwrap();
+    assert!(printed.contains("BRACE REV B"), "{printed}");
+
+    // Saved and opened again from the folder.
+    let path = dir.join("assembly.mitcad");
+    std::fs::write(&path, main.to_json()).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let file: Value = serde_json::from_str(&text).unwrap();
+    let kept = &file["drawings"][0]["sheets"][0]["linked"][0];
+    assert_eq!(kept["source"], "brace.mitcad", "{kept}");
+    assert_eq!(kept["drawing"], "D1", "{kept}");
+    assert_eq!(kept["view"], 1, "{kept}");
+    let mut opened = Document::from_json_at(&text, &path, main.kernel().fork().unwrap()).unwrap();
+    opened.recompute();
+    let words = texts(&sheet(&opened), id);
+    assert!(words.iter().any(|t| t == "BRACE REV B"), "{words:?}");
+
+    // Deleted: it alone goes, the source stays; undo brings it back.
+    let deleted = command(
+        &mut opened,
+        json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": id}),
+    );
+    assert_eq!(deleted["deleted"], json!([id]), "{deleted}");
+    assert!(
+        sheet(&opened)["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v["id"] != id)
+    );
+    command(&mut opened, json!({"cmd": "undo"}));
+    assert_eq!(view_of(&sheet(&opened), id)["type"], "linked");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("brace.mitcad")).unwrap(),
+        saved
+    );
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+#[test]
+fn placements_stay_apart_and_a_missing_source_keeps_its_place_with_the_reason() {
+    let (dir, mut main) = project("linked-apart");
+    // The same view twice, and the equally named drawing of the other
+    // design.
+    let first = place(&mut main, &dir, "brace.mitcad", [100.0, 200.0]);
+    let second = place(&mut main, &dir, "brace.mitcad", [100.0, 80.0]);
+    let other = place(&mut main, &dir, "other.mitcad", [280.0, 200.0]);
+    assert_ne!(first, second);
+    let drawn = sheet(&main);
+    for id in [first, second, other] {
+        let view = view_of(&drawn, id);
+        assert_ne!(view["broken"], true, "{view}");
+        assert_eq!(view["source_name"], "Brace", "{view}");
+    }
+    assert_eq!(view_of(&drawn, other)["source"], "other.mitcad");
+    assert!(
+        view_of(&drawn, other)["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("other.mitcad")
+    );
+    // Moving one moves only it.
+    let second_box = box_of(&view_of(&drawn, second));
+    command(
+        &mut main,
+        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": first, "move": [0, 10]}),
+    );
+    let after = sheet(&main);
+    let b = box_of(&view_of(&after, second));
+    assert!(near(b[0][1], second_box[0][1]), "{b:?} {second_box:?}");
+
+    // The source drawing renamed: followed by its id.
+    let mut source = open(&dir, "brace.mitcad", &main);
+    command(
+        &mut source,
+        json!({"cmd": "edit_drawing", "drawing": "D1", "name": "Brace renamed"}),
+    );
+    save(&dir, "brace.mitcad", &source);
+    let drawn = sheet(&main);
+    assert_eq!(view_of(&drawn, first)["source_name"], "Brace renamed");
+    assert_eq!(view_of(&drawn, other)["source_name"], "Brace");
+
+    // The source view deleted: both placements of it keep their place and
+    // say why; the other design's is drawn as before.
+    let kept_place = view_of(&drawn, first)["place"].clone();
+    command(
+        &mut source,
+        json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": 1}),
+    );
+    save(&dir, "brace.mitcad", &source);
+    let drawn = sheet(&main);
+    for id in [first, second] {
+        let view = view_of(&drawn, id);
+        assert_eq!(view["broken"], true, "{view}");
+        assert!(
+            view["error"].as_str().unwrap().contains("no longer in"),
+            "{view}"
+        );
+        assert!(view["box"].is_array(), "{view}");
+    }
+    assert_eq!(view_of(&drawn, first)["place"], kept_place);
+    assert_ne!(view_of(&drawn, other)["broken"], true);
+    let warnings = drawn["warnings"].to_string();
+    assert!(warnings.contains("no longer in"), "{warnings}");
+
+    // The other design's file gone: its placement says so.
+    std::fs::remove_file(dir.join("other.mitcad")).unwrap();
+    let view = view_of(&sheet(&main), other);
+    assert_eq!(view["broken"], true, "{view}");
+    assert!(
+        view["error"].as_str().unwrap().contains("is not there"),
+        "{view}"
+    );
+    // A broken one is still moved and deleted here.
+    command(
+        &mut main,
+        json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": other}),
+    );
+
+    // A design that is not linked is refused, as is a view not there.
+    let error = refused(
+        &mut main,
+        json!({"cmd": "add_linked_drawing_view", "drawing": "D1", "source": "missing.mitcad",
+               "source_drawing": "D1", "source_view": 1, "base": base(&dir)}),
+    );
+    assert!(error.contains("is not a design linked"), "{error}");
+    let error = refused(
+        &mut main,
+        json!({"cmd": "add_linked_drawing_view", "drawing": "D1", "source": "brace.mitcad",
+               "source_drawing": "D1", "source_view": 1, "base": base(&dir)}),
+    );
+    assert!(error.contains("no longer in"), "{error}");
+    mitcad_model::testing::remove_temp(&dir);
+}

@@ -749,7 +749,45 @@ const STACK: f64 = 0.7;
 const LINE_PITCH: f64 = 1.6;
 
 impl ValueText {
-    fn parts(&self, h: f64) -> Vec<(f64, f64, String, f64)> {
+    /// Whether one of its own texts has a line break: it is written on
+    /// several lines ([`ValueText::lines`], mitcad#3664).
+    fn broken(&self) -> bool {
+        self.main.contains('\n') || self.after.contains('\n')
+    }
+
+    /// Its parts, (along, up, text, height) from the start of its last
+    /// line's baseline (mitcad#3664): its lines ([`ValueText::lines`])
+    /// [`LINE_PITCH`] apart, the first on top, so that the block stands on
+    /// the last line's baseline where one line would stand and stacks its
+    /// other lines away from it, in reading order. Each line shorter than
+    /// the longest moved along by `align` of the difference: 0 its start,
+    /// 0.5 its middle, 1 its end in line with the others'.
+    fn parts(&self, h: f64, align: f64) -> Vec<(f64, f64, String, f64)> {
+        if !self.broken() {
+            return self.line_parts(h);
+        }
+        let lines = self.lines();
+        let widths: Vec<f64> = lines
+            .iter()
+            .map(|l| parts_width(&l.line_parts(h)))
+            .collect();
+        let most = widths.iter().copied().fold(0.0, f64::max);
+        let n = lines.len();
+        let mut out = Vec::new();
+        for (i, (line, width)) in lines.iter().zip(&widths).enumerate() {
+            let dx = (most - width) * align;
+            let dy = (n - 1 - i) as f64 * LINE_PITCH * h;
+            out.extend(
+                line.line_parts(h)
+                    .into_iter()
+                    .map(|(x, y, t, size)| (x + dx, y + dy, t, size)),
+            );
+        }
+        out
+    }
+
+    /// The parts of one line, none of its texts with a line break.
+    fn line_parts(&self, h: f64) -> Vec<(f64, f64, String, f64)> {
         // (along, up, text, height) from the start of the baseline.
         let mut out = Vec::new();
         let mut x = 0.0;
@@ -779,19 +817,17 @@ impl ValueText {
         out
     }
 
-    /// Its width at this height, mm.
+    /// Its width at this height, mm: its longest line's.
     pub fn width(&self, h: f64) -> f64 {
-        self.parts(h)
-            .iter()
-            .map(|(x, _, t, size)| x + text_width(t, *size))
-            .fold(0.0, f64::max)
+        parts_width(&self.parts(h, 0.0))
     }
 
     /// How far it reaches below and above its baseline at this height,
     /// mm: its lowest letters' foot (0 or below, a stacked tolerance's
-    /// lower part) and its highest letters' top.
+    /// lower part) and its highest letters' top; of several lines, below
+    /// and above the last line's baseline (mitcad#3664).
     pub fn rise(&self, h: f64) -> (f64, f64) {
-        self.parts(h)
+        self.parts(h, 0.0)
             .iter()
             .fold((0.0, h), |(low, high), (_, y, _, size)| {
                 (low.min(*y), high.max(y + size))
@@ -812,10 +848,11 @@ impl ValueText {
     /// Its lines, split at the line breaks of its own texts (mitcad#2621):
     /// the main text's lines, the last of them with the stacked tolerance
     /// and the first line of the text after it, then that text's other
-    /// lines; each line's spaces trimmed and empty lines left out. Itself
+    /// lines; each line's spaces trimmed and empty lines left out, each
+    /// line's `text` its words on it, the stacked tolerance's too. Itself
     /// alone when it has no line break.
     pub fn lines(&self) -> Vec<ValueText> {
-        if !self.main.contains('\n') && !self.after.contains('\n') {
+        if !self.broken() {
             return vec![self.clone()];
         }
         let plain = |t: &str| ValueText {
@@ -832,8 +869,13 @@ impl ValueText {
             .filter(|l| !l.is_empty())
             .map(|l| plain(l))
             .collect();
+        let stack = match (&self.upper, &self.lower) {
+            (Some(upper), Some(lower)) if self.brackets => format!("({upper}/{lower})"),
+            (Some(upper), Some(lower)) => format!("{upper}/{lower}"),
+            _ => String::new(),
+        };
         let middle = ValueText {
-            text: [*last, *joined]
+            text: [*last, stack.as_str(), *joined]
                 .iter()
                 .filter(|t| !t.is_empty())
                 .copied()
@@ -882,17 +924,21 @@ impl ValueText {
     }
 
     /// Writes it on a baseline, its letters `h` high: `at` its start
-    /// (`Anchor::Start`), its middle or its end, along `angle`.
+    /// (`Anchor::Start`), its middle or its end, along `angle`; of several
+    /// lines, the last line's baseline, the others above it
+    /// ([`ValueText::parts`]).
     fn write(&self, group: &mut Group, at: P2, angle: f64, anchor: Anchor, h: f64) {
         let along = [angle.cos(), angle.sin()];
         let up = [-angle.sin(), angle.cos()];
-        let shift = match anchor {
-            Anchor::Start => 0.0,
-            Anchor::Middle => self.width(h) / 2.0,
-            Anchor::End => self.width(h),
+        let (shift, align) = match anchor {
+            Anchor::Start => (0.0, 0.0),
+            Anchor::Middle => (self.width(h) / 2.0, 0.5),
+            Anchor::End => (self.width(h), 1.0),
         };
         let start = sub2(at, mul2(along, shift));
-        for (x, y, text, size) in self.parts(h) {
+        // Several lines (mitcad#3664): each in line with the others at
+        // the anchor's end, or about their middle.
+        for (x, y, text, size) in self.parts(h, align) {
             group.text(
                 add2(add2(start, mul2(along, x)), mul2(up, y)),
                 size,
@@ -902,6 +948,14 @@ impl ValueText {
             );
         }
     }
+}
+
+/// The width of a text's parts, mm: how far the farthest reaches.
+fn parts_width(parts: &[(f64, f64, String, f64)]) -> f64 {
+    parts
+        .iter()
+        .map(|(x, _, t, size)| x + text_width(t, *size))
+        .fold(0.0, f64::max)
 }
 
 // --- On the sheet ----------------------------------------------------------
@@ -1437,17 +1491,30 @@ fn asme_drawn_along(
     words: &ValueText,
 ) -> Option<f64> {
     let [_, _, fa, fb] = linear_feet(annotation, seen, d, frame);
-    let towards = if len2(sub2(fb, fa)) > 1e-9 {
-        unit2(sub2(fb, fa))
-    } else {
-        perp(perp(d)).map(|v| -v)
-    };
+    asme_drawn_between(fa, fb, perp(d), frame, words)
+}
+
+/// [`asme_drawn_along`] of a dimension line from the foot `fa` to `fb`,
+/// `n` its normal: of a linear dimension, or of a radius or a diameter
+/// across a round face seen from the side (mitcad#3710).
+fn asme_drawn_between(fa: P2, fb: P2, n: P2, frame: &Frame<'_>, words: &ValueText) -> Option<f64> {
+    let towards = line_towards(fa, fb, n);
     let (half, _) = words.half_box(frame.text);
     if elbowed(fa, fb, towards, half) {
         return None;
     }
     let c = unidirectional_middle(fa, fb, towards, half);
     Some(dot2(sub2(c, mid(fa, fb)), upright_along(towards)))
+}
+
+/// The way a dimension line runs from its foot `fa` to `fb` (unit), `n`
+/// its normal: along the normal turned back when the feet meet.
+fn line_towards(fa: P2, fb: P2, n: P2) -> P2 {
+    if len2(sub2(fb, fa)) > 1e-9 {
+        unit2(sub2(fb, fa))
+    } else {
+        perp(n).map(|v| -v)
+    }
 }
 
 /// Extension lines from `a` and `b` to the feet `fa` and `fb` on the
@@ -1481,11 +1548,7 @@ fn dimension_line(
         }
     }
     let length = len2(sub2(fb, fa));
-    let towards = if length > 1e-9 {
-        unit2(sub2(fb, fa))
-    } else {
-        perp(n).map(|v| -v)
-    };
+    let towards = line_towards(fa, fb, n);
     if frame.standard.unidirectional() {
         // Away from the picks: the way the extension lines run, across the
         // sheet (an elbow's default side, mitcad#2621).
@@ -1632,10 +1695,17 @@ fn ordinate(
     } else {
         Anchor::End
     };
-    // The text's baseline beside the line, its middle on it.
+    // The text's baseline beside the line, its middle on it; of several
+    // lines (mitcad#3664), their block's middle.
     let up = [-angle.sin(), angle.cos()];
     let h = frame.text;
-    words.write(g, sub2(at, mul2(up, h / 2.0)), angle, anchor, h);
+    let lift = if words.broken() {
+        let (low, high) = words.rise(h);
+        (low + high) / 2.0
+    } else {
+        h / 2.0
+    };
+    words.write(g, sub2(at, mul2(up, lift)), angle, anchor, h);
 }
 
 /// How far a straight edge's ends are from a corner on the sheet: the
@@ -1832,7 +1902,7 @@ fn round(
 ) -> Result<(), String> {
     let diameter = annotation.kind == AnnotationType::Diameter;
     let scale = frame.map.scale;
-    let (center, radius, across, axis) = match *seen {
+    match *seen {
         Seen::Circle {
             center,
             radius,
@@ -1875,6 +1945,34 @@ fn round(
             words.write(g, [x, text_at[1] + 1.0], 0.0, anchor, frame.text);
             return Ok(());
         }
+        Seen::Circle { .. } | Seen::Axis { .. } => {}
+        _ => return Err("the pick is not a circle or a round face".to_owned()),
+    }
+    // Seen from the side: a linear dimension across the circle or face.
+    let Some(side) = side_on(annotation, seen, frame) else {
+        return Err("the pick is not a circle or a round face".to_owned());
+    };
+    let [sa, sb, fa, fb] = side.ends;
+    dimension_line(g, sa, sb, fa, fb, side.n, annotation, words, frame);
+    Ok(())
+}
+
+/// A radius's or a diameter's dimension across a circle or a round face
+/// seen from the side, on the sheet, as [`round`] draws it: where its
+/// extension lines start and its feet on its line (`[a, b, fa, fb]`), its
+/// line's normal `n` and its offset `c` along `n` from the middle of the
+/// picks' ends (its `line_offset`, or where it lies without one).
+struct SideOn {
+    ends: [P2; 4],
+    n: P2,
+    c: f64,
+}
+
+/// [`SideOn`] of a radius or a diameter; None for a circle seen end on or
+/// a pick that is no circle or round face.
+fn side_on(annotation: &ViewAnnotation, seen: &Seen, frame: &Frame<'_>) -> Option<SideOn> {
+    let (center, radius, across, axis) = match *seen {
+        Seen::Circle { end_on: true, .. } => return None,
         Seen::Circle {
             center,
             radius,
@@ -1882,12 +1980,12 @@ fn round(
             ..
         } => (center, radius, across, None),
         Seen::Axis { a, b, radius } => (mid(a, b), radius, perp(unit2(sub2(b, a))), Some((a, b))),
-        _ => return Err("the pick is not a circle or a round face".to_owned()),
+        _ => return None,
     };
-    // Seen from the side: across the circle or face, along `across`.
+    // Across the circle or face, along `across`.
     let d = across;
     let n = perp(d);
-    let from = if diameter {
+    let from = if annotation.kind == AnnotationType::Diameter {
         sub2(center, mul2(d, radius))
     } else {
         center
@@ -1925,9 +2023,11 @@ fn round(
         }
         None => p,
     };
-    let (sa, sb) = (start(a), start(b));
-    dimension_line(g, sa, sb, foot(a), foot(b), n, annotation, words, frame);
-    Ok(())
+    Some(SideOn {
+        ends: [start(a), start(b), foot(a), foot(b)],
+        n,
+        c,
+    })
 }
 
 /// Where a radius's or a diameter's text of a circle seen end on goes
@@ -3477,12 +3577,15 @@ pub fn group_bounds(g: &Group) -> Bounds {
 }
 
 /// The place a drag of an annotation by `delta` (sheet) gives it: a
-/// dimension line moves across, its text along it; a radius' or a
-/// leader's text moves; an angle's arc grows or shrinks. `value`: a
-/// dimension's words as [`lay_out`] takes them, laid out with the frame's
-/// letters, so that an ASME linear dimension's value drawn past its line's
-/// end without a text offset starts its drag from where it is drawn
-/// (mitcad#2669); without them its drag starts from the line's middle.
+/// dimension line moves across, its text along it (a radius's or a
+/// diameter's across a round face seen from the side too, mitcad#3710); a
+/// radius' of a circle seen end on or a leader's text moves; an angle's
+/// arc grows or shrinks. `value`: a dimension's words as [`lay_out`]
+/// takes them, laid out with the frame's letters, so that an ASME linear,
+/// side-on radius or side-on diameter dimension's value drawn past its
+/// line's end without a text offset starts its drag from where it is
+/// drawn (mitcad#2669); without them its drag starts from the line's
+/// middle.
 pub fn moved(
     annotation: &mut ViewAnnotation,
     seen: &[Seen],
@@ -3551,25 +3654,27 @@ pub fn moved(
                 );
             }
             Some(seen) => {
-                let (center, radius, across) = match *seen {
-                    Seen::Circle {
-                        center,
-                        radius,
-                        across,
-                        ..
-                    } => (center, radius, across),
-                    Seen::Axis { a, b, radius } => (mid(a, b), radius, perp(unit2(sub2(b, a)))),
-                    _ => return,
+                // Seen from the side: as a linear dimension, its line
+                // across, its text along it, past either end too
+                // (mitcad#3710); from where both are drawn.
+                let Some(SideOn {
+                    ends: [_, _, fa, fb],
+                    n,
+                    c,
+                }) = side_on(annotation, seen, frame)
+                else {
+                    return;
                 };
-                let n = perp(across);
-                let (a, b) = (
-                    frame.at(sub2(center, mul2(across, radius))),
-                    frame.at(add2(center, mul2(across, radius))),
-                );
-                let c = annotation
-                    .line_offset
-                    .unwrap_or_else(|| linear_offset(annotation, mid(a, b), n, &frame.view_box));
+                let drawn = match (annotation.text_offset, value) {
+                    (None, Some(words)) if frame.standard.unidirectional() => {
+                        asme_drawn_between(fa, fb, n, frame, words).map(|u| [u, 0.0])
+                    }
+                    _ => None,
+                };
                 annotation.line_offset = Some(c + dot2(delta, n));
+                let [u, v] = annotation.text_offset.or(drawn).unwrap_or([0.0, 0.0]);
+                let along = upright_along(line_towards(fa, fb, n));
+                annotation.text_offset = Some([u + dot2(delta, along), v]);
             }
             None => {}
         },
@@ -5994,3 +6099,11 @@ mod hole_callout_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "annotate_multiline_tests.rs"]
+mod multiline_tests;
+
+#[cfg(test)]
+#[path = "annotate_side_on_drag_tests.rs"]
+mod side_on_drag_tests;

@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# Paste and Paste New check the Browser row they are chosen on
+# (mitcad#3658, GitHub mitcad/Mitcad#1257, app/COMMANDS.md "Paste on a
+# component that is not active"), on paste-target.json (Base:1 and Lid:1
+# in the root), with Base:1 copied and Lid activated:
+#   1. Paste and Paste New on the root's row (not active): refused before
+#      anything is made, the status says to activate it first; no
+#      occurrence, no Move/Copy, no undo step.
+#   2. The same on Base:1's row (a component that is not active).
+#   3. Paste on Lid's row (the active one): the copy is made in Lid and
+#      Move/Copy opens on it; Cancel takes it back.
+#   4. Lid:1 copied and Paste New on Lid's own row: the model's refusal (a
+#      component cannot be placed in itself) shows as before.
+#   5. Activate Component on the root, Base:1 copied again: Paste on the
+#      root's row makes the copy, Move/Copy places it 50 mm along X, Undo
+#      takes the paste and its placement back as one step; Paste New on the
+#      root's row opens Move/Copy too, Cancel takes it back.
+# Run by tools/ui-paste-target-test.sh (Linux, the Floating and the Docked
+# layout) and tools/ui-windows-paste-target-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# Base:1 copied; Lid, an editable component, activated.
+mark
+context-menu-logged '^Browser Root/Base:1 at ' 'Copy'
+wait-log '^Copied Base:1$'
+mark
+context-menu-logged '^Browser Root/Lid:1 at ' 'Activate Component'
+wait-log '^Activated Lid$'
+wait-idle
+capture-undo-depth start
+
+# 1. The root's row, not the active component: guidance, nothing made.
+mark
+context-menu-logged '^Browser Root at ' 'Paste'
+wait-log '^Paste of Base:1 into Root refused: not the active component$'
+expect-log '^Status error: Could not paste into Root: it is not the active component[.] Choose Activate Component on its row first, then Paste again[.]$'
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Paste New'
+wait-log '^Paste New of Base:1 into Root refused: not the active component$'
+expect-log '^Status error: Could not paste a new component into Root: it is not the active component[.] Choose Activate Component on its row first, then Paste New again[.]$'
+wait-idle
+
+# 2. Another component's row, not the active one: the same.
+mark
+context-menu-logged '^Browser Root/Base:1 at ' 'Paste'
+wait-log '^Paste of Base:1 into Base:1 refused: not the active component$'
+expect-log '^Status error: Could not paste into Base:1: it is not the active component[.]'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Base:1 at ' 'Paste New'
+wait-log '^Paste New of Base:1 into Base:1 refused: not the active component$'
+expect-log '^Status error: Could not paste a new component into Base:1: it is not the active component[.]'
+wait-idle
+expect-undo-depth ${start} 0
+expect-never '^Pasted |^Command Move/Copy started'
+
+# 3. The active component's row: the copy goes into Lid and Move/Copy
+#    opens on it; Cancel takes the paste back.
+mark
+context-menu-logged '^Browser Root/Lid:1 at ' 'Paste'
+wait-log '^Pasted Base:1 as Base:[0-9]+$' 30
+wait-log '^Command Move/Copy started'
+wait-log '^Panel Move/Copy input tx at '
+wait-idle 30
+mark
+button '^Cancel$'
+wait-log '^Paste of Base:[0-9]+ cancelled$' 30
+wait-idle
+expect-undo-depth ${start} 0
+
+# 4. A copy that would hold itself, on the active component's row: the
+#    model's own refusal, nothing made.
+mark
+context-menu-logged '^Browser Root/Lid:1 at ' 'Copy'
+wait-log '^Copied Lid:1$'
+mark
+context-menu-logged '^Browser Root/Lid:1 at ' 'Paste New'
+wait-log '^Paste New of Lid:1 refused: '
+expect-log '^Status error: .*cannot be placed in Lid'
+expect-no-log '^Pasted |^Command Move/Copy started|not the active component'
+wait-idle
+expect-undo-depth ${start} 0
+
+# 5. After Activate Component on the root, pasting there works.
+mark
+context-menu-logged '^Browser Root at ' 'Activate Component'
+wait-log '^Activated Root$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Base:1 at ' 'Copy'
+wait-log '^Copied Base:1$'
+capture-undo-depth active
+mark
+context-menu-logged '^Browser Root at ' 'Paste'
+wait-log '^Pasted Base:1 as Base:[0-9]+$' 30
+wait-log '^Command Move/Copy started'
+wait-log '^Panel Move/Copy input tx at '
+wait-idle 30
+qt-type-now input_tx '50 mm'
+wait-log '^Move/Copy X Distance: 50 mm = ' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Placed Base:[0-9]+ at [(]50, 0, 0[)]$' 30
+wait-idle
+expect-undo-depth ${active} 1
+mark
+command edit.undo
+wait-log '^Undo: Paste Base:[0-9]+$'
+wait-idle
+expect-undo-depth ${active} 0
+mark
+context-menu-logged '^Browser Root at ' 'Paste New'
+wait-log '^Pasted Base:1 [(]new component[)] as ' 30
+wait-log '^Command Move/Copy started'
+wait-log '^Panel Move/Copy input tx at '
+wait-idle 30
+mark
+button '^Cancel$'
+wait-log '^Paste of .* cancelled$' 30
+wait-idle
+expect-undo-depth ${active} 0
+expect-never 'TestDriver: FAIL'
+quit

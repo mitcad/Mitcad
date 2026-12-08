@@ -3,7 +3,9 @@
 # mitcad/Mitcad#451), the start after dock-state-save.mitcad-ui, with the
 # Start page at launch (MITCAD_START_PAGE=1):
 #   1. The kept arrangement restored in the first window, before the Start
-#      page hides the docks: the Browser hidden by the page at the right.
+#      page hides the docks: the Browser hidden by the page at the right;
+#      the Timeline hidden by it too, View › Panels › Timeline still
+#      checked (the user's choice, mitcad#3663).
 #   2. The page left: the docks back as they were kept: the Browser at the
 #      right, the Timeline floating at 300, 420, 400 x 160, the Chat panel
 #      shown with View › Panels › Chat checked.
@@ -22,7 +24,7 @@ wait-idle
 
 # 1. Behind the Start page.
 expect-dock browserDock hidden
-expect-dock timelineDock hidden
+expect-dock timelineDock hidden-by-page
 expect-dock-area browserDock right
 
 # 2. The page left: the docks as they were kept.

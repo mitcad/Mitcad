@@ -12,6 +12,8 @@
 // faces go into one local boolean where that can be done. The faces whose
 // reaches meet are threaded after them one by one, each read from the body
 // the one before left, as all faces were before. The result is the same.
+// Of such faces alike up to a rigid move only the first builds its tools,
+// the others take moved copies of them (mitcad#3682).
 
 #include <cstddef>
 
@@ -35,6 +37,14 @@ struct ThreadOptions {
   // start. The faces and names are the same, the volume within the sweeps'
   // accuracy; tests make the batches small.
   int batch_turns = 128;
+  // Planned faces alike up to a rigid move (the same cylinder, part, ends
+  // and spec on another axis: a hole feature's holes of one size and
+  // depth) take moved copies of the first such face's built tools and
+  // screw surfaces instead of building their own (mitcad#3682); the bands
+  // read from each face's own pieces are each face's own. The faces and
+  // names are the same, the volume within the sweeps' accuracy. False:
+  // every face builds its own (MITCAD_THREAD_SHARE=0).
+  bool shared = true;
 };
 
 // This thread's options: those of the innermost ThreadOptionsScope, else
@@ -69,6 +79,10 @@ struct ThreadCounts {
   // Those of them whose cut took only the body's faces near the batch
   // (mitcad#3081).
   std::size_t local_batched_cuts = 0;
+  // Planned faces that took moved copies of an alike face's tools rather
+  // than building their own, and the tools copied (mitcad#3682).
+  std::size_t copied_faces = 0;
+  std::size_t copied_tools = 0;
 };
 ThreadCounts thread_counts();
 

@@ -1,0 +1,28 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The UI saved (tools/ui-scripts/sketch-line-axis-angle.mitcad-ui, mitcad#3598) in F1 five lines from the origin: 50 mm at 30 degrees (d1, d2), 120 degrees alone (d3), 40 mm at 225 degrees (d4, and d5 measuring 135 degrees below the x axis), d1 / 2 at -d2 (d6, and an angle dimension bound to d2 itself) and 20 mm straight down (d7, Vertical). Reopened, the angle dimensions run from the x axis to their lines over the sector each line lies in, and only the second line's length is free."},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [], "dof": 1, "dimensions": [
+    {"type": "length", "value": "d1", "measured": 50},
+    {"type": "angle", "value": "d2", "measured": 0.5235987755982988, "reverse_a": false, "reverse_b": false},
+    {"type": "angle", "value": "d3", "measured": 2.0943951023931953, "reverse_a": false, "reverse_b": false},
+    {"type": "length", "value": "d4", "measured": 40},
+    {"type": "angle", "value": "d5", "measured": 2.356194490192345, "reverse_a": false, "reverse_b": false},
+    {"type": "length", "value": "d6", "measured": 25, "expression": "d1 / 2"},
+    {"type": "angle", "value": "d2", "measured": 0.5235987755982988, "reverse_a": false, "reverse_b": false},
+    {"type": "length", "value": "d7", "measured": 20}
+  ]}, "tolerance": 0.000001}},
+  {"comment": "The values drive the lines: d2 at 40 degrees turns the first line and the fourth (its angle dimension is d2) with it, d1 at 60 makes the fourth 30 mm long, and d5 at 100 degrees turns the third line; the sketch still solves with the second line's length free."},
+  {"cmd": "set_parameter", "name": "d2", "value": "40 deg"},
+  {"cmd": "set_parameter", "name": "d1", "value": 60},
+  {"cmd": "set_parameter", "name": "d5", "value": "100 deg"},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [], "dof": 1, "dimensions": [
+    {"type": "length", "value": "d1", "measured": 60},
+    {"type": "angle", "value": "d2", "measured": 0.6981317007977318},
+    {"type": "angle", "value": "d3", "measured": 2.0943951023931953},
+    {"type": "length", "value": "d4", "measured": 40},
+    {"type": "angle", "value": "d5", "measured": 1.7453292519943295},
+    {"type": "length", "value": "d6", "measured": 30},
+    {"type": "angle", "value": "d2", "measured": 0.6981317007977318},
+    {"type": "length", "value": "d7", "measured": 20}
+  ]}, "tolerance": 0.000001}}
+]

@@ -425,6 +425,8 @@ pub struct ApiStream {
     model: String,
     session: String,
     resume_failed: bool,
+    resume_handoff: String,
+    resume_handoff_given: bool,
     phase: Phase,
     next_mcp: u64,
     mcp: HashMap<u64, Mcp>,
@@ -433,6 +435,7 @@ pub struct ApiStream {
     messages: Vec<Value>,
     /// A message given before the tools were there.
     waiting: Vec<Value>,
+    correction: Option<(String, Value)>,
     turn: Option<Turn>,
     next_http: u64,
 }
@@ -453,6 +456,8 @@ impl ApiStream {
             model: String::new(),
             session: String::new(),
             resume_failed: false,
+            resume_handoff: String::new(),
+            resume_handoff_given: false,
             phase: Phase::Connecting,
             next_mcp: 0,
             mcp: HashMap::new(),
@@ -460,6 +465,7 @@ impl ApiStream {
             tools: Vec::new(),
             messages: Vec::new(),
             waiting: Vec::new(),
+            correction: None,
             turn: None,
             next_http: 0,
         }
@@ -473,6 +479,7 @@ impl ApiStream {
         match text_field(request, "op") {
             "start" => self.start(request),
             "message" => self.message(request),
+            "steer" => self.steer(request),
             "interrupt" => Ok(self.interrupt()),
             "http_line" => Ok(self.http_line(request)),
             "http_end" => Ok(self.http_end(request)),
@@ -519,6 +526,12 @@ impl ApiStream {
         } else {
             None
         };
+        let resume_failed = resume && restored.is_none();
+        let resume_handoff = if resume_failed {
+            text_field(request, "handoff").to_owned()
+        } else {
+            String::new()
+        };
         *self = ApiStream {
             name: cut(
                 if name.is_empty() {
@@ -531,7 +544,8 @@ impl ApiStream {
             base,
             model: model.to_owned(),
             session: session.to_owned(),
-            resume_failed: resume && restored.is_none(),
+            resume_failed,
+            resume_handoff,
             messages: restored.unwrap_or_default(),
             ..ApiStream::blank(self.provider, &self.agent)
         };
@@ -627,6 +641,7 @@ impl ApiStream {
                         "bridge": "connected",
                         "bridge_error": null,
                         "resume_failed": self.resume_failed,
+                        "handoff": self.resume_handoff_given,
                     })];
                     let waiting = std::mem::take(&mut self.waiting);
                     for content in waiting {
@@ -656,7 +671,7 @@ impl ApiStream {
         ]
     }
 
-    fn message(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+    fn input(&self, request: &Value, resume_handoff: &str) -> Result<Value, String> {
         let text = text_field(request, "text").trim();
         if text.is_empty() {
             return Err("a message needs its text".to_owned());
@@ -664,8 +679,13 @@ impl ApiStream {
         let context = text_field(request, "context").trim();
         // A restored conversation for the new session (mitcad#3289): the
         // first text of the message.
-        let handoff = text_field(request, "handoff").trim();
         let images = pictures(request)?;
+        let handoff = text_field(request, "handoff").trim();
+        let handoff = if handoff.is_empty() {
+            resume_handoff.trim()
+        } else {
+            handoff
+        };
         let content = match self.provider {
             Provider::Anthropic => {
                 let mut blocks = Vec::new();
@@ -698,6 +718,34 @@ impl ApiStream {
                 Value::Array(parts)
             }
         };
+        Ok(content)
+    }
+
+    fn steer(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+        let id = text_field(request, "id");
+        if id.is_empty() || self.correction.is_some() {
+            return Err("a correction is already waiting for the active turn".to_owned());
+        }
+        let content = self.input(request, "")?;
+        if self.turn.is_some() || !self.waiting.is_empty() {
+            self.correction = Some((id.to_owned(), content));
+            Ok(Vec::new())
+        } else {
+            Ok(vec![super::steering_event(id, "next", "")])
+        }
+    }
+
+    fn finish_correction(&mut self, state: &str) -> Vec<Value> {
+        self.correction
+            .take()
+            .map(|(id, _)| vec![super::steering_event(&id, state, "")])
+            .unwrap_or_default()
+    }
+
+    fn message(&mut self, request: &Value) -> Result<Vec<Value>, String> {
+        let content = self.input(request, &self.resume_handoff)?;
+        self.resume_handoff_given = !self.resume_handoff.is_empty();
+        self.resume_handoff.clear();
         match self.phase {
             Phase::Failed => Err("MitCad's tools did not start for this conversation".to_owned()),
             Phase::Connecting => {
@@ -1037,14 +1085,15 @@ impl ApiStream {
             self.messages.truncate(turn.start);
             unsent = true;
         }
-        let mut events = vec![json!({
+        let mut events = self.finish_correction(if error { "paused" } else { "next" });
+        events.push(json!({
             "kind": "turn_end",
             "error": error,
             "subtype": subtype,
             "text": cut(&text, MAX_TEXT_CHARS),
             "session": self.session,
             "unsent": unsent,
-        })];
+        }));
         events.extend(self.transcript());
         events
     }
@@ -1385,7 +1434,13 @@ impl ApiStream {
                 format!("The model made {MAX_ROUNDS} requests for this message without finishing; it was stopped."),
             );
         }
-        vec![self.request()]
+        let mut events = Vec::new();
+        if let Some((id, content)) = self.correction.take() {
+            self.push_user(content);
+            events.push(super::steering_event(&id, "accepted", ""));
+        }
+        events.push(self.request());
+        events
     }
 
     /// The round's results as the conversation's next message(s).
@@ -1432,10 +1487,12 @@ impl ApiStream {
                 return Vec::new();
             }
             self.waiting.clear();
-            return vec![
+            let mut events = self.finish_correction("paused");
+            events.push(
                 json!({"kind": "turn_end", "error": true, "subtype": "interrupted",
-                               "text": "", "session": self.session}),
-            ];
+                       "text": "", "session": self.session}),
+            );
+            return events;
         };
         let mut events = Vec::new();
         if let Some(answer) = turn.answer.take() {

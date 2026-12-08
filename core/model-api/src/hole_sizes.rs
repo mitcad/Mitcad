@@ -103,6 +103,12 @@ fn size_json(size: &ScrewSize, nut_clearance: f64) -> Value {
     entry["nut"] = json!({"across_flats": across_flats, "height": height});
     let (across_flats, depth) = size.nut_pocket(nut_clearance);
     entry["nut_pocket"] = json!({"across_flats": across_flats, "depth": depth});
+    if let Some((across_flats, height)) = size.thin_nut {
+        entry["thin_nut"] = json!({"across_flats": across_flats, "height": height});
+    }
+    if let Some((across_flats, depth)) = size.thin_nut_pocket(nut_clearance) {
+        entry["thin_nut_pocket"] = json!({"across_flats": across_flats, "depth": depth});
+    }
     if let Some(insert) = size.insert {
         entry["insert"] = json!({"diameter": insert.diameter, "depth": insert.depth,
                                  "length": insert.length});
@@ -195,6 +201,7 @@ pub(super) fn hole_sizes_json(query: &HoleSizesQuery) -> Result<Value, ApiError>
             "countersink_head": head,
             "countersink": countersink,
             "nut": nut,
+            "thin_nut": hole_sizes::thin_nut_source(),
             "insert": insert,
             "inch": {
                 "clearance": inch_clearance,

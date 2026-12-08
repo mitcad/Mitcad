@@ -41,3 +41,9 @@ mitcad-zip = { path = "../zip" }
 # The JSON api: the tests' commands and queries, and the commands a cut
 # and paste runs (mitcad#778: the import's callers pass them in).
 mitcad-model-api = { path = "../model-api" }
+# The api, the model and the replay for the mock kernel, compiled there
+# once (mitcad#3741): the tests link them instead of compiling them again.
+# The second is a dev-dependency on a crate above this one, which cargo
+# allows; the tests' own import is still this crate's.
+mitcad-model-tests-support = { path = "../model-tests/support" }
+mitcad-model-tests-support-import = { path = "../model-tests/support-import" }

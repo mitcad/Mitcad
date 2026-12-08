@@ -273,6 +273,28 @@ double area(const TopoDS_Shape& shape) {
   return surface_properties(shape, true).Mass();
 }
 
+double boundary_length(const TopoDS_Shape& shape) {
+  require(shape);
+  if (shape.ShapeType() != TopAbs_FACE) {
+    throw Error("a boundary length needs a face");
+  }
+  const TopoDS_Face& face = TopoDS::Face(shape);
+  // Each edge once: a seam is in its wire twice, once each way.
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(face, TopAbs_EDGE, edges);
+  double total = 0.0;
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(i));
+    if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+      continue;
+    }
+    GProp_GProps props;
+    BRepGProp::LinearProperties(edge, props, true);
+    total += props.Mass();
+  }
+  return total;
+}
+
 std::optional<Circle> circle(const TopoDS_Shape& shape) {
   require(shape);
   if (shape.ShapeType() == TopAbs_EDGE) {

@@ -191,7 +191,9 @@ the newest):
   hex nuts (ASME B18.2.2) and plain washers (ASME B18.22.1), 1/4 to 3/4 in,
   UNC and UNF (search inch or hex bolt); and US dimensional lumber in the
   nominal sizes 1x2 to 6x6, made at the surfaced dry size of PS 20 (a 2x4
-  is 1-1/2 x 3-1/2 in; search 2x4 or lumber).
+  is 1-1/2 x 3-1/2 in; search 2x4 or lumber); and the metal Build parts
+  are placed of their metal: the slot profiles and the aluminium plates,
+  brackets and nuts Aluminum, the stainless tube Stainless Steel.
 - 2.12.0: a length for every part cut to length (profiles, tubes, timber,
   rails, strips and panels), typed or chosen from its stock lengths.
 - 2.11.0: the square and rectangular steel tubes to ASTM A500 (HSS) in inch

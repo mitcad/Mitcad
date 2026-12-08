@@ -35,6 +35,12 @@ use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::internal::build::value_in;
 use mitcad_model::kernel::Kernel;
 
+// Hinges and drawer slides from a library, placed by their mount frames
+// (mitcad#2604, step 3).
+mod hardware;
+// Shop drawings of the wooden parts (mitcad#2604, step 5).
+mod shop;
+
 /// The most shelves of a cabinet.
 pub const MAX_SHELVES: u32 = 50;
 
@@ -72,6 +78,8 @@ named_enum! {
     #[serde(tag = "cmd", deny_unknown_fields)]
     pub(crate) enum CaseworkCommand {
         "add_casework" => Add(Box<AddCasework>),
+        // Shop drawings of the wooden parts (mitcad#2604, step 5).
+        "add_shop_drawings" => ShopDrawings(Box<shop::AddShopDrawings>),
     }
 }
 
@@ -261,6 +269,13 @@ pub(crate) struct AddCasework {
     front_overlay: Option<ValueInput>,
     #[serde(default)]
     slide_clearance: Option<ValueInput>,
+    /// A cabinet's doors' hinges (mitcad#2604, step 3): a library part as
+    /// `insert_component`'s `library`, placed by its first mount frame.
+    #[serde(default)]
+    hinges: Option<Value>,
+    /// A cabinet's drawers' or a drawer's slides, the same way.
+    #[serde(default)]
+    slides: Option<Value>,
 }
 
 fn yes() -> bool {
@@ -355,6 +370,10 @@ pub(crate) struct Plan {
     pub pins: Option<PinRows>,
     /// A drawer's slides: the planes of their outer faces, from x = 0.
     pub slides: Option<[String; 2]>,
+    /// The doors to hinge when `hinges` is given (mitcad#2604, step 3).
+    pub doors: Vec<hardware::DoorHinges>,
+    /// Where the drawers' slides go when `slides` is given.
+    pub slide_places: Vec<hardware::Place>,
 }
 
 /// The fields each type uses besides the sizes, `name`, `component` and
@@ -371,6 +390,8 @@ fn used_fields(kind: CaseworkType) -> &'static [&'static str] {
             "door_gap",
             "drawers",
             "slide_clearance",
+            "hinges",
+            "slides",
         ],
         CaseworkType::Box => &[
             "joint_depth",
@@ -391,6 +412,7 @@ fn used_fields(kind: CaseworkType) -> &'static [&'static str] {
             "front_thickness",
             "front_overlay",
             "slide_clearance",
+            "slides",
         ],
     }
 }
@@ -398,7 +420,9 @@ fn used_fields(kind: CaseworkType) -> &'static [&'static str] {
 impl AddCasework {
     /// The optional fields given, by name.
     fn given(&self) -> Vec<&'static str> {
-        let fields: [(&'static str, bool); 19] = [
+        let fields: [(&'static str, bool); 21] = [
+            ("hinges", self.hinges.is_some()),
+            ("slides", self.slides.is_some()),
             ("drawers", self.drawers.is_some()),
             ("joint_depth", self.joint_depth.is_some()),
             ("shelves", self.shelves.is_some()),
@@ -480,6 +504,27 @@ impl AddCasework {
                     "a cabinet without drawers does not use the field slide_clearance".into(),
                 ));
             }
+            if self.doors.unwrap_or(0) == 0 && self.hinges.is_some() {
+                return Err(ApiError(
+                    "a cabinet without doors does not use the field hinges".into(),
+                ));
+            }
+            if drawers == 0 && self.slides.is_some() {
+                return Err(ApiError(
+                    "a cabinet without drawers does not use the field slides".into(),
+                ));
+            }
+        }
+        // A library part as insert_component takes it.
+        for (field, part) in [("hinges", &self.hinges), ("slides", &self.slides)] {
+            if let Some(part) = part
+                && !(part.get("id").is_some_and(Value::is_string)
+                    && part.get("component").is_some_and(Value::is_string))
+            {
+                return Err(ApiError(format!(
+                    "the field {field} names a library's part: its library id, url and component"
+                )));
+            }
         }
         let lid = self.lid.unwrap_or_default();
         if lid == Lid::None && self.lid_thickness.is_some() {
@@ -521,6 +566,8 @@ impl AddCasework {
             cuts: Vec::new(),
             pins: None,
             slides: None,
+            doors: Vec::new(),
+            slide_places: Vec::new(),
         };
         let mut parameter = |field: &'static str, key: &str, value: ValueInput, what: &str| {
             plan.parameters
@@ -731,6 +778,39 @@ impl AddCasework {
             });
             // Over the front, the gap round each door.
             let tall = format!("{h} - 2 * {g}");
+            // Their hinges (mitcad#2604, step 3): a single door and the
+            // left one hinge on the left, the right one on the right; the
+            // doors high enough for the two outer hinges.
+            if self.hinges.is_some() {
+                plan.checks.push(Check {
+                    expression: format!("{tall} - {} mm", 2.0 * hardware::HINGE_END),
+                    strict: true,
+                    message: "the doors are too low for their hinges",
+                });
+            }
+            let edge = hardware::HINGE_EDGE;
+            let hinged = |door: &str, x: String, x_axis: [f64; 3]| hardware::DoorHinges {
+                door: door.to_owned(),
+                x,
+                x_axis,
+                bottom: g.clone(),
+                tall: tall.clone(),
+            };
+            if doors == 1 {
+                plan.doors
+                    .push(hinged("Door", format!("{g} + {edge} mm"), [-1.0, 0.0, 0.0]));
+            } else {
+                plan.doors.push(hinged(
+                    "Left Door",
+                    format!("{g} + {edge} mm"),
+                    [-1.0, 0.0, 0.0],
+                ));
+                plan.doors.push(hinged(
+                    "Right Door",
+                    format!("{w} - {g} - {edge} mm"),
+                    [1.0, 0.0, 0.0],
+                ));
+            }
             if doors == 1 {
                 plan.panels.push(panel(
                     "Door",
@@ -858,6 +938,8 @@ impl AddCasework {
                 front_thickness: None,
                 front_overlay: None,
                 slide_clearance: Some(ValueInput::Name(sc.clone())),
+                hinges: None,
+                slides: None,
             };
             let Ok(sub) = drawer.plan(&sub_base) else {
                 continue;
@@ -927,6 +1009,14 @@ impl AddCasework {
                     front_tall.clone(),
                 ],
             });
+            // Its slides (mitcad#2604, step 3): on the sides' inside faces
+            // at the front, halfway up its box.
+            plan.slide_places.extend(hardware::slide_pair(
+                &format!("Drawer {i}"),
+                t.clone(),
+                format!("{w} - {t}"),
+                format!("{t} + {} * {slot} + {slot} / 2", i - 1),
+            ));
         }
     }
 
@@ -1234,6 +1324,14 @@ impl AddCasework {
                 ],
             ));
             plan.slides = Some([format!("-{sc}"), format!("{w} + {sc}")]);
+            // Its slides (mitcad#2604, step 3): on those planes at the
+            // front, halfway up its box.
+            plan.slide_places.extend(hardware::slide_pair(
+                "Drawer",
+                format!("-{sc}"),
+                format!("{w} + {sc}"),
+                format!("{h} / 2"),
+            ));
         }
     }
 }
@@ -1304,6 +1402,7 @@ pub(crate) fn run<K: Kernel>(
 ) -> Result<Value, ApiError> {
     match command {
         CaseworkCommand::Add(c) => add(doc, &c),
+        CaseworkCommand::ShopDrawings(c) => shop::add(doc, &c),
     }
 }
 
@@ -1506,6 +1605,29 @@ fn add<K: Kernel>(doc: &mut Document<K>, c: &AddCasework) -> Result<Value, ApiEr
                 slides.push(json!(uid));
             }
         }
+        // Its hinges and slides from a library (mitcad#2604, step 3): the
+        // doors' hinges as many as each door's height takes, the drawers'
+        // slides in pairs.
+        let mut hardware_parts = Vec::new();
+        let at = occurrence.as_str().unwrap_or("").to_owned();
+        let mut wanted: Vec<(&Value, &str, Vec<hardware::Place>)> = Vec::new();
+        if let Some(hinges) = &c.hinges {
+            let mut places = Vec::new();
+            for door in &plan.doors {
+                let tall = value_in(doc, &ValueInput::Name(door.tall.clone()), Unit::MM)?;
+                places.extend(hardware::hinge_places(door, hardware::hinge_count(tall)));
+            }
+            wanted.push((hinges, "hinge", places));
+        }
+        if let Some(slides) = &c.slides {
+            wanted.push((slides, "slide", plan.slide_places.clone()));
+        }
+        for (library, kind, places) in wanted {
+            let placed = hardware::place(doc, component.as_deref(), &at, library, kind, &places)?;
+            features.extend(placed.features);
+            hidden.extend(placed.hidden);
+            hardware_parts.extend(placed.parts);
+        }
         for uid in &hidden {
             doc.run_command(json!({"cmd": "set_feature_visible", "uid": uid, "visible": false}))?;
         }
@@ -1557,6 +1679,7 @@ fn add<K: Kernel>(doc: &mut Document<K>, c: &AddCasework) -> Result<Value, ApiEr
             "grooves": cuts,
             "pins": pin_features,
             "slides": slides,
+            "hardware": hardware_parts,
             "features": features,
         }))
     })

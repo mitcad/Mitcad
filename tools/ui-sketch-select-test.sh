@@ -16,7 +16,8 @@
 #      geometry.
 #   3. A body edge in sight is selected by a click, one behind faces not;
 #      Shift+click selects the hidden one (the hover shows it while Shift is
-#      down, not after), Ctrl+Shift+click adds, Shift+click alone replaces.
+#      down, not after), Ctrl+Shift+click adds, Shift+click alone removes
+#      a selected edge and adds it again as Ctrl+click does (mitcad#3607).
 #      An edge partly hidden is selected where it is in sight, not where it
 #      is hidden.
 #   3b. Sketch Dimension (mitcad#866): Box1's edges are below Sketch2's
@@ -200,7 +201,10 @@ ui_step "Ctrl+Shift+click the edge in sight" ctrl_shift_click_at $(place "$VIS" 
 ui_expect_new "Selected: 2 edges" "Ctrl+Shift+click adds"
 ui_mark
 ui_step "Shift+click the edge in sight"      shift_click_at $(place "$VIS" visible)
-ui_expect_new "Selected: 1 edge [edge $VIS of F1.b0]" "Shift+click alone selects, it does not add"
+ui_expect_new "Selected: 1 edge [edge $OCC of F1.b0]" "Shift+click removes a selected edge, the other stays (mitcad#3607)"
+ui_mark
+ui_step "Shift+click it again"               shift_click_at $(place "$VIS" visible)
+ui_expect_new "Selected: 2 edges" "Shift+click adds it again (mitcad#3607)"
 ui_mark
 ui_step "click the partly hidden edge in sight" click_at $(place "$BOTH" visible)
 ui_expect_new "Selected: 1 edge [edge $BOTH of F1.b0]" "the part in sight is clickable"

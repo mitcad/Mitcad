@@ -116,15 +116,19 @@ grep -qx 'panel projectsDock left true' <<< "$source_layout" || ui_fail "1. the 
 grep -qx 'place right 0 browserDock' <<< "$source_layout" && grep -qx 'place right 1 commandDock' <<< "$source_layout" ||
   ui_fail "1. the file does not carry the Browser above the Command panel at the right"
 [ "$(ini_value "$file" projects panelTopBar)" = true ] || ui_fail "1. the file does not carry the Projects panel's choice"
+[ "$(ini_value "$file" view timelineHidden)" = true ] || ui_fail "1. the file does not carry the Timeline's choice (hidden)"
 grep -q 'solid\.revolve' "$file" || ui_fail "1. the file does not carry the toolbar customization"
 grep -q '^\[dockState\]' "$file" && ui_fail "1. the file carries the kept Qt arrangement (dockState)"
 echo "ok   1. the file carries the panels by side, place and visibility, the Projects choice and the toolbar"
 
 # A file of an older version: no Docked panels, no Projects choice of the
-# top bar's layouts; the layout group still listed.
-awk '/^\[/ { section = $0 } section != "[dockLayout]" && !(section == "[projects]" && /^panelTopBar=/)' "$file" > "$older"
+# top bar's layouts, no Timeline choice (mitcad#3663); the layout group
+# still listed.
+awk '/^\[/ { section = $0 }
+  section != "[dockLayout]" && !(section == "[projects]" && /^panelTopBar=/) && !(section == "[view]" && /^timelineHidden=/)' \
+  "$file" > "$older"
 grep -q '^groups=.*layout' "$older" || ui_fail "the older file does not list the layout group"
-grep -qE '^\[dockLayout\]|^panelTopBar=' "$older" && ui_fail "the older file still has the new entries"
+grep -qE '^\[dockLayout\]|^panelTopBar=|^timelineHidden=' "$older" && ui_fail "the older file still has the new entries"
 
 # A fresh profile for the destination.
 export XDG_CONFIG_HOME=$work/destination

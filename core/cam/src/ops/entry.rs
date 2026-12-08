@@ -78,6 +78,24 @@ pub(crate) struct EntrySpace<'a> {
     pub helix_fits: &'a dyn Fn([f64; 2], f64) -> bool,
     /// The shortest stretch of the cut a ramp may run along (mm).
     pub min_ramp: f64,
+    /// The most a helix goes down in one turn (Adaptive Clearing's
+    /// Maximum Ramp Stepdown, mm): a wider helix turns at a shallower
+    /// angle ([`helix_angle`]); none, the angle alone. A ramp taken where
+    /// the helix does not fit keeps the operation's angle.
+    pub max_helix_step: Option<f64>,
+}
+
+/// The angle (degrees) of a helix of the tool center's `radius` that is no
+/// steeper than `angle` and goes down at most `max_step` a turn (Maximum
+/// Ramp Stepdown): `atan(max_step / (2 pi radius))` where that is
+/// shallower.
+pub(crate) fn helix_angle(angle: f64, radius: f64, max_step: Option<f64>) -> f64 {
+    match max_step {
+        Some(step) if radius > 0.0 && step > 0.0 => {
+            angle.min((step / (TAU * radius)).atan().to_degrees())
+        }
+        _ => angle,
+    }
 }
 
 /// Takes the tool from where it is, above the start of `path` and at or
@@ -113,7 +131,7 @@ pub(crate) fn enter(
                 Helix {
                     center,
                     radius,
-                    angle,
+                    angle: helix_angle(angle, radius, space.max_helix_step),
                     ccw,
                 }
                 .cut(b, start, top, z, feed);
@@ -186,7 +204,7 @@ impl Helix {
 
 /// The center of a helix through `start`, tangent to the path there, on
 /// whichever side it fits; with whether it runs counter-clockwise.
-fn helix_center(
+pub(crate) fn helix_center(
     path: &Path,
     start: [f64; 2],
     radius: f64,
@@ -217,6 +235,7 @@ mod tests {
         let space = EntrySpace {
             helix_fits: &f,
             min_ramp: 3.0,
+            max_helix_step: None,
         };
         let used = enter(&mut b, &entry, path, 0.0, -3.0, 300.0, &space);
         (used, b.finish())
@@ -289,6 +308,49 @@ mod tests {
                 feed: 300.0
             })
         );
+    }
+
+    /// Maximum Ramp Stepdown: no turn of the helix goes down more than
+    /// it; a ramp taken where the helix does not fit keeps its angle.
+    #[test]
+    fn a_helix_keeps_to_the_most_a_turn_and_a_ramp_to_its_angle() {
+        let path = Path::of(&Contour::rectangle([0.0, 0.0], [40.0, 20.0]));
+        let entry = Entry::Helix {
+            radius: 2.0,
+            angle: 3.0,
+        };
+        let cut = |fits: bool, step: Option<f64>| {
+            let mut b = PathBuilder::new();
+            b.rapid([0.0, 0.0, 2.0]);
+            let f = move |_: [f64; 2], _: f64| fits;
+            let space = EntrySpace {
+                helix_fits: &f,
+                min_ramp: 3.0,
+                max_helix_step: step,
+            };
+            let used = enter(&mut b, &entry, &path, 0.0, -3.0, 300.0, &space);
+            (used, b.finish())
+        };
+        // The Z of each move's start and end.
+        let drops = |p: &Toolpath| -> Vec<f64> {
+            p.moves
+                .windows(2)
+                .filter(|w| matches!(w[1], Move::Arc { .. }))
+                .map(|w| w[0].to()[2] - w[1].to()[2])
+                .collect()
+        };
+        let (used, plain) = cut(true, None);
+        assert_eq!(used, EntryUsed::Helix);
+        let (_, capped) = cut(true, Some(0.25));
+        let d = drops(&capped);
+        assert!(d.iter().all(|&s| s <= 0.25 + 1e-9), "{d:?}");
+        assert!(d.len() > drops(&plain).len());
+        assert_eq!(capped.moves.last().unwrap().to()[2], -3.0);
+        // Steeper than a turn of 0.659 mm: as without it.
+        assert_eq!(cut(true, Some(1.0)).1, plain);
+        // No room for the helix: the ramp at its own 3 degrees either way.
+        assert_eq!(cut(false, Some(0.25)).1, cut(false, None).1);
+        assert_eq!(cut(false, None).0, EntryUsed::Ramp);
     }
 
     #[test]

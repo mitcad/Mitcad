@@ -121,6 +121,9 @@ private:
   // times as the design places it, onto the cut sheet chosen (a new one
   // or one of the design's), as Flat Patterns (mitcad#1980).
   void addToCutSheet();
+  // Shop drawings of the wooden parts (mitcad#2604, step 5): the model's
+  // add_shop_drawings, one undo step; the result or why not in m_shopNote.
+  void addShopDrawings();
   // The design's cut sheets in the Sheet Metal tab's choice.
   void loadCutSheets();
   // Logs where the property columns field is, for UI tests.
@@ -164,6 +167,8 @@ private:
   // The panels' heading and table (mitcad#2604): shown when the design has
   // panels.
   QWidget* m_panelsBox = nullptr;
+  // What Shop Drawings made, or why not (mitcad#2604).
+  QLabel* m_shopNote = nullptr;
   QTableWidget* m_partsTable = nullptr;
   // The keys of the parts list's property columns (mitcad#496).
   QLineEdit* m_columns = nullptr;

@@ -146,6 +146,38 @@ fn a_flat_hole_up_to_a_face_ends_on_it() {
     }
 }
 
+/// An `.ipt` hole with a drill point up to a planar face that leans off its
+/// axis (mitcad#3108: up to another hole's flat bottom tilted 2 degrees,
+/// where ending at the axis left a wedge the file's state has not) ends on
+/// the face first, with `follow` (without the history the first definition
+/// is taken); up to a face square to its axis it ends where its axis meets
+/// the face, its drill point past it, as before.
+#[test]
+fn a_pointed_hole_up_to_a_slanted_face_ends_on_it_first() {
+    let up_to = |normal: [f64; 3]| {
+        json!({
+            "_ipt_direction": [0.0, 0.0, 1.0],
+            "extentDefinition": {"_type": "ToEntityExtentDefinition", "_ipt_end_on_face": true,
+                "entity": {"kind": "face", "objectType": "BRepFace",
+                    "geometry": {"type": "Plane", "origin": [1.0, 1.0, 0.0], "normal": normal}}}
+        })
+    };
+    let tilt = 2f64.to_radians();
+    let (hole, report) = hole_on_the_edge(up_to([0.0, tilt.sin(), -tilt.cos()]));
+    assert_eq!(
+        report.items[2].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    assert_eq!(hole["extent"]["type"], "to_object", "{hole}");
+    assert_eq!(hole["extent"]["follow"], true, "{hole}");
+    assert!(hole.get("flat").is_none(), "{hole}");
+    let (hole, _) = hole_on_the_edge(up_to([0.0, 0.0, -1.0]));
+    assert_eq!(hole["extent"]["type"], "to_object", "{hole}");
+    assert!(hole["extent"].get("follow").is_none(), "{hole}");
+}
+
 /// An `.ipt` rectangular pattern, whose compute option is not decoded
 /// (`_ipt_compute`, mitcad#2830), tries the original's tool moved to every
 /// copy first (Identical) and each copy rebuilt in its place after it:

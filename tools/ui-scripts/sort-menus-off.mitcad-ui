@@ -3,12 +3,26 @@
 # restart: Preferences shows the preference on; turned off there, every
 # window's toolbar is made again, and the SOLID CREATE menu, the cube's
 # face's context menu and the browser's and the timeline's context menus
-# (mitcad#3498) show their configured order again (no "Menu sorted" line). The runner (tools/ui-sort-menus-test.sh) compares the orders with
-# the first run's.
+# (mitcad#3498) show their configured order again (no "Menu sorted" line).
+# The navigation bar's Visual Style and View › Visual Style (mitcad#3635),
+# which are not made again, are sorted as they open before it is turned
+# off, and in their configured order again the next time they open after.
+# The runner (tools/ui-sort-menus-test.sh) compares the orders with the
+# first run's.
 expect-ever 'View area'
 wait-idle
 expect-setting menus/sort true
 command view.fit
+wait-idle
+# The two Visual Style menus sorted as they open (mitcad#3635).
+mark
+click-logged '^Navigation bar Visual Style at '
+wait-log '^Menu sorted navigation bar Visual Style: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] '
+key Escape
+wait-idle
+mark
+invoke-widget 'layoutMenu_VISUAL STYLE' aboutToShow
+wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] '
 wait-idle
 mark
 command tools.preferences.general
@@ -41,6 +55,21 @@ mark
 expect-ever '^Timeline Extrude1 at ' 30
 context-menu-logged '^Timeline Extrude1 at ' 'cancel'
 wait-log '^Context menu: Edit Feature [|] '
+wait-idle
+expect-no-log '^Menu sorted '
+# The two Visual Style menus in the same window in their configured order
+# again the next time they open (mitcad#3635); a style chosen from the
+# View menu is the bar's check.
+mark
+click-logged '^Navigation bar Visual Style at '
+wait-log '^Menu in configured order navigation bar Visual Style: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only( [|] - [|] Rendered)?$'
+wait-log '^Context menu: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] '
+key Escape
+wait-idle
+mark
+menu 'View/Visual Style/Shaded with Visible Edges Only'
+wait-log '^Menu in configured order VIEW/VISUAL STYLE: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only( [|] - [|] .+)?$'
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
 wait-idle
 expect-no-log '^Menu sorted '
 expect-never 'TestDriver: FAIL'

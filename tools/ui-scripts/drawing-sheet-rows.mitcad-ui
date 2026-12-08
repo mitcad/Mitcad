@@ -36,7 +36,7 @@ wait-idle
 mark
 context-menu-logged '^Drawings card Drawing2/Sheet2 at ' 'Rename…'
 wait-log '^Drawings card sheet menu: Drawing2/Sheet2$'
-wait-log '^Drawing sheet row menu: D2 sheet 2: Rename… [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [|] Add Sheet$'
+wait-log '^Drawing sheet row menu: D2 sheet 2: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [|] Add Sheet$'
 focus-dialog '^Rename Sheet$'
 key ctrl+a
 type Middle
@@ -80,7 +80,7 @@ wait-idle
 expect-no-log '^Drawing command refused'
 mark
 context-menu-logged '^Drawings card Drawing2/Middle at ' cancel
-wait-log '^Drawing sheet row menu: D2 sheet 1: Rename… [|] Delete Sheet [(]disabled[)] [|] Edit Title Block [|] '
+wait-log '^Drawing sheet row menu: D2 sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [(]disabled[)] [|] Edit Title Block [|] '
 wait-idle
 
 # 4. Undo brings the sheet back with its view.
@@ -96,7 +96,7 @@ wait-idle
 mark
 context-menu-logged '^Drawings card Drawing1/Sheet1 at ' 'Delete Sheet'
 wait-log '^Drawings card sheet menu: Drawing1/Sheet1$'
-wait-log '^Drawing sheet row menu: D1 sheet 1: Rename… [|] Delete Sheet [|] '
+wait-log '^Drawing sheet row menu: D1 sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] '
 wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_sheet")(?=.*"drawing":"D1")(?=.*"sheet":0[,}])'
 wait-log '^Drawings card Drawing1/Sheet2 at '
 wait-idle
@@ -106,7 +106,7 @@ expect-no-log '^Drawings card: '
 expect-no-log '^Drawing command refused'
 mark
 context-menu-logged '^Drawings card Drawing1/Sheet2 at ' cancel
-wait-log '^Drawing sheet row menu: D1 sheet 1: Rename… [|] Delete Sheet [(]disabled[)] [|] Edit Title Block [|] '
+wait-log '^Drawing sheet row menu: D1 sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [(]disabled[)] [|] Edit Title Block [|] '
 wait-idle
 expect-no-log '^Drawing opened: '
 

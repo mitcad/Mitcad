@@ -106,7 +106,7 @@ ui_step "flip back out"                  ui_click_logged "Panel Extrude input fl
 ui_expect_new "Extrude: Flip = off" "flipped out of the block"
 ui_expect_new "Extrude: flipped, Cut fails, trying Join" "the failed Cut tries Join"
 ui_expect_new "Extrude: flipped out of the body, Operation = Join" "Join taken coming out"
-ui_expect_new "Extrude Local bodies: 1 body [body F2.b0]" "the block is the object"
+ui_expect_new "Extrude Local Bodies: 1 body [body F2.b0]" "the block is the object"
 ui_expect_new "Preview Extrude: ok" "the join previewed"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark

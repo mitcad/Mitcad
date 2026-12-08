@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-sheet-duplicate.mitcad-ui (mitcad#3651): a 40 x 30 x 20 block; Drawing1 (D1, A3) with one sheet: the front view (view 1, its box 80..120 x 140..160 mm), the right view projected from it (view 2, its middle at 200,150) and the text note ALPHA at 60,60 (annotation 1); Drawing2 (D2, A3) with one sheet and the top view, not opened."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 0, "type": "base", "direction": "front", "at": [100, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "at": [200, 150]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "text", "at": [60, 60], "text": "ALPHA"},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D2", "sheet": 0, "type": "base", "direction": "top", "at": [150, 150], "scale": "1:1"}
+]

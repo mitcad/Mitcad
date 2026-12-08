@@ -14,6 +14,7 @@
 
 #include "../framework/Command.hpp"
 #include "../framework/NoticeLevel.hpp"
+#include "../sketch/SketchLengthText.hpp"
 
 namespace mitcad {
 
@@ -175,6 +176,16 @@ struct DocumentSnapshot {
     // Machined by cuts made in an assembly (mitcad#2131): what the row and
     // the selection card say of it; empty when it is not.
     QString machinedNote;
+    // A copy a pattern of components made (mitcad#3657): the pattern's
+    // uid, for Release from Pattern; empty for any other occurrence.
+    QString pattern;
+    // Its Assembly Pose for this session (mitcad#3494, the tree's
+    // `assembly_pose`): on, posed (a pose is kept for it) and joined
+    // (joints, constraints or a rigid group hold it). Off, not posed and
+    // not joined when the model leaves it out.
+    bool assemblyPoseOn = false;
+    bool posed = false;
+    bool joined = false;
   };
   struct Component {
     QString uid;
@@ -296,6 +307,11 @@ struct DocumentSnapshot {
   // Sketch length decimal places; 4 for a unit without a choice).
   int sketchLengthDecimals = 4;
   QHash<QString, int> sketchLengthDecimalsByUnit;
+  // How sketch readouts show lengths and angles (mitcad#3618: the places
+  // above with the trailing-zero choice, the angles' places and theirs),
+  // and the `units` answer they were read from.
+  sketch::SketchNumberStyles sketchNumbers;
+  QJsonObject units;
   // Shown sketches and construction features, by uid: the model's `visible`
   // (what the user set, else a sketch while no feature uses it and
   // construction geometry always).
@@ -316,6 +332,10 @@ struct DocumentSnapshot {
   // `contact_sets` queries' entries.
   QJsonArray motionStudies;
   QJsonArray contactSets;
+  // Saved Positions of the assembly (mitcad#3705, the Browser's Positions
+  // folder): the `assembly_positions` query's `positions` (id, name,
+  // joints, parameters, users), in the order they were captured.
+  QJsonArray assemblyPositions;
   // Measurement objects (mitcad#649): the `measurements` query's entries
   // (name, kind, colour, light bulb, picks, and their value and drawing at
   // the marker or why they cannot be measured there).
@@ -388,6 +408,12 @@ struct DocumentSnapshot {
   // isolation, not only reached through a parent, a child or a body
   // (mitcad#3243: its Browser row's isolated marker). False for the root.
   static bool isolationTargets(const Selection& isolation, const QString& occurrence);
+  // Whether the body `body` (its uid) in `occurrence` ("" the root's) is
+  // itself an item of the isolation, by its exact uid and occurrence path
+  // (mitcad#3604: its Browser row's isolated marker): not a body shown only
+  // because its occurrence or one around it is isolated, nor the same body
+  // in another placement.
+  static bool isolationTargetsBody(const Selection& isolation, const QString& body, const QString& occurrence);
   // Saved in the document too (mitcad#3244, the `document` query's
   // display.unselectable): the bodies (kind Body, owner the body's uid) and
   // sketches (kind Sketch, owner the sketch's uid) whose Selectable is off,
@@ -401,6 +427,12 @@ struct DocumentSnapshot {
   static bool unselectableHas(const Selection& unselectable, const QString& owner, const QString& occurrence);
   // Whether the occurrence (a path, not the root) is one left out whole.
   static bool unselectableOccurrence(const Selection& unselectable, const QString& occurrence);
+  // The Browser's marker slots before every Classic eye (mitcad#3243,
+  // mitcad#3244, mitcad#3604): 0 while nothing is isolated or unselectable,
+  // 1 while anything is, 2 while an item of the isolation (a body in its
+  // occurrence, or an occurrence) is also unselectable, so that its row
+  // shows both markers and the eyes stay in line.
+  static int markerSlots(const Selection& isolation, const Selection& unselectable);
   // View › Show of the whole design (mitcad#1287): the kinds shown, from the
   // `document` query's display.show (everything while it has none). The
   // light bulbs (featureShown, originShown) stay as they are.

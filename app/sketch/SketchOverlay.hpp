@@ -32,6 +32,7 @@
 
 #include "../framework/LengthUnits.hpp"
 #include "PointMarkers.hpp"
+#include "SketchLengthText.hpp"
 #include "SketchModel.hpp"
 
 class QFontMetricsF;
@@ -162,14 +163,17 @@ public:
   // outside sketch mode, ShownDimensions): lengths in the document's unit
   // (`lengthScale` mm per unit, `lengthUnit` its symbol) with `decimals`
   // places (the unit's Sketch length decimal places, mitcad#3401), angles
-  // in degrees with four; `textMode` the palette's Dimension text
+  // in degrees with `angleStyle` (the design's angle places, four unless
+  // chosen, mitcad#3618); `textMode` the palette's Dimension text
   // (SketchController::DimensionText as int: value, name, name = value);
   // `display` the design's display of lengths (mitcad#3252): fractional
   // inches (`2 1/2"`) instead of the unit's decimals.
-  static QString dimensionText(const DimensionData& dimension, double lengthScale, int textMode, int decimals,
-                               LengthDisplay display = LengthDisplay::Decimal);
+  static QString dimensionText(const DimensionData& dimension, double lengthScale, int textMode, NumberStyle decimals,
+                               LengthDisplay display = LengthDisplay::Decimal,
+                               NumberStyle angleStyle = NumberStyle(kAngleDecimals));
   static QString dimensionTooltip(const DimensionData& dimension, double lengthScale, const QString& lengthUnit,
-                                  int decimals, LengthDisplay display = LengthDisplay::Decimal);
+                                  NumberStyle decimals, LengthDisplay display = LengthDisplay::Decimal,
+                                  NumberStyle angleStyle = NumberStyle(kAngleDecimals));
   // Where a dimension's value is drawn: its box round `text` at `at` in the
   // overlay's font (`metrics`).
   static QRectF dimensionTextRect(const QFontMetricsF& metrics, const QPointF& at, const QString& text);
@@ -194,6 +198,15 @@ public:
   // Every shown symbol's bounds, including repeated constraints and fixed
   // entities, as used by painting and picking.
   std::vector<QRectF> constraintGlyphBounds() const;
+  // Every symbol and value drawn now (view pixels), as painting and
+  // picking take them: what a click at its middle should pick, and whether
+  // the hover reveals it (mitcad#3707, for the UI tests).
+  struct DrawnAnnotation {
+    Hit hit;
+    QRectF rect;
+    bool revealed = false;
+  };
+  std::vector<DrawnAnnotation> drawnAnnotations() const;
   // The symbol filter's types (symbolFilterType) of every symbol the
   // sketch has, whatever the Sketch Palette shows: the types its filter
   // lists (mitcad#3239), "fix" among them when a fixed point or curve has
@@ -311,10 +324,11 @@ private:
   // filter shows (mitcad#3239); glyphEntries: every symbol, not yet laid
   // out.
   std::vector<Glyph> glyphs() const;
-  // The same with the shown dimensions already laid out (`shownDimensions`,
-  // none while Show dimensions is off), which the rows keep clear of: the
+  // The same with the dimensions already laid out (`laidOutDimensions`,
+  // dimensions(): every value that can be drawn, also while Show
+  // dimensions hides them, mitcad#3707), which the rows keep clear of: the
   // paint lays them out once for both (mitcad#2997).
-  std::vector<Glyph> glyphs(const std::vector<DimensionLayout>& shownDimensions) const;
+  std::vector<Glyph> glyphs(const std::vector<DimensionLayout>& laidOutDimensions) const;
   std::vector<Glyph> glyphEntries() const;
   // A sketch point's place, or a curve as a polyline, in view pixels.
   std::vector<QPointF> entityOutline(const QString& entity) const;
@@ -359,6 +373,8 @@ private:
   // curves and points, the axes a command's input holds, a tool's picks and
   // the hover, each in its colour, later ones over earlier ones.
   std::vector<std::pair<QString, QColor>> idleHighlights() const;
+  // The colour a picking tool's accepted picks are painted in (mitcad#3648).
+  QColor pickedColor() const;
   // Sketch entities (and body geometry as sketch entities, mitcad#256)
   // highlighted, in view pixels: a curve's or an axis's 4 px line, a
   // point's ball, and the plain markers of the highlighted curves' points,
@@ -397,6 +413,9 @@ private:
   // symbol(s); highlighted <ids>" while a reveal is drawn, and "none" once
   // it ends (for the UI tests).
   void logRevealDrawn(int dimensions, int glyphs, const QStringList& highlighted);
+  // Logs the symbols drawn only because the step list reveals their
+  // constraints (mitcad#3647), when that changed.
+  void logStepRevealDrawn(const std::vector<Glyph>& drawn);
 
   SketchController& m_c;
   OcctViewer& m_view;
@@ -428,6 +447,7 @@ private:
   // The last "Sketch overlay:" line logged (mitcad#946).
   QString m_loggedHighlights;
   QString m_loggedHover; // "Sketch overlay hover:" (mitcad#3270)
+  QString m_loggedPicks; // "Sketch overlay picks:" (mitcad#3648)
   // The last "Sketch overlay lines:" line logged (mitcad#1619).
   QString m_loggedHighlightLines;
   QString m_loggedLaidDashes; // "Sketch overlay laid dashes:" (mitcad#3076)
@@ -448,6 +468,7 @@ private:
   quint64 m_showings = 0;
   // The last "Sketch hover reveal drawn:" line logged (mitcad#3205).
   QString m_loggedRevealDrawn;
+  QString m_loggedStepRevealDrawn;
 };
 
 } // namespace mitcad::sketch

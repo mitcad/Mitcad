@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: MIT
+# Pocket Insert (mitcad#3672). Make each seat in the command panel on
+# pocket-insert.json. The nut uses a rim and the angle ring and its box. The magnet
+# uses a cylindrical axis and a separate offset face. The irregular
+# insert uses Back for the full sweep. Save and reopen the saved nut to
+# edit it through its one timeline entry.
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+command view.iso
+command view.fit
+wait-idle 30
+
+# Hex nut. The top hole rim sets the offset plane.
+mark
+command assemble.pocket_insert
+wait-log '^Command Pocket Insert started' 30
+wait-idle 30
+click-pick 'edge F1[.]b0/E[{]F1:top[|]F2:side0[}] at '
+wait-log '^Pocket Insert Target: 1 edge' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Pocket Insert Exit Face: 1 face' 30
+wait-idle 30
+click-pick 'occurrence face F6[.]b0/F6:end[(].* in O1 at '
+wait-log '^Pocket Insert Part: 1 face' 30
+wait-idle 30
+click-pick 'occurrence edge F6[.]b0/E[{]F6:end[(].*[|]F7:side0[}] in O1 at '
+wait-log '^Pocket Insert Part Axis: 1 edge' 30
+wait-log '^Preview Pocket Insert: ok' 60
+wait-log '^Preview Pocket Insert tool drawn as: cut$' 30
+wait-log '^Manipulator Pocket Insert angle at ' 30
+wait-idle 30
+mark
+type-in '^Panel Pocket Insert input offset at ' '5 mm'
+wait-log '^Preview Pocket Insert: ok' 60
+wait-idle 30
+mark
+drag-from '^Manipulator Pocket Insert angle at ' 0 -40
+wait-log '^Manipulator Pocket Insert angle dragged to ' 30
+wait-log '^Preview Pocket Insert: ok' 60
+wait-idle 30
+mark
+click-logged '^Value box Pocket Insert angle at '
+wait-log '^Value box Pocket Insert angle opened: ' 30
+type '15 deg'
+key Return
+wait-log '^Value box Pocket Insert angle closed: 15 deg' 30
+wait-log '^Preview Pocket Insert: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added Pocket Insert as F12' 60
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.part_occurrence' '^O1$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.sweep_from' '^axis$'
+capture-model-text nutAngle '{"query":"feature","uid":"F12"}' 'def.angle'
+capture-model-text nutDepth '{"query":"feature","uid":"F12"}' 'def.offset'
+expect-model-parameter ${nutAngle} 0.2617993877991494 model
+expect-model-parameter ${nutDepth} 5 model
+
+# Magnet. Use the curved wall of the second hole as the axis, then take
+# the plate's top face as the offset face.
+mark
+command assemble.pocket_insert
+wait-log '^Command Pocket Insert started' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F3:side0 at '
+wait-log '^Pocket Insert Target: 1 face' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Pocket Insert Offset Face: 1 face' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Pocket Insert Exit Face: 1 face' 30
+wait-idle 30
+click-pick 'occurrence face F8[.]b0/F8:top in O2 at '
+wait-log '^Pocket Insert Part: 1 face' 30
+wait-idle 30
+click-pick 'occurrence edge F8[.]b0/E[{]F8:side0[|]F8:top[}] in O2 at '
+wait-log '^Pocket Insert Part Axis: 1 edge' 30
+wait-log '^Preview Pocket Insert: ok' 60
+wait-log '^Preview Pocket Insert tool drawn as: cut$' 30
+wait-idle 30
+mark
+type-in '^Panel Pocket Insert input offset at ' '6 mm'
+type-in '^Panel Pocket Insert input clearance at ' '0.4 mm'
+wait-log '^Preview Pocket Insert: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added Pocket Insert as F13' 60
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.target_face.face' '^F1:top$'
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.part_occurrence' '^O2$'
+capture-model-text magnetClearance '{"query":"feature","uid":"F13"}' 'def.clearance'
+expect-model-parameter ${magnetClearance} 0.4 model
+
+# Irregular insert. The opening is swept from the back of the part.
+mark
+command assemble.pocket_insert
+wait-log '^Command Pocket Insert started' 30
+wait-idle 30
+click-pick 'edge F1[.]b0/E[{]F1:top[|]F4:side0[}] at '
+wait-log '^Pocket Insert Target: 1 edge' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Pocket Insert Exit Face: 1 face' 30
+wait-idle 30
+click-pick 'occurrence face F10[.]b0/F10:end[(].* in O3 at '
+wait-log '^Pocket Insert Part: 1 face' 30
+wait-idle 30
+click-pick 'occurrence edge F10[.]b0/E[{]F10:end[(].*[|]F11:side0[}] in O3 at '
+wait-log '^Pocket Insert Part Axis: 1 edge' 30
+wait-log '^Preview Pocket Insert: ok' 60
+wait-log '^Preview Pocket Insert tool drawn as: cut$' 30
+wait-idle 30
+mark
+type-in '^Panel Pocket Insert input offset at ' '7 mm'
+qt-choice input_sweep_from 'Back'
+wait-log '^Preview Pocket Insert: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added Pocket Insert as F14' 60
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.part_occurrence' '^O3$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.sweep_from' '^back$'
+
+# Save and reopen the design. Edit the nut through its single timeline
+# entry and change only its angle.
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle 30
+command file.close
+expect-document-frame-design none
+open-file '${MITCAD_TEST_WORK}/pocket-insert.mitcad'
+expect-document-frame-design open
+wait-idle 30
+expect-model-parameter ${nutAngle} 0.2617993877991494 model
+expect-model-parameter ${nutDepth} 5 model
+expect-model-parameter ${magnetClearance} 0.4 model
+mark
+dblclick-logged '^Timeline Pocket Insert1 at '
+wait-log '^Editing F12 with Pocket Insert' 30
+wait-log '^Preview Pocket Insert: ok' 60
+wait-log '^Preview Pocket Insert tool drawn as: cut$' 30
+wait-log '^Manipulator Pocket Insert angle at ' 30
+wait-idle 30
+mark
+type-in '^Panel Pocket Insert input angle at ' '25 deg'
+wait-log '^Preview Pocket Insert: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F12' 60
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.part_occurrence' '^O1$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F13"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F14"}' 'status' '^ok$'
+expect-model-text '{"query":"timeline"}' 'features.14.uid' '^null$'
+capture-model-text editedAngle '{"query":"feature","uid":"F12"}' 'def.angle'
+expect-model-parameter ${editedAngle} 0.4363323129985824 model
+expect-model-parameter ${nutDepth} 5 model
+mark
+command file.save
+wait-log '^Saved ' 30
+expect-never 'TestDriver: FAIL'

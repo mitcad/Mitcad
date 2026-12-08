@@ -99,7 +99,7 @@ Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew "Extrude Profiles: 1 profile [profile $region of F3]" 'the square on the face taken'
 Ui-Step 'distance 10 mm'                 { Ui-TypeIn 'Panel Extrude input distance' '10 mm' }
 Ui-ExpectNew 'Extrude: automatic Operation = Join' 'Join at once (10 mm up from the face)' 30
-Ui-ExpectNew 'Extrude Local bodies: 1 body [body F2.b0]' 'the block is the object'
+Ui-ExpectNew 'Extrude Local Bodies: 1 body [body F2.b0]' 'the block is the object'
 Ui-ExpectNew 'Preview Extrude: ok' 'the join previewed' 30
 Ui-Mark
 Ui-Step 'distance -5'                    { Ui-TypeIn 'Panel Extrude input distance' '-5' }

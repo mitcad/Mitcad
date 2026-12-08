@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# The point pick cue and the close-up of Move/Copy's point picks on a light
+# and on a dark view (mitcad#3738, follow-up of mitcad#3544): the input
+# script of tools/ui-move-point-close-up-test.sh (at device pixel ratio 1
+# and 2), tools/ui-windows-move-point-close-up-test.ps1 (1 and 1.25) and
+# tools/ui-macos-move-point-close-up-test.sh (the Mac's own), on the design
+# tools/ui-scripts/move-point-close-up.json makes, once per background:
+# ${MITCAD_CLOSE_UP_BACKGROUND} is light or dark. The view's background
+# chosen, Move/Copy Point to Point with Origin Point active:
+#   1. The cue under the pointer at the tip: a picture of the window,
+#      ${MITCAD_TEST_WORK}/close-up-<background>-cue.png.
+#   2. A press held still there: the list and the close-up; the picture's
+#      pixels are the close-up's times the device pixel ratio (the wrapper
+#      checks the logged numbers) and the marks' tint is at least 3:1 on
+#      the background; the close-up's first mark under the pointer marks
+#      its point: a picture, close-up-<background>.png.
+#   3. Esc closes both and fills nothing; nothing moved.
+wait-idle
+mark
+command view.environment.${MITCAD_CLOSE_UP_BACKGROUND}
+wait-log '^Background #[0-9a-f]{6} #[0-9a-f]{6}$' 10
+command view.iso
+command view.fit
+wait-idle
+expect-shown-body F5.b0 - 8000.125 2 2 0 22 22 20.5
+# Zoomed out about the block's middle, as move-point-close-up.mitcad-ui:
+# the close-up's room beside the list in a small window.
+wheel-view-point 12,12,10 -3
+wait-idle
+# Panned left (middle button): the list and the close-up clear of the
+# command card at the view's right (Windows: a list under the card takes
+# no hover).
+drag-view-point 12,12,10 -250 0 middle
+wait-idle
+
+# --- Move/Copy on the body, Point to Point, Origin Point active.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+mark
+click-view-point 12,12,20
+wait-log '^Move/Copy Objects: 1 body'
+wait-idle
+mark
+qt-choice input_type 'Point to Point'
+wait-log '^Move/Copy: Move Type = Point to Point$'
+wait-idle
+mark
+click-logged '^Panel Move/Copy input from at '
+wait-idle
+
+# --- 1. The cue under the pointer.
+mark
+move-view-point 22,21.5,20.5
+wait-log '^View point pick cue: vertex \S+ of F5[.]b0 at [0-9]+,[0-9]+$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/close-up-${MITCAD_CLOSE_UP_BACKGROUND}-cue.png'
+
+# --- 2. Held: the close-up, its scale and its marks' contrast.
+mark
+hold-view-point 22,21.5,20.5
+wait-log '^Pick list at [0-9]+,[0-9]+: [2-9][0-9]* items: vertex \S+ of F5[.]b0 '
+wait-log '^Pick close-up at [0-9]+,[0-9]+: [0-9]+x[0-9]+, 2x of [0-9]+x[0-9]+ at [0-9]+,[0-9]+: [2-9][0-9]* points$'
+wait-log '^Pick close-up picture: [0-9]+x[0-9]+ px at ratio [0-9.]+ for [0-9]+x[0-9]+, marks #[0-9a-f]{6} at ([3-9]|1[0-9]|2[01])[.][0-9]:1 on #[0-9a-f]{6}$'
+wait-log '^Pick close-up point 1 vertex \S+ of F5[.]b0 '
+mark
+hover-logged '^Pick close-up point 1 '
+wait-log '^Pick close-up shows 1$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/close-up-${MITCAD_CLOSE_UP_BACKGROUND}.png'
+
+# --- 3. Esc closes the list and the close-up; the command ends.
+mark
+key Escape
+wait-log '^Pick list closed: Esc$'
+wait-log '^Pick close-up closed$'
+wait-idle
+expect-no-log '^Move/Copy Origin Point: '
+expect-shown-body F5.b0 - 8000.125 2 2 0 22 22 20.5
+expect-never 'OCCT view event failed|Recompute failed|Close-up failed|TestDriver: FAIL'

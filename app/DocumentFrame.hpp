@@ -50,6 +50,11 @@ public:
   // again (MainWindow::closeToStartPage, mitcad#2142): its tab and the
   // frame's title follow.
   void documentShownChanged(MainWindow* document);
+  // `document`'s design tag or name changed (MainWindow::updateDesignCue,
+  // mitcad#3634): its tab's dot follows. Logs "Document tab colors:
+  // 'Bracket' teal | 'Untitled' orange" when the frame's tabs' colors
+  // changed.
+  void documentCueChanged(MainWindow* document);
   // macOS: the system menu bar already shows the frame's menus, so the
   // window's own copy of them is hidden unless Preferences › Display asks
   // for it (off by default). Elsewhere the window's menu bar is the only
@@ -88,5 +93,7 @@ private:
   QString m_loggedTab; // logShownTab's last line
   QString m_loggedWidths; // and its last line of the title row's tabs
   QStringList m_loggedTabPlaces; // and every tab's place (mitcad#3411)
+  QString m_loggedTabColors; // the tabs' colors last logged (mitcad#3634)
+  void logTabColors();
 };
 } // namespace mitcad

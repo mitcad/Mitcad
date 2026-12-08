@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# View › Panels › Timeline (mitcad#3663) after a restart: the start after
+# tools/ui-scripts/timeline-panel-hide.mitcad-ui, which ended with the
+# Timeline in a window of its own and hidden, in the same layout and profile:
+#   1. The Timeline starts hidden (the kept setting).
+#   2. Alt+Shift+T shows it again, in its window; Timeline in Separate
+#      Window puts it back in the design window.
+#   3. Hidden again, the band at the view's bottom edge; a rest on it shows
+#      the strip, which goes again once the pointer left it.
+#   4. Alt+Shift+T shows it, kept as shown; nothing said.
+# Run by tools/ui-timeline-panel-test.sh, in both layouts.
+expect-ever 'View area' 30
+wait-idle
+window-resize 1280 800
+wait-idle
+expect-ever '^Timeline hidden \(kept setting\)$' 30
+expect-setting view/timelineHidden true
+wait-idle
+
+# 1-2. Shown in its window, then back in the design window.
+mark
+key alt+shift+t
+wait-log '^Timeline shown$'
+wait-log '${MITCAD_TIMELINE_WINDOW_SHOWN}'
+expect-setting view/timelineHidden false
+wait-idle
+mark
+command view.timeline_window
+wait-log '^Timeline back in the design window$'
+wait-idle
+
+# 3. Hidden, revealed at the edge and gone again.
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+wait-log '^Timeline reveal band at \d+,\d+: \d+x4$'
+expect-no-log '^Status info: Timeline'
+wait-idle
+mark
+hover-logged '^Timeline reveal band at '
+wait-log '^Timeline revealed at bottom edge: panel '
+pointer-logged move '^Timeline reveal band at ' none 0 -320
+wait-log '^Timeline hidden again \(the pointer left it\)$'
+wait-idle
+
+# 4. Shown by its key, and kept so.
+mark
+key alt+shift+t
+wait-log '^Timeline shown$'
+wait-log '^Timeline reveal band: none$'
+expect-setting view/timelineHidden false
+expect-no-log '^Status info: Timeline'
+wait-idle

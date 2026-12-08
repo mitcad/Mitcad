@@ -298,7 +298,7 @@ ui_crash_report() {
 # timeout, crash or non-zero exit. A session without a window server ends the
 # test with 77, ctest's SKIP (MITCAD_UI_REQUIRE_GUI=1 makes it a failure).
 ui_run_app() {
-  local name=$1
+  local name=$1 owns_gui_lock=0
   shift
   UI_LOG_FILE=$UI_OUT/$name.log
   UI_TIMED_OUT=0
@@ -322,7 +322,10 @@ ui_run_app() {
     if [ -z "${MITCAD_TEST_INPUT:-}" ]; then
       ui_fail "headless tests require Qt offscreen and a UI script"; return 1
     fi
-  elif ! ui_gui_lock; then return 1; fi
+  elif [ "$UI_GUI_LOCK_HELD" != 1 ]; then
+    ui_gui_lock || return 1
+    owns_gui_lock=1
+  fi
   local run_app=${UI_HEADLESS_APP:-$UI_APP}
   if [ "${MITCAD_UI_LLDB:-0}" = 1 ] && command -v lldb > /dev/null; then
     lldb --batch -o run -o 'bt all' -- "$run_app" -ApplePersistenceIgnoreState YES "$@" > "$UI_LOG_FILE" 2>&1 &
@@ -361,7 +364,8 @@ ui_run_app() {
   UI_EXIT=0
   wait "$UI_PID" 2> /dev/null || UI_EXIT=$?
   UI_PID=""
-  ui_gui_unlock
+  # A workflow may hold the lock over a handoff between multiple launches.
+  if [ "$owns_gui_lock" = 1 ]; then ui_gui_unlock; fi
   if [ "${MITCAD_UI_LLDB:-0}" = 1 ]; then
     # lldb's own exit code says nothing: the app's is in its message, and
     # no such message means it stopped on a signal.

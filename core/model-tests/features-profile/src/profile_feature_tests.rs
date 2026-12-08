@@ -1487,17 +1487,31 @@ fn taper_pipe_threads_taper_even_when_cosmetic() {
     )
     .unwrap();
     assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    // Modelled tapered on its 55-degree profile (mitcad#3606); a straight
+    // one is refused, as a straight NPT one is.
+    doc.edit_feature(
+        uid,
+        &thread_def(
+            "F2:side(c1)",
+            json!({"thread": r, "taper": true, "modeled": true}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    let spec = last_spec(&doc);
+    assert!(spec.ends_with(" flanks 27.5000 deg"), "{spec}");
+    assert!(!spec.contains("cosmetic"), "{spec}");
     let error = doc
         .edit_feature(
             uid,
-            &thread_def(
-                "F2:side(c1)",
-                json!({"thread": r, "taper": true, "modeled": true}),
-            ),
+            &thread_def("F2:side(c1)", json!({"thread": r, "modeled": true})),
         )
         .unwrap_err()
         .to_string();
-    assert!(error.contains("cannot be modeled"), "{error}");
+    assert!(
+        error.contains("an ISO 7-1 thread cannot be modeled straight"),
+        "{error}"
+    );
 }
 
 /// The design file of `doc` opened again (a design written before
@@ -3103,4 +3117,134 @@ fn an_extrusion_starts_from_a_curved_face() {
     let start = query(&loaded, json!({"query": "feature", "uid": uid}))["def"]["start"].clone();
     assert_eq!(start["object"]["face"], side, "{start}");
     assert_eq!(start["object"]["chained"], true, "{start}");
+}
+
+/// A modelled Whitworth or ISO 7-1 thread (mitcad#3606) on `face` of
+/// `doc`: its status, the kernel's spec line and the `threads` query's
+/// entry.
+fn modelled_55(
+    doc: &mut Document<MockKernel>,
+    face: &str,
+    thread: Value,
+    taper: bool,
+) -> (FeatureStatus, String, Value) {
+    let mut value = json!({"type": "thread", "faces": [{"body": "F2.b0", "face": face}],
+                           "thread": thread, "modeled": true});
+    if taper {
+        value["taper"] = json!(true);
+    }
+    let uid = doc.add_feature(&def(value), None).unwrap().uid;
+    let threads = query(doc, json!({"query": "threads"}));
+    let listed = threads
+        .as_array()
+        .and_then(|all| all.iter().find(|t| t["feature"] == json!(uid)))
+        .cloned()
+        .unwrap_or(Value::Null);
+    (status(doc, uid), last_spec(doc), listed)
+}
+
+#[test]
+fn whitworth_and_iso_taper_threads_are_modelled_with_their_55_degree_profile() {
+    // The basic Whitworth profile (mitcad#3606): h = 0.640327 P, d2 = d -
+    // h, d1 = d - 2 h, flanks at 27.5 degrees to the radius; the kernel
+    // gets those diameters and the flank angle.
+    let h = |tpi: f64| 0.640327 * 25.4 / tpi;
+    let near =
+        |value: &Value, wanted: f64| value.as_f64().is_some_and(|v| (v - wanted).abs() < 1e-9);
+
+    // 3/4-12 BSF in a bore of its minor diameter (the owner's case: a
+    // plain ring): d 19.050, d2 17.695, d1 16.339.
+    let minor = 19.05 - 2.0 * h(12.0);
+    let mut doc = bored_rod(30.0, Some(minor));
+    let bsf = json!({"standard": "whitworth", "designation": "3/4-12 BSF", "class": "Medium"});
+    let (state, spec, listed) = modelled_55(&mut doc, "F3:hole0.wall", bsf, false);
+    assert_eq!(state, FeatureStatus::Ok);
+    assert!(spec.starts_with("thread F3:hole0.wall pitch "), "{spec}");
+    assert!(
+        spec.contains(" diameters 19.0500/16.3393/17.6946 "),
+        "{spec}"
+    );
+    assert!(spec.ends_with(" flanks 27.5000 deg"), "{spec}");
+    assert!(
+        !spec.contains("cosmetic") && !spec.contains("taper"),
+        "{spec}"
+    );
+    assert_eq!(listed["standard"], "whitworth", "{listed}");
+    assert_eq!(listed["designation"], "3/4-12 BSF", "{listed}");
+    assert_eq!(listed["modeled"], true, "{listed}");
+    assert_eq!(listed["internal"], true, "{listed}");
+    assert!(near(&listed["major_diameter"], 19.05), "{listed}");
+    assert!(near(&listed["minor_diameter"], minor), "{listed}");
+    assert!(near(&listed["pitch"], 25.4 / 12.0), "{listed}");
+
+    // G 1/2 on a shaft of its major diameter: d 20.955, 14 threads per
+    // inch.
+    let mut doc = bored_rod(20.955, None);
+    let g = json!({"standard": "whitworth", "designation": "G 1/2", "class": "A"});
+    let (state, spec, listed) = modelled_55(&mut doc, "F2:side(c1)", g, false);
+    assert_eq!(state, FeatureStatus::Ok);
+    assert!(
+        spec.contains(" diameters 20.9550/18.6315/19.7933 "),
+        "{spec}"
+    );
+    assert!(spec.ends_with(" flanks 27.5000 deg"), "{spec}");
+    assert_eq!(listed["designation"], "G 1/2", "{listed}");
+    assert_eq!(listed["modeled"], true, "{listed}");
+    assert_eq!(listed["internal"], false, "{listed}");
+    assert!(near(&listed["major_diameter"], 20.955), "{listed}");
+    assert!(
+        near(&listed["minor_diameter"], 20.955 - 2.0 * h(14.0)),
+        "{listed}"
+    );
+    assert!(near(&listed["pitch"], 25.4 / 14.0), "{listed}");
+
+    // ISO 7-1, tapered 1:16 on the diameter from where it starts: R 1/2 on
+    // a shaft at the gauge diameter less the gauge length's taper (19.793
+    // - 8.2 / 16 on the pitch diameter), Rc 1/2 in a hole at the gauge
+    // diameter, each the profile's h above and below.
+    let mut doc = bored_rod(22.0, None);
+    let r = json!({"standard": "iso_taper", "designation": "R 1/2"});
+    let (state, spec, listed) = modelled_55(&mut doc, "F2:side(c1)", r.clone(), true);
+    assert_eq!(state, FeatureStatus::Ok);
+    assert!(
+        spec.contains(" diameters 20.4425/18.1190/19.2808 "),
+        "{spec}"
+    );
+    assert!(spec.contains(" taper 0.0625 high "), "{spec}");
+    assert!(spec.ends_with(" flanks 27.5000 deg"), "{spec}");
+    assert!(!spec.contains("cosmetic"), "{spec}");
+    assert_eq!(listed["standard"], "iso_taper", "{listed}");
+    assert_eq!(listed["designation"], "R 1/2", "{listed}");
+    assert_eq!(listed["modeled"], true, "{listed}");
+    assert_eq!(listed["taper"], 0.0625, "{listed}");
+    assert!(near(&listed["major_diameter"], 20.955), "{listed}");
+    assert!(
+        near(&listed["minor_diameter"], 20.955 - 2.0 * h(14.0)),
+        "{listed}"
+    );
+
+    let mut doc = bored_rod(30.0, Some(18.0));
+    let rc = json!({"standard": "iso_taper", "designation": "Rc 1/2"});
+    let (state, spec, listed) = modelled_55(&mut doc, "F3:hole0.wall", rc, true);
+    assert_eq!(state, FeatureStatus::Ok);
+    assert!(
+        spec.contains(" diameters 20.9550/18.6315/19.7933 "),
+        "{spec}"
+    );
+    assert!(spec.contains(" taper 0.0625 high "), "{spec}");
+    assert!(spec.ends_with(" flanks 27.5000 deg"), "{spec}");
+    assert_eq!(listed["designation"], "Rc 1/2", "{listed}");
+    assert_eq!(listed["internal"], true, "{listed}");
+    assert_eq!(listed["taper"], 0.0625, "{listed}");
+
+    // A straight modelled ISO 7-1 thread is refused in words, as a straight
+    // NPT one is.
+    let mut doc = bored_rod(22.0, None);
+    let value = json!({"type": "thread", "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
+                       "thread": r, "modeled": true});
+    let error = doc.add_feature(&def(value), None).unwrap_err().to_string();
+    assert!(
+        error.contains("an ISO 7-1 thread cannot be modeled straight"),
+        "{error}"
+    );
 }

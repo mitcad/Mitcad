@@ -164,7 +164,31 @@ public:
   // Default from now on, and the refused message again, in the same
   // conversation (it is not shown twice).
   void continueAtDefaultEffort();
+  enum class Delivery { Correct, Next, Replace };
+  enum class WaitingState { Waiting, Approval, Paused, Editing, Dispatching };
+  struct AttachmentOptions {
+    bool selection;
+    bool view;
+    bool comments;
+    QString context;
+    QList<ChatAgent::Picture> pictures;
+  };
+  struct WaitingMessage {
+    QString id;
+    ChatAgent::Message message;
+    QString attachments;
+    AttachmentOptions options;
+    Delivery delivery;
+    WaitingState state = WaitingState::Waiting;
+    bool pausedDuringEdit = false;
+  };
+  const QList<WaitingMessage>& waitingMessages() const { return m_queue; }
   int queued() const { return int(m_queue.size()); }
+  bool editWaiting(const QString& id, const QString& text, bool finished);
+  QString recallWaiting();
+  void removeWaiting(const QString& id);
+  bool refreshWaiting(const QString& id, QString* refused);
+  bool submitWaiting(const QString& id, const QString& text, Delivery delivery);
   // Why the chat cannot start any agent (no listener); empty: it can.
   QString unavailable() const;
 
@@ -206,7 +230,7 @@ public:
   // pictures pass a limit (else a notice in the conversation says it).
   bool send(const QString& text, bool attachSelection, bool attachView, bool attachComments = false,
             const QString& context = QString(), const QList<ChatAgent::Picture>& pictures = {},
-            QString* refused = nullptr);
+            QString* refused = nullptr, Delivery delivery = Delivery::Correct);
   // A message's pictures against the chat's limits (mitcad#3312,
   // core/mcp/src/chat/pictures.rs): each one's media type set from its
   // data and `read` given what was read of each (media_type, width,
@@ -226,9 +250,14 @@ public:
   // does when it first opens.
   bool lookedFor() const { return m_lookedFor; }
   void stop();
-  void newConversation();
+  bool newConversation();
+  bool hasMessages() const;
+  QString nextAgentNotice() const;
+  bool hasEarlierConversations() const;
+  bool canReopenConversation() const;
+  bool reopenConversation(const QString& id);
   // The open design's history, or every design's (Preferences).
-  void clearHistory(bool all);
+  bool clearHistory(bool all);
   // The user's answer to a card.
   void answer(const QString& card, Answer choice);
   // The window's document: another design (its id changed) or the same one
@@ -252,9 +281,12 @@ public:
     QString first;          // its current conversation's first and last time, as stored
     QString last;
     int count = 0;          // its messages
+    int userCount = 0;
+    int assistantCount = 0;
     QList<QJsonObject> messages; // the first ones: role, text
   };
   QList<StoredConversation> storedConversations() const;
+  QList<StoredConversation> earlierConversations() const;
   // A conversation can be attached now: a saved design, the history on,
   // the agent idle.
   bool canAttach() const;
@@ -337,7 +369,9 @@ private:
 
   void setActivity(Activity now);
   // `retry`: the message again, after a session that could not be resumed.
-  void dispatch(const ChatAgent::Message& message, const QString& shown, bool retry = false);
+  enum class Dispatch { Sent, Retain, Uncertain };
+  Dispatch dispatch(const ChatAgent::Message& message, const QString& shown, bool retry = false, bool queued = false);
+  void startTurn(const QString& text);
   // A message that did not go, with the pictures the user attached
   // (mitcad#3312): draftReturned; nothing without such pictures.
   void returnDraft(const ChatAgent::Message& message, const QString& shown);
@@ -345,6 +379,15 @@ private:
   void onEvent(const QJsonObject& event);
   void onExited(int code, const QString& errors, bool stopped);
   void endTurn(bool merge);
+  bool capture(WaitingMessage& waiting, QString* refused);
+  void submit(WaitingMessage waiting);
+  void clearWaiting();
+  void pauseWaiting();
+  void advanceWaiting();
+  void scheduleWaiting();
+  void steeringResult(const QString& id, const QString& state, const QString& reason);
+  void recordSent(const ChatAgent::Message& message, const QString& text,
+                  const QString& delivery = QString(), const QString& detail = QString());
   void mergeTurn(const Turn& turn, const QJsonObject& now);
   void closeAnswer();
   int addEntry(const QJsonObject& entry);
@@ -355,7 +398,9 @@ private:
   int toolIndex(const QString& id) const;
   // A history line of an entry, appended to the design's file (or kept
   // until an untitled design has a path).
-  void record(QJsonObject entry);
+  bool record(QJsonObject entry, bool atomic = false);
+  QByteArray conversationHistory() const;
+  void chooseResumeSession();
   void loadHistory();
   // A design opened with no history at its path (mitcad#3206): the history
   // it continues found by its file's digest (moved, copied) or offered
@@ -390,7 +435,8 @@ private:
   QString replacementNotice(bool given) const;
   // A new conversation: the agent's process ends, a new session; `mark`: the
   // history records where it starts.
-  void startOver(bool mark);
+  void resetConversation();
+  void startOver();
   void denyCards(const QString& reason);
   void closeCard(int index, const QString& outcome);
   static bool sameState(const QJsonObject& a, const QJsonObject& b);
@@ -463,13 +509,23 @@ private:
   QStringList m_suggested; // stored histories that may be this design's, offered when it opened
 
   QString m_session;       // the agent's session of this conversation
+  QString m_resumeAgent;   // the session that contains the latest transcript
+  QString m_resumeSession;
+  bool m_agentSwitchPending = false;
+  bool m_hasEarlierConversations = false;
   bool m_resumable = false; // the agent knows it (resume, not a new one)
   bool m_resuming = false;  // the process was started to resume it
   Handoff m_handoff;        // made when it started to resume, until init or the retry
   bool m_sawInit = false;
   QString m_marker; // of the running process's bridge connection
   bool m_inTool = false; // a call of the agent runs
-  QList<std::pair<ChatAgent::Message, QString>> m_queue;
+  QList<WaitingMessage> m_queue;
+  QString m_replacement;
+  QString m_steering;
+  int m_waitingGeneration = 0;
+  bool m_undoSettling = false;
+  bool m_waitingScheduled = false;
+  bool m_steeringPaused = false;
   std::pair<ChatAgent::Message, QString> m_inFlight;
   Turn m_turn;
   int m_answer = -1; // the assistant entry being streamed
@@ -477,7 +533,6 @@ private:
   int m_toolsFrom = 0; // the first entry since the agent's process started (its call ids are its own)
   std::vector<Card> m_cards;
   int m_messages = 0; // sent in this run, for the log
-  QJsonObject m_sessions; // the history's last session of each agent
   // A conversation saved in the design's file (mitcad#3289): one offered
   // to restore, and whether the shown one was restored and no session took
   // it up yet (the next message gives it to the new session).

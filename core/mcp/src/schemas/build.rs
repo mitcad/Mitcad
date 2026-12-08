@@ -115,12 +115,13 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "restrictions": [SOURCE_ONLY]
         }),
         "build_edit" => json!({
-            "description": format!("Edits a placed part. Result: changed (offset, from, rotate, flip, detached, length, bound, tilt, ends, config, parameters, machining, limits, joint, along). {REFERENCE}."),
+            "description": format!("Edits a placed part. Result: changed (offset, from, rotate, flip, slot, detached, length, bound, tilt, ends, config, parameters, machining, limits, joint, along). {REFERENCE}."),
             "properties": {
                 "component": id("The part's component (uid or name)"),
                 "at": {"type": "object", "description": "Its place again: offset, from (a, b, middle, gap), point (a member by two points: its start), across (in parallel: middle, slot)", "properties": {"offset": value_input("The offset"), "from": {"type": "string", "enum": ["a", "b", "middle", "gap"]}, "point": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}, "across": {"type": "string", "enum": ["middle", "slot"]}}, "additionalProperties": false},
                 "rotate": value_input("Its turn about its axis"),
-                "flip": {"type": "boolean", "description": "Which end meets"},
+                "flip": {"type": "boolean", "description": "Which end meets; a slot connector: its legs swapped between the two profiles from where the default puts them (its side wall on the other edge)"},
+                "slot": {"type": "integer", "minimum": 1, "description": "A slot connector on a side with two or more slots: the slot it goes on, counted from 1 by the slot frames' numbers"},
                 "length": length("Its length: a value detaches, a bind binds"),
                 "ends": {"type": "object", "description": "Its end cuts: {\"a\": {\"angle\", \"tilt\"}, \"b\": ...}; null squares an end, left out keeps it"},
                 "tilt": value_input("A part on a side: its tilt again; 0 squares it"),
@@ -130,6 +131,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "spacing": object("The spacing set it is in: its fields changed"),
                 "grade": {"type": ["string", "null"], "description": "Its own grade; null clears it"},
                 "grain": {"type": ["string", "null"], "enum": ["width", "height", null], "description": "A panel's grain: along its width or height; null: along its longer side (mitcad#2604)"},
+                "edge_banding": {"type": ["object", "null"], "description": "A panel's edge banding: its banded edges (width_1, width_2 along its width; height_1, height_2 along its height) and the band's thickness in mm (default 1, at most 10); null or no edges: none (mitcad#2604)", "properties": {"edges": {"type": "array", "items": {"type": "string", "enum": ["width_1", "width_2", "height_1", "height_2"]}}, "thickness": {"type": "number", "exclusiveMinimum": 0, "maximum": 10}}, "additionalProperties": false},
                 "cuts": {"type": "string", "enum": ["refit"], "description": "refit: its joinery cut anew from where the members are"},
                 "to": object("A member by two points: its end again"),
                 "lie": object("A member by two points: its lie again"),
@@ -147,7 +149,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "restrictions": ["MCP refuses the forms that read a library: with frame (a timber frame laid out again) or with spacing.fastener."]
         }),
         "build_connect" => json!({
-            "description": format!("Connects the members of a junction with a connector or fastener, or cuts joinery. Result: component, occurrence, adds, warnings (and cuts with joint). {REFERENCE}."),
+            "description": format!("Connects the members of a junction with a connector or fastener, or cuts joinery. Result: component, occurrence, adds, warnings (and cuts with joint; members and count with slot each). {REFERENCE}."),
             "properties": {
                 "junction": id("A junction (an id from the build_junctions query); a post base names end instead"),
                 "part": part("The connector or wood fastener; left out with joint"),
@@ -156,6 +158,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "name": text("Its name"),
                 "count": {"type": "integer", "minimum": 0, "description": "How many screws or nails (default 2)"},
                 "side": {"type": "string", "enum": ["x+", "x-", "y+", "y-"], "description": "An angle bracket's side of member a"},
+                "flip": {"type": "boolean", "description": "A slot connector: its legs swapped between the two profiles from where the default puts them (its side wall on the other edge); build_preview's leans says which way its body leans"},
+                "slot": {"description": "A slot connector on a side with two or more slots: the slot (counted from 1 by the slot frames' numbers), or each (one connector on each slot, one undo step); left out, the first slot across the side", "oneOf": [{"type": "integer", "minimum": 1}, {"type": "string", "enum": ["each"]}]},
                 "end": object("A post base's member end"),
                 "joint": {"type": "object", "description": "Joinery instead of a part", "properties": {"kind": {"type": "string", "enum": ["housing", "notch", "half_lap"]}, "depth": value_input("The cut's depth"), "on": {"type": "string", "enum": ["a", "b"], "description": "The member a notch is cut in"}}, "required": ["kind"], "additionalProperties": false}
             },

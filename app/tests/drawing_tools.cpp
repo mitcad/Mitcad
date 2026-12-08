@@ -410,7 +410,25 @@ int drawingToolsTests() {
   camera.camera = QJsonObject{{QStringLiteral("toward_eye"), QJsonArray{0.0, -1.0, 0.0}},
                               {QStringLiteral("up"), QJsonArray{0.0, 0.0, 1.0}}};
   command = base->command(QStringLiteral("D1"), 0, camera, current);
-  CHECK(command.value(QStringLiteral("direction")).toObject() == camera.camera);
+  // As the camera (mitcad#3661): the model turns it into the view's frame.
+  CHECK(command.value(QStringLiteral("camera")).toObject() == camera.camera);
+  CHECK(!command.contains(QStringLiteral("direction")));
+  // Orient In (mitcad#3661): a single component or subassembly in its own
+  // axes by default, or the assembly's; any other Shows sends no frame.
+  CHECK(!command.contains(QStringLiteral("frame")));
+  const QHash<QString, QString> one{{QStringLiteral("subject"), QStringLiteral("occurrence:O2")}};
+  command = base->command(QStringLiteral("D1"), 0, picks(0, {QPointF(10, 20)}), one);
+  CHECK(command.value(QStringLiteral("frame")).toString() == QStringLiteral("component"));
+  QHash<QString, QString> inAssembly = one;
+  inAssembly.insert(QStringLiteral("frame"), QStringLiteral("assembly"));
+  command = base->command(QStringLiteral("D1"), 0, picks(0, {QPointF(10, 20)}), inAssembly);
+  CHECK(command.value(QStringLiteral("frame")).toString() == QStringLiteral("assembly"));
+  QStringList optionIds;
+  for (const ToolOption& option : base->options) {
+    optionIds << option.id;
+  }
+  CHECK(optionIds.indexOf(QStringLiteral("frame")) == optionIds.indexOf(QStringLiteral("direction")) + 1);
+  CHECK(frameChoices().size() == 2 && frameChoices().first().first == QStringLiteral("component"));
   QStringList directions;
   for (const ToolOption& option : base->options) {
     if (option.id == QStringLiteral("direction")) {

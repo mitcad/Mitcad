@@ -255,3 +255,19 @@ pub struct FreeEdgeCurve {
     pub curve: crate::kernel::Curve3,
     pub face: Option<FaceName>,
 }
+
+// Extend up to an object (mitcad#3666).
+
+/// What Extend's "To Object" extent continues a surface up to
+/// ([`crate::kernel::Kernel::extend_surface_to`]).
+pub enum ExtendTarget<'a, S> {
+    /// Curves in model space: sketch curves or edges of a body. A curve off
+    /// the surface bounds it where it falls onto it along the surface's
+    /// normals.
+    Curves(&'a [crate::sweeps::PathCurve]),
+    /// The named faces of a body (every piece of each), every face when
+    /// none are named.
+    Faces { shape: &'a S, faces: &'a [FaceName] },
+    /// An unbounded plane.
+    Plane { origin: Vec3, normal: Vec3 },
+}

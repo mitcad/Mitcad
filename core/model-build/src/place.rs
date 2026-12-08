@@ -401,6 +401,57 @@ pub struct EditInput {
     /// longer side.
     #[serde(default, deserialize_with = "some")]
     pub grain: Option<Option<String>>,
+    /// A panel's edge banding (mitcad#2604, step 5): its banded edges and
+    /// the band's thickness; null or no edges: none.
+    #[serde(default, deserialize_with = "some")]
+    pub edge_banding: Option<Option<EdgeBandingInput>>,
+    /// A slot connector's slot on its side, counted from 1 by number
+    /// (mitcad#3654, `connect.rs`); its Flip is `flip`.
+    #[serde(default)]
+    pub slot: Option<u32>,
+}
+
+/// A panel's edge banding as `build_edit` takes it (mitcad#2604, step 5):
+/// the banded edges (`width_1`, `width_2`, `height_1`, `height_2`) and the
+/// band's thickness in mm, 1 mm when left out.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeBandingInput {
+    #[serde(default)]
+    pub edges: Vec<String>,
+    #[serde(default)]
+    pub thickness: Option<f64>,
+}
+
+/// The thickest edge band `build_edit` takes (mm): a solid wood lipping.
+pub const MAX_EDGE_BAND: f64 = 10.0;
+
+/// The record of an edge banding given to `build_edit`: its edges each
+/// once in their order, its thickness (1 mm by default); None without
+/// edges. Refused in words: an edge a panel does not have, a thickness not
+/// above zero or above [`MAX_EDGE_BAND`].
+fn edge_banding_of(given: &EdgeBandingInput) -> Result<Option<crate::EdgeBanding>, ModelError> {
+    if given
+        .edges
+        .iter()
+        .any(|e| !crate::EDGE_BANDING_EDGES.contains(&e.trim()))
+    {
+        return Err(refuse(
+            "an edge band goes on the panel's edges along its width or its height",
+        ));
+    }
+    let thickness = given.thickness.unwrap_or(1.0);
+    if !thickness.is_finite() || thickness <= 0.0 || thickness > MAX_EDGE_BAND {
+        return Err(refuse(
+            "an edge band is more than 0 and at most 10 mm thick",
+        ));
+    }
+    let edges: Vec<String> = crate::EDGE_BANDING_EDGES
+        .iter()
+        .filter(|name| given.edges.iter().any(|e| e.trim() == **name))
+        .map(|name| (*name).to_owned())
+        .collect();
+    Ok((!edges.is_empty()).then_some(crate::EdgeBanding { edges, thickness }))
 }
 
 /// A hole at one of a part's ends.
@@ -3801,6 +3852,11 @@ pub(crate) fn make_part(
         parallel: plan.place == "parallel",
         // A panel's own grain is set by build_edit (mitcad#2604).
         grain: None,
+        // A connector's Flip and Slot (mitcad#3654): no connector here.
+        connector_flip: false,
+        connector_slot: None,
+        // A panel's edge banding is set by build_edit (mitcad#2604).
+        edge_banding: None,
     };
     state.assembly.component_mut(made).expect("made").build = Some(record);
     Ok(Placed {
@@ -4056,6 +4112,12 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
         component: ComponentUid,
         input: &EditInput,
     ) -> Result<Vec<String>, ModelError> {
+        // A slot connector's Flip and Slot (mitcad#3654): placed anew at its
+        // junction.
+        if let Some(changed) = crate::connect::ConnectBuild::edit_connector(self, component, input)?
+        {
+            return Ok(changed);
+        }
         // A shared miter with the end it meets (mitcad#1940), on its own.
         if let Some(end) = input.shared_mitre {
             if input.ends.is_some()
@@ -4706,6 +4768,22 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                     .ok_or_else(|| refuse("only a panel has a grain to set"))?;
                 record.grain = grain.map(str::to_owned);
                 changed.push("grain".to_owned());
+            }
+            // A panel's edge banding (mitcad#2604, step 5); no edges or null
+            // take it off.
+            if let Some(banding) = &input.edge_banding {
+                let banding = match banding {
+                    Some(given) => edge_banding_of(given)?,
+                    None => None,
+                };
+                let record = state
+                    .assembly
+                    .component_mut(component)
+                    .and_then(|c| c.build.as_mut())
+                    .filter(|r| r.role == crate::BuildRole::Panel)
+                    .ok_or_else(|| refuse("only a panel has edge banding"))?;
+                record.edge_banding = banding;
+                changed.push("edge_banding".to_owned());
             }
             // A ground part's placement edited: its override in the plane's
             // or the face's own frame (mitcad#2286), an old design's

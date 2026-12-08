@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-step-reveal.mitcad-ui (mitcad#3647, GitHub mitcad/Mitcad#1241): Sketch1 (F1) on XY with two fixed points that frame the view's fit at (-40, -30) and (40, 30), the line c5 from p3 (-25, 0) to p4 (25, 0) with its Horizontal k8 made in one step (s1, add_line: four items), the circle c7 about p6 (15, 10) of radius 10 (s2), and Tangent k9 between c5 and c7 as a step of its own (s3, add_constraint: one item). The two fixed points belong to no step. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [-25, 0]},
+      {"id": "p4", "type": "point", "at": [25, 0]},
+      {"id": "c5", "type": "line", "start": "p3", "end": "p4"},
+      {"id": "p6", "type": "point", "at": [15, 10]},
+      {"id": "c7", "type": "circle", "center": "p6", "radius": 10}],
+    "constraints": [
+      {"id": "k8", "type": "horizontal", "line": "c5"},
+      {"id": "k9", "type": "tangent", "a": "c5", "b": "c7"}],
+    "steps": [
+      {"id": 1, "kind": "add_line", "entities": ["p3", "p4", "c5"], "constraints": ["k8"]},
+      {"id": 2, "kind": "circle", "entities": ["p6", "c7"]},
+      {"id": 3, "kind": "add_constraint", "constraints": ["k9"]}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
+]

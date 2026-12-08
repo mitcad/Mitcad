@@ -364,7 +364,8 @@ CommandDef embossCommand(const CommandContext& context) {
           .withVisible(wraps),
       selectionInput(QStringLiteral("objects"), QObject::tr("Objects"), SelectKind::Body, 0, 0)
           .withTooltip(QObject::tr("The bodies it joins or cuts; none: the face's body, or all"))
-          .withoutMeshes(),
+          .withoutMeshes()
+          .withTargetScope(), // none picked: every eligible body (mitcad#3545)
   };
   def.init = [](CommandState& state, const CommandContext& model) { newestProfile(state, model); };
   def.enabled = [&context] { return hasProfiles(context) && hasBodies(context); };

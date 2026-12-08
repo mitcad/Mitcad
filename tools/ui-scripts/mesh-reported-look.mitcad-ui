@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: MIT
+# Pictures of a reported STL file inserted as a mesh and converted to a
+# solid (mitcad#3218, GitHub mitcad/Mitcad#855, follow-up of mitcad#2795 and
+# mitcad#2852): a one-off visual check, run by tools/ui-mesh-reported-look.sh,
+# which copies the reported file to ${MITCAD_TEST_WORK}/reported.stl. The
+# file is a flat tag about 51 mm long, 3.2 mm thick: a base plate
+# 2 mm thick with a rounded left end and a hole in it, raised lettering on
+# top, 7350 triangles of which some 160 have no area.
+#   1. Solid > Insert > Insert Mesh with Convert to solid off (the default) into the empty
+#      design the application opens with: the mesh body, drawn from its display
+#      copy split per smooth group.
+#   2. Insert Mesh again into a new design, Convert to solid on: the solid
+#      of flat faces Convert Mesh makes.
+# Each saves in ${MITCAD_TEST_WORK} (<kind> mesh or solid):
+#   <kind>-top.png          seen from the top, fitted: the whole lettering
+#   <kind>-top-letters.png  from the top, zoomed in on the lettering
+#   <kind>-top-hole.png     from the top, zoomed in on the hole's rim
+#   <kind>-iso.png          the isometric view, fitted: the plate's walls
+#   <kind>-iso-hole.png     isometric, zoomed in on the rounded end and hole
+#   <kind>-iso-wall.png     isometric, zoomed in on the broad front wall
+#   <kind>-iso-letters.png  isometric, zoomed in on the lettering's walls
+expect-never 'TestDriver: FAIL|Could not import|Could not insert|Insert Mesh did not convert'
+wait-idle
+
+# 1. The reported file as a mesh body.
+mark
+command insert.mesh
+focus-dialog '^Insert Mesh$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/reported.stl"
+sleep 300
+key Return
+wait-log '^Insert Mesh dialog opened: unit '
+wait-log '^Insert Mesh convert to solid off$'
+wait-log '^Insert Mesh OK at '
+focus-dialog '^Insert Mesh$'
+dialog-click-logged '^Insert Mesh OK at '
+focus-main
+wait-log '^Insert Mesh: unit .*, convert to solid off$'
+wait-log '^Imported reported[.]stl as ' 120
+wait-log '^View mesh shading [^ ]+: [0-9]+ nodes drawn as [0-9]+ vertices' 120
+wait-log '^View mesh body [^ ]+ shaded from its copy$' 120
+wait-idle
+command view.top
+command view.fit
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/mesh-top.png'
+wheel 50 50 6
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/mesh-top-letters.png'
+command view.fit
+wait-idle
+wheel 14 52 8
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/mesh-top-hole.png'
+command view.iso
+command view.fit
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/mesh-iso.png'
+wheel 22 45 6
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/mesh-iso-hole.png'
+command view.fit
+wait-idle
+wheel 50 62 5
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/mesh-iso-wall.png'
+command view.fit
+wait-idle
+wheel 55 48 6
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/mesh-iso-letters.png'
+
+# 2. The same file converted to a solid on insertion, in a new design.
+key ctrl+n
+wait-log 'New document'
+wait-idle
+mark
+command insert.mesh
+focus-dialog '^Insert Mesh$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/reported.stl"
+sleep 300
+key Return
+wait-log '^Insert Mesh dialog opened: unit '
+wait-log '^Insert Mesh convert to solid off$'
+wait-log '^Insert Mesh OK at '
+focus-dialog '^Insert Mesh$'
+dialog-click-logged '^Insert Mesh convert at '
+wait-log '^Insert Mesh convert to solid on$'
+dialog-click-logged '^Insert Mesh OK at '
+focus-main
+wait-log '^Insert Mesh: unit .*, convert to solid on, ' 30
+wait-log '^Insert Mesh converted reported [(][^)]+[)] to a solid by ConvertMesh' 900
+wait-idle 600
+command view.top
+command view.fit
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-top.png'
+wheel 50 50 6
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-top-letters.png'
+command view.fit
+wait-idle
+wheel 14 52 8
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-top-hole.png'
+command view.iso
+command view.fit
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-iso.png'
+wheel 22 45 6
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-iso-hole.png'
+command view.fit
+wait-idle
+wheel 50 62 5
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-iso-wall.png'
+command view.fit
+wait-idle
+wheel 55 48 6
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-iso-letters.png'

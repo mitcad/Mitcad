@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# Point sizes of a point cloud in the framebuffer (mitcad#3761), the shared
+# steps of tools/ui-point-cloud-point-sizes-test.sh,
+# tools/ui-windows-point-cloud-point-sizes-test.ps1 and
+# tools/ui-macos-point-cloud-point-sizes-test.sh on the design mitcad-cli
+# makes of tools/ui-scripts/point-cloud-display.json (26 points without
+# colors). At one camera the view's frame is taken without the points, with
+# the renderer given 1 framebuffer pixel (Point Cloud Display's floor), 0.5
+# and 2 (the default): the footprint of three lone points against the frame
+# without them (the device pixels each lights, their logical count, their
+# contrast), and how the 0.5 and the 2 frames differ from the 1 frame. A
+# 1-pixel point lights at least one device pixel at every device pixel
+# ratio; the rest is a record. Saves in ${MITCAD_TEST_WORK}:
+#   point-sizes-none.png  the view's frame without the points
+#   point-sizes-1.png     1 framebuffer pixel
+#   point-sizes-0.5.png   0.5 framebuffer pixel
+#   point-sizes-2.png     2 framebuffer pixels
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-ever '^Point clouds drawn: Scan 26 points$' 30
+expect-viewport
+
+mark
+view-point-size none
+wait-log '^Point cloud marker size: Scan not drawn ' 10
+wait-idle
+sleep 300
+capture-view-image '${MITCAD_TEST_WORK}/point-sizes-none.png'
+
+mark
+view-point-size 1
+wait-log '^Point cloud marker size: Scan 1 [(]framebuffer pixels, set by the test[)]' 10
+wait-idle
+sleep 300
+capture-view-image '${MITCAD_TEST_WORK}/point-sizes-1.png'
+# Two ends of the row at y = -20 and the top of the column over the block.
+view-point-footprint lit_1_a 0,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+view-point-footprint lit_1_b 9,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+view-point-footprint lit_1_c 5,5,12 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+
+mark
+view-point-size 0.5
+wait-log '^Point cloud marker size: Scan 0[.]5 [(]framebuffer pixels, set by the test[)]' 10
+wait-idle
+sleep 300
+capture-view-image '${MITCAD_TEST_WORK}/point-sizes-0.5.png'
+view-point-footprint lit_half_a 0,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+view-point-footprint lit_half_b 9,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+view-point-footprint lit_half_c 5,5,12 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+view-image-difference '${MITCAD_TEST_WORK}/point-sizes-1.png'
+
+mark
+view-point-size 2
+wait-log '^Point cloud marker size: Scan 2 [(]framebuffer pixels, set by the test[)]' 10
+wait-idle
+sleep 300
+capture-view-image '${MITCAD_TEST_WORK}/point-sizes-2.png'
+view-point-footprint lit_2_a 0,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+view-point-footprint lit_2_b 9,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+view-point-footprint lit_2_c 5,5,12 '${MITCAD_TEST_WORK}/point-sizes-none.png'
+view-image-difference '${MITCAD_TEST_WORK}/point-sizes-1.png'
+
+# The floor's promise: a 1-pixel point is seen at every ratio.
+expect-less 0 ${lit_1_a}
+expect-less 0 ${lit_1_b}
+expect-less 0 ${lit_1_c}
+mark
+view-point-size own
+wait-log '^Point cloud marker size: Scan 2 [(]framebuffer pixels, each cloud.s own[)]' 10
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL'

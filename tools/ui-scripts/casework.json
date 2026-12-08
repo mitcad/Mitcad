@@ -1,0 +1,4 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The empty design Casework's UI tests start from (tools/ui-scripts/casework.mitcad-ui, casework-hardware.mitcad-ui; tools/ui-wood-lib.sh): Casework makes its panels in components of their own."}
+]

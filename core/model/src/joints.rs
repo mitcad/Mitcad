@@ -41,7 +41,11 @@
 //! unit they hang on, so an earlier joint's free motions do not take up
 //! the new joint's motion. A unit that rigid joints hold, where they
 //! hold, to something fixed stays as a grounded one does
-//! (mitcad#3001, `held_units`): the solve does not go on through it. The
+//! (mitcad#3001, `held_units`): the solve does not go on through it. A
+//! copy that a pattern of components or Pattern at Points places stays as
+//! a grounded one does too (mitcad#3594, [`stays_in_solve`]): its pattern
+//! places it, as a pattern of bodies places copies that are the
+//! component's own geometry. The
 //! occurrences that moved get placement changes of the joint feature
 //! (`PlacementChange::Set`, applied as other features' are); their own
 //! transforms stay the starting placements. Joints that contradict each
@@ -817,6 +821,27 @@ pub(crate) fn check_components(
         FeatureDef::Joint(joint) => {
             check_origin("a", &joint.a).and_then(|()| check_origin("b", &joint.b))
         }
+        FeatureDef::PocketInsert(pocket) => (|| {
+            if pocket.context.component != entry.component {
+                return Err("the insertion context must be the feature's assembly".to_owned());
+            }
+            let (part, target) = pocket.joint_paths()?;
+            for (label, path, geometry) in [
+                ("part axis", part, &pocket.part_axis),
+                ("target axis", target, &pocket.target_axis),
+            ] {
+                check_origin(
+                    label,
+                    &JointOrigin {
+                        occurrence: crate::features::OccurrencePath(path.to_vec()),
+                        geometry: geometry.clone(),
+                        direction: None,
+                        frame_override: None,
+                    },
+                )?;
+            }
+            Ok(())
+        })(),
         FeatureDef::AsBuiltJoint(joint) => match &joint.origin {
             Some(origin) => check_origin("origin", origin),
             None => Ok(()),
@@ -918,6 +943,9 @@ pub(crate) fn occurrences_used(def: &FeatureDef) -> Vec<OccurrenceUid> {
                 .collect()
         }),
         FeatureDef::Joint(j) => [&j.a.occurrence.0[..], &j.b.occurrence.0[..]].concat(),
+        FeatureDef::PocketInsert(pocket) => pocket
+            .joint_paths()
+            .map_or_else(|_| Vec::new(), |(part, target)| [part, target].concat()),
         FeatureDef::AsBuiltJoint(j) => {
             let mut used = [&j.a.0[..], &j.b.0[..]].concat();
             if let Some(origin) = &j.origin {
@@ -953,6 +981,19 @@ pub(crate) fn occurrences_used(def: &FeatureDef) -> Vec<OccurrenceUid> {
 /// Explicit occurrence references, including geometry links and timeline moves.
 #[doc(hidden)]
 pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
+    let mut out = referenced_occurrences_but_profiles(def);
+    // Sketch profiles of other components (mitcad#3553).
+    for (_, link) in def.profile_links() {
+        out.extend(&link.source.0);
+        out.extend(&link.target.0);
+    }
+    out
+}
+
+/// [`referenced_occurrences`] without the links of sketch profiles of
+/// other components, which every operation that moves occurrences carries
+/// for every feature that takes profiles (mitcad#3585).
+pub(crate) fn referenced_occurrences_but_profiles(def: &FeatureDef) -> Vec<OccurrenceUid> {
     let mut out = occurrences_used(def);
     // A move's points and axes picked in occurrences (mitcad#699).
     if let Some(spec) = def.move_spec() {
@@ -967,6 +1008,12 @@ pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
             .chain(s.projections.iter().filter_map(|p| p.link.as_ref()))
             .collect(),
         FeatureDef::Combine(c) => c.links().map(|(_, link)| link).collect(),
+        FeatureDef::PocketInsert(pocket) => {
+            for path in pocket.paths() {
+                out.extend(&path.0);
+            }
+            Vec::new()
+        }
         FeatureDef::Sweep(s) => s.body_links.values().collect(),
         FeatureDef::SplitBody(s) => s.tool_links.values().collect(),
         FeatureDef::Extrude(x) => x.object_links.values().collect(),
@@ -1003,6 +1050,8 @@ pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
         FeatureDef::IsoparametricCurve(i) => i.links.values().collect(),
         // A Blend Curve from another component's edge (mitcad#3118).
         FeatureDef::BlendCurve(b) => b.links.values().collect(),
+        // A Curve on Face on another component's face (mitcad#3532).
+        FeatureDef::CurveOnFace(c) => c.links.values().collect(),
         // A Shaft Spline mating another component's spline (mitcad#2708).
         FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
         // A wood joint's or a mortise and tenon's parts placed in other
@@ -1017,12 +1066,7 @@ pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
         }
         _ => Vec::new(),
     };
-    // Sketch profiles of other components (mitcad#3553).
-    let profiles = def.profile_links();
-    for link in links
-        .into_iter()
-        .chain(profiles.into_iter().map(|(_, link)| link))
-    {
+    for link in links {
         out.extend(&link.source.0);
         out.extend(&link.target.0);
     }
@@ -1060,24 +1104,21 @@ pub(crate) fn remap_occurrences(
         return true;
     }
     match def {
+        // Its targets, anchor, context and sources, and the keys of the
+        // copies it released (mitcad#3657).
         FeatureDef::PatternAtPoints(p) => {
-            for point in p.targets.iter_mut().chain(p.anchor.iter_mut()) {
-                if let Some(occurrence) = &mut point.occurrence {
-                    path(&mut occurrence.0);
-                }
-            }
-            if let Some(context) = &mut p.context {
-                path(&mut context.0);
-            }
-            if let crate::features::PatternObjects::Components { occurrences } = &mut p.objects {
-                for occurrence in occurrences {
-                    path(&mut occurrence.0);
-                }
+            for occurrence in p.paths_mut() {
+                path(&mut occurrence.0);
             }
         }
         FeatureDef::Joint(j) => {
             path(&mut j.a.occurrence.0);
             path(&mut j.b.occurrence.0);
+        }
+        FeatureDef::PocketInsert(pocket) => {
+            for occurrence in pocket.paths_mut() {
+                path(&mut occurrence.0);
+            }
         }
         FeatureDef::AsBuiltJoint(j) => {
             path(&mut j.a.0);
@@ -1511,6 +1552,22 @@ pub struct JointsState {
     /// (`move_free_parts`), so its kept placement is where it is before
     /// them.
     pub free_moves: BTreeMap<OccurrenceUid, Transform>,
+    /// Per constraint row (its set and index) that held where its set is
+    /// in the timeline, the first later feature after which it no longer
+    /// held, as the walk met them (mitcad#3727,
+    /// `recompute/moved_off.rs`); those that hold again at the marker are
+    /// left out of the warnings.
+    pub moved_off: BTreeMap<(FeatureUid, usize), MovedOff>,
+}
+
+/// A later feature that moved a side of a constraint row off it
+/// (mitcad#3727): the feature and the paths (from the set's component,
+/// each up to the occurrence it placed) of the sides it moved.
+#[derive(Debug, Clone, PartialEq)]
+#[doc(hidden)]
+pub struct MovedOff {
+    pub by: FeatureUid,
+    pub paths: Vec<Vec<OccurrenceUid>>,
 }
 
 /// Where an occurrence inside flexible occurrences is placed
@@ -1558,6 +1615,7 @@ pub(crate) fn applies(def: &FeatureDef) -> bool {
         def,
         FeatureDef::Joint(_)
             | FeatureDef::AsBuiltJoint(_)
+            | FeatureDef::PocketInsert(_)
             | FeatureDef::RigidGroup(_)
             | FeatureDef::ConstraintSet(_)
             | FeatureDef::MotionLink(_)
@@ -1975,6 +2033,7 @@ pub(crate) fn apply<K: Kernel>(
     state: &DocState,
     entry: &FeatureEntry,
     components: &BTreeMap<ComponentUid, Arc<BodyState<K::Shape>>>,
+    pocket_joint: Option<crate::features::pocket_insert::PocketJointFrames>,
     done: &mut Recomputed<K::Shape>,
 ) -> Result<Vec<String>, String> {
     let assembly = &state.assembly;
@@ -2184,6 +2243,7 @@ pub(crate) fn apply<K: Kernel>(
                     } else {
                         value
                     },
+                    moved_off_by: None,
                 }
             })
             .collect();
@@ -2203,28 +2263,43 @@ pub(crate) fn apply<K: Kernel>(
         return Ok(renamed.take());
     }
 
+    let no_limits = BTreeMap::new();
+    let no_position = BTreeMap::new();
     let no_start = BTreeMap::new();
-    let (kind, slide, limits, position, start, a_path, b_path) = match &entry.def {
-        FeatureDef::Joint(j) => (
-            j.kind,
-            j.slide_axis,
-            &j.limits,
-            &j.position,
-            &j.start,
-            &j.a.occurrence.0,
-            &j.b.occurrence.0,
-        ),
-        FeatureDef::AsBuiltJoint(j) => (
-            j.kind,
-            j.slide_axis,
-            &j.limits,
-            &j.position,
-            &no_start,
-            &j.a.0,
-            &j.b.0,
-        ),
-        _ => return Ok(renamed.take()),
-    };
+    let (kind, slide, limits, position, start, a_path, b_path): (_, _, _, _, _, &[_], &[_]) =
+        match &entry.def {
+            FeatureDef::Joint(j) => (
+                j.kind,
+                j.slide_axis,
+                &j.limits,
+                &j.position,
+                &j.start,
+                &j.a.occurrence.0,
+                &j.b.occurrence.0,
+            ),
+            FeatureDef::AsBuiltJoint(j) => (
+                j.kind,
+                j.slide_axis,
+                &j.limits,
+                &j.position,
+                &no_start,
+                &j.a.0,
+                &j.b.0,
+            ),
+            FeatureDef::PocketInsert(pocket) => {
+                let (part, target) = pocket.joint_paths()?;
+                (
+                    JointKind::Rigid,
+                    SlideAxis::Z,
+                    &no_limits,
+                    &no_position,
+                    &no_start,
+                    part,
+                    target,
+                )
+            }
+            _ => return Ok(renamed.take()),
+        };
     let as_built = matches!(entry.def, FeatureDef::AsBuiltJoint(_));
     side_component(assembly, component, a_path, as_built, false)?;
     side_component(assembly, component, b_path, as_built, true)?;
@@ -2240,6 +2315,10 @@ pub(crate) fn apply<K: Kernel>(
                 j.flip,
             ),
         ),
+        FeatureDef::PocketInsert(_) => {
+            let frames = pocket_joint.ok_or("the pocket's seating frames could not be resolved")?;
+            (frames.part, frames.target, frames.alignment)
+        }
         FeatureDef::AsBuiltJoint(j) => {
             // The sides' own frames; the relation is the recorded one.
             let pa = path_placement(&done.placements, &done.joints.flexed, a_path);
@@ -2278,8 +2357,8 @@ pub(crate) fn apply<K: Kernel>(
         component,
         kind,
         slide,
-        a: a_path.clone(),
-        b: b_path.clone(),
+        a: a_path.to_vec(),
+        b: b_path.to_vec(),
         local_a,
         local_b,
         alignment,
@@ -2324,8 +2403,8 @@ pub(crate) fn apply<K: Kernel>(
             component,
             kind,
             slide,
-            a: a_path.clone(),
-            b: b_path.clone(),
+            a: a_path.to_vec(),
+            b: b_path.to_vec(),
             frame_a,
             frame_b,
             state: state_now,
@@ -2828,8 +2907,9 @@ pub(crate) struct Unit {
 }
 
 /// Whether a unit stays where it is in a solve: a top-level one with a
-/// grounded member, or one that holds an occurrence of `hold` (a chain of
-/// flexible occurrences from the solve's component, [`solve_in`]).
+/// member that stays ([`stays_in_solve`]: grounded, or a pattern's copy),
+/// or one that holds an occurrence of `hold` (a chain of flexible
+/// occurrences from the solve's component, [`solve_in`]).
 fn unit_fixed(assembly: &Assembly, unit: &Unit, hold: &[OccurrenceUid]) -> bool {
     let held = hold
         .iter()
@@ -2839,7 +2919,20 @@ fn unit_fixed(assembly: &Assembly, unit: &Unit, hold: &[OccurrenceUid]) -> bool 
         && unit
             .members
             .iter()
-            .any(|o| assembly.occurrence(*o).is_some_and(|o| o.grounded)))
+            .any(|o| assembly.occurrence(*o).is_some_and(stays_in_solve)))
+}
+
+/// Whether an occurrence stays where it is in the joint solves of the
+/// component it is placed in, as the component's own geometry does: it is
+/// grounded, or it is a copy that a pattern of components or Pattern at
+/// Points places (mitcad#3594). The pattern sets a copy's placement at its
+/// point of the timeline; a later joint that moved one copy would take it
+/// out of line with the others, which a pattern of bodies never does (its
+/// copies are the component's own geometry). A joint on a copy so moves
+/// its other side, and the occurrences a rigid group joins to a copy stay
+/// with it. The pattern's source is an occurrence like any other.
+pub(crate) fn stays_in_solve(occurrence: &crate::assembly::Occurrence) -> bool {
+    occurrence.grounded || occurrence.pattern.is_some()
 }
 
 /// The top-level units of `component` that a solve keeps where they are
@@ -3130,7 +3223,8 @@ pub(crate) fn unit_of(
 /// component (mitcad#1793, nested mitcad#1805), when that component's
 /// joints move it: with those the component's rigid groups join to it.
 /// None when an occurrence of the chain is not flexible, when the unit is
-/// grounded in the component (it stays with the flexible occurrence) and
+/// grounded in the component or holds a copy a pattern of the component
+/// places (it stays with the flexible occurrence, [`stays_in_solve`]) and
 /// when no joint of the component in effect has a side on it, unless the
 /// last flexible occurrence has free parts (mitcad#2016): then a unit no
 /// joint of the component is on is free in the parent too, which the
@@ -3152,9 +3246,10 @@ pub(crate) fn flex_unit(
     }
     let o = assembly.occurrence(*within.last()?)?;
     let members = group_of(&joints.groups, o.component, inner);
+    // A grounded unit, or one with a pattern's copy (mitcad#3594).
     if members
         .iter()
-        .any(|m| assembly.occurrence(*m).is_some_and(|m| m.grounded))
+        .any(|m| assembly.occurrence(*m).is_some_and(stays_in_solve))
     {
         return None;
     }
@@ -4135,7 +4230,7 @@ pub(crate) fn with_groups(
 /// Where an occurrence of `component` (a path in it) is in the design, as
 /// a notice's place: its path of uids from the root, through the
 /// component's first placement.
-fn occurrence_place(
+pub(crate) fn occurrence_place(
     assembly: &Assembly,
     component: ComponentUid,
     path: &[OccurrenceUid],
@@ -4244,7 +4339,8 @@ fn one_unit(
 /// Why a side of joint `joint` cannot move (mitcad#1745), in words with
 /// component names only, and the places of what holds it; None when it can
 /// move. A side is held when it is the component's own geometry, when its
-/// unit has a grounded member (itself, or one a rigid group joins to it),
+/// unit has a grounded member or a pattern's copy (mitcad#3594; itself, or
+/// one a rigid group joins to it),
 /// or when the joints before it that let nothing move (rigid ones, or all
 /// of whose motions are driven) join it to such a unit.
 fn held_side(
@@ -4273,32 +4369,50 @@ fn held_side(
     }
     let name = assembly.occurrence_name(first);
     let grounded = |o: &OccurrenceUid| assembly.occurrence(*o).is_some_and(|o| o.grounded);
-    // A unit's reason, when one of its members is grounded.
+    // A pattern's copy stays as its pattern places it (mitcad#3594).
+    let copy = |o: &OccurrenceUid| assembly.occurrence(*o).is_some_and(|o| o.pattern.is_some());
+    // A unit's reason, when one of its members is grounded or a copy.
     let unit_held = |o: OccurrenceUid| -> Option<(String, Vec<crate::notice::NoticePlace>)> {
         let unit = group_of(groups, component, o);
-        let held: Vec<OccurrenceUid> = unit.iter().copied().filter(grounded).collect();
+        let mut held: Vec<OccurrenceUid> = unit.iter().copied().filter(grounded).collect();
+        let by_pattern = held.is_empty();
+        if by_pattern {
+            held = unit.iter().copied().filter(copy).collect();
+        }
         if held.is_empty() {
             return None;
         }
         let who = assembly.occurrence_name(o);
         if held.contains(&o) {
-            return Some((format!("{who} is grounded"), place(o).into_iter().collect()));
+            let why = if by_pattern {
+                format!("{who} is a copy that its pattern places")
+            } else {
+                format!("{who} is grounded")
+            };
+            return Some((why, place(o).into_iter().collect()));
         }
         let names: Vec<String> = held.iter().map(|h| assembly.occurrence_name(*h)).collect();
         let places = std::iter::once(o)
             .chain(held.iter().copied())
             .filter_map(place)
             .collect();
-        let why = if held.len() == 1 {
-            format!(
+        let why = match (by_pattern, held.len() == 1) {
+            (false, true) => format!(
                 "{who} is in a rigid group with {}, which is grounded",
                 listed(&names)
-            )
-        } else {
-            format!(
+            ),
+            (false, false) => format!(
                 "{who} is in a rigid group with {}, which are grounded",
                 listed(&names)
-            )
+            ),
+            (true, true) => format!(
+                "{who} is in a rigid group with {}, a copy that its pattern places",
+                listed(&names)
+            ),
+            (true, false) => format!(
+                "{who} is in a rigid group with {}, copies that their patterns place",
+                listed(&names)
+            ),
         };
         Some((why, places))
     };
@@ -4490,10 +4604,22 @@ pub(crate) fn drag(
         .body_of(&under, occurrence)
         .ok_or_else(|| format!("{} does not move", assembly.occurrence_name(occurrence)))?;
     if mechanism.units[body.0 as usize].1 {
-        return Err(format!(
-            "{} is grounded",
-            names(assembly, &mechanism.units[body.0 as usize].0.members)
-        ));
+        let members = &mechanism.units[body.0 as usize].0.members;
+        // A pattern's copy, not grounded, stays as its pattern places it
+        // (mitcad#3594).
+        let by_pattern = !members
+            .iter()
+            .any(|o| assembly.occurrence(*o).is_some_and(|o| o.grounded))
+            && members
+                .iter()
+                .any(|o| assembly.occurrence(*o).is_some_and(|o| o.pattern.is_some()));
+        if by_pattern {
+            return Err(format!(
+                "{} is placed by its pattern; edit the pattern to move it",
+                names(assembly, members)
+            ));
+        }
+        return Err(format!("{} is grounded", names(assembly, members)));
     }
     let result = mechanism
         .system

@@ -434,6 +434,7 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
     let space = EntrySpace {
         helix_fits: &fits,
         min_ramp: tool.radius(),
+        max_helix_step: None,
     };
     let mut b = PathBuilder::new();
     let mut entered = false;

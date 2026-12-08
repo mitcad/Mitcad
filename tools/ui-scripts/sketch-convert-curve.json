@@ -1,0 +1,23 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for Convert to Curve (mitcad#3633): two fixed points that frame the view's fit at (-40, -30) and (40, 30) (p1, p2); eight points p3..p10 on an arc of r 30 about (0, -20) from 150 to 30 degrees, joined in order by seven lines c11..c17 (a sketch's points and curves share one numbering), the path; a construction line c18 from the path's first point p3 straight down, attached at its end (a construction curve does not grow a double-click's chain)."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30],"fixed":true},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30],"fixed":true},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-25.9808,-5]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-20.4052,1.9916]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-13.0165,7.0291]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-4.4713,9.6649]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[4.4713,9.6649]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[13.0165,7.0291]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[20.4052,1.9916]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[25.9808,-5]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p3","end":"p4"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p4","end":"p5"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p5","end":"p6"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p6","end":"p7"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p7","end":"p8"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p8","end":"p9"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p9","end":"p10"},
+  {"cmd":"sketch.add_line","sketch":"F1","start":"p3","end":[-25.9808,-20],"construction":true}
+]

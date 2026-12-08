@@ -99,6 +99,7 @@ std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape
       for (std::size_t i = 0; i + 1 < set.mid.size(); i += 2) {
         out.mid.emplace_back(set.mid[i], set.mid[i + 1]);
       }
+      out.natural = set.natural;
       break;
     case FilletKind::Asymmetric:
       out.size = geometry::FilletSize::Asymmetric;

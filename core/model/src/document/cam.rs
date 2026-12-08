@@ -92,6 +92,8 @@ mod stock_contours;
 // Router Edge milling: a Router Edge's cut run with its own router bit
 // (mitcad#2604, step 7).
 mod router;
+// Parts nested on stock sheets, a setup per sheet (mitcad#3362).
+mod nest;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -104,6 +106,9 @@ struct SetupFrame {
     bodies_top: f64,
     /// Where tool changes and travel happen (work Z).
     safe_z: f64,
+    /// The nest's sheet it machines (mitcad#3362): the indices of the
+    /// nest and of its sheet.
+    nest: Option<(usize, usize)>,
 }
 
 /// The outlines and points an operation's inputs give, in work
@@ -815,6 +820,10 @@ impl<K: Kernel> Document<K> {
     /// The bodies a setup machines, each with its placement: its own,
     /// else every body as placed in the design but the stock body.
     fn cam_setup_bodies(&self, setup: &CamSetup) -> Result<Vec<(BodyUid, Transform)>, String> {
+        // A nest's sheet (mitcad#3362): the copies on it.
+        if let Some(at) = self.cam_nest_sheet(setup)? {
+            return Ok(self.cam_nest_bodies(at));
+        }
         if !setup.bodies.is_empty() {
             return setup
                 .bodies
@@ -887,7 +896,11 @@ impl<K: Kernel> Document<K> {
             z,
         };
         let parts = self.cam_box(&self.cam_setup_bodies(setup)?, &axes);
+        // A nest's sheet (mitcad#3362): its stock's box as thick as the job.
+        let nest = self.cam_nest_sheet(setup)?;
+        let sheet_box = nest.map(|at| self.cam_nest_stock_box(at, &axes));
         let (min, max) = match &setup.stock {
+            _ if sheet_box.is_some() => sheet_box.unwrap_or_default(),
             Stock::AroundBodies { side, top, bottom } => {
                 let (lo, hi) =
                     parts.ok_or_else(|| "The setup has no bodies to machine.".to_owned())?;
@@ -949,6 +962,7 @@ impl<K: Kernel> Document<K> {
             stock_max,
             bodies_top,
             safe_z,
+            nest,
         })
     }
 
@@ -972,110 +986,117 @@ impl<K: Kernel> Document<K> {
             "A body the operation reads is not in the design at the timeline marker.";
         let mut out = Outlines::default();
         for input in &op.inputs {
-            // Where the occurrence it was picked in places it.
-            let placement = self.cam_input_placement(input)?;
-            match input {
-                CamInput::Stock => {
-                    let c = Contour::rectangle(
-                        [sf.stock_min[0], sf.stock_min[1]],
-                        [sf.stock_max[0], sf.stock_max[1]],
-                    );
-                    out.add_loops(vec![c], sf.stock_max[2]);
-                }
-                CamInput::Face { body, face, .. } => {
-                    let shape = self.body_shape(*body).ok_or_else(|| GONE_BODY.to_owned())?;
-                    let curves: Vec<crate::Curve3> = self
-                        .kernel()
-                        .face_boundary(shape, face)
-                        .map_err(|_| "A face of the operation cannot be read.".to_owned())?
-                        .into_iter()
-                        .map(|(_, curve)| curve)
-                        .collect();
-                    if curves.is_empty() {
-                        return Err("A face of the operation is gone or not planar.".to_owned());
+            // Where the occurrence it was picked in places it, and on a
+            // nest's sheet each copy of it there (mitcad#3362).
+            let picked = self.cam_input_placement(input)?;
+            for moved in self.cam_nest_moves(sf, input)? {
+                let placement = moved.after(&picked);
+                match input {
+                    CamInput::Stock => {
+                        let c = Contour::rectangle(
+                            [sf.stock_min[0], sf.stock_min[1]],
+                            [sf.stock_max[0], sf.stock_max[1]],
+                        );
+                        out.add_loops(vec![c], sf.stock_max[2]);
                     }
-                    let chains =
-                        outline::chains(Self::cam_curve_segments(&curves, &placement, &sf.frame));
-                    let (loops, z) = level_loops(
-                        chains,
-                        "A face of the operation is not level with the work plane.",
-                    )?;
-                    out.add_loops(loops, z);
-                }
-                CamInput::Region { sketch, region, .. } => {
-                    let (frame, profile) = self
-                        .profile_region(*sketch, region)
-                        .ok_or_else(|| "A sketch profile of the operation is gone.".to_owned())?;
-                    let mut segs = Vec::new();
-                    for profile_loop in &profile.loops {
-                        for segment in &profile_loop.segments {
-                            let piece = outline::piece_of_segment(&segment.geometry, &frame)?
+                    CamInput::Face { body, face, .. } => {
+                        let shape = self.body_shape(*body).ok_or_else(|| GONE_BODY.to_owned())?;
+                        let curves: Vec<crate::Curve3> = self
+                            .kernel()
+                            .face_boundary(shape, face)
+                            .map_err(|_| "A face of the operation cannot be read.".to_owned())?
+                            .into_iter()
+                            .map(|(_, curve)| curve)
+                            .collect();
+                        if curves.is_empty() {
+                            return Err("A face of the operation is gone or not planar.".to_owned());
+                        }
+                        let chains = outline::chains(Self::cam_curve_segments(
+                            &curves, &placement, &sf.frame,
+                        ));
+                        let (loops, z) = level_loops(
+                            chains,
+                            "A face of the operation is not level with the work plane.",
+                        )?;
+                        out.add_loops(loops, z);
+                    }
+                    CamInput::Region { sketch, region, .. } => {
+                        let (frame, profile) =
+                            self.profile_region(*sketch, region).ok_or_else(|| {
+                                "A sketch profile of the operation is gone.".to_owned()
+                            })?;
+                        let mut segs = Vec::new();
+                        for profile_loop in &profile.loops {
+                            for segment in &profile_loop.segments {
+                                let piece = outline::piece_of_segment(&segment.geometry, &frame)?
+                                    .placed(&placement);
+                                segs.extend(outline::work_segments(&piece, &sf.frame));
+                            }
+                        }
+                        let (loops, z) = level_loops(
+                            outline::chains(segs),
+                            "A sketch profile of the operation is not level with the work plane.",
+                        )?;
+                        out.add_loops(loops, z);
+                    }
+                    CamInput::Edges { body, edges, .. } => {
+                        let shape = self.body_shape(*body).ok_or_else(|| GONE_BODY.to_owned())?;
+                        let mut curves = Vec::new();
+                        for edge in edges {
+                            let found = self
+                                .kernel()
+                                .curves_of(shape, &TopoName::Edge(edge.clone()))
+                                .unwrap_or_default();
+                            if found.is_empty() {
+                                return Err("An edge of the operation is gone.".to_owned());
+                            }
+                            curves.extend(found);
+                        }
+                        let segs = Self::cam_curve_segments(&curves, &placement, &sf.frame);
+                        for chain in outline::chains(segs) {
+                            if !chain.level {
+                                return Err(
+                                    "Edges of the operation are not level with the work plane."
+                                        .to_owned(),
+                                );
+                            }
+                            out.add_chain(chain);
+                        }
+                    }
+                    CamInput::Curves { sketch, curves, .. } => {
+                        let output = self.sketch_output(*sketch).ok_or_else(|| {
+                            "A sketch of the operation is gone or failed.".to_owned()
+                        })?;
+                        let mut segs = Vec::new();
+                        for name in curves {
+                            let uid = crate::cam::curve_input_uid(name)?;
+                            let curve = output.solved.curves.get(&uid).ok_or_else(|| {
+                                "A sketch curve of the operation is gone.".to_owned()
+                            })?;
+                            let piece = outline::piece_of_sketch_curve(curve, &output.frame)
                                 .placed(&placement);
                             segs.extend(outline::work_segments(&piece, &sf.frame));
                         }
-                    }
-                    let (loops, z) = level_loops(
-                        outline::chains(segs),
-                        "A sketch profile of the operation is not level with the work plane.",
-                    )?;
-                    out.add_loops(loops, z);
-                }
-                CamInput::Edges { body, edges, .. } => {
-                    let shape = self.body_shape(*body).ok_or_else(|| GONE_BODY.to_owned())?;
-                    let mut curves = Vec::new();
-                    for edge in edges {
-                        let found = self
-                            .kernel()
-                            .curves_of(shape, &TopoName::Edge(edge.clone()))
-                            .unwrap_or_default();
-                        if found.is_empty() {
-                            return Err("An edge of the operation is gone.".to_owned());
-                        }
-                        curves.extend(found);
-                    }
-                    let segs = Self::cam_curve_segments(&curves, &placement, &sf.frame);
-                    for chain in outline::chains(segs) {
-                        if !chain.level {
-                            return Err(
-                                "Edges of the operation are not level with the work plane."
-                                    .to_owned(),
-                            );
-                        }
-                        out.add_chain(chain);
-                    }
-                }
-                CamInput::Curves { sketch, curves, .. } => {
-                    let output = self
-                        .sketch_output(*sketch)
-                        .ok_or_else(|| "A sketch of the operation is gone or failed.".to_owned())?;
-                    let mut segs = Vec::new();
-                    for name in curves {
-                        let uid = crate::cam::curve_input_uid(name)?;
-                        let curve =
-                            output.solved.curves.get(&uid).ok_or_else(|| {
-                                "A sketch curve of the operation is gone.".to_owned()
-                            })?;
-                        let piece =
-                            outline::piece_of_sketch_curve(curve, &output.frame).placed(&placement);
-                        segs.extend(outline::work_segments(&piece, &sf.frame));
-                    }
-                    for chain in outline::chains(segs) {
-                        if !chain.level {
-                            return Err(
+                        for chain in outline::chains(segs) {
+                            if !chain.level {
+                                return Err(
                                 "Sketch curves of the operation are not level with the work plane."
                                     .to_owned(),
                             );
+                            }
+                            out.add_chain(chain);
                         }
-                        out.add_chain(chain);
                     }
+                    CamInput::Point { at, occurrence } => {
+                        let w = sf
+                            .frame
+                            .to_work(moved.apply_point(self.cam_point(at, occurrence)?));
+                        out.points.push([w[0], w[1]]);
+                    }
+                    // A body's surfaces, read by the 3-axis operations
+                    // (`cam_surface`).
+                    CamInput::Body { .. } => {}
                 }
-                CamInput::Point { at, occurrence } => {
-                    let w = sf.frame.to_work(self.cam_point(at, occurrence)?);
-                    out.points.push([w[0], w[1]]);
-                }
-                // A body's surfaces, read by the 3-axis operations
-                // (`cam_surface`).
-                CamInput::Body { .. } => {}
             }
         }
         Ok(out)
@@ -1093,7 +1114,11 @@ impl<K: Kernel> Document<K> {
         let mut bodies = Vec::new();
         for input in &op.inputs {
             if let CamInput::Body { body, .. } = input {
-                bodies.push((*body, self.cam_input_placement(input)?));
+                // Each copy on a nest's sheet (mitcad#3362).
+                let picked = self.cam_input_placement(input)?;
+                for moved in self.cam_nest_moves(sf, input)? {
+                    bodies.push((*body, moved.after(&picked)));
+                }
             }
         }
         if bodies.is_empty() {
@@ -1151,12 +1176,17 @@ impl<K: Kernel> Document<K> {
                     json!({"kind": "ramp", "angle": angle(a)?}),
                 );
             }
-            Some(Entry::Helix { radius, angle: a }) => {
-                let radius = radius
-                    .as_ref()
-                    .map(length)
-                    .transpose()?
-                    .unwrap_or_else(|| default_helix_radius(diameter).value);
+            Some(Entry::Helix {
+                radius,
+                angle: a,
+                diameter: helix_diameter,
+            }) => {
+                // Helical Ramp Diameter, else the radius.
+                let radius = match helix_diameter {
+                    Some(d) => Some(length(d)? / 2.0),
+                    None => radius.as_ref().map(length).transpose()?,
+                }
+                .unwrap_or_else(|| default_helix_radius(diameter).value);
                 out.insert(
                     "entry".to_owned(),
                     json!({"kind": "helix", "angle": angle(a)?, "radius": radius}),
@@ -1724,6 +1754,10 @@ impl<K: Kernel> Document<K> {
                             min_cutting_radius,
                             no_engagement_feed,
                             lift_height,
+                            both_ways,
+                            min_ramp_diameter,
+                            max_ramp_stepdown,
+                            ramp_clearance,
                         } => {
                             let mut value = value;
                             let mut adaptive = json!({});
@@ -1759,6 +1793,26 @@ impl<K: Kernel> Document<K> {
                             // Lift Height.
                             if let Some(mm) = self.cam_value(lift_height, ValueKind::Length)? {
                                 adaptive["lift_height"] = json!(mm);
+                            }
+                            // Direction "Both Ways".
+                            if *both_ways {
+                                adaptive["both_ways"] = json!(true);
+                            }
+                            // Minimum Ramp Diameter.
+                            if let Some(mm) =
+                                self.cam_value(min_ramp_diameter, ValueKind::Length)?
+                            {
+                                adaptive["min_ramp_diameter"] = json!(mm);
+                            }
+                            // Maximum Ramp Stepdown and Ramp
+                            // Clearance Height.
+                            if let Some(mm) =
+                                self.cam_value(max_ramp_stepdown, ValueKind::Length)?
+                            {
+                                adaptive["max_ramp_stepdown"] = json!(mm);
+                            }
+                            if let Some(mm) = self.cam_value(ramp_clearance, ValueKind::Length)? {
+                                adaptive["ramp_clearance"] = json!(mm);
                             }
                             value["adaptive"] = adaptive;
                             // A refusal about a place (Stock Contours
@@ -2140,6 +2194,25 @@ impl<K: Kernel> Document<K> {
                     f.str(&e);
                 }
             }
+            // Where its copies lie on a nest's sheet (mitcad#3362): nesting
+            // again moves the outlines.
+            if let Ok(sf) = sf
+                && sf.nest.is_some()
+            {
+                match self.cam_nest_moves(sf, input) {
+                    Ok(moves) => {
+                        f.u64(moves.len() as u64);
+                        for m in moves {
+                            for c in m.linear.iter().flatten().chain(&m.translation) {
+                                f.f64(*c);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        f.str(&e);
+                    }
+                }
+            }
             if let CamInput::Point { at, occurrence } = input {
                 // A blind wall can change depth without moving its axis.
                 if op.auto_bottom_from_selection
@@ -2164,13 +2237,14 @@ impl<K: Kernel> Document<K> {
             }
         }
         // Router Edge milling follows its Router Edge's last build and its
-        // body's placement (mitcad#2604, step 7).
+        // body's placement (mitcad#2604, step 7), on a nest's sheet its
+        // copies' places there (mitcad#3698).
         if let OperationKind::RouterEdge {
             feature,
             occurrence,
         } = &op.kind
         {
-            self.cam_router_fingerprint(*feature, occurrence, &mut f);
+            self.cam_router_fingerprint(*feature, occurrence, sf.as_ref().ok(), &mut f);
         }
         f.finish()
     }
@@ -2308,6 +2382,22 @@ impl<K: Kernel> Document<K> {
         // lathe, and neither a pick nor a flip of the axis that follows.
         if on_lathe && setup.wcs.mill_axes_set() {
             return Err(invalid(LATHE_AXES));
+        }
+        // A nest's sheet (mitcad#3362): kept by the nest, cut on a mill.
+        if let Some(sheet) = &setup.nest {
+            if cam
+                .nest(sheet.nest)
+                .is_none_or(|n| n.sheet(&sheet.sheet).is_none())
+            {
+                return Err(invalid(
+                    "The nest sheet the setup machines is gone: nest the parts again.",
+                ));
+            }
+            if on_lathe {
+                return Err(invalid(
+                    "A nest's sheets are machined on a mill, not on a lathe.",
+                ));
+            }
         }
         setup.wcs.check_axes().map_err(invalid)?;
         if let Some(y) = &setup.wcs.y {
@@ -2503,6 +2593,20 @@ impl<K: Kernel> Document<K> {
         for (value, kind) in op.values() {
             value.evaluate(self.parameters(), kind).map_err(invalid)?;
         }
+        // A Turn Threading's Insert Tip Radius (mitcad#3641): not below 0,
+        // refused again at Generate should a parameter take it there.
+        if let OperationKind::TurnThread {
+            tip_radius: Some(tip),
+            ..
+        } = &op.kind
+        {
+            let mm = tip
+                .evaluate(self.parameters(), ValueKind::Length)
+                .map_err(invalid)?;
+            if !(mm.is_finite() && mm >= 0.0) {
+                return Err(invalid("The Insert Tip Radius must be zero or more."));
+            }
+        }
         // Stock Contours' Stock Offset: not below 0.
         if let Some(offset) = &op.stock_offset {
             let mm = offset
@@ -2520,9 +2624,36 @@ impl<K: Kernel> Document<K> {
             min_cutting_radius,
             no_engagement_feed,
             lift_height,
+            min_ramp_diameter,
+            max_ramp_stepdown,
+            ramp_clearance,
             ..
         } = &op.kind
         {
+            if let Some(step) = max_ramp_stepdown {
+                let mm = step
+                    .evaluate(self.parameters(), ValueKind::Length)
+                    .map_err(invalid)?;
+                if !(mm.is_finite() && mm > 0.0) {
+                    return Err(invalid("The Maximum Ramp Stepdown must be more than 0."));
+                }
+            }
+            if let Some(height) = ramp_clearance {
+                let mm = height
+                    .evaluate(self.parameters(), ValueKind::Length)
+                    .map_err(invalid)?;
+                if !(mm.is_finite() && mm >= 0.0) {
+                    return Err(invalid("The Ramp Clearance Height must be zero or more."));
+                }
+            }
+            if let Some(min) = min_ramp_diameter {
+                let mm = min
+                    .evaluate(self.parameters(), ValueKind::Length)
+                    .map_err(invalid)?;
+                if !(mm.is_finite() && mm > 0.0) {
+                    return Err(invalid("The Minimum Ramp Diameter must be more than 0."));
+                }
+            }
             if let Some(lift) = lift_height {
                 let mm = lift
                     .evaluate(self.parameters(), ValueKind::Length)
@@ -2573,6 +2704,17 @@ impl<K: Kernel> Document<K> {
                 if !(mm.is_finite() && mm > 0.0 && diameter.is_none_or(|d| mm < d)) {
                     return Err(invalid(OPTIMAL_LOAD));
                 }
+            }
+        }
+        if let Some(Entry::Helix {
+            diameter: Some(d), ..
+        }) = &op.entry
+        {
+            let mm = d
+                .evaluate(self.parameters(), ValueKind::Length)
+                .map_err(invalid)?;
+            if !(mm.is_finite() && mm > 0.0) {
+                return Err(invalid("The Helical Ramp Diameter must be more than 0."));
             }
         }
         if let Some(Entry::Helix { .. } | Entry::Ramp { .. }) = &op.entry
@@ -2728,6 +2870,7 @@ impl<K: Kernel> Document<K> {
             visible: true,
             operations: Vec::new(),
             lathe: None,
+            nest: None,
         }
     }
 
@@ -2890,9 +3033,12 @@ impl<K: Kernel> Document<K> {
         setup: &CamSetup,
         id: u32,
         name: String,
-        kind: OperationKind,
+        mut kind: OperationKind,
         tool: u32,
     ) -> CamOperation {
+        // A new Turn Threading takes up the partial-profile correction
+        // without a standard (mitcad#3641).
+        kind.settle_tip_correction(None);
         let auto_bottom_from_selection = matches!(
             kind,
             OperationKind::Contour { .. } | OperationKind::Drill { .. }
@@ -3355,9 +3501,13 @@ impl<K: Kernel> Document<K> {
                             bottom.write_json(&mut value);
                         }
                         value["toolpath"] = json!(op.toolpath);
+                        // The stick-out with it: Simulate draws the
+                        // spindle's nose that far up (mitcad#3629).
                         value["tool"] = json!({"number": op.tool.number, "name": op.tool.name,
-                                               "diameter": op.tool.diameter});
+                                               "diameter": op.tool.diameter,
+                                               "length": op.tool.length});
                         value["spindle_rpm"] = json!(op.spindle_rpm);
+                        value["work_offset"] = json!(setup.work_offset);
                         value["cut_length"] = json!(op.toolpath.cut_length());
                         value["duration"] = json!(op.toolpath.duration(rapid));
                         value["bounds"] = json!(op.toolpath.bounds());
@@ -3371,13 +3521,24 @@ impl<K: Kernel> Document<K> {
             Ok(program) => Self::cam_findings(setup, &run, &program),
             Err(_) => json!([]),
         };
-        Ok(json!({
+        let mut value = json!({
             "setup": setup.id,
             "work": Self::cam_frame_json(&run.frame),
             "operations": ops,
             "findings": findings,
             "spatial_checks_skipped": run.machine.is_some() && setup.placement.is_none(),
-        }))
+        });
+        // The holder and the spindle body above the tool as the machine
+        // has them, one cylinder up from the gauge line (Simulate's Holder
+        // and spindle, mitcad#3629).
+        if let Some(m) = run.machine {
+            let spindle = &m.machine.spindle;
+            if spindle.nose_diameter > 0.0 && spindle.nose_length > 0.0 {
+                value["spindle_nose"] = json!({"diameter": spindle.nose_diameter,
+                                               "length": spindle.nose_length});
+            }
+        }
+        Ok(value)
     }
 
     /// The `cam_post` query: a setup's program as the G-code of its

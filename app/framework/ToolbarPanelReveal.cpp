@@ -19,7 +19,7 @@ ToolbarPanelReveal::ToolbarPanelReveal(QWidget* bandParent, Hooks hooks)
   // The band: nothing painted, the pointer's moves taken (also without a
   // button held), so that a rest on it is heard.
   m_band = new QWidget(bandParent);
-  m_band->setObjectName(QStringLiteral("toolbarPanelRevealBand"));
+  m_band->setObjectName(m_hooks.bandName);
   m_band->setMouseTracking(true);
   m_band->setAttribute(Qt::WA_NoSystemBackground);
   m_band->setFocusPolicy(Qt::NoFocus);
@@ -58,7 +58,7 @@ void ToolbarPanelReveal::updateBand() {
     if (!m_band->isHidden()) {
       m_band->hide();
     }
-    line = QStringLiteral("Toolbar panel reveal band: none");
+    line = QStringLiteral("%1 reveal band: none").arg(m_hooks.subject);
   } else {
     if (m_band->geometry() != place) {
       m_band->setGeometry(place);
@@ -69,7 +69,8 @@ void ToolbarPanelReveal::updateBand() {
     m_band->raise();
     QWidget* top = m_band->window();
     const QPoint middle = m_band->mapTo(top, m_band->rect().center());
-    line = QStringLiteral("Toolbar panel reveal band at %1,%2: %3x%4")
+    line = QStringLiteral("%1 reveal band at %2,%3: %4x%5")
+               .arg(m_hooks.subject)
                .arg(middle.x())
                .arg(middle.y())
                .arg(place.width())
@@ -140,8 +141,9 @@ bool ToolbarPanelReveal::eventFilter(QObject* watched, QEvent* event) {
           named = named->parentWidget();
         }
         QWidget* panel = m_hooks.panel ? m_hooks.panel() : nullptr;
-        qDebug().noquote() << QStringLiteral("Toolbar panel revealed: a press on %1 (%2 the panel)")
-                                  .arg(named != nullptr ? named->objectName() : QStringLiteral("nothing"),
+        qDebug().noquote() << QStringLiteral("%1 revealed: a press on %2 (%3 the panel)")
+                                  .arg(m_hooks.subject,
+                                       named != nullptr ? named->objectName() : QStringLiteral("nothing"),
                                        panel != nullptr && (widget == panel || panel->isAncestorOf(widget))
                                            ? QStringLiteral("in")
                                            : QStringLiteral("outside"));
@@ -251,7 +253,7 @@ void ToolbarPanelReveal::keepFor(QObject* owner, const QString& name) {
   m_keptName = name;
   m_commandEnded = false;
   m_leave.stop();
-  qDebug().noquote() << QStringLiteral("Toolbar panel kept (command panel %1 open)").arg(name);
+  qDebug().noquote() << QStringLiteral("%1 kept (command panel %2 open)").arg(m_hooks.subject, name);
 }
 
 void ToolbarPanelReveal::release(QObject* owner) {
@@ -262,7 +264,7 @@ void ToolbarPanelReveal::release(QObject* owner) {
   }
   const QString name = std::exchange(m_keptName, QString());
   m_keeper = nullptr;
-  qDebug().noquote() << QStringLiteral("Toolbar panel released (command %1 ended)").arg(name);
+  qDebug().noquote() << QStringLiteral("%1 released (command %2 ended)").arg(m_hooks.subject, name);
   if (m_revealed && !m_inside) {
     // The pointer is away (in the view, on the command's card): it goes
     // after the leave's wait, as after a leave.

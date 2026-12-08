@@ -61,6 +61,10 @@ ChatPreferencesBox::ChatPreferencesBox(QWidget* parent)
   m_history->setObjectName(QStringLiteral("chatHistorySetting"));
   m_history->setChecked(settings.history);
   form->addRow(QString(), m_history);
+  m_askBeforeNewConversation = new QCheckBox(tr("Ask before starting a new conversation"));
+  m_askBeforeNewConversation->setObjectName(QStringLiteral("chatAskBeforeNewConversation"));
+  m_askBeforeNewConversation->setChecked(settings.askBeforeNewConversation);
+  form->addRow(QString(), m_askBeforeNewConversation);
   m_clear = new QPushButton(tr("Clear all history…"));
   m_clear->setObjectName(QStringLiteral("chatClearAll"));
   m_clear->setAutoDefault(false);
@@ -155,6 +159,7 @@ ChatPreferencesBox::ChatPreferencesBox(QWidget* parent)
   connect(m_agent, &QComboBox::currentIndexChanged, this, &ChatPreferencesBox::changed);
   connect(m_approvals, &QComboBox::currentIndexChanged, this, &ChatPreferencesBox::changed);
   connect(m_history, &QCheckBox::toggled, this, &ChatPreferencesBox::changed);
+  connect(m_askBeforeNewConversation, &QCheckBox::toggled, this, &ChatPreferencesBox::changed);
   connect(m_clear, &QPushButton::clicked, this, [this] {
     if (sheetQuestion(this, tr("Clear All History"),
                       tr("Remove the chat history of every design? The designs do not change."),
@@ -238,6 +243,7 @@ ChatSettings ChatPreferencesBox::chosen() const {
   settings.agent = m_agent->currentData().toString();
   settings.approvals = approvalModeFromKey(m_approvals->currentData().toString());
   settings.history = m_history->isChecked();
+  settings.askBeforeNewConversation = m_askBeforeNewConversation->isChecked();
   return settings;
 }
 

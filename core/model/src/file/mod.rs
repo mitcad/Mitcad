@@ -235,6 +235,17 @@
 //! `sketch_length_decimals`, an object of units by their symbols and
 //! their places, 0 to 12 (`{"mm": 5, "in": 6}`); left out when no unit has
 //! one, and a unit left out shows 4 places (designs saved before read so).
+//! Beside it (mitcad#3618): `sketch_length_trim` (true: decimal sketch
+//! lengths without trailing zeros), `sketch_angle_decimals` (the places of
+//! sketch angles, 0 to 12) and `sketch_angle_trim`, each left out when as
+//! before (false, 4, false), which is how designs saved before read.
+//!
+//! Saved assembly Positions (mitcad#3395), when there are any:
+//! `assembly_positions` (`id`, `name`, `joints`: each `{"joint", "motion",
+//! "value"}` in mm or radians, with `"occurrence"` for a flexible
+//! occurrence's own value (mitcad#3705), `parameters`: each `{"name", "value"}` or
+//! `{"name", "text"}`), see [`crate::assembly_positions`]. A projection's
+//! `link` names one by its `position` id.
 //!
 //! Point clouds (mitcad#2240), when there are any: `point_clouds` (`name`,
 //! `"visible": false`, `occurrence`, `placement` (`linear`, `translation`)
@@ -374,7 +385,7 @@
 //! and its `class` (mitcad#1102), written only when set, which older
 //! versions refuse, as they refuse the `projection` `uv` and a map's
 //! `channel` (`red`, `green`, `blue`; mitcad#1862) and `factor`
-//! (mitcad#1874);
+//! (mitcad#1874), and a texture's `tint` (sRGB `[r, g, b]`, mitcad#3712);
 //! parameters left out are the default's), see [`crate::appearance`].
 //! Embedded images are in their texture's `data` (base64) unless a map's
 //! image is embedded or one image is embedded twice: then the file has
@@ -1246,22 +1257,12 @@ impl<K: Kernel> Document<K> {
     /// while it is open; the application's autosave writes the marker the
     /// edit restores (P8). The document does not change.
     pub fn to_json_with_marker(&self, marker: usize) -> String {
-        let saved = self.saved_state();
-        let state: &DocState = &saved;
-        let statistics = self.design_statistics();
-        let preview = self.kept_design_preview();
-        let conversation = self.kept_conversation();
-        if marker == state.marker {
-            return v2::save_with_conversation(
-                state,
-                &statistics,
-                preview.as_ref(),
-                conversation.as_ref(),
-            );
+        let mut saved = self.saved_state();
+        let marker = marker.min(saved.features.len());
+        if marker != saved.marker {
+            saved.to_mut().marker = marker;
         }
-        let mut moved = state.clone();
-        moved.marker = marker.min(moved.features.len());
-        v2::save_with_conversation(&moved, &statistics, preview.as_ref(), conversation.as_ref())
+        self.json_from_state(&saved)
     }
 
     /// Reads a design file of version 1, 2 or 3. Nothing is evaluated yet;
@@ -1834,6 +1835,18 @@ pub fn empty_design() -> String {
 /// mitcad#1036): the projects' `new_design` with `units`.
 pub fn empty_design_in(length: crate::expr::LengthUnit) -> String {
     v2::save(&DocState::new_design_in(length))
+}
+
+/// The file of an empty design in `length` with the layout of `preset` and
+/// `display` as its sketch display (mitcad#3618: the application's
+/// preferences for new designs): the projects' `new_design` with
+/// `sketch_display`.
+pub fn empty_design_with(
+    length: crate::expr::LengthUnit,
+    preset: crate::policy::DesignPreset,
+    display: &crate::document::SketchDisplay,
+) -> String {
+    v2::save(&DocState::new_design_with(length, preset, display))
 }
 
 /// The file of an empty design with the chosen preset and length unit.

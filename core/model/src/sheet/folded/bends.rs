@@ -1520,7 +1520,13 @@ pub(crate) fn flange<K: Kernel>(
 ) -> Result<FeatureOutput<K::Shape>, String> {
     // Sizes from picked geometry (mitcad#3125): the flange with them typed.
     if let Some(resolved) = super::flange_refs::resolved(d, ctx)? {
-        return flange(&resolved, ctx);
+        let built = flange(&resolved, ctx);
+        // Its Angle drawn as the panel shows it, from the Angle From plane
+        // (mitcad#3717).
+        if let Some(sizes) = ctx.flange_sizes.as_mut() {
+            sizes.shown_angle(resolved.angle, d.angle);
+        }
+        return built;
     }
     flange_built(d, ctx, None)
 }
@@ -1631,6 +1637,8 @@ fn flange_built<K: Kernel>(
         .profile
         .map(|sketch| profile_wall(ctx, d, sketch, frame.width))
         .transpose()?;
+    // Its own Angle and Length, not a cross-section's steps (mitcad#3717).
+    let own_steps = given.is_none();
     let steps = match (given, &profile) {
         (Some(steps), _) => {
             if steps.is_empty() {
@@ -1742,6 +1750,11 @@ fn flange_built<K: Kernel>(
         _ => relief.depth,
     };
     let uid = ctx.uid;
+    // Where the bend reliefs are cut (below), for the flange's sizes.
+    let relief_ends = (
+        (start, start > TOLERANCE || beside.0),
+        (end, end > TOLERANCE || beside.1),
+    );
     // (At the edge the trim removes nothing: the boundary is the port.)
     let tangent_piece = cut_back(
         ctx,
@@ -1786,6 +1799,27 @@ fn flange_built<K: Kernel>(
     let width = frame.width - start - end;
     if width <= TOLERANCE {
         return Err("the flange's setback line leaves no material along its boundary".into());
+    }
+    // Where its panel draws its sizes (mitcad#3717): a flange of its own
+    // angle and length on one edge (not a cross-section's or a hem's
+    // bends, not on a lofted flange's sheet); the Length's wall only
+    // without a profile.
+    if own_steps && d.hem.is_none() && lofted.is_none() {
+        ctx.flange_sizes = Some(super::flange_sizes::flange_sizes(
+            d,
+            &super::flange_sizes::FlangePlace {
+                frame: &frame,
+                metrics: &metrics,
+                tangent,
+                span: (start, end),
+                wall: (profile.is_none() && steps.len() == 1).then_some(first.wall),
+                relief: Some(super::flange_sizes::ReliefPlace {
+                    relief,
+                    start: relief_ends.0,
+                    end: relief_ends.1,
+                }),
+            },
+        ));
     }
     let mut axial = frame.to_operation;
     axial.origin[1] -= start;
@@ -3634,6 +3668,7 @@ fn double_bend<K: Kernel>(
                     curve: piece.curve.clone(),
                     piece: Some(piece.piece),
                     range: None,
+                    at: None,
                 };
                 let frame = port_frame(cut_state, &cut)?;
                 match super::double_extend::extend_panel(
@@ -4146,6 +4181,7 @@ mod tests {
             curve: alias.curve,
             piece: Some(0),
             range: Some(first.curve.range),
+            at: None,
         };
         assert_eq!(boundary(&state, &reference).unwrap(), &first);
         reference.range = Some(second.curve.range);
@@ -4227,6 +4263,7 @@ mod tests {
             curve: alias.curve.clone(),
             piece: Some(7),
             range: Some(mapped_edge.curve.range),
+            at: None,
         };
         assert_eq!(boundary(&state, &reference).unwrap(), &mapped_edge);
         let inherited = inherited_aliases(
@@ -4881,6 +4918,7 @@ mod tests {
             },
             piece: None,
             range: None,
+            at: None,
         };
         for slot in [0, 1] {
             let (members, first, last) = collinear_run(&state, &reference(slot)).unwrap();
@@ -4952,6 +4990,7 @@ mod tests {
             },
             piece: None,
             range: None,
+            at: None,
         };
         let frame = port_frame(&state, &reference(0)).unwrap();
         let ends = concave_ends(&state, &reference(0), &frame, false).unwrap();

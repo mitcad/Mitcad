@@ -306,14 +306,61 @@ fn items_with_messages<S: serde::Serializer>(
     for item in items {
         let mut value = serde_json::to_value(item).map_err(S::Error::custom)?;
         if let Some(note) = &item.note {
-            // The import's internal words said plainly too (mitcad#1893).
-            let plain = mitcad_import_base::report_status::plain_words(note);
-            value["note_message"] =
-                serde_json::json!(notice::FeatureError::from_text(&plain).message);
+            value["note_message"] = serde_json::json!(note_message(note));
         }
         seq.serialize_element(&value)?;
     }
     seq.end()
+}
+
+/// An item's `note` in plain words for the import report
+/// ([`items_with_messages`]): the import's internal words said plainly
+/// (mitcad#1893), without ids, topological names and coordinates.
+fn note_message(note: &str) -> String {
+    let plain = mitcad_import_base::report_status::plain_words(note);
+    notice::FeatureError::from_text(&plain).message
+}
+
+/// One timeline item of a linked document's own import, in the entry of
+/// the document in `references` (mitcad#3690): what the design's `items`
+/// say of each of its own items, so that a package's report, whose top
+/// design places the documents' components and has few items of its own,
+/// says item by item how each document's items came in and why.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ReferenceItemReport {
+    /// Its timeline index in its document.
+    pub index: i64,
+    pub name: String,
+    /// The item's object type, `?` when unknown.
+    #[serde(rename = "type")]
+    pub object_type: String,
+    pub outcome: Outcome,
+    /// The Mitcad component of the document's import it went into, when
+    /// not the root.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub component: Option<String>,
+    /// Why it is not parametric, or what was simplified or guessed (the
+    /// agents' text, as the design's items have it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The note in plain words ([`note_message`]), as `note_message` of the
+    /// design's items.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_message: Option<String>,
+}
+
+impl From<&ItemReport> for ReferenceItemReport {
+    fn from(item: &ItemReport) -> Self {
+        Self {
+            index: item.index,
+            name: item.name.clone(),
+            object_type: item.object_type.clone(),
+            outcome: item.outcome,
+            component: item.component.clone(),
+            note: item.note.clone(),
+            note_message: item.note.as_deref().map(note_message),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -479,6 +526,13 @@ fn places(list: &[String]) -> String {
 }
 
 impl DesignReport {
+    /// Its items one by one for the entry of its document in the report of
+    /// a design that refers to it (mitcad#3690,
+    /// [`ReferenceReport::item_notes`]).
+    pub fn item_notes(&self) -> Vec<ReferenceItemReport> {
+        self.items.iter().map(ReferenceItemReport::from).collect()
+    }
+
     /// Whether an item's result deviates from the file's: it fell back, its
     /// bodies did not match the history state after it, or it took or kept
     /// a deviating result.
@@ -700,6 +754,11 @@ pub struct ReferenceReport {
     /// ([`BodyReport::matches_by_volume`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub matching_bodies: usize,
+    /// Its own import's timeline items one by one, in its timeline's
+    /// order (mitcad#3690): each with its kind, how it came in and why,
+    /// as the design's `items` list its own; `items` counts them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub item_notes: Vec<ReferenceItemReport>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -783,6 +842,22 @@ impl ReferenceReport {
         );
         for fallback in &self.fallbacks {
             let _ = writeln!(out, "{indent}  fallback: {fallback}");
+        }
+        // Its partial items with their causes (mitcad#3690; the fallbacks
+        // are listed above, every item is in the JSON report).
+        for item in self
+            .item_notes
+            .iter()
+            .filter(|i| i.outcome == Outcome::Partial)
+        {
+            let _ = writeln!(
+                out,
+                "{indent}  partial: {}{}",
+                item.name,
+                item.note
+                    .as_deref()
+                    .map_or(String::new(), |n| format!(": {n}"))
+            );
         }
         for r in &self.references {
             r.text(out, depth + 1);
@@ -871,6 +946,15 @@ pub struct LightBulbReport {
     /// it did not find (a copy of a sketch in another component), hidden
     /// as they were made: the file has no such plane (mitcad#2704).
     pub carrier_planes: usize,
+    /// Components whose Sketches folder the file hides, hidden by their
+    /// folder's eye (mitcad#2966): none of their sketches shows, whatever
+    /// their own light bulbs say.
+    pub sketch_folders_hidden: usize,
+    /// The same of the Bodies folders (none of their bodies shows) and of
+    /// the Construction folders (none of their construction planes, axes
+    /// and points shows).
+    pub body_folders_hidden: usize,
+    pub construction_folders_hidden: usize,
 }
 
 impl LightBulbReport {
@@ -891,6 +975,9 @@ impl LightBulbReport {
         self.construction_shown += design.construction_shown;
         self.construction_shown_in_file += design.construction_shown_in_file;
         self.differ_from_file += design.differ_from_file;
+        self.sketch_folders_hidden += design.sketch_folders_hidden;
+        self.body_folders_hidden += design.body_folders_hidden;
+        self.construction_folders_hidden += design.construction_folders_hidden;
     }
 
     /// Write the light bulb summary when source items were imported.
@@ -925,6 +1012,17 @@ impl LightBulbReport {
                     self.differ_from_file
                 );
             }
+        }
+        if self.sketch_folders_hidden + self.body_folders_hidden + self.construction_folders_hidden
+            > 0
+        {
+            let _ = writeln!(
+                out,
+                "  folders hidden as in the file: {} Sketches, {} Bodies, {} Construction",
+                self.sketch_folders_hidden,
+                self.body_folders_hidden,
+                self.construction_folders_hidden
+            );
         }
     }
 }
@@ -1210,6 +1308,15 @@ impl DesignReport {
                     String::new()
                 }
             );
+            // What the design hides inside them (mitcad#2966).
+            if c.hidden_inside_applied + c.hidden_inside_left_out > 0 {
+                let _ = writeln!(
+                    out,
+                    "  occurrences inside components of other documents hidden as in the file: \
+                     {} ({} not found)",
+                    c.hidden_inside_applied, c.hidden_inside_left_out
+                );
+            }
         }
         if !self.references.is_empty() {
             let linked = self
@@ -1572,6 +1679,152 @@ mod notice_tests {
         assert_eq!(json[0]["matching_bodies"], 2);
         assert!(json[1].get("stored_bodies").is_none());
         assert!(json[1].get("matching_bodies").is_none());
+    }
+
+    /// (mitcad#3690) A linked document's entry lists its own import's items
+    /// one by one, as the design's `items` list its own: index, name, kind,
+    /// outcome, component, the note and the note in plain words; the text
+    /// names its partial items with their causes under its line (its
+    /// fallbacks are listed already). A document with no items lists none.
+    #[test]
+    fn linked_documents_list_their_items_with_their_causes() {
+        let item =
+            |index: i64, name: &str, object_type: &str, outcome: Outcome, note: Option<&str>| {
+                ItemReport {
+                    index,
+                    name: name.to_owned(),
+                    object_type: object_type.to_owned(),
+                    outcome,
+                    features: vec![format!("F{index}")],
+                    verified: None,
+                    input_provenance: None,
+                    change_difference: None,
+                    geometric_check: None,
+                    geometric_deviation: None,
+                    note: note.map(str::to_owned),
+                    component: (index == 3).then(|| "Bracket".to_owned()),
+                    exact_retry: None,
+                    deviation: None,
+                    accepted_deviation: None,
+                }
+            };
+        let partial_note = "sketch without 2 of its constraints: their entities are not in it";
+        let own = DesignReport {
+            label: "pkg.f3z!plate".to_owned(),
+            items: vec![
+                item(0, "Sketch1", "Sketch", Outcome::Partial, Some(partial_note)),
+                item(1, "Extrude1", "ExtrudeFeature", Outcome::Parametric, None),
+                item(
+                    2,
+                    "Fillet1",
+                    "FilletFeature",
+                    Outcome::Fallback,
+                    Some("its edges are not in the replay"),
+                ),
+                item(
+                    3,
+                    "Joint1",
+                    "Joint",
+                    Outcome::Skipped,
+                    Some("no geometry to import"),
+                ),
+            ],
+            ..DesignReport::default()
+        };
+        let notes = own.item_notes();
+        assert_eq!(notes.len(), 4);
+        assert_eq!(notes[0].index, 0);
+        assert_eq!(notes[0].name, "Sketch1");
+        assert_eq!(notes[0].object_type, "Sketch");
+        assert_eq!(notes[0].outcome, Outcome::Partial);
+        assert_eq!(notes[0].note.as_deref(), Some(partial_note));
+        assert_eq!(
+            notes[0].note_message.as_deref(),
+            Some(note_message(partial_note).as_str())
+        );
+        assert_eq!(notes[1].note, None);
+        assert_eq!(notes[1].note_message, None);
+        assert_eq!(notes[3].component.as_deref(), Some("Bracket"));
+
+        let entry = ReferenceReport {
+            document: "urn:document:1".to_owned(),
+            name: Some("Plate".to_owned()),
+            status: "linked".to_owned(),
+            occurrences: 1,
+            items: own
+                .counts()
+                .into_iter()
+                .map(|(o, n)| (o.as_str().to_owned(), n))
+                .collect(),
+            fallbacks: vec!["Fillet1: its edges are not in the replay".to_owned()],
+            item_notes: notes,
+            ..ReferenceReport::default()
+        };
+        let empty = ReferenceReport {
+            document: "urn:document:2".to_owned(),
+            name: Some("Bolt".to_owned()),
+            status: "linked".to_owned(),
+            ..ReferenceReport::default()
+        };
+        let report = DesignReport {
+            references: vec![entry, empty],
+            ..DesignReport::default()
+        };
+
+        let json = serde_json::to_value(&report.references).unwrap();
+        let listed = json[0]["item_notes"].as_array().expect("its items");
+        assert_eq!(listed.len(), 4);
+        assert_eq!(
+            listed[0],
+            serde_json::json!({
+                "index": 0, "name": "Sketch1", "type": "Sketch", "outcome": "partial",
+                "note": partial_note, "note_message": note_message(partial_note)
+            })
+        );
+        assert_eq!(
+            listed[1],
+            serde_json::json!({
+                "index": 1, "name": "Extrude1", "type": "ExtrudeFeature",
+                "outcome": "parametric"
+            })
+        );
+        assert_eq!(listed[2]["outcome"], "fallback");
+        assert_eq!(listed[3]["outcome"], "skipped");
+        assert_eq!(listed[3]["component"], "Bracket");
+        assert_eq!(
+            listed[3]["note_message"],
+            note_message("no geometry to import")
+        );
+        // As many as its counts say.
+        let counted: u64 = json[0]["items"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|n| n.as_u64().unwrap())
+            .sum();
+        assert_eq!(counted, 4);
+        assert!(json[1].get("item_notes").is_none());
+
+        let text = report.text();
+        let lines: Vec<&str> = text.lines().collect();
+        let at = lines
+            .iter()
+            .position(|l| l.contains("Plate: linked"))
+            .unwrap_or_else(|| panic!("{text}"));
+        assert!(
+            lines[at].contains("; its items: 1 parametric, 1 partial, 1 fallback, 1 skipped"),
+            "{text}"
+        );
+        assert_eq!(
+            lines[at + 1].trim(),
+            "fallback: Fillet1: its edges are not in the replay"
+        );
+        assert_eq!(
+            lines[at + 2].trim(),
+            format!("partial: Sketch1: {partial_note}")
+        );
+        assert!(lines[at + 3].contains("Bolt: linked"), "{text}");
+        assert_eq!(text.matches("partial: ").count(), 1, "{text}");
     }
 
     /// (mitcad#3318) What a replay came to, settled at its end: matching

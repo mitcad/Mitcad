@@ -6721,6 +6721,72 @@ void syncConnectorPicker(Shared& shared, const CommandState& state, bool junctio
   }
 }
 
+// A slot connector's side and slot (mitcad#3654): Flip (F over the view)
+// puts its legs the other way round between the profiles; Slot, on a side
+// with two or more slots, which one it goes on, or each (Tab steps it).
+const QString kFlip = QStringLiteral("flip");
+const QString kSlot = QStringLiteral("slot");
+const QString kSlotDefault = QStringLiteral("default");
+const QString kSlotEach = QStringLiteral("each");
+// The chosen connector at its junction, from the preview of its default
+// placement: {slots, flips}.
+const QString kConnectorSide = QStringLiteral("connector_side");
+
+// Slot's options: the default, each slot by its number, each slot.
+Choices slotChoices(const CommandState& state) {
+  const int slotCount = state.object(kConnectorSide).value(QStringLiteral("slots")).toInt();
+  Choices choices{{kSlotDefault, QCoreApplication::translate("Choice", "Default")}};
+  for (int number = 1; number <= slotCount; ++number) {
+    choices.append({QString::number(number), QObject::tr("Slot %1").arg(number)});
+  }
+  if (slotCount >= 2) {
+    choices.append({kSlotEach, QCoreApplication::translate("Choice", "Each Slot")});
+  }
+  return choices;
+}
+
+// Whether the chosen part is a slot connector (not a timber junction's
+// part, not a joint).
+bool slotConnectorChosen(const Shared& shared, const CommandState& state) {
+  const QJsonObject junction = shared.junction(state.choice(kJunction));
+  return !junction.isEmpty() && !isWoodJunction(junction) && !isJoint(state.choice(kPart));
+}
+
+// The chosen connector's side at its junction (mitcad#3654): how many
+// slots it has and whether the connector flips, from the preview of its
+// default placement; Flip and Slot follow them. A slot no longer there goes
+// back to the default, Flip off where the connector does not flip.
+void syncConnectorSide(const Shared& shared, CommandState& state, const CommandContext& model) {
+  const QJsonObject junction = shared.junction(state.choice(kJunction));
+  Part part;
+  int slotCount = 0;
+  bool flips = false;
+  if (slotConnectorChosen(shared, state) && shared.catalog.find(state.choice(kPart), part)) {
+    const QJsonObject request{{QStringLiteral("query"), QStringLiteral("build_preview")},
+                              {kJunction, str(junction, "id")},
+                              {QStringLiteral("part"), part.ref()},
+                              {QStringLiteral("fasteners"), false},
+                              {QStringLiteral("machining"), false}};
+    try {
+      const QJsonObject answer = model.queryObject(request);
+      slotCount = answer.value(QStringLiteral("slots")).toInt();
+      flips = answer.value(QStringLiteral("flips")).toBool();
+    } catch (const std::exception&) {
+      // The inspection shows why it does not go there.
+    }
+  }
+  state.setObject(kConnectorSide, {{QStringLiteral("slots"), slotCount}, {QStringLiteral("flips"), flips}});
+  const QString slot = state.choice(kSlot);
+  bool numbered = false;
+  const int number = slot.toInt(&numbered);
+  if ((slot == kSlotEach && slotCount < 2) || (numbered && (number < 1 || number > slotCount))) {
+    state.setChoice(kSlot, kSlotDefault);
+  }
+  if (!flips && state.checked(kFlip)) {
+    state.setChecked(kFlip, false);
+  }
+}
+
 // build_connect's fields, also its preview's.
 QJsonObject connectFields(const CommandState& state, const QJsonObject& junction, const Part& part) {
   if (isWoodJunction(junction)) {
@@ -6740,10 +6806,38 @@ QJsonObject connectFields(const CommandState& state, const QJsonObject& junction
     }
     return fields;
   }
-  return {{kJunction, str(junction, "id")},
-          {QStringLiteral("part"), part.ref()},
-          {QStringLiteral("fasteners"), state.checked(QStringLiteral("fasteners"))},
-          {QStringLiteral("machining"), state.checked(QStringLiteral("machining"))}};
+  QJsonObject fields{{kJunction, str(junction, "id")},
+                     {QStringLiteral("part"), part.ref()},
+                     {QStringLiteral("fasteners"), state.checked(QStringLiteral("fasteners"))},
+                     {QStringLiteral("machining"), state.checked(QStringLiteral("machining"))}};
+  // Its side and slot (mitcad#3654); left out, the default.
+  if (state.checked(kFlip)) {
+    fields.insert(kFlip, true);
+  }
+  const QString slot = state.choice(kSlot);
+  bool numbered = false;
+  const int number = slot.toInt(&numbered);
+  if (slot == kSlotEach) {
+    fields.insert(kSlot, kSlotEach);
+  } else if (numbered && number >= 1) {
+    fields.insert(kSlot, number);
+  }
+  return fields;
+}
+
+// What a connector's side and slot were (mitcad#3654), for the logs:
+// ", flipped, slot 2", ", each slot (2)"; empty for the default.
+QString sideText(const QJsonObject& fields, int count) {
+  QString text;
+  if (fields.value(kFlip).toBool()) {
+    text += QStringLiteral(", flipped");
+  }
+  if (fields.value(kSlot).toString() == kSlotEach) {
+    text += QStringLiteral(", each slot (%1)").arg(count);
+  } else if (fields.value(kSlot).isDouble()) {
+    text += QStringLiteral(", slot %1").arg(fields.value(kSlot).toInt());
+  }
+  return text;
 }
 
 // build_connect's fields of a joint (mitcad#478): its kind and, when typed,
@@ -6803,6 +6897,7 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
             const QString before = state.choice(kJunction);
             state.setChoice(kJunction, nearestJunction(*shared, build::pickPoint(QStringLiteral("at"), state, model)));
             chooseConnector(*shared, state);
+            syncConnectorSide(*shared, state, model);
             syncConnectorPicker(*shared, state, state.choice(kJunction) != before);
           },
                       false)
@@ -6812,12 +6907,14 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
                                    "connects it at once")),
       choiceInput(kJunction, QObject::tr("Junction"), {}, QString())
           .withChoices([shared](const CommandState&) { return shared->junctionOptions(); })
-          .withOnChange([shared](CommandState& state, const CommandContext&) {
+          .withOnChange([shared](CommandState& state, const CommandContext& model) {
             chooseConnector(*shared, state);
+            syncConnectorSide(*shared, state, model);
             syncConnectorPicker(*shared, state, true);
           }),
       choiceInput(kPart, QObject::tr("Connector"), {}, QString())
-          .withOnChange([shared](CommandState& state, const CommandContext&) {
+          .withOnChange([shared](CommandState& state, const CommandContext& model) {
+            syncConnectorSide(*shared, state, model);
             syncConnectorPicker(*shared, state, false);
           })
           // A tile that opens the part picker (mitcad#427); a joint (mitcad#478)
@@ -6885,6 +6982,31 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
           .withVisible([shared](const CommandState& state) { return !isWoodJunction(shared->junction(state.choice(kJunction))); }),
       checkInput(QStringLiteral("machining"), QObject::tr("With End Machining"), true)
           .withVisible([shared](const CommandState& state) { return !isWoodJunction(shared->junction(state.choice(kJunction))); }),
+      // A slot connector's side and slot (mitcad#3654).
+      checkInput(kFlip, QObject::tr("Flip"), false)
+          .withViewKey(Qt::Key_F)
+          .withVisible([shared](const CommandState& state) {
+            return slotConnectorChosen(*shared, state) &&
+                   state.object(kConnectorSide).value(QStringLiteral("flips")).toBool();
+          })
+          .withTooltip(
+              QObject::tr("Puts the connector's legs the other way round between the profiles (F over the view)")),
+      choiceInput(kSlot, QObject::tr("Slot"), {{kSlotDefault, QCoreApplication::translate("Choice", "Default")}},
+                  kSlotDefault)
+          .withChoices(slotChoices)
+          .withTabCycleFor([](const CommandState& state) {
+            QStringList cycle;
+            for (const auto& choice : slotChoices(state)) {
+              cycle << choice.first;
+            }
+            return cycle;
+          })
+          .withVisible([shared](const CommandState& state) {
+            return slotConnectorChosen(*shared, state) &&
+                   state.object(kConnectorSide).value(QStringLiteral("slots")).toInt() >= 2;
+          })
+          .withTooltip(
+              QObject::tr("Which slot of the side the connector goes on, or each (Tab steps it); Default: the first")),
       checkInput(QStringLiteral("all_junctions"), QObject::tr("Show All Junctions"), false)
           .withTooltip(QObject::tr("Off: a profile's junctions show while the mouse is over it")),
   };
@@ -6896,6 +7018,7 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
       state.setChoice(kJunction, nearestJunction(*shared, std::nullopt));
     }
     chooseConnector(*shared, state);
+    syncConnectorSide(*shared, state, model);
     if (PartPicker* picker = pinnedPicker(*shared)) {
       picker->ask(connectorRequest(*shared, state));
     }
@@ -7070,6 +7193,18 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
       lines << QObject::tr("Preview: %1, %n fastener(s)%2", nullptr, fasteners)
                    .arg(part.name.toHtmlEscaped(),
                         holes.isEmpty() ? QString() : QObject::tr(", machining %1").arg(holes.toHtmlEscaped()));
+      // Its side and slot (mitcad#3654): which slot of how many, flipped.
+      const int slotCount = answer.value(QStringLiteral("slots")).toInt();
+      const int placed = static_cast<int>(answer.value(QStringLiteral("frames")).toArray().size());
+      if (slotCount >= 2) {
+        lines << (placed > 1 ? QObject::tr("On each of the %1 slots on this side").arg(slotCount)
+                             : QObject::tr("On slot %1 of %2 on this side")
+                                   .arg(answer.value(QStringLiteral("slot")).toInt())
+                                   .arg(slotCount));
+      }
+      if (answer.value(kFlip).toBool()) {
+        lines << QObject::tr("Flipped: its legs the other way round");
+      }
       if (result.error.isEmpty()) {
         result.error = problemsOf(answer);
       }
@@ -7077,6 +7212,24 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
                     .arg(part.name)
                     .arg(fasteners)
                     .arg(holes.isEmpty() ? QString() : QStringLiteral(", machining ") + holes);
+      // Its side for the logs (mitcad#3654): "slot 1 of 2 slot_x+_1, flip
+      // off, leans 0,1,0", and how many connectors Each makes.
+      if (!answer.value(QStringLiteral("slot_frame")).toString().isEmpty()) {
+        const QJsonArray leans = answer.value(QStringLiteral("leans")).toArray();
+        preview += QStringLiteral(", slot %1 of %2 %3, flip %4, leans %5")
+                       .arg(answer.value(QStringLiteral("slot")).toInt())
+                       .arg(slotCount)
+                       .arg(str(answer, "slot_frame"),
+                            answer.value(kFlip).toBool() ? QStringLiteral("on") : QStringLiteral("off"),
+                            leans.size() == 3 ? QStringLiteral("%1,%2,%3")
+                                                    .arg(std::lround(leans[0].toDouble()))
+                                                    .arg(std::lround(leans[1].toDouble()))
+                                                    .arg(std::lround(leans[2].toDouble()))
+                                              : QStringLiteral("none"));
+        if (placed > 1) {
+          preview += QStringLiteral(", %1 connectors").arg(placed);
+        }
+      }
       if (!size.isEmpty()) {
         preview += QStringLiteral(", size %1").arg(str(size, "config"));
       }
@@ -7142,9 +7295,11 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
                                .arg(result.value(QStringLiteral("cuts")).toArray().size())
                                .arg(warnings.isEmpty() ? QString() : QStringLiteral("; ") + warnings.join(QStringLiteral("; ")));
     } else {
-      qInfo().noquote() << QStringLiteral("Connected %1 at junction %2 (%3) as %4: %5 added%6")
+      const int count = result.value(QStringLiteral("count")).toInt(1);
+      qInfo().noquote() << QStringLiteral("Connected %1 at junction %2 (%3) as %4: %5 added%6%7")
                                .arg(part.name, str(junction, "id"), str(junction, "kind"), str(result, "component"))
                                .arg(result.value(QStringLiteral("adds")).toArray().size())
+                               .arg(sideText(command, count))
                                .arg(warnings.isEmpty() ? QString() : QStringLiteral("; ") + warnings.join(QStringLiteral("; ")));
     }
     if (!warnings.isEmpty()) {
@@ -7156,6 +7311,7 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
     // The next junction not connected yet.
     state.setChoice(kJunction, nearestJunction(*shared, build::junctionPoint(junction)));
     chooseConnector(*shared, state);
+    syncConnectorSide(*shared, state, model);
     syncConnectorPicker(*shared, state, true);
     return true;
   };

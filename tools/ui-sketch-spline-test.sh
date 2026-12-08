@@ -58,6 +58,10 @@ cat > "$WORK/model.json" << 'EOF'
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
+# The points' markers drawn (Preferences › Sketch › Show sketch points, off
+# by default since mitcad#3625), which step 0 paints over the highlights.
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '[sketch]\nshowSketchPoints=true\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                       ui_key F6

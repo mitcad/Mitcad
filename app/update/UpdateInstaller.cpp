@@ -5,6 +5,7 @@
 #include <string>
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -17,6 +18,8 @@
 #include <QtLogging>
 
 #ifdef __APPLE__
+#include "MacUpdateProcess.hpp"
+
 #include <sys/mount.h>
 #include <sys/xattr.h>
 #endif
@@ -35,6 +38,9 @@ const QString kDownloadFolders = QStringLiteral("updates/downloadFolders");
 const QString kInstalling = QStringLiteral("updates/installing");
 const QString kInstallingFrom = QStringLiteral("updates/installingFrom");
 const QString kInstallLog = QStringLiteral("updates/installLog");
+#ifdef __APPLE__
+const QString kInstallingBundle = QStringLiteral("updates/installingBundle");
+#endif
 const QString kLastResult = QStringLiteral("updates/lastResult");
 const QString kUpdater = QStringLiteral("mitcad-updater.exe");
 
@@ -44,6 +50,9 @@ struct Staged {
   QString program;
   QStringList arguments;
   QString workingDirectory;
+#ifdef __APPLE__
+  QString macLog;
+#endif
   // An AppImage: the download that replaces the target first.
   QString download;
   QString target;
@@ -87,6 +96,61 @@ bool isPrivateDownloadDirectory(const QString& path) {
          QDir::cleanPath(folder.absolutePath()).compare(QDir::cleanPath(QDir::temp().absolutePath()), sensitivity) == 0;
 }
 
+#ifdef __APPLE__
+bool writeMacUpdateLog(const QString& path, const QByteArray& line, QIODevice::OpenMode mode) {
+  QFile log(path);
+  return log.open(QIODevice::WriteOnly | mode) && log.write(line) == line.size();
+}
+
+QString currentBundle() {
+  return QFileInfo(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../.."))).canonicalFilePath();
+}
+
+struct MacUpdateLog {
+  bool active = false;
+  QString failure;
+};
+
+MacUpdateLog macUpdateLog(const QString& path) {
+  QFile log(path);
+  if (path.isEmpty() || !log.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    return {};
+  }
+  const QStringList lines = QString::fromUtf8(log.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+  const QString failed = QStringLiteral("Update failed: ");
+  const QString helper = QStringLiteral("Update helper: ");
+  const QString preparing = QStringLiteral("Update preparing: ");
+  for (auto line = lines.crbegin(); line != lines.crend(); ++line) {
+    if (line->startsWith(failed)) {
+      return {false, line->mid(failed.size()).trimmed()};
+    }
+    if (line->startsWith(QStringLiteral("Update installed: "))) {
+      return {};
+    }
+    if (line->startsWith(helper) || line->startsWith(preparing)) {
+      const bool staged = line->startsWith(preparing);
+      const QStringList process = line->mid(staged ? preparing.size() : helper.size()).split(QLatin1Char(' '));
+      if (process.size() == 2) {
+        const auto started = process[1].toULongLong();
+        if (started && macProcessStart(process[0].toInt()) == started) {
+          return {true, {}};
+        }
+      }
+      // A detached helper can start just after its parent exits. Allow that
+      // handoff, but recover a staged update if neither process survives.
+      const qint64 age = QFileInfo(log).lastModified().secsTo(QDateTime::currentDateTime());
+      return {staged && age >= 0 && age < 5, {}};
+    }
+  }
+  return {};
+}
+
+bool updateIsForThisBundle(const QSettings& settings) {
+  const QString bundle = settings.value(kInstallingBundle).toString();
+  return bundle.isEmpty() || bundle == currentBundle();
+}
+#endif
+
 // From QCoreApplication's destructor (qAddPostRoutine): the window, its
 // document and the session's autosave are gone by then.
 void launchStaged() {
@@ -116,15 +180,30 @@ void launchStaged() {
   for (const char* variable : {kTestVersionVariable, "MITCAD_TEST_INPUT", "APPIMAGE", "APPDIR", "ARGV0", "OWD"}) {
     environment.remove(QString::fromLatin1(variable));
   }
+#if !MITCAD_UPDATE_TEST_HOOKS
+  environment.remove(QStringLiteral("MITCAD_TEST_UPDATE_COPY_GATE"));
+#endif
   process.setProcessEnvironment(environment);
+#ifdef __APPLE__
+  if (!update->macLog.isEmpty()) {
+    // Refresh the handoff's timestamp just before starting the helper.
+    writeMacUpdateLog(update->macLog, "Update: launching the macOS update helper\n", QIODevice::Append);
+  }
+#endif
   qint64 pid = 0;
   if (process.startDetached(&pid)) {
     qInfo().noquote() << QStringLiteral("Update: started %1 (process %2)").arg(update->program).arg(pid);
   } else {
     qWarning().noquote() << "Update: cannot start" << update->program << "-" << process.errorString();
+#ifdef __APPLE__
+    if (!update->macLog.isEmpty()) {
+      writeMacUpdateLog(update->macLog, "Update failed: the macOS update helper could not start\n", QIODevice::Append);
+    }
+#endif
   }
 }
 
+#ifndef __APPLE__
 QString lastLine(const QString& path) {
   QFile file(path);
   if (path.isEmpty() || !file.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -133,6 +212,7 @@ QString lastLine(const QString& path) {
   const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
   return lines.isEmpty() ? QString() : lines.last().trimmed();
 }
+#endif
 
 } // namespace
 
@@ -393,6 +473,14 @@ bool stageUpdate(const Installation& installation, const QString& file, const QS
       return false;
     }
     log = folder.filePath(QStringLiteral("updater.log"));
+    const auto pid = QCoreApplication::applicationPid();
+    const auto started = static_cast<qulonglong>(macProcessStart(static_cast<pid_t>(pid)));
+    if (!writeMacUpdateLog(log, "Update preparing: " + QByteArray::number(pid) + ' ' + QByteArray::number(started) + '\n',
+                           QIODevice::Truncate)) {
+      error = QCoreApplication::translate("Update", "Cannot record the macOS update in progress.");
+      return false;
+    }
+    update.macLog = log;
     update.program = QStringLiteral("/bin/bash");
     update.workingDirectory = folder.absolutePath();
     update.arguments = {helper, QString::number(QCoreApplication::applicationPid()), file, installation.location, to, log};
@@ -405,6 +493,11 @@ bool stageUpdate(const Installation& installation, const QString& file, const QS
   settings.setValue(kInstalling, to);
   settings.setValue(kInstallingFrom, from);
   settings.setValue(kInstallLog, log);
+#ifdef __APPLE__
+  if (installation.kind == Installation::Kind::MacBundle) {
+    settings.setValue(kInstallingBundle, installation.location);
+  }
+#endif
   settings.sync();
   static bool routineAdded = false;
   if (!routineAdded) {
@@ -422,11 +515,29 @@ void unstageUpdate() {
   settings.remove(kInstalling);
   settings.remove(kInstallingFrom);
   settings.remove(kInstallLog);
+#ifdef __APPLE__
+  settings.remove(kInstallingBundle);
+#endif
   qInfo() << "Update unstaged";
 }
 
+#ifdef __APPLE__
+QString macUpdateInProgress(const QString& currentVersion) {
+  QSettings settings;
+  settings.sync();
+  const QString to = settings.value(kInstalling).toString();
+  if (to.isEmpty() || to == currentVersion || !updateIsForThisBundle(settings)) {
+    return {};
+  }
+  return macUpdateLog(settings.value(kInstallLog).toString()).active ? to : QString();
+}
+#endif
+
 std::optional<FinishedUpdate> takeFinishedUpdate(const QString& currentVersion) {
   QSettings settings;
+#ifdef __APPLE__
+  settings.sync();
+#endif
   const QString to = settings.value(kInstalling).toString();
   if (to.isEmpty()) {
     return std::nullopt;
@@ -435,9 +546,25 @@ std::optional<FinishedUpdate> takeFinishedUpdate(const QString& currentVersion) 
   finished.to = to;
   finished.from = settings.value(kInstallingFrom).toString();
   finished.installed = currentVersion == to;
+#ifdef __APPLE__
+  if (!updateIsForThisBundle(settings)) {
+    return std::nullopt;
+  }
+  if (!finished.installed) {
+    const MacUpdateLog update = macUpdateLog(settings.value(kInstallLog).toString());
+    if (update.active) {
+      return std::nullopt;
+    }
+    finished.detail = update.failure.isEmpty()
+                          ? QCoreApplication::translate("Update", "the installation did not finish")
+                          : update.failure;
+  }
+  settings.remove(kInstallingBundle);
+#else
   if (!finished.installed) {
     finished.detail = lastLine(settings.value(kInstallLog).toString());
   }
+#endif
   settings.remove(kInstalling);
   settings.remove(kInstallingFrom);
   settings.remove(kInstallLog);

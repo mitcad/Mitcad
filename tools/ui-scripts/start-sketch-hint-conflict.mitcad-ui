@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# The notice about conflicting saved shortcuts is not the sketching hint
+# (mitcad#3542): with two commands saved on the same key and the Start
+# page shown at launch (MITCAD_START_PAGE=1), the notice is posted in
+# place of the hint and the page does not take it away.
+# Run by tools/ui-start-sketch-hint-test.sh (Linux).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Message band full: hint Some saved keyboard shortcuts conflict and are disabled\.' 10
+wait-idle
+sleep 500
+expect-never '^Message band: hint Create a sketch'
+expect-never '^Sketching hint withdrawn'
+expect-never '^Message band (freed|stub): hint Some saved keyboard shortcuts .* \(withdrawn\)$'
+expect-never 'TestDriver: FAIL'

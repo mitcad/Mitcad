@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,10 @@ struct MaterialData {
   // their image's channels); 1: the maps' values as they are.
   float roughnessFactor = 1.0f;
   float metalnessFactor = 1.0f;
+  // The base colour image's colour multiplied by this (mitcad#3712: the
+  // texture's tint, glTF's base colour factor), linear; white: the image
+  // as it is. Only with an image.
+  std::array<float, 3> textureTint{1.0f, 1.0f, 1.0f};
   // The base colour image's alpha times `opacity` is the surface's alpha
   // (a decal, mitcad#2244: the image's transparent pixels show what lies
   // behind); otherwise its alpha is not read.
@@ -123,24 +128,33 @@ struct BodyData {
   std::string materialKey;
   // Faces with materials of their own.
   std::vector<FaceMaterial> faces;
+  // The way the body's own wood grain runs, in its coordinates (a Build
+  // panel whose Grain is set, mitcad#2604; GrainProjection.hpp, rule 7.);
+  // none: each face's longest side.
+  std::optional<std::array<double, 3>> grain;
 
   // Identifies the materials of the body and its faces: bodies of the same
   // mesh with the same look share a Cycles mesh. One laid along the grain
   // carries its body's grain offset in its mesh (GrainProjection.hpp,
-  // grainOffset, mitcad#2605), so its key names the body too.
+  // grainOffset, mitcad#2605), so its key names the body too, and its own
+  // grain's direction (mitcad#2604).
   std::string lookKey() const {
     std::string key = materialKey;
-    bool grain = material.textureGrain;
+    bool textureGrain = material.textureGrain;
     for (const FaceMaterial& group : faces) {
       key += '|';
       for (const std::uint32_t face : group.faces) {
         key += std::to_string(face) + ',';
       }
       key += group.materialKey;
-      grain = grain || group.material.textureGrain;
+      textureGrain = textureGrain || group.material.textureGrain;
     }
-    if (grain) {
+    if (textureGrain) {
       key += "|grain of " + id;
+      if (grain) {
+        key += " along " + std::to_string((*grain)[0]) + ',' + std::to_string((*grain)[1]) + ',' +
+               std::to_string((*grain)[2]);
+      }
     }
     return key;
   }

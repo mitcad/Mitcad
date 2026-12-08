@@ -124,6 +124,37 @@ pub struct BaseBody {
         deserialize_with = "face_numbers::deserialize"
     )]
     pub face_appearances: BTreeMap<u32, String>,
+    /// A linked design's body (mitcad#3643): where it and its faces come
+    /// from in the source design, so that the references to its faces
+    /// follow them by their names there when the file is read again
+    /// (`document/linked_faces.rs`). A record only: it does not change the
+    /// body. None: a body of another base feature, a mesh body, or a link
+    /// saved before it (recorded when its unchanged file is next read).
+    /// Its key is one of the texts the reference renames pass over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<LinkedSource>,
+}
+
+/// Where a linked design's body comes from (mitcad#3643, `BaseBody::source`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkedSource {
+    /// The body in the source design: its id there, after the occurrences
+    /// it is placed through when the design's bodies come in as one
+    /// (`O3/O5/F2.b0`), so that two placements of one body are told apart.
+    pub body: String,
+    /// The names of each of its faces in the source design, sorted, in the
+    /// body's face order: face `i` is `<feature>:import(<first face + i>)`
+    /// here. Empty for a face without a name there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<Vec<String>>,
+    /// The faces of this body (by their numbers here) proposed for
+    /// references whose faces were not found when the link was last read:
+    /// each at the same place in the face order of a body with as many
+    /// faces, on a surface of the same type. Only a proposal, which the
+    /// person confirms (Re-attach): the reference stays broken until then.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub proposed: std::collections::BTreeSet<u32>,
 }
 
 /// A map by face number as a JSON object (mitcad#2926): its keys are the

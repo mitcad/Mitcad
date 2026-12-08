@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-model-tests-support-import"
+description = "The Mitcad design import's replay compiled once for the mock kernel, shared by the test crates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Not tests: only the instance of the import for the mock kernel
+# (mitcad#3741, core/model-tests/README.md).
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+mitcad-model = { workspace = true, features = ["testing"] }
+mitcad-import = { path = "../../import" }
+mitcad-dump = { path = "../../dump" }
+# The api and the model for the mock kernel, compiled there once: what the
+# replay reaches of them is linked from there instead of compiled here.
+mitcad-model-tests-support = { path = "../support" }

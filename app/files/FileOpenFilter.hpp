@@ -24,6 +24,9 @@ public:
 
   // The window is ready: opens what has been queued and what comes later.
   void setHandler(std::function<void(const QString&)> handler);
+  // Whether a file or a link has arrived since the start (queued or
+  // opened): the Start action waits for nothing then (mitcad#3546).
+  bool received() const { return m_received; }
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -35,6 +38,7 @@ private:
   std::function<void(const QString&)> m_handler;
   QStringList m_pending;
   bool m_scheduled = false;
+  bool m_received = false;
 };
 
 } // namespace mitcad

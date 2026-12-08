@@ -318,17 +318,17 @@ InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Sha
   // modelling tolerance: OCCT takes the seam for an edge lying on the
   // tool's face and builds the faces on both sides of it wrong, widening
   // the edges there where it does (a hole leaving a wall of 1e-7 mm beside
-  // a cylinder's side, on its seam, cuts right with the seam turned away;
-  // notches 1e-6 mm clear of a spline plate's seam are refused, 1e-5 mm
-  // clear they cut). Since port patch 3382 a notch whose side crosses the
-  // plate's side 1e-6 mm past its closing point (the seam) is refused so:
-  // OCCT's face/face step finds no section line there, beside the seam
-  // (mitcad#3620). The cause, where the widened edges are what it left.
+  // a cylinder's side, on its seam, cuts right with the seam turned away).
+  // Since port patch 3382 that hole and a notch across a spline plate's
+  // closing point are built, and since port patch 3638 the notch whose side
+  // crosses the plate's side 1e-6 mm past its closing point too (OCCT's
+  // face/face step found no section line beside the seam there and the cut
+  // was refused with these words, mitcad#3620, mitcad#3638). The cause,
+  // where the widened edges are what it left.
   if (const std::optional<SeamRun> run = tool_along_seam(inputs)) {
     cause.words = "the tool body runs along a curved face of the body right on its seam, the line where the "
                   "face's surface closes on itself, within a few times the geometry kernel's modelling tolerance "
-                  "of the face, and the geometry kernel can neither tell where the faces cross beside that line "
-                  "nor build the faces on both sides of it";
+                  "of the face, and the geometry kernel cannot build the faces on both sides of that line";
     cause.detail = "the tool body lies within " + mm(run->distance) + " of the face's seam along part of its length";
     if (widened_far) {
       cause.detail += "; " + widened_detail;

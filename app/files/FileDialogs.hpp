@@ -27,7 +27,10 @@ struct ExportChoice {
   // STL and 3MF without plates (mitcad#3191): only the bodies the design
   // shows (the model's `visible`), not the hidden ones.
   bool visibleOnly = false;
-  QString sketch;  // DXF: the sketch's uid
+  // IGES (mitcad#3540): "sketch" writes the curves of `sketch` as wire
+  // geometry, in `unit`; "bodies" (the default) the bodies.
+  QString source;
+  QString sketch;  // DXF, and IGES of a sketch: the sketch's uid
   QString dxfUnit; // DXF: the file's length unit, the design's unless chosen (mitcad#1408)
   // DXF: also the sketch's construction curves and center lines, on the
   // layer construction (mitcad#1445); off unless chosen, remembered.

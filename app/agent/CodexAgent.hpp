@@ -70,6 +70,7 @@ public:
   bool running() const override;
   bool start(const Start& start, QString* error) override;
   bool send(const Message& message, QString* error) override;
+  bool steer(const QString& id, const Message& message) override;
   void stop() override;
   void shutdown() override;
 
@@ -80,6 +81,7 @@ private:
   void setReadiness(Readiness readiness, const QString& detail = QString());
   // A control of the stream; false with `error` when it refused it.
   bool control(const QJsonObject& request, QString* error);
+  bool submit(const QString& op, const QString& id, const Message& message, QString* error);
   // The stream's events: lines to write, the end, models, panel events.
   void handle(const QJsonArray& events);
   void readOutput();

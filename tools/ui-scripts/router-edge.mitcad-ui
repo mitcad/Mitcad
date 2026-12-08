@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# Router Edge (mitcad#2604, step 6; the Solid tab's Modify group) through
+# the real UI, on the demo block (60 x 40 x 20 mm, Body1, F2.b0, 48000
+# mm3; the app started with --demo). Shared by tools/ui-router-edge-test.sh
+# (Linux), tools/ui-windows-wood-test.ps1 and tools/ui-macos-wood-test.sh.
+# The block's top picked as the face the router sits on, its top front
+# edge, Profile Chamfer with a Diameter of 30, the Bearing Diameter as it
+# comes (12.7 mm) and a Depth of 5: OK bevels the edge 5 x 5 along its 60
+# (750 mm3; tools/cli/tests/router_edge.json works the chamfer out on a
+# longer board), and RouterEdge1 is in the timeline, one undo step.
+set top 'F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})'
+set front 'F2:side(c1[c4,c2])'
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+capture-undo-depth start
+
+# Router Edge: a chamfer bit along the top front edge.
+mark
+command solid.router_edge
+wait-log '^Command Router Edge started'
+wait-log '^Pick places:'
+mark
+click-pick 'face F2\.b0/${top:re} at '
+wait-log '^Router Edge Face: 1 face'
+wait-log '^Pick edge F2\.b0/E\{${top:re}\|${front:re}\} at '
+click-pick 'edge F2\.b0/E\{${top:re}\|${front:re}\} at '
+wait-log '^Router Edge Edges: 1 edge'
+qt-choice input_profile 'Chamfer'
+type-in '^Panel Router Edge input diameter at ' '30'
+type-in '^Panel Router Edge input depth at ' '5'
+wait-log '^Preview Router Edge: ok' 60
+mark
+key Return
+wait-log '^Added router edge \(Chamfer\) along edges' 60
+capture block '^Body Body1 \(F2\.b0\): volume 48000\.000 -> ([0-9.]+) mm3$' 60
+expect-near ${block} 47250
+wait-log '^Timeline RouterEdge1 at '
+expect-undo-depth ${start} 1
+expect-never 'Recompute failed|TestDriver: FAIL'

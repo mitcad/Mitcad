@@ -303,7 +303,39 @@ set(designs
     # stored body at the end of the replay. The extrusion now comes as a
     # part of the board's (#4) with its outline sketch before it (#3), on
     # its feature's plane; the replay matches the stored bodies within 1e-6.
-    "0b7982f1|#1,#2,#3,#4|||1e-6")
+    "0b7982f1|#1,#2,#3,#4|||1e-6"
+    # An earlier version of the sub-assembly c344e751, kept in another
+    # parent's reference folder (15 items, mitcad#3670): five documents of
+    # their own beside it, a ground, four captured positions, four joints
+    # from the plates and the board to the terminal block's parts and a
+    # sketch on a face of a block part. Before mitcad#3120 its documents
+    # were not found, the joints and three positions were left out and the
+    # last position came in partial. All parametric now (the second
+    # position, which a later one replaces, skipped); the file stores no
+    # bodies of its own.
+    "f9782289|#1,#3,#4,#5,#8,#10,#11,#13,#14"
+    # A frame of profiles with two assembly relationships (11 items,
+    # mitcad#3674; the same file in three folders): the profiles are
+    # copied by two occurrence patterns, and the second relationship ties a
+    # part inside an inserted sub-assembly to them. The patterns' copies'
+    # placements were read as the copied profiles' own (one shown 620 mm
+    # up, the other where its last copy is), and the sub-assembly's paths
+    # to its parts as its own; with them the first relationship came in
+    # partial (a plane listed before a point also read as two axes) and
+    # the second was left out. Both are constraint sets now, every row
+    # holding where the file places the occurrences; their rows' flips and
+    # offset signs are chosen there (inferred). The other items place
+    # occurrences or name other documents (skipped).
+    "c342bfa7|#6,#9|#6,#9"
+    # A knob revolved about its axis (19 items, mitcad#3689, the first link
+    # of the fallback chain): a counterbore leaves the top a ring 0.5 wide
+    # whose outer edge is a sharp edge to a strip of a chamfer, an earlier
+    # rounding of 10 going on from the strip tangentially. The ring's inner
+    # rim rounded with 1 (#10) ran over the ring and the strip onto that
+    # rounding (41.75 mm³ taken away, the file 3.2757) and fell back; the
+    # ball rolls on the ring's outer edge now (port patch 3689), as the
+    # file's does. Every item parametric, the replay the stored bodies.
+    "b73d0e72|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18|||1e-4")
 
 # Seconds as the trace gives them (two decimals) in hundredths.
 function(hundredths seconds out)
@@ -633,8 +665,26 @@ foreach(design IN LISTS designs)
   endif()
   list(GET reading 0 reading)
   string(REGEX REPLACE ".* in ([0-9.]+) s.*" "\\1" reading "${reading}")
-  list(GET items -1 replay)
-  string(REGEX REPLACE "^import: \\[([0-9.]+)\\].*" "\\1" replay "${replay}")
+  # The replay's time is the trace's last time stamp, where the last item
+  # ends: the last item's own line is where it starts, 0.00 s in a design
+  # of three items whose last one, its only body, took 0.06 s (its reading,
+  # 0.01 s under load, then counted as longer than the replay).
+  # The largest stamp: workers' lines may come out of order. Only the stamps
+  # themselves are listed: whole lines hold unbalanced brackets (an item's
+  # inputs as JSON), inside which CMake does not split a list, so lines ran
+  # together and most stamps were lost.
+  file(READ "${WORK}/${id}.trace" trace_text)
+  string(REGEX MATCHALL "\nimport: \\[[0-9.]+\\]" stamps "${trace_text}")
+  set(replay "0.00")
+  set(replay_max 0)
+  foreach(line IN LISTS stamps)
+    string(REGEX REPLACE "^\nimport: \\[([0-9.]+)\\]$" "\\1" stamp "${line}")
+    hundredths("${stamp}" stamp_cs)
+    if(stamp_cs GREATER replay_max)
+      set(replay_max ${stamp_cs})
+      set(replay "${stamp}")
+    endif()
+  endforeach()
   set(applying 0)
   foreach(line IN LISTS faces)
     string(REGEX REPLACE ".* in ([0-9.]+) s$" "\\1" s "${line}")

@@ -9,9 +9,11 @@
 // (addCommentOn). After
 // every refresh the model's `comments` query gives the numbered pins in the
 // view (view/CommentPinOverlay) and the rows of the Comments panel
-// (view/CommentsWindow), whose Resolve, Reopen, Reply…, Delete and
-// Retarget run the model's comment commands, each one undo step outside a
-// panel's undo range as an annotation's (runVisibilityCommands). Add
+// (view/CommentsWindow), whose Resolve, Reopen, Reply…, Edit… (a comment's
+// or a reply's text and images, mitcad#3549), Delete and Retarget, and the
+// image viewer's Remove Image, run the model's comment commands, each one
+// undo step outside a panel's undo range as an annotation's
+// (runVisibilityCommands). Add
 // Comment's panel, Add Comment… and Reply… attach images (mitcad#2011): a
 // file, or a capture of the view marked up (view/CommentImages); the
 // panel's details show them as thumbnails, read with the
@@ -571,6 +573,69 @@ void MainWindow::openComments() {
           command.insert(QStringLiteral("author"), QStringLiteral("user"));
         }
         runCommentCommand(command, tr("Reopen %1").arg(id));
+      });
+    };
+    // Edit… (mitcad#3549): the selected comment or reply in the composer,
+    // with its text and a row per image; OK sends what changed as one
+    // edit_comment, one undo step; Cancel or nothing changed sends nothing.
+    actions.edit = [this, selectedReply](const QString& id) {
+      const int reply = selectedReply();
+      afterEventWhenIdle(*this, this, [this, id, reply] {
+        const QVector<CommentShown> comments = commentsOf(m_commentsAnswer).comments;
+        const CommentShown* comment = commentById(comments, id);
+        if (comment == nullptr || reply < 0 || reply > comment->replies.size()) {
+          return;
+        }
+        const CommentEntry entry = commentEntry(*comment, reply);
+        CommentImageChoice images;
+        images.attachFile = [](QWidget* from) { return chooseCommentImage(from); };
+        images.capture = [this](QWidget* from) { return captureCommentImage(from); };
+        images.editing = true;
+        images.existing = entry.images;
+        const QString title = reply > 0 ? tr("Edit Reply %1 to Comment %2").arg(reply).arg(comment->number)
+                                        : tr("Edit Comment %1").arg(comment->number);
+        const std::optional<QString> text =
+            askCommentText(m_commentsWindow.data(), title, comment->label, false, CommentEntry(), &images, entry.text);
+        if (!text) {
+          return;
+        }
+        QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_comment")}, {QStringLiteral("id"), id}};
+        if (reply > 0) {
+          command.insert(QStringLiteral("reply"), reply);
+        }
+        bool changed = false;
+        if (*text != entry.text.trimmed()) {
+          command.insert(QStringLiteral("text"), *text);
+          changed = true;
+        }
+        if (!images.removed.isEmpty()) {
+          command.insert(QStringLiteral("remove_attachments"), QJsonArray::fromStringList(images.removed));
+          changed = true;
+        }
+        if (!images.chosen.isEmpty()) {
+          command = withImages(command, images.chosen);
+          changed = true;
+        }
+        const QString row = reply > 0 ? QStringLiteral("%1 reply %2").arg(id).arg(reply) : id;
+        if (!changed) {
+          qDebug().noquote() << QStringLiteral("Comment edit unchanged: %1").arg(row);
+          return;
+        }
+        if (runCommentCommand(command, reply > 0 ? tr("Edit Reply to %1").arg(id) : tr("Edit Comment %1").arg(id))) {
+          qDebug().noquote() << QStringLiteral("Comment edited: %1").arg(row);
+        }
+      });
+    };
+    // The viewer's Remove Image (mitcad#3549): that image off its comment
+    // or reply, one undo step; the panel follows with the next refresh.
+    actions.removeImage = [this](const QString& comment, const QString& image) {
+      afterEventWhenIdle(*this, this, [this, comment, image] {
+        if (runCommentCommand({{QStringLiteral("cmd"), QStringLiteral("remove_comment_attachment")},
+                               {QStringLiteral("comment"), comment},
+                               {QStringLiteral("id"), image}},
+                              tr("Remove Image"))) {
+          qDebug().noquote() << QStringLiteral("Comment image removed: %1 %2").arg(comment, image);
+        }
       });
     };
     actions.retarget = [this](const QString& id) { afterEventWhenIdle(*this, this, [this, id] { retargetComment(id); }); };

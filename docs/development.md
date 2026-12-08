@@ -39,7 +39,7 @@ wsl -d mitcad-dev --cd "~/src/mitcad" -- bash -lc "cmake --preset dev && cmake -
 |---|---|
 | `sync-to-wsl.sh [distro] [dir]` | Mirrors tracked and non-ignored untracked files into the distro (default `mitcad-dev`, `~/src/mitcad`). Only files whose content differs are replaced and get the sync time, so switching branches rebuilds exactly what changed. Deletes removed files; keeps `build/` and `CMakeUserPresets.json`. |
 | `install-packages.sh` | System packages (compilers, CMake, Ninja, ccache, rsync, X11/OpenGL headers, gdb, Xvfb, xdotool, rsvg-convert, ImageMagick; mosquitto for the live updates' tests, its service disabled; libsecret's headers for QtKeychain and GNOME's keyring for the keychain's test; the system libraries CEF's runtime loads, for the web browser component). Run as root. |
-| `setup-user.sh` | Pinned per-user toolchain: Rust from `rust-toolchain.toml`, cargo-deny, vcpkg at `vcpkg.json`'s `builtin-baseline`, Qt via aqtinstall, sccache, mold (`install-mold.sh`, [the linker of the test builds](#the-crates-test-builds-sweep-jobs-debug-information-linker)), the pinned CEF distribution (`fetch-cef.sh`, `MITCAD_CEF_ROOT` in `~/.profile`; [the web browser component](#the-web-browser-component)), the render worker's Cycles with its CUDA device and Open Image Denoise (`build-cycles.sh --cuda`, once; `MITCAD_RENDER_CUDA=0` without CUDA); sets ccache's size limit to 20G where the user set none ([the compiler cache of the vcpkg ports](#the-compiler-cache-of-the-vcpkg-ports)); writes `CMakeUserPresets.json` (`dev` = Linux debug). Under WSLg sets `GALLIUM_DRIVER=d3d12`; `MITCAD_GPU_ADAPTER=NVIDIA` picks a GPU. |
+| `setup-user.sh` | Pinned per-user toolchain: Rust from `rust-toolchain.toml`, cargo-deny, vcpkg at `vcpkg.json`'s `builtin-baseline`, Qt via aqtinstall (with its qtimageformats and qtpdf modules, mitcad#3550), sccache, mold (`install-mold.sh`, [the linker of the test builds](#the-crates-test-builds-sweep-jobs-debug-information-linker)), the pinned CEF distribution (`fetch-cef.sh`, `MITCAD_CEF_ROOT` in `~/.profile`; [the web browser component](#the-web-browser-component)), the render worker's Cycles with its CUDA device and Open Image Denoise (`build-cycles.sh --cuda`, once; `MITCAD_RENDER_CUDA=0` without CUDA); sets ccache's size limit to 20G where the user set none ([the compiler cache of the vcpkg ports](#the-compiler-cache-of-the-vcpkg-ports)); writes `CMakeUserPresets.json` (`dev` = Linux debug). Under WSLg sets `GALLIUM_DRIVER=d3d12`; `MITCAD_GPU_ADAPTER=NVIDIA` picks a GPU. |
 | `install-appimage-tools.sh` | AppImage tools into `~/appimage-tools` (`MITCAD_APPIMAGE_TOOLS`), see [below](#tools-downloaded-from-releases). |
 | `install-mold.sh` | mold, the linker of the crates' test builds, into `~/.local/opt/mold` (`setup-user.sh` runs it; alone it adds mold to an environment set up before it; then configure again), see [below](#tools-downloaded-from-releases). |
 | `build-root.sh` | An Ubuntu 24.04 build root on a newer Linux host, entered with bubblewrap, see [below](#linux-on-a-newer-host). |
@@ -929,6 +929,11 @@ MitCad's code compiles them in, so a library bound to the executable's
 copy could throw where its code expects no exception and end the process
 (mitcad#2881; the port links OCCT with `-Bsymbolic-functions`,
 [third_party/vcpkg-ports/README.md](../third_party/vcpkg-ports/README.md)).
+When `MITCAD_MITCAD_REPORTED` has the reported outlines of that case
+(`github-811/`), the AppImage's own `cli run` previews and adds their
+tapered Extrudes too (`tools/cli/taper-many-edges-reported-test.py
+--packaged`): valid solids or the taper's error in words, the cli exiting
+normally.
 `libssl.so.3` and `libcrypto.so.3` must be bundled both or neither, and
 no file may name a library folder of the build machine (vcpkg's install
 trees, the render libraries' prefix, the built executables' RUNPATHs).
@@ -1801,7 +1806,7 @@ visibly on a desktop in use.
   (autosave folder) and git config (`GIT_CONFIG_GLOBAL`,
   `GIT_CONFIG_NOSYSTEM`). Tests start the app with `--no-recovery`;
   `UI_RECOVERY=1` re-enables the recovery prompt.
-- The application's log (`UI_LOG`, `/tmp/mitcad-ui.*.log`, one per
+- The application's log (`UI_LOG`, `/tmp/mitcad-ui.log.*`, one per
   instance) lasts as long as the test (mitcad#3612): `ui_cleanup` removes
   it when the test passed, with the test's settings, data and cache
   folders, since on the test nodes `/tmp` is in memory. A failed test
@@ -1813,6 +1818,17 @@ visibly on a desktop in use.
   that want the log copy it in their trap before `ui_cleanup`, as they do.
   `tools/check-ui-test-logs.sh` (the ctest `repo.ui-test-logs`) checks
   this without the app.
+- A failure ends the test at its own step, also inside a command
+  substitution (mitcad#3688): `xdotool mousemove $(ui_pick_at "face …")
+  click 1` used to end only the subshell, and the test went on as if the
+  pick had worked. In a subshell `ui_fail` prints its report on stderr and
+  ends the test's shell too (a USR1 signal the library traps). Helpers
+  that read a place through a substitution stop on its status at once
+  (`at=$(ui_pick_at "$1") || ui_failed_within "$at"`), as `ui_click_pick`,
+  `ui_click_logged`, `ui_view_click` and `ui_sketch_click` do. A test's
+  own `ui_fail` starts with `ui_fail_begin` and ends with `ui_fail_end`
+  instead of `exit 1`. `tools/check-ui-test-fail.sh` (the ctest
+  `repo.ui-test-fail`) checks this without the app.
 - The layout: `ui_start_app` starts the app Docked (`--chrome=docked`),
   which the tests were written for, although Floating is the default
   (mitcad#429), unless the test's arguments choose a layout (`--chrome…`)
@@ -3636,6 +3652,28 @@ packages were restored from the binary cache both times, as before.
   tests' `GeoKernel`, the comparison tests' `Measured`) keeps that
   kernel's tests together in one crate. Helpers shared by tests of two
   crates go into `core/model-tests/support`, not copied.
+- The same shared instances serve the unit tests of `core/model-api`,
+  `core/vcs` and `core/import` (mitcad#3741): each has
+  `mitcad-model-tests-support` (the import also
+  `mitcad-model-tests-support-import`, the replay for the mock kernel)
+  among its dev-dependencies and names it in its test module, so that its
+  test build compiles its own crate but not the model, the api or the
+  replay for the mock kernel again. The instances are a chain of small
+  crates (`support-queries`, `support`, `support-import`), each compiling
+  only what the one below it lacks, so that none of them needs as much
+  memory as one crate with all of it. The model's own unit tests cannot
+  share them (a crate compiled as a test makes its own types); its test
+  build is kept smaller by building the model without debug information
+  in the `test` profile (`core/Cargo.toml`: a panic's message keeps its
+  file and line, a backtrace's frames in the model lose theirs) and,
+  since mitcad#3754, without optimisation (`opt-level = 0`): the
+  optimiser's work on the whole model held most of that build's 7-9 GB.
+  The model's own code then runs slower in every crate's tests (the
+  generic document code of the model-tests crates is compiled at their
+  own opt-level in `support`); the results are the same, and the
+  application's builds keep their profiles.
+  [core/model-tests/README.md](../core/model-tests/README.md) has the
+  details.
 
 ### Port patches to OCCT
 
@@ -3772,6 +3810,13 @@ rebuild); a patch header that has a `Test:` paragraph again is reported.
   process on PNG files MitCad writes. It is not linked into or shipped
   with MitCad and adds no dependency; without it the turntable saves PNG
   frames only.
+- Qt PDF (the qtpdf module) and Qt's WebP image plugin (the
+  qtimageformats module) read the PDF and WebP files attached in the chat
+  (mitcad#3550): Qt's own modules under LGPL-3.0, linked dynamically and
+  shipped by the deployment tools with the rest of Qt. Qt PDF contains
+  PDFium (BSD-3-Clause) with the libraries it builds on, the WebP plugin
+  libwebp (BSD-3-Clause); the third-party notices name them. Qt PDF is
+  optional in the build (`MITCAD_QT_PDF`).
 - Native libraries built from source and linked statically: QtKeychain
   (BSD-3-Clause, `cmake/Keychain.cmake`); its licence text goes into the
   packages and the third-party notices name it. `tools/check-dependencies.sh`

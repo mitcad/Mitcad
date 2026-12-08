@@ -148,6 +148,44 @@ int contextMenuTests() {
   CHECK(!atTop({occurrence, root}));
   CHECK(!atTop({}));
 
+  // A mesh body's face, which a right click on its triangles selects
+  // (mitcad#3543): taken as its mesh body with its occurrence, as Move/Copy's
+  // Objects take it (MoveCommands.cpp, meshFaceAsBody); a solid's face, or
+  // a mesh face beside one, still not.
+  const auto meshFaceAsBody = [](const SelectionItem& item) {
+    if (item.kind != SelectKind::Face || item.geometry != QStringLiteral("mesh")) {
+      return item;
+    }
+    SelectionItem body{SelectKind::Body, item.owner, QString(), QStringLiteral("mesh")};
+    body.occurrence = item.occurrence;
+    return body;
+  };
+  InputDef meshObjects = bodyObjects;
+  meshObjects.withAlsoTakes(SelectKind::Face).withConvert(meshFaceAsBody);
+  const auto meshAtTop = takenWholeByOneOf({meshObjects, componentObjects});
+  const SelectionItem meshFace{SelectKind::Face, QStringLiteral("F2.b0"), QStringLiteral("F2:mesh"),
+                               QStringLiteral("mesh")};
+  SelectionItem placedMeshFace{SelectKind::Face, QStringLiteral("F4.b0"), QStringLiteral("F4:mesh"),
+                               QStringLiteral("mesh")};
+  placedMeshFace.occurrence = QStringLiteral("O1");
+  CHECK(!atTop({meshFace}));
+  CHECK(meshAtTop({meshFace}));
+  CHECK(meshAtTop({placedMeshFace}));
+  CHECK(meshAtTop({meshFace, placedMeshFace}));
+  CHECK(meshAtTop({body}));
+  CHECK(meshAtTop({occurrence}));
+  CHECK(!meshAtTop({face}));
+  CHECK(!meshAtTop({meshFace, face}));
+  CHECK(!meshAtTop({meshFace, body}));
+  const SelectionItem meshBody = meshObjects.taken(meshFace);
+  CHECK(meshBody.kind == SelectKind::Body && meshBody.owner == QStringLiteral("F2.b0") && meshBody.name.isEmpty() &&
+        meshBody.occurrence.isEmpty());
+  const SelectionItem placedMeshBody = meshObjects.taken(placedMeshFace);
+  CHECK(placedMeshBody.kind == SelectKind::Body && placedMeshBody.owner == QStringLiteral("F4.b0") &&
+        placedMeshBody.occurrence == QStringLiteral("O1"));
+  CHECK(meshObjects.taken(body) == body);
+  CHECK(meshObjects.takes(meshFace) && !meshObjects.takes(face) && !bodyObjects.takes(meshFace));
+
   // The state a command starts with: defaults and a list's first rows.
   const CommandState start = modes.initialState();
   CHECK(start.text(QStringLiteral("distance")) == QStringLiteral("2 mm"));

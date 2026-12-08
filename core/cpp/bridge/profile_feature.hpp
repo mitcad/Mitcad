@@ -36,6 +36,11 @@ std::shared_ptr<geometry::Shape> hole_tool(rust::Str feature, const HoleInput& i
                                            const ShapeList& bodies);
 std::shared_ptr<geometry::Shape> modeled_thread(rust::Str feature, const geometry::Shape& body,
                                                 const ThreadInput& input);
+// The shell `shell` of a body threaded by `thread` whose wall follows the
+// thread (mitcad#3733, geometry::threaded_shell).
+std::shared_ptr<geometry::Shape> threaded_shell(rust::Str shell, rust::Str thread, const geometry::Shape& threaded,
+                                                const geometry::Shape& plain, const geometry::Shape& hollow_plain,
+                                                const ThreadInput& input, double wall);
 PlaneOutput face_plane(const geometry::Shape& shape, rust::Str face);
 CylinderOutput face_cylinder(const geometry::Shape& shape, rust::Str face);
 

@@ -213,6 +213,8 @@ fn sample() -> Drawing {
         lines: Vec::new(),
         explode: None,
         hidden: false,
+        scope: None,
+        frame: Default::default(),
     };
     let projected = DrawingView {
         id: 2,
@@ -239,6 +241,8 @@ fn sample() -> Drawing {
         lines: Vec::new(),
         explode: None,
         hidden: false,
+        scope: None,
+        frame: Default::default(),
     };
     let section = DrawingView {
         id: 3,
@@ -270,6 +274,8 @@ fn sample() -> Drawing {
         lines: Vec::new(),
         explode: None,
         hidden: false,
+        scope: None,
+        frame: Default::default(),
     };
     let detail = DrawingView {
         id: 4,
@@ -298,6 +304,8 @@ fn sample() -> Drawing {
         lines: Vec::new(),
         explode: None,
         hidden: false,
+        scope: None,
+        frame: Default::default(),
     };
     let mut sheet = DrawingSheet::new("Sheet1");
     sheet.views = vec![base, projected, section, detail];

@@ -1042,13 +1042,22 @@ pub(crate) fn source_curves<K: Kernel>(
     } else {
         "projection of"
     };
+    // In a saved assembly Position (mitcad#3395), a Position that cannot be
+    // used, an occurrence or a body that is gone: the projection keeps its
+    // last geometry and says why, as one whose source is gone.
+    let in_position = projection
+        .link
+        .as_ref()
+        .is_some_and(|l| l.position.is_some());
     let (component, moved) = match &projection.link {
-        Some(link) => {
-            let (component, t) = ctx
-                .linked(link)
-                .map_err(|e| format!("{what} {source}: {e}"))?;
-            (component, Some(t))
-        }
+        Some(link) => match ctx.linked(link) {
+            Ok((component, t)) => (component, Some(t)),
+            Err(e) if in_position => {
+                ctx.warn(format!("{what} {source}: {e}"));
+                return Ok(Vec::new());
+            }
+            Err(e) => return Err(format!("{what} {source}: {e}")),
+        },
         None => (ctx.component(), None),
     };
     // The sketch's plane where the source is.
@@ -1077,7 +1086,14 @@ pub(crate) fn source_curves<K: Kernel>(
             Some(shape) => vec![(body, shape)],
             None => return Ok(Vec::new()),
         },
-        (Some(body), None) => vec![(body, ctx.body_in(component, body)?)],
+        (Some(body), None) => match ctx.body_in(component, body) {
+            Ok(shape) => vec![(body, shape)],
+            Err(e) if in_position => {
+                ctx.warn(format!("{what} {source}: {e}"));
+                return Ok(Vec::new());
+            }
+            Err(e) => return Err(e),
+        },
         (None, _) => ctx.bodies_in(component),
     };
     let curves_of = |kernel: &K, shape: &K::Shape, name: &TopoName| match &plane {

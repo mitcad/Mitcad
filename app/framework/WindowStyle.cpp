@@ -20,6 +20,7 @@
 #include <QModelIndex>
 #include <QPainter>
 #include <QPen>
+#include <QPointF>
 #include <QProxyStyle>
 #include <QScrollBar>
 #include <QSizePolicy>
@@ -27,10 +28,12 @@
 #include <QStyleFactory>
 #include <QToolBar>
 #include <QTreeView>
+#include <QVariant>
 #include <QtLogging>
 
 #include "AutoselectPanel.hpp"
 #include "ChromeStyle.hpp"
+#include "DesignTags.hpp"
 #include "IconSizeStyle.hpp"
 #include "SelectionCreate.hpp"
 #include "Theme.hpp"
@@ -437,9 +440,30 @@ void PanelTitleBar::paintEvent(QPaintEvent*) {
     return; // a strip of the panel's surface, with the buttons
   }
   // A floating panel with the system's title bar (FloatingPanelWindow,
-  // mitcad#3259): its name is there, not a second time below it.
+  // mitcad#3259): its name is there, not a second time below it. Its
+  // design's tag dot and name are (mitcad#3634, framework/DesignTags.hpp),
+  // so that the panel says whose it is beside the dot, in either theme.
   if (m_dock->isWindow() && m_dock->windowType() == Qt::Window &&
       !m_dock->windowFlags().testFlag(Qt::FramelessWindowHint)) {
+    const QString design = m_dock->property(kDesignNameProperty).toString();
+    if (!m_dock->isFloating() || design.isEmpty()) {
+      return;
+    }
+    const QVariant tag = m_dock->property(kDesignTagProperty);
+    const QColor dot = designDotColor(tag.isValid() ? tag.toInt() : -1,
+                                      m_dock->property(kDesignColorProperty).value<QColor>(), palette());
+    QPainter painter(this);
+    painter.setFont(panelTitleFont(font()));
+    painter.setPen(windowColors(palette()).titleText);
+    const int diameter = uiIconSize(7);
+    int left = kTitleLeft;
+    if (dot.isValid()) {
+      paintDesignDot(painter, QPointF(left + diameter / 2.0, height() / 2.0), diameter, dot);
+      left += diameter + 6;
+    }
+    const QRect area(left, 0, std::max(0, width() - left - kTitleRight - 2 * kButton - 2 - m_extraWidth - 8), height());
+    painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter,
+                     painter.fontMetrics().elidedText(design, Qt::ElideRight, area.width()));
     return;
   }
   QPainter painter(this);

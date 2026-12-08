@@ -1,0 +1,12 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for the accepted picks of a geometric constraint in the Selection color (mitcad#3648, GitHub mitcad/Mitcad#1243): two free points that frame the view's fit; a construction arc through (-20, 5), (0, 25) and (20, 5) (centre (0, 5), radius 20) and a construction line from (30, -20) to (30, 20) beside its right end, the reporter's Tangent pair; two plain lines from (-30, -15) to (-10, -12) and from (-30, -25) to (-10, -20) for Parallel and Sketch Dimension."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30]},
+  {"cmd":"sketch.arc","sketch":"F1","mode":"three_point","start":[-20,5],"through":[0,25],"end":[20,5],"construction":true},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[30,-20],"end":[30,20],"construction":true},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-30,-15],"end":[-10,-12]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-30,-25],"end":[-10,-20]},
+  {"expect":{"feature":"F1","status":"ok"}}
+]

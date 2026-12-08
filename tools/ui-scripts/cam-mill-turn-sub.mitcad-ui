@@ -256,6 +256,11 @@ wait-log '^CAM sub-spindle drawn: Setup 1: Turn Facing 1 where it waits is not k
 wait-log '^CAM turret hits: Setup 1: 0$' 30
 wait-log '^CAM zones drawn: Setup 1: Turn Facing 1: 0 zone\(s\), 0 moving, 0 segments$' 30
 wait-log '^CAM turret drawn: Setup 1: Turn Facing 1: X 0 to 100, Z -20 to 20 from the tool$' 30
+# The readouts (mitcad#3629): the main spindle's facing in the setup's
+# G54, its first move a rapid; the holder and spindle (the turret, the
+# sub-spindle) and the zones there to show.
+wait-log '^CAM simulate run time: Setup 1: [0-9.]+ min; holder yes, zones yes$' 30
+wait-log '^CAM simulate readout: G54 main; tip [-0-9.]+, 0, [-0-9.]+ turning; rpm [0-9]+; feed rapid$' 30
 focus-dialog '^Simulate$'
 focus-widget camSimulateSlider
 key End
@@ -263,6 +268,14 @@ wait-log '^CAM sub-spindle drawn: Setup 1: Facing 1 at Z -5, [1-9][0-9]* segment
 wait-log '^CAM zones drawn: Setup 1: Facing 1: 1 zone\(s\), 1 moving, 4 segments$' 30
 wait-log '^CAM zone drawn: Setup 1: Facing 1: Sub guard at Z -65 to -5$' 30
 wait-log '^CAM turret drawn: Setup 1: Facing 1: X 0 to 60, Z -15 to 15 from the tool$' 30
+# After the hand-over: the hand-over's G55 on the sub-spindle.
+wait-log '^CAM simulate readout: G55 sub-spindle; tip [-0-9.]+, [-0-9.]+, [-0-9.]+; rpm [0-9]+; feed ([0-9.]+|rapid)$' 30
+mark
+button '^Machine zones$' camSimulateShowZones
+wait-log '^CAM simulate graphics: tool on, holder on, zones off, stock on$'
+button '^Machine zones$' camSimulateShowZones
+wait-log '^CAM simulate graphics: tool on, holder on, zones on, stock on$'
+focus-dialog '^Simulate$'
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'

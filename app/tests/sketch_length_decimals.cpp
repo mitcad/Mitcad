@@ -8,7 +8,10 @@
 // length unit with Sketch length decimal places beside it, each unit's
 // places kept while another is chosen and shown again when it is chosen
 // back, four for a unit without a choice, and only the changed places
-// sent. On Qt's offscreen platform.
+// sent. Beside them (mitcad#3618): Trim trailing zeros from sketch
+// lengths, Sketch angle decimal places and Trim trailing zeros from sketch
+// angles, as the design has them, at least one place while trimmed. On
+// Qt's offscreen platform.
 #include "UnitTests.hpp"
 #include "browser/UnitsDialog.hpp"
 #include "sketch/SketchLengthText.hpp"
@@ -16,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QHash>
 #include <QSpinBox>
@@ -124,6 +128,46 @@ void dialogTests() {
   CHECK(older.unit() == QStringLiteral("mm") && older.decimals() == 4);
   older.unitBox()->setCurrentText(QStringLiteral("ft"));
   CHECK(older.decimals() == 4);
+  // ... with fixed places, four for angles (mitcad#3618).
+  CHECK(!older.lengthTrim() && !older.angleTrim() && older.angleDecimals() == 4);
+  CHECK(older.angleDecimalsBox()->minimum() == 0 && older.angleDecimalsBox()->maximum() == 12);
+  CHECK(older.lengthTrimBox()->objectName() == QStringLiteral("unitsTrimLengths"));
+  CHECK(older.angleDecimalsBox()->objectName() == QStringLiteral("unitsAngleDecimals"));
+  CHECK(older.angleTrimBox()->objectName() == QStringLiteral("unitsTrimAngles"));
+}
+
+void numbersDialogTests() {
+  using mitcad::UnitsDialog;
+  const QStringList units{QStringLiteral("mm"), QStringLiteral("cm"), QStringLiteral("m"), QStringLiteral("in"),
+                          QStringLiteral("ft")};
+  // A design with two trimmed places for mm and angles (mitcad#3618).
+  UnitsDialog dialog(nullptr, units, QStringLiteral("mm"), {{QStringLiteral("mm"), 2}}, QStringLiteral("decimal"),
+                     true, 2, true);
+  CHECK(dialog.decimals() == 2 && dialog.lengthTrim());
+  CHECK(dialog.angleDecimals() == 2 && dialog.angleTrim());
+  // Trimmed: at least one place.
+  CHECK(dialog.decimalsBox()->minimum() == 1 && dialog.angleDecimalsBox()->minimum() == 1);
+  CHECK(dialog.changedDecimals().isEmpty());
+  // Trimming off allows none; the places stay.
+  dialog.lengthTrimBox()->setChecked(false);
+  dialog.angleTrimBox()->setChecked(false);
+  CHECK(dialog.decimalsBox()->minimum() == 0 && dialog.angleDecimalsBox()->minimum() == 0);
+  CHECK(!dialog.lengthTrim() && !dialog.angleTrim());
+  dialog.decimalsBox()->setValue(0);
+  dialog.angleDecimalsBox()->setValue(0);
+  CHECK(dialog.angleDecimals() == 0);
+  // On again: held to one place, which is what OK sends.
+  dialog.lengthTrimBox()->setChecked(true);
+  dialog.angleTrimBox()->setChecked(true);
+  CHECK(dialog.decimals() == 1 && dialog.angleDecimals() == 1);
+  CHECK(dialog.changedDecimals().value(QStringLiteral("mm")) == 1);
+  // A unit with no places of its own still shows four.
+  dialog.unitBox()->setCurrentText(QStringLiteral("in"));
+  CHECK(dialog.decimals() == 4);
+  // A saved zero shown while trimming: one, and sent as a change.
+  UnitsDialog zero(nullptr, units, QStringLiteral("mm"), {{QStringLiteral("mm"), 0}}, QStringLiteral("decimal"), true);
+  CHECK(zero.decimals() == 1);
+  CHECK(zero.changedDecimals().value(QStringLiteral("mm")) == 1);
 }
 
 } // namespace
@@ -131,6 +175,7 @@ void dialogTests() {
 int sketchLengthDecimalsTests() {
   textTests();
   dialogTests();
+  numbersDialogTests();
   return failures;
 }
 

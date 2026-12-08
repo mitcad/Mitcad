@@ -33,6 +33,9 @@ pub use plunge::{PLUNGE_CLEARANCE, Plunge};
 pub mod threading;
 // Tools placed on machines, read from and written to files (mitcad#2839).
 pub mod tool_files;
+// Parts nested on stock sheets, a setup per sheet (mitcad#3362).
+pub mod nest;
+pub use nest::{CamNest, NestSheetRef};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -49,8 +52,9 @@ use crate::topo::{EdgeName, FaceName, RegionKey};
 
 /// The version of the design file's `cam` section this build writes.
 pub const CAM_VERSION: u32 = 1;
-/// The most setups a design has.
-pub const MAX_SETUPS: usize = 64;
+/// The most setups a design has: a nest's job of many sheets has one per
+/// sheet (mitcad#3362).
+pub const MAX_SETUPS: usize = 500;
 /// The most operations a setup has.
 pub const MAX_OPERATIONS: usize = 256;
 /// The most machines a design keeps.
@@ -1225,6 +1229,11 @@ pub struct CamSetup {
     /// What a setup on a lathe adds (mitcad#1869).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lathe: Option<LatheSetup>,
+    /// The sheet of a nest it machines (mitcad#3362): its bodies are the
+    /// copies on the sheet and its stock the sheet's box (see
+    /// [`nest`]); `bodies` and `stock` are not used then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nest: Option<NestSheetRef>,
 }
 
 /// A lathe setup's own values (mitcad#1869, `docs/cam.md`, "Turning"):
@@ -1544,6 +1553,12 @@ pub enum Entry {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         radius: Option<CamValue>,
         angle: CamValue,
+        /// Helical Ramp Diameter (the tool center's circle, GitHub
+        /// #1254), taken in place of `radius` when given: the Pocket,
+        /// Adaptive Clearing and 3D Roughing panels write it, a saved
+        /// `radius` shown there doubled; the engine still takes a radius.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        diameter: Option<CamValue>,
     },
 }
 
@@ -1653,6 +1668,29 @@ pub enum OperationKind {
         /// nothing; left out, it stays at the floor.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lift_height: Option<CamValue>,
+        /// Direction "Both Ways" (GitHub #1254): a front from wall to
+        /// wall may be cut from its end back where that saves the way back
+        /// across cleared ground and the tool stays down; left out, every
+        /// front runs in the operation's direction as older designs cut.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        both_ways: bool,
+        /// Minimum Ramp Diameter (a length, more than 0): where
+        /// the helix down into a closed area would have to be made smaller
+        /// than this to fit, generating is refused in words, the area's
+        /// place shown; left out, the helix shrinks (or the tool plunges)
+        /// as older designs cut.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_ramp_diameter: Option<CamValue>,
+        /// Maximum Ramp Stepdown (a length, more than 0): the
+        /// most the helix goes down in one turn; left out, the ramping
+        /// angle alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_ramp_stepdown: Option<CamValue>,
+        /// Ramp Clearance Height (a length, 0 or more): how far
+        /// above each level's top the helix or ramp starts; left out, at
+        /// the top.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ramp_clearance: Option<CamValue>,
     },
     /// What earlier cutting left in a region: by `source`, what the bigger
     /// tool `from_tool` (its number) could not reach (the default, what
@@ -1735,6 +1773,8 @@ pub enum OperationKind {
     /// (`thread`, mitcad#2782) the depth left out is its form's, an X2
     /// left out a taper pipe thread's 1:16 from the X1 in use over the Z
     /// span in use; a Z End left out with no face its standard length.
+    /// `tip_radius` and `tip_corrected` (mitcad#3641): the insert's tip for
+    /// the depth left out, and whether it counts without a standard.
     TurnThread {
         #[serde(default)]
         side: TurnSide,
@@ -1755,6 +1795,22 @@ pub enum OperationKind {
         z_end: Option<CamValue>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         depth: Option<CamValue>,
+        /// Insert Tip Radius (a length, 0 or more; mitcad#3641): the
+        /// threading insert's tip radius for this operation in place of the
+        /// tool's, which sets how deep the depth left out is cut; 0 a sharp
+        /// tip. Left out, the tool's (a full-profile insert when it has
+        /// none).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tip_radius: Option<CamValue>,
+        /// Whether the depth left out without a standard is corrected for a
+        /// partial-profile insert's tip (mitcad#3641): true on an operation
+        /// made since or given an Insert Tip Radius
+        /// ([`OperationKind::settle_tip_correction`]). Left out (an
+        /// operation saved before) or false, a thread without a standard
+        /// is cut from the pitch alone whatever the tool's tip, as it was,
+        /// so that its program does not change.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tip_corrected: Option<bool>,
     },
     /// Router Edge milling (mitcad#2604, step 7): the cut of the Router
     /// Edge `feature` with the same router bit, its centre run along the
@@ -1849,6 +1905,36 @@ impl OperationKind {
                 | OperationKind::TurnPartOff { .. }
                 | OperationKind::TurnThread { .. }
         )
+    }
+
+    /// A Turn Threading's `tip_corrected` as it is set or edited
+    /// (mitcad#3641), `before` the kind it replaces (none for a new
+    /// operation): left out, a new thread takes up the partial-profile
+    /// correction without a standard and an edited one keeps what it had,
+    /// so that an operation saved before keeps its program through an
+    /// edit of its other values; an Insert Tip Radius given takes it up,
+    /// and keeps it once cleared. Loading a file does not come here: an
+    /// operation saved before reads as it was.
+    pub fn settle_tip_correction(&mut self, before: Option<&OperationKind>) {
+        let OperationKind::TurnThread {
+            tip_radius,
+            tip_corrected,
+            ..
+        } = self
+        else {
+            return;
+        };
+        if tip_corrected.is_none() {
+            *tip_corrected = match before {
+                Some(OperationKind::TurnThread {
+                    tip_corrected: had, ..
+                }) => *had,
+                _ => Some(true),
+            };
+        }
+        if tip_radius.is_some() {
+            *tip_corrected = Some(true);
+        }
     }
 
     /// Whether it machines the bodies' surfaces (3-axis), from their
@@ -2215,9 +2301,16 @@ impl CamOperation {
         }
         match &self.entry {
             Some(Entry::Ramp { angle }) => out.push((angle, Angle)),
-            Some(Entry::Helix { radius, angle }) => {
+            Some(Entry::Helix {
+                radius,
+                angle,
+                diameter,
+            }) => {
                 if let Some(radius) = radius {
                     out.push((radius, Length));
+                }
+                if let Some(diameter) = diameter {
+                    out.push((diameter, Length));
                 }
                 out.push((angle, Angle));
             }
@@ -2266,9 +2359,15 @@ impl CamOperation {
                 min_cutting_radius,
                 no_engagement_feed,
                 lift_height,
+                min_ramp_diameter,
+                max_ramp_stepdown,
+                ramp_clearance,
                 ..
             } => {
                 out.extend(lift_height.iter().map(|v| (v, Length)));
+                out.extend(min_ramp_diameter.iter().map(|v| (v, Length)));
+                out.extend(max_ramp_stepdown.iter().map(|v| (v, Length)));
+                out.extend(ramp_clearance.iter().map(|v| (v, Length)));
                 out.extend(max_engagement.iter().map(|v| (v, Angle)));
                 out.extend(optimal_load.iter().map(|v| (v, Length)));
                 out.extend(min_cutting_radius.iter().map(|v| (v, Length)));
@@ -2289,11 +2388,12 @@ impl CamOperation {
                 z_start,
                 z_end,
                 depth,
+                tip_radius,
                 ..
             } => {
                 out.push((pitch, Length));
                 out.extend(
-                    [diameter, diameter_end, z_start, z_end, depth]
+                    [diameter, diameter_end, z_start, z_end, depth, tip_radius]
                         .into_iter()
                         .flatten()
                         .map(|v| (v, Length)),
@@ -2356,9 +2456,16 @@ impl CamOperation {
         }
         match &mut self.entry {
             Some(Entry::Ramp { angle }) => out.push((angle, Angle)),
-            Some(Entry::Helix { radius, angle }) => {
+            Some(Entry::Helix {
+                radius,
+                angle,
+                diameter,
+            }) => {
                 if let Some(radius) = radius {
                     out.push((radius, Length));
+                }
+                if let Some(diameter) = diameter {
+                    out.push((diameter, Length));
                 }
                 out.push((angle, Angle));
             }
@@ -2408,9 +2515,15 @@ impl CamOperation {
                 min_cutting_radius,
                 no_engagement_feed,
                 lift_height,
+                min_ramp_diameter,
+                max_ramp_stepdown,
+                ramp_clearance,
                 ..
             } => {
                 out.extend(lift_height.iter_mut().map(|v| (v, Length)));
+                out.extend(min_ramp_diameter.iter_mut().map(|v| (v, Length)));
+                out.extend(max_ramp_stepdown.iter_mut().map(|v| (v, Length)));
+                out.extend(ramp_clearance.iter_mut().map(|v| (v, Length)));
                 out.extend(max_engagement.iter_mut().map(|v| (v, Angle)));
                 out.extend(optimal_load.iter_mut().map(|v| (v, Length)));
                 out.extend(min_cutting_radius.iter_mut().map(|v| (v, Length)));
@@ -2428,11 +2541,12 @@ impl CamOperation {
                 z_start,
                 z_end,
                 depth,
+                tip_radius,
                 ..
             } => {
                 out.push((pitch, Length));
                 out.extend(
-                    [diameter, diameter_end, z_start, z_end, depth]
+                    [diameter, diameter_end, z_start, z_end, depth, tip_radius]
                         .into_iter()
                         .flatten()
                         .map(|v| (v, Length)),
@@ -2563,6 +2677,10 @@ pub struct CamState {
     /// `cam_setups`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub posted: Vec<PostBaseline>,
+    /// Parts nested on stock sheets (mitcad#3362), each sheet machined by
+    /// a setup of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nests: Vec<CamNest>,
 }
 
 impl Default for CamState {
@@ -2574,6 +2692,7 @@ impl Default for CamState {
             next_id: 1,
             posts: Vec::new(),
             posted: Vec::new(),
+            nests: Vec::new(),
         }
     }
 }
@@ -2581,7 +2700,15 @@ impl Default for CamState {
 impl CamState {
     /// Nothing to save: the file leaves the section out.
     pub fn is_empty(&self) -> bool {
-        self.machines.is_empty() && self.setups.is_empty() && self.posts.is_empty()
+        self.machines.is_empty()
+            && self.setups.is_empty()
+            && self.posts.is_empty()
+            && self.nests.is_empty()
+    }
+
+    /// A nest by its id (mitcad#3362).
+    pub fn nest(&self, id: u32) -> Option<&CamNest> {
+        self.nests.iter().find(|n| n.id == id)
     }
 
     /// A post of the user's own the design keeps, by its id.
@@ -2711,6 +2838,24 @@ impl CamState {
                 if !ids.insert(op.id) {
                     return Err("two setups or operations have the same id".to_owned());
                 }
+            }
+        }
+        // Nests (mitcad#3362): their own ids and names, their setups' sheets
+        // theirs.
+        for (i, nest) in self.nests.iter().enumerate() {
+            nest.check()?;
+            if self.nests[..i].iter().any(|n| n.id == nest.id) {
+                return Err("two nests have the same id".to_owned());
+            }
+        }
+        for setup in &self.setups {
+            if let Some(sheet) = &setup.nest
+                && self.nest(sheet.nest).is_none()
+            {
+                return Err(format!(
+                    "the setup {} machines a nest the design does not keep",
+                    setup.name
+                ));
             }
         }
         self.next_id = self.next_id.max(self.largest_id() + 1);
@@ -3233,7 +3378,8 @@ impl CamOperationInput {
         if let Some(name) = self.name {
             op.name = name.trim().to_owned();
         }
-        if let Some(kind) = self.kind {
+        if let Some(mut kind) = self.kind {
+            kind.settle_tip_correction(Some(&op.kind));
             op.kind = kind;
         }
         if let Some(tool) = self.tool {

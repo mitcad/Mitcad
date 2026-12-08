@@ -81,9 +81,14 @@ endpoint, a local model), and the account failure the chat met, if any
 (**· your organization has disabled access**). MitCad checks every agent
 found when the panel opens.
 
-Choosing another one starts a new conversation in it (the agents do not
-share what was said), and MitCad uses it from then on, also after a
-restart. **Preferences › AI Assistants › Chat › Agent** chooses it too.
+Choosing another agent keeps the conversation visible. The panel says
+where the next message will go and what context will be available. That
+message resumes a compatible session if it covers the current
+conversation. Otherwise the agent starts a session with the stored
+conversation as context, within the history limit. Changing the selection
+and changing it back before sending leaves a compatible session
+available. Open the list to select an agent. Scrolling over the closed
+list or pressing its Up or Down arrow leaves the selection alone.
 
 The assistant indicator's menu lists the same agents under **Outgoing
 connections**, each with its state and a checkmark. Uncheck one to take it
@@ -368,11 +373,27 @@ the same way (the history keeps each call as before;
   note after its change, in the same undo step; you resolve them in the
   Comments panel ([MCP: Comments for agents](mcp.md#comments-for-agents)).
 - **View**: a picture of the view goes with the message.
-- **Attach Image…** (the button beside **View**), or a picture dropped or
-  pasted on the message field: your own pictures go with the message
-  (see [Pictures of your own](#pictures-of-your-own)).
-- While the agent works the button is **Stop** (also Esc in the field). A
-  message you send meanwhile waits and goes when the agent is done.
+- **Attach File…** (the button beside **View**), or a picture, an SVG
+  drawing or a PDF file dropped or pasted on the message field: your own
+  pictures, drawings and PDF pages go with the message (see
+  [Pictures of your own](#pictures-of-your-own)).
+- While the agent works, **Send** (Enter) submits a correction. The agent
+  can receive it between tool calls or at the next safe opportunity. If
+  the agent cannot take a correction, MitCad holds it for the next turn.
+- **Queue for Next Turn** (Ctrl+Shift+Enter, Command+Shift+Enter on macOS)
+  sends follow-ups in order, one per turn after a successful reply.
+- **Stop** (Esc) pauses unsent messages and denies any waiting approval.
+  **Stop and Send** (Ctrl+Enter, Command+Enter on macOS) pauses the other
+  messages and sends the chosen message after the running turn and its
+  undo merge settle. A stop that cannot be confirmed leaves it paused.
+- Select a waiting message to edit, delete, send or refresh its attachments.
+  Up in an empty composer recalls the latest unsent message with its
+  attachments for editing. **Refresh Attachments** captures the current
+  selection, comments and view. Waiting, edits and recall preserve the
+  original snapshot until you refresh it.
+- Failed turns, agent exits and account errors pause unsent messages for
+  manual recovery. A message with uncertain delivery remains in the
+  conversation with its status. MitCad never resends it automatically.
 - **New conversation** (the + in the header) starts over: the agent no
   longer sees what was said before.
 - The assistant indicator says **Claude Code working** (**Codex working**)
@@ -385,18 +406,60 @@ and none of your other MCP servers.
 
 ### Pictures of your own
 
-A photo of a part, a scanned drawing, a hand sketch or a screenshot of a
-data sheet can go with a message (mitcad#3312): drop a PNG or JPEG file
-on the message field, paste a picture (a screenshot, a copied image; a
-copy that carries text too, such as a table, pastes its text), or choose
-**Attach Image…** beside **View**. The pictures wait above the field as
+A photo of a part, a scanned drawing, a hand sketch, a 2D engineering
+drawing or a screenshot of a data sheet can go with a message
+(mitcad#3312, mitcad#3550): drop a PNG, JPEG, WebP, SVG or PDF file on
+the message field, paste a picture (a screenshot, a copied image; a copy
+that carries text too, such as a table, pastes its text), a copied file,
+or an SVG drawing or a PDF document copied as such, or choose **Attach
+File…** beside **View**. The pictures wait above the field as
 thumbnails, numbered in the order they came, with their names: the
 numbers do not change while they wait, so "picture 2" in your message
 means the second one. A click on a thumbnail enlarges it, the cross
 beside it removes it. Attaching sends nothing and changes nothing in the
 design; the pictures go with your next message and then leave the field.
-Other files (CAD or vector files, PDF files) are not taken as pictures,
-and the agent is never given a file's path.
+Other files (CAD files, DXF drawings) are not taken, and the agent is
+never given a file's path.
+
+PNG and JPEG files go as they are. The other files are made into
+pictures on your computer before they wait above the field, so that
+every agent that reads pictures can read them:
+
+- **WebP**: the photo decoded (the first frame of an animated one), and
+  scaled down to 4096 pixels on its longer side when it is larger.
+- **SVG**: the drawing rendered on white at 200 dots per inch of its own
+  size (an A4 sheet in millimetres becomes 1654 × 2339 pixels), its
+  longer side at least 1600 and at most 4096 pixels: 2.5 mm dimension and
+  tolerance text is about 20 pixels high. The drawing's own content only;
+  a picture it links from elsewhere is not fetched.
+- **PDF**: a file of one page is that page; for a file of more pages
+  **Attach PDF Pages** asks which ones (all of them when they fit in the
+  message, else the first; type page numbers and ranges such as `1,
+  3-5`, in the order you want them). Each page is rendered as an SVG
+  drawing is, with its markups, a scanned page as it was scanned, and is
+  a picture of its own named with its page number ("datasheet.pdf page
+  3"). A PDF file protected by a password cannot be read.
+
+A made picture is PNG, or JPEG when the PNG would be larger than a
+picture may be (a scanned page, a photo). Its name is the file's, with
+the page number for a PDF page; the agent is told these names, so "page
+3 of the datasheet" means the same to it as to you. The limits of the
+files, applied before anything is decoded or rendered
+(`core/mcp/src/chat/references.rs`):
+
+| Limit | Value |
+|---|---|
+| A WebP, SVG or PDF file's size | 32 MB |
+| A WebP photo's pixels | 64 million (read from its header) |
+| A made picture's longer side | at most 4096 pixels; a drawing at least 1600 |
+| PDF pages of one file | as many as the message still has room for |
+
+A file that cannot be read (a damaged file, a PDF with a password, a file
+that is too large, a page that cannot fit within a picture's limits even
+as JPEG) is not attached: the line under the pictures says why, and the
+text you wrote and the pictures attached before it stay. Reading WebP
+needs Qt's WebP image plugin and PDF Qt PDF; a build without them says
+so when such a file is attached.
 
 To keep a picture in the design as well, right-click its thumbnail
 (mitcad#3438). **Add Comment with Picture…** opens **Add Comment** with
@@ -407,7 +470,9 @@ pick a plane or a planar face and click OK. Each adds one undo step, and
 only when you click OK: cancel the panel and the design stays as it was.
 The limits are the same as for the panel's own **Attach Image…** and
 **Choose Image…**, and the picture stays attached to your message, with
-the text you wrote.
+the text you wrote. A picture made from a WebP, SVG or PDF file goes as
+the picture it is, named after its file (`drawing.png`,
+`datasheet-page-3.png`).
 
 The pictures go after the message, and after the picture of the view when
 **View** is on, each with its real type (a JPEG as `image/jpeg`, whatever
@@ -493,6 +558,19 @@ agent goes on with it (Claude Code resumes its session, Codex its
 thread); if the agent no longer has it, a new one starts beside the shown
 history, and the panel says so.
 
+Use **… › Earlier Conversations of This Design…** to reopen a local
+conversation. The list shows dates, message counts and a preview. The
+conversation you leave stays available, and your next message continues
+the one you reopened. The chosen conversation is shown again when the
+design reopens.
+
+Use **New Conversation…** or **+** to start a conversation. Both ask
+before leaving a conversation with messages. You can turn this
+confirmation off in **Preferences › AI Assistants › Chat**. **Clear
+History of This Design…** always asks before removing the local
+conversations for the design. A conversation saved with the design file
+can still be restored from that file.
+
 The new session is not left without the conversation: before your message
 it is given the stored messages of this design's current conversation
 (Claude Code, Codex and a custom command; mitcad#2927). They go oldest
@@ -504,8 +582,7 @@ comments and view picture follow once, after it. The newest part is given
 when the whole conversation is too long (about 24,000 characters at
 most), and the panel's notice says whether the earlier messages were given
 and whether older ones were left out. Nothing is given from an earlier
-conversation (before **New conversation** or another agent), from other
-designs, or when the history is off or empty; the notice then only says
+conversation, from other designs, or when the history is off or empty; the notice then only says
 that a new conversation started. The agents' own session ids are never in
 it. An API agent goes on from the transcript MitCad keeps for it; when that
 transcript is gone, its new conversation starts without the earlier
@@ -578,7 +655,7 @@ conversation, while the agent is idle). A question says first that the
 conversation is saved in readable form: anyone who has the file can read
 it.
 
-- What is saved: every stored entry since the last **New Conversation**,
+- What is saved: every stored entry of the current conversation,
   also those older than the panel shows, each with its role (you, the
   agent, a tool call with its summary and whether it failed, a notice),
   its time and its agent. Conversations before the last New Conversation,

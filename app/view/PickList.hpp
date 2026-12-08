@@ -4,6 +4,7 @@
 #include <vector>
 
 #include <QPoint>
+#include <QPointer>
 #include <QRect>
 #include <QString>
 #include <QStringList>
@@ -47,6 +48,13 @@ public:
   // out of sight.
   QRect rowRect(int row) const;
   int hoveredRow() const { return m_hovered; }
+  // A widget shown with the list (the close-up of Move/Copy's point picks,
+  // mitcad#3544, PickCloseUp.hpp): a press on it does not close the list;
+  // null: none.
+  void setCompanion(QWidget* companion) { m_companion = companion; }
+  // The row the pointer over the companion is over, as if over the row
+  // (rowHovered; -1: none).
+  void hoverRow(int row) { setHovered(row); }
 
 signals:
   void rowHovered(int row);
@@ -74,6 +82,7 @@ private:
   int m_hovered = -1;
   int m_pressed = -1;   // the row a press on the list began on
   bool m_filtering = false;
+  QPointer<QWidget> m_companion;
 };
 
 } // namespace mitcad

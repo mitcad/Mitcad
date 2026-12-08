@@ -429,6 +429,87 @@ builds; with the boss it fails with Failure_Stripe, contour 1 (MitCad says
    on the contact's face (a boss's foot) across the spine, not a narrow
    face the blend can cut.
 
+### The top loop at the closing point, traced further (mitcad#3576, second round)
+
+The stress run after port patch 3576 (mitcad-cli built from the branch
+before mitcad#3616 merged) still refused S0535, S5996 (the top loop rounded
+0.28, the notch 2e-5 and 1e-4 clear of the closing point), S7772, S7922
+(chamfered 0.4 across, 0.2 down, the same two places) and S8631 (the
+hollow's top loop rounded 0.1, the 1e-4 place). Rebuilt in the OCCT lab on
+the port chain of dev 40103d819d (the plate of lab case
+`3433-rim-sliver-between-seam-and-notch`, `mitcadblend`/`mitcadchamf` of
+every top edge, `MITCAD_TRACE_FILLET_WALK`): all four roundings and
+chamfers fail there too, so the refusals stand on current dev; with the
+notch 1.5 from the closing point both are the plate's dressup less the
+notch exactly.
+
+The stripe is the long top edge and the sliver (closing point to the
+notch) as one spine, 0 to 2104.07005. Its first piece walks from the
+notch's far side round the plate to the side's seam (w 2104.07001, the
+side's contact on the seam, at (500, 0, 0.72) for the rounding); the end
+piece starts there and has 4e-5 of spine (2e-4 at the 1e-4 place) before
+the notch wall's vertical edge on the side.
+
+1. **First wrong point: `ChFi3d_Builder::ComputeData` of the end piece.**
+   Its first walk is right: the first step leaves the side's face, is
+   halved down to under twice the guide's tolerance (3.75e-5), and port
+   patch 1802's rule ends the walk on the notch wall's edge, two sections
+   (w 2104.07001 to 2104.07005, the side's contact from the seam to
+   (499.999998, 0.000020)). `ComputeData` wants four sections (`nbptmin`)
+   and walks the piece again with steps of a fifth of it (8e-6) and the
+   guide's tolerance shrunk alike (1.6e-6). At that scale the first step's
+   contact on the side classifies ON (the seam and the notch's edge are
+   2e-5 apart, both within the classification's tolerance of the start),
+   and 1802's rule takes only a step that is OUT on one face: the step is
+   halved to nothing and the walk drags ("the walk drags", 1 point; the
+   stripe's path fails, MitCad's "the rounding along an edge stops part of
+   the way"). The trace of the walk's first steps shows this at both
+   places, for the rounding and the chamfer.
+2. Tried in the lab, not kept: a piece whose walk runs from one
+   restriction to another with both contacts within four times the 3d
+   tolerance (`tolapp3d`) kept as first walked. Every item's stripe is then
+   computed, and the end at the notch's near vertex fails next: its corner
+   needs the end piece carried across the seam into the piece before it,
+   port patch 3304's `WalkedAcrossSeamAtEnd`, which refuses for two
+   reasons: it measures the end piece with its run-on past the notch (the
+   top's contact runs on over the guide's extension to w 2775, kept for the
+   join over the notch), and the side's surface is not periodic. With both
+   lifted (the stretch counted up to where the side's contact meets the
+   notch's edge; the merged walk on a periodic copy of the side, the
+   extrusion of the clamped closed curve made periodic, the same geometry
+   and parameters) the merge runs, but the bodies are wrong: the chamfer at
+   the 1e-4 place is one solid valid by checkshape but self-interfering
+   (bopcheck), 0.0217 mm3 short of the plate's chamfer less the notch (the
+   notch's own edge bevelled: the corners' reading, not the join's); the
+   rounding there is an invalid solid; at the 2e-5 place the rounding's
+   merge finds no guide holding the run-on's end (2775; the guide ends at
+   2747), and without the merge the rounding is an invalid solid 17.27 mm3
+   off in a box at the notch.
+3. Port patch 2970's join of the stripe's two ends over the notch
+   (`JoinOverNarrowFaceFrom`) fails at both places, as with the notch 1.5
+   away, where the result comes from the corners at the notch's vertices.
+   At the closing point its guide (the ball centres of the end piece) has
+   too few centres past the other end's (the end piece is 4e-5 long);
+   sampled on into the piece before it (four widths), the guide is built
+   and the join's walk on the side's unbounded surface fails (that surface
+   stops at the seam).
+4. The same plate with its outline made periodic in DRAW (the clamped
+   curve's `setperiodic`, its closing knot removed or kept) does not help:
+   the end piece drags the same way, and with the notch away the dressups
+   come out invalid. MitCad's closed fitted spline stays clamped
+   (core/solver/src/spline.rs, `interpolate_with`).
+
+What is needed, not tried yet: at the side's seam the seam and the notch
+wall's edge are one restriction within the tolerance (2e-5 and 1e-4 apart
+against the 3d tolerance of 1e-4). The first piece's end section, its
+contact on the seam, should end the stripe on the notch's edge (its arc
+taken as that edge, as the piece with the notch away ends), with no piece
+of its own between them; the end's corner and the join over the notch
+then see the same end as with the notch 1.5 away, the seam inside the
+first piece's last section. S8631's loop (the hollow's top, the 0.0001
+edge from the closing point to the notch) has the same end; its refusal
+names the same failed walk (not rebuilt in this round).
+
 ## Tests
 
 - geometry.port.3172 (geometry/tests/port/p3172-notched-plate-rim-and-cap.cpp,

@@ -78,6 +78,13 @@ runs() {
   RUNS=$(python3 "$STATS" --line-runs "$DIR/$2.png" $(sheet_at "$3" "$5") $(sheet_at "$4" "$5")) ||
     ui_fail "could not read $DIR/$2.png"
   echo "     $1 (sheet x $3 to $4, y $5): $RUNS"
+  # The zoom is centred on these lines and they are at most 150 pixels to
+  # either side of it: fewer pixels read means the measurement itself went
+  # wrong (mitcad#3512: an awk error left every segment empty and the
+  # script passed with nothing judged).
+  if [ "$(field sampled)" -lt 20 ]; then
+    problem "$2: $1 not measured ($(field sampled) pixels read along it)"
+  fi
 }
 field() { printf '%s' "$RUNS" | sed -n "s/.*\"$1\": \([0-9.]*\).*/\1/p"; }
 problem() {
@@ -89,7 +96,7 @@ problem() {
 dashed() {
   local mm least
   mm=$(awk -v a="$4" -v b="$5" -v s="$(field sampled)" -v l="$(field length)" \
-    'BEGIN { printf "%.1f", l > 0 ? (b - a) * s / l : 0 }')
+    'BEGIN { printf "%.1f", (l > 0 ? (b - a) * s / l : 0) }')
   if awk -v m="$mm" -v p="$2" 'BEGIN { exit !(m < 2 * p) }'; then
     echo "     $1: $mm mm on the screen, too short to judge"
     return
@@ -126,7 +133,7 @@ measure() {
   local half x0 x1
   half=$(awk -v a="$(sheet_at 135 228)" -v b="$(sheet_at 155 228)" 'BEGIN {
     split(a, p, " "); split(b, q, " "); s = sqrt((q[1] - p[1]) ^ 2 + (q[2] - p[2]) ^ 2) / 20
-    h = s > 0 ? 150 / s : 30; printf "%.2f", h > 30 ? 30 : h }')
+    h = (s > 0 ? 150 / s : 30); printf "%.2f", (h > 30 ? 30 : h) }')
   x0=$(awk -v h="$half" 'BEGIN { printf "%.2f", 145 - h }')
   x1=$(awk -v h="$half" 'BEGIN { printf "%.2f", 145 + h }')
   runs "hidden run" "$1" "$x0" "$x1" 228

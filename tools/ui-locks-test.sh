@@ -93,9 +93,11 @@ in_git() {
   git -C "$folder" "$@"
 }
 
-# A failure shows the end of every instance's log.
+# A failure shows the end of every instance's log (ui_fail_begin and
+# ui_fail_end: also when it happens inside a subshell, mitcad#3688).
 ui_fail() {
   local instance name file
+  ui_fail_begin
   echo "FAIL: $1"
   for instance in $UI_INSTANCES; do
     name="UI_INSTANCE_${instance}_LOG"
@@ -106,7 +108,7 @@ ui_fail() {
       grep -avE '^(Ribbon|Timeline|Browser|View area|View home|Body F|Layout grid|Sync [0-9]|\[New|\[Thread)' | tail -40
     ui_keep_log "$file" "$instance"
   done
-  exit 1
+  ui_fail_end
 }
 
 # file_d3 project-file: d3 of a design ([value]).

@@ -9,50 +9,31 @@
     "part_number": "BR20STB",
     "supplier_url": "https://www.motedis.com/en/Connection-Angle-20-steel-black",
     "designation": "Steel connection angle 20, {Finish}",
-    "rows": [
-      {
-        "name": "black",
-        "select": {"Finish":"black"},
-        "values": {},
-        "part_number": "BR20STB",
-        "supplier_url": "https://www.motedis.com/en/Connection-Angle-20-steel-black",
-        "designation": "Steel connection angle 20, black"
-      },
-      {
-        "name": "galvanised",
-        "select": {"Finish":"galvanised"},
-        "values": {},
-        "part_number": "BR20STS",
-        "supplier_url": "https://www.motedis.com/en/Steel-Connection-Angle-galvanised-20",
-        "designation": "Steel connection angle 20, galvanised",
-        "source": "mechanical-basics/Steel-Connection-Angle-galvanised-20/Motedis-BR20STS/Motedis_BR20STS.stp"
-      }
-    ],
+    "rows": [{"name":"black","select":{"Finish":"black"},"values":{},"part_number":"BR20STB","supplier_url":"https://www.motedis.com/en/Connection-Angle-20-steel-black","designation":"Steel connection angle 20, black"},{"name":"galvanised","select":{"Finish":"galvanised"},"values":{},"part_number":"BR20STS","supplier_url":"https://www.motedis.com/en/Steel-Connection-Angle-galvanised-20","designation":"Steel connection angle 20, galvanised","source":"mechanical-basics/Steel-Connection-Angle-galvanised-20/Motedis-BR20STS/Motedis_BR20STS.stp"}],
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":5,"grid":20},{"type":"B","slot":6,"grid":20}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"5.5 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"5.5 mm"}
+      ],
       "connector": {
         "junctions": ["L","T"],
         "space": "inner_corner",
         "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
         "fasteners": [
-          {
-            "frame": "mount_a",
-            "nut": {"library":"mitcad-parts","component":"tnut-i5-spring","config":"M5"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M5x8"}
-          },
-          {
-            "frame": "mount_b",
-            "nut": {"library":"mitcad-parts","component":"tnut-i5-spring","config":"M5"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M5x8"}
-          }
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-i5-spring","config":"M5"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M5x8"},"frames":["mount_a_hole_1"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i5-spring","config":"M5"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M5x8"},"frames":["mount_b_hole_1"]}
         ]
       }
     },
     "frames": [
       {"name":"mount_a","origin":[0,10,-10],"z":[1,0,0],"x":[0,0,-1],"kind":"face"},
-      {"name":"mount_b","origin":[-10,10,0],"z":[0,0,1],"x":[-1,0,0],"kind":"face"}
+      {"name":"mount_b","origin":[-10,10,0],"z":[0,0,1],"x":[-1,0,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[0,10,-10],"z":[1,0,0],"x":[0,0,-1],"kind":"hole","diameter":"5.5 mm"},
+      {"name":"mount_b_hole_1","origin":[-10,10,0],"z":[0,0,1],"x":[-1,0,0],"kind":"hole","diameter":"5.5 mm"}
     ]
   },
   {
@@ -65,50 +46,31 @@
     "part_number": "BR30STS",
     "supplier_url": "https://www.motedis.com/en/Connection-Angle-30-B-Type-slot-8",
     "designation": "Steel connection angle 30 B-type slot 8, {Finish}",
-    "rows": [
-      {
-        "name": "galvanised",
-        "select": {"Finish":"galvanised"},
-        "values": {},
-        "part_number": "BR30STS",
-        "supplier_url": "https://www.motedis.com/en/Connection-Angle-30-B-Type-slot-8",
-        "designation": "Steel connection angle 30 B-type slot 8, galvanised"
-      },
-      {
-        "name": "black",
-        "select": {"Finish":"black"},
-        "values": {},
-        "part_number": "BR30STB",
-        "supplier_url": "https://www.motedis.com/en/Connection-Angle-30-Black-B-Type",
-        "designation": "Steel connection angle 30 B-type slot 8, black",
-        "source": "mechanical-basics/Connection-Angle-30-Black-B-Type/Motedis-BR30STB/Motedis_BR30STB.stp"
-      }
-    ],
+    "rows": [{"name":"galvanised","select":{"Finish":"galvanised"},"values":{},"part_number":"BR30STS","supplier_url":"https://www.motedis.com/en/Connection-Angle-30-B-Type-slot-8","designation":"Steel connection angle 30 B-type slot 8, galvanised"},{"name":"black","select":{"Finish":"black"},"values":{},"part_number":"BR30STB","supplier_url":"https://www.motedis.com/en/Connection-Angle-30-Black-B-Type","designation":"Steel connection angle 30 B-type slot 8, black","source":"mechanical-basics/Connection-Angle-30-Black-B-Type/Motedis-BR30STB/Motedis_BR30STB.stp"}],
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":8,"grid":30}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"6.5 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"6.5 mm"}
+      ],
       "connector": {
         "junctions": ["L","T"],
         "space": "inner_corner",
         "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
         "fasteners": [
-          {
-            "frame": "mount_a",
-            "nut": {"library":"mitcad-parts","component":"tnut-b8","config":"M6"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M6x12"}
-          },
-          {
-            "frame": "mount_b",
-            "nut": {"library":"mitcad-parts","component":"tnut-b8","config":"M6"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M6x12"}
-          }
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-b8","config":"M6"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M6x12"},"frames":["mount_a_hole_1"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-b8","config":"M6"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M6x12"},"frames":["mount_b_hole_1"]}
         ]
       }
     },
     "frames": [
       {"name":"mount_a","origin":[0,15,-15],"z":[1,0,0],"x":[0,0,-1],"kind":"face"},
-      {"name":"mount_b","origin":[-15,15,0],"z":[0,0,1],"x":[-1,0,0],"kind":"face"}
+      {"name":"mount_b","origin":[-15,15,0],"z":[0,0,1],"x":[-1,0,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[0,15,-15],"z":[1,0,0],"x":[0,0,-1],"kind":"hole","diameter":"6.5 mm"},
+      {"name":"mount_b_hole_1","origin":[-15,15,0],"z":[0,0,1],"x":[-1,0,0],"kind":"hole","diameter":"6.5 mm"}
     ]
   },
   {
@@ -121,50 +83,31 @@
     "part_number": "BR40STB",
     "supplier_url": "https://www.motedis.com/en/Steel-Connection-Angle-40-black-I-Type-slot-8",
     "designation": "Steel connection angle 40 I-type slot 8, {Finish}",
-    "rows": [
-      {
-        "name": "black",
-        "select": {"Finish":"black"},
-        "values": {},
-        "part_number": "BR40STB",
-        "supplier_url": "https://www.motedis.com/en/Steel-Connection-Angle-40-black-I-Type-slot-8",
-        "designation": "Steel connection angle 40 I-type slot 8, black"
-      },
-      {
-        "name": "galvanised",
-        "select": {"Finish":"galvanised"},
-        "values": {},
-        "part_number": "BR40STS",
-        "supplier_url": "https://www.motedis.com/en/Steel-Connection-Angle-40-galvanised",
-        "designation": "Steel connection angle 40 I-type slot 8, galvanised",
-        "source": "mechanical-basics/Steel-Connection-Angle-40-galvanised/Motedis-BR40STS/Motedis_BR40STS.stp"
-      }
-    ],
+    "rows": [{"name":"black","select":{"Finish":"black"},"values":{},"part_number":"BR40STB","supplier_url":"https://www.motedis.com/en/Steel-Connection-Angle-40-black-I-Type-slot-8","designation":"Steel connection angle 40 I-type slot 8, black"},{"name":"galvanised","select":{"Finish":"galvanised"},"values":{},"part_number":"BR40STS","supplier_url":"https://www.motedis.com/en/Steel-Connection-Angle-40-galvanised","designation":"Steel connection angle 40 I-type slot 8, galvanised","source":"mechanical-basics/Steel-Connection-Angle-40-galvanised/Motedis-BR40STS/Motedis_BR40STS.stp"}],
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":8,"grid":40}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"8.5 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"8.5 mm"}
+      ],
       "connector": {
         "junctions": ["L","T"],
         "space": "inner_corner",
         "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
         "fasteners": [
-          {
-            "frame": "mount_a",
-            "nut": {"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          },
-          {
-            "frame": "mount_b",
-            "nut": {"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          }
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_a_hole_1"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1"]}
         ]
       }
     },
     "frames": [
       {"name":"mount_a","origin":[0,20,-20],"z":[1,0,0],"x":[0,0,-1],"kind":"face"},
-      {"name":"mount_b","origin":[-20,20,0],"z":[0,0,1],"x":[-1,0,0],"kind":"face"}
+      {"name":"mount_b","origin":[-20,20,0],"z":[0,0,1],"x":[-1,0,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[0,20,-20],"z":[1,0,0],"x":[0,0,-1],"kind":"hole","diameter":"8.5 mm"},
+      {"name":"mount_b_hole_1","origin":[-20,20,0],"z":[0,0,1],"x":[-1,0,0],"kind":"hole","diameter":"8.5 mm"}
     ]
   },
   {
@@ -177,50 +120,31 @@
     "part_number": "BR45STB",
     "supplier_url": "https://www.motedis.com/en/Steel-angle-45-black",
     "designation": "Steel connection angle 45 B-type slot 10, {Finish}",
-    "rows": [
-      {
-        "name": "black",
-        "select": {"Finish":"black"},
-        "values": {},
-        "part_number": "BR45STB",
-        "supplier_url": "https://www.motedis.com/en/Steel-angle-45-black",
-        "designation": "Steel connection angle 45 B-type slot 10, black"
-      },
-      {
-        "name": "galvanised",
-        "select": {"Finish":"galvanised"},
-        "values": {},
-        "part_number": "BR45STS",
-        "supplier_url": "https://www.motedis.com/en/Steel-angle-45-galvanized",
-        "designation": "Steel connection angle 45 B-type slot 10, galvanised",
-        "source": "mechanical-basics/Steel-angle-45-galvanized/Motedis-BR45STS/Motedis_BR45STS.stp"
-      }
-    ],
+    "rows": [{"name":"black","select":{"Finish":"black"},"values":{},"part_number":"BR45STB","supplier_url":"https://www.motedis.com/en/Steel-angle-45-black","designation":"Steel connection angle 45 B-type slot 10, black"},{"name":"galvanised","select":{"Finish":"galvanised"},"values":{},"part_number":"BR45STS","supplier_url":"https://www.motedis.com/en/Steel-angle-45-galvanized","designation":"Steel connection angle 45 B-type slot 10, galvanised","source":"mechanical-basics/Steel-angle-45-galvanized/Motedis-BR45STS/Motedis_BR45STS.stp"}],
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":10,"grid":45}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"8.5 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"8.5 mm"}
+      ],
       "connector": {
         "junctions": ["L","T"],
         "space": "inner_corner",
         "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
         "fasteners": [
-          {
-            "frame": "mount_a",
-            "nut": {"library":"mitcad-parts","component":"tnut-b10","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          },
-          {
-            "frame": "mount_b",
-            "nut": {"library":"mitcad-parts","component":"tnut-b10","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          }
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-b10","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_a_hole_1"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-b10","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1"]}
         ]
       }
     },
     "frames": [
       {"name":"mount_a","origin":[0,22.5,-22.5],"z":[1,0,0],"x":[0,0,-1],"kind":"face"},
-      {"name":"mount_b","origin":[-22.5,22.5,0],"z":[0,0,1],"x":[-1,0,0],"kind":"face"}
+      {"name":"mount_b","origin":[-22.5,22.5,0],"z":[0,0,1],"x":[-1,0,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[0,22.5,-22.5],"z":[1,0,0],"x":[0,0,-1],"kind":"hole","diameter":"8.5 mm"},
+      {"name":"mount_b_hole_1","origin":[-22.5,22.5,0],"z":[0,0,1],"x":[-1,0,0],"kind":"hole","diameter":"8.5 mm"}
     ]
   },
   {
@@ -233,50 +157,31 @@
     "part_number": "PLAT4080STB",
     "supplier_url": "https://www.motedis.com/en/Connection-Plate-40x80-black",
     "designation": "Connection plate 40x80, {Finish}",
-    "rows": [
-      {
-        "name": "black",
-        "select": {"Finish":"black"},
-        "values": {},
-        "part_number": "PLAT4080STB",
-        "supplier_url": "https://www.motedis.com/en/Connection-Plate-40x80-black",
-        "designation": "Connection plate 40x80, black"
-      },
-      {
-        "name": "galvanised",
-        "select": {"Finish":"galvanised"},
-        "values": {},
-        "part_number": "PLAT4080STS",
-        "supplier_url": "https://www.motedis.com/en/Connection-Plate-40x80-steel-galvanized",
-        "designation": "Connection plate 40x80, galvanised",
-        "source": "mechanical-basics/Connection-Plate-40x80-steel-galvanized/Motedis-PLAT4080STS/Motedis_PLAT4080STS.stp"
-      }
-    ],
+    "rows": [{"name":"black","select":{"Finish":"black"},"values":{},"part_number":"PLAT4080STB","supplier_url":"https://www.motedis.com/en/Connection-Plate-40x80-black","designation":"Connection plate 40x80, black"},{"name":"galvanised","select":{"Finish":"galvanised"},"values":{},"part_number":"PLAT4080STS","supplier_url":"https://www.motedis.com/en/Connection-Plate-40x80-steel-galvanized","designation":"Connection plate 40x80, galvanised","source":"mechanical-basics/Connection-Plate-40x80-steel-galvanized/Motedis-PLAT4080STS/Motedis_PLAT4080STS.stp"}],
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":8,"grid":40}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"8.4 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"8.4 mm"}
+      ],
       "connector": {
         "junctions": ["inline","T"],
         "space": "outer",
         "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
         "fasteners": [
-          {
-            "frame": "mount_a",
-            "nut": {"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          },
-          {
-            "frame": "mount_b",
-            "nut": {"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          }
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_a_hole_1"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1"]}
         ]
       }
     },
     "frames": [
       {"name":"mount_a","origin":[-20,-2.5,0],"z":[0,-1,0],"x":[-1,0,0],"kind":"face"},
-      {"name":"mount_b","origin":[20,-2.5,0],"z":[0,-1,0],"x":[1,0,0],"kind":"face"}
+      {"name":"mount_b","origin":[20,-2.5,0],"z":[0,-1,0],"x":[1,0,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[-20,-2.5,0],"z":[0,-1,0],"x":[-1,0,0],"kind":"hole","diameter":"8.4 mm"},
+      {"name":"mount_b_hole_1","origin":[20,-2.5,0],"z":[0,-1,0],"x":[1,0,0],"kind":"hole","diameter":"8.4 mm"}
     ]
   },
   {
@@ -296,35 +201,29 @@
       "frames": [
         {"name":"mount_a","kind":"face"},
         {"name":"mount_b","kind":"face"},
-        {"name":"mount_c","kind":"face"}
+        {"name":"mount_c","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"8.4 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"8.4 mm"},
+        {"name":"mount_c_hole_1","kind":"hole","diameter":"8.4 mm"}
       ],
       "connector": {
         "junctions": ["inline","T"],
         "space": "outer",
         "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
         "fasteners": [
-          {
-            "frame": "mount_a",
-            "nut": {"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          },
-          {
-            "frame": "mount_b",
-            "nut": {"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          },
-          {
-            "frame": "mount_c",
-            "nut": {"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          }
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_a_hole_1"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1"]},
+          {"frame":"mount_c","nut":{"library":"mitcad-parts","component":"tnut-i8-guided","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_c_hole_1"]}
         ]
       }
     },
     "frames": [
       {"name":"mount_a","origin":[-40,0,0],"z":[0,0,-1],"x":[-1,0,0],"kind":"face"},
       {"name":"mount_b","origin":[40,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"face"},
-      {"name":"mount_c","origin":[0,0,0],"z":[0,0,-1],"x":[0,1,0],"kind":"face"}
+      {"name":"mount_c","origin":[0,0,0],"z":[0,0,-1],"x":[0,1,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[-40,0,0],"z":[0,0,-1],"x":[-1,0,0],"kind":"hole","diameter":"8.4 mm"},
+      {"name":"mount_b_hole_1","origin":[40,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"hole","diameter":"8.4 mm"},
+      {"name":"mount_c_hole_1","origin":[0,0,0],"z":[0,0,-1],"x":[0,1,0],"kind":"hole","diameter":"8.4 mm"}
     ]
   },
   {
@@ -341,28 +240,27 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":10,"grid":45}],
-      "frames": [{"name":"mount_a","kind":"face"},{"name":"mount_b","kind":"face"}],
+      "frames": [
+        {"name":"mount_a","kind":"face"},
+        {"name":"mount_b","kind":"face"},
+        {"name":"mount_a_hole_1","kind":"hole","diameter":"8.4 mm"},
+        {"name":"mount_b_hole_1","kind":"hole","diameter":"8.4 mm"}
+      ],
       "connector": {
         "junctions": ["inline","T"],
         "space": "outer",
         "mates": [{"frame":"mount_a","to":"slot"},{"frame":"mount_b","to":"slot"}],
         "fasteners": [
-          {
-            "frame": "mount_a",
-            "nut": {"library":"mitcad-parts","component":"tnut-b10","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          },
-          {
-            "frame": "mount_b",
-            "nut": {"library":"mitcad-parts","component":"tnut-b10","config":"M8"},
-            "screw": {"library":"mitcad-parts","component":"iso4762","config":"M8x16"}
-          }
+          {"frame":"mount_a","nut":{"library":"mitcad-parts","component":"tnut-b10","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_a_hole_1"]},
+          {"frame":"mount_b","nut":{"library":"mitcad-parts","component":"tnut-b10","config":"M8"},"screw":{"library":"mitcad-parts","component":"iso4762","config":"M8x16"},"frames":["mount_b_hole_1"]}
         ]
       }
     },
     "frames": [
       {"name":"mount_a","origin":[-22.5,0,0],"z":[0,0,-1],"x":[-1,0,0],"kind":"face"},
-      {"name":"mount_b","origin":[22.5,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"face"}
+      {"name":"mount_b","origin":[22.5,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"face"},
+      {"name":"mount_a_hole_1","origin":[-22.5,0,0],"z":[0,0,-1],"x":[-1,0,0],"kind":"hole","diameter":"8.4 mm"},
+      {"name":"mount_b_hole_1","origin":[22.5,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"hole","diameter":"8.4 mm"}
     ]
   },
   {

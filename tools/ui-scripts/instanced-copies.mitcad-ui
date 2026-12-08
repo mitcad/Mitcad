@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Instanced drawing of a component's copies (mitcad#3742): the input script
+# of tools/ui-instanced-copies-test.sh, on the design
+# tools/ui-scripts/instanced-copies.json makes: Part:1 (O1), a red 10 mm
+# cube F1.b0, and a 50 x 40 component pattern of it 20 mm apart, 2000 placed
+# cubes of one body. Seen from the top:
+#   1. The view draws the 2000 copies as one instanced set: one object for
+#      the 2000 bodies, none drawn alone.
+#   2. Zoomed in on two neighbouring copies, a click on one copy's top face
+#      selects it in its own occurrence, and the selection is drawn over
+#      the set.
+#   3. Another copy hidden: it leaves the set (1999 copies, still one
+#      object), its place shows the background, and a click there picks
+#      nothing; the first copy is picked again by a click.
+#   4. The hidden copy shown again joins the set (2000 copies), is drawn
+#      where it was and picked in its own occurrence.
+#   5. Shaded with Hidden Edges: the set is made again with its edges in
+#      their layers, still one object for the 2000 bodies.
+expect-ever 'View area'
+wait-idle 60
+# The visual style is a setting the app keeps: the run in the other layout
+# left Shaded with Hidden Edges on. Each run starts in the default style.
+command view.style.visible_edges
+wait-idle 60
+expect-ever '^View body objects: 1 for 2000 bodies \(0 drawn alone, 2000 copies in 1 instanced set\)$' 120
+command view.top
+wait-idle
+command view.fit
+wait-idle 30
+expect-model-text '{"query":"components"}' active '^C0$'
+
+# Two copies by their places in the model: one to pick, one to hide. The
+# pattern's copies are numbered along X first, 50 to a row: copy 777 is
+# the 28th of row 16, its cube 540..550 x 300..310; copy 779 two places
+# along X, 580..590 x 300..310.
+capture-model-text picked '{"query":"instances"}' '777.path.0'
+capture-model-number pickedX '{"query":"instances","properties":true}' '777.center.0'
+capture-model-number pickedY '{"query":"instances","properties":true}' '777.center.1'
+capture-model-text hidden '{"query":"instances"}' '779.path.0'
+capture-model-number hiddenX '{"query":"instances","properties":true}' '779.center.0'
+capture-model-number hiddenY '{"query":"instances","properties":true}' '779.center.1'
+# Fitted, a cube is a few pixels wide and a click on it picks a corner:
+# zoomed in about the two copies, a click on a top face's middle picks the
+# face. Five wheel turns of 3 notches (each 1.45 times nearer) make a cube
+# some 40 pixels wide.
+wheel-view-point 565,305,10 3
+wait-idle
+wheel-view-point 565,305,10 3
+wait-idle
+wheel-view-point 565,305,10 3
+wait-idle
+wheel-view-point 565,305,10 3
+wait-idle
+wheel-view-point 565,305,10 3
+wait-idle
+sleep 500
+wait-idle
+# Their top faces' colour as drawn, and the background between copy 777
+# and the next one along X.
+capture-view-point-pixel pickedBefore ${pickedX},${pickedY},10
+capture-view-point-pixel shownColor ${hiddenX},${hiddenY},10
+capture-view-point-pixel gap 555,305,0
+expect-view-point-pixel ${hiddenX},${hiddenY},10 nearer '${shownColor}' '${gap}'
+expect-view-point-pixel 555,305,0 nearer '${gap}' '${shownColor}'
+
+# --- 2. A copy picked: its own occurrence, its selection over the set.
+mark
+click-view-point ${pickedX},${pickedY},10
+wait-log '^Selected: 1 face .*of F1[.]b0 in ${picked:re}\]$' 30
+wait-idle
+move-view-point 555,305,0
+wait-idle
+expect-view-point-pixel ${pickedX},${pickedY},10 nearer Select '${pickedBefore}'
+
+# --- 3. Another copy hidden: out of the set, not drawn, not picked.
+mark
+model-command '{"cmd":"set_occurrence_visible","occurrence":"${hidden}","visible":false}'
+wait-log '^View body objects: 1 for 1999 bodies \(0 drawn alone, 1999 copies in 1 instanced set\)$' 60
+wait-idle
+expect-view-point-pixel ${hiddenX},${hiddenY},10 nearer '${gap}' '${shownColor}'
+mark
+click-view-point ${hiddenX},${hiddenY},10
+wait-log '^Selected: nothing$' 30
+wait-idle
+mark
+click-view-point ${pickedX},${pickedY},10
+wait-log '^Selected: 1 face .*of F1[.]b0 in ${picked:re}\]$' 30
+wait-idle
+
+# --- 4. Shown again: back in the set, drawn and picked.
+mark
+model-command '{"cmd":"set_occurrence_visible","occurrence":"${hidden}","visible":true}'
+wait-log '^View body objects: 1 for 2000 bodies \(0 drawn alone, 2000 copies in 1 instanced set\)$' 60
+wait-idle
+move-view-point 555,305,0
+wait-idle
+expect-view-point-pixel ${hiddenX},${hiddenY},10 nearer '${shownColor}' '${gap}'
+mark
+click-view-point ${hiddenX},${hiddenY},10
+wait-log '^Selected: 1 face .*of F1[.]b0 in ${hidden:re}\]$' 30
+wait-idle
+
+# --- 5. The hidden-edge style: the set made again with its edges.
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges' 30
+wait-log '^View instanced set F1[.]b0: 2000 copies, edges in their layers$' 120
+wait-idle 60
+expect-no-log '^View body objects: '
+expect-never 'Recompute failed|TestDriver: FAIL'

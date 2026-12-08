@@ -535,6 +535,9 @@ impl<'a> SketchEdit<'a> {
         comment: Option<&str>,
     ) -> Result<ConstraintUid, String> {
         let id = self.constraint_id();
+        // A handle the spline does not have is refused in words before any
+        // solve with it (mitcad#3619).
+        self.def.check_new_dimension(id, &kind)?;
         let mut dimension: Dimension<ParamId> = Dimension::new(id, kind, None);
         if !driven {
             let measured;
@@ -873,6 +876,9 @@ impl<'a> SketchEdit<'a> {
                 None => self.settle_offsets().map_err(|e| self.narrowed(e))?,
             };
             solved.store(&mut self.def.entities);
+            // Guided copies stay within their guide line or arc
+            // (mitcad#3525).
+            self.check_guides()?;
             // Texts in frames keep their frame's corner and direction.
             for t in &mut self.def.texts {
                 if let Some((at, angle)) = super::text::frame_anchor(t, &solved.points) {

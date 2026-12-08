@@ -466,6 +466,71 @@ pub enum Constraint {
         center: PointId,
         radii: bool,
     },
+    // Tangent handles of fitted splines (mitcad#3619). Each needs the
+    // handle's tangent free
+    // ([`crate::System::add_fitted_spline_with_handles`]).
+    /// The handle level: its tip at its fit point's height.
+    HandleHorizontal(Handle),
+    /// The handle plumb.
+    HandleVertical(Handle),
+    /// The handle along a line or another handle (either way).
+    HandleParallel(Handle, HandleDir),
+    /// The handle at right angles to a line or another handle.
+    HandlePerpendicular(Handle, HandleDir),
+    /// Two handles of the same length (fit point to tip).
+    HandleEqual(Handle, Handle),
+    /// The length of a handle from its fit point to its tip.
+    HandleLength {
+        handle: Handle,
+        value: f64,
+    },
+    /// The angle from a handle (fit point to tip) to a line (start to end,
+    /// reversed with `reverse`) or another handle, 0 to pi, on the side
+    /// it is when the dimension is added.
+    HandleAngle {
+        handle: Handle,
+        to: HandleDir,
+        value: f64,
+        reverse: bool,
+    },
+    // Guided copies and size increments of sketch rectangular patterns
+    // (mitcad#3525).
+    /// `b` is `a` moved by `by` and then any distance along `direction`
+    /// (a unit vector): `(b - a - by) x direction = 0`, one equation, so
+    /// that another constraint (the point on a guide curve) sets how far.
+    Slid {
+        a: PointId,
+        b: PointId,
+        by: [f64; 2],
+        direction: [f64; 2],
+    },
+    /// The radius of circle `b` is that of circle `a` plus `by` (signed):
+    /// `r_b - r_a - by = 0`.
+    RadiusStep {
+        a: EntityId,
+        b: EntityId,
+        by: f64,
+    },
+}
+
+// Tangent handles of fitted splines (mitcad#3619).
+/// A tangent handle of a fitted spline: the tip before (`after` false) or
+/// after its fit point number `fit` (in the order the fit points were
+/// given), a third of the stretch's parameter span along the derivative
+/// `C'(t)` there, as a Bezier control point of a cubic stretch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Handle {
+    pub spline: EntityId,
+    pub fit: usize,
+    pub after: bool,
+}
+
+/// The direction a handle relation refers to: a line's (start to end) or
+/// another handle's (fit point to tip).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandleDir {
+    Line(EntityId),
+    Handle(Handle),
 }
 
 // Points on offsets of curves (mitcad#2278).
@@ -508,6 +573,8 @@ impl Constraint {
             | MajorRadius { value, .. }
             | MinorRadius { value, .. }
             | ArcSweep { value, .. }
+            | HandleLength { value, .. }
+            | HandleAngle { value, .. }
             | Spacing { value, .. } => Some(value),
             _ => None,
         }
@@ -537,6 +604,8 @@ impl Constraint {
             | MajorRadius { value, .. }
             | MinorRadius { value, .. }
             | ArcSweep { value, .. }
+            | HandleLength { value, .. }
+            | HandleAngle { value, .. }
             | Spacing { value, .. } => *value = v,
             _ => {}
         }
@@ -544,7 +613,10 @@ impl Constraint {
 
     /// True for dimensions measured as an angle (radians).
     pub(crate) fn is_angular(&self) -> bool {
-        matches!(self, Constraint::Angle { .. } | Constraint::ArcSweep { .. })
+        matches!(
+            self,
+            Constraint::Angle { .. } | Constraint::ArcSweep { .. } | Constraint::HandleAngle { .. }
+        )
     }
 }
 

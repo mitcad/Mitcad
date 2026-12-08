@@ -160,22 +160,27 @@ double depth_past(const Target& target, const gp_Ax1& ray, double reach) {
   return at_axis + reach * std::sqrt(std::max(0.0, 1.0 - slope * slope)) / slope + 1.0;
 }
 
-// The hole cut off by its planar target (mitcad#2834): the part on the
-// start's side, its end face on the target named `tip`.
-ShapePtr cut_at_target(const HoleSpec& spec, int index, const gp_Ax1& at, const Shape& hole) {
-  const gp_Pln plane = detail::target_plane(*spec.target, at.Direction());
+// Keep the part behind the end plane, carrying names and naming the cut cap.
+ShapePtr cut_at_plane(const Shape& solid, const gp_Pln& plane, const std::string& cap, const char* operation) {
   const gp_Pnt origin = plane.Location();
   const gp_Vec normal(plane.Axis().Direction());
-  const TopoDS_Face tool = detail::plane_tool(plane, detail::bounds_of(hole.occt()));
+  const TopoDS_Face tool = detail::plane_tool(plane, detail::bounds_of(solid.occt()));
   return detail::split_keep(
-      hole, tool, {face_name(spec.feature, "hole" + std::to_string(index) + ".tip")},
+      solid, tool, {cap},
       [&](const Shape& piece) {
         GProp_GProps props;
         BRepGProp::VolumeProperties(piece.occt(), props);
-        // The plane's normal is turned along the hole: the start lies behind it.
         return gp_Vec(origin, props.CentreOfMass()).Dot(normal) < 0.0;
       },
-      "the hole up to its target");
+      operation);
+}
+
+// The hole cut off by its planar target (mitcad#2834): the start lies
+// behind the oriented plane and the end face on the target is `tip`.
+ShapePtr cut_at_target(const HoleSpec& spec, int index, const gp_Ax1& at, const Shape& hole) {
+  const gp_Pln plane = detail::target_plane(*spec.target, at.Direction());
+  return cut_at_plane(hole, plane, face_name(spec.feature, "hole" + std::to_string(index) + ".tip"),
+                      "the hole up to its target");
 }
 
 struct Corner {
@@ -597,9 +602,11 @@ ShapePtr named_prism(const HoleSpec& spec, int index, const std::vector<std::pai
 // merged: the slot's sides are the first and the fourth flat carried on).
 ShapePtr nut_pocketed(const HoleSpec& spec, int index, const gp_Ax1& at, double depth, bool drill_point) {
   const double flats = spec.pocket_across_flats;
+  const HoleSlotEnd* end = spec.pocket_slot_ends.empty() ? nullptr : &spec.pocket_slot_ends[index];
+  const double angle = end ? end->angle : spec.pocket_angle;
   detail::require_positive("nut pocket width across the flats", flats);
   detail::require_positive("nut pocket depth", spec.pocket_depth);
-  detail::require_finite("nut pocket angle", spec.pocket_angle);
+  detail::require_finite("nut pocket angle", angle);
   if (!std::isfinite(spec.pocket_offset) || !(spec.pocket_offset >= 0.0)) {
     throw std::invalid_argument("the nut pocket's offset from the hole's start must not be negative");
   }
@@ -614,7 +621,7 @@ ShapePtr nut_pocketed(const HoleSpec& spec, int index, const gp_Ax1& at, double 
   if (spec.pocket_slot && !(*spec.pocket_slot > corner)) {
     throw std::invalid_argument("the nut pocket's slot must reach out of the pocket");
   }
-  const ShapePtr plain = one_hole(spec, index, at, depth, drill_point);
+  const ShapePtr plain = spec.pocket_only ? nullptr : one_hole(spec, index, at, depth, drill_point);
   // The turn is measured from the x axis on the start plane (y for a hole
   // along x), counterclockwise about the hole's direction, as a press fit's.
   const gp_Dir along = at.Direction();
@@ -634,29 +641,40 @@ ShapePtr nut_pocketed(const HoleSpec& spec, int index, const gp_Ax1& at, double 
   const double step = kPi / 3.0;
   std::vector<std::pair<gp_Pnt, std::string>> hexagon;
   for (int k = 0; k < 6; ++k) {
-    hexagon.emplace_back(point(corner, spec.pocket_angle + k * step - step / 2.0), "pocket" + std::to_string(k));
+    hexagon.emplace_back(point(corner, angle + k * step - step / 2.0), "pocket" + std::to_string(k));
   }
   std::vector<ShapePtr> pockets{named_prism(spec, index, hexagon, sweep, roof, "pocket_floor")};
-  if (spec.pocket_slot) {
+  if (end || spec.pocket_slot) {
     // Along the first flat: a quarter turn on from its normal, between the
     // planes of the first and the fourth flat.
-    const gp_Vec normal = gp_Vec(ref) * std::cos(spec.pocket_angle) + gp_Vec(side) * std::sin(spec.pocket_angle);
+    const gp_Vec normal = gp_Vec(ref) * std::cos(angle) + gp_Vec(side) * std::sin(angle);
     const gp_Vec way = gp_Vec(along).Crossed(normal);
     const double half = flats / 2.0;
-    const double reach = *spec.pocket_slot;
+    const bool oblique = end && std::abs(end->floor - end->roof) > kNear;
+    const double reach = end ? std::max(end->roof, end->floor) + (oblique ? 1.0 : 0.0) : *spec.pocket_slot;
     const auto at_slot = [&](double t, double u) { return origin.Translated(way * t + normal * u); };
     // (The side across the axis lies inside the hexagon: it has no name.)
     const std::vector<std::pair<gp_Pnt, std::string>> slot{{at_slot(0.0, -half), "pocket3"},
-                                                           {at_slot(reach, -half), "slot_end"},
+                                                           {at_slot(reach, -half), oblique ? "" : "slot_end"},
                                                            {at_slot(reach, half), "pocket0"},
                                                            {at_slot(0.0, half), ""}};
-    pockets.push_back(named_prism(spec, index, slot, sweep, roof, "pocket_floor"));
+    ShapePtr slot_tool = named_prism(spec, index, slot, sweep, roof, "pocket_floor");
+    if (oblique) {
+      const double rise = (end->floor - end->roof) / spec.pocket_depth;
+      const gp_Pln exit(at_slot(end->roof, 0.0), gp_Dir(way - gp_Vec(along) * rise));
+      slot_tool = cut_at_plane(*slot_tool, exit, face_name(spec.feature, "hole" + std::to_string(index) + ".slot_end"),
+                               "the nut pocket's insertion slot up to its exit");
+    }
+    pockets.push_back(std::move(slot_tool));
+  }
+  if (!plain && pockets.size() == 1) {
+    return pockets.front();
   }
   NCollection_List<TopoDS_Shape> arguments;
-  arguments.Append(plain->occt());
+  arguments.Append(plain ? plain->occt() : pockets.front()->occt());
   NCollection_List<TopoDS_Shape> tools;
-  for (const ShapePtr& pocket : pockets) {
-    tools.Append(pocket->occt());
+  for (std::size_t i = plain ? 0 : 1; i < pockets.size(); ++i) {
+    tools.Append(pockets[i]->occt());
   }
   BRepAlgoAPI_Fuse fuse;
   fuse.SetArguments(arguments);
@@ -678,7 +696,9 @@ ShapePtr nut_pocketed(const HoleSpec& spec, int index, const gp_Ax1& at, double 
     throw std::runtime_error("the nut pocket came apart from its hole");
   }
   detail::FaceNamer namer(solid);
-  namer.carry(fuse, *plain);
+  if (plain) {
+    namer.carry(fuse, *plain);
+  }
   for (const ShapePtr& pocket : pockets) {
     namer.carry(fuse, *pocket);
   }
@@ -851,6 +871,9 @@ ShapePtr hole_tool(const HoleSpec& spec) {
   }
   if (spec.extent == HoleExtent::Target && !spec.target) {
     throw std::invalid_argument("the hole has no target");
+  }
+  if (!spec.pocket_slot_ends.empty() && spec.pocket_slot_ends.size() != spec.positions.size()) {
+    throw std::invalid_argument("the insertion slot ends do not match the hole positions");
   }
   // A print shape (mitcad#1515): a roof per position, round or not.
   if (!spec.roofs.empty()) {

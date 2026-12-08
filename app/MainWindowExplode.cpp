@@ -137,6 +137,10 @@ void MainWindow::showExplodeAt(const QString& name, std::optional<double> time) 
   // Turntable turns on (mitcad#3568).
   std::vector<BodyDisplay> bodies = modelBodies();
   explodeBodies(bodies);
+  // The nested copies on their sheets, as the refresh draws them
+  // (mitcad#3758).
+  appendShownNestCopies(bodies);
+  logPoseNestCopies(bodies, QStringLiteral("a playback frame"));
   m_viewer->setBodies(bodies, OcctViewer::BodiesUpdate::PlaybackPose);
 }
 

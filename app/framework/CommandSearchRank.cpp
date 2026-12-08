@@ -229,6 +229,7 @@ const std::vector<std::pair<QString, QStringList>>& otherNames() {
         row("assemble.derived_component", {"derive", "insert derive", "derived part", "derived body"}),
         row("assemble.drive_joint", {"drive joints", "joint drive"}),
         row("assemble.contact_set", {"contact sets", "enable contact", "enable contact sets"}),
+        row("assemble.pose", {"assembly pose", "temporary move", "stage component"}), // mitcad#3494
         row("insert.component", {"insert part", "place component"}),
         // Construct, inspect, insert
         row("construct.offset_plane", {"work plane", "datum plane", "reference plane"}),

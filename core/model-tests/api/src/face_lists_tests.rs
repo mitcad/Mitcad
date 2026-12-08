@@ -587,13 +587,14 @@ fn profiles_give_their_area_and_centre_and_the_region_at_a_point() {
             );
             found += 1;
         } else {
-            // The sampled circle.
-            assert!((area - std::f64::consts::PI * 4.0).abs() < 0.7, "{region}");
+            // The circle, on its curve (mitcad#3714), not 16 chords.
+            let exact = std::f64::consts::PI * 4.0;
+            assert!((area - exact).abs() <= 1e-6 * exact, "{region}");
             assert!(
-                (center[0].as_f64().unwrap() - 30.0).abs() < 1e-3,
+                (center[0].as_f64().unwrap() - 30.0).abs() < 1e-6,
                 "{region}"
             );
-            assert!(center[1].as_f64().unwrap().abs() < 1e-3, "{region}");
+            assert!(center[1].as_f64().unwrap().abs() < 1e-6, "{region}");
             found += 1;
         }
     }
@@ -609,9 +610,112 @@ fn profiles_give_their_area_and_centre_and_the_region_at_a_point() {
         json!({"query": "profiles", "sketch": "F1", "point": [30.5, 0.5]}),
     );
     assert!(at[0]["region"].as_str().unwrap().contains("c10"), "{at}");
+    // 1e-3 inside the circle's edge, between where 16 chords would cut
+    // it (mitcad#3714).
+    let (s, c) = (std::f64::consts::PI / 16.0).sin_cos();
+    let at = query(
+        &doc,
+        json!({"query": "profiles", "sketch": "F1", "point": [30.0 + 1.999 * c, 1.999 * s]}),
+    );
+    assert_eq!(at.as_array().unwrap().len(), 1, "{at}");
+    assert!(at[0]["region"].as_str().unwrap().contains("c10"), "{at}");
     let nowhere = query(
         &doc,
         json!({"query": "profiles", "sketch": "F1", "point": [50, 50]}),
     );
     assert_eq!(nowhere, json!([]));
+}
+
+/// mitcad#3714 (GitHub #1288): a sketch on YZ with a triangle, a Ø5
+/// circle inside it and a slot 4.2857 wide with its centres 190.001 apart
+/// gives the curved regions' exact area and centre: the circle π·2.5² =
+/// 19.634954 (not a 16-gon's 19.134172), the slot about 828.713 (its top
+/// line drawn against the loop's direction), the triangle less the circle
+/// with its centre moved off the hole. A point 1e-3 inside the circle's
+/// edge finds the circle, 1e-3 outside it the triangle.
+#[test]
+fn profiles_measure_curved_regions_exactly() {
+    use std::f64::consts::PI;
+    let mut doc = Document::new(MockKernel::default());
+    let (length, r, y) = (190.001, 4.2857 / 2.0, -50.0);
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "yz",
+            "entities": [
+                {"id": "p1", "type": "point", "at": [-20, 10]},
+                {"id": "p2", "type": "point", "at": [20, 10]},
+                {"id": "p3", "type": "point", "at": [0, 50]},
+                {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
+                {"id": "c5", "type": "line", "start": "p2", "end": "p3"},
+                {"id": "c6", "type": "line", "start": "p3", "end": "p1"},
+                {"id": "p7", "type": "point", "at": [0, 25]},
+                {"id": "c8", "type": "circle", "center": "p7", "radius": 2.5},
+                {"id": "p10", "type": "point", "at": [0, y]},
+                {"id": "p11", "type": "point", "at": [length, y]},
+                {"id": "p12", "type": "point", "at": [0, y - r]},
+                {"id": "p13", "type": "point", "at": [length, y - r]},
+                {"id": "p14", "type": "point", "at": [length, y + r]},
+                {"id": "p15", "type": "point", "at": [0, y + r]},
+                {"id": "c16", "type": "line", "start": "p12", "end": "p13"},
+                {"id": "c17", "type": "arc", "center": "p11", "start": "p13", "end": "p14"},
+                {"id": "c18", "type": "line", "start": "p15", "end": "p14"},
+                {"id": "c19", "type": "arc", "center": "p10", "start": "p15", "end": "p12"}]}}),
+    );
+    let measured = query(
+        &doc,
+        json!({"query": "profiles", "sketch": "F1", "measures": true}),
+    );
+    let regions = measured.as_array().unwrap();
+    assert_eq!(regions.len(), 3, "{measured}");
+    let disc = PI * 2.5 * 2.5;
+    let slot = length * 2.0 * r + PI * r * r;
+    let triangle = 800.0 - disc;
+    // Each region by its area, within a few per cent of its own.
+    let find = |expected: f64| -> &Value {
+        regions
+            .iter()
+            .find(|region| (region["area"].as_f64().unwrap() - expected).abs() < 0.05 * expected)
+            .unwrap_or_else(|| panic!("{expected}: {measured}"))
+    };
+    let measures = |region: &Value| {
+        let center = &region["center"];
+        (
+            region["area"].as_f64().unwrap(),
+            [center[0].as_f64().unwrap(), center[1].as_f64().unwrap()],
+        )
+    };
+    let near =
+        |value: f64, expected: f64| (value - expected).abs() <= 1e-6 * expected.abs().max(1.0);
+    let (area, center) = measures(find(disc));
+    assert!(
+        near(area, disc) && (area - 19.634_954).abs() < 1e-9,
+        "{area}"
+    );
+    assert!(near(center[0], 0.0) && near(center[1], 25.0), "{center:?}");
+    assert!(find(disc)["region"].as_str().unwrap().contains("c8"));
+    let (area, center) = measures(find(slot));
+    assert!(near(area, slot) && (area - 828.713).abs() < 1e-3, "{area}");
+    assert!(
+        near(center[0], length / 2.0) && near(center[1], y),
+        "{center:?}"
+    );
+    let (area, center) = measures(find(triangle));
+    assert!(near(area, triangle), "{area}");
+    let centre_y = (800.0 * 70.0 / 3.0 - disc * 25.0) / triangle;
+    assert!(
+        near(center[0], 0.0) && near(center[1], centre_y),
+        "{center:?}"
+    );
+    let at = |v: f64| {
+        query(
+            &doc,
+            json!({"query": "profiles", "sketch": "F1", "point": [0.0, v]}),
+        )
+    };
+    let inside = at(27.5 - 1e-3);
+    assert_eq!(inside.as_array().unwrap().len(), 1, "{inside}");
+    assert_eq!(inside[0]["region"], find(disc)["region"], "{inside}");
+    let outside = at(27.5 + 1e-3);
+    assert_eq!(outside.as_array().unwrap().len(), 1, "{outside}");
+    assert_eq!(outside[0]["region"], find(triangle)["region"], "{outside}");
 }

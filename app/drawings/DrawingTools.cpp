@@ -78,11 +78,22 @@ QJsonObject baseView(const QString& drawing, int sheet, const ToolPicks& picks,
     return {};
   }
   QJsonObject command = view(drawing, sheet, QStringLiteral("base"));
-  command.insert(QStringLiteral("direction"), current ? QJsonValue(picks.camera) : QJsonValue(direction));
+  // Current View as the camera (mitcad#3661): the model turns it into the
+  // view's frame.
+  if (current) {
+    command.insert(QStringLiteral("camera"), picks.camera);
+  } else {
+    command.insert(QStringLiteral("direction"), direction);
+  }
   command.insert(QStringLiteral("at"), point(picks.points.first()));
   const QJsonObject subject = subjectOf(optionValue(tool, options, QStringLiteral("subject")));
   if (!subject.isEmpty()) {
     command.insert(QStringLiteral("subject"), subject);
+  }
+  // Orient In (mitcad#3661): a single component or subassembly in its own
+  // axes or the assembly's; any other Shows is the assembly's.
+  if (subject.value(QStringLiteral("type")).toString() == QStringLiteral("occurrence")) {
+    command.insert(QStringLiteral("frame"), optionValue(tool, options, QStringLiteral("frame")));
   }
   addScale(command, optionValue(tool, options, QStringLiteral("scale")));
   // An explode view of the drawing's component (mitcad#2113); none:
@@ -890,6 +901,9 @@ QVector<DrawingToolDef> makeTools() {
                 {choice(QStringLiteral("subject"), Text::tr("Shows"), {{QStringLiteral("design"), Text::tr("The Design")}},
                         QStringLiteral("design")),
                  choice(QStringLiteral("direction"), Text::tr("Orientation"), directions, QStringLiteral("front")),
+                 // Orient In (mitcad#3661): Shows' single component or
+                 // subassembly in its own axes, else the assembly's.
+                 choice(QStringLiteral("frame"), Text::tr("Orient In"), frameChoices(), QStringLiteral("component")),
                  choice(QStringLiteral("scale"), Text::tr("Scale"), scaleChoices(true), QStringLiteral("fit")),
                  // The workspace lists the component's explode views
                  // (mitcad#2113, explodeChoices).
@@ -1193,6 +1207,10 @@ QJsonObject flatPatternView(const QString& drawing, int sheet, const QString& ch
 }
 
 QString flatPatternLabel(const QString& body) { return Text::tr("%1 Flat Pattern").arg(body); }
+
+QList<QPair<QString, QString>> frameChoices() {
+  return {{QStringLiteral("component"), Text::tr("Component")}, {QStringLiteral("assembly"), Text::tr("Assembly")}};
+}
 
 QJsonObject subjectOf(const QString& choice) {
   // The selection's bodies (mitcad#2399): the subject itself.
@@ -1509,7 +1527,9 @@ QJsonObject viewEdit(const QString& drawing, int view, const QString& field, con
              field == QStringLiteral("flip") || field == QStringLiteral("bounded") ||
              field == QStringLiteral("center_marks") ||
              field == QStringLiteral("retrieved_dimensions") || field == QStringLiteral("model_annotations") ||
-             field == QStringLiteral("bend_notes")) {
+             field == QStringLiteral("bend_notes") ||
+             // Warn When View Is Out of Date (mitcad#3649).
+             field == QStringLiteral("warn_out_of_date")) {
     command.insert(field, yes(value));
   } else if (field == QStringLiteral("radius")) {
     bool number = false;

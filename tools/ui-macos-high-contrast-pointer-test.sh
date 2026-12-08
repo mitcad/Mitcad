@@ -3,7 +3,8 @@
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/framework/Cursors.cpp app/framework/Cursors.hpp
 # check-all sources: app/view/PointerPreference.cpp app/view/ViewController.cpp app/framework/TestDriver.cpp
 # check-all sources: tools/ui-scripts/high-contrast-pointer.mitcad-ui tools/ui-scripts/sketch-halo-face.json tools/cli
-# Preferences › Display › High-contrast pointer on macOS (mitcad#3368): the
+# Preferences › Display › High-contrast pointer on macOS (mitcad#3368, the
+# sketch pen of mitcad#3609): the
 # shared input script of tools/ui-high-contrast-pointer-test.sh at the
 # screen's own device pixel ratio (2 on a Retina display), through the
 # real UI, Preferences being the Settings window. The arrow's picture is
@@ -39,7 +40,19 @@ bad=$(sed -n 's/^3D view cursor: high-contrast arrow, hot spot \([0-9]*\),\([0-9
   <<< "$arrows" | awk '{ s = 24 * $3; if ($1 != 2 || $2 != 2 || ($4 - s) ^ 2 > 1 || $4 != $5) print }')
 [ -z "$bad" ] || ui_fail "the arrow not drawn at the screen's ratio: $bad"
 echo "ok   the arrow drawn at the screen's ratio: $(head -1 <<< "$arrows")"
-ui_expect_log '^TestDriver: done' 'on, a click, the Line tool, off'
+# The sketch editor's idle pen (mitcad#3609): "Sketch cursor: pen, hot spot
+# 2,21, 24x24, ratio <r>, <w>x<h> device pixels" (", high contrast" with
+# the preference), drawn at the screen's ratio with either contrast.
+ui_expect_log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels, high contrast$' \
+  'the high-contrast pen in the edited sketch'
+ui_expect_log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$' \
+  'the plain pen with the preference off'
+pens=$(grep -E '^Sketch cursor: pen, ' "$UI_LOG_FILE")
+bad=$(sed -n 's/^Sketch cursor: pen, hot spot 2,21, 24x24, ratio \([0-9.]*\), \([0-9]*\)x\([0-9]*\) device pixels.*$/\1 \2 \3/p' \
+  <<< "$pens" | awk '{ s = 24 * $1; if (($2 - s) ^ 2 > 1 || $2 != $3) print }')
+[ -z "$bad" ] || ui_fail "the pen not drawn at the screen's ratio: $bad"
+ui_expect_log '^Sketch cursor: arrow$' "the system's arrow after Finish Sketch"
+ui_expect_log '^TestDriver: done' 'on, a click, the pen, the Line tool, off'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed step'
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo "PASS: High-contrast pointer on macOS"

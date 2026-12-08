@@ -40,6 +40,29 @@
 //! update says so for each feature in words. Nothing moves silently.
 //! A face of the new bodies may stand for several old ones (two faces that
 //! became one).
+//!
+//! By their names first (mitcad#3643, GitHub #1242): a linked body records
+//! where it comes from in the source design (`BaseBody::source`: the body
+//! there and the names of its faces there, `F2:side(c1[c4,c2])`), so a face
+//! that a change of a dimension moved (a side of a board made wider, a
+//! hole moved) is still the face its feature and its sketch curve make. A
+//! face is found by a name that only it has among the old body's faces and
+//! only one face has among the new body's, when both bodies record names of
+//! the same body of the source design (the same placement of it, when the
+//! design's bodies come in as one) and the face found is on a surface of
+//! the same type; then by its geometry as above, where the names do not
+//! tell (a body read from a file there, whose faces are named by their
+//! places, a link saved before the names, a face whose names changed), but
+//! never as a face that another old face is by its names, so a face that
+//! is gone is not taken for its neighbour. A face found by neither is gone
+//! as before; when the bodies have as many faces and the face at its place
+//! in the new body's face order is on a surface of the same type, that face
+//! is proposed (`LinkedSource::proposed`), which Re-attach offers and the
+//! person confirms: nothing is moved onto it silently.
+//! A round face no face of its surface matches, a hole the change moved
+//! (dimensioned from a side of a board that was widened, mitcad#3600), is
+//! followed to the one round face of its size that took its place in the
+//! new body (`moved.rs`); with none or several, it is gone as above.
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -52,12 +75,16 @@ use super::follow_paths::Follow;
 use super::replace_component::{TOLERANCE, same_surface};
 use super::save_component::{edit_def, rename_picks, rename_value};
 use super::{DocState, Document, ModelError};
+use crate::assembly::ExternalLink;
 use crate::datum::{SurfaceGeometry, Vec3};
-use crate::features::{BaseDef, FeatureDef, FeatureEntry};
+use crate::features::{BaseDef, FeatureDef, FeatureEntry, LinkedSource};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::topo::{EdgeName, FaceName, REPLACED_ROLE, RoleKey, TopoName, VertexName};
 use mitcad_vec3::distance;
+
+// A round face that moved, a hole followed where it is (mitcad#3600).
+mod moved;
 
 /// The role of a base feature's faces, `<feature>:import(<j>)`.
 const IMPORT_ROLE: &str = "import";
@@ -73,11 +100,14 @@ enum Fate {
     Gone,
 }
 
-/// A face of a linked body: its number, surface and points inside it.
+/// A face of a linked body: its number, surface and points inside it, and
+/// its names in the source design that tell it wherever it moves
+/// (mitcad#3643, [`telling`]).
 struct LinkedFace {
     number: u32,
     surface: SurfaceGeometry,
     points: Vec<Vec3>,
+    names: Vec<String>,
 }
 
 /// A body of a linked base feature, read from its data.
@@ -85,6 +115,43 @@ struct LinkedBody<S> {
     uid: BodyUid,
     shape: S,
     faces: Vec<LinkedFace>,
+    /// The number of its first face.
+    first: u32,
+    /// The body of the source design its faces' names are of (mitcad#3643);
+    /// None when it records none, or not one name list per face.
+    source: Option<String>,
+    /// Its faces' numbers by each of their names.
+    by_name: HashMap<String, Vec<u32>>,
+}
+
+/// An item that a link read again leaves broken (mitcad#3643): one that
+/// used a face of the linked bodies that is gone, as Update Link's preview
+/// lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrokenByLink {
+    /// `joint`, `as_built_joint`, `constraint`, `motion_link`, `feature`
+    /// (any other feature), `annotation` (the model's) or
+    /// `drawing_annotation`.
+    pub kind: &'static str,
+    /// The feature's or annotation's name; the drawing's for a drawing's
+    /// annotation.
+    pub name: String,
+    /// The feature's uid (`F12`); none for a model annotation, the
+    /// drawing's uid for a drawing's annotation.
+    pub id: Option<String>,
+    /// A drawing's annotation: its sheet's name, its number in the drawing
+    /// and its type (`linear`, `diameter`, …).
+    pub sheet: Option<String>,
+    pub annotation: Option<u32>,
+    pub annotation_type: Option<String>,
+}
+
+/// What following the faces of the linked bodies did: a line for each
+/// feature that uses a face that is gone, and the items left broken.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Followed {
+    pub messages: Vec<String>,
+    pub broken: Vec<BrokenByLink>,
 }
 
 /// A linked base feature whose bodies changed: the component it is in,
@@ -115,18 +182,32 @@ impl<K: Kernel> Document<K> {
         before: &DocState,
         after: &mut DocState,
     ) -> Result<Vec<String>, ModelError> {
+        Ok(self.follow_linked_faces_reported(before, after)?.messages)
+    }
+
+    /// [`Document::follow_linked_faces`] with the items it leaves broken
+    /// (mitcad#3643): the features, the model's annotations and the
+    /// drawings' annotations whose references it marked as gone. The faces
+    /// proposed for them are recorded on the new bodies.
+    pub(super) fn follow_linked_faces_reported(
+        &self,
+        before: &DocState,
+        after: &mut DocState,
+    ) -> Result<Followed, ModelError> {
         let changed = self.changed_linked_bodies(before, after);
         if changed.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Followed::default());
         }
         let following = Following {
             kernel: self.kernel(),
             changed,
             fates: RefCell::default(),
             gone: RefCell::default(),
+            proposed: RefCell::default(),
         };
         let rename = |text: &str| following.rename_text(text);
         let mut messages = Vec::new();
+        let mut broken = Vec::new();
         for position in 0..after.features.len() {
             let entry = Arc::clone(&after.features[position]);
             // Base features name no faces (a join's or cut's participants
@@ -140,6 +221,16 @@ impl<K: Kernel> Document<K> {
                 continue;
             };
             let gone = std::mem::take(&mut *following.gone.borrow_mut());
+            if !gone.is_empty() {
+                broken.push(BrokenByLink {
+                    kind: feature_kind(&entry.def),
+                    name: entry.name.clone(),
+                    id: Some(entry.uid.to_string()),
+                    sheet: None,
+                    annotation: None,
+                    annotation_type: None,
+                });
+            }
             for feature in gone {
                 let component = following.changed[&feature].component;
                 messages.push(format!(
@@ -156,12 +247,99 @@ impl<K: Kernel> Document<K> {
         }
         // The stores beside the timeline and the annotations' picks.
         for annotation in &mut after.annotations {
+            let was = markers(&*annotation);
             rename_picks(annotation, &rename)?;
+            if markers(&*annotation) > was {
+                broken.push(BrokenByLink {
+                    kind: "annotation",
+                    name: annotation.name.clone(),
+                    id: None,
+                    sheet: None,
+                    annotation: None,
+                    annotation_type: None,
+                });
+            }
         }
+        let drawn = drawing_markers(after);
         after.follow(&Follow::Renamed(&|value: &mut Value| {
             rename_value(value, &rename)
         }));
-        Ok(messages)
+        for (item, count) in drawing_markers(after) {
+            let was = drawn
+                .iter()
+                .find(|(other, _)| other.same_annotation(&item))
+                .map_or(0, |(_, n)| *n);
+            if count > was {
+                broken.push(item);
+            }
+        }
+        following.record_proposals(after);
+        Ok(Followed { messages, broken })
+    }
+
+    /// Whether a linked design's bodies record no names of their faces in
+    /// the design yet (mitcad#3643: a link saved before them): its next
+    /// read of the unchanged file records them. A link shown by its
+    /// envelope, a board's and a design without bodies have none to record.
+    pub(super) fn link_lacks_face_names(&self, link: &ExternalLink) -> bool {
+        if link.envelope.is_some() || link.board.is_some() || link.references.is_some() {
+            return false;
+        }
+        let features = std::iter::once(link.feature).chain(
+            link.tree
+                .iter()
+                .flat_map(|tree| &tree.components)
+                .filter(|c| !c.gone)
+                .map(|c| c.feature),
+        );
+        features
+            .filter_map(|uid| match self.state.entry(uid).map(|e| &e.def) {
+                Some(FeatureDef::Base(base)) => Some(base),
+                _ => None,
+            })
+            .any(|base| base.bodies.iter().any(|b| !b.mesh && b.source.is_none()))
+    }
+
+    /// The reference(s) in `pick` (any JSON form: a drawing's pick, a
+    /// joint's origin, a face's name) with each face that a link read
+    /// again could not find (`<feature>:replaced(<feature>:import(<j>))`)
+    /// replaced by the face proposed for it (mitcad#3643, Re-attach): the
+    /// face at its place in the face order of the new body; None when no
+    /// face of it is proposed.
+    pub fn reattach_proposal(&self, pick: &Value) -> Option<Value> {
+        let mut value = pick.clone();
+        let state = &self.state;
+        let propose = |text: &str| proposed_text(state, text);
+        rename_value(&mut value, &propose).then_some(value)
+    }
+
+    /// Re-attach's Use Proposed on a feature (mitcad#3643): each face it
+    /// uses that a link read again could not find, and for which a face was
+    /// proposed, replaced by that face, everything else of it (its
+    /// parameters, offsets, limits) as it was; one undo step, `Re-attach
+    /// <name>`. Refused, with nothing changed, when no face of it is
+    /// proposed.
+    pub fn reattach_feature(&mut self, uid: FeatureUid) -> Result<(), ModelError> {
+        let position = self.state.require(uid)?;
+        let entry = Arc::clone(&self.state.features[position]);
+        let state = &self.state;
+        let propose = |text: &str| proposed_text(state, text);
+        let Some(def) = edit_def(&entry.def, &mut |value| Ok(rename_value(value, &propose)))?
+        else {
+            return Err(super::invalid(format!(
+                "{} uses no geometry of a linked design that another was proposed for; pick it \
+                 again in its panel",
+                entry.name
+            )));
+        };
+        let label = format!("Re-attach {}", entry.name);
+        self.apply(|state| {
+            state.features[position] = Arc::new(FeatureEntry {
+                def,
+                ..(*entry).clone()
+            });
+            Ok((label, ()))
+        })
     }
 
     /// The linked base features (of a linked component, or of a component
@@ -233,12 +411,38 @@ impl<K: Kernel> Document<K> {
             let (shape, count) = kernel
                 .import_brep(feature, body.brep.data()?, first_face)
                 .ok()?;
+            let first = first_face;
             first_face += count;
-            let faces = linked_faces(kernel, feature, &shape);
+            let mut faces = linked_faces(kernel, feature, &shape);
+            // Its faces' names in the source design (mitcad#3643), when it
+            // records one list per face.
+            let source = body
+                .source
+                .as_ref()
+                .filter(|s| u32::try_from(s.faces.len()).ok() == Some(count));
+            let mut by_name: HashMap<String, Vec<u32>> = HashMap::new();
+            if let Some(source) = source {
+                for face in &mut faces {
+                    let Some(names) = face
+                        .number
+                        .checked_sub(first)
+                        .and_then(|i| source.faces.get(i as usize))
+                    else {
+                        continue;
+                    };
+                    face.names = names.iter().filter(|n| telling(n)).cloned().collect();
+                    for name in &face.names {
+                        by_name.entry(name.clone()).or_default().push(face.number);
+                    }
+                }
+            }
             bodies.push(LinkedBody {
                 uid: base.body_uid(feature, i),
                 shape,
                 faces,
+                first,
+                source: source.map(|s| s.body.clone()),
+                by_name,
             });
         }
         Some(bodies)
@@ -296,9 +500,263 @@ fn linked_faces<K: Kernel>(kernel: &K, feature: FeatureUid, shape: &K::Shape) ->
                 number,
                 surface,
                 points,
+                names: Vec::new(),
             })
         })
         .collect()
+}
+
+/// What a linked body records of where it comes from (mitcad#3643): `body`
+/// in the source design and the names of the faces of `shape`, its shape
+/// there, in its face order (none where the kernel cannot list them: the
+/// record then names no face, and is not asked for again); None for a mesh
+/// body.
+pub(super) fn linked_source<K: Kernel>(
+    kernel: &K,
+    body: String,
+    shape: &K::Shape,
+) -> Option<LinkedSource> {
+    if kernel.body_kind(shape).ok() == Some(crate::exchange::BodyKind::Mesh) {
+        return None;
+    }
+    let faces = kernel.faces(shape).unwrap_or_default();
+    Some(LinkedSource {
+        body,
+        faces: faces.into_iter().map(|face| face.names).collect(),
+        proposed: BTreeSet::new(),
+    })
+}
+
+/// The bodies of a linked design take what they record of where they come
+/// from (mitcad#3643), one per body (nothing when there is not one per
+/// body); a mesh body records nothing.
+pub(super) fn give_sources(
+    bodies: &mut [crate::features::BaseBody],
+    sources: Vec<Option<LinkedSource>>,
+) {
+    if bodies.len() != sources.len() {
+        return;
+    }
+    for (body, source) in bodies.iter_mut().zip(sources) {
+        body.source = source.filter(|_| !body.mesh);
+    }
+}
+
+/// A name of a face in the source design that tells the face wherever it
+/// moves (mitcad#3643): not one by its place in a base feature's face order
+/// (a body read from a file there, or a design linked there), which another
+/// face may take when the file changes, nor that of a face marked gone.
+fn telling(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains(&format!(":{IMPORT_ROLE}("))
+        && !name.contains(&format!(":{REPLACED_ROLE}("))
+}
+
+/// Two surfaces of the same type (both planes, both cylinders, …; of a
+/// type the kernel does not describe, the same one).
+fn same_type(a: &SurfaceGeometry, b: &SurfaceGeometry) -> bool {
+    match (a, b) {
+        (SurfaceGeometry::Other { kind: x }, SurfaceGeometry::Other { kind: y }) => x == y,
+        _ => std::mem::discriminant(a) == std::mem::discriminant(b),
+    }
+}
+
+/// The face of `new` that face `face` of `old` is by its names
+/// (mitcad#3643): the one face that has a name only `face` has among the
+/// faces of `old` and only it among those of `new`, on a surface of the
+/// same type; None when the bodies record no names of the same body of the
+/// source design, or the names do not tell (none of them left, or they
+/// lead to several faces, or to a face of another type).
+fn found_by_name<S>(old: &LinkedBody<S>, face: &LinkedFace, new: &LinkedBody<S>) -> Option<u32> {
+    if old.source.is_none() || old.source != new.source {
+        return None;
+    }
+    let found: BTreeSet<u32> = face
+        .names
+        .iter()
+        .filter(|name| old.by_name.get(*name).is_some_and(|n| n.len() == 1))
+        .filter_map(|name| match new.by_name.get(name).map(Vec::as_slice) {
+            Some([one]) => Some(*one),
+            _ => None,
+        })
+        .collect();
+    let mut found = found.into_iter();
+    let (Some(k), None) = (found.next(), found.next()) else {
+        return None;
+    };
+    let now = new.faces.iter().find(|f| f.number == k)?;
+    same_type(&face.surface, &now.surface).then_some(k)
+}
+
+/// The faces of `new` that faces of `old` other than `face` are by their
+/// names (mitcad#3643): never taken for `face` by their place. None where
+/// the bodies record no names of the same body of the source design.
+fn claimed<S>(old: &LinkedBody<S>, face: &LinkedFace, new: &LinkedBody<S>) -> BTreeSet<u32> {
+    if old.source.is_none() || old.source != new.source {
+        return BTreeSet::new();
+    }
+    new.faces
+        .iter()
+        .filter(|now| {
+            now.names.iter().any(|name| {
+                old.by_name
+                    .get(name)
+                    .is_some_and(|numbers| numbers.iter().any(|n| *n != face.number))
+            })
+        })
+        .map(|now| now.number)
+        .collect()
+}
+
+/// The face of `new` proposed for face `face` of `old` that was found
+/// neither by its names nor by its geometry (mitcad#3643): the face at its
+/// place in the face order when both bodies have as many faces, on a
+/// surface of the same type, and not a face another old face is by its
+/// names. Only a proposal: the reference stays broken until it is
+/// confirmed.
+fn proposal<S>(
+    old: &LinkedBody<S>,
+    face: &LinkedFace,
+    new: &LinkedBody<S>,
+    claimed: &BTreeSet<u32>,
+) -> Option<u32> {
+    if old.faces.len() != new.faces.len() {
+        return None;
+    }
+    let k = new.first.checked_add(face.number.checked_sub(old.first)?)?;
+    if claimed.contains(&k) {
+        return None;
+    }
+    let now = new.faces.iter().find(|f| f.number == k)?;
+    same_type(&face.surface, &now.surface).then_some(k)
+}
+
+/// What a feature that a link read again leaves broken is, as the preview
+/// lists it (mitcad#3643).
+fn feature_kind(def: &FeatureDef) -> &'static str {
+    match def {
+        FeatureDef::Joint(_) => "joint",
+        FeatureDef::AsBuiltJoint(_) => "as_built_joint",
+        FeatureDef::ConstraintSet(_) => "constraint",
+        FeatureDef::MotionLink(_) => "motion_link",
+        _ => "feature",
+    }
+}
+
+/// How many faces marked gone a value names (its serde form).
+fn markers<T: serde::Serialize>(value: &T) -> usize {
+    let marker = format!(":{REPLACED_ROLE}(");
+    serde_json::to_string(value).map_or(0, |text| text.matches(marker.as_str()).count())
+}
+
+/// The drawings' annotations on views, each with how many faces marked
+/// gone its picks name.
+fn drawing_markers(state: &DocState) -> Vec<(BrokenByLink, usize)> {
+    let mut found = Vec::new();
+    for drawing in &state.drawings {
+        for sheet in &drawing.sheets {
+            for annotation in sheet.views.iter().flat_map(|v| &v.annotations) {
+                let annotation_type = serde_json::to_value(annotation.kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned));
+                found.push((
+                    BrokenByLink {
+                        kind: "drawing_annotation",
+                        name: drawing.name.clone(),
+                        id: Some(drawing.uid.to_string()),
+                        sheet: Some(sheet.name.clone()),
+                        annotation: Some(annotation.id),
+                        annotation_type,
+                    },
+                    markers(&annotation.picks),
+                ));
+            }
+        }
+    }
+    found
+}
+
+impl BrokenByLink {
+    /// The same drawing's annotation.
+    fn same_annotation(&self, other: &Self) -> bool {
+        self.id == other.id && self.annotation == other.annotation
+    }
+}
+
+/// A reference's text with each face marked gone whose face is proposed
+/// replaced by that face (see [`Document::reattach_proposal`]); None when
+/// none is.
+fn proposed_text(state: &DocState, text: &str) -> Option<String> {
+    if !text.contains(&format!(":{REPLACED_ROLE}(")) {
+        return None;
+    }
+    let renamed = match text.parse::<TopoName>().ok()? {
+        TopoName::Face(face) => TopoName::Face(proposed_face(state, &face)?),
+        TopoName::Edge(edge) => {
+            let [a, b] = edge.faces();
+            let (new_a, new_b) = (proposed_face(state, a), proposed_face(state, b));
+            if new_a.is_none() && new_b.is_none() {
+                return None;
+            }
+            let renamed = EdgeName::new(
+                new_a.unwrap_or_else(|| a.clone()),
+                new_b.unwrap_or_else(|| b.clone()),
+            );
+            TopoName::Edge(match edge.index {
+                Some(k) => renamed.with_index(k),
+                None => renamed,
+            })
+        }
+        TopoName::Vertex(vertex) => {
+            let faces: Vec<Option<FaceName>> = vertex
+                .faces()
+                .iter()
+                .map(|f| proposed_face(state, f))
+                .collect();
+            if faces.iter().all(Option::is_none) {
+                return None;
+            }
+            let renamed = VertexName::new(
+                faces
+                    .into_iter()
+                    .zip(vertex.faces())
+                    .map(|(new, old)| new.unwrap_or_else(|| old.clone())),
+            )?;
+            TopoName::Vertex(match vertex.index {
+                Some(k) => renamed.with_index(k),
+                None => renamed,
+            })
+        }
+    };
+    Some(renamed.to_string())
+}
+
+/// The face proposed for a face marked gone,
+/// `<feature>:replaced(<feature>:import(<j>))` (its piece number kept),
+/// when a body of the linked base feature proposes face `j`.
+fn proposed_face(state: &DocState, face: &FaceName) -> Option<FaceName> {
+    let Some(RoleKey::Face(inner)) = &face.key else {
+        return None;
+    };
+    if face.role != REPLACED_ROLE || inner.role != IMPORT_ROLE || inner.feature != face.feature {
+        return None;
+    }
+    let Some(RoleKey::Index(number)) = &inner.key else {
+        return None;
+    };
+    let FeatureDef::Base(base) = &state.entry(face.feature)?.def else {
+        return None;
+    };
+    let proposed = base
+        .bodies
+        .iter()
+        .filter_map(|b| b.source.as_ref())
+        .any(|s| s.proposed.contains(number));
+    proposed.then(|| {
+        let mut now = import_face(face.feature, *number);
+        now.split = face.split.clone();
+        now
+    })
 }
 
 /// The number of `<feature>:import(<j>)`, a whole face of the feature.
@@ -386,9 +844,33 @@ struct Following<'a, K: Kernel> {
     fates: RefCell<HashMap<(FeatureUid, u32), Fate>>,
     /// The features whose gone faces the reference being renamed named.
     gone: RefCell<BTreeSet<FeatureUid>>,
+    /// The faces proposed for gone ones (mitcad#3643): by feature, the
+    /// place of the new body in its list and the face's number.
+    proposed: RefCell<BTreeSet<(FeatureUid, usize, u32)>>,
 }
 
 impl<K: Kernel> Following<'_, K> {
+    /// The new bodies record the faces proposed for gone ones
+    /// (mitcad#3643, `LinkedSource::proposed`).
+    fn record_proposals(&self, after: &mut DocState) {
+        let proposed = self.proposed.borrow();
+        for feature in proposed.iter().map(|(f, _, _)| *f).collect::<BTreeSet<_>>() {
+            let Some(position) = after.features.iter().position(|e| e.uid == feature) else {
+                continue;
+            };
+            let mut entry = (*after.features[position]).clone();
+            let FeatureDef::Base(base) = &mut entry.def else {
+                continue;
+            };
+            for (_, body, number) in proposed.iter().filter(|(f, _, _)| *f == feature) {
+                if let Some(source) = base.bodies.get_mut(*body).and_then(|b| b.source.as_mut()) {
+                    source.proposed.insert(*number);
+                }
+            }
+            after.features[position] = Arc::new(entry);
+        }
+    }
+
     /// What became of face `number` of `feature`.
     fn fate(&self, feature: FeatureUid, number: u32) -> Fate {
         if let Some(fate) = self.fates.borrow().get(&(feature, number)) {
@@ -403,8 +885,18 @@ impl<K: Kernel> Following<'_, K> {
     }
 
     /// Face `number` of the old bodies found among the faces of the new
-    /// body of the same id.
+    /// body of the same id: on its surface, else a hole followed where it
+    /// moved (`moved.rs`, mitcad#3600).
     fn find(&self, feature: FeatureUid, changed: &Changed<K::Shape>, number: u32) -> Fate {
+        match self.on_surface(feature, changed, number) {
+            Fate::Gone => self.find_moved(feature, changed, number),
+            fate => fate,
+        }
+    }
+
+    /// Face `number` of the old bodies found among the faces of the new
+    /// body of the same id on its surface.
+    fn on_surface(&self, feature: FeatureUid, changed: &Changed<K::Shape>, number: u32) -> Fate {
         let Some((old_body, old)) = changed.old.iter().find_map(|body| {
             body.faces
                 .iter()
@@ -414,13 +906,30 @@ impl<K: Kernel> Following<'_, K> {
             // Not a face of the old bodies: it named nothing before either.
             return Fate::Same;
         };
-        let Some(new_body) = changed.new.iter().find(|b| b.uid == old_body.uid) else {
+        let Some((new_index, new_body)) = changed
+            .new
+            .iter()
+            .enumerate()
+            .find(|(_, b)| b.uid == old_body.uid)
+        else {
             return Fate::Gone;
         };
+        // By its names in the source design first (mitcad#3643).
+        if let Some(k) = found_by_name(old_body, old, new_body) {
+            return if k == number {
+                Fate::Same
+            } else {
+                Fate::Moved(k)
+            };
+        }
+        // By its geometry, never as a face another old face is by its
+        // names.
+        let claimed = claimed(old_body, old, new_body);
         let old_name = import_face(feature, number);
         let found: Vec<Agreement> = new_body
             .faces
             .iter()
+            .filter(|face| !claimed.contains(&face.number))
             .filter(|face| comparable(&old.surface, &face.surface))
             .map(|face| Agreement {
                 number: face.number,
@@ -434,7 +943,13 @@ impl<K: Kernel> Following<'_, K> {
                 ),
             })
             .collect();
-        choose(number, analytic(&old.surface), &found)
+        let fate = choose(number, analytic(&old.surface), &found);
+        if fate == Fate::Gone
+            && let Some(k) = proposal(old_body, old, new_body, &claimed)
+        {
+            self.proposed.borrow_mut().insert((feature, new_index, k));
+        }
+        fate
     }
 
     /// The points of each face that lie on the other one, within the
@@ -639,6 +1154,7 @@ mod tests {
             )]),
             fates: RefCell::new(fates.iter().map(|(n, f)| ((feature, *n), *f)).collect()),
             gone: RefCell::default(),
+            proposed: RefCell::default(),
         };
         let text = following.rename_text(text);
         let gone = !following.gone.borrow().is_empty();
@@ -691,5 +1207,249 @@ mod tests {
         assert!(gone);
         // Marked once, it stays as it is.
         assert_eq!(renamed(&marker.to_string(), &fates), (None, false));
+    }
+
+    // By the faces' names in the source design (mitcad#3643).
+
+    type Shape = crate::testing::MockShape;
+
+    fn plane(x: f64) -> SurfaceGeometry {
+        SurfaceGeometry::Plane {
+            origin: [x, 0.0, 0.0],
+            normal: [1.0, 0.0, 0.0],
+        }
+    }
+
+    fn hole(x: f64, radius: f64) -> SurfaceGeometry {
+        SurfaceGeometry::Cylinder {
+            origin: [x, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            radius,
+        }
+    }
+
+    fn face(number: u32, surface: SurfaceGeometry, names: &[&str]) -> LinkedFace {
+        LinkedFace {
+            number,
+            surface,
+            // No points: nothing is measured, so only the names and the
+            // surfaces tell.
+            points: Vec::new(),
+            names: names.iter().map(|n| (*n).to_owned()).collect(),
+        }
+    }
+
+    /// A body of feature F3 (body 0), its faces' names of `source`.
+    fn body(source: Option<&str>, first: u32, faces: Vec<LinkedFace>) -> LinkedBody<Shape> {
+        let mut by_name: HashMap<String, Vec<u32>> = HashMap::new();
+        for face in &faces {
+            for name in &face.names {
+                by_name.entry(name.clone()).or_default().push(face.number);
+            }
+        }
+        LinkedBody {
+            uid: BodyUid::new(FeatureUid(3), 0),
+            shape: crate::testing::MockShape {
+                history: String::new(),
+                faces: Vec::new(),
+                edges: Vec::new(),
+                bounds: None,
+                parts: Vec::new(),
+            },
+            faces,
+            first,
+            source: source.map(str::to_owned),
+            by_name,
+        }
+    }
+
+    /// What became of face `number` of the old body, and the faces
+    /// proposed.
+    fn fate_of(
+        old: LinkedBody<Shape>,
+        new: LinkedBody<Shape>,
+        number: u32,
+    ) -> (Fate, Vec<(usize, u32)>) {
+        let kernel = crate::testing::MockKernel::default();
+        let feature = FeatureUid(3);
+        let changed = Changed {
+            component: ComponentUid(1),
+            old: vec![old],
+            new: vec![new],
+        };
+        let following = Following::<crate::testing::MockKernel> {
+            kernel: &kernel,
+            changed: BTreeMap::new(),
+            fates: RefCell::default(),
+            gone: RefCell::default(),
+            proposed: RefCell::default(),
+        };
+        let fate = following.find(feature, &changed, number);
+        let proposed = following
+            .proposed
+            .borrow()
+            .iter()
+            .map(|(_, body, k)| (*body, *k))
+            .collect();
+        (fate, proposed)
+    }
+
+    /// The board of the report: two sides, two holes, the top.
+    fn board(
+        width: f64,
+        holes: [f64; 2],
+        order: [u32; 5],
+        source: Option<&str>,
+    ) -> LinkedBody<Shape> {
+        body(
+            source,
+            0,
+            vec![
+                face(order[0], plane(0.0), &["F2:side(c1[c4,c2])"]),
+                face(order[1], plane(width), &["F2:side(c3[c2,c4])"]),
+                face(order[2], hole(holes[0], 6.35), &["F5:side(c1)"]),
+                face(order[3], hole(holes[1], 6.35), &["F5:side(c2)"]),
+                face(order[4], plane(-50.0), &["F2:end(r{c1})"]),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_face_a_dimension_moved_is_found_by_its_names() {
+        let source = Some("F2.b0");
+        let old = || board(139.7, [50.0, 330.0], [0, 1, 2, 3, 4], source);
+        // The side moved by a width change, the holes moved: no face is on
+        // its old surface, each is still found under its own number.
+        let new = board(152.4, [60.0, 320.0], [0, 1, 2, 3, 4], source);
+        for number in 0..5 {
+            assert_eq!(fate_of(old(), new_like(&new), number).0, Fate::Same);
+        }
+        // Listed in another order too: each goes where its names are.
+        let reordered = board(152.4, [60.0, 320.0], [4, 3, 1, 0, 2], source);
+        assert_eq!(fate_of(old(), new_like(&reordered), 1).0, Fate::Moved(3));
+        assert_eq!(fate_of(old(), new_like(&reordered), 2).0, Fate::Moved(1));
+        assert_eq!(fate_of(old(), new_like(&reordered), 3).0, Fate::Moved(0));
+    }
+
+    /// A copy of a test body (a mock shape and plain data).
+    fn new_like(b: &LinkedBody<Shape>) -> LinkedBody<Shape> {
+        body(
+            b.source.as_deref(),
+            b.first,
+            b.faces
+                .iter()
+                .map(|f| LinkedFace {
+                    number: f.number,
+                    surface: f.surface.clone(),
+                    points: Vec::new(),
+                    names: f.names.clone(),
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn names_tell_only_of_the_same_source_body_and_surface_type() {
+        let old = || board(139.7, [50.0, 330.0], [0, 1, 2, 3, 4], Some("O2/F2.b0"));
+        // Another placement of the body in the source: its names are not
+        // this body's; by geometry the moved side is gone.
+        let other = board(152.4, [60.0, 320.0], [0, 1, 2, 3, 4], Some("O3/F2.b0"));
+        assert_eq!(fate_of(old(), other, 1).0, Fate::Gone);
+        // A body that records no names (a link saved before them): by
+        // geometry as before.
+        let unnamed = board(152.4, [60.0, 320.0], [0, 1, 2, 3, 4], None);
+        assert_eq!(fate_of(old(), unnamed, 1).0, Fate::Gone);
+        // The name now on a face of another type: not taken by its name.
+        let mut turned = board(152.4, [60.0, 320.0], [0, 1, 2, 3, 4], Some("O2/F2.b0"));
+        turned.faces[1].surface = hole(152.4, 3.0);
+        assert_eq!(fate_of(old(), turned, 1).0, Fate::Gone);
+        // A name two faces have tells neither.
+        let mut twice = board(152.4, [60.0, 320.0], [0, 1, 2, 3, 4], Some("O2/F2.b0"));
+        twice.faces[0].names = vec!["F2:side(c3[c2,c4])".to_owned()];
+        let twice = new_like(&twice);
+        assert_eq!(fate_of(old(), twice, 1).0, Fate::Gone);
+    }
+
+    #[test]
+    fn a_face_that_is_gone_is_not_taken_for_its_neighbour() {
+        let source = Some("F2.b0");
+        // Face 5 goes; face 6, by its names, is now listed as face 5, on
+        // the plane where face 5 was.
+        let old = || {
+            body(
+                source,
+                0,
+                vec![
+                    face(5, plane(5.0), &["F3:side(c3)"]),
+                    face(6, plane(6.0), &["F3:side(c4)"]),
+                ],
+            )
+        };
+        let new = || body(source, 0, vec![face(5, plane(5.0), &["F3:side(c4)"])]);
+        assert_eq!(fate_of(old(), new(), 5), (Fate::Gone, Vec::new()));
+        assert_eq!(fate_of(old(), new(), 6).0, Fate::Moved(5));
+        // Without names the face on its plane is taken, as before.
+        let bare = |b: LinkedBody<Shape>| {
+            let faces = b
+                .faces
+                .into_iter()
+                .map(|f| face(f.number, f.surface, &[]))
+                .collect();
+            body(None, 0, faces)
+        };
+        assert_eq!(fate_of(bare(old()), bare(new()), 5).0, Fate::Same);
+    }
+
+    #[test]
+    fn a_face_found_by_neither_is_proposed_at_its_place_only() {
+        // A body without names (as from a file read there): the moved
+        // hole is gone, the face at its place is a round face of a body
+        // with as many faces: proposed, not taken.
+        let old = body(
+            None,
+            10,
+            vec![face(10, plane(0.0), &[]), face(11, hole(5.0, 2.0), &[])],
+        );
+        let new = body(
+            None,
+            12,
+            vec![face(12, plane(0.0), &[]), face(13, hole(9.0, 2.0), &[])],
+        );
+        assert_eq!(fate_of(old, new, 11), (Fate::Gone, vec![(0, 13)]));
+        // Another number of faces, or another surface type there: none.
+        let old = || {
+            body(
+                None,
+                0,
+                vec![face(0, plane(0.0), &[]), face(1, hole(5.0, 2.0), &[])],
+            )
+        };
+        let more = body(
+            None,
+            0,
+            vec![
+                face(0, plane(0.0), &[]),
+                face(1, hole(9.0, 2.0), &[]),
+                face(2, plane(3.0), &[]),
+            ],
+        );
+        assert_eq!(fate_of(old(), more, 1), (Fate::Gone, Vec::new()));
+        let flat = body(
+            None,
+            0,
+            vec![face(0, plane(0.0), &[]), face(1, plane(9.0), &[])],
+        );
+        assert_eq!(fate_of(old(), flat, 1), (Fate::Gone, Vec::new()));
+    }
+
+    #[test]
+    fn names_by_place_in_a_face_order_do_not_tell() {
+        assert!(telling("F2:side(c1[c4,c2])"));
+        assert!(telling("F20:inst1(F2:side(c1))"));
+        // A body read from a file in the source design, or linked there.
+        assert!(!telling("F1:import(3)"));
+        assert!(!telling("F20:inst1(F1:import(3))"));
+        assert!(!telling("F1:replaced(F1:import(3))"));
+        assert!(!telling(""));
     }
 }

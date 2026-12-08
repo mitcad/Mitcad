@@ -356,9 +356,9 @@ pub use document::{SUMMARY_KEYS, SUMMARY_SET};
 pub use file::{DesignStatistics, SaveStamp};
 // Comments pinned to the model for an AI agent (mitcad#1119).
 pub use document::{
-    AttachmentSource, COMMENT_USER, Comment, CommentAttachment, CommentFound, CommentReply,
-    CommentSketchItem, CommentStatus, CommentTarget, CommentTargetKind, MAX_COMMENT_IMAGE,
-    attachment_number, comment_number,
+    AttachmentSource, COMMENT_USER, Comment, CommentAttachment, CommentEdit, CommentEdited,
+    CommentFound, CommentReply, CommentSketchItem, CommentStatus, CommentTarget, CommentTargetKind,
+    MAX_COMMENT_IMAGE, attachment_number, comment_number,
 };
 
 // Read-only BOM grouping (mitcad#1176).
@@ -386,7 +386,7 @@ pub use document::{REPEATED_PARTS_TOLERANCE, RepeatedPart, RepeatedParts};
 // rows' part numbers (mitcad#950).
 pub mod supplier_shops;
 // Linked designs' files: which changed, and read again (mitcad#1416).
-pub use document::{BoardLayersLeftOut, LinkState, LinksUpdated};
+pub use document::{BoardLayersLeftOut, BrokenByLink, LinkState, LinksUpdated};
 // Preview images of the design without a GPU or a display, the MCP tool
 // model_render (mitcad#1486).
 pub mod preview;
@@ -511,7 +511,7 @@ pub use document::{
 };
 // The drawing book: drawings of the design and of its linked designs
 // printed as one job (mitcad#2448).
-pub use document::{BookDrawing, BookEntry, BookSource, DrawingBook, SourceDrawing};
+pub use document::{BookDrawing, BookEntry, BookSource, DrawingBook, SourceDrawing, SourceView};
 // Construction sets: named Browser groups of a component that collect new
 // sketches, construction geometry and surface bodies while active
 // (mitcad#2514).
@@ -609,3 +609,14 @@ pub mod geometry_links;
 pub use geometry_links::GeometryLink;
 // Curvature Comb kept in the document (mitcad#3636).
 pub use document::{CombPick, CurvatureCombAnalysis, check_comb_limit, check_comb_settings};
+// Assembly Pose: occurrences posed for the session apart from the design
+// (mitcad#3494).
+pub mod assembly_pose;
+// How a design's sketch readouts show numbers, the starting display of a
+// new design and a change of a design's (mitcad#3618).
+pub use document::{SketchDisplay, SketchDisplayChange};
+// Positions of an assembly: saved states of its joints and parameters that
+// references see it in (mitcad#3395).
+pub mod assembly_positions;
+// Discard History, with Flatten (mitcad#3720).
+pub use document::{DiscardHistoryOptions, DiscardHistoryPlan};

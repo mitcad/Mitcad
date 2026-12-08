@@ -26,7 +26,10 @@
 //! edge of a body whose middle, direction and length are those of the
 //! original edge (on the body before the fillet) moved by the element's
 //! transform. An edge found neither way (a copy that reaches no body) is
-//! left out with a warning.
+//! left out with a warning. A mirror with `edges_by_name` (mitcad#3108)
+//! does not look for edges by their place: a fillet's or chamfer's edge no
+//! image has by its name is left out there, without a warning, and a
+//! fillet or chamfer whose edges no image has is repeated nowhere.
 //!
 //! Each body gets the copies of all elements in one operation, else (when
 //! that fails) one element after another. When that fails too, the pattern
@@ -677,6 +680,13 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         }
     };
     let pattern = ctx.uid;
+    // A mirror whose images round only the edges they have by their names
+    // (mitcad#3108): a fillet's or chamfer's edge no image has by its name
+    // is left out at that image, not looked for at its place.
+    let by_name_only = matches!(entry.def, FeatureDef::Fillet(_) | FeatureDef::Chamfer(_))
+        && ctx
+            .feature_entry(pattern)
+            .is_ok_and(|p| matches!(&p.def, FeatureDef::Mirror(m) if m.edges_by_name));
     // The bodies to look on: the fillet's own first, then those the
     // pattern changed or made (copied faces are only there), then the
     // others (edges found by their place).
@@ -723,6 +733,9 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         };
         let transform = element.transform.after(&at);
         let mut unfound = false;
+        // Edges left out because the copy lacks them by their names
+        // (`by_name_only`).
+        let mut left_out = false;
         // The body a copied edge was found on by its name.
         let mut hint: Option<BodyUid> = None;
         for edge in &named {
@@ -740,6 +753,11 @@ pub(crate) fn repeat_dressup<K: Kernel>(
                 hit.is_some()
             };
             if by_name {
+                continue;
+            }
+            if by_name_only {
+                names.placed.insert(edge.clone(), Vec::new());
+                left_out = true;
                 continue;
             }
             let originals = originals.get_or_insert_with(|| {
@@ -784,7 +802,11 @@ pub(crate) fn repeat_dressup<K: Kernel>(
             _ => None,
         };
         let Some(mut copy) = by_name.or(by_place) else {
-            missing.push(element.index);
+            // (No edge of it on this image by its name: nothing to round
+            // there, as asked.)
+            if !left_out {
+                missing.push(element.index);
+            }
             continue;
         };
         // A mirror's image of a modelled thread turns the other way. A
@@ -821,7 +843,9 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         }
     }
     if work.is_empty() {
-        return Ok(false);
+        // Every image lacks its edges by their names: repeated nowhere, as
+        // asked, which is no failure.
+        return Ok(by_name_only && missing.is_empty());
     }
     if !missing.is_empty() {
         let list = missing

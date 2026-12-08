@@ -41,6 +41,29 @@ pub enum Continuity {
     Curvature,
 }
 
+/// How a variable radius runs from the start radius through the mid radii
+/// to the end radius (mitcad#3687).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VariableLaw {
+    /// A smooth law through the radii, level at both ends of the chain
+    /// (Mitcad's law before the choice).
+    #[default]
+    Level,
+    /// The natural cubic spline of the radii by arc length along the
+    /// chain: C2, with no bend at the ends, straight from the start to the
+    /// end radius without mid radii (the law of the variable fillets
+    /// stored in `.f3d` designs). Round a closed chain the law is periodic
+    /// whichever is chosen.
+    Natural,
+}
+
+impl VariableLaw {
+    fn is_level(&self) -> bool {
+        *self == Self::Level
+    }
+}
+
 /// A radius along a variable fillet at a relative position (0 to 1).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -64,7 +87,7 @@ pub enum FilletSizeDef<P = ParamId> {
     /// From `start` at `start_vertex` (an end of the edges' chain; the
     /// kernel's start of the chain when left out) to `end`, through the mid
     /// radii at their positions along the chain (0 at the start, 1 at the
-    /// end), smoothly.
+    /// end), smoothly by `law` (level at the ends unless given).
     Variable {
         start: P,
         end: P,
@@ -72,6 +95,8 @@ pub enum FilletSizeDef<P = ParamId> {
         start_vertex: Option<VertexName>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mid: Vec<MidRadius<P>>,
+        #[serde(default, skip_serializing_if = "VariableLaw::is_level")]
+        law: VariableLaw,
     },
     /// Two distances from the edge (in .f3d designs since 11/2025):
     /// `distance1` on the set's reference face (or on the first face of
@@ -357,10 +382,12 @@ impl<P> FilletDef<P> {
                     end,
                     start_vertex,
                     mid,
+                    law,
                 } => FilletSizeDef::Variable {
                     start: slot("start_radius", start)?,
                     end: slot("end_radius", end)?,
                     start_vertex: start_vertex.clone(),
+                    law: *law,
                     mid: mid
                         .iter()
                         .enumerate()
@@ -816,6 +843,13 @@ impl FilletDef {
                             _ => None,
                         },
                         mid,
+                        natural: matches!(
+                            def,
+                            FilletSizeDef::Variable {
+                                law: VariableLaw::Natural,
+                                ..
+                            }
+                        ),
                     },
                     (Size::Asymmetric(distance1, distance2), def) => FilletSize::Asymmetric {
                         distance1: *distance1,
@@ -924,6 +958,31 @@ mod tests {
                 .unwrap()
                 .contains("\"sets\"")
         );
+    }
+
+    #[test]
+    fn a_variable_law_round_trips_and_is_left_out_when_level() {
+        // mitcad#3687: the natural law is written; the level one, the
+        // default, is not, so designs saved before the choice read alike.
+        let natural = r#"{"type":"fillet","body":"F2.b0","sets":[{"edges":["E{F2:a|F2:b}"],"size":{"type":"variable","start":5.0,"end":10.0,"mid":[{"position":0.25,"radius":6.0}],"law":"natural"}}]}"#;
+        let def = parse(natural).unwrap();
+        let FeatureDef::Fillet(fillet) = &def else {
+            panic!("a fillet");
+        };
+        assert!(matches!(
+            fillet.sets[0].size,
+            super::FilletSizeDef::Variable {
+                law: super::VariableLaw::Natural,
+                ..
+            }
+        ));
+        assert_eq!(serde_json::to_string(&def).unwrap(), natural);
+        let level = natural.replace(r#","law":"natural""#, "");
+        let def = parse(&level).unwrap();
+        assert_eq!(serde_json::to_string(&def).unwrap(), level);
+        let given = parse(&natural.replace("natural", "level")).unwrap();
+        assert_eq!(given, def);
+        assert!(parse(&natural.replace("natural", "straight")).is_err());
     }
 
     #[test]

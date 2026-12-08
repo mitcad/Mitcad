@@ -15,6 +15,8 @@
 
 #include <cmath>
 #include <exception>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +28,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QMetaObject>
+#include <QSet>
 #include <QThreadPool>
 #include <QtLogging>
 #include <QtMath>
@@ -37,6 +40,7 @@
 #include "framework/DialogFolders.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/Json.hpp"
+#include "sketch/Sketch3dController.hpp"
 #include "view/PointClouds.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -220,6 +224,12 @@ void MainWindow::registerPointCloudCommands() {
   // A survey's ground (mitcad#3363).
   m_registry->add(pointCloudContoursCommand(chosen));
   m_registry->add(pointCloudTerrainVolumeCommand(chosen));
+  // How the view draws a cloud for the session (mitcad#3533): not in a 3D
+  // sketch, which takes only its own commands.
+  CommandDef display = pointCloudDisplayCommand(pointCloudDisplayLink(), chosen);
+  display.enabled = [this] { return m_sketch3d == nullptr || !m_sketch3d->isActive(); };
+  display.disabledReason = [] { return tr("finish the 3D sketch first"); };
+  m_registry->add(display);
 }
 
 void MainWindow::startPointCloudTool(const QString& command, const QString& name) {
@@ -274,25 +284,29 @@ void MainWindow::followPointClouds() {
   }
   m_pointCloudPoints = points;
   m_pointCloudKeys = keys;
+  // The display of a cloud no longer in the design goes (mitcad#3533); a
+  // hidden cloud keeps its.
+  QSet<QString> names;
+  for (const QJsonValue& value : m_snapshot.pointClouds) {
+    names.insert(value.toObject().value(QStringLiteral("name")).toString());
+  }
+  for (auto it = m_pointCloudDisplays.begin(); it != m_pointCloudDisplays.end();) {
+    it = names.contains(it.key()) ? std::next(it) : m_pointCloudDisplays.erase(it);
+  }
   drawPointClouds();
 }
 
 void MainWindow::drawPointClouds() {
+  // Each with its display (mitcad#3533, MainWindowPointCloudDisplay.cpp):
+  // the points its clip keeps, in its look; of the cloud a deviation
+  // colours the points it did not measure, dimmed (mitcad#2265).
   std::vector<PointCloudDrawn> drawn;
   for (const QString& name : shownPointClouds(m_snapshot.pointClouds)) {
-    if (!m_pointCloudPoints.contains(name)) {
+    std::optional<PointCloudDrawn> cloud = displayedPointCloud(name);
+    if (!cloud || (cloud->unmeasured && cloud->count() == 0)) {
       continue;
     }
-    if (name == m_deviationSample.cloud) {
-      // The deviation draws the points it measured; the rest dimmed, so
-      // the whole cloud stays in sight (mitcad#2265).
-      PointCloudDrawn rest = unmeasuredPoints(m_pointCloudPoints.value(name), m_deviationSample);
-      if (rest.count() > 0) {
-        drawn.push_back(std::move(rest));
-      }
-      continue;
-    }
-    drawn.push_back(m_pointCloudPoints.value(name));
+    drawn.push_back(std::move(*cloud));
   }
   m_viewer->setPointClouds(drawn);
 }

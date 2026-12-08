@@ -1,0 +1,11 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for the sketch Rectangular Pattern's Guide Curve and Size Increment (mitcad#3525): first a circle of radius 3 about (-20, 20), c1, with a 6 mm diameter dimension whose text is at (-20, 27); two free points that frame the view's fit at (-40, -30) and (40, 30); a construction arc about (0, 40) of radius 55 from 240 to 300 degrees (its lowest point at (0, -15)); and an upright slot 4 mm wide from its upper cap center (-20, 5) to its lower cap center (-20, -11.235) on the arc."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.circle","sketch":"F1","mode":"center","center":[-20,20],"radius":3},
+  {"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"diameter","curve":"c1"},"value":6,"text":[-20,27]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30]},
+  {"cmd":"sketch.arc","sketch":"F1","mode":"center","center":[0,40],"start":[-27.5,-7.631397208144108],"end":[27.5,-7.631397208144122],"construction":true},
+  {"cmd":"sketch.slot","sketch":"F1","mode":"center_to_center","a":[-20,5],"b":[-20,-11.234753829797995],"width":4}
+]

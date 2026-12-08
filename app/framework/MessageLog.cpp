@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "MessageLog.hpp"
 
+#include <QJsonDocument>
+#include <QJsonValue>
+#include <QStringList>
+#include <QUrl>
+
 namespace mitcad {
 namespace {
 
@@ -153,6 +158,42 @@ const MessageEntry* MessageLog::shownError(const QString& prefix) const {
     return nullptr;
   }
   return shownEntry;
+}
+
+QString MessageLog::commandSubject(const QJsonObject& command) {
+  const QString name = command.value(QStringLiteral("cmd")).toString();
+  if (name.isEmpty()) {
+    return QString();
+  }
+  // The fields that name what a command acts on, in a fixed order; its
+  // values (a new name's, a distance's) are not part of it.
+  static const char* const kTargetKeys[] = {
+      "uid",   "uids",     "feature", "features", "sketch", "body",  "bodies", "occurrence", "occurrences",
+      "component", "path", "joint",   "drawing",  "sheet",  "setup", "operation", "study",    "analysis",
+      "view",  "part",     "name",    "names",    "id",     "ids",   "items",  "target"};
+  QStringList target;
+  for (const char* key : kTargetKeys) {
+    const QString field = QString::fromLatin1(key);
+    const QJsonValue value = command.value(field);
+    if (value.isUndefined() || value.isNull()) {
+      continue;
+    }
+    QString text;
+    if (value.isString()) {
+      text = value.toString();
+    } else if (value.isArray()) {
+      text = QString::fromUtf8(QJsonDocument(value.toArray()).toJson(QJsonDocument::Compact));
+    } else if (value.isObject()) {
+      text = QString::fromUtf8(QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact));
+    } else {
+      text = value.toVariant().toString();
+    }
+    // One path segment: a target with a slash (an occurrence's path) does
+    // not cover another (sourceCovers).
+    target << QString::fromLatin1(QUrl::toPercentEncoding(field + QLatin1Char('=') + text));
+  }
+  return QStringLiteral("command/%1/%2")
+      .arg(name, target.isEmpty() ? QStringLiteral("design") : target.join(QLatin1Char(',')));
 }
 
 bool MessageLog::leavesStub(const MessageEntry& entry) {

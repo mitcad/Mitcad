@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# Casework (mitcad#2604, step 3; the Build tab's Profile group) through the
+# real UI, with the volumes the model reports (the arithmetic is
+# tools/cli/tests/casework.json's), on the empty design casework.json.
+# Shared by tools/ui-casework-test.sh (Linux), tools/ui-windows-wood-test.ps1
+# and tools/ui-macos-wood-test.sh.
+#   1. Casework, Type Box, 200 x 120 x 80, Thickness empty (10 mm, the
+#      type's), Joint Depth 4, Corner Joint Rabbet, the bottom in a groove
+#      (as it comes), Lid Sliding. OK: the box in a component of its own, the
+#      sliding lid 188 x 114 x 6 in its grooves (128592 mm3), the front lower
+#      by the lid and rabbeted into the sides, less the bottom's groove
+#      (124941.04 mm3), each side less its rabbets and grooves (84503.477
+#      mm3); one undo step.
+#   2. Casework, Type Cabinet, 400 x 300 x 600, Joint Depth 6, 1 shelf (in
+#      dados, as it comes), the back in rabbets: the bottom 364 x 294 x 18
+#      grown 6 into each side (1989792 mm3), the back (1353600 mm3), each
+#      side less its housings (3120146.224 mm3).
+expect-ever 'View area'
+wait-idle
+capture-undo-depth start
+
+# 1. A box with rabbeted corners, its bottom in a groove and a sliding lid.
+mark
+command build.casework
+wait-log '^Command Casework started'
+qt-choice input_type 'Box'
+wait-log '^Panel Casework input corner at '
+type-in '^Panel Casework input width at ' '200'
+type-in '^Panel Casework input depth at ' '120'
+type-in '^Panel Casework input height at ' '80'
+type-in '^Panel Casework input joint_depth at ' '4'
+qt-choice input_corner 'Rabbet'
+wait-log '^Panel Casework input lid at '
+qt-choice input_lid 'Sliding'
+expect-choice-text lid '^Sliding$'
+key Return
+wait-log '^Casework box, 200' 120
+capture lid '^New body Lid \(F[0-9]+\.b0\): volume ([0-9.]+) mm3$' 120
+expect-near ${lid} 128592
+capture front '^New body Front \(F[0-9]+\.b0\): volume ([0-9.]+) mm3$' 60
+expect-near ${front} 124941.04
+capture side '^New body Left Side \(F[0-9]+\.b0\): volume ([0-9.]+) mm3$' 60
+expect-near ${side} 84503.477
+expect-undo-depth ${start} 1
+
+# 2. A cabinet with a shelf in dados and a back in rabbets.
+wait-idle
+mark
+command build.casework
+wait-log '^Command Casework started'
+qt-choice input_type 'Cabinet'
+wait-log '^Panel Casework input shelves at '
+type-in '^Panel Casework input width at ' '400'
+type-in '^Panel Casework input depth at ' '300'
+type-in '^Panel Casework input height at ' '600'
+type-in '^Panel Casework input joint_depth at ' '6'
+type-in '^Panel Casework input shelves at ' '1'
+key Return
+wait-log '^Casework cabinet, 400' 120
+capture bottom '^New body Bottom \(F[0-9]+\.b0\): volume ([0-9.]+) mm3$' 120
+expect-near ${bottom} 1989792
+capture back '^New body Back \(F[0-9]+\.b0\): volume ([0-9.]+) mm3$' 60
+expect-near ${back} 1353600
+capture side '^New body Left Side \(F[0-9]+\.b0\): volume ([0-9.]+) mm3$' 60
+expect-near ${side} 3120146.224
+expect-never 'Recompute failed|TestDriver: FAIL'

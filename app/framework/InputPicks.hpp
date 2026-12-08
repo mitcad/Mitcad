@@ -7,6 +7,8 @@
 //   - one open or closed state for every list of picks of every panel,
 //     remembered in the settings (`commandPanel/picksShown`, closed by
 //     default): opening the list in one panel opens it in every panel;
+//   - the lists of an operation's target bodies, with an open state of
+//     their own and the automatic scope in words (mitcad#3545);
 //   - the picks in words, each pick's owner asked once (pickWords);
 //   - the chip's tooltip that lists them (inputPicksTooltip);
 //   - the row of a list under the pointer (PickHoverWatch), whose pick the
@@ -31,6 +33,24 @@ bool inputPicksShown();
 // (InputPicksState::shownChanged); nothing when it is so already.
 void setInputPicksShown(bool shown);
 
+// Whether the lists of an operation's target bodies are open
+// (InputDef::targetScope, mitcad#3545; closed by default): a state of
+// their own, remembered as `commandPanel/targetPicksShown`, so that the ▸
+// of a Join's Local Bodies opens the list under that row and leaves the
+// Profiles list as it was.
+bool targetPicksShown();
+// Opens or closes them, remembers it and tells every panel
+// (InputPicksState::targetShownChanged); nothing when it is so already.
+void setTargetPicksShown(bool shown);
+
+// What a target row's chip says for `count` picks (mitcad#3545): "All
+// eligible bodies" for none (the automatic scope), else "N selected".
+QString targetScopeText(int count);
+
+// The rows of a target row's list: the automatic scope alone while none is
+// picked, else the picks' words numbered ("1. Body1").
+QStringList targetPickRows(const QStringList& words);
+
 // Tells the panels that the lists were opened or closed.
 class InputPicksState : public QObject {
   Q_OBJECT
@@ -40,6 +60,8 @@ public:
 
 signals:
   void shownChanged(bool shown);
+  // The lists of target bodies (targetPicksShown).
+  void targetShownChanged(bool shown);
 };
 
 // The picks in words, one for each pick in order, through `text`

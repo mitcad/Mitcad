@@ -494,6 +494,9 @@ fn sketches_and_work_planes_come_in_with_the_files_light_bulbs() {
                     construction_shown: 1,
                     construction_shown_in_file: 1,
                     differ_from_file: 0,
+                    sketch_folders_hidden: 0,
+                    body_folders_hidden: 0,
+                    construction_folders_hidden: 0,
                 }
             );
             assert!(

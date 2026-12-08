@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+# A typed Angle of a Line chain's first line stays its angle dimension
+# (mitcad#3598): the line was placed in the typed direction from the
+# sketch's x axis, but only its length was kept, so it could still turn
+# about its start. Each chain starts at the origin of F1:
+#   1. Length 50, Tab, Angle 30, Enter, Esc (the reported steps): the line
+#      ends at (43.30127, 25) with its length dimension d1 and its angle
+#      dimension d2 from the x axis; the sketch has no degree of freedom
+#      left. All in the line's one undo step: Undo takes them back, Redo
+#      brings them again.
+#   2. Angle 120 only, the pointer up and to the left: the line keeps that
+#      direction (dimension d3), its length free.
+#   3. Length 40, Angle 225: the line runs down to the left; its dimension
+#      d5 measures 135 degrees from the x axis, the side below it.
+#   4. Length d1 / 2, Angle -d2: 25 mm at -30 degrees (length d6); the
+#      angle dimension takes d2 itself (a bare name binds the dimension to
+#      that parameter, so there is no d7), and the line follows d2.
+#   5. Length 20, Angle 270: Vertical (length d7), no angle dimension
+#      (they would say the same twice).
+# The saved design is checked by sketch-line-axis-angle-check.json (the
+# dimensions as reopened; d2 and d1 changed, the lines follow). The
+# wrappers replace ENTER_SKETCH with the frontend's timeline activation of
+# F1. Run by tools/ui-sketch-line-axis-angle-test.sh (Linux) and
+# tools/ui-macos-sketch-line-axis-angle-test.sh (macOS).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+capture-undo-depth baseline
+
+# 1. Length and Angle typed from the origin, Enter, then Esc.
+mark
+command sketch.line
+sketch-click 0 0
+sketch-move 30 10
+type 50
+key Tab
+type 30
+key Return
+wait-log '^Added line c[0-9]+ from \(0, 0\) to \(43\.3012[0-9]*, (25|24\.99[0-9]*)\)$'
+expect-log '^Line c[0-9]+: angle dimension 30 deg from the sketch x axis \(30 deg\)$'
+key Escape
+wait-idle
+expect-model-parameter d1 50 model
+expect-model-parameter d2 0.5235987755982988 model
+expect-model-text '{"query":"sketch","uid":"F1"}' 'dof' '^0$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'dimensions.value=d2.type' '^angle$'
+expect-undo-depth ${baseline} 1
+command edit.undo
+expect-undo-depth ${baseline} 0
+expect-model-parameter d1 absent model
+expect-model-parameter d2 absent model
+command edit.redo
+expect-undo-depth ${baseline} 1
+expect-model-parameter d1 50 model
+expect-model-parameter d2 0.5235987755982988 model
+expect-model-text '{"query":"sketch","uid":"F1"}' 'dof' '^0$'
+screenshot '${MITCAD_TEST_WORK}/line-axis-angle.png'
+
+# 2. The Angle alone: the direction kept, the length free.
+mark
+command sketch.line
+sketch-click 0 0
+sketch-move -20 30
+key Tab
+type 120
+key Return
+wait-log '^Added line c[0-9]+ from \(0, 0\) to \(-1[78]\.[0-9]*, 3[01]\.[0-9]*\)$'
+expect-log '^Line c[0-9]+: angle dimension 120 deg from the sketch x axis \(120 deg\)$'
+key Escape
+wait-idle
+expect-model-parameter d3 2.0943951023931953 model
+expect-model-text '{"query":"sketch","uid":"F1"}' 'dof' '^1$'
+
+# 3. Below the x axis: the dimension measures the sector below it.
+mark
+command sketch.line
+sketch-click 0 0
+sketch-move -20 -20
+type 40
+key Tab
+type 225
+key Return
+wait-log '^Added line c[0-9]+ from \(0, 0\) to \(-28\.28427[0-9]*, -28\.28427[0-9]*\)$'
+expect-log '^Line c[0-9]+: angle dimension 135 deg from the sketch x axis \(135 deg\)$'
+key Escape
+wait-idle
+expect-model-parameter d4 40 model
+expect-model-parameter d5 2.356194490192345 model
+expect-model-text '{"query":"sketch","uid":"F1"}' 'dof' '^1$'
+
+# 4. Expressions: the angle dimension follows d2.
+mark
+command sketch.line
+sketch-click 0 0
+sketch-move 20 -10
+type 'd1 / 2'
+key Tab
+type '-d2'
+key Return
+wait-log '^Added line c[0-9]+ from \(0, 0\) to \(21\.65063[0-9]*, -12\.(5|49)[0-9]*\)$'
+expect-log '^Line c[0-9]+: angle dimension 30 deg from the sketch x axis \(d2\)$'
+key Escape
+wait-idle
+expect-model-parameter d6 25 model
+expect-model-parameter d7 absent model
+expect-model-text '{"query":"sketch","uid":"F1"}' 'dimensions.6.value' '^d2$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'dimensions.6.type' '^angle$'
+
+# 5. Straight down: Vertical, no angle dimension.
+mark
+command sketch.line
+sketch-click 0 0
+sketch-move 5 -15
+type 20
+key Tab
+type 270
+key Return
+wait-log '^Added line c[0-9]+ from \(0, 0\) to \(0, -20\) \(vertical\)$'
+expect-no-log 'angle dimension'
+key Escape
+wait-idle
+expect-model-parameter d7 20 model
+expect-model-parameter d8 absent model
+expect-model-text '{"query":"sketch","uid":"F1"}' 'dof' '^1$'
+screenshot '${MITCAD_TEST_WORK}/line-axis-angle-quadrants.png'
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Dimension .* not added|TestDriver: FAIL'

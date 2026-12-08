@@ -173,7 +173,7 @@ ChatController::ChatController(ChatHost host, QObject* parent)
     m_indexedPath.clear();
     m_indexedDigest.clear();
     m_suggested.clear();
-    startOver(false);
+    startOver();
   });
   // Preferences chose the agent.
   connect(&ChatNotifier::instance(), &ChatNotifier::agentChosen, this, [this](const QString& id) { chooseAgent(id); });
@@ -550,6 +550,10 @@ void ChatController::chooseAgent(const QString& id) {
     if (candidate->id() != id) {
       continue;
     }
+    if (!m_steering.isEmpty()) {
+      steeringResult(m_steering, QStringLiteral("uncertain"), tr("The agent changed before delivery was confirmed."));
+    }
+    pauseWaiting();
     closeAnswer();
     m_agent->shutdown();
     m_marker.clear();
@@ -559,11 +563,46 @@ void ChatController::chooseAgent(const QString& id) {
     settings.save();
     m_model.clear();
     qInfo().noquote() << QStringLiteral("Chat: agent %1").arg(choiceName(m_agent));
-    // A new conversation in it: the other agent's is not its own.
-    startOver(true);
+    resetEffortState();
+    m_agentSwitchPending = hasMessages();
+    chooseResumeSession();
     m_agent->check();
+    emit setupChanged();
     return;
   }
+}
+
+void ChatController::chooseResumeSession() {
+  const bool sameAgent = m_agent->id() == m_resumeAgent;
+  const bool sharedSession = !sameAgent && std::any_of(m_agents.cbegin(), m_agents.cend(), [this](ChatAgent* prior) {
+    return prior->id() == m_resumeAgent && sameSignInAs(m_agent, {m_agent, prior}).contains(prior);
+  });
+  m_session = sameAgent || sharedSession ? m_resumeSession : QString();
+  m_resumable = !m_session.isEmpty();
+}
+
+bool ChatController::hasMessages() const {
+  return std::any_of(m_entries.cbegin(), m_entries.cend(), [](const QJsonObject& entry) {
+    const QString role = entry.value(QStringLiteral("role")).toString();
+    return role == QLatin1String("user") || role == QLatin1String("assistant");
+  });
+}
+
+QString ChatController::nextAgentNotice() const {
+  if (!m_agentSwitchPending) {
+    return QString();
+  }
+  const QString name = choiceName(m_agent);
+  if (!m_resumable) {
+    const Handoff history = buildHandoff();
+    if (history.text.isEmpty()) {
+      return tr("Your next message goes to %1 without this conversation as context.").arg(name);
+    }
+    if (history.partial) {
+      return tr("Your next message goes to %1 with the newest part of this conversation as context.").arg(name);
+    }
+  }
+  return tr("Your next message goes to %1, which will use this conversation as context.").arg(name);
 }
 
 QString ChatController::unavailable() const {
@@ -650,12 +689,8 @@ void ChatController::accountFailed(const QJsonObject& account, const QString& te
       notice(shown, NoticeLevel::Error);
     }
   }
-  // The waiting messages are not sent with this account; said as Stop says
-  // it (mitcad#1155), before the turn ends.
-  if (!m_queue.isEmpty()) {
-    notice(tr("%n waiting message(s) were not sent.", nullptr, int(m_queue.size())), NoticeLevel::Warning);
-    m_queue.clear();
-  }
+  // Recovery leaves the choice of which waiting messages to send with the user.
+  pauseWaiting();
   if (!m_checkingAccount && m_turn.active) {
     // Some agents emit an error notification and then keep retrying. Let
     // a buffered turn_end arrive first; otherwise end that turn so the
@@ -881,13 +916,13 @@ int ChatController::toolIndex(const QString& id) const {
   return -1;
 }
 
-void ChatController::record(QJsonObject entry) {
+bool ChatController::record(QJsonObject entry, bool atomic) {
   if (!ChatSettings::load().history) {
-    return;
+    return true;
   }
   entry.insert(QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
   entry.insert(QStringLiteral("agent"), m_agent->id());
-  if (!m_session.isEmpty()) {
+  if (!m_session.isEmpty() && entry.value(QStringLiteral("event")).toString() != QLatin1String("new_conversation")) {
     entry.insert(QStringLiteral("session"), m_session);
   }
   const QJsonObject line =
@@ -895,34 +930,55 @@ void ChatController::record(QJsonObject entry) {
   if (line.contains(QStringLiteral("error"))) {
     qWarning().noquote() << QStringLiteral("Chat: a history entry was not kept: %1")
                                 .arg(line.value(QStringLiteral("error")).toString());
-    return;
+    return false;
   }
   const QByteArray bytes = line.value(QStringLiteral("line")).toString().toUtf8();
   if (m_path.isEmpty()) {
     // An untitled design: until it is saved.
-    if (m_unsaved.size() + bytes.size() <= kUnsavedLimit) {
-      m_unsaved += bytes;
+    if (m_unsaved.size() + bytes.size() > kUnsavedLimit) {
+      return false;
     }
+    m_unsaved += bytes;
+  } else if (atomic) {
+    QByteArray previous = conversationHistory();
+    QByteArray next = previous;
+    if (!next.isEmpty() && !next.endsWith('\n')) {
+      next.append('\n');
+    }
+    next += bytes;
+    if (!m_store.replace(m_path, previous, next)) {
+      return false;
+    }
+    noteIdentity();
   } else if (!m_store.append(m_path, bytes)) {
     qWarning().noquote() << QStringLiteral("Chat: the history could not be written to %1")
                                 .arg(QDir::toNativeSeparators(m_store.directory()));
+    return false;
   } else {
     noteIdentity();
   }
+  return true;
+}
+
+QByteArray ChatController::conversationHistory() const {
+  return m_path.isEmpty() ? m_unsaved : m_store.read(m_path, std::numeric_limits<qint64>::max());
 }
 
 void ChatController::loadHistory() {
   m_entries.clear();
   m_toolsFrom = 0;
   m_answer = -1;
-  m_sessions = QJsonObject();
   m_session.clear();
+  m_resumeAgent.clear();
+  m_resumeSession.clear();
+  m_agentSwitchPending = false;
+  m_hasEarlierConversations = false;
   m_resumable = false;
   m_restoredPending = false;
-  if (m_path.isEmpty() || !ChatSettings::load().history) {
+  if (!ChatSettings::load().history) {
     return;
   }
-  const QByteArray content = m_store.read(m_path);
+  const QByteArray content = conversationHistory();
   if (content.isEmpty()) {
     return;
   }
@@ -935,14 +991,18 @@ void ChatController::loadHistory() {
       entry.insert(QStringLiteral("state"), entry.value(QStringLiteral("error")).toBool() ? QStringLiteral("failed")
                                                                                           : QStringLiteral("done"));
     }
-    if (role == QStringLiteral("notice") && entry.value(QStringLiteral("event")).toString() == QStringLiteral("new_conversation")) {
+    const QString event = entry.value(QStringLiteral("event")).toString();
+    if (event == QLatin1String("new_conversation") ||
+        (event == QLatin1String("new_session") && entry.value(QStringLiteral("text")).toString().isEmpty())) {
       continue;
     }
     m_entries.append(entry);
   }
-  m_sessions = read.value(QStringLiteral("sessions")).toObject();
-  m_session = m_sessions.value(m_agent->id()).toString();
-  m_resumable = !m_session.isEmpty();
+  m_resumeAgent = read.value(QStringLiteral("resume_agent")).toString();
+  m_resumeSession = read.value(QStringLiteral("resume_session")).toString();
+  m_hasEarlierConversations = read.value(QStringLiteral("has_earlier")).toBool();
+  chooseResumeSession();
+  m_agentSwitchPending = hasMessages() && !m_resumable;
   // Restored from the design file and no session took it up yet
   // (mitcad#3289): the next message gives it to the new session.
   m_restoredPending = read.value(QStringLiteral("restored")).toBool();
@@ -957,7 +1017,7 @@ ChatController::Handoff ChatController::buildHandoff(bool restored) const {
   }
   // This design's stored history only (an untitled one's is in memory);
   // the chat logic takes its current conversation, without sessions.
-  const QByteArray content = m_path.isEmpty() ? m_unsaved : m_store.read(m_path);
+  const QByteArray content = conversationHistory();
   if (content.isEmpty()) {
     return Handoff();
   }
@@ -1035,7 +1095,7 @@ void ChatController::documentChanged(const QString& documentId, const QString& p
   m_path = path;
   m_unsaved.clear();
   m_fileState = fileState;
-  m_queue.clear();
+  clearWaiting();
   m_cards.clear();
   m_turn = Turn();
   m_agent->shutdown();
@@ -1243,7 +1303,7 @@ bool ChatController::restoreSavedConversation() {
   }
   const QJsonObject snapshot = m_saved;
   m_saved = QJsonObject();
-  m_queue.clear();
+  clearWaiting();
   m_cards.clear();
   m_turn = Turn();
   m_agent->shutdown();
@@ -1331,7 +1391,6 @@ QList<ChatController::StoredConversation> ChatController::storedConversations() 
     return list;
   }
   // The newest part of each file is enough for its preview.
-  constexpr qint64 kPreviewRead = 1024 * 1024;
   const QString own = m_path.isEmpty() ? QString() : ChatHistoryStore::keyFor(m_path);
   for (const ChatHistoryStore::Record& record : m_store.histories()) {
     if (record.key == own) {
@@ -1357,7 +1416,7 @@ QList<ChatController::StoredConversation> ChatController::storedConversations() 
     }
     const QJsonObject preview =
         chatRequest({{QStringLiteral("op"), QStringLiteral("history_preview")},
-                     {QStringLiteral("content"), QString::fromUtf8(m_store.readKey(record.key, kPreviewRead))}});
+                     {QStringLiteral("content"), QString::fromUtf8(m_store.readKey(record.key, std::numeric_limits<qint64>::max()))}});
     if (preview.value(QStringLiteral("entries")).toInt() == 0) {
       continue;
     }
@@ -1374,6 +1433,68 @@ QList<ChatController::StoredConversation> ChatController::storedConversations() 
     return a.suggested && !b.suggested;
   });
   return list;
+}
+
+bool ChatController::hasEarlierConversations() const {
+  return ChatSettings::load().history && m_hasEarlierConversations;
+}
+
+bool ChatController::canReopenConversation() const {
+  return hasEarlierConversations() && m_activity == Activity::Idle && !m_checkingAccount;
+}
+
+QList<ChatController::StoredConversation> ChatController::earlierConversations() const {
+  const QJsonObject read = chatRequest({{QStringLiteral("op"), QStringLiteral("history_earlier")},
+                                        {QStringLiteral("content"), QString::fromUtf8(conversationHistory())}});
+  QList<StoredConversation> choices;
+  for (const QJsonValue& value : read.value(QStringLiteral("conversations")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    StoredConversation choice;
+    choice.key = entry.value(QStringLiteral("id")).toString();
+    choice.first = entry.value(QStringLiteral("first")).toString();
+    choice.last = entry.value(QStringLiteral("last")).toString();
+    choice.count = entry.value(QStringLiteral("count")).toInt();
+    choice.userCount = entry.value(QStringLiteral("user_count")).toInt();
+    choice.assistantCount = entry.value(QStringLiteral("assistant_count")).toInt();
+    for (const QJsonValue& message : entry.value(QStringLiteral("messages")).toArray()) {
+      choice.messages.append(message.toObject());
+    }
+    choices.append(choice);
+  }
+  std::stable_sort(choices.begin(), choices.end(), [](const StoredConversation& left, const StoredConversation& right) {
+    return left.last > right.last;
+  });
+  return choices;
+}
+
+bool ChatController::reopenConversation(const QString& id) {
+  if (!canReopenConversation()) {
+    return false;
+  }
+  const QByteArray previous = conversationHistory();
+  const QJsonObject selected = chatRequest({{QStringLiteral("op"), QStringLiteral("history_select")},
+                                            {QStringLiteral("content"), QString::fromUtf8(previous)},
+                                            {QStringLiteral("id"), id},
+                                            {QStringLiteral("migration"), newSession()}});
+  const QByteArray content = selected.value(QStringLiteral("content")).toString().toUtf8();
+  if (content.isEmpty()) {
+    return false;
+  }
+  if (m_path.isEmpty()) {
+    if (content.size() > kUnsavedLimit) {
+      return false;
+    }
+    m_unsaved = content;
+  } else if (!m_store.replace(m_path, previous, content)) {
+    return false;
+  }
+  resetConversation();
+  loadHistory();
+  m_agentSwitchPending = hasMessages();
+  qInfo("Chat: earlier conversation reopened");
+  emit conversationReset();
+  emit setupChanged();
+  return true;
 }
 
 bool ChatController::canAttach() const {
@@ -1405,7 +1526,7 @@ bool ChatController::attachConversation(const QString& key) {
   }
   qInfo().noquote() << QStringLiteral("Chat: a stored conversation attached to %1").arg(QDir::toNativeSeparators(m_path));
   m_suggested.removeAll(key);
-  m_queue.clear();
+  clearWaiting();
   m_cards.clear();
   m_turn = Turn();
   m_agent->shutdown();
@@ -1422,7 +1543,7 @@ bool ChatController::attachConversation(const QString& key) {
   return true;
 }
 
-void ChatController::startOver(bool mark) {
+void ChatController::resetConversation() {
   if (m_checkingAccount) {
     finishAccountProbe(false);
   }
@@ -1430,56 +1551,73 @@ void ChatController::startOver(bool mark) {
   m_agent->shutdown();
   m_marker.clear();
   m_cards.clear();
-  m_queue.clear();
+  clearWaiting();
   m_turn = Turn();
   setActivity(Activity::Idle);
   m_session = newSession();
   m_resumable = false;
   resetEffortState();
-  m_sessions = QJsonObject();
   m_entries.clear();
   m_toolsFrom = 0;
   m_answer = -1;
-  if (mark) {
-    record({{QStringLiteral("role"), QStringLiteral("notice")},
-            {QStringLiteral("event"), QStringLiteral("new_conversation")},
-            {QStringLiteral("text"), QStringLiteral("New conversation")}});
-  }
+  m_resumeAgent.clear();
+  m_resumeSession.clear();
+  m_agentSwitchPending = false;
+  m_restoredPending = false;
+}
+
+void ChatController::startOver() {
+  resetConversation();
   qInfo().noquote() << QStringLiteral("Chat: new conversation (session %1)").arg(m_session);
   emit conversationReset();
   emit setupChanged();
 }
 
-void ChatController::newConversation() {
-  startOver(true);
+bool ChatController::newConversation() {
+  if (m_activity != Activity::Idle || m_checkingAccount) {
+    return false;
+  }
+  const bool kept = hasMessages() && ChatSettings::load().history;
+  if (!record({{QStringLiteral("role"), QStringLiteral("notice")},
+               {QStringLiteral("event"), QStringLiteral("new_conversation")},
+               {QStringLiteral("conversation"), newSession()}}, true)) {
+    return false;
+  }
+  m_hasEarlierConversations = m_hasEarlierConversations || kept;
+  startOver();
+  return true;
 }
 
-void ChatController::clearHistory(bool all) {
-  // What the API agents kept of the conversations (their sessions) goes
-  // with the history.
+bool ChatController::clearHistory(bool all) {
+  const QJsonObject history = all ? QJsonObject()
+      : chatRequest({{QStringLiteral("op"), QStringLiteral("history_sessions")},
+                     {QStringLiteral("content"), QString::fromUtf8(conversationHistory())}});
+  if (!(all ? m_store.clearAll() : m_store.clear(m_path))) {
+    return false;
+  }
+  // The histories maintained by API agents follow their local conversation.
   if (all) {
     clearApiSessions();
   } else {
     for (ChatAgent* candidate : m_agents) {
-      const QString kept = m_sessions.value(candidate->id()).toString();
-      if (!kept.isEmpty()) {
-        candidate->forgetSession(kept);
+      for (const QJsonValue& session : history.value(candidate->id()).toArray()) {
+        candidate->forgetSession(session.toString());
       }
     }
     if (!m_session.isEmpty()) {
       m_agent->forgetSession(m_session);
     }
   }
-  const bool cleared = all ? m_store.clearAll() : m_store.clear(m_path);
   m_unsaved.clear();
   // Its index record went too: the next entry records it again.
   m_indexedPath.clear();
   m_indexedDigest.clear();
   m_suggested.clear();
-  qInfo().noquote() << QStringLiteral("Chat: history of %1 cleared%2")
-                           .arg(all ? QStringLiteral("every design") : QStringLiteral("this design"))
-                           .arg(cleared ? QString() : QStringLiteral(" (not all of it could be removed)"));
-  startOver(false);
+  m_hasEarlierConversations = false;
+  qInfo().noquote() << QStringLiteral("Chat: history of %1 cleared")
+                           .arg(all ? QStringLiteral("every design") : QStringLiteral("this design"));
+  startOver();
+  return true;
 }
 
 bool ChatController::ready() const {
@@ -1488,7 +1626,8 @@ bool ChatController::ready() const {
 }
 
 bool ChatController::send(const QString& text, bool attachSelection, bool attachView, bool attachComments,
-                          const QString& context, const QList<ChatAgent::Picture>& pictures, QString* refused) {
+                          const QString& context, const QList<ChatAgent::Picture>& pictures, QString* refused,
+                          Delivery delivery) {
   if (!accountError().isEmpty() || m_checkingAccount) {
     return false;
   }
@@ -1496,37 +1635,46 @@ bool ChatController::send(const QString& text, bool attachSelection, bool attach
   if (shown.isEmpty()) {
     return false;
   }
-  // A new message in place of the refused one (mitcad#3311): no more offer.
-  m_effortRefused.clear();
+  WaitingMessage waiting{newSession(), {}, {}, {attachSelection, attachView, attachComments, context, pictures}, delivery};
+  waiting.message.text = shown;
+  if (!capture(waiting, refused)) {
+    return false;
+  }
+  submit(std::move(waiting));
+  return true;
+}
+
+bool ChatController::capture(WaitingMessage& waiting, QString* refused) {
+  const AttachmentOptions& options = waiting.options;
   ChatAgent::Message message;
-  message.text = shown;
+  message.text = waiting.message.text;
   // The caller's own context first (Suggest with AI's form and task); the
   // selection, the comments and the units follow it.
-  message.context = context.trimmed();
+  message.context = options.context.trimmed();
   QStringList attached;
   if (!message.context.isEmpty()) {
-    attached << QStringLiteral("context");
+    attached << tr("Context");
   }
-  if (attachSelection) {
+  if (options.selection) {
     const QJsonArray selection = m_host.selection();
     if (!selection.isEmpty()) {
       // For the agent: the entities as ui_state and ui_select give them.
       const QString selected =
           QStringLiteral("Selected in MitCad (as ui_state's selection): ") + compact(selection, 32000);
       message.context = message.context.isEmpty() ? selected : message.context + QStringLiteral("\n\n") + selected;
-      attached << QStringLiteral("%1 selected").arg(selection.size());
+      attached << tr("%n selected", nullptr, int(selection.size()));
     }
   }
   // The open comments (mitcad#1119), as the comments resource lists them,
   // so the agent addresses them.
-  if (attachComments && m_host.comments) {
+  if (options.comments && m_host.comments) {
     const QJsonArray comments = m_host.comments();
     if (!comments.isEmpty()) {
       const QString listed = QStringLiteral("Open comments in MitCad (address each with address_comment in the same "
                                             "model_command array as its change): ") +
                              compact(comments, 32000);
       message.context = message.context.isEmpty() ? listed : message.context + QStringLiteral("\n\n") + listed;
-      attached << QStringLiteral("%1 open comments").arg(comments.size());
+      attached << tr("%n open comment(s)", nullptr, int(comments.size()));
     }
   }
   // The design's length unit when it is not millimetres (mitcad#1452): the
@@ -1542,29 +1690,29 @@ bool ChatController::send(const QString& text, bool attachSelection, bool attach
     }
   }
   bool withView = false;
-  if (attachView) {
+  if (options.view) {
     const QByteArray picture = m_host.viewPicture();
     if (!picture.isEmpty()) {
       message.pictures.append(ChatAgent::Picture{QStringLiteral("image/png"), picture, QString()});
-      attached << QStringLiteral("view");
+      attached << tr("View");
       withView = true;
     }
   }
   // The caller's own pictures (Refine with AI's screenshot, mitcad#2626)
   // and the ones the user attached in the panel (mitcad#3312), in order.
   QStringList named;
-  for (const ChatAgent::Picture& picture : pictures) {
+  for (const ChatAgent::Picture& picture : options.pictures) {
     if (!picture.base64.isEmpty()) {
       message.pictures.append(picture);
       if (picture.name.isEmpty()) {
-        attached << QStringLiteral("picture");
+        attached << tr("Picture");
       } else {
         named << QStringLiteral("%1 %2").arg(named.size() + 1).arg(picture.name);
       }
     }
   }
   if (!named.isEmpty()) {
-    attached << QStringLiteral("%1 attached pictures").arg(named.size());
+    attached << tr("%n attached picture(s)", nullptr, int(named.size()));
   }
   // The limits, and each picture's real media type (mitcad#3312): a JPEG
   // goes as image/jpeg.
@@ -1590,17 +1738,270 @@ bool ChatController::send(const QString& text, bool attachSelection, bool attach
                  named.join(QStringLiteral(", ")));
     message.context = message.context.isEmpty() ? listed : message.context + QStringLiteral("\n\n") + listed;
   }
-  qInfo().noquote() << QStringLiteral("Chat: message written (%1 characters%2)")
-                           .arg(shown.size())
-                           .arg(attached.isEmpty() ? QString() : QStringLiteral(", ") + attached.join(QStringLiteral(", ")));
-  if (m_activity != Activity::Idle) {
-    m_queue.append(std::make_pair(message, shown));
-    qInfo().noquote() << QStringLiteral("Chat: message queued (%1 waiting)").arg(m_queue.size());
+  waiting.message = std::move(message);
+  waiting.attachments = attached.join(QStringLiteral(", "));
+  return true;
+}
+
+void ChatController::submit(WaitingMessage waiting) {
+  // A new message supersedes the offer to retry a refused effort.
+  m_effortRefused.clear();
+  if (m_activity == Activity::Idle && !m_undoSettling && !m_waitingScheduled && m_queue.isEmpty()) {
+    dispatch(waiting.message, waiting.message.text);
+    return;
+  }
+  const bool replace = waiting.delivery == Delivery::Replace && m_activity != Activity::Idle &&
+                       m_activity != Activity::Stopping;
+  if (replace) {
+    pauseWaiting();
+    m_replacement = waiting.id;
+  } else if (m_activity == Activity::Stopping) {
+    waiting.state = WaitingState::Paused;
+  }
+  m_queue.append(std::move(waiting));
+  qInfo().noquote() << QStringLiteral("Chat: message queued (%1 waiting)").arg(m_queue.size());
+  emit setupChanged();
+  if (replace) {
+    setActivity(Activity::Stopping);
+    denyCards(QStringLiteral("The user stopped the message."));
+    m_agent->stop();
+  } else {
+    scheduleWaiting();
+  }
+}
+
+bool ChatController::editWaiting(const QString& id, const QString& text, bool finished) {
+  for (WaitingMessage& waiting : m_queue) {
+    if (waiting.id != id || waiting.state == WaitingState::Dispatching) {
+      continue;
+    }
+    if (finished && waiting.state == WaitingState::Editing) {
+      if (!text.trimmed().isEmpty()) {
+        waiting.message.text = text.trimmed();
+      }
+      waiting.state = waiting.pausedDuringEdit ? WaitingState::Paused : WaitingState::Waiting;
+      scheduleWaiting();
+    } else if (!finished && waiting.state != WaitingState::Editing) {
+      waiting.pausedDuringEdit = waiting.state == WaitingState::Paused;
+      waiting.state = WaitingState::Editing;
+    } else {
+      return false;
+    }
     emit setupChanged();
     return true;
   }
-  dispatch(message, shown);
-  return true;
+  return false;
+}
+
+QString ChatController::recallWaiting() {
+  for (auto row = m_queue.crbegin(); row != m_queue.crend(); ++row) {
+    if (row->state != WaitingState::Dispatching && row->state != WaitingState::Editing) {
+      const QString id = row->id;
+      if (id == m_replacement) {
+        m_replacement.clear();
+      }
+      editWaiting(id, {}, false);
+      return id;
+    }
+  }
+  return {};
+}
+
+void ChatController::removeWaiting(const QString& id) {
+  const auto removed = m_queue.removeIf([&](const WaitingMessage& waiting) {
+    return waiting.id == id && waiting.state != WaitingState::Dispatching;
+  });
+  if (removed > 0) {
+    if (m_replacement == id) {
+      m_replacement.clear();
+    }
+    emit setupChanged();
+    scheduleWaiting();
+  }
+}
+
+bool ChatController::refreshWaiting(const QString& id, QString* refused) {
+  for (WaitingMessage& waiting : m_queue) {
+    if (waiting.id == id && waiting.state != WaitingState::Dispatching) {
+      if (!capture(waiting, refused)) {
+        return false;
+      }
+      emit setupChanged();
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ChatController::submitWaiting(const QString& id, const QString& text, Delivery delivery) {
+  if (!ready() || text.trimmed().isEmpty()) {
+    return false;
+  }
+  for (qsizetype index = 0; index < m_queue.size(); ++index) {
+    if (m_queue[index].id == id && m_queue[index].state != WaitingState::Dispatching && id != m_replacement) {
+      WaitingMessage waiting = m_queue.takeAt(index);
+      waiting.message.text = text.trimmed();
+      waiting.delivery = delivery;
+      waiting.state = WaitingState::Waiting;
+      submit(std::move(waiting));
+      emit setupChanged();
+      return true;
+    }
+  }
+  return false;
+}
+
+void ChatController::clearWaiting() {
+  ++m_waitingGeneration;
+  m_waitingScheduled = false;
+  m_undoSettling = false;
+  m_steering.clear();
+  m_replacement.clear();
+  m_steeringPaused = false;
+  m_queue.clear();
+}
+
+void ChatController::pauseWaiting() {
+  m_replacement.clear();
+  m_steeringPaused = true;
+  bool paused = false;
+  for (WaitingMessage& waiting : m_queue) {
+    if (waiting.state == WaitingState::Waiting || waiting.state == WaitingState::Approval) {
+      waiting.state = WaitingState::Paused;
+      paused = true;
+    } else if (waiting.state == WaitingState::Editing) {
+      waiting.pausedDuringEdit = true;
+    }
+  }
+  if (paused) {
+    notice(tr("Waiting messages paused."), NoticeLevel::Warning);
+  }
+  emit setupChanged();
+}
+
+void ChatController::scheduleWaiting() {
+  if (m_waitingScheduled || m_queue.isEmpty()) {
+    return;
+  }
+  m_waitingScheduled = true;
+  const int generation = m_waitingGeneration;
+  QTimer::singleShot(0, this, [this, generation] {
+    if (generation == m_waitingGeneration) {
+      m_waitingScheduled = false;
+      advanceWaiting();
+    }
+  });
+}
+
+void ChatController::advanceWaiting() {
+  if (m_undoSettling || m_activity == Activity::Stopping || m_activity == Activity::Starting ||
+      !ready() || !m_steering.isEmpty()) {
+    return;
+  }
+  if (m_activity == Activity::Working) {
+    for (WaitingMessage& waiting : m_queue) {
+      if (waiting.delivery != Delivery::Correct ||
+          (waiting.state != WaitingState::Waiting && waiting.state != WaitingState::Approval)) {
+        continue;
+      }
+      if (!m_cards.empty()) {
+        waiting.state = WaitingState::Approval;
+        emit setupChanged();
+        continue;
+      }
+      waiting.state = WaitingState::Dispatching;
+      const QString id = waiting.id;
+      m_steering = id;
+      m_steeringPaused = false;
+      const ChatAgent::Message message = waiting.message;
+      if (!m_agent->steer(id, message)) {
+        steeringResult(id, QStringLiteral("next"), {});
+      } else {
+        const int generation = m_waitingGeneration;
+        QTimer::singleShot(120000, this, [this, id, generation] {
+          if (generation == m_waitingGeneration && m_steering == id) {
+            if (!m_turn.active && m_activity == Activity::Working) {
+              stop();
+            }
+            steeringResult(id, QStringLiteral("uncertain"), tr("The agent did not confirm delivery."));
+          }
+        });
+      }
+      emit setupChanged();
+      return;
+    }
+    return;
+  }
+  if (m_queue.isEmpty()) {
+    return;
+  }
+  const auto next = std::find_if(m_queue.cbegin(), m_queue.cend(), [this](const WaitingMessage& waiting) {
+    if (!m_replacement.isEmpty()) {
+      return waiting.id == m_replacement && waiting.state != WaitingState::Editing;
+    }
+    return waiting.state == WaitingState::Waiting || waiting.state == WaitingState::Approval;
+  });
+  if (next == m_queue.cend()) {
+    return;
+  }
+  if (m_host.documentState().isEmpty()) {
+    m_undoSettling = true;
+    const int generation = m_waitingGeneration;
+    m_host.whenIdle([this, generation] {
+      if (generation == m_waitingGeneration) {
+        m_undoSettling = false;
+        scheduleWaiting();
+      }
+    });
+    return;
+  }
+  WaitingMessage waiting = m_queue.takeAt(next - m_queue.cbegin());
+  m_replacement.clear();
+  const Dispatch delivery = dispatch(waiting.message, waiting.message.text, false, true);
+  if (delivery != Dispatch::Sent) {
+    pauseWaiting();
+    if (delivery == Dispatch::Retain) {
+      waiting.state = WaitingState::Paused;
+      m_queue.prepend(std::move(waiting));
+    }
+  }
+  emit setupChanged();
+}
+
+void ChatController::steeringResult(const QString& id, const QString& state, const QString& reason) {
+  if (id.isEmpty() || m_steering != id) {
+    return;
+  }
+  m_steering.clear();
+  for (qsizetype index = 0; index < m_queue.size(); ++index) {
+    WaitingMessage& waiting = m_queue[index];
+    if (waiting.id != id) {
+      continue;
+    }
+    if (state == QStringLiteral("next") || state == QStringLiteral("paused")) {
+      waiting.delivery = Delivery::Next;
+      waiting.state = state == QStringLiteral("paused") || m_steeringPaused || m_activity == Activity::Stopping
+                          ? WaitingState::Paused : WaitingState::Waiting;
+    } else {
+      const WaitingMessage sent = m_queue.takeAt(index);
+      const bool accepted = state == QStringLiteral("accepted");
+      if (accepted && !m_turn.active && m_activity == Activity::Working && !m_undoSettling) {
+        startTurn(sent.message.text);
+      }
+      closeAnswer();
+      recordSent(sent.message, sent.message.text, accepted ? QStringLiteral("accepted") : QStringLiteral("uncertain"), reason);
+      if (!accepted) {
+        pauseWaiting();
+        notice(tr("The correction's delivery is uncertain."), NoticeLevel::Warning);
+      }
+    }
+    if (!m_turn.active && m_activity == Activity::Working) {
+      setActivity(Activity::Idle);
+    }
+    emit setupChanged();
+    scheduleWaiting();
+    return;
+  }
 }
 
 QJsonObject ChatController::pictureLimits() {
@@ -1663,7 +2064,8 @@ QString ChatController::pictureProblem(const QJsonObject& answer, bool withView)
                           .arg(wholeMegabytes(limit), megabytes(answer.value(QStringLiteral("bytes"))));
   }
   if (problem == QStringLiteral("not_picture")) {
-    return tr("Only PNG and JPEG pictures can be attached.");
+    // WebP, SVG and PDF files are converted before (mitcad#3550).
+    return tr("Only PNG, JPEG, WebP, SVG and PDF files can be attached.");
   }
   return tr("The picture cannot be read: it is not a complete PNG or JPEG image.");
 }
@@ -1715,7 +2117,8 @@ bool ChatController::startAgent(QString* error) {
   return true;
 }
 
-void ChatController::dispatch(const ChatAgent::Message& given, const QString& shown, bool retry) {
+ChatController::Dispatch ChatController::dispatch(const ChatAgent::Message& given, const QString& shown,
+                                                   bool retry, bool queued) {
   QString error;
   // The effort level chosen now (mitcad#3311): an agent that takes it at
   // its start begins again with it when it runs with another one; the
@@ -1730,31 +2133,33 @@ void ChatController::dispatch(const ChatAgent::Message& given, const QString& sh
   if (!m_agent->running() && !startAgent(&error)) {
     notice(tr("The message was not sent: %1").arg(error), NoticeLevel::Error);
     setActivity(Activity::Idle);
-    returnDraft(message, shown);
-    return;
+    if (!queued) {
+      returnDraft(message, shown);
+    }
+    return Dispatch::Retain;
   }
   // A conversation restored from the design file (mitcad#3289): the new
   // session gets it with this message, made before the message is kept,
   // so that the message is not in it.
   ChatAgent::Message sent = message;
   bool restoredGiven = false;
-  if (!retry && m_restoredPending && !m_resumable && sent.handoff.isEmpty()) {
-    sent.handoff = buildHandoff(true).text;
-    restoredGiven = !sent.handoff.isEmpty();
+  if (!retry && (m_restoredPending || m_agentSwitchPending) && !m_resumable && sent.handoff.isEmpty()) {
+    sent.handoff = buildHandoff(m_restoredPending).text;
+    restoredGiven = m_restoredPending && !sent.handoff.isEmpty();
   }
   m_inFlight = {sent, shown};
-  const QJsonObject state = m_host.documentState();
-  m_turn = Turn();
-  m_turn.active = true;
-  m_turn.text = shown;
-  m_turn.startDepth = state.isEmpty() ? -1 : state.value(QStringLiteral("undo_depth")).toInt();
-  m_turn.lastState = state;
-  m_turn.startSketch = state.value(QStringLiteral("sketch")).toBool();
+  startTurn(shown);
   if (!m_agent->send(sent, &error)) {
     m_turn.active = false;
-    notice(tr("The message was not sent: %1").arg(error), NoticeLevel::Error);
-    returnDraft(message, shown);
-    return;
+    if (queued) {
+      setActivity(Activity::Idle);
+      recordSent(message, shown, QStringLiteral("uncertain"), error);
+      notice(tr("The queued message's delivery is uncertain: %1").arg(error), NoticeLevel::Warning);
+    } else {
+      notice(tr("The message was not sent: %1").arg(error), NoticeLevel::Error);
+      returnDraft(message, shown);
+    }
+    return Dispatch::Uncertain;
   }
   if (restoredGiven) {
     // Kept with the new session: the conversation is that session's now.
@@ -1764,6 +2169,9 @@ void ChatController::dispatch(const ChatAgent::Message& given, const QString& sh
     notice(tr("The restored conversation went to %1 with this message, as the context of its new session.")
                .arg(choiceName(m_agent)));
   }
+  m_agentSwitchPending = false;
+  m_resumeAgent = m_agent->id();
+  m_resumeSession = m_resumable ? m_session : QString();
   if (!message.effort.isEmpty()) {
     m_effortOverride = true;
   } else if (message.restoreEffort) {
@@ -1772,20 +2180,40 @@ void ChatController::dispatch(const ChatAgent::Message& given, const QString& sh
   ++m_messages;
   if (!retry) {
     closeAnswer();
-    QJsonObject entry{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("text"), shown}};
-    // How many pictures went with it (mitcad#3312): the history keeps the
-    // count, not the pictures.
-    if (!message.pictures.isEmpty()) {
-      entry.insert(QStringLiteral("pictures"), int(message.pictures.size()));
-    }
-    addEntry(entry);
-    record(entry);
+    recordSent(message, shown, QStringLiteral("sent"));
   }
   qInfo().noquote() << QStringLiteral("Chat: message %1 sent (undo depth %2)").arg(m_messages).arg(m_turn.startDepth);
   if (m_activity != Activity::Starting) {
     setActivity(Activity::Working);
   }
   emit setupChanged();
+  return Dispatch::Sent;
+}
+
+void ChatController::startTurn(const QString& shown) {
+  const QJsonObject state = m_host.documentState();
+  m_turn = Turn();
+  m_turn.active = true;
+  m_turn.text = shown;
+  m_turn.startDepth = state.isEmpty() ? -1 : state.value(QStringLiteral("undo_depth")).toInt();
+  m_turn.lastState = state;
+  m_turn.startSketch = state.value(QStringLiteral("sketch")).toBool();
+}
+
+void ChatController::recordSent(const ChatAgent::Message& message, const QString& text,
+                                const QString& delivery, const QString& detail) {
+  QJsonObject entry{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("text"), text}};
+  if (!message.pictures.isEmpty()) {
+    entry.insert(QStringLiteral("pictures"), int(message.pictures.size()));
+  }
+  if (!delivery.isEmpty()) {
+    entry.insert(QStringLiteral("delivery"), delivery);
+  }
+  if (!detail.isEmpty()) {
+    entry.insert(QStringLiteral("delivery_detail"), detail);
+  }
+  addEntry(entry);
+  record(entry);
 }
 
 void ChatController::returnDraft(const ChatAgent::Message& message, const QString& shown) {
@@ -1849,6 +2277,10 @@ void ChatController::onEvent(const QJsonObject& event) {
       // conversation goes on with that one.
       m_session = session;
     }
+    if (m_turn.active) {
+      m_resumeAgent = m_agent->id();
+      m_resumeSession = m_session;
+    }
     if (event.value(QStringLiteral("resume_failed")).toBool()) {
       // The adapter replaced the session itself (Codex, a custom command)
       // and says whether the earlier conversation goes before the message.
@@ -1867,6 +2299,10 @@ void ChatController::onEvent(const QJsonObject& event) {
       setActivity(m_turn.active ? Activity::Working : Activity::Idle);
     }
     emit setupChanged();
+    scheduleWaiting();
+  } else if (kind == QStringLiteral("steering")) {
+    steeringResult(event.value(QStringLiteral("id")).toString(), event.value(QStringLiteral("state")).toString(),
+                   event.value(QStringLiteral("text")).toString());
   } else if (kind == QStringLiteral("text")) {
     if (m_answer < 0) {
       m_answer = addEntry({{QStringLiteral("role"), QStringLiteral("assistant")}, {QStringLiteral("text"), QString()}});
@@ -1941,14 +2377,16 @@ void ChatController::onEvent(const QJsonObject& event) {
     const bool unsent = !stopped && !refused && event.value(QStringLiteral("error")).toBool() &&
                         event.value(QStringLiteral("unsent")).toBool();
     endTurn(!refused);
-    setActivity(Activity::Idle);
+    if (stopped || failed || m_steering.isEmpty() || !m_agent->effortAtStart()) {
+      setActivity(Activity::Idle);
+    }
     if (unsent) {
       returnDraft(m_inFlight.first, m_inFlight.second);
     }
-    if (!m_queue.isEmpty() && !refused) {
-      const auto next = m_queue.takeFirst();
-      dispatch(next.first, next.second);
+    if ((!stopped && (failed || refused)) || !accountError().isEmpty()) {
+      pauseWaiting();
     }
+    scheduleWaiting();
     emit setupChanged();
   } else if (kind == QStringLiteral("bridge")) {
     // MitCad's tools after the start (Codex starts its MCP servers then).
@@ -1977,6 +2415,11 @@ void ChatController::onEvent(const QJsonObject& event) {
     // A custom command that takes no pictures got the message without them
     // (mitcad#3312): said, not left out silently (the panel warns before
     // attached pictures go once the command said so).
+    if (event.value(QStringLiteral("subtype")).toString() == QStringLiteral("interrupt_failed") &&
+        m_activity == Activity::Stopping) {
+      pauseWaiting();
+      notice(tr("The agent could not confirm the stop. The replacement is paused."), NoticeLevel::Warning);
+    }
     if (event.value(QStringLiteral("subtype")).toString() == QStringLiteral("pictures_left_out")) {
       notice(tr("%1 takes no pictures: the message went without them.").arg(m_agent->name()), NoticeLevel::Warning);
     }
@@ -1994,6 +2437,12 @@ void ChatController::onExited(int code, const QString& errors, bool stopped) {
                                           {QStringLiteral("text"), errors}});
   if (!stopped && !account.isEmpty()) {
     accountFailed(account, errors);
+  }
+  if (!m_steering.isEmpty()) {
+    steeringResult(m_steering, QStringLiteral("uncertain"), tr("The agent ended before confirming the correction."));
+  }
+  if (!stopped || !accountError().isEmpty()) {
+    pauseWaiting();
   }
   m_marker.clear();
   for (int index = 0; index < m_entries.size(); ++index) {
@@ -2042,11 +2491,8 @@ void ChatController::onExited(int code, const QString& errors, bool stopped) {
   } else if (!stopped && !m_sawInit && accountError().isEmpty()) {
     notice(tr("%1 ended: %2").arg(m_agent->name(), errors.isEmpty() ? tr("exit status %1").arg(code) : errors), NoticeLevel::Error);
   }
-  if (!m_queue.isEmpty()) {
-    notice(tr("%n waiting message(s) were not sent.", nullptr, int(m_queue.size())), NoticeLevel::Warning);
-    m_queue.clear();
-  }
   setActivity(Activity::Idle);
+  scheduleWaiting();
   emit setupChanged();
 }
 
@@ -2055,12 +2501,9 @@ void ChatController::stop() {
     return;
   }
   qInfo().noquote() << QStringLiteral("Chat: Stop");
-  denyCards(QStringLiteral("The user stopped the message."));
-  if (!m_queue.isEmpty()) {
-    notice(tr("%n waiting message(s) were not sent.", nullptr, int(m_queue.size())), NoticeLevel::Warning);
-    m_queue.clear();
-  }
+  pauseWaiting();
   setActivity(Activity::Stopping);
+  denyCards(QStringLiteral("The user stopped the message."));
   m_agent->stop();
 }
 
@@ -2077,7 +2520,15 @@ void ChatController::endTurn(bool merge) {
   const QJsonObject now = m_host.documentState();
   if (now.isEmpty()) {
     // Computing: once it is done.
-    m_host.whenIdle([this, turn] { mergeTurn(turn, m_host.documentState()); });
+    m_undoSettling = true;
+    const int generation = m_waitingGeneration;
+    m_host.whenIdle([this, turn, generation] {
+      if (generation == m_waitingGeneration) {
+        mergeTurn(turn, m_host.documentState());
+        m_undoSettling = false;
+        scheduleWaiting();
+      }
+    });
     return;
   }
   mergeTurn(turn, now);
@@ -2170,6 +2621,7 @@ void ChatController::answer(const QString& id, Answer choice) {
   if (card.answer) {
     card.answer(allowed, allowed ? QString() : QStringLiteral("The user did not allow this (%1).").arg(card.kind));
   }
+  scheduleWaiting();
 }
 
 mcp::ChatGate::Decision ChatController::decide(const QString& marker, const QString& tool, const QJsonObject& arguments,
@@ -2207,6 +2659,7 @@ mcp::ChatGate::Decision ChatController::decide(const QString& marker, const QStr
   const QString kind = verdict.value(QStringLiteral("kind")).toString();
   const QString path = verdict.value(QStringLiteral("path")).toString();
   m_cards.push_back({id, kind, std::move(reply)});
+  scheduleWaiting();
   closeAnswer();
   addEntry({{QStringLiteral("role"), QStringLiteral("card")},
             {QStringLiteral("id"), id},

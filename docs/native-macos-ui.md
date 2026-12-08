@@ -1107,7 +1107,7 @@ selection card shows Extrude, Create Sketch and Hole whole, inside the
 card, without scrolling and as hit-test targets, then starts Hole,
 Extrude and Create Sketch through those tiles. For Extrude it checks
 captions beside their controls in aligned columns, compact clear and flip
-controls, the CAD artwork, and OK, Cancel, Local bodies, Flip, both `fx`
+controls, the CAD artwork, and OK, Cancel, Local Bodies, Flip, both `fx`
 buttons and Edit Parameters in view, then creates, inserts, names and
 edits a parameter through the `fx` menu and the shared dialogs. For 3D
 Print it checks Send and Cancel whole under the scrolling inputs.

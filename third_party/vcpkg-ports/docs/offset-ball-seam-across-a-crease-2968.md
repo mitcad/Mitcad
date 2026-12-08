@@ -73,3 +73,39 @@ found in the lab on the same body:
   neighbours extended): its offset is not done;
 - the bore, which passes 0.007 from the twisted faces: its offset crosses
   theirs away from any common edge, which the offset does not resolve.
+
+## The roundings taken away (defeaturing)
+
+The same design's next step: with the bore filled, MitCad's cavity takes
+away the sixteen 1 mm roundings (no wider than the 1 mm wall) before its
+offset, all at once (`BRepAlgoAPI_Defeaturing`). Each twisted face is
+beside four roundings.
+
+- **Before:** the gaps were filled feature by feature, each from an
+  extension of the twisted face of its own (`BRepLib::ExtendFace` makes a
+  new B-spline surface each time). The rebuilt solid kept the face's own
+  region and each gap's piece on different surfaces, which the merge keeps
+  apart, and the face's straight and round boundaries stayed split where
+  the gaps were: 29 faces instead of 14. Its offset 1 inside was not done.
+  Taking the roundings away one corner at a time gave 14 faces but left an
+  edge with a tolerance of 0.397 mm, and that offset was faulty.
+- **The patch (`BOPAlgo_RemoveFeatures`):**
+  - a face beside several features on a surface other than an elementary
+    one is extended once, by the longest extension any of its features asks
+    for, and every feature fills its gap from a copy of that face;
+  - before the merge (`JoinPieces`), the pieces on that extension that lie
+    within the face's own surface are put back on it (the extension keeps
+    the surface's parameters, so the pieces' curves on the surface stay as
+    they are); a face on a trimmed surface whose basis surface a piece lies
+    on, and a face beside another on the same sphere or cylinder held by a
+    copy with the same parameters, likewise; an edge of the input between
+    two pieces of one face of the input, which the merge would keep, becomes
+    a copy of its own (the input's edges are not touched);
+  - after the merge (`MergeStraightChains`), a chain of edges between the
+    same two faces, met at vertices no other edge has and all on one line
+    or one circle, becomes one edge on it with its curves on both faces.
+- **After:** the tower without its roundings has the 14 faces and the edges
+  of the tower built without them, its volume, and an offset 1 inside with
+  the volume of the plain tower's offset (126 561 mm3 closed, 128 183 mm3
+  with the top moved out 0.25). On the body MitCad builds, the shell of
+  acid-9 stage 5 comes out of it: one valid solid.

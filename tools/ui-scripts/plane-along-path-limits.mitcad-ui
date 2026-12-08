@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# Plane Along Path's path limits and its captioned normal (mitcad#3529,
+# GitHub mitcad/Mitcad#1194 and #1195), on plane-along-path-limits.json
+# (a 60 x 40 x 20 block; Plane1 a quarter along the chain of its top edges
+# along c1 and c2, from (0, 0, 20) round the corner at (60, 0, 20) to
+# (60, 40, 20), 100 mm; Plane2 a quarter round Sketch2's circle of radius
+# 10 about (0, 100, 0)):
+#   1. Plane1 opened for edit: the chain is marked "Distance 0" at its start
+#      and "Distance 1" at its end, where Distance 0 and 1 put the plane;
+#      the normal marker along +x has its caption, Plane normal.
+#   2. Reverse Normal: the marker and its caption turn to -x, the plane stays
+#      at (25, 0, 20), the marks stay at the chain's ends.
+#   3. Physical Distance: the same places read "Length 0 mm" and
+#      "Length 100 mm". Cancel.
+#   4. Plane2 opened for edit: one mark at the circle's seam,
+#      "Distance 0 and 1", on the circle. Cancel.
+# Run by tools/ui-plane-along-path-limits-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Plane1 for edit: the chain's ends marked, the normal captioned.
+mark
+context-menu-logged '^Timeline Plane1 at ' 'Edit Feature'
+wait-log '^Preview Plane Along Path: ok' 60
+wait-idle 60
+wait-log '^Preview marker Plane Along Path Distance 0 world ' 30
+wait-log '^Preview marker Plane Along Path Distance 1 world ' 30
+wait-log '^Preview marker direction Plane Along Path Plane normal: 1[.]000,0[.]000,0[.]000$' 30
+wait-log '^Preview marker caption Plane Along Path: Plane normal$' 30
+capture sx '^Preview marker Plane Along Path Distance 0 world ([-0-9.e+]+),'
+capture sy '^Preview marker Plane Along Path Distance 0 world [-0-9.e+]+,([-0-9.e+]+),'
+capture sz '^Preview marker Plane Along Path Distance 0 world [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+) '
+expect-near ${sx} 0 0 0.001
+expect-near ${sy} 0 0 0.001
+expect-near ${sz} 20 0 0.001
+capture ex '^Preview marker Plane Along Path Distance 1 world ([-0-9.e+]+),'
+capture ey '^Preview marker Plane Along Path Distance 1 world [-0-9.e+]+,([-0-9.e+]+),'
+capture ez '^Preview marker Plane Along Path Distance 1 world [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+) '
+expect-near ${ex} 60 0 0.001
+expect-near ${ey} 40 0 0.001
+expect-near ${ez} 20 0 0.001
+screenshot '${MITCAD_TEST_WORK}/plane-along-path-limits.png'
+
+# 2. Reverse Normal: the cue turns over, the plane and the marks stay.
+mark
+click-logged '^Panel Plane Along Path input flip at '
+wait-log '^Plane Along Path: Reverse Normal = on$'
+wait-log '^Preview Plane Along Path: ok' 60
+wait-idle 60
+wait-log '^Preview datum in the design: origin [(][-0-9.e+]+, [-0-9.e+]+, [-0-9.e+]+[)], normal [(]-1, [-0-9.e+]+, [-0-9.e+]+[)]$' 30
+wait-log '^Preview marker direction Plane Along Path Plane normal: -1[.]000,0[.]000,0[.]000$' 30
+capture px '^Preview datum in the design: origin [(]([-0-9.e+]+), '
+capture pz '^Preview datum in the design: origin [(][-0-9.e+]+, [-0-9.e+]+, ([-0-9.e+]+)[)]'
+expect-near ${px} 25 0 0.001
+expect-near ${pz} 20 0 0.001
+capture sx '^Preview marker Plane Along Path Distance 0 world ([-0-9.e+]+),'
+capture ex '^Preview marker Plane Along Path Distance 1 world ([-0-9.e+]+),'
+capture ey '^Preview marker Plane Along Path Distance 1 world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${sx} 0 0 0.001
+expect-near ${ex} 60 0 0.001
+expect-near ${ey} 40 0 0.001
+screenshot '${MITCAD_TEST_WORK}/plane-along-path-limits-reversed.png'
+
+# 3. Physical Distance: the same places, as lengths.
+mark
+click-logged '^Panel Plane Along Path input physical at '
+wait-log '^Preview Plane Along Path: ok' 60
+wait-idle 60
+wait-log '^Preview marker Plane Along Path Length 0 mm world ' 30
+wait-log '^Preview marker Plane Along Path Length 100 mm world ' 30
+capture sx '^Preview marker Plane Along Path Length 0 mm world ([-0-9.e+]+),'
+capture sy '^Preview marker Plane Along Path Length 0 mm world [-0-9.e+]+,([-0-9.e+]+),'
+capture ex '^Preview marker Plane Along Path Length 100 mm world ([-0-9.e+]+),'
+capture ey '^Preview marker Plane Along Path Length 100 mm world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${sx} 0 0 0.001
+expect-near ${sy} 0 0 0.001
+expect-near ${ex} 60 0 0.001
+expect-near ${ey} 40 0 0.001
+mark
+key Escape
+wait-idle 30
+
+# 4. Plane2 for edit: one mark at the circle's seam.
+mark
+context-menu-logged '^Timeline Plane2 at ' 'Edit Feature'
+wait-log '^Preview Plane Along Path: ok' 60
+wait-idle 60
+wait-log '^Preview marker Plane Along Path Distance 0 and 1 world ' 30
+wait-log '^Preview marker caption Plane Along Path: Plane normal$' 30
+expect-no-log '^Preview marker Plane Along Path Distance [01] world '
+capture cy '^Preview marker Plane Along Path Distance 0 and 1 world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${cy} 100 0 10.001
+screenshot '${MITCAD_TEST_WORK}/plane-along-path-limits-closed.png'
+mark
+key Escape
+wait-idle 30
+expect-never 'Preview Plane Along Path: failed|Recompute failed|TestDriver: FAIL'

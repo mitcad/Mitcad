@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# The wheel scrolls past an idle value field and a closed drop-down
+# without changing them or taking the keyboard (mitcad#3679). A value
+# field with the keyboard still steps.
+expect-ever 'View area'
+wait-idle
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+focus-widget preferencesSearch
+expect-widget-property preferencesDefaultDistance value 0
+expect-widget-property preferencesExtrudeStart currentIndex 0
+
+wheel-widget preferencesDefaultDistance 1
+expect-widget-property preferencesDefaultDistance value 0
+expect-widget-property preferencesSearch focus true
+
+wheel-widget preferencesExtrudeStart -1
+expect-widget-property preferencesExtrudeStart currentIndex 0
+expect-widget-property preferencesSearch focus true
+focus-widget preferencesExtrudeStart
+wheel-widget preferencesExtrudeStart -1
+expect-widget-property preferencesExtrudeStart currentIndex 0
+
+focus-widget preferencesDefaultDistance
+wheel-widget preferencesDefaultDistance 1
+expect-widget-property preferencesDefaultDistance value 1
+wheel-widget preferencesDefaultDistance -1
+expect-widget-property preferencesDefaultDistance value 0
+focus-widget preferencesSearch
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main

@@ -1538,9 +1538,20 @@ fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String> {
                 return Err("DXF export needs either sketch or flat_pattern".to_owned());
             }
         }
+    } else if format == "iges" && arguments.get("sketch").is_some() {
+        // IGES: a sketch's curves as wire geometry (mitcad#3540).
+        if arguments.get("bodies").is_some() {
+            return Err("an IGES export of a sketch does not take bodies".to_owned());
+        }
+        if arguments.get("flat_pattern").is_some() {
+            return Err("flat_pattern is only accepted for DXF export".to_owned());
+        }
+        (Some(string(arguments, "sketch")?), None)
     } else {
         if arguments.get("sketch").is_some() || arguments.get("flat_pattern").is_some() {
-            return Err("sketch and flat_pattern are only accepted for DXF export".to_owned());
+            return Err(
+                "sketch is only accepted for DXF and IGES export, flat_pattern for DXF".to_owned(),
+            );
         }
         (None, None)
     };
@@ -1641,7 +1652,10 @@ fn export_plan(arguments: &Value, path: &Path) -> Result<ExportPlan, String> {
         command["path"] = json!(text);
         command
     } else if let Some(sketch) = sketch {
-        require_extension(path, "dxf")?;
+        // A sketch to IGES (mitcad#3540): .igs or .iges.
+        if format == "dxf" || require_extension(path, "igs").is_err() {
+            require_extension(path, format)?;
+        }
         json!({"cmd": "export_sketch", "path": text, "sketch": sketch,
                "construction": construction, "points": points})
     } else if let Some(body) = flat {

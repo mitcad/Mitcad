@@ -1,0 +1,251 @@
+# SPDX-License-Identifier: MIT
+# Measure's sketch curves, chains and coordinates (mitcad#3702, GitHub
+# mitcad/Mitcad#1227) on tools/ui-scripts/measure-sketch.json: Sketch1 (F2)
+# on a plane turned 30 degrees about X, shown, and 3DSketch1 (F3) on XY.
+# Run by tools/ui-measure-sketch-test.sh. From the top:
+#   1. the line drawn right to left, in Design and then in Sketch
+#      coordinates: its Start, End, Direction and Angle (126.869898°, the
+#      sketch's own in either);
+#   2. two sketch points: Δx, Δy, Δz along the design's axes, then along
+#      the sketch's (Δz 0 and two readout lines), the point's X, Y and Z;
+#   3. the arc of 270 degrees: Arc length, Chord length, Sweep angle, Start,
+#      End and Center, Sweep angle in the History, and its History
+#      row shown again restoring its Sketch coordinates;
+#   4. the elliptical arc and the ellipse: Major radius, Minor radius, the
+#      arc's ends, Center;
+#   5. the fit point and the control point spline: ends, Distance between
+#      ends, end directions, Smallest radius of curvature (≈), its point
+#      painted from its row, kept in the History;
+#   6. two circles and a circle with the arc, in both orders: Center
+#      distance, also in the History;
+#   7. the open chain picked by its first and by its reversed middle line:
+#      Chain (3 curves) with its Start and End the other way round, its
+#      curves painted from the group's header; the rectangle's Loop (4
+#      curves);
+#   8. the 3D sketch's spline and its chain of three lines;
+#   9. the line picked while Sketch1 is edited.
+wait-idle
+command view.top
+command view.fit
+wait-idle
+
+# 1. The line c10 from (40, 10) to (10, 50).
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c10 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+wait-log '^Panel Measure result Selection 1: sketch line: Length = 50 mm, Start = [(]40, 8[.]66, 5[)], End = [(]10, 43[.]301, 25[)], Direction = [(]-0[.]6, 0[.]693, 0[.]4[)], Angle = 126[.]869898°$'
+expect-choice-text coordinates 'Design'
+mark
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Selection 1: sketch line: Length = 50 mm, Start = [(]40, 10, -?0[)], End = [(]10, 50, -?0[)], Direction = [(]-0[.]6, 0[.]8, -?0[)], Angle = 126[.]869898°$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 2. The lone point p45 (-80, -20) and the line's start p8 (40, 10).
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/p45 at '
+expect-log '^Measure Selection 1: 1 sketch point'
+mark
+click-logged '^Sketch entity F2/p8 at '
+expect-log '^Measure Selection 2: 1 sketch point'
+wait-log '^Panel Measure result values: Distance = 123[.]693 mm, .x = 120 mm, .y = 25[.]981 mm, .z = 15 mm'
+wait-log '^Measure readout: 3 lines'
+mark
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result values: Distance = 123[.]693 mm, .x = 120 mm, .y = 30 mm, .z = -?0 mm'
+wait-log '^Panel Measure result Selection 1: sketch point: X = -80 mm, Y = -20 mm, Z = -?0 mm'
+wait-log '^Measure readout: 2 lines'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 3. The arc c14: 270 degrees counterclockwise from (20, -40) to (0, -60).
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c14 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Selection 1: sketch arc: Diameter = 40 mm, Radius = 20 mm, Arc length = 94[.]248 mm, Chord length = 28[.]284 mm, Sweep angle = 270°, Start = [(]20, -40, -?0[)], End = [(]-?0, -60, -?0[)], Center = [(]-?0, -40, -?0[)]$'
+wait-log '^Measure history row [0-9]+: .*Sweep angle 270°'
+capture ARC '^Measure history row ([0-9]+): .*Sweep angle 270°'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 3b. The arc's History row shown again in a new panel: in Sketch
+# coordinates again (three rows, all in the History's sight).
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+wait-idle
+click-logged '^Measure history at '
+wait-log '^Measure history opened$'
+reveal-widget measureHistoryMenu
+wait-idle
+mark
+click-logged '^Measure history row ${ARC} at '
+wait-log '^Measure history showed row ${ARC}$'
+wait-log '^Panel Measure result Selection 1: sketch arc: .*Start = [(]20, -40, -?0[)], End = [(]-?0, -60, -?0[)]'
+expect-choice-text coordinates 'Sketch'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 4. The elliptical arc c19 and the ellipse c22.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c19 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Selection 1: sketch elliptical arc: Major radius = 20 mm, Minor radius = 10 mm, Length = [0-9.]+ mm, Start = [(]70, -30, -?0[)], End = [(]50, -40, -?0[)], Center = [(]70, -40, -?0[)]$'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c22 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Selection 1: sketch ellipse: Major radius = 20 mm, Minor radius = 8 mm, Length = [0-9.]+ mm, Center = [(]70, 40, -?0[)]$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 5. The fit point spline c27 and the control point spline c32.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c27 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Selection 1: sketch spline: Length = [0-9.]+ mm, Start = [(]-60, -?0, -?0[)], End = [(]-?0, 15, -?0[)], Distance between ends = 61[.]847 mm, Start direction = [(][^)]+[)], End direction = [(][^)]+[)], Smallest radius of curvature = . [0-9.]+ mm$'
+wait-log '^Measure history row [0-9]+: .*Smallest radius of curvature . [0-9.]+ mm'
+wait-idle
+hover-logged '^Panel Measure result 1 Smallest radius of curvature at '
+wait-log '^Panel Measure result 1 Smallest radius of curvature hovered: 1 places'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c32 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Selection 1: sketch spline: Length = [0-9.]+ mm, Start = [(]-60, -80, -?0[)], End = [(]-?0, -70, -?0[)], Distance between ends = 60[.]828 mm, Start direction = [(]0[.]707, 0[.]707, -?0[)], End direction = [(]0[.]707, 0[.]707, -?0[)], Smallest radius of curvature = . [0-9.]+ mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 6. Center distance: the two circles, then the circle and the arc, each
+# in both orders.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c34 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+mark
+click-logged '^Sketch entity F2/c36 at '
+expect-log '^Measure Selection 2: 1 sketch curve'
+wait-log '^Panel Measure result values: Minimum distance = 25 mm, .*Total length = 94[.]248 mm, Center distance = 40 mm$'
+wait-log '^Measure history row [0-9]+: .*Center distance 40 mm'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c36 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+mark
+click-logged '^Sketch entity F2/c34 at '
+expect-log '^Measure Selection 2: 1 sketch curve'
+wait-log '^Panel Measure result values: Minimum distance = 25 mm, .*Center distance = 40 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c34 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+mark
+click-logged '^Sketch entity F2/c14 at '
+expect-log '^Measure Selection 2: 1 sketch curve'
+wait-log '^Panel Measure result values: .*Center distance = 128[.]062 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c14 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+mark
+click-logged '^Sketch entity F2/c34 at '
+expect-log '^Measure Selection 2: 1 sketch curve'
+wait-log '^Panel Measure result values: .*Center distance = 128[.]062 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 7. The open chain by its first line, then by its middle line drawn the
+# other way; the rectangle's loop.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c5 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Chain [(]3 curves[)]: Total length = 90 mm, Start = [(]100, -?0, -?0[)], End = [(]100, 30, -?0[)], Distance between ends = 30 mm$'
+wait-idle
+hover-logged '^Panel Measure result group 2 at '
+wait-log '^Panel Measure result group 2 hovered: 3 places'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c6 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+qt-choice input_coordinates 'Sketch'
+wait-log '^Panel Measure result Chain [(]3 curves[)]: Total length = 90 mm, Start = [(]100, 30, -?0[)], End = [(]100, -?0, -?0[)], Distance between ends = 30 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F2/c41 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+wait-log '^Panel Measure result Loop [(]4 curves[)]: Total length = 60 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 8. The 3D sketch's spline, and its chain of three lines.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F3/c5 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+wait-log '^Panel Measure result Selection 1: sketch spline: Length = [0-9.]+ mm, Start = [(]-?0, 100, -?0[)], End = [(]60, 115, 5[)], Distance between ends = 62[.]048 mm, Start direction = [(][^)]+[)], End direction = [(][^)]+[)], Smallest radius of curvature = . [0-9.]+ mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-logged '^Sketch entity F3/c8 at '
+expect-log '^Measure Selection 1: 1 sketch curve'
+wait-log '^Panel Measure result Chain [(]3 curves[)]: Total length = 62[.]361 mm, Start = [(]-?0, -?0, -?0[)], End = [(]-?0, 20, 10[)], Distance between ends = 22[.]361 mm$'
+key Escape
+expect-log '^Command Measure cancelled$'
+
+# 9. The line while Sketch1 is edited, at its middle (25, 30) in the sketch.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 [(]Sketch1[)]'
+wait-idle
+sleep 800
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-view-point 25,25.980762,15
+expect-log '^Measure Selection 1: 1 sketch curve'
+wait-log '^Panel Measure result Selection 1: sketch line: Length = 50 mm, .*Angle = 126[.]869898°$'
+key Escape
+expect-log '^Command Measure cancelled$'

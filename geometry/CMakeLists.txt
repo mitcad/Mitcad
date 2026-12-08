@@ -737,6 +737,11 @@ if(BUILD_TESTING)
   mitcad_include_bundled_tests("${CMAKE_CURRENT_SOURCE_DIR}/tests/bundled")
 endif()
 
+# Pocket Insert's projected slot and axis coverage (mitcad#3672).
+target_sources(mitcad_geometry PRIVATE
+  src/insertion_prism.cpp
+  include/mitcad/geometry/insertion_prism.hpp)
+
 if(BUILD_TESTING)
   # How far a lofted body's side stands out beyond its two mirrored rails
   # (mitcad#2374), on a body exported as .brep: the outermost x of its level
@@ -810,3 +815,28 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/edge_copies.cpp
   include/mitcad/geometry/edge_copies.hpp)
+
+# Curves on faces: a free curve through points on a face and a curve offset
+# from a source along a face, both lying on the face's surface (mitcad#3532).
+target_sources(mitcad_geometry PRIVATE
+  src/curve_on_face.cpp
+  include/mitcad/geometry/curve_on_face.hpp)
+
+# Free curves of given geometry: a sketch's curves as one shape of free
+# edges, which File › Export writes to IGES files (mitcad#3540).
+target_sources(mitcad_geometry PRIVATE
+  src/free_curves.cpp
+  include/mitcad/geometry/free_curves.hpp)
+
+# Seams moved away from a tool body: a boolean whose tool lies on a face of
+# revolution across its seam, made again with the seam elsewhere
+# (mitcad#3678).
+target_sources(mitcad_geometry PRIVATE
+  src/moved_seams.cpp
+  src/moved_seams.hpp)
+
+# The order of a split face's pieces: a pattern built once numbers its
+# copies' pieces as the copy-by-copy build does (mitcad#3751).
+target_sources(mitcad_geometry PRIVATE
+  src/piece_order.cpp
+  include/mitcad/geometry/piece_order.hpp)

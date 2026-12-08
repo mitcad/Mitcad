@@ -69,3 +69,24 @@ mod center_reach_tests;
 // A title block's {release} field: the release of the version history the
 // saved design is (mitcad#3548).
 mod release_field_3548_tests;
+// A drawing dimension's own texts on lines of their own, on the sheet and
+// in the exported files (mitcad#3664).
+mod dimension_lines_3664_tests;
+
+// A parts list's missing balloons, added once (mitcad#3646).
+mod missing_balloons_3646_tests;
+
+// Base views out of date with what they stand for: new placements, gone
+// ones, Update from Model, the sheets' summaries and review marks in
+// exports (mitcad#3649).
+mod stale_view_3649_tests;
+
+// Default sheet names numbered again in the sheets' order (mitcad#3650).
+mod renumber_sheets_tests;
+// Drawing sheets duplicated, and groups of a sheet's items copied and
+// pasted (mitcad#3651).
+mod duplicate_sheet_tests;
+
+// A view of a linked design's own drawing placed on an assembly sheet
+// (mitcad#3661).
+mod linked_view_tests;

@@ -11,11 +11,13 @@
 #include "render-scene.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <iostream>
 #include <string>
 #include <map>
+#include <optional>
 #include <vector>
 
 #include <QCoreApplication>
@@ -148,12 +150,17 @@ DocumentScene documentScene(const mitcad::Document& document, const QString& fol
   }
   QHash<QString, Appearance> looks;
   QHash<QString, QVector<QPair<QStringList, QString>>> faceAppearances;
+  // The way a Build panel's own grain runs (mitcad#2604), by body.
+  QHash<QString, std::array<double, 3>> grains;
   for (const QJsonValue& value : bodiesListed) {
     const QJsonObject body = value.toObject();
     const QString uid = body.value(QStringLiteral("uid")).toString();
     const auto appearance = known.constFind(body.value(QStringLiteral("appearance")).toString());
     if (appearance != known.cend()) {
       looks.insert(uid, appearance.value());
+    }
+    if (const std::optional<std::array<double, 3>> grain = bodyGrainOf(body)) {
+      grains.insert(uid, *grain);
     }
     for (const QJsonValue& face : body.value(QStringLiteral("face_appearances")).toArray()) {
       QStringList names;
@@ -177,6 +184,9 @@ DocumentScene documentScene(const mitcad::Document& document, const QString& fol
     body.shape = shape->occt();
     body.placement = trsfOf(instance.value(QStringLiteral("transform")).toArray());
     body.appearance = looks.value(uid);
+    if (const auto grain = grains.constFind(uid); grain != grains.cend()) {
+      body.grain = grain.value();
+    }
     // The body's or an occurrence's on its path (mitcad#1093).
     body.transparent = instance.value(QStringLiteral("transparent")).toBool();
     // The faces by their names, grouped by appearance (a face named twice

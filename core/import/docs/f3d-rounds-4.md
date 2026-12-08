@@ -4137,3 +4137,350 @@ mapped to the replay's faces), and (2) the geometry kernel building a
 convex and a concave rounding of one radius on the two edges of a face
 narrower than their contacts, as one blend that takes the face away (an
 OCCT port patch).
+
+#### Second round: the file's blend at the copies measured (mitcad#3375)
+
+The file's own body at the state before the pattern's last operation
+(its base feature in the import, three copies rounded, the fourth not)
+was measured in the geometry kernel's test harness. A cut through the
+nut's axis across a rounded copy's middle gives the file's blend there as
+two arcs of radius 2 tangent to each other (centres 4.00 apart):
+
+| Arc | Centre (r, z) | Touches |
+|---|---|---|
+| convex | (23.537, 40.784) | the fin's outer side (r = 25.538), which ends at z = 40.784 |
+| concave | (26.988, 42.813) | the nut's cylinder (r = 25), and passes through the fin top's outer edge (r 25.538, z 41.432), 2.002 from its centre |
+
+So the blend is not one rolling ball on the fin's two top edges. It is the
+concave edge's rounding (fin top against the cylinder) first: its ball,
+wider than the 0.54 mm top, rolls on the top's far edge (the outer one).
+Then comes the rounding of the edge that leaves between the fin's outer
+side and that new face, tangent to it. Both are rolling balls of radius
+2. The concave arc then runs on past the cylinder's end at z = 42.68
+onto the rim's cone above it.
+
+On the copy the file left unrounded:
+
+| Step | Result |
+|---|---|
+| both top edges in one rounding (the geometry kernel) | builds, but as the original's rounding (a face of 6.02 mm², the outer side down to 40.60): not the file's |
+| the concave edge alone | builds; its ball centre (26.986, 42.812) is the file's within 2 um |
+| then the edge it leaves along the outer side, radius 0.5 | builds |
+| then that edge, radius 1, 2 or 2.2 | fails at one end: the corner at the vertex near the lens's tip ("Failed to find edge") |
+
+Where it fails: past the fin's tip the concave rounding leaves a small end
+face (0.474 mm²). The fin's outer side and that end face meet at the
+vertex along two edges, one along the old top edge and one turning up
+across the tip. The second rounding's spine runs on tangentially from the
+edge against the concave face onto the first of these and ends at that
+vertex. There only the stripe's own two support faces meet. The corner
+(`PerformOneCorner`, which hands it to `PerformIntersectionAtEnd` and then
+`PerformMoreThreeCorner`) looks for a further edge round the vertex in the
+stripe's support face and finds none. The file ends that stripe with its
+radius-2 section across the end face (0.359 mm² left of it), short of
+the vertex.
+
+Not reached: the port patch for that corner (a stripe that ends where its
+two support faces meet again, ended by its section across the face at the
+end), the dressup's way for a convex and a concave edge of a face narrower
+than their contacts (the concave one first, then the convex one on the
+edge it leaves), the fillet set's edges rounded only where the body has
+them, and the import keeping the edge its history no longer has by the
+two faces its recipe names.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| the file's blend at the copies understood (its construction) | 1 / 1 | |
+| its first rounding (concave, rolling on the far edge) in the geometry kernel | 1 / 1 | |
+| its second rounding (convex, on the edge left) in the geometry kernel | 0 / 1 | the corner at the vertex where the stripe's two faces meet again |
+| C-Pattern1 (item 138) from the replay's bodies | 0 / 1 | the above, and the model and import parts not made |
+
+#### Third round: the convex rounding run on to the fin's tips (mitcad#3375)
+
+Measured in the OCCT lab on the same body (the file's state before the
+pattern's last operation, the copy it left unrounded), after the concave
+edge's rounding of radius 2, with the dressup's contour rule
+(`StopChainsAtTurns`, as `mitcadblend` gives it).
+
+**Why the second rounding's contour stopped at that vertex.** The fin's
+outer side and the end face the concave rounding leaves at each tip meet
+along two edges: one along the top's old edge and one rising to the tip.
+At the vertex between them (the "Failed to find edge" vertex) there are
+only these two edges, both between the same two faces, and the two faces
+come tangent there (within the angular tolerance, 0.01 rad). The geometry
+kernel's contour building (`ChFi3d_Builder::PerformElement`) goes on at a
+vertex where the faces come tangent only when the edges continue each
+other within that tolerance (else the walk is to end in a point at the
+vertex): here they turn by 0.01002 rad, so the contour stopped there, and
+the corner found no third face to end it on. At the mirrored vertex near
+the other tip the turn is 0.00917 rad and the contour runs on.
+
+**Run on, the rounding is the file's.** Tried in the lab (not kept): the
+contour goes on into the next edge at a vertex where only its two edges
+meet, both between the same two faces (there is no face there to end a
+stripe on), in the tangent-faces test and in the `StopChainsAtTurns` stop
+alike, in both directions of the progression. The rounding then builds,
+and its faces are those of the file's rounded copies (one turned onto the
+unrounded copy, points along each face's edges measured against the file's
+faces there):
+
+| Face | Area (mm²), the replay / the file | Farthest from the file's faces |
+|---|---|---|
+| the convex rounding along the concave face | 4.16570 / 4.16567 | 0.05 µm |
+| the concave rounding (what the convex one leaves of it) | 3.49309 / 3.47749 | 0.16 µm |
+| the convex rounding run on along the end face, to each tip | 0.367 and 0.373 / 0.359 each | 0.048 mm |
+| the end face's rest beside it | 0.055 / 0.045 | 0.069 mm |
+
+So the file's blend at the copies is the concave edge's rounding (its ball
+rolling on the top's far edge), then the rounding of the edges it leaves
+along the fin's outer side, one contour from tip to tip.
+
+**Its ends at the tips are not built.** The result is not a valid solid
+(faces reversed, the volume 590 mm³ off). At each tip the blend's last
+section has one contact on the fin's side, on its edge with the nut's
+cylinder 0.15 mm below the side's old top corner (z = 41.280; the contour
+ends at the vertex at z = 42.118, one edge further up), and the other on
+the edge between the end face and the concave rounding (the faces are
+tangent along it), 8 µm from the nut's cylinder, near the vertex where the
+end face, the nut's cylinder, the concave rounding and the rim's cone meet.
+The two edges have no face in common, so the corner of one stripe
+(`PerformOneCorner`) finds no face at the end and hands the end to
+`PerformIntersectionAtEnd`, which works with the faces round the contour's
+end vertex (the side, the end face, the nut's cylinder: the concave
+rounding is not among them). It cuts the blend's prolongation with the end
+face, which the blend touches: a sliver of 0.019 mm² between the last
+section and the cut on the nut's cylinder, and a closed edge of 0.197 mm
+at the second contact. At the other tip the end face it makes reaches
+1.9 mm down the fin's side.
+
+The file ends the blend by its prolongation, cut by the nut's cylinder from
+the first contact (the tip's edge at z = 41.280) and by the concave rounding
+from the second contact (an edge of 0.185 mm), the two cuts meeting on the
+nut's cylinder (z = 42.384).
+
+The contour change alone was not kept: it turns the failure into an
+invalid solid. With it the lab's shared regression set (149 cases) gave
+the same results as without it but for one offset case (an arc join, its
+volume 1.3e-5 off and its edges listed in another order), not settled
+between the change and the run.
+
+Not reached, in order: (1) the corner of a stripe whose last section's two
+contacts lie on edges away from the contour's end vertex and of no common
+face: the blend prolonged past that section and cut by the face across each
+contact's edge (here the nut's cylinder and the concave rounding) up to
+where the two cuts meet; with it the contour change above goes into a port
+patch, tested on a body of that shape; (2) the dressup's way for a convex
+and a concave edge of one radius on a face narrower than their contacts:
+the concave one first, then the convex edges it leaves along the side;
+(3) a fillet set's edges rounded only where the body has them, and the
+import keeping the edge its history no longer has by the two faces its
+recipe names; then `f3d.sweep_carried` checks item 138.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| the second rounding's contour through the vertex where its faces meet again | 1 / 1 | (in the lab, not kept) |
+| its main faces against the file's (within the import's tolerance) | 2 / 2 | |
+| its pieces at the tips against the file's (within the corner patches' 0.3 mm) | 2 / 2 | |
+| its ends at the tips built valid | 0 / 2 | the end's contacts on edges of no common face, away from the end vertex: the end cut by the end face the blend touches |
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the above, and the dressup, model and import parts not made |
+
+#### Fourth round: the ends at the tips need a corner of their own (mitcad#3375)
+
+With the contour change in the OCCT lab again (not kept), the second
+rounding's ends were traced at several radii, the first rounding made both
+as plain OCCT and with the dressup's options (the same ends either way):
+
+| Radius of the second rounding | Its last section's second contact | Result |
+|---|---|---|
+| 1.5 | on the end face's edge with the nut's cylinder | valid (the first contact's edge is on the nut's cylinder too: one face at the end, the usual corner) |
+| 1.9, 1.99, 1.998, 2, 2.002, 2.01 | on the end face's edge with the concave rounding (tangent there) | not valid, the volume 571 to 592 mm³ off |
+| 1 (the third round's run, with the contour run on) | | not valid either |
+| 1 and 2 without the contour change | | "Failed to find edge" at the vertex where the side and the end face meet again |
+
+At radius 2 the second contact lies 0.178 mm from the nut's cylinder face
+(the nearest point of it is the vertex where the end face, the nut's
+cylinder, the concave rounding and the rim above meet; the 8 µm of the
+third round is the distance to the cylinder's unbounded surface). It is not
+a point of the nut's cylinder within any tolerance, so the end cannot be
+taken as the usual corner on one face.
+
+What the end needs: the blend prolonged past its last section and cut by
+the nut's cylinder from the first contact and by the concave rounding from
+the second. On the kernel's first rounding those two faces meet only at
+that four-face vertex; on the file's they meet along an edge of 0.10 mm
+(from z = 42.361 to the point 42.384 where the file's two cuts end), so
+the first rounding differs from the file's there as well (within 0.1 mm).
+`PerformIntersectionAtEnd`, where the end goes, works with the faces round
+the contour's end vertex (the side, the end face, the nut's cylinder), and
+the concave rounding is not among them. This is a corner the fillet code
+does not have (an end cut by the faces across both contacts' edges, away
+from the end vertex, through a vertex of four faces), not a change to an
+existing one; it was not written this round.
+
+A body of the same shape built from primitives (a cylinder of radius 25
+up to z = 42.361 with a cone above it, a fin of radius 5.185 bulging
+0.538 out, its top at 41.432) does not reach the case: its concave
+rounding already fails at the tips ("OneCorner : bouchon non ecrit"),
+where the file's body builds it. The rim above the file's cylinder is not
+a plain cone (its seam edge is an arc of 3.93 mm), so the test body for
+the contour change needs that rim measured first.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| the contour change's case without the file (a body of that shape) | 0 / 1 | the primitive body's concave rounding fails first; the rim's shape not yet measured |
+| the second rounding's ends at the tips (radius 2) | 0 / 2 | a corner the fillet code does not have (above) |
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the above; the dressup order, the fillet set's edges and the import's edge by its faces wait for it |
+
+#### Fifth round: the contour change kept, with a body of that shape (mitcad#3375)
+
+The rim above the file's nut cylinder is the cylinder's top edge rounded
+with 5 (a torus about the axis at z = 42.361, tube radius 5 about a circle
+of radius 20, tangent to the cylinder). Built from primitives that way (the
+cylinder of radius 25 from z 18.432 to 47.361, its top edge rounded with 5,
+the fin of radius 5.18535 bulging 0.538 out, its top at 41.432), the body
+reproduces the case: the concave rounding builds, the side's edge it leaves
+is 3.5891 long (the file's 3.5884), and the second rounding's last
+sections at radius 2 end on the same edges as on the file's body (the
+points the same within 0.1 µm).
+
+Port patch 3375 (the contour change, now kept: only between edges of one
+convexity, so that a rim split where its faces come tangent still stops
+there) is tested on that body: the side rounded with 1.25 and 1.5 as one
+contour of five edges from tip to tip, valid (1 too in the OCCT lab; in the
+release build its end's corner on the nut's cylinder leaves that face's
+wire crossing itself); without the patch three
+edges and "Failed to find edge" (`geometry.port.3375`, lab case
+3375-fin-convex-after-concave). Radius 2, the file's, is built but not
+valid: its ends need the corner above, not written.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| a body of the case's shape without the file | 1 / 1 | |
+| the second rounding's contour through the vertex where its faces meet again (port patch 3375, tested) | 1 / 1 | |
+| the second rounding's ends at the tips (radius 2) | 0 / 2 | a corner the fillet code does not have: the end cut by the nut's cylinder and the concave rounding, which meet only at a vertex of four faces |
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the above; the dressup order, the fillet set's edges and the import's edge by its faces wait for it |
+
+## A counterbore's rim rolled on the ring's sharp outer edge (mitcad#3689)
+
+`b73d0e72` (19 items, the first link of the fallback chain of 6.12.2026)
+is a knob revolved about its axis: a tube, a flange out to radius 7.5 up to
+16 mm, its top rim chamfered 3 (Chamfer1) and its side rounded with 10
+into that chamfer (Fillet1, item 8), which leaves a strip of the chamfer
+0.07 wide, the rounding going on from it tangentially; a counterbore of
+radius 4 (Extrude3) leaves the top a ring 0.5 wide (radius 4 to 4.5).
+Fillet3 (item 10) rounds the counterbore's rim with 1. It fell back: the
+volume it took away 41.75 mm³ against the file's 3.2757.
+
+The first deviation is item 10 itself: the replay's body before it is the
+file's state 7 (Fillet2 verified at 3.0e-8, 1437.53 mm³ both). The ring is
+narrower than the rounding reaches on it (1), so the kernel's overflow
+(port patches 0011 and 0013) crossed the ring's outer edge, a sharp convex
+edge of 45 degrees to the chamfer's strip, found the ball's contact on the
+strip's cone past its far edge, crossed that edge (the rounding of 10
+continues the strip tangentially) and took the ball touching the rounding
+of 10: its centre 2.17 below the top. The file's ball rolls on the ring's
+outer edge (its centre 0.866 below the top at radius 5): the section
+between the counterbore's wall, the ring's plane and that ball, revolved,
+is 3.2757274 mm³, the file's change to its fourth digit. The existing
+cliff rule (a side whose ball would touch the face just beyond a sharp
+convex edge rolls on that edge) did not apply, as the ball touched a face
+further on.
+
+Fixed in the OCCT port (patch 3689,
+[fillet-roll-on-a-cliff-3689.md](../../../third_party/vcpkg-ports/docs/fillet-roll-on-a-cliff-3689.md)):
+the side keeps the cliff while it goes on across tangent edges and rolls
+on it where its ball touches a face further on. The import lab: 19 of 19
+items parametric and verified, Fillet3 at 4.3e-8 of its state, the
+modelling inputs 15 read, 0 inferred; the body 2276.345 mm³, +0.0053 % of
+the stored one. The design's line in `f3d.corpus_designs` checks it.
+
+| Group (the design, 19 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 19 / 19 | |
+| feature inputs read | 15 / 15 (0 inferred, 0 fallback) | |
+| sketches imported, on the right plane | 4 / 4, 4 / 4 | |
+| linked curves as projections | 6 / 6 (2 per sketch on a face) | |
+| placements correct, visibility | 1 / 1, 1 / 1 (one component, one body) | |
+
+#### Sixth round: the dressup's order has no case to build yet (mitcad#3375)
+
+Before writing the dressup's way for a convex and a concave edge of one
+radius on a narrow face (the concave one first, then the convex edges it
+leaves along the side), the test body of the fifth round was rounded both
+ways at several radii (OCCT lab, with port patch 3375):
+
+| Radius of both top edges | Both in one rounding | The concave edge alone (the first step) | Then the convex edges it leaves |
+|---|---|---|---|
+| 1, 1.25, 1.5 | fails (a contour's walk) | fails | |
+| 2, the file's | fails (the corners at the tips) | builds | built, not valid (the ends at the tips, above) |
+
+The concave edge's rounding builds only at the radius where its ball is
+wide enough to roll on the top's far edge all along, and there the second
+step needs the corner at the tips. So the dressup's order would build no
+case today: written now, it could not be tested on any body, and on the
+file's design it would end where the kernel's second step does. The same
+holds for the fillet set's edges rounded only where the body has them and
+the import's edge kept by its two faces: item 138 comes in parametric only
+when the corner exists. They were not written this round; the corner (an
+OCCT port patch: the blend's end cut by the faces across both contacts'
+edges through a vertex of four faces) comes first.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| the dressup's order (concave first, then the convex edges it leaves) | 0 / 1 | builds no case before the corner at the tips exists: not written |
+| the fillet set's edges where the body has them; the lost edge by its faces | 0 / 1 | the same |
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the corner at the tips (above) first |
+
+#### Seventh round: the corner at the tips tried, handed over (mitcad#3375)
+
+On the test body at radius 2 (OCCT lab, port patch 3375 in place), traced
+in `ChFi3d_Builder::PerformIntersectionAtEnd`, which the one-stripe corner
+hands the end to:
+
+1. The end does not get as far as cutting: the end face's edge with the
+   nut's cylinder at the contour's end vertex is a tangent edge (the end
+   face is the concave rounding's end piece, touching the cylinder), so
+   the function hands the end to `PerformMoreThreeCorner` (the corner
+   filled with a surface). That filling is the sliver and the closed edge
+   of the third round.
+2. Tried: with both contacts on edges away from a vertex of three faces,
+   the end is cut instead. The faces to cut it with were then wrong on
+   both sides: along the fin's side the walk took the nut's cylinder twice
+   (across the contact's edge and across the side's edge above it), and
+   along the end face it stopped at the vertex of four faces without the
+   face across the second contact's edge. Tried: the same face not taken
+   again, and the walk ended with the faces up to the one across that
+   edge, those between at the vertex too. The faces were then the
+   cylinder, the rim's torus and the concave rounding, as expected.
+3. The blend prolonged along its spine crosses neither the cylinder's edge
+   with the torus nor its edge with the end face. Tried: the blend also
+   prolonged across its section (past the second contact, as the file's
+   blend runs on past it over 0.185 mm). The cut on the cylinder is then
+   found, from the first contact (z = 41.280) up to the cylinder's top
+   circle (z = 42.361), but it reaches that circle at 13.5 degrees about
+   the axis, past the vertex of four faces (13.0 degrees). On the way it
+   passes below that vertex, through the end face's wedge, which is a few
+   micrometres thick there (the second contact lies 8 µm from the
+   cylinder's surface). The torus gave no crossing at one tip, and the
+   result was still not valid.
+
+What the end needs, from the file's own faces there: the end face's wedge
+between the vertex of four faces and the second contact goes. The nut's
+cylinder and the concave rounding grow over it and meet along a new edge,
+their intersection from that vertex down to where the blend's cut reaches
+it. The blend is then cut by the cylinder from the first contact up to
+that point and by the concave rounding from there to the second contact,
+and what is left of the end face is a sliver of two edges (the file's,
+0.045 mm²). The fillet's ends cut faces round a vertex and keep the faces
+beyond them; none rebuilds a neighbouring face and makes a new edge
+between two faces that touch only at a point. That is new construction in
+the fillet code, not a change to the existing end. It was stopped there,
+after about half an hour of the lab (none of the tries kept), so that the
+ticket can be handed over.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| the end's faces found (the cylinder, the torus, the concave rounding) | 1 / 1 | (in the lab, not kept) |
+| the end's cut on the cylinder | 1 / 1 | (in the lab, not kept: the blend prolonged across its section) |
+| the second rounding's ends at the tips built valid (radius 2) | 0 / 2 | the end face's wedge would have to give way to the cylinder and the concave rounding meeting along a new edge |
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the above |

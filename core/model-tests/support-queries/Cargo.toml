@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-model-tests-support-queries"
+description = "The Mitcad JSON api's queries compiled once for the mock kernel, shared by the test crates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Not tests: only the instance of the api's queries for the mock kernel
+# (mitcad#3741, core/model-tests/README.md).
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+mitcad-model = { workspace = true, features = ["testing"] }
+mitcad-model-api = { path = "../../model-api" }

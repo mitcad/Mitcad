@@ -1,0 +1,14 @@
+{
+  "comment": "Worked out by hand (mitcad#3220). Base 30 x 20 x 10 (6000). Vent, a box cut naming Base on a plane 5 up (a hidden helper plane), 2 x 16 from z 5, patterned 5 times 5 apart along x: 5 x 2 x 16 x 5 = 800 off (5200). Lid 30 x 20 x 2 at z 20 (1200); Shank, a box join naming Lid, 3 x 6 x 4 under it (72); Post, a box join naming Lid, 2 x 4 x 6 from z 14 with its -x side flush with the Shank's, adding the 2 x 4 x 2 below the Shank (16). Roots rounds the Shank's four root edges with 1: the edge along the flush side is named by the Post's side, and its pick lies 10 off (where it was before an edit). Each straight edge adds (1 - pi/4) per mm, 18 mm in all (3.862836), each of the four corners a quarter turn of that section about the Shank's upright edge (pi/2 (1/2 - (pi/4 - 1/3)) = 0.075296, 0.301183 in all). Lid 1288 + 4.164019 = 1292.164019.",
+  "body_count": 2,
+  "total": {"volume_mm3": 6492.164019},
+  "bbox": {"min": [0, 0, 0], "max": [30, 20, 22]},
+  "bodies": [
+    {"name": "Base", "volume_mm3": 5200, "bbox": {"min": [0, 0, 0], "max": [30, 20, 10]}},
+    {"name": "Lid", "volume_mm3": 1292.164019, "bbox": {"min": [0, 0, 14], "max": [30, 20, 22]}}
+  ],
+  "timeline": [{"name": "BaseBlock"}, {"name": "Vent"}, {"name": "Vents"}, {"name": "LidPlate"},
+               {"name": "Post"}, {"name": "Shank"}, {"name": "Roots"}],
+  "valid": true,
+  "parametric": 7
+}

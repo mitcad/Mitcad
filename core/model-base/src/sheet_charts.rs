@@ -798,6 +798,13 @@ pub struct BoundaryRef {
     pub piece: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<ParamSpan>,
+    /// A point of the panel's chart on the picked piece (mitcad#3726): the
+    /// middle of the piece when it was picked. A trim leaves the stretches
+    /// of one boundary on both sides of a partial flange as fragments with
+    /// the same piece number and parameter range, so neither tells them
+    /// apart; the fragment that lies across from this point does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

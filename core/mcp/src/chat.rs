@@ -84,6 +84,8 @@ mod undo;
 mod history_match;
 // mitcad#3311: the reasoning effort chosen beside the model.
 mod effort;
+// mitcad#3550: WebP, SVG and PDF references converted into pictures.
+mod references;
 
 #[cfg(test)]
 mod acp_tests;
@@ -277,7 +279,16 @@ pub(crate) fn guidance() -> String {
 ///   `bytes`), `bytes`, `limits`; or `ok: false` with `problem`
 ///   (`not_picture`, `unreadable`, `too_large`, `too_wide`, `too_many`,
 ///   `total_too_large`), `index`, `limit` and the values passed: a message's
-///   pictures against its limits (mitcad#3312)
+///   pictures against its limits (mitcad#3312); `limits` also lists those
+///   of the WebP, SVG and PDF references the panel converts into pictures
+///   (`reference_bytes`, `reference_pixels`, `reference_dpi`,
+///   `reference_side`, `reference_min_side`; mitcad#3550)
+/// - `reference_pages`: `text` (the pages typed for a PDF file, such as
+///   `1, 3-5`), `count` (its pages), `free` (pictures the message still
+///   has room for) → `ok`, `pages` (from 1, in the order typed, each once);
+///   or `ok: false` with `problem` (`no_pages`, `syntax` with `part`,
+///   `out_of_range` with `page` and `count`, `too_many` with `pages` and
+///   `free`) (mitcad#3550)
 /// - `claude_efforts` → `efforts` (`id`, `name`), `typed`: Claude Code's
 ///   levels for its `--effort` (another one can be typed; mitcad#3311)
 /// - `effort_refused`: `text` (an agent's error after a message that
@@ -323,6 +334,13 @@ pub fn request(request: &Value) -> Result<Value, String> {
                 .and_then(Value::as_u64)
                 .map_or(history::DEFAULT_LIMIT, |limit| limit as usize),
         )),
+        "history_sessions" => Ok(history::sessions(text_field(request, "content"))),
+        "history_earlier" => Ok(history::earlier(text_field(request, "content"))),
+        "history_select" => history::select(
+            text_field(request, "content"),
+            text_field(request, "id"),
+            text_field(request, "migration"),
+        ),
         "history_handoff" => Ok(history::handoff(
             text_field(request, "content"),
             request
@@ -364,8 +382,13 @@ pub fn request(request: &Value) -> Result<Value, String> {
         "pictures_check" => Ok(pictures::check_request(request)),
         "claude_efforts" => Ok(effort::claude_levels()),
         "effort_refused" => Ok(effort::refused(request)),
+        "reference_pages" => Ok(references::pages_request(request)),
         other => Err(format!("unknown chat op “{}”", crate::echoed(other))),
     }
+}
+
+fn steering_event(id: &str, state: &str, text: &str) -> Value {
+    json!({"kind": "steering", "id": id, "state": state, "text": text})
 }
 
 /// What a chat message tells the agent about the design's length unit

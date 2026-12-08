@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# The selection button that takes the picks says so (mitcad#3541, GitHub
+# mitcad/Mitcad#1181), on sketch-blend-curve.json's Sketch1 (a line from
+# (-30, 15) to (-20, 15), one from (-10, 5) down to (-10, -5); all geometry
+# synthetic). Run by tools/ui-selecting-caption-test.sh (Linux),
+# tools/ui-windows-selecting-caption-test.ps1 (Windows) and
+# tools/ui-macos-selecting-caption-test.sh (macOS) in the Floating
+# layout (light; dark at a system text size of 175 % in a narrow window)
+# and the Docked layout (dark, 175 %):
+#   1. Blend Curve with the first line selected before it: Curve 1 keeps
+#      its count (1 selected), Curve 2 takes the next pick and says
+#      Selecting….
+#   2. Curve 1's ✕: Curve 1, empty, takes the picks (Selecting…); Curve 2
+#      says Select again.
+#   3. Curve 2's button: Curve 2 takes the picks, Curve 1 says Select.
+#   4. Circular Pattern with the line selected before it: Objects, of
+#      several picks, takes the next ones with its count readable
+#      (Selecting… (1 selected)); the optional Center Point says None.
+#   5. Center Point's button: Center Point says Selecting…, Objects
+#      1 selected.
+# In each state one button is checked and says Selecting…, the others
+# their own text, and the panel's inputs are whole (no "inputs clipped").
+wait-idle
+dblclick-logged '^Timeline Sketch1 at '
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. Selected before the command: Curve 2 takes the next pick. The line
+# is clicked at its middle, clear of its end points: at 175 % in Windows'
+# 1024 x 768 Docked window a click at x -23 picked the end point (-20, 15).
+mark
+sketch-click -25 15
+expect-selection 1 0
+mark
+command sketch.blend_curve
+wait-log '^Command Blend Curve started'
+wait-log '^Panel Blend Curve selecting curve2: Selecting…$'
+wait-idle
+expect-widget-property select_curve1 text '1 selected'
+expect-widget-property select_curve1 checked false
+expect-widget-property select_curve1 selecting false
+expect-widget-property select_curve2 text 'Selecting…'
+expect-widget-property select_curve2 checked true
+expect-widget-property select_curve2 selecting true
+screenshot '${MITCAD_TEST_WORK}/selecting-blend-curve2-${MITCAD_TEST_LAYOUT}.png'
+
+# 2. Curve 1 cleared: it takes the picks again.
+mark
+button '^✕$' clear_curve1
+wait-log '^Panel Blend Curve selecting curve1: Selecting…$'
+wait-log '^Panel Blend Curve inputs: none clipped$' 10
+wait-idle
+expect-widget-property select_curve1 text 'Selecting…'
+expect-widget-property select_curve1 checked true
+expect-widget-property select_curve2 text Select
+expect-widget-property select_curve2 checked false
+expect-widget-property select_curve2 selecting false
+expect-no-log '^Panel Blend Curve inputs clipped: '
+
+# 3. Curve 2's button: the pointer switches the input taking the picks.
+mark
+button '^Select$' select_curve2
+wait-log '^Panel Blend Curve selecting curve2: Selecting…$'
+wait-log '^Panel Blend Curve inputs: none clipped$' 10
+wait-idle
+expect-widget-property select_curve2 text 'Selecting…'
+expect-widget-property select_curve2 checked true
+expect-widget-property select_curve1 text Select
+expect-widget-property select_curve1 checked false
+expect-widget-property select_curve1 selecting false
+expect-no-log '^Panel Blend Curve inputs clipped: '
+screenshot '${MITCAD_TEST_WORK}/selecting-blend-switched-${MITCAD_TEST_LAYOUT}.png'
+mark
+key Escape
+wait-log '^Command Blend Curve cancelled'
+wait-idle
+
+# 4. Circular Pattern: Objects takes several picks and keeps its count.
+mark
+sketch-click -25 15
+expect-selection 1 0
+mark
+command sketch.circular_pattern
+wait-log '^Command Circular Pattern started'
+wait-log '^Panel Circular Pattern selecting entities: Selecting… [(]1 selected[)]$'
+wait-idle
+# The button, sized for its own text beside the ▸ and ✕, shows
+# Selecting… (1 selected) where it has the room, else Selecting… (1),
+# else Selecting…, else 1 selected: the log names the longest, the
+# panel's check below that a Selecting… text shown is whole.
+wait-log '^Panel Circular Pattern inputs: none clipped$' 10
+expect-no-log '^Panel Circular Pattern inputs clipped: '
+expect-widget-property select_entities selecting true
+expect-widget-property select_entities checked true
+expect-widget-property select_center text None
+expect-widget-property select_center checked false
+expect-widget-property select_center selecting false
+screenshot '${MITCAD_TEST_WORK}/selecting-pattern-objects-${MITCAD_TEST_LAYOUT}.png'
+
+# 5. The optional Center Point by its button.
+mark
+button '^None$' select_center
+wait-log '^Panel Circular Pattern selecting center: Selecting…$'
+wait-log '^Panel Circular Pattern inputs: none clipped$' 10
+wait-idle
+expect-widget-property select_center text 'Selecting…'
+expect-widget-property select_center checked true
+expect-widget-property select_entities text '1 selected'
+expect-widget-property select_entities checked false
+expect-widget-property select_entities selecting false
+expect-no-log '^Panel Circular Pattern inputs clipped: '
+screenshot '${MITCAD_TEST_WORK}/selecting-pattern-center-${MITCAD_TEST_LAYOUT}.png'
+mark
+key Escape
+wait-log '^Command Circular Pattern cancelled'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -19,6 +19,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "CommandSupport.hpp"
+#include "SpatialPaths.hpp"
 
 namespace mitcad {
 namespace {
@@ -34,7 +35,7 @@ enum class Field {
   Tangent,  // a cylinder or cone face
   Face,     // any face, or a plane (mitcad#2282)
   Center,   // a circular edge or sketch circle, a sphere or torus face
-  Path,     // a sketch curve or connected edges
+  Path,     // sketch curves or edges joined end to end
   Distance, // a length
   Angle,    // an angle
   Along,    // a fraction of a path, or a length along it
@@ -272,6 +273,45 @@ std::vector<PreviewMarker> planeNormalMarker(const QJsonObject& report) {
   return {marker};
 }
 
+// Plane Along Path's preview (mitcad#3529, GitHub mitcad/Mitcad#1194): the
+// path marked where Distance 0 and Distance 1 put the plane, as the model
+// reports them with the preview (`path_limits`: the path resolved as the
+// plane resolves it, its chain's order, its stored direction and the
+// occurrences it is linked from included, in the datum's coordinates and
+// placed as the datum is). With Physical Distance on, the marks say the
+// Length there: 0 and the path's length in the document's unit. At a
+// closed path's seam one mark says both. The plane's normal marker has its
+// caption, Plane normal (GitHub mitcad/Mitcad#1195): it shows which way the
+// normal points, which Reverse Normal turns and the drawn plane cannot
+// show, and takes no drag.
+std::vector<PreviewMarker> alongPathMarkers(const QJsonObject& report, const CommandState& state,
+                                            const CommandContext& context) {
+  std::vector<PreviewMarker> markers;
+  const QJsonObject limits = report.value(QStringLiteral("path_limits")).toObject();
+  const QJsonValue start = limits.value(QStringLiteral("start"));
+  const QJsonValue end = limits.value(QStringLiteral("end"));
+  const double length = limits.value(QStringLiteral("length")).toDouble();
+  if (start.toArray().size() == 3 && end.toArray().size() == 3 && std::isfinite(length)) {
+    const bool physical = state.checked(QStringLiteral("physical"));
+    const QString first = physical ? lengthText(0.0, context) : QStringLiteral("0");
+    const QString last = physical ? lengthText(length, context) : QStringLiteral("1");
+    if (limits.value(QStringLiteral("closed")).toBool()) {
+      const QString both = physical ? QObject::tr("Length %1 and %2") : QObject::tr("Distance %1 and %2");
+      markers.push_back({both.arg(first, last), pointOf(start)});
+    } else {
+      const QString one = physical ? QObject::tr("Length %1") : QObject::tr("Distance %1");
+      markers.push_back({one.arg(first), pointOf(start)});
+      markers.push_back({one.arg(last), pointOf(end)});
+    }
+  }
+  for (PreviewMarker normal : planeNormalMarker(report)) {
+    normal.label = QObject::tr("Plane normal");
+    normal.captioned = true;
+    markers.push_back(normal);
+  }
+  return markers;
+}
+
 // Plane Perpendicular to Face at Point (mitcad#2111): where the shown
 // preview stands on its face, the face's normal there (the plane's y axis
 // before Flip) and where its angle 0 points, for the Angle's ring. Nothing
@@ -408,7 +448,7 @@ InputDef fieldInput(const FieldSpec& field, const CommandContext& context) {
     // (mitcad#2889).
     return selectionInput(key, name, kPathKinds | SelectKind::Sketch, 1, 0)
         .withTooltip(
-            QObject::tr("A sketch line, arc or circle, connected edges, an intersection curve, or 3D sketch curves"))
+            QObject::tr("Sketch curves or edges joined end to end, an intersection curve, or 3D sketch curves"))
         .withAccepts([&context](const SelectionItem& item) { return spatialPathTakes(item, context); })
         .withRefusedHint(
             [&context](const SelectionItem& item, const CommandState&) { return spatialPathRefusal(item, context); })
@@ -465,13 +505,44 @@ QJsonValue pathRef(const Selection& items, Built& error, const CommandContext& c
     return pathOf(items, false, error, QStringLiteral("path"), context, reversed);
   }
   if (items.first().kind == SelectKind::SketchCurve) {
-    if (items.size() != 1) {
-      error = Built::failure(QObject::tr("Select one sketch curve, or edges."), QStringLiteral("path"));
+    // One curve of a 2D sketch, or several of one sketch joined end to end
+    // (the model's `{"sketch", "curves"}`, mitcad#3700), picked in the view
+    // or kept from the edited datum; a kept direction against the chain
+    // stays (keep2dPathDirection).
+    QJsonValue path = items.size() == 1 ? QJsonValue(items.first().reference())
+                                        : pathOf(items, false, error, QStringLiteral("path"));
+    if (!error.error.isEmpty()) {
       return QJsonValue();
     }
-    return items.first().reference();
+    if (reversed && path.isObject()) {
+      QJsonObject o = path.toObject();
+      o.insert(QStringLiteral("reversed"), true);
+      path = o;
+    }
+    return path;
   }
   return pathOf(items, false, error, QStringLiteral("path"));
+}
+
+// The direction of an edited datum's path along curves of a 2D sketch
+// (mitcad#3700), kept as a 3D sketch's is (keepPathDirection): a path the
+// model's commands saved against its chain keeps running that way while
+// its first curve stays the same.
+void keep2dPathDirection(const QJsonValue& path, CommandState& state, const QString& key) {
+  const QJsonObject o = path.toObject();
+  if (!o.value(QStringLiteral("sketch")).isString()) {
+    return;
+  }
+  SpatialPathParts parts;
+  parts.sketch = o.value(QStringLiteral("sketch")).toString();
+  if (o.value(QStringLiteral("curve")).isString()) {
+    parts.curves << o.value(QStringLiteral("curve")).toString();
+  }
+  for (const QJsonValue& curve : o.value(QStringLiteral("curves")).toArray()) {
+    parts.curves << curve.toString();
+  }
+  parts.reversed = o.value(QStringLiteral("reversed")).toBool();
+  state.setObject(key + QStringLiteral("_direction"), keptDirection(parts));
 }
 
 // Tangent Plane's reference plane at first (mitcad#446): the origin plane
@@ -818,7 +889,14 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
     // other side (mitcad#2048). Its marker in the preview shows the normal.
     def.inputs.append(flipInput(QStringLiteral("flip"), QObject::tr("Reverse Normal"))
                           .withTooltip(QObject::tr("Turn the plane's normal round. The plane stays where it is.")));
-    def.previewMarkers = planeNormalMarker;
+    if (type == QStringLiteral("along_path")) {
+      // The path's ends and the captioned normal (mitcad#3529).
+      def.previewMarkersIn = [&context](const QJsonObject& report, const CommandState& state) {
+        return alongPathMarkers(report, state, context);
+      };
+    } else {
+      def.previewMarkers = planeNormalMarker;
+    }
   } else if (def.featureType != QStringLiteral("construction_point")) {
     def.inputs.append(flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
                           .withTooltip(QObject::tr("Turn the axis round")));
@@ -982,8 +1060,10 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
         if (const auto items = edgePathItems(slot, context)) {
           state.setItems(key, *items);
         }
-        // A 3D sketch's path keeps its direction (mitcad#1550).
+        // A 3D sketch's path keeps its direction (mitcad#1550), a 2D
+        // sketch's too (mitcad#3700).
         keepPathDirection(slot, state, key);
+        keep2dPathDirection(slot, state, key);
         break;
       case Field::Direction: // optional
         if (slot.isObject() || slot.isString()) {

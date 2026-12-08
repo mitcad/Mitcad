@@ -151,7 +151,8 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   }
   auto* presetHelp = new QLabel(tr("Hybrid (the defaults): everything allowed. Component: sketches and features, no "
                                    "components, with outgoing references and first-sketch attachment disabled. "
-                                   "Assembly: components only, with assembly-level modeling available on request."),
+                                   "Assembly: components, with construction geometry and patterns of components to "
+                                   "lay them out; assembly-level modeling available on request."),
                                 this);
   presetHelp->setWordWrap(true);
   layout->addWidget(presetHelp);
@@ -166,8 +167,9 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
       {"sketches", tr("Contents"), tr("&Sketches"),
        tr("Sketches can be created in %1 or moved into it.").arg(m_name)},
       {"features", QString(), tr("F&eatures"),
-       tr("Modeling features (extrudes, fillets, construction geometry, imported bodies) can be created in %1 "
-          "or moved into it. Joints and other assembly features are not governed.")
+       tr("Modeling features (extrudes, fillets, imported bodies) can be created in %1 or moved into it. "
+          "Construction planes, axes and points, patterns of components, joints and other assembly features are "
+          "not governed.")
            .arg(m_name)},
       {"components", QString(), tr("&Components"),
        tr("Components can be created, inserted, pasted or moved directly under %1.").arg(m_name)},

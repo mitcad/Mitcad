@@ -175,6 +175,8 @@ pub struct ScrewSize {
     /// ISO 4032's nut (mitcad#1518): its width across flats s and its
     /// height m (max).
     pub nut: (f64, f64),
+    /// ISO 4035 thin nut's width across flats and maximum height, where listed.
+    pub thin_nut: Option<(f64, f64)>,
     /// The heat-set insert of the size (mitcad#1518), when the series has
     /// one.
     pub insert: Option<InsertHole>,
@@ -204,10 +206,17 @@ impl ScrewSize {
     /// across flats and its depth, the nut's across flats and height each
     /// with `clearance` (rounded to a micrometre: 5.5 + 0.3 is 5.8).
     pub fn nut_pocket(&self, clearance: f64) -> (f64, f64) {
-        let round = |v: f64| (v * 1e6).round() / 1e6;
-        let (across_flats, height) = self.nut;
-        (round(across_flats + clearance), round(height + clearance))
+        pocket_dimensions(self.nut, clearance)
     }
+
+    pub fn thin_nut_pocket(&self, clearance: f64) -> Option<(f64, f64)> {
+        self.thin_nut.map(|nut| pocket_dimensions(nut, clearance))
+    }
+}
+
+fn pocket_dimensions((across_flats, height): (f64, f64), clearance: f64) -> (f64, f64) {
+    let round = |v: f64| (v * 1e6).round() / 1e6;
+    (round(across_flats + clearance), round(height + clearance))
 }
 
 #[derive(Deserialize)]
@@ -219,6 +228,7 @@ struct Table {
     iso_15065: Section<CountersinkRow>,
     tapped_countersink: TappedCountersink,
     iso_4032: Section<NutRow>,
+    iso_4035: Section<NutRow>,
     nut_pocket: NutPocket,
     heat_set_insert: InsertSection,
     inch: InchSection,
@@ -295,6 +305,7 @@ struct Sizes {
     tapped_factor: f64,
     /// The titles of ISO 4032 and of the insert series (mitcad#1518).
     printed_titles: [String; 2],
+    thin_nut_title: String,
     nut_clearance: f64,
     /// The inch screws' sizes (mitcad#3034).
     inch: InchSizes,
@@ -387,6 +398,12 @@ fn table() -> &'static Sizes {
                     .iter()
                     .find(|row| &row.size == size)
                     .expect("every size has an ISO 4032 nut");
+                let thin_nut = table
+                    .iso_4035
+                    .rows
+                    .iter()
+                    .find(|row| &row.size == size)
+                    .map(|row| (row.across_flats, row.height));
                 let insert = table
                     .heat_set_insert
                     .rows
@@ -406,6 +423,7 @@ fn table() -> &'static Sizes {
                     iso_10642_head: head,
                     iso_15065: sink,
                     nut: (nut.across_flats, nut.height),
+                    thin_nut,
                     insert,
                 }
             })
@@ -420,6 +438,7 @@ fn table() -> &'static Sizes {
             ],
             tapped_factor: table.tapped_countersink.factor,
             printed_titles: [table.iso_4032.title, table.heat_set_insert.title],
+            thin_nut_title: table.iso_4035.title,
             nut_clearance: table.nut_pocket.clearance,
             inch: inch_sizes_of(table.inch),
         }
@@ -535,6 +554,10 @@ pub fn sources() -> &'static [String; 4] {
 /// nuts and the heat-set insert series (naming its source).
 pub fn printed_sources() -> &'static [String; 2] {
     &table().printed_titles
+}
+
+pub fn thin_nut_source() -> &'static str {
+    &table().thin_nut_title
 }
 
 /// The clearance a nut pocket has over its nut when none is given

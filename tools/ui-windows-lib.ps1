@@ -480,7 +480,10 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # as before mitcad#3593: a drop-down's list closes as soon as it opens in
   # session 0. The Linux tests keep the wheel from choosing and check it
   # (tools/ui-extrude-curved-profile-test.sh).
-  $env:MITCAD_TEST_WHEEL_CHOOSES = '1'
+  # A test of the product's rule sets $script:UiWheelScrolls first
+  # (tools/ui-windows-preferences-wheel-test.ps1).
+  if ($script:UiWheelScrolls) { Remove-Item Env:MITCAD_TEST_WHEEL_CHOOSES -ErrorAction SilentlyContinue }
+  else { $env:MITCAD_TEST_WHEEL_CHOOSES = '1' }
   # Settings in an INI file of the test's own, not the user's registry.
   $env:MITCAD_SETTINGS_DIR = $script:UiSettings
   # No update checks (mitcad#9): the tests make no network requests.

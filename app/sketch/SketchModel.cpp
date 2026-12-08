@@ -15,7 +15,10 @@ namespace {
 // Fields that refer to entities, in the order constraints and dimensions
 // list their entities.
 const char* const kRefFields[] = {"point", "entity", "line", "curve", "arc",
-                                  "ellipse", "a", "b", "axis", "circle"};
+                                  "ellipse", "a", "b", "axis", "circle",
+                                  // A spline's tangent handle and what a
+                                  // handle relation refers to (mitcad#3619).
+                                  "handle", "to"};
 
 V2 v2(const QJsonValue& value) {
   const QJsonArray xy = value.toArray();
@@ -36,7 +39,12 @@ QStringList refsOf(const QJsonObject& object) {
     const QJsonValue value = object.value(QLatin1String(field));
     if (value.isString()) {
       const QString text = value.toString();
-      if (text.size() > 1 && (text.startsWith(QLatin1Char('p')) || text.startsWith(QLatin1Char('c')))) {
+      // A tangent handle (`c4:p3:after`, mitcad#3619) names its spline and
+      // its fit point.
+      const QStringList handle = text.split(QLatin1Char(':'));
+      if (handle.size() == 3 && (handle[2] == QStringLiteral("after") || handle[2] == QStringLiteral("before"))) {
+        refs << handle[0] << handle[1];
+      } else if (text.size() > 1 && (text.startsWith(QLatin1Char('p')) || text.startsWith(QLatin1Char('c')))) {
         refs << text;
       }
     }
@@ -146,11 +154,17 @@ bool SketchModel::load(const QJsonObject& sketch) {
       projection.source = entity.value(QStringLiteral("sketch")).toString() + QLatin1Char('/') + id;
     } else {
       projection.source = source.toString();
+      projection.topo = source.isString();
     }
     projection.body = p.value(QStringLiteral("body")).toString();
     projection.linked = p.value(QStringLiteral("link")).isObject();
     projection.occurrence =
         p.value(QStringLiteral("link")).toObject().value(QStringLiteral("source")).toString();
+    // The saved Position it is seen in (mitcad#3395, mitcad#3705).
+    const QJsonValue position = p.value(QStringLiteral("link")).toObject().value(QStringLiteral("position"));
+    if (position.isDouble()) {
+      projection.position = QString::number(position.toInt());
+    }
     for (const QJsonValue& id : p.value(QStringLiteral("entities")).toArray()) {
       projection.entities << id.toString();
     }
@@ -469,6 +483,11 @@ bool SketchModel::load(const QJsonObject& sketch) {
     };
     p.direction = directionOf("direction").value_or(V2{1.0, 0.0});
     p.direction2 = directionOf("direction2");
+    // The guide and the size increment (mitcad#3525).
+    const QJsonObject guide = k.value(QStringLiteral("guide")).toObject();
+    p.guideCurve = guide.value(QStringLiteral("curve")).toString();
+    p.guidePoint = guide.value(QStringLiteral("point")).toString();
+    p.sizeDimension = k.value(QStringLiteral("size_increment")).toObject().value(QStringLiteral("dimension")).toString();
     for (const QJsonValue& c : k.value(QStringLiteral("copies")).toArray()) {
       const QJsonObject map = c.toObject().value(QStringLiteral("entities")).toObject();
       for (auto it = map.begin(); it != map.end(); ++it) {
@@ -686,6 +705,33 @@ QString SketchModel::midpointCurve(const QString& id) const {
   const QString base = id.left(id.size() - suffix.size());
   const CurveData* c = curve(base);
   return c != nullptr && (c->isLine() || c->isArc()) ? base : QString();
+}
+
+QString SketchModel::handleId(const QString& curve, const QString& point, bool after) {
+  return QStringLiteral("%1:%2:%3").arg(curve, point, after ? QStringLiteral("after") : QStringLiteral("before"));
+}
+
+std::optional<SketchModel::HandlePick> SketchModel::handle(const QString& id) const {
+  const QStringList parts = id.split(QLatin1Char(':'));
+  if (parts.size() != 3 || (parts[2] != QStringLiteral("after") && parts[2] != QStringLiteral("before"))) {
+    return std::nullopt;
+  }
+  const CurveData* c = curve(parts[0]);
+  if (c == nullptr || c->type != QStringLiteral("fitted_spline") || equationOf(c->id) != nullptr) {
+    return std::nullopt;
+  }
+  const bool after = parts[2] == QStringLiteral("after");
+  for (const SplineHandle& h : c->handles) {
+    if (h.point != parts[1]) {
+      continue;
+    }
+    const std::optional<V2>& tip = after ? h.after : h.before;
+    if (!tip) {
+      return std::nullopt;
+    }
+    return HandlePick{c->id, h.point, after, h.at, *tip};
+  }
+  return std::nullopt;
 }
 
 QStringList SketchModel::curvesAt(const QString& point, bool centers) const {

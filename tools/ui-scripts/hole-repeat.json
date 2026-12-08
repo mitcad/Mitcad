@@ -6,5 +6,9 @@
   {"expect": {"bodies": 1, "body": "F1.b0", "volume": 32000, "has_face": "F1:top"}},
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [40, -20],
     "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
-  {"expect": {"bodies": 2, "body": "F2.b0", "volume": 32000, "has_face": "F2:top"}}
+  {"expect": {"bodies": 2, "body": "F2.b0", "volume": 32000, "has_face": "F2:top"}},
+  {"comment": "The third block takes an internal nut pocket with an insertion slot up to its side face (mitcad#3668)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [100, -20],
+    "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"expect": {"bodies": 3, "body": "F3.b0", "volume": 32000, "has_face": "F3:top"}}
 ]

@@ -11,7 +11,7 @@
     "designation": "Trapezoidal lead screw nut 8x1,5 R red bronze with aluminium housing",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
       "linear": {"size":"Tr8x1.5","kind":"nut","mate":{"frame":"bore","on":"shaft","joint":"cylindrical","axis":"z"}}
     },
@@ -86,7 +86,7 @@
     "designation": "Trapezoidal lead screw nut 12x3 R red bronze with aluminium housing",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
       "linear": {"size":"Tr12x3","kind":"nut","mate":{"frame":"bore","on":"shaft","joint":"cylindrical","axis":"z"}}
     },
@@ -125,7 +125,7 @@
     "designation": "Trapezoidal lead screw nut 12x6P3 R red bronze with aluminium housing",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
       "linear": {"size":"Tr12x6P3","kind":"nut","mate":{"frame":"bore","on":"shaft","joint":"cylindrical","axis":"z"}}
     },
@@ -146,7 +146,7 @@
     "designation": "Trapezoidal lead screw nut 16x4 R red bronze with aluminium housing",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"Tr16x4","kind":"nut","mate":{"frame":"bore","on":"shaft","joint":"cylindrical","axis":"z"}}
     },
@@ -545,7 +545,7 @@
     "designation": "Trapezoidal leadscrew nut TR8x1.5 right - hexagonal aluminium - beta",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"Tr8x1.5","kind":"nut","mate":{"frame":"bore","on":"shaft","joint":"cylindrical","axis":"z"}}
     },
@@ -563,7 +563,7 @@
     "designation": "Trapezoidal leadscrew nut TR10x3 right - hexagonal aluminium - beta",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"Tr10x3","kind":"nut","mate":{"frame":"bore","on":"shaft","joint":"cylindrical","axis":"z"}}
     },
@@ -581,7 +581,7 @@
     "designation": "Trapezoidal lead screw nut TR12x3 R JSRM with aluminium housing",
     "rows": [],
     "build": {
-      "role": "linear",
+      "role": "linear", "material": {"density": 2700},
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
       "linear": {"size":"Tr12x3","kind":"nut","mate":{"frame":"bore","on":"shaft","joint":"cylindrical","axis":"z"}}
     },

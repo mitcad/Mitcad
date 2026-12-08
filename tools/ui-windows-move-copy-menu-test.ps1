@@ -23,6 +23,11 @@
 #      logs the click's timing (mitcad#981: the selection card measured a
 #      moved copy of the whole body, seconds on the UI thread). No time is
 #      asserted.
+#   6. In a design with mesh bodies (mitcad#3543): a right click on a mesh
+#      body's triangles, the body not selected, offers Move/Copy once; it
+#      starts with the mesh body as its browser row does, OK moves it and
+#      one undo takes it back; a mesh body of a placed component starts it
+#      with that occurrence as a component.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-move-copy-menu-test.ps1 [-App build\dev\mitcad.exe] [-Cli build\dev\tools\cli\mitcad-cli.exe] [-Out dir] [-QtBin dir]
 param(
@@ -86,6 +91,33 @@ Set-Content -Encoding ascii $bracketScript @'
 '@
 $made = & $Cli run $bracketScript --save $bracket
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $bracket)) { Ui-Fail "mitcad-cli bracket: $($made -join ' / ')" }
+
+# Mesh bodies (mitcad#3543): a 20 mm box (F1) written as cube.stl in the
+# work folder and read back as the root's mesh body F2.b0, the box removed
+# (F3); the component Placed (C1) placed 60 mm along X as Placed:1 (O1),
+# the same file read into it as the mesh body F4.b0; the root active again.
+# Run in the work folder, where the STL file is written.
+$meshScript = Join-Path $work 'mesh.json'
+$mesh = Join-Path $work 'mesh.mitcad'
+Set-Content -Encoding ascii $meshScript @'
+[
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 20, "width": 20, "height": 20,
+    "operation": "new_body"}},
+  {"cmd": "export", "path": "cube.stl", "bodies": ["F1.b0"]},
+  {"cmd": "import_file", "path": "cube.stl", "wrap": false},
+  {"cmd": "add_feature", "def": {"type": "remove_body", "bodies": ["F1.b0"]}},
+  {"cmd": "create_component", "name": "Placed", "transform": {"translation": [60, 0, 0]}},
+  {"cmd": "import_file", "path": "cube.stl", "wrap": false},
+  {"cmd": "activate_component", "component": "C0"}
+]
+'@
+Push-Location $work
+try {
+  $made = & $Cli run $meshScript --save $mesh
+} finally {
+  Pop-Location
+}
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mesh)) { Ui-Fail "mitcad-cli mesh: $($made -join ' / ')" }
 
 # Menu-Entries: the entries of the context menu logged last (the labels'
 # ellipsis as three dots).
@@ -213,6 +245,66 @@ Ui-ExpectNew 'Context menu timing: select ' 'the right click timed'
 Ui-ExpectNew 'Context menu: ' 'the view''s menu'
 Write-Host "     $(Ui-LastMatch '^(Context menu timing: .*)$')"
 Ui-Step 'Escape (close the menu)'        { Ui-Key 'Escape' }
+
+if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+
+# Expect-OneMoveCopy: the context menu has Move/Copy once.
+function Expect-OneMoveCopy {
+  $count = @(Menu-Entries | Where-Object { $_ -eq 'Move/Copy' }).Count
+  if ($count -ne 1) { Ui-Fail "Move/Copy $count times in the context menu: $((Menu-Entries) -join ' | ')" }
+  Write-Host 'ok   the context menu has Move/Copy once'
+}
+# RightClick-Mesh "body": a right click on a mesh body that is not
+# selected selects the face of its triangles and opens the view's menu.
+function RightClick-Mesh([string]$Body) {
+  Ui-Mark
+  Ui-Step "right-click $Body in the view" { Ui-ClickLogged "Body $Body" 3 }
+  Ui-ExpectNew 'Selected: 1 face [face ' "a face of $Body selected"
+  $selected = Ui-LastMatch '^(Selected: .*)$'
+  if (-not $selected.EndsWith(" of $Body]")) { Ui-Fail "not a face of ${Body}: $selected" }
+  Ui-ExpectNew 'Context menu: ' 'the view''s menu'
+}
+
+Write-Host '--- The view: a mesh body not selected (mitcad#3543)'
+Ui-StartApp 'move-copy-menu-mesh' @('--open', $mesh)
+Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
+Ui-ExpectLog 'Bodies shown: F2.b0, F4.b0 in O1' 'the root''s mesh body and the placed one shown' 30
+Ui-ExpectLog 'Body F2.b0 at' 'the root''s mesh body is in the view'
+Ui-Mark
+Ui-Step 'right-click the mesh body''s row' { Ui-ClickLogged 'Browser Root/Bodies/cube' 3 }
+Ui-ExpectNew 'Context menu: ' 'the row''s menu'
+Expect-Entry 'Move/Copy' $true
+Menu-Choose 'Move/Copy'
+Ui-ExpectNew 'Command Move/Copy started' 'Move/Copy started'
+Ui-ExpectNew 'Move/Copy Objects: 1 body [body F2.b0]' 'with the mesh body'
+Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
+Ui-ExpectNew 'Command Move/Copy cancelled' 'cancelled'
+Ui-Step 'Escape (clear the selection)'   { Ui-Key 'Escape' }
+RightClick-Mesh 'F2.b0'
+Expect-OneMoveCopy
+Menu-Choose 'Move/Copy'
+Ui-ExpectNew 'Command Move/Copy started' 'Move/Copy started'
+Ui-ExpectNew 'Move/Copy Objects: 1 body [body F2.b0]' 'with the mesh body, as from its row'
+Ui-ExpectNew 'Panel Move/Copy input tx at' 'the panel is laid out'
+Ui-Step '-30 mm along X'                 { Ui-TypeIn 'Panel Move/Copy input tx' '-30' }
+Ui-ExpectNew 'Preview Move/Copy: ok' 'previewed'
+Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
+Ui-ExpectNew 'Moved 1 bodies (' 'the mesh body moved'
+Ui-Mark
+Ui-Step 'undo'                           { Ui-Key 'ctrl+z' }
+Ui-ExpectNew 'Undo: ' 'one undo takes the move back'
+Ui-Step 'Escape (clear the selection)'   { Ui-Key 'Escape' }
+RightClick-Mesh 'F4.b0 in O1'
+Expect-OneMoveCopy
+Menu-Choose 'Move/Copy'
+Ui-ExpectNew 'Command Move/Copy started' 'Move/Copy started'
+Ui-ExpectNew 'Panel Move/Copy choices: move_type=components' 'moving the component'
+Ui-ExpectNew 'Move/Copy Objects: 1 component [component ' 'with Placed:1'
+$objects = Ui-LastMatch '^(Move/Copy Objects: 1 component .*)$'
+if (-not $objects.EndsWith(' in O1]')) { Ui-Fail "not Placed:1: $objects" }
+Write-Host 'ok   the occurrence O1'
+Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
+Ui-ExpectNew 'Command Move/Copy cancelled' 'cancelled'
 
 if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 

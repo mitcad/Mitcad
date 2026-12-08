@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "PickerComboBox.hpp"
 
+#include "Application.hpp"
+
 #include <algorithm>
 
 #include <QIcon>
@@ -77,7 +79,9 @@ void MiddleElideComboBox::setShownLog(const QString& prefix) {
   update();
 }
 
-PickerComboBox::PickerComboBox(const QString& label, QWidget* parent) : MiddleElideComboBox(parent), m_label(label) {}
+PickerComboBox::PickerComboBox(const QString& label, QWidget* parent) : MiddleElideComboBox(parent), m_label(label) {
+  Application::keepFieldWheelHandling(*this);
+}
 
 void PickerComboBox::setRows(const QVector<ChoicePickerRow>& rows) {
   m_rows.clear();

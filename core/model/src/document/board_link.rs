@@ -440,6 +440,7 @@ impl<K: Kernel> Document<K> {
                 updated: Vec::new(),
                 messages: vec![format!("{name} is read with these options already")],
                 layers_left_out: Vec::new(),
+                ..LinksUpdated::default()
             });
         }
         let base = self.link_base(base);
@@ -508,6 +509,7 @@ impl<K: Kernel> Document<K> {
             updated: vec![component],
             messages,
             layers_left_out,
+            ..LinksUpdated::default()
         })
     }
 }

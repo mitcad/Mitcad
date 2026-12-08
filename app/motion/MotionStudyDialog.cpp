@@ -68,6 +68,19 @@ double valueAt(const QJsonArray& points, double step) {
   return point(static_cast<int>(points.size()) - 1).second;
 }
 
+// A joint motion's keys as its row lists them: "0: 0 deg, 25: 60 deg".
+QString keysText(const QString& motion, const QJsonArray& points) {
+  QStringList shown;
+  for (const QJsonValue& point : points) {
+    const QJsonArray p = point.toArray();
+    shown << QStringLiteral("%1: %2").arg(rounded(p.at(0).toDouble()), motionValue(motion, p.at(1).toDouble()));
+  }
+  return shown.join(QStringLiteral(", "));
+}
+
+// A joint motion as the motion box keeps it: "<joint uid> <motion>".
+QString motionId(const QString& joint, const QString& motion) { return QStringLiteral("%1 %2").arg(joint, motion); }
+
 } // namespace
 
 MotionStudyDialog::MotionStudyDialog(MotionStudyHost host, const QString& study, QWidget* parent)
@@ -91,6 +104,10 @@ MotionStudyDialog::MotionStudyDialog(MotionStudyHost host, const QString& study,
   m_slider->setObjectName(QStringLiteral("motionStep"));
   m_stepLabel = new QLabel(this);
   m_stepLabel->setMinimumWidth(fontMetrics().horizontalAdvance(QStringLiteral("100000 / 100000")));
+  // Alt+S: the slider takes the keyboard (arrows, Page Up/Down, Home, End).
+  auto* stepName = new QLabel(tr("&Step"), this);
+  stepName->setBuddy(m_slider);
+  time->addWidget(stepName);
   time->addWidget(m_slider, 1);
   time->addWidget(m_stepLabel);
   layout->addLayout(time);
@@ -186,6 +203,14 @@ MotionStudyDialog::MotionStudyDialog(MotionStudyHost host, const QString& study,
   connect(m_slider, &QSlider::valueChanged, this, [this](int value) {
     if (!m_updating && !m_timer->isActive()) {
       goTo(value);
+      qDebug().noquote() << QStringLiteral("Motion study %1 shows step %2: %3")
+                                .arg(m_study, rounded(m_step), m_lastValues);
+    }
+  });
+  // A row chosen in the list: its joint motion is the one Add Key keys.
+  connect(m_keys, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+    if (!m_updating && item != nullptr) {
+      chooseMotion(motionId(item->data(0, Qt::UserRole).toString(), item->text(1)));
     }
   });
   connect(m_play, &QPushButton::toggled, this, [this](bool on) { play(on); });
@@ -212,7 +237,11 @@ MotionStudyDialog::MotionStudyDialog(MotionStudyHost host, const QString& study,
   mac::styleDialog(this);
 }
 
-MotionStudyDialog::~MotionStudyDialog() = default;
+MotionStudyDialog::~MotionStudyDialog() {
+  // QDialog hides its window during destruction. A focus change must not
+  // commit the step count after the dialog or its document host has ended.
+  disconnect(m_steps, &QSpinBox::editingFinished, this, nullptr);
+}
 
 QJsonObject MotionStudyDialog::entry() const {
   try {
@@ -260,12 +289,27 @@ void MotionStudyDialog::showStudy(const QString& name) {
   m_slider->setValue(0);
   m_updating = false;
   fillJoints();
+  const QJsonArray keys = study.value(QStringLiteral("keys")).toArray();
+  // Add Key keys the study's first keyed joint motion until another is
+  // chosen (in the box, or a row of the list).
+  if (!keys.isEmpty()) {
+    const QJsonObject first = keys.first().toObject();
+    chooseMotion(motionId(first.value(QStringLiteral("joint")).toString(),
+                          first.value(QStringLiteral("motion")).toString()));
+  }
   fillKeys();
   m_message->clear();
   qDebug().noquote() << QStringLiteral("Motion study %1 opened: %2 steps, %3 keys")
                             .arg(m_study)
                             .arg(study.value(QStringLiteral("steps")).toInt())
-                            .arg(study.value(QStringLiteral("keys")).toArray().size());
+                            .arg(keys.size());
+  for (const QJsonValue& value : keys) {
+    const QJsonObject key = value.toObject();
+    const QString motion = key.value(QStringLiteral("motion")).toString();
+    qDebug().noquote() << QStringLiteral("Keys of %1 %2 in %3: %4")
+                              .arg(key.value(QStringLiteral("joint_name")).toString(), motion, m_study,
+                                   keysText(motion, key.value(QStringLiteral("points")).toArray()));
+  }
 }
 
 void MotionStudyDialog::refresh() {
@@ -308,25 +352,40 @@ void MotionStudyDialog::fillJoints() {
   }
 }
 
+void MotionStudyDialog::chooseMotion(const QString& id) {
+  const int at = m_motion->findData(id);
+  if (at >= 0) {
+    m_motion->setCurrentIndex(at);
+  }
+}
+
 void MotionStudyDialog::fillKeys() {
   const QJsonObject study = entry();
+  // The row chosen stays chosen while the list is filled again (each
+  // frame, each slider move, after Add Key).
+  QString chosen;
+  if (const QTreeWidgetItem* current = m_keys->currentItem()) {
+    chosen = motionId(current->data(0, Qt::UserRole).toString(), current->text(1));
+  }
+  const bool updating = m_updating;
+  m_updating = true;
   m_keys->clear();
   for (const QJsonValue& value : study.value(QStringLiteral("keys")).toArray()) {
     const QJsonObject key = value.toObject();
     const QString motion = key.value(QStringLiteral("motion")).toString();
     const QJsonArray points = key.value(QStringLiteral("points")).toArray();
-    QStringList shown;
-    for (const QJsonValue& point : points) {
-      const QJsonArray p = point.toArray();
-      shown << QStringLiteral("%1: %2").arg(rounded(p.at(0).toDouble()), motionValue(motion, p.at(1).toDouble()));
-    }
+    // One row per joint motion: all its keys, in the order of their steps.
     auto* item = new QTreeWidgetItem(m_keys);
     item->setText(0, key.value(QStringLiteral("joint_name")).toString());
     item->setText(1, motion);
-    item->setText(2, shown.join(QStringLiteral(", ")));
+    item->setText(2, keysText(motion, points));
     item->setText(3, motionValue(motion, valueAt(points, m_step)));
     item->setData(0, Qt::UserRole, key.value(QStringLiteral("joint")).toString());
+    if (!chosen.isEmpty() && motionId(key.value(QStringLiteral("joint")).toString(), motion) == chosen) {
+      m_keys->setCurrentItem(item);
+    }
   }
+  m_updating = updating;
   m_stepLabel->setText(QStringLiteral("%1 / %2").arg(rounded(m_step)).arg(m_slider->maximum()));
 }
 
@@ -347,14 +406,26 @@ QString MotionStudyDialog::valuesText(const QJsonObject& values) const {
   return parts.join(QStringLiteral(", "));
 }
 
+void MotionStudyDialog::showStep() {
+  const bool updating = m_updating;
+  m_updating = true;
+  m_slider->setValue(static_cast<int>(std::lround(m_step)));
+  m_updating = updating;
+}
+
 bool MotionStudyDialog::goTo(double step) {
   if (!m_host.ready()) {
     stop(tr("the design is busy"));
+    // The study stays where it is shown (mitcad#3728): the slider goes
+    // back there, so that Add Key keys the step the panel shows.
+    showStep();
+    m_message->setText(tr("The design is still computing: the study stays at the step shown until it is done."));
     return false;
   }
   if (entry().value(QStringLiteral("keys")).toArray().isEmpty()) {
     m_message->setText(tr("Add keys to play the study: a joint's motion and its value at a step."));
     m_step = step;
+    m_lastValues.clear();
     fillKeys();
     return true;
   }
@@ -367,6 +438,7 @@ bool MotionStudyDialog::goTo(double step) {
                              {QStringLiteral("from"), from}});
   } catch (const std::exception& e) {
     stop(mitcad::modelMessage(e.what()));
+    showStep();
     m_message->setText(mitcad::modelMessage(e.what()));
     return false;
   }
@@ -450,28 +522,73 @@ void MotionStudyDialog::stop(const QString& why) {
 }
 
 void MotionStudyDialog::addKey() {
-  const QStringList motion = m_motion->currentData().toString().split(QLatin1Char(' '));
+  // The key goes to the step the panel shows (mitcad#3728): a playback
+  // ends there first, so that the step does not move on under the key
+  // and the list (which refresh() leaves alone while it plays) shows it.
+  stop(QStringLiteral("a key added"));
+  const QString chosen = m_motion->currentData().toString();
+  const QStringList motion = chosen.split(QLatin1Char(' '));
   if (motion.size() != 2) {
     m_message->setText(tr("The design has no joint with a free motion to key."));
     return;
   }
+  const double step = m_step;
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_study_key")},
                       {QStringLiteral("study"), m_study},
                       {QStringLiteral("joint"), motion.at(0)},
                       {QStringLiteral("motion"), motion.at(1)},
-                      {QStringLiteral("step"), m_step}};
-  const QString value = m_value->text().trimmed();
+                      {QStringLiteral("step"), step}};
+  // A minus sign typed as the typographic one (−60°) is the value's minus.
+  const QString value = m_value->text().trimmed().replace(QChar(0x2212), QLatin1Char('-'));
   if (!value.isEmpty()) {
     command.insert(QStringLiteral("value"), value);
   }
   QJsonObject result;
   if (!m_host.run(command, &result)) {
+    // Said here, beside the key that was not added: the window's message
+    // band is easily missed, and a busy model is said nowhere else.
+    const QString why = m_host.refusal ? m_host.refusal() : QString();
+    m_message->setText(why.isEmpty() ? tr("The key could not be added.")
+                                     : tr("The key could not be added: %1").arg(why));
+    qDebug().noquote() << QStringLiteral("Key not added to %1: %2 at step %3: %4")
+                              .arg(m_study, m_motion->currentText(), rounded(step), why);
     return;
   }
   qDebug().noquote() << QStringLiteral("Key added to %1: %2 at step %3: %4")
-                            .arg(m_study, m_motion->currentText(), rounded(m_step),
+                            .arg(m_study, m_motion->currentText(), rounded(step),
                                  motionValue(motion.at(1), result.value(QStringLiteral("value")).toDouble()));
   refresh();
+  // The joint motion's row lists all its keys: it is chosen, and the panel
+  // says how many there are now.
+  QJsonArray points;
+  for (const QJsonValue& entryKey : entry().value(QStringLiteral("keys")).toArray()) {
+    const QJsonObject key = entryKey.toObject();
+    if (motionId(key.value(QStringLiteral("joint")).toString(), key.value(QStringLiteral("motion")).toString()) ==
+        chosen) {
+      points = key.value(QStringLiteral("points")).toArray();
+    }
+  }
+  const bool kept = std::any_of(points.constBegin(), points.constEnd(), [step](const QJsonValue& point) {
+    return std::abs(point.toArray().at(0).toDouble() - step) < 1e-9;
+  });
+  if (!kept) {
+    m_message->setText(tr("The study does not hold the key after Add Key."));
+    qWarning().noquote() << QStringLiteral("Key of %1 at step %2 missing from %3 after Add Key")
+                                .arg(m_motion->currentText(), rounded(step), m_study);
+    return;
+  }
+  for (int i = 0; i < m_keys->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* item = m_keys->topLevelItem(i);
+    if (motionId(item->data(0, Qt::UserRole).toString(), item->text(1)) == chosen) {
+      m_keys->setCurrentItem(item);
+    }
+  }
+  const int count = static_cast<int>(points.size());
+  m_message->setText(
+      tr("Key added at step %1: this motion has %n key(s), all listed in its row.", nullptr, count)
+          .arg(rounded(step)));
+  qDebug().noquote() << QStringLiteral("Keys of %1 in %2: %3")
+                            .arg(m_motion->currentText(), m_study, keysText(motion.at(1), points));
 }
 
 void MotionStudyDialog::removeKey() {

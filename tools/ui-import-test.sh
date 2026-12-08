@@ -617,16 +617,22 @@ if [ -n "${MITCAD_F3D_CORPUS:-}" ] && [ -d "${MITCAD_F3D_CORPUS:-}" ]; then
   ui_expect_new "Saved $WORK/part.mitcad" "the imported part saved"
   "$CLI" info "$WORK/part.mitcad" --json > "$WORK/part.json" 2> "$WORK/part.err" ||
     { cat "$WORK/part.err"; ui_fail "mitcad-cli info"; }
-  read -r model_shown model_hidden <<< "$(python3 -c '
+  read -r model_shown model_hidden model_sketches <<< "$(python3 -c '
 import json, sys
 features = json.load(open(sys.argv[1]))["timeline"]["features"]
 sketches = [f for f in features if f["type"] == "sketch" and f["status"] in ("ok", "warning")]
 shown = [f["uid"] for f in sketches if f["visible"]]
-print(",".join(shown) or "none", sum(1 for f in sketches if not f["visible"]))' "$WORK/part.json")"
+print(",".join(shown) or "none", sum(1 for f in sketches if not f["visible"]), len(sketches))' "$WORK/part.json")"
   [ "${sketches_shown:-none}" = "${model_shown//,/, }" ] ||
     ui_fail "the view shows the sketches '${sketches_shown:-none}', the model '$model_shown'"
-  [ "${model_hidden:-0}" -gt 0 ] || ui_fail "no sketch of the imported part is hidden"
-  echo "ok   sketches shown: ${sketches_shown:-none}; $model_hidden hidden"
+  # A part without sketches (a corpus' smallest file can be a lone Base
+  # Feature) has none to hide; with sketches, the used ones are hidden.
+  if [ "${model_sketches:-0}" -gt 0 ]; then
+    [ "${model_hidden:-0}" -gt 0 ] || ui_fail "no sketch of the imported part is hidden"
+    echo "ok   sketches shown: ${sketches_shown:-none}; $model_hidden hidden"
+  else
+    echo "ok   the imported part has no sketches (MITCAD_F3D_UI_PART picks one that has)"
+  fi
 
   echo "--- .f3d import stopped and cancelled (T1e)"
   # Every definition the import tries takes 1.5 s longer, so that it is

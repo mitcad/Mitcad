@@ -13,6 +13,8 @@ void MainWindow::setDocumentVisible(bool visible) {
   const bool shownAgain = visible && m_viewer && !m_viewer->documentVisible();
   if (shownAgain) m_loggedDatumPlaces.clear();
   if (m_viewer) m_viewer->setDocumentVisible(visible);
+  // Its floating docks go and come with its tab (mitcad#3634).
+  setPagePanelsShown(visible);
   // A design lent to Edit in Place (mitcad#3411): its notice with the
   // Show action each time its tab is chosen, also after the action or
   // another message took it from the band.

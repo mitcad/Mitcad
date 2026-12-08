@@ -219,7 +219,8 @@ develop this further, but to keep the current pace, every change has to
 go through that pipeline for now. A pull request is therefore closed,
 and its change may be taken over internally. Issues are welcome and are
 the way to propose a change; a fix can be included in the issue as a
-diff.
+diff. Questions and discussion are welcome on the
+[MitCad Discord](https://mitcad.org/discord).
 
 ## AI agent policy
 

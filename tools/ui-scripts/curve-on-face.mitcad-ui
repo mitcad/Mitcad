@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# Curve on Face (mitcad#3532; app/COMMANDS.md "The Surface tab's Curves
+# group"), on curve-on-face.json (a 60 x 40 block 20 high, its top at
+# z 20), its fit points clicked in the view:
+#   1. Curve on Face, the top clicked at (10, 10), (30, 25) and (50, 30):
+#      three points, the preview a curve once there are two.
+#   2. A click on the second point again takes it out; a click at (30, 15)
+#      adds a point at the end: three points again.
+#   3. OK adds CurveOnFace1, drawn under Construction, lying on the top
+#      (the feature_curves query: z 20 at its ends).
+#   4. CurveOnFace1 reopened from the timeline: its three points loaded,
+#      the preview again; Cancel.
+# Run by tools/ui-curve-on-face-test.sh (Linux),
+# tools/ui-windows-curve-on-face-test.ps1 (Windows) and
+# tools/ui-macos-curve-on-face-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Three points on the top.
+mark
+command surface.curve_on_face
+wait-log '^Command Curve on Face started' 30
+wait-idle 30
+mark
+click-view-point 10,10,20
+wait-log '^Curve on Face: point 1 at ' 20
+wait-idle 30
+mark
+click-view-point 30,25,20
+wait-log '^Curve on Face: point 2 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+click-view-point 50,30,20
+wait-log '^Curve on Face: point 3 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 2. The second point taken out by a click on it, another added at the end.
+mark
+click-view-point 30,25,20
+wait-log '^Curve on Face: point 2 taken out, 2 left$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+click-view-point 30,15,20
+wait-log '^Curve on Face: point 3 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+
+# 3. OK: the curve on the top.
+mark
+button '^OK$'
+wait-log '^Added curve on face through 3 points$' 60
+wait-idle 60
+expect-ever '^Construction shown: .*CurveOnFace1' 30
+capture-model-number startZ '{"query":"feature_curves"}' 0.points.0.2
+expect-near ${startZ} 20 1e-6 1e-6
+
+# 4. Reopened with its points; Cancel.
+mark
+dblclick-logged '^Timeline CurveOnFace1 at '
+wait-log '^Editing F3 with Curve on Face' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^Cancel$'
+wait-idle 30
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

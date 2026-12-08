@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# Thin Extrude of body geometry (mitcad#3535) on
+# extrude-thin-body-geometry.json: two 60 x 40 x 20 blocks, F2.b0 at the
+# origin and F4.b0 at x = 100, their tops at z = 20 (96000 mm3).
+#   1. Extrude with its profile cleared takes F2.b0's top face, picked with
+#      Type Extrude; Type set to Thin Extrude keeps the face in Profiles
+#      (before, Thin Extrude refused it). 2 mm typed: the walls around the
+#      face preview, the automatic Join builds, and OK adds them: 1 mm on
+#      Side 1 (outside the face), 2 mm high, about 406 mm3 more (they
+#      touch the block only along its top edges, so the Join keeps them a
+#      body of their own, with the model's warning).
+#   2. A new Extrude with Type Thin Extrude first takes two edges of
+#      F4.b0's top that meet at a corner, picked in the view; the distance
+#      arrow stands on them. Wall Location Side 2 (on the top) and 2 mm:
+#      the wall along the run previews and OK adds it: about 198 mm3 more.
+# Run by tools/ui-extrude-thin-body-geometry-test.sh (Linux),
+# tools/ui-windows-extrude-thin-body-geometry-test.ps1 (Windows) and
+# tools/ui-macos-extrude-thin-body-geometry-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The top face with Type Extrude, carried into Thin Extrude.
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+# Extrude may preselect a profile: cleared, so that the click takes the face.
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Extrude Profiles: 1 face [[]face F2:end[(]r[{]c1[[]c4,c2[]]'
+wait-idle
+expect-choice-text type '^Extrude$'
+mark
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 20
+wait-idle
+expect-no-log '^Extrude Profiles: nothing$'
+mark
+type-in '^Panel Extrude input distance at ' '2 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-ever '^Extrude: automatic Operation = Join' 30
+expect-never 'Panel Extrude error|Preview Extrude: failed'
+screenshot '${MITCAD_TEST_WORK}/extrude-thin-face.png'
+mark
+button '^OK$'
+wait-log '^Added thin extrude \(Join\), distance 2, of a face' 30
+wait-idle
+capture-model-text wallFace '{"query":"feature","uid":"F5"}' 'def.profile_face.face'
+capture-model-number faceWalls '{"query":"properties"}' total.volume
+expect-less 96390 ${faceWalls}
+expect-less ${faceWalls} 96420
+
+# 2. Two edges of the other block's top with Type Thin Extrude.
+# Zoom out so that the right edge stays clear of the command panel.
+wheel 50 50 -3
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+# The edges become pickable with Thin Extrude: the pick places listed then
+# (since this mark) hold them; click-pick reads the newest list.
+mark
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 20
+wait-log '^Extrude Profiles takes now: .*edges' 20
+wait-log '^Pick edge F4[.]b0/E[{]F4:end[(][^|]*[|]F4:side[(]c1[[]' 20
+wait-idle
+mark
+click-pick 'edge F4[.]b0/E[{]F4:end[(][^|]*[|]F4:side[(]c1[[]'
+wait-log '^Extrude Profiles: 1 edge [[]edge E[{]F4:end[(]' 20
+wait-idle
+mark
+click-pick 'edge F4[.]b0/E[{]F4:end[(][^|]*[|]F4:side[(]c2[[]'
+wait-log '^Extrude Profiles: 2 edges [[]edge E[{]F4:end[(]' 20
+wait-idle
+# The distance arrow on the edges (their middle, up the top's normal).
+wait-log '^Manipulator Extrude distance at ' 20
+mark
+qt-choice input_wall 'Side 2'
+wait-log '^Extrude: Wall Location = Side 2' 20
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '2 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-never 'Panel Extrude error|Preview Extrude: failed'
+screenshot '${MITCAD_TEST_WORK}/extrude-thin-edges.png'
+mark
+button '^OK$'
+wait-log '^Added thin extrude \([A-Za-z ]+\), distance 2, along edges' 30
+wait-idle
+capture-model-text wallEdge '{"query":"feature","uid":"F6"}' 'def.thin.edges.edges.0'
+capture-model-number edgeWalls '{"query":"properties"}' total.volume
+expect-less 96590 ${edgeWalls}
+expect-less ${edgeWalls} 96625
+expect-never 'The document was read while a job computes it|OCCT view event failed|Recompute failed|TestDriver: FAIL'

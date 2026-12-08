@@ -75,3 +75,9 @@ mod survey_large_file_tests;
 // Curvature Comb of 3D sketch curves, the tightest bends, the radius limit,
 // Read Radius and the kept analysis (mitcad#3636).
 mod curvature_comb_3636_tests;
+// Measure's live readout: a pick's click placed where the pick is measured
+// (mitcad#3551).
+mod measure_click_3551_tests;
+// Measure's Smallest radius of curvature: a curve that stands still has
+// undefined curvature (mitcad#3702).
+mod curvature_comb_3702_tests;

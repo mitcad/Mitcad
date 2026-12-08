@@ -80,6 +80,8 @@ pub use urdf::{UrdfExported, UrdfOptions, UrdfPlan};
 // and face appearances written as the faces' colours (mitcad#2313).
 mod face_colors;
 pub(crate) use face_colors::{color_key, imported_color_look};
+// A sketch's curves in an IGES file as wire geometry (mitcad#3540).
+mod sketch_iges;
 
 // The data the kernel reads and writes, below the model (mitcad#777).
 pub use mitcad_model_base::exchange::{
@@ -415,6 +417,7 @@ impl<K: Kernel> Document<K> {
                 material: None,
                 appearance: None,
                 face_appearances: BTreeMap::new(),
+                source: None,
             });
         }
         Ok(out)
@@ -706,7 +709,8 @@ impl<K: Kernel> Document<K> {
 
     /// Writes bodies at the marker to a file; all bodies when `bodies` is
     /// empty (the visible ones with `placement.visible`). Bodies keep their display names, and `colors` or else the
-    /// colours of imported bodies. Mesh bodies go only to STL, OBJ, BRep,
+    /// colours of imported bodies; in STEP, IGES and OBJ files `colors` or
+    /// else their looks ([`Document::export_look_color`], mitcad#3677). Mesh bodies go only to STL, OBJ, BRep,
     /// 3MF and USDZ files. Every format has the bodies where the design
     /// shows them (mitcad#17, mitcad#19), unless `placement` asks for the components'
     /// coordinates; with an occurrence, only its placements (all bodies:
@@ -943,6 +947,24 @@ impl<K: Kernel> Document<K> {
                 .copied()
                 .or_else(|| self.imported_color(uid))
         };
+        // STEP, IGES and OBJ files (mitcad#3677): every body in a colour,
+        // the command's, else its look as the view shows it
+        // ([`Document::export_look_color`]); the other formats as `color`.
+        let look_color = |uid: BodyUid| {
+            if matches!(
+                format,
+                ExportFormat::Step | ExportFormat::Iges | ExportFormat::Obj
+            ) {
+                Some(
+                    colors
+                        .get(&uid)
+                        .copied()
+                        .unwrap_or_else(|| self.export_look_color(uid)),
+                )
+            } else {
+                color(uid)
+            }
+        };
         // A body's placements: by the occurrences picked (mitcad#856), else
         // by the shown occurrences of its component, by all of them when
         // none is shown; once in component coordinates.
@@ -1126,7 +1148,7 @@ impl<K: Kernel> Document<K> {
                 &placed,
                 &tolerance,
                 options,
-                color,
+                look_color,
                 on_bed.as_mut(),
             )?;
             self.report_bed(&mut exported, on_bed);
@@ -1183,7 +1205,8 @@ impl<K: Kernel> Document<K> {
             }
             out.push(ExportBody {
                 name: &body.name,
-                color: color(body.uid),
+                // The STEP tree's parts too (`write_step_tree`).
+                color: look_color(body.uid),
                 shape: body.shape,
                 placements,
                 face_colors,
@@ -2124,6 +2147,22 @@ impl<K: Kernel> Document<K> {
         Ok(exported)
     }
 
+    /// A body's colour in a STEP, IGES or OBJ file without one given
+    /// (mitcad#3677), its look as the view shows it: its appearance's
+    /// display colour (its own, else that of the body it was made from),
+    /// else the colour its import gave it, else the look of a body without
+    /// an appearance ([`Appearance::default`]), so that no body is written
+    /// without a colour and left to the reading program's default.
+    ///
+    /// [`Appearance::default`]: crate::appearance::Appearance::default
+    pub fn export_look_color(&self, body: BodyUid) -> [f64; 3] {
+        self.body_appearance(body)
+            .and_then(|id| self.appearance(id))
+            .map(|a| a.display_color())
+            .or_else(|| self.imported_color(body))
+            .unwrap_or_else(|| crate::appearance::Appearance::default().display_color())
+    }
+
     /// The colour a base feature gave a new body.
     pub(crate) fn imported_color(&self, body: BodyUid) -> Option<[f64; 3]> {
         match &self.feature(body.feature)?.def {
@@ -2178,28 +2217,16 @@ impl<K: Kernel> Document<K> {
         // Every curve of the sketch once, in its solved geometry; the lines
         // that stand for the sketch's axes (mitcad#500) are not drawn.
         // Construction curves and center lines, which are not cut, only
-        // when asked for, on their own layer (mitcad#1445).
-        let curves: Vec<(&str, String, SegmentGeometry)> = def
-            .entities
-            .iter()
-            .filter(|e| e.axis.is_none())
-            .filter_map(|e| {
-                let curve = output.solved.curves.get(&e.id)?;
-                let helper = e.construction
-                    || matches!(
-                        e.kind,
-                        crate::sketch::EntityKind::Line {
-                            centerline: true,
-                            ..
-                        }
-                    );
-                if helper && !construction {
-                    return None;
-                }
-                let layer = if helper { "construction" } else { "0" };
-                Some((layer, e.as_ref().to_string(), curve.whole()))
-            })
-            .collect();
+        // when asked for, on their own layer (mitcad#1445). The same curves
+        // as the IGES export's (mitcad#3540, `sketch_iges`).
+        let curves: Vec<(&str, String, SegmentGeometry)> =
+            sketch_iges::export_curves(def, output, construction)
+                .into_iter()
+                .map(|c| {
+                    let layer = if c.helper { "construction" } else { "0" };
+                    (layer, c.name, c.curve.whole())
+                })
+                .collect();
         // Texts and QR codes as their outlines (mitcad#2163): each piece a
         // line or a spline on the layer 0, as Explode Text makes them.
         let mut curves = curves;

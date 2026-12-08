@@ -238,6 +238,8 @@ void dockLayoutTests(const QString& folder) {
   CHECK(settingsGroupOf(text("projects/panelTopBar")) == text("layout"));
   CHECK(settingsGroupOf(text("projects/panel")) == text("layout"));
   CHECK(settingsGroupOf(text("dockLayout/browserDock/area")) == text("layout"));
+  // View › Panels › Timeline's choice (mitcad#3663).
+  CHECK(settingsGroupOf(text("view/timelineHidden")) == text("layout"));
   CHECK(settingsGroupOf(text("dockLayout/")).isEmpty());
   CHECK(settingsGroupOf(text("dockState/state")).isEmpty());
   CHECK(settingsGroupOf(text("dockState/floating/chatDock/screen")).isEmpty());
@@ -257,6 +259,7 @@ void dockLayoutTests(const QString& folder) {
   from.setValue(text("dockLayout/timelineDock/area"), text("bottom"));
   from.setValue(text("dockLayout/timelineDock/position"), 0);
   from.setValue(text("dockLayout/timelineDock/shown"), false);
+  from.setValue(text("view/timelineHidden"), true);
   from.setValue(text("dockState/state"), QByteArray("\x00\x00\x00\xff raw", 8));
   from.setValue(text("dockState/floating/chatDock/screen"), text("DISPLAY2"));
   from.setValue(text("mainWindow/geometry"), QByteArray("place"));
@@ -265,12 +268,12 @@ void dockLayoutTests(const QString& folder) {
   QString error;
   int count = 0;
   CHECK(writeSettingsFile(from, defaultSettingsGroups(), path, &error, &count));
-  CHECK(count == 10);
+  CHECK(count == 11);
   const QByteArray bytes = readBytes(path);
   CHECK(bytes.contains("[dockLayout]"));
   CHECK(!bytes.contains("dockState") && !bytes.contains("DISPLAY2") && !bytes.contains("mainWindow"));
   const SettingsFileContents read = readSettingsFile(path);
-  CHECK(read.count(text("layout")) == 9);
+  CHECK(read.count(text("layout")) == 10);
   CHECK(read.values.value(text("dockLayout/browserDock/area")).toString() == text("right"));
   CHECK(read.values.value(text("projects/panelTopBar")).toBool());
 
@@ -294,6 +297,7 @@ void dockLayoutTests(const QString& folder) {
   CHECK(to.value(text("projects/panel")).toBool());
   CHECK(to.value(text("dockLayout/browserDock/area")).toString() == text("right"));
   CHECK(!to.value(text("dockLayout/timelineDock/shown")).toBool());
+  CHECK(to.value(text("view/timelineHidden")).toBool());
   CHECK(!to.contains(text("dockLayout/chatDock/area")));
   // Taken by the next start's first window; the kept state as it was until
   // then.
@@ -315,11 +319,13 @@ void dockLayoutTests(const QString& folder) {
   kept.setValue(text("projects/cardWidth"), 300);
   kept.setValue(text("dockLayout/chatDock/area"), text("left"));
   kept.setValue(text("dockLayout/chatDock/shown"), true);
+  kept.setValue(text("view/timelineHidden"), true);
   const SettingsImportPlan olderPlan = planSettingsImport(fromOlder, fromOlder.groups, kept);
   CHECK(!settingsImportCarriesDockLayout(olderPlan));
   CHECK(!olderPlan.remove.contains(text("projects/panelTopBar")));
   CHECK(!olderPlan.remove.contains(text("dockLayout/chatDock/area")));
   CHECK(!olderPlan.remove.contains(text("dockLayout/chatDock/shown")));
+  CHECK(!olderPlan.remove.contains(text("view/timelineHidden")));
   // The group's other settings as before: back to their defaults.
   CHECK(olderPlan.remove.contains(text("projects/cardWidth")));
   applySettingsImport(kept, olderPlan);
@@ -328,6 +334,7 @@ void dockLayoutTests(const QString& folder) {
   CHECK(!kept.value(text("projects/panel")).toBool());
   CHECK(kept.value(text("projects/panelTopBar")).toBool());
   CHECK(kept.value(text("dockLayout/chatDock/area")).toString() == text("left"));
+  CHECK(kept.value(text("view/timelineHidden")).toBool());
   CHECK(!kept.contains(QLatin1String(kDockLayoutImportedKey)));
 }
 

@@ -39,6 +39,11 @@ whose fillet the other program built on it, its result stored in the file.
   the saved design: the radius is then read from the design's parameter
   in mm.)
 
+The `.f3d` import runs with its trace on (f3d-import.trace in the work
+folder); where the fillet falls back for another reason, the failure shows
+the trace's lines of the fillet (its definitions, what each built or why
+it failed).
+
 Skipped when the folder or a file is not there.
 
   python3 wavy-fillet-reported-test.py --cli <mitcad-cli> --work <folder>
@@ -101,11 +106,24 @@ def fail(message):
     sys.exit(f"FAIL: wavy fillet reported: {message}")
 
 
-def cli_run(cli, args, what):
-    done = subprocess.run([cli] + args, capture_output=True, text=True)
+def cli_run(cli, args, what, env=None):
+    done = subprocess.run([cli] + args, capture_output=True, text=True, env=env)
     if done.returncode != 0:
         fail(f"{what}: mitcad-cli {args[0]} failed ({done.returncode}):\n{done.stdout}{done.stderr}")
     return done
+
+
+def trace_of(trace, name, most=80):
+    """The import trace's lines about item `name` (its definitions, what each
+    built or why it failed), for a failure's message: a fallback is not an
+    error of the CLI, so its trace is shown nowhere else."""
+    if not os.path.exists(trace):
+        return ""
+    with open(trace, encoding="utf-8", errors="replace") as f:
+        lines = [line.rstrip()[:400] for line in f if f"{name}:" in line or ("item " in line and name in line)]
+    if len(lines) > most:
+        lines = lines[: most // 2] + [f"... ({len(lines) - most} more lines)"] + lines[-most // 2 :]
+    return f"\n  the import's trace of {name} ({trace}):\n    " + "\n    ".join(lines) if lines else ""
 
 
 def step_model(cli, work, step):
@@ -162,7 +180,12 @@ def radius_of(design_path):
 def other_program(cli, work, f3d):
     report = os.path.join(work, "f3d-report.json")
     saved = os.path.join(work, "f3d.mitcad")
-    cli_run(cli, ["import-f3d", f3d, "--report", report, "--save", saved], "the .f3d import")
+    # With the import's trace (its standard error), kept beside the report.
+    trace = os.path.join(work, "f3d-import.trace")
+    done = cli_run(cli, ["import-f3d", f3d, "--report", report, "--save", saved], "the .f3d import",
+                   env=dict(os.environ, MITCAD_IMPORT_TRACE="1"))
+    with open(trace, "w", encoding="utf-8") as f:
+        f.write(done.stderr)
     with open(report, encoding="utf-8") as f:
         designs = json.load(f).get("designs", [])
     if not designs:
@@ -181,7 +204,7 @@ def other_program(cli, work, f3d):
         note = item.get("note_message") or item.get("note") or ""
         deviation = item.get("deviation") or {}
         if item.get("outcome") != "fallback" or not note.startswith(NOT_IN_HISTORY) or not deviation:
-            fail(f"the .f3d's {name} (radius {radius}) came in as {item.get('outcome')}: {note}")
+            fail(f"the .f3d's {name} (radius {radius}) came in as {item.get('outcome')}: {note}" + trace_of(trace, name))
         # Built, not within the import's tolerance of the file's: held to
         # the difference named.
         stored = deviation.get("stored_body_volume") or 0.0

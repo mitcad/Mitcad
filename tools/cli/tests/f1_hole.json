@@ -115,5 +115,25 @@
     "diameter": 5, "extent": {"type": "through_all"}, "participants": ["F9.b0"],
     "thread": {"designation": "M6x1", "class": "6H", "modeled": true}}},
   {"expect": {"feature": "Hole3", "status": "ok", "body": "F9.b0", "volume": 5262.256775711524, "tolerance": 1e-3,
-    "has_face": "F10:thread(F10:hole0.wall)"}}
+    "has_face": "F10:thread(F10:hole0.wall)"}},
+
+  {"comment": "mitcad#3668: a circular rim on a cut Extrude locates an M3 thin nut pocket 4 mm below that end. Its slot reaches the block's side face at y=0. The bore stays diameter 3.4 even though the feature's diameter field is 5."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F11", "corner": [200, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F11", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 15}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F13", "center": [220, 16], "diameter": 3.4},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F13", "region": "r{c1}"}],
+    "extent": {"type": "distance", "distance": 15}, "operation": "cut", "participants": ["F12.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "hole",
+    "placement": {"type": "at", "at": {"axis": {"body": "F12.b0",
+      "edge": "E{F12:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F14:side(c1)}"}}},
+    "diameter": 5, "extent": {"type": "through_all"}, "participants": ["F12.b0"],
+    "kind": {"type": "nut_pocket", "existing": true, "across_flats": 5.8, "depth": 2.1, "offset": 4,
+      "source": {"nut": "thin", "size": "M3", "clearance": 0.3},
+      "slot_end": {"type": "face", "body": "F12.b0", "face": "F12:side(c1[c4,c2])"}}}},
+  {"expect": {"feature": "F15", "status": "ok", "body": "F12.b0", "volume": 17657.408534969047,
+    "tolerance": 0.0001, "has_face": "F15:hole0.pocket_floor"}}
 ]

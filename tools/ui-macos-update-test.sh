@@ -22,7 +22,7 @@ trap 'fixture_error=$?; case $- in *e*) printf "FAIL: line %s, status %s: %s\n" 
 # helper log cannot satisfy this run's assertions (the helper appends).
 previous_run=''
 for previous_log in readonly.log translocation-policy.log reject.log install.log \
-  reject-helper.log rollback-helper.log updater.log relaunch.log requests.log server.log; do
+  reject-helper.log rollback-helper.log retry.log updater.log relaunch.log during-copy.log requests.log server.log; do
   if [ -f "$UI_OUT/$previous_log" ]; then
     if [ -z "$previous_run" ]; then
       mkdir -p "$UI_OUT/history"
@@ -50,7 +50,7 @@ mkdir -p "$work/www" "$work/image" "$work/apps"
 # executable path recorded by Installation::detect, so use the same path.
 work=$(cd "$work" && pwd -P)
 fixture_executable=$work/apps/Mitcad.app/Contents/MacOS/$executable
-server='' mounted='' restarted=''
+server='' mounted='' restarted='' holder='' helper_log=''
 fixture_pids() {
   python3 - "$fixture_executable" <<'PY'
 import pathlib
@@ -88,6 +88,18 @@ stop_restarted() {
 }
 cleanup_update() {
   set +e
+  if [ -f "$helper_log" ]; then
+    local label field pid started tries=0
+    read -r label field pid started < <(grep '^Update helper: ' "$helper_log")
+    if [ -n "${started:-}" ] && [ "$("$swapper" --process-start "$pid")" = "$started" ]; then
+      kill "$pid" 2>/dev/null || true
+      while [ "$tries" -lt 50 ] && [ "$("$swapper" --process-start "$pid")" = "$started" ]; do
+        sleep 0.1
+        tries=$((tries + 1))
+      done
+    fi
+  fi
+  if [ -n "$holder" ]; then kill "$holder" 2>/dev/null || true; wait "$holder" 2>/dev/null || true; fi
   stop_restarted
   if [ -n "$mounted" ]; then /usr/bin/hdiutil detach "$mounted" >/dev/null 2>&1 || true; fi
   if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
@@ -198,6 +210,12 @@ cp "$work/good.dmg" "$work/www/update.dmg"
 sign_image
 /usr/bin/ditto "$bundle" "$work/apps/Mitcad.app"
 printf 'old\n' > "$work/apps/Mitcad.app/Contents/Resources/update-fixture.txt"
+# A process in the bundle that does not cooperate with the startup guard,
+# like a worker or a version predating it. It must keep the bundle in place.
+xcrun --sdk macosx clang -x c -o "$work/apps/Mitcad.app/Contents/MacOS/update-fixture-holder" - <<'C'
+#include <unistd.h>
+int main(void) { return pause(); }
+C
 /usr/bin/codesign --force --deep --sign - "$work/apps/Mitcad.app"
 
 cat > "$work/announce.script" <<'EOF'
@@ -269,6 +287,7 @@ MITCAD_RELEASE_KEY=$seed "$release_tool" manifest --version "$version" \
 "$release_tool" verify --manifest "$work/reject-helper/manifest.json" --key "$public" \
   --asset "$asset" "$work/reject-helper/update.dmg" > /dev/null
 # Disable checks in the restarted old fixture and keep all data in UI_ROOT.
+ui_gui_lock
 MITCAD_NO_UPDATE_CHECK=1 /bin/bash "$work/reject-helper/updater.sh" 99999999 \
   "$work/reject-helper/update.dmg" "$work/apps/Mitcad.app" "$version" "$UI_OUT/reject-helper.log" && {
     echo 'FAIL: accepted a broken code signature'; exit 1;
@@ -279,6 +298,7 @@ grep -qx old "$work/apps/Mitcad.app/Contents/Resources/update-fixture.txt"
 wait_for "$work/reject-helper/relaunch.log" 'Updates:'
 restarted=$(fixture_pids)
 stop_restarted
+ui_gui_unlock
 
 echo '--- A Launch Services refusal atomically rolls back to the old bundle'
 # A correctly sealed, but deliberately incompatible, fixture exercises the
@@ -290,6 +310,7 @@ mkdir "$work/rollback-helper"
 cp "$work/incompatible.dmg" "$work/rollback-helper/update.dmg"
 cp "$here/../app/update/UpdaterMacos.sh" "$work/rollback-helper/updater.sh"
 cp "$swapper" "$work/rollback-helper/mitcad-updater"
+ui_gui_lock
 if MITCAD_NO_UPDATE_CHECK=1 /bin/bash "$work/rollback-helper/updater.sh" 99999999 \
   "$work/rollback-helper/update.dmg" "$work/apps/Mitcad.app" "$version" "$UI_OUT/rollback-helper.log"; then
   echo 'FAIL: Launch Services accepted an incompatible application'; exit 1
@@ -301,8 +322,32 @@ grep -qx old "$work/apps/Mitcad.app/Contents/Resources/update-fixture.txt"
 wait_for "$work/rollback-helper/relaunch.log" 'Updates:'
 restarted=$(fixture_pids)
 stop_restarted
+ui_gui_unlock
 
-echo '--- Offer, download, verify, quit, replace, and relaunch the new version'
+echo '--- The rolled-back version shows the failure and offers the update again'
+# The two disposable bundles share a compiled version. Seed the pending
+# record, then start with the old-version override to read the real failure log.
+# Use the INI path Qt created, including the organisation domain on macOS.
+settings_file=$(find "$MITCAD_SETTINGS_DIR" -type f -name 'Mitcad.ini' -print)
+[ -f "$settings_file" ] || { echo 'FAIL: the fixture application did not write its settings file'; exit 1; }
+fresh_settings
+mkdir -p "$(dirname "$settings_file")"
+cat > "$settings_file" <<INI
+[updates]
+installing=$version
+installingFrom=0.0.0
+installingBundle=$work/apps/Mitcad.app
+installLog=$UI_OUT/rollback-helper.log
+INI
+cat > "$work/retry.script" <<'EOF'
+wait-log '^Update notice \(error\): .*Launch Services could not restart the application \[Try Again, Close\]'
+button '^Try Again$'
+wait-log '^Update notice \(offer\): .*\[Release Notes, Install, Skip This Version, Later\]'
+EOF
+MITCAD_TEST_INPUT=$work/retry.script run_app retry --ui=qt --no-recovery
+check_run retry
+
+echo '--- Offer, download, verify, quit, attempt a second start, replace, and relaunch the new version'
 cat > "$work/install.script" <<'EOF'
 command help.check_updates
 wait-log '^Update notice \(offer\): .*\[Release Notes, Install, Skip This Version, Later\]'
@@ -310,15 +355,37 @@ button '^Install$'
 wait-log '^Update staged:'
 EOF
 fresh_settings
-MITCAD_TEST_INPUT=$work/install.script run_app install --ui=qt --no-recovery
+copy_gate=$work/allow-copy
+# Keep the original start, early reopen and helper relaunch in one Aqua turn.
+ui_gui_lock
+MITCAD_TEST_UPDATE_COPY_GATE=$copy_gate MITCAD_TEST_INPUT=$work/install.script run_app install --ui=qt --no-recovery
 ui_expect_log '^Update verified:' 'download verified'
 ui_expect_log "^Update staged: 0.0.0 -> $version" 'staged before quit'
 check_run install
 download=$(sed -n 's/.*Update verified: //p' "$UI_OUT/install.log" | tail -1)
 [ -n "$download" ] || { echo 'FAIL: no verified download path'; exit 1; }
 download_dir=$(dirname "$download")
-wait_for "$download_dir/updater.log" 'Update installed:'
+helper_log=$download_dir/updater.log
+wait_for "$helper_log" '^Update: copying the new bundle'
+UI_TIMEOUT=15 run_app during-copy --ui=qt --no-recovery
+ui_expect_log '^Update: installation already in progress, closing this start for ' 'second start sees the running update'
+ui_expect_no_log '^Update not installed:|TLS initialization failed' 'second start reports no update failure'
+check_run during-copy
+[ -z "$(fixture_pids)" ] || { echo 'FAIL: the second start left a running application'; exit 1; }
+
+"$work/apps/Mitcad.app/Contents/MacOS/update-fixture-holder" &
+holder=$!
+: > "$copy_gate"
+wait_for "$helper_log" '^Update: waiting for the installed application to close'
+grep -qx old "$work/apps/Mitcad.app/Contents/Resources/update-fixture.txt"
+kill "$holder"
+wait "$holder" 2>/dev/null || true
+holder=''
+wait_for "$helper_log" '^Update installed:'
 wait_for "$download_dir/relaunch.log" "Update installed: 0.0.0 -> $version"
+if grep -Eq '^Update not installed:|TLS initialization failed' "$download_dir/relaunch.log"; then
+  echo 'FAIL: the new version reported an update or TLS failure'; exit 1
+fi
 cp "$download_dir/updater.log" "$UI_OUT/updater.log"
 cp "$download_dir/relaunch.log" "$UI_OUT/relaunch.log"
 restarted=$(fixture_pids)
@@ -333,5 +400,6 @@ if /usr/bin/xattr -p com.apple.quarantine "$work/apps/Mitcad.app" > /dev/null 2>
 fi
 [ ! -e "$download" ] || { echo 'FAIL: the downloaded image was left'; exit 1; }
 stop_restarted
+ui_gui_unlock
 echo 'PASS: macOS automatic update (local manifest and disk image, synthetic translocation policy)'
 echo "Logs: $UI_OUT"

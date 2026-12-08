@@ -1,0 +1,25 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Trace Image (mitcad#2674): an image reference traced into a sketch's closed profile through the commands. The image is a 1-bit BMP file of 120 x 80 pixels at 4000 pixels per metre (0.25 mm each, 30 x 20 mm), white paper with a dark plate of 80 x 40 pixels in its middle: on XY centred on the origin, the plate runs from (-10, -5) to (10, 5)."},
+  {"cmd": "insert_image_reference", "file_name": "plate.bmp", "plane": "xy", "at": [0, 0, 0],
+   "data": "Qk0+BQAAAAAAAD4AAAAoAAAAeAAAAFAAAAABAAEAAAAAAAAFAACgDwAAoA8AAAIAAAACAAAA////ACAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAA/////////////wAAAAAAAP////////////8AAAAAAAD/////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="},
+  {"expect": {"query": {"query": "image_references"}, "result": [{"name": "Image1", "pixels": [120, 80]}]}},
+  {"cmd": "sketch.create"},
+
+  {"comment": "A preview changes nothing: four lines in one closed outline, within the default tolerance of 1.5 pixels (0.375 mm)."},
+  {"expect": {"query": {"query": "image_reference_trace", "name": "Image1", "sketch": "F1"},
+              "result": {"lines": 4, "arcs": 0, "circles": 0, "splines": 0, "loops": 1, "tolerance": 0.375, "detected": "outline"}}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"regions": []}}},
+
+  {"comment": "The whole image traced: one undo step, the plate's outline a closed profile of 20 x 10 mm, horizontal and vertical."},
+  {"cmd": "trace_image_reference", "name": "Image1", "sketch": "F1"},
+  {"expect": {"query": {"query": "document"}, "result": {"undo": "Trace Image into Sketch1"}}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"regions": [{"area": 200}]}, "tolerance": 0.01}},
+
+  {"comment": "The image is as it was."},
+  {"expect": {"query": {"query": "image_references"}, "result": [{"name": "Image1", "pixels": [120, 80]}]}},
+
+  {"comment": "A magnetic path through the four corners, closed, as a preview: the plate's outline again."},
+  {"expect": {"query": {"query": "image_reference_trace", "name": "Image1", "sketch": "F1", "mode": "magnetic",
+                        "points": [[-10, 5], [10, 5], [10, -5], [-10, -5]], "closed": true},
+              "result": {"loops": 1, "lines": 4}}}
+]

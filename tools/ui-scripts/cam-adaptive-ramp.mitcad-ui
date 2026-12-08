@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT
+# Adaptive Clearing's Both Ways and the Ramp section (GitHub
+# mitcad/Mitcad#1254; app/COMMANDS.md "Adaptive Clearing's Both Ways and
+# the Ramp section"), the input script of tools/ui-cam-adaptive-ramp-test.sh,
+# on the plate of tools/cli/tests/cam_auto_bottom.json (60 x 40 x 10, a
+# pocket 4 mm deep, Setup 1 on a router with a 6 mm flat end mill) with
+# tools/ui-scripts/cam-adaptive-ramp.json (a 2 mm flat end mill, the
+# parameter hr of 1.5 mm, Saved helix with a helix radius of 1.5 mm, Saved
+# expression with one of hr, Saved rest with one of 0.5 mm):
+#
+#   1. a new Adaptive Clearing on the pocket's floor: the Ramp section
+#      (Ramp Type, Helical Ramp Diameter, Ramping Angle, Minimum Ramp
+#      Diameter), 0 mm refused at the field in words, 2 mm taken, Both
+#      Ways chosen; saved as climb with both_ways;
+#   2. opened again and OK: Both Ways kept;
+#   3. Saved helix and Saved expression opened and OK: their radius saved
+#      as the equal diameter, 3 mm and (hr) * 2;
+#   4. Saved rest opened: Entry and Helix Radius, as before;
+#   5. Generate: every operation up to date.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. A new Adaptive Clearing: the Ramp section with a helix.
+mark
+command make.cam_adaptive
+wait-log '^Command Adaptive Clearing started'
+qt-choice input_setup 'Setup 1'
+click-pick 'face F1[.]b0/F2:bottom at '
+wait-log '^Adaptive Clearing Areas: 1 '
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+expect-widget-property label_entry text 'Ramp Type'
+qt-choice input_entry 'Helix'
+wait-idle
+expect-widget-property label_helix_diameter text 'Helical Ramp Diameter'
+expect-widget-property label_helix_angle text 'Ramping Angle'
+expect-widget-property label_min_ramp_diameter text 'Minimum Ramp Diameter'
+expect-widget-property label_max_ramp_stepdown text 'Maximum Ramp Stepdown'
+expect-widget-property label_ramp_clearance text 'Ramp Clearance Height'
+expect-widget-property label_direction text 'Direction'
+# Out of its range: refused in words, at the field.
+mark
+type-in '^Panel Adaptive Clearing input min_ramp_diameter at ' '0 mm'
+wait-log '^Preview Adaptive Clearing: not built: Minimum Ramp Diameter must be more than 0[.]$' 30
+mark
+type-in '^Panel Adaptive Clearing input min_ramp_diameter at ' '2 mm'
+qt-choice input_direction 'Both Ways'
+wait-idle
+key Return
+wait-log '^CAM operation added: Adaptive [0-9]+ to Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.direction' '^climb$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.both_ways' '^true$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.min_ramp_diameter' '^2 mm$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.entry.kind' '^helix$'
+
+# 2. Opened again and OK: Both Ways is still chosen.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Adaptive [0-9]+ at '
+wait-log '^Editing CAM operation Adaptive [0-9]+ with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+key Return
+wait-log '^CAM operation edited: Adaptive [0-9]+ in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.3.kind.both_ways' '^true$'
+
+# 3. The older designs' helix radius: shown as its diameter, saved so.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved helix at '
+wait-log '^Editing CAM operation Saved helix with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+expect-widget-property label_helix_diameter text 'Helical Ramp Diameter'
+key Return
+wait-log '^CAM operation edited: Saved helix in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.name=Saved helix.entry.diameter' '^3 mm$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.name=Saved helix.entry.radius' '^null$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved expression at '
+wait-log '^Editing CAM operation Saved expression with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+key Return
+wait-log '^CAM operation edited: Saved expression in Setup 1$' 30
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.name=Saved expression.entry.diameter' '^[(]hr[)] [*] 2$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.name=Saved expression.entry.radius' '^null$'
+
+# 4. Rest Machining keeps Entry and Helix Radius.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved rest at '
+wait-log '^Editing CAM operation Saved rest with Rest Machining$'
+wait-log '^Panel Rest Machining input from_tool at ' 10
+expect-widget-property label_entry text 'Entry'
+expect-widget-property label_helix_radius text 'Helix Radius'
+expect-widget-property label_helix_angle text 'Helix Angle'
+expect-no-log '^Panel Rest Machining input min_ramp_diameter at '
+key Escape
+wait-idle
+
+# 5. Generate: every operation up to date.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Saved helix up_to_date, [1-9][0-9]* moves, .*; Saved expression up_to_date, [1-9][0-9]* moves, .*; Saved rest up_to_date, [1-9][0-9]* moves, .*; Adaptive [0-9]+ up_to_date, [1-9][0-9]* moves, ' 120
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

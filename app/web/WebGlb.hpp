@@ -7,6 +7,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -35,6 +36,9 @@ struct PageBody {
   render::MaterialData material;
   // Faces with materials of their own (indices into mesh->faceTriangles).
   std::vector<render::FaceMaterial> faces;
+  // The way its own wood grain runs, in its coordinates (a Build panel
+  // whose Grain is set, mitcad#2604); none: each face's longest side.
+  std::optional<std::array<double, 3>> grain = std::nullopt;
 };
 
 struct PageGlb {

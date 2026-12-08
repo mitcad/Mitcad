@@ -90,7 +90,7 @@ ui_step "extrude (E)"                    ui_key e
 ui_expect_new "Extrude Profiles: 1 profile [profile $R of F3]" "the square on the face taken"
 ui_step "distance 10 mm"                 ui_type_in "Panel Extrude input distance" "10 mm"
 ui_expect_new "Extrude: automatic Operation = Join" "Join at once (10 mm typed, up from the face)"
-ui_expect_new "Extrude Local bodies: 1 body [body F2.b0]" "the block is the object"
+ui_expect_new "Extrude Local Bodies: 1 body [body F2.b0]" "the block is the object"
 ui_expect_new "Preview Extrude: ok" "the join previewed"
 ui_mark
 ui_step "distance -5"                    ui_type_in "Panel Extrude input distance" "-5"

@@ -243,3 +243,63 @@ fn a_modelled_thread_in_a_hole_wider_than_its_size_says_so_in_words() {
          fits"
     );
 }
+
+/// The G sizes of the older British Standard Pipe series that pipe fitting
+/// catalogues list beside ISO 228-1's (mitcad#3569, GitHub
+/// mitcad/Mitcad#1204): each one cosmetic on a shaft of its major
+/// diameter, on the wall of a bore of its basic minor diameter, and as a
+/// tapped hole's thread, whose bore it sets to that minor diameter.
+#[test]
+fn the_older_g_pipe_sizes_thread_shafts_bores_and_tapped_holes() {
+    for (designation, major, minor) in [
+        ("G 1 3/8", 44.323, 41.365853),
+        ("G 3 1/4", 93.98, 91.022853),
+        ("G 3 3/4", 106.68, 103.722853),
+    ] {
+        let thread = json!({"standard": "whitworth", "designation": designation, "class": "A"});
+        // On a shaft, Modeled unchecked: no warning, the thread kept.
+        let mut doc = rod(major, None);
+        let uid = add_thread(&mut doc, SIDE, thread.clone(), false);
+        assert!(
+            warnings(&doc, uid).is_empty(),
+            "{designation}: {:?}",
+            warnings(&doc, uid)
+        );
+        // In a bore of its minor diameter.
+        let mut doc = rod(major + 20.0, Some(minor));
+        let uid = add_thread(&mut doc, BORE, thread.clone(), false);
+        assert!(
+            warnings(&doc, uid).is_empty(),
+            "{designation}: {:?}",
+            warnings(&doc, uid)
+        );
+        // A tapped hole (Hole1 F3) of the size in a rod 20 mm larger.
+        let mut doc = rod(major + 20.0, None);
+        command(
+            &mut doc,
+            json!({"cmd": "add_feature", "def": {"type": "hole",
+                   "placement": {"type": "plane", "plane": "xy", "points": [[0, 0, 0]]},
+                   "diameter": 10, "flip": true,
+                   "extent": {"type": "distance", "depth": 9}, "thread": thread}}),
+        );
+        assert_eq!(status(&doc, 3), FeatureStatus::Ok, "{designation}");
+        let spec = doc
+            .kernel()
+            .specs
+            .borrow()
+            .iter()
+            .rev()
+            .find(|s| s.starts_with("hole "))
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            spec.contains(&format!("diameter {minor:.6}")),
+            "{designation}: {spec}"
+        );
+        assert!(
+            warnings(&doc, 3).is_empty(),
+            "{designation}: {:?}",
+            warnings(&doc, 3)
+        );
+    }
+}

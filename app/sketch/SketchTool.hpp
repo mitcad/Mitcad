@@ -137,6 +137,15 @@ public:
     (void)modifiers;
     return false;
   }
+  // The tool's new geometry follows Construction (X) (mitcad#3652): its
+  // precision cursor then shows the construction badge while the mode is
+  // on. The drawing tools whose commands carry the mode say so.
+  virtual bool usesConstruction() const { return false; }
+  // Whether it picks the tangent handles of Fit Point Splines
+  // (mitcad#3619: Sketch Dimension, Horizontal, Vertical, Parallel,
+  // Perpendicular, Equal): their tips are shown while it runs, on every
+  // spline whose tangents can be held.
+  virtual bool picksHandles() const { return false; }
 
 protected:
   SketchController& m_c;

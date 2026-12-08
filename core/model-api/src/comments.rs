@@ -9,8 +9,9 @@
 //! `DocumentApi::command`). Comments and replies carry images
 //! (mitcad#2011): `add_comment` and `reply_comment` take `attachments`,
 //! `remove_comment_attachment` removes one, the `comments` query lists
-//! their fields and `comment_attachment` gives one's bytes. See
-//! `commands.md`, "Comments".
+//! their fields and `comment_attachment` gives one's bytes. `edit_comment`
+//! changes a comment's or a reply's text and images in one step
+//! (mitcad#3549). See `commands.md`, "Comments".
 
 use std::sync::{Mutex, PoisonError};
 
@@ -27,8 +28,8 @@ use mitcad_model::kernel::{BoundingBox, Kernel};
 use mitcad_model::sketch::Ref;
 use mitcad_model::topo::{EdgeName, FaceName};
 use mitcad_model::{
-    AttachmentSource, Comment, CommentAttachment, CommentFound, CommentSketchItem, CommentStatus,
-    CommentTarget, CommentTargetKind, Document, attachment_number,
+    AttachmentSource, Comment, CommentAttachment, CommentEdit, CommentFound, CommentSketchItem,
+    CommentStatus, CommentTarget, CommentTargetKind, Document, attachment_number,
 };
 
 named_enum! {
@@ -47,9 +48,20 @@ named_enum! {
             #[serde(default)]
             attachments: Vec<AttachmentIn>,
         },
+        // A comment's or a reply's text and images (mitcad#3549).
         "edit_comment" => EditComment {
             id: String,
-            text: String,
+            /// The reply, from 1; left out for the comment itself.
+            #[serde(default)]
+            reply: Option<usize>,
+            #[serde(default)]
+            text: Option<String>,
+            /// Images to attach after the ones the entry keeps.
+            #[serde(default)]
+            attachments: Vec<AttachmentIn>,
+            /// Images of the entry to remove (`A2`).
+            #[serde(default)]
+            remove_attachments: Vec<String>,
         },
         "reply_comment" => ReplyComment {
             id: String,
@@ -229,9 +241,30 @@ impl<K: Kernel> CommentsOps<K> for Document<K> {
                     self.add_comment(&text, *target, author.as_deref(), found.place, &attachments)?;
                 added(json!({"id": id}), &first, attachments.len())
             }
-            CommentCommand::EditComment { id, text } => {
-                let changed = self.edit_comment(&id, &text)?;
-                json!({"changed": changed})
+            CommentCommand::EditComment {
+                id,
+                reply,
+                text,
+                attachments,
+                remove_attachments,
+            } => {
+                // The comment first: an unknown id is refused as such.
+                self.comment(&id)?;
+                let attachments = sources(attachments)?;
+                let edited = self.edit_comment_entry(
+                    &id,
+                    &CommentEdit {
+                        reply,
+                        text: text.as_deref(),
+                        attach: &attachments,
+                        remove: &remove_attachments,
+                    },
+                )?;
+                let mut value = json!({"changed": edited.changed});
+                if !edited.attachments.is_empty() {
+                    value["attachments"] = json!(edited.attachments);
+                }
+                value
             }
             CommentCommand::ReplyComment {
                 id,

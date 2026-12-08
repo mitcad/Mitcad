@@ -456,7 +456,13 @@ pub fn held(fragment: &Fragment) -> [bool; 2] {
             | K::Perpendicular { .. }
             | K::Smooth { .. }
             | K::Equal { .. }
-            | K::Concentric { .. } => [false, false],
+            | K::Concentric { .. }
+            // A spline's handles (mitcad#3619).
+            | K::HandleHorizontal { .. }
+            | K::HandleVertical { .. }
+            | K::HandleParallel { .. }
+            | K::HandlePerpendicular { .. }
+            | K::HandleEqual { .. } => [false, false],
             K::EqualSpacing { anchors, .. } => all(anchors),
             kind => all(&kind.refs()),
         });
@@ -475,7 +481,10 @@ pub fn held(fragment: &Fragment) -> [bool; 2] {
             | D::MajorRadius { .. }
             | D::MinorRadius { .. }
             | D::ConcentricDistance { .. }
-            | D::Spacing { .. } => [false, false],
+            | D::Spacing { .. }
+            // A spline's handles (mitcad#3619).
+            | D::HandleLength { .. }
+            | D::HandleAngle { .. } => [false, false],
             kind => all(&kind.refs()),
         });
     }

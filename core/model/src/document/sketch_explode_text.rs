@@ -232,7 +232,9 @@ fn new_segments(
 }
 
 /// The new key of each old region that names `text`: the one region with
-/// the same area and centre; None where there is not exactly one.
+/// the same area and centre; None where there is not exactly one. Both
+/// sides are measured on their sampled loops, as before mitcad#3714 gave
+/// the `profiles` query its exact measure.
 fn new_regions(
     old: &[ProfileRegion],
     new: &[ProfileRegion],
@@ -241,14 +243,14 @@ fn new_regions(
     let measured: Vec<(f64, [f64; 2], &RegionKey)> = new
         .iter()
         .map(|r| {
-            let (area, centre) = r.area_and_centre();
+            let (area, centre) = r.sampled_area_and_centre();
             (area, centre, &r.key)
         })
         .collect();
     old.iter()
         .filter(|r| region_names(&r.key, text))
         .map(|r| {
-            let (area, centre) = r.area_and_centre();
+            let (area, centre) = r.sampled_area_and_centre();
             let tolerance = 1e-7 * (1.0 + area.abs());
             let size = 1e-7 * (1.0 + centre[0].abs() + centre[1].abs());
             let found: Vec<&RegionKey> = measured

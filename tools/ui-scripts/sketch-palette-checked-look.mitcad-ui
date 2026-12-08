@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's checked buttons (mitcad#3709): the tool that is on
+# shows its button with an accent outline and a light tint around its icon,
+# never a fill that hides the icon, in the Docked layout as in the Floating
+# one, in the light and the dark theme. A platform style's checked look
+# (Windows 11's own style, the reported case) had filled the Docked
+# palette's buttons in the accent colour, the colour of the icons' strokes.
+# The palette logs how a button is drawn as its tool comes on ("Palette
+# <button> checked look: outline accent yes, fill accent no, icon shown
+# yes"), read from the drawn button.
+#
+# On sketch-blend-curve.json's Sketch1 (two lines; all geometry synthetic),
+# started with the Theme preference MITCAD_TEST_PALETTE_THEME (light or
+# dark) and the layout the wrapper chooses (--chrome):
+#   1. A family's variant: Rectangles > 2-Point Rounded Rectangle (the
+#      reported case) from the menu its button's corner opens.
+#   2. Single buttons: Point and Center to Center Slot.
+#   3. A constraint: Tangent.
+# Run by tools/ui-windows-sketch-palette-checked-look-test.ps1 (Windows)
+# and tools/ui-macos-sketch-palette-checked-look-test.sh (macOS), once for
+# each layout and theme; tools/ui-sketch-palette-checked-look-test.sh
+# (Linux) takes the same steps with the pointer and keys of its display.
+expect-ever '^Theme: ${MITCAD_TEST_PALETTE_THEME} \(preference' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+
+# 1. A family's variant: Rectangles > 2-Point Rounded Rectangle.
+reveal-widget paletteFamily_Rectangles
+wait-idle
+wait-log '^Palette paletteFamily_Rectangles corner at ' 10
+mark
+click-logged '^Palette paletteFamily_Rectangles corner at '
+wait-log '^Palette family menu Rectangles \(click\): ' 10
+popup '2-Point Rounded Rectangle'
+wait-log '^Palette family Rectangles: rectangle_rounded'
+wait-log '^Sketch tool 2-Point Rounded Rectangle$'
+wait-log '^Palette paletteFamily_Rectangles checked look: outline accent yes, fill accent no, icon shown yes' 10
+mark
+key Escape
+wait-idle
+
+# 2. Single buttons: Point and Center to Center Slot. Each scrolled into
+# the palette's sight first; the click aims at its place now.
+reveal-widget paletteCreate_sketch.point
+wait-idle
+mark
+click-logged '^Palette paletteCreate_sketch\.point at '
+wait-log '^Sketch tool Point$'
+wait-log '^Palette paletteCreate_sketch\.point checked look: outline accent yes, fill accent no, icon shown yes' 10
+mark
+key Escape
+wait-idle
+
+reveal-widget paletteCreate_sketch.slot
+wait-idle
+mark
+click-logged '^Palette paletteCreate_sketch\.slot at '
+wait-log '^Sketch tool Center to Center Slot$'
+wait-log '^Palette paletteCreate_sketch\.slot checked look: outline accent yes, fill accent no, icon shown yes' 10
+mark
+key Escape
+wait-idle
+
+# 3. A constraint: Tangent.
+reveal-widget palette_sketch.constraint.tangent
+wait-idle
+mark
+click-logged '^Palette palette_sketch\.constraint\.tangent at '
+wait-log '^Sketch tool Tangent$'
+wait-log '^Palette palette_sketch\.constraint\.tangent checked look: outline accent yes, fill accent no, icon shown yes' 10
+mark
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

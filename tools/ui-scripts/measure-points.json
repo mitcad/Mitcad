@@ -1,0 +1,10 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Measure's Distance between two fixed points (mitcad#3611): a 32 x 22 x 6 mm block Body1 (F1.b0) from (-8.5, -16, 0) to (23.5, 6, 6), and Sketch1 (F2) on the XY plane, shown, with the two points p1 at (32, -16) and p2 at (32, 20) beside the block. Box faces: side0 at y = -16, side1 at x = 23.5, side2 at y = 6, side3 at x = -8.5, so the top face's corner of side1 and side2 is (23.5, 6, 6), that of side0 and side3 (-8.5, -16, 6), 32 mm apart on X and 22 mm on Y at the same Z."},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[-8.5,-16],"length":32,"width":22,"height":6,"operation":"new_body"}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F2","at":[32,-16],"fixed":true},
+  {"cmd":"sketch.add_point","sketch":"F2","at":[32,20],"fixed":true},
+  {"cmd":"set_feature_visible","uid":"F2","visible":true},
+  {"expect":{"bodies":1,"body":"F1.b0","volume":4224,"tolerance":1e-6}}
+]

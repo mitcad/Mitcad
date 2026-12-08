@@ -44,6 +44,8 @@
     QT_TRANSLATE_NOOP("Choice", "Turns and slides"),
     QT_TRANSLATE_NOOP("Choice", "Slides"),
     QT_TRANSLATE_NOOP("Choice", "Free on the face"),
+    QT_TRANSLATE_NOOP("Choice", "Axis"),
+    QT_TRANSLATE_NOOP("Choice", "Back"),
 };
 
 namespace mitcad {
@@ -1361,6 +1363,228 @@ CommandDef jointCommand(const CommandContext& context) {
 }
 
 // ---------------------------------------------------------------------------
+// Pocket Insert: use the placed part as the pattern for a pocket and its exit.
+
+const QString kPocketTarget = QStringLiteral("target_axis");
+const QString kPocketFace = QStringLiteral("target_face");
+const QString kPocketExplicitAxis = QStringLiteral("pocket_loaded_explicit_axis");
+const QString kPocketExit = QStringLiteral("exit_face");
+const QString kPocketPart = QStringLiteral("part_face");
+const QString kPocketAxis = QStringLiteral("part_axis");
+const QString kPocketFrame = QStringLiteral("pocket_insert_frame");
+const QString kPocketContext = QStringLiteral("context");
+
+bool isPocketRim(const SelectionItem& item) {
+  return item.kind == SelectKind::Edge && item.geometry == QStringLiteral("circle");
+}
+
+bool pocketNeedsFace(const CommandState& state) {
+  const Selection& target = state.items(kPocketTarget);
+  return !target.isEmpty() &&
+         (!isPocketRim(target.first()) || state.items(kPocketExplicitAxis) == target);
+}
+
+SelectionItem pocketTargetBody(const CommandState& state) {
+  return state.items(pocketNeedsFace(state) ? kPocketFace : kPocketTarget).value(0);
+}
+
+bool isPocketFace(const SelectionItem& item) {
+  return item.kind == SelectKind::Face && isPlanar(item);
+}
+
+bool isPocketExit(const SelectionItem& item, const CommandState& state) {
+  const SelectionItem body = pocketTargetBody(state);
+  return body.isValid() && item.owner == body.owner && item.occurrence == body.occurrence;
+}
+
+bool isPocketPart(const SelectionItem& item, const CommandState& state) {
+  return !item.occurrence.isEmpty() && item.occurrence != pocketTargetBody(state).occurrence;
+}
+
+bool isPocketPartAxis(const SelectionItem& item, const CommandState& state) {
+  const auto part = sideOccurrence(state, kPocketPart);
+  return part && item.occurrence == *part;
+}
+
+bool belowOccurrence(const QString& path, const QString& parent) {
+  return parent.isEmpty() || path == parent || path.startsWith(parent + QLatin1Char('/'));
+}
+
+// The two picks must be on independently moving branches of their nearest
+// common assembly. A root body belongs directly to the root's assembly.
+QString pocketAssembly(const QString& target, const QString& part) {
+  QString path = target;
+  while (!belowOccurrence(part, path)) {
+    const auto slash = path.lastIndexOf(QLatin1Char('/'));
+    path = slash < 0 ? QString() : path.left(slash);
+  }
+  return path;
+}
+
+Built buildPocketInsert(const CommandState& state, const CommandContext& context) {
+  const SelectionItem axis = state.items(kPocketTarget).value(0);
+  const SelectionItem body = pocketTargetBody(state);
+  const SelectionItem exit = state.items(kPocketExit).value(0);
+  const SelectionItem part = state.items(kPocketPart).value(0);
+  const SelectionItem partAxis = state.items(kPocketAxis).value(0);
+  if (!axis.isValid()) {
+    return Built::asking(QObject::tr("Pick the rim of a hole or an axis for the target."), kPocketTarget);
+  }
+  if (!body.isValid() || body.occurrence != axis.occurrence) {
+    return Built::asking(QObject::tr("Pick a planar face on the target to measure the offset from."), kPocketFace);
+  }
+  if (!exit.isValid() || !isPocketExit(exit, state)) {
+    return Built::asking(QObject::tr("Pick a planar exit face on the target body."), kPocketExit);
+  }
+  if (!part.isValid() || !isPocketPart(part, state)) {
+    return Built::asking(QObject::tr("Pick the seating face of the part in another component occurrence."), kPocketPart);
+  }
+  if (!partAxis.isValid() || !isPocketPartAxis(partAxis, state)) {
+    return Built::asking(QObject::tr("Pick an axis in the part's occurrence."), kPocketAxis);
+  }
+
+  QJsonObject owner = state.object(kPocketContext);
+  const QString assembly = owner.isEmpty() ? pocketAssembly(body.occurrence, part.occurrence)
+                                          : str(owner, "occurrence");
+  QString component = body.occurrence.isEmpty() ? kRoot : QString();
+  QString assemblyComponent = assembly.isEmpty() ? kRoot : QString();
+  if (component.isEmpty() || (owner.isEmpty() && assemblyComponent.isEmpty())) {
+    eachOccurrence(context, [&](const QJsonObject& occurrence, const QString& path) {
+      if (path == body.occurrence) {
+        component = str(occurrence, "component");
+      }
+      if (path == assembly) {
+        assemblyComponent = str(occurrence, "component");
+      }
+    });
+  }
+  if (component.isEmpty()) {
+    return Built::failure(QObject::tr("The target's occurrence is missing. Pick the target again."), kPocketTarget);
+  }
+  if (owner.isEmpty()) {
+    owner = {{QStringLiteral("component"), assemblyComponent}, {QStringLiteral("occurrence"), assembly}};
+  }
+  const QJsonObject target{{QStringLiteral("component"), component},
+                           {QStringLiteral("occurrence"), body.occurrence},
+                           {QStringLiteral("body"), body.owner}};
+  QJsonObject def{{QStringLiteral("type"), QStringLiteral("pocket_insert")},
+                  {kPocketContext, owner},
+                  {QStringLiteral("target"), target},
+                  {kPocketTarget, axis.reference()},
+                  {kPocketExit, exit.reference()},
+                  {QStringLiteral("part_occurrence"), part.occurrence},
+                  {kPocketPart, part.reference()},
+                  {kPocketAxis, partAxis.reference()},
+                  {QStringLiteral("sweep_from"), state.choice(QStringLiteral("sweep_from"))}};
+  if (pocketNeedsFace(state)) {
+    def.insert(kPocketFace, body.reference());
+  }
+  for (const QString& field : {QStringLiteral("offset"), QStringLiteral("angle"), QStringLiteral("clearance")}) {
+    def.insert(field, state.expression(field));
+  }
+  return Built::of(def);
+}
+
+void loadPocketInsert(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+  state.setObject(kPocketContext, feature.value(kPocketContext).toObject());
+  const QString target = str(feature.value(QStringLiteral("target")).toObject(), "occurrence");
+  const QString part = str(feature, "part_occurrence");
+  for (const QString& input : {kPocketTarget, kPocketFace, kPocketExit, kPocketPart, kPocketAxis}) {
+    SelectionItem item = itemOf(feature.value(input), context);
+    if (!item.isValid()) {
+      continue;
+    }
+    item.occurrence = input == kPocketPart || input == kPocketAxis ? part : target;
+    if (input == kPocketTarget && !feature.contains(kPocketFace) && item.kind == SelectKind::Edge) {
+      // The panel loads before the marker rolls back to expose the hole's rim.
+      item.geometry = QStringLiteral("circle");
+    }
+    state.setItems(input, {item});
+    if (input == kPocketTarget && feature.contains(kPocketFace)) {
+      state.setItems(kPocketExplicitAxis, {item});
+    }
+  }
+  for (const QString& field : {QStringLiteral("offset"), QStringLiteral("angle"), QStringLiteral("clearance")}) {
+    loadValue(state, field, feature.value(field), feature, context);
+  }
+  state.setChoice(QStringLiteral("sweep_from"),
+                  feature.value(QStringLiteral("sweep_from")).toString(QStringLiteral("axis")));
+}
+
+std::optional<Manipulator> pocketAngleHandle(const CommandState& state, const CommandContext& context) {
+  const QJsonObject preview = state.object(kPocketFrame);
+  const std::optional<Frame> frame = preview.isEmpty() ? pickedFrame(state, context, {kPocketTarget})
+                                                      : std::optional<Frame>{frameOf(preview)};
+  if (!frame) {
+    return std::nullopt;
+  }
+  Manipulator handle = ring(frame->origin, frame->z);
+  handle.reference = frame->x;
+  handle.valueBox = true;
+  return handle;
+}
+
+CommandDef pocketInsertCommand(const CommandContext& context) {
+  const auto faceKinds = [](const CommandState&) { return SelectFilter(SelectKind::Face); };
+  const auto axisKinds = [](const CommandState&) { return kAxisKinds; };
+  CommandDef def;
+  def.id = QStringLiteral("assemble.pocket_insert");
+  def.name = QObject::tr("Pocket Insert");
+  def.icon = QStringLiteral("slot");
+  def.tooltip = QObject::tr("Cut a pocket and side opening for a part using its solid shape");
+  def.keywords = {QStringLiteral("assembly"), QStringLiteral("pocket"), QStringLiteral("insert"), QStringLiteral("slot")};
+  def.featureType = QStringLiteral("pocket_insert");
+  def.cutPreview = true;
+  def.enabled = [&context] { return occurrenceCount(context) > 0; };
+  def.inputs = {
+      selectionInput(kPocketTarget, QObject::tr("Target"), kAxisKinds, 1, 1)
+          .withAccepts(isAxial)
+          .withTooltip(QObject::tr("Pick the circular rim of the hole or a separate axis for the pocket")),
+      selectionInput(kPocketFace, QObject::tr("Offset Face"), SelectKind::Face, 1, 1)
+          .withAccepts(isPocketFace)
+          .withPickRule(faceKinds, [](const SelectionItem& item, const CommandState& state) {
+            return sideOccurrence(state, kPocketTarget) == item.occurrence;
+          })
+          .withVisible(pocketNeedsFace)
+          .withTooltip(QObject::tr("The planar face of the target body that the offset starts from")),
+      selectionInput(kPocketExit, QObject::tr("Exit Face"), SelectKind::Face, 1, 1)
+          .withAccepts(isPocketFace)
+          .withPickRule(faceKinds, isPocketExit)
+          .withTooltip(QObject::tr("The planar side face of the target that the insertion opening reaches")),
+      selectionInput(kPocketPart, QObject::tr("Part"), SelectKind::Face, 1, 1)
+          .withAccepts(isPocketFace)
+          .withPickRule(faceKinds, isPocketPart)
+          .withTooltip(QObject::tr("Pick the seating face of the part in its component occurrence")),
+      selectionInput(kPocketAxis, QObject::tr("Part Axis"), kAxisKinds, 1, 1)
+          .withAccepts(isAxial)
+          .withPickRule(axisKinds, isPocketPartAxis)
+          .withTooltip(QObject::tr("The part's axis that aligns with the target axis")),
+      valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("The depth of the seating face measured from the selected hole rim or offset face")),
+      valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("The part's rotation about the target axis"))
+          .withManipulator(pocketAngleHandle),
+      valueInput(QStringLiteral("clearance"), QObject::tr("Clearance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("Total clearance across the pocket, shared equally on both sides")),
+      choiceInput(QStringLiteral("sweep_from"), QObject::tr("Sweep From"),
+                  {{QStringLiteral("axis"), QStringLiteral("Axis")}, {QStringLiteral("back"), QStringLiteral("Back")}},
+                  QStringLiteral("axis"))
+          .withTooltip(QObject::tr("Start the insertion sweep at the axis or at the back of the seated part")),
+  };
+  def.build = buildPocketInsert;
+  def.load = loadPocketInsert;
+  def.addOptions = [](QJsonObject& command, const CommandState&) {
+    const QJsonObject location = command.value(QStringLiteral("def")).toObject().value(kPocketContext).toObject();
+    command.insert(QStringLiteral("component"), location.value(QStringLiteral("component")));
+  };
+  def.previewReported = [](QJsonObject& report, CommandState& state) {
+    state.setObject(kPocketFrame, report.value(kPocketFrame).toObject());
+    return false;
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
 // As-Built Joint: two components joined where they are.
 
 CommandDef asBuiltJointCommand(const CommandContext& context) {
@@ -1611,12 +1835,19 @@ std::optional<QJsonObject> mountOf(const CommandState& state, QString& error) {
     }
     mount.insert(grid ? QStringLiteral("cells") : QStringLiteral("footprint"), *counts);
     // A grid's free height, a foot's own height (mitcad#2912); 0: none.
-    const double height = state.value(grid ? QStringLiteral("grid_height") : QStringLiteral("foot_height"));
-    if (!std::isfinite(height) || height < 0.0) {
+    // A value of the parameters goes as typed and follows them
+    // (mitcad#2949); the model says what is wrong with it.
+    const QString heightId = grid ? QStringLiteral("grid_height") : QStringLiteral("foot_height");
+    const QString heightExpression = state.expression(heightId).trimmed();
+    const double height = state.value(heightId);
+    const bool plainHeight = heightExpression.isEmpty() || isPlainNumber(heightExpression);
+    if ((plainHeight && !std::isfinite(height)) || (std::isfinite(height) && height < 0.0)) {
       error = QObject::tr("The height is a length of 0 or more.");
       return std::nullopt;
     }
-    if (height > 0.0) {
+    if (!plainHeight) {
+      mount.insert(QStringLiteral("height"), heightExpression);
+    } else if (height > 0.0) {
       mount.insert(QStringLiteral("height"), height);
     }
   }
@@ -1767,12 +1998,15 @@ CommandDef jointOriginCommand(const CommandContext& context) {
       pair(mount.value(QStringLiteral("pitch")), QStringLiteral("pitch_x"), QStringLiteral("pitch_y"), true);
       pair(mount.value(QStringLiteral("cells")), QStringLiteral("cells_x"), QStringLiteral("cells_y"), false);
       pair(mount.value(QStringLiteral("footprint")), QStringLiteral("footprint_x"), QStringLiteral("footprint_y"), false);
-      // A grid's free height, a foot's own height (mitcad#2912).
+      // A grid's free height, a foot's own height (mitcad#2912), a value
+      // of the parameters as typed (mitcad#2949).
       const QJsonValue height = mount.value(QStringLiteral("height"));
+      const QString heightId =
+          str(mount, "kind") == QStringLiteral("foot") ? QStringLiteral("foot_height") : QStringLiteral("grid_height");
       if (height.isDouble()) {
-        const bool foot = str(mount, "kind") == QStringLiteral("foot");
-        state.setText(foot ? QStringLiteral("foot_height") : QStringLiteral("grid_height"),
-                      lengthText(height.toDouble(), context));
+        state.setText(heightId, lengthText(height.toDouble(), context));
+      } else if (height.isString()) {
+        loadValue(state, heightId, height, feature, context);
       }
     }
   };
@@ -2890,6 +3124,154 @@ CommandDef contactSetCommand(const CommandContext& context) {
 }
 
 // ---------------------------------------------------------------------------
+// Capture Position and Show Position (mitcad#3395): named, saved states of
+// the assembly's joints and chosen parameters, which Project and Intersect
+// can see other components' geometry in (their Position chooser). Not
+// features: OK runs `capture_assembly_position` (or
+// `recapture_assembly_position` and `rename_assembly_position` for a
+// Position chosen) and `show_assembly_position`, one undo step each.
+
+namespace {
+
+// Capture Position's first choice: a new Position. Marked for the panel's
+// translation of choices.
+const char* const kNewPosition = QT_TRANSLATE_NOOP("Choice", "New Position");
+
+// The parameter names typed in, separated by commas.
+QJsonArray typedParameters(const CommandState& state) {
+  QJsonArray names;
+  for (const QString& part : state.text(QStringLiteral("parameters")).split(QLatin1Char(','))) {
+    const QString name = part.trimmed();
+    if (!name.isEmpty() && !names.contains(name)) {
+      names.append(name);
+    }
+  }
+  return names;
+}
+
+// The saved Position a choice's value (its id) names, by name for the log.
+QString positionName(const CommandContext& context, const QString& id) {
+  for (const auto& choice : savedPositionChoices(context)) {
+    if (choice.first == id) {
+      return choice.second;
+    }
+  }
+  return id;
+}
+
+} // namespace
+
+CommandDef capturePositionCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("assemble.capture_position");
+  def.name = QObject::tr("Capture Position");
+  def.icon = QStringLiteral("position");
+  def.tooltip = QObject::tr("Saves where the joints are as a Position that sketches can project geometry in");
+  def.keywords = {QStringLiteral("position"), QStringLiteral("design state"), QStringLiteral("snapshot"),
+                  QStringLiteral("save pose"), QStringLiteral("assembly state")};
+  def.modelCommand = true;
+  def.inputs = {
+      choiceInput(QStringLiteral("position"), QObject::tr("Position"), {}, QString())
+          .withTooltip(QObject::tr("A new Position, or a saved one to capture again where the joints are now"))
+          .withChoices([&context](const CommandState&) {
+            Choices positions{{QString(), QString::fromLatin1(kNewPosition)}};
+            positions.append(savedPositionChoices(context));
+            return positions;
+          }),
+      textInput(QStringLiteral("name"), QObject::tr("Name"))
+          .withTooltip(QObject::tr("Its name; empty: Position1, Position2 and so on, or the name it has")),
+      textInput(QStringLiteral("parameters"), QObject::tr("Parameters"))
+          .withTooltip(QObject::tr("Parameters it keeps, separated by commas; empty: the configuration's options, "
+                                   "or those it kept")),
+  };
+  def.enabled = [&context] { return occurrenceCount(context) > 1; };
+  def.build = [](const CommandState& state, const CommandContext&) {
+    const QString chosen = state.choice(QStringLiteral("position"));
+    const QString name = state.text(QStringLiteral("name")).trimmed();
+    const QJsonArray parameters = typedParameters(state);
+    QJsonArray commands;
+    if (chosen.isEmpty()) {
+      QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("capture_assembly_position")}};
+      if (!name.isEmpty()) {
+        command.insert(QStringLiteral("name"), name);
+      }
+      if (!parameters.isEmpty()) {
+        command.insert(QStringLiteral("parameters"), parameters);
+      }
+      commands.append(command);
+    } else {
+      QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("recapture_assembly_position")},
+                          {QStringLiteral("position"), chosen}};
+      if (!parameters.isEmpty()) {
+        command.insert(QStringLiteral("parameters"), parameters);
+      }
+      commands.append(command);
+      if (!name.isEmpty()) {
+        commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("rename_assembly_position")},
+                                    {QStringLiteral("position"), chosen},
+                                    {QStringLiteral("new_name"), name}});
+      }
+    }
+    Built built;
+    built.def = {{QStringLiteral("commands"), commands},
+                 {QStringLiteral("label"), chosen.isEmpty() ? QStringLiteral("Capture Position")
+                                                            : QStringLiteral("Capture Position Again")}};
+    return built;
+  };
+  def.describe = [&context](const CommandState& state, const CommandContext&) {
+    const QString chosen = state.choice(QStringLiteral("position"));
+    if (!chosen.isEmpty()) {
+      return QStringLiteral("Captured position %1 again").arg(positionName(context, chosen));
+    }
+    const Choices saved = savedPositionChoices(context);
+    return QStringLiteral("Captured position %1").arg(saved.isEmpty() ? QString() : saved.last().second);
+  };
+  return def;
+}
+
+CommandDef showPositionCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("assemble.show_position");
+  def.name = QObject::tr("Show Position");
+  def.icon = QStringLiteral("position");
+  def.tooltip = QObject::tr("Drives the joints to a saved Position; geometry projected in Positions stays");
+  def.keywords = {QStringLiteral("position"), QStringLiteral("design state"), QStringLiteral("restore pose")};
+  def.modelCommand = true;
+  def.inputs = {
+      choiceInput(QStringLiteral("position"), QObject::tr("Position"), {}, QString())
+          .withTooltip(QObject::tr("The saved Position to show"))
+          .withChoices([&context](const CommandState&) { return savedPositionChoices(context); }),
+  };
+  def.enabled = [&context] { return !savedPositionChoices(context).isEmpty(); };
+  // The first saved Position chosen when it opens (mitcad#3705), so that the
+  // panel does not open on an error.
+  def.init = [&context](CommandState& state, const CommandContext&) {
+    if (state.choice(QStringLiteral("position")).isEmpty()) {
+      const Choices saved = savedPositionChoices(context);
+      if (!saved.isEmpty()) {
+        state.setChoice(QStringLiteral("position"), saved.first().first);
+      }
+    }
+  };
+  def.build = [](const CommandState& state, const CommandContext&) {
+    const QString chosen = state.choice(QStringLiteral("position"));
+    if (chosen.isEmpty()) {
+      return Built::failure(QObject::tr("Choose a saved Position."), QStringLiteral("position"));
+    }
+    Built built;
+    built.def = {{QStringLiteral("commands"),
+                  QJsonArray{QJsonObject{{QStringLiteral("cmd"), QStringLiteral("show_assembly_position")},
+                                         {QStringLiteral("position"), chosen}}}},
+                 {QStringLiteral("label"), QStringLiteral("Show Position")}};
+    return built;
+  };
+  def.describe = [&context](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Showed position %1").arg(positionName(context, state.choice(QStringLiteral("position"))));
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
 // Motion Link (mitcad#466): one joint's free motion follows another's (the
 // driver, A): gears, a rack and pinion, a screw, a plain ratio, or a cam
 // with its follower; one `motion_link` feature. A size is a value, or the
@@ -3265,10 +3647,16 @@ void registerAssembleCommands(CommandRegistry& registry, const CommandContext& c
   // (CommandRegistry::editorOf takes the first that can edit it).
   registry.add(singleConstraintCommand(context));
   registry.add(constraintCommand(context));
+  registry.add(pocketInsertCommand(context));
   // How they move.
   registry.add(driveJointCommand(context));
   registry.add(motionLinkCommand(context)); // mitcad#466
   registry.add(contactSetCommand(context)); // mitcad#454
+  // Where they are shown for the session (mitcad#3494).
+  registry.add(poseCommand(context));
+  // Saved Positions of the assembly (mitcad#3395).
+  registry.add(capturePositionCommand(context));
+  registry.add(showPositionCommand(context));
 }
 
 } // namespace mitcad

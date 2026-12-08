@@ -352,6 +352,17 @@ void GlassCard::setContent(QWidget* content, const QMargins& margins) {
   updateBareMask();
 }
 
+QWidget* GlassCard::takeContent() {
+  QWidget* content = m_content;
+  if (content != nullptr) {
+    m_holderLayout->removeWidget(content);
+    content->removeEventFilter(this);
+    m_content = nullptr;
+    updateBareMask();
+  }
+  return content;
+}
+
 void GlassCard::setContentMargins(const QMargins& margins) {
   if (margins == m_contentMargins) {
     return;

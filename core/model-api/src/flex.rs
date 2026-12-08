@@ -100,7 +100,7 @@ named_enum! {
             flex: FeatureUid,
             /// The whole item, as in the definition.
             #[serde(default)]
-            item: Option<FlexType>,
+            item: Option<Box<FlexType>>,
             /// The id of a Flex type, copied into the item: a built-in one,
             /// or one of `library`.
             #[serde(default, rename = "type")]
@@ -290,7 +290,7 @@ pub(super) fn run_flex_command<K: Kernel>(
                         flex_library::find(Some(library), &id, project).map_err(ApiError)?;
                     Some(found.copy())
                 }
-                None => item,
+                None => item.map(|item| *item),
             };
             doc.edit_flex(flex, |def| {
                 if let Some(item) = item {

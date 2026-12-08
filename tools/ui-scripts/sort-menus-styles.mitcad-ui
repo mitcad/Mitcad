@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# Sort menus alphabetically and the two Visual Style menus (mitcad#3635,
+# GitHub mitcad/Mitcad#1233), fourth run, on part.mitcad in the Docked
+# layout (the runner starts it with --chrome=docked), the preference off
+# since the third run:
+#   1. The navigation bar's Visual Style (in the status bar) and View ›
+#      Visual Style in their configured order: no "Menu sorted" line.
+#   2. Turned on in Preferences: both sorted the next time they open,
+#      Shaded with Hidden Edges before Shaded with Visible Edges Only, the
+#      render entries in the same list; a moved style chosen from
+#      either is the check of both and the bar's tooltip.
+#   3. Turned off: both in their configured order again the next time they
+#      open, in the same window.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The configured order.
+mark
+click-logged '^Navigation bar Visual Style at '
+wait-log '^Context menu: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] '
+key Escape
+wait-idle
+menu 'View/Visual Style/Shaded with Visible Edges Only'
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-no-log '^Menu (sorted|in configured order) '
+
+# 2. Turned on: both menus as one A-to-Z list.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property sortMenus checked false
+button '^Sort menus alphabetically$' sortMenus
+key Return
+wait-log '^Preferences: sort menus on$' 10
+focus-main
+wait-idle
+expect-setting menus/sort true
+mark
+click-logged '^Navigation bar Visual Style at '
+wait-log '^Menu sorted navigation bar Visual Style: (Rendered [|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
+popup 'Shaded with Hidden Edges'
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-log '^Navigation bar states: .*Visual Style Shaded with Hidden Edges' 10
+wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Hidden Edges [|] ' 10
+wait-idle
+mark
+menu 'View/Visual Style/Shaded with Visible Edges Only'
+wait-log '^Menu sorted VIEW/VISUAL STYLE: (.*[|] )?Shaded [|] Shaded with Hidden Edges [|] Shaded with Visible Edges Only [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only$'
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-log '^Navigation bar states: .*Visual Style Shaded with Visible Edges Only' 10
+wait-log '^Navigation bar tooltips: .*[|] Visual Style: Shaded with Visible Edges Only [|] ' 10
+wait-idle
+
+# 3. Turned off: the configured order on the next opening.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property sortMenus checked true
+button '^Sort menus alphabetically$' sortMenus
+key Return
+wait-log '^Preferences: sort menus off$' 10
+focus-main
+wait-idle
+mark
+click-logged '^Navigation bar Visual Style at '
+wait-log '^Menu in configured order navigation bar Visual Style: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only( [|] - [|] Rendered)?$'
+key Escape
+wait-idle
+menu 'View/Visual Style/Shaded with Visible Edges Only'
+wait-log '^Menu in configured order VIEW/VISUAL STYLE: Shaded [|] Shaded with Visible Edges Only [|] Shaded with Hidden Edges [|] Translucent [|] Wireframe [|] Wireframe with Hidden Edges [|] Wireframe with Visible Edges Only( [|] - [|] .+)?$'
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-no-log '^Menu sorted '
+expect-never 'Recompute failed|TestDriver: FAIL'

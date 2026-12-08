@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Start action (mitcad#3546), Open last design after a restart
+# (tools/ui-start-action-test.sh): the setting kept, the Start page shown at
+# launch, then last.mitcad, the newest design of the recent list, opened by
+# itself through the recent-file open, once, in the launch's window; the
+# page left for it.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever 'View area' 30
+expect-setting documents/startAction open_last_design
+expect-ever '^Start action: open_last_design$' 30
+wait-log '^Opened .*last\.mitcad$' 60
+wait-idle
+expect-ever '^Start page hidden$' 10
+expect-widget-property startPage visible false
+expect-document-windows 1
+expect-document-frame-design open
+sleep 1000
+expect-never '^Start action: (new_design|browse)'
+expect-never 'TestDriver: FAIL'

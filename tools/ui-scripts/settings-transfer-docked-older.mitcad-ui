@@ -4,12 +4,15 @@
 #   1. The arrangement kept at the last quit restored (the imported one as
 #      the window had it): the Browser and the Command panel at the right,
 #      the Timeline hidden, the Projects panel shown.
-#   2. This computer's own change: the Timeline docked at the left, shown.
+#   2. This computer's own change: the Timeline shown again (View › Panels
+#      › Timeline, the choice the import brought hid it, mitcad#3663) and
+#      docked at the left.
 #   3. Import Settings… of ${MITCAD_TEST_WORK}/older.mitcad-settings: the
 #      source profile's file as an older version wrote it (the runner took
-#      out the Docked panels' arrangement and the Projects panel's choice
-#      of the top bar's layouts; the layout group is still listed): nothing
-#      is marked for the next start, the window's panels stay.
+#      out the Docked panels' arrangement, the Projects panel's choice of
+#      the top bar's layouts and the Timeline's choice; the layout group is
+#      still listed): nothing is marked for the next start, the window's
+#      panels stay, the Timeline's choice with them.
 # MitCad then ends and keeps this window's arrangement ("Dock state
 # saved: ...", checked by the runner with the Projects choice in the
 # settings).
@@ -27,9 +30,15 @@ wait-idle
 expect-dock-area browserDock right
 expect-dock-area commandDock right
 expect-dock timelineDock hidden
+expect-setting view/timelineHidden true
 expect-dock projectsDock shown
 
-# 2. The Timeline at the left.
+# 2. The Timeline shown, then at the left.
+mark
+menu 'View/Panels/Timeline'
+wait-log '^Timeline shown$'
+expect-dock timelineDock shown
+expect-setting view/timelineHidden false
 dock-area timelineDock left
 expect-dock-area timelineDock left
 expect-dock timelineDock shown
@@ -59,6 +68,7 @@ wait-idle
 sleep 300
 expect-dock-area timelineDock left
 expect-dock timelineDock shown
+expect-setting view/timelineHidden false
 expect-dock projectsDock shown
 expect-dock-area browserDock right
 expect-never 'TestDriver: FAIL'

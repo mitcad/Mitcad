@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: MIT
+//! Undo and redo that keep the results where nothing evaluation reads
+//! changes (mitcad#3631): a history step whose state differs from the
+//! current one only in names (of components, the root and bodies), the
+//! active component, components' colors and empty components made or
+//! deleted gives the results the current state has, so the step keeps
+//! them instead of going through the timeline again. The commands that
+//! make such steps do not recompute either (`Document::rename_component`,
+//! `Document::create_component_with`). Any other difference, and an
+//! assembly change that a feature's last evaluation read
+//! (`Read::Assembly`, the placement of an occurrence the step takes away
+//! or brings back, the bodies of such a component), recomputes as before.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use super::{DocState, Document};
+use crate::ids::{ComponentUid, OccurrenceUid};
+use crate::kernel::Kernel;
+use crate::recompute::{Read, Recomputed};
+
+/// Whether evaluating `to` gives `result`, the result of `from`: the two
+/// states are the same but for what evaluation does not read (names, the
+/// active component, colors, uid counters) and empty components that one
+/// of them has and the other not, and no feature's evaluation in `result`
+/// read what differs of the assembly.
+pub(super) fn evaluates_alike<S>(from: &DocState, to: &DocState, result: &Recomputed<S>) -> bool {
+    // The cheap checks first: the timeline and the parameters.
+    let same_features = from.features.len() == to.features.len()
+        && from
+            .features
+            .iter()
+            .zip(&to.features)
+            .all(|(a, b)| Arc::ptr_eq(a, b) || a == b);
+    if !same_features || from.marker != to.marker || from.parameters != to.parameters {
+        return false;
+    }
+    let Some(only_from) = extra_components(from, to, result) else {
+        return false;
+    };
+    let Some(only_to) = extra_components(to, from, result) else {
+        return false;
+    };
+    // (Components made on one side and others deleted: a structure of its
+    // own, evaluated.)
+    if !only_from.is_empty() && !only_to.is_empty() {
+        return false;
+    }
+    if from.assembly != to.assembly && reads_changed_assembly(from, to, result) {
+        return false;
+    }
+    let mut a = from.clone();
+    let mut b = to.clone();
+    without_components(&mut a, &only_from);
+    without_components(&mut b, &only_to);
+    neutralize(&mut a);
+    neutralize(&mut b);
+    a == b
+}
+
+/// The components `big` has and `small` has not, when each is empty: no
+/// feature of the timeline belongs to it, no body is its, and it stands for
+/// nothing made elsewhere (a link, a library part, a BUILD part, a
+/// feature's component). None when one of them is not.
+fn extra_components<S>(
+    big: &DocState,
+    small: &DocState,
+    result: &Recomputed<S>,
+) -> Option<BTreeSet<ComponentUid>> {
+    let mut extra = BTreeSet::new();
+    for component in &big.assembly.components {
+        if small.assembly.exists(component.uid) {
+            continue;
+        }
+        let made_elsewhere = component.created_by.is_some()
+            || component.link.is_some()
+            || component.library.is_some()
+            || component.build.is_some();
+        let has_features = big.features.iter().any(|f| f.component == component.uid);
+        let has_bodies = result.owners.values().any(|owner| *owner == component.uid);
+        if made_elsewhere || has_features || has_bodies {
+            return None;
+        }
+        extra.insert(component.uid);
+    }
+    Some(extra)
+}
+
+/// Whether a feature's evaluation in `result` read something of the
+/// assembly that differs between the states: its identities
+/// (`Read::Assembly`, which also hashes the names), or the placements and
+/// bodies of the occurrences and components only one state has.
+fn reads_changed_assembly<S>(from: &DocState, to: &DocState, result: &Recomputed<S>) -> bool {
+    let occurrences = |state: &DocState| -> BTreeSet<OccurrenceUid> {
+        state.assembly.occurrences.iter().map(|o| o.uid).collect()
+    };
+    let components = |state: &DocState| -> BTreeSet<ComponentUid> {
+        state.assembly.components.iter().map(|c| c.uid).collect()
+    };
+    let gone: BTreeSet<OccurrenceUid> = occurrences(from)
+        .symmetric_difference(&occurrences(to))
+        .copied()
+        .collect();
+    let gone_components: BTreeSet<ComponentUid> = components(from)
+        .symmetric_difference(&components(to))
+        .copied()
+        .collect();
+    result
+        .results
+        .iter()
+        .filter_map(|r| r.output.as_ref())
+        .flat_map(|output| &output.reads)
+        .any(|read| match read {
+            Read::Assembly(_) => true,
+            Read::Placement(uid, _) => gone.contains(uid),
+            Read::Flexed((within, uid), _) => {
+                gone.contains(uid) || within.iter().any(|o| gone.contains(o))
+            }
+            Read::BodyIn(component, ..) | Read::BodiesIn(component, _) => {
+                gone_components.contains(component)
+            }
+            // A saved Position (mitcad#3395) is the whole design with its
+            // values: evaluated again.
+            Read::InPosition(..) | Read::PositionProblem(..) => true,
+            _ => false,
+        })
+}
+
+/// Takes `components` and their occurrences out of the state's assembly.
+fn without_components(state: &mut DocState, components: &BTreeSet<ComponentUid>) {
+    if components.is_empty() {
+        return;
+    }
+    let assembly = &mut state.assembly;
+    assembly
+        .occurrences
+        .retain(|o| !components.contains(&o.component));
+    assembly.components.retain(|c| !components.contains(&c.uid));
+}
+
+/// Clears what evaluation does not read and a rename, an activation, a
+/// color or a new component changes: names, the active component, the
+/// components' colors and the counters new uids come from.
+fn neutralize(state: &mut DocState) {
+    state.body_names.clear();
+    state.next_uid = 0;
+    let assembly = &mut state.assembly;
+    assembly.root_name.clear();
+    assembly.active = ComponentUid::ROOT;
+    assembly.next_component = 0;
+    assembly.next_occurrence = 0;
+    for component in &mut assembly.components {
+        component.name.clear();
+        component.color = None;
+    }
+}
+
+impl<K: Kernel> Document<K> {
+    /// Keeps the results for a state a history step restored that
+    /// evaluates as the one before it ([`evaluates_alike`]): they become
+    /// those of its assembly (`Recomputed::take_alike_assembly`); `before`
+    /// is the assembly of the state the step replaced.
+    pub(super) fn keep_result_for_step(&mut self, before: &crate::assembly::Assembly) {
+        self.result
+            .take_alike_assembly(before, &self.state.assembly);
+        // Nothing was evaluated or read from the store, as in the
+        // recompute the step went without, which found every result in
+        // the cache.
+        let result = &mut self.result;
+        result.evaluated.clear();
+        result.times.clear();
+        result.restored.clear();
+        result.restore_times.clear();
+        // As after a recompute (`Document::set_result`).
+        self.pin_drawing_subjects();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! New Component, a component's rename and their undo and redo keep
+    //! the results (no recompute, `Document::recompute_count`), while a
+    //! feature that reads the assembly and a geometry change still
+    //! recompute (mitcad#3631).
+
+    use serde_json::json;
+
+    use crate::features::SketchPlane;
+    use crate::ids::{BodyUid, ComponentUid};
+    use crate::test_support::{block, def, extrude, num};
+    use crate::testing::MockKernel;
+    use crate::transform::Transform;
+    use crate::{Document, FeatureStatus};
+
+    /// A design of three components with a block each, and a sketch in
+    /// the root: a populated timeline whose results are all there.
+    fn populated() -> (Document<MockKernel>, Vec<ComponentUid>) {
+        let mut doc = Document::new(MockKernel::default());
+        let mut made = Vec::new();
+        for (k, name) in ["Base", "Arm", "Lid"].into_iter().enumerate() {
+            let at = Transform::translation([100.0 * k as f64, 0.0, 0.0]);
+            let (component, _) = doc.create_component(Some(name), at, true).unwrap();
+            let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+            let region = doc
+                .add_rectangle(sketch, [0.0, 0.0], &num(60.0), &num(40.0))
+                .unwrap()
+                .region;
+            doc.add_feature(&extrude(sketch, &[&region], 20.0, "new_body", &[]), None)
+                .unwrap();
+            doc.activate_component(ComponentUid::ROOT).unwrap();
+            made.push(component);
+        }
+        doc.add_sketch(SketchPlane::Xy).unwrap();
+        doc.recompute();
+        (doc, made)
+    }
+
+    fn bodies(doc: &Document<MockKernel>) -> Vec<(BodyUid, String)> {
+        doc.bodies()
+            .into_iter()
+            .map(|body| (body.uid, body.name))
+            .collect()
+    }
+
+    /// Whether the next recompute takes every feature's result from the
+    /// last one instead of going through the timeline from the start.
+    fn resumes(doc: &Document<MockKernel>) -> bool {
+        let state = doc.state();
+        doc.last_result().resumes_after(state) == Some(state.features.len())
+    }
+
+    #[test]
+    fn new_component_at_the_root_and_inside_another_recomputes_nothing() {
+        let (mut doc, made) = populated();
+        let recomputes = doc.recompute_count();
+        let shapes = doc.versions();
+        let extrusions = doc.kernel().count("extrude");
+
+        // At the root, activated.
+        let (first, placed) = doc
+            .create_component(
+                Some("Bracket"),
+                Transform::translation([0.0, 50.0, 0.0]),
+                true,
+            )
+            .unwrap();
+        assert_eq!(doc.recompute_count(), recomputes);
+        assert_eq!(doc.assembly().active, first);
+        assert_eq!(doc.assembly().name(first), "Bracket");
+        let occurrence = doc.assembly().occurrence(placed).unwrap();
+        assert_eq!(occurrence.parent, ComponentUid::ROOT);
+        assert_eq!(
+            doc.placement(placed),
+            Some(Transform::translation([0.0, 50.0, 0.0]))
+        );
+        assert!(resumes(&doc));
+
+        // Inside an existing component, activated there.
+        doc.activate_component(made[1]).unwrap();
+        let (inner, inside) = doc
+            .create_component(None, Transform::translation([5.0, 0.0, 0.0]), true)
+            .unwrap();
+        assert_eq!(doc.recompute_count(), recomputes);
+        assert_eq!(doc.assembly().occurrence(inside).unwrap().parent, made[1]);
+        assert_eq!(doc.assembly().active, inner);
+        assert_eq!(doc.versions(), shapes);
+        assert_eq!(doc.undo_label(), Some("New Component Component1"));
+        assert!(resumes(&doc));
+
+        // Undone and redone: names, hierarchy and the active component
+        // come back, the results stay.
+        assert_eq!(doc.undo().as_deref(), Some("New Component Component1"));
+        assert!(!doc.assembly().exists(inner));
+        assert_eq!(doc.assembly().active, made[1]);
+        assert_eq!(doc.undo().as_deref(), Some("Activate Arm"));
+        assert_eq!(doc.assembly().active, first);
+        assert_eq!(doc.undo().as_deref(), Some("New Component Bracket"));
+        assert!(!doc.assembly().exists(first));
+        assert_eq!(doc.assembly().active, ComponentUid::ROOT);
+        assert_eq!(doc.placement(placed), None);
+        assert_eq!(doc.recompute_count(), recomputes);
+        assert!(resumes(&doc));
+        assert_eq!(doc.redo().as_deref(), Some("New Component Bracket"));
+        assert_eq!(doc.assembly().name(first), "Bracket");
+        assert_eq!(doc.assembly().active, first);
+        assert_eq!(
+            doc.placement(placed),
+            Some(Transform::translation([0.0, 50.0, 0.0]))
+        );
+        assert_eq!(doc.redo().as_deref(), Some("Activate Arm"));
+        assert_eq!(doc.redo().as_deref(), Some("New Component Component1"));
+        assert_eq!(doc.assembly().occurrence(inside).unwrap().parent, made[1]);
+        assert_eq!(doc.recompute_count(), recomputes);
+        assert_eq!(doc.versions(), shapes);
+        assert_eq!(doc.kernel().count("extrude"), extrusions);
+        assert!(doc.stats().error.is_none());
+        assert!(resumes(&doc));
+
+        // The next command evaluates its own feature only, after the
+        // others' results.
+        let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+        assert_eq!(doc.feature(sketch).unwrap().component, inner);
+        assert_eq!(doc.recompute_count(), recomputes + 1);
+        assert_eq!(doc.stats().evaluated, vec![sketch]);
+        assert_eq!(doc.status(sketch), Some(&FeatureStatus::Ok));
+    }
+
+    #[test]
+    fn undo_and_redo_of_a_rename_recompute_nothing() {
+        let (mut doc, made) = populated();
+        let before = bodies(&doc);
+        let recomputes = doc.recompute_count();
+        let shapes = doc.versions();
+        // Arm's only body has its default name: it is renamed with it.
+        let renamed = doc.rename_component(made[1], "Lever").unwrap();
+        let body = renamed.expect("the default-named body follows");
+        assert_eq!(doc.body_name(body), "Lever");
+        assert_eq!(doc.recompute_count(), recomputes);
+        assert!(resumes(&doc));
+
+        assert_eq!(doc.undo().as_deref(), Some("Rename Arm to Lever"));
+        assert_eq!(doc.assembly().name(made[1]), "Arm");
+        assert_eq!(bodies(&doc), before);
+        assert_eq!(doc.recompute_count(), recomputes);
+        assert!(resumes(&doc));
+        assert_eq!(doc.redo().as_deref(), Some("Rename Arm to Lever"));
+        assert_eq!(doc.assembly().name(made[1]), "Lever");
+        assert_eq!(doc.body_name(body), "Lever");
+        assert_eq!(doc.recompute_count(), recomputes);
+        assert_eq!(doc.versions(), shapes);
+        // The root's rename too.
+        doc.rename_component(ComponentUid::ROOT, "Machine").unwrap();
+        doc.undo();
+        doc.redo();
+        assert_eq!(doc.assembly().name(ComponentUid::ROOT), "Machine");
+        assert_eq!(doc.recompute_count(), recomputes);
+    }
+
+    #[test]
+    fn a_geometry_change_still_recomputes_on_undo_and_redo() {
+        let mut b = block();
+        b.doc.set_parameter("d3", 35.0).unwrap();
+        assert_eq!(b.history(b.body), "prism(F2:0..35)");
+        let recomputes = b.doc.recompute_count();
+        b.doc.undo();
+        assert_eq!(b.doc.recompute_count(), recomputes + 1);
+        assert_eq!(b.history(b.body), "prism(F2:0..20)");
+        b.doc.redo();
+        assert_eq!(b.doc.recompute_count(), recomputes + 2);
+        assert_eq!(b.history(b.body), "prism(F2:0..35)");
+        // A rename after it keeps them, and undoing both brings the
+        // geometry back.
+        b.doc
+            .rename_component(ComponentUid::ROOT, "Machine")
+            .unwrap();
+        b.doc.undo();
+        assert_eq!(b.doc.recompute_count(), recomputes + 2);
+        b.doc.undo();
+        assert_eq!(b.doc.recompute_count(), recomputes + 3);
+        assert_eq!(b.history(b.body), "prism(F2:0..20)");
+    }
+
+    /// An Envelope of its component reads the assembly's structure
+    /// (mitcad#1321): New Component and its undo evaluate it again.
+    #[test]
+    fn a_feature_that_reads_the_assembly_recomputes_with_a_new_component() {
+        let mut b = block();
+        let envelope = b
+            .doc
+            .add_feature(&def(json!({"type": "envelope", "detail": 10})), None)
+            .unwrap()
+            .uid;
+        assert_eq!(b.doc.status(envelope), Some(&FeatureStatus::Ok));
+        let recomputes = b.doc.recompute_count();
+        let (made, _) = b
+            .doc
+            .create_component(Some("Bracket"), Transform::IDENTITY, false)
+            .unwrap();
+        assert_eq!(b.doc.recompute_count(), recomputes + 1);
+        assert!(b.evaluated().contains(&envelope), "{:?}", b.evaluated());
+        assert_eq!(b.doc.status(envelope), Some(&FeatureStatus::Ok));
+        b.doc.undo();
+        assert!(!b.doc.assembly().exists(made));
+        assert_eq!(b.doc.recompute_count(), recomputes + 2);
+        // A rename changes what it read (the names) too.
+        b.doc.redo();
+        assert_eq!(b.doc.recompute_count(), recomputes + 3);
+        b.doc.rename_component(made, "Holder").unwrap();
+        b.doc.undo();
+        assert_eq!(b.doc.recompute_count(), recomputes + 4);
+        assert_eq!(b.doc.assembly().name(made), "Bracket");
+    }
+}

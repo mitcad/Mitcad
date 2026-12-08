@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.83.0
+  VERSION 0.84.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -469,6 +469,11 @@ if(BUILD_TESTING)
     add_test(NAME repo.ui-test-logs
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-test-logs.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/ui-test-logs-self-test")
+    # A Linux UI test library helper's failure inside a command substitution
+    # (a missed pick in ui_click_pick) ends the test at its step (mitcad#3688).
+    add_test(NAME repo.ui-test-fail
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-test-fail.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/ui-test-fail-self-test")
   endif()
 endif()
 

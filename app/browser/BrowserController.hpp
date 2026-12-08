@@ -24,6 +24,7 @@
 #include "../print/OwnSettingsDialog.hpp"
 #include "../print/ProfilesDialog.hpp"
 #include "../print/PurgeVolumesDialog.hpp"
+#include "../files/LinkedSource.hpp"
 #include "PropertySetsDialog.hpp"
 
 class QAction;
@@ -634,6 +635,10 @@ private:
   // Its Delete (the menu's and the Delete key's) is deleteNodes'.
   void moveCamManualCode(const BrowserNode& node, const BrowserNode& target, BrowserDrop place);
   void toggleVisibility(const BrowserNode& node);
+  // Assembly Pose (mitcad#3494): a placed component's turned off or on for
+  // the session (`set_assembly_pose`), from its row's marker or its menu;
+  // logged "Assembly Pose on Arm:1" ("off"). No undo step.
+  void toggleAssemblyPose(const BrowserNode& node);
   // Hide/Show (mitcad#2356): what a light bulb shows or hides, the body
   // (uid), the occurrence (path) or the sketch or construction feature
   // (uid), with its name, its light bulb and its Show When condition.
@@ -718,6 +723,18 @@ private:
   // the status bar.
   void keptByConditions(const QString& label, const QString& where, const QStringList& kept);
   void activate(const BrowserNode& node);
+  // A linked component's row (mitcad#3617, app/COMMANDS.md "Linked
+  // component editing from the Browser"): the linked design it stands for
+  // (linkedSourceOwner; empty for any other row), the source commands
+  // offered for it (no Edit in Place in a read-only window, nothing for a
+  // MitCad Cloud file the user cannot read), the control its row shows in
+  // the Activate radio button's place (BrowserPanel::setLinkedRows), and
+  // Edit in Place started from the row, logged "Browser linked Edit in
+  // Place <owner> (<how>)".
+  QString linkedOwnerOf(const BrowserNode& node) const;
+  LinkedSourceCommands linkedCommandsOf(const QString& owner) const;
+  BrowserPanel::LinkedRowControl linkedRowControl(const QString& component) const;
+  void editLinkedInPlace(const QString& owner, const QString& how);
   // The gear of a configurable component's row (mitcad#2778): its options'
   // card, as Edit Options… opens it. Logged "Browser gear click <path>".
   void optionsClicked(const BrowserNode& node);
@@ -743,6 +760,11 @@ private:
   // Opens Flat Pattern on a sheet-metal body: its settings, or a new one
   // (mitcad#210).
   void editFlatPattern(const QString& body);
+  // A saved Position's row (mitcad#3705): the design's joints driven there
+  // (Show Position), and the Position captured again where they are now;
+  // one undo step each, logged.
+  void showPosition(const BrowserNode& node);
+  void capturePositionAgain(const BrowserNode& node);
   void featuresClicked(const QStringList& uids);
   void reorder(const QString& uid, int index);
   void setMarker(int position);
@@ -758,7 +780,10 @@ private:
   // Move to... on an occurrence: another parent for it (mitcad#219).
   void moveOccurrence(const BrowserNode& node);
   void moveHistory(const QString& uid);
-  void paste(bool asNew);
+  // Paste and Paste New from a component's Browser row: `target` is that
+  // row's component, `targetName` its text; the copy goes into the active
+  // component, so another row is refused with guidance (mitcad#3658).
+  void paste(bool asNew, const QString& target, const QString& targetName);
   // Copy and Paste of a planar sketch as a sketch of its own (mitcad#2904):
   // Copy keeps the sketch, Paste adds its copy at the marker.
   void copySketch(const QString& uid);

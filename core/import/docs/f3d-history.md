@@ -911,7 +911,13 @@ candidates against the next state:
 
   Not tried: a distance extrusion without taper whose prism holds less
   than the state adds or removes (overlaps only take from a prism; left
-  out before the likeliest are chosen), and one limited to participants
+  out before the likeliest are chosen; the change from the file's state
+  before the item where it is rebuilt, not from the replay's bodies, which
+  may carry an earlier item's difference within the tolerance,
+  mitcad#3108; since mitcad#2966 one whose prism can make either change
+  is tried: the file's state may hold material the replay's earlier items
+  already took away, which the file's change counts beside the item's own,
+  `feasible_any`), and one limited to participants
   that include every body the same definition without them changes (same
   result).
 - **Participants** of a join, cut or intersection: the decoded ones first

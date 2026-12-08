@@ -110,6 +110,11 @@ unchanged (670 the same, 37 failing in both, 47 skipped).
 
 ### Not solved here
 
+(Both are taken up by patch 3470,
+[chamfer-cone-rim-beside-the-seam-and-across-a-notch-3470.md](chamfer-cone-rim-beside-the-seam-and-across-a-notch-3470.md):
+the notch beside the seam builds there, and the rim alone wider than the
+notch's radius with the notch away from the seam.)
+
 - Beside the seam (the notch's near side 1e-4 clear of the cone's seam
   line, or over it: every one of the stress items): the rim's analytic
   piece is split at the cone's seam, and its contact on the cone past the

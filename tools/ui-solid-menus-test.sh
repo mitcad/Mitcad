@@ -42,8 +42,11 @@ MODIFY="$MODIFY | - | Move/Copy | Align"
 MODIFY="$MODIFY | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]"
 MODIFY="$MODIFY | - | Material | Appearance"
 ASSEMBLE="New Component | Replace Component…"
-ASSEMBLE="$ASSEMBLE | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set"
-ASSEMBLE="$ASSEMBLE | - | Drive Joint | Motion Link | Contact Set | - | Let It Hang | - | Animate Joint | Motion Study… | Explode…"
+ASSEMBLE="$ASSEMBLE | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set | Pocket Insert"
+# Pose Component (mitcad#3494), then Capture Position and Show Position
+# (mitcad#3395) end the motion section.
+ASSEMBLE="$ASSEMBLE | - | Drive Joint | Motion Link | Contact Set | Pose Component | Capture Position | Show Position"
+ASSEMBLE="$ASSEMBLE | - | Let It Hang | - | Animate Joint | Motion Study… | Explode…"
 # The Assembly tab's Assemble group laid out wide (mitcad#2859), then its
 # Insert group of the commands that put components in.
 ASSEMBLY_BUTTONS="solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin"

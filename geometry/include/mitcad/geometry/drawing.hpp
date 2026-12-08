@@ -122,8 +122,10 @@ struct DrawingViewSpec {
   // given, that the plane leaves whole (mitcad#3135, ISO 128-44: a ball, a
   // pin or a screw cut along its axis is drawn in its outline). They are
   // neither cut nor give cut faces; their edges hide and are hidden as
-  // any other shape's. With `local_cuts` (and no `section`) the shapes the
-  // local sections leave whole.
+  // any other shape's. One lying wholly on the side the section takes away
+  // is not drawn, as a cut one would not be (mitcad#3228). With
+  // `local_cuts` (and no `section`) the shapes the local sections leave
+  // whole.
   std::vector<std::size_t> uncut;
   // Without `section`: the view's local sections (mitcad#3519), their
   // boundaries apart. A shape of mesh faces alone is not cut by them.

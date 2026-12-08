@@ -20,6 +20,9 @@ param(
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
+# An earlier run's PDF goes: the file dialog's completer would offer it
+# and take the Return that should export.
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $work 'sheet.pdf')
 $design = Join-Path $work 'plate.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/drawing-view-sketch.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }

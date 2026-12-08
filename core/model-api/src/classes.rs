@@ -701,6 +701,43 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("update_assembly_projections", Model),
     // Save as Single Body writes a design file (mitcad#3421).
     ("save_as_single_body", FileIo),
+    // An assembly's datums and patterns of components (mitcad#3657).
+    ("release_pattern_copy", Model),
+    ("freeze_datum", Model),
+    // Default drawing sheet names numbered in the sheets' order (mitcad#3650).
+    ("renumber_drawing_sheets", Model),
+    // A drawing sheet duplicated, and sheet items pasted (mitcad#3651).
+    ("duplicate_drawing_sheet", Model),
+    ("paste_drawing_items", Model),
+    // A view of a linked design's drawing placed on a sheet (mitcad#3661):
+    // reads the linked design's file.
+    ("add_linked_drawing_view", FileIo),
+    // Assembly Pose (mitcad#3494, `assembly_poses.rs`): session state.
+    ("set_assembly_pose", Model),
+    ("pose_occurrence", Model),
+    ("reset_assembly_pose", Model),
+    ("pose_by_move", Model),
+    // Convert to Curve: a sketch path as one smooth spline (mitcad#3633).
+    ("sketch.convert_to_curve", Model),
+    // Re-attach's Use Proposed on a feature (mitcad#3643).
+    ("reattach_feature", Model),
+    // Parts nested on stock sheets, a setup per sheet and the job's PDF
+    // (mitcad#3362, `cut_sheets/nest.rs`).
+    ("nest_parts", Model),
+    ("delete_nest", Model),
+    ("export_nest_pdf", FileIo),
+    // Positions of an assembly (mitcad#3395, `assembly_positions.rs`).
+    ("capture_assembly_position", Model),
+    ("recapture_assembly_position", Model),
+    ("rename_assembly_position", Model),
+    ("delete_assembly_position", Model),
+    ("show_assembly_position", Model),
+    ("set_projection_position", Model),
+    // Shop drawings of the wooden parts: a sheet per part (mitcad#2604,
+    // `casework/shop.rs`).
+    ("add_shop_drawings", Model),
+    // Discard History (mitcad#3720).
+    ("discard_history", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1129,6 +1166,22 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("placement_features", Model),
     // What Save as Single Body would take and leave out (mitcad#3421).
     ("save_as_single_body", Model),
+    // Drawing sheet items for the clipboard (mitcad#3651).
+    ("copy_drawing_items", Model),
+    // The linked designs' drawings and views to place (mitcad#3661), read
+    // from their files.
+    ("linked_drawing_views", FileIo),
+    // Re-attach's proposed face for a reference a link read again left
+    // broken (mitcad#3643).
+    ("reattach_proposal", Model),
+    // Update Link's preview reads the linked files (mitcad#3643).
+    ("link_update_preview", FileIo),
+    // The nests with their sheets' setups (mitcad#3362).
+    ("cam_nests", Model),
+    // The saved Positions of an assembly (mitcad#3395).
+    ("assembly_positions", Model),
+    // What Discard History would do (mitcad#3720).
+    ("discard_history", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

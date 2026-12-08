@@ -1,0 +1,160 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solids and offsets with sharp joins: a face joined to its neighbours
+only along smooth edges, whose neighbours' offsets meet other faces or the
+removed faces (mitcad#3599, feedback reports #1243 and #1262).
+
+The intersection join (BuildOffsetByInter, without the complete
+intersection) enlarges the offset of each face that has an intersection
+with a neighbour or a removed face (MES), extends the images of the smooth
+edges at the vertices of those faces (BRepOffset_Inter2d::ConnexIntByInt),
+cuts them where they cross the other intersections, and builds the loops of
+the enlarged faces again from those pieces (BRepOffset_MakeLoops::Build on
+GetEnlargedFaces' list). A face whose edges are all smooth was not
+enlarged: its offset kept its own edges, while its neighbours' loops took
+the pieces of the extended images of the same edges. The inside of the
+wall was not sewn along them, the unwinding (SelectShells) dropped every
+shell for its free edges, and the thick solid was not done.
+
+The cases: a plate 80 x 80 x 20 whose corners are cut by cylinders of 30,
+the cuts' top and bottom edges rounded with 10, half the thickness (a full
+round: each corner's roundings one torus), its four end faces between the
+cuts open; its top meets each end face only in a point, the tip of a cusp
+between two roundings. And a box whose bottom edges are rounded and its
+upright edges not, its top open: the bottom meets only the roundings, which
+meet each other in mitres. Inside 2 mm with sharp joins neither was done
+(MitCad's Shell: "the offset faces do not close up"); with rounded joins,
+which make no use of the enlarged faces, the plate's wall was built.
+
+GetEnlargedFaces now also lists, for the loops (not for the splits of the
+complete intersection, BuildSplitsOfExtendedFaces), an offset face that is
+not enlarged when its edges in the intersection's AsDes are not all its own
+(a neighbour replaced one by its extended image); its loops are made from
+those edges as an enlarged face's are, and the faces' history takes its
+images. A face whose edges no neighbour changed is left as it was. Only
+where no face has an offset of its own: UpdateFaceOffset gives a face's own
+offset to every face joined to it smoothly, and the images of the smooth
+edges are then not those of the offsets asked for. MitCad's Shell builds
+its cavity (a removed face pushed out, faces nearer to it than the wall
+pushed deeper) with such offsets, and a block whose top edges are rounded
+as thick as the wall, shelled with the top open, lost its cavity with the
+patch unguarded (cli.shell_rim_of_no_width).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3599.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 30cd6609..da8ddd9e 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -265,7 +265,8 @@ static void GetEnlargedFaces(
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&      theMES,
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theFacesOrigins,
+   BRepAlgo_Image&                                                           theImage,
+-  NCollection_List<TopoDS_Shape>&                                           theLSF);
++  NCollection_List<TopoDS_Shape>&                                           theLSF,
++  const occ::handle<BRepAlgo_AsDes>&                                        theAsDes);
+
+ static bool BuildShellsCompleteInter(const NCollection_List<TopoDS_Shape>& theLF,
+                                      BRepAlgo_Image&                       theImage,
+@@ -2954,7 +2955,22 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+                                  aFacesOrigins; // offset face - initial face
+   NCollection_List<TopoDS_Shape> LFE;
+   BRepAlgo_Image                 IMOE;
+-  GetEnlargedFaces(aLFaces, MapSF, MES, aFacesOrigins, IMOE, LFE);
++  // (The faces not enlarged whose edges the neighbours changed only where
++  // the loops are made, not for the splits of the complete intersection,
++  // and only where no face has an offset of its own: UpdateFaceOffset gives
++  // a face's own offset to every face joined to it smoothly, so its images
++  // of smooth edges are no longer those of the offsets asked for (a removed
++  // face pushed out while the roundings round it go in, the cavity of
++  // MitCad's Shell, mitcad#3599, cli.shell_rim_of_no_width).)
++  const bool isOwnLoops =
++    !((myJoin == GeomAbs_Intersection) && myInter && myIsPlanar) && myFaceOffset.IsEmpty();
++  GetEnlargedFaces(aLFaces,
++                   MapSF,
++                   MES,
++                   aFacesOrigins,
++                   IMOE,
++                   LFE,
++                   isOwnLoops ? AsDes : occ::handle<BRepAlgo_AsDes>());
+   //
+   NCollection_List<TopoDS_Shape>::Iterator itLFE(LFE);
+   Message_ProgressScope aPS2d(aPSOuter.Next(aSteps(BuildOffsetByInter_CompleteEdgesIntersection)),
+@@ -3063,9 +3079,14 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+     const TopoDS_Shape& FI = it.Value();
+     myInitOffsetFace.SetRoot(FI);
+     TopoDS_Face OF = MapSF(FI).Face();
+-    if (MES.IsBound(OF))
++    // (A face not enlarged whose loops were made again, GetEnlargedFaces,
++    // takes their images as an enlarged one: mitcad#3599.)
++    if (MES.IsBound(OF) || IMOE.HasImage(OF))
+     {
+-      OF = TopoDS::Face(MES(OF));
++      if (MES.IsBound(OF))
++      {
++        OF = TopoDS::Face(MES(OF));
++      }
+       if (IMOE.HasImage(OF))
+       {
+         const NCollection_List<TopoDS_Shape>& LOFE = IMOE.Image(OF);
+@@ -7663,6 +7684,17 @@ bool TrimEdge(
+   return true;
+ }
+
++//=================================================================================================
++// function : GetEnlargedFaces
++// purpose  : The offset faces whose loops are built again from their edges
++//            in theAsDes: the enlarged ones (theMES), and those not enlarged
++//            whose edges there are not all their own (mitcad#3599: a face
++//            joined to its neighbours only along smooth edges, whose images
++//            the neighbours extended and cut where they meet their other
++//            intersections, as the bottom of a box whose bottom edges are
++//            rounded and its upright edges not; built from its own edges,
++//            the face did not share those images and the offset fell apart
++//            along them).
+ //=================================================================================================
+
+ void GetEnlargedFaces(
+@@ -7671,7 +7703,8 @@ void GetEnlargedFaces(
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&      theMES,
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theFacesOrigins,
+   BRepAlgo_Image&                                                           theImage,
+-  NCollection_List<TopoDS_Shape>&                                           theLSF)
++  NCollection_List<TopoDS_Shape>&                                           theLSF,
++  const occ::handle<BRepAlgo_AsDes>&                                        theAsDes)
+ {
+   for (NCollection_List<TopoDS_Shape>::Iterator it(theFaces); it.More(); it.Next())
+   {
+@@ -7683,6 +7716,28 @@ void GetEnlargedFaces(
+       theLSF.Append(aLocalFace);
+       theImage.SetRoot(aLocalFace);
+       theFacesOrigins.Bind(aLocalFace, FI);
++      continue;
++    }
++    if (theAsDes.IsNull() || !theAsDes->HasDescendant(OFI) || theFacesOrigins.IsBound(OFI))
++    {
++      continue;
++    }
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anOwn;
++    for (TopExp_Explorer anExp(OFI, TopAbs_EDGE); anExp.More(); anExp.Next())
++    {
++      anOwn.Add(anExp.Current());
++    }
++    bool isChanged = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator itE(theAsDes->Descendant(OFI)); itE.More() && !isChanged;
++         itE.Next())
++    {
++      isChanged = !anOwn.Contains(itE.Value());
++    }
++    if (isChanged)
++    {
++      theLSF.Append(OFI);
++      theImage.SetRoot(OFI);
++      theFacesOrigins.Bind(OFI, FI);
+     }
+   }
+ }

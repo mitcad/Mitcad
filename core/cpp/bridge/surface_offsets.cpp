@@ -8,7 +8,14 @@
 #include <vector>
 
 #include <gp_Dir.hxx>
+// Extend up to a plane (mitcad#3666).
+#include <array>
+#include <cstdint>
+#include <gp_Pln.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
 
+#include "bridge/sweeps.hpp"
 #include "mitcad/geometry/surface_offsets.hpp"
 #include "mitcad_bridge/kernel/surface_offsets.h"
 
@@ -90,6 +97,53 @@ std::shared_ptr<geometry::Shape> extend_surface(const geometry::Shape& body, rus
                                       : mode == 2 ? geometry::ExtendMode::Curvature
                                                   : geometry::ExtendMode::Natural;
   return geometry::extend_surface(body, strings(edges), openings_of(openings), distance, extend);
+}
+
+// Extend up to an object (mitcad#3666).
+namespace {
+
+geometry::ExtendMode extend_mode_of(std::uint8_t mode) {
+  return mode == 1 ? geometry::ExtendMode::Tangent
+         : mode == 2 ? geometry::ExtendMode::Curvature
+                     : geometry::ExtendMode::Natural;
+}
+
+} // namespace
+
+std::shared_ptr<geometry::Shape> extend_surface_to_curves(const geometry::Shape& body,
+                                                          rust::Slice<const rust::String> edges,
+                                                          rust::Slice<const OpeningData> openings,
+                                                          rust::Slice<const SweepCurve> curves, std::uint8_t mode) {
+  geometry::ExtendTarget target;
+  for (const SweepCurve& curve : curves) {
+    target.curves.push_back(path_curve_of(curve).curve);
+  }
+  return geometry::extend_surface_to(body, strings(edges), openings_of(openings), target, extend_mode_of(mode));
+}
+
+std::shared_ptr<geometry::Shape> extend_surface_to_faces(const geometry::Shape& body,
+                                                         rust::Slice<const rust::String> edges,
+                                                         rust::Slice<const OpeningData> openings,
+                                                         const geometry::Shape& target,
+                                                         rust::Slice<const rust::String> faces, std::uint8_t mode) {
+  geometry::ExtendTarget to;
+  to.body = &target;
+  to.faces = strings(faces);
+  return geometry::extend_surface_to(body, strings(edges), openings_of(openings), to, extend_mode_of(mode));
+}
+
+std::shared_ptr<geometry::Shape> extend_surface_to_plane(const geometry::Shape& body,
+                                                         rust::Slice<const rust::String> edges,
+                                                         rust::Slice<const OpeningData> openings,
+                                                         std::array<double, 3> origin, std::array<double, 3> normal,
+                                                         std::uint8_t mode) {
+  const gp_Vec n(normal[0], normal[1], normal[2]);
+  if (!(n.Magnitude() > 1.0e-12)) {
+    throw std::invalid_argument("extend: the plane to extend up to has no normal");
+  }
+  geometry::ExtendTarget target;
+  target.plane = gp_Pln(gp_Pnt(origin[0], origin[1], origin[2]), gp_Dir(n));
+  return geometry::extend_surface_to(body, strings(edges), openings_of(openings), target, extend_mode_of(mode));
 }
 
 } // namespace mitcad::bridge

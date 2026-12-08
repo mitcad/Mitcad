@@ -10,6 +10,7 @@
 #include <QEventLoop>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMargins>
 #include <QPoint>
@@ -498,9 +499,10 @@ int navigationPreferencesTests() {
   }
 
   // The named presets (mitcad#3138): listed after the schemes and before
-  // Custom by their abbreviations, each with a tooltip and in Start from
-  // too; one chosen applies its scheme, the table and the guide show its
-  // rows (CA's middle and right button's); the scheme chosen before comes
+  // Custom by their abbreviations and summaries (mitcad#3610), each with a
+  // tooltip and in Start from too; one chosen (also by keyboard) applies
+  // its scheme, the table and the guide show its rows (CA's middle and
+  // right button's); the scheme chosen before comes
   // back by its name; editing a preset's row makes Custom without a preset;
   // a preset survives a restart and a scheme chosen by its name forgets it.
   {
@@ -513,15 +515,36 @@ int navigationPreferencesTests() {
     auto* presetGuide = page.findChild<QWidget*>(QStringLiteral("navigationVisualGuide"));
     CHECK(list && from && rowsTable && presetGuide);
     if (list && from && rowsTable && presetGuide) {
+      // The list is called Mouse mapping (mitcad#3610, GitHub
+      // mitcad/Mitcad#1209), its label and its accessible name; Custom
+      // bindings and Start from stay.
+      bool labelled = false;
+      bool customLabel = false;
+      for (const QLabel* label : page.findChildren<QLabel*>()) {
+        if (label->buddy() == list) labelled = label->text() == QStringLiteral("Mouse mapping:");
+        if (label->text() == QStringLiteral("Custom bindings:")) customLabel = true;
+        CHECK(label->text() != QStringLiteral("Pan, zoom, orbit shortcuts:"));
+      }
+      CHECK(labelled && customLabel);
+      CHECK(list->accessibleName() == QStringLiteral("Mouse mapping"));
+      CHECK(!list->toolTip().isEmpty() && list->toolTip().size() <= 100);
       int last = -1;
       for (const NavigationPresetSpec& spec : kNavigationPresets) {
         const QString label = QLatin1String(spec.label);
-        const int index = list->findText(label);
+        // Its abbreviation and a short summary of its pan, orbit and zoom,
+        // readable by keyboard; no wider than the longest scheme name
+        // (Trackpad's, 60 characters), so that the list grows no wider.
+        const QString text = navigationPresetChoiceText(spec);
+        CHECK(text.startsWith(label + QStringLiteral(" (")) && text.endsWith(QStringLiteral(")")));
+        CHECK(text.contains(QStringLiteral("pans")) && text.contains(QStringLiteral("orbits")));
+        CHECK(text.size() <= 60);
+        const int index = list->findText(text);
         CHECK(index > last); // in their order
         CHECK(index < list->findText(QStringLiteral("Custom")));
+        CHECK(list->findText(label) < 0); // not by the abbreviation alone
         CHECK(!list->itemData(index, Qt::ToolTipRole).toString().isEmpty());
         CHECK(navigationPresetTip(spec.preset).size() <= 100);
-        CHECK(from->findText(label) >= 0);
+        CHECK(from->findText(text) >= 0);
         last = index;
         list->setCurrentIndex(index);
         const NavigationSettings chosen = page.chosen();
@@ -533,14 +556,38 @@ int navigationPreferencesTests() {
       // SW and I are earlier schemes; the others have their own.
       CHECK(navigationPresetSpec(NavigationPreset::Sw)->scheme == NavigationScheme::MiddleOrbit);
       CHECK(navigationPresetSpec(NavigationPreset::I)->scheme == NavigationScheme::MiddlePanF4);
-      list->setCurrentIndex(list->findText(QStringLiteral("CA")));
+      // The summaries tell the presets apart.
+      for (const NavigationPresetSpec& a : kNavigationPresets) {
+        for (const NavigationPresetSpec& b : kNavigationPresets) {
+          const QString summaryA = navigationPresetChoiceText(a).mid(int(qstrlen(a.label)));
+          const QString summaryB = navigationPresetChoiceText(b).mid(int(qstrlen(b.label)));
+          if (a.preset != b.preset) CHECK(summaryA != summaryB);
+        }
+      }
+      // SW as the reporter's example reads it.
+#ifndef Q_OS_MACOS
+      CHECK(navigationPresetChoiceText(*navigationPresetSpec(NavigationPreset::Sw)) ==
+            QStringLiteral("SW (middle orbits, Ctrl pans, Shift zooms)"));
+#endif
+      list->setCurrentIndex(list->findText(navigationPresetChoiceText(*navigationPresetSpec(NavigationPreset::Ca))));
       CHECK(presetGuide->accessibleDescription().contains(QStringLiteral("Middle + right drag: Orbit")));
       CHECK(presetGuide->accessibleDescription().contains(QStringLiteral("Middle drag after a right tap: Zoom")));
       list->setCurrentIndex(list->findText(QStringLiteral("Middle pan")));
       CHECK(page.chosen().scheme == NavigationScheme::MiddlePan && page.chosen().preset == NavigationPreset::None);
       CHECK(rowsTable->rowCount() == navigationBindings(NavigationScheme::MiddlePan).size());
+      // By keyboard (mitcad#3610): typing a preset's first letter in the
+      // closed list chooses it in one step, the table showing its rows.
+      {
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_B, Qt::NoModifier, QStringLiteral("b"));
+        QCoreApplication::sendEvent(list, &press);
+        CHECK(list->currentText() == navigationPresetChoiceText(*navigationPresetSpec(NavigationPreset::Bl)));
+        CHECK(page.chosen().scheme == NavigationScheme::MiddleOrbitShiftPan &&
+              page.chosen().preset == NavigationPreset::Bl);
+        CHECK(rowsTable->rowCount() == navigationBindings(NavigationScheme::MiddleOrbitShiftPan).size());
+        CHECK(presetGuide->accessibleDescription().contains(QStringLiteral("Middle drag: Orbit")));
+      }
+      list->setCurrentIndex(list->findText(navigationPresetChoiceText(*navigationPresetSpec(NavigationPreset::Bl))));
       // A preset's row edited: Custom, its other rows kept.
-      list->setCurrentIndex(list->findText(QStringLiteral("BL")));
       const auto blRows = navigationBindings(NavigationScheme::MiddleOrbitShiftPan);
       for (int row = 0; row < blRows.size(); ++row) {
         if (blRows[row].input == NavigationInput::RightButton && blRows[row].modifiers == Qt::NoModifier) {
@@ -562,13 +609,27 @@ int navigationPreferencesTests() {
     NavigationPreferences reopened(withPreset, schemes);
     auto* reopenedList = reopened.findChild<QComboBox*>(QStringLiteral("navigationScheme"));
     auto* reopenedFrom = reopened.findChild<QComboBox*>(QStringLiteral("navigationStartFrom"));
-    CHECK(reopenedList && reopenedList->currentText() == QStringLiteral("SW"));
-    CHECK(reopenedFrom && reopenedFrom->currentText() == QStringLiteral("SW"));
+    const QString swText = navigationPresetChoiceText(*navigationPresetSpec(NavigationPreset::Sw));
+    CHECK(reopenedList && reopenedList->currentText() == swText);
+    CHECK(reopenedFrom && reopenedFrom->currentText() == swText);
+    CHECK(reopened.chosen().scheme == NavigationScheme::MiddleOrbit &&
+          reopened.chosen().preset == NavigationPreset::Sw);
     // The same scheme by its own name.
     withPreset.preset = NavigationPreset::None;
     NavigationPreferences byName(withPreset, schemes);
     auto* byNameList = byName.findChild<QComboBox*>(QStringLiteral("navigationScheme"));
     CHECK(byNameList && byNameList->currentText() == QStringLiteral("Middle orbit"));
+    // A saved Custom table reopens as Custom with its rows (mitcad#3610).
+    NavigationSettings custom;
+    custom.scheme = NavigationScheme::Custom;
+    custom.customBindings = navigationBindings(NavigationScheme::MiddleOrbitShiftPan);
+    NavigationPreferences customPage(custom, schemes);
+    auto* customList = customPage.findChild<QComboBox*>(QStringLiteral("navigationScheme"));
+    auto* customTable = customPage.findChild<QTableWidget*>(QStringLiteral("navigationBindings"));
+    CHECK(customList && customList->currentText() == QStringLiteral("Custom"));
+    CHECK(customPage.chosen().scheme == NavigationScheme::Custom &&
+          customPage.chosen().preset == NavigationPreset::None);
+    CHECK(customTable && customTable->rowCount() == custom.customBindings.size());
   }
   return failures;
 }

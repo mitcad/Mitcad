@@ -650,6 +650,23 @@ fn turn_fields(
                 *point = turn.vector(*point);
             }
         }
+        // A Curve on Face's fit points (mitcad#3532), in the coordinates of
+        // its face's body: the feature's component, or with a link the
+        // linked component, which turns unless it is linked from another
+        // file (as an Isoparametric Curve's point).
+        FeatureDef::CurveOnFace(curve) => {
+            let link = match &curve.face {
+                GeomRef::Face { body, .. } => curve.links.get(body),
+                _ => None,
+            };
+            let turn = match link {
+                Some(link) => ctx.of(link.source_component(ctx.assembly)?),
+                None => turn,
+            };
+            for point in &mut curve.points {
+                *point = turn.vector(*point);
+            }
+        }
         _ => {}
     }
     // Joint origins: geometry and frame overrides are in the component

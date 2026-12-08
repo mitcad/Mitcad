@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# mitcad#3585: the extent of an Extrude of the active component (Avant)
+# whose profiles are regions of another component's sketch
+# (foreign-profiles-extent.json; Support:1 is O1, Avant:1 is O2):
+#   1. Editing Extrude2 (F4), up to Avant's own Plane1 (F3): the plane is
+#      the feature's component's, so the panel takes it (it used to say
+#      that the plane is in Avant) and OK keeps it with the link.
+#   2. A new Extrude of Support's rectangle C (Sketch1 shown by its light
+#      bulb), picked in the view at Support:1, up to the top of Support's
+#      block picked there too: the face gets a link from Support:1 to
+#      Avant:1, where the feature is, and the body is 23 high (4600 mm3).
+# All geometry is synthetic.
+wait-idle
+window-resize 1400 990
+command view.fit
+expect-model-bodies 2 7200
+
+# 1. The edit: Avant's plane as the extent.
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log 'Editing F4 with Extrude'
+wait-log '^Extrude Profiles: 1 profile \[profile r\{c1\[c4,c2\],c2\[c1,c3\],c3\[c2,c4\],c4\[c3,c1\]\} of F1 in O1\]'
+wait-log '^Preview Extrude: ok' 30
+expect-no-log 'is in Avant'
+mark
+button '^OK$'
+expect-log 'Edited F4' 30
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.extent.object.plane' '^F3$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.profiles.0.link.source' '^O1$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.profiles.0.link.target' '^O2$'
+expect-model-bodies 2 7200
+wait-idle
+
+# 2. A new Extrude: rectangle C up to the block's top, both at Support:1.
+# Sketch1 is hidden since Extrude1 used it (only the edit above showed
+# it): shown by its light bulb, so that C can be picked in the view.
+mark
+model-command '{"cmd":"set_feature_visible","uid":"F1","visible":true}'
+wait-log '^Sketches shown: F1$' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+# Extrude may preselect a profile: cleared, so that the click takes C.
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick profile F1/r\{c17\[' 20
+click-pick 'profile F1/r\{c17\['
+wait-log '^Extrude Profiles: 1 profile \[profile r\{c17\[.* of F1 in O1\]'
+wait-idle
+mark
+qt-choice input_extent 'To Object'
+wait-log '^Extrude: Extent = To Object'
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Extrude Object: 1 face'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-never 'Panel Extrude error|Preview Extrude: failed'
+mark
+button '^OK$'
+wait-log '^Added extrude' 30
+wait-idle
+expect-model-bodies 3 11800
+expect-model-text '{"query":"feature","uid":"F5"}' 'component' '^C2$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.profiles.0.link.source' '^O1$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.profiles.0.link.target' '^O2$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.object_links' '"source":"O1","target":"O2"'
+expect-never 'is in Avant'
+expect-never 'Recompute failed'
+expect-never 'TestDriver: FAIL'

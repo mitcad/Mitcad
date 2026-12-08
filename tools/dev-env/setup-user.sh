@@ -110,6 +110,18 @@ if [ ! -d "$HOME/Qt/$QT_VERSION/$QT_DIR" ]; then
   (cd /tmp && "$HOME/tools/aqt/bin/aqt" install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" \
     -O "$HOME/Qt" > /dev/null)
 fi
+# The chat's WebP and PDF references (mitcad#3550): Qt's WebP image plugin
+# (qtimageformats) and Qt PDF (qtpdf), added to an installation made
+# before them as well (aqt's --noarchives: the modules alone).
+if [ ! -d "$HOME/Qt/$QT_VERSION/$QT_DIR/lib/cmake/Qt6Pdf" ] || \
+   ! ls "$HOME/Qt/$QT_VERSION/$QT_DIR/plugins/imageformats/"*qwebp* > /dev/null 2>&1; then
+  [ -x "$HOME/tools/aqt/bin/aqt" ] || {
+    python3 -m venv "$HOME/tools/aqt"
+    "$HOME/tools/aqt/bin/pip" install --quiet "$AQT_SPEC"
+  }
+  (cd /tmp && "$HOME/tools/aqt/bin/aqt" install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" \
+    -m qtimageformats qtpdf --noarchives -O "$HOME/Qt" > /dev/null)
+fi
 # The interface languages (mitcad#1460) need Qt's Linguist tools (lrelease,
 # lupdate) and Qt's translations (qtbase_<code>.qm), which aqt's base
 # install has (qttools, qttranslations).

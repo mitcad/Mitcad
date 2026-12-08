@@ -181,7 +181,11 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Profile offsets of a solid Extrude or Revolve (mitcad#3211).
   kernel/profile_offset.rs
   # Copies of edges as free curves for Reference Geometry (mitcad#3360).
-  kernel/edge_copies.rs)
+  kernel/edge_copies.rs
+  # Free curves of given geometry: a sketch written to IGES (mitcad#3540).
+  kernel/free_curves.rs
+  # The order of a split face's pieces: patterns built once (mitcad#3751).
+  kernel/piece_order.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -446,6 +450,14 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/edge_copies.cpp
   cpp/bridge/edge_copies.hpp)
+# Free curves of given geometry: a sketch written to IGES (mitcad#3540).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/free_curves.cpp
+  cpp/bridge/free_curves.hpp)
+# The order of a split face's pieces: patterns built once (mitcad#3751).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/piece_order.cpp
+  cpp/bridge/piece_order.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.

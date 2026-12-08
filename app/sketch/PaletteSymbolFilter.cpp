@@ -6,8 +6,8 @@
 // Select All and Deselect All, and Projected geometry apart from them. OK
 // applies the choices (SketchController::applySymbolFilter); Cancel, Esc
 // or a click elsewhere leaves the filter as it was. While a filter is on,
-// the button reads Filtered and shows checked (the accent's outline in the
-// Floating layout), and Remove Filter (×) beside it turns it off; Filter
+// the button reads Filtered and shows checked (the accent's outline in
+// both layouts), and Remove Filter (×) beside it turns it off; Filter
 // then offers the last applied choices again, until the sketch edit ends.
 #include "SketchPalette.hpp"
 
@@ -80,9 +80,11 @@ void SketchPalette::addSymbolFilter(QHBoxLayout* row) {
   if (chromeStyle() == ChromeStyle::Floating) {
     setFlatCardButton(m_symbolFilter);
     setFlatCardButton(m_symbolFilterClear);
-    styleButton(m_symbolFilter);
-    styleButton(m_symbolFilterClear);
   }
+  // In the Docked layout too (mitcad#3709): checked, the accent's outline,
+  // not the platform style's fill.
+  styleButton(m_symbolFilter);
+  styleButton(m_symbolFilterClear);
   row->addWidget(m_symbolFilter);
   row->addWidget(m_symbolFilterClear);
   connect(m_symbolFilter, &QToolButton::clicked, this, [this] {

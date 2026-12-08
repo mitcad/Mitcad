@@ -241,6 +241,9 @@ pub(crate) struct Interpolation<const N: usize = 2> {
     /// last again); none at a point with an automatic tangent
     /// ([`interpolate_with`], mitcad#2627).
     pub targets: Vec<Option<[f64; N]>>,
+    /// The total chord length the parameters are normalised by
+    /// (mitcad#3619): a tangent `dC/ds` is `C'(t)` over it.
+    pub total: f64,
 }
 
 pub(crate) fn interpolate<const N: usize>(
@@ -383,6 +386,7 @@ pub(crate) fn interpolate_with<const N: usize>(
         basis,
         ctrl,
         targets,
+        total,
     })
 }
 

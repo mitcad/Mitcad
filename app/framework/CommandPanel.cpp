@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "CommandPanel.hpp"
 
+#include "Application.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -568,6 +570,10 @@ QColor paletteColor(int index) {
 }
 
 QString countText(const InputDef& input, int count) {
+  if (input.targetScope) {
+    // An operation's target bodies: none is every eligible one (mitcad#3545).
+    return targetScopeText(count);
+  }
   if (count == 0) {
     // An optional pick of one item is just none (mitcad#656: Align to
     // Edge); none of several takes them all (a cut's objects).
@@ -941,6 +947,96 @@ void styleToggle(QToolButton* button, const QColor& accent) {
 #endif
 }
 
+// A selection input's button (mitcad#3541): sized for its own text (the
+// count, Select, None: the panel lays out as it did before), it shows the
+// longest of its texts that fits the width it gets (Selecting… (1
+// selected), else Selecting… (1), else Selecting…), and its own text where
+// none of them fits. Taking the picks never moves a row, grows the panel or
+// puts a field under its label (bundle-dev-551: Measure's History went out
+// of the panel's view, a Fillet set's rows were cut in height). Measured
+// as QPushButton measures its own text, in the style's (and the style
+// sheet's) margins.
+class SelectionButton : public QPushButton {
+public:
+  SelectionButton(const QIcon& swatch, const QString& caption) : QPushButton(swatch, caption) {}
+
+  // `texts` longest first; `own` the text it is sized for and falls back to.
+  void setTexts(const QStringList& texts, const QString& own) {
+    if (texts == m_texts && own == m_own) {
+      fit();
+      return;
+    }
+    const bool resized = own != m_own;
+    m_texts = texts;
+    m_own = own;
+    if (resized) {
+      updateGeometry();
+    }
+    fit();
+  }
+  // The width the shown text needs.
+  int neededWidth() const { return hintFor(text()).width(); }
+  // Whether it shows its own text (not a Selecting… one).
+  bool showsOwn() const { return m_own.isNull() || text() == m_own; }
+  QSize sizeHint() const override { return hintFor(m_own.isNull() ? text() : m_own); }
+  QSize minimumSizeHint() const override { return sizeHint(); }
+
+protected:
+  void resizeEvent(QResizeEvent* event) override {
+    QPushButton::resizeEvent(event);
+    fit();
+  }
+  void changeEvent(QEvent* event) override {
+    QPushButton::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+      updateGeometry();
+      fit();
+    }
+  }
+
+private:
+  QSize hintFor(const QString& shown) const {
+    QStyleOptionButton option;
+    initStyleOption(&option);
+    option.text = shown;
+    int w = 0;
+    int h = 0;
+    if (!icon().isNull()) {
+      w += option.iconSize.width() + 4;
+      h = std::max(h, option.iconSize.height());
+    }
+    const QSize textSize =
+        fontMetrics().size(Qt::TextShowMnemonic, shown.isEmpty() ? QStringLiteral("XXXX") : shown);
+    if (!shown.isEmpty() || w == 0) {
+      w += textSize.width();
+    }
+    if (!shown.isEmpty() || h == 0) {
+      h = std::max(h, textSize.height());
+    }
+    option.rect.setSize(QSize(w, h));
+    return style()->sizeFromContents(QStyle::CT_PushButton, &option, QSize(w, h), this);
+  }
+  // The longest text that fits, else its own text.
+  void fit() {
+    if (m_texts.isEmpty()) {
+      return;
+    }
+    QString shown = m_own.isNull() ? m_texts.last() : m_own;
+    for (const QString& candidate : std::as_const(m_texts)) {
+      if (hintFor(candidate).width() <= width()) {
+        shown = candidate;
+        break;
+      }
+    }
+    if (text() != shown) {
+      setText(shown);
+    }
+  }
+
+  QStringList m_texts;
+  QString m_own;
+};
+
 // The selection button: a control of the control radius, filled with the accent colour
 // while its input is the one that takes the picks, its text and border in
 // the error colour while picks of it are gone (mitcad#1780).
@@ -1080,9 +1176,17 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
                            QWidget* parent)
     : QWidget(parent), m_def(def), m_editing(editing) {
   setObjectName(QStringLiteral("commandPanel"));
+  Application::keepFieldWheelHandling(*this);
   // The lists of picks opened or closed in this panel or another one
   // (mitcad#2064): every list of this one follows.
   connect(&InputPicksState::instance(), &InputPicksState::shownChanged, this, [this](bool) {
+    for (const auto& row : m_rows) {
+      updatePicksShown(*row, false);
+    }
+  });
+  // The lists of an operation's target bodies likewise, by their own state
+  // (mitcad#3545).
+  connect(&InputPicksState::instance(), &InputPicksState::targetShownChanged, this, [this](bool) {
     for (const auto& row : m_rows) {
       updatePicksShown(*row, false);
     }
@@ -1255,7 +1359,12 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
   }
   int selectionIndex = 0;
   for (const InputDef& input : def.inputs) {
-    if (input.type == InputDef::Type::Selection) {
+    if (input.type == InputDef::Type::Selection && input.chosenByClick) {
+      // An input that takes picks only when its row is clicked takes no
+      // colour of the palette's order, so the inputs after it keep theirs
+      // (mitcad#3642: Extrude's Sketch, shown in its Profiles' colour).
+      m_colors.insert(input.id, input.color.isValid() ? input.color : paletteColor(selectionIndex));
+    } else if (input.type == InputDef::Type::Selection) {
       m_colors.insert(input.id, input.color.isValid() ? input.color : paletteColor(selectionIndex));
       ++selectionIndex;
     } else if (input.type == InputDef::Type::List) {
@@ -1599,7 +1708,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     auto* line = new QWidget;
     auto* box = new QHBoxLayout(line);
     box->setContentsMargins(0, 0, 0, 0);
-    row.select = new QPushButton(swatchIcon(colorOf(key)), QString());
+    row.select = new SelectionButton(swatchIcon(colorOf(key)), QString());
     row.select->setObjectName(QStringLiteral("select_") + key);
     row.select->setCheckable(true);
     row.select->setFocusPolicy(Qt::NoFocus);
@@ -1613,14 +1722,22 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     // An input of several picks that is not ordered lists them on demand
     // (mitcad#2064): the button opens or closes the lists of every panel.
     if (!input.ordered && input.maxWhen(m_editing) != 1) {
-      row.picksToggle =
-          smallButton(inputPicksShown() ? QStringLiteral("▾") : QStringLiteral("▸"), tr("List the picks"));
+      // An operation's target bodies have a list state of their own
+      // (mitcad#3545): their ▸ opens the list under their row only.
+      const bool target = input.targetScope;
+      const bool open = target ? targetPicksShown() : inputPicksShown();
+      row.picksToggle = smallButton(open ? QStringLiteral("▾") : QStringLiteral("▸"),
+                                    target ? tr("List the target bodies") : tr("List the picks"));
       row.picksToggle->setObjectName(QStringLiteral("picks_") + key);
-      connect(row.picksToggle, &QToolButton::clicked, this, [this, key] {
-        const bool shown = !inputPicksShown();
+      connect(row.picksToggle, &QToolButton::clicked, this, [this, key, target] {
+        const bool shown = !(target ? targetPicksShown() : inputPicksShown());
         qDebug().noquote() << QStringLiteral("Panel %1 picks %2 list %3")
                                   .arg(m_def.name, key, shown ? QStringLiteral("opened") : QStringLiteral("closed"));
-        setInputPicksShown(shown);
+        if (target) {
+          setTargetPicksShown(shown);
+        } else {
+          setInputPicksShown(shown);
+        }
       });
       box->addWidget(row.picksToggle);
     }
@@ -1648,6 +1765,9 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       QListWidget* shownPicks = row.order;
       row.pickHover = new PickHoverWatch(row.order, [this, key, shownPicks](int at) {
         const QListWidgetItem* item = at >= 0 ? shownPicks->item(at) : nullptr;
+        if (item != nullptr && !item->flags().testFlag(Qt::ItemIsSelectable)) {
+          item = nullptr; // a target row's automatic scope is no pick (mitcad#3545)
+        }
         if (item != nullptr) {
           qDebug().noquote() << QStringLiteral("Panel %1 pick %2 hovered: %3").arg(m_def.name, key, item->text());
         } else {
@@ -1687,7 +1807,9 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       auto* remove = smallButton(QStringLiteral("✕"), tr("Remove"));
       remove->setObjectName(QStringLiteral("remove_pick_") + key);
       connect(remove, &QToolButton::clicked, this, [this, key, items] {
-        if (items->currentRow() >= 0) {
+        const QListWidgetItem* current = items->currentItem();
+        // Not a target row's automatic scope, which is no pick (mitcad#3545).
+        if (current != nullptr && current->flags().testFlag(Qt::ItemIsSelectable)) {
           emit itemRemoved(key, items->currentRow());
         }
       });
@@ -2199,7 +2321,6 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     // mitcad/Mitcad#835: Turn Roughing's limits).
     container->setReadable(row.edit, readableValueText(input.valueKind), form, widestValueText(input.valueKind));
   }
-
   if (input.type == InputDef::Type::List || input.type == InputDef::Type::CutTargets ||
       (input.type == InputDef::Type::Choice && !input.choiceColumns.isEmpty() && form != nullptr)) {
     // A list's rows take the whole width, under its name (a choice's
@@ -2615,22 +2736,42 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
     const QList<int> missing = scope.missingItems(id);
     if (!missing.isEmpty()) {
       const QString counted = tr("%1 selected, %2 missing").arg(items.size()).arg(missing.size());
-      if (row.select->text() != counted) {
+      if (row.selectCaption != counted) {
         qDebug().noquote() << QStringLiteral("Panel %1 %2: %3").arg(m_def.name, row.key, counted);
       }
-      row.select->setText(counted);
+      row.selectCaption = counted;
+      row.selectEmpty = false;
+      row.selectListed = false;
       row.select->setToolTip(pickTip);
     } else if (!empty.first.isEmpty()) {
-      row.select->setText(empty.first);
+      row.selectCaption = empty.first;
+      row.selectEmpty = true;
+      row.selectListed = false;
       row.select->setToolTip(tip);
     } else if (listed.isEmpty()) {
       // The count on the chip, the picks in its tooltip (mitcad#2064).
-      row.select->setText(countText(input, static_cast<int>(items.size())));
+      const QString counted = countText(input, static_cast<int>(items.size()));
+      if (input.targetScope && row.selectCaption != counted) {
+        // An operation's target bodies (mitcad#3545): "All eligible bodies"
+        // or "N selected", as the UI tests read them (its own text, also
+        // while the button says Selecting…, mitcad#3541).
+        qDebug().noquote() << QStringLiteral("Panel %1 %2: %3").arg(m_def.name, row.key, counted);
+      }
+      row.selectCaption = counted;
+      // An empty target scope stands for every eligible body: kept in the
+      // Selecting… text (mitcad#3541).
+      row.selectEmpty = items.isEmpty() && !input.targetScope;
+      row.selectListed = false;
       row.select->setToolTip(pickTip);
     } else {
-      row.select->setText(row.select->fontMetrics().elidedText(listed, Qt::ElideRight, 220));
+      row.selectCaption = listed;
+      row.selectEmpty = false;
+      row.selectListed = true;
       row.select->setToolTip(QStringLiteral("%1\n%2").arg(listed, tip));
     }
+    row.selectCount = static_cast<int>(items.size());
+    row.selectMissing = !missing.isEmpty();
+    showSelectCaption(row);
     if (row.missingShown != !missing.isEmpty()) {
       row.missingShown = !missing.isEmpty();
       if (chromeStyle() == ChromeStyle::Floating) {
@@ -2644,8 +2785,13 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       }
     }
     if (row.order != nullptr) {
-      // Each pick in words, a gone one marked.
+      // Each pick in words, a gone one marked; an operation's target bodies
+      // without picks, their automatic scope (mitcad#3545).
+      const bool scopeOnly = input.targetScope && items.isEmpty();
       QStringList texts;
+      if (scopeOnly) {
+        texts = targetPickRows({});
+      }
       for (int i = 0; i < pickTexts.size(); ++i) {
         const QString text = QStringLiteral("%1. %2").arg(i + 1).arg(pickTexts.at(i));
         texts << (missing.contains(i) ? tr("%1 (missing)").arg(text) : text);
@@ -2666,9 +2812,18 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
             item->setForeground(errorColor(palette()));
           }
         }
-        // The first gone pick chosen, for its ✕.
-        row.order->setCurrentRow(missing.isEmpty() ? std::min(current, static_cast<int>(texts.size()) - 1)
-                                                   : missing.first());
+        if (scopeOnly) {
+          // The scope is no pick: drawn as disabled text, never chosen,
+          // hovered or removed, apart from the picks that replace it.
+          QListWidgetItem* scopeItem = row.order->item(0);
+          scopeItem->setFlags(Qt::NoItemFlags);
+          scopeItem->setToolTip(tr("The operation acts on every eligible body while none is picked"));
+          row.order->setCurrentRow(-1);
+        } else {
+          // The first gone pick chosen, for its ✕.
+          row.order->setCurrentRow(missing.isEmpty() ? std::min(current, static_cast<int>(texts.size()) - 1)
+                                                     : missing.first());
+        }
         if (!missing.isEmpty()) {
           qDebug().noquote() << QStringLiteral("Panel %1 picks %2: %3")
                                     .arg(m_def.name, row.key, texts.join(QStringLiteral("; ")));
@@ -3016,7 +3171,87 @@ void CommandPanel::setActiveSelection(const QString& key) {
   for (const auto& row : m_rows) {
     if (row->select != nullptr) {
       row->select->setChecked(row->key == key);
+      showSelectCaption(*row);
     }
+  }
+}
+
+void CommandPanel::showSelectCaption(Row& row) {
+  if (row.select == nullptr) {
+    return;
+  }
+  // The input taking the picks says so in words, not only by the accent
+  // (mitcad#3541, GitHub mitcad/Mitcad#1181): Selecting… alone while it is
+  // empty, with its count or picks while it has some, so that the count
+  // stays readable; its own caption again when another input or none takes
+  // the picks.
+  const bool active = !m_active.isEmpty() && row.key == m_active;
+  // Picks by name end in "…" where their room ends, the same room in
+  // both states (they were cut at 220 px before).
+  constexpr int kListedRoom = 220;
+  // Its own text, which the button is sized for and shows while another
+  // input takes the picks.
+  const QString own = row.selectListed
+                          ? row.select->fontMetrics().elidedText(row.selectCaption, Qt::ElideRight, kListedRoom)
+                          : row.selectCaption;
+  // While it takes the picks, its texts longest first; the button shows the
+  // longest that fits the room it has for its own text (SelectionButton):
+  // where Selecting… with the count in words does not fit (a Fillet set's
+  // Edges beside its ▸ and ✕, a longer language), Selecting… with the
+  // number, else Selecting… alone, else its own text.
+  QStringList texts;
+  if (!active) {
+    texts << own;
+  } else if (row.selectEmpty) {
+    texts << tr("Selecting…");
+  } else {
+    const QString frame = tr("Selecting… (%1)");
+    QString caption = row.selectCaption;
+    if (row.selectListed) {
+      const int room = std::max(60, kListedRoom - row.select->fontMetrics().horizontalAdvance(frame.arg(QString())));
+      caption = row.select->fontMetrics().elidedText(caption, Qt::ElideRight, room);
+    }
+    texts << frame.arg(caption);
+    // The number alone; picks that are gone keep their words (their own
+    // text is the last resort, not a Selecting… without them).
+    const QString counted = frame.arg(row.selectCount);
+    if (!row.selectMissing) {
+      if (row.selectCount > 0 && counted != texts.first()) {
+        texts << counted;
+      }
+      texts << tr("Selecting…");
+    }
+  }
+  // The text as logged: the longest, whatever the room.
+  const QString text = texts.first();
+  const QStringList given = QStringList(texts) << own;
+  const bool changed = row.selectTexts != given;
+  if (changed) {
+    row.selectTexts = given;
+    if (auto* button = dynamic_cast<SelectionButton*>(row.select)) {
+      button->setTexts(texts, own);
+    } else {
+      row.select->setText(text);
+    }
+    if (isVisible()) {
+      scheduleLogLayout(); // whether the longer text is whole, for UI tests
+    }
+  }
+  // Screen readers hear the state as well as the checked button
+  // (accessibility, not the colour alone).
+  const QString description = active ? tr("Taking the picks from the view") : QString();
+  if (row.select->accessibleDescription() != description) {
+    row.select->setAccessibleDescription(description);
+  }
+  // For UI tests: the input whose button says it takes the picks, and its
+  // text as it changes while it does.
+  const QVariant was = row.select->property("selecting");
+  const bool became = !was.isValid() || was.toBool() != active;
+  if (became) {
+    row.select->setProperty("selecting", active);
+  }
+  if (active && (changed || became)) {
+    qDebug().noquote() << QStringLiteral("Panel %1 selecting %2: %3").arg(m_def.name, row.key, text);
   }
 }
 
@@ -3321,7 +3556,9 @@ void CommandPanel::updatePicksShown(Row& row, bool changed) {
   if (row.input->ordered || row.picks == nullptr || row.order == nullptr) {
     return; // an ordered input's list is its field, always shown
   }
-  const bool open = inputPicksShown();
+  // An operation's target bodies follow their own state (mitcad#3545); their
+  // list always has a row, the automatic scope while none is picked.
+  const bool open = row.input->targetScope ? targetPicksShown() : inputPicksShown();
   if (row.picksToggle != nullptr) {
     row.picksToggle->setText(open ? QStringLiteral("▾") : QStringLiteral("▸"));
   }
@@ -3695,6 +3932,8 @@ void CommandPanel::setInspection(const Inspection& result) {
   // The rows' places, and the section's under them, again.
   scheduleLogLayout();
 }
+
+void CommandPanel::setResultHighlighted(const QString& key) { m_resultRows->setHighlighted(key); }
 
 void CommandPanel::setOkEnabled(bool enabled) {
   m_ok->setEnabled(enabled || m_def.closeOnly);
@@ -4104,6 +4343,14 @@ QStringList CommandPanel::layoutLines() const {
       const int high = row->select->fontMetrics().height() + 2;
       if (row->select->height() < high) {
         clipped << QStringLiteral("%1 selection height (%2 of %3)").arg(row->key).arg(high).arg(row->select->height());
+      }
+      // And in width: a Selecting… text it shows (mitcad#3541) whole. Its
+      // own text is laid out as before the state existed, not checked here
+      // (a row of several picks beside a long label may cut it).
+      const auto* fitting = dynamic_cast<const SelectionButton*>(row->select);
+      const int wide = fitting != nullptr && !fitting->showsOwn() ? fitting->neededWidth() : 0;
+      if (row->select->width() < wide) {
+        clipped << QStringLiteral("%1 selection (%2 of %3)").arg(row->key).arg(wide).arg(row->select->width());
       }
     }
     // A choice's icon buttons whole within their field and the panel

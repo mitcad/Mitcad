@@ -78,6 +78,27 @@ QString millimetresText(double value) {
   return QString::number(std::round(value * 10.0) / 10.0, 'f', 1);
 }
 
+// Where a panel row's panels lie on the design's nests (mitcad#2604, step
+// 5; the cut list's `nested`): "Nest 1: S01-1, S01-2", nests apart by
+// "; "; empty when none is nested.
+QString nestedText(const QJsonObject& row) {
+  QStringList nests;
+  QHash<QString, QStringList> keys;
+  for (const QJsonValue& value : row.value(QStringLiteral("nested")).toArray()) {
+    const QJsonObject copy = value.toObject();
+    const QString nest = copy.value(QStringLiteral("name")).toString();
+    if (!keys.contains(nest)) {
+      nests << nest;
+    }
+    keys[nest] << copy.value(QStringLiteral("key")).toString();
+  }
+  QStringList parts;
+  for (const QString& nest : nests) {
+    parts << QStringLiteral("%1: %2").arg(nest, keys.value(nest).join(QStringLiteral(", ")));
+  }
+  return parts.join(QStringLiteral("; "));
+}
+
 // A cut's angle (radians, as the replies give angles) in degrees: "45 deg",
 // or "0".
 QString angleText(const QJsonValue& angle) {
@@ -397,8 +418,9 @@ QVector<ListTable> cutListTables(const QJsonObject& answer) {
     ListTable sheet{QObject::tr("Panels"),
                     {QObject::tr("Quantity"), QObject::tr("Panel"), QObject::tr("Width (mm)"),
                      QObject::tr("Height (mm)"), QObject::tr("Thickness (mm)"), QObject::tr("Grain"),
-                     QObject::tr("Material"), QObject::tr("Joinery"), QObject::tr("Area (m²)"),
-                     QObject::tr("Volume (m³)"), QObject::tr("Board Feet"), QObject::tr("Mass Each (kg)")},
+                     QObject::tr("Material"), QObject::tr("Joinery"), QObject::tr("Edge Banding"),
+                     QObject::tr("Size Before Banding (mm)"), QObject::tr("Area (m²)"), QObject::tr("Volume (m³)"),
+                     QObject::tr("Board Feet"), QObject::tr("Mass Each (kg)"), QObject::tr("Nested")},
                     {}};
     sheet.nameColumn = 1;
     for (const QJsonValue& value : sheets) {
@@ -417,16 +439,37 @@ QVector<ListTable> cutListTables(const QJsonObject& answer) {
       }
       const QString grain = text(row, "grain") == QStringLiteral("height") ? QObject::tr("Along height")
                                                                            : QObject::tr("Along width");
+      // Its edge banding (mitcad#2604, step 5): the banded edges, the
+      // band's thickness and length over the quantity, and the size to cut
+      // before banding.
+      const QJsonObject banding = row.value(QStringLiteral("edge_banding")).toObject();
+      QString bands;
+      QString beforeBanding;
+      if (!banding.isEmpty()) {
+        QStringList edges;
+        for (const QJsonValue& edge : banding.value(QStringLiteral("edges")).toArray()) {
+          const QString name = edge.toString();
+          const QString number = name.section(QLatin1Char('_'), 1);
+          edges << (name.startsWith(QStringLiteral("height")) ? QObject::tr("Height %1").arg(number)
+                                                               : QObject::tr("Width %1").arg(number));
+        }
+        bands = QObject::tr("%1; %2 mm thick; %3 m")
+                    .arg(edges.join(QStringLiteral(", ")),
+                         millimetresText(banding.value(QStringLiteral("thickness")).toDouble()),
+                         QString::number(row.value(QStringLiteral("banding_length")).toDouble() / 1000.0, 'f', 2));
+        beforeBanding = QStringLiteral("%1 x %2").arg(millimetresText(row.value(QStringLiteral("cut_width")).toDouble()),
+                                                      millimetresText(row.value(QStringLiteral("cut_height")).toDouble()));
+      }
       sheet.rows.append({countText(row.value(QStringLiteral("quantity"))), text(row, "designation"),
                          millimetresText(lengthOf(row.value(QStringLiteral("width")))),
                          millimetresText(lengthOf(row.value(QStringLiteral("height")))),
                          millimetresText(lengthOf(row.value(QStringLiteral("thickness")))), grain,
                          species.isEmpty() ? text(material, "product") : species,
-                         joinery.join(QStringLiteral(", ")),
+                         joinery.join(QStringLiteral(", ")), bands, beforeBanding,
                          QString::number(row.value(QStringLiteral("area")).toDouble(), 'f', 3),
                          QString::number(row.value(QStringLiteral("volume")).toDouble(), 'f', 4),
                          QString::number(row.value(QStringLiteral("board_feet")).toDouble(), 'f', 2),
-                         massText(row.value(QStringLiteral("mass")))});
+                         massText(row.value(QStringLiteral("mass"))), nestedText(row)});
     }
     tables.append(sheet);
   }
@@ -689,6 +732,18 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   QTableWidget* panelsTable = newTable(QStringLiteral("cutListPanels"));
   m_cutTables.append(panelsTable);
   panelsLayout->addWidget(panelsTable);
+  // Shop drawings of the wooden parts (mitcad#2604, step 5): a drawing
+  // with a sheet per part, its joints in its views and notes.
+  auto* shopRow = new QHBoxLayout;
+  auto* shopButton = new QPushButton(tr("&Shop Drawings"));
+  shopButton->setObjectName(QStringLiteral("cutListShopDrawings"));
+  shopButton->setToolTip(tr("Makes a drawing with a sheet for each wooden part, its joints shown and listed"));
+  m_shopNote = new QLabel;
+  m_shopNote->setObjectName(QStringLiteral("cutListShopNote"));
+  shopRow->addWidget(shopButton);
+  shopRow->addWidget(m_shopNote, 1);
+  panelsLayout->addLayout(shopRow);
+  connect(shopButton, &QPushButton::clicked, this, &BuildListsDialog::addShopDrawings);
   cut->addWidget(m_panelsBox, 1);
   m_panelsBox->setVisible(false);
   m_tabs->addTab(cutPage, tr("Cut List"));
@@ -1024,6 +1079,10 @@ void BuildListsDialog::load() {
       qInfo().noquote() << QStringLiteral("Cut list panel: %1 x %2, %3 x %4 x %5 mm, grain %6, joinery %7")
                                .arg(row[0], row[1], row[2], row[3], row[4], row[5],
                                     row[7].isEmpty() ? QStringLiteral("none") : row[7]);
+      // Its edge banding (mitcad#2604, step 5).
+      if (!row[8].isEmpty()) {
+        qInfo().noquote() << QStringLiteral("Cut list panel banding: %1: %2, before banding %3 mm").arg(row[1], row[8], row[9]);
+      }
     }
   }
   // The rows as listed, for editing (mitcad#3538).
@@ -1467,10 +1526,40 @@ void BuildListsDialog::logLayout() {
   // In the main window's coordinates, as the other logged places.
   const QPoint origin = parentWidget()->window()->mapToGlobal(QPoint(0, 0));
   const QPoint at = m_columns->mapToGlobal(m_columns->rect().center()) - origin;
-  const QString line = QStringLiteral("Parts list columns at %1,%2").arg(at.x()).arg(at.y());
-  if (line != m_logged) {
-    m_logged = line;
-    qInfo().noquote() << line;
+  QStringList lines{QStringLiteral("Parts list columns at %1,%2").arg(at.x()).arg(at.y())};
+  // The cells that can be set (mitcad#3538), each by its row's name (its
+  // design's first in the Project scope) and its column, where a double
+  // click edits it; those in sight only.
+  if (m_host != nullptr && !m_parts.isEmpty()) {
+    const QRect viewport = m_partsTable->viewport()->rect();
+    const ListTable& list = m_parts.first();
+    for (int r = 0; r < m_partsTable->rowCount() && r < m_partRows.size(); ++r) {
+      const QJsonObject& row = m_partRows.at(r);
+      const QString name = text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation");
+      const QString design = text(row, "design").isEmpty() ? QString() : text(row, "design") + QLatin1Char('/');
+      for (int c = 0; c < m_partsTable->columnCount(); ++c) {
+        const QTableWidgetItem* item = m_partsTable->item(r, c);
+        if (item == nullptr || !item->flags().testFlag(Qt::ItemIsEditable)) {
+          continue;
+        }
+        const QRect cell = m_partsTable->visualItemRect(item);
+        if (!viewport.contains(cell.center())) {
+          continue;
+        }
+        const QPoint place = m_partsTable->viewport()->mapToGlobal(cell.center()) - origin;
+        lines << QStringLiteral("Build BOM cell %1%2 %3 at %4,%5")
+                     .arg(design, name, list.columns.value(c))
+                     .arg(place.x())
+                     .arg(place.y());
+      }
+    }
+  }
+  const QString logged = lines.join(QLatin1Char('\n'));
+  if (logged != m_logged) {
+    m_logged = logged;
+    for (const QString& line : std::as_const(lines)) {
+      qInfo().noquote() << line;
+    }
   }
 }
 
@@ -1530,6 +1619,25 @@ void BuildListsDialog::loadCutSheets() {
   }
   const int at = m_cutSheet->findData(chosen);
   m_cutSheet->setCurrentIndex(at < 0 ? 0 : at);
+}
+
+void BuildListsDialog::addShopDrawings() {
+  auto* host = dynamic_cast<DocumentHost*>(parentWidget());
+  if (host == nullptr) {
+    return;
+  }
+  QJsonObject result;
+  if (!host->runModelCommand(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("add_shop_drawings")}}, &result)) {
+    m_shopNote->setText(host->lastError());
+    qWarning().noquote() << QStringLiteral("Shop drawings not made: %1").arg(host->lastError());
+    return;
+  }
+  const int sheets = result.value(QStringLiteral("sheets")).toArray().size();
+  m_shopNote->setText(tr("%1: %n sheet(s), one for each part", nullptr, sheets)
+                          .arg(result.value(QStringLiteral("name")).toString()));
+  qInfo().noquote() << QStringLiteral("Shop drawings %1: %2 sheet(s)")
+                           .arg(result.value(QStringLiteral("name")).toString())
+                           .arg(sheets);
 }
 
 void BuildListsDialog::addToCutSheet() {

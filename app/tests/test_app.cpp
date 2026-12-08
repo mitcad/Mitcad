@@ -2440,6 +2440,12 @@ void designZipLogMaskTests() {
   CHECK(masked("Computing Archived Draft.step done in 5 ms") == QStringLiteral("Computing <file>.step done in 5 ms"));
   CHECK(masked("Document tabs shown: 'Open' | 'Archived Draft'") ==
         QStringLiteral("Document tabs shown: '<file>' | '<file>'"));
+  CHECK(masked("Document tab colors: 'Open' teal | 'Archived Draft' amber") ==
+        QStringLiteral("Document tab colors: '<file>' teal | '<file>' amber"));
+  CHECK(masked("Design cue: 'Archived Draft' teal; floating: none") ==
+        QStringLiteral("Design cue: '<file>' teal; floating: none"));
+  CHECK(masked("Floating panels uncovered: browserDock (Archived Draft)") ==
+        QStringLiteral("Floating panels uncovered: browserDock (<file>)"));
   CHECK(masked("Project: no versions My Project at /tmp/My Project") == QStringLiteral("Project: no versions <redacted>"));
   CHECK(masked("Project indicator: My Project, no versions") == QStringLiteral("Project indicator: <redacted>"));
   CHECK(masked("UI not responding for 5 s (last action: command; last line: Recent files: My Project)") ==

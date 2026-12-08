@@ -146,6 +146,7 @@ impl<'de> Deserialize<'de> for CombineTool {
                     OccurrenceLink {
                         source: tool.occurrence,
                         target: tool.context,
+                        position: None,
                     },
                 ))
             }
@@ -613,7 +614,7 @@ impl CombineDef {
 
 /// The tools of a cut or an intersection as one shape: the one tool, or
 /// their union, which must hold material where they do.
-fn united_tools<K: Kernel>(kernel: &K, tools: &[K::Shape]) -> Result<K::Shape, String> {
+pub(crate) fn united_tools<K: Kernel>(kernel: &K, tools: &[K::Shape]) -> Result<K::Shape, String> {
     if let [tool] = tools {
         return Ok(tool.clone());
     }
@@ -868,7 +869,7 @@ pub const CLEARANCE_NO_SOLID: &str =
 /// Copies of the tools grown by the clearance on every side, in the
 /// combine's coordinates (each where it was picked). A tool without a solid
 /// and one the kernel cannot grow fail the combine, the model as it was.
-fn grown_tools<K: Kernel>(
+pub(crate) fn grown_tools<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     tools: &[K::Shape],
     clearance: f64,

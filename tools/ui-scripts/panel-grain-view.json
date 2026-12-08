@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the panel grain in the view UI test (mitcad#3737, tools/ui-scripts/panel-grain-view.mitcad-ui), run on tools/cli/tests/build_panels.mitcad (S1 a 48 x 148 board, S2 a plywood sheet): a joist on edge along Y (C1, O1, DerivedComponent1) and an 18 mm sheet on its top (C2, O2, DerivedComponent2, its body F2.b0), the sheet's body in the built-in Plywood - Birch, whose texture is laid along the grain."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "to": {"point": [0, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_panel", "part": {"source": "S2"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(face_xp)"}}, "thickness": 18},
+  {"expect": {"query": {"query": "bodies"}, "some": {"uid": "F2.b0", "component": "C2"}}},
+  {"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "plywood_birch"},
+  {"expect": {"query": {"query": "bodies"}, "none": {"grain": [0, 1, 0]}}},
+  {"expect": {"query": {"query": "bodies"}, "none": {"grain": [1, 0, 0]}}}
+]

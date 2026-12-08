@@ -109,6 +109,11 @@ public:
   // see-through by its owner, after QScrollArea::setWidget).
   void setContent(QWidget* content, const QMargins& margins = QMargins(8, 4, 8, 8));
   QWidget* content() const { return m_content; }
+  // The content taken out of the card, not deleted (mitcad#3663: the
+  // Timeline moved into a window of its own and back with setContent); the
+  // caller owns it, its parent still the card's until it is given another.
+  // Null when the card has none.
+  QWidget* takeContent();
   // The room around the content changed, the content kept (mitcad#2427: the
   // timeline's card as a bar or as a card of the left column).
   void setContentMargins(const QMargins& margins);

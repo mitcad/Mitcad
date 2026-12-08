@@ -138,7 +138,8 @@ impl<K: Kernel> Document<K> {
                 return Err(unresolved());
             };
             let shape = self.body_shape(*body).ok_or_else(unresolved)?;
-            let placement = self.cam_input_placement(input)?;
+            // On a nest's sheet where its copies lie (mitcad#3362).
+            let placement = self.cam_nest_placement(sf, input)?;
             // Its inverse is its transpose.
             if !placement.is_orthogonal() || !placement.is_finite() {
                 return Err(unresolved());

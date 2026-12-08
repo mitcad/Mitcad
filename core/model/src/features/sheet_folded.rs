@@ -1010,3 +1010,53 @@ impl<K: Kernel> Evaluate<K> for SheetCornerChamferDef {
             .map_err(|e| crate::sheet::folded::worded(ctx, &e))
     }
 }
+
+/// A length a flange's panel draws in the view (mitcad#3717): from
+/// `origin` along `direction` (a unit vector) by the value the panel shows
+/// (mm, the flange's component's coordinates).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SizeArrow {
+    pub origin: [f64; 3],
+    pub direction: [f64; 3],
+}
+
+/// An angle a flange's panel draws in the view (mitcad#3717): about `axis`
+/// through `origin`, right-handed, from `reference` (unit vectors at right
+/// angles); the value turns `reference` onto the wall's direction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SizeRing {
+    pub origin: [f64; 3],
+    pub axis: [f64; 3],
+    pub reference: [f64; 3],
+}
+
+/// Where a flange's sizes are drawn in the view while its panel is open
+/// (mitcad#3717; `crate::sheet::folded::flange_sizes` works them out), each
+/// named as the Flange panel's input it shows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FlangeSizes {
+    /// About the bend's axis at the middle of the bend, from the panel's
+    /// flat continuation (or from the picked Angle From plane's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<SizeRing>,
+    /// Along the wall's side, from where Measured puts the length (the
+    /// tangent line, a virtual sharp, the plane touching the bend's outer
+    /// surface) to the wall's end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<SizeArrow>,
+    /// Along the edge, from its start to where the flange starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<SizeArrow>,
+    /// Along the edge, from its end back to where the flange ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<SizeArrow>,
+    /// Across the relief on the bend's start line, from the bend's end
+    /// away from the flange.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relief_width: Option<SizeArrow>,
+    /// Along the relief's middle, from the bend's start line on the face
+    /// (where the bend starts) to the relief's tip; a Round relief's half
+    /// circle lies inside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relief_depth: Option<SizeArrow>,
+}

@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# A geometric constraint's accepted picks in Preferences › Display ›
+# Selection color (mitcad#3648, GitHub mitcad/Mitcad#1243), the pending
+# pick in Hover color (the default magenta #e040e0), on
+# sketch-constraint-pick-color.json: a construction arc (centre (0, 5),
+# radius 20, its right end at (20, 5)), a construction line at x = 30 from
+# y -20 to 20, and two plain lines L3 from (-30, -15) to (-10, -12) and L4
+# from (-30, -25) to (-10, -20).
+#   ${MITCAD_TEST_SELECTION}: the Selection color this run chooses;
+#   ${MITCAD_TEST_BACKGROUND}: the view's background, light or dark (View ›
+#   Light Background or Dark Background), and
+#   ${MITCAD_TEST_BACKGROUND_SETTING} the view/background it saves (1 for
+#   light, 3 for dark).
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation of Sketch1 and sets MITCAD_TEST_PREFERENCES_DONE, the key that
+# closes Preferences keeping the changes (Return for OK, ctrl+w for the
+# macOS Settings window).
+#   1. Selection color typed into the color dialog's HTML field, saved.
+#   2. The background chosen; Sketch1 edited.
+#   3. Tangent with the arc selected first: the arc is its first pick, in
+#      the Selection color; the line under the pointer in the hover's
+#      magenta, the pick's colour unchanged; Esc drops the pick.
+#   4. Tangent by clicks: the arc clicked near its right end is painted in
+#      the Selection color, the line hovered in magenta; Esc drops the
+#      pick; the arc and the line clicked add the Tangent and clear the
+#      picks.
+#   5. Sketch Dimension keeps the command input's green #2ca02c for L3.
+#   6. Parallel in stages: L3 clicked in the Selection color, L4 hovered in
+#      magenta and clicked, the Parallel added, the picks cleared.
+wait-idle
+
+# 1. Selection color: the color dialog's HTML field, OK in both.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget selectionColor
+key space
+focus-dialog '^Selection Color$'
+key alt+h
+type '${MITCAD_TEST_SELECTION}'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences selection color chosen: ${MITCAD_TEST_SELECTION:re}$'
+focus-widget selectedLineWidth
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: selection color ${MITCAD_TEST_SELECTION:re}, line width normal$'
+expect-setting view/selectionColor '${MITCAD_TEST_SELECTION}'
+wait-idle
+
+# 2. The background, then Sketch1 edited.
+command view.environment.${MITCAD_TEST_BACKGROUND}
+expect-setting view/background ${MITCAD_TEST_BACKGROUND_SETTING}
+wait-idle
+mark
+ENTER_SKETCH
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+mark
+command view.fit
+wait-log '^Fit: ' 30
+wait-idle
+expect-ever '^Sketch overlay highlight look: 4 px, selection color ${MITCAD_TEST_SELECTION:re}$'
+expect-ever '^Sketch overlay hover color: #e040e0$'
+
+# 3. The arc selected, then Tangent takes it as its first pick.
+mark
+sketch-click 18.794 11.84
+expect-selection 1 0
+mark
+command sketch.constraint.tangent
+wait-log '^Sketch tool Tangent$'
+wait-log '^Tangent takes the selection as its picks: c[0-9]+$'
+wait-log '^Sketch overlay picks: c[0-9]+ in ${MITCAD_TEST_SELECTION:re}$'
+expect-selection 0 0
+mark
+sketch-move 30 -10
+wait-log '^Sketch overlay hover: c[0-9]+ in #e040e0$' 30
+expect-no-log '^Sketch overlay picks: '
+mark
+key Escape
+wait-log '^Sketch overlay picks: none$'
+expect-no-log 'gives back the selection'
+expect-no-log '^Sketch tool ended: '
+wait-idle
+
+# 4. Tangent by clicks, in the same tool: the arc near its right end.
+mark
+sketch-click 18.794 11.84
+wait-log '^Sketch overlay picks: c[0-9]+ in ${MITCAD_TEST_SELECTION:re}$'
+mark
+sketch-move 30 -10
+wait-log '^Sketch overlay hover: c[0-9]+ in #e040e0$' 30
+expect-no-log '^Sketch overlay picks: '
+mark
+key Escape
+wait-log '^Sketch overlay picks: none$'
+wait-idle
+mark
+sketch-click 18.794 11.84
+wait-log '^Sketch overlay picks: c[0-9]+ in ${MITCAD_TEST_SELECTION:re}$'
+sketch-click 30 -10
+wait-log '^Added constraint tangent ' 30
+wait-log '^Sketch overlay picks: none$'
+wait-idle
+mark
+key Escape
+wait-log '^Sketch tool ended: Tangent$'
+wait-idle
+
+# 5. Sketch Dimension: its pick in the command input's green, as before.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click -20 -13.5
+wait-log '^Sketch overlay picks: c[0-9]+ in #2ca02c$'
+mark
+key Escape
+wait-log '^Sketch overlay picks: none$'
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+
+# 6. Parallel in stages: L3, then L4.
+mark
+command sketch.constraint.parallel
+wait-log '^Sketch tool Parallel$'
+sketch-click -20 -13.5
+wait-log '^Sketch overlay picks: c[0-9]+ in ${MITCAD_TEST_SELECTION:re}$'
+mark
+sketch-move -20 -22.5
+wait-log '^Sketch overlay hover: c[0-9]+ in #e040e0$' 30
+expect-no-log '^Sketch overlay picks: '
+mark
+sketch-click -20 -22.5
+wait-log '^Added constraint parallel ' 30
+wait-log '^Sketch overlay picks: none$'
+wait-idle
+mark
+key Escape
+wait-log '^Sketch tool ended: Parallel$'
+wait-idle
+
+expect-never 'TestDriver: FAIL'

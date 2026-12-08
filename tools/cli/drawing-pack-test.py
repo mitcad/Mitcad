@@ -34,6 +34,7 @@ Plate's STEP and drawings (none), Spacer's 3MF; prefix DP-7, stamp
 """
 
 import argparse
+import difflib
 import hashlib
 import json
 import os
@@ -223,7 +224,12 @@ def main():
     single_step = os.path.join(single_folder, named("assembly", "step"))
     run(cli, ["export", designs["assembly"], single_step])
     if step_data(single_step) != step_data(file("assembly", "step")):
-        sys.exit("the pack's assembly STEP is not Export's")
+        # Where they part (mitcad#3747: the parts' colours once came in
+        # either order).
+        diff = difflib.unified_diff(step_data(single_step).splitlines(),
+                                    step_data(file("assembly", "step")).splitlines(),
+                                    "export", "pack", n=1, lineterm="")
+        sys.exit("the pack's assembly STEP is not Export's:\n" + clipped("\n".join(diff)))
     run(cli, ["compare-step", designs["assembly"], file("PL-100 (2)", "step"), "--body", "F2.b0",
               "--max-relative", "1e-6"])
     single_pdf = os.path.join(work, "single.pdf")

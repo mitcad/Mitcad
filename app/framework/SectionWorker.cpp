@@ -161,6 +161,10 @@ bool SectionWorker::busyWith(Kind kind) const {
   return m_waitingPreview.has_value();
 }
 
+bool SectionWorker::runs(Kind kind) const {
+  return m_current && m_current->kind == kind && !m_current->stop->cancel_requested();
+}
+
 bool& SectionWorker::stoppedOf(Stopped& stopped, Kind kind) {
   switch (kind) {
   case Kind::View:

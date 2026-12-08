@@ -194,13 +194,19 @@ fn is_line(edge: &MaterialEdge) -> bool {
 }
 
 /// The boundary of a picked wall: its panel, curve and, when the curve has
-/// several pieces there, the piece nearest the point picked.
+/// several pieces there, the piece nearest the point picked. When the
+/// piece's number does not tell it from the others (the stretches on both
+/// sides of a partial flange, mitcad#3726), a point of the chart in its
+/// middle does (`at` of the reference). Without a point picked, `stored`
+/// (the boundary an edit loaded, on the same wall) chooses the piece, and
+/// a stored piece that is gone is refused in words.
 fn boundary(
     state: &SheetState,
     thickness: f64,
     domain: SheetDomainRef,
     curve: &SheetCurveId,
     at: Option<[f64; 3]>,
+    stored: Option<&BoundaryRef>,
 ) -> Result<Value, String> {
     let SheetDomainRef::Panel(panel) = domain else {
         return Ok(Value::Null); // bends have no boundary references
@@ -216,26 +222,42 @@ fn boundary(
             label(domain)
         ));
     }
-    let chosen = if pieces.len() == 1 {
-        Some(pieces[0])
-    } else {
-        chart_uv(patch, at, thickness).and_then(|uv| {
-            pieces
-                .iter()
-                .min_by(|a, b| distance(&a.curve, uv).total_cmp(&distance(&b.curve, uv)))
-                .copied()
-        })
+    let picked = chart_uv(patch, at, thickness);
+    let kept = stored.filter(|s| s.panel == panel && &s.curve == curve);
+    let (chosen, reference) = match (picked, kept) {
+        (None, Some(kept)) => (
+            Some(super::folded::boundary(state, kept)?),
+            serde_json::to_value(kept).map_err(|e| e.to_string())?,
+        ),
+        _ => {
+            let chosen = if pieces.len() == 1 {
+                Some(pieces[0])
+            } else {
+                picked.and_then(|uv| {
+                    pieces
+                        .iter()
+                        .min_by(|a, b| distance(&a.curve, uv).total_cmp(&distance(&b.curve, uv)))
+                        .copied()
+                })
+            };
+            let reference = picked_reference(state, panel, curve, pieces.len(), chosen);
+            (
+                chosen,
+                serde_json::to_value(reference).map_err(|e| e.to_string())?,
+            )
+        }
     };
-    let mut reference = json!({"panel": panel, "curve": curve});
-    if pieces.len() > 1
-        && let Some(edge) = chosen
-    {
-        reference["piece"] = json!(edge.piece.piece);
-    }
+    // Without a point picked on a wall of several pieces, whether they are
+    // all straight: the Flange then refuses the choice in the model's
+    // words (pick the piece again), not as a curved edge.
+    let straight = match chosen {
+        Some(edge) => is_line(edge),
+        None => pieces.iter().all(|e| is_line(e)),
+    };
     let mut answer = json!({
         "boundary": reference,
         "pieces": pieces.len(),
-        "straight": chosen.is_some_and(is_line),
+        "straight": straight,
     });
     // Where a flange's offsets and widths are measured from (mitcad#242):
     // the boundary's ends on the front surface along the canonical axial
@@ -263,6 +285,48 @@ fn boundary(
         }
     }
     Ok(answer)
+}
+
+/// The reference of the picked piece `chosen` of `curve` (one of `pieces`
+/// on the wall): its piece number when there are several, and a point of
+/// the chart in its middle when the number alone leaves the sheet features
+/// several pieces to choose from (mitcad#3726: a trim leaves the stretches
+/// on both sides of a partial flange with one number and one range).
+fn picked_reference(
+    state: &SheetState,
+    panel: PanelId,
+    curve: &SheetCurveId,
+    pieces: usize,
+    chosen: Option<&MaterialEdge>,
+) -> BoundaryRef {
+    let mut reference = BoundaryRef {
+        panel,
+        curve: curve.clone(),
+        piece: None,
+        range: None,
+        at: None,
+    };
+    let Some(edge) = chosen.filter(|_| pieces > 1) else {
+        return reference;
+    };
+    reference.piece = Some(edge.piece.piece);
+    let resolves = |r: &BoundaryRef| {
+        super::folded::boundary(state, r).is_ok_and(|found| std::ptr::eq(found, edge))
+    };
+    if !resolves(&reference)
+        && let Ok(middle) = edge
+            .curve
+            .point(0.5 * (edge.curve.range.first + edge.curve.range.last))
+    {
+        let placed = BoundaryRef {
+            at: Some(middle),
+            ..reference.clone()
+        };
+        if resolves(&placed) {
+            return placed;
+        }
+    }
+    reference
 }
 
 /// The corner where the walls along two curves of a panel meet: the
@@ -463,7 +527,7 @@ pub fn boundary_at(
         ));
     };
     let middle = std::array::from_fn(|i| 0.5 * (start[i] + end[i]));
-    let mut answer = boundary(state, thickness, *domain, curve, Some(middle))?;
+    let mut answer = boundary(state, thickness, *domain, curve, Some(middle), None)?;
     answer["domain"] = json!(domain);
     answer["surface"] = json!(surface);
     Ok(answer)
@@ -547,6 +611,20 @@ pub fn reference(
     edge: Option<&str>,
     at: Option<[f64; 3]>,
 ) -> Result<Value, String> {
+    reference_kept(state, thickness, face, edge, at, None)
+}
+
+/// [`reference`] with the boundary an edit loaded for the face or edge
+/// (mitcad#3726): without a point picked it chooses the piece of a wall
+/// of several, and a piece that is gone is refused.
+pub fn reference_kept(
+    state: &SheetState,
+    thickness: f64,
+    face: Option<&str>,
+    edge: Option<&str>,
+    at: Option<[f64; 3]>,
+    stored: Option<&BoundaryRef>,
+) -> Result<Value, String> {
     let not_sheet = |name: &str| format!("{name} is not a face or edge of this sheet");
     let mut answer = json!({"body": state.body});
     match (face, edge) {
@@ -558,7 +636,8 @@ pub fn reference(
                 PickedFace::Wall(domain, _) => *domain,
             });
             if let PickedFace::Wall(domain, curve) = &picked
-                && let Value::Object(found) = boundary(state, thickness, *domain, curve, at)?
+                && let Value::Object(found) =
+                    boundary(state, thickness, *domain, curve, at, stored)?
             {
                 answer.as_object_mut().expect("an object").extend(found);
             }
@@ -584,7 +663,9 @@ pub fn reference(
                     if surface == domain =>
                 {
                     answer["domain"] = json!(domain);
-                    if let Value::Object(found) = boundary(state, thickness, *domain, curve, at)? {
+                    if let Value::Object(found) =
+                        boundary(state, thickness, *domain, curve, at, stored)?
+                    {
                         answer.as_object_mut().expect("an object").extend(found);
                     }
                 }

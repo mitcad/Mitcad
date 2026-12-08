@@ -197,6 +197,25 @@ void setBrowserSketchButtonClick(SketchButtonClick click) {
   }
 }
 
+// Edit in Place from a linked component's row (mitcad#3617).
+namespace {
+const char* const kLinkedRowEditSetting = "browser/linkedRowEditInPlace";
+} // namespace
+
+bool browserLinkedRowEditInPlace() { return QSettings().value(QLatin1String(kLinkedRowEditSetting), false).toBool(); }
+
+void setBrowserLinkedRowEditInPlace(bool on) {
+  const QString key = QLatin1String(kLinkedRowEditSetting);
+  if (QSettings().contains(key) && browserLinkedRowEditInPlace() == on) {
+    return;
+  }
+  const bool changed = browserLinkedRowEditInPlace() != on;
+  QSettings().setValue(key, on);
+  if (changed) {
+    emit BrowserPreferencesNotifier::instance().linkedRowEditChanged();
+  }
+}
+
 // The Browser's folds when the active component changes (mitcad#3417).
 namespace {
 const char* const kComponentActivationActionSetting = "browser/componentActivationAction";

@@ -61,6 +61,9 @@ qt_add_executable(mitcad
   # Convert to Features: a placed library part to its own features (mitcad#1815).
   browser/ConvertToFeatures.cpp
   browser/ConvertToFeatures.hpp
+  # Discard History: a component's bodies without their features (mitcad#3720).
+  browser/DiscardHistory.cpp
+  browser/DiscardHistory.hpp
   # File > Design Properties: the design's summary and statistics (mitcad#1088).
   browser/DesignPropertiesDialog.cpp
   browser/DesignPropertiesDialog.hpp
@@ -3526,6 +3529,11 @@ target_sources(mitcad PRIVATE framework/EndFollower.cpp framework/EndFollower.hp
 # the unit test sketch_pick_list.
 target_sources(mitcad PRIVATE sketch/SketchPickList.cpp sketch/SketchPickList.hpp sketch/SketchPickListView.cpp)
 
+# Trace Image (mitcad#2674, app/COMMANDS.md "Trace Image"): an image
+# reference on the sketch's plane traced into sketch curves; its pointer
+# in the view is the command's (CommandDef::sketchPointer).
+target_sources(mitcad PRIVATE commands/TraceImageCommands.cpp)
+
 # Casework in the Build tab's Profile group (mitcad#2604, app/COMMANDS.md
 # "Casework"): a cabinet, a box or a drawer of wooden panels joined by Wood
 # Joints, the model's add_casework.
@@ -3887,3 +3895,110 @@ target_sources(mitcad PRIVATE sketch/SketchOffsetLabels.cpp)
 # comb.
 target_sources(mitcad PRIVATE commands/CurvatureCombAnalysis.cpp commands/CurvatureCombAnalysis.hpp
                sketch/CurvatureCombFields.cpp sketch/CurvatureCombFields.hpp sketch/Sketch3dComb.cpp)
+
+# Linked component editing from the Browser (mitcad#3617, app/COMMANDS.md
+# "Linked component editing from the Browser"): the linked design a row or a
+# refused edit stands for and the source commands offered for it (read by
+# the unit test linked_source_3617), and the message's second button of the
+# linked-source notice.
+target_sources(mitcad PRIVATE files/LinkedSource.cpp files/LinkedSource.hpp framework/MessageButton.hpp)
+
+# Out-of-date whole-assembly views (mitcad#3649, GitHub mitcad/Mitcad#1244):
+# what a view's marker on the sheet, its sheet tab, its panel and the
+# Drawings card say of the placements it does not show (header only).
+target_sources(mitcad PRIVATE drawings/StaleView.hpp)
+
+# View › Panels › Timeline and Timeline in Separate Window (mitcad#3663,
+# GitHub mitcad/Mitcad#1238, app/COMMANDS.md "The Timeline hidden, revealed
+# and in a window of its own"): the Timeline hidden in every window by its
+# key, its strip revealed at the view's bottom edge, and in a window of its
+# own the system tiles (the Floating layout's TimelineWindow, its place read
+# by the unit test timeline_window_place).
+target_sources(mitcad PRIVATE browser/MainWindowTimelinePanel.cpp browser/TimelineWindow.cpp
+               browser/TimelineWindow.hpp browser/TimelineWindowPlace.hpp)
+
+# Panel layouts and design tags (mitcad#3634, GitHub mitcad/Mitcad#1232,
+# app/COMMANDS.md "Panel layouts and design tags"): the captured Docked
+# panel layouts and the designs' own arrangements, the open designs' tag
+# colors on their tabs and floating panels, and Preferences › Display ›
+# Panel layouts; read by the unit test panel_layouts.
+target_sources(mitcad PRIVATE MainWindowPanelLayouts.cpp framework/PanelLayouts.cpp framework/PanelLayouts.hpp
+               framework/DesignTags.cpp framework/DesignTags.hpp view/PanelLayoutsPreference.cpp
+               view/PanelLayoutsPreference.hpp)
+
+# A typed Angle of a Line chain's first line kept as its angle dimension from the
+# sketch's x axis (mitcad#3598, app/COMMANDS.md "The first line's typed angle"):
+# its value and expression, read by the unit test line_axis_angle.
+target_sources(mitcad PRIVATE sketch/LineAxisAngle.cpp sketch/LineAxisAngle.hpp)
+
+# Point Cloud Display (mitcad#3533, GitHub mitcad/Mitcad#1173, app/COMMANDS.md
+# "Point Cloud Display"): a point cloud's point size, colors, opacity and clip
+# for the window's session (a box, a slab about a plane, the open 2D sketch's
+# plane), read by the unit test point_cloud_display.
+target_sources(mitcad PRIVATE MainWindowPointCloudDisplay.cpp view/PointCloudDisplay.cpp view/PointCloudDisplay.hpp)
+
+# Point picks in close-up (mitcad#3544, GitHub mitcad/Mitcad#1191, app/COMMANDS.md
+# "Point picks in close-up"): Move/Copy's Origin Point and Target Point mark the
+# point a click takes, and a press held still shows a close-up twice as large
+# beside the pick list; its place read by the unit test pick_close_up.
+target_sources(mitcad PRIVATE view/PickCloseUp.cpp view/PickCloseUp.hpp view/PickCloseUpPlace.cpp
+               view/PickCloseUpPlace.hpp view/PointPickCueView.cpp)
+
+# CNC › Setup › Nest Parts… and Export Nest PDF… (mitcad#3362, GitHub
+# mitcad/Mitcad#1127, app/COMMANDS.md "Nest Parts"): the parts laid out on
+# stock sheets by the model's nest_parts with a setup per sheet, and the
+# job's PDF with a page per sheet.
+target_sources(mitcad PRIVATE cam/MainWindowCamNest.cpp cam/NestPartsDialog.cpp cam/NestPartsDialog.hpp)
+
+# WebP, SVG and PDF references in the chat (mitcad#3550, GitHub
+# mitcad/Mitcad#1193, docs/ai-chat.md "Pictures of your own"): decoded (WebP
+# through Qt's image plugin of the qtimageformats module) or rendered (SVG
+# through Qt SVG, a PDF file's chosen pages through Qt PDF) into the
+# message's PNG or JPEG pictures; read by the unit test chat_references.
+# Qt PDF (the qtpdf module, LGPL-3.0 as Qt, linked dynamically; it holds
+# PDFium, BSD-3-Clause) is optional: a Qt without it builds, and the panel
+# then says that this build cannot read PDF files.
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS Pdf)
+target_sources(mitcad PRIVATE agent/ChatReferences.cpp agent/ChatReferences.hpp)
+if(TARGET Qt6::Pdf)
+  target_link_libraries(mitcad PRIVATE Qt6::Pdf)
+  target_compile_definitions(mitcad PRIVATE MITCAD_QT_PDF)
+  message(STATUS "Chat references: PDF pages through Qt PDF")
+else()
+  message(STATUS "Chat references: no Qt PDF (the qtpdf module): PDF files are refused with the reason")
+endif()
+
+# Measure's live readout in the view (mitcad#3551, GitHub mitcad/Mitcad#1200,
+# app/COMMANDS.md "Measure's readout in the view"): the signed components as
+# axis-colored lines, the marks 1 and 2 and the callouts over the view, with
+# hover both ways, drags and Copy; the readout read by the unit test
+# measure_readout.
+target_sources(mitcad PRIVATE framework/MeasureReadout.cpp framework/MeasureReadout.hpp view/MeasureReadoutOverlay.cpp
+               view/MeasureReadoutOverlay.hpp)
+
+# Start action (mitcad#3546, GitHub mitcad/Mitcad#1198, app/COMMANDS.md
+# "Start action"): what an ordinary launch does after the Start page shows,
+# Preferences › General's choice; read by the unit test start_action.
+target_sources(mitcad PRIVATE files/StartAction.cpp files/StartAction.hpp)
+
+# The piece Trim removes and Break splits off around a pick (mitcad#3681,
+# app/COMMANDS.md "Trim"): the model's rule (crossing curves and the sketch
+# points lying on the curve) for the tools' preview; read by the unit test
+# sketch_trim_piece against the model's cases.
+target_sources(mitcad PRIVATE sketch/TrimPiece.cpp sketch/TrimPiece.hpp)
+
+# Measure's sketch curves (mitcad#3702, GitHub mitcad/Mitcad#1227, app/COMMANDS.md
+# "Measure's sketch curves, chains and coordinates"): a curve's facts off the
+# shape the view shows, the Design or Sketch frame and a chain's order; read
+# by the unit test measure_curves.
+target_sources(mitcad PRIVATE framework/MeasureCurves.cpp framework/MeasureCurves.hpp)
+
+# The parts nested on the visible nest setups' sheets in the 3D view
+# (mitcad#3698, app/COMMANDS.md "Nest Parts"): drawn where the nest places
+# them and picked as their sources.
+target_sources(mitcad PRIVATE cam/MainWindowCamNestView.cpp)
+
+# The copies of a component's body drawn instanced (mitcad#3742,
+# docs/architecture.md, the bodies' display): one shared presentation per body
+# and look, a placement per copy, one displayed object per set.
+target_sources(mitcad PRIVATE view/InstancedCopies.cpp view/InstancedCopies.hpp)

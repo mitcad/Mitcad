@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design extend-setback-to.mitcad-ui saved (mitcad#3735): Extend1 (F7) sets the wall's top back 5 and Extend2 (F8) runs its bottom down to the block's top face, which depth -13 put at z = -3: the wall 40 x 18 (720 mm2); Extend2 keeps the face as its object."},
+  {"expect": {"feature": "F7", "status": "ok"}},
+  {"expect": {"feature": "F8", "status": "ok"}},
+  {"expect": {"parameter": "depth", "value": -13}},
+  {"expect": {"body": "F2.b0", "area": 720}},
+  {"expect": {"query": {"query": "feature", "uid": "F8"}, "result": {"def": {"to": {"body": "F6.b0"}}}}}
+]

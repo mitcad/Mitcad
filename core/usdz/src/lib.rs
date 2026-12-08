@@ -162,6 +162,10 @@ pub struct Material {
     pub emissive_color: [f64; 3],
     /// Index into [`Scene::images`]: the diffuse colour's texture.
     pub texture: Option<usize>,
+    /// The texture's colour multiplied by it (mitcad#3712: the
+    /// appearance's tint, linear), written as the texture's `scale`;
+    /// none: white.
+    pub tint: Option<[f64; 3]>,
 }
 
 impl Default for Material {
@@ -177,6 +181,7 @@ impl Default for Material {
             clearcoat_roughness: 0.01,
             emissive_color: [0.0; 3],
             texture: None,
+            tint: None,
         }
     }
 }

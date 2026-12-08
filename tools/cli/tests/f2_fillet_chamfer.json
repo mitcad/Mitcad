@@ -167,7 +167,7 @@
   {"expect": {"feature": "Rolling", "status": "ok", "body": "F36.b0", "volume": 47899.467, "tolerance": 1e-5, "faces": 10,
     "has_face": "F37:corner(V{F36:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F36:side(c1[c4,c2])|F36:side(c2[c1,c3])})"}},
 
-  {"comment": "cha_corner_chamfer and cha_corner_blend (K90): Sketch13 F38, Extrude13 F39 at (1200, 0); the three edges at (1260, 0, 20) 2 mm with OCCT's corner face, then with a blend corner (the bevels stop 3 mm from the vertex, a patch between them; the volume measured)."},
+  {"comment": "cha_corner_chamfer and cha_corner_blend (K90): Sketch13 F38, Extrude13 F39 at (1200, 0); the three edges at (1260, 0, 20) 2 mm with OCCT's corner face, then with a blend corner (mitcad#3693: the bevels stop 4 mm from the vertex, the plane x - y + z = 1274 across them; the volume of that polyhedron, 48000 - 248)."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F38", "corner": [1200, 0], "width": 60, "height": 40},
   {"cmd": "add_feature", "def": {"type": "extrude",
@@ -184,7 +184,7 @@
                "E{F39:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F39:side(c1[c4,c2])}",
                "E{F39:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F39:side(c2[c1,c3])}"],
      "size": {"type": "equal_distance", "distance": 2}}], "corner": "blend"}},
-  {"expect": {"feature": "Corner", "status": "ok", "body": "F39.b0", "volume": 47769.27, "tolerance": 1e-5, "faces": 10,
+  {"expect": {"feature": "Corner", "status": "ok", "body": "F39.b0", "volume": 47752.0, "tolerance": 1e-5, "faces": 10,
     "has_face": "F40:corner(V{F39:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F39:side(c1[c4,c2])|F39:side(c2[c1,c3])})"}},
 
   {"comment": "fil_edge_overflow (mitcad#121): Sketch14 F41, Extrude14 F42 at (1300, 0), 60 x 40 x 20; its top front edge rounded 30 mm, wider than the 20 mm front: the ball touches the top and rolls on the bottom front edge, the front face vanishes (the rounding takes its name, so the bottom front edge, now between the rounding and the bottom, keeps its name). The centre lies 30 below the top, c = sqrt(800) behind the front; the section left under the arc is the integral of sqrt(900 - u^2) - 10 over [-c, 0], so the volume is 48000 - (20 c - (450 asin(c / 30) - 5 c)) 60."},

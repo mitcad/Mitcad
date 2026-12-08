@@ -71,6 +71,13 @@
 #      of core/model-base/textures' files) and gives the wood's base colour
 #      as JPEG; the AppImage opens the saved design and its view draws the
 #      board with its texture.
+#   2f. A tapered Extrude with the bundled mitcad-cli (mitcad#2881): when
+#      MITCAD_MITCAD_REPORTED has the reported outlines of GitHub #811
+#      (github-811/), `MitCad.AppImage cli run` previews and adds Extrudes
+#      of them, 1 degree over 10 mm and over 100 mm, where OCCT's face merge
+#      once ended the process: valid solids or the taper's error in words,
+#      the cli exiting normally (tools/cli/taper-many-edges-reported-test.py
+#      --packaged; skipped without the design).
 #   3. The automatic update (docs/updates.md): the AppImage, taking itself
 #      for 0.0.0 (MITCAD_TEST_VERSION), finds a release whose manifest signs
 #      this AppImage as the linux-x64 download (linux-arm64 on aarch64;
@@ -791,6 +798,33 @@ UI_GDB=0 UI_APP=$COPY ui_start_app --open "$WORK/woods.mitcad"
 ui_expect_log "Opened $WORK/woods.mitcad" "the AppImage opened the design"
 ui_expect_log "View textured body F1.b0: 1 textured looks" "the AppImage's view draws the board in Wood - Birch with its texture"
 ui_stop_app
+
+echo "--- 2f. A tapered Extrude of a reported design with the AppImage's mitcad-cli (mitcad#2881)"
+# The reported outlines of GitHub mitcad/Mitcad#811 and #928, when the
+# private test files have them (MITCAD_MITCAD_REPORTED, github-811/; never
+# committed): tools/cli/taper-many-edges-reported-test.py --packaged runs
+# `MitCad.AppImage cli` with an empty environment through a wrapper, on two
+# outlines at 10 mm and 1 degree (two valid solids) and one outline at
+# 100 mm, where the taper's walls meet and OCCT's face merge once ended the
+# packaged process (an OCCT library calling the executable's throwing copy
+# of gp_Dir's constructor, section 1's own-functions check): the preview and
+# the Extrude build valid solids or fail with the taper's error in words,
+# and the cli exits normally. Skipped without the design.
+{
+  echo '#!/bin/bash'
+  printf 'exec env -i DISPLAY=%q HOME=%q PATH=/usr/bin:/bin MITCAD_NO_UPDATE_CHECK=1 TMPDIR=%q' \
+    "$DISPLAY" "$WORK/home" "$TMPDIR"
+  if [ -n "${APPIMAGE_EXTRACT_AND_RUN:-}" ]; then printf ' APPIMAGE_EXTRACT_AND_RUN=1'; fi
+  printf ' %q cli "$@"\n' "$COPY"
+} > "$WORK/packaged-cli"
+chmod 755 "$WORK/packaged-cli"
+if taper=$(PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/tools/cli/taper-many-edges-reported-test.py" \
+  --cli "$WORK/packaged-cli" --work "$WORK/taper" --packaged 2>&1); then
+  grep -E '^ok|skipped' <<< "$taper" | sed 's/^/     /'
+  echo "ok   MitCad.AppImage cli: the reported tapered Extrudes build or fail in words, the cli goes on"
+else
+  ui_fail "MitCad.AppImage cli: the tapered Extrude of the reported design: $(tail -5 <<< "$taper")"
+fi
 
 echo "--- 3. The AppImage updates itself"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=localhost \

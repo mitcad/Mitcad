@@ -95,12 +95,28 @@ QString pointCloudsLog(const std::vector<PointCloudDrawn>& drawn) {
   }
   QStringList parts;
   for (const PointCloudDrawn& cloud : drawn) {
-    parts << QStringLiteral("%1 %2 points%3")
+    // A look of Point Cloud Display's other than the default's
+    // (mitcad#3533); the default's line as before.
+    QStringList look;
+    if (cloud.pointSize != 2.0) {
+      look << QStringLiteral("%1 px").arg(cloud.pointSize);
+    }
+    if (cloud.opacity < 1.0) {
+      look << QStringLiteral("%1% opaque").arg(qRound(cloud.opacity * 100.0));
+    }
+    if (cloud.color.isValid()) {
+      look << QStringLiteral("one color");
+    } else if (cloud.themeColor) {
+      look << QStringLiteral("theme color");
+    }
+    parts << QStringLiteral("%1 %2 points%3%4%5")
                  .arg(cloud.name)
                  .arg(static_cast<qulonglong>(cloud.count()))
                  .arg(cloud.unmeasured       ? QStringLiteral(" not measured")
                       : cloud.colors.empty() ? QString()
-                                             : QStringLiteral(" coloured"));
+                                             : QStringLiteral(" coloured"))
+                 .arg(cloud.clipped ? QStringLiteral(" clipped") : QString())
+                 .arg(look.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(look.join(QStringLiteral(", "))));
   }
   return QStringLiteral("Point clouds drawn: ") + parts.join(QStringLiteral(", "));
 }

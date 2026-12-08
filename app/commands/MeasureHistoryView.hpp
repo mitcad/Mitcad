@@ -9,6 +9,7 @@
 #include <QWidget>
 
 class QAction;
+class QCheckBox;
 class QListWidget;
 class QListWidgetItem;
 class QMenu;
@@ -21,6 +22,10 @@ class MeasureHistory;
 
 // The Measure panel's section under its result (mitcad#648, mitcad#1010;
 // app/COMMANDS.md "Measure's panel" and "Measure's history"):
+//
+//   - Show Δx Δy Δz in the View (mitcad#3551), a check kept in the local
+//     settings: the components' lines and callouts of Measure's readout
+//     over the view ("Measure Show Δx Δy Δz in the View on|off");
 //
 //   - the history, folded when the panel opens: its header "History (n)"
 //     unfolds it, its ⋯ menu has Copy All and Clear; one line a row,
@@ -44,6 +49,9 @@ public:
   struct Actions {
     std::function<void(int number)> show; // a row clicked, or its Show
     std::function<void()> clear;          // Clear chosen
+    // Show Δx Δy Δz in the View turned on or off (mitcad#3551; the setting
+    // is saved already).
+    std::function<void(bool shown)> componentsShown;
   };
 
   explicit MeasureHistoryView(const MeasureHistory& history, QWidget* parent = nullptr);
@@ -70,6 +78,7 @@ private:
 
   const MeasureHistory& m_history;
   Actions m_actions;
+  QCheckBox* m_components = nullptr; // Show Δx Δy Δz in the View (mitcad#3551)
   QToolButton* m_toggle = nullptr; // "History (n)": folds the history
   QToolButton* m_more = nullptr;   // ⋯: Copy All, Clear
   QListWidget* m_list = nullptr;

@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 
 #include "mitcad_bridge/lib.h"
@@ -256,5 +257,42 @@ void resetHidePlanesWhileSketching() {
     emit SketchPreferenceNotifier::instance().hidePlanesChanged(after);
   }
 }
+
+} // namespace mitcad::sketch
+
+// Show sketch points (mitcad#3625).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kShowSketchPointsSetting = "sketch/showSketchPoints";
+
+// The palette's Show points since the start, when it was changed: for the
+// session only, in every document window.
+std::optional<bool>& sessionPoints() {
+  static std::optional<bool> points;
+  return points;
+}
+
+} // namespace
+
+bool showSketchPoints() { return QSettings().value(QLatin1String(kShowSketchPointsSetting), false).toBool(); }
+
+void saveShowSketchPoints(bool on) {
+  const bool before = showSketchPoints();
+  QSettings().setValue(QLatin1String(kShowSketchPointsSetting), on);
+  if (on != before) {
+    followShowSketchPoints();
+  }
+}
+
+void followShowSketchPoints() {
+  sessionPoints().reset();
+  emit SketchPreferenceNotifier::instance().sketchPointsChanged(showSketchPoints());
+}
+
+bool sessionShowPoints() { return sessionPoints().value_or(showSketchPoints()); }
+
+void setSessionShowPoints(bool on) { sessionPoints() = on; }
 
 } // namespace mitcad::sketch

@@ -65,7 +65,8 @@ fn frame_json(frame: &Transform) -> Value {
 
 /// A mount as the answers give it: `name`, `kind`, `joint` and a grid's
 /// or foot's `pitch`, `cells`, `footprint`, `height`, the numbers its
-/// values give with the design's parameters now (mitcad#2691).
+/// values give with the design's parameters now (mitcad#2691,
+/// mitcad#2949).
 pub(crate) fn spec_json(spec: &MountSpec) -> Value {
     let mut value = json!({"name": spec.name, "kind": spec.kind.as_str(),
                            "joint": spec.joint.as_str()});
@@ -78,7 +79,7 @@ pub(crate) fn spec_json(spec: &MountSpec) -> Value {
     if let Some(footprint) = spec.footprint_counts() {
         value["footprint"] = json!(footprint);
     }
-    if let Some(height) = spec.height {
+    if let Some(height) = spec.height_mm() {
         value["height"] = json!(height);
     }
     value

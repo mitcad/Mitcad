@@ -15,8 +15,9 @@
 namespace mitcad {
 
 // Remembered values of command panels (mitcad#1028, app/COMMANDS.md
-// "Remembered values"): a value or choice input marked so
-// (InputDef::withRemembered; choices since mitcad#1868) starts a new
+// "Remembered values"): a value, choice or check input marked so
+// (InputDef::withRemembered; choices since mitcad#1868, checks since
+// mitcad#3642: "on" or "off") starts a new
 // feature's panel with what was given in it on that command's last OK,
 // from any design, kept in the local settings ("commands/<command
 // id>/<input id>", commands/solid.fillet/radius=3 mm,
@@ -62,8 +63,17 @@ PanelStart panelStartText(const QString& command, const QString& input, const QS
 PanelStart panelStartChoice(const QString& command, const QString& input, const QString& defaultChoice,
                             const QStringList& offered);
 
+// A check marked to remember (mitcad#3642: Extrude's Manual Profile
+// Selection): "on" or "off" (rememberedCheckText) as kept on the
+// command's last OK, otherwise the default's, without an error.
+PanelStart panelStartCheck(const QString& command, const QString& input, bool defaultChecked);
+
+// The text a check is kept as: "on" or "off".
+QString rememberedCheckText(bool checked);
+
 // A panel ended: on a new feature's OK (committed, not editing) the fields
-// given, (input id, rememberedText or a choice's option id) pairs, are
+// given, (input id, rememberedText, a choice's option id or a check's
+// rememberedCheckText) pairs, are
 // kept, an empty text left as it was; Cancel or an edit keeps nothing.
 void rememberPanelValues(const QString& command, const QVector<QPair<QString, QString>>& fields,
                          bool committed, bool editing);

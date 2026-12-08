@@ -461,10 +461,13 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "set_marker", "position": 2}]
         }),
         "set_units" => json!({
-            "description": "Sets the design's length unit and, optionally, the decimal places sketch lengths are shown with in each length unit (4 for a unit without a choice of its own; only the displayed texts change, never values). One undo step. Result: changed (the parameters whose values changed).",
+            "description": "Sets the design's length unit and, optionally, the decimal places sketch lengths are shown with in each length unit (4 for a unit without a choice of its own), whether decimal lengths drop trailing zeros, and the places and trailing zeros of sketch angles (only the displayed texts change, never values). One undo step. Result: changed (the parameters whose values changed).",
             "properties": {
                 "length": {"type": "string", "minLength": 1, "description": "A length unit: mm, cm, m, in, ft"},
-                "sketch_length_decimals": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 12}, "description": "Decimal places by length unit, e.g. {\"mm\": 4, \"in\": 5}"}
+                "sketch_length_decimals": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 12}, "description": "Decimal places by length unit, e.g. {\"mm\": 4, \"in\": 5}"},
+                "sketch_length_trim": {"type": "boolean", "description": "Decimal sketch lengths without trailing zeros (12.5 instead of 12.5000, 25 for a whole value), one choice for every length unit"},
+                "sketch_angle_decimals": {"type": "integer", "minimum": 0, "maximum": 12, "description": "Decimal places of sketch angles in degrees (4 by default)"},
+                "sketch_angle_trim": {"type": "boolean", "description": "Sketch angles without trailing zeros"}
             },
             "required": ["length"],
             "examples": [{"cmd": "set_units", "length": "mm"}, {"cmd": "set_units", "length": "in", "sketch_length_decimals": {"in": 5}}]

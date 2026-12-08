@@ -81,3 +81,25 @@ mod drag_start_conflict_3345_tests;
 // The release check of a drag reached on its own, flexed placements
 // included (mitcad#3473).
 mod drag_release_refused_3473_tests;
+// A Rigid Joint made in the root moves only its moving side's top-level
+// occurrence; a pattern's copies stay as their pattern places them
+// (mitcad#3594).
+mod independent_placements_3594_tests;
+// Assembly Pose: occurrences posed for the session apart from the design
+// (mitcad#3494).
+mod assembly_pose_3494_tests;
+// A grid's free height as a value of the parameters, and a linked design
+// inserted again onto a grid with a height (mitcad#2949).
+mod grid_height_param_2949_tests;
+// A drag along a Planar joint of a block sketched on a face of the other
+// keeps where it leaves it (mitcad#3596).
+mod linked_sketch_drag_3596_tests;
+// Positions of an assembly: projections that see a moving assembly in
+// saved Positions, from one assembly definition (mitcad#3395).
+mod assembly_positions_3395_tests;
+// Constraint rows a later Move or captured position moves off are marked
+// with it and warn on their sets (mitcad#3727).
+mod constraint_moved_off_3727_tests;
+// Positions of an assembly that keep the joint values inside flexible
+// occurrences (mitcad#3705).
+mod assembly_positions_flexible_3705_tests;

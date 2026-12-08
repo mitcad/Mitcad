@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <utility>
+#include <vector>
 
 #include <QAction>
 #include <QClipboard>
@@ -23,6 +25,7 @@
 
 #include "Dialogs.hpp"
 #include "GlassCard.hpp"
+#include "Theme.hpp"
 
 namespace mitcad {
 
@@ -33,8 +36,74 @@ namespace mitcad {
 // included (mitcad#2956, GitHub mitcad/Mitcad#960): a container that lays
 // out by the hints rather than by heightForWidth gave a value under its
 // name one line, and the next row covered it at Windows' text size 175 %.
+// The names of a group's rows share one column (Column); a name too long
+// for it at the width there is keeps its own width, its value after it on
+// its line (mitcad#3723).
 class ValueLine : public QWidget {
 public:
+  // The name column of a group's rows at a width: as wide as its widest
+  // name where every value fits beside it; where one does not, the widest
+  // name that keeps as many rows on one line as any narrower column does,
+  // a longer name past it with its value after it (mitcad#3723: Measure's
+  // "Total boundary length" put a pick's Area under its name in the
+  // panel's default width). Read from the labels as they are now, so that
+  // a changed font or text counts.
+  class Column {
+  public:
+    void add(const QLabel* name, const QLabel* value) { m_rows.push_back({name, value}); }
+    // The widest name: the column the rows want.
+    int widest() const {
+      int widest = 0;
+      for (const Entry& entry : m_rows) {
+        if (entry.name) {
+          widest = std::max(widest, entry.name->sizeHint().width());
+        }
+      }
+      return widest;
+    }
+    // The column at `width`, `gap` between a name and its value.
+    int at(int width, int gap) const {
+      std::vector<int> names;
+      for (const Entry& entry : m_rows) {
+        if (entry.name) {
+          names.push_back(entry.name->sizeHint().width());
+        }
+      }
+      if (names.empty()) {
+        return 0;
+      }
+      std::sort(names.begin(), names.end());
+      names.erase(std::unique(names.begin(), names.end()), names.end());
+      // A narrower column never puts more rows under their names: the
+      // fewest are those of the narrowest; the widest column with as few.
+      const int fewest = misfits(names.front(), width, gap);
+      for (auto it = names.rbegin(); it != names.rend(); ++it) {
+        if (misfits(*it, width, gap) <= fewest) {
+          return *it;
+        }
+      }
+      return names.back();
+    }
+
+  private:
+    struct Entry {
+      QPointer<const QLabel> name;
+      QPointer<const QLabel> value;
+    };
+    // The rows whose value does not fit beside their name in `column`.
+    int misfits(int column, int width, int gap) const {
+      int count = 0;
+      for (const Entry& entry : m_rows) {
+        if (entry.name && entry.value &&
+            std::max(column, entry.name->sizeHint().width()) + gap + entry.value->sizeHint().width() > width) {
+          ++count;
+        }
+      }
+      return count;
+    }
+    std::vector<Entry> m_rows;
+  };
+
   ValueLine(QLabel* name, QLabel* value, QWidget* parent) : QWidget(parent), m_name(name), m_value(value) {
     name->setParent(this);
     value->setParent(this);
@@ -42,8 +111,8 @@ public:
     policy.setHeightForWidth(true);
     setSizePolicy(policy);
   }
-  void setNameWidth(int width) {
-    m_nameWidth = width;
+  void setColumn(std::shared_ptr<const Column> column) {
+    m_column = std::move(column);
     m_stacked = !fits(this->width());
     updateGeometry();
     place();
@@ -75,7 +144,9 @@ public:
   }
   // As high as it is laid out at its width now: one line, or two with the
   // value under its name.
-  QSize sizeHint() const override { return {m_nameWidth + kGap + m_value->sizeHint().width(), shownHeight()}; }
+  QSize sizeHint() const override {
+    return {std::max(widest(), m_name->sizeHint().width()) + kGap + m_value->sizeHint().width(), shownHeight()};
+  }
   QSize minimumSizeHint() const override {
     return {std::max(m_name->sizeHint().width(), kIndent + m_value->sizeHint().width()), shownHeight()};
   }
@@ -133,7 +204,13 @@ private:
   static constexpr int kGap = 12;
   static constexpr int kIndent = 12;
 
-  bool fits(int width) const { return m_nameWidth + kGap + m_value->sizeHint().width() <= width; }
+  int widest() const { return m_column ? m_column->widest() : 0; }
+  // Its name's place on one line at `width`: the group's column there, or
+  // its own name's width where that is longer (mitcad#3723).
+  int nameWidth(int width) const {
+    return std::max(m_column ? m_column->at(width, kGap) : 0, m_name->sizeHint().width());
+  }
+  bool fits(int width) const { return nameWidth(width) + kGap + m_value->sizeHint().width() <= width; }
   int lineHeight() const { return std::max(m_name->sizeHint().height(), m_value->sizeHint().height()); }
   int stackedHeight() const { return m_name->sizeHint().height() + m_value->sizeHint().height(); }
   int shownHeight() const { return m_stacked ? stackedHeight() : lineHeight(); }
@@ -141,8 +218,9 @@ private:
     const int w = width();
     if (fits(w)) {
       const int h = lineHeight();
-      m_name->setGeometry(0, 0, m_nameWidth, h);
-      m_value->setGeometry(m_nameWidth + kGap, 0, w - m_nameWidth - kGap, h);
+      const int name = nameWidth(w);
+      m_name->setGeometry(0, 0, name, h);
+      m_value->setGeometry(name + kGap, 0, w - name - kGap, h);
     } else {
       const int nameHeight = m_name->sizeHint().height();
       m_name->setGeometry(0, 0, w, nameHeight);
@@ -159,7 +237,7 @@ private:
 
   QLabel* m_name;
   QLabel* m_value;
-  int m_nameWidth = 0;
+  std::shared_ptr<const Column> m_column; // shared by its group's rows
   bool m_stacked = false; // the value under its name at the width it has
   std::function<void(bool)> m_hovered;
   std::function<void()> m_clicked;
@@ -167,6 +245,51 @@ private:
 };
 
 namespace {
+
+// Calls `hovered` with true as the pointer comes over a group's header and
+// with false as it leaves it or the header hides (mitcad#3702), read from
+// the moves themselves too, as ValueLine::watchHover reads them, so that
+// posted moves (the UI tests' driver) count as the pointer's do. Owned by
+// the header.
+class HeaderHover : public QObject {
+public:
+  HeaderHover(QWidget* header, std::function<void(bool)> hovered) : QObject(header), m_hovered(std::move(hovered)) {
+    header->setMouseTracking(true);
+    header->installEventFilter(this);
+  }
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    switch (event->type()) {
+    case QEvent::Enter:
+      set(true);
+      break;
+    case QEvent::MouseMove: {
+      const auto* widget = static_cast<const QWidget*>(watched);
+      set(widget->rect().contains(static_cast<QMouseEvent*>(event)->position().toPoint()));
+      break;
+    }
+    case QEvent::Leave:
+    case QEvent::Hide:
+      set(false);
+      break;
+    default:
+      break;
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  void set(bool on) {
+    if (on != m_on) {
+      m_on = on;
+      m_hovered(on);
+    }
+  }
+
+  std::function<void(bool)> m_hovered;
+  bool m_on = false;
+};
 
 QString at(const QWidget* widget) {
   const QPoint point = GlassCard::mapToHost(widget, widget->rect().center());
@@ -230,6 +353,7 @@ void ResultRows::set(const Inspection& result) {
   m_rows.clear();
   m_headers.clear();
   m_bodies.clear();
+  m_highlighted.clear(); // with the rows it was on
   if (result.values.empty() && result.groups.empty()) {
     setVisible(false);
     return;
@@ -268,6 +392,16 @@ void ResultRows::set(const Inspection& result) {
     bold.setBold(true);
     header->setFont(bold);
     column->addWidget(header, 0, Qt::AlignLeft);
+    // A group with places paints them while the pointer is over its header
+    // (mitcad#3702: a chain's curves), keyed "group <n>".
+    if (!group.places.isEmpty() && m_rowHovered) {
+      const QString hoveredKey = QStringLiteral("group %1").arg(index + 1);
+      new HeaderHover(header, [this, hoveredKey](bool on) {
+        if (m_rowHovered) {
+          m_rowHovered(hoveredKey, on);
+        }
+      });
+    }
     auto* body = new QWidget(m_content);
     followColumnWidth(body);
     auto* rows = new QVBoxLayout(body);
@@ -322,7 +456,7 @@ void ResultRows::fold(int group, bool folded) {
 
 void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Value>& values, int group) {
   std::vector<ValueLine*> lines;
-  int nameWidth = 0;
+  auto names = std::make_shared<ValueLine::Column>();
   for (const Inspection::Value& value : values) {
     Row row;
     row.key = group < 0 ? value.name : QStringLiteral("%1 %2").arg(group + 1).arg(value.name);
@@ -374,8 +508,9 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
       });
     }
     // A row with places paints them while the pointer is over it
-    // (mitcad#1979).
-    if (!value.places.isEmpty() && m_rowHovered) {
+    // (mitcad#1979); a row of Measure's readout draws its line or callout
+    // hovered (mitcad#3551).
+    if ((!value.places.isEmpty() || value.hover) && m_rowHovered) {
       const QString hoveredKey = row.key;
       row.line->watchHover([this, hoveredKey](bool on) {
         if (m_rowHovered) {
@@ -384,7 +519,7 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
       });
     }
     lines.push_back(row.line);
-    nameWidth = std::max(nameWidth, row.name->sizeHint().width());
+    names->add(row.name, row.text);
     const QString key = row.key;
     const QString text = row.value;
     for (QLabel* label : {row.name, row.text}) {
@@ -393,10 +528,31 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     }
     m_rows.push_back(row);
   }
-  // The names in one column.
+  // The names in one column, narrower where a long name would put another
+  // row's value under its name (mitcad#3723).
   for (ValueLine* line : lines) {
-    line->setNameWidth(nameWidth);
+    line->setColumn(names);
   }
+}
+
+void ResultRows::setHighlighted(const QString& key) {
+  if (key == m_highlighted) {
+    return;
+  }
+  m_highlighted = key;
+  const QColor fill = themeColor(ColorRole::HoverFill, palette());
+  for (Row& row : m_rows) {
+    const bool on = !key.isEmpty() && row.key == key;
+    if (on) {
+      QPalette shown = row.line->palette();
+      shown.setColor(QPalette::Window, fill);
+      row.line->setPalette(shown);
+    }
+    row.line->setAutoFillBackground(on);
+    row.line->update();
+  }
+  qDebug().noquote() << (key.isEmpty() ? QStringLiteral("Panel %1 result highlight none").arg(m_command)
+                                       : QStringLiteral("Panel %1 result %2 highlighted").arg(m_command, key));
 }
 
 void ResultRows::menu(const QString& key, const QString& value, const QPoint& global) {
@@ -433,6 +589,13 @@ QStringList ResultRows::places() const {
     lines << QStringLiteral("%1 at %2").arg(name, at(row.text));
     if (row.line->stacked()) {
       stacked << row.key;
+      // How far it is from one line: its name column and its value against
+      // the line's width.
+      lines << QStringLiteral("Panel %1 result widths %2: name column and value %3 of %4, value %5")
+                   .arg(m_command, row.key)
+                   .arg(row.line->sizeHint().width())
+                   .arg(row.line->width())
+                   .arg(row.text->sizeHint().width());
     }
     // Its line as high as its name and value need at its width, the value
     // under its name included (mitcad#2956).

@@ -51,6 +51,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomLProp_SLProps.hxx>
 #include <Geom_BSplineSurface.hxx>
@@ -1180,15 +1181,33 @@ ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::
 ShapePtr offset_body(const std::string& feature, const Shape& input, double offset,
                      GeomAbs_JoinType join, bool inner, const FaceOffsets& own_offsets = {},
                      bool tangent_chain = true) {
+  // With MITCAD_SHELL_TRACE (mitcad#3628): each phase's time as it ends,
+  // and a line as the kernel's offset starts, so that a shell that runs
+  // out of time on a body of thousands of faces (a modelled thread's)
+  // shows whether its own preparation or the kernel's offset holds it.
+  auto phase_start = std::chrono::steady_clock::now();
+  const auto phase = [&phase_start](const std::string& what) {
+    if (!detail::shell_tracing()) {
+      return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    char seconds[32];
+    std::snprintf(seconds, sizeof seconds, "%.3f s", std::chrono::duration<double>(now - phase_start).count());
+    detail::shell_trace("offset: " + what + ": " + seconds);
+    phase_start = now;
+  };
   // OCCT's offset widens the tolerances of its input's sub-shapes.
   const ShapePtr copy = detail::working_copy(input);
   cut_end_slivers(copy->occt());
+  phase("the copy of " + std::to_string(input.face_count()) + " faces and its slivers");
   std::set<int> none;
   FaceOffsets own = own_offsets;
   const ShapePtr split = split_at_creases(*copy, none, &own);
   const Shape& body = split ? *split : *copy;
   spread_own_offsets(body, none, offset, join == GeomAbs_Arc, tangent_chain, own);
   const TopoDS_Shape solid = offset_input(body.occt());
+  phase(std::string("the faces split at creases (") + (split ? "some" : "none") +
+        "); the kernel's offset of " + std::to_string(body.face_count()) + " faces starts");
   OffsetShapeWithOwnOffsets maker;
   detail::interruptible([&](const Message_ProgressRange& range) {
     named_failure([&] {
@@ -1199,6 +1218,7 @@ ShapePtr offset_body(const std::string& feature, const Shape& input, double offs
       }
     });
   });
+  phase(maker.IsDone() ? "the kernel's offset" : "the kernel's offset, failed");
   if (!maker.IsDone()) {
     throw std::runtime_error(offset_failure(maker.MakeOffset()));
   }
@@ -1218,7 +1238,9 @@ ShapePtr offset_body(const std::string& feature, const Shape& input, double offs
     }
   }
   name_generated_from_edges(namer, maker, body, feature, {});
-  return namer.shape();
+  ShapePtr named = namer.shape();
+  phase("the offset's names");
+  return named;
 }
 
 // The body itself with every face renamed offset(<face>), as a void.
@@ -1386,8 +1408,8 @@ ShapePtr or_by_cavity(Primary&& primary, Fallback&& fallback, Refused&& refused)
 // of (null: the body); null when it cannot be built.
 ShapePtr cavity_shell(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
                       double inside, GeomAbs_JoinType join, const Shape* outer) {
-  // (A test asking the kernel to refuse the shell, mitcad#2140: no cavity.)
-  if (detail::refusal_asked("shell")) {
+  // Tests can refuse the whole shell or just the cavity recovery.
+  if (detail::refusal_asked("shell") || detail::refusal_asked("shell cavity")) {
     return nullptr;
   }
   // OCCT's offset widens the tolerances of its input's sub-shapes.
@@ -1888,6 +1910,12 @@ auto traced(const std::string& what, Step&& step) {
   return result;
 }
 
+// Proof of a bad inside wall takes precedence over diagnoses that are
+// inferred from the shape after both construction methods have failed.
+struct WallCrossing : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
 } // namespace
 
 ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& spec) {
@@ -1947,6 +1975,8 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
       throw;
     } catch (const Standard_OutOfMemory&) {
       throw;
+    } catch (const WallCrossing&) {
+      throw;
     } catch (const std::runtime_error& error) {
       // (Out of memory stays as it is.)
       if (std::string(error.what()).find("out of memory") != std::string::npos) {
@@ -2005,6 +2035,8 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
               [&](const std::string& raised) { return shell_refusal(body, removed, raised); });
         } catch (const Cancelled&) {
           throw;
+        } catch (const WallCrossing&) {
+          throw;
         } catch (const std::runtime_error& error) {
           // A sharp wall that fails where a corner of the body has no corner
           // of the inside of the wall to meet in: said so in words
@@ -2049,10 +2081,11 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
             // An inside of the wall whose faces cross each other (the walls of
             // holes nearer to each other than twice the wall) passes the shape
             // check but makes no shell: the cavity takes it apart (mitcad#2968).
-            if (traced("the inward offset's check that its faces do not cross",
-                       [&] { return detail::offset_crosses_itself(inner->occt()); })) {
-              throw std::runtime_error("shell failed; the inside of the wall would cross itself where faces are "
-                                       "nearer to each other than twice the wall");
+            const std::string crossing = traced("the inward offset's check that its faces do not cross", [&] {
+              return detail::offset_crossing_error(feature, *inner);
+            });
+            if (!crossing.empty()) {
+              throw WallCrossing(crossing);
             }
             // An inside of the wall that runs through the body's own faces
             // (the geometry kernel left out the wall of a hole that comes
@@ -2067,17 +2100,35 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
           });
         }
         result = hollow(*outer, *renamed_as_inner(feature, body));
-      } else if (spec.outside == 0.0) {
-        return inside_wall(nullptr, [&] {
-          return traced("the thick solid", [&] { return thick_solid(feature, body, removed, -spec.inside, join); });
+      }
+      // The kernel's wall of an open shell (faces removed), refused where its
+      // inside crosses itself (the walls of holes nearer to each other than
+      // twice the wall, each its own tube, the tubes crossing): it passes the
+      // shape check but is no shell, as the inside of a closed shell's wall
+      // is not; the cavity takes it apart (mitcad#2968). A cheap check: the
+      // points halfway between faces nearer than twice the wall.
+      const auto open_wall = [&] {
+        const ShapePtr wall =
+            traced("the thick solid", [&] { return thick_solid(feature, body, removed, -spec.inside, join); });
+        const std::string crossing = traced("the thick solid's check that its inside does not cross itself", [&] {
+          return detail::open_wall_crossing_error(body, removed, spec.inside, wall->occt());
         });
-      } else if (spec.inside == 0.0) {
-        result = thick_solid(feature, body, removed, spec.outside, join);
-      } else {
-        const ShapePtr inner =
-            inside_wall(nullptr, [&] { return thick_solid(feature, body, removed, -spec.inside, join); });
-        result = fuse_walls(*inner, *thick_solid(feature, body, removed, spec.outside, join));
-        result->copy_notes(*inner);
+        if (!crossing.empty()) {
+          throw WallCrossing(crossing);
+        }
+        return wall;
+      };
+      if (!faces.empty()) {
+        if (spec.outside == 0.0) {
+          return inside_wall(nullptr, open_wall);
+        }
+        if (spec.inside == 0.0) {
+          result = thick_solid(feature, body, removed, spec.outside, join);
+        } else {
+          const ShapePtr inner = inside_wall(nullptr, open_wall);
+          result = fuse_walls(*inner, *thick_solid(feature, body, removed, spec.outside, join));
+          result->copy_notes(*inner);
+        }
       }
       check_result(result, "the shell");
       return result;
@@ -2097,6 +2148,68 @@ constexpr const char* kNeighboursCannotFollow = "draft failed; the neighbouring 
 // way fails too (draft_past_features's `why`; words, no name).
 constexpr const char* kFeatureInTheWay = ", and a feature standing at their edge ";
 
+// "15 degrees", or "a fraction of a degree": how far the line along `axis`
+// runs off the pull direction.
+std::string degrees_off(const gp_Dir& axis, const gp_Dir& pull) {
+  const double off = std::acos(std::min(1.0, std::abs(axis.Dot(pull)))) * 90.0 / kHalfPi;
+  if (off < 0.5) {
+    return "a fraction of a degree";
+  }
+  char text[32];
+  std::snprintf(text, sizeof text, "%.0f degrees", off);
+  return text;
+}
+
+// Why the geometry kernel's draft cannot tilt the face in the pull
+// direction about the fixed plane, in words for the person (what limits it,
+// the alignment it needs and the fixed plane that would draft it;
+// mitcad#3597), or nothing where it can, or where only the kernel can tell
+// (a free-form face). The kernel tilts a plane about its line on the fixed
+// plane, a cone only about its own axis, and a cylinder or an extruded side
+// from its section by the fixed plane where it runs within 45 degrees of
+// the pull direction (port patch 3597, detail::kSideAlongPull); it refuses
+// the others without saying why.
+std::optional<std::string> cannot_tilt(const TopoDS_Face& face, const gp_Dir& pull, const gp_Pln& neutral) {
+  const BRepAdaptor_Surface surface(face, false);
+  switch (surface.GetType()) {
+  case GeomAbs_Plane:
+    if (surface.Plane().Axis().Direction().IsParallel(neutral.Axis().Direction(), Precision::Angular())) {
+      return std::string("; the face is parallel to the fixed plane, so the draft has no line on the fixed plane "
+                         "to tilt it about");
+    }
+    return std::nullopt;
+  case GeomAbs_Cylinder: {
+    const gp_Dir axis = surface.Cylinder().Axis().Direction();
+    if (std::abs(axis.Dot(pull)) > detail::kSideAlongPull) {
+      return std::nullopt;
+    }
+    return "; the face is a cylinder whose axis runs " + degrees_off(axis, pull) +
+           " off the pull direction, and the draft tilts a cylinder only when its axis runs within 45 degrees of "
+           "the pull direction; a fixed plane square to the cylinder's axis drafts it";
+  }
+  case GeomAbs_Cone: {
+    const gp_Dir axis = surface.Cone().Axis().Direction();
+    if (std::abs(axis.Dot(pull)) > 1.0 - Precision::Angular()) {
+      return std::nullopt;
+    }
+    return "; the face is a cone whose axis runs " + degrees_off(axis, pull) +
+           " off the pull direction, and the draft tilts a cone only about its own axis; a fixed plane square to "
+           "the cone's axis drafts it";
+  }
+  case GeomAbs_SurfaceOfExtrusion: {
+    const gp_Dir along = surface.Direction();
+    if (std::abs(along.Dot(pull)) > detail::kSideAlongPull) {
+      return std::nullopt;
+    }
+    return "; the face is extruded along a direction " + degrees_off(along, pull) +
+           " off the pull direction, and the draft tilts an extruded face only when it runs within 45 degrees of "
+           "the pull direction; a fixed plane square to that direction drafts it";
+  }
+  default:
+    return std::nullopt;
+  }
+}
+
 // Drafts the faces of the body in the pull direction, each about its own
 // neutral plane (`neutrals`, one per face: the fixed plane, or the plane
 // through a face's fixed edge, mitcad#2834).
@@ -2114,15 +2227,29 @@ ShapePtr draft_faces(const Shape& body, const std::vector<int>& faces, const std
     const TopoDS_Face& face = body.face(f);
     const std::string name = detail::primary_name(body, f);
     const gp_Pln& neutral = neutrals[i];
+    // The kernel drafts the face and its tangent chain with it, and refuses
+    // a face it cannot tilt without saying which or why: the faces are
+    // checked first, and a refusal says in words what limits the draft, on
+    // the face that limits it (mitcad#3597). A std::runtime_error as the
+    // kernel's refusal, so that the draft still tries its way past the
+    // cut-outs and features in the faces' way.
+    const std::vector<int> chain = detail::tangent_closure(body, {f});
+    for (int index : chain) {
+      if (const std::optional<std::string> why = cannot_tilt(body.face(index), pull, neutral)) {
+        const std::string limiting = detail::primary_name(body, index);
+        throw std::runtime_error(
+            face_error(limiting, "draft failed on a face" + *why, "draft failed on face " + limiting + *why));
+      }
+    }
     step(face_error(name, "draft failed on a face", "draft failed on face " + name),
          [&] { maker.Add(face, pull, angle, neutral, true); });
     if (!maker.AddDone()) {
-      const std::string why = "; only planar, cylindrical and conical faces and sides extruded along the pull "
-                              "direction can be drafted, and the fixed plane must cross them";
+      const std::string why = "; only planar, cylindrical and conical faces and sides extruded within 45 degrees "
+                              "of the pull direction can be drafted, and the fixed plane must cross them";
       throw std::runtime_error(face_error(name, "draft failed on a face" + why, "draft failed on face " + name + why));
     }
     // OCCT drafts the tangent neighbours along.
-    for (int index : detail::tangent_closure(body, {f})) {
+    for (int index : chain) {
       drafted.insert(index);
       if (!tangent_chain && selected.count(index) == 0) {
         const std::string why = " is tangent to a drafted face; without a tangent chain only the selected faces "
@@ -2350,6 +2477,113 @@ double draft_reach(const Shape& body, const gp_Pln& neutral, double angle) {
   return farthest * std::tan(std::abs(angle)) + kTolerance;
 }
 
+// How far an edge may lie from a face's seam and still run along it: the
+// noise of the booleans that made it (mitcad#3724: a hole whose wall
+// reaches the outline 1e-5 past its closing point leaves its edge on the
+// seam, or 0.1 to 0.4 micrometres beside it).
+constexpr double kAlongSeam = 1.0e-3;
+
+// The feature named in a face name ("F4" of "F4:side0"), or empty.
+std::string feature_named(const std::string& name) {
+  const std::size_t colon = name.find(':');
+  return colon == std::string::npos ? std::string() : name.substr(0, colon);
+}
+
+// Whether the edge runs along the line where the face's surface closes on
+// itself (its seam: the closing point of an extruded closed outline, the
+// seam of a cylinder or cone), within kAlongSeam at its ends and between.
+bool along_seam(const TopoDS_Edge& edge, const TopoDS_Face& face) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return false;
+  }
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  if (surface.IsNull()) {
+    return false;
+  }
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  surface->Bounds(u0, u1, v0, v1);
+  std::vector<occ::handle<Geom_Curve>> seams;
+  if (surface->IsUClosed() && !Precision::IsInfinite(u0)) {
+    seams.push_back(surface->UIso(u0));
+  }
+  if (surface->IsVClosed() && !Precision::IsInfinite(v0)) {
+    seams.push_back(surface->VIso(v0));
+  }
+  const BRepAdaptor_Curve curve(edge);
+  for (const occ::handle<Geom_Curve>& seam : seams) {
+    if (seam.IsNull()) {
+      continue;
+    }
+    bool along = true;
+    for (int k = 0; k <= 4 && along; ++k) {
+      const gp_Pnt point =
+          curve.Value(curve.FirstParameter() + k * (curve.LastParameter() - curve.FirstParameter()) / 4.0);
+      GeomAPI_ProjectPointOnCurve projection(point, seam);
+      along = projection.NbPoints() > 0 && projection.LowerDistance() <= kAlongSeam;
+    }
+    if (along) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Refuses in words a draft that failed where a feature's face meets a
+// face the draft tilts along that face's seam (mitcad#3724). A hole drilled
+// beside a closed outline's closing point, its wall reaching just past the
+// outline there, breaks out through the side in a slit whose edge lies on
+// the side's seam. Tilted, the side moves into the hole and the slit
+// widens to both sides of the seam: the corner where the seam, the slit's
+// edge and the hole's floor meet would have to become two corners, and a
+// draft keeps the body's edges and corners, so the geometry kernel's draft
+// gives an invalid body. Taking the feature away to draft the body without
+// it failed as well (the caller's ways past features) before this is asked.
+// Returns where no such edge is found.
+void refuse_feature_on_seam(const Shape& body, const std::vector<int>& tilted) {
+  const std::set<int> moved(tilted.begin(), tilted.end());
+  for (int e = 0; e < body.edge_count(); ++e) {
+    const std::array<int, 2> at = body.edge_faces(e);
+    if (at[0] < 0 || at[1] < 0 || at[0] == at[1] || (moved.count(at[0]) > 0) == (moved.count(at[1]) > 0)) {
+      continue;
+    }
+    const int face = moved.count(at[0]) > 0 ? at[0] : at[1];
+    const int other = face == at[0] ? at[1] : at[0];
+    // A face of another feature than the tilted face's.
+    std::set<std::string> own;
+    for (const std::string& name : body.face_names(face)) {
+      own.insert(feature_named(name));
+    }
+    const NameList& names = body.face_names(other);
+    if (names.empty() || std::any_of(names.begin(), names.end(), [&own](const std::string& name) {
+          return own.count(feature_named(name)) > 0;
+        })) {
+      continue;
+    }
+    if (!along_seam(body.edge(e), body.face(face))) {
+      continue;
+    }
+    const std::string said =
+        "draft failed; a feature's edge runs along the line where a drafted face closes on itself, so the draft "
+        "would have to split the corner there in two, and a draft keeps the body's edges and corners; move the "
+        "feature off that line, or start the face's outline elsewhere";
+    const std::string& edge = body.edge_name(e);
+    const std::string seam = "; the draft would have to split the corner there in two, and a draft keeps the "
+                             "body's edges and corners";
+    if (edge.empty()) {
+      throw std::runtime_error(placed_error(said, "draft failed; an edge of feature " + feature_named(names.front()) +
+                                                      " runs along the seam of face " +
+                                                      detail::primary_name(body, face) + seam));
+    }
+    throw std::runtime_error(edge_error(edge, said,
+                                        "draft failed; edge " + edge + " of feature " + feature_named(names.front()) +
+                                            " runs along the seam of face " + detail::primary_name(body, face) +
+                                            seam));
+  }
+}
+
 } // namespace
 
 ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& spec) {
@@ -2420,17 +2654,24 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
           // help either, the refusal says what stopped that way
           // (mitcad#3385); a failure in words of its own stays as it is.
           const bool unexplained = std::string(error.what()) == kNeighboursCannotFollow;
+          // The kernel's draft gave an invalid or empty body: no words of
+          // its own either (check_result).
+          const bool unworded = unexplained || std::string(error.what()).rfind("the draft produced ", 0) == 0;
+          // The faces the draft moves: through a rounded rim's roundings the
+          // tangent closure would reach the top, which stays (a feature's
+          // foot on it is no foot on a drafted face; mitcad#3115).
+          const std::vector<int> tilted = spec.tangent_chain ? detail::drafted_chain(from, own, pull) : own;
           std::string why;
           const auto refuse = [&]() {
             if (unexplained && !why.empty()) {
               throw std::runtime_error(std::string(kNeighboursCannotFollow) + kFeatureInTheWay + why);
             }
+            // A feature's edge along a drafted face's seam (mitcad#3724).
+            if (unworded) {
+              refuse_feature_on_seam(from, tilted);
+            }
             std::rethrow_exception(failure);
           };
-          // The faces the draft moves: through a rounded rim's roundings the
-          // tangent closure would reach the top, which stays (a feature's
-          // foot on it is no foot on a drafted face; mitcad#3115).
-          const std::vector<int> tilted = spec.tangent_chain ? detail::drafted_chain(from, own, pull) : own;
           std::optional<ShapePtr> through;
           try {
             through = detail::draft_past_cutouts(from, own, tilted, draft_of);

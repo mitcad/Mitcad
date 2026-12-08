@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -40,7 +41,9 @@ const char* iges_unit(LengthUnit unit) {
   case LengthUnit::Meter:
     return "M";
   case LengthUnit::Inch:
-    return "IN";
+    // The setting's own name (mitcad#3540): "IN" is none of its choices,
+    // which it refused, and inch files came out in millimetres.
+    return "INCH";
   case LengthUnit::Foot:
     return "FT";
   }
@@ -210,7 +213,11 @@ void write_iges(const std::string& path, const std::vector<Body>& bodies,
 
   // The writer takes the file unit and the mode from global settings.
   IGESControl_Controller::Init();
-  Interface_Static::SetCVal("write.iges.unit", iges_unit(options.unit));
+  // A unit the setting does not take would leave the file in millimetres
+  // without a word (mitcad#3540): an error instead.
+  if (!Interface_Static::SetCVal("write.iges.unit", iges_unit(options.unit))) {
+    throw Error(std::string("cannot write an IGES file in ") + iges_unit(options.unit));
+  }
   Interface_Static::SetIVal("write.iges.brep.mode", options.solids ? 1 : 0);
   const occ::handle<XSControl_WorkSession> session = new XSControl_WorkSession;
   session->SelectNorm("IGES");

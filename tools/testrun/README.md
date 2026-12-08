@@ -693,7 +693,10 @@ switch, off by default:
   that has started keeps its nodes.
 - **At the start** each listed node is asked: its agent
   (`http://<ip>:9101/`, JSON with `mem.total`, `mem.available`, a load per
-  thread in `cores` and the load in `cpu`) must answer, and the node must
+  thread in `cores` and the load in `cpu`; `mem.reserved_unused`, what the
+  node's compile and import scopes, `run-p*-i*.scope` with a `MemoryMax`,
+  may still grow into, is taken off `mem.available`, 0 when the agent
+  tells none) must answer, and the node must
   run a probe within 30 s: `ssh <ip> <this runner> --node-exec`, which runs
   `ctest --version` in a systemd scope in the run's working folder (the
   runner, the build tree and the test data are on the shared file system at

@@ -144,6 +144,10 @@ public:
   // it has them (Inspection::values and groups, mitcad#1010), else its
   // text. A frontend without rows shows the text.
   virtual void setInspection(const Inspection& result) { setResult(result.text); }
+  // The result row the pointer is over in the 3D view (mitcad#3551: a line
+  // or a callout row of Measure's readout, by the key the rows hover by),
+  // drawn as hovered; empty: none. A frontend without rows ignores it.
+  virtual void setResultHighlighted(const QString& /*key*/) {}
   virtual void setOkEnabled(bool enabled) = 0;
   virtual QColor colorOf(const QString& key) const = 0;
   virtual bool focusFirstValue() = 0;

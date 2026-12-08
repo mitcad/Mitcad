@@ -30,8 +30,8 @@ use gix::ObjectId;
 use mitcad_model::Project;
 use mitcad_model::file::settings::ProjectSettings;
 use mitcad_model::file::{
-    brep_references, empty_design, empty_design_from_preset, empty_design_in, parse_length_unit,
-    rename_retrying, write_atomically,
+    brep_references, empty_design, empty_design_from_preset, empty_design_in, empty_design_with,
+    parse_length_unit, rename_retrying, write_atomically,
 };
 use serde_json::{Value, json};
 
@@ -463,7 +463,22 @@ impl ProjectRepo {
                     })?,
             ),
         };
+        // `sketch_display`: the empty design's sketch display (mitcad#3618,
+        // the application's preferences for new designs), an object of the
+        // file's fields; not with `text`.
+        let display = match command.get("sketch_display") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(
+                mitcad_model::SketchDisplay::from_json(value)
+                    .map_err(|e| VcsError::Command(format!("\"sketch_display\": {e}")))?,
+            ),
+        };
         let design = match command.get("text").and_then(Value::as_str) {
+            Some(_) if display.is_some() => {
+                return Err(VcsError::Command(
+                    "\"sketch_display\" is for an empty design, not with \"text\"".to_owned(),
+                ));
+            }
             Some(_) if preset.is_some() => {
                 return Err(VcsError::Command(
                     "\"preset\" is for an empty design, not with \"text\"".to_owned(),
@@ -479,6 +494,13 @@ impl ProjectRepo {
                     .map_err(|e| VcsError::Command(format!("\"text\" is not a design: {e}")))?;
                 design.to_owned()
             }
+            None if display.is_some() => empty_design_with(
+                units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
+                preset.unwrap_or(mitcad_model::policy::DesignPreset::Hybrid),
+                display
+                    .as_ref()
+                    .unwrap_or(&mitcad_model::SketchDisplay::default()),
+            ),
             None => match preset {
                 Some(preset) => empty_design_from_preset(
                     units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
