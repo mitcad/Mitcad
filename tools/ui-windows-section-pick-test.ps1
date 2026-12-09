@@ -107,15 +107,14 @@ Ui-ExpectNew 'Pick places:' 'Project logs where its picks are'
 Ui-ExpectNew 'Pick face F2.b0/F2:end(' "Body1's top face can be picked by its name"
 Ui-Step "pick Body1's top face"             { Ui-ClickPick 'face F2.b0/F2:end(' }
 Ui-ExpectNew 'Project Geometry: 1 face' 'the face went to the projection'
-Ui-ExpectNew 'Projected 1 item(s)' 'the face projected at once (mitcad#3836)'
 Ui-Step "pick a bottom edge of the cut Body2" {
   $at = Pick-PlaceOf 'edge F5.b0/E{' '|F5:start('
   Ui-Click $at[0] $at[1]
 }
 Ui-ExpectNew 'Project Geometry: 1 face, 1 edge' 'the edge went to the projection'
-Ui-ExpectNew 'Projected 1 item(s)' 'the edge projected at once'
-Ui-Step 'close Project (Enter)'             { Ui-Key 'Return' }
-Ui-ExpectNew 'Closed Project after 2' 'Project closed, the sketch got both projections'
+Ui-ExpectNew 'Preview Project: ok' 'projection previewed'
+Ui-Step 'OK (Enter)'                        { Ui-Key 'Return' }
+Ui-ExpectNew 'Projected 2 item(s)' 'the sketch got both projections'
 Ui-Step 'finish sketch (Ctrl+Enter)'        { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Sketch finished' 'sketch finished'
 Ui-ExpectNew 'Section caps: none' 'the bodies whole again'

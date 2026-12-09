@@ -18,15 +18,9 @@ stretch, carried it into the extension and passed the side's seam (a box
 1e-7 thick), so the crossing of the two seams (7.8e-11 apart) was not
 found. The section of the side's and the band's offsets, a closed curve
 through that crossing, then got no vertex and was lost (no pave block).
-Now a grown step that could pass over the box (it is longer, by its ends
-and its middle, than the box is thick in some direction) is taken only
-where the stretch it passes over (the box of its ends and its middle)
-keeps clear of the box; else the step that cannot pass the box is taken.
-A step shorter than the box is thick cannot pass over it and is grown as
-before: asking that of every grown step held the walk to steps of the
-distance where a curve runs close beside a box, and the 28 closed offsets
-of lofts of geometry.offset_loft_circle_seam_lean_in took over 18 minutes
-instead of about 6 on Windows (MitCad 0.85.0-rc2). (Walls up to about 14: the crossing lies
+Now a grown step is taken only where the stretch it passes over (the box
+of its ends and its middle) keeps clear of the box; else the step that
+cannot pass the box is taken. (Walls up to about 14: the crossing lies
 in the band's extension past its own end.)
 
 BRepOffset_Inter2d::ConnexIntByInt: the extended copy of a face's offset
@@ -68,17 +62,15 @@ diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_EdgeEdge.cxx b/src/Mo
 index c18cd1fb..79f7e393 100644
 --- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_EdgeEdge.cxx
 +++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_EdgeEdge.cxx
-@@ -550,6 +550,42 @@ void IntTools_EdgeEdge::FindSolutions(const IntTools_Range&                 theR
+@@ -550,6 +550,27 @@ void IntTools_EdgeEdge::FindSolutions(const IntTools_Range&                 theR
  
  //=================================================================================================
  
 +//=======================================================================
 +// function : IsStepClear
 +// purpose  : (mitcad#3879) Whether the stretch of the curve from theT1
-+//            (at theP1) to theT2 cannot pass over theBox: it is shorter
-+//            (by its ends and its middle) than the box is thick in any
-+//            direction, or the box of its ends and its middle is out of
-+//            the box.
++//            (at theP1) to theT2 keeps clear of theBox: the box of its
++//            ends and its middle is out of it.
 +//=======================================================================
 +static bool IsStepClear(const BRepAdaptor_Curve& theBAC,
 +                        const double             theT1,
@@ -86,23 +78,10 @@ index c18cd1fb..79f7e393 100644
 +                        const gp_Pnt&            theP1,
 +                        const Bnd_Box&           theBox)
 +{
-+  if (theBox.IsVoid())
-+  {
-+    return true;
-+  }
-+  const gp_Pnt aPM = theBAC.Value(0.5 * (theT1 + theT2));
-+  const gp_Pnt aP2 = theBAC.Value(theT2);
-+  double       aX0, aY0, aZ0, aX1, aY1, aZ1;
-+  theBox.Get(aX0, aY0, aZ0, aX1, aY1, aZ1);
-+  const double aThin = std::min(std::min(aX1 - aX0, aY1 - aY0), aZ1 - aZ0);
-+  if (theP1.Distance(aPM) + aPM.Distance(aP2) < aThin)
-+  {
-+    return true;
-+  }
 +  Bnd_Box aStep;
 +  aStep.Add(theP1);
-+  aStep.Add(aPM);
-+  aStep.Add(aP2);
++  aStep.Add(theBAC.Value(0.5 * (theT1 + theT2)));
++  aStep.Add(theBAC.Value(theT2));
 +  return aStep.IsOut(theBox);
 +}
 +
@@ -111,7 +90,7 @@ index c18cd1fb..79f7e393 100644
  bool IntTools_EdgeEdge::FindParameters(const BRepAdaptor_Curve& theBAC,
                                         const double             aT1,
                                         const double             aT2,
-@@ -599,7 +635,13 @@ bool IntTools_EdgeEdge::FindParameters(const BRepAdaptor_Curve& theBAC,
+@@ -599,7 +620,13 @@ bool IntTools_EdgeEdge::FindParameters(const BRepAdaptor_Curve& theBAC,
            if (std::abs(aDistP - aDist) / aDistP < 0.1)
            {
              aDt = Resolution(aCurve, aCurveType, theResCoeff, k * aDist);

@@ -27,11 +27,10 @@ expect-shown-body F5.b0 - 8000.125 2 2 0 22 22 20.5
 # the close-up's room beside the list in a small window.
 wheel-view-point 12,12,10 -3
 wait-idle
-# Panned left and up (middle button): the list, and the close-up below
-# it, clear of the command card at the view's right (Windows: a list or a
-# close-up under the card takes no hover; with the tip lower, only a
-# close-up under the card had room).
-drag-view-point 12,12,10 -250 -120 middle
+# Panned left (middle button): the list and the close-up clear of the
+# command card at the view's right (Windows: a list under the card takes
+# no hover).
+drag-view-point 12,12,10 -250 0 middle
 wait-idle
 
 # --- Move/Copy on the body, Point to Point, Origin Point active.

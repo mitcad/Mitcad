@@ -99,19 +99,14 @@ QString newClickKey() {
 
 QString linkAtScript(const QString& text, const QString& key, bool buttons) {
   // The text as a JSON string inside an array, so that any character in it
-  // stays a string; the answer comes back through the page's log. The point
-  // is the middle of the link's first line box: a link wrapped over two
-  // lines in a narrow pane (Docked) has the middle of its bounding box on
-  // the line between them, beside the short second line's text, and a click
-  // there misses the link.
+  // stays a string; the answer comes back through the page's log.
   const QString quoted = QString::fromUtf8(QJsonDocument(QJsonArray{text}).toJson(QJsonDocument::Compact));
   const QString found = buttons ? QStringLiteral("document.querySelectorAll('a[href],button')")
                                 : QStringLiteral("document.links");
   return QStringLiteral("(function(t){var a=Array.prototype.find.call(%3,function(l){"
                         "return l.textContent.indexOf(t)>=0||(l.href||'').indexOf(t)>=0;});"
                         "if(!a){console.log('mitcad:nolink:'+t);return;}"
-                        "a.scrollIntoView({block:'center'});var r=Array.prototype.find.call(a.getClientRects(),"
-                        "function(b){return b.width>0&&b.height>0;})||a.getBoundingClientRect();"
+                        "a.scrollIntoView({block:'center'});var r=a.getBoundingClientRect();"
                         "console.log('mitcad:linkat:%2:'+Math.round(r.left+r.width/2)+','+"
                         "Math.round(r.top+r.height/2)+','+window.innerWidth+','+window.innerHeight+','+"
                         "(a.href||a.textContent));})(%1[0])")

@@ -7591,14 +7591,7 @@ void MainWindow::inputActivated(SelectFilter filter) {
   m_pickPlacesFilter = filter;
   logPickPlaces(filter);
   if (filter & (SelectKind::SketchCurve | SelectKind::SketchPoint)) {
-    // Where a click picks each sketch curve and point, for UI tests: a
-    // curve's middle, else the nearest place along it that nothing over
-    // the view takes the click at (a card, the orientation cube's Pan and
-    // Zoom controls: 0.85.0-rc2's 3D sketch curve lay under the Zoom
-    // control in the Windows build VM's window).
-    const auto clear = [this](const gp_Pnt& point) {
-      return !m_viewer->isCovered(QPointF(m_viewer->toWidget(point)));
-    };
+    // Where a click picks each sketch curve and point, for UI tests.
     for (const SketchEntityDisplay& entity : m_sketchDisplay) {
       gp_Pnt at;
       if (entity.shape.IsNull()) {
@@ -7613,18 +7606,7 @@ void MainWindow::inputActivated(SelectFilter filter) {
           continue;
         }
         const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
-        const double first = curve.FirstParameter();
-        const double last = curve.LastParameter();
-        at = curve.Value((first + last) / 2.0);
-        for (const double fraction : {0.4, 0.6, 0.3, 0.7, 0.2, 0.8}) {
-          if (clear(at)) {
-            break;
-          }
-          const gp_Pnt other = curve.Value(first + (last - first) * fraction);
-          if (clear(other)) {
-            at = other;
-          }
-        }
+        at = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
       }
       const QPoint point = m_viewer->mapTo(window(), m_viewer->toWidget(at));
       qDebug().noquote() << QStringLiteral("Sketch entity %1/%2 at %3,%4")

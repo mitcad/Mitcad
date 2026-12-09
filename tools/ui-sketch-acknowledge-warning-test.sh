@@ -53,8 +53,6 @@ acknowledge() {
   ui_expect_log 'Acknowledged warning of Sketch3 from the Sketch Palette' "$name: Acknowledge Warning in the palette"
   ui_expect_log 'Showing warning again of Sketch3 from the Sketch Palette' "$name: Show Warning Again in the palette"
   ui_expect_log 'TestDriver: done' "$name: the palette, the badge and the Timeline follow one state"
-  ui_expect_log 'Timeline cell Sketch3: warning, ' "$name: the warned cell is yellow"
-  ui_expect_log 'Timeline cell Sketch3: ok, acknowledged' "$name: the acknowledged cell is not yellow"
   # The saved design, opened again: Sketch3's warning still acknowledged,
   # the same in the sketch query and the timeline.
   cat > "$files/check.json" << 'EOF'

@@ -101,11 +101,8 @@ wait-log '^Undo: ' 20
 wait-idle 60
 
 # --- 2. The mesh block aligned onto Body1 in their component by three
-# pairs: the mesh's (34, 4, 10), (34, 16, 10) and (46, 16, 10) are at
-# (-14, 74, 10), (-26, 74, 10) and (-26, 86, 10) in the design, Body1's
-# (4, 4, 10), (4, 16, 10) and (16, 16, 10) at (-14, 44, 10), (-26, 44, 10)
-# and (-26, 56, 10). The mesh's (46, 4, 10), at (-14, 86, 10), lies under
-# the orientation cube's Pan control in session 0's window on Windows.
+# pairs: the mesh's (34, 4, 10), (46, 4, 10) and (46, 16, 10) are at
+# (-14, 74, 10), (-14, 86, 10) and (-26, 86, 10) in the design.
 mark
 command solid.mesh_align
 wait-log '^Command Align Mesh started' 30
@@ -130,11 +127,11 @@ click-view-point -14,44,10
 wait-log '^Align Mesh points: 2$' 30
 wait-idle 60
 mark
-click-view-point -26,74,10
+click-view-point -14,86,10
 wait-log '^Align Mesh points: 3$' 30
 wait-idle 60
 mark
-click-view-point -26,44,10
+click-view-point -14,56,10
 wait-log '^Align Mesh points: 4$' 30
 wait-idle 60
 mark

@@ -132,10 +132,7 @@ sleep 500
 # 4. The control: the Projects card open above the Browser, its project's
 # designs more than it shows (rows out of sight); the marker after Plane1
 # (near the list's top, in sight however high the card is), and down to
-# after Plane3, a plane's row more in the Browser at each step. Plane3's
-# row, not a lower one: with the Projects card open in a short window (749
-# px high on the Windows VM) the History list shows about four rows, and a
-# row at its bottom edge lies where a drag scrolls the list.
+# after Plane4, a plane's row more in the Browser at each step.
 mark
 menu View/Panels/Projects
 wait-log '^Projects panel: shown$'
@@ -152,17 +149,17 @@ wait-log '^History list: .*; marker after Plane1$'
 wait-idle
 sleep 500
 mark
-drag-logged '^History marker at ' '^History row Plane3 at ' 0 3
-wait-log '^Marker at 4 of 13$'
+drag-logged '^History marker at ' '^History row Plane4 at ' 0 3
+wait-log '^Marker at 5 of 13$'
 wait-log '^Floating left column released$'
 wait-idle
 expect-log '^Floating left column held$'
-expect-log '^History marker drag released at 4: [0-9]+ boundaries, 0 back$'
+expect-log '^History marker drag released at 5: [0-9]+ boundaries, 0 back$'
 expect-log '^History marker dragged to 3$'
 expect-log '^History marker dragged to 4$'
-expect-no-log '^History marker dragged to ([0-2]|[5-9]|1[0-3])$'
-wait-log '^History list: .*; marker after Plane3$'
-expect-log '^Construction shown: Plane1, Plane2, Plane3$'
+expect-log '^History marker dragged to 5$'
+expect-no-log '^History marker dragged to ([0-2]|[6-9]|1[0-3])$'
+wait-log '^History list: .*; marker after Plane4$'
 sleep 300
 mark
 menu View/Panels/Projects

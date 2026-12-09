@@ -17,10 +17,6 @@
 #   5. Edit Sketch3 again: the palette opens with the warning acknowledged
 #      and offers Show Warning Again; Finish Sketch keeps it, and the saved
 #      design has it (the wrapper opens it again and checks).
-# The Timeline cell's painted state (`Timeline cell Sketch3: warning, ...`,
-# `... ok, acknowledged`) is logged when the strip paints, which the Windows
-# build VM's session 0 does not do reliably: the Linux wrapper checks it
-# after the run, as for acknowledge-warning.mitcad-ui.
 # Run by tools/ui-sketch-acknowledge-warning-test.sh (Linux, Floating and
 # Docked), tools/ui-windows-sketch-acknowledge-warning-test.ps1 (Windows)
 # and tools/ui-macos-sketch-acknowledge-warning-test.sh (macOS).
@@ -29,6 +25,7 @@ window-resize 1400 990
 command view.fit
 wait-idle
 expect-ever '^Warnings badge: Sketch3: ' 30
+expect-ever '^Timeline cell Sketch3: warning, ' 30
 expect-ever '^Timeline Sketch3 at ' 30
 capture-undo-depth baseline
 
@@ -104,6 +101,7 @@ mark
 command edit.redo
 wait-log '^Redo: Edit Sketch3$' 30
 wait-log '^Warnings badge: none$' 30
+wait-log '^Timeline cell Sketch3: ok, acknowledged' 30
 wait-idle 30
 expect-undo-depth ${baseline} 1
 

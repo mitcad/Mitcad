@@ -52,7 +52,7 @@ run() {
     ui_run_app "assembly-projections-$1" --ui=qt --no-recovery --no-mcp --no-native-dialogs --chrome="$1" \
     --open "$work/holder.mitcad"
   ui_expect_no_log '^TestDriver: FAIL' "no failed driver assertion ($name)"
-  ui_expect_log '^Project with Options…: Link to Assembly = on$' "Link to Assembly shown and checked ($name)"
+  ui_expect_log '^Project: Link to Assembly = on$' "Link to Assembly shown and checked ($name)"
   ui_expect_log '^Update Assembly Projections from holder[.]mitcad: 0 sketches updated$' \
     "Update Assembly Projections from the command search ($name)"
   ui_expect_log '^Froze projected geometry: ' "Freeze Projection from the context menu ($name)"

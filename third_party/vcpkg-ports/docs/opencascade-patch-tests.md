@@ -8801,16 +8801,6 @@ the patch (the edge/edge step is every boolean's): nothing fixed or broken
 (4658 the same, 169 failing both ways, 2026 skipped).
 With its ctest the failure is still to be shown in the port's before/after
 run (tools/occt-port-proof.py).
-The edge/edge step check first asked every grown step to keep clear of
-the box; where a curve runs close beside a box (within its tolerance
-of it, the box not thin) that held the walk to steps of the distance,
-and geometry.offset_loft_circle_seam_lean_in ran over 18 minutes on
-Windows (0.85.0-rc2; 288 s without the patch on the same machine at the
-same time). Now only a step longer than the box is thick in some
-direction is checked (it alone can pass over the box): the lean-in cases
-as fast as without the patch, geometry.port.3879 unchanged at every wall.
-A check only of steps moving more than twice the distance they were grown
-for was tried and is not enough: the offset at wall 10 was not done.
 
 ## 3781
 

@@ -26,9 +26,6 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
-# A fresh folder: the project Planes of an earlier run in the same build
-# folder made mitcad-cli refuse to make it again (0.85.0-rc2's gate).
-Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 $design = Join-Path $work 'timeline-history-list.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/timeline-history-list.json') --save $design

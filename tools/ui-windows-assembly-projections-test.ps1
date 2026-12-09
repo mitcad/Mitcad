@@ -41,7 +41,7 @@ foreach ($chrome in @('floating', 'docked')) {
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "the assembly projections driver failed ($chrome, exit code $exitCode)"
   }
-  Ui-ExpectLog "Project with Options$([char]0x2026): Link to Assembly = on" "Link to Assembly shown and checked ($chrome)"
+  Ui-ExpectLog 'Project: Link to Assembly = on' "Link to Assembly shown and checked ($chrome)"
   Ui-ExpectLog 'Update Assembly Projections from holder.mitcad: 0 sketches updated' `
     "Update Assembly Projections from the command search ($chrome)"
   Ui-ExpectLog 'Froze projected geometry: ' "Freeze Projection from the context menu ($chrome)"

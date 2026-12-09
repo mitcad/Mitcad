@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: MIT
 # The selection button that takes the picks says so (mitcad#3541, GitHub
 # mitcad/Mitcad#1181), on sketch-blend-curve.json's Sketch1 (a line from
-# (-30, 15) to (-20, 15), one from (-10, 5) down to (-10, -5) and two arcs
-# below them; all geometry synthetic). Run by
-# tools/ui-selecting-caption-test.sh (Linux),
+# (-30, 15) to (-20, 15), one from (-10, 5) down to (-10, -5); all geometry
+# synthetic). Run by tools/ui-selecting-caption-test.sh (Linux),
 # tools/ui-windows-selecting-caption-test.ps1 (Windows) and
 # tools/ui-macos-selecting-caption-test.sh (macOS) in the Floating
 # layout (light; dark at a system text size of 175 % in a narrow window)
 # and the Docked layout (dark, 175 %):
-#   1. Blend Curve with an arc selected before it: Curve 1 keeps
+#   1. Blend Curve with the first line selected before it: Curve 1 keeps
 #      its count (1 selected), Curve 2 takes the next pick and says
 #      Selecting….
 #   2. Curve 1's ✕: Curve 1, empty, takes the picks (Selecting…); Curve 2
 #      says Select again.
 #   3. Curve 2's button: Curve 2 takes the picks, Curve 1 says Select.
-#   4. Circular Pattern with the arc selected before it: Objects, of
+#   4. Circular Pattern with the line selected before it: Objects, of
 #      several picks, takes the next ones with its count readable
 #      (Selecting… (1 selected)); the optional Center Point says None.
 #   5. Center Point's button: Center Point says Selecting…, Objects
@@ -27,13 +26,11 @@ expect-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 wait-idle
 
-# 1. Selected before the command: Curve 2 takes the next pick. The arc
-# about (0, -20) is clicked at its middle, clear of its end points and the
-# axes: in Windows' 1024 x 768 Docked window at 175 % the first line, at
-# y 15, lies under the orientation cube's Pan and Zoom controls (and a
-# click at x -23 on it picked its end point (-20, 15)).
+# 1. Selected before the command: Curve 2 takes the next pick. The line
+# is clicked at its middle, clear of its end points: at 175 % in Windows'
+# 1024 x 768 Docked window a click at x -23 picked the end point (-20, 15).
 mark
-sketch-click 3.5355339 -23.5355339
+sketch-click -25 15
 expect-selection 1 0
 mark
 command sketch.blend_curve
@@ -81,7 +78,7 @@ wait-idle
 
 # 4. Circular Pattern: Objects takes several picks and keeps its count.
 mark
-sketch-click 3.5355339 -23.5355339
+sketch-click -25 15
 expect-selection 1 0
 mark
 command sketch.circular_pattern
