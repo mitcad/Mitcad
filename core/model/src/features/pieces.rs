@@ -33,6 +33,21 @@
 //! pieces so too, except that the piece holding the target always keeps
 //! the target's id (`piece_ids_first_own`).
 //!
+//! A split by a single plane (`piece_ids_by_sides`, Split Body's, mitcad#3846)
+//! also knows which side of the plane each piece lies on. When there is at
+//! most one piece on each side, and the pieces remembered as made by the
+//! last evaluation (not gone) are one on each of those same sides (their
+//! centres judged against the plane as it is now), each piece continues
+//! the remembered piece on its side whatever its volume and centre did: a
+//! box made 2.5 times longer keeps its upper and lower pieces. The one
+//! exception is a piece that matches, as above, a remembered piece now
+//! gone on its side whose id the split gave before the continued one's (a
+//! piece an evaluation of an earlier version lost and gave a new id): it
+//! takes that older id back, and the newer one is gone. More pieces on a
+//! side, sides that differ from the remembered ones (a piece truly
+//! removed, a kept side changed) or a remembered centre on the plane keep
+//! the matching above.
+//!
 //! A body left whole that never was in pieces is not remembered, and
 //! pieces the kernel cannot measure come in geometric order. What a
 //! feature remembers is an input of its evaluation, as a parameter is
@@ -248,6 +263,74 @@ fn matches(marks: &[PieceMark], pieces: &[(f64, [f64; 3])], scale: f64) -> Vec<O
     taken
 }
 
+/// A plane: a point on it and its normal (front is where it points).
+pub(crate) type SidePlane = ([f64; 3], [f64; 3]);
+
+/// The side of `plane` `point` lies on: true in front (along the normal),
+/// None when it lies on the plane (within a billionth of `scale`).
+fn side_of(point: &[f64; 3], plane: &SidePlane, scale: f64) -> Option<bool> {
+    let (origin, normal) = plane;
+    let length = normal.iter().map(|v| v * v).sum::<f64>().sqrt();
+    if length.is_nan() || length <= 0.0 {
+        return None;
+    }
+    let along: f64 = (0..3)
+        .map(|i| (point[i] - origin[i]) * normal[i])
+        .sum::<f64>()
+        / length;
+    if !along.is_finite() || along.abs() <= 1e-9 * scale.max(1.0) {
+        return None;
+    }
+    Some(along > 0.0)
+}
+
+/// The pieces of a split by a single plane given by their sides
+/// (mitcad#3846, see the module comment): `taken` (the matches by volume
+/// and centre) changed so that each piece continues the remembered piece
+/// made on its side, or keeps a match with an older remembered piece gone
+/// on its side; unchanged unless every piece and every remembered piece
+/// made is on a side of its own and the sides are the same. `body` is the
+/// body split, the oldest id.
+fn by_sides(
+    marks: &[PieceMark],
+    mark_sides: &[Option<bool>],
+    piece_sides: &[Option<bool>],
+    body: BodyUid,
+    taken: &mut [Option<usize>],
+) {
+    let Some(sides) = piece_sides.iter().copied().collect::<Option<Vec<bool>>>() else {
+        return;
+    };
+    let made: Vec<usize> = (0..marks.len()).filter(|m| !marks[*m].gone).collect();
+    if sides.is_empty() || sides.len() > 2 || made.len() != sides.len() {
+        return;
+    }
+    let Some(made_sides) = made
+        .iter()
+        .map(|m| mark_sides[*m])
+        .collect::<Option<Vec<bool>>>()
+    else {
+        return;
+    };
+    let distinct = |s: &[bool]| s.len() < 2 || s[0] != s[1];
+    if !distinct(&sides) || !distinct(&made_sides) || !sides.iter().all(|s| made_sides.contains(s))
+    {
+        return;
+    }
+    // The order the split gave the ids in: the body first, then its own.
+    let age = |m: usize| (marks[m].body != body, marks[m].body.index);
+    for (p, side) in sides.iter().enumerate() {
+        let Some(&live) = made.iter().find(|m| mark_sides[**m] == Some(*side)) else {
+            return;
+        };
+        let older_gone = taken[p]
+            .is_some_and(|g| marks[g].gone && mark_sides[g] == Some(*side) && age(g) < age(live));
+        if !older_gone {
+            taken[p] = Some(live);
+        }
+    }
+}
+
 /// A volume or a distance for messages: whole numbers from 100 up.
 fn amount(value: f64) -> String {
     crate::expr::format_number(value, if value.abs() >= 100.0 { 0 } else { 3 })
@@ -263,7 +346,19 @@ impl<K: Kernel> EvalContext<'_, K> {
         body: BodyUid,
         pieces: Vec<K::Shape>,
     ) -> Vec<(BodyUid, K::Shape)> {
-        self.named_pieces(body, pieces, false)
+        self.named_pieces(body, pieces, false, None)
+    }
+
+    /// [`Self::piece_ids`] for the pieces of a split by the single plane
+    /// `plane` (mitcad#3846): a piece alone on its side continues the
+    /// remembered piece on that side (see the module comment).
+    pub(crate) fn piece_ids_by_sides(
+        &mut self,
+        body: BodyUid,
+        pieces: Vec<K::Shape>,
+        plane: SidePlane,
+    ) -> Vec<(BodyUid, K::Shape)> {
+        self.named_pieces(body, pieces, false, Some(&plane))
     }
 
     /// [`Self::piece_ids`] for pieces whose first is the body's own,
@@ -276,7 +371,7 @@ impl<K: Kernel> EvalContext<'_, K> {
         body: BodyUid,
         pieces: Vec<K::Shape>,
     ) -> Vec<(BodyUid, K::Shape)> {
-        self.named_pieces(body, pieces, true)
+        self.named_pieces(body, pieces, true, None)
     }
 
     fn named_pieces(
@@ -284,8 +379,9 @@ impl<K: Kernel> EvalContext<'_, K> {
         body: BodyUid,
         pieces: Vec<K::Shape>,
         first_own: bool,
+        plane: Option<&SidePlane>,
     ) -> Vec<(BodyUid, K::Shape)> {
-        let named = self.named_pieces_of(body, pieces, first_own);
+        let named = self.named_pieces_of(body, pieces, first_own, plane);
         // Pieces with ids of their own are made from the body (mitcad#3103).
         for (id, _) in &named {
             if *id != body {
@@ -300,6 +396,7 @@ impl<K: Kernel> EvalContext<'_, K> {
         body: BodyUid,
         pieces: Vec<K::Shape>,
         first_own: bool,
+        plane: Option<&SidePlane>,
     ) -> Vec<(BodyUid, K::Shape)> {
         let pass = {
             let next = self.pieces.passes.entry(body).or_insert(0);
@@ -335,7 +432,20 @@ impl<K: Kernel> EvalContext<'_, K> {
         let marks: &[PieceMark] = remembered.as_ref().map_or(&[], |g| &g.pieces);
         let scale = remembered.as_ref().map_or(size, |g| g.size.max(size));
         let found: Vec<(f64, [f64; 3])> = measured.iter().map(|m| (m.volume, m.centre)).collect();
-        let taken = matches(marks, &found, scale);
+        let mut taken = matches(marks, &found, scale);
+        // A split by a single plane: each piece alone on its side continues
+        // the remembered piece on that side (mitcad#3846).
+        if let Some(plane) = plane {
+            let mark_sides: Vec<Option<bool>> = marks
+                .iter()
+                .map(|m| side_of(&m.centre, plane, scale))
+                .collect();
+            let piece_sides: Vec<Option<bool>> = found
+                .iter()
+                .map(|(_, centre)| side_of(centre, plane, scale))
+                .collect();
+            by_sides(marks, &mark_sides, &piece_sides, body, &mut taken);
+        }
         let mut ids: Vec<Option<BodyUid>> =
             taken.iter().map(|m| m.map(|i| marks[i].body)).collect();
         // The first piece is the body's own: the piece that matched the
@@ -538,6 +648,151 @@ mod tests {
         let marks = [mark(0, 10.0, [0.0; 3]), mark(1, 10.0, [0.0; 3])];
         let pieces = [(10.0, [0.0; 3]), (10.0, [0.0; 3])];
         assert_eq!(matches(&marks, &pieces, 100.0), vec![Some(0), Some(1)]);
+    }
+
+    /// The body split (F2.b0) and pieces of the split F3, as the reported
+    /// box split by the xy plane (mitcad#3846) remembers them.
+    fn split_mark(own: bool, index: u32, volume: f64, z: f64, gone: bool) -> PieceMark {
+        PieceMark {
+            body: if own {
+                BodyUid::new(FeatureUid(2), 0)
+            } else {
+                BodyUid::new(FeatureUid(3), index)
+            },
+            volume,
+            centre: [0.0, 0.0, z],
+            gone,
+        }
+    }
+
+    const XY: SidePlane = ([0.0; 3], [0.0, 0.0, 1.0]);
+
+    /// The ids `by_sides` gives pieces of `volume` at z of `zs` (after the
+    /// matching by measures), as indices into `marks`.
+    fn sided(marks: &[PieceMark], pieces: &[(f64, f64)]) -> Vec<Option<usize>> {
+        let found: Vec<(f64, [f64; 3])> =
+            pieces.iter().map(|(v, z)| (*v, [0.0, 0.0, *z])).collect();
+        let scale = 70.7;
+        let mut taken = matches(marks, &found, scale);
+        let mark_sides: Vec<Option<bool>> = marks
+            .iter()
+            .map(|m| side_of(&m.centre, &XY, scale))
+            .collect();
+        let piece_sides: Vec<Option<bool>> =
+            found.iter().map(|(_, c)| side_of(c, &XY, scale)).collect();
+        by_sides(
+            marks,
+            &mark_sides,
+            &piece_sides,
+            BodyUid::new(FeatureUid(2), 0),
+            &mut taken,
+        );
+        taken
+    }
+
+    #[test]
+    fn a_side_tells_where_a_point_lies() {
+        assert_eq!(side_of(&[1.0, 2.0, 7.5], &XY, 70.0), Some(true));
+        assert_eq!(side_of(&[1.0, 2.0, -7.5], &XY, 70.0), Some(false));
+        assert_eq!(side_of(&[1.0, 2.0, 0.0], &XY, 70.0), None);
+        // The normal's length does not count.
+        let long = ([0.0, 0.0, 10.0], [0.0, 0.0, -4.0]);
+        assert_eq!(side_of(&[0.0, 0.0, 12.0], &long, 70.0), Some(false));
+        assert_eq!(
+            side_of(&[0.0, 0.0, 12.0], &([0.0; 3], [0.0; 3]), 70.0),
+            None
+        );
+    }
+
+    #[test]
+    fn pieces_alone_on_their_sides_continue_the_pieces_there() {
+        // Made at 20 mm long (12000 mm³ each), now 50 mm (30000 mm³): by
+        // measures nothing matches; by sides the lower piece is the body,
+        // the upper F3.b0 (mitcad#3846, GitHub #1340).
+        let marks = [
+            split_mark(true, 0, 12000.0, -7.5, false),
+            split_mark(false, 0, 12000.0, 7.5, false),
+        ];
+        let pieces = [(30000.0, -7.5), (30000.0, 7.5)];
+        assert_eq!(
+            matches(&marks, &[(30000.0, [0.0, 0.0, -7.5])], 70.7),
+            [None]
+        );
+        assert_eq!(sided(&marks, &pieces), [Some(0), Some(1)]);
+        // Back again: the same.
+        let marks = [
+            split_mark(true, 0, 30000.0, -7.5, false),
+            split_mark(false, 0, 30000.0, 7.5, false),
+        ];
+        assert_eq!(
+            sided(&marks, &[(12000.0, 7.5), (12000.0, -7.5)]),
+            [Some(1), Some(0)]
+        );
+    }
+
+    #[test]
+    fn a_piece_lost_before_comes_back_and_stays() {
+        // The reporter's saved design: at 50 mm the upper piece had lost
+        // F3.b0 (12000 mm³, gone) and got F3.b1 (30000 mm³).
+        let saved = [
+            split_mark(true, 0, 30000.0, -7.5, false),
+            split_mark(false, 0, 12000.0, 7.5, true),
+            split_mark(false, 1, 30000.0, 7.5, false),
+        ];
+        // At 50 mm as saved, the upper piece stays F3.b1: it matches it.
+        assert_eq!(
+            sided(&saved, &[(30000.0, -7.5), (30000.0, 7.5)]),
+            [Some(0), Some(2)]
+        );
+        // At 20 mm it matches F3.b0, older than F3.b1: F3.b0 comes back.
+        assert_eq!(
+            sided(&saved, &[(12000.0, -7.5), (12000.0, 7.5)]),
+            [Some(0), Some(1)]
+        );
+        // Remembered so, at 50 mm again it continues F3.b0, although it
+        // matches F3.b1 (gone, newer) by its measures.
+        let back = [
+            split_mark(true, 0, 12000.0, -7.5, false),
+            split_mark(false, 0, 12000.0, 7.5, false),
+            split_mark(false, 1, 30000.0, 7.5, true),
+        ];
+        assert_eq!(
+            sided(&back, &[(30000.0, -7.5), (30000.0, 7.5)]),
+            [Some(0), Some(1)]
+        );
+    }
+
+    #[test]
+    fn sides_held_by_several_pieces_or_changed_keep_the_measures() {
+        let marks = [
+            split_mark(true, 0, 12000.0, -7.5, false),
+            split_mark(false, 0, 12000.0, 7.5, false),
+        ];
+        // Two pieces above the plane: which is which is not clear.
+        assert_eq!(
+            sided(&marks, &[(30000.0, -7.5), (5000.0, 7.5), (5000.0, 9.0)]),
+            [None, None, None]
+        );
+        // One piece left, above (the lower one truly removed): it matches
+        // by its measures only.
+        assert_eq!(sided(&marks, &[(30000.0, 7.5)]), [None]);
+        assert_eq!(sided(&marks, &[(13000.0, 7.5)]), [Some(1)]);
+        // Two remembered pieces above the plane (it moved past one): no
+        // sides.
+        let moved = [
+            split_mark(true, 0, 12000.0, 7.5, false),
+            split_mark(false, 0, 12000.0, 22.5, false),
+        ];
+        assert_eq!(
+            sided(&moved, &[(30000.0, -7.5), (30000.0, 7.5)]),
+            [None, None]
+        );
+        // A remembered piece whose centre lies on the plane: no sides.
+        let on = [
+            split_mark(true, 0, 12000.0, 0.0, false),
+            split_mark(false, 0, 12000.0, 7.5, false),
+        ];
+        assert_eq!(sided(&on, &[(30000.0, -7.5), (30000.0, 7.5)]), [None, None]);
     }
 
     #[test]

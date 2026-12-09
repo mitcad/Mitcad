@@ -60,15 +60,16 @@ sketch_on_top_face() {
   ui_expect_new "} in O1, origin (0, 0, 10)" "where Part:1 shows it, 10 mm up"
 }
 
-# project_top_face: Project (P) on the top face, linked, and OK.
+# project_top_face: Project (P) on the top face, linked (Preferences ›
+# Sketch's default), in the sketch at once (mitcad#3836); Enter closes it.
 project_top_face() {
   ui_mark
   ui_step "project (P)"                  ui_key p
   ui_step "pick the top face"            ui_sketch_click 15 10
   ui_expect_new "Project Geometry: 1 face" "the face went to the projection"
-  ui_expect_new "Preview Project: ok" "projection previewed"
-  ui_step "OK (Enter)"                   ui_key Return
-  ui_expect_new "Projected 1 item(s)" "projected"
+  ui_expect_new "Projected 1 item(s)" "projected at once"
+  ui_step "close Project (Enter)"        ui_key Return
+  ui_expect_new "Closed Project after 1" "Project closed, the projection kept"
 }
 
 # Part:1 (O1, C1): Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: Body1

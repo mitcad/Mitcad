@@ -111,7 +111,11 @@ arc of a cylinder, broken by a tapered hole whose top edges are 0.28 to 0.29
 long, 0.25 deep and 0.57 wide, the radius 0.5): the files' bodies round that
 edge too, with one torus face over both edges and the notch, cut by the
 notch's faces. OCCT ended the contour at the notch and left the edge beyond
-it sharp (the result was invalid).
+it sharp (the result was invalid; since patch 3863 a notch with plane
+walls whose edge with the top is shorter than the rounding's reach ends
+the rounding valid, cut by the wall's plane and capped past the notch,
+[fillet-end-past-a-narrow-ledge-3863.md](fillet-end-past-a-narrow-ledge-3863.md),
+but the files' bodies are still the ones carried across).
 `BRepFilletAPI_MakeFillet::CarryChainsAcrossNotches`
 (`ChFi3d_FilBuilder::AddAcrossNotches`), called after the contours are
 added, follows the boundary of a face of a contour's end edge from its end

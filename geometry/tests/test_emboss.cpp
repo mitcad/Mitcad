@@ -48,6 +48,7 @@
 #include "mitcad/geometry/split.hpp"
 #include "mitcad/geometry/tool.hpp"
 #include "mitcad/geometry/text.hpp"
+#include "mitcad/geometry/user_error.hpp"
 #include "bundled_test.hpp"
 
 namespace {
@@ -704,6 +705,31 @@ void test_projection_refusals() {
 }
 
 
+// The refusal of a wrapped emboss whose narrowing taper closes the whole
+// profile (region r1) before its depth (mitcad#3868): the message a person
+// reads asks for a smaller Depth or a Taper Angle closer to zero, without
+// the region's name, which the detail keeps with the top's collapse.
+constexpr const char* kClosesBeforeDepth = "the taper closes the whole profile before the emboss reaches its Depth; "
+                                           "make the Depth smaller or the Taper Angle closer to zero";
+
+template <typename F>
+bool closes_before_depth(F&& f) {
+  try {
+    f();
+  } catch (const std::exception& error) {
+    const std::string text = error.what();
+    const std::string said = error_message(text);
+    if (said == kClosesBeforeDepth && said.find("r1") == std::string::npos &&
+        text.find("the taper collapses the profile r1") != std::string::npos) {
+      return true;
+    }
+    std::fprintf(stderr, "unexpected error: %s\n", text.c_str());
+    return false;
+  }
+  std::fprintf(stderr, "no error, expected: %s\n", kClosesBeforeDepth);
+  return false;
+}
+
 // Tapers (mitcad#1547). The 10 x 10 square about the sketch's origin on a
 // plane tangent to a cylinder of radius 25 about Z at +Y, raised 45 to the
 // radius 70: at 0 its top is 10 * 70 / 25 = 28 wide around the axis and 10
@@ -818,7 +844,7 @@ void test_a_tapered_square_on_a_cylinder() {
     if (degrees < 0.0) {
       EmbossWrapSpec closed = tapered_square(taper);
       closed.to_radius = 5.0;
-      CHECK(test::throws_with([&] { wrapped_emboss(closed); }, "the taper collapses the profile r1"));
+      CHECK(closes_before_depth([&] { wrapped_emboss(closed); }));
       continue;
     }
     EmbossWrapSpec sunk = tapered_square(taper);
@@ -873,6 +899,95 @@ void test_a_tapered_rectangle_on_a_cone() {
                 degrees, volume, plain, area, (6.0 * k + 2.0 * m) * (4.0 + 2.0 * m), worst);
     CHECK(worst < 1e-6);
     CHECK(std::abs(area - (6.0 * k + 2.0 * m) * (4.0 + 2.0 * m)) < 0.03 * area);
+  }
+  // Along the generators the rectangle's 4 narrows by 2 m (mitcad#3868):
+  // at -40 degrees to 4 - 4 tan(40 deg) = 0.64, at -60 degrees past
+  // nothing (4 - 4 tan(60 deg) < 0), which the same refusal as on a
+  // cylinder asks to change.
+  spec.taper = -40.0 * test::kPi / 180.0;
+  const ShapePtr narrow = wrapped_emboss(spec);
+  CHECK(BRepCheck_Analyzer(narrow->occt()).IsValid());
+  CHECK(solids(narrow->occt()) == 1);
+  CHECK(narrow->find_faces("F6:end(r1)").size() == 1);
+  spec.taper = -60.0 * test::kPi / 180.0;
+  CHECK(closes_before_depth([&] { wrapped_emboss(spec); }));
+}
+
+// The reported case of GitHub mitcad/Mitcad#1341 (mitcad#3868): an
+// equilateral triangle of 15 mm sides, its base around the axis, wrapped
+// onto a cylinder of radius 50 and raised with a narrowing taper. The top
+// lies at the radius 50 + d whatever the angle (the Depth is radial). On
+// the top's development the triangle is stretched around the axis by k =
+// (50 + d) / 50 and its edges move in by d tan(t); its inradius (its area
+// over half its perimeter) reaches d tan(t) at d = 4.515 mm for 45
+// degrees and 8.047 mm for 30, past which nothing of the profile is left
+// at the top: refused, asking for a smaller Depth or a Taper Angle closer
+// to zero. (A planar extrusion of the triangle with -45 degrees closes at
+// its inradius, 4.330 mm.)
+void test_the_reported_triangle_reaches_its_depth() {
+  const double h = 7.5 * std::sqrt(3.0);
+  Loop loop;
+  const gp_Pnt2d corners[3] = {gp_Pnt2d(-7.5, 0.0), gp_Pnt2d(7.5, 0.0), gp_Pnt2d(0.0, h)};
+  for (int i = 0; i < 3; ++i) {
+    Segment side;
+    side.name = "r1c" + std::to_string(i + 1);
+    side.start = corners[i];
+    side.end = corners[(i + 1) % 3];
+    loop.segments.push_back(side);
+  }
+  Region triangle;
+  triangle.name = "r1";
+  triangle.loops.push_back(loop);
+  struct Case {
+    double degrees;
+    double depth;
+    bool builds;
+  };
+  for (const Case& c : {Case{-45.0, 4.5, true}, Case{-45.0, 4.51, true}, Case{-45.0, 4.52, false},
+                        Case{-45.0, 4.55, false}, Case{-30.0, 5.0, true}, Case{-30.0, 8.0, true},
+                        Case{-30.0, 8.1, false}}) {
+    EmbossWrapSpec spec;
+    spec.feature = "F5";
+    spec.frame.origin = gp_Pnt(0.0, 50.0, 0.0);
+    spec.frame.x_axis = gp_Dir(-1.0, 0.0, 0.0);
+    spec.frame.y_axis = gp_Dir(0.0, 0.0, 1.0);
+    spec.regions = {triangle};
+    spec.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
+    spec.radius = 50.0;
+    spec.to_radius = 50.0 + c.depth;
+    spec.taper = c.degrees * test::kPi / 180.0;
+    if (!c.builds) {
+      std::printf("the reported triangle at %+.0f deg, %.2f mm: refused\n", c.degrees, c.depth);
+      CHECK(closes_before_depth([&] { wrapped_emboss(spec); }));
+      continue;
+    }
+    const ShapePtr tool = wrapped_emboss(spec);
+    CHECK(BRepCheck_Analyzer(tool->occt()).IsValid());
+    CHECK(solids(tool->occt()) == 1);
+    CHECK(tool->find_faces("F5:start(r1)").size() == 1);
+    for (int i = 1; i <= 3; ++i) {
+      CHECK(tool->find_faces("F5:side(r1c" + std::to_string(i) + ")").size() == 1);
+    }
+    // The top: on the radius 50 + d, the full Depth above the face.
+    const TopoDS_Face top = face_named(*tool, "F5:end(r1)");
+    double worst = 0.0;
+    double highest = 0.0;
+    if (!top.IsNull()) {
+      for (TopExp_Explorer e(top, TopAbs_EDGE); e.More(); e.Next()) {
+        const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+        for (int i = 0; i <= 16; ++i) {
+          const gp_Pnt p =
+              curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / 16.0);
+          const double radius = std::hypot(p.X(), p.Y());
+          worst = std::max(worst, std::abs(radius - (50.0 + c.depth)));
+          highest = std::max(highest, radius);
+        }
+      }
+    }
+    std::printf("the reported triangle at %+.0f deg, %.2f mm: top at the radius %.9f, %.3g off, area %.6g\n",
+                c.degrees, c.depth, highest, worst, top.IsNull() ? 0.0 : area_of(top));
+    CHECK(!top.IsNull() && area_of(top) > 0.0);
+    CHECK(worst < 1e-6);
   }
 }
 
@@ -1019,8 +1134,7 @@ void test_taper_refusals() {
   // 45 tan(10 deg) = 7.9 mm in from each side of the square's 10 mm along
   // the axis, and 255 mm at 80 degrees.
   for (const double degrees : {-10.0, -80.0}) {
-    CHECK(test::throws_with([&] { wrapped_emboss(tapered_square(degrees * test::kPi / 180.0)); },
-                            "the taper collapses the profile r1"));
+    CHECK(closes_before_depth([&] { wrapped_emboss(tapered_square(degrees * test::kPi / 180.0)); }));
   }
   CHECK(test::throws_with([] { wrapped_emboss(tapered_square(test::kPi / 2.0)); }, "taper angle"));
   // 5 tan(60 deg) = 8.7 mm in from each side of the projected 10 mm square.
@@ -1291,6 +1405,7 @@ MITCAD_BUNDLED_TEST(emboss) {
   test::guarded("curves laid onto a cone", test_curves_laid_onto_a_cone);
   test::guarded("curves refused", test_curves_refused);
   test::guarded("a square across the seam splits out one face", test_a_square_across_the_seam_splits_out_one_face);
+  test::guarded("the reported triangle reaches its depth", test_the_reported_triangle_reaches_its_depth);
   if (test::failures == 0) {
     std::puts("test_emboss: all checks passed");
   }

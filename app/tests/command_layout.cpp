@@ -334,6 +334,13 @@ void shippedDefaultTests() {
   CHECK(home("inspect.minimum_distance") == QStringLiteral("SOLID/INSPECT"));
   // Thickness Analysis after Minimum Distance (mitcad#2639).
   CHECK(home("inspect.thickness_analysis") == QStringLiteral("SOLID/INSPECT"));
+  // Symmetry Check right after Draft Analysis (mitcad#3867).
+  CHECK(home("inspect.symmetry_check") == QStringLiteral("SOLID/INSPECT"));
+  {
+    const QStringList inspect = idsOf(layout.entries(QStringLiteral("SOLID/INSPECT")));
+    const qsizetype draft = inspect.indexOf(QStringLiteral("inspect.draft_analysis"));
+    CHECK(draft >= 0 && inspect.value(draft + 1) == QStringLiteral("inspect.symmetry_check"));
+  }
   // Continuity Analysis after Minimum Radius (mitcad#2521).
   CHECK(home("inspect.continuity_analysis") == QStringLiteral("SOLID/INSPECT"));
   CHECK(home("insert.point_cloud") == QStringLiteral("SOLID/INSERT"));

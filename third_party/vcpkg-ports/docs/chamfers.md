@@ -844,6 +844,21 @@ OCCT's blend and chamfer groups against the chain without the patch (754
 cases): nothing fixed, broken or changed; 670 the same, 37 failing in
 both, 47 skipped.
 
+The six items on their own MitCad scripts (mitcad#3558,
+`tools/cli/tests/chamfer_across_holes_*.json`, each holed body checked
+against the same body chamfered first and holed after): the four without
+a notch build (the outline of 2: 18.492 mm³, also moved 10000 along x; the
+outline of 30: 46245.775; the sphere: 29.332). The two notched ones cut the
+holes before the notch, and their resolved scripts give the outline's lower
+piece and the notch's edges only; the outline's upper left piece, from the
+notch to the breaking hole, is reached only across the notch's turn, where
+a chamfer's chain stops. A chain ending so where a cut breaks the loop,
+its bevel wider than the cut reaches into the top, fails or gives an
+invalid shape with a box's cut as with a hole's (mitcad#3972). The whole
+loop, as the items mean it, builds in that order too (lab case
+3558-notched-holed-outline-whole-loop-holes-first: 46177.153 and
+2962188603.2), and the tests chamfer it.
+
 ## 3385: where a chamfer's computation stopped
 
 ### 3385-brepfilletapi-chamfer-says-where-it-fails

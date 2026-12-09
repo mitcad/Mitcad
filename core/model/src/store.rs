@@ -596,6 +596,8 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         // Curves on faces and offset curves (mitcad#3532): made again.
         FeatureDef::CurveOnFace(_) | FeatureDef::OffsetCurve(_) => false,
         FeatureDef::PocketInsert(_) => false,
+        // Composite curves (mitcad#3866): the chain is joined again.
+        FeatureDef::CompositeCurve(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,
@@ -1415,6 +1417,8 @@ fn restore<K: Kernel>(
         gone_edges: Vec::new(),
         // Not stored: construction features are not storable (mitcad#3529).
         path_limits: None,
+        // Not stored: a Composite Curve is not storable (mitcad#3866).
+        curve_equations: None,
     })
 }
 

@@ -4253,7 +4253,9 @@ QStringList woodRows(const Shared& shared, const QString& key) {
 }
 
 Choices woodSizeChoices(const Shared& shared, const QString& key) {
-  Choices sizes{{kWoodAuto, QStringLiteral("Auto: from the members")}};
+  // In the interface language: the panel shows this list as it is
+  // (mitcad#3938).
+  Choices sizes{{kWoodAuto, QCoreApplication::translate("Choice", "Auto: from the members")}};
   for (const QString& row : woodRows(shared, key)) {
     sizes.append({row, row});
   }
@@ -6635,12 +6637,17 @@ Choices jointChoices(const QJsonObject& junction) {
     return joints;
   }
   const bool end = str(junction.value(QStringLiteral("a")).toObject(), "at").startsWith(QStringLiteral("end_"));
+  // In the interface language (mitcad#3938): shown as they are in the
+  // part's list and its tile.
   if (end) {
-    joints.append({kJointPrefix + QStringLiteral("housing"), QStringLiteral("Housing: a pocket in the member it meets")});
+    joints.append({kJointPrefix + QStringLiteral("housing"),
+                   QCoreApplication::translate("Choice", "Housing: a pocket in the member it meets")});
   } else {
-    joints.append({kJointPrefix + QStringLiteral("half_lap"), QStringLiteral("Half-lap: both cut over their overlap")});
+    joints.append({kJointPrefix + QStringLiteral("half_lap"),
+                   QCoreApplication::translate("Choice", "Half-lap: both cut over their overlap")});
   }
-  joints.append({kJointPrefix + QStringLiteral("notch"), QStringLiteral("Notch: a cut the other's size")});
+  joints.append(
+      {kJointPrefix + QStringLiteral("notch"), QCoreApplication::translate("Choice", "Notch: a cut the other's size")});
   return joints;
 }
 
@@ -6962,7 +6969,8 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
           .withTooltip(QObject::tr("How many screws or nails, in a row along the contact")),
       choiceInput(QStringLiteral("size"), QObject::tr("Size"), {{kAuto, QStringLiteral("Auto: from the members")}}, kAuto)
           .withChoices([shared](const CommandState& state) {
-            Choices sizes{{kAuto, QStringLiteral("Auto: from the members")}};
+            // Auto in the interface language (mitcad#3938).
+            Choices sizes{{kAuto, QCoreApplication::translate("Choice", "Auto: from the members")}};
             for (const QString& row : shared->catalog.rowsOf(state.choice(kPart))) {
               sizes.append({row, row});
             }

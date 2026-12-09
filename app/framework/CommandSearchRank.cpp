@@ -233,7 +233,10 @@ const std::vector<std::pair<QString, QStringList>>& otherNames() {
         row("insert.component", {"insert part", "place component"}),
         // Construct, inspect, insert
         row("construct.offset_plane", {"work plane", "datum plane", "reference plane"}),
-        row("construct.coordinate_system", {"ucs", "datum coordinate system"}),
+        // A plane through a point with an edge, a sketch line or an axis
+        // as its normal (mitcad#3955, GitHub mitcad/Mitcad#1357).
+        row("construct.coordinate_system", {"ucs", "datum coordinate system", "plane through point", "plane normal",
+                                            "point and normal", "plane normal to edge", "plane normal to axis"}),
         row("inspect.section", {"section analysis", "section view"}),
         row("inspect.interference", {"interference check", "clash detection"}),
         row("inspect.properties", {"mass properties", "physical properties"}),

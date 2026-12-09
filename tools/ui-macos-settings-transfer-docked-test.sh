@@ -40,6 +40,7 @@ if [ "$#" != 2 ]; then
   exit 2
 fi
 ui_init "$1" "$2"
+ui_fixture_documents
 UI_TIMEOUT=240
 export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_WORK=$UI_OUT/files

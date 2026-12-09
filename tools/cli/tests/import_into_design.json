@@ -1,5 +1,5 @@
 [
-  {"comment": "Design files of other formats as components (mitcad#1894), run where cli.import_ipt and cli.import_ipt_design_saved saved the two .ipt test parts as part.mitcad (a cube and a cylinder, aluminium, two base features) and designed.mitcad (a parameter, Sketch1 and Extrude1). The app's Import into this design: each a copy with its history named after its file, the second beside the first, the whole import one undo step."},
+  {"comment": "Design files of other formats as components (mitcad#1894), run where cli.import_ipt and cli.import_ipt_design_saved saved the two .ipt test parts as part.mitcad (a cube and a cylinder, aluminium, two base features) and designed.mitcad (a parameter, Sketch1 and Extrusion1, the names the file gives them). The app's Import into this design: each a copy with its history named after its file, its features keeping their names (mitcad#3831), the second beside the first, the whole import one undo step."},
   {"cmd": "insert_component", "path": "part.mitcad", "link": false, "name": "part"},
   {"cmd": "insert_component", "path": "designed.mitcad", "link": false, "name": "designed",
     "transform": {"translation": [60, 0, 0]}},
@@ -10,7 +10,7 @@
   {"expect": {"feature": "Base1", "status": "ok"}},
   {"expect": {"feature": "Base2", "status": "ok"}},
   {"expect": {"feature": "Sketch1", "status": "ok"}},
-  {"expect": {"feature": "Extrude1", "status": "ok"}},
+  {"expect": {"feature": "Extrusion1", "status": "ok"}},
   {"comment": "The part's material comes along with its bodies."},
   {"expect": {"query": {"query": "bodies"}, "some": {"material": "aluminum"}}},
   {"expect": {"occurrence": "part:1", "body": "Body2", "volume": 6283.185307179586, "tolerance": 1e-6}},

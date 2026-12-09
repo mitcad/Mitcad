@@ -42,6 +42,9 @@
     "face": {"body": "F2.b0", "face": "F2:side(c1)"}, "depth": 45, "taper_angle": "-10 deg"}},
   {"expect": {"feature": "Emboss1", "status": "error",
     "error_contains": "the taper collapses the profile r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}},
+  {"comment": "mitcad#3868: the message a person reads says what to change."},
+  {"expect": {"feature": "Emboss1", "status": "error",
+    "error_contains": "the taper closes the whole profile before the emboss reaches its Depth; make the Depth smaller or the Taper Angle closer to zero"}},
 
   {"comment": "A planar face: a 40 x 40 x 10 block (Sketch3 F5, Extrude2 F6) and on its top a 10 x 10 square (Sketch4, F7) raised 5 with Taper Angle 5 deg (Emboss2, F8): the frustum 5/3 (100 + s^2 + 10 s), s = 10 + 10 tan(5 deg), 545.020042804 added."},
   {"cmd": "sketch.create"},

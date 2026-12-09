@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+// Sections along a cutting line of more than one leg (mitcad#3954), for
+// project_view (drawing.cpp): what a section view shows of a shape and the
+// faces its legs cut, and the lines its transitions would draw across the
+// cut left out.
+
+#include <vector>
+
+#include <TopoDS_Shape.hxx>
+
+#include "mitcad/analysis/section.hpp"
+#include "mitcad/geometry/drawing.hpp"
+
+namespace mitcad::geometry::section_path {
+
+// A shape cut along a path: what is left of it as the view shows it (an
+// aligned section's second leg's part turned into the first leg's plane),
+// and the faces each leg cuts, in place for the view (turned with it).
+struct PathCut {
+  TopoDS_Shape kept;
+  std::vector<analysis::Section> cuts;
+};
+
+// The shape cut along the path; with `faces` false no cut faces are made
+// (a shape the section leaves whole, mitcad#3135, asks only whether
+// anything of it is left). The shape itself is not modified. Throws
+// analysis::Error as analysis::clip_within does (an offset section cuts
+// bodies with surfaces only).
+PathCut cut(const TopoDS_Shape& shape, const DrawingSection& section, const DrawingSectionPath& path, bool faces);
+
+// Leaves out of a section view's visible lines those its path's transitions
+// draw across the cut (an offset section's jogs, an aligned section's
+// bend): straight lines lying on a transition's line in the view with cut
+// faces on both sides of their middle. Nothing for a view without a path.
+void drop_transition_lines(DrawnView& view, const DrawingViewSpec& spec);
+
+} // namespace mitcad::geometry::section_path

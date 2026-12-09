@@ -1912,6 +1912,59 @@ bool detail::shapes_touch(const Shape& a, const Shape& b) { return touches(a, b)
 
 namespace {
 
+// (mitcad#3678) The join of solids that only touch, made by OCCT's gluing
+// of shifted shapes (run_operation's `glue`: the faces' edges and vertices
+// are intersected, no section curves of face pairs), and kept only where
+// it is their union: one valid piece holding the tool and every target, no
+// target holding material in common with the tool (overlaps: no ball
+// inside both), and the piece of their volumes added up (within 1e-6, the
+// integrals' noise as lies_within takes it: the reported vase's three
+// copies, their rounding bands tangent to its spline face, came to 0.32
+// mm3 of 438337). None otherwise. The copies of an emboss and its
+// rounding that Optimized joins to a revolved vase (the material the
+// features added) stand on the vase's spline face with the rounding's band
+// tangent to it along the foot: the exact join left no solid at all (its
+// section of the band and the face, tangent along a curve, is lost), where
+// the copies merely touch the vase. A pattern built once glues its copies
+// of added material this way first (glued_join, mitcad#3815).
+std::optional<std::vector<detail::FaceNamer::Piece>> glued_union(
+    const std::vector<std::pair<const Shape*, int>>& joined, const Shape& tool, int tool_tag, PhaseTrace& trace) {
+  std::vector<detail::FaceNamer::Piece> solids;
+  try {
+    solids = run_operation(BooleanOp::Join, joined, tool, tool_tag, true, nullptr, false, nullptr, 0.0, nullptr,
+                           nullptr, false, true)
+                 .pieces();
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception&) {
+    trace.note("glued join failed");
+    return std::nullopt;
+  }
+  if (solids.size() != 1 || solids.front().sources.count(tool_tag) == 0 ||
+      !std::all_of(joined.begin(), joined.end(),
+                   [&](const auto& entry) { return solids.front().sources.count(entry.second) > 0; })) {
+    trace.note("glued join: not one piece of them all");
+    return std::nullopt;
+  }
+  for (const auto& entry : joined) {
+    if (overlaps(*entry.first, tool)) {
+      trace.note("glued join: the tool overlaps a target");
+      return std::nullopt;
+    }
+  }
+  double expected = volume(tool);
+  for (const auto& entry : joined) {
+    expected += volume(*entry.first);
+  }
+  const double got = volume(*solids.front().shape);
+  if (!(std::abs(got - expected) <= 1.0e-6 * std::max(1.0, std::abs(expected)))) {
+    trace.note("glued join: volume " + std::to_string(got) + " of " + std::to_string(expected));
+    return std::nullopt;
+  }
+  trace.note("glued join");
+  return solids;
+}
+
 // The operation's pieces as OCCT's merge after it leaves them (boolean
 // below joins what that leaves of faces on one surface). `made_locally`
 // gets the pieces the local cut made (local_boolean_named).
@@ -2055,57 +2108,10 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
         }
         return std::nullopt;
       };
-      // (mitcad#3678) The join of solids that only touch, made by OCCT's
-      // gluing of shifted shapes (run_operation's `glue`: the faces' edges
-      // and vertices are intersected, no section curves of face pairs), and
-      // kept only where it is their union: one valid piece holding the tool
-      // and every target, no target holding material in common with the
-      // tool (overlaps: no ball inside both), and the piece of their
-      // volumes added up (within 1e-6, the integrals' noise as lies_within
-      // takes it: the reported vase's three copies, their rounding bands
-      // tangent to its spline face, came to 0.32 mm3 of 438337). None
-      // otherwise. The copies of an emboss and its rounding that Optimized
-      // joins to a revolved vase (the material the features added) stand
-      // on the vase's spline face with the rounding's band tangent to it
-      // along the foot: the exact join left no solid at all (its section
-      // of the band and the face, tangent along a curve, is lost), where
-      // the copies merely touch the vase.
-      const auto glued_join = [&](const std::vector<std::pair<const Shape*, int>>& joined)
-          -> std::optional<std::vector<detail::FaceNamer::Piece>> {
-        std::vector<detail::FaceNamer::Piece> solids;
-        try {
-          solids = run_operation(op, joined, tool, tool_tag, true, nullptr, false, nullptr, 0.0, nullptr, nullptr,
-                                 false, true)
-                       .pieces();
-        } catch (const Cancelled&) {
-          throw;
-        } catch (const std::exception&) {
-          trace.note("glued join failed");
-          return std::nullopt;
-        }
-        if (solids.size() != 1 || solids.front().sources.count(tool_tag) == 0 ||
-            !std::all_of(joined.begin(), joined.end(),
-                         [&](const auto& entry) { return solids.front().sources.count(entry.second) > 0; })) {
-          trace.note("glued join: not one piece of them all");
-          return std::nullopt;
-        }
-        for (const auto& entry : joined) {
-          if (overlaps(*entry.first, tool)) {
-            trace.note("glued join: the tool overlaps a target");
-            return std::nullopt;
-          }
-        }
-        double expected = volume(tool);
-        for (const auto& entry : joined) {
-          expected += volume(*entry.first);
-        }
-        const double got = volume(*solids.front().shape);
-        if (!(std::abs(got - expected) <= 1.0e-6 * std::max(1.0, std::abs(expected)))) {
-          trace.note("glued join: volume " + std::to_string(got) + " of " + std::to_string(expected));
-          return std::nullopt;
-        }
-        trace.note("glued join");
-        return solids;
+      // (mitcad#3678) The join of solids that only touch, glued
+      // (glued_union).
+      const auto glued_join = [&](const std::vector<std::pair<const Shape*, int>>& joined) {
+        return glued_union(joined, tool, tool_tag, trace);
       };
       // (mitcad#2384) Whether the pieces of a join that hold the tool do
       // not reach as far as the tool or a target they merged, by more than
@@ -2754,6 +2760,27 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
       trace.mark("volume");
     }
     return result;
+  });
+}
+
+std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool) {
+  detail::require_surfaces(body.occt(), "glued join");
+  detail::require_surfaces(tool.occt(), "glued join");
+  return detail::run("glued join", [&]() -> std::optional<BooleanResult> {
+    PhaseTrace trace("glued-join");
+    const std::vector<std::pair<const Shape*, int>> joined{{&body, 0}};
+    std::optional<std::vector<detail::FaceNamer::Piece>> solids = glued_union(joined, tool, 1, trace);
+    if (!solids) {
+      return std::nullopt;
+    }
+    BooleanResult result;
+    result.touched = {true};
+    for (const detail::FaceNamer::Piece& piece : *solids) {
+      // (As boolean joins what OCCT's merge leaves of faces on one
+      // surface.)
+      result.pieces.push_back({detail::join_same_surfaces(piece.shape), {0}});
+    }
+    return std::optional<BooleanResult>(std::move(result));
   });
 }
 

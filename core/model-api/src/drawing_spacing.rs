@@ -54,7 +54,8 @@ fn spaced(kind: AnnotationType) -> bool {
 
 /// The kinds of annotation whose drag snaps their leader to multiples of
 /// 45 degrees (mitcad#1294): a note's text, a datum's square, a frame, a
-/// hole callout's text (mitcad#2054).
+/// hole callout's text (mitcad#2054), an edge break symbol's reference
+/// line (mitcad#3793).
 fn led(kind: AnnotationType) -> bool {
     matches!(
         kind,
@@ -62,6 +63,7 @@ fn led(kind: AnnotationType) -> bool {
             | AnnotationType::Datum
             | AnnotationType::Frame
             | AnnotationType::HoleCallout
+            | AnnotationType::EdgeBreak
     )
 }
 

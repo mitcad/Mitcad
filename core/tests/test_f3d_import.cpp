@@ -911,6 +911,20 @@ const ModelCheck kLoftModels[] = {
     // dimension's text, on the near side, picks the face; measured from
     // the face's section, the sketch is parametric.
     {"diff_dim_target_face", 1e-6, "Sketch"},
+    // A block's top front edge rounded 3 mm with curvature continuity at
+    // tangency weight 1 (mitcad#3878): the cross-section is the stored
+    // rounding's two quartic spans (`"section": "two_span"`; 47909.149 mm3
+    // as stored). MitCad's quintic removed 19 % less than the file and fell
+    // back.
+    {"fil_g2", 1e-6, "FilletFeature"},
+    // The same rounding at tangency weight 2 (mitcad#3878): 47977.676 mm3.
+    {"fil_g2_weight2", 1e-6, "FilletFeature"},
+    // An arc and a fitted spline joined smoothly (curvature continuous,
+    // mitcad#3932): the spline keeps the file's curve and starts at the
+    // arc's end point, so the join is kept and the sketch is parametric.
+    // The join was left out (the spline ended at a point of its own) and
+    // the sketch came in partly.
+    {"con_smooth", 1e-6, "Sketch"},
 };
 
 fs::path default_models() {

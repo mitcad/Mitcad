@@ -373,6 +373,9 @@ mod sketch_convert_curve;
 mod assembly_positions;
 // Discard History: the discard_history command and query (mitcad#3720).
 mod discard_history;
+// A local section's depth measured to an edge, an axis or a hole's centre
+// picked on a view across it (mitcad#3854).
+mod drawing_local_depth;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -500,6 +503,8 @@ pub mod prelude {
     pub(crate) use super::drawing_hatches::DrawingHatchesOps;
     // A bend table on a Flat Pattern view (mitcad#3124).
     pub(crate) use super::drawing_bend_table::DrawingBendTableOps;
+    // Symmetry Check (mitcad#3867).
+    pub(crate) use super::print::SymmetryOps;
 }
 
 use std::fmt;
@@ -704,7 +709,12 @@ named_enum! {
         },
         "rename_body" => RenameBody {
             uid: BodyUid,
+            #[serde(default)]
             name: String,
+            /// A text formula whose value is the name, which follows it
+            /// (mitcad#3861), instead of `name`.
+            #[serde(default)]
+            formula: Option<String>,
         },
         "set_marker" => SetMarker {
             position: usize,
@@ -1251,6 +1261,11 @@ enum PreviewCommand {
         /// one when left out.
         #[serde(default)]
         component: Option<String>,
+        /// Further features added after `def` in the same preview
+        /// (mitcad#3829: a fillet on each body of the picks), each as its
+        /// own `add_feature`; the report gets `failed_definition`.
+        #[serde(default)]
+        more: Vec<FeatureDef<ValueInput>>,
     },
     EditFeature {
         uid: FeatureUid,
@@ -2090,6 +2105,9 @@ named_enum! {
         // What Discard History would remove, keep and leave alone
         // (mitcad#3720, `discard_history.rs`).
         "discard_history" => DiscardHistory(discard_history::DiscardHistoryQuery),
+        // Symmetry Check: solid bodies' faces by their mirror images in a
+        // plane (mitcad#3867, `print.rs`).
+        "symmetry_check" => SymmetryCheck(print::SymmetryQuery),
     }
 }
 
@@ -3177,6 +3195,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::AssemblyPositions => assembly_positions::positions_json(self),
             // What Discard History would do (mitcad#3720).
             Query::DiscardHistory(query) => discard_history::plan(self, &query)?,
+            // Symmetry Check (mitcad#3867).
+            Query::SymmetryCheck(query) => self.symmetry_check_json(&query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3625,7 +3645,24 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 self.rename_feature(uid, &name)?;
                 json!({})
             }
-            Command::RenameBody { uid, name } => {
+            Command::RenameBody {
+                uid,
+                name,
+                formula: Some(formula),
+            } => {
+                if !name.is_empty() {
+                    return Err(ApiError(
+                        "rename_body takes a name or a formula, not both".to_owned(),
+                    ));
+                }
+                self.rename_body_by_formula(uid, &formula)?;
+                json!({"name": self.body_name(uid)})
+            }
+            Command::RenameBody {
+                uid,
+                name,
+                formula: None,
+            } => {
                 self.rename_body(uid, &name)?;
                 json!({})
             }
@@ -4478,6 +4515,8 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         let mut auto = None;
         // A thread's fits (mitcad#1632).
         let mut fitted = None;
+        // The feature of a batch that fails first (mitcad#3829).
+        let mut batch_failed = None;
         let report = if let Some(rules) = inline_face_rules(&value) {
             let (rules, face, name) = face_with_rules(rules, &value)?;
             self.preview_face_with_rules(&rules, &face, name.as_deref())?
@@ -4485,14 +4524,44 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             let command = parse::<PreviewCommand>(value, "preview command")?;
             // As the command would (mitcad#693).
             match &command {
-                PreviewCommand::AddFeature { def, .. } => {
+                PreviewCommand::AddFeature { def, more, .. } => {
                     self.check_two_side_distances(def, None)?;
+                    for def in more {
+                        self.check_two_side_distances(def, None)?;
+                    }
                 }
                 PreviewCommand::EditFeature { uid, def, .. } => {
                     self.check_two_side_distances(def, Some(*uid))?;
                 }
             }
             match command {
+                // Features added together (mitcad#3829): each computed
+                // after the one before, the first that fails named by its
+                // index.
+                PreviewCommand::AddFeature {
+                    def,
+                    name,
+                    component,
+                    more,
+                    fit_faces,
+                    auto_operation,
+                    ..
+                } if !more.is_empty() => {
+                    if fit_faces || auto_operation {
+                        return Err(ApiError(
+                            "a preview of several features takes no `fit_faces` or `auto_operation`"
+                                .to_owned(),
+                        ));
+                    }
+                    let component = match component {
+                        Some(component) => Some(self.component_ref(&component)?),
+                        None => None,
+                    };
+                    let (report, failed) =
+                        self.preview_add_batch(&def, &more, name.as_deref(), component)?;
+                    batch_failed = failed;
+                    report
+                }
                 // A thread with its faces fitted (mitcad#1632).
                 PreviewCommand::AddFeature {
                     def,
@@ -4569,6 +4638,11 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             feature_curves::add_polylines(&mut drawn, &curve);
             value["curve"] = drawn;
         }
+        // A Composite Curve's length, whether it closes, its start and its
+        // direction there (mitcad#3866): its panel's readout and marker.
+        if let Some(run) = self.preview_composite_run() {
+            value["composite_curve"] = json!(run);
+        }
         // A Split Body's pieces before it kept some, each with a point for
         // its dot and what keeps it (mitcad#2504): the panel's Pieces.
         let choices = self.preview_piece_choices();
@@ -4585,6 +4659,11 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         if let Some(choice) = auto {
             value["auto_operation"] =
                 json!({"operation": choice.operation, "objects": choice.objects});
+        }
+        // Which feature of a batch failed (mitcad#3829): 0 the `def`, 1 the
+        // first of `more`; the panel names its body.
+        if let Some(index) = batch_failed {
+            value["failed_definition"] = json!(index);
         }
         // A thread's faces that do not fit it, for the Thread panel's note
         // (mitcad#1632), and the fits the preview made.

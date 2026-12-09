@@ -22,10 +22,10 @@
 #         -- doc [--release] <package>...
 #     The packages' documentation tests (cargo test --doc), under the same
 #     lock of LIST as the build, so that no sweep of the build runs while
-#     they compile in the same folder. With MITCAD_DOCTEST_PACKAGES set
-#     (tools/check-all.sh without --full, 2.12.2026): only the packages it
-#     names, space-separated ("all": every one, "none": none; the check's
-#     crates changed against origin/dev and their dependents).
+#     they compile in the same folder. With MITCAD_DOCTEST_PACKAGES set:
+#     only the packages it names, space-separated ("all": every one,
+#     "none": none, which tools/check-all.sh sets without --full since
+#     mitcad#3884; --full leaves it unset and runs every package's).
 #   cmake -P cargo-tests.cmake -- sweep <debug|release> <messages file>
 #     The sweep alone (CARGO_TARGET_DIR set as for the build) with the JSON
 #     messages of a build saved in a file (cargo test --no-run
@@ -631,6 +631,10 @@ elseif(mode STREQUAL "doc")
       list(APPEND names "${arg}")
     endif()
   endforeach()
+  if("$ENV{MITCAD_DOCTEST_PACKAGES}" STREQUAL "none")
+    message("doctests: skipped (MITCAD_DOCTEST_PACKAGES=none: a scoped check runs no documentation tests, --full runs them)")
+    return()
+  endif()
   if(DEFINED ENV{MITCAD_DOCTEST_PACKAGES} AND NOT "$ENV{MITCAD_DOCTEST_PACKAGES}" STREQUAL "all")
     separate_arguments(only UNIX_COMMAND "$ENV{MITCAD_DOCTEST_PACKAGES}")
     set(kept)
@@ -639,7 +643,7 @@ elseif(mode STREQUAL "doc")
         list(APPEND kept "${name}")
       endif()
     endforeach()
-    message("doctests: ${kept} (MITCAD_DOCTEST_PACKAGES: the crates the check changes and their dependents)")
+    message("doctests: ${kept} (MITCAD_DOCTEST_PACKAGES: the packages named)")
     set(names ${kept})
   endif()
   if(NOT names)

@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: MIT
+# Selected body rows in the Browser's component commands (mitcad#3824,
+# GitHub mitcad/Mitcad#1326), on the design of
+# browser-components-from-bodies.json: the root's boxes Left, Middle and
+# Right (F1.b0-F3.b0), and Holder:1 with Alpha, Beta, Gamma, Delta and
+# Spare (F4.b0-F8.b0).
+#   1. Four of Holder's bodies selected, Create Components from Bodies on
+#      one of their rows: a component for each of the four, Spare stays in
+#      Holder; one undo step, Undo and Redo, then undone.
+#   2. The same four, Move to Component…: the dialog lists the four and not
+#      Spare; Create New under the root puts them into one new component
+#      in one undo step; undone.
+#   3. Left and Middle of the root selected, Create Components from
+#      Bodies: the hybrid assembly question; Cancel changes nothing; Move
+#      with Their Features gives each its own component with its box,
+#      Right stays in the root; undone; Continue as Is makes both
+#      components in one step; undone.
+# Run by tools/ui-browser-components-from-bodies-test.sh.
+wait-idle
+expect-ever '^Browser Root/Holder:1 at '
+expect-ever '^Browser Root/Bodies/Left at '
+expect-ever '^Browser Root/Bodies/Middle at '
+# The Browser opens a small design expanded: Holder's bodies are shown.
+expect-ever '^Browser Root/Holder:1/Bodies/Alpha at '
+expect-ever '^Browser Root/Holder:1/Bodies/Spare at '
+capture-undo-depth start
+
+# 1. Create Components from Bodies on four selected bodies.
+mark
+click-logged '^Browser Root/Holder:1/Bodies/Alpha at '
+click-logged '^Browser Root/Holder:1/Bodies/Beta at ' left ctrl
+click-logged '^Browser Root/Holder:1/Bodies/Gamma at ' left ctrl
+click-logged '^Browser Root/Holder:1/Bodies/Delta at ' left ctrl
+wait-idle
+expect-selection 4 0
+mark
+context-menu-logged '^Browser Root/Holder:1/Bodies/Beta at ' 'Create Components from Bodies'
+wait-log '^Components from (Alpha|Beta|Gamma|Delta)(, (Alpha|Beta|Gamma|Delta)){3}$'
+wait-idle
+expect-no-log '^Hybrid assembly question'
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"components"}' 'components.name=Alpha.bodies' '^\["F4\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Beta.bodies' '^\["F5\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Gamma.bodies' '^\["F6\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Delta.bodies' '^\["F7\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Holder.bodies' '^\["F8\.b0"\]$'
+mark
+command edit.undo
+wait-log '^Undo: Create Components from Bodies$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"components"}' 'components.name=Holder.bodies' '^\["F4\.b0","F5\.b0","F6\.b0","F7\.b0","F8\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Alpha' '^null$'
+mark
+command edit.redo
+wait-log '^Redo: Create Components from Bodies$'
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"components"}' 'components.name=Delta.bodies' '^\["F7\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Holder.bodies' '^\["F8\.b0"\]$'
+mark
+command edit.undo
+wait-log '^Undo: Create Components from Bodies$'
+wait-log '^Browser Root/Holder:1/Bodies/Delta at '
+wait-idle
+expect-undo-depth ${start} 0
+
+# 2. Move to Component… on the same four: one new component for them.
+mark
+click-logged '^Browser Root/Holder:1/Bodies/Alpha at '
+click-logged '^Browser Root/Holder:1/Bodies/Beta at ' left ctrl
+click-logged '^Browser Root/Holder:1/Bodies/Gamma at ' left ctrl
+click-logged '^Browser Root/Holder:1/Bodies/Delta at ' left ctrl
+wait-idle
+expect-selection 4 0
+mark
+context-menu-logged '^Browser Root/Holder:1/Bodies/Gamma at ' 'Move to Component…'
+wait-log '^Move to Component on 4 selected bodies$'
+focus-dialog '^Move to Component$'
+wait-log '^Move to Component will move: .*Bodies:'
+expect-log '^Move to Component will move: .*Bodies:.*Alpha'
+expect-log '^Move to Component will move: .*Bodies:.*Beta'
+expect-log '^Move to Component will move: .*Bodies:.*Gamma'
+expect-log '^Move to Component will move: .*Bodies:.*Delta'
+expect-no-log '^Move to Component will move: .*Spare'
+mark
+button '^Create New$' moveCreateNew
+focus-widget moveDestinations
+key Home
+wait-log '^Move to Component destination: .*, ok$'
+focus-widget moveNewName
+type 'Kit'
+wait-log '^Move to Component will move: .*Bodies:.*Delta'
+expect-no-log '^Move to Component will move: .*Spare'
+mark
+button '^Move$'
+expect-dialog-gone '^Move to Component$'
+focus-main
+wait-log '^Move to Component completed: '
+wait-log '^Moved .* into Kit$'
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"components"}' 'components.name=Kit.bodies' '^\["F[4-7]\.b0","F[4-7]\.b0","F[4-7]\.b0","F[4-7]\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Holder.bodies' '^\["F8\.b0"\]$'
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"components"}' 'components.name=Holder.bodies' '^\["F4\.b0","F5\.b0","F6\.b0","F7\.b0","F8\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Kit' '^null$'
+
+# 3. The root's Left and Middle: the hybrid assembly question for both.
+mark
+click-logged '^Browser Root/Bodies/Left at '
+click-logged '^Browser Root/Bodies/Middle at ' left ctrl
+wait-idle
+expect-selection 2 0
+mark
+context-menu-logged '^Browser Root/Bodies/Middle at ' 'Create Components from Bodies'
+wait-log '^Hybrid assembly question: Root has '
+focus-dialog '^Hybrid Assembly$'
+key Escape
+expect-dialog-gone '^Hybrid Assembly$'
+focus-main
+wait-log '^Hybrid assembly: cancelled$'
+wait-idle
+expect-no-log '^Components? from '
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"components"}' 'components.uid=C0.bodies' '^\["F1\.b0","F2\.b0","F3\.b0"\]$'
+# Move with Their Features: each selected body with its box.
+mark
+context-menu-logged '^Browser Root/Bodies/Middle at ' 'Create Components from Bodies'
+focus-dialog '^Hybrid Assembly$'
+button '^Move with Their Features$'
+expect-dialog-gone '^Hybrid Assembly$'
+focus-main
+wait-log '^Hybrid assembly: move$'
+wait-log '^Moved .* into Left$'
+wait-log '^Moved .* into Middle$'
+wait-idle
+expect-no-log '^Components? from '
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"components"}' 'components.name=Left.bodies' '^\["F1\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Left.features' '^\["F1"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Middle.bodies' '^\["F2\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Middle.features' '^\["F2"\]$'
+expect-model-text '{"query":"components"}' 'components.uid=C0.bodies' '^\["F3\.b0"\]$'
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-log '^Browser Root/Bodies/Middle at '
+wait-idle
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"components"}' 'components.uid=C0.bodies' '^\["F1\.b0","F2\.b0","F3\.b0"\]$'
+# Continue as Is: both components in one step, their boxes in the root.
+mark
+click-logged '^Browser Root/Bodies/Left at '
+click-logged '^Browser Root/Bodies/Middle at ' left ctrl
+wait-idle
+expect-selection 2 0
+mark
+context-menu-logged '^Browser Root/Bodies/Left at ' 'Create Components from Bodies'
+focus-dialog '^Hybrid Assembly$'
+button '^Continue as Is$'
+expect-dialog-gone '^Hybrid Assembly$'
+focus-main
+wait-log '^Hybrid assembly: continue as is$'
+wait-log '^Components from (Left, Middle|Middle, Left)$'
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"components"}' 'components.name=Left.bodies' '^\["F1\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.name=Middle.bodies' '^\["F2\.b0"\]$'
+expect-model-text '{"query":"components"}' 'components.uid=C0.bodies' '^\["F3\.b0"\]$'
+mark
+command edit.undo
+wait-log '^Undo: Create Components from Bodies$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -80,3 +80,12 @@ mod local_section_boundary_tests;
 // Orient In: a base view of one occurrence in its component's own axes or
 // the assembly's (mitcad#3661).
 mod view_frame_tests;
+// Edge break symbols by ISO 13715 (mitcad#3793).
+mod edge_break_symbol_tests;
+// A local section's depth picked on a view across it: an edge, an axis or
+// a hole's centre, kept and followed, and its boundary drawn again in
+// place (mitcad#3854).
+mod local_section_depth_tests;
+// Offset and angled sections, a section line drawn again and its arrows
+// moved (mitcad#3954).
+mod section_path_tests;

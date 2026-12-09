@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A guide step on a command panel's input scrolled out of the panel's view (mitcad#3801), tools/ui-guide-input-view-test.sh: one sketch on XY with a 40 x 30 rectangle (F1), which Extrude takes as its profile."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30}
+]

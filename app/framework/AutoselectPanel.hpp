@@ -35,6 +35,9 @@ class AutoselectPanel : public QGroupBox {
 public:
   explicit AutoselectPanel(QWidget* parent = nullptr);
   void setProfiles(const AutoselectProfiles& profiles);
+  // Solid idle mode, and Preferences › Sketch › Show Autoselect after
+  // sketching on (mitcad#3797; MainWindow passes both): only then shown.
+  // Neither offering nor hiding the groups changes the selection.
   void setActive(bool active);
   bool available() const { return m_active && m_profiles.available(); }
   // The Docked chrome (mitcad#251): `title` (a section title) over the
@@ -53,9 +56,12 @@ protected:
 
 private:
   void clearPreview();
+  // Shown while available(), logged when that changes.
+  void showIfAvailable();
   AutoselectProfiles m_profiles;
   std::array<QPushButton*, 4> m_buttons;
   bool m_active = false;
+  bool m_offered = false; // as last logged
   int m_preview = -1;
   bool m_section = false; // setSectionTitle: no frame of its own
 };

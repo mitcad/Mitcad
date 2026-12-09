@@ -1587,6 +1587,81 @@ CommandDef pocketInsertCommand(const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // As-Built Joint: two components joined where they are.
 
+namespace {
+
+// --- A slider's line (mitcad#3856, GitHub mitcad/Mitcad#1286): Slide
+// Direction picks a straight edge, a sketch line or an axis of any
+// component in the joint's, which the model keeps as the definition's
+// `slide_direction` (a reference with its occurrence path, as the Motion
+// Origin is); the slide then runs along it, the other way with Reverse
+// (`slide_reverse`). The axis Slide Along names stays the motion's name
+// (its limits, rest and drive); the Motion Origin stays where the motion
+// is measured from.
+
+const QString kSlideDirection = QStringLiteral("slide_direction");
+const QString kSlideReverse = QStringLiteral("slide_reverse");
+
+bool isSlider(const CommandState& state) { return state.choice(QStringLiteral("kind")) == QStringLiteral("slider"); }
+
+// A straight edge, a sketch line, an origin or construction axis.
+bool givesLine(const SelectionItem& item) {
+  switch (item.kind) {
+  case SelectKind::Edge:
+  case SelectKind::SketchCurve:
+    return item.geometry == QStringLiteral("line");
+  case SelectKind::Axis:
+    return true;
+  default:
+    return false;
+  }
+}
+
+// The slider's line, while the joint is a slider and one is picked.
+const SelectionItem* slideLine(const CommandState& state) {
+  const Selection& items = state.items(kSlideDirection);
+  return isSlider(state) && !items.isEmpty() ? &items.first() : nullptr;
+}
+
+QVector<InputDef> slideDirectionInputs() {
+  const SelectFilter kinds = SelectKind::Edge | SelectKind::SketchCurve | SelectKind::Axis;
+  return {
+      selectionInput(kSlideDirection, QObject::tr("Slide Direction"), kinds, 0, 1)
+          .withTooltip(QObject::tr("A straight edge, sketch line or axis the slider moves along, instead of the "
+                                   "axis Slide Along names"))
+          .withAccepts(givesLine)
+          // A circular or curved edge or sketch curve is no line to slide
+          // along: said in words (mitcad#3914), as the model refuses it.
+          .withRefusedHint([](const SelectionItem&, const CommandState&) {
+            return QObject::tr("Not a straight line: a slider slides along a straight edge, a sketch line or an axis.");
+          })
+          .withVisible(isSlider),
+      flipInput(kSlideReverse, QObject::tr("Reverse"))
+          .withTooltip(QObject::tr("Slides the other way along the line"))
+          .withVisible([](const CommandState& state) { return slideLine(state) != nullptr; }),
+  };
+}
+
+// The arrow the preview shows on the picked line: the way the slide's
+// values grow.
+std::vector<PreviewMarker> slideDirectionMarkers(const CommandState& state, const CommandContext& context) {
+  const SelectionItem* line = slideLine(state);
+  if (!line) {
+    return {};
+  }
+  const auto frame = originFrame(*line, context);
+  if (!frame) {
+    return {};
+  }
+  PreviewMarker marker;
+  marker.label = QObject::tr("Slide direction");
+  marker.point = frame->origin;
+  marker.direction = state.checked(kSlideReverse) ? frame->z.Reversed() : frame->z;
+  marker.captioned = true;
+  return {marker};
+}
+
+} // namespace
+
 CommandDef asBuiltJointCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("assemble.as_built_joint");
@@ -1613,6 +1688,8 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
                 QStringLiteral("a"), QObject::tr("That is component A: pick another component as component B.")),
   };
   def.inputs += kindInputs();
+  // A slider along a picked line (mitcad#3856).
+  def.inputs += slideDirectionInputs();
   def.inputs += {
       originInput(QStringLiteral("origin"), QObject::tr("Motion Origin"),
                   QObject::tr("Where the free motions turn and slide (B's coordinates when none)"), 0),
@@ -1628,6 +1705,10 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
   def.inputs += {hidden(overrideInput(QStringLiteral("origin")))};
   def.addOptions = intoHolder(context);
   def.enabled = [&context] { return occurrenceCount(context) > 1; };
+  // The slider's picked line shows the way it slides (mitcad#3856).
+  def.previewMarkersIn = [&context](const QJsonObject&, const CommandState& state) {
+    return slideDirectionMarkers(state, context);
+  };
 
   def.build = [](const CommandState& state, const CommandContext& context) {
     const QString component = jointComponent(state, context);
@@ -1655,6 +1736,20 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
                               QStringLiteral("origin"));
       }
       joint.insert(QStringLiteral("origin"), withKeptOverride(originOf(origin, *path), state, QStringLiteral("origin")));
+    }
+    // A slider's line (mitcad#3856), with its occurrence path as the
+    // Motion Origin's.
+    if (const SelectionItem* line = slideLine(state)) {
+      const auto path = pathFrom(*line, paths);
+      if (!path) {
+        return Built::failure(
+            QObject::tr("Select a line inside %1, the component the joint goes into.").arg(componentName(component, context)),
+            kSlideDirection);
+      }
+      joint.insert(kSlideDirection, originOf(*line, *path));
+      if (state.checked(kSlideReverse)) {
+        joint.insert(kSlideReverse, true);
+      }
     }
     // A's placement in B's coordinates where they are now; an edit keeps
     // the recorded one while A and B stay.
@@ -1697,6 +1792,13 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
       state.setItems(QStringLiteral("origin"), {item});
       loadOverride(state, overrideInput(QStringLiteral("origin")), origin, item);
     }
+    // A slider's line (mitcad#3856): none when the definition has none.
+    SelectionItem line;
+    if (feature.contains(kSlideDirection)) {
+      line = originItem(feature.value(kSlideDirection), prefix, context, true);
+    }
+    state.setItems(kSlideDirection, line.isValid() ? Selection{line} : Selection());
+    state.setChecked(kSlideReverse, feature.value(kSlideReverse).toBool());
     const QJsonArray relative = feature.value(QStringLiteral("relative")).toArray();
     if (!relative.isEmpty()) {
       state.setText(QStringLiteral("relative"), QString::fromUtf8(QJsonDocument(relative).toJson(QJsonDocument::Compact)));
@@ -1705,11 +1807,14 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
     loadMotions(feature, state, context);
   };
 
+  // A slider's line the panel cannot show (a fixed axis) refuses as an
+  // origin does, rather than being dropped by OK (mitcad#3856).
   def.canEdit = [&context](const QJsonObject& feature) {
-    return originsRefusal(feature, {QStringLiteral("origin")}, context).isEmpty() && limitsEditable(feature);
+    return originsRefusal(feature, {QStringLiteral("origin"), kSlideDirection}, context).isEmpty() &&
+           limitsEditable(feature);
   };
   def.editRefusal = [&context](const QJsonObject& feature) {
-    const QString origin = originsRefusal(feature, {QStringLiteral("origin")}, context);
+    const QString origin = originsRefusal(feature, {QStringLiteral("origin"), kSlideDirection}, context);
     return !origin.isEmpty() ? origin : limitsRefusal(feature);
   };
 
@@ -1886,7 +1991,10 @@ CommandDef jointOriginCommand(const CommandContext& context) {
           .withVisible(mountOn),
       choiceInput(QStringLiteral("mount_joint"), QObject::tr("Moves"), mountJoints(QStringLiteral("face")),
                   QStringLiteral("rigid"))
-          .withChoices([](const CommandState& state) { return mountJoints(state.choice(QStringLiteral("mount_kind"))); })
+          // In the interface language (mitcad#3938).
+          .withChoices([](const CommandState& state) {
+            return shownChoices(mountJoints(state.choice(QStringLiteral("mount_kind"))));
+          })
           .withTooltip(QObject::tr("How the placed component may move: the joint its placement makes"))
           .withVisible([](const CommandState& state) { return mountOn(state) && !mountKindIs(state, {"grid", "foot"}); }),
       valueInput(QStringLiteral("pitch_x"), QObject::tr("Pitch X"), ValueKind::Length, QStringLiteral("25 mm"))
@@ -2781,7 +2889,8 @@ CommandDef constraintCommand(const CommandContext& context) {
                  Choices choices;
                  const QString inferred = inferredType(row, context);
                  choices.append({kAuto, automaticTypeLabel(typeLabel(inferred))});
-                 choices += kConstraintTypes;
+                 // The types in the interface language (mitcad#3938).
+                 choices += shownChoices(kConstraintTypes);
                  return choices;
                }),
            apartFromGeometry1(selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
@@ -2943,7 +3052,8 @@ CommandDef singleConstraintCommand(const CommandContext& context) {
             Choices choices;
             const QString inferred = inferredType(state, context);
             choices.append({kAuto, automaticTypeLabel(typeLabel(inferred))});
-            choices += kConstraintTypes;
+            // The types in the interface language (mitcad#3938).
+            choices += shownChoices(kConstraintTypes);
             return choices;
           }),
       apartFromGeometry2(originInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
@@ -3174,7 +3284,9 @@ CommandDef capturePositionCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("position"), QObject::tr("Position"), {}, QString())
           .withTooltip(QObject::tr("A new Position, or a saved one to capture again where the joints are now"))
           .withChoices([&context](const CommandState&) {
-            Choices positions{{QString(), QString::fromLatin1(kNewPosition)}};
+            // New Position in the interface language (mitcad#3938), the
+            // saved positions under their names.
+            Choices positions{{QString(), QCoreApplication::translate("Choice", kNewPosition)}};
             positions.append(savedPositionChoices(context));
             return positions;
           }),

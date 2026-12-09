@@ -56,6 +56,22 @@ QString linkedRefusalOwner(const DocumentSnapshot& snapshot, const QString& owne
   return found;
 }
 
+QString linkedRefusalPart(const DocumentSnapshot& snapshot, const QString& owner, const QString& part) {
+  if (owner.isEmpty() || part.isEmpty()) {
+    return QString();
+  }
+  QString found;
+  for (const DocumentSnapshot::Component& c : snapshot.components) {
+    if (c.linkedIn == owner && c.name == part) {
+      if (!found.isEmpty()) {
+        return QString(); // ambiguous: never guessed
+      }
+      found = c.uid;
+    }
+  }
+  return found;
+}
+
 LinkedSourceCommands linkedSourceCommands(const DocumentSnapshot& snapshot, const QString& owner, bool readOnly,
                                           const std::function<bool(const QString&)>& withoutAccess) {
   LinkedSourceCommands commands;

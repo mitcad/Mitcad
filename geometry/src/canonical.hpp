@@ -21,8 +21,10 @@ namespace mitcad::geometry::detail {
 // `result` with the faces it has and `input` lacks whose B-spline surfaces
 // are a plane, cylinder, cone, sphere or torus within OCCT's confusion
 // tolerance (1e-7) given that surface, and the B-spline edges of those
-// faces that are lines or circles within it given that curve; the faces
-// keep their names, the shape its notes. Null when nothing converts, a face
+// faces that are lines or circles within it given that curve (an ellipse
+// only where no circle lies within the edge's own tolerance, mitcad#3885:
+// along a short arc OCCT's nearest fit can be an ellipse touching the arc's
+// circle, far off it past the arc's ends); the faces keep their names, the shape its notes. Null when nothing converts, a face
 // of the result is closed on a seam, or a converted face does not check
 // valid (the result then stays as OCCT built it). `exact` widens that
 // tolerance for shapes OCCT approximated more loosely (a helix's sweep,

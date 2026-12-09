@@ -2,10 +2,9 @@
 # A Circular Pattern of an emboss and its rounding whose faces come in
 # pieces, built once (mitcad#3751; circular-pattern-split-faces-test.py):
 # with Adjust and with Identical, the pattern's trace says "copies built
-# once and combined", or that only the result check refused the copies it
-# named as the copy-by-copy build does (a rounding tangent to the body's
-# face, cut out only to the kernel's tolerance), and the body has the
-# faces by name, their areas, the
+# once and combined" (no refusal by the result check accepted, mitcad#3815:
+# the rounding tangent to the body's face is copied as the features made
+# it and glued on), and the body has the faces by name, their areas, the
 # volume and the area that the copy-by-copy build
 # (MITCAD_NO_PATTERN_COPY_ONCE) gives, the copies' split faces among them.
 find_package(Python3 COMPONENTS Interpreter QUIET)

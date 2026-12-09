@@ -57,12 +57,15 @@ bool guideShortcutAnswer(const CommandRegistry& registry, const QString& id, QJs
 // held (mitcad#2784). In the order left, middle, right button, scroll, move,
 // then F4, then "middle+right" (the middle and the right button held
 // together) and "middle+right-tap" (the middle dragged after a right tap
-// while it was held; mitcad#3138).
+// while it was held; mitcad#3138), then "left+right" (the left and the
+// right button held together and dragged; mitcad#3864, a Custom table's
+// only).
 //
 // "mouse" and "trackpad" (mitcad#2439) are {"orbit": [...], "pan": [...],
 // "zoom": [...]} of one device, each gesture {"device": "mouse" |
 // "trackpad", "input": ..., "modifiers": [...]} (and "key": "F4"):
-// - the mouse's "left", "middle" and "right" drags, then the "wheel" (it
+// - the mouse's "left", "middle" and "right" drags (and those of two
+//   buttons together, as in the first form), then the "wheel" (it
 //   zooms in every scheme, whatever keys are held), then its "move" with
 //   every button up (mitcad#2784);
 // - the trackpad's "slide" (two fingers, "fingers": 2; then three fingers,

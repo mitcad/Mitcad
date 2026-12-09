@@ -8303,12 +8303,27 @@ solid body** of planar faces (`features/mesh_convert/faceted.rs`):
   triangles' mean normal, whichever they spread less along, so that every
   corner lies within `tolerance` of it (mitcad#3476; the mean normal
   through the first triangle's corner left corners of large faces several
-  times the tolerance off their plane). A face's
+  times the tolerance off their plane). A face whose loops of mesh edges
+  cross or touch each other in its plane other than at a shared corner,
+  or nest the wrong way (the largest loop clockwise seen from outside,
+  another counter-clockwise), is folded over a triangle turned against it
+  (mitcad#3845: a sliver turned over by a file's rounded coordinates, a
+  3MF file's six decimals or an STL file's single precision, or by the
+  weld, which the sliver step could not split away, is a face of its own,
+  and the face around it covered it twice, so that the geometry kernel
+  found `a face's boundary crosses itself` or `a face's boundary loops
+  cross or lie outside one another`). The triangles on those loops' edges
+  become faces of their own, and the rest of the face one face per part
+  joined across edges, until no face is folded (a triangle without area
+  stays in its face). A face's
   loops follow its triangles' edges, the outer loop first; a run of edges
   between the same two faces whose inner corners lie within `tolerance`
   of a straight line is one edge, unless that edge would cross or touch
   another edge of either face in its plane, join the same two corners as
-  another edge of the face, or leave a loop of fewer than three edges; it
+  another edge of the face, leave a loop of fewer than three edges, or
+  turn its loop the other way round in the face's plane than its mesh
+  edges go, each edge taken in the loop's direction (mitcad#3845: a
+  narrow face); it
   is then the run's mesh edges again (mitcad#3476: such edges made faces'
   boundaries cross themselves, and a sliver alone as a face became two
   edges on one line, which the geometry kernel found crossing itself). An
@@ -8354,12 +8369,24 @@ open and the non-manifold refusal, the checker's problems in words;
 mitcad#3476: four corners near one line not split back and forth, a
 straight edge that would cross a slot of its face found, a loop left with
 two edges found, a stepped top's
-plane midway between its corners) and
+plane midway between its corners; mitcad#3845: a sliver turned over by
+rounding split away, a face folded over a turned triangle unfolded into
+faces whose loops neither cross nor nest the wrong way, the folded
+triangles found from a face's loops, a straight edge that would turn a
+narrow face's loop round found whichever way its run goes, a square's
+straight edges against their runs kept) and
 `cli.mesh_convert_faceted` (`tools/cli/tests/mesh_convert_faceted.json`:
 an STL file's plate and a torus's mesh through the OCCT kernel; a box
 with a box inside it and two boxes in the same place written to one STL
 file each, converted at a weld of 0.1 mm into a hollow solid and a box
 that export to STEP and read back with their volumes).
+`cli.mesh_convert_faceted_3mf` (`tools/cli/tests/mesh_convert_faceted_3mf.json`,
+GitHub #1309, mitcad#3845): a block with rounded top edges, a small hole,
+a narrow slot and a shallow dimple written to a 3MF file and to an STL
+file, each read back and converted at the defaults (0.01 mm, 0.5
+degrees) into a valid closed solid with the design's volume and box; the
+3MF mesh with its upward triangles taken away is refused as open, in
+words, and stays as it was.
 `cli.mesh_convert_corpus` (`tools/cli/mesh-convert-corpus-test.py`,
 mitcad#3229) runs six STL files of OCCT's published test data from
 `MITCAD_OCCT_TEST_DATA` (skipped without it) as a reporter did: each
@@ -14129,6 +14156,7 @@ gone`.
 | `finish` | one | ISO 1302's symbol on the surface: `finish` `{"process": "any" \| "removal" \| "no_removal", "text": "Ra 1.6"}` |
 | `hole_callout` | a hole's circle seen end on, or its round face from the side (mitcad#2054, below) | the lines the model's hole callout writes for that hole (count, `Ø` or thread, `THRU` or `↧` depth, counterbore or countersink), on a shoulder with a leader to the pick, worked out whenever the sheet is drawn; `format`'s `before`, `after` and `replace` |
 | `weld` | one: an edge, a corner or a joint's edge (mitcad#2350) | a weld symbol by ISO 2553 or AWS A2.4 as the drawing's standard says: its arrow side's and other side's welds with their sizes, all around, field weld and tail (`weld`; *Weld symbols on drawing views*) |
+| `edge_break` | one: an edge or a corner (mitcad#3793) | an edge break symbol by ISO 13715: a passing, an undercut or either, with one limit or the upper over the lower (`edge_break`; *Edge break symbols on drawing views*) |
 
 Places are kept in millimetres of paper, relative to the picks, so an
 annotation keeps its look at any scale and moves with its view and the
@@ -16034,14 +16062,21 @@ For printed parts (mitcad#1518):
   s and its height m (max), M1.6 to M24, the same values as MitCad's nut
   library. A [nut pocket](commands.md#hole) is the nut with a clearance on both:
   MitCad's own default of 0.3 mm, or the query's `nut_clearance`.
-- Heat-set threaded inserts, M2 to M6: the hole diameter is the drill
-  size ruthex publishes for its threaded inserts (its drill bit set for
-  threaded inserts: M2 3.2 mm, M2.5 and M3 4 mm, M4 5.6 mm, M5 6.4 mm, M6
-  8 mm); the insert's length is that of ruthex's standard insert of the
-  size (RX-M2x4, RX-M2.5x5.7, RX-M3x5.7, RX-M4x8.1, RX-M5x9.5,
-  RX-M6x12.7); the hole's depth is the length plus MitCad's own allowance
-  of 1 mm for the plastic the insert displaces. Other inserts need other
-  holes: type the values in.
+- Heat-set threaded inserts, M2 to M10 and the inch 1/4 and 3/8
+  (M8, M10 and the inch sizes since mitcad#3865): the hole diameter is the
+  hole size ruthex publishes for its threaded inserts (its drill bit set
+  for threaded inserts and its inserts' size charts: M2 3.2 mm, M2.5 and
+  M3 4 mm, M4 5.6 mm, M5 6.4 mm, M6 8 mm, M8 9.6 mm, M10 12 mm, 1/4-20
+  8 mm, 3/8-16 11.9 mm); the insert's length is that of ruthex's standard
+  insert of the size (RX-M2x4, RX-M2.5x5.7, RX-M3x5.7, RX-M4x8.1,
+  RX-M5x9.5, RX-M6x12.7, RX-M8x12.7, RX-M10x12.7, RX-1/4-20x12.7,
+  RX-3/8-16x12.7); the hole's depth is the length plus MitCad's own
+  allowance of 1 mm for the plastic the insert displaces. The Fit
+  (mitcad#3865): Normal is the published hole; Fine (an inch insert's
+  Close) 0.1 mm smaller on the diameter, a firmer grip in a soft
+  material; Coarse (Loose) 0.1 mm larger, for a stiff material or a
+  printer whose holes come out small: MitCad's own allowances, the same
+  for every size. Other inserts need other holes: type the values in.
 
 Licences: every number of the table is MitCad's own data under the MIT
 licence (`core/model/data/hole_sizes.json`, each section naming its
@@ -16055,7 +16090,7 @@ are MitCad's own choices.
 
 | Query | Fields | Result |
 |---|---|---|
-| `hole_sizes` | `size` (`M6`, case and spaces ignored; every size when left out), `major` (a thread's major diameter, mm), `thread` (a tapped hole's thread as `thread_sizes` names it, mitcad#980: `standard`, `iso_metric` when left out, `size` (`6`) and `designation` (`M6x1`, optional)) | `sizes` (smallest first): `size`, `diameter` (the thread's nominal d), `clearance` (`fine`, `normal`, `coarse`), `counterbore` (`diameter`, `depth`), `counterdrill` (`diameter`, `depth`, `angle` 90), `countersink` (`diameter`, `angle` 90; left out for M24), `iso_10642_head` and `iso_15065` (the two diameters the countersink is the larger of, where the standard has the size); `fits` (`fit`, `title`: `fine` Fine, `normal` Normal, `coarse` Coarse), `default_fit` (`normal`), `default_size` (`M6`), `standards` (the sections' titles: `clearance`, `counterbore`, `countersink_head`, `countersink`); with `major` also `tapped_countersink` (`diameter`, `angle` 90); with `thread` also `tapped_countersink` (from the size's major diameter unless `major` is given), `thread_size` (the screw size of an ISO metric size's nominal diameter, `6` is `M6`, as an entry of `sizes`: a tapped hole's counterbore and counterdrill; left out for a size the table lacks, `5.5`, and for the other standards; a Unified size's inch screw since mitcad#3034, see [Inch clearance holes](commands.md#inch-clearance-holes-mitcad3034)) and `thread_bore` (the designation's basic minor diameter D1, the tapped hole's bore; left out without a designation the standard has). For printed parts (mitcad#1518) each size also has `nut` (`across_flats`, `height`: ISO 4032's), `nut_pocket` (`across_flats`, `depth`: the nut with the clearance) and, in the insert series, `insert` (`diameter`, `depth`, `length`: the hole and the insert); the answer has `nut_clearance` (the clearance used: the field `nut_clearance`, mm, 0 or more, else 0.3) and `standards` also `nut` and `insert` (naming the insert's source). A size the table lacks is refused (`no clearance hole for the screw size M7: the metric sizes are M1.6, …; the inch sizes are #0, …`; the inch sizes and `family`: [Inch clearance holes](commands.md#inch-clearance-holes-mitcad3034)), and so are a `major` not greater than zero and a negative `nut_clearance` |
+| `hole_sizes` | `size` (`M6`, case and spaces ignored; every size when left out), `major` (a thread's major diameter, mm), `thread` (a tapped hole's thread as `thread_sizes` names it, mitcad#980: `standard`, `iso_metric` when left out, `size` (`6`) and `designation` (`M6x1`, optional)) | `sizes` (smallest first): `size`, `diameter` (the thread's nominal d), `clearance` (`fine`, `normal`, `coarse`), `counterbore` (`diameter`, `depth`), `counterdrill` (`diameter`, `depth`, `angle` 90), `countersink` (`diameter`, `angle` 90; left out for M24), `iso_10642_head` and `iso_15065` (the two diameters the countersink is the larger of, where the standard has the size); `fits` (`fit`, `title`: `fine` Fine, `normal` Normal, `coarse` Coarse), `default_fit` (`normal`), `default_size` (`M6`), `standards` (the sections' titles: `clearance`, `counterbore`, `countersink_head`, `countersink`); with `major` also `tapped_countersink` (`diameter`, `angle` 90); with `thread` also `tapped_countersink` (from the size's major diameter unless `major` is given), `thread_size` (the screw size of an ISO metric size's nominal diameter, `6` is `M6`, as an entry of `sizes`: a tapped hole's counterbore and counterdrill; left out for a size the table lacks, `5.5`, and for the other standards; a Unified size's inch screw since mitcad#3034, see [Inch clearance holes](commands.md#inch-clearance-holes-mitcad3034)) and `thread_bore` (the designation's basic minor diameter D1, the tapped hole's bore; left out without a designation the standard has). For printed parts (mitcad#1518) each size also has `nut` (`across_flats`, `height`: ISO 4032's), `nut_pocket` (`across_flats`, `depth`: the nut with the clearance) and, in the insert series, `insert` (`diameter`, `depth`, `length`: the hole and the insert; `fits`: `fine`, `normal`, `coarse`, the hole of each Fit, mitcad#3865; an inch size's too, 1/4 and 3/8); the answer has `nut_clearance` (the clearance used: the field `nut_clearance`, mm, 0 or more, else 0.3) and `standards` also `nut` and `insert` (naming the insert's source). A size the table lacks is refused (`no clearance hole for the screw size M7: the metric sizes are M1.6, …; the inch sizes are #0, …`; the inch sizes and `family`: [Inch clearance holes](commands.md#inch-clearance-holes-mitcad3034)), and so are a `major` not greater than zero and a negative `nut_clearance` |
 
 Lengths are millimetres, angles degrees. A hole stores the values the
 panel filled in as plain values, and names its size and fit in
@@ -19215,9 +19250,11 @@ from a line to the top of an arc above it. `side` takes `far` on each
 tangent dimension:
 
 - `tangent_distance` (`circle`, `line`): `far` measures the centre's
-  distance from the line plus the radius. Only `outside` (the near side,
-  the default, not written) and `far` are taken; `inside` and `near_far`
-  are refused (`k5: a tangent distance to a line takes side outside or
+  distance from the line plus the radius. `outside` (the near side,
+  the default, not written), `far` and, since mitcad#3901, `inside` (the
+  depth of a circle the line cuts, see commands.md's section "Tangent
+  distance from a line that cuts the circle") are taken; `near_far` is
+  refused (`k5: a tangent distance to a line takes side outside, inside or
   far`).
 - `tangent_point_distance` (`circle`, `point`): `far` measures the
   point's distance from the centre plus the radius, for a point inside
@@ -23098,7 +23135,7 @@ step, `Convert to Features`.
 **What it makes**, at the part's place in the timeline:
 
 - The source's features copied as Paste New copies them (new uids,
-  default names; the sketches keep their curve ids), evaluated with the
+  the source's names; the sketches keep their curve ids), evaluated with the
   part's row: the section sketch and its extrusion. The part's
   `parameters` stand for the source's parameters of the same names: the
   extrusion's distance is the very parameter the part's length was (a

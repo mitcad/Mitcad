@@ -9,6 +9,8 @@
 #      top, the group a folder row with its features under it.
 #   2. The marker dragged up between Plane1 and the group: the model rolls
 #      back to 3 of 5, the group's features rolled back.
+#      2b. Stepped drags up to Sketch1 and down to Plane1 again
+#      (mitcad#3799): the left column held, the boundaries in order.
 #   3. The group folded by its arrow, and opened again.
 #   4. Sketch1's eye hides the sketch; Base's eye hides its body and shows
 #      it again.
@@ -75,6 +77,38 @@ capture planeY '^History row Plane1 at -?[0-9]+,(-?[0-9]+)$'
 capture groupY '^History group Posts at -?[0-9]+,(-?[0-9]+)$'
 expect-less ${planeY} ${markerY}
 expect-less ${markerY} ${groupY}
+
+# 2b. A stepped drag (mitcad#3799, GitHub mitcad/Mitcad#1310): the marker
+# moved a few pixels at a time up through Plane1 and Base to Sketch1, and
+# down again to Plane1. Each step rolls the design back or forward, and
+# the Browser's rows come and go; the left column is held from the press
+# to the end of the drag, so the list stays under the pointer and the
+# marker visits the boundaries in order, never back to where it came from.
+# The release keeps the last boundary and lays the column out again.
+mark
+set-env MITCAD_TEST_DRAG_STEPS 40
+drag-logged '^History marker at ' '^History row Sketch1 at ' 0 3
+wait-log '^Marker at 1 of 5$'
+wait-log '^Floating left column released$'
+wait-idle
+expect-log '^Floating left column held$'
+expect-log '^History marker dragged to 2$'
+expect-log '^History marker dragged to 1$'
+expect-no-log '^History marker dragged to [03-5]$'
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Sketch1$'
+sleep 300
+mark
+drag-logged '^History marker at ' '^History row Plane1 at ' 0 3
+wait-log '^Marker at 3 of 5$'
+wait-log '^Floating left column released$'
+wait-idle
+expect-log '^Floating left column held$'
+expect-log '^History marker dragged to 2$'
+expect-log '^History marker dragged to 3$'
+expect-no-log '^History marker dragged to [0145]$'
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Plane1$'
+unset-env MITCAD_TEST_DRAG_STEPS
+sleep 300
 
 # 3. The group folded by its arrow, and opened again.
 mark

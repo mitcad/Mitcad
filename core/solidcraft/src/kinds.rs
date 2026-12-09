@@ -84,6 +84,11 @@ pub enum PlaneRef {
         direction_only: bool,
         #[serde(default)]
         pivot: Option<Box<GeoRef>>,
+        /// The base brought onto the axis first (format 74): moved along
+        /// its normal and tilted by the least turn that makes it hold the
+        /// axis, so the plane goes through the whole axis.
+        #[serde(default)]
+        through_axis: bool,
     },
     /// An origin datum of a component's placement (format 52): its XY, XZ
     /// or YZ, as the key `o:<occurrence ids>/origin/<item>`.
@@ -134,13 +139,28 @@ pub enum PlaneRef {
         #[serde(default)]
         angle: Option<Expr>,
     },
+    /// Square to a path `t` of the way along it; with `chain` (format 80)
+    /// an edge brings the edges that continue it smoothly, a sketch curve
+    /// the curves of its sketch that do; with `lie_along` (format 80) the
+    /// plane holds the path's tangent and stands square to the path's own
+    /// plane, facing out of its turn.
     AlongPath {
         path: Box<GeoRef>,
         t: Expr,
+        #[serde(default)]
+        chain: bool,
+        #[serde(default)]
+        lie_along: bool,
     },
     Perpendicular {
         plane: Box<GeoRef>,
         line: Box<GeoRef>,
+    },
+    /// Through a point, square to a straight edge, sketch line or axis
+    /// (format 64).
+    SquareToLine {
+        line: Box<GeoRef>,
+        point: Box<GeoRef>,
     },
     /// A planar body face picked at `at`; `plane` is the plane it had.
     Face {
@@ -196,6 +216,11 @@ pub enum GeoRef {
         sketch: u64,
         curve: String,
     },
+    /// The plane a sketch lies on, by the sketch's feature id (format 78),
+    /// found again on each evaluation.
+    SketchPlane {
+        sketch: u64,
+    },
     /// An origin datum of a component's placement (format 52): its point,
     /// an axis or a plane, as the key `o:<occurrence ids>/origin/<item>`.
     Datum {
@@ -248,12 +273,37 @@ pub enum AxisDef {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PointDef {
-    At { point: GeoRef },
-    TwoEdges { a: GeoRef, b: GeoRef },
-    ThreePlanes { a: GeoRef, b: GeoRef, c: GeoRef },
-    Center { of: GeoRef },
-    EdgeAndPlane { edge: GeoRef, plane: GeoRef },
-    AlongPath { path: GeoRef, t: Expr },
+    At {
+        point: GeoRef,
+    },
+    TwoEdges {
+        a: GeoRef,
+        b: GeoRef,
+    },
+    ThreePlanes {
+        a: GeoRef,
+        b: GeoRef,
+        c: GeoRef,
+    },
+    Center {
+        of: GeoRef,
+    },
+    EdgeAndPlane {
+        edge: GeoRef,
+        plane: GeoRef,
+    },
+    /// `t` of the way along a path; with `chain` (format 80), along the
+    /// smooth chain it starts, as a plane along a path takes it.
+    AlongPath {
+        path: GeoRef,
+        t: Expr,
+        #[serde(default)]
+        chain: bool,
+    },
+    /// The average (centroid) of two or more points (format 67).
+    Average {
+        points: Vec<GeoRef>,
+    },
 }
 
 /// Which closed profiles of a sketch a feature uses.

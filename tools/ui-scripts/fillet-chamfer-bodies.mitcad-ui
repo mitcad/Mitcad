@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: MIT
+# Fillet and Chamfer on the edges of two bodies in one command (mitcad#3829,
+# GitHub mitcad/Mitcad#1338), on fillet-chamfer-bodies.json (Body1 F1.b0 a
+# block 20 x 30 x 30; Body2 F2.b0 a block 10 x 30 x 5 apart from it), opened
+# as ${MITCAD_TEST_WORK}/fillet-chamfer-bodies.mitcad:
+#   1. Chamfer, Equal Distance, Tangent Chain on, Corner Type Chamfer: one
+#      top edge of each body picked into Set 1. 12 mm fits Body1 only: the
+#      preview fails naming Body2 and OK stays off. 2 mm: the preview builds,
+#      OK adds Chamfer1 on Body1 and Chamfer2 on Body2 as one undo step.
+#   2. Cancel with picks on both bodies adds nothing.
+#   3. Fillet with an edge of each body selected before it: OK adds Fillet1
+#      and Fillet2 as one undo step; one Undo takes both back, Redo both.
+#   4. Chamfer with a set for each body, 1 mm and 1.5 mm, Tangent Chain off:
+#      Chamfer3 on Body1 with 1 mm, Chamfer4 on Body2 with 1.5 mm, each its
+#      own set with Tangent Chain off.
+#   5. Chamfer4 edited: its own edge and 1.5 mm; an edge of Body1 picked
+#      into it is refused (an edit changes one body's feature).
+#   6. Saved, closed and opened again: the features keep their bodies, edges
+#      and values, and Chamfer2 opens with its own.
+# Run by tools/ui-fillet-chamfer-bodies-test.sh (Linux, both layouts),
+# tools/ui-windows-fillet-chamfer-bodies-test.ps1 (Windows) and
+# tools/ui-macos-fillet-chamfer-bodies-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+expect-model-bodies 2 19500
+
+# 1. Chamfer on an edge of each body, in one set.
+mark
+command solid.chamfer
+wait-log '^Panel Chamfer input sets[.]0[.]distance at [0-9]+,[0-9]+$' 20
+expect-choice-text sets.0.type '^Equal Distance$'
+expect-choice-text corner '^Chamfer$'
+click-pick-offset 'edge F1[.]b0/E[{]F1:side1[|]F1:top[}]' 0 0 '^edge E[{]F1:side1[|]F1:top[}] of F1[.]b0$'
+wait-log '^Chamfer Edges: 1 edge' 20
+click-pick-offset 'edge F2[.]b0/E[{]F2:side1[|]F2:top[}]' 0 0 '^edge E[{]F2:side1[|]F2:top[}] of F2[.]b0$'
+wait-log '^Chamfer Edges: 2 edges' 20
+wait-idle 30
+expect-no-log 'Select edges and faces of one body'
+# Too big for Body2: the failure names it, OK stays off, the picks stay.
+mark
+type-in '^Panel Chamfer input sets[.]0[.]distance at ' '12 mm'
+wait-log '^Preview Chamfer: failed: Body2: ' 60
+wait-idle 30
+expect-no-log '^Preview Chamfer: ok'
+expect-undo-depth ${start} 0
+# 2 mm fits both: one preview of both bodies, OK adds a chamfer to each.
+mark
+type-in '^Panel Chamfer input sets[.]0[.]distance at ' '2 mm'
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 30
+expect-no-log '^Preview Chamfer: (failed|not built)'
+mark
+button '^OK$'
+wait-log '^Added chamfer [(]Equal Distance[)] on 2 edge[(]s[)] of 2 bodies$' 30
+wait-log '^Chamfer: 2 features added as one undo step$' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.body' '^F1[.]b0$'
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.edges' '^[[]"E[{]F1:side1[|]F1:top[}]"[]]$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.body' '^F2[.]b0$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.edges' '^[[]"E[{]F2:side1[|]F2:top[}]"[]]$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'name' '^Chamfer2$'
+# A 2 mm bevel along each 30 mm edge: 60 mm3 off each body.
+expect-model-bodies 2 19380
+
+# 2. Cancel adds nothing.
+capture-undo-depth chamfered
+mark
+command solid.chamfer
+wait-log '^Panel Chamfer input sets[.]0[.]distance at [0-9]+,[0-9]+$' 20
+click-pick-offset 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}]' 0 0 '^edge E[{]F1:side0[|]F1:top[}] of F1[.]b0$'
+wait-log '^Chamfer Edges: 1 edge' 20
+click-pick-offset 'edge F2[.]b0/E[{]F2:side0[|]F2:top[}]' 0 0 '^edge E[{]F2:side0[|]F2:top[}] of F2[.]b0$'
+wait-log '^Chamfer Edges: 2 edges' 20
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Chamfer cancelled' 30
+wait-idle 30
+expect-undo-depth ${chamfered} 0
+expect-model-bodies 2 19380
+
+# 3. Fillet with an edge of each body selected before it.
+mark
+click-pick-offset 'edge F1[.]b0/E[{]F1:side3[|]F1:top[}]' 0 0 '^edge E[{]F1:side3[|]F1:top[}] of F1[.]b0$'
+wait-log '^Selected: 1 edge '
+click-pick 'edge F2[.]b0/E[{]F2:side3[|]F2:top[}]' ctrl
+wait-log '^Selected: 2 edges' 20
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 30
+wait-log '^Fillet Edges: 2 edges' 20
+wait-log '^Panel Fillet input sets[.]0[.]radius at [0-9]+,[0-9]+$' 20
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '2 mm'
+wait-log '^Preview Fillet: ok' 60
+wait-idle 30
+expect-no-log '^Preview Fillet: (failed|not built)'
+mark
+button '^OK$'
+wait-log '^Added fillet on 2 edge[(]s[)] of 2 bodies$' 30
+wait-log '^Fillet: 2 features added as one undo step$' 60
+wait-idle 30
+expect-undo-depth ${chamfered} 1
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.body' '^F1[.]b0$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.body' '^F2[.]b0$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.edges' '^[[]"E[{]F2:side3[|]F2:top[}]"[]]$'
+# One Undo takes both fillets back, Redo brings both.
+mark
+command edit.undo
+wait-idle 30
+expect-undo-depth ${chamfered} 0
+expect-model-bodies 2 19380
+mark
+command edit.redo
+wait-idle 30
+expect-undo-depth ${chamfered} 1
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.body' '^F2[.]b0$'
+
+# 4. Chamfer with a set for each body, each its own distance, Tangent
+#    Chain off.
+capture-undo-depth filleted
+mark
+command solid.chamfer
+wait-log '^Panel Chamfer add sets at [0-9]+,[0-9]+$' 20
+click-pick-offset 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}]' 0 0 '^edge E[{]F1:side0[|]F1:top[}] of F1[.]b0$'
+wait-log '^Chamfer Edges: 1 edge' 20
+type-in '^Panel Chamfer input sets[.]0[.]distance at ' '1 mm'
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Chamfer add sets at '
+wait-log '^Panel Chamfer input sets[.]1[.]distance at [0-9]+,[0-9]+$' 20
+wait-idle
+click-logged '^Panel Chamfer input sets[.]1[.]edges at '
+wait-idle
+mark
+click-pick-offset 'edge F2[.]b0/E[{]F2:side2[|]F2:top[}]' 0 0 '^edge E[{]F2:side2[|]F2:top[}] of F2[.]b0$'
+wait-log '^Chamfer Edges: 1 edge' 20
+wait-idle 30
+type-in '^Panel Chamfer input sets[.]1[.]distance at ' '1.5 mm'
+wait-idle 30
+mark
+click-logged '^Panel Chamfer input tangent_chain at '
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 30
+expect-no-log '^Preview Chamfer: (failed|not built)'
+mark
+button '^OK$'
+wait-log '^Added chamfer [(]Equal Distance[)] on 2 edge[(]s[)] in 2 sets of 2 bodies$' 30
+wait-log '^Chamfer: 2 features added as one undo step$' 60
+wait-idle 30
+expect-undo-depth ${filleted} 1
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.body' '^F1[.]b0$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.sets.0.edges' '^[[]"E[{]F1:side0[|]F1:top[}]"[]]$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.sets.0.tangent_chain' '^false$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.sets.1' '^null$'
+capture-model-text near '{"query":"feature","uid":"F7"}' 'def.sets.0.size.distance'
+expect-model-parameter ${near} 1 model
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.body' '^F2[.]b0$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.sets.0.edges' '^[[]"E[{]F2:side2[|]F2:top[}]"[]]$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.sets.0.tangent_chain' '^false$'
+capture-model-text far '{"query":"feature","uid":"F8"}' 'def.sets.0.size.distance'
+expect-model-parameter ${far} 1.5 model
+
+# 5. Chamfer4 edited: its own edge and value; an edge of Body1 is refused.
+mark
+dblclick-logged '^Timeline Chamfer4 at '
+wait-log 'Editing F8 with Chamfer' 30
+wait-idle 30
+expect-input-text sets.0.distance '^1[.]5( mm)?$'
+click-logged '^Panel Chamfer input sets[.]0[.]edges at '
+wait-idle
+mark
+click-pick-offset 'edge F1[.]b0/E[{]F1:side2[|]F1:top[}]' 0 0 '^edge E[{]F1:side2[|]F1:top[}] of F1[.]b0$'
+wait-log '^Chamfer Edges: 2 edges' 20
+wait-log '^Preview Chamfer: not built: An edit changes the feature of one body' 60
+wait-idle 30
+mark
+key Escape
+wait-idle 30
+expect-undo-depth ${filleted} 1
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.sets.0.edges' '^[[]"E[{]F2:side2[|]F2:top[}]"[]]$'
+
+# 6. Saved, closed and opened again: each feature keeps its own.
+mark
+command file.save
+wait-log '^Saved .*fillet-chamfer-bodies[.]mitcad$' 30
+wait-idle 30
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+# Opened from the Start page, the design comes into the same window.
+mark
+open-file '${MITCAD_TEST_WORK}/fillet-chamfer-bodies.mitcad'
+wait-log '^Design shown again after the last design closed$' 30
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.body' '^F1[.]b0$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.body' '^F2[.]b0$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.body' '^F2[.]b0$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.sets.0.tangent_chain' '^false$'
+capture-model-text farAgain '{"query":"feature","uid":"F8"}' 'def.sets.0.size.distance'
+expect-model-parameter ${farAgain} 1.5 model
+mark
+dblclick-logged '^Timeline Chamfer2 at '
+wait-log 'Editing F4 with Chamfer' 30
+wait-idle 30
+expect-input-text sets.0.distance '^2( mm)?$'
+wait-log '^Preview Chamfer: ok' 60
+mark
+key Escape
+wait-idle 30
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

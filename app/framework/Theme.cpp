@@ -487,6 +487,14 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_ROLE(DesignTag5, hex(0x3939c6), hex(0x8c8cde), Indicator, DesignTag5),
       MITCAD_ROLE(DesignTag6, hex(0xb56a4a), hex(0xc3866c), Indicator, DesignTag6),
       MITCAD_ROLE(DesignTag7, hex(0xb339c6), hex(0xca75d7), Indicator, DesignTag7),
+      // Symmetry Check's classes (mitcad#3867): teal where a face's mirror
+      // image lies on the body everywhere, violet where only in part,
+      // raspberry where nowhere; none of the status hues (the teal at least
+      // 30° from the success's green), each at least 60° in hue from the
+      // others, lighter on a dark view background.
+      MITCAD_ROLE(SymmetrySymmetric, hex(0x128c7e), hex(0x4ccbbd), View, SymmetrySymmetric),
+      MITCAD_ROLE(SymmetryAsymmetric, hex(0x7b4fd0), hex(0xb398f2), View, SymmetryAsymmetric),
+      MITCAD_ROLE(SymmetryUnique, hex(0xad1457), hex(0xf06292), View, SymmetryUnique),
   };
   return table;
 }

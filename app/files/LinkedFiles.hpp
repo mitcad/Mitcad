@@ -20,6 +20,10 @@ struct LinkedRefusal {
   // component of a design linked with its components ("<name> is part of
   // <design>, which is linked from <path>; …"), that design's.
   QString owner;
+  // The name of that component of a design linked with its components
+  // (mitcad#3894: the component Edit in Place makes active); empty for the
+  // linked design itself.
+  QString part;
 };
 std::optional<LinkedRefusal> linkedRefusal(const QString& message);
 

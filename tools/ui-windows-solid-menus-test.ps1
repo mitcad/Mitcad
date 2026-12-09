@@ -11,7 +11,7 @@
 # in the Docked and the Floating layout, as tools/ui-solid-menus-test.sh
 # does on Linux: SOLID's MODIFY, ASSEMBLE (mitcad#2859), CONSTRUCT, INSPECT
 # and INSERT, SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE,
-# MODIFY and RULES, ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT
+# MODIFY, RULES and CONSTRUCT (mitcad#3955), ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT
 # (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
 # RULES and DESIGN as they open, every entry
 # in its place and a separator ("-") between two sections
@@ -46,11 +46,12 @@ $e = [string][char]0x2026
 $construct = 'Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane Through Two Edges' +
   ' | Plane Through Three Points | Plane Tangent to Face at Point | Plane Perpendicular to Face at Point | Plane Along Path' +
   ' | Plane Through Edge and Point | Plane Normal to Path at Point | Offset Plane Through Point' +
+  ' | Coordinate System' +
   ' | - | Axis Through Cylinder/Cone/Torus | Axis Perpendicular at Point' +
   ' | Axis Through Two Planes | Axis Through Two Points | Axis Through Edge' +
   ' | Axis Perpendicular to Face at Point' +
   ' | - | Point at Vertex | Point Through Two Edges | Point Through Three Planes' +
-  ' | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path | - | Coordinate System'
+  ' | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path'
 $rules = 'Sheet Rules | Edit Sheet Rules'
 $assemble = ('New Component | Replace Component...' +
   ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set | Pocket Insert' +
@@ -68,7 +69,7 @@ $menus = [ordered]@{
     ' | - | Material | Appearance'
   'SOLID/ASSEMBLE' = $assemble
   'SOLID/CONSTRUCT' = $construct
-  'SOLID/INSPECT' = 'Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment'
+  'SOLID/INSPECT' = 'Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment'
   'SOLID/INSERT' = ('Insert Component | Insert from Library' +
     ' | - | Insert Mesh | Insert DXF | Insert SVG | Insert Points | Insert Board... | From an Open Design... | Component from Web... | Import...' +
     ' | Image Reference | Point Cloud | Decal').Replace('...', $e)
@@ -84,6 +85,7 @@ $menus = [ordered]@{
     ' | - | Unfold | Refold | Flat Pattern | Show Flat Pattern | Bend Order' +
     ' | - | Export Flat Pattern... | Create Drawing of Flat Pattern... | Export Bend Table...').Replace('...', $e)
   'SHEET PARTS/RULES' = $rules
+  'SHEET PARTS/CONSTRUCT' = $construct
   'ASSEMBLY/ASSEMBLE' = $assemble
   'ASSEMBLY/INSERT' = ('Insert from Library | Insert Component | Place Component | - | From an Open Design...' +
     ' | Component from Web... | - | Components in This Design...').Replace('...', $e)

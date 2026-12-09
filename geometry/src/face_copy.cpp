@@ -3,27 +3,46 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom_Surface.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <TopAbs.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <TopoDS_Shell.hxx>
+#include <TopoDS_Solid.hxx>
+#include <TopoDS_Wire.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
@@ -242,13 +261,272 @@ TopoDS_Shape column(const TopoDS_Face& part, const gp_Dir& normal, double length
   return prism;
 }
 
+// The added material of `after`'s own faces matches the cut's piece when
+// their volumes agree within this share of the larger and their boxes'
+// corners within this share of the box's diagonal (the cut differs from
+// the exact material only by its noise where a face leaves the body
+// tangentially, mitcad#3815).
+constexpr double kSameVolume = 1.0e-3;
+constexpr double kSameBox = 1.0e-3;
+
+double signed_volume(const TopoDS_Shape& shape) {
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(shape, props);
+  return props.Mass();
+}
+
+bool same_material(const Shape& a, const Shape& b) {
+  const double va = volume(a);
+  const double vb = volume(b);
+  if (!(std::abs(va - vb) <= kSameVolume * std::max(std::abs(va), std::abs(vb)))) {
+    return false;
+  }
+  Bnd_Box box_a;
+  Bnd_Box box_b;
+  BRepBndLib::Add(a.occt(), box_a);
+  BRepBndLib::Add(b.occt(), box_b);
+  if (box_a.IsVoid() || box_b.IsVoid()) {
+    return false;
+  }
+  const double slack = kSameBox * std::sqrt(box_a.SquareExtent()) + Precision::Confusion();
+  return box_a.CornerMin().Distance(box_b.CornerMin()) <= slack &&
+         box_a.CornerMax().Distance(box_b.CornerMax()) <= slack;
+}
+
+// (mitcad#3815) The material `after` has and `before` lacks, made of the
+// faces the features made themselves instead of a boolean of the two
+// bodies: each connected set of the faces of `after` that lie apart from
+// `before` (faces_apart), closed by the part of the face of the body it
+// stands on, a face of that face's surface bounded by the hole the
+// features left in it (its edges are the features' own, shared with
+// their faces). The cut of `after` by `before` finds where a rounding at
+// a feature's foot leaves the body's face tangentially only to the
+// kernel's tolerance: the rounding of an emboss's foot on a revolved vase
+// came out 0.009 % smaller in area, and a pattern built once of it was
+// refused by its result check. Here every face the features made is
+// `after`'s own, exactly. A set of faces whose edges with the body are not
+// whole holes of faces of the body (a boss across an edge of the body, a
+// pocket's rim on two faces) gives none, as does a solid that is not
+// valid; a set that encloses no material (its faces facing away from
+// it: a pocket's walls, removed material) is left out. Kept only where
+// the solids are the cut's pieces (`cut`, in their order) to the cut's
+// noise (same_material); none otherwise, and the cut's pieces stand.
+std::optional<std::vector<ShapePtr>> of_own_faces(const Shape& before, const Shape& after,
+                                                  const std::vector<ShapePtr>& cut) {
+  if (cut.empty()) {
+    return std::nullopt;
+  }
+  const int count = after.face_count();
+  std::vector<bool> made(static_cast<std::size_t>(count), false);
+  bool any = false;
+  for (const int i : faces_apart(after, before, kSlack)) {
+    made[static_cast<std::size_t>(i)] = true;
+    any = true;
+  }
+  if (!any) {
+    return std::nullopt;
+  }
+  ShapeMap faces;
+  for (int i = 0; i < count; ++i) {
+    faces.Add(after.face(i));
+  }
+  if (faces.Extent() != count) {
+    return std::nullopt;
+  }
+  // The made faces' connected sets (a union-find over the edges two made
+  // faces share).
+  std::vector<int> parent(static_cast<std::size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    parent[static_cast<std::size_t>(i)] = i;
+  }
+  const auto root = [&parent](int i) {
+    while (parent[static_cast<std::size_t>(i)] != i) {
+      const int up = parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(i)])];
+      parent[static_cast<std::size_t>(i)] = up;
+      i = up;
+    }
+    return i;
+  };
+  // The edges between a made face and a face of the body: the two faces.
+  struct Side {
+    int made;
+    int body;
+  };
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(after.occt(), TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  NCollection_IndexedDataMap<TopoDS_Shape, Side, TopTools_ShapeMapHasher> boundary;
+  for (int e = 1; e <= edge_faces.Extent(); ++e) {
+    std::vector<int> at;
+    bool some = false;
+    bool all = true;
+    for (const TopoDS_Shape& face : edge_faces(e)) {
+      const int i = faces.FindIndex(face) - 1;
+      if (i < 0) {
+        return std::nullopt;
+      }
+      at.push_back(i);
+      if (made[static_cast<std::size_t>(i)]) {
+        some = true;
+      } else {
+        all = false;
+      }
+    }
+    if (!some) {
+      continue;
+    }
+    if (all) {
+      for (std::size_t k = 1; k < at.size(); ++k) {
+        parent[static_cast<std::size_t>(root(at[k]))] = root(at.front());
+      }
+      continue;
+    }
+    if (at.size() != 2) {
+      return std::nullopt;
+    }
+    const bool first = made[static_cast<std::size_t>(at[0])];
+    boundary.Add(edge_faces.FindKey(e), Side{first ? at[0] : at[1], first ? at[1] : at[0]});
+  }
+  if (boundary.IsEmpty()) {
+    return std::nullopt;
+  }
+  // The patches that close each set: for each face of the body at its
+  // edges, a face over each hole of it whose edges are all the set's.
+  struct Patch {
+    TopoDS_Face face;
+    int body;
+  };
+  std::map<int, std::vector<Patch>> patches;
+  std::vector<bool> covered(static_cast<std::size_t>(boundary.Extent()), false);
+  std::set<int> under;
+  for (int b = 1; b <= boundary.Extent(); ++b) {
+    under.insert(boundary(b).body);
+  }
+  BRep_Builder builder;
+  for (const int o : under) {
+    const TopoDS_Face& face = after.face(o);
+    const TopoDS_Face forward = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
+    const TopoDS_Wire outer = BRepTools::OuterWire(forward);
+    for (TopoDS_Iterator it(forward); it.More(); it.Next()) {
+      if (it.Value().ShapeType() != TopAbs_WIRE) {
+        continue;
+      }
+      const TopoDS_Wire wire = TopoDS::Wire(it.Value());
+      int on = 0;
+      int off = 0;
+      int set = -1;
+      bool one_set = true;
+      for (TopExp_Explorer edge(wire, TopAbs_EDGE); edge.More(); edge.Next()) {
+        const int b = boundary.FindIndex(edge.Current());
+        if (b == 0) {
+          ++off;
+          continue;
+        }
+        ++on;
+        if (BRep_Tool::IsClosed(TopoDS::Edge(edge.Current()), face)) {
+          return std::nullopt;
+        }
+        const int here = root(boundary(b).made);
+        one_set = one_set && (set < 0 || set == here);
+        set = here;
+        covered[static_cast<std::size_t>(b - 1)] = true;
+      }
+      if (on == 0) {
+        continue;
+      }
+      // Only a whole hole of the face, of one set's edges.
+      if (off > 0 || !one_set || wire.IsSame(outer)) {
+        return std::nullopt;
+      }
+      // The face's surface inside the hole: the hole's wire turned (the
+      // inside on its left), the face turned (its outside is the body's
+      // material, under the features' material).
+      TopLoc_Location location;
+      const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+      TopoDS_Face patch;
+      builder.MakeFace(patch, surface, location, BRep_Tool::Tolerance(face));
+      builder.Add(patch, wire.Reversed());
+      patch.Orientation(TopAbs::Reverse(face.Orientation()));
+      patches[set].push_back({patch, o});
+    }
+  }
+  if (std::find(covered.begin(), covered.end(), false) != covered.end()) {
+    return std::nullopt;
+  }
+  std::map<int, std::vector<int>> sets;
+  for (int i = 0; i < count; ++i) {
+    if (made[static_cast<std::size_t>(i)]) {
+      sets[root(i)].push_back(i);
+    }
+  }
+  std::vector<ShapePtr> built;
+  for (const auto& [set, members] : sets) {
+    const auto found = patches.find(set);
+    if (found == patches.end()) {
+      return std::nullopt;
+    }
+    TopoDS_Shell shell;
+    builder.MakeShell(shell);
+    for (const int i : members) {
+      builder.Add(shell, after.face(i));
+    }
+    for (const Patch& patch : found->second) {
+      builder.Add(shell, patch.face);
+    }
+    if (!BRep_Tool::IsClosed(shell)) {
+      return std::nullopt;
+    }
+    shell.Closed(true);
+    TopoDS_Solid solid;
+    builder.MakeSolid(solid);
+    builder.Add(solid, shell);
+    if (signed_volume(solid) < 0.0) {
+      continue; // material removed: the faces face away from it
+    }
+    // A copy of its own (the faces are `after`'s), with the faces' names.
+    BRepBuilderAPI_Copy copier(solid);
+    const TopoDS_Shape own = copier.Shape();
+    if (!BRepCheck_Analyzer(own).IsValid()) {
+      return std::nullopt;
+    }
+    std::vector<Shape::NamedFace> named;
+    for (const int i : members) {
+      named.push_back({copier.ModifiedShape(after.face(i)), after.face_names(i)});
+    }
+    for (const Patch& patch : found->second) {
+      named.push_back({copier.ModifiedShape(patch.face), after.face_names(patch.body)});
+    }
+    built.push_back(std::make_shared<Shape>(own, named));
+  }
+  if (built.size() != cut.size()) {
+    return std::nullopt;
+  }
+  std::vector<ShapePtr> out;
+  std::vector<bool> taken(built.size(), false);
+  for (const ShapePtr& piece : cut) {
+    std::size_t k = 0;
+    while (k < built.size() && (taken[k] || !same_material(*built[k], *piece))) {
+      ++k;
+    }
+    if (k == built.size()) {
+      return std::nullopt;
+    }
+    taken[k] = true;
+    out.push_back(built[k]);
+  }
+  return out;
+}
+
 } // namespace
 
 FeatureChanges feature_changes(const Shape& before, const Shape& after) {
   return detail::run("feature faces", [&] {
     FeatureChanges changes;
     const std::vector<Planar> bottom = planar_faces(before);
-    for (const ShapePtr& solid : pieces_of(removed_material(after, before, kSlack))) {
+    std::vector<ShapePtr> added = pieces_of(removed_material(after, before, kSlack));
+    if (std::optional<std::vector<ShapePtr>> own = of_own_faces(before, after, added)) {
+      added = std::move(*own);
+    }
+    for (const ShapePtr& solid : added) {
       changes.added.push_back({solid, seam_of(*solid, bottom)});
     }
     changes.removed = pieces_of(removed_material(before, after, kSlack));

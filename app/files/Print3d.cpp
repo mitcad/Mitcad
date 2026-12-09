@@ -10,6 +10,7 @@
 #include <utility>
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -1040,7 +1041,9 @@ Slicer slicerOfChoice(const QString& choice) {
 
 QVector<QPair<QString, QString>> slicerChoices(const QVector<Slicer>& found, const Slicer& current,
                                                const Slicer& other) {
-  QVector<QPair<QString, QString>> choices{{kNoSlicer, QStringLiteral("Folder only")}};
+  // The words in the interface language (the panel shows this list as it
+  // is, mitcad#3938), the slicers under their names.
+  QVector<QPair<QString, QString>> choices{{kNoSlicer, QCoreApplication::translate("Choice", "Folder only")}};
   QVector<Slicer> listed;
   for (const Slicer& slicer : {current, other}) {
     if (slicer.isValid() && !found.contains(slicer) && !listed.contains(slicer)) {
@@ -1051,7 +1054,7 @@ QVector<QPair<QString, QString>> slicerChoices(const QVector<Slicer>& found, con
   for (const Slicer& slicer : std::as_const(listed)) {
     choices.append({slicerChoice(slicer), itemLabel(slicer)});
   }
-  choices.append({kOtherSlicer, QStringLiteral("Other program…")});
+  choices.append({kOtherSlicer, QCoreApplication::translate("Choice", "Other program…")});
   return choices;
 }
 

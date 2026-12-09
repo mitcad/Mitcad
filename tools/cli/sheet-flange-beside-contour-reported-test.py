@@ -4,10 +4,11 @@ reported design of MitCad Cloud report #1363 (mitcad#3748, after
 mitcad#3726; never committed), built by the real kernel.
 
 The design is the reporter's in `cloud-1363/` under MITCAD_MITCAD_REPORTED,
-copied into the work folder: the one design there that has
-SheetContourFlange1 on an edge of SheetFace1 with offsets (35 mm at its
-start and 25 mm at its end), which leaves the edge as two free stretches,
-one on each side of the contour flange. The report: Flange on Edge, Angle
+found by its content id or by the id of the report's archive that holds it
+(mitcad#3774), copied into the work folder. It has SheetContourFlange1 on
+an edge of SheetFace1 with offsets (35 mm at its start and 25 mm at its
+end), which leaves the edge as two free stretches, one on each side of the
+contour flange. The report: Flange on Edge, Angle
 90 degrees, Length 10 mm, Position Inside, Width Whole Edge, on the free
 stretch beside the contour flange, was refused as ambiguous.
 
@@ -38,15 +39,12 @@ import sys
 from reported_designs import check, feature, find_design, load, run, value
 
 FOLDER = "cloud-1363"
+DESIGN = "3870e082"  # 09 Sheetmetal Oefening.mitcad
+ARCHIVE = "4998686b"  # the report's archive that holds it
 SKIP = "sheet flange beside contour reported: skipped"
 
 NAMES = ["StretchFlangeStart", "StretchFlangeEnd"]
 LONG = 0.01  # mm
-
-
-def wanted(design):
-    names = {f.get("name") for f in design.get("features", [])}
-    return {"SheetFace1", "SheetContourFlange1"} <= names
 
 
 def flange(body, boundary, at):
@@ -82,7 +80,7 @@ def main():
     parser.add_argument("--work", required=True)
     options = parser.parse_args()
     work = os.path.abspath(options.work)
-    design = find_design(work, FOLDER, SKIP, wanted=wanted)
+    design = find_design(work, FOLDER, SKIP, ids=(DESIGN, ARCHIVE))
     if design is None:
         return 0
     stored = load(design)

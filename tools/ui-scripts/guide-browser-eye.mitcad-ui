@@ -1,0 +1,251 @@
+# SPDX-License-Identifier: MIT
+# A tutorial's selection step on a Browser row and the row's Show eye
+# (mitcad#3802, GitHub mitcad/Mitcad#1315; docs/tutorials.md "Guide steps")
+# on guide-browser-eye.json (Body1 F1.b0 and Body2 F2.b0 in the root): a
+# step with the target {"browser": "Body1"} and the done pick
+# {"body": "F1.b0"}.
+#   1. Browser Show eye Classic. With no panel open, in a sketch and with
+#      Fillet's panel open: a press and a double-click on Body1's eye are
+#      held back (the Guide's note, a line of their own), Body1 stays shown
+#      (no eye click reaches the Browser, no visibility change, the bodies
+#      shown as before), the selection stays and so does the step. Body2's
+#      eye stays free (it hides and shows Body2); a pick of Body2's row is a
+#      mismatch and the step stays; Body1's row name completes it.
+#   2. Browser Show eye Right: the same holds in the right column, and the
+#      row name completes the step.
+#   3. Classic again, for the next run's start.
+# Run twice by tools/ui-guide-browser-eye-test.sh (Linux): in the Floating
+# and in the Docked layout.
+expect-ever 'View area'
+wait-idle
+# The same rows in every layout: folded by Collapse All, then the root's
+# Bodies folder opened.
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser eye Root/Bodies/Body1 at ' 30
+wait-log '^Browser eye Root/Bodies/Body2 at ' 30
+wait-idle
+expect-ever '^Browser controls: activate [a-z]+, eye classic$'
+
+# 1. The eye Classic. With no panel open: a press, then a double-click.
+mark
+guide-step '{"id": "rowC", "text": "Select Body1 in the Browser.", "target": {"browser": "Body1"}, "done": {"pick": {"body": "F1.b0"}}}'
+expect-log '^Guide: step rowC started: target Browser row Body1' 20
+wait-idle
+mark
+click-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step rowC Show eye of its target row held back [(]press[)]$' 20
+expect-log '^Guide: input held back on browserDock during step rowC$' 20
+expect-widget-property guideCalloutNote visible true
+expect-widget-property guideCallout visible true
+wait-idle
+expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step rowC (done|left)'
+# Apart from the press, so that the two are no double-click.
+sleep 800
+mark
+dblclick-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step rowC Show eye of its target row held back [(]double-click[)]$' 20
+wait-idle
+expect-widget-property guideCallout visible true
+expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step rowC (done|left)'
+# Another row's eye stays free: Body2 hidden, then shown again.
+sleep 800
+mark
+click-logged '^Browser eye Root/Bodies/Body2 at '
+expect-log '^Visibility Root/Bodies/Body2: hidden$' 20
+wait-idle
+sleep 800
+mark
+click-logged '^Browser eye Root/Bodies/Body2 at '
+expect-log '^Visibility Root/Bodies/Body2: shown$' 20
+wait-idle
+expect-no-log '^Guide: step rowC Show eye|^Guide: step rowC (done|left)'
+# Another row picked: a mismatch, the step stays.
+sleep 800
+mark
+click-logged '^Browser Root/Bodies/Body2 at '
+expect-log '^Guide: step rowC pick body .*, not its body F1[.]b0$' 20
+wait-idle
+expect-widget-property guideCallout visible true
+expect-no-log '^Guide: step rowC (done|left)'
+# The target row's name: done.
+sleep 800
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+expect-log '^Guide: step rowC done: body F1[.]b0 picked$' 20
+expect-widget-property guideCallout visible false
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+
+# In a sketch, on Body2's top face: the view is fitted to the bodies, so
+# the origin's planes can lie under the docked Browser.
+mark
+command sketch.create
+wait-log '^Pick face F2[.]b0/F2:top at ' 20
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:top at '
+wait-log '^Sketch started on [{]"body":"F2[.]b0","face":"F2:top"[}]' 20
+wait-idle
+mark
+guide-step '{"id": "sketchC", "text": "Select Body1 in the Browser.", "target": {"browser": "Body1"}, "done": {"pick": {"body": "F1.b0"}}}'
+expect-log '^Guide: step sketchC started: target Browser row Body1' 20
+wait-idle
+mark
+click-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step sketchC Show eye of its target row held back [(]press[)]$' 20
+wait-idle
+sleep 800
+dblclick-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step sketchC Show eye of its target row held back [(]double-click[)]$' 20
+wait-idle
+expect-widget-property guideCallout visible true
+expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step sketchC (done|left)'
+mark
+guide-end
+expect-log '^Guide: step sketchC left [(]ended[)]$' 20
+wait-idle
+command sketch.finish
+wait-idle
+
+# With Fillet's panel open.
+mark
+command solid.fillet
+expect-log '^Command Fillet started'
+wait-idle
+mark
+guide-step '{"id": "commandC", "text": "Select Body1 in the Browser.", "target": {"browser": "Body1"}, "done": {"pick": {"body": "F1.b0"}}}'
+expect-log '^Guide: step commandC started: target Browser row Body1' 20
+wait-idle
+mark
+click-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step commandC Show eye of its target row held back [(]press[)]$' 20
+wait-idle
+sleep 800
+dblclick-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step commandC Show eye of its target row held back [(]double-click[)]$' 20
+wait-idle
+expect-widget-property guideCallout visible true
+expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Command Fillet (cancelled|finished)|^Guide: step commandC (done|left)'
+mark
+guide-end
+expect-log '^Guide: step commandC left [(]ended[)]$' 20
+wait-idle
+mark
+key Escape
+expect-log '^Command Fillet cancelled'
+wait-idle
+
+# 2. The eye Right.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice browserEyePlace 'Right'
+key Return
+wait-log '^Preferences: browser show eye right$'
+focus-main
+expect-setting browser/showEyePlace right
+wait-log '^Browser controls: activate [a-z]+, eye right$'
+wait-idle
+sleep 500
+expect-ever '^Browser eye Root/Bodies/Body1 at ' 30
+mark
+guide-step '{"id": "rowR", "text": "Select Body1 in the Browser.", "target": {"browser": "Body1"}, "done": {"pick": {"body": "F1.b0"}}}'
+expect-log '^Guide: step rowR started: target Browser row Body1' 20
+wait-idle
+mark
+click-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step rowR Show eye of its target row held back [(]press[)]$' 20
+wait-idle
+sleep 800
+dblclick-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step rowR Show eye of its target row held back [(]double-click[)]$' 20
+wait-idle
+expect-widget-property guideCallout visible true
+expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step rowR (done|left)'
+sleep 800
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+expect-log '^Guide: step rowR done: body F1[.]b0 picked$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+
+# In a sketch, on Body2's top face again.
+mark
+command sketch.create
+wait-log '^Pick face F2[.]b0/F2:top at ' 20
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:top at '
+wait-log '^Sketch started on [{]"body":"F2[.]b0","face":"F2:top"[}]' 20
+wait-idle
+mark
+guide-step '{"id": "sketchR", "text": "Select Body1 in the Browser.", "target": {"browser": "Body1"}, "done": {"pick": {"body": "F1.b0"}}}'
+expect-log '^Guide: step sketchR started: target Browser row Body1' 20
+wait-idle
+mark
+click-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step sketchR Show eye of its target row held back [(]press[)]$' 20
+wait-idle
+sleep 800
+dblclick-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step sketchR Show eye of its target row held back [(]double-click[)]$' 20
+wait-idle
+expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Guide: step sketchR (done|left)'
+mark
+guide-end
+expect-log '^Guide: step sketchR left [(]ended[)]$' 20
+wait-idle
+command sketch.finish
+wait-idle
+
+# With Fillet's panel open.
+mark
+command solid.fillet
+expect-log '^Command Fillet started'
+wait-idle
+mark
+guide-step '{"id": "commandR", "text": "Select Body1 in the Browser.", "target": {"browser": "Body1"}, "done": {"pick": {"body": "F1.b0"}}}'
+expect-log '^Guide: step commandR started: target Browser row Body1' 20
+wait-idle
+mark
+click-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step commandR Show eye of its target row held back [(]press[)]$' 20
+wait-idle
+sleep 800
+dblclick-logged '^Browser eye Root/Bodies/Body1 at '
+expect-log '^Guide: step commandR Show eye of its target row held back [(]double-click[)]$' 20
+wait-idle
+expect-no-log '^Eye click |^Visibility Root/Bodies/Body1: |^Bodies shown: |^Selected: |^Command Fillet (cancelled|finished)|^Guide: step commandR (done|left)'
+mark
+guide-end
+expect-log '^Guide: step commandR left [(]ended[)]$' 20
+wait-idle
+mark
+key Escape
+expect-log '^Command Fillet cancelled'
+wait-idle
+
+# 3. Classic again: the next run starts as this one did.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice browserEyePlace 'Classic'
+key Return
+wait-log '^Preferences: browser show eye classic$'
+focus-main
+expect-setting browser/showEyePlace classic
+wait-log '^Browser controls: activate [a-z]+, eye classic$'
+wait-idle
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

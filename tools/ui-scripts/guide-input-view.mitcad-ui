@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# A tutorial's guide step on a command panel's input (mitcad#3801, GitHub
+# mitcad/Mitcad#1314; docs/tutorials.md "Guide steps") through the real UI,
+# in the layout the run starts with (tools/ui-guide-input-view-test.sh runs
+# it in the Floating and the Docked layout), on one sketch with a rectangle
+# (guide-input-view.json) that Extrude takes. The steps are shown as a
+# tutorial page or live MCP's ui_guide shows them (the driver's guide-step),
+# without the tutorial pane:
+#   1. A regular window (1280 x 800): the step on Extrude's Operation
+#      outlines the field (the wrapper checks its outline holds the field's
+#      last place), whether the field was in the page's view or brought
+#      into it as the step started.
+#   2. The reported case: a low window (1280 x 520), the panel taller
+#      (Start Offset, Two Sides), its page at its top, Operation below the
+#      page's view. The step (the tutorial's base-op) brings Operation into
+#      view once and outlines it, never the timeline under its place. The
+#      learner scrolls the page back up: the outline goes ("target not
+#      shown") and the guide does not scroll it back. The learner scrolls
+#      Operation into view: the outline is back on it.
+#   3. A field the panel hides (Wall Thickness, of a thin extrusion only)
+#      and an input the panel does not have: no target and no scroll.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+
+# 1. A regular window.
+mark
+command solid.extrude
+expect-log '^Command Extrude started' 10
+wait-log '^Extrude Profiles: 1 profile' 20
+wait-log '^Panel Extrude input operation at ' 20
+wait-idle
+sleep 300
+mark
+guide-step '{"id": "op-regular", "text": "Choose New Body.", "target": {"input": "operation"}}'
+wait-log '^Guide: step op-regular started: target input operation, ' 10
+wait-log '^Guide: step op-regular target at -?\d+,-?\d+ \d+x\d+$' 10
+wait-idle
+sleep 600
+expect-no-log '^Guide: step op-regular target not shown$'
+mark
+guide-end
+wait-log '^Guide: step op-regular left [(]ended[)]$' 10
+wait-idle
+
+# 2. A low window, a taller panel, its page at its top: Operation below the
+# page's view.
+mark
+window-resize 1280 520
+wait-idle
+qt-choice input_start 'Offset'
+wait-idle
+qt-choice input_direction 'Two Sides'
+wait-idle
+reveal-widget input_profiles
+wait-idle
+sleep 600
+mark
+guide-step '{"id": "base-op", "text": "Choose New Body.", "target": {"input": "operation"}}'
+wait-log '^Guide: step base-op started: target input operation, ' 10
+wait-log '^Panel Extrude input operation scrolled into view$' 10
+wait-log '^Guide: step base-op target at -?\d+,-?\d+ \d+x\d+$' 10
+wait-idle
+sleep 600
+expect-no-log '^Guide: step base-op target not shown$'
+# The learner scrolls the page back up: no outline, and the guide leaves
+# the page where the learner put it.
+mark
+reveal-widget input_profiles
+wait-log '^Guide: step base-op target not shown$' 10
+wait-idle
+sleep 1000
+expect-no-log '^Panel Extrude input operation scrolled into view$'
+expect-no-log '^Guide: step base-op target at '
+# The learner scrolls Operation into view: the outline is back on it.
+mark
+reveal-widget input_operation
+wait-log '^Guide: step base-op target at -?\d+,-?\d+ \d+x\d+$' 10
+wait-idle
+sleep 600
+expect-no-log '^Panel Extrude input operation scrolled into view$'
+mark
+guide-end
+wait-log '^Guide: step base-op left [(]ended[)]$' 10
+wait-idle
+
+# 3. A hidden field and an input the panel does not have: no target, no
+# scroll.
+mark
+reveal-widget input_profiles
+wait-idle
+sleep 600
+mark
+guide-step '{"id": "hidden-wall", "text": "Set the wall thickness.", "target": {"input": "thickness"}}'
+wait-log '^Guide: step hidden-wall started: target input thickness, ' 10
+wait-log '^Guide: step hidden-wall target not shown$' 10
+sleep 800
+guide-step '{"id": "missing", "text": "Set it.", "target": {"input": "no_such_input"}}'
+wait-log '^Guide: step missing started: target input no_such_input, ' 10
+wait-log '^Guide: step missing target not shown$' 10
+sleep 800
+expect-no-log 'scrolled into view$'
+expect-no-log '^Guide: step (hidden-wall|missing) target at '
+guide-end
+wait-log '^Guide: step missing left [(]ended[)]$' 10
+wait-idle
+key Escape
+wait-idle

@@ -121,6 +121,7 @@
 #include "../WindowManager.hpp"
 // 3D Print's slicer (mitcad#13).
 #include "../files/Print3d.hpp"
+#include "../update/UpdateController.hpp"
 #include "../update/UpdatePreferences.hpp"
 // Remote repositories' git program (P12 remote).
 #include "../files/RemotePreferences.hpp"
@@ -168,6 +169,7 @@
 #include "TransparencyPreference.hpp"
 #include "PointerPreference.hpp"
 #include "HiddenEdgeStylePreference.hpp"
+#include "BodyEdgeLook.hpp"
 #include "ClickSelection.hpp"
 #include "ShadedBrightnessPreference.hpp"
 // General: the operation a new Extrude starts with (mitcad#2164).
@@ -386,7 +388,7 @@ const PreferencePage kAllPreferencePages[] = {
     {"cloud", QT_TRANSLATE_NOOP("View", "Git"),
      "git remote sync push fetch version control author email name mqtt live broker brokers known "
      "git_program sign_out"},
-    {"updates", QT_TRANSLATE_NOOP("View", "Updates"), "release channel pre-release check start-up startup"},
+    {"updates", QT_TRANSLATE_NOOP("View", "Updates"), "release channel pre-release check start-up startup manual now"},
     {"print", QT_TRANSLATE_NOOP("View", "3D Print"), "slicer printing open_in program"},
     // The debug log (mitcad#269).
     {"diagnostics", QT_TRANSLATE_NOOP("View", "Diagnostics"),
@@ -411,12 +413,15 @@ const PreferencePage kAllPreferencePages[] = {
     // Show viewport size (mitcad#3234).
     // Trailing zeros of new designs' sketch lengths and angles, and the
     // angles' places (mitcad#3618).
+    // Show Autoselect after sketching (mitcad#3797).
+    // Link projected geometry by default (mitcad#3836).
     {"sketch", QT_TRANSLATE_NOOP("View", "Sketch"),
      "sketch dimension first scale proportion drawn size click select selection add ctrl multiple "
      "esc escape leave exit finish unchanged profile profiles shade shading project edges face "
      "hide hidden show shown visible visibility used extrude feature eye "
      "fit zoom frame framing percent percentage fade faded faint transparent transparency bodies body "
-     "viewport width height extent span decimal decimals places precision trailing zeros trim angle angles"},
+     "viewport width height extent span decimal decimals places precision trailing zeros trim angle angles "
+     "autoselect automatic groups card popup projected projection link linked follow source"},
     // The suppliers' shops: the region of the product links and the shops
     // the Supplier filters start with (mitcad#950).
     {"suppliers", QT_TRANSLATE_NOOP("View", "Suppliers"),
@@ -856,10 +861,18 @@ ViewController::ViewController(OcctViewer& viewer, CommandRegistry& registry, Do
   // view shows the pointer chosen in any of them.
   connect(&PointerNotifier::instance(), &PointerNotifier::changed, this,
           [this](bool on) { m_viewer.setHighContrastPointer(on); });
+  // Preferences' Sketch pen pointer (mitcad#3911): the same for the sketch
+  // editor's idle pen.
+  connect(&PointerNotifier::instance(), &PointerNotifier::sketchPenChanged, this,
+          [this](bool on) { m_viewer.setSketchPenPointer(on); });
   // Preferences' Hidden edge style (mitcad#3313): every open window's
   // hidden-edge styles draw the edges behind faces as chosen in any of them.
   connect(&HiddenEdgeStyleNotifier::instance(), &HiddenEdgeStyleNotifier::changed, this,
           [this] { m_viewer.setHiddenEdgeStyle(savedHiddenEdgeStyle()); });
+  // Preferences' Body edge color and width (mitcad#3839): every open
+  // window's bodies drawn with the edges chosen in any of them.
+  connect(&BodyEdgeLookNotifier::instance(), &BodyEdgeLookNotifier::changed, this,
+          [this] { m_viewer.setBodyEdgeLook(savedBodyEdgeLook()); });
   // View › Turntable's check follows the view, which also stops it by
   // itself (mitcad#3249); queued, as the view stops it while it draws.
   connect(&m_viewer, &OcctViewer::turntableChanged, this, [this](bool) { followTurntable(); },
@@ -1274,7 +1287,9 @@ void ViewController::apply() {
   m_viewer.setActivePickPriority(m_settings.activePickPriority);
   m_viewer.setTransparentLevel(savedTransparency()); // mitcad#3250
   m_viewer.setHighContrastPointer(savedHighContrastPointer()); // mitcad#3368
+  m_viewer.setSketchPenPointer(savedSketchPenPointer());       // mitcad#3911
   m_viewer.setHiddenEdgeStyle(savedHiddenEdgeStyle());         // mitcad#3313
+  m_viewer.setBodyEdgeLook(savedBodyEdgeLook());               // mitcad#3839
   applyShadedBrightness();                            // mitcad#3285
   m_viewer.setSketchesThroughBodies(m_settings.sketchesThroughBodies); // mitcad#1931
   m_viewer.setSelectionThroughBodies(m_settings.selectionThroughBodies); // mitcad#1956
@@ -2424,8 +2439,12 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   }
 #endif
   groups.insert(QStringLiteral("general"), generalBox);
-  // Automatic updates (mitcad#9).
-  auto* updatesBox = new UpdatePreferencesBox;
+  // Automatic updates (mitcad#9). Check for Updates… (mitcad#3838): the
+  // application's manual check on the channel the page shows, its result on
+  // the page, Preferences staying open.
+  auto* updatesBox =
+      new UpdatePreferencesBox([](UpdateSettings::Channel channel) { UpdateController::application().checkNow(channel); },
+                               &UpdateController::application().row());
   groups.insert(QStringLiteral("updates"), updatesBox);
   // Computed results in memory and on disk (P7d).
   auto* cacheBox = new CachePreferencesBox([this] {
@@ -3009,6 +3028,51 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(sketchPoints, &QCheckBox::toggled, host, saving(applySketchPoints));
   } else {
     connect(dialog.get(), &QDialog::accepted, sketchPoints, applySketchPoints);
+  }
+  // Show Autoselect after sketching (mitcad#3797), on by default: off, the
+  // idle card leaves out Autoselect's profile groups of the last unused
+  // sketch, in every window at once (autoselectChanged). Profiles picked in
+  // the view and Extrude's own start are as they were.
+  auto* showAutoselect = new QCheckBox(tr("Show A&utoselect after sketching"));
+  showAutoselect->setObjectName(QStringLiteral("showAutoselectAfterSketching"));
+  showAutoselect->setChecked(sketch::showAutoselectAfterSketching());
+  showAutoselect->setToolTip(
+      tr("Offer the profile groups of a finished sketch in the selection card; nothing is selected by itself"));
+  control(sketchForm, showAutoselect);
+  const auto applyShowAutoselect = [showAutoselect] {
+    const bool on = showAutoselect->isChecked();
+    if (on == sketch::showAutoselectAfterSketching()) {
+      return;
+    }
+    sketch::saveShowAutoselectAfterSketching(on);
+    qDebug().noquote() << QStringLiteral("Preferences: show Autoselect after sketching %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(showAutoselect, &QCheckBox::toggled, host, saving(applyShowAutoselect));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, showAutoselect, applyShowAutoselect);
+  }
+  // Link projected geometry by default (mitcad#3836, GitHub
+  // mitcad/Mitcad#1337), on by default: Project's picks follow their
+  // sources; off, they keep their place, their sources remembered for the
+  // geometry's Projection Link. Project with Options… starts from it.
+  auto* linkProjected = new QCheckBox(tr("Link pro&jected geometry by default"));
+  linkProjected->setObjectName(QStringLiteral("linkProjectedGeometry"));
+  linkProjected->setChecked(sketch::linkProjectionsByDefault());
+  linkProjected->setToolTip(tr("Projected geometry follows its source when the design changes"));
+  control(sketchForm, linkProjected);
+  const auto applyLinkProjected = [linkProjected] {
+    const bool on = linkProjected->isChecked();
+    if (on == sketch::linkProjectionsByDefault()) {
+      return;
+    }
+    sketch::saveLinkProjectionsByDefault(on);
+    qDebug().noquote() << QStringLiteral("Preferences: link projected geometry by default %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(linkProjected, &QCheckBox::toggled, host, saving(applyLinkProjected));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, linkProjected, applyLinkProjected);
   }
   groups.insert(QStringLiteral("sketch"), sketchBox);
   // Suppliers (mitcad#950): the region of the product links and the shops
@@ -3827,6 +3891,76 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   };
   enableCustom();
   connect(background, &QComboBox::currentIndexChanged, host, enableCustom);
+  // Body edge color and Body edge width (mitcad#3839, GitHub
+  // mitcad/Mitcad#1235, view/BodyEdgeLook.hpp): the colour and width of the
+  // bodies' plain edges in the modeling view, the Edge role and Thin by
+  // default (the look they always had); a darker colour and a wider line
+  // make small fillets, chamfers and edges close together stand out. A
+  // sketch being edited keeps the bodies' edges in the default look. A row
+  // of its own under the custom colours' (a page taller than the dialog
+  // scrolls, docs/ui-conventions.md "Preferences page height"). Saved when
+  // the dialog is accepted, at once in the Settings window; every open
+  // window draws its bodies anew (BodyEdgeLookNotifier). No mnemonic: no
+  // letter of its labels is free on this page.
+  const BodyEdgeLook savedEdges = savedBodyEdgeLook();
+  const auto chosenEdgeColor = std::make_shared<QColor>(savedEdges.color);
+  auto* bodyEdgeColorButton = new QPushButton;
+  bodyEdgeColorButton->setObjectName(QStringLiteral("bodyEdgeColor"));
+  bodyEdgeColorButton->setAutoDefault(false); // Return takes the dialog's OK, not the color dialog
+  bodyEdgeColorButton->setToolTip(tr("The color of the bodies' edges in the view; a sketch keeps the usual color"));
+  const auto showBodyEdgeColor = [bodyEdgeColorButton, chosenEdgeColor] {
+    bodyEdgeColorButton->setIcon(swatchIcon(*chosenEdgeColor));
+    bodyEdgeColorButton->setText(chosenEdgeColor->name());
+  };
+  showBodyEdgeColor();
+  auto* bodyEdgeWidth = new QComboBox;
+  bodyEdgeWidth->setObjectName(QStringLiteral("preferencesBodyEdgeWidth"));
+  bodyEdgeWidth->addItem(tr("Thin"), bodyEdgeWidthId(BodyEdgeWidth::Thin));
+  bodyEdgeWidth->addItem(tr("Medium"), bodyEdgeWidthId(BodyEdgeWidth::Medium));
+  bodyEdgeWidth->addItem(tr("Thick"), bodyEdgeWidthId(BodyEdgeWidth::Thick));
+  bodyEdgeWidth->setCurrentIndex(bodyEdgeWidth->findData(bodyEdgeWidthId(savedEdges.width)));
+  bodyEdgeWidth->setToolTip(tr("How wide the bodies' edges are drawn in the view; a sketch keeps them thin"));
+  const auto applyBodyEdgeLook = [chosenEdgeColor, bodyEdgeWidth] {
+    BodyEdgeLook chosen;
+    chosen.color = *chosenEdgeColor;
+    chosen.width = bodyEdgeWidthFromId(bodyEdgeWidth->currentData().toString()).value_or(BodyEdgeWidth::Thin);
+    if (saveBodyEdgeLook(chosen)) {
+      qDebug().noquote() << QStringLiteral("Preferences: body edges %1").arg(chosen.describe());
+    }
+  };
+  const QString bodyEdgeColorTitle = tr("Body Edge Color");
+  connect(bodyEdgeColorButton, &QPushButton::clicked, host,
+          [host, chosenEdgeColor, showBodyEdgeColor, applyBodyEdgeLook, saved, bodyEdgeColorTitle,
+           live = window != nullptr] {
+            const QColor picked = dialogColor(*chosenEdgeColor, host, bodyEdgeColorTitle);
+            if (!picked.isValid()) {
+              return;
+            }
+            *chosenEdgeColor = QColor(picked.rgb()); // opaque
+            showBodyEdgeColor();
+            qDebug().noquote() << QStringLiteral("Preferences body edge color chosen: %1")
+                                      .arg(chosenEdgeColor->name());
+            if (live) {
+              applyBodyEdgeLook();
+              saved();
+            }
+          });
+  if (window != nullptr) {
+    connect(bodyEdgeWidth, &QComboBox::currentIndexChanged, host, saving(applyBodyEdgeLook));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, bodyEdgeWidth, applyBodyEdgeLook);
+  }
+  auto* bodyEdgeColorLabel = new QLabel(tr("Body edge color:"));
+  bodyEdgeColorLabel->setBuddy(bodyEdgeColorButton);
+  auto* bodyEdgeWidthLabel = new QLabel(tr("Body edge width:"));
+  bodyEdgeWidthLabel->setBuddy(bodyEdgeWidth);
+  auto* bodyEdgeRow = new QHBoxLayout;
+  bodyEdgeRow->addWidget(bodyEdgeColorButton);
+  bodyEdgeRow->addSpacing(12);
+  bodyEdgeRow->addWidget(bodyEdgeWidthLabel);
+  bodyEdgeRow->addWidget(bodyEdgeWidth);
+  bodyEdgeRow->addStretch(1);
+  display->addRow(bodyEdgeColorLabel, bodyEdgeRow);
   // The render device (mitcad#50): a setting of this machine, not of the
   // design. The worker lists its devices; GPUs come after the automatic
   // choice and the CPU.
@@ -4781,6 +4915,28 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, highContrastPointer, applyHighContrastPointer);
   }
+  // The sketch editor's idle pen (mitcad#3911, mitcad#3609,
+  // view/PointerPreference.hpp): on by default; off, a sketch being edited
+  // keeps the view's idle arrow in the contrast High-contrast pointer
+  // chooses. Beside High-contrast pointer, both about the view's pointer.
+  // Saved when the dialog is accepted, at once in the Settings window;
+  // every open window's view follows (PointerNotifier). No mnemonic, as
+  // High-contrast pointer.
+  auto* sketchPenPointer = new QCheckBox(tr("Sketch pen pointer"));
+  sketchPenPointer->setObjectName(QStringLiteral("sketchPenPointer"));
+  sketchPenPointer->setChecked(savedSketchPenPointer());
+  sketchPenPointer->setToolTip(tr("Shows a pen as the 3D view's pointer while a sketch is edited; off, the arrow"));
+  const auto applySketchPenPointer = [sketchPenPointer] {
+    const bool on = sketchPenPointer->isChecked();
+    if (saveSketchPenPointer(on)) {
+      qDebug().noquote() << QStringLiteral("Preferences: sketch pen pointer %1").arg(onOff(on));
+    }
+  };
+  if (window != nullptr) {
+    connect(sketchPenPointer, &QCheckBox::toggled, host, saving(applySketchPenPointer));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, sketchPenPointer, applySketchPenPointer);
+  }
   // Every corner of a drawing's views as a dot on the screen (mitcad#1338):
   // off by default; its dots' size beside it, enabled only while it is on.
   // Saved when the dialog is accepted, at once in the Settings window; an
@@ -4808,6 +4964,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   cornerDotsRow->addSpacing(12);
   cornerDotsRow->addWidget(highContrastPointer);
   cornerDotsRow->addSpacing(12);
+  cornerDotsRow->addWidget(sketchPenPointer);
+  cornerDotsRow->addSpacing(12);
   cornerDotsRow->addWidget(cornerDots);
   cornerDotsRow->addSpacing(12);
   cornerDotsRow->addWidget(cornerDotSizeLabel);
@@ -4815,7 +4973,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   cornerDotsRow->addStretch(1);
   if (window != nullptr) {
     // macOS sizes a check box a few pixels short of its text (as control()).
-    for (QCheckBox* box : {navigationBar, highContrastPointer, cornerDots}) {
+    for (QCheckBox* box : {navigationBar, highContrastPointer, sketchPenPointer, cornerDots}) {
       box->ensurePolished();
       box->setMinimumWidth(box->sizeHint().width() + 8);
     }
@@ -5917,6 +6075,13 @@ void ViewController::showShortcutOverview() {
   for (const auto& [keys, what] : mouseRows(m_settings.navigation)) {
     mouse.rows.append({keys, what, QStringLiteral("mouse.%1").arg(mouse.rows.size()), QString()});
   }
+  // The default mapping on Windows and Linux (mitcad#3794): a touchpad's
+  // two-finger scroll that the view recognizes pans; one it cannot tell
+  // from a wheel's zooms as the wheel does.
+  if (navigationPansRecognizedTouchpad(m_settings.navigation.scheme)) {
+    mouse.rows.append({tr("Two-finger scroll on a recognized touchpad"), navigationActionText(NavigationAction::Pan),
+                       QStringLiteral("mouse.%1").arg(mouse.rows.size()), QString()});
+  }
   // The F preset's middle double-click fits (mitcad#3138): its own row says
   // so, the row of every other scheme is left out.
   const bool doubleClickFits = navigationMiddleDoubleClickFits(m_settings.navigation);
@@ -5932,7 +6097,11 @@ void ViewController::showShortcutOverview() {
                                         {tr("Trackpad: two-finger rotation"), tr("Roll the view (in every scheme)")},
                                         {tr("Trackpad: two-finger double tap"), tr("Fit (in every scheme)")},
                                         {tr("Orientation cube: click"), tr("Turn to a face, edge or corner")},
-                                        {tr("Orientation cube: drag"), tr("Orbit")}}) {
+                                        {tr("Orientation cube: drag"), tr("Orbit")},
+                                        // mitcad#3794: in every scheme.
+                                        {tr("Orientation cube: drag its Pan button"), tr("Pan (in every scheme)")},
+                                        {tr("Orientation cube: drag its Zoom button up or down"),
+                                         tr("Zoom (in every scheme)")}}) {
     if (doubleClickFits && keys == tr("Middle double-click")) {
       continue;
     }

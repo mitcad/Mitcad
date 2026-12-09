@@ -23,10 +23,11 @@ use super::link_tree::TreeUpdate;
 use super::link_tree_options::FileOptions;
 use super::purchased_items::StaleRows;
 use super::{DocState, Document, ModelError, invalid};
-use crate::assembly::ExternalLink;
+use crate::assembly::{ExternalLink, LinkReferences};
 use crate::features::FeatureDef;
 use crate::ids::ComponentUid;
 use crate::kernel::Kernel;
+use crate::notice::FeatureError;
 
 /// A linked design as the `links` query reports it (mitcad#1416).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -392,6 +393,17 @@ impl<K: Kernel> Document<K> {
             };
             let text = match std::fs::read_to_string(&resolved) {
                 Ok(text) => text,
+                // A design linked with its bodies, sketches and
+                // construction geometry keeps them all, said in words
+                // (mitcad#3800, mitcad#3874).
+                Err(_) if link.references.is_some() && self.state.link_holds_bodies(&link) => {
+                    messages.push(format!(
+                        "{name}: its file cannot be read, so its linked bodies, sketches and \
+                         construction geometry could not be read; it keeps those saved with the \
+                         project"
+                    ));
+                    continue;
+                }
                 // A design without bodies keeps its sketches and
                 // construction geometry (mitcad#3537).
                 Err(e) if link.references.is_some() => {
@@ -427,11 +439,20 @@ impl<K: Kernel> Document<K> {
             // (mitcad#3643) is read once too: the unchanged file is the
             // revision its bodies were read from, so the names it gives are
             // theirs.
-            if once
+            // A plain link of a design that shows sketches or construction
+            // geometry, made before mitcad#3800 linked them (mitcad#3920,
+            // GitHub #1313), is read once too: it takes them as a fresh
+            // insert does. The design read for that is the one taken.
+            let up_to_date = once
                 && (link.looks || link.envelope.is_some())
                 && !names
-                && !self.link_lacks_face_names(&link)
-            {
+                && !self.link_lacks_face_names(&link);
+            let mut switching = if up_to_date {
+                unchanged_switch(&link, &text, &resolved)
+            } else {
+                None
+            };
+            if up_to_date && switching.is_none() {
                 // A link saved before its components kept the design's
                 // purchased items (mitcad#2941) takes them, without its
                 // bodies read again (mitcad#2950). A file without any keeps
@@ -466,9 +487,12 @@ impl<K: Kernel> Document<K> {
                             .collect();
                         design.state
                     }),
-                None => crate::file::load_state_at(&text, &resolved)
-                    .map(|(source, _)| source)
-                    .map_err(|e| invalid(e.to_string())),
+                None => match switching.take() {
+                    Some(source) => Ok(source),
+                    None => crate::file::load_state_at(&text, &resolved)
+                        .map(|(source, _)| source)
+                        .map_err(|e| invalid(e.to_string())),
+                },
             };
             let read = LinkRead {
                 component,
@@ -553,6 +577,50 @@ impl<K: Kernel> Document<K> {
             once,
         } = read;
         let name = self.state.assembly.name(component);
+        // A plain link whose design now shows sketches or construction
+        // geometry (mitcad#3874): read whole with them, as a fresh insert
+        // links the design, its bodies keeping their ids, names and what
+        // was set on them here (`apply_link_updates`).
+        if let Ok(design) = &source {
+            let origin = CopySource::Document(resolved.parent());
+            match self.plain_link_mixed_read(&link, design, &origin) {
+                Ok(None) => {}
+                Ok(Some(mixed)) => {
+                    messages.push(format!("{name} is updated from {}", link.path));
+                    let mut read = mixed.read;
+                    let mounts = std::mem::take(&mut read.mounts);
+                    // None of them linked yet: every one comes in after
+                    // the base feature.
+                    let none = LinkReferences {
+                        top: read.top,
+                        items: Vec::new(),
+                    };
+                    let (update, lines) = self
+                        .state
+                        .plan_reference_update(component, &none, read, &link.path);
+                    messages.extend(lines);
+                    let purchased = design.all_purchased_rows();
+                    updates.push((
+                        component,
+                        link,
+                        new_digest,
+                        mixed.bodies,
+                        mounts,
+                        mixed.looks,
+                        purchased,
+                        Some(update),
+                    ));
+                    return Ok(());
+                }
+                Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
+                Err(e) => {
+                    messages.push(format!(
+                        "{name}: {e}; it keeps the bodies saved with the project"
+                    ));
+                    return Ok(());
+                }
+            }
+        }
         // With its components (mitcad#2209): read with them.
         if let Some(tree) = &link.tree {
             // In its options (mitcad#2695): the file's design kept as its
@@ -642,6 +710,9 @@ impl<K: Kernel> Document<K> {
         // construction geometry (mitcad#3537): read with them.
         if let Some(references) = link.references.clone() {
             let origin = CopySource::Document(resolved.parent());
+            // Said in words, the reason (which may name the file) left to
+            // the agents' detail (mitcad#3920).
+            let not_a_design = source.is_err();
             let read = source
                 .and_then(|source| self.reference_reread(&source, &link, &references, &origin));
             match read {
@@ -669,6 +740,42 @@ impl<K: Kernel> Document<K> {
                     ));
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
+                // With its bodies too (mitcad#3874).
+                Err(e) if self.state.link_holds_bodies(&link) => {
+                    let words = if not_a_design {
+                        format!(
+                            "{name}: its file is not a design that can be read, so its linked \
+                             bodies, sketches and construction geometry could not be read; it \
+                             keeps those saved with the project"
+                        )
+                    } else {
+                        format!(
+                            "{name}: its design could not be built, so its linked bodies, \
+                             sketches and construction geometry could not be read; it keeps \
+                             those saved with the project"
+                        )
+                    };
+                    messages.push(
+                        FeatureError::new(words)
+                            .with_detail(format!(
+                                "{name}: its linked bodies, sketches and construction geometry \
+                                 could not be read ({e}); it keeps those saved with the project"
+                            ))
+                            .text(),
+                    );
+                }
+                // The file is not a design (mitcad#3920): in words.
+                Err(e) if not_a_design => messages.push(
+                    FeatureError::new(format!(
+                        "{name}: its file is not a design that can be read; it keeps the \
+                         sketches and construction geometry saved with the project"
+                    ))
+                    .with_detail(format!(
+                        "{name}: {e}; it keeps the sketches and construction geometry saved \
+                         with the project"
+                    ))
+                    .text(),
+                ),
                 Err(e) => messages.push(format!(
                     "{name}: {e}; it keeps the sketches and construction geometry saved with \
                      the project"
@@ -747,6 +854,24 @@ impl<K: Kernel> Document<K> {
     }
 }
 
+/// The design of the unchanged file `text` (read from `resolved`) of the
+/// plain link `link` when the link takes its sketches and construction
+/// geometry on being read (mitcad#3920: made before mitcad#3800 linked
+/// them, of a design that showed them already); None otherwise. A file
+/// without any sketch or construction feature is not read.
+fn unchanged_switch(link: &ExternalLink, text: &str, resolved: &Path) -> Option<DocState> {
+    if link.references.is_some()
+        || link.parts.is_some()
+        || link.envelope.is_some()
+        || link.board.is_some()
+        || !(text.contains("\"sketch\"") || text.contains("\"construction_"))
+    {
+        return None;
+    }
+    let (source, _) = crate::file::load_state_at(text, resolved).ok()?;
+    super::link_references::plain_link_switches(link, &source).then_some(source)
+}
+
 /// What [`Document::read_linked_design`] reads a linked design from: its
 /// definition (or why it could not be read), the file it is followed to,
 /// the digest the link takes, and whether the file is unchanged (read only
@@ -767,7 +892,7 @@ pub(super) fn apply_link_updates(
     state: &mut DocState,
     updates: Vec<LinkUpdate>,
 ) -> Result<(), ModelError> {
-    for (component, link, digest, mut bodies, mounts, looks, purchased, references) in updates {
+    for (component, link, digest, mut bodies, mounts, mut looks, purchased, references) in updates {
         super::mounts::update_linked_mounts(state, component, &mounts)?;
         let position = state.require(link.feature)?;
         let mut entry = (*state.features[position]).clone();
@@ -781,6 +906,31 @@ pub(super) fn apply_link_updates(
             .flat_map(|p| p.bodies.iter().copied())
             .collect();
         if let FeatureDef::Base(base) = &mut entry.def {
+            // The whole design's bodies keep their numbers by where they
+            // come from (mitcad#3800).
+            if link.parts.is_none() && link.envelope.is_none() && link.board.is_none() {
+                // A plain link of the design's one component that takes
+                // its sketches (mitcad#3874): its bodies recorded their
+                // sources in that component, the new ones through its
+                // occurrence in the design.
+                let top = link.tree.as_ref().and_then(|t| t.top);
+                match (&references, top) {
+                    (Some(_), Some(top)) => {
+                        let before =
+                            super::linked_numbers::through_occurrence(&base.bodies, top.occurrence);
+                        super::linked_numbers::keep_source_numbers(
+                            &before,
+                            &mut bodies,
+                            &mut looks,
+                        );
+                    }
+                    _ => super::linked_numbers::keep_source_numbers(
+                        &base.bodies,
+                        &mut bodies,
+                        &mut looks,
+                    ),
+                }
+            }
             // Materials and appearances follow the file (mitcad#1921).
             super::link_parts::give_chosen_looks(
                 state,
@@ -791,6 +941,12 @@ pub(super) fn apply_link_updates(
                 &kept,
             );
             base.bodies = bodies;
+            // Linked with its sketches and construction geometry: it may
+            // hold no bodies, as a fresh insert's (mitcad#3537); so also a
+            // plain link that takes them (mitcad#3874).
+            if references.is_some() {
+                base.linked_tree = true;
+            }
         }
         state.features[position] = Arc::new(entry);
         // The design's purchased items now (mitcad#2941).
@@ -818,6 +974,12 @@ pub(super) fn apply_link_updates(
                         })
                         .collect(),
                 );
+            }
+            // A plain link of a design's one component that takes its
+            // sketches (mitcad#3874) stands for that component through
+            // `references.top`, as a fresh insert's, not through a tree.
+            if references.is_some() {
+                l.tree = None;
             }
         }
         // The sketches and construction geometry of a design without

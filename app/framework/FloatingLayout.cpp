@@ -500,6 +500,35 @@ void FloatingLayout::requestLayout() {
 
 void FloatingLayout::layoutNow() { layoutCards(); }
 
+void FloatingLayout::holdLeftColumn(bool hold) {
+  if (hold) {
+    if (std::exchange(m_leftHeld, true)) {
+      return;
+    }
+    // Where the cards are now, as the pointer sees them: a layout already
+    // queued keeps them there too.
+    m_heldLeft.clear();
+    for (const Entry& entry : m_entries) {
+      if (entry.card != nullptr && entry.card->isShown() && entry.anchor == Anchor::TopLeft) {
+        m_heldLeft.emplace_back(entry.card, entry.card->slot());
+      }
+    }
+    m_heldView = m_viewer->geometry();
+    qDebug().noquote() << QStringLiteral("Floating left column held");
+    return;
+  }
+  if (!std::exchange(m_leftHeld, false)) {
+    return;
+  }
+  m_heldLeft.clear();
+  m_heldView = QRect();
+  m_leftLetGo = true;
+  qDebug().noquote() << QStringLiteral("Floating left column released");
+  // Once, for the contents as they are now (with the other layouts asked
+  // for meanwhile).
+  requestLayout();
+}
+
 void FloatingLayout::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
   if (!m_windowed) {
@@ -919,6 +948,19 @@ void FloatingLayout::layoutCards() {
     }
   }
   const std::vector<int> heights = shareColumn(claims, column);
+  // A held column (holdLeftColumn, mitcad#3799): its cards keep the slots
+  // they had at the hold while the view keeps its size.
+  const auto heldSlot = [this, &view](const GlassCard* card) -> std::optional<QRect> {
+    if (!m_leftHeld || view != m_heldView) {
+      return std::nullopt;
+    }
+    for (const auto& [held, slot] : m_heldLeft) {
+      if (held.data() == card) {
+        return slot;
+      }
+    }
+    return std::nullopt;
+  };
   int leftTop = columnTop;
   for (std::size_t i = 0; i < left.size(); ++i) {
     Entry& entry = *left[i];
@@ -940,15 +982,21 @@ void FloatingLayout::layoutCards() {
     // cards' least heights do not fit, the lower ones give way, as before
     // the column was shared; a card never ends below the column.
     const int height = std::max(1, std::min(heights[i], cardsBottom - leftTop));
-    entry.card->setSlot(QRect(view.left() + kMargin, leftTop, width, height));
-    entry.want = claims[i].want; // where a split drag stops (mitcad#1152)
-    // Its content at its largest: the height it would get wanting all of
-    // the column (mitcad#426: the Browser folds a design opened whose rows
-    // would not fit it).
-    std::vector<ColumnClaim> greedy = claims;
-    greedy[i].fixed = false;
-    greedy[i].want = std::numeric_limits<int>::max() / 4;
-    entry.maxContent = std::max(0, shareColumn(greedy, column)[i] - entry.card->heightForContent(0));
+    if (const std::optional<QRect> held = heldSlot(entry.card)) {
+      // Its want and largest content as at the hold, until the release
+      // lays the column out.
+      entry.card->setSlot(*held);
+    } else {
+      entry.card->setSlot(QRect(view.left() + kMargin, leftTop, width, height));
+      entry.want = claims[i].want; // where a split drag stops (mitcad#1152)
+      // Its content at its largest: the height it would get wanting all of
+      // the column (mitcad#426: the Browser folds a design opened whose rows
+      // would not fit it).
+      std::vector<ColumnClaim> greedy = claims;
+      greedy[i].fixed = false;
+      greedy[i].want = std::numeric_limits<int>::max() / 4;
+      entry.maxContent = std::max(0, shareColumn(greedy, column)[i] - entry.card->heightForContent(0));
+    }
     leftTop = entry.card->slot().bottom() + 1 + kGap;
     if (cubeAtDefault && entry.card->slot().intersects(cubeCorner)) {
       insetTop = std::max(insetTop, entry.card->slot().bottom() + 1 + kGap - view.top());
@@ -958,6 +1006,12 @@ void FloatingLayout::layoutCards() {
     if (nest && entry.card->slot().intersects(QRect(cubeLeft, nest->top, cubeArea, cubeArea))) {
       nest.reset();
     }
+  }
+  // The first layout after a hold let go (mitcad#3842): the column laid out
+  // for the latest contents, once.
+  if (m_leftLetGo && !m_leftHeld) {
+    m_leftLetGo = false;
+    qDebug().noquote() << QStringLiteral("Floating left column laid out after the hold");
   }
   // The cube's own top (the free area's for the other overlays stays
   // insetTop), and the cut-out each row is given.

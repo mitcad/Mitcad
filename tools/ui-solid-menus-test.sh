@@ -13,9 +13,9 @@
 # The modelling tabs' menus in their sections (mitcad#1778, mitcad#1975),
 # through the real UI, in the Docked and the Floating layout: SOLID's
 # MODIFY, ASSEMBLE (again since mitcad#2859), CONSTRUCT, INSPECT and INSERT,
-# SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY and
-# RULES, ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT (mitcad#2859) and
-# MANAGE's MATERIALS, LIBRARIES, SHARE,
+# SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY,
+# RULES and CONSTRUCT (mitcad#3955), ASSEMBLY's ASSEMBLE (mitcad#2690) and
+# INSERT (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
 # RULES and DESIGN as they open, every entry in its
 # place and a separator between two sections (app/COMMANDS.md,
 # "Sections"), so that a command registered out of its section's place
@@ -56,16 +56,18 @@ ASSEMBLY_INSERT="Insert from Library | Insert Component | Place Component | - | 
 ASSEMBLY_INSERT="$ASSEMBLY_INSERT | Component from Web… | - | Components in This Design…"
 CONSTRUCT="Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane Through Two Edges"
 CONSTRUCT="$CONSTRUCT | Plane Through Three Points | Plane Tangent to Face at Point | Plane Perpendicular to Face at Point | Plane Along Path"
+# Coordinate System with the planes (mitcad#3955): a plane through its
+# Origin with its Z Axis as the normal.
 CONSTRUCT="$CONSTRUCT | Plane Through Edge and Point | Plane Normal to Path at Point | Offset Plane Through Point"
+CONSTRUCT="$CONSTRUCT | Coordinate System"
 CONSTRUCT="$CONSTRUCT | - | Axis Through Cylinder/Cone/Torus | Axis Perpendicular at Point"
 CONSTRUCT="$CONSTRUCT | Axis Through Two Planes | Axis Through Two Points | Axis Through Edge"
 CONSTRUCT="$CONSTRUCT | Axis Perpendicular to Face at Point"
 CONSTRUCT="$CONSTRUCT | - | Point at Vertex | Point Through Two Edges | Point Through Three Planes"
 CONSTRUCT="$CONSTRUCT | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path"
-CONSTRUCT="$CONSTRUCT | - | Coordinate System"
 # The Surface tab's CONSTRUCT group ends with the construction sets (mitcad#2514).
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
-INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"
+INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"
 INSERT="Insert Component | Insert from Library"
 INSERT="$INSERT | - | Insert Mesh | Insert DXF | Insert SVG | Insert Points | Insert Board… | From an Open Design… | Component from Web… | Import…"
 INSERT="$INSERT | Image Reference | Point Cloud | Decal"
@@ -162,6 +164,7 @@ check_layout() {
   check_menu "$layout" "SHEET PARTS/CREATE" "$SHEET_CREATE"
   check_menu "$layout" "SHEET PARTS/MODIFY" "$SHEET_MODIFY"
   check_menu "$layout" "SHEET PARTS/RULES" "$RULES"
+  check_menu "$layout" "SHEET PARTS/CONSTRUCT" "$CONSTRUCT"
   check_menu "$layout" SOLID/ASSEMBLE "$ASSEMBLE"
   check_menu "$layout" ASSEMBLY/ASSEMBLE "$ASSEMBLE"
   check_menu "$layout" ASSEMBLY/INSERT "$ASSEMBLY_INSERT"

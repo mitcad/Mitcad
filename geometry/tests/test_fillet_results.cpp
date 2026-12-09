@@ -463,7 +463,11 @@ void test_rim_rounded_across_a_notch() {
 // over the notch (0241), and the body is the one with both arcs given. With
 // 0.15 the ball is narrower than the notch, with 0.08 the contact lies
 // above the notch's bottom: nothing is carried. Without the carry the
-// rounding ends at the notch and the result is invalid.
+// rounding ends at the notch's wall: the wall's edge with the top is 0.1
+// long and the contact on the top lies 0.3 in from the rim, past the
+// notch's inner end, where the material goes on beyond the wall's plane;
+// the rounding is cut by that plane and closed past the notch by a cap in
+// it (port patch 3863, mitcad#3863; before it the result was not valid).
 void test_rounding_carried_across_a_notch() {
   const TopoDS_Shape disc = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 15, 5).Shape();
   const TopoDS_Shape d = BRepAlgoAPI_Cut(disc, BRepPrimAPI_MakeBox(gp_Pnt(-20, 10, -1), gp_Pnt(20, 20, 6)).Shape()).Shape();
@@ -504,7 +508,30 @@ void test_rounding_carried_across_a_notch() {
   BRepFilletAPI_MakeFillet alone(body);
   alone.Add(0.3, edge_near(body, on_top_rim(203.5)));
   alone.Build();
-  CHECK(!alone.IsDone() || !BRepCheck_Analyzer(alone.Shape()).IsValid());
+  CHECK(alone.IsDone());
+  if (alone.IsDone() && !whole.IsNull()) {
+    // One valid solid, the rounding and the cap added; on the left of the
+    // wall's plane (through (-0.3, -15.6) and (-0.15, -14.9)) the D's whole
+    // arc rounded, on its right the notched body unchanged.
+    const TopoDS_Shape rounded = alone.Shape();
+    CHECK(BRepCheck_Analyzer(rounded).IsValid());
+    int solids = 0;
+    for (TopExp_Explorer e(rounded, TopAbs_SOLID); e.More(); e.Next()) {
+      ++solids;
+    }
+    CHECK(solids == 1);
+    CHECK(faces_of(rounded) == faces_of(body) + 2);
+    BRepBuilderAPI_MakePolygon outline;
+    for (const auto& [x, y] : std::vector<std::pair<double, double>>{{-6.3, -43.6}, {5.7, 12.4}, {-40, 12.4}, {-40, -43.6}}) {
+      outline.Add(gp_Pnt(x, y, -2));
+    }
+    outline.Close();
+    const TopoDS_Shape left =
+        BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire(), true).Face(), gp_Vec(0, 0, 10)).Shape();
+    const double expected = volume_of(BRepAlgoAPI_Common(whole, left).Shape()) + volume_of(body) -
+                            volume_of(BRepAlgoAPI_Common(body, left).Shape());
+    CHECK_NEAR_TOL(volume_of(rounded), expected, 1e-8);
+  }
   for (const double r : {0.15, 0.08}) {
     BRepFilletAPI_MakeFillet narrow(body);
     narrow.Add(r, edge_near(body, on_top_rim(203.5)));

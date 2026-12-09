@@ -98,9 +98,9 @@ ui_step "pointer over the ghost's face"  xdotool mousemove $(ui_sketch_at 15 10)
 ui_expect_new "Sketch hover: face F2:end(" "the hover shows the ghost's face"
 ui_step "pick the ghost's face"          ui_sketch_click 15 10
 ui_expect_new "Project Geometry: 1 face" "the ghost's face went to the projection"
-ui_expect_new "Preview Project: ok" "projection previewed"
-ui_step "OK (Enter)"                     ui_key Return
-ui_expect_new "Projected 1 item(s)" "projected"
+ui_expect_new "Projected 1 item(s)" "projected at once (mitcad#3836)"
+ui_step "close Project (Enter)"          ui_key Return
+ui_expect_new "Closed Project after 1" "Project closed, the projection kept"
 ui_mark
 ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
 ui_expect_new "Sketch finished" "sketch finished"

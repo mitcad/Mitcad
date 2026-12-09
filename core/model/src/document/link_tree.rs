@@ -780,6 +780,21 @@ fn fixed_origin(origin: &JointOrigin, frame: &Transform) -> JointOrigin {
     }
 }
 
+/// An as-built slider's line (mitcad#3856) at its direction frame (z along
+/// it): a fixed axis along it on the same path.
+fn fixed_line(line: &JointOrigin, frame: &Transform) -> JointOrigin {
+    let [origin, _, _, z] = crate::joints::frame_parts(frame);
+    JointOrigin {
+        occurrence: line.occurrence.clone(),
+        geometry: GeomRef::FixedAxis {
+            origin,
+            direction: z,
+        },
+        direction: None,
+        frame_override: None,
+    }
+}
+
 /// A fixed frame or an origin plane, axis or point: geometry of any
 /// component, which goes along with the path it is seen through.
 fn fixed_frame(geometry: &GeomRef) -> bool {
@@ -997,7 +1012,8 @@ fn tree_feature_def(f: &ReadFeature, placed: &PlacedTree) -> Option<FeatureDef<V
         FeatureDef::AsBuiltJoint(j) => {
             map(&mut j.a.0)?;
             map(&mut j.b.0)?;
-            if let Some(origin) = &mut j.origin {
+            // With the slide's line (mitcad#3856).
+            for origin in j.origins_mut() {
                 map(&mut origin.occurrence.0)?;
             }
         }
@@ -1290,13 +1306,32 @@ impl<K: Kernel> Document<K> {
                     }
                     _ => false,
                 },
-                (FeatureDef::AsBuiltJoint(j), FeatureDef::AsBuiltJoint(d)) => match &j.origin {
-                    None => true,
-                    Some(o) => {
-                        d.origin = fixed(o);
-                        d.origin.is_some()
-                    }
-                },
+                (FeatureDef::AsBuiltJoint(j), FeatureDef::AsBuiltJoint(d)) => {
+                    let origin = match &j.origin {
+                        None => true,
+                        Some(o) => {
+                            d.origin = fixed(o);
+                            d.origin.is_some()
+                        }
+                    };
+                    // The slide's line (mitcad#3856): a fixed axis along it.
+                    let line = match &j.slide_direction {
+                        None => true,
+                        Some(o) => {
+                            d.slide_direction = crate::joints::resolved_direction_frame(
+                                kernel,
+                                source,
+                                &result,
+                                entry.component,
+                                o,
+                            )
+                            .ok()
+                            .map(|frame| fixed_line(o, &frame));
+                            d.slide_direction.is_some()
+                        }
+                    };
+                    origin && line
+                }
                 (_, FeatureDef::ConstraintSet(set)) => set.rows.iter_mut().all(|row| {
                     [&mut row.a, &mut row.b]
                         .into_iter()
@@ -1396,7 +1431,8 @@ impl DocState {
                 FeatureDef::AsBuiltJoint(joint) => {
                     path(&mut joint.a.0)
                         && path(&mut joint.b.0)
-                        && joint.origin.as_mut().is_none_or(origin)
+                        // With the slide's line (mitcad#3856).
+                        && joint.origins_mut().all(origin)
                 }
                 FeatureDef::ConstraintSet(set) => set.rows.iter_mut().all(|row| {
                     [&mut row.a, &mut row.b]
@@ -1616,6 +1652,13 @@ impl DocState {
         let position = self.require(feature)?;
         let mut entry = (*self.features[position]).clone();
         if let FeatureDef::Base(base) = &mut entry.def {
+            // Keeping their numbers by where they come from (mitcad#3800;
+            // not an envelope's, which records nothing).
+            let mut looks = looks.to_vec();
+            if !looks.is_empty() {
+                super::linked_numbers::keep_source_numbers(&base.bodies, &mut bodies, &mut looks);
+            }
+            let looks = looks.as_slice();
             self.give_linked_looks(feature, &base.bodies, &mut bodies, looks);
             if !looks.is_empty() {
                 self.give_linked_names(feature, &base.bodies, &bodies);
@@ -2008,7 +2051,8 @@ impl DocState {
                     changed |= origin(&mut j.b);
                 }
                 FeatureDef::AsBuiltJoint(j) => {
-                    if let Some(o) = j.origin.as_mut() {
+                    // With the slide's line (mitcad#3856).
+                    for o in j.origins_mut() {
                         changed |= origin(o);
                     }
                 }

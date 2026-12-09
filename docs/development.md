@@ -1585,7 +1585,10 @@ it into use on its machine.
 - `--schedule`: a memory budget (85 % of the memory) as the hard limit
   with a floor of real available memory (1.5 GiB), a CPU gate (no start
   above 90 % load), longest first with complementary pairing, a priority
-  lane for the tests with the highest failure scores, timing-sensitive
+  lane for the tests with the highest failure scores (a test outside it
+  predicted to run at least 300 s goes ahead of it, mitcad#3963; with
+  cluster nodes such a test waits for a node while the machine of the run
+  is above its CPU gate), timing-sensitive
   tests only on a calm machine, a hard memory limit per test of at least
   4 GiB and twice its history's peak (none for RUN_SERIAL tests or a
   widely spread history; one rerun alone without a limit after it), a
@@ -1748,6 +1751,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_SKETCH_PROJECT_FACE=0` | Preferences › Sketch › *Project the face's edges into a sketch on a face* is off until it is saved (mitcad#2051); the UI test libraries set it, so that their sketches on faces start empty. |
 | `MITCAD_REMEMBER_PANEL_VALUES=0` | Command panels start from their definitions' defaults and keep nothing on OK: no remembered Fillet Radius or Chamfer Distance (mitcad#1028, [app/COMMANDS.md](../app/COMMANDS.md#remembered-values)), and no Thread starting from the last thread's settings on a face of its size (mitcad#1298); the UI test libraries set it, so that a value one step gives never changes where a later step's panel starts. |
 | `MITCAD_TEST_WHEEL_CHOOSES=1` | The wheel over a command panel's closed drop-down steps its choice, as before mitcad#3593, instead of scrolling the panel or card under it ([ui-conventions.md](ui-conventions.md)); the Windows UI test library sets it, as a drop-down's list closes as soon as it opens in session 0 and its tests choose with the wheel (`Ui-WheelLogged`). A picker's drop-down (mitcad#2924) still never steps. |
+| `MITCAD_TEST_INPUT_STATE=<command id>:<input>=disabled\|folded[;...]` | That command's value input has its field disabled (as `InputDef::enabled` saying no does) or starts a section of the panel folded at the start (`Test section`), logged `Test input state: <command id> <input> <state>`: for UI tests of a handle whose field is disabled or folded away, which no command has of its own (mitcad#3917, `tools/ui-handle-field-focus-cases-test.sh`). Read when the commands are registered (`CommandRegistry::add`). |
 | `MITCAD_START_PAGE=0`, `MITCAD_START_PAGE=1` | `0`: MitCad never starts on the Start tab (mitcad#1258, [app/COMMANDS.md](../app/COMMANDS.md#the-start-tab)); the UI test libraries set it, so that every test starts on an empty design. `1`: the Start tab at launch by its *Show start page at launch*, also in a UI test script's run (`MITCAD_TEST_INPUT`), which without the variable starts without it. |
 | `MITCAD_NEW_DESIGN_VIEW=0` | A new design opens as before mitcad#1683, in the exact isometric view with its origin hidden, not looking at Top with the origin shown and centred, and a design opened at the start stays in that view instead of the default view of mitcad#1698 ([app/COMMANDS.md](../app/COMMANDS.md)); the UI test libraries and the Python UI tests set it, as their tests were written for; `tools/ui-new-design-start-test.sh` sets `1`. |
 | `MITCAD_LANGUAGE=en\|fi\|xx` | The interface language, over Preferences › General › Language; `--language` comes first (mitcad#1460, [translations.md](translations.md)). The UI test libraries and the Python UI tests set `en`, so that every test reads English texts whatever the machine's language; `xx` is a test build's pseudo-language. |
@@ -3153,9 +3157,15 @@ though they need nothing it builds.
   compiles no more (`MITCAD_PIPELINE_PHASE`), clippy on a node
   (`MITCAD_NODE_STEP`) and mold for the C++ links (`MITCAD_CXX_LINKER`;
   the Rust library is then linked by its file, so the C++ objects compile
-  beside its cargo build). Without --full the documentation tests run only
-  for the crates the checkout changes against origin/dev and their
-  dependents. Each part prints its `== pipeline:` line.
+  beside its cargo build). Without --full no documentation test runs
+  (`MITCAD_DOCTEST_PACKAGES=none`, mitcad#3884): `cargo test --doc` over a
+  subset of the workspace resolves other features than the crates' test
+  build and compiled `mitcad_model` and about a hundred more units a
+  second time, while the few doc examples are covered by their crates'
+  own tests; `core.doctests` passes with the line "doctests: skipped".
+  `--full` runs them for every crate, as does a scoped check whose
+  `--only` names `ctest:core.doctests`. Each part prints its
+  `== pipeline:` line.
 - **The UI tests beside the ctest step, with cluster nodes.** When nodes
   take work (`MITCAD_CLUSTER`, `mitcad-testrun --cluster-nodes`) and there
   are UI tests to run, the UI tests are planned right after the build and

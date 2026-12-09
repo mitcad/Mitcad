@@ -298,4 +298,62 @@ inline QList<ReservedShortcut> reservedShortcuts() {
   return rows;
 }
 
+// Disabled shortcuts pressed (mitcad#3804, GitHub mitcad/Mitcad#1282).
+//
+// The conflicts that keep `typed` from a command whose key it is, where
+// that command's key would work now: a side of the conflict that
+// conflictingShortcutIds disabled (`disabled`), whose key is `typed` and
+// whose contexts meet `active` (the window's context, with an overlay).
+// A disabled command has no key in any of its contexts, so its key
+// pressed in the 3D view says why even when the two keys meet only in a
+// sketch. `longer` (may be null): such a disabled key starts with `typed`
+// (G of G, L), so the next key may still complete it.
+inline QList<ShortcutConflict> disabledShortcutConflicts(const QList<ShortcutConflict>& conflicts,
+                                                         const QSet<QString>& disabled, const QKeySequence& typed,
+                                                         unsigned active, bool* longer) {
+  QList<ShortcutConflict> found;
+  if (longer != nullptr) *longer = false;
+  if (typed.isEmpty()) return found;
+  for (const ShortcutConflict& conflict : conflicts) {
+    bool hit = false;
+    for (const bool firstSide : {true, false}) {
+      const ShortcutBinding& binding = firstSide ? conflict.first : conflict.second;
+      const QKeySequence& key = firstSide ? conflict.keys : conflict.otherKeys;
+      if (binding.fixed || !disabled.contains(binding.id) || (binding.contexts & active) == 0) continue;
+      if (key == typed) {
+        hit = true;
+      } else if (longer != nullptr && typed.matches(key) == QKeySequence::PartialMatch) {
+        *longer = true;
+      }
+    }
+    if (hit) found.append(conflict);
+  }
+  return found;
+}
+
+// The context Keyboard Shortcuts shows such conflicts in: the one where
+// their keys meet; where they meet in several, `current` when it is one
+// of them, else every context (EveryShortcutContext).
+inline unsigned shortcutConflictContext(const QList<ShortcutConflict>& conflicts, unsigned current) {
+  unsigned meet = 0;
+  for (const ShortcutConflict& conflict : conflicts) meet |= conflict.contexts;
+  if (shortcutContextList(meet).size() == 1) return meet;
+  if ((meet & current) != 0 && shortcutContextList(current).size() == 1) return current;
+  return EveryShortcutContext;
+}
+
+// The message band's words for a disabled shortcut pressed: "The shortcut
+// A is disabled because it conflicts: A is used by both Hide/Show
+// Constraints and Dimensions and Origins in a sketch. Change one of
+// them." (each conflict's words once).
+inline QString disabledShortcutMessage(const QKeySequence& typed, const QList<ShortcutConflict>& conflicts) {
+  QStringList words;
+  for (const ShortcutConflict& conflict : conflicts) {
+    const QString text = conflict.description();
+    if (!words.contains(text)) words.append(text);
+  }
+  return QObject::tr("The shortcut %1 is disabled because it conflicts: %2")
+      .arg(typed.toString(QKeySequence::NativeText), words.join(QLatin1Char(' ')));
+}
+
 } // namespace mitcad

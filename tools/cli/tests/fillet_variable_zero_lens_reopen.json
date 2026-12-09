@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3850: the design fillet_variable_zero_lens.json saved (the rebuilt case of MitCad Cloud report #1383, kept in the test files as mitcad-reported/cloud-1383/), opened again: Fillet1 (F6), 0 -> 1 (Position 0.5) -> 0 mm along the pointed oval's curved edge, recomputes on opening as it was saved; End Radius 0.5 and back to 0 recompute, the latter the same body again."},
+  {"expect": {"feature": "Fillet1", "status": "ok", "body": "F2.b0", "volume": 3514.59, "tolerance": 1.5e-4,
+    "has_face": "F6:fillet(E{F5:end(r{c1[c2,c2],c2[c1,c1]})|F5:side(c1[c2,c2])})",
+    "no_edge": "E{F5:end(r{c1[c2,c2],c2[c1,c1]})|F5:side(c1[c2,c2])}", "keep": "opened"}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F2.b0", "edge": "E{F5:end(r{c1[c2,c2],c2[c1,c1]})|F5:side(c2[c1,c1])}"}},
+    "result": {"a": {"length": 33.92958055}}, "tolerance": 1e-5}},
+  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "fillet", "body": "F2.b0",
+    "sets": [{"edges": ["E{F5:end(r{c1[c2,c2],c2[c1,c1]})|F5:side(c1[c2,c2])}"],
+      "size": {"type": "variable", "start": 0, "end": 0.5, "mid": [{"position": 0.5, "radius": 1}]}}]}},
+  {"expect": {"feature": "Fillet1", "status": "ok", "body": "F2.b0",
+    "has_face": "F6:fillet(E{F5:end(r{c1[c2,c2],c2[c1,c1]})|F5:side(c1[c2,c2])})"}},
+  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "fillet", "body": "F2.b0",
+    "sets": [{"edges": ["E{F5:end(r{c1[c2,c2],c2[c1,c1]})|F5:side(c1[c2,c2])}"],
+      "size": {"type": "variable", "start": 0, "end": 0, "mid": [{"position": 0.5, "radius": 1}]}}]}},
+  {"expect": {"feature": "Fillet1", "status": "ok", "body": "F2.b0", "volume_kept": "opened", "tolerance": 1e-7}}
+]

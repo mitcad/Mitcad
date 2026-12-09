@@ -958,7 +958,11 @@ pub trait Kernel: Send {
     /// Joined to (or cut from) a body at another place, a moved solid
     /// gives that body the features' faces there. Face names carry through
     /// from both bodies; slivers along the faces the two share are left
-    /// out. Both empty when the bodies do not differ.
+    /// out. Both empty when the bodies do not differ. Added material is
+    /// made of `after`'s own faces where it can be (mitcad#3815): the faces
+    /// the features made, closed by the part of the face of the body they
+    /// stand on, so a rounding that leaves that face tangentially keeps its
+    /// exact area.
     fn feature_changes(
         &self,
         _before: &Self::Shape,
@@ -2950,6 +2954,89 @@ pub trait Kernel: Send {
             "the order of a split face's pieces",
         ))
     }
+
+    // Copies glued onto a body: a pattern built once joins its copies of
+    // added material (mitcad#3815, `features/copy_once.rs`).
+
+    /// The join of `tool` with `body` where the two only touch, glued: the
+    /// edges and vertices of each are intersected with the other's faces,
+    /// no faces with faces, so a face of the tool that leaves a face of the
+    /// body tangentially along an edge on it (a rounding at a feature's
+    /// foot) is kept as it is, where the exact join works that contact out
+    /// again only to the kernel's tolerance. None unless the result is
+    /// their union: one valid solid of both, no material in common, the
+    /// volumes added up. Face names carry through as in
+    /// [`Kernel::boolean`].
+    fn glued_join(
+        &self,
+        _body: &Self::Shape,
+        _tool: &Self::Shape,
+    ) -> Result<Option<Self::Shape>, KernelError> {
+        Err(KernelError::Unsupported("glued joins"))
+    }
+
+    // Symmetry Check: a body's faces by how their mirror images in a plane
+    // lie on the body's own faces (mitcad#3867, `symmetry_check` query).
+
+    /// Every face of the shape (in the order [`Kernel::faces`] lists them)
+    /// with its class about the plane through `origin` with `normal` (the
+    /// shape's own coordinates): [`SymmetryClass::Symmetric`] when the
+    /// mirror image of every point of the face, its boundary included, lies
+    /// within `tolerance` (mm) of the union of the shape's faces,
+    /// [`SymmetryClass::Unique`] when no point's does,
+    /// [`SymmetryClass::Asymmetric`] otherwise. Decided on the exact faces,
+    /// never on a mesh; a tolerance the kernel cannot take or a face whose
+    /// class it cannot establish is an error in words.
+    fn symmetry_faces(
+        &self,
+        _shape: &Self::Shape,
+        _origin: [f64; 3],
+        _normal: [f64; 3],
+        _tolerance: f64,
+    ) -> Result<Vec<FaceSymmetry>, KernelError> {
+        Err(KernelError::Unsupported("symmetry check"))
+    }
+
+    /// The centroid of a face's area (all the pieces of a split face's
+    /// name together), in the shape's coordinates: where a symmetry
+    /// plane between two faces passes.
+    fn face_centroid(
+        &self,
+        _shape: &Self::Shape,
+        _face: &FaceName,
+    ) -> Result<[f64; 3], KernelError> {
+        Err(KernelError::Unsupported("face centroids"))
+    }
+}
+
+/// A face's class about a plane ([`Kernel::symmetry_faces`], mitcad#3867).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SymmetryClass {
+    /// Every point's mirror image lies within the tolerance of the body.
+    Symmetric,
+    /// Some do and some do not.
+    Asymmetric,
+    /// None does.
+    Unique,
+}
+
+impl SymmetryClass {
+    /// The class in the answers' words.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Symmetric => "symmetric",
+            Self::Asymmetric => "asymmetric",
+            Self::Unique => "unique",
+        }
+    }
+}
+
+/// A face and its class ([`Kernel::symmetry_faces`], mitcad#3867).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FaceSymmetry {
+    /// The face's index in the order [`Kernel::faces`] lists the faces.
+    pub face: usize,
+    pub class: SymmetryClass,
 }
 
 /// What [`Kernel::midsurface`] made (mitcad#2643): the surface body, its
@@ -3338,7 +3425,9 @@ pub enum ChamferCorner {
 
 /// A fillet edge set: the named edges and every edge of the named faces.
 /// `curvature` asks for curvature continuous (G2) cross-sections, shaped
-/// by `weight` (the tangency weight, 0.1 to 2).
+/// by `weight` (the tangency weight, 0.1 to 2): MitCad's quintic, or with
+/// `two_span` (mitcad#3878) two quartic spans, the shape of the G2
+/// roundings stored in `.f3d` designs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FilletSet<'a> {
     pub edges: &'a [EdgeName],
@@ -3347,6 +3436,7 @@ pub struct FilletSet<'a> {
     pub tangent_chain: bool,
     pub curvature: bool,
     pub weight: f64,
+    pub two_span: bool,
 }
 
 /// Millimetres.
@@ -3576,6 +3666,12 @@ impl KernelError {
     /// profile on its way where it could not build that (a wrapped
     /// emboss's taper, mitcad#1854; geometry/src/taper_events.cpp).
     pub const TAPER_CLOSES_PART: &'static str = "the taper closes part of the profile on its way, and the geometry kernel could not build that; make the angle smaller";
+
+    /// The geometry kernel's refusal of a wrapped emboss's narrowing taper
+    /// that closes the whole profile before the emboss reaches its depth
+    /// (mitcad#3868; geometry/src/taper_events.cpp), naming the Emboss
+    /// panel's fields to change.
+    pub const TAPER_CLOSES_EMBOSS: &'static str = "the taper closes the whole profile before the emboss reaches its Depth; make the Depth smaller or the Taper Angle closer to zero";
 
     /// The geometry kernel's message of a taper it could not lean
     /// (geometry/src/sweep.cpp taper_failure, mitcad#1851): the angle in

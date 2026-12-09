@@ -39,6 +39,9 @@ pub const JOB_QUERIES: &[&str] = &[
     // Terrain Volume: every point of a survey scan read from disk
     // (mitcad#3363).
     "terrain_volume",
+    // Symmetry Check: every face's mirror image against its body
+    // (mitcad#3867).
+    "symmetry_check",
 ];
 
 /// The name of a query that runs as a model job, None for one read inline

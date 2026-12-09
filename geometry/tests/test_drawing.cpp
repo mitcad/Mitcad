@@ -375,6 +375,20 @@ void test_local_section_view() {
   CHECK(through.cuts.empty());
   CHECK(has_line(through, 0.0, 0.0, 20.0, true) && has_line(through, 40.0, 0.0, 20.0, true));
 
+  // Its plane set by a model reference (mitcad#3854): through the hole's
+  // axis at y = 15, its level -15 along the eye (0, -1, 0), whatever the
+  // depth says; the same cut as 15 deep.
+  spec.local_cuts.front().level = -15.0;
+  const DrawnView referenced = project_view({block}, spec);
+  const auto [referenced_area, referenced_lowest] = cut_extent(referenced);
+  CHECK_NEAR_TOL(referenced_area, cut_area, 1e-6);
+  CHECK(referenced_lowest > 12.0 - 1e-6);
+  CHECK(seen_along(referenced, 16.7, 2.0, 13.2, 1e-6) >= 11.2 - 1e-6);
+  // In front of the block: nothing is cut.
+  spec.local_cuts.front().level = 5.0;
+  CHECK(project_view({block}, spec).cuts.empty());
+  spec.local_cuts.front().level.reset();
+
   // A boundary crossing itself is refused.
   spec.local_cuts.front().depth = 15.0;
   spec.local_cuts.front().boundary = {{12.0, 2.0}, {28.0, 18.0}, {28.0, 2.0}, {12.0, 18.0}};

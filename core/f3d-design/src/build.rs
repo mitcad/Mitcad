@@ -1406,8 +1406,13 @@ impl Builder<'_> {
     }
 
     /// The name of a feature or sketch outside the timeline (one of a
-    /// component's own list): from its tail, a sketch's from its object.
+    /// component's own list): from its tail, a sketch's from its object, a
+    /// construction plane's, axis's or point's from its geometry object
+    /// (mitcad#3976).
     fn name_outside_timeline(&self, f: u64) -> Option<String> {
+        if let Some(own) = decode::construction_own_name(self.seg, f) {
+            return Some(own);
+        }
         let tail = decode::feature_tail(self.seg, self.seg.object(f)?)?;
         let own = self
             .sk_of_feat
@@ -2058,6 +2063,35 @@ impl Builder<'_> {
         Some(out)
     }
 
+    /// The point a scale scales about (mitcad#3935): the entity its one
+    /// entity reference names (the origin, a construction point's own
+    /// point, a vertex or a sketch point), else the point its key point
+    /// input keeps (cm), as a construction point of that position alone.
+    fn scale_point(&self, it: &TimelineEntry) -> Option<Reference> {
+        let inputs = self.item_inputs(it);
+        let entities: Vec<u64> = inputs
+            .iter()
+            .copied()
+            .filter(|&i| self.seg.guid_of(i) == Some(ENTITY_REF))
+            .collect();
+        if let [e] = entities.as_slice()
+            && let Some(r) = self.entity_target(*e)
+        {
+            return Some(r);
+        }
+        let (at, _) = inputs
+            .iter()
+            .find_map(|&i| joints::key_point(self.seg, i))?;
+        Some(Reference::ConstructionPoint(Box::new(ConstructionRef {
+            geometry: Some(Geometry {
+                geometry_type: Some("Point3D".to_owned()),
+                origin: Some(at),
+                ..Geometry::default()
+            }),
+            ..ConstructionRef::default()
+        })))
+    }
+
     /// A construction point's detail (mitcad#186): its position from the
     /// key point input (cm) and, by the definition code and the entities
     /// it is made from, the point at a vertex or point (code 0), at the
@@ -2201,7 +2235,18 @@ impl Builder<'_> {
     /// make extents up to an entity (`Side1Offset`, `Side2Offset`).
     fn extent_objects(&self, fid: u64, x: &mut ExtrudeDetail, ex: Option<&decode::ExtrudeFields>) {
         let seg = self.seg;
-        let slots = decode::extent_slots(seg, fid);
+        // The slot of the face the extrusion starts on (the start byte 2)
+        // is no side's object (mitcad#3769): it has the role of a side up
+        // to an object too and comes first, so that an extrusion from a
+        // face up to another face took the face it starts on as its
+        // object and had no length.
+        let start = ex
+            .filter(|ex| ex.start == Some(2))
+            .and_then(|ex| ex.start_entity);
+        let slots: Vec<decode::ExtentSlot> = decode::extent_slots(seg, fid)
+            .into_iter()
+            .filter(|s| Some(s.id) != start)
+            .collect();
         let to_entity = |d: &Option<Definition>| {
             d.as_ref().and_then(|d| d.definition_type.as_deref())
                 == Some("ToEntityExtentDefinition")
@@ -2492,6 +2537,11 @@ impl Builder<'_> {
                 // The selected profiles' loops (mitcad#96).
                 if let Some(loops) = self.profile_loops(fid) {
                     x.other.insert("_f3d_profile_loops".to_owned(), loops);
+                }
+                // Each sketch's loops when the profiles come from several
+                // sketches (mitcad#3770).
+                if let Some(sources) = self.profile_sources(fid) {
+                    x.other.insert("_f3d_profile_sources".to_owned(), sources);
                 }
                 // The texts its text profiles name (mitcad#1177), how many
                 // profiles it selects, and whether all are the texts'.
@@ -2835,12 +2885,21 @@ impl Builder<'_> {
                 // (The byte this code read before as the through-all flag is
                 // 0 on four of those ten: it is 1 where one of the two edges
                 // of the position is not referenced, 6 of 6.)
+                // The plane or face of the slot is the object the hole goes
+                // up to (`toEntity`, mitcad#3960: a hole from a block's top
+                // face up to a construction plane inside it, which the
+                // file's history state ends there).
                 let slots = decode::extent_slots(seg, fid);
                 if let Some(slot) = slots.iter().find(|s| s.is_through_all()) {
-                    let bodies = slot
-                        .inputs
-                        .first()
-                        .is_some_and(|&i| seg.guid_of(i) == Some(BODY_REF));
+                    let input = slot.inputs.first().copied();
+                    let bodies = input.is_some_and(|i| seg.guid_of(i) == Some(BODY_REF));
+                    let to_entity = input
+                        .filter(|_| !bodies)
+                        .and_then(|i| match seg.guid_of(i) {
+                            Some(FACE_REF) => face_input(seg, i).or_else(|| vertex_input(seg, i)),
+                            Some(ENTITY_REF) => self.entity_target(i),
+                            _ => None,
+                        });
                     x.extent_definition = Some(Definition {
                         definition_type: Some(
                             if bodies {
@@ -2850,6 +2909,7 @@ impl Builder<'_> {
                             }
                             .into(),
                         ),
+                        to_entity,
                         ..Definition::default()
                     });
                 }
@@ -3530,6 +3590,37 @@ impl Builder<'_> {
             }
             // Component mirrors (mitcad#3002).
             _ if it.class == MIRROR_COMPONENT => mirror_component::mirror_component(seg, fid),
+            // Scales of bodies (mitcad#3935): the bodies by their body
+            // inputs, the point it scales about ([`Builder::scale_point`])
+            // and its factor, or the three along the axes, by their
+            // parameters' roles (`ScaleFactor`; `ScaleX`, `ScaleY`,
+            // `ScaleZ`). With both kinds of parameters or neither, its kind
+            // is left undecoded.
+            _ if it.class == SCALE => {
+                let mut map = serde_json::Map::new();
+                if let Some(b) = self.body_inputs(it) {
+                    map.insert("inputEntities".to_owned(), json_value(&b));
+                }
+                if let Some(p) = self.scale_point(it) {
+                    map.insert("point".to_owned(), json_value(&p));
+                }
+                let factor = pr("ScaleFactor");
+                let axes = [pr("ScaleX"), pr("ScaleY"), pr("ScaleZ")];
+                match (factor, axes) {
+                    (Some(f), [None, None, None]) => {
+                        map.insert("isUniform".to_owned(), true.into());
+                        map.insert("scaleFactor".to_owned(), json_value(&f));
+                    }
+                    (None, [Some(x), Some(y), Some(z)]) => {
+                        map.insert("isUniform".to_owned(), false.into());
+                        map.insert("xScale".to_owned(), json_value(&x));
+                        map.insert("yScale".to_owned(), json_value(&y));
+                        map.insert("zScale".to_owned(), json_value(&z));
+                    }
+                    _ => {}
+                }
+                Detail::Other(map)
+            }
             _ => Detail::empty(),
         }
     }

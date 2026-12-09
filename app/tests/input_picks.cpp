@@ -172,6 +172,30 @@ int inputPicksTests() {
           "the picks by name, numbered, without the scope's row");
   }
 
+  // The rows' words (mitcad#3823, GitHub mitcad/Mitcad#1323): a body's
+  // name as the Browser spells it, never with a capital put on it; the
+  // kind with its capital only for a pick the session has not named yet.
+  {
+    const Selection bodies = {
+        {SelectKind::Body, QStringLiteral("F1.b0"), QString(), QString(), QStringLiteral("O1")},
+        {SelectKind::Body, QStringLiteral("F2.b0"), QString(), QString(), QStringLiteral("O1")},
+        {SelectKind::Edge, QStringLiteral("F2.b0"), QStringLiteral("E{F2:top|F2:side0}"), QString()},
+    };
+    check(pickRowWords(bodies, {QStringLiteral("master"), QStringLiteral("lid"), QStringLiteral("Edge of lid")}) ==
+              QStringList({QStringLiteral("master"), QStringLiteral("lid"), QStringLiteral("Edge of lid")}),
+          "names keep their case");
+    check(targetPickRows(pickRowWords(bodies.mid(0, 1), {QStringLiteral("master")})) ==
+              QStringList{QStringLiteral("1. master")},
+          "the reported target row: 1. master");
+    check(pickRowWords(bodies, {QStringLiteral("master")}) ==
+              QStringList({QStringLiteral("master"), QStringLiteral("Body"), QStringLiteral("Edge")}),
+          "a pick not named yet: its kind with a capital");
+    check(pickRowWords(bodies, {QStringLiteral("master"), QString(), QStringLiteral("Edge of lid")}) ==
+              QStringList({QStringLiteral("master"), QStringLiteral("Body"), QStringLiteral("Edge of lid")}),
+          "an empty word: the kind");
+    check(pickRowWords({}, {QStringLiteral("stale")}).isEmpty(), "words without picks: no rows");
+  }
+
   // The row under the pointer.
   {
     QListWidget list;

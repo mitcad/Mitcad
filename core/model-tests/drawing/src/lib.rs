@@ -90,3 +90,14 @@ mod duplicate_sheet_tests;
 // A view of a linked design's own drawing placed on an assembly sheet
 // (mitcad#3661).
 mod linked_view_tests;
+
+// Edge break symbols (ISO 13715) in the exported files (mitcad#3793).
+mod edge_break_export_tests;
+
+// Copied drawing items pasted into another drawing and another design
+// (mitcad#3893).
+mod paste_elsewhere_3893_tests;
+
+// Import Template…: a title block drawn in a DXF drawing or held in a
+// template file made into a library's template (mitcad#3855).
+mod template_import_3855_tests;

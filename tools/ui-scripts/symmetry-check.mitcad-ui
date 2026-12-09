@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Symmetry Check (mitcad#3867), the shared input script of
+# tools/ui-symmetry-check-test.sh (Linux),
+# tools/ui-windows-symmetry-check-test.ps1 (Windows) and
+# tools/ui-macos-symmetry-check-test.sh (macOS), on symmetry-check.json
+# saved as symmetry-box.mitcad in the work folder: Body1, a 20 mm box
+# centered on the origin (six faces of 400 mm^2, 2400 mm^2 in all). ASCII
+# only: the Windows runner copies it as ASCII.
+#   1. Inspect > Symmetry Check starts with the shown body and waits for
+#      the plane of symmetry.
+#   2. The origin's YZ plane: every face symmetric, the body symmetric
+#      within 0.01 mm; the view draws the faces with the legend naming the
+#      three classes.
+#   3. Tolerance 0.05 mm: the same classes within it.
+#   4. OK keeps it as Symmetry1, shown; the model's query agrees; its light
+#      bulb hides and shows it; a double-click edits it with its plane and
+#      tolerance; saved (the runner checks the file); deleted from its
+#      context menu and undone.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. The panel with the shown body, waiting for the plane.
+mark
+command inspect.symmetry_check
+wait-log '^Command Symmetry Check started' 20
+wait-log '^Symmetry Check Bodies: 1 body' 20
+wait-log '^Inspect Symmetry Check: asks: Select the plane of symmetry[.]$' 30
+wait-idle 60
+
+# --- 2. The YZ plane: the browser's Origin folder starts closed, so it is
+# opened first and its rows' places waited for.
+expect-ever 'Browser arrow Root/Origin at' 30
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/YZ at ' 30
+wait-idle 60
+mark
+click-logged '^Panel Symmetry Check input plane at '
+wait-idle
+click-logged '^Browser Root/Origin/YZ at '
+wait-log '^Inspect Symmetry Check: plane [(]0, 0, 0[)] normal [(]-?1, 0, 0[)], tolerance 0[.]01 mm: Body1 symmetric 6 face[(]s[)] 2400[.]0 mm\^2 [(]100[.]0 %[)], asymmetric 0 face[(]s[)] 0[.]0 mm\^2 [(]0[.]0 %[)], unique 0 face[(]s[)] 0[.]0 mm\^2 [(]0[.]0 %[)], symmetric within 0[.]01 mm$' 60
+wait-log '^Print overlay: 0 overhang triangle[(]s[)] #[0-9a-f]{6}, 0 thin triangle[(]s[)] #[0-9a-f]{6} [(]0[.]0 mm\^2[)], no marker, symmetry [1-9][0-9]* symmetric #[0-9a-f]{6}, 0 asymmetric #[0-9a-f]{6}, 0 unique #[0-9a-f]{6}; legend Symmetry Check: #[0-9a-f]{6} Symmetric [|] #[0-9a-f]{6} Asymmetric [|] #[0-9a-f]{6} Unique$' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/symmetry-yz.png'
+
+# --- 3. A tolerance of its own.
+mark
+type-in '^Panel Symmetry Check input tolerance at [0-9]+,[0-9]+$' '0.05 mm'
+wait-log '^Inspect Symmetry Check: plane [(]0, 0, 0[)] normal [(]-?1, 0, 0[)], tolerance 0[.]05 mm: Body1 symmetric 6 face[(]s[)] 2400[.]0 mm\^2 [(]100[.]0 %[)], .*, symmetric within 0[.]05 mm$' 60
+wait-idle 60
+
+# --- 4. Kept as Symmetry1 in the Analysis folder, shown.
+capture-undo-depth before_ok
+mark
+button '^OK$'
+wait-log '^Kept Symmetry Check as Symmetry1' 30
+wait-log '^Browser Root/Analysis/Symmetry1 at ' 30
+wait-log '^Symmetry check Symmetry1: plane [(]0, 0, 0[)] normal [(]-?1, 0, 0[)], tolerance 0[.]05 mm: Body1 symmetric 6 face[(]s[)] 2400[.]0 mm\^2 [(]100[.]0 %[)], .*, symmetric within 0[.]05 mm$' 60
+wait-log 'legend Symmetry1: ' 30
+wait-idle 60
+expect-undo-depth ${before_ok} 1
+expect-no-log '^Section analysis at '
+capture-model-number kept '{"query":"symmetry_check","bodies":["F1.b0"],"mode":"reference","references":["yz"],"tolerance":0.01,"triangles":false}' symmetric_share
+expect-near ${kept} 1 1e-9 1e-9
+
+# The light bulb hides and shows it.
+mark
+click-logged '^Browser eye Root/Analysis/Symmetry1 at '
+wait-log '^Visibility Root/Analysis/Symmetry1: hidden' 20
+wait-log '^Print overlay: none' 30
+wait-idle 60
+mark
+click-logged '^Browser eye Root/Analysis/Symmetry1 at '
+wait-log '^Visibility Root/Analysis/Symmetry1: shown' 20
+wait-log 'legend Symmetry1: ' 60
+wait-idle 60
+
+# A double-click edits it with its plane and tolerance; Esc leaves it as
+# it was.
+mark
+dblclick-logged '^Browser Root/Analysis/Symmetry1 at '
+wait-log '^Editing analysis Symmetry1 with Symmetry Check' 20
+wait-log '^Inspect Symmetry Check: plane [(]0, 0, 0[)] normal [(]-?1, 0, 0[)], tolerance 0[.]05 mm: Body1 symmetric 6 face[(]s[)] ' 60
+wait-idle 60
+key escape
+wait-log '^Command Symmetry Check cancelled' 20
+wait-log '^Symmetry check Symmetry1: plane ' 60
+wait-idle 60
+
+# Saved: the runner finds the analysis in the file.
+mark
+command file.save
+wait-log 'Saved .*symmetry-box[.]mitcad' 30
+wait-idle
+
+# Deleted from its context menu, and undone.
+mark
+context-menu-logged '^Browser Root/Analysis/Symmetry1 at ' 'Delete'
+wait-log '^Context menu: Edit Symmetry Check [|] Hide [|] Rename [|] Delete' 20
+wait-log '^Deleted analysis Symmetry1' 20
+wait-log '^Print overlay: none' 30
+wait-idle 60
+mark
+key ctrl+z
+wait-log '^Undo: Delete Symmetry1' 20
+wait-log 'legend Symmetry1: ' 60
+wait-idle 60
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

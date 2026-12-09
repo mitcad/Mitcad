@@ -120,15 +120,26 @@
   },
   "heat_set_insert": {
     "title": "Heat-set threaded inserts for printed parts: ruthex's published hole diameters and insert lengths",
-    "about": "The hole for a heat-set threaded insert (mitcad#1518): the hole diameter is the drill size ruthex publishes for its threaded inserts of each thread size (its drill bit set for threaded inserts: M2 3.2 mm, M2.5 and M3 4 mm, M4 5.6 mm, M5 6.4 mm, M6 8 mm), the length that of its standard insert of the size (RX-M2x4, RX-M2.5x5.7, RX-M3x5.7, RX-M4x8.1, RX-M5x9.5, RX-M6x12.7). The hole's depth is the insert's length plus MitCad's own allowance of 1 mm, room for the plastic the insert displaces. The diameters and lengths are dimensions of commercial products, facts tabulated here as MitCad's own data (MIT licence); no text or drawing of the source is copied. The other sizes have no insert in the series.",
+    "about": "The hole for a heat-set threaded insert (mitcad#1518, mitcad#3865): the hole diameter is the hole size ruthex publishes for its threaded inserts of each thread size (its drill bit set for threaded inserts and the size charts of its inserts: M2 3.2 mm, M2.5 and M3 4 mm, M4 5.6 mm, M5 6.4 mm, M6 8 mm, M8 9.6 mm, M10 12 mm), the length that of its standard insert of the size (RX-M2x4, RX-M2.5x5.7, RX-M3x5.7, RX-M4x8.1, RX-M5x9.5, RX-M6x12.7, RX-M8x12.7, RX-M10x12.7). The inch inserts (inch_rows, in millimetres as published) are its UNC inserts RX-1/4-20x12.7 (hole 8 mm) and RX-3/8-16x12.7 (hole 11.9 mm), named by the inch screw size. The hole's depth is the insert's length plus MitCad's own allowance of 1 mm, room for the plastic the insert displaces. The diameters and lengths are dimensions of commercial products, facts tabulated here as MitCad's own data (MIT licence); no text or drawing of the source is copied. The other sizes have no insert in the series.",
     "allowance": 1.0,
+    "fits": {
+      "about": "The Hole panel's Fit of an insert's hole (mitcad#3865): Normal is the published hole diameter; Fine (Close for an inch insert) is the diameter less fine, a tighter hole with more plastic for the knurl to grip (a soft material, a printer whose holes come out true); Coarse (Loose) the diameter plus coarse, a looser hole (a stiff or brittle material, a printer whose holes come out small). MitCad's own diametral allowances, the same for every size, in millimetres on the diameter.",
+      "fine": 0.1,
+      "coarse": 0.1
+    },
     "rows": [
       {"size": "M2", "diameter": 3.2, "length": 4.0},
       {"size": "M2.5", "diameter": 4.0, "length": 5.7},
       {"size": "M3", "diameter": 4.0, "length": 5.7},
       {"size": "M4", "diameter": 5.6, "length": 8.1},
       {"size": "M5", "diameter": 6.4, "length": 9.5},
-      {"size": "M6", "diameter": 8.0, "length": 12.7}
+      {"size": "M6", "diameter": 8.0, "length": 12.7},
+      {"size": "M8", "diameter": 9.6, "length": 12.7},
+      {"size": "M10", "diameter": 12.0, "length": 12.7}
+    ],
+    "inch_rows": [
+      {"size": "1/4", "diameter": 8.0, "length": 12.7},
+      {"size": "3/8", "diameter": 11.9, "length": 12.7}
     ]
   },
   "inch": {

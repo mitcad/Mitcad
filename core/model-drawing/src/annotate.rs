@@ -50,6 +50,8 @@ use super::compose::{
 // ASME's elbows and arrows outside (mitcad#2621).
 use super::compose::{ASME_SHOULDER, arrows_outside, dimension_arrows, elbow_line, elbowed};
 use super::sheet::{Anchor, Group, Item, Pen, text_width};
+// Edge break symbols (mitcad#3793).
+pub use super::edge_break::EDGE_BREAK_SHIFT;
 use mitcad_model::Characteristic;
 use mitcad_model::datum::{CurveGeometry, SurfaceGeometry, Vec3};
 use mitcad_model::topo::{EdgeName, FaceName};
@@ -1174,6 +1176,7 @@ pub fn lay_out(
         AnnotationType::Finish => "surface-finish",
         AnnotationType::Balloon => "balloon",
         AnnotationType::Weld => "weld-symbol",
+        AnnotationType::EdgeBreak => "edge-break-symbol",
         AnnotationType::HoleTable => "hole-table",
         AnnotationType::PartsList => "parts-list",
         AnnotationType::BendTable => "bend-table",
@@ -1326,6 +1329,18 @@ pub fn lay_out(
             let knee = add2(tip, annotation.text_offset.unwrap_or(WELD_SHIFT));
             let weld = annotation.weld.clone().unwrap_or_default();
             super::weld::weld_symbol(&mut g, tip, knee, &weld, frame.standard, h);
+        }
+        AnnotationType::EdgeBreak => {
+            // ISO 13715's basic indication whatever the drawing's standard
+            // (mitcad#3793): its reference line from where the arrow's line
+            // meets it.
+            let tip = leader_tip(annotation, &seen[0], frame);
+            let knee = add2(tip, annotation.text_offset.unwrap_or(EDGE_BREAK_SHIFT));
+            let edge = annotation
+                .edge_break
+                .clone()
+                .unwrap_or_else(|| EdgeBreak::sign_only(EdgeDeviation::Undercut));
+            super::edge_break::edge_break_symbol(&mut g, tip, knee, &edge, h);
         }
         AnnotationType::HoleTable | AnnotationType::PartsList | AnnotationType::BendTable => {
             return Err("a table is laid out with its rows (tables::lay_out_table)".to_owned());
@@ -3708,6 +3723,10 @@ pub fn moved(
         AnnotationType::Weld => {
             annotation.text_offset = shift(annotation.text_offset, WELD_SHIFT);
         }
+        // Its reference line by the drag (mitcad#3793).
+        AnnotationType::EdgeBreak => {
+            annotation.text_offset = shift(annotation.text_offset, EDGE_BREAK_SHIFT);
+        }
         AnnotationType::HoleTable | AnnotationType::PartsList | AnnotationType::BendTable => {
             if let Some(table) = &mut annotation.table {
                 table.place = add2(table.place, delta);
@@ -3751,6 +3770,11 @@ pub fn leader_line(
         AnnotationType::Weld => {
             Some((tip, add2(tip, annotation.text_offset.unwrap_or(WELD_SHIFT))))
         }
+        // From the arrow to the reference line's start (mitcad#3793).
+        AnnotationType::EdgeBreak => Some((
+            tip,
+            add2(tip, annotation.text_offset.unwrap_or(EDGE_BREAK_SHIFT)),
+        )),
         AnnotationType::Datum => {
             let at = add2(tip, annotation.text_offset.unwrap_or(DATUM_SHIFT));
             let along = leader_along(annotation, first);
@@ -3891,6 +3915,7 @@ pub fn placed_at(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'
         | AnnotationType::Finish
         | AnnotationType::Balloon
         | AnnotationType::Weld
+        | AnnotationType::EdgeBreak
         | AnnotationType::HoleCallout => match seen.first() {
             // A hole callout's text from the hole's centre (mitcad#2212).
             Some(Seen::Circle {
@@ -3940,6 +3965,7 @@ pub fn turned_with_view(annotation: &mut ViewAnnotation, angle: f64) {
         | AnnotationType::Radius
         | AnnotationType::Diameter
         | AnnotationType::Weld
+        | AnnotationType::EdgeBreak
         | AnnotationType::HoleCallout => {
             if let Some(shift) = annotation.text_offset {
                 annotation.text_offset = Some(rotate(shift));

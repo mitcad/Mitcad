@@ -1,34 +1,48 @@
 # SPDX-License-Identifier: MIT
-# Plane Along Path's path limits and its captioned normal (mitcad#3529,
-# GitHub mitcad/Mitcad#1194 and #1195), on plane-along-path-limits.json
-# (a 60 x 40 x 20 block; Plane1 a quarter along the chain of its top edges
-# along c1 and c2, from (0, 0, 20) round the corner at (60, 0, 20) to
-# (60, 40, 20), 100 mm; Plane2 a quarter round Sketch2's circle of radius
-# 10 about (0, 100, 0)):
+# Plane Along Path's path limits (mitcad#3529, GitHub mitcad/Mitcad#1194)
+# and its Distance handle (mitcad#3895, GitHub mitcad/Mitcad#1195), on
+# plane-along-path-limits.json (a 60 x 40 x 20 block; Plane1 a quarter
+# along the chain of its top edges along c1 and c2, from (0, 0, 20) round
+# the corner at (60, 0, 20) to (60, 40, 20), 100 mm; Plane2 a quarter round
+# Sketch2's circle of radius 10 about (0, 100, 0)):
 #   1. Plane1 opened for edit: the chain is marked "Distance 0" at its start
 #      and "Distance 1" at its end, where Distance 0 and 1 put the plane;
-#      the normal marker along +x has its caption, Plane normal.
-#   2. Reverse Normal: the marker and its caption turn to -x, the plane stays
-#      at (25, 0, 20), the marks stay at the chain's ends.
-#   3. Physical Distance: the same places read "Length 0 mm" and
-#      "Length 100 mm". Cancel.
-#   4. Plane2 opened for edit: one mark at the circle's seam,
-#      "Distance 0 and 1", on the circle. Cancel.
+#      the plane's normal is no marker but the Distance handle: an arrow
+#      from where the plane stands, (25, 0, 20), along +x, which takes the
+#      pointer (the old dark arrow that took no drag is gone).
+#   2. Reverse Normal: the arrow turns to -x, the plane stays at
+#      (25, 0, 20), the marks stay at the chain's ends.
+#   3. In the top view the arrow dragged 80 px towards its head (-x): the
+#      plane moves back along the chain (Distance below 0.25, not below 0),
+#      the Distance field follows, and the arrow stands where the plane now
+#      is.
+#   4. Physical Distance: the same places read "Length 0 mm" and
+#      "Length 100 mm", and the arrow drags the Length (10 mm: at
+#      (10, 0, 20)). Cancel.
+#   5. Plane2 opened for edit: one mark at the circle's seam,
+#      "Distance 0 and 1", on the circle, and the Distance arrow. Cancel.
 # Run by tools/ui-plane-along-path-limits-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit
 wait-idle
 
-# 1. Plane1 for edit: the chain's ends marked, the normal captioned.
+# 1. Plane1 for edit: the chain's ends marked, the Distance handle at the
+# plane along its normal.
 mark
 context-menu-logged '^Timeline Plane1 at ' 'Edit Feature'
 wait-log '^Preview Plane Along Path: ok' 60
 wait-idle 60
 wait-log '^Preview marker Plane Along Path Distance 0 world ' 30
 wait-log '^Preview marker Plane Along Path Distance 1 world ' 30
-wait-log '^Preview marker direction Plane Along Path Plane normal: 1[.]000,0[.]000,0[.]000$' 30
-wait-log '^Preview marker caption Plane Along Path: Plane normal$' 30
+wait-log '^Arrow direction Plane Along Path distance[.]0: 1[.]000,0[.]000,0[.]000$' 30
+capture hx '^Handle world Plane Along Path distance[.]0: origin ([-0-9.e+]+),'
+capture hy '^Handle world Plane Along Path distance[.]0: origin [-0-9.e+]+,([-0-9.e+]+),'
+capture hz '^Handle world Plane Along Path distance[.]0: origin [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${hx} 25 0 0.001
+expect-near ${hy} 0 0 0.001
+expect-near ${hz} 20 0 0.001
+expect-no-log '^Preview marker (direction|caption) Plane Along Path'
 capture sx '^Preview marker Plane Along Path Distance 0 world ([-0-9.e+]+),'
 capture sy '^Preview marker Plane Along Path Distance 0 world [-0-9.e+]+,([-0-9.e+]+),'
 capture sz '^Preview marker Plane Along Path Distance 0 world [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+) '
@@ -41,16 +55,21 @@ capture ez '^Preview marker Plane Along Path Distance 1 world [-0-9.e+]+,[-0-9.e
 expect-near ${ex} 60 0 0.001
 expect-near ${ey} 40 0 0.001
 expect-near ${ez} 20 0 0.001
+# The arrow takes the pointer: hovered, it names its field.
+mark
+hover-logged '^Manipulator Plane Along Path distance[.]0 at '
+wait-log '^Handle hover Plane Along Path distance: color ' 30
+wait-log '^Handle pointed Plane Along Path distance$' 30
 screenshot '${MITCAD_TEST_WORK}/plane-along-path-limits.png'
 
-# 2. Reverse Normal: the cue turns over, the plane and the marks stay.
+# 2. Reverse Normal: the arrow turns over, the plane and the marks stay.
 mark
 click-logged '^Panel Plane Along Path input flip at '
 wait-log '^Plane Along Path: Reverse Normal = on$'
 wait-log '^Preview Plane Along Path: ok' 60
 wait-idle 60
 wait-log '^Preview datum in the design: origin [(][-0-9.e+]+, [-0-9.e+]+, [-0-9.e+]+[)], normal [(]-1, [-0-9.e+]+, [-0-9.e+]+[)]$' 30
-wait-log '^Preview marker direction Plane Along Path Plane normal: -1[.]000,0[.]000,0[.]000$' 30
+wait-log '^Arrow direction Plane Along Path distance[.]0: -1[.]000,0[.]000,0[.]000$' 30
 capture px '^Preview datum in the design: origin [(]([-0-9.e+]+), '
 capture pz '^Preview datum in the design: origin [(][-0-9.e+]+, [-0-9.e+]+, ([-0-9.e+]+)[)]'
 expect-near ${px} 25 0 0.001
@@ -63,7 +82,33 @@ expect-near ${ex} 60 0 0.001
 expect-near ${ey} 40 0 0.001
 screenshot '${MITCAD_TEST_WORK}/plane-along-path-limits-reversed.png'
 
-# 3. Physical Distance: the same places, as lengths.
+# 3. The arrow dragged towards its head in the top view (x to the right):
+# the plane goes back along the chain's first edge, the Distance with it.
+mark
+command view.top
+wait-log '^Camera direction 0 0 -1 up 0 1 0 ' 30
+command view.fit
+wait-idle 30
+wait-log '^Manipulator Plane Along Path distance[.]0 at ' 30
+mark
+drag-from '^Manipulator Plane Along Path distance[.]0 at ' -80 0
+wait-log '^Handle drag Plane Along Path distance: color ' 30
+wait-log '^Preview Plane Along Path: ok' 60
+wait-idle 60
+capture px '^Preview datum in the design: origin [(]([-0-9.e+]+), '
+capture py '^Preview datum in the design: origin [(][-0-9.e+]+, ([-0-9.e+]+), '
+capture pz '^Preview datum in the design: origin [(][-0-9.e+]+, [-0-9.e+]+, ([-0-9.e+]+)[)]'
+expect-less ${px} 24.5
+expect-less -0.001 ${px}
+expect-near ${py} 0 0 0.001
+expect-near ${pz} 20 0 0.001
+expect-input-text distance '^0([.][0-9]+)?$'
+capture hx '^Handle world Plane Along Path distance[.]0: origin ([-0-9.e+]+),'
+expect-near ${hx} ${px} 0 0.001
+screenshot '${MITCAD_TEST_WORK}/plane-along-path-limits-dragged.png'
+
+# 4. Physical Distance: the same places, as lengths; the arrow drags the
+# Length.
 mark
 click-logged '^Panel Plane Along Path input physical at '
 wait-log '^Preview Plane Along Path: ok' 60
@@ -78,18 +123,24 @@ expect-near ${sx} 0 0 0.001
 expect-near ${sy} 0 0 0.001
 expect-near ${ex} 60 0 0.001
 expect-near ${ey} 40 0 0.001
+wait-log '^Arrow direction Plane Along Path length[.]0: -1[.]000,0[.]000,0[.]000$' 30
+capture lx '^Handle world Plane Along Path length[.]0: origin ([-0-9.e+]+),'
+expect-near ${lx} 10 0 0.001
 mark
 key Escape
 wait-idle 30
 
-# 4. Plane2 for edit: one mark at the circle's seam.
+# 5. Plane2 for edit: one mark at the circle's seam, and the Distance arrow.
 mark
+command view.fit
+wait-idle 30
 context-menu-logged '^Timeline Plane2 at ' 'Edit Feature'
 wait-log '^Preview Plane Along Path: ok' 60
 wait-idle 60
 wait-log '^Preview marker Plane Along Path Distance 0 and 1 world ' 30
-wait-log '^Preview marker caption Plane Along Path: Plane normal$' 30
+wait-log '^Manipulator Plane Along Path distance[.]0 at ' 30
 expect-no-log '^Preview marker Plane Along Path Distance [01] world '
+expect-no-log '^Preview marker (direction|caption) Plane Along Path'
 capture cy '^Preview marker Plane Along Path Distance 0 and 1 world [-0-9.e+]+,([-0-9.e+]+),'
 expect-near ${cy} 100 0 10.001
 screenshot '${MITCAD_TEST_WORK}/plane-along-path-limits-closed.png'

@@ -7,6 +7,7 @@
 # check-all sources: app/view/ViewController.cpp app/MainWindow.cpp tools/cli
 # check-all sources: tools/ui-scripts/panel-layouts-capture.mitcad-ui tools/ui-scripts/panel-layouts-reopen.mitcad-ui
 # check-all sources: tools/ui-scripts/panel-layouts-screen-gone.mitcad-ui tools/ui-scripts/panel-layouts-windows.mitcad-ui
+# check-all sources: tools/ui-scripts/panel-layouts-new-design.mitcad-ui
 # Captured Docked panel layouts reused across designs, and the designs'
 # tag colors (mitcad#3634, GitHub mitcad/Mitcad#1232), through starts of
 # MitCad with the input scripts tools/ui-scripts/panel-layouts-*.mitcad-ui:
@@ -21,6 +22,11 @@
 #      longer connected: docked, the log names it.
 #   4. windows: designs in separate windows, their floating Browsers at
 #      one place: the active design's takes precedence.
+#   5. new-design: no panel layout captured (the settings emptied), the
+#      Browser and the Command panel floated; File › New Design beside
+#      first.mitcad: both floating and shown at the same places in the new
+#      tab, each tab showing its own design's (mitcad#3900, GitHub
+#      mitcad/Mitcad#1351).
 # What one Xvfb screen cannot show (floating panels on a second monitor,
 # a monitor unplugged while MitCad runs, a window manager's tiling) is in
 # docs/floating-panels-checklist.md.
@@ -110,5 +116,15 @@ run "3. the capture's screen gone: the Browser docked" screen-gone
 cp "$work/settings-before-screen-gone.conf" "$CONF"
 
 run "4. separate windows: the active design's floating panels first" windows --open "$work/first.mitcad"
+
+# No default capture, nothing kept: the Docked layout's own arrangement.
+: > "$CONF"
+run "5. no default: a new design keeps the floating panels" new-design --open "$work/first.mitcad"
+expect_line '^Dock state restored: .*browserDock floating.*commandDock floating|^Dock state restored: .*commandDock floating.*browserDock floating' \
+  "5. the new design's Browser and Command panel floating"
+if grep -Eq '^Dock state restored: .*docked: new window' "$UI_LOG"; then
+  ui_fail "5. a floating panel was docked in the new design"
+fi
+echo "ok   5. nothing docked in the new design"
 
 ui_finish 'UI Docked panel layouts test'

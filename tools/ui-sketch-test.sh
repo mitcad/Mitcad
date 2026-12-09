@@ -372,9 +372,9 @@ echo "--- Project the block's top face"
 ui_step "project (P)"                    ui_key p
 ui_step "pick the top face"              ui_sketch_click 20 12
 ui_expect_log "Project Geometry: 1 face" "the face went to the projection"
-ui_expect_log "Preview Project: ok" "projection previewed"
-ui_step "OK (Enter)"                     ui_key Return
-ui_expect_log "Projected 1 item(s)" "projected"
+ui_expect_log "Projected 1 item(s)" "projected at once (mitcad#3836)"
+ui_step "close Project (Enter)"          ui_key Return
+ui_expect_log "Closed Project after 1" "Project closed, the projection kept"
 ui_mark
 ui_step "undo the projection (Ctrl+Z)"   ui_key ctrl+z
 ui_expect_new "Undo: " "projection undone"
@@ -386,9 +386,9 @@ grep "Context menu: " "$UI_LOG" | tail -1 | grep -qE "(:|\|) Project \|" ||
 echo "ok   Project offered for a face in sketch mode"
 ui_step "choose Project"                 ui_menu_choose "Project"
 ui_expect_new "Project Geometry: 1 face" "the right-clicked face went to the projection"
-ui_expect_new "Preview Project: ok" "projection previewed"
-ui_step "OK (Enter)"                     ui_key Return
-ui_expect_new "Projected 1 item(s)" "projected from the context menu"
+ui_expect_new "Projected 1 item(s)" "projected from the context menu at once"
+ui_step "close Project (Enter)"          ui_key Return
+ui_expect_new "Closed Project after 1" "Project closed, the projection kept"
 [ -n "$SHOT" ] && ui_capture "${SHOT%.png}-tools.png"
 ui_mark
 ui_step "line tool (L)"                  ui_key l

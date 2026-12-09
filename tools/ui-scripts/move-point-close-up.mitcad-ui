@@ -28,10 +28,11 @@ expect-shown-body F5.b0 - 8000.125 2 2 0 22 22 20.5
 # close-up: no room" with the tip by the view's right edge).
 wheel-view-point 12,12,10 -3
 wait-idle
-# Panned left (middle button): the list and the close-up clear of the
-# command card at the view's right (Windows: a list under the card takes
-# no hover).
-drag-view-point 12,12,10 -250 0 middle
+# Panned left and up (middle button): the list, and the close-up below
+# it, clear of the command card at the view's right (Windows: a list or a
+# close-up under the card takes no hover; with the tip lower, only a
+# close-up under the card had room).
+drag-view-point 12,12,10 -250 -120 middle
 wait-idle
 
 # --- 1. Move/Copy on the body, Point to Point, Origin Point active.
@@ -97,6 +98,10 @@ wait-log '^Pick close-up at '
 key Escape
 wait-log '^Pick list closed: Esc$'
 wait-log '^Pick close-up closed$'
+wait-idle
+expect-no-log '^Move/Copy Target Point: '
+# Panned back, so that the origin is in the smaller Docked view.
+drag-view-point 22,21.5,20.5 250 120 middle
 wait-idle
 expect-no-log '^Move/Copy Target Point: '
 mark

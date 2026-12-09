@@ -1233,6 +1233,9 @@ record! {
         /// A start definition's plane (`ProfilePlaneStartDefinition`): the
         /// profile's plane.
         "profilePlane" => profile_plane: Geometry,
+        /// A hole's extent up to an object (`OneSideToExtentDefinition`,
+        /// mitcad#3960): the plane, face, point or body it goes up to.
+        "toEntity" => to_entity: Reference,
     }
 }
 

@@ -2026,6 +2026,10 @@ void SketchController::updateConvertAction() {
   if (QAction* action = m_registry.action(QStringLiteral("sketch.freeze_projection"))) {
     action->setEnabled(selectionHasLinked());
   }
+  // Projection Link likewise (mitcad#3836).
+  if (QAction* action = m_registry.action(QStringLiteral("sketch.projection_link"))) {
+    action->setEnabled(selectionHasProjectionLink());
+  }
   // Projection Position likewise (mitcad#3705), by its own rule (the design's
   // saved Positions too).
   if (QAction* action = m_registry.action(QStringLiteral("sketch.projection_position"))) {
@@ -2042,6 +2046,68 @@ bool SketchController::selectionHasLinked() const {
     return item.owner == m_uid && (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint) &&
            m_model.followsSource(item.name);
   });
+}
+
+bool SketchController::selectionHasProjectionLink() const {
+  if (!isActive()) {
+    return false;
+  }
+  // Projected curves and points of this sketch: those of Project results
+  // (linked or with Projection Link off) and other reference geometry
+  // (older unlinked results, which the model says it cannot link); not
+  // those linked to an assembly's file, which Freeze Projection takes.
+  return std::any_of(m_host.selection().begin(), m_host.selection().end(), [this](const SelectionItem& item) {
+    return item.owner == m_uid && (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint) &&
+           !m_model.assemblyLinked.contains(item.name) &&
+           (m_model.linkSwitchable(item.name) || m_model.unlinkedProjected.contains(item.name) ||
+            m_model.convertible(item.name));
+  });
+}
+
+bool SketchController::selectionProjectionLinked() const {
+  if (!isActive()) {
+    return false;
+  }
+  return std::any_of(m_host.selection().begin(), m_host.selection().end(), [this](const SelectionItem& item) {
+    return item.owner == m_uid && (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint) &&
+           m_model.linkSwitchable(item.name);
+  });
+}
+
+void SketchController::toggleProjectionLink() {
+  QJsonArray entities;
+  for (const SelectionItem& item : m_host.selection()) {
+    if (item.owner == m_uid && (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint) &&
+        !m_model.assemblyLinked.contains(item.name)) {
+      entities.append(item.name);
+    }
+  }
+  if (entities.isEmpty()) {
+    hint(tr("Projection Link: select projected geometry first."));
+    return;
+  }
+  // Linked now: off; else on.
+  const bool linked = !selectionProjectionLinked();
+  SketchOp op(*this);
+  QJsonObject cmd = op.command(QStringLiteral("sketch.set_projection_link"));
+  cmd.insert(QStringLiteral("entities"), entities);
+  cmd.insert(QStringLiteral("linked"), linked);
+  QJsonObject result;
+  if (!op.run(cmd, &result)) {
+    const QString reason = op.error();
+    op.rollback();
+    error(tr("Projection Link: %1").arg(reason));
+    return;
+  }
+  op.commit();
+  QStringList changed;
+  for (const QJsonValue& v : result.value(QStringLiteral("changed")).toArray()) {
+    changed << v.toString();
+  }
+  qDebug().noquote() << QStringLiteral("Projection Link %1: %2")
+                            .arg(linked ? QStringLiteral("on") : QStringLiteral("off"),
+                                 changed.join(QStringLiteral(", ")));
+  updateConvertAction();
 }
 
 bool SketchController::selectionHasAssemblyLinked() const {
@@ -2855,6 +2921,33 @@ void SketchController::freePattern(const QString& id) {
   notice(tr("Free Pattern: the pattern's copies are now plain sketch geometry"), NoticeLevel::Information);
   // "Freed pattern k5", for UI tests.
   qDebug().noquote() << QStringLiteral("Freed pattern %1").arg(id);
+}
+
+void SketchController::acknowledgeWarnings(bool acknowledged) {
+  if (!isActive()) {
+    return;
+  }
+  const QString name = m_model.name;
+  // The sketch edit's own path (SketchOp): its undo step, the model-busy
+  // and read-only refusals, and the scene, the Timeline, the Browser and
+  // the warnings badge refreshed from the model afterwards.
+  SketchOp op(*this);
+  const QJsonObject cmd{{QStringLiteral("cmd"), QStringLiteral("acknowledge_warnings")},
+                        {QStringLiteral("uids"), QJsonArray{m_uid}},
+                        {QStringLiteral("acknowledged"), acknowledged}};
+  if (!op.run(cmd)) {
+    const QString reason = op.error();
+    op.rollback();
+    qDebug().noquote() << QStringLiteral("Acknowledge refused: %1").arg(reason);
+    error(reason);
+    return;
+  }
+  op.commit();
+  // "Acknowledged warning of Sketch3 from the Sketch Palette", for UI tests.
+  qDebug().noquote() << QStringLiteral("%1 %2 from the Sketch Palette")
+                            .arg(acknowledged ? QStringLiteral("Acknowledged warning of")
+                                              : QStringLiteral("Showing warning again of"),
+                                 name);
 }
 
 const TextData* SketchController::selectedText() const {

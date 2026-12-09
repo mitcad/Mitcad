@@ -1,0 +1,330 @@
+# SPDX-License-Identifier: MIT
+# The History list's marker drags in the Floating layout (mitcad#3842, the
+# cases mitcad#3799 left unscripted; GitHub mitcad/Mitcad#1310), on
+# tools/ui-scripts/timeline-history-list-planes.json (Base, then Plane1 to
+# Plane12 in the Browser's Construction folder; the marker after Plane1),
+# opened from the project Planes, which holds many more designs
+# (tools/ui-timeline-history-list-test.sh makes them). From the press on the
+# marker until the drag ends the left column's cards are held; each drag
+# ends with "History marker drag released|interrupted at <boundary>: <n>
+# boundaries, <m> back", and 0 back is a drag that visited the boundaries
+# in order, never back to where it came from.
+#   1. Timeline: History list; the Browser folded by Collapse All, its
+#      Construction folder opened.
+#   2. Stepped drags through the planes, down to Plane6 and up to Plane2:
+#      each step adds or takes a plane's row in the Browser, the column
+#      held, the boundaries in order; laid out after the release, the
+#      Browser's card shows more of the new rows.
+#   3. The control with the Construction folder folded: no row comes or
+#      goes, the same order.
+#   4. The control with the Projects card open and scrollable.
+#   5. A History list that scrolls (a short window, the Construction folder
+#      folded): drags to its top and to its bottom edge scroll it while the
+#      column is held.
+#   6. A drag released outside the list, in the view: the last boundary
+#      kept, the hold let go and the column laid out after it; folding the
+#      Construction folder then lays the column out as usual.
+#   7. A drag a modal dialog ends while the button is held: the same.
+#   8. Timeline: Strip again (the Docked run starts from it).
+# Run by tools/ui-timeline-history-list-test.sh (Linux) and
+# tools/ui-windows-timeline-history-list-test.ps1 (Windows), after
+# timeline-history-list.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+
+# 1. The History list under the Browser, the Construction folder open.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+expect-setting timeline/presentation list
+wait-log '^Timeline presentation: history list$'
+wait-log '^History list: Base, Plane1, Plane2, Plane3, Plane4, Plane5, Plane6, Plane7, Plane8, Plane9, Plane10, Plane11, Plane12; marker after Plane1$'
+wait-idle
+sleep 500
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+sleep 500
+
+# 2. Stepped drags through the planes: down from after Plane1 to after
+# Plane6, each step a plane's row more in the Browser (below its held
+# card's edge), and up again to after Plane2. The release keeps the last
+# boundary and lays the column out for the Browser's rows.
+mark
+set-env MITCAD_TEST_DRAG_STEPS 40
+drag-logged '^History marker at ' '^History row Plane6 at ' 0 3
+wait-log '^Marker at 7 of 13$'
+wait-log '^Floating left column released$'
+wait-log '^Floating left column laid out after the hold$'
+wait-idle
+expect-log '^Floating left column held$'
+expect-log '^History marker drag released at 7: [0-9]+ boundaries, 0 back$'
+expect-log '^History marker dragged to 3$'
+expect-log '^History marker dragged to 4$'
+expect-log '^History marker dragged to 5$'
+expect-log '^History marker dragged to 6$'
+expect-log '^History marker dragged to 7$'
+expect-no-log '^History marker dragged to ([0-2]|[89]|1[0-3])$'
+wait-log '^History list: .*; marker after Plane6$'
+expect-log '^Construction shown: Plane1, Plane2, Plane3, Plane4, Plane5, Plane6$'
+# The Browser's card kept its height while held (only Plane1's row in
+# sight); laid out after the release, it shows more of the planes' rows
+# (not all six: the column is shared with the History list).
+wait-log '^Browser Root/Construction/Plane[2-6] at ' 30
+sleep 300
+mark
+drag-logged '^History marker at ' '^History row Plane2 at ' 0 3
+wait-log '^Marker at 3 of 13$'
+wait-log '^Floating left column released$'
+wait-log '^Floating left column laid out after the hold$'
+wait-idle
+expect-log '^Floating left column held$'
+expect-log '^History marker drag released at 3: [0-9]+ boundaries, 0 back$'
+expect-log '^History marker dragged to 6$'
+expect-log '^History marker dragged to 5$'
+expect-log '^History marker dragged to 4$'
+expect-log '^History marker dragged to 3$'
+expect-no-log '^History marker dragged to ([0-27-9]|1[0-3])$'
+wait-log '^History list: .*; marker after Plane2$'
+sleep 300
+
+# 3. The control: the Construction folder folded, so that no row comes or
+# goes; down from after Plane2 to after Plane5. (Opened again while planes
+# are built: the folder is there.)
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-idle
+sleep 500
+expect-no-log '^Browser Root/Construction/Plane[0-9]+ at '
+mark
+drag-logged '^History marker at ' '^History row Plane5 at ' 0 3
+wait-log '^Marker at 6 of 13$'
+wait-log '^Floating left column released$'
+wait-idle
+expect-log '^Floating left column held$'
+expect-log '^History marker drag released at 6: [0-9]+ boundaries, 0 back$'
+expect-log '^History marker dragged to 4$'
+expect-log '^History marker dragged to 5$'
+expect-log '^History marker dragged to 6$'
+expect-no-log '^History marker dragged to ([0-3]|[7-9]|1[0-3])$'
+expect-no-log '^Browser Root/Construction/Plane[0-9]+ at '
+wait-log '^History list: .*; marker after Plane5$'
+sleep 300
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+sleep 500
+
+# 4. The control: the Projects card open above the Browser, its project's
+# designs more than it shows (rows out of sight); the marker after Plane1
+# (near the list's top, in sight however high the card is), and down to
+# after Plane3, a plane's row more in the Browser at each step. Plane3's
+# row, not a lower one: with the Projects card open in a short window (749
+# px high on the Windows VM) the History list shows about four rows, and a
+# row at its bottom edge lies where a drag scrolls the list.
+mark
+menu View/Panels/Projects
+wait-log '^Projects panel: shown$'
+wait-log '^Projects row Planes at ' 30
+wait-idle
+click-logged '^Projects row Planes at '
+key Right
+wait-log '^Projects row Planes/part-[0-9]+[.]mitcad out of sight$' 30
+wait-idle
+sleep 500
+mark
+model-command '{"cmd": "set_marker", "position": 2}'
+wait-log '^History list: .*; marker after Plane1$'
+wait-idle
+sleep 500
+mark
+drag-logged '^History marker at ' '^History row Plane3 at ' 0 3
+wait-log '^Marker at 4 of 13$'
+wait-log '^Floating left column released$'
+wait-idle
+expect-log '^Floating left column held$'
+expect-log '^History marker drag released at 4: [0-9]+ boundaries, 0 back$'
+expect-log '^History marker dragged to 3$'
+expect-log '^History marker dragged to 4$'
+expect-no-log '^History marker dragged to ([0-2]|[5-9]|1[0-3])$'
+wait-log '^History list: .*; marker after Plane3$'
+expect-log '^Construction shown: Plane1, Plane2, Plane3$'
+sleep 300
+mark
+menu View/Panels/Projects
+wait-log '^Projects panel: hidden$'
+wait-idle
+sleep 300
+
+# 5. A History list that scrolls: a short window, the Construction folder
+# folded (a short Browser). The marker at the end and the rows scrolled to
+# it, a drag up to the list's top edge scrolls the rows back; the marker
+# after Plane1 and the rows at their start, a drag down to its bottom edge
+# scrolls them on. The column held each time, the boundaries in order.
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-idle
+window-resize 1260 520
+wait-idle
+sleep 500
+mark
+model-command '{"cmd": "set_marker", "position": 13}'
+wait-log '^History list: .*; marker after Plane12$'
+wait-idle
+sleep 300
+# Each wheel event scrolls the list a page at most (three rows here), so
+# six of them reach its end.
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wait-idle
+sleep 500
+capture bottom '^History list scroll ([0-9]+) of [0-9]+$'
+capture scrollMax '^History list scroll [0-9]+ of ([0-9]+)$'
+expect-less 0 ${scrollMax}
+expect-near ${bottom} ${scrollMax} 0 0
+mark
+set-env MITCAD_TEST_DRAG_STEPS 60
+drag-logged '^History marker at ' '^History list top edge at '
+wait-log '^Floating left column released$'
+wait-log '^History marker drag released at [0-9]+: [0-9]+ boundaries, 0 back$'
+wait-log '^Marker at [0-9]+ of 13$'
+wait-idle
+expect-log '^Floating left column held$'
+sleep 300
+capture top '^History list scroll ([0-9]+) of [0-9]+$'
+expect-less ${top} ${bottom}
+mark
+model-command '{"cmd": "set_marker", "position": 2}'
+wait-log '^History list: .*; marker after Plane1$'
+wait-idle
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wait-log '^History list scroll 0 of [0-9]+$'
+wait-idle
+sleep 500
+mark
+drag-logged '^History marker at ' '^History list bottom edge at '
+wait-log '^Floating left column released$'
+wait-log '^History marker drag released at [0-9]+: [0-9]+ boundaries, 0 back$'
+wait-log '^Marker at [0-9]+ of 13$'
+wait-idle
+expect-log '^Floating left column held$'
+expect-log '^History list scroll [1-9][0-9]* of [0-9]+$'
+sleep 300
+window-resize 1260 860
+wait-idle
+mark
+model-command '{"cmd": "set_marker", "position": 2}'
+wait-log '^History list: .*; marker after Plane1$'
+wait-idle
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wheel-logged '^History list top edge at ' 3
+wait-idle
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+sleep 500
+
+# 6. Released outside the list: the pointer goes on into the view, level
+# with Plane4's row, and the button goes up there. The last boundary kept,
+# the hold let go, the column laid out after it; then the Construction
+# folder folded lays the column out as usual: the Browser's card shorter.
+mark
+set-env MITCAD_TEST_DRAG_STEPS 40
+drag-logged '^History marker at ' '^History row Plane4 at ' 400 3
+wait-log '^Marker at 5 of 13$'
+wait-log '^Floating left column released$'
+wait-log '^Floating left column laid out after the hold$'
+wait-idle
+expect-log '^Floating left column held$'
+expect-log '^History marker drag released at 5: [0-9]+ boundaries, 0 back$'
+expect-log '^History marker dragged to 3$'
+expect-log '^History marker dragged to 4$'
+expect-log '^History marker dragged to 5$'
+expect-no-log '^History marker dragged to ([0-2]|[6-9]|1[0-3])$'
+wait-log '^History list: .*; marker after Plane4$'
+expect-log '^Construction shown: Plane1, Plane2, Plane3, Plane4$'
+wait-log '^Browser Root/Construction/Plane[2-4] at ' 30
+sleep 300
+capture browserHigh '^Floating cards: .*; browserDock -?[0-9]+,-?[0-9]+ [0-9]+x([0-9]+)'
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-idle
+sleep 500
+capture browserLow '^Floating cards: .*; browserDock -?[0-9]+,-?[0-9]+ [0-9]+x([0-9]+)'
+expect-less ${browserLow} ${browserHigh}
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+sleep 500
+
+# 7. A modal dialog opens while the button is held (as a long
+# computation's progress does) and takes the release: the drag ends at the
+# last boundary, the hold let go, the column laid out after it; then the
+# Construction folder folded lays the column out as usual.
+mark
+drag-logged-modal '^History marker at ' '^History row Plane2 at ' 0 3
+wait-log '^Test modal dialog closed$'
+focus-main
+wait-log '^Marker at 3 of 13$'
+wait-log '^Floating left column released$'
+wait-log '^Floating left column laid out after the hold$'
+wait-idle
+expect-log '^Test modal dialog opened while the button was held$'
+expect-log '^Floating left column held$'
+expect-log '^History marker drag interrupted at 3: [0-9]+ boundaries, 0 back$'
+expect-log '^History marker dragged to 4$'
+expect-log '^History marker dragged to 3$'
+expect-no-log '^History marker dragged to ([0-2]|[5-9]|1[0-3])$'
+expect-no-log '^History marker drag released '
+wait-log '^History list: .*; marker after Plane2$'
+unset-env MITCAD_TEST_DRAG_STEPS
+sleep 300
+capture browserHigh '^Floating cards: .*; browserDock -?[0-9]+,-?[0-9]+ [0-9]+x([0-9]+)'
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-idle
+sleep 500
+capture browserLow '^Floating cards: .*; browserDock -?[0-9]+,-?[0-9]+ [0-9]+x([0-9]+)'
+expect-less ${browserLow} ${browserHigh}
+
+# 8. The strip again.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+key Return
+wait-log '^Preferences: timeline strip$'
+focus-main
+expect-setting timeline/presentation strip
+wait-log '^Timeline presentation: strip$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

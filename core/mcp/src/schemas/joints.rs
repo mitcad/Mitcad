@@ -196,7 +196,9 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "limits": limits(),
                 "position": position(),
                 "name": text("Its name"),
-                "component": component()
+                "component": component(),
+                "slide_direction": origin("A slider's line: a straight edge, a sketch line or an axis whose direction the slide_axis is turned along"),
+                "slide_reverse": flag(false, "Slides the other way along slide_direction")
             },
             "required": ["kind", "a", "b"],
             "examples": [{"cmd": "add_as_built_joint", "kind": "revolute", "a": "Arm:1", "b": "Base:1", "origin": {"occurrence": "Arm:1", "geometry": "z"}}]

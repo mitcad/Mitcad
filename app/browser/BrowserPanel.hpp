@@ -607,6 +607,10 @@ public:
   }
   // Closes an open rename editor without renaming; false when none is open.
   bool cancelEditing();
+  // Rename's fx on a component's or a body's row (mitcad#3861): ends the
+  // rename editor and asks for the row's name formula
+  // (nameFormulaRequested).
+  void nameFormulaClicked(QTreeWidgetItem* item);
   // Logs where the rows are, for UI tests (when it changed): "Browser <path>
   // at x,y" for a row whose middle is in sight (also "Browser eye ...",
   // "Browser radio ..."), and "<the same> out of sight" once, for a place
@@ -723,6 +727,11 @@ public:
     bool sketchList = false;
   };
   RowPlaces rowPlaces(const QString& path) const;
+  // Whether `at` (in the tree's viewport) is on `row`'s Show eye where a
+  // click there toggles the row's visibility (BrowserTree::clickPart's hit
+  // area, in the eye's place, Classic or Right): a tutorial step that asks
+  // to select the row holds such a press back (mitcad#3802).
+  bool eyeAt(QTreeWidgetItem* row, const QPoint& at) const;
   // With the Rows background, where the panel takes the mouse, in its own
   // coordinates: the rows' boxes in sight and the gaps between adjacent
   // boxes (mitcad#2414: the wheel there scrolls the rows, not the camera),
@@ -793,6 +802,9 @@ signals:
   void renamed(const mitcad::BrowserNode& node, const QString& name);
   // A slow second click on a selected row that can be renamed (mitcad#177).
   void renameClicked(const mitcad::BrowserNode& node);
+  // Rename's fx was clicked (mitcad#3861): the row's name is to be given by
+  // a formula, in the Formula Editor.
+  void nameFormulaRequested(const mitcad::BrowserNode& node);
   void doubleClicked(const mitcad::BrowserNode& node);
   // The Delete key: the selected rows rowsToDelete gives for the current
   // row (a selection set's member rows alone on a member row, mitcad#2219).
@@ -951,6 +963,11 @@ private:
   // default orange for the root's rows; Design Settings and Named Views have
   // none. By component uid, as the last rebuild took them from its snapshot.
   QHash<QString, QColor> m_componentColors;
+  // The name formulas of components and bodies (mitcad#3861), as the last
+  // rebuild took them from its snapshot: by "component:<uid>" and
+  // "body:<uid>", each its formula and why the name is not its value
+  // (empty: it is); a row with none still offers Rename's fx.
+  QHash<QString, QStringList> m_nameFormulas;
   // The components they were taken from and whether for a dark palette
   // (mitcad#3134: a pre-made accessible palette has lighter values for dark
   // surfaces), so that a theme or a palette change takes them again.

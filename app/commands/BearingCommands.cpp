@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -127,7 +128,9 @@ const Choices& sizeChoices(const CommandContext& context, const std::shared_ptr<
     if (cache->isEmpty()) {
       cache->append({QStringLiteral("608"), QStringLiteral("608 (8 × 22 × 7)")});
     }
-    cache->append({kCustom, QStringLiteral("Custom")});
+    // In the interface language: the panel shows this list as it is
+    // (mitcad#3938).
+    cache->append({kCustom, QCoreApplication::translate("Choice", "Custom")});
   }
   return *cache;
 }

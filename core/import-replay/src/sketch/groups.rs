@@ -427,9 +427,23 @@ pub(super) fn circular_pattern(c: &SketchConstraint, s: &mut Sketch<'_>) -> Resu
     } else {
         angle / f64::from(count - 1)
     };
+    // The instances the file's pattern leaves out (mitcad#3768: a dial's
+    // ticks, three of six instances over a full turn): MitCad's `skipped`.
+    let suppressed: Vec<u32> = props
+        .and_then(|p| p.get("suppressedInstances"))
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(Value::as_u64)
+                .filter_map(|k| u32::try_from(k).ok())
+                .filter(|k| (1..count).contains(k))
+                .collect()
+        })
+        .unwrap_or_default();
     let c0 = s.point(&center)?;
     for sign in [1.0, -1.0] {
         let instances: Vec<Instance> = (1..count)
+            .filter(|k| !suppressed.contains(k))
             .map(|k| {
                 let a = sign * step * f64::from(k);
                 let (sn, cs) = a.sin_cos();
@@ -441,11 +455,16 @@ pub(super) fn circular_pattern(c: &SketchConstraint, s: &mut Sketch<'_>) -> Resu
             })
             .collect();
         if let Some(copies) = match_copies(s, &originals, &created, &instances) {
-            let mut g = Group::default();
-            g.patterns
-                .push(json!({"type": "circular", "center": center, "count": count,
+            let mut pattern = json!({"type": "circular", "center": center, "count": count,
                 "angle": value_of(angle_name.as_deref(), angle, sign < 0.0, 1),
-                "entities": originals, "copies": copies_json(&copies)}));
+                "entities": originals, "copies": copies_json(&copies)});
+            if !suppressed.is_empty() {
+                let mut skipped: Vec<[u32; 2]> = suppressed.iter().map(|k| [*k, 0]).collect();
+                skipped.sort_unstable();
+                pattern["skipped"] = json!(skipped);
+            }
+            let mut g = Group::default();
+            g.patterns.push(pattern);
             return Ok(g);
         }
     }

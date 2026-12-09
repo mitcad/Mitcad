@@ -167,13 +167,17 @@ fn components(name: &str) -> Option<Value> {
             "examples": [{"cmd": "activate_component", "component": "C2"}]
         }),
         "rename_component" => json!({
-            "description": "Renames a component; its only body, default-named, is renamed with it. Result: renamed_body (uid, name) or null.",
+            "description": "Renames a component, by a name or by a text formula (one of the two). With a name, its only body, default-named, is renamed with it and the component's formula is taken off; a formula's value becomes the name and follows its parameters. Result: renamed_body (uid, name) or null, and with a formula name.",
             "properties": {
                 "component": component(),
-                "name": {"type": "string", "minLength": 1, "description": "Its new name (unique)"}
+                "name": {"type": "string", "minLength": 1, "description": "Its new name (unique); leave out with formula"},
+                "formula": text("A text formula giving the name, e.g. 'Panel ' & Width: refused when it cannot be evaluated, gives an empty name or one another component has; leave out with name")
             },
-            "required": ["component", "name"],
-            "examples": [{"cmd": "rename_component", "component": "C2", "name": "Bracket"}]
+            "required": ["component"],
+            "examples": [
+                {"cmd": "rename_component", "component": "C2", "name": "Bracket"},
+                {"cmd": "rename_component", "component": "C2", "formula": "'Panel ' & Width"}
+            ]
         }),
         "ground_occurrence" => json!({
             "description": "Grounds an occurrence where it is (joints and drags do not move it), or frees it.",

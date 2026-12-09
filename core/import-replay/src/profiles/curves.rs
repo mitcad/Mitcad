@@ -879,6 +879,49 @@ pub(super) fn inside(pieces: &[(Curve, f64, f64)], p: P) -> bool {
     count % 2 == 1
 }
 
+/// Straight lines that close the gaps of pieces that do not close up
+/// ([`closes`]) (mitcad#3766): the ends with no other end near them, each
+/// joined to the nearest such end not joined yet. A curve of the loop that
+/// the sketch shortened after the profile was made leaves such a gap where
+/// its cut-off part was; the even-odd rule's ray, going out through it,
+/// took points outside the loop for inside. None where the loose ends do
+/// not pair up.
+pub(super) fn bridges(pieces: &[(Curve, f64, f64)]) -> Option<Vec<(Curve, f64, f64)>> {
+    let tol = 5.0 * TOL;
+    let mut ends: Vec<P> = Vec::new();
+    for (c, t0, t1) in pieces {
+        if c.is_closed() && t1 - t0 >= 1.0 - 1e-9 {
+            continue;
+        }
+        ends.push(c.point(*t0));
+        ends.push(c.point(*t1));
+    }
+    let mut loose: Vec<P> = ends
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| {
+            !ends
+                .iter()
+                .enumerate()
+                .any(|(j, q)| j != *i && dist(**p, *q) <= tol)
+        })
+        .map(|(_, p)| *p)
+        .collect();
+    if loose.is_empty() || loose.len() % 2 == 1 {
+        return None;
+    }
+    let mut out = Vec::new();
+    while let Some(a) = loose.pop() {
+        let (k, _) = loose
+            .iter()
+            .enumerate()
+            .min_by(|(_, p), (_, q)| dist(a, **p).total_cmp(&dist(a, **q)))?;
+        let b = loose.swap_remove(k);
+        out.push((Curve::Line { s: a, e: b }, 0.0, 1.0));
+    }
+    Some(out)
+}
+
 /// Whether the pieces close up into loops: every end of a piece lies
 /// within a few tolerances of the end of exactly one other piece. A piece
 /// that is a whole closed curve (a circle) closes on its own. No pieces do

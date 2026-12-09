@@ -31,3 +31,5 @@ mod combine_unchanged_tests;
 mod combine_clearance_tests;
 // Kerf Cuts: kerfs cut into a board so that it bends (mitcad/Mitcad#964).
 mod kerf_cuts_tests;
+// A Delete Face closed over on the same surfaces says so (mitcad#3795).
+mod delete_face_closed_over_tests;

@@ -6,6 +6,7 @@
 // The panel shows the layout the preview found (the preview report's
 // `kerf_cuts`) and fills the tool's sizes from a tool of the CAM machine
 // library, copied, not linked.
+#include <QCoreApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -370,7 +371,9 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Fills the tool's sizes from a tool of your CAM machine library (copied, not linked)"))
           .withChoices([library, &context](const CommandState&) {
             readLibrary(*library, context);
-            QVector<QPair<QString, QString>> choices{{QString(), QStringLiteral("None")}};
+            // None in the interface language (the panel shows this list as
+            // it is, mitcad#3938), the library's tools under their names.
+            QVector<QPair<QString, QString>> choices{{QString(), QCoreApplication::translate("Choice", "None")}};
             for (const LibraryTool& tool : library->tools) {
               choices.append({tool.key, tool.label});
             }

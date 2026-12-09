@@ -11,7 +11,7 @@
 #   - the CREATE menu: Lines, Point (an entry of its own, mitcad#1545),
 #     Rectangles, Circles, Arcs, Other Geometry, Text, Patterns,
 #     Project / Include (mitcad#1975; its key References: Project,
-#     Intersect, Clean Up Projections, Clean Up Stale Projections, Project
+#     Project with Options… (mitcad#3836), Intersect, Clean Up Projections, Clean Up Stale Projections, Project
 #     Again, Trace Image (mitcad#2674, mitcad#3667)) and Sketch Dimension,
 #     every sketch
 #     creation command exactly once; Offset in MODIFY, not in CREATE; Edit
@@ -55,13 +55,13 @@ source "$(dirname "$0")/ui-test-lib.sh"
 
 RECTANGLES="2-Point Rectangle | 3-Point Rectangle | Center Rectangle | 2-Point Rounded Rectangle"
 RECTANGLES="$RECTANGLES | Center Rounded Rectangle"
-CIRCLES="Center Diameter Circle | 2-Point Circle | 3-Point Circle | 2-Tangent Circle | 3-Tangent Circle"
+CIRCLES="Center Diameter Circle | 2-Point Circle | 3-Point Circle | 2-Tangent Circle | 3-Tangent Circle | Printable Circle"
 ARCS="3-Point Arc | Center Point Arc | Tangent Arc"
 OTHER="Ellipse | Conic Curve | Circumscribed Polygon | Inscribed Polygon | Edge Polygon"
 OTHER="$OTHER | Center to Center Slot | Overall Slot | Center Point Slot | Three Point Arc Slot"
 OTHER="$OTHER | Center Point Arc Slot | Fit Point Spline | Control Point Spline | Equation Curve"
 PATTERNS="Rectangular Pattern | Circular Pattern | Mirror"
-REFERENCES="Project | Intersect | Clean Up Projections | Clean Up Stale Projections | Project Again"
+REFERENCES="Project | Project with Options… | Intersect | Clean Up Projections | Clean Up Stale Projections | Project Again"
 REFERENCES="$REFERENCES | Trace Image"
 CREATE="Lines > [Line | Midpoint Line] | Point | Rectangles > [$RECTANGLES] | Circles > [$CIRCLES]"
 CREATE="$CREATE | Arcs > [$ARCS] | Other Geometry > [$OTHER]"
@@ -74,7 +74,7 @@ SOLID_CREATE="Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web |
 SOLID_CREATE="$SOLID_CREATE | - | Hole | Cell Grid | Thread"
 SOLID_CREATE="$SOLID_CREATE | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe"
 SOLID_CREATE="$SOLID_CREATE | - | Pattern > [$SOLID_PATTERNS] | Mirror | Thicken | Midsurface | Boundary Fill"
-SOLID_CREATE="$SOLID_CREATE | - | Curves > [Helix | Intersection Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve]"
+SOLID_CREATE="$SOLID_CREATE | - | Curves > [Helix | Intersection Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve]"
 SOLID_CREATE="$SOLID_CREATE | - | Plastic Feature | Envelope | Form | Flex"
 SOLID_CREATE="$SOLID_CREATE | - | Machine Elements > [Gear | Gear Pair | Pulley | Belt Drive | Bearing"
 

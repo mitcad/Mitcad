@@ -91,9 +91,9 @@ Ui-Mark
 Ui-Step 'project (P)'                    { Ui-Key 'p' }
 Ui-Step "pick the ghost's top face"      { Ui-SketchClick 15 10 }
 Ui-ExpectNew 'Project Geometry: 1 face' "the ghost's face went to the projection"
-Ui-ExpectNew 'Preview Project: ok' 'projection previewed'
-Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
-Ui-ExpectNew 'Projected 1 item(s)' 'projected'
+Ui-ExpectNew 'Projected 1 item(s)' 'projected at once (mitcad#3836)'
+Ui-Step 'close Project (Enter)'          { Ui-Key 'Return' }
+Ui-ExpectNew 'Closed Project after 1' 'Project closed, the projection kept'
 Ui-Mark
 Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Sketch finished' 'sketch finished'

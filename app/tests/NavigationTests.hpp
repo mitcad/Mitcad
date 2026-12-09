@@ -92,6 +92,45 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
             navigationScrollFollowsTable(NavigationScheme::Trackpad) &&
             navigationScrollFollowsTable(NavigationScheme::Custom) &&
             !navigationScrollFollowsTable(NavigationScheme::MiddlePan));
+  // The default mapping's recognized two-finger pan (mitcad#3794, GitHub
+  // mitcad/Mitcad#1312): on Windows and Linux Middle pan's plain scroll row
+  // says Pan and its rows with keys still zoom; on macOS (whose default is
+  // Trackpad) and in every other scheme the table stays as it was.
+  {
+    NavigationSettings middlePan;
+    middlePan.scheme = NavigationScheme::MiddlePan;
+#ifdef Q_OS_MACOS
+    NAV_CHECK(!navigationPansRecognizedTouchpad(NavigationScheme::MiddlePan));
+    NAV_CHECK(navigationAction(middlePan, Input::TrackpadScroll, Qt::NoModifier) == Action::Zoom);
+#else
+    NAV_CHECK(navigationPansRecognizedTouchpad(NavigationScheme::MiddlePan));
+    NAV_CHECK(navigationAction(middlePan, Input::TrackpadScroll, Qt::NoModifier) == Action::Pan);
+#endif
+    for (const auto keys : {Qt::KeyboardModifiers(Qt::ShiftModifier), Qt::KeyboardModifiers(Qt::ControlModifier),
+                            Qt::KeyboardModifiers(Qt::AltModifier)}) {
+      NAV_CHECK(navigationAction(middlePan, Input::TrackpadScroll, keys) == Action::Zoom);
+    }
+    for (const NavigationScheme other :
+         {NavigationScheme::AltButtons, NavigationScheme::MiddlePanF4, NavigationScheme::MiddleOrbit,
+          NavigationScheme::RightOrbit, NavigationScheme::Trackpad, NavigationScheme::TrackpadShift,
+          NavigationScheme::Custom, NavigationScheme::PointerMove, NavigationScheme::MiddleOrbitShiftPan,
+          NavigationScheme::MiddleRightOrbit, NavigationScheme::MiddleRightTapZoom,
+          NavigationScheme::MiddlePanCtrlShiftZoom}) {
+      NAV_CHECK(!navigationPansRecognizedTouchpad(other));
+    }
+    NavigationSettings middlePanF4;
+    middlePanF4.scheme = NavigationScheme::MiddlePanF4; // the I preset keeps zooming
+    NAV_CHECK(navigationAction(middlePanF4, Input::TrackpadScroll, Qt::NoModifier) == Action::Zoom);
+    // What recognizes a touchpad's scroll: a phase, a touchpad device or
+    // two fingers on a Windows precision touchpad; nothing else (pixel
+    // deltas alone, a wheel's steps) does.
+    NAV_CHECK(!recognizedTouchpadScroll(TouchpadScrollEvidence{}));
+    NAV_CHECK(recognizedTouchpadScroll(TouchpadScrollEvidence{true, false, false}));
+    NAV_CHECK(recognizedTouchpadScroll(TouchpadScrollEvidence{false, true, false}));
+    NAV_CHECK(recognizedTouchpadScroll(TouchpadScrollEvidence{false, false, true}));
+    NAV_CHECK(QLatin1String(touchpadScrollEvidenceName(TouchpadScrollEvidence{false, true, false})) ==
+              QLatin1String("touchpad device"));
+  }
   // The named presets' own schemes (mitcad#3138).
   settings.scheme = NavigationScheme::MiddleOrbitShiftPan;
   NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::NoModifier) == Action::Orbit);
@@ -172,9 +211,9 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
   // drags or the orientation cube's private synthetic flags as navigation.
   auto custom = navigationBindings(NavigationScheme::Trackpad);
   // Five inputs with each set of keys, F4 + left, the middle and the right
-  // button together twice (mitcad#3138) and three fingers slid
-  // (mitcad#3398).
-  NAV_CHECK(custom.size() == 44);
+  // button together twice (mitcad#3138), the left and the right button
+  // together (mitcad#3864) and three fingers slid (mitcad#3398).
+  NAV_CHECK(custom.size() == 45);
   for (qsizetype i = 0; i < custom.size(); ++i) {
     for (qsizetype j = i + 1; j < custom.size(); ++j) {
       NAV_CHECK(custom[i].input != custom[j].input || custom[i].modifiers != custom[j].modifiers ||

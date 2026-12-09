@@ -337,3 +337,34 @@ fn a_combine_cut_keeps_its_pieces() {
     assert_eq!(piece_of(&b.doc, sliver), Some(0));
     assert!(b.doc.warnings(combine).is_empty());
 }
+
+#[test]
+fn a_cut_matches_its_pieces_by_their_measures_only() {
+    // Sides of a plane carry a piece's id only for Split Body by a single
+    // plane (mitcad#3846): a cut's piece that grows 2.5 times matches
+    // nothing, as before. The slivers keep their ids and are removed; the
+    // block takes the piece left, and the boss that names it warns.
+    let mut s = split(vec![main_piece(0.0), sliver_a(0.0), sliver_b(0.0)]);
+    clean(&s);
+    pieces(
+        &s.b.doc,
+        vec![
+            sliver_a(0.0),
+            bx([0.0, 0.0, 0.0], [50.0, 40.0, 50.0]),
+            sliver_b(0.0),
+        ],
+    );
+    s.b.doc.set_parameter("d3", 25.0).unwrap();
+    assert_eq!(uids(&s.b.doc), vec![s.b.body]);
+    assert_eq!(piece_of(&s.b.doc, s.b.body), Some(1));
+    assert!(s.b.doc.warnings(s.remove).is_empty());
+    let warnings = s.b.doc.warnings(s.join);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].starts_with(
+            "body F2.b0 is now another piece of what Extrude2 split it into (volume 40000 → \
+             100000 mm³"
+        ),
+        "{warnings:?}"
+    );
+}

@@ -382,7 +382,8 @@ void test_rails() {
   report("rails, end", end);
   CHECK(start >= 0.0 && start <= kRightAngle);
   CHECK(end >= 0.0 && end <= kRightAngle);
-  // Open sections take no rails.
+  // Open sections take rails too (mitcad#3822): an upright rail at the
+  // half circles' ends, the side leaving the first one's plane upright.
   g::LoftSpec open;
   open.feature = "F10";
   open.solid = false;
@@ -390,7 +391,11 @@ void test_rails() {
                    chain({arc("c5", 0, 0, 30, 10, 0, kPi, false)}, true)};
   open.start = perpendicular();
   open.rails = {upright_rail(gp_Pnt(10, 0, 0), gp_Pnt(10, 0, 30))};
-  CHECK(throws_with([&] { g::loft(open); }, "unsupported: loft rails with open sections"));
+  const ShapePtr half = g::loft(open);
+  CHECK(valid(*half));
+  const double half_start = worst_miss(*half, "F10", true, up);
+  report("rail at open half circles' ends, start", half_start);
+  CHECK(half_start >= 0.0 && half_start <= kRightAngle);
 }
 
 // A cubic Bezier rail through the four poles.

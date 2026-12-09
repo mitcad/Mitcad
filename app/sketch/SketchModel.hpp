@@ -321,6 +321,13 @@ public:
   // `warning_entities`, mitcad#264): empty for a warning about nothing in
   // particular.
   std::vector<QStringList> warningEntities;
+  // How many of `warnings`, from the first, are the sketch feature's own
+  // (the query's `feature_warnings`): those the timeline shows and
+  // Acknowledge Warning takes together; the others (redundant constraints)
+  // are the query's own. And whether the user acknowledged them (the
+  // query's `warnings_acknowledged`, mitcad#3956).
+  int featureWarnings = 0;
+  bool warningsAcknowledged = false;
   // Linked projections that do not follow their sources (kept, lost or with
   // entities that found nothing): Clean Up Stale Projections tidies them,
   // and the palette offers it (mitcad#252).
@@ -349,9 +356,17 @@ public:
   // `sketch` query's `assembly_projections`, mitcad#3496): Freeze Projection
   // and Update Assembly Projections take them.
   QStringList assemblyLinked;
+  // The entities of Project results with Projection Link off whose sources
+  // are remembered (the `sketch` query's `unlinked_projections`,
+  // mitcad#3836): Projection Link turns them on again.
+  QStringList unlinkedProjected;
   // Whether the curve or point `id` follows a source: listed by a linked
   // projection or an assembly projection (Freeze Projection, mitcad#3496).
   bool followsSource(const QString& id) const;
+  // Whether `id` is listed by a linked projection whose link Projection
+  // Link switches (mitcad#3836): not section curves, an automatic face
+  // outline or a projection seen in a saved Position.
+  bool linkSwitchable(const QString& id) const;
   // Endpoint ids sharing a source point, used only to order Offset chains.
   QHash<QString, QString> offsetPointAliases;
   std::vector<QStringList> conflicts;

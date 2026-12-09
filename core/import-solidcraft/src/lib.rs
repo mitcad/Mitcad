@@ -53,6 +53,8 @@ mod spatial;
 mod tests;
 // Point clouds as point cloud items (mitcad#2240).
 mod point_clouds;
+// Tangent chains and planes lying along paths of format 80 (mitcad#3969).
+mod along;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;

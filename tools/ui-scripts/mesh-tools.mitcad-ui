@@ -149,15 +149,14 @@ wait-idle 30
 # Delete with no triangle picked is not OK: the panel stays open.
 key Delete
 wait-idle 30
-view-pointer press 45 50 left
-view-pointer release 45 50 left
+# Send each triangle click in one step to keep the pick-list timer idle.
+click 45 50 left
 wait-log '^Remove Region triangles: 1 picked' 30
 wait-log '^Preview Remove Region: ok' 60
 wait-idle 60
 mark
 # Pick the second triangle inside the fitted mesh on a narrow view.
-view-pointer press 50 50 left
-view-pointer release 50 50 left
+click 50 50 left
 wait-log '^Remove Region triangles: 2 picked' 30
 wait-log '^Preview Remove Region: ok' 60
 wait-idle 60

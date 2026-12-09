@@ -172,6 +172,10 @@ public:
   static void refreshMemoryCacheBudgets();
 
   void setWaitHandler(WaitHandler handler) { m_waitHandler = std::move(handler); }
+  // Whether the UI thread may run its event loop now while a job that
+  // gives way stops (yieldBackgroundJob, mitcad#3826): not inside a frame
+  // of the view, where it waits without one. Unset: always.
+  void setEventsWhileYielding(std::function<bool()> allowed) { m_eventsWhileYielding = std::move(allowed); }
   // Called on the session's thread before every job starts, while the
   // document is still the caller's: what reads the bodies on another
   // thread stops there (Section Analysis' rounds, mitcad#438), as a job
@@ -228,6 +232,12 @@ public:
   // ("Computing <label> cancelled after …"), its completion queued after
   // the caller's work (cancelled; the caller plans again). Any other job
   // stays. True when no job runs afterwards. runJob gives way so too.
+  // The wait (mitcad#3826) blocks the UI thread only for runJob's first
+  // 50 ms; a worker that takes longer to stop is waited for as runJob's
+  // job is (the wait handler: no user input, then the progress dialog), so
+  // the window keeps drawing and answering. Meanwhile the job is not ended
+  // by its own completion, and a second caller (a timer, a queued call)
+  // meets a busy model (false) instead of waiting inside the first one.
   bool yieldBackgroundJob();
   // Meshes `bodies` (refinableShapes of a preview's stand-ins) in the
   // view's final tier in a job of their own, which computes nothing in the
@@ -296,6 +306,10 @@ private:
   // driver lets it go, also through a cancel: another job a command panel's
   // next preview waits for (mitcad#2118).
   std::shared_ptr<std::atomic<bool>> m_testHoldDisplay = std::make_shared<std::atomic<bool>>(false);
+  // Hold a read off the UI thread (queryAsync, the sketch's body geometry)
+  // until the driver lets it go, also through a cancel: a read that gives
+  // way slowly (mitcad#3826).
+  std::shared_ptr<std::atomic<bool>> m_testHoldQuery = std::make_shared<std::atomic<bool>>(false);
   struct IdleCall {
     QPointer<QObject> context;
     std::function<void()> call;
@@ -332,6 +346,7 @@ private:
   // bodies hold them weakly, the view takes them from here.
   DisplayShapes m_standIns;
   WaitHandler m_waitHandler;
+  std::function<bool()> m_eventsWhileYielding;
   std::function<void()> m_beforeJob;
   std::deque<IdleCall> m_idleCalls;
   bool m_idleCallsPosted = false;

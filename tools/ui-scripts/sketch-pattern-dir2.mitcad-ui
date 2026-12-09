@@ -10,7 +10,8 @@
 #      y (Spacing 2).
 #   2. The second arrow dragged 10 mm up: Spacing 2 is 20 mm, the second
 #      row at y 5, and Spacing is left as typed.
-#   3. Quantity 2 of 1: one row, the second arrow faint; back to 2, OK adds
+#   3. Quantity 2 of 1: one row, the second arrow hidden (it would move no
+#      copy, mitcad#3895); back to 2, OK adds
 #      the 3 x 2 pattern.
 # The drag goes in the grid's steps (the handle snaps to nothing else), so
 # its 10 mm come out whole unless the grid is off; the patterns allow the
@@ -62,13 +63,14 @@ wait-log '^Sketch handle at \(-20\.000, -15\.000\), arrows distance1 from \(-10\
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/sketch-pattern-dir2-dragged.png'
 
-# 3. One row: the second arrow faint; then two rows again and OK.
+# 3. One row: the second arrow hidden (mitcad#3895); then two rows again
+# and OK.
 mark
 type-in '^Panel Rectangular Pattern input quantity2 at ' '1'
 wait-log '^Preview Rectangular Pattern copies: p[0-9]+ \([^)]*\), p[0-9]+ \([^)]*\)$'
-wait-log '^Sketch handle at .*\(1\.000, 0\.000\), distance2 from .* faint$'
+wait-log '^Sketch handle at .*\(1\.000, 0\.000\), distance2 from .* hidden$'
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/sketch-pattern-dir2-faint.png'
+screenshot '${MITCAD_TEST_WORK}/sketch-pattern-dir2-hidden.png'
 mark
 type-in '^Panel Rectangular Pattern input quantity2 at ' '2'
 wait-log '^Preview Rectangular Pattern copies: p[0-9]+ \([^)]*\)(, p[0-9]+ \([^)]*\)){4}$'

@@ -84,9 +84,10 @@ bool scriptedClicksAllowed();
 QString newClickKey();
 // The script that finds the page's first link (or, with `buttons`, link or
 // button, mitcad#2610) whose text or address contains `text` and logs
-// where it is and the size the page is laid out for (its viewport, in CSS
-// pixels): "mitcad:linkat:<key>:<x>,<y>,<width>,<height>,<href or the
-// button's text>", or "mitcad:nolink:<text>".
+// where it is (the middle of its first line box) and the size the page
+// is laid out for (its viewport, in CSS pixels):
+// "mitcad:linkat:<key>:<x>,<y>,<width>,<height>,<href or the button's
+// text>", or "mitcad:nolink:<text>".
 QString linkAtScript(const QString& text, const QString& key, bool buttons = false);
 // A "mitcad:linkat:" line of the key asked for: true with the point, the
 // page's size and the address; any other key, or a malformed line, is

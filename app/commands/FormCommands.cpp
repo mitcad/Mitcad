@@ -32,6 +32,7 @@
 #include <utility>
 #include <vector>
 
+#include <QCoreApplication>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -636,12 +637,14 @@ CommandDef formEditCommand(DocumentHost& host, const FormEditHooks& hooks) {
                   QStringLiteral("faces"))
           .withChoices([](const CommandState& state) {
             const forms::Action action = actionIn(state);
+            // In the interface language: the panel shows a list made here
+            // as it is (mitcad#3938).
             Choices options;
             if (forms::takesKind(action, forms::Kind::Faces)) {
-              options.append({QStringLiteral("faces"), QStringLiteral("Faces")});
+              options.append({QStringLiteral("faces"), QCoreApplication::translate("Choice", "Faces")});
             }
-            options.append({QStringLiteral("edges"), QStringLiteral("Edges")});
-            options.append({QStringLiteral("vertices"), QStringLiteral("Vertices")});
+            options.append({QStringLiteral("edges"), QCoreApplication::translate("Choice", "Edges")});
+            options.append({QStringLiteral("vertices"), QCoreApplication::translate("Choice", "Vertices")});
             return options;
           })
           .withVisible([](const CommandState& state) {

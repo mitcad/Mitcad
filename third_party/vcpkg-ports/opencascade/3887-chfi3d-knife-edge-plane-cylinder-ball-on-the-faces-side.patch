@@ -1,0 +1,86 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the rounding along a knife edge between a plane and a cylinder
+takes the ball on the side of the edge where the faces are (mitcad#3887).
+
+A plane tangent to a concave cylinder along a line of it, the material
+between them a wedge that thins to nothing (a block's top meeting a round
+pocket's wall tangentially): the analytic plane/cylinder fillet
+(ChFiKPart_MakeFillet) intersects the plane and the cylinder offset by the
+radius, which gives two lines of centres, one on either side of the edge,
+as far from it as each other. It took the one nearer to the spine's first
+point; along a knife edge that is the coordinates' noise (1e-12 mm one way
+or the other: a reported chain link's pocket built from stacked joins, its
+cylinder's axis 9.5e-13 mm off the edge). The centre beside the
+cylinder's face puts the ball where the faces are not; the split of the
+analytic result into the faces' domains then refuses it, and the edge is
+walked instead: a B-spline where the exact cylinder belongs, and on the
+reported link's body a shape that is not valid, larger than the body
+(459.08 mm3 for 432.50).
+
+- Where the two centres lie within the confusion tolerance of the same
+  distance from the spine, the one whose contact with the cylinder lies on
+  the cylinder's face (its u within the face's range, in the period) is
+  taken, where only one of them does; otherwise the nearer one, as before.
+- A rounding whose centres are not equally far from the edge (every edge
+  where the faces cross at an angle) is unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3887.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilPlnCyl.cxx b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilPlnCyl.cxx
+index 71f913fe..f42c938d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilPlnCyl.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilPlnCyl.cxx
+@@ -45,6 +45,8 @@
+ #include <Precision.hxx>
+ #include <TopOpeBRepDS_DataStructure.hxx>
+ 
++#include <algorithm>
++
+ //=======================================================================
+ // function : MakeFillet
+ // purpose  : case cylinder/plane or plane/cylinder.
+@@ -108,7 +110,9 @@ bool ChFiKPart_MakeFillet(TopOpeBRepDS_DataStructure&         DStr,
+     if (LInt.NbSolutions() == 2)
+     {
+       gp_Pnt P2 = ElCLib::Value(ElCLib::Parameter(LInt.Line(2), OrSpine), LInt.Line(2));
+-      if (P1.SquareDistance(OrSpine) < P2.SquareDistance(OrSpine))
++      const double aD1 = P1.Distance(OrSpine);
++      const double aD2 = P2.Distance(OrSpine);
++      if (aD1 < aD2)
+       {
+         OrFillet = P1;
+       }
+@@ -116,6 +120,30 @@ bool ChFiKPart_MakeFillet(TopOpeBRepDS_DataStructure&         DStr,
+       {
+         OrFillet = P2;
+       }
++      // (mitcad#3887) Along a knife edge, the plane tangent to the cylinder
++      // along the spine with the material between them a wedge that thins
++      // to nothing, the two centres lie on either side of the spine, as far
++      // from it as each other: which one is nearer is the coordinates'
++      // noise (1e-12 mm apart), and the one beside the cylinder's face
++      // puts the ball where the faces are not. Then the centre whose
++      // contact with the cylinder lies on its face is taken, where only one
++      // of them does.
++      if (std::abs(aD1 - aD2) <= Precision::Confusion())
++      {
++        const double aTolU    = Precision::Confusion() / std::max(Cyl.Radius(), Precision::Confusion());
++        const auto   anOnFace = [&](const gp_Pnt& theCentre) {
++          double aU = 0., aV = 0.;
++          ElSLib::Parameters(Cyl, theCentre, aU, aV);
++          aU = ElCLib::InPeriod(aU, fu, fu + 2. * M_PI);
++          return aU <= lu + aTolU || aU >= fu + 2. * M_PI - aTolU;
++        };
++        const bool anIn1 = anOnFace(P1);
++        const bool anIn2 = anOnFace(P2);
++        if (anIn1 != anIn2)
++        {
++          OrFillet = anIn1 ? P1 : P2;
++        }
++      }
+     }
+     else
+     {

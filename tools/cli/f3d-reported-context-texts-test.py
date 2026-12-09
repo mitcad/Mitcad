@@ -43,15 +43,19 @@ every feature recomputing without an error but the ones named:
 - the screw's diameter 12 -> 14 mm widens the base's hole, and the two M12
   threads in the base and the jaw fail with their misfit in words: the
   file keeps the thread's size as its own, it does not follow the hole;
-- the base's length 120 -> 144 mm makes the base larger and the jaw's
-  thickness 12 -> 14 mm the jaw; the jaw's Fillet3 is refused saying why,
-  its edges gone because their faces no longer meet (mitcad#3673: the
-  opened design's first recompute found them), and Fillet4, which
-  rounds Fillet3's faces, with it: the file's own, as the Jaw sketch's
-  outline hangs on four lines the file keeps fixed, not linked to the
-  face, so the jaw stays where it was while the groove's end moves (the
-  source design cannot round those edges either); As-built1 finds its
-  face by its name.
+- the base's length 120 -> 144 mm, the jaw's thickness 12 -> 14.4 mm and
+  the base's width 60 -> 72 mm (each +20 %, mitcad#3771) rebuild with no
+  failed feature: the Jaw sketch's outline hangs on four fixed lines the
+  file keeps on its face's outline beside the linked ones, copies of
+  earlier projections whose link was lost, which now follow the same
+  edges, so the jaw stays at the groove's end and centred on the base
+  (Fillet3 and Fillet4 find their edges); the base's end face, in pieces
+  around the islands of its text's letters, numbers its main piece
+  otherwise when the base is wider, and the chamfer and the rounding find
+  their edges on the piece that meets the face they name. The base grows
+  with its length and width, the jaw's end moves with the groove's (its
+  centre with the base's length, its box's end with the thickness), and
+  the jaw stays as wide as the base and centred on it.
 
 Skipped when the folder or the design is not there.
 
@@ -107,6 +111,14 @@ def run(command):
 def volumes(report):
     """The volumes of a document report's bodies by their names."""
     return {str(b.get("name")): float(b.get("volume", 0.0)) for b in report.get("bodies", [])}
+
+
+def boxes(report):
+    """The centres and boxes (`{"min", "max"}`) of a document report's
+    bodies by their names, in their components' coordinates."""
+    return {str(b.get("name")): (b.get("center") or [0.0, 0.0, 0.0],
+                                 b.get("bbox") or {"min": [0.0] * 3, "max": [0.0] * 3})
+            for b in report.get("bodies", [])}
 
 
 def main():
@@ -166,6 +178,13 @@ def main():
             failures.append(f"item {index}: {note}")
         if f"{linked} linked curves as projections" not in note:
             failures.append(f"item {index}: not {linked} linked curves as projections: {note}")
+    # The Jaw sketch (mitcad#3771): its four linked curves follow the face's
+    # outline, and so do the four fixed copies the jaw's outline hangs on.
+    jaw_note = notes.get(15, "")
+    for words in ("4 linked curves as projections",
+                  "4 fixed curves lying on linked curves follow the same edges"):
+        if words not in jaw_note:
+            failures.append(f"item 15 (the Jaw sketch): not \"{words}\": {jaw_note}")
 
     # No stored-body step in the timeline (mitcad#3554: the base's text cut
     # once deviated from the file's and a base feature brought the base to
@@ -173,6 +192,8 @@ def main():
     for warning in report.get("warnings", []):
         if "brings the bodies that differ" in str(warning):
             failures.append(f"a stored-body step: {warning}")
+
+    shapes = {}
 
     def change(label, sets, expected=None):
         """The design after the parameter changes `sets`: each feature
@@ -207,6 +228,7 @@ def main():
             failures.append(f"{label}: {name} does not fail as the test expects (update the test "
                             f"if it now rebuilds)")
         got = volumes(after)
+        shapes[label] = boxes(after)
         print(f"note {label}: {got}")
         return got
 
@@ -238,25 +260,55 @@ def main():
         if thick is not None and "Base" in base and not thick.get("Base", 0.0) > base["Base"]:
             failures.append(f"the base's thickness 10 mm does not make the base larger: "
                             f"{thick.get('Base')}")
-        # The file's own (mitcad#3554): the Jaw sketch's outline hangs on four
-        # lines the file keeps fixed (not linked to the face), so the jaw
-        # stays where it was while the base's length or the jaw's thickness
-        # moves the groove's end. Fillet3's edges between the groove's end
-        # and the jaw's end are then gone, their faces no longer meeting (the
-        # source design cannot round them either), and Fillet3 is refused
-        # saying so: it found them in the opened design's first recompute
-        # (mitcad#3673). Fillet4 rounds Fillet3's faces. As-built1 finds its
-        # face, a piece of the jaw's start face that the thickness made whole
-        # again, by its name.
-        lost = {"Fillet3": (["is gone: its faces", "no longer meet"], 1),
-                "Fillet4": (["does not exist because Fillet3 failed"], 1)}
-        longer = change("base-length-144", [("base_l", "144 mm")], lost)
+        # mitcad#3771: the Jaw sketch's outline hangs on four fixed lines the
+        # file keeps on its face's outline beside the linked ones (copies of
+        # earlier projections whose link was lost); they follow the same
+        # edges, so the jaw stays at the groove's end and centred on the base
+        # when the base's length or width or the jaw's thickness changes
+        # (each +20 %), and Fillet3 and Fillet4 find their edges (before, the
+        # jaw stayed where the fixed lines were, the faces Fillet3's edges ran
+        # between no longer met). The base's end face, in pieces around the
+        # islands of its text's letters, numbers its main piece otherwise
+        # when the base is wider; Chamfer1 and Fillet3 of the base find their
+        # edges on the piece that meets the face they name.
+        status, out, err = run([options.cli, "info", imported, "--json"])
+        start = boxes(json.loads(out)) if status == 0 else {}
+        longer = change("base-length-144", [("base_l", "144 mm")])
         if longer is not None and "Base" in base and not longer.get("Base", 0.0) > base["Base"]:
             failures.append(f"the base's length 144 mm does not make the base larger: "
                             f"{longer.get('Base')}")
-        wider = change("jaw-thickness-14", [("jaw_t", "14 mm")], lost)
+        # The jaw's plate, most of its volume, moves 24 mm with the groove's
+        # end; the groove alone grown 24 mm moves its centre less than half
+        # of that.
+        after = shapes.get("base-length-144", {})
+        if jaw in start and jaw in after and not after[jaw][0][0] - start[jaw][0][0] > 12.0:
+            failures.append(f"the base's length 144 mm does not move the jaw with the groove's end: "
+                            f"its centre {start[jaw][0]} -> {after[jaw][0]}")
+        wider = change("jaw-thickness-14.4", [("jaw_t", "14.4 mm")])
         if wider is not None and not wider.get(jaw, 0.0) > base[jaw] * (1 + VOLUME_TOLERANCE):
-            failures.append(f"the jaw's thickness 14 mm does not make the jaw larger: {wider.get(jaw)}")
+            failures.append(f"the jaw's thickness 14.4 mm does not make the jaw larger: "
+                            f"{wider.get(jaw)}")
+        # The groove is 2.4 mm shorter (base_l - jaw_t - 15 mm); the jaw ends
+        # where it ends, not 2.4 mm beyond it.
+        after = shapes.get("jaw-thickness-14.4", {})
+        if jaw in start and jaw in after:
+            moved = after[jaw][1]["max"][0] - start[jaw][1]["max"][0]
+            if abs(moved + 2.4) > 1e-3:
+                failures.append(f"the jaw's thickness 14.4 mm moves the jaw's end by {moved:.4f} mm, "
+                                f"not with the groove's end (-2.4 mm)")
+        broader = change("base-width-72", [("base_w", "72 mm")])
+        if broader is not None and "Base" in base and not broader.get("Base", 0.0) > base["Base"]:
+            failures.append(f"the base's width 72 mm does not make the base larger: "
+                            f"{broader.get('Base')}")
+        # As imported, the jaw spans the base's width (its box's y the
+        # base's); so it does when both are 12 mm wider.
+        after = shapes.get("base-width-72", {})
+        for state, label in ((start, "as imported"), (after, "with the base's width 72 mm")):
+            if jaw in state and "Base" in state:
+                ys = [state[jaw][1][end][1] for end in ("min", "max")]
+                base_ys = [state["Base"][1][end][1] for end in ("min", "max")]
+                if any(abs(a - b) > 1e-3 for a, b in zip(ys, base_ys)):
+                    failures.append(f"{label}: the jaw spans y {ys}, the base y {base_ys}")
         # The screw's diameter 12 -> 14 mm: the holes in the base and the jaw
         # grow, and their M12 threads, whose size the file keeps as its own
         # (it does not follow the hole), fail with the misfit in words.

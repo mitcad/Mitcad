@@ -1237,7 +1237,8 @@ fn follow_references(
                 edge.occurrence = origin.occurrence;
             }
             FeatureDef::AsBuiltJoint(joint) => {
-                if let Some(origin) = joint.origin.as_mut() {
+                // With the slide's line (mitcad#3856).
+                for origin in joint.origins_mut() {
                     follow_origin(origin, component, &ends_in_source, moved, occurrence);
                 }
                 if everything {

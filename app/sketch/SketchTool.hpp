@@ -177,6 +177,9 @@ QJsonValue conicRhoValue(const QString& text);
 std::unique_ptr<SketchTool> splineTool(SketchController& c, bool controlPoints);
 std::unique_ptr<SketchTool> pointTool(SketchController& c);
 std::unique_ptr<SketchTool> textTool(SketchController& c);
+// Printable Circle (mitcad#3791): a circle with a pointed cap, its
+// Diameter and Cap Angle driving.
+std::unique_ptr<SketchTool> printableCircleTool(SketchController& c);
 
 // Tools that pick sketch geometry.
 std::unique_ptr<SketchTool> trimTool(SketchController& c);

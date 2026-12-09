@@ -60,6 +60,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../commands/PrintAnalysis.hpp"
+#include "../commands/SymmetryCheck.hpp"
 #include "../commands/ThicknessAnalysis.hpp"
 #include "../framework/LengthUnits.hpp"
 
@@ -639,6 +640,10 @@ void OcctViewer::setPrintOverlay(const PrintOverlay& overlay) {
     m_thicknessPieces = overlay.shaded;
     m_thicknessWalls = overlay.thicknessValues;
   }
+  // A Symmetry Check's classes (mitcad#3867), for the hover's words
+  // (symmetryToolTip) and its colors on another background.
+  m_printSymmetry = overlay.symmetry;
+  m_symmetryClasses = overlay.symmetry ? overlay.draft : std::array<std::vector<float>, 3>{};
   if (!overlay.cloudPoints.empty()) {
     m_deviationPoints = new DeviationPoints(overlay.cloudPoints, overlay.cloudColors);
     m_context->Display(m_deviationPoints, 0, -1, false);
@@ -799,9 +804,13 @@ void OcctViewer::recolorPrintOverlay() {
   const QColor thin = viewColor(ColorRole::PrintThin, m_backgroundDark);
   // A Minimum Distance's line in its own role (mitcad#2519).
   const QColor gap = viewColor(m_printGapRole, m_backgroundDark);
-  const std::array<QColor, 3> draft = {viewColor(ColorRole::DraftPositive, m_backgroundDark),
-                                       viewColor(ColorRole::DraftUnder, m_backgroundDark),
-                                       viewColor(ColorRole::DraftNegative, m_backgroundDark)};
+  // The three classes are Draft Analysis' (and Accessibility Analysis'),
+  // or a Symmetry Check's in its own roles (mitcad#3867).
+  const std::array<QColor, 3> draft =
+      m_printSymmetry ? symmetryColors(m_backgroundDark)
+                      : std::array<QColor, 3>{viewColor(ColorRole::DraftPositive, m_backgroundDark),
+                                              viewColor(ColorRole::DraftUnder, m_backgroundDark),
+                                              viewColor(ColorRole::DraftNegative, m_backgroundDark)};
   if (auto* triangles = dynamic_cast<PrintTriangles*>(m_printTriangles.get())) {
     triangles->setColors(overhang, thin, draft);
     m_context->Redisplay(m_printTriangles, false);
@@ -983,6 +992,30 @@ bool OcctViewer::thicknessToolTip(const QPoint& at, const QPoint& global) {
                                              QStringLiteral("%1 mm").arg(QString::number(*wall, 'f', 3))));
   // For UI tests: what the hover says.
   qDebug().noquote() << QStringLiteral("Thickness hover: %1").arg(tip);
+  QToolTip::showText(global, tip, this);
+  return true;
+}
+
+bool OcctViewer::symmetryToolTip(const QPoint& at, const QPoint& global) {
+  // The colored face under the pointer, the nearest along its ray: its
+  // class in words (mitcad#3867).
+  if (!m_printSymmetry ||
+      (m_symmetryClasses[0].empty() && m_symmetryClasses[1].empty() && m_symmetryClasses[2].empty())) {
+    return false;
+  }
+  const std::optional<std::pair<gp_Pnt, gp_Dir>> ray = pointerRay(QPointF(at));
+  if (!ray) {
+    return false;
+  }
+  const std::array<double, 3> origin{ray->first.X(), ray->first.Y(), ray->first.Z()};
+  const std::array<double, 3> direction{ray->second.X(), ray->second.Y(), ray->second.Z()};
+  const std::optional<int> found = symmetryClassAt(m_symmetryClasses, origin, direction);
+  if (!found) {
+    return false;
+  }
+  const QString tip = symmetryHoverText(*found);
+  // For UI tests: what the hover says.
+  qDebug().noquote() << QStringLiteral("Symmetry hover: %1").arg(tip);
   QToolTip::showText(global, tip, this);
   return true;
 }

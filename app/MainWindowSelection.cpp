@@ -17,12 +17,16 @@
 //     control shows; the sketch's come back as they were on OK and Cancel.
 #include "MainWindow.hpp"
 
+#include <utility>
+
 #include <QAction>
 #include <QMenu>
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <QWidgetAction>
 #include <QtLogging>
 
+#include "framework/CommandRegistry.hpp"
 #include "framework/Icons.hpp"
 #include "framework/Ribbon.hpp"
 #include "framework/SelectionFilterPanel.hpp"
@@ -377,6 +381,90 @@ void MainWindow::applySelectionLook() {
   // Sketch mode's selection, painted over the view.
   if (m_sketch != nullptr && m_sketch->isActive()) {
     m_sketch->refreshView();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Quick selection filters (mitcad#3857, GitHub mitcad/Mitcad#1292): the
+// SOLID tab's Selection Filters menu has Unrestricted (every row on) and
+// Only (one row alone) above its rows; these commands do the same for keys
+// of the user's own (Tools › Keyboard Shortcuts) and the command search.
+// With every row on a click on a body still picks its face (the face's
+// pick priority is above the whole body's), so Unrestricted keeps faces
+// first. A command's panel keeps its own pick filter.
+
+void MainWindow::registerSelectionFilterCommands() {
+  const auto add = [this](const char* id, const QString& name, const QString& tooltip, int only) {
+    CommandDef def;
+    def.id = QString::fromLatin1(id);
+    def.name = name;
+    def.icon = QStringLiteral("filter");
+    def.tooltip = tooltip;
+    def.kind = CommandDef::Kind::Action;
+    def.mode = CommandDef::Mode::Model;
+    def.keywords = {QStringLiteral("selection filter"), QStringLiteral("filter"), QStringLiteral("select"),
+                    QStringLiteral("only"), QStringLiteral("pick")};
+    def.run = [this, only] { chooseIdleFilter(only); };
+    m_registry->add(def);
+  };
+  add("view.selection_filter_unrestricted", tr("Unrestricted Selection"),
+      tr("Lets a click select every kind; a face before the body it lies on"), 0);
+  add("view.selection_filter_only_bodies", tr("Select Only Bodies"), tr("Lets a click select only bodies"),
+      SelectFilter(SelectKind::Body).toInt());
+  add("view.selection_filter_only_faces", tr("Select Only Faces"), tr("Lets a click select only faces"),
+      SelectFilter(SelectKind::Face).toInt());
+  add("view.selection_filter_only_edges", tr("Select Only Edges"), tr("Lets a click select only edges"),
+      SelectFilter(SelectKind::Edge).toInt());
+  add("view.selection_filter_only_vertices", tr("Select Only Vertices"), tr("Lets a click select only vertices"),
+      SelectFilter(SelectKind::Vertex).toInt());
+  add("view.selection_filter_only_profiles", tr("Select Only Profiles"), tr("Lets a click select only profiles"),
+      SelectFilter(SelectKind::Profile).toInt());
+  add("view.selection_filter_only_sketch_curves", tr("Select Only Sketch Curves"),
+      tr("Lets a click select only sketch curves"), SelectFilter(SelectKind::SketchCurve).toInt());
+  add("view.selection_filter_only_sketch_points", tr("Select Only Sketch Points"),
+      tr("Lets a click select only sketch points"), SelectFilter(SelectKind::SketchPoint).toInt());
+  add("view.selection_filter_only_construction", tr("Select Only Construction Geometry"),
+      tr("Lets a click select only construction planes, axes and points"), kConstructionGeometry.toInt());
+}
+
+void MainWindow::chooseIdleFilter(int only) {
+  if (m_filterActions.isEmpty() || (only != 0 && !m_filterActions.contains(only))) {
+    return;
+  }
+  bool changed = false;
+  for (const int key : std::as_const(m_filterOrder)) {
+    QAction* filter = m_filterActions.value(key);
+    const bool on = only == 0 || key == only;
+    if (filter->isChecked() != on) {
+      // One change for them all: no line and no view update per row.
+      const QSignalBlocker blocker(filter);
+      filter->setChecked(on);
+      changed = true;
+    }
+  }
+  qDebug().noquote() << (only == 0 ? QStringLiteral("Selection filters: unrestricted")
+                                   : QStringLiteral("Selection filters: only %1")
+                                         .arg(m_filterActions.value(only)->text().remove(QLatin1Char('&'))));
+  syncFilterChoices();
+  if (changed) {
+    updateIdleView();
+  }
+}
+
+void MainWindow::syncFilterChoices() {
+  int on = 0;
+  int single = 0;
+  for (auto it = m_filterActions.cbegin(); it != m_filterActions.cend(); ++it) {
+    if (it.value()->isChecked()) {
+      ++on;
+      single = it.key();
+    }
+  }
+  if (m_filterUnrestricted != nullptr) {
+    m_filterUnrestricted->setChecked(!m_filterActions.isEmpty() && on == m_filterActions.size());
+  }
+  for (auto it = m_filterOnlyActions.cbegin(); it != m_filterOnlyActions.cend(); ++it) {
+    it.value()->setChecked(on == 1 && it.key() == single);
   }
 }
 

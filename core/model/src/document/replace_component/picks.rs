@@ -333,6 +333,8 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         // An Offset Curve's source and face are its component's
         // (mitcad#3532).
         D::OffsetCurve(_) => Links::None,
+        // A Composite Curve's sources are its component's (mitcad#3866).
+        D::CompositeCurve(_) => Links::None,
     }
 }
 

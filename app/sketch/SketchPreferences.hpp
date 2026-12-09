@@ -157,6 +157,9 @@ signals:
   // (followShowSketchPoints, mitcad#3625): every window's view and Sketch
   // Palette take it as their Show points.
   void sketchPointsChanged(bool on);
+  // saveShowAutoselectAfterSketching changed it, or an import set it
+  // (mitcad#3797): every window shows or hides its idle Autoselect.
+  void autoselectChanged(bool on);
 };
 
 // "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,
@@ -193,5 +196,27 @@ void followShowSketchPoints();
 // else the preference.
 bool sessionShowPoints();
 void setSessionShowPoints(bool on);
+
+// "Show Autoselect after sketching" (mitcad#3797, settings
+// "sketch/showAutoselectAfterSketching"), on by default: whether the idle
+// selection card of the Floating layout and the Docked Command panel (and
+// the native macOS inspector) shows Autoselect's profile groups of the last
+// unused sketch. Off, the card leaves them out; profiles picked in the view
+// and every command's own start (Extrude's Manual Profile Selection
+// included) are as they were. Read each time the window sets its idle page
+// (MainWindow::updateAutoselect); a change saved here reaches every window
+// at once through SketchPreferenceNotifier::autoselectChanged.
+bool showAutoselectAfterSketching();
+// Saves it; a change tells every window.
+void saveShowAutoselectAfterSketching(bool on);
+
+// "Link projected geometry by default" (mitcad#3836, GitHub
+// mitcad/Mitcad#1337, settings "sketch/linkProjectedGeometry"), on by
+// default: whether Project's picks follow their sources (Projection Link);
+// off, they keep their place with their sources remembered, so that the
+// geometry's Projection Link can link them later. Project with Options…'s
+// Projection Link starts from it and changes it for that time only.
+bool linkProjectionsByDefault();
+void saveLinkProjectionsByDefault(bool on);
 
 } // namespace mitcad::sketch

@@ -18,9 +18,10 @@
 //     plate's inside 56 x 36 less the block's 26 x 16, 0.01 high: 19904 and
 //     19920 mm3.
 // Each one solid with the exact volume and the inside of the flange's top
-// at 8 - own; at 8 the faces whose inside the thicker wall fills are noted
-// as left solid (measured against their own 2 mm wall, not the flange
-// top's 8: they are not "thinner than 8 mm"), at 7.99 nothing is noted.
+// at 8 - own; nothing is noted at 7.99, nor at 8 (mitcad#3891: the faces
+// whose inside the flange top's wall fills, a wall that runs exactly to the
+// open bottom, are not left solid beyond the walls asked for; before, they
+// were noted as left solid, mitcad#2698).
 // mitcad#2914: the vase with its flange's outer top corner chamfered (a chain
 // of two faces whose insides vanish between the open bottom and the flange's
 // top, OCCT port patch 2698), and at 8.01 the vase and the plate refused in
@@ -121,24 +122,15 @@ void check_height(const Shape& shape, const std::string& name, double value) {
   CHECK_NEAR_TOL(z2 + 1.0, value + 1.0, 1e-7);
 }
 
-// The notes of the shell: none at 7.99; at 8 those of the faces whose
-// inside the flange top's wall fills (`filled` of them), each "left solid",
-// none "thinner".
-void check_notes(const Shape& wall, double own, std::size_t filled) {
+// The notes of the shell: none at 7.99 and none at 8 (mitcad#3891: the
+// faces whose inside the flange top's wall fills down to the open bottom
+// are part of that wall, not left solid).
+void check_notes(const Shape& wall, double own) {
   const std::vector<std::string>& notes = wall.notes();
   for (const std::string& note : notes) {
     std::fprintf(stderr, "at %g: note: %s\n", own, note.c_str());
-    CHECK(note.find("thinner") == std::string::npos);
   }
-  if (own < 8.0) {
-    CHECK(notes.empty());
-    return;
-  }
-  CHECK(notes.size() == 1);
-  if (notes.size() == 1) {
-    CHECK(notes.front().find("left solid") != std::string::npos);
-    CHECK(wall.note_places().front().size() == filled);
-  }
+  CHECK(notes.empty());
 }
 
 // The shell, or null with its error printed.
@@ -292,8 +284,8 @@ void test_vase_flange_top_as_thick_as_the_flange() {
       CHECK_NEAR(volume_of(wall->occt()), vase_wall(own));
       check_height(*wall, "F9:offset(ledge)", 8 - own);
       check_height(*wall, "F9:offset_cap(bottom)", 0);
-      // The flange's side alone left solid at 8.
-      check_notes(*wall, own, 1);
+      // The flange's side, filled at 8 by the top's wall, not noted.
+      check_notes(*wall, own);
     }
   }
 }
@@ -305,8 +297,8 @@ void test_plate_sides_as_high_as_its_top_is_thick() {
       const double cavity = 26.0 * 16.0 * 30.0 + (56.0 * 36.0 - 26.0 * 16.0) * (8.0 - own);
       CHECK_NEAR(volume_of(wall->occt()), 60.0 * 40.0 * 8.0 + 30.0 * 20.0 * 22.0 - cavity);
       check_height(*wall, "F9:offset(ledge)", 8 - own);
-      // The plate's four sides left solid at 8.
-      check_notes(*wall, own, 4);
+      // The plate's four sides, filled at 8 by the top's wall, not noted.
+      check_notes(*wall, own);
     }
   }
 }
@@ -328,8 +320,10 @@ bool noted(const Shape& wall, const std::string& name) {
 // any wall over 0.7, and the flange's side, whose inside has no height at
 // 8). At 7.99 and exactly 8 one solid with the volume by hand (the vase's
 // wall less the chamfer's ring, 176 pi / 3 mm3), the inside of the flange
-// top's wall at 8 - own and the bottom's cap at 0. The faces without an
-// inside are noted left solid (at 8 the side among them), none "thinner".
+// top's wall at 8 - own and the bottom's cap at 0. At 7.99 the faces
+// without an inside are noted left solid, none "thinner"; at 8 nothing is
+// noted (mitcad#3891: the chamfer and the side lie within the flange top's
+// wall, which runs exactly to the open bottom; before, the side was noted).
 void test_chamfered_vase_flange_top_as_thick_as_the_flange() {
   for (const double own : {7.99, 8.0}) {
     const ShapePtr body = vase(kChamferedVase);
@@ -343,8 +337,12 @@ void test_chamfered_vase_flange_top_as_thick_as_the_flange() {
         CHECK(note.find("thinner") == std::string::npos);
         CHECK(note.find("left solid") != std::string::npos);
       }
-      // The side has an inside 0.01 high at 7.99, none at 8.
-      CHECK(noted(*wall, "flange") == (own == 8.0));
+      // The side has an inside 0.01 high at 7.99; none at 8, where the
+      // flange top's wall fills it, not noted either.
+      CHECK(!noted(*wall, "flange"));
+      if (own == 8.0) {
+        CHECK(wall->notes().empty());
+      }
     }
   }
 }

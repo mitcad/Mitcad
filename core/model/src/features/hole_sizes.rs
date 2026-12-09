@@ -22,7 +22,9 @@
 //! whose hex pockets ([`ScrewSize::nut_pocket`]) are the nut with a
 //! clearance, and a series of heat-set threaded inserts: the hole diameter
 //! and depth per screw size ([`ScrewSize::insert`]) from an insert's
-//! published dimensions, the source named in the data file.
+//! published dimensions, the source named in the data file: M2 to M10 and
+//! the inch 1/4 and 3/8 ([`InchSize::insert`], mitcad#3865), each with the
+//! Fit's tighter and looser holes ([`InsertHole::hole`]).
 
 use std::sync::OnceLock;
 
@@ -138,6 +140,9 @@ pub struct InchSize {
     /// [`INCH_COUNTERSINK_ANGLE_DEGREES`]; None for a size B18.3's flat
     /// heads lack.
     pub countersink: Option<f64>,
+    /// The heat-set insert of the size (mitcad#3865: 1/4 and 3/8), when
+    /// the series has one.
+    pub insert: Option<InsertHole>,
 }
 
 impl InchSize {
@@ -184,12 +189,29 @@ pub struct ScrewSize {
 
 /// A heat-set insert's hole (mitcad#1518), in millimetres: the published
 /// hole diameter, the insert's length, and the hole's depth (the length
-/// with the table's allowance).
+/// with the table's allowance); the hole of each Fit (mitcad#3865) is
+/// [`InsertHole::hole`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InsertHole {
     pub diameter: f64,
     pub length: f64,
     pub depth: f64,
+    /// The hole's diameter of the Fine (Close) and Coarse (Loose) fits:
+    /// the published one less and plus the table's insert allowances.
+    pub fine: f64,
+    pub coarse: f64,
+}
+
+impl InsertHole {
+    /// The hole's diameter of a fit (mitcad#3865): Normal the published
+    /// one, Fine tighter and Coarse looser by the table's allowances.
+    pub fn hole(&self, fit: ClearanceFit) -> f64 {
+        match fit {
+            ClearanceFit::Fine => self.fine,
+            ClearanceFit::Normal => self.diameter,
+            ClearanceFit::Coarse => self.coarse,
+        }
+    }
 }
 
 impl ScrewSize {
@@ -250,7 +272,33 @@ struct NutPocket {
 struct InsertSection {
     title: String,
     allowance: f64,
+    /// The Fine and Coarse fits' allowances on the diameter (mitcad#3865).
+    fits: InsertFits,
     rows: Vec<InsertRow>,
+    /// The inch inserts (mitcad#3865), in millimetres, by inch screw size.
+    inch_rows: Vec<InsertRow>,
+}
+
+#[derive(Deserialize)]
+struct InsertFits {
+    fine: f64,
+    coarse: f64,
+}
+
+impl InsertSection {
+    /// The insert hole of a size (`M3`, `1/4`) of `rows`, when it has one.
+    fn hole(&self, rows: &[InsertRow], size: &str) -> Option<InsertHole> {
+        let round = |v: f64| (v * 1e6).round() / 1e6;
+        rows.iter()
+            .find(|row| row.size == size)
+            .map(|row| InsertHole {
+                diameter: row.diameter,
+                length: row.length,
+                depth: round(row.length + self.allowance),
+                fine: round(row.diameter - self.fits.fine),
+                coarse: round(row.diameter + self.fits.coarse),
+            })
+    }
 }
 
 #[derive(Deserialize)]
@@ -406,14 +454,7 @@ fn table() -> &'static Sizes {
                     .map(|row| (row.across_flats, row.height));
                 let insert = table
                     .heat_set_insert
-                    .rows
-                    .iter()
-                    .find(|row| &row.size == size)
-                    .map(|row| InsertHole {
-                        diameter: row.diameter,
-                        length: row.length,
-                        depth: ((row.length + table.heat_set_insert.allowance) * 1e6).round() / 1e6,
-                    });
+                    .hole(&table.heat_set_insert.rows, size);
                 ScrewSize {
                     size: size.clone(),
                     diameter: clearance.d,
@@ -428,6 +469,8 @@ fn table() -> &'static Sizes {
                 }
             })
             .collect();
+        // (Before the titles move out of the insert section.)
+        let inch = inch_sizes_of(table.inch, &table.heat_set_insert);
         Sizes {
             sizes,
             titles: [
@@ -440,13 +483,13 @@ fn table() -> &'static Sizes {
             printed_titles: [table.iso_4032.title, table.heat_set_insert.title],
             thin_nut_title: table.iso_4035.title,
             nut_clearance: table.nut_pocket.clearance,
-            inch: inch_sizes_of(table.inch),
+            inch,
         }
     })
 }
 
 /// The inch section's sizes in millimetres (mitcad#3034).
-fn inch_sizes_of(section: InchSection) -> InchSizes {
+fn inch_sizes_of(section: InchSection, inserts: &InsertSection) -> InchSizes {
     let mm = |inches: f64| (inches * 25.4 * 1e6).round() / 1e6;
     assert_eq!(
         section.asme_b18_3_flat_head.angle, INCH_COUNTERSINK_ANGLE_DEGREES,
@@ -490,6 +533,7 @@ fn inch_sizes_of(section: InchSection) -> InchSizes {
                 ]),
                 counterbore: counterbore(size),
                 countersink: countersink(size),
+                insert: inserts.hole(&inserts.inch_rows, size),
             }
         })
         .collect();
@@ -507,6 +551,7 @@ fn inch_sizes_of(section: InchSection) -> InchSizes {
                 clearance: None,
                 counterbore: bore,
                 countersink: countersink(&thread.size),
+                insert: None,
             }
         })
         .collect();
@@ -566,21 +611,33 @@ pub fn nut_clearance() -> f64 {
     table().nut_clearance
 }
 
-/// The heat-set insert hole of a size (`M3`), or why there is none
-/// (mitcad#1518).
+/// The heat-set insert hole of a size (`M3`; an inch size, `1/4` or
+/// `1/4-20`, mitcad#3865), or why there is none (mitcad#1518).
 pub fn insert(size: &str) -> Result<InsertHole, String> {
     let wanted = size.trim();
-    lookup(wanted)?.insert.ok_or_else(|| {
+    let found = clearance_lookup(wanted)
+        .ok()
+        .and_then(|found| found.insert());
+    found.ok_or_else(|| {
         format!(
             "no heat-set insert for the screw size {wanted}: the sizes are {}",
-            sizes()
-                .iter()
-                .filter(|s| s.insert.is_some())
-                .map(|s| s.size.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
+            insert_sizes().join(", ")
         )
     })
+}
+
+/// The sizes of the heat-set insert series (mitcad#3865): the metric ones,
+/// then the inch ones, smallest first.
+pub fn insert_sizes() -> Vec<&'static str> {
+    let metric = sizes()
+        .iter()
+        .filter(|s| s.insert.is_some())
+        .map(|s| s.size.as_str());
+    let inch = inch_sizes()
+        .iter()
+        .filter(|s| s.insert.is_some())
+        .map(|s| s.size.as_str());
+    metric.chain(inch).collect()
 }
 
 /// A tapped hole's countersink diameter for a thread's major diameter:
@@ -751,6 +808,15 @@ impl ClearanceSize {
             Self::Inch(size) => size.countersink,
         }
     }
+
+    /// The heat-set insert's hole (mm), when the series has the size
+    /// (mitcad#3865).
+    pub fn insert(self) -> Option<InsertHole> {
+        match self {
+            Self::Metric(size) => size.insert,
+            Self::Inch(size) => size.insert,
+        }
+    }
 }
 
 /// A clearance hole's screw size of either standard (mitcad#3034), or why
@@ -869,26 +935,58 @@ mod tests {
     fn insert_holes_come_from_the_series() {
         // mitcad#1518: the published hole diameter, the insert's length and
         // the depth 1 mm over it.
+        // mitcad#3865: the Fine and Coarse fits 0.1 mm tighter and looser.
         let m3 = insert(" m3 ").unwrap();
         assert_eq!(
             m3,
             InsertHole {
                 diameter: 4.0,
                 length: 5.7,
-                depth: 6.7
+                depth: 6.7,
+                fine: 3.9,
+                coarse: 4.1,
             }
         );
+        assert_eq!(m3.hole(ClearanceFit::Normal), 4.0);
+        assert_eq!(m3.hole(ClearanceFit::Fine), 3.9);
+        assert_eq!(m3.hole(ClearanceFit::Coarse), 4.1);
         assert_eq!(insert("M6").unwrap().depth, 13.7);
-        for (screw, hole) in sizes().iter().filter_map(|s| s.insert.map(|i| (s, i))) {
-            assert!(hole.diameter > screw.diameter && hole.depth > hole.length);
-        }
-        let error = insert("M8").unwrap_err();
-        assert!(
-            error.contains("no heat-set insert for the screw size M8")
-                && error.contains("M2, M2.5, M3, M4, M5, M6"),
-            "{error}"
+        // mitcad#3865: M2 to M10, and the inch 1/4 and 3/8 (in mm), also
+        // named with their pitch.
+        assert_eq!(
+            insert_sizes(),
+            [
+                "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "1/4", "3/8"
+            ]
         );
-        assert!(insert("M7").unwrap_err().contains("no clearance hole"));
+        let m8 = insert("M8").unwrap();
+        assert_eq!((m8.diameter, m8.length, m8.depth), (9.6, 12.7, 13.7));
+        let m10 = insert("M10").unwrap();
+        assert_eq!(
+            (m10.diameter, m10.depth, m10.fine, m10.coarse),
+            (12.0, 13.7, 11.9, 12.1)
+        );
+        let quarter = insert("1/4-20").unwrap();
+        assert_eq!((quarter.diameter, quarter.depth), (8.0, 13.7));
+        assert_eq!(insert("3/8").unwrap().diameter, 11.9);
+        let screws = sizes()
+            .iter()
+            .filter_map(|s| s.insert.map(|i| (s.diameter, i)));
+        let inch = inch_sizes()
+            .iter()
+            .filter_map(|s| s.insert.map(|i| (s.diameter, i)));
+        for (screw, hole) in screws.chain(inch) {
+            assert!(hole.fine > screw && hole.depth > hole.length, "{hole:?}");
+            assert!(hole.fine < hole.diameter && hole.diameter < hole.coarse);
+        }
+        for missing in ["M12", "M1.6", "#10", "M7"] {
+            let error = insert(missing).unwrap_err();
+            assert!(
+                error.contains(&format!("no heat-set insert for the screw size {missing}"))
+                    && error.contains("M2, M2.5, M3, M4, M5, M6, M8, M10, 1/4, 3/8"),
+                "{error}"
+            );
+        }
         assert!(printed_sources()[1].contains("ruthex"));
     }
 

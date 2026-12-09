@@ -16,9 +16,7 @@ key Down
 wait-log '^Keyboard Shortcuts row: Keyboard and Mouse Overview \| '
 key Return
 wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
-key g
-key l
-key Return
+key g l Return
 wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = G, L$'
 focus-widget shortcutSearch
 key Return

@@ -9,6 +9,7 @@
 #include <QPushButton>
 #include <QStringList>
 #include <QTextDocumentFragment>
+#include <QVBoxLayout>
 #include <QtLogging>
 
 #include "framework/Icons.hpp"
@@ -17,21 +18,41 @@
 
 namespace mitcad {
 
-UpdateNotice::UpdateNotice(QWidget* parent) : QWidget(parent) {
-  setObjectName(QStringLiteral("updateNotice"));
-  auto* layout = new QHBoxLayout(this);
-  layout->setContentsMargins(8, 2, 8, 2);
+UpdateNotice::UpdateNotice(QWidget* parent, Placement placement) : QWidget(parent) {
+  const bool page = placement == Placement::Page;
+  setObjectName(page ? QStringLiteral("updatePreferencesNotice") : QStringLiteral("updateNotice"));
+  m_logName = page ? QStringLiteral("Update notice in Preferences") : QStringLiteral("Update notice");
+  // A bar: the icon, the text, the progress and the buttons in one row. The
+  // page: the icon and the text in a row over the progress and the buttons,
+  // which keeps the page as narrow as it was (mitcad#3838).
+  QHBoxLayout* layout = nullptr;
+  QHBoxLayout* textRow = nullptr;
+  if (page) {
+    auto* rows = new QVBoxLayout(this);
+    rows->setContentsMargins(0, 4, 0, 0);
+    textRow = new QHBoxLayout;
+    layout = new QHBoxLayout;
+    rows->addLayout(textRow);
+    rows->addLayout(layout);
+  } else {
+    layout = new QHBoxLayout(this);
+    layout->setContentsMargins(8, 2, 8, 2);
+    textRow = layout;
+  }
   m_icon = new QLabel;
   m_icon->setPixmap(themeIcon(QStringLiteral("update")).pixmap(uiIconSize(20, 20)));
-  layout->addWidget(m_icon);
+  textRow->addWidget(m_icon, 0, page ? Qt::AlignTop : Qt::Alignment());
   m_text = new QLabel;
   m_text->setTextFormat(Qt::RichText);
   m_text->setWordWrap(true);
   m_text->setTextInteractionFlags(Qt::NoTextInteraction);
-  layout->addWidget(m_text, 1);
+  textRow->addWidget(m_text, 1);
   m_progress = new QProgressBar;
   m_progress->setMaximumWidth(240);
   layout->addWidget(m_progress);
+  if (page) {
+    layout->addStretch(1); // the buttons at the right end
+  }
   // Each button has a name of its own (updateNoticeInstall, ...), which the
   // tests find it by in any window (mitcad#1890).
   const auto button = [this, layout](const char* name, const QString& text, const QString& tip,
@@ -71,8 +92,8 @@ void UpdateNotice::present(const QString& state, const QString& html) {
       buttons << b->text().remove(QLatin1Char('&'));
     }
   }
-  qInfo().noquote() << QStringLiteral("Update notice (%1): %2 [%3]")
-                           .arg(state, this->text(), buttons.join(QStringLiteral(", ")));
+  qInfo().noquote() << QStringLiteral("%1 (%2): %3 [%4]")
+                           .arg(m_logName, state, this->text(), buttons.join(QStringLiteral(", ")));
   // Where the buttons are, once laid out: the Windows tests click them, as
   // their keys (Alt+I) do not reach the bar's buttons there in session 0.
   TestSync::singleShot(50, this, [this] {
@@ -80,8 +101,8 @@ void UpdateNotice::present(const QString& state, const QString& html) {
     for (const QPushButton* b : {m_notes, m_install, m_skip, m_later, m_cancel, m_retry, m_close}) {
       if (!b->isHidden()) {
         const QPoint center = b->mapTo(window(), b->rect().center());
-        qDebug().noquote() << QStringLiteral("Update notice %1 at %2,%3")
-                                  .arg(b->text().remove(QLatin1Char('&')))
+        qDebug().noquote() << QStringLiteral("%1 %2 at %3,%4")
+                                  .arg(m_logName, b->text().remove(QLatin1Char('&')))
                                   .arg(center.x())
                                   .arg(center.y());
       }

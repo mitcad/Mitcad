@@ -8,7 +8,8 @@
 # The wrapper replaces ENTER_SKETCH with the frontend's timeline
 # activation. Clicks stay off the axes (a click there selects them) and
 # within x -45..47 mm, the free part of the view in session 0's window on
-# Windows too.
+# Windows too; c1 is clicked left of the y axis, since its right part runs
+# under the orientation cube's Pan and Zoom controls there.
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'
@@ -19,7 +20,7 @@ capture-undo-depth baseline
 # A normal line selected: the box unchecked; a click makes it construction
 # as X does, the box checked, the mode for new geometry still off.
 mark
-sketch-click 15 20
+sketch-click -15 20
 wait-log '^Selected: 1 sketch curve'
 wait-log '^Sketch Palette construction: selection off'
 mark

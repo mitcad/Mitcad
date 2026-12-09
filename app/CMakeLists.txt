@@ -2869,7 +2869,8 @@ target_sources(mitcad PRIVATE framework/InputPicks.cpp framework/InputPicks.hpp)
 # mitcad/Mitcad#451, app/COMMANDS.md "The window's size and place"): their
 # arrangement and the floating docks' frames saved at quit, restored in the
 # first window (a floating dock whose screen is gone back in its dock), a
-# new window's floating docks docked, Restore Default Layout; the test steps
+# new window's floating docks where the window it opens from has them
+# (mitcad#3900), Restore Default Layout; the test steps
 # dock-float, dock-area and expect-dock-area (TestDriverDocks.cpp).
 target_sources(mitcad PRIVATE MainWindowDocks.cpp framework/DockState.cpp framework/DockState.hpp)
 
@@ -4002,3 +4003,64 @@ target_sources(mitcad PRIVATE cam/MainWindowCamNestView.cpp)
 # docs/architecture.md, the bodies' display): one shared presentation per body
 # and look, a placement per copy, one displayed object per set.
 target_sources(mitcad PRIVATE view/InstancedCopies.cpp view/InstancedCopies.hpp)
+
+# Blend Surface's sides, each one body's edges (mitcad#3822, GitHub
+# mitcad/Mitcad#1321, app/COMMANDS.md "Surface Loft and Blend Surface between
+# two lugs"): the field to correct named, and two bodies' edges selected before
+# the command split between First Edges and Second Edges; read by the unit
+# test blend_sides.
+target_sources(mitcad PRIVATE commands/BlendSides.cpp commands/BlendSides.hpp)
+
+# Recent Commands' Pinned and Recent icon grids (mitcad#3803, app/COMMANDS.md
+# "Recent Commands' Pinned and Recent grids"): the pins, the starts counted
+# for Most used, and the grid of icons above the search field.
+target_sources(mitcad PRIVATE framework/RecentCommandGrid.cpp framework/RecentCommandGrid.hpp
+               framework/CommandIconGrid.cpp framework/CommandIconGrid.hpp)
+
+# A disabled shortcut pressed says why in the message band, with Open
+# Keyboard Shortcuts on its conflicts (mitcad#3804, GitHub
+# mitcad/Mitcad#1282, app/COMMANDS.md "Disabled shortcuts"); read by the
+# unit test disabled_shortcut_notice.
+target_sources(mitcad PRIVATE framework/DisabledShortcutNotice.cpp framework/DisabledShortcutNotice.hpp)
+
+# Export Turntable's content animation (mitcad#3840, GitHub mitcad/Mitcad#1265,
+# app/COMMANDS.md "Export Turntable: an exploded view or a motion study"):
+# the frames' times and Follow the Parts' framing (read by the unit test
+# turntable_animation), and the window's poses of an exploded view or a
+# motion study at a frame's time.
+target_sources(mitcad PRIVATE MainWindowTurntable.cpp view/TurntableAnimation.cpp view/TurntableAnimation.hpp)
+
+# Preferences › Display › Body edge color and Body edge width (mitcad#3839,
+# GitHub mitcad/Mitcad#1235, app/COMMANDS.md "Body edge color and width"):
+# the colour and width of the bodies' plain edges in the modeling view, saved
+# and every window told; read by the unit test body_edge_look.
+target_sources(mitcad PRIVATE view/BodyEdgeLook.cpp view/BodyEdgeLook.hpp)
+
+# Recent Commands' place (mitcad#3849, app/COMMANDS.md "Recent Commands:
+# Keep visible and its place"): centred until moved by its handle, then
+# where it was dropped, fitted to the connected screens; read by the unit
+# test command_search_place.
+target_sources(mitcad PRIVATE framework/CommandSearchPlace.cpp framework/CommandSearchPlace.hpp)
+
+# What Show Unconstrained Profile Curves says of a sketch whose constraints
+# conflict or whose solve failed (mitcad#3915, app/COMMANDS.md "Show
+# Unconstrained Profile Curves"); read by the unit test
+# sketch_profile_verdict.
+target_sources(mitcad PRIVATE sketch/SketchProfileVerdict.cpp sketch/SketchProfileVerdict.hpp)
+
+# The Hole panel's user presets (mitcad#3865, app/COMMANDS.md "Hole: user
+# presets and heat-set inserts"): named sets of its choices and values in the
+# user's profile; read by the unit test hole_presets.
+target_sources(mitcad PRIVATE commands/HolePresets.cpp commands/HolePresets.hpp)
+
+# Symmetry Check (mitcad#3867, app/COMMANDS.md "Symmetry Check"): the
+# definition, the symmetry_check query and its answer in words, and the
+# faces by class (symmetric, asymmetric, unique) with the legend and the
+# hover the view draws; read by the unit test symmetry_check.
+target_sources(mitcad PRIVATE commands/SymmetryCheck.cpp commands/SymmetryCheck.hpp)
+
+# The orientation cube's Pan and Zoom controls (mitcad#3794, GitHub
+# mitcad/Mitcad#1307, app/COMMANDS.md "The orientation cube's Pan and Zoom
+# controls"): dragged with the left button they pan or zoom the view about
+# the free area's middle, in every mouse mapping.
+target_sources(mitcad PRIVATE OcctViewerCubeNavigate.cpp)

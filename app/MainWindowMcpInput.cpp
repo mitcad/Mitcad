@@ -178,8 +178,12 @@ QJsonObject MainWindow::mcpClick(const QJsonObject& arguments) {
                             "one)."));
     }
     const std::optional<QPoint> place = m_session->inputPlace(input);
+    // Only a place the panel's page shows (mitcad#3801): an input scrolled
+    // out of the page's view has none, as a click at its place would reach
+    // what lies under the page instead.
     if (!place) {
-      refuse(QStringLiteral("The panel of %1 shows no input %2 now (ui_state's command lists its inputs).")
+      refuse(QStringLiteral("The panel of %1 shows no input %2 now, or has it scrolled out of the panel's view "
+                            "(ui_state's command lists its inputs; the panel's log gives the scroll bar's place).")
                  .arg(m_session->def().name, mcp::echoed(input)));
     }
     at = *place;

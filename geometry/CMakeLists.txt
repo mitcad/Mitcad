@@ -840,3 +840,15 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/piece_order.cpp
   include/mitcad/geometry/piece_order.hpp)
+
+# Symmetry Check: each face of a body by how its mirror image in a plane lies
+# on the body's own faces (mitcad#3867).
+target_sources(mitcad_geometry PRIVATE
+  src/symmetry_check.cpp
+  include/mitcad/geometry/symmetry_check.hpp)
+
+# Offset and angled sections: a section view along a cutting line of more
+# than one leg on its parent (mitcad#3954).
+target_sources(mitcad_geometry PRIVATE
+  src/drawing_section_path.cpp
+  src/drawing_section_path.hpp)

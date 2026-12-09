@@ -338,3 +338,208 @@ fn refusals_say_why() {
 fn board_of(thickness: f64) -> (Document<MockKernel>, BodyUid) {
     board(220.0, 400.0, thickness)
 }
+
+// ---------------------------------------------------------------------------
+// By Plane (mitcad#3779, GitHub mitcad/Mitcad#1182): a body that fits the
+// bed cut at a plane the user chooses, a connector at each point.
+
+/// A fixed plane through x = `at` facing +X.
+fn plane_at(at: f64) -> Value {
+    json!({"origin": [at, 0, 0], "normal": [1, 0, 0]})
+}
+
+/// Fixed points.
+fn points(at: &[[f64; 3]]) -> Value {
+    Value::Array(at.iter().map(|p| json!({"point": p})).collect())
+}
+
+/// A 200 mm board that fits the 220 mm bed cut in two at x = 100: both
+/// pieces kept, a pin at each point (one picked 3 mm off the plane, laid
+/// onto it), the bed not read; a point moved and Flip turn the pins with
+/// the edit; saved and read back the same.
+#[test]
+fn a_board_that_fits_is_cut_at_a_plane_with_a_pin_at_each_point() {
+    let (mut doc, board) = board(220.0, 200.0, 20.0);
+    let fields = |at: &[[f64; 3]], flip: bool| json!({"plane": plane_at(100.0), "points": points(at), "flip": flip});
+    let feature = split(
+        &mut doc,
+        board,
+        fields(&[[100.0, 30.0, 10.0], [103.0, 90.0, 10.0]], false),
+    );
+    assert_eq!(doc.status(feature), Some(&FeatureStatus::Ok));
+    let found = bodies(&doc);
+    let names: Vec<&str> = found.iter().map(|(_, n, _, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Shelf piece 1",
+            "Shelf piece 2",
+            "Shelf pin 1",
+            "Shelf pin 2"
+        ]
+    );
+    // Piece 1 behind the plane along its normal, piece 2 in front.
+    assert_eq!((found[0].2[0], found[0].3[0]), (0.0, 100.0));
+    assert_eq!((found[1].2[0], found[1].3[0]), (100.0, 200.0));
+    // 5 mm pins 15 mm long, half in each piece, at the points on the plane.
+    assert_eq!(found[2].2, [92.5, 30.0, 10.0]);
+    assert_eq!(found[3].2, [92.5, 90.0, 10.0]);
+    let infos = doc.infos(feature).to_vec();
+    assert!(
+        infos.contains(&"2 pieces cut at the plane, joined by 2 pins.".to_owned()),
+        "{infos:?}"
+    );
+    // The bed is not read: nothing said about it.
+    assert!(infos.iter().all(|i| !i.contains("bed")), "{infos:?}");
+    assert!(
+        doc.warnings(feature).is_empty(),
+        "{:?}",
+        doc.warnings(feature)
+    );
+    // Saved and read back: the same pieces.
+    let saved = doc.to_json();
+    let mut reopened = Document::from_json(&saved, kernel()).unwrap();
+    command(&mut reopened, json!({"cmd": "recompute"}));
+    assert_eq!(bodies(&reopened).len(), 4);
+    // The first point moved: its pin follows.
+    let mut definition = json!({"type": "split_for_bed", "body": board.to_string()});
+    for (key, value) in fields(&[[100.0, 60.0, 10.0], [100.0, 90.0, 10.0]], false)
+        .as_object()
+        .unwrap()
+    {
+        definition[key] = value.clone();
+    }
+    doc.edit_feature(feature, &def(definition.clone())).unwrap();
+    assert_eq!(bodies(&doc)[2].2, [92.5, 60.0, 10.0]);
+    // Flipped: the pieces counted from the other side, the pins along -X.
+    definition["flip"] = json!(true);
+    doc.edit_feature(feature, &def(definition)).unwrap();
+    let found = bodies(&doc);
+    assert_eq!((found[0].2[0], found[0].3[0]), (100.0, 200.0));
+    assert_eq!((found[1].2[0], found[1].3[0]), (0.0, 100.0));
+    assert_eq!(found[2].2, [107.5, 60.0, 10.0]);
+}
+
+/// A point off the face the pieces share is left out, not moved, and its
+/// warning marks it where it was put.
+#[test]
+fn a_point_off_the_cut_face_is_marked_not_moved() {
+    let (mut doc, board) = board(220.0, 200.0, 20.0);
+    let feature = split(
+        &mut doc,
+        board,
+        json!({"plane": plane_at(100.0),
+               "points": points(&[[100.0, 30.0, 10.0], [100.0, 118.0, 10.0]])}),
+    );
+    assert_eq!(doc.status(feature), Some(&FeatureStatus::Ok));
+    let warning = "connector 2 has too little material around it on one side of the plane, so \
+                   it is left out: move its point within the cut face or make the connectors \
+                   smaller";
+    assert_eq!(doc.warnings(feature), [warning]);
+    assert_eq!(
+        serde_json::to_value(doc.warning_places(feature)).unwrap(),
+        json!([[warning, [{"kind": "point", "at": [100.0, 118.0, 10.0]}]]])
+    );
+    // One pin, at the first point.
+    let found = bodies(&doc);
+    assert_eq!(found.len(), 3);
+    assert_eq!(found[2].2, [92.5, 30.0, 10.0]);
+    assert!(
+        doc.infos(feature)
+            .contains(&"2 pieces cut at the plane, joined by 1 pin.".to_owned()),
+        "{:?}",
+        doc.infos(feature)
+    );
+}
+
+/// A dovetail at a point, flipped: the tenon grows from the piece behind
+/// along the flipped normal; without points the pieces are only cut.
+#[test]
+fn a_dovetail_at_a_point_and_a_plain_cut() {
+    let (mut doc, board) = board(220.0, 200.0, 20.0);
+    let feature = split(
+        &mut doc,
+        board,
+        json!({"plane": plane_at(100.0), "points": points(&[[100.0, 60.0, 10.0]]),
+               "connector": "dovetail", "flip": true}),
+    );
+    assert_eq!(doc.status(feature), Some(&FeatureStatus::Ok));
+    let found = bodies(&doc);
+    assert_eq!(found.len(), 2);
+    // Flipped, piece 1 is the one in front of the plane's normal (up to
+    // x = 200), its tenon reaching past the plane into piece 2 (the mock
+    // joins by the bounds, so its box takes in the other side); piece 2,
+    // behind, keeps its box under the socket's cut.
+    assert_eq!(found[0].3[0], 200.0);
+    assert!(found[0].2[0] < 100.0, "{:?}", found[0]);
+    assert_eq!((found[1].2[0], found[1].3[0]), (0.0, 100.0));
+    assert!(
+        doc.infos(feature)
+            .contains(&"2 pieces cut at the plane, joined by 1 dovetail.".to_owned()),
+        "{:?}",
+        doc.infos(feature)
+    );
+    assert!(
+        doc.kernel()
+            .calls
+            .borrow()
+            .get("extrude")
+            .copied()
+            .unwrap_or(0)
+            >= 2
+    );
+    doc.undo();
+    let plain = split(&mut doc, board, json!({"plane": plane_at(100.0)}));
+    assert_eq!(doc.status(plain), Some(&FeatureStatus::Ok));
+    assert_eq!(bodies(&doc).len(), 2);
+    assert!(
+        doc.infos(plain).contains(
+            &"2 pieces cut at the plane, not joined: pick points on the plane for the \
+              connectors."
+                .to_owned()
+        ),
+        "{:?}",
+        doc.infos(plain)
+    );
+}
+
+/// What a cut at a plane refuses, in words.
+#[test]
+fn a_cut_at_a_plane_refuses_in_words() {
+    let (mut doc, board) = board(220.0, 200.0, 20.0);
+    let refused = |doc: &mut Document<MockKernel>, fields: Value| -> String {
+        let mut definition = json!({"type": "split_for_bed", "body": board.to_string()});
+        for (key, value) in fields.as_object().unwrap() {
+            definition[key] = value.clone();
+        }
+        doc.add_feature(&def(definition), None)
+            .unwrap_err()
+            .to_string()
+    };
+    let error = refused(&mut doc, json!({"points": points(&[[100.0, 60.0, 10.0]])}));
+    assert!(
+        error.contains("connector points and Flip belong to a cut at a plane"),
+        "{error}"
+    );
+    let error = refused(
+        &mut doc,
+        json!({"plane": plane_at(100.0), "cuts": {"x": [50]}}),
+    );
+    assert!(
+        error.contains("give either a splitting plane or cut positions, not both"),
+        "{error}"
+    );
+    let error = refused(&mut doc, json!({"plane": plane_at(100.0), "count": 2}));
+    assert!(error.contains("leave out their count"), "{error}");
+    // A plane beside the body.
+    let missed = split(&mut doc, board, json!({"plane": plane_at(500.0)}));
+    match doc.status(missed) {
+        Some(FeatureStatus::Failed(message)) => assert!(
+            message
+                .to_string()
+                .contains("the splitting plane does not cross the body"),
+            "{message:?}"
+        ),
+        other => panic!("{other:?}"),
+    }
+}

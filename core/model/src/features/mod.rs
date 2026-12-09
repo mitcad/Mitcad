@@ -108,7 +108,9 @@ pub use chamfer::{ChamferCorner, ChamferDef, ChamferSetDef, ChamferSizeDef};
 pub use construction::{ConstructionAxisDef, ConstructionPlaneDef, ConstructionPointDef};
 pub use extrude::{Extent, ExtrudeDef, Operation, ProfileRef};
 pub use extrude::{Side, Start, Thin, ThinSide};
-pub use fillet::{Continuity, FilletDef, FilletSetDef, FilletSizeDef, MidRadius, VariableLaw};
+pub use fillet::{
+    Continuity, CurvatureSection, FilletDef, FilletSetDef, FilletSizeDef, MidRadius, VariableLaw,
+};
 pub use geom_ref::{GeomRef, PathRef, Want};
 pub use hole::{HoleDef, HoleExtent, HoleKind, HolePlacement, HoleThread, SketchPoint};
 pub use reference::{ExtentObject, FaceRef};
@@ -473,6 +475,10 @@ pub use offset_curve::OffsetCurveDef;
 // Pocket Insert (mitcad#3672): one seated joint and its pocket and slot.
 pub mod pocket_insert;
 pub use pocket_insert::PocketInsertDef;
+// Composite Curve: curves of sketches, edges and curve features joined end
+// to end into one curve feature (mitcad#3866).
+pub mod composite_curve;
+pub use composite_curve::{CompositeCurveDef, CompositePick, CurveRun, curve_run};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -722,6 +728,8 @@ feature_types! {
     // Curve on Face and Offset Curve (mitcad#3532).
     CurveOnFace(CurveOnFaceDef), OffsetCurve(OffsetCurveDef),
     PocketInsert(PocketInsertDef),
+    // Composite Curve (mitcad#3866).
+    CompositeCurve(CompositeCurveDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -853,7 +861,7 @@ impl FeatureDef {
     /// Curve (mitcad#1405), a Helix Curve (mitcad#1777), an Isoparametric
     /// Curve (mitcad#2522), a Blend Curve (mitcad#3116), a Reference Edges
     /// (mitcad#3200), a 3D Equation Curve (mitcad#3222), a Curve on Face or
-    /// an Offset Curve (mitcad#3532).
+    /// an Offset Curve (mitcad#3532), a Composite Curve (mitcad#3866).
     pub fn makes_curve(&self) -> bool {
         matches!(
             self,
@@ -865,6 +873,7 @@ impl FeatureDef {
                 | FeatureDef::EquationCurve(_)
                 | FeatureDef::CurveOnFace(_)
                 | FeatureDef::OffsetCurve(_)
+                | FeatureDef::CompositeCurve(_)
         ) || self.cosmetic_weld()
             // A Move of curves (mitcad#3223): the moved curves are its own.
             || matches!(self, FeatureDef::Move(m) if !m.curves.is_empty())
@@ -1066,6 +1075,11 @@ pub struct FeatureOutput<S> {
     /// Where Plane Along Path's path begins and ends as the plane reaches
     /// them (mitcad#3529): its preview's markers at Distance 0 and 1.
     pub path_limits: Option<construction::PathLimits>,
+    /// The 3D Equation Curve each piece of `curve` is made from, in the
+    /// order of its pieces, where any is (a Composite Curve's,
+    /// mitcad#3866): what a path along the curve checks those pieces with
+    /// (`path::equation_sources`). None: no piece is.
+    pub(crate) curve_equations: Option<Vec<Option<path::EquationSource>>>,
 }
 
 impl<S> Default for FeatureOutput<S> {
@@ -1092,6 +1106,7 @@ impl<S> Default for FeatureOutput<S> {
             made_from: BTreeMap::new(),
             router: None,
             path_limits: None,
+            curve_equations: None,
         }
     }
 }

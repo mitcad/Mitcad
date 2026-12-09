@@ -35,7 +35,7 @@ use super::geometry::dot as dot2;
 use super::geometry::{Curve2, P2, add, angle_after, dist, norm, scale, sub};
 use super::solve::{SolveError, Solved};
 use super::successor::{self, Successor};
-use super::{Entity, EntityKind, Projection, Ref};
+use super::{DimensionKind, Entity, EntityKind, Projection, Ref};
 use crate::datum::DatumPlane;
 use crate::def::SketchDef;
 use crate::ids::{BodyUid, EntityUid};
@@ -440,6 +440,11 @@ pub struct Joined {
     /// The new curves left out as the same as one in the sketch, with that
     /// curve: (left out, in the sketch).
     pub same: Vec<(EntityUid, EntityUid)>,
+    /// The sketch's entities the projection uses instead of new ones
+    /// (mitcad#3836): the curves it left out as the same, and the points
+    /// its new curves end on or its new points joined. What takes back
+    /// another projection keeps them, so that this one stays whole.
+    pub reused: BTreeSet<EntityUid>,
 }
 
 /// The entities of the sketch a new projection may join
@@ -744,6 +749,13 @@ pub fn join_existing(
     let used: BTreeSet<EntityUid> = out.entities.iter().flat_map(|e| e.kind.points()).collect();
     out.entities
         .retain(|e| !e.is_point() || used.contains(&e.id) || !fresh_used.contains(&e.id));
+    // The sketch's own entities it uses (mitcad#3836): the curves kept in
+    // place of new ones, and the points the new ones were joined to.
+    let old = |id: &EntityUid| index.get(*id).is_some();
+    out.reused = out.same.iter().map(|(_, kept)| *kept).collect();
+    out.reused
+        .extend(map.keys().map(|p| resolve(&map, *p)).filter(old));
+    out.reused.extend(used.iter().copied().filter(old));
     out
 }
 
@@ -2648,7 +2660,12 @@ fn flipped(before: &BTreeMap<EntityUid, f64>, now: &BTreeMap<EntityUid, f64>) ->
 }
 
 /// The steps of [`solve_followed`]: one for each tenth of the sketch's
-/// size the farthest point moves, at most 16.
+/// size the farthest point moves, at most 16. A step also moves less than
+/// half the shortest aligned distance its driving dimensions hold between
+/// two points (mitcad#3766): such a distance has no side, and a point held
+/// 0.5 mm from the end of a projected line that moved 1.2 mm in a step
+/// came out 0.5 mm on the other side of it, off the line's piece, and the
+/// triangle it closed was no profile any more.
 fn follow_steps(def: &SketchDef, followed: &SketchDef) -> usize {
     let at = |e: &Entity| match e.kind {
         EntityKind::Point { at } => Some(at),
@@ -2671,7 +2688,23 @@ fn follow_steps(def: &SketchDef, followed: &SketchDef) -> usize {
     if !(size.is_finite() && size > 0.0) {
         return 1;
     }
-    ((farthest / (0.1 * size)).ceil() as usize).clamp(1, 16)
+    let points: HashMap<EntityUid, P2> = def
+        .entities
+        .iter()
+        .filter_map(|e| Some((e.id, at(e)?)))
+        .collect();
+    let reach = def
+        .dimensions
+        .iter()
+        .filter(|d| d.value.is_some())
+        .filter_map(|d| match d.kind {
+            DimensionKind::Distance { a, b } => Some(dist(*points.get(&a)?, *points.get(&b)?)),
+            _ => None,
+        })
+        .filter(|d| *d > 1e-6)
+        .fold(f64::INFINITY, f64::min);
+    let step = (0.1 * size).min(0.5 * reach);
+    ((farthest / step).ceil() as usize).clamp(1, 16)
 }
 
 fn solve_in_steps(

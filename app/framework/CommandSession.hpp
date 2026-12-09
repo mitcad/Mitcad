@@ -29,11 +29,14 @@
 #include "AutoOperationPolicy.hpp"
 #include "Command.hpp"
 #include "CommandPanel.hpp"
+#include "EventFilterGuard.hpp"
 #include "NoticeLevel.hpp"
 #include "PreviewHold.hpp"
 #include "SectionPreview.hpp"
 #include "mitcad/geometry/item_origin.hpp"
 #include "mitcad_bridge/lib.h"
+
+class QMouseEvent;
 
 namespace mitcad {
 
@@ -289,6 +292,14 @@ public:
   // panel's message shows the refusal, in the hover's colour while the
   // pointer is over it (`hovered`); none clears them.
   virtual void sketchConflict(const QStringList& /*items*/, bool /*hovered*/) {}
+
+  // A tutorial step that holds the panel's confirmation (mitcad#3862,
+  // docs/tutorials.md "Holding OK"): asked by CommandSession::commit at
+  // each OK, Enter, Shift-click on OK and the AppKit form's OK; true when
+  // the host holds it back now (it reports the attempt itself). The session
+  // then commits nothing, requests no later commit and keeps its inputs,
+  // its preview and its Cancel.
+  virtual bool commitHeld(const CommandSession& /*session*/) { return false; }
 };
 
 // A feature command from start to OK or Cancel: its inputs' state and
@@ -594,11 +605,35 @@ public:
   // The inputs as they are, whether OK can run (`ready`, else `message`),
   // the last preview's outcome and the panel's messages (shownState).
   QJsonObject scriptState();
+  // The panel's inputs as a tutorial page reads them (mitcad#3862,
+  // docs/tutorials.md "The open panel"): {"command": id, "inputs": {key:
+  // value}} of the inputs the panel shows now, from the same inputs as
+  // scriptState: a value as its quantity ("30 mm" in mm, "45 deg" in
+  // degrees, a plain number; null while it does not evaluate), a choice by
+  // its id when the command's own list of choices has it, a check or flip
+  // as true or false, a selection as how many it holds. No text input, no
+  // expression, no names of picks, no list of choices made from the design
+  // or files.
+  QJsonObject tutorialState() const;
+  // What the panel shows of its OK and of the whole panel, in global
+  // coordinates (a tutorial step's OK target, mitcad#3862;
+  // CommandPresenter::okShownRect, shownRect).
+  QRect okShownRect() const { return m_presenter != nullptr ? m_presenter->okShownRect() : QRect(); }
+  QRect panelShownRect() const { return m_presenter != nullptr ? m_presenter->shownRect() : QRect(); }
   // Where a click on an input lands in the host window (live MCP's
   // ui_click, mitcad#1735; CommandPresenter::inputPlace); none without a
   // frontend that tells.
   std::optional<QPoint> inputPlace(const QString& key) const {
     return m_presenter != nullptr ? m_presenter->inputPlace(key) : std::nullopt;
+  }
+  // What the panel shows of an input's control, in global coordinates, and
+  // the page scrolled to show it (a tutorial step's target, mitcad#3801;
+  // CommandPresenter::inputShownRect, revealInputInView).
+  QRect inputShownRect(const QString& key) const {
+    return m_presenter != nullptr ? m_presenter->inputShownRect(key) : QRect();
+  }
+  bool revealInputInView(const QString& key) {
+    return m_presenter != nullptr && m_presenter->revealInputInView(key);
   }
   // A measurement of the history shown again (mitcad#648,
   // CommandSessionScript.cpp): the choices as given, as if chosen, then
@@ -923,6 +958,17 @@ private:
   // one would. False when none takes it.
   bool reverseByKey(int key, bool probe);
   int m_applied = 0; // OKs of a command that repeats
+  // Picks applied at once (CommandDef::appliesEachPick, mitcad#3836): each
+  // pick in the input's order with the answers of the commands it ran.
+  // applyPicks runs the new picks of selection input `key` and takes back
+  // those no longer in it; each counts in m_applied.
+  struct AppliedPick {
+    SelectionItem item;
+    QJsonArray answers;
+  };
+  QVector<AppliedPick> m_appliedPicks;
+  bool m_applyingPicks = false;
+  void applyPicks(const QString& key);
   // The box at the cursor of a value input with InputDef::cursorBox
   // (mitcad#375): made with the panel, moved with the mouse over the view,
   // its text in step with the input's (the report's "cursor" text while
@@ -945,8 +991,43 @@ private:
   // field over the view at `at` (the view's coordinates) that edits value
   // input `key` as its panel field does; Enter or a click elsewhere keeps
   // what was typed, Esc puts the value back (`keep` false).
-  void openValueBox(const QString& key, const QPoint& at);
-  void closeValueBox(bool keep);
+  //
+  // The same field opens for a click on an arrow or a ring without a drag
+  // (ManipulatorOverlay::handleClicked, mitcad#3828), `overBox` false: it
+  // is placed beside the knob (ManipulatorOverlay::editorPlace). Either way
+  // it is wide enough for an expression, takes the panel field's parameter
+  // suggestions, fx list, name = value and Add User Parameter…
+  // (ParameterField), and the panel's label of the value shows that it is
+  // edited in the view (CommandPresenter::setInputEditedInView) until it
+  // closes. A press in the 3D View outside it, not on a handle, keeps what
+  // was typed and is taken by it (no pick); Enter and that press give the
+  // panel's field the keyboard, as Esc does after putting the value back.
+  // Its parameter list, Add User Parameter… and Edit Formula keep it open.
+  void openValueBox(const QString& key, const QPoint& at, bool overBox = true);
+  // `focusField`: the panel's field of the value takes the keyboard after
+  // (Enter, Esc, a press in the view); not when the keyboard went to
+  // another control.
+  void closeValueBox(bool keep, bool focusField = false);
+  // A press in the 3D View while the value box is open (mitcad#3828):
+  // true when taken (the box closed or kept open while its text is no
+  // value), false when it goes on to a handle.
+  bool valueBoxViewPress(const QMouseEvent& press);
+  EventFilterGuard m_valueBoxViewFilter{this};
+  bool m_valueBoxSwallowRelease = false; // the press that closed it: its release too
+  // The panel's field of a handle released after a drag takes the keyboard
+  // with its whole text selected (mitcad#3828, GitHub #1322): once the drag's
+  // last value is in it (a value waiting for the model, numericInputAction,
+  // first). Not when the keyboard went elsewhere meanwhile, another drag
+  // began, the value box opened, or the field is hidden or disabled.
+  void dragReleased(const QString& key);
+  void handOffDragFocus();
+  // Whether value input `key` has a field of its own that may take the
+  // keyboard: shown (its conditions), enabled (its definition's
+  // InputDef::enabled and the presenter's). The value editor opens and the
+  // handoff goes only to such a field (mitcad#3828, mitcad#3917).
+  bool fieldTakesKeyboard(const QString& key) const;
+  QString m_dragFocusKey;
+  QPointer<QWidget> m_dragFocusFrom; // what had the keyboard at the release
   // Tab in the field: the next handle's value box (`back`: the previous).
   void stepValueBox(bool back);
   // Up, Down or the wheel in the field (mitcad#2327): its plain value

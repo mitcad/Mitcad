@@ -22,7 +22,13 @@
 //!   point with the frame (counted, the item `partial`). A side on a
 //!   component of another document (an empty component here) is fixed
 //!   geometry of that component with the file's frame (counted). A side
-//!   inside a component of another document is left out.
+//!   inside a component of another document whose occurrences are not
+//!   here (its document not linked) goes on the occurrence of that
+//!   component in this design (mitcad#3923): the placement the file keeps
+//!   with the side's faces and edges (`_f3d.context`, where the occurrence
+//!   they were picked in is before the item) tells where the side's own
+//!   occurrence is in it, and its frame and point are taken there; without
+//!   that placement the side is left out.
 //! - **Rows.** Side two is the row's `a`, side one its `b` (the file
 //!   measures side two's plane from side one's), except that a point or an
 //!   axis on a plane is `a` and the plane `b` (whichever side the plane is
@@ -40,8 +46,13 @@
 //!   - an angle: `angle`.
 //!
 //!   `flip` and the offset's sign are those of the references as MitCad
-//!   resolves them where the file places the occurrences (the
-//!   `constraint_row` query's measures): a face's normal may point the
+//!   resolves them where the file places the occurrences right after the
+//!   item (the `constraint_row` query's frames, each moved from where the
+//!   replay has its path's occurrences before the item to where the file
+//!   places them after it, then measured; mitcad#3937: before the item an
+//!   occurrence an earlier captured position holds is where that position
+//!   puts it and the others where the file places them at its end, so two
+//!   sides were measured in different states): a face's normal may point the
 //!   other way than the file's frame, and the file's sense `either` is
 //!   one of the two there. Planes and circles must be parallel there, and
 //!   the offset the parameter or its negative (within [`HELD`]), else the
@@ -55,7 +66,8 @@
 use serde_json::{Map, Value, json};
 
 use mitcad_dump::{Reference as ParamRef, TimelineItem};
-use mitcad_model::constraints::RowReference;
+use mitcad_model::assembly::inverse;
+use mitcad_model::constraints::{Geo, RowReference};
 use mitcad_model::datum::{CurveGeometry, Datum, DatumPoint, SurfaceGeometry};
 use mitcad_model::features::{FrameOverride, GeomRef};
 use mitcad_model::{ComponentUid, OccurrenceUid, TopoName, Transform};
@@ -65,7 +77,10 @@ use mitcad_import_replay::frames::FrameEntity;
 use mitcad_import_replay::report::Outcome;
 use mitcad_import_replay::{Candidate, ImportKernel, Importer, InputProvenance};
 
-use crate::joints::{ANGULAR, Joints, LINEAR, detail, frame, parts, path_text, same_sides, vec3};
+use crate::joints::{
+    ANGULAR, Joints, LINEAR, detail, frame, matrix, outer_levels, parts, path_text, same_sides,
+    vec3,
+};
 
 use mitcad_vec3::Vec3;
 
@@ -204,9 +219,27 @@ pub trait Relationships<K: ImportKernel> {
     /// A relationship item: its constraints as one constraint set.
     fn relationship_item(&mut self, at: usize, index: i64, item: &TimelineItem);
 
-    /// A row's definition in its component, or why it is left out.
-    fn relation_row(&self, item: &TimelineItem, row: &Value)
-    -> Result<(ComponentUid, Row), String>;
+    /// A row's definition in its component, or why it is left out; the
+    /// item is at timeline index `index`.
+    fn relation_row(
+        &self,
+        item: &TimelineItem,
+        index: i64,
+        row: &Value,
+    ) -> Result<(ComponentUid, Row), String>;
+
+    /// A row's side (`occurrenceOne` with `entitiesOne`, or `Two`): the
+    /// component its path starts in and its path; for a side inside a
+    /// component of another document whose occurrences are not here, the
+    /// path down to that component's occurrence and where the file has the
+    /// side's own occurrence in it (mitcad#3923).
+    fn row_side(
+        &self,
+        item: &TimelineItem,
+        index: i64,
+        row: &Value,
+        side: usize,
+    ) -> Result<(ComponentUid, Vec<OccurrenceUid>, Option<Transform>), String>;
 
     /// Adds a constraint set to `component`; kept when every occurrence
     /// stays where it was, where the file places it after the item or
@@ -221,13 +254,15 @@ pub trait Relationships<K: ImportKernel> {
     ) -> Result<mitcad_model::FeatureUid, String>;
 
     /// What the `constraint_row` query measures between two references
-    /// where the occurrences are (mitcad#778: asked of the model, without
-    /// the api).
+    /// (mitcad#778: asked of the model, without the api), with their
+    /// frames where the file places the occurrences of their paths right
+    /// after the item at timeline index `index` (mitcad#3937).
     fn measures(
         &self,
         component: ComponentUid,
-        a: &Value,
-        b: &Value,
+        a: (&Value, &[OccurrenceUid]),
+        b: (&Value, &[OccurrenceUid]),
+        index: i64,
     ) -> Result<Map<String, Value>, String>;
 
     /// The reference for one of the file's frames on a side.
@@ -286,7 +321,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         let mut ready: Vec<(usize, Row)> = Vec::new();
         let mut reasons: Vec<String> = Vec::new();
         for (k, row) in rows.iter().enumerate() {
-            match self.relation_row(item, row) {
+            match self.relation_row(item, index, row) {
                 Ok((c, r)) if component.is_none_or(|x| x == c) => {
                     component = Some(c);
                     ready.push((k, r));
@@ -367,6 +402,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
     fn relation_row(
         &self,
         item: &TimelineItem,
+        index: i64,
         row: &Value,
     ) -> Result<(ComponentUid, Row), String> {
         let kind = row["type"]
@@ -394,10 +430,8 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         if n < 2 || geometry.len() != n {
             return Err("its geometry was not decoded".to_owned());
         }
-        let (component, one) =
-            self.occurrence_path(item, &row["occurrenceOne"], "side one's occurrence")?;
-        let (component_two, two) =
-            self.occurrence_path(item, &row["occurrenceTwo"], "side two's occurrence")?;
+        let (component, one, inside_one) = self.row_side(item, index, row, 0)?;
+        let (component_two, two, inside_two) = self.row_side(item, index, row, 1)?;
         if component != component_two {
             return Err("its sides start in different components".to_owned());
         }
@@ -416,10 +450,43 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         ];
         // The frame's side: a centring's first two are side one's.
         let side_of = |k: usize| if n == 4 { k / 2 } else { k };
+        let inside = [inside_one, inside_two];
         let mut refs = Vec::new();
         for k in 0..n {
             let side = &sides[side_of(k)];
-            refs.push(self.reference(side, geometry[k], &frames[k], points.get(k).copied())?);
+            // A side inside a component of another document: its frame
+            // and point in the occurrence of that component.
+            let (frame, point) = match &inside[side_of(k)] {
+                Some(t) => (
+                    t.after(&frames[k]),
+                    points.get(k).map(|p| t.apply_point(*p)),
+                ),
+                None => (frames[k], points.get(k).copied()),
+            };
+            refs.push(self.reference(side, geometry[k], &frame, point)?);
+            if mitcad_import_replay::tracing() {
+                // Each side's path, its frame where the replay and the file
+                // place the occurrences, and the geometry found for it.
+                let a = self.doc.assembly();
+                let names: Vec<String> = side.path.iter().map(|o| a.occurrence_name(*o)).collect();
+                let [o, _, _, z] = parts(&frame);
+                let now = self.doc.path_transform(&side.path);
+                let after = self.path_world(&side.path, index, true);
+                eprintln!(
+                    "import: relationship row side {} ({}): path {names:?} ends in {}; frame \
+                     origin {o:?} z {z:?}, point {:?}; world origin before the item {:?} z \
+                     {:?}, where the file places it after the item {:?} z {:?}; reference {}",
+                    side_of(k) + 1,
+                    geometry[k].as_str(),
+                    a.name(side.end),
+                    point,
+                    now.apply_point(o),
+                    now.apply_vector(z),
+                    after.apply_point(o),
+                    after.apply_vector(z),
+                    refs[k].origin
+                );
+            }
         }
         let fixed = refs.iter().filter(|r| r.fixed).count();
         let inserted = refs.iter().filter(|r| r.inserted).count();
@@ -452,7 +519,12 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 };
                 def.insert("a".into(), r(a));
                 def.insert("b".into(), r(b));
-                let measures = self.measures(component, &r(a), &r(b))?;
+                let measures = self.measures(
+                    component,
+                    (&r(a), &sides[a].path),
+                    (&r(b), &sides[b].path),
+                    index,
+                )?;
                 let angle = measures.get("angle").and_then(Value::as_f64).unwrap_or(0.0);
                 let same_way = angle < std::f64::consts::FRAC_PI_2;
                 let row_type = match (kind, pair) {
@@ -556,6 +628,51 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         ))
     }
 
+    fn row_side(
+        &self,
+        item: &TimelineItem,
+        index: i64,
+        row: &Value,
+        side: usize,
+    ) -> Result<(ComponentUid, Vec<OccurrenceUid>, Option<Transform>), String> {
+        let (key, entities, label) = match side {
+            0 => ("occurrenceOne", "entitiesOne", "side one's occurrence"),
+            _ => ("occurrenceTwo", "entitiesTwo", "side two's occurrence"),
+        };
+        let why = match self.occurrence_path(item, &row[key], label) {
+            Ok((component, path)) => return Ok((component, path, None)),
+            Err(why) if why.contains("inside a component of another document") => why,
+            Err(why) => return Err(why),
+        };
+        // The occurrence of this design the side is inside, and the
+        // placement the file keeps with the side's faces and edges: where
+        // the occurrence they were picked in is, in the item's component,
+        // before the item (SCHEMA.md, `_f3d.context`).
+        let Some(outer) = outer_levels(&row[key]) else {
+            return Err(why);
+        };
+        let Some(context) = row[entities].as_array().and_then(|list| {
+            list.iter()
+                .find_map(|e| e.pointer("/_f3d/context").and_then(matrix))
+        }) else {
+            return Err(why);
+        };
+        let (component, path) = self.occurrence_path(item, &outer, label)?;
+        let a = self.doc.assembly();
+        let before = path.iter().fold(Transform::IDENTITY, |t, o| {
+            let stored = a
+                .occurrence(*o)
+                .map_or(Transform::IDENTITY, |x| x.transform);
+            t.after(
+                &self
+                    .captures
+                    .placement_after(a, *o, index - 1)
+                    .unwrap_or(stored),
+            )
+        });
+        Ok((component, path, Some(inverse(&before).after(&context))))
+    }
+
     fn add_held(
         &mut self,
         def: &Value,
@@ -598,8 +715,9 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
     fn measures(
         &self,
         component: ComponentUid,
-        a: &Value,
-        b: &Value,
+        (a, a_path): (&Value, &[OccurrenceUid]),
+        (b, b_path): (&Value, &[OccurrenceUid]),
+        index: i64,
     ) -> Result<Map<String, Value>, String> {
         let references = |e: String| format!("its references: {e}");
         if !self.doc.assembly().exists(component) {
@@ -614,8 +732,24 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             .doc
             .constraint_row(component, &a.reference(), &b.reference(), None, None, None)
             .map_err(references)?;
-        Ok(row
-            .measures
+        // The query resolves the references where the replay has the
+        // occurrences before the item, which mixes states: an occurrence an
+        // earlier captured position holds is where that position puts it,
+        // the others where the file places them at its end (mitcad#3937:
+        // a part inside a sub-assembly at its final placement, the rail
+        // it sits on where an earlier captured position holds it, every
+        // row between them off by the same 254 mm). Each frame is taken
+        // back into its path's end and placed where the file places the
+        // path's occurrences right after the item, both sides in the one
+        // state the file's rows hold in.
+        let placed = |geo: &Geo, path: &[OccurrenceUid]| Geo {
+            frame: self
+                .path_world(path, index, true)
+                .after(&inverse(&self.doc.path_transform(path)).after(&geo.frame)),
+            ..*geo
+        };
+        let (a, b) = (placed(&row.a, a_path), placed(&row.b, b_path));
+        Ok(mitcad_model::constraints::measures(&a, &b)
             .iter()
             .map(|(k, v)| ((*k).to_owned(), json!(v)))
             .collect())

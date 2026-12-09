@@ -21,7 +21,18 @@ expect-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 expect-command-enabled sketch.constraint.symmetric true
 
-# 1. The two end pairs of the lines about the origin.
+# 1. The two end pairs of the lines about the origin. Zoomed out from the
+#    fit so that p4 (25, 15), toward the view's top right, stays clear of
+#    the orientation cube's corner and the controls in it (mitcad#3926: a
+#    control beside the cube took that click, and Symmetry never got it).
+#    The zoom glides over the next frames (the wrapper keeps smooth zoom
+#    on): its end, zoomed out by the three notches, is waited for, so the
+#    picks below never find the view at the fit or still on its way out.
+wait-idle
+mark
+wheel 50 50 -3
+wait-log '^View wheel zoom (glided|glide finished at once): 1 wheel step[(]s[)] over [0-9]+ frame[(]s[)], zoom factor 0[.]6[0-9]+$' 30
+wait-idle
 mark
 key shift+s
 wait-log '^Sketch tool Symmetry$'
@@ -41,7 +52,10 @@ expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=p3.axis '^p\d
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=p4.axis '^p\d+$'
 screenshot '${MITCAD_TEST_WORK}/sketch-symmetry-center.png'
 
-# 2. A circle is neither a line to mirror about nor a center point.
+# 2. A circle is neither a line to mirror about nor a center point. The fit
+#    again, so the small circles' sides lie well away from their centers.
+key F6
+wait-idle
 mark
 sketch-click 18 -15
 sketch-click -12.5 14

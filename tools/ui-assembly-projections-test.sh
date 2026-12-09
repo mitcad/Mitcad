@@ -54,7 +54,7 @@ projections() {
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "$name: the assembly projections driver timed out"; exit 1; }
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
   UI_RUNNER=""
-  ui_expect_log 'Project: Link to Assembly = on' "$name: Link to Assembly shown for the assembly's face and checked"
+  ui_expect_log 'Project with Options…: Link to Assembly = on' "$name: Link to Assembly shown for the assembly's face and checked"
   ui_expect_log 'Update Assembly Projections from holder.mitcad: 0 sketches updated' \
     "$name: Update Assembly Projections from the command search"
   ui_expect_log 'Froze projected geometry: ' "$name: Freeze Projection from the context menu"

@@ -210,8 +210,8 @@ struct Manipulator {
   // other commands' handles keep 34 px, 70 px and 9 px, so that they take
   // no click they did not take before (a BUILD side click flush with a
   // part's end). A large arrow seen end-on (within about 15 degrees of the
-  // view direction) takes no press and is drawn fainter
-  // (ManipulatorOverlay::seenEdgeOn).
+  // view direction) takes no press and is not drawn while so seen
+  // (ManipulatorOverlay::seenEdgeOn; drawn fainter before mitcad#3895).
   bool large = false;
   // Ring: drawn round geometry this many millimetres from its origin (an
   // image reference's half diagonal, mitcad#1747), an arrow's length and
@@ -261,8 +261,8 @@ struct Manipulator {
 // where the next copy of the originals lies (`starts`), so that a drag
 // moves that copy and sets its Spacing by how far the pointer goes along
 // the arrow; it steps by the grid only (`snapsToGeometry` off), not onto
-// the copies it moves. An arrow whose Quantity is 1 is drawn faint and
-// takes no drag: it only shows where those copies would go.
+// the copies it moves. An arrow whose Quantity is 1 would move no copy: it
+// is not drawn and takes no drag (mitcad#3895; drawn faint before).
 struct SketchHandle {
   std::array<double, 2> at{};
   QString x;     // the value input along the first arrow (the sketch's x axis)
@@ -275,7 +275,7 @@ struct SketchHandle {
   // Where each arrow starts; none: both at `at`.
   std::optional<std::array<std::array<double, 2>, 2>> starts;
   bool square = true;              // the square between the arrows, which drags both
-  std::array<bool, 2> faint{};     // an arrow shown faint, as a hint only
+  std::array<bool, 2> hidden{};    // an arrow that drags nothing: not drawn, takes no press
   bool snapsToGeometry = true;     // a drag snaps onto points and curves, else to the grid only
   QString dragHint;                // the hint while it is dragged; empty: Move/Copy's
 };
@@ -349,6 +349,10 @@ struct PreviewMarker {
   // that it reads as information, not as a handle (Plane Along Path's
   // "Plane normal", mitcad#3529); off: the arrow alone.
   bool captioned = false;
+  // With captioned: the caption's text where it is not the label, which
+  // the log keeps (a construction plane's normal, logged as "normal" and
+  // captioned Plane normal, mitcad#3895); empty: the label.
+  QString caption{};
 };
 
 // An InputNote action's "icon" that shows it as a link (mitcad#655): after
@@ -727,7 +731,9 @@ struct InputDef {
   QVector<QPair<QString, QString>> choices;
   QString defaultChoice;
   // Choice: options that follow other inputs (a thread's sizes follow its
-  // standard, P9); `choices` when unset.
+  // standard, P9); `choices` when unset. The panel shows their labels as
+  // given, not through the context Choice: the command translates its own
+  // words and leaves the user's (a hole preset's name, mitcad#3934) as typed.
   std::function<QVector<QPair<QString, QString>>(const CommandState&)> choicesFor;
   // Called after the user changed an object, a selection, a choice, a value (typed, or dragged by
   // its handle) or a text: sets the inputs that follow it (a new thread
@@ -857,6 +863,10 @@ struct InputDef {
 
   // Check and Flip.
   bool defaultChecked = false;
+  // Check: the default read when the panel opens, instead of
+  // defaultChecked (mitcad#3836: Project with Options…'s Projection Link
+  // from Preferences › Sketch).
+  std::function<bool()> defaultCheckedNow;
   // Flip: an action, not a setting (mitcad#3416: Extrude's Flip Start
   // Offset): the button does not stay pressed and each click (or each set
   // by a script, true or false) calls onChange once, which changes other
@@ -1040,6 +1050,11 @@ struct InputDef {
   // radius above 0). What is typed is checked by the model as before.
   double stepMinimum = -std::numeric_limits<double>::infinity();
   bool stepAboveMinimum = false;
+  // Value: whether the steps stay above stepMinimum in a state, where that
+  // follows other inputs (mitcad#3850: a Variable fillet's Radius and End
+  // Radius step down to 0, a Constant one's stays above it); none:
+  // stepAboveMinimum. stepAboveIn reads it.
+  std::function<bool(const CommandState&)> stepAboveMinimumWhen;
   // A slider beside a value field (mitcad#1713: Let It Hang's Damping), for
   // a unitless value: its range and the decimals a drag writes into the
   // field, which it sets as typing would; it follows the field's value. None
@@ -1471,6 +1486,15 @@ struct InputDef {
     stepAboveMinimum = above;
     return *this;
   }
+  // The steps' minimum, above it or at it as `above` says in the state
+  // (stepAboveMinimumWhen, mitcad#3850). (A name of its own: a lambda
+  // without captures would convert to withStepMinimum's bool too.)
+  InputDef& withStepMinimumAboveWhen(double least, std::function<bool(const CommandState&)> above) {
+    stepMinimum = least;
+    stepAboveMinimum = true;
+    stepAboveMinimumWhen = std::move(above);
+    return *this;
+  }
   InputDef& withCompleteRowsPreviewed() {
     previewCompleteRows = true;
     return *this;
@@ -1501,6 +1525,11 @@ struct InputDef {
   }
   // The label shown in a state (labelFor).
   QString labelIn(const CommandState& state) const { return labelFor ? labelFor(state) : label; }
+  // Whether the steps stay above stepMinimum in a state
+  // (stepAboveMinimumWhen, mitcad#3850).
+  bool stepAboveIn(const CommandState& state) const {
+    return stepAboveMinimumWhen ? stepAboveMinimumWhen(state) : stepAboveMinimum;
+  }
   bool accepts(const SelectionItem& item) const;
   // What a selection input takes in a state (filterNow, testNow).
   SelectFilter filterIn(const CommandState& state) const;
@@ -1687,6 +1716,15 @@ struct Built {
   // whole batch is taken back and the panel stays open with its picks.
   // Not for an edit.
   QVector<QJsonObject> more{};
+  // The preview computes `more` too, each after the one before
+  // (mitcad#3829: Fillet and Chamfer on the edges of several bodies, a
+  // feature for each body): every body of the batch is drawn, and OK waits
+  // until all of them compute.
+  bool previewMore = false;
+  // What each definition works on, in words a person reads ("Body2"):
+  // `def`'s first, then those of `more`. A failure of the batch's preview
+  // or of its OK starts with the name of the definition it is about.
+  QStringList names{};
 
   static Built of(const QJsonObject& definition) { return {definition, QString(), QString(), QString(), QString()}; }
   static Built failure(const QString& message, const QString& input = QString()) {
@@ -2031,6 +2069,21 @@ struct CommandDef {
   // named Close: what was applied stays; else it closes.
   std::function<bool(CommandState&, const CommandContext&)> apply;
   bool repeats = false;
+  // Sketch commands whose picks apply at once (mitcad#3836, GitHub
+  // mitcad/Mitcad#1337: Project): each pick taken in the first selection
+  // input runs the commands `build` gives for it alone (a state with only
+  // that pick), as one undo step, and stays in the input; a second pick of
+  // it in the same run takes back what it added with the commands
+  // `takeBackPick` gives (one undo step). A pick the model refuses, or one
+  // that adds nothing, is not taken and leaves the others as they are.
+  // Nothing is previewed; OK, Esc, a plain right-click in the view and
+  // another sketch command end it, keeping what was applied.
+  bool appliesEachPick = false;
+  // appliesEachPick: the commands that take back what one pick added, from
+  // the answers its commands gave and those of the picks still applied
+  // (what they reused stays); empty when it added nothing.
+  std::function<QJsonArray(const QJsonArray& answers, const QVector<QJsonArray>& kept, const CommandContext&)>
+      takeBackPick;
   // Editing a feature with `apply` (mitcad#1812: a derived part's panel,
   // whose edit is BUILD's or the component's own command): the timeline
   // stays where it is, the feature is not rolled back, and `apply` runs the

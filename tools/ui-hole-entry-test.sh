@@ -14,8 +14,11 @@
 #   2. Floating: the dimensions in the view take typed values. Distance
 #      2's value clicked, 25 typed and Esc: the box closes and 20 is back.
 #      Depth's value clicked, 12 and Enter: Depth is 12 and the preview
-#      follows. Depth's again, "abc": the box turns to the error colour,
+#      follows. Depth's again, "12 +": the box turns to the error colour,
 #      Enter is refused (the box stays, the command too), Esc puts 12 back.
+#      (A text that is no value and no name: since mitcad#3828 the box has
+#      the panel field's parameter list, where an unknown name and Enter
+#      add a user parameter, as in every value field, mitcad#1723.)
 #      Depth's again, 10 and Enter. OK makes the hole 15 and 20 from the
 #      edges, 10 across and 10 deep (the volume of ui-create-test's hole).
 #   3. Floating (mitcad#1285): Hole at the top face's center, 10 across;
@@ -126,15 +129,15 @@ grep -q "^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") && ui_fail 
 ui_mark
 ui_step "Depth's value again"              ui_click_logged "Value box Hole depth"
 ui_expect_new "Value box Hole depth opened: 12" "the box opens with 12"
-ui_step "type abc"                         xdotool type --delay 40 -- "abc"
+ui_step "type 12 +"                        xdotool type --delay 40 -- "12 +"
 ui_sync
 ui_expect_new "Value box Hole depth invalid" "the box shows the error"
 ui_mark
 ui_step "Enter"                            ui_key Return
-ui_expect_new "Value box Hole depth refused: abc" "Enter refused"
+ui_expect_new "Value box Hole depth refused: 12 +" "Enter refused"
 ui_sync
 grep -q "Value box Hole depth closed\|^Done Hole\|^Added 1 hole" <(tail -n +"$UI_MARK" "$UI_LOG") &&
-  ui_fail "Enter closed the box or ended the command with abc"
+  ui_fail "Enter closed the box or ended the command with 12 +"
 echo "ok   the box stays open"
 ui_mark
 ui_step "Esc puts 12 back"                 ui_key Escape

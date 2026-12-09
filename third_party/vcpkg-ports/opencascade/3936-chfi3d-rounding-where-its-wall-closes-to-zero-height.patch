@@ -1,0 +1,231 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: an analytic rounding whose contact leaves its wall where the wall
+closes to zero height is cut to its end by the face beyond also where
+that face meets the cap's corner rounding at the end vertex instead of the
+cap (mitcad#3936).
+
+A reported body: a cap's straight edge along a wall rounded with 2, the
+wall a sliver under two roundings of 7 that come down onto the cap
+tangentially at the edge's two vertices. At one vertex the cap goes on
+beyond the rounding of 7; at the other the cap's corner is rounded with 1
+and that rounding's tangent line with the cap is the rounding of 7's own,
+so there the rounding of 7 meets the corner rounding along an edge and has
+no edge with the cap. ChFi3d_KPartCutToEnd cuts the analytic rounding by
+the face beyond (the rounding of 7) up to where its contact on the cap
+meets the edge Eq between the cap and that face at the vertex, prolonged
+beyond it. With no such edge at the second vertex it gave up; the walk
+built the end piece instead, ending on the vertex, and the singular corner
+there gave faces with self-intersecting wires and 60 mm3 more than the
+body (on a body 0.001 off, the cap a strip 0.001 wide between the two
+roundings, the cut was made and the result was the stored one).
+
+- ChFi3d_EndEdgeOnTangentFace: where B (the face beyond) has no edge with
+  the cap Fo at the vertex V, B's edge Eq at V whose other face Ft goes on
+  from Fo tangentially across an edge Et of Fo at V, Et and Eq straight
+  from V the opposite ways.
+- ChFi3d_KPartCutToEnd: with such an Eq the end must lie beyond V, at the
+  point Q where the cap's contact meets Eq's line, within Et; Eq is
+  prolonged to Q on Ft and B (B grows up to the cut), and Et is cut at Q
+  with the transition of a contact ending on an edge of its face, its
+  piece from Q to V given up on both sides (under the blend on Fo's side,
+  under Eq's prolongation on Ft's).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3936.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 136810a6..36218b01 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -12759,6 +12759,99 @@ static bool ChFi3d_HasSeam(const TopoDS_Face& F)
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_EndEdgeOnTangentFace
++// purpose  : For ChFi3d_KPartCutToEnd where face B has no edge with Fo at
++//            V: B's edge Eq at V (other than E) whose other face Ft goes on
++//            from Fo tangentially across an edge Et of Fo at V, Et leaving V
++//            on the line of Eq continued beyond V (both straight from V the
++//            opposite ways). A rounding of radius R on a cap whose corner
++//            is rounded with r, with a face B rounding a wall down onto the
++//            cap tangentially along the corner rounding's own tangent line
++//            (mitcad#3936): B meets the corner rounding Ft there, not the
++//            cap.
++//=======================================================================
++
++static bool ChFi3d_EndEdgeOnTangentFace(const TopoDS_Face&   B,
++                                        const TopoDS_Face&   Fo,
++                                        const TopoDS_Edge&   E,
++                                        const TopoDS_Vertex& V,
++                                        const ChFiDS_Map&    EFMap,
++                                        TopoDS_Edge&         Eq,
++                                        TopoDS_Face&         Ft,
++                                        TopoDS_Edge&         Et)
++{
++  // The direction along edge Ec away from V, where Ec is straight there.
++  const auto outOf = [&V](const TopoDS_Edge& Ec, gp_Vec& D) {
++    const BRepAdaptor_Curve aC(Ec);
++    if (aC.GetType() != GeomAbs_Line)
++    {
++      return false;
++    }
++    const double p = BRep_Tool::Parameter(V, Ec);
++    gp_Pnt       aP;
++    aC.D1(p, aP, D);
++    if (0.5 * (aC.FirstParameter() + aC.LastParameter()) < p)
++    {
++      D.Reverse();
++    }
++    return D.Magnitude() > gp::Resolution();
++  };
++  const auto atV = [&V](const TopoDS_Edge& Ec) {
++    for (TopExp_Explorer exv(Ec, TopAbs_VERTEX); exv.More(); exv.Next())
++    {
++      if (exv.Current().IsSame(V))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  for (TopExp_Explorer ex(B, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& Eb = TopoDS::Edge(ex.Current());
++    gp_Vec             aDb;
++    if (Eb.IsSame(E) || BRep_Tool::Degenerated(Eb) || !EFMap.Contains(Eb) || !atV(Eb) || !outOf(Eb, aDb))
++    {
++      continue;
++    }
++    TopoDS_Face Fb;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(Eb)); it.More(); it.Next())
++    {
++      if (!it.Value().IsSame(B))
++      {
++        Fb = TopoDS::Face(it.Value());
++      }
++    }
++    if (Fb.IsNull() || Fb.IsSame(Fo))
++    {
++      continue;
++    }
++    for (TopExp_Explorer exo(Fo, TopAbs_EDGE); exo.More(); exo.Next())
++    {
++      const TopoDS_Edge& Ec = TopoDS::Edge(exo.Current());
++      gp_Vec             aDc;
++      if (BRep_Tool::Degenerated(Ec) || !EFMap.Contains(Ec) || !atV(Ec) || !outOf(Ec, aDc))
++      {
++        continue;
++      }
++      bool onFb = false;
++      for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(Ec)); it.More(); it.Next())
++      {
++        onFb = onFb || it.Value().IsSame(Fb);
++      }
++      if (onFb && aDb.Angle(aDc) > M_PI - Precision::Angular() && ChFi3d::IsTangentFaces(Ec, Fo, Fb))
++      {
++        Eq = Eb;
++        Ft = Fb;
++        Et = Ec;
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ static bool ChFi3d_KPartCutToEnd(
+   TopOpeBRepDS_DataStructure&                                             DStr,
+   const occ::handle<ChFiDS_Spine>&                                        Spine,
+@@ -13033,6 +13126,16 @@ static bool ChFi3d_KPartCutToEnd(
+       Eq = Ec;
+     }
+   }
++  // (No such edge: B's edge at V on a face Ft that goes on from Fo
++  // tangentially across Fo's edge Et on Eq's line, ChFi3d_EndEdgeOnTangentFace.
++  // The end then lies on Et beyond V: Eq is prolonged on Ft and B up to it,
++  // and Et is cut there.)
++  TopoDS_Face Ft;
++  TopoDS_Edge Et;
++  if (Eq.IsNull() && !ChFi3d_EndEdgeOnTangentFace(B, Fo, E, V, EFMap, Eq, Ft, Et))
++  {
++    return false;
++  }
+   if (Eq.IsNull() || CO.IsNull())
+   {
+     return false;
+@@ -13138,7 +13241,7 @@ static bool ChFi3d_KPartCutToEnd(
+       }
+     }
+   }
+-  if (!found || (nGivenUp > 0 && !isPastV))
++  if (!found || (nGivenUp > 0 && !isPastV) || (!Ft.IsNull() && !isPastV))
+   {
+     return false;
+   }
+@@ -13149,6 +13252,41 @@ static bool ChFi3d_KPartCutToEnd(
+     tQ = ElCLib::InPeriod(tQ, aMid - 0.5 * CO->Period(), aMid + 0.5 * CO->Period());
+   }
+   const gp_Pnt Q = CO->Value(tQ);
++  // (Eq on Ft: the end within Et, the other contact meeting Fo's edge
++  // there; its parameter wEt on Et.)
++  double             wEt   = 0.;
++  TopAbs_Orientation aTrEt = TopAbs_FORWARD;
++  if (!Et.IsNull())
++  {
++    double                        ft = 0., lt = 0.;
++    const occ::handle<Geom_Curve> CEt = BRep_Tool::Curve(Et, ft, lt);
++    if (CEt.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_ProjectPointOnCurve aPrQ(Q, CEt, ft, lt);
++    if (aPrQ.NbPoints() == 0 || aPrQ.LowerDistance() > 10. * tol3d)
++    {
++      return false;
++    }
++    wEt = aPrQ.LowerDistanceParameter();
++    if (CEt->Value(ft).Distance(Q) <= 10. * tol3d || CEt->Value(lt).Distance(Q) <= 10. * tol3d)
++    {
++      return false;
++    }
++    // (The transition there as where the contact meets an edge of its
++    // face.)
++    TopoDS_Face FoF = Fo;
++    FoF.Orientation(TopAbs_FORWARD);
++    const TopoDS_Edge aEtInFo = edgeInFace(Et, FoF);
++    if (aEtInFo.IsNull())
++    {
++      return false;
++    }
++    const TopAbs_Orientation aTraO = FullEnd->Interference(opp).Transition();
++    aTrEt = isFirst ? TopAbs::Reverse(TopAbs::Compose(aTraO, aEtInFo.Orientation()))
++                    : TopAbs::Compose(aTraO, aEtInFo.Orientation());
++  }
+   // The section through Q: where the other contact's line comes nearest to
+   // the spine's point, on the end edge.
+   double wA = Spine->FirstParameter(eEnd), wB = Spine->LastParameter(eEnd);
+@@ -13533,12 +13671,20 @@ static bool ChFi3d_KPartCutToEnd(
+   {
+     // B grows up to the cut: Eq prolonged beyond V to VQ. The spine's edge
+     // at V lies under the blend up to V: cut at V with no side kept there.
+-    ChFi3d_ProlongEdgeBeyondVertex(DStr, Eq, V, VQ, wQ, Fo, B, tol3d);
++    ChFi3d_ProlongEdgeBeyondVertex(DStr, Eq, V, VQ, wQ, Ft.IsNull() ? Fo : Ft, B, tol3d);
+     TopoDS_Edge Es = Spine->Edges(eEnd);
+     Es.Orientation(TopAbs_FORWARD);
+     const int IE = DStr.AddShape(Es);
+     DStr.ChangeShapeInterferences(IE).Append(
+       ChFi3d_FilVertexInDS(TopAbs_EXTERNAL, IE, DStr.AddShape(V), BRep_Tool::Parameter(V, Es)));
++    if (!Et.IsNull())
++    {
++      // (Eq on Ft: Et is cut at VQ, where the other contact meets it, as
++      // the contact's end on an edge of Fo; its piece from VQ to V lies
++      // under the blend on Fo's side and under Eq's prolongation on Ft's.)
++      const int IEt = DStr.AddShape(Et);
++      DStr.ChangeShapeInterferences(IEt).Append(ChFi3d_FilVertexInDS(aTrEt, IEt, DStr.AddShape(VQ), wEt));
++    }
+   }
+   if (isFirst)
+   {

@@ -8,7 +8,9 @@
 // area and the cards over the view. From the keyboard (mitcad#3453): Tab
 // from the view reaches the Home button and then the handle, which shows
 // while it has the keyboard; its arrow keys move the corner a step of the
-// snap distance, Delete or Backspace puts it back. Split from OcctViewer.cpp, whose
+// snap distance, Delete or Backspace puts it back. The corner's Pan and Zoom
+// controls (mitcad#3794, OcctViewerCubeNavigate.cpp) move with it and are
+// never a Space move's start. Split from OcctViewer.cpp, whose
 // placements (placeHomeButton, placeCubeArrows, applyCubePlacement) use
 // the shared cubeMiddle().
 #include "OcctViewer.hpp"
@@ -350,7 +352,8 @@ bool OcctViewer::cubeMoveEvent(QObject* watched, QEvent* event) {
     }
     // Over the corner: on the view itself or one of the corner's own buttons,
     // not on another widget placed over the view (a panel's list).
-    bool cornerWidget = widget == this || widget == m_homeButton || widget == m_cubeHandle;
+    bool cornerWidget =
+        widget == this || widget == m_homeButton || widget == m_cubeHandle || isCubeNavigateControl(widget);
     for (const auto& arrow : m_cubeArrows) {
       cornerWidget = cornerWidget || widget == arrow.second;
     }
@@ -363,7 +366,9 @@ bool OcctViewer::cubeMoveEvent(QObject* watched, QEvent* event) {
     if (m_cubeMove) {
       return true; // another button during the move: the move's
     }
-    if (!ours || mouse->button() != Qt::LeftButton || m_nativeControls) {
+    // The cube's Pan and Zoom controls (mitcad#3794) take their press
+    // themselves, Space held or not: it pans or zooms, never moves the corner.
+    if (!ours || mouse->button() != Qt::LeftButton || m_nativeControls || isCubeNavigateControl(widget)) {
       return false;
     }
     const QPoint at = mapFromGlobal(mouse->globalPosition().toPoint());

@@ -1,0 +1,35 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Delete Face of a region of a face split out by a sketch's circle (mitcad#3795, cloud report #1384): the face around lies on the same plane and closes over the region, so the body is the block as it was before the split (48000 mm3, 6 faces, the region no face of its own), and the delete says so in a remark, as the shape does not change."},
+
+  {"comment": "Sketch1 F1, Extrude1 F2: a 60 x 40 x 20 block (Body1, F2.b0)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"body": "F2.b0", "volume": 48000, "faces": 6}},
+
+  {"comment": "Sketch2 F3: a circle of 10 mm diameter about (45, 20); SplitFace1 F4 splits the top by it into the face around (#0, its centre nearer x = 0) and the disc (#1, 25 pi mm2)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [45, 20], "diameter": 10},
+  {"cmd": "add_feature", "def": {"type": "split_face", "body": "F2.b0",
+    "faces": ["F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"],
+    "tool": {"sketch": "F3", "curves": ["c1"]}}},
+  {"expect": {"feature": "SplitFace1", "status": "ok", "body": "F2.b0", "volume": 48000, "faces": 7,
+    "has_face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})#0"}},
+  {"expect": {"query": {"query": "faces", "body": "F2.b0"},
+    "some": {"names": ["F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})#1"], "area": 78.53981633974483},
+    "tolerance": 1e-6}},
+
+  {"comment": "DeleteFace1 F5: the disc deleted. The face around closes over it: the block again, one top face of 60 x 40, the disc gone, the remark given."},
+  {"cmd": "add_feature", "def": {"type": "delete_face", "body": "F2.b0",
+    "faces": ["F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})#1"]}},
+  {"expect": {"query": {"query": "feature", "uid": "F5"},
+    "result": {"remarks": ["The faces around lie on the same surfaces as the deleted faces and close over them, so the body's shape is unchanged: only the edges around the deleted faces are gone."]}}},
+  {"expect": {"feature": "DeleteFace1", "status": "ok", "body": "F2.b0", "volume": 48000, "faces": 6,
+    "no_face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})#1"}},
+  {"expect": {"query": {"query": "faces", "body": "F2.b0", "normal": [0, 0, 1]},
+    "result": {"total": 1, "faces": [{"area": 2400}]}}},
+  {"expect": {"bodies": 1}}
+]

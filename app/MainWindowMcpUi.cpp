@@ -600,6 +600,46 @@ QJsonObject MainWindow::mcpLog(const QJsonObject& arguments) const {
           {QStringLiteral("dropped"), dropped}};
 }
 
+QImage MainWindow::viewPicture(bool watermark) {
+  // The view's frame with the widgets over it (the sketch overlay, the
+  // orientation cube's buttons, the rendered view's picture), as the user
+  // sees it.
+  QImage frame = m_viewer->grabFramebuffer();
+  if (frame.isNull()) {
+    return frame;
+  }
+  QPainter painter(&frame);
+  for (QWidget* overlay : m_viewer->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+    if (overlay->isVisibleTo(m_viewer) && (watermark || qobject_cast<VersionWatermark*>(overlay) == nullptr)) {
+      overlay->render(&painter, overlay->pos(), QRegion(), QWidget::DrawChildren);
+    }
+  }
+  return frame;
+}
+
+QPixmap MainWindow::windowPictureWithView(bool watermark) {
+  QPixmap shot = grab();
+  const QImage frame = viewPicture(watermark);
+  if (frame.isNull()) {
+    return shot;
+  }
+  QPainter painter(&shot);
+  painter.drawImage(QRect(m_viewer->mapTo(this, QPoint(0, 0)), m_viewer->size()), frame);
+  if (QWidget* parent = m_viewer->parentWidget()) {
+    // Floating chrome: the cards over the view are its siblings.
+    bool above = false;
+    for (QObject* child : parent->children()) {
+      auto* widget = qobject_cast<QWidget*>(child);
+      if (widget == m_viewer) {
+        above = true;
+      } else if (above && widget != nullptr && widget->isVisibleTo(parent) && !widget->isWindow()) {
+        widget->render(&painter, widget->mapTo(this, QPoint(0, 0)), QRegion(), QWidget::DrawChildren);
+      }
+    }
+  }
+  return shot;
+}
+
 QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
   const bool whole = arguments.value(QStringLiteral("window")).toBool(false);
   const int maxSize = std::clamp(arguments.value(QStringLiteral("max_size")).toInt(1280), 64, 4096);
@@ -634,22 +674,8 @@ QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
   if (offscreen && whole) {
     refuse(QStringLiteral("width, height and aspect render the 3D view, not the whole window."));
   }
-  // The view's frame with the widgets over it (the sketch overlay, the
-  // orientation cube's buttons), as the user sees it; the version watermark
-  // (mitcad#1209) only in a picture of the window, never in one of the view.
-  const auto viewImage = [this](bool watermark) {
-    QImage frame = m_viewer->grabFramebuffer();
-    if (frame.isNull()) {
-      return frame;
-    }
-    QPainter painter(&frame);
-    for (QWidget* overlay : m_viewer->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
-      if (overlay->isVisibleTo(m_viewer) && (watermark || qobject_cast<VersionWatermark*>(overlay) == nullptr)) {
-        overlay->render(&painter, overlay->pos(), QRegion(), QWidget::DrawChildren);
-      }
-    }
-    return frame;
-  };
+  // The version watermark (mitcad#1209) only in a picture of the window,
+  // never in one of the view.
   QImage image;
   QString what = QStringLiteral("view");
   QJsonArray windows; // a picture of the window: where each window lies in it
@@ -662,7 +688,7 @@ QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
     }
     image = m_viewer->snapshot(*offscreen, false, true);
   } else if (!whole) {
-    image = viewImage(false);
+    image = viewPicture(false);
   } else if (m_nativeUi) {
     // AppKit draws the window: as the window server composes it.
     const QTemporaryDir directory;
@@ -674,24 +700,7 @@ QJsonObject MainWindow::mcpScreenshot(const QJsonObject& arguments) {
   } else {
     // The window's grab lacks what the view draws with OpenGL: the view's
     // frame goes in, and the widgets over it again.
-    QPixmap shot = grab();
-    const QImage frame = viewImage(true);
-    if (!frame.isNull()) {
-      QPainter painter(&shot);
-      painter.drawImage(QRect(m_viewer->mapTo(this, QPoint(0, 0)), m_viewer->size()), frame);
-      if (QWidget* parent = m_viewer->parentWidget()) {
-        // Floating chrome: the cards over the view are its siblings.
-        bool above = false;
-        for (QObject* child : parent->children()) {
-          auto* widget = qobject_cast<QWidget*>(child);
-          if (widget == m_viewer) {
-            above = true;
-          } else if (above && widget != nullptr && widget->isVisibleTo(parent) && !widget->isWindow()) {
-            widget->render(&painter, widget->mapTo(this, QPoint(0, 0)), QRegion(), QWidget::DrawChildren);
-          }
-        }
-      }
-    }
+    QPixmap shot = windowPictureWithView(true);
     // The application's other top-level windows (popups, open lists,
     // tooltips, dialogs) at their places on the screen over the window, as
     // the window server composes them on macOS (mitcad#1734); the picture
@@ -1374,6 +1383,14 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
       // placed.
       session->cancel();
       waitUntil(ended, 60000);
+    }
+    if (!ended() && session && m_guide != nullptr && m_guide->holdsCommit()) {
+      // A guide step with holdCommit holds OK (mitcad#3862): ui_guide's
+      // release lets the next one through.
+      refuseWith(QStringLiteral("OK of %1 is held by the guide step shown to the user until it is released "
+                                "(ui_guide with action release)")
+                     .arg(session->def().name),
+                 {{QStringLiteral("panel"), session->scriptState()}, {QStringLiteral("open"), true}});
     }
     if (!ended() && session) {
       // OK was refused: the panel stays open with what it says.

@@ -815,6 +815,22 @@ void MainWindow::closeTutorialPane() {
   updateActions();
 }
 
+QJsonValue MainWindow::tutorialPanel() const {
+  const bool ownDesign = !m_tutorialDocumentId.isEmpty() && m_tutorialDocumentId == m_mcpDocumentId;
+  if (!ownDesign || !m_session) {
+    return QJsonValue();
+  }
+  return m_session->tutorialState();
+}
+
+bool MainWindow::commitHeld(const CommandSession& session) {
+  if (m_guide == nullptr || !m_guide->holdsCommit()) {
+    return false;
+  }
+  m_guide->commitHeld(session.def().id);
+  return true;
+}
+
 bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QString* error) {
   const QJsonObject parsed = QJsonDocument::fromJson(request.toUtf8()).object();
   const QString call = parsed.value(QStringLiteral("call")).toString();
@@ -863,7 +879,9 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
     result = guide()->state();
   } else if (call == QLatin1String("release_hold")) {
     // The input held after a step with "hold" is free again (mitcad#2368);
-    // nothing happens when none holds.
+    // during a step with holdCommit the open panel's next OK goes through
+    // (mitcad#3862); nothing happens when none holds.
+    guide()->releaseCommit(QStringLiteral("released"));
     guide()->releaseHold(QStringLiteral("released"));
     result = guide()->state();
   } else if (call == QLatin1String("state")) {
@@ -885,6 +903,11 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
     result = {{QStringLiteral("guide"), guide()->state()},
               {QStringLiteral("mode"), QLatin1String(modes[static_cast<int>(m_mode)])},
               {QStringLiteral("command"), m_session ? QJsonValue(m_session->def().id) : QJsonValue()},
+              // The open panel's inputs (mitcad#3862, GitHub
+              // mitcad/Mitcad#1316): the quantities and choices a lesson
+              // checks before OK; null without a panel and outside the
+              // tutorial's own design.
+              {QStringLiteral("panel"), tutorialPanel()},
               // The interactive tool on by its command id, "selection" when
               // none is (mitcad#3253).
               {QStringLiteral("tool"), guideTool()},
@@ -898,7 +921,13 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
               // from it.
               {QStringLiteral("progress"), loadTutorialProgress(QFileInfo(m_tutorialFolder).fileName()).toJson()},
               // Where the pane is (mitcad#2367).
-              {QStringLiteral("place"), tutorialPlaceName(m_tutorialPlace)}};
+              {QStringLiteral("place"), tutorialPlaceName(m_tutorialPlace)},
+              // MitCad's appearance as the window shows it now (mitcad#3792,
+              // GitHub mitcad/Mitcad#1306): the application's palette, which
+              // Preferences › Display › Theme (System, Light, Dark) and
+              // MitCad's own palette set, read at each call so that a page
+              // already open sees a change; not the 3D view's background.
+              {QStringLiteral("theme"), isDarkTheme() ? QStringLiteral("dark") : QStringLiteral("light")}};
   } else if (call == QLatin1String("set_progress")) {
     // The step the user is at, or done (mitcad#2346): the Start page's card
     // shows it, and a page continues from it.

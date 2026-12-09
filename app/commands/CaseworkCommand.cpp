@@ -140,7 +140,9 @@ QJsonObject hardwareParts(const CommandContext& context) {
 // The choices of Hinges (`key` "hinges") or Drawer Slides ("slides"):
 // None, then the parts found.
 Choices hardwareChoices(const CommandState& state, const QString& key) {
-  Choices choices{{kNone, QStringLiteral("None")}};
+  // None in the interface language (the panel shows this list as it is,
+  // mitcad#3938), the parts under their names.
+  Choices choices{{kNone, QCoreApplication::translate("Choice", "None")}};
   for (const QJsonValue& value : state.object(kHardware).value(key).toArray()) {
     const QJsonObject part = value.toObject();
     choices.append({part.value(QStringLiteral("value")).toString(), part.value(QStringLiteral("label")).toString()});

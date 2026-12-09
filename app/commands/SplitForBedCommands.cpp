@@ -8,11 +8,19 @@
 // third (CommandDef::previewTone); the bed's fields are under a Print bed
 // heading, folded while the printer's bed is used, its line the bed in
 // use.
+//
+// By Plane (mitcad#3779, GitHub mitcad/Mitcad#1182): the body cut once at
+// a plane the user picks, also when it fits the bed, with a connector at
+// each picked point and Flip for their direction; the bed's fields and
+// the count are hidden then. The points are marked and numbered in the
+// points input's colour, the direction drawn as a captioned arrow; a point
+// the model leaves out for want of material is marked by its warning.
 #include <algorithm>
 #include <cmath>
 #include <exception>
 #include <optional>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QStringList>
@@ -41,9 +49,46 @@ constexpr int kConnectorBase = 1000;
 // The value fields, in the definition's names.
 const char* const kValueKeys[] = {"count", "size", "length", "clearance", "bed_x", "bed_y", "bed_z", "margin"};
 
+// By Plane (mitcad#3779): the inputs and the type's values.
+const QString kType = QStringLiteral("split_type");
+const QString kFit = QStringLiteral("fit");
+const QString kByPlane = QStringLiteral("plane");
+const QString kPlane = QStringLiteral("plane");
+const QString kPoints = QStringLiteral("points");
+const QString kFlip = QStringLiteral("flip");
+
+const Choices kTypes = {{kFit, QStringLiteral("Fit to Bed")}, {kByPlane, QStringLiteral("By Plane")}};
+
+// The labels the list above adds, in the panel's context (lupdate reads
+// them here; the panel translates every choice label in "Choice").
+[[maybe_unused]] const char* const kChoiceLabels[] = {QT_TRANSLATE_NOOP("Choice", "Fit to Bed"),
+                                                      QT_TRANSLATE_NOOP("Choice", "By Plane")};
+
+// The model's sizes at a point when none is given (`PLANE_PIN`,
+// `PLANE_DOVETAIL` of features/split_for_bed/plane.rs), mm.
+constexpr double kPlanePin = 5.0;
+constexpr double kPlaneDovetail = 6.0;
+
 bool joined(const CommandState& state) { return state.choice(kConnector) != kNone; }
 
 bool pinned(const CommandState& state) { return state.choice(kConnector) == kPins; }
+
+bool byPlane(const CommandState& state) { return state.choice(kType) == kByPlane; }
+
+bool fitsBed(const CommandState& state) { return !byPlane(state); }
+
+// The connectors' direction: the plane's normal, turned round by Flip.
+std::optional<gp_Dir> connectorDirection(const CommandState& state, const CommandContext& context) {
+  const Selection& plane = state.items(kPlane);
+  if (plane.isEmpty()) {
+    return std::nullopt;
+  }
+  const std::optional<PlaneFrame> frame = frameOf(plane.first(), context);
+  if (!frame) {
+    return std::nullopt;
+  }
+  return state.checked(kFlip) ? frame->normal.Reversed() : frame->normal;
+}
 
 // Whether a field is left empty: the model's value then.
 bool leftEmpty(const CommandState& state, const QString& key) {
@@ -172,8 +217,21 @@ CommandDef splitForBedCommand(const CommandContext& context) {
       selectionInput(kBody, QObject::tr("Body"), SelectKind::Body, 1, 1)
           .withTooltip(QObject::tr("The body to split; its pieces and pins become bodies"))
           .withoutMeshes(),
+      choiceInput(kType, QObject::tr("Type"), kTypes, kFit)
+          .withTooltip(QObject::tr("Cut into pieces that fit the bed, or once at a plane you pick")),
+      selectionInput(kPlane, QObject::tr("Plane"), kPlaneKinds, 1, 1)
+          .withAccepts(isPlanar)
+          .withTooltip(QObject::tr("The plane the body is cut at; both pieces stay, also when it fits the bed"))
+          .withVisible(byPlane),
       choiceInput(kConnector, QObject::tr("Connector"), kConnectors, kPins)
           .withTooltip(QObject::tr("What joins the pieces at each cut")),
+      selectionInput(kPoints, QObject::tr("Connector Points"), kPointKinds, 0, 0)
+          .withAccepts(isPointLike)
+          .withTooltip(QObject::tr("A connector at each point, laid onto the plane; one without room is marked"))
+          .withVisible([](const CommandState& state) { return byPlane(state) && joined(state); }),
+      flipInput(kFlip, QObject::tr("Flip"))
+          .withTooltip(QObject::tr("Turn the connectors' direction round: the other piece gets a dovetail's tenon"))
+          .withVisible([](const CommandState& state) { return byPlane(state) && joined(state); }),
       valueInput(QStringLiteral("count"), QObject::tr("Pins per Cut"), ValueKind::Unitless, QString())
           .withLabel([](const CommandState& state) {
             return pinned(state) ? QObject::tr("Pins per Cut") : QObject::tr("Dovetails per Cut");
@@ -181,14 +239,17 @@ CommandDef splitForBedCommand(const CommandContext& context) {
           .withStepMinimum(1)
           .withTooltip(QObject::tr("How many connectors join two pieces at a cut; empty: by the cut's length"))
           .withAuto([](const CommandState&, const CommandContext&) { return QString(); })
-          .withVisible(joined),
+          .withVisible([](const CommandState& state) { return fitsBed(state) && joined(state); }),
       valueInput(QStringLiteral("size"), QObject::tr("Pin Diameter"), ValueKind::Length, QString())
           .withLabel([](const CommandState& state) {
             return pinned(state) ? QObject::tr("Pin Diameter") : QObject::tr("Dovetail Depth");
           })
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("A pin's diameter or a dovetail's depth; empty: from the cut face"))
-          .withAuto([](const CommandState&, const CommandContext&) { return QString(); })
+          .withAuto([](const CommandState& state, const CommandContext& model) {
+            // At points the model's fixed sizes (mitcad#3779).
+            return byPlane(state) ? lengthText(pinned(state) ? kPlanePin : kPlaneDovetail, model) : QString();
+          })
           .withVisible(joined),
       valueInput(QStringLiteral("length"), QObject::tr("Pin Length"), ValueKind::Length, QString())
           .withStepMinimum(0.0, true)
@@ -207,18 +268,22 @@ CommandDef splitForBedCommand(const CommandContext& context) {
           .withHeading(QObject::tr("Print bed"), printerBedUsed, bedSummary)
           // The model's information on the default bed (features/
           // split_for_bed.rs) says what the folded line says.
-          .withHeadingSays([](const QString& line) { return line.startsWith(QStringLiteral("No printer chosen:")); }),
+          .withHeadingSays([](const QString& line) { return line.startsWith(QStringLiteral("No printer chosen:")); })
+          .withVisible(fitsBed),
       valueInput(QStringLiteral("bed_y"), QObject::tr("Bed Y"), ValueKind::Length, QString())
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The bed's size along Y; empty: the printer's"))
-          .withAuto(bed(1)),
+          .withAuto(bed(1))
+          .withVisible(fitsBed),
       valueInput(QStringLiteral("bed_z"), QObject::tr("Height"), ValueKind::Length, QString())
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The highest print; empty: the printer's, else no limit"))
-          .withAuto(bed(2)),
+          .withAuto(bed(2))
+          .withVisible(fitsBed),
       valueInput(QStringLiteral("margin"), QObject::tr("Margin"), ValueKind::Length, QStringLiteral("5 mm"))
           .withStepMinimum(0.0)
-          .withTooltip(QObject::tr("Kept free on every side of the bed")),
+          .withTooltip(QObject::tr("Kept free on every side of the bed"))
+          .withVisible(fitsBed),
   };
   def.enabled = [&context] { return hasBodies(context); };
   // The pieces in two alternating tones, the pins in a third (mitcad#2691).
@@ -236,6 +301,39 @@ CommandDef splitForBedCommand(const CommandContext& context) {
     const QJsonArray body = bodyUids(state.items(kBody));
     if (body.isEmpty()) {
       return Built::failure(QObject::tr("Select the body to split."), kBody);
+    }
+    if (byPlane(state)) {
+      // By Plane (mitcad#3779): the plane, the points, Flip and the
+      // connectors' sizes; the bed and the count are not used.
+      const Selection& plane = state.items(kPlane);
+      if (plane.isEmpty()) {
+        return Built::asking(QObject::tr("Select the plane to cut the body at."), kPlane);
+      }
+      const QString connector = state.choice(kConnector);
+      QJsonObject d{{QStringLiteral("type"), QStringLiteral("split_for_bed")},
+                    {kBody, body.first()},
+                    {kPlane, plane.first().reference()}};
+      if (connector != kPins) {
+        d.insert(kConnector, connector);
+      }
+      if (connector != kNone) {
+        const QJsonArray points = refsOf(state.items(kPoints));
+        if (!points.isEmpty()) {
+          d.insert(kPoints, points);
+        }
+        if (state.checked(kFlip)) {
+          d.insert(kFlip, true);
+        }
+        for (const QString& name : {QStringLiteral("size"), QStringLiteral("clearance")}) {
+          if (!leftEmpty(state, name)) {
+            d.insert(name, state.expression(name));
+          }
+        }
+        if (connector == kPins && !leftEmpty(state, QStringLiteral("length"))) {
+          d.insert(QStringLiteral("length"), state.expression(QStringLiteral("length")));
+        }
+      }
+      return Built::of(d);
     }
     const bool emptyX = leftEmpty(state, QStringLiteral("bed_x"));
     if (emptyX != leftEmpty(state, QStringLiteral("bed_y"))) {
@@ -264,6 +362,14 @@ CommandDef splitForBedCommand(const CommandContext& context) {
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     state.setItems(kBody, bodiesOf(QJsonArray{feature.value(kBody)}));
     state.setChoice(kConnector, feature.value(kConnector).toString(kPins));
+    // By Plane (mitcad#3779).
+    const bool plane = feature.contains(kPlane);
+    state.setChoice(kType, plane ? kByPlane : kFit);
+    if (plane) {
+      state.setItems(kPlane, {itemOf(feature.value(kPlane), context)});
+      state.setItems(kPoints, itemsOf(feature.value(kPoints).toArray(), context).value_or(Selection()));
+      state.setChecked(kFlip, feature.value(kFlip).toBool());
+    }
     for (const char* key : kValueKeys) {
       const QString name = QString::fromLatin1(key);
       if (name == QStringLiteral("count")) {
@@ -275,10 +381,64 @@ CommandDef splitForBedCommand(const CommandContext& context) {
   };
 
   // Cuts given by position (the model's `cuts`, commands.md) are not
-  // fields of the panel, which would drop them.
-  def.canEdit = [](const QJsonObject& feature) { return !feature.contains(QStringLiteral("cuts")); };
+  // fields of the panel, which would drop them; nor are a plane or points
+  // the panel cannot show (fixed geometry, mitcad#3779).
+  def.canEdit = [&context](const QJsonObject& feature) {
+    if (feature.contains(QStringLiteral("cuts"))) {
+      return false;
+    }
+    if (feature.contains(kPlane) && !isShowable(feature.value(kPlane), context)) {
+      return false;
+    }
+    const QJsonArray points = feature.value(kPoints).toArray();
+    return std::all_of(points.begin(), points.end(),
+                       [&context](const QJsonValue& point) { return isShowable(point, context); });
+  };
+
+  // By Plane (mitcad#3779): each connector point marked and numbered in the
+  // points input's colour from its pick on, and the connectors' direction
+  // as a captioned arrow at the first point (else at the body's middle),
+  // whatever the preview does.
+  def.pickMarkers = [](const CommandState& state, const CommandContext& model) {
+    std::vector<PreviewMarker> markers;
+    if (!byPlane(state) || !joined(state)) {
+      return markers;
+    }
+    const Selection& points = state.items(kPoints);
+    std::optional<gp_Pnt> first;
+    for (int i = 0; i < points.size(); ++i) {
+      const std::optional<gp_Pnt> at = centerOf({points.at(i)}, model);
+      if (!at) {
+        continue;
+      }
+      if (!first) {
+        first = at;
+      }
+      PreviewMarker marker;
+      marker.label = QObject::tr("Connector %1").arg(i + 1);
+      marker.point = *at;
+      marker.input = kPoints;
+      markers.push_back(marker);
+    }
+    const std::optional<gp_Dir> direction = connectorDirection(state, model);
+    const std::optional<gp_Pnt> from = first ? first : centerOf(state.items(kBody), model);
+    if (direction && from) {
+      PreviewMarker arrow;
+      arrow.label = QObject::tr("Connector direction");
+      arrow.point = *from;
+      arrow.direction = *direction;
+      arrow.captioned = true;
+      markers.push_back(arrow);
+    }
+    return markers;
+  };
 
   def.describe = [](const CommandState& state, const CommandContext&) {
+    if (byPlane(state)) {
+      return QStringLiteral("Added split for the print bed at a plane, %1 connector point(s), connector %2")
+          .arg(state.items(kPoints).size())
+          .arg(label(kConnectors, state.choice(kConnector)).toLower());
+    }
     return QStringLiteral("Added split for the print bed, connector %1")
         .arg(label(kConnectors, state.choice(kConnector)).toLower());
   };

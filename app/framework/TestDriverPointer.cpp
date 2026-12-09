@@ -37,6 +37,7 @@
 #include <QColor>
 #include <QComboBox>
 #include <QContextMenuEvent>
+#include <QDialog>
 #include <QDir>
 #include <QDockWidget>
 #include <QEnterEvent>
@@ -46,6 +47,7 @@
 #include <QFormLayout>
 #include <QHash>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QIcon>
 #include <QImage>
 #include <QJsonDocument>
@@ -141,6 +143,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A right-click's context menu in the dialog focus-dialog chose
     // (mitcad#3435: Edit Parameters' grouped rows).
     {"dialog-context-menu-logged", 2, 2, TestDriver::kInputOfTarget},
+    // The pointer resting on a logged place until its tooltip is asked for
+    // (mitcad#3833: a value arrow names its field).
+    {"tooltip-logged", 1, 1, TestDriver::kInputOfMain},
+    // A drag that a modal dialog ends while the button is held (mitcad#3842).
+    {"drag-logged-modal", 2, 4, TestDriver::kInputOfMain},
 };
 
 } // namespace
@@ -480,6 +487,105 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
                                                                    : QEvent::MouseMove;
             sendMouse(type, to, phase == QStringLiteral("move") ? Qt::NoButton : button,
                       phase == QStringLiteral("release") ? Qt::NoButton : button, Qt::NoModifier);
+          });
+        },
+        mainWindow);
+  } else if (name == QLatin1String("tooltip-logged")) {
+    // tooltip-logged <regex>: the pointer moved to a logged place, as
+    // hover-logged moves it, then the tooltip request Qt sends the move's
+    // receiver after the hover delay; a posted move does not start that
+    // delay (mitcad#3833: a value arrow's tooltip names its field).
+    QRegularExpression re;
+    if (!regex(a.at(0), re)) return;
+    const auto point = std::make_shared<QPoint>();
+    whenReady([this, re, point] { return loggedPoint(re, 0, *point); }, 6,
+              QStringLiteral("no place logged for '%1'").arg(a.at(0)), [this, point] {
+      sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      QWidget* top = topWindow();
+      QWidget* receiver = m_pointerTarget.data();
+      if (top == nullptr || receiver == nullptr) {
+        return;
+      }
+      const QPoint global = top->mapToGlobal(*point);
+      QHelpEvent help(QEvent::ToolTip, receiver->mapFromGlobal(global), global);
+      QCoreApplication::sendEvent(receiver, &help);
+    }, mainWindow);
+  } else if (name == QLatin1String("drag-logged-modal")) {
+    // drag-logged's left drag up to its last move; then, the button still
+    // held, an application-modal dialog opens, as a long computation's
+    // progress does, and takes the input: the windows under it are blocked
+    // and the release goes to the dialog, never to the widget pressed. The
+    // dialog closes after it (mitcad#3842: the History list's marker drag
+    // ended by a modal dialog).
+    QRegularExpression first;
+    QRegularExpression second;
+    if (!regex(a.at(0), first) || !regex(a.at(1), second)) return;
+    double dx = 0;
+    double dy = 0;
+    if ((a.size() > 2 && !toNumber(a.at(2), dx)) || (a.size() > 3 && !toNumber(a.at(3), dy))) {
+      fail(line, QStringLiteral("drag-logged-modal <from regex> <to regex> [dx] [dy]"));
+      return;
+    }
+    const auto from = std::make_shared<QPoint>();
+    const auto to = std::make_shared<QPoint>();
+    whenReady(
+        [this, first, second, from, to, dx, dy] {
+          if (!loggedPoint(first, 0, *from) || !loggedPoint(second, 0, *to)) {
+            return false;
+          }
+          *to += QPoint(qRound(dx), qRound(dy));
+          return true;
+        },
+        6, QStringLiteral("no place logged for '%1' or '%2'").arg(a.at(0), a.at(1)),
+        [this, from, to] {
+          const QPoint start = *from;
+          const QPoint end = *to;
+          const int requested = qEnvironmentVariableIntValue("MITCAD_TEST_DRAG_STEPS");
+          const int steps = requested > 0 ? std::clamp(requested, 4, 1000) : 8;
+          queue([this, start] { sendMouse(QEvent::MouseMove, start, Qt::NoButton, Qt::NoButton, Qt::NoModifier); });
+          queue([this, start] {
+            sendMouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+          });
+          for (int i = 1; i <= steps; ++i) {
+            const QPoint at(start.x() + (end.x() - start.x()) * i / steps,
+                            start.y() + (end.y() - start.y()) * i / steps);
+            queue([this, at] { sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::LeftButton, Qt::NoModifier); });
+          }
+          const auto modal = std::make_shared<QPointer<QDialog>>();
+          queue([this, modal] {
+            auto* dialog = new QDialog(m_main.data());
+            dialog->setObjectName(QStringLiteral("testModalDialog"));
+            dialog->setWindowTitle(QStringLiteral("Modal dialog during the drag"));
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->setWindowModality(Qt::ApplicationModal);
+            dialog->resize(240, 80);
+            dialog->show();
+            *modal = dialog;
+            // Not a "TestDriver: " line: the script's wait-log reads it.
+            qInfo("Test modal dialog opened while the button was held");
+          });
+          queue([] {});
+          queue([] {});
+          queue([this, modal] {
+            // The release is the dialog's: the pressed widget's grab ends
+            // without it.
+            m_grab = nullptr;
+            QDialog* dialog = modal->data();
+            if (dialog == nullptr) {
+              return;
+            }
+            const QPoint inside = dialog->rect().center();
+            QMouseEvent release(QEvent::MouseButtonRelease, QPointF(inside), QPointF(inside),
+                                QPointF(dialog->mapToGlobal(inside)), Qt::LeftButton, Qt::NoButton, Qt::NoModifier,
+                                QPointingDevice::primaryPointingDevice());
+            QCoreApplication::sendEvent(dialog, &release);
+          });
+          queue([] {});
+          queue([modal] {
+            if (QDialog* dialog = modal->data()) {
+              dialog->close();
+            }
+            qInfo("Test modal dialog closed");
           });
         },
         mainWindow);

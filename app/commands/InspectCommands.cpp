@@ -3,9 +3,9 @@
 // Analysis, Print Analysis, Draft Analysis (mitcad#2166), Point Cloud
 // Deviation (mitcad#2240), Minimum Radius (mitcad#2518), Continuity
 // Analysis (mitcad#2521), Minimum Distance (mitcad#2519), Thickness
-// Analysis (mitcad#2639), Check Geometry (mitcad#3113) and Physical
-// Properties, on the model's analysis queries (commands.md, "Analysis
-// queries", "Print analysis").
+// Analysis (mitcad#2639), Check Geometry (mitcad#3113), Symmetry Check
+// (mitcad#3867) and Physical Properties, on the model's analysis queries
+// (commands.md, "Analysis queries", "Print analysis").
 // They show answers; only Section, Print and Draft Analysis and the
 // other analyses leave
 // something behind: OK keeps them in the document as analyses (the
@@ -100,6 +100,7 @@
 #include "PrintAnalysis.hpp"
 #include "PropertiesReport.hpp"
 #include "SurfaceAnalysis.hpp"
+#include "SymmetryCheck.hpp"
 #include "ThicknessAnalysis.hpp"
 #include "../view/MeasurementWire.hpp"
 #include "mitcad/geometry/datum.hpp"
@@ -128,6 +129,10 @@
     // Measure's Coordinates (mitcad#3702).
     QT_TRANSLATE_NOOP("Choice", "Design"),
     QT_TRANSLATE_NOOP("Choice", "Sketch"),
+    // Symmetry Check's Plane (mitcad#3867).
+    QT_TRANSLATE_NOOP("Choice", "Single Reference"),
+    QT_TRANSLATE_NOOP("Choice", "Two Faces"),
+    QT_TRANSLATE_NOOP("Choice", "Two Points"),
 };
 
 namespace mitcad {
@@ -2761,6 +2766,10 @@ QString printStage(const QJsonObject& request) {
   if (query == QStringLiteral("draft_analysis")) {
     return QObject::tr("Measuring the draft");
   }
+  // Symmetry Check (mitcad#3867).
+  if (query == QStringLiteral("symmetry_check")) {
+    return QObject::tr("Checking the symmetry");
+  }
   // Point Cloud Deviation (mitcad#2240).
   if (query == QStringLiteral("point_cloud_deviation")) {
     return QObject::tr("Measuring the points");
@@ -3087,6 +3096,201 @@ CommandDef draftAnalysisCommand(const CommandContext& model) {
     }
     state.setChecked(QStringLiteral("flip"), analysis.value(QStringLiteral("flip")).toBool());
     state.setText(QStringLiteral("angle"), QStringLiteral("%1 deg").arg(n(draftAngleOf(analysis))));
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Symmetry Check (mitcad#3867; app/COMMANDS.md "Symmetry Check"): each face
+// of solid bodies by whether its mirror image in a plane lies on the same
+// body within a tolerance (symmetric, asymmetric or unique), kept in the
+// document as Draft Analysis is (SymmetryCheck.hpp).
+
+const QString kSymmetryMode = QStringLiteral("mode");
+const QString kSymmetryPlane = QStringLiteral("plane");
+const QString kSymmetryFirstFace = QStringLiteral("first_face");
+const QString kSymmetrySecondFace = QStringLiteral("second_face");
+const QString kSymmetryFirstPoint = QStringLiteral("first_point");
+const QString kSymmetrySecondPoint = QStringLiteral("second_point");
+
+// Only solid bodies are checked: a sheet has no inside to mirror, a mesh
+// no exact faces.
+bool solidBody(const std::shared_ptr<geometry::Shape>& shape) {
+  return shape && geometry::body_kind(shape->occt()) == geometry::BodyKind::Solid;
+}
+
+// The inputs that hold a mode's references, in their order.
+QStringList symmetryInputs(const QString& mode) {
+  if (mode == QLatin1String(kSymmetryByFaces)) {
+    return {kSymmetryFirstFace, kSymmetrySecondFace};
+  }
+  if (mode == QLatin1String(kSymmetryByPoints)) {
+    return {kSymmetryFirstPoint, kSymmetrySecondPoint};
+  }
+  return {kSymmetryPlane};
+}
+
+// The panel's values as an analysis' definition, or what is wrong; a
+// missing plane reference asks for it.
+Built symmetryDefinition(const CommandState& state) {
+  // Each body once, in the order picked.
+  QJsonArray bodies;
+  for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
+    if (!bodies.contains(item.owner)) {
+      bodies.append(item.owner);
+    }
+  }
+  if (bodies.isEmpty()) {
+    return Built::failure(QObject::tr("Select the bodies."), QStringLiteral("bodies"));
+  }
+  const double tolerance = state.value(QStringLiteral("tolerance"));
+  if (!(tolerance > 0.0 && std::isfinite(tolerance))) {
+    return Built::failure(QObject::tr("Tolerance: more than 0 mm."), QStringLiteral("tolerance"));
+  }
+  const QString mode = symmetryModeOf(QJsonObject{{kSymmetryMode, state.choice(kSymmetryMode)}});
+  Selection picked;
+  for (const QString& input : symmetryInputs(mode)) {
+    const Selection& items = state.items(input);
+    if (items.isEmpty()) {
+      const QString asked = mode == QLatin1String(kSymmetryByFaces)    ? QObject::tr("Select two parallel planar faces.")
+                            : mode == QLatin1String(kSymmetryByPoints) ? QObject::tr("Select two points.")
+                                                                       : QObject::tr("Select the plane of symmetry.");
+      return Built::asking(asked, input);
+    }
+    picked.append(items.first());
+  }
+  QStringList occurrences;
+  for (const SelectionItem& item : picked) {
+    occurrences << item.occurrence;
+  }
+  return Built::of(symmetryCheckDef(bodies, mode, refsOf(picked), occurrences, tolerance));
+}
+
+CommandDef symmetryCheckCommand(const CommandContext& model) {
+  CommandDef def;
+  def.id = QStringLiteral("inspect.symmetry_check");
+  def.name = QObject::tr("Symmetry Check");
+  def.icon = QStringLiteral("symmetry-check");
+  def.tooltip = QObject::tr("Faces colored by whether their mirror image in a plane lies on the same body");
+  def.keywords = {QStringLiteral("symmetry"),   QStringLiteral("symmetric"),          QStringLiteral("asymmetric"),
+                  QStringLiteral("mirror"),     QStringLiteral("mirror image"),       QStringLiteral("half model"),
+                  QStringLiteral("plane of symmetry"), QStringLiteral("mid-plane")};
+  // OK keeps it in the document as an analysis, shown (mitcad#41).
+  def.keepsSection = true;
+  def.changesNoDesign = true;
+  const auto shownIn = [](const char* mode) {
+    return [mode](const CommandState& state) {
+      return symmetryModeOf(QJsonObject{{kSymmetryMode, state.choice(kSymmetryMode)}}) == QLatin1String(mode);
+    };
+  };
+  const auto byReference = shownIn(kSymmetryByReference);
+  const auto byFaces = shownIn(kSymmetryByFaces);
+  const auto byPoints = shownIn(kSymmetryByPoints);
+  const auto planarFace = [](const SelectionItem& item) { return item.kind == SelectKind::Face && isPlanar(item); };
+  def.inputs = {
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 1, 0)
+          .withoutMeshes()
+          .withAccepts([&model](const SelectionItem& item) { return solidBody(model.bodyShape(item.owner)); })
+          .withTooltip(QObject::tr("The solid bodies to check, each against itself: a click adds or removes one")),
+      choiceInput(kSymmetryMode, QObject::tr("Plane"),
+                  {{QString::fromLatin1(kSymmetryByReference), QStringLiteral("Single Reference")},
+                   {QString::fromLatin1(kSymmetryByFaces), QStringLiteral("Two Faces")},
+                   {QString::fromLatin1(kSymmetryByPoints), QStringLiteral("Two Points")}},
+                  QString::fromLatin1(kSymmetryByReference))
+          .withTooltip(QObject::tr("How the plane of symmetry is given: one plane, two parallel faces or two points")),
+      selectionInput(kSymmetryPlane, QObject::tr("Reference"), kPlaneKinds, 0, 1)
+          .withAccepts(isPlanar)
+          .withVisible(byReference)
+          .withTooltip(QObject::tr("An origin plane, a construction plane or a planar face")),
+      selectionInput(kSymmetryFirstFace, QObject::tr("First Face"), SelectKind::Face, 0, 1)
+          .withAccepts(planarFace)
+          .withVisible(byFaces)
+          .withTooltip(QObject::tr("A planar face; the plane lies midway to the second, parallel face")),
+      selectionInput(kSymmetrySecondFace, QObject::tr("Second Face"), SelectKind::Face, 0, 1)
+          .withAccepts(planarFace)
+          .withVisible(byFaces)
+          .withTooltip(QObject::tr("A planar face parallel to the first")),
+      selectionInput(kSymmetryFirstPoint, QObject::tr("First Point"), kPointKinds, 0, 1)
+          .withAccepts(isPointLike)
+          .withVisible(byPoints)
+          .withTooltip(QObject::tr("A vertex, a construction point or a sketch point")),
+      selectionInput(kSymmetrySecondPoint, QObject::tr("Second Point"), kPointKinds, 0, 1)
+          .withAccepts(isPointLike)
+          .withVisible(byPoints)
+          .withTooltip(QObject::tr("The other point: the plane lies midway, across the line joining them")),
+      valueInput(QStringLiteral("tolerance"), QObject::tr("Tolerance"), ValueKind::Length,
+                 QStringLiteral("%1 mm").arg(n(kDefaultSymmetryTolerance)))
+          .withSameLengthDefault()
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far a mirrored point may lie from the body and still match")),
+  };
+  // The solid bodies the selection stands for, else every shown solid body
+  // (with Isolate on, those it leaves shown: mitcad#2490), as Draft
+  // Analysis starts. The plane waits for a pick.
+  def.preselect = [](const Selection& before, CommandState& state, const CommandContext& context) {
+    bool selected = false;
+    const Selection start =
+        printStartBodies(before, context.queryArray(QStringLiteral("instances")), &selected, context.isolation());
+    Selection bodies;
+    QStringList seen;
+    for (const SelectionItem& item : start) {
+      if (!seen.contains(item.owner) && solidBody(context.bodyShape(item.owner))) {
+        seen << item.owner;
+        bodies.append(item);
+      }
+    }
+    state.setItems(QStringLiteral("bodies"), bodies);
+  };
+  def.inspect = [](const CommandState& state, const CommandContext& context) {
+    Inspection result;
+    const Built built = symmetryDefinition(state);
+    if (!built.error.isEmpty()) {
+      result.error = built.error;
+      result.asks = built.asks;
+      return result;
+    }
+    QJsonObject answer;
+    const QString error = runSymmetryCheck(
+        built.def, [&context](const QJsonObject& request, bool slow) { return printQuery(context, request, slow); },
+        answer);
+    if (!error.isEmpty()) {
+      result.error = error;
+      return result;
+    }
+    const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
+    // The swatches in the panel's colors; the view draws the classes in the
+    // view's (CommandHost::showPrintAnalysis).
+    const std::array<QColor, 3> colors = {themeColor(ColorRole::SymmetrySymmetric),
+                                          themeColor(ColorRole::SymmetryAsymmetric),
+                                          themeColor(ColorRole::SymmetryUnique)};
+    result.text = symmetryCheckText(answer, name, colors, context.lengthUnit()); // mitcad#3449
+    result.log = symmetryCheckLog(answer, name);
+    result.printOverlay = symmetryOverlayJson(answer, QObject::tr("Symmetry Check"));
+    return result;
+  };
+  // OK keeps it (add_analysis, or edit_analysis of the one edited;
+  // CommandSession::keepAnalysis).
+  def.build = [](const CommandState& state, const CommandContext&) { return symmetryDefinition(state); };
+  def.load = [](const QJsonObject& analysis, CommandState& state, const CommandContext& context) {
+    state.setItems(QStringLiteral("bodies"), bodiesOf(analysis.value(QStringLiteral("bodies")).toArray()));
+    const QString mode = symmetryModeOf(analysis);
+    state.setChoice(kSymmetryMode, mode);
+    // Each reference in its input, in the occurrence it was picked in; one
+    // that cannot be shown (gone) leaves its input empty to pick again.
+    const QJsonArray references = analysis.value(QStringLiteral("references")).toArray();
+    const QJsonArray occurrences = analysis.value(QStringLiteral("occurrences")).toArray();
+    const QStringList inputs = symmetryInputs(mode);
+    for (qsizetype i = 0; i < inputs.size() && i < references.size(); ++i) {
+      SelectionItem item = itemOf(references.at(i), context);
+      if (item.isValid()) {
+        item.occurrence = i < occurrences.size() ? occurrences.at(i).toString() : QString();
+        state.items(inputs.at(i)) = {item};
+      }
+    }
+    // In the design's length unit at the same length (0.01 mm stays 0.01
+    // mm in an inch design).
+    state.setText(QStringLiteral("tolerance"),
+                  exactLengthText(symmetryToleranceOf(analysis), context.lengthUnit()));
   };
   return def;
 }
@@ -4900,6 +5104,7 @@ void registerInspectCommands(CommandRegistry& registry, const CommandContext& co
   registry.add(sectionCommand());
   registry.add(printAnalysisCommand(context));
   registry.add(draftAnalysisCommand(context)); // mitcad#2166
+  registry.add(symmetryCheckCommand(context)); // mitcad#3867
   registry.add(pointCloudDeviationCommand()); // mitcad#2240
   registry.add(minRadiusCommand(context));    // mitcad#2518
   registry.add(continuityAnalysisCommand(context)); // mitcad#2521

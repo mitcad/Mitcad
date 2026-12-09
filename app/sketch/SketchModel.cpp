@@ -123,6 +123,10 @@ bool SketchModel::load(const QJsonObject& sketch) {
     }
     warningEntities.push_back(ids);
   }
+  // The feature's own warnings and their acknowledgement (mitcad#3956).
+  featureWarnings = std::clamp(sketch.value(QStringLiteral("feature_warnings")).toInt(), 0,
+                               static_cast<int>(warnings.size()));
+  warningsAcknowledged = featureWarnings > 0 && flag(sketch, "warnings_acknowledged");
   staleProjections = false;
   projectAgain = false;
   projections.clear();
@@ -193,6 +197,14 @@ bool SketchModel::load(const QJsonObject& sketch) {
   for (const QJsonValue& value : sketch.value(QStringLiteral("assembly_projections")).toArray()) {
     for (const QJsonValue& id : value.toObject().value(QStringLiteral("entities")).toArray()) {
       assemblyLinked << id.toString();
+    }
+  }
+  // Project results with Projection Link off, their sources remembered
+  // (mitcad#3836).
+  unlinkedProjected.clear();
+  for (const QJsonValue& value : sketch.value(QStringLiteral("unlinked_projections")).toArray()) {
+    for (const QJsonValue& id : value.toObject().value(QStringLiteral("entities")).toArray()) {
+      unlinkedProjected << id.toString();
     }
   }
   offsetPointAliases.clear();
@@ -656,6 +668,12 @@ bool SketchModel::followsSource(const QString& id) const {
   return assemblyLinked.contains(id) ||
          std::any_of(projections.cbegin(), projections.cend(),
                      [&id](const ProjectionData& p) { return p.entities.contains(id); });
+}
+
+bool SketchModel::linkSwitchable(const QString& id) const {
+  return std::any_of(projections.cbegin(), projections.cend(), [&id](const ProjectionData& p) {
+    return !p.section && !p.automatic && p.position.isEmpty() && p.entities.contains(id);
+  });
 }
 
 const EquationData* SketchModel::equationOf(const QString& curve) const {

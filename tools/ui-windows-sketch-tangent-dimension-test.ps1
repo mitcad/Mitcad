@@ -12,6 +12,8 @@
 # the prompts name the right-click Driven, and Make Driven and Make Driving
 # from a dimension's context menu are each one undo step (mitcad#2055);
 # Tangent Far on a circle and a line: a far tangent_distance (mitcad#2451).
+# Tangent Near on a circle and a line that cuts it: the depth across the
+# line, a driving tangent_distance inside (mitcad#3901).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-tangent-dimension-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -46,6 +48,8 @@ Ui-ExpectLog 'Undo: Make Driven in Sketch1' 'Make Driven from the context menu, 
 Ui-ExpectLog 'Undo: Make Driving in Sketch1' 'Make Driving from the context menu, one undo step'
 Ui-ExpectLog 'Sketch Dimension preview: tangent_distance far 30.00' 'Tangent Far: the preview from a line to the far side'
 Ui-ExpectLog 'tangent_distance far' 'Tangent Far: a dimension from a line to the far side added'
+Ui-ExpectLog 'Sketch Dimension preview: tangent_distance inside 3.00' 'Tangent Near across a line that cuts the circle: the depth as the preview'
+Ui-ExpectLog 'tangent_distance inside' 'Tangent Near across a line that cuts the circle: a driving depth added'
 Ui-ExpectLog 'TestDriver: done' 'tangent and center picks from the right-click menu'
 Ui-StopApp
 Write-Host 'PASS: sketch dimension tangent and center picks'

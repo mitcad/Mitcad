@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+# Offset's Maintain Source Construction Mode (mitcad#3835, GitHub
+# mitcad/Mitcad#1335) on sketch-offset-construction.json: Sketch1 with a
+# construction circle of radius 5 about (-10, 0) and an ordinary line from
+# (5, -5) to (20, -5). The wrapper replaces ENTER_SKETCH with the
+# frontend's timeline activation, and the START_* and END_* lines with the
+# steps of its run: the check as the panel starts it (fresh settings: off,
+# nothing remembered; after a restart: as the last OK left it) and whether
+# the line's OK turns it off.
+#   1. Offset on the circle: the check as the run expects; on, the preview
+#      makes a construction circle; 0.5 mm, OK.
+#   2. Offset again starts with it on; turned off, then Cancel.
+#   3. Offset again still starts with it on (Cancel kept nothing); Cancel.
+#   4. Offset on the line starts with it on: the preview makes an ordinary
+#      line; END_TURN_OFF turns it off or leaves it on; OK keeps that.
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+
+# 1. The construction circle offset as a construction circle.
+mark
+sketch-click -10 5
+expect-selection 1 0
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+START_REMEMBERED
+START_PREVIEW
+wait-idle
+START_TURN_ON
+wait-log '^Preview Offset construction: c[0-9]+$'
+wait-idle
+mark
+type-in '^Panel Offset input distance at ' '0.5 mm'
+wait-log '^Preview Offset made: p3 \(-10\.000, 0\.000\)$'
+wait-log '^Preview Offset construction: c[0-9]+$'
+expect-no-log '^Preview Offset: failed'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-construction.png'
+mark
+button '^OK$'
+wait-log '^Offset 1 curve\(s\) by 0\.5 mm$'
+expect-no-log '^Panel Offset error'
+wait-idle
+
+# 2. Turned off, then Cancel.
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-log '^Panel Offset keep_construction: remembered on$'
+wait-idle
+mark
+click-logged '^Panel Offset input keep_construction at '
+wait-log '^Offset: Maintain Source Construction Mode = off$'
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Command Offset cancelled'
+wait-idle
+
+# 3. Cancel kept nothing: still on.
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-log '^Panel Offset keep_construction: remembered on$'
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Command Offset cancelled'
+wait-idle
+
+# 4. The ordinary line offset as an ordinary line.
+mark
+sketch-click 12 -5
+expect-selection 1 0
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-log '^Panel Offset keep_construction: remembered on$'
+wait-log '^Preview Offset construction: none$'
+wait-idle
+mark
+END_TURN_OFF
+wait-idle
+mark
+button '^OK$'
+wait-log '^Offset 1 curve\(s\) by 5( mm)?$'
+expect-no-log '^Panel Offset error'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

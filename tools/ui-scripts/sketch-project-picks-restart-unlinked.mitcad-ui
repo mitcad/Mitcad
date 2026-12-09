@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# Link projected geometry by default across a real restart (mitcad#3928),
+# the second run, a new MitCad after sketch-project-picks-restart-off.mitcad-ui
+# quit, on sketch-project-picks.json's Sketch2 (F2) beside Sketch1's
+# 40 x 20 rectangle (F1: c5 bottom, c6 right, c7 top):
+#   1. Preferences › Sketch shows the setting off, as the last run left it.
+#   2. Project's pick of the top line keeps its place, its source
+#      remembered for its Projection Link; Esc ends Project.
+#   3. The preference turned on again and applied with OK.
+#   4. The sketch finished and the design saved; MitCad quits by
+#      File › Exit. The next run, sketch-project-picks-restart-linked.mitcad-ui,
+#      starts a new MitCad.
+# Run by tools/ui-sketch-project-picks-restart-test.sh in the Floating and
+# the Docked layout.
+wait-idle
+
+# 1. The setting as the last run left it.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget linkProjectedGeometry
+expect-widget-property linkProjectedGeometry checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-idle
+expect-setting sketch/linkProjectedGeometry false
+
+# 2. Project's pick unlinked, its source remembered.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 ' 20
+key F6
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 0 10
+wait-log '^Project Geometry: .* applied$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'unlinked_projections.0.source.curve' '^c7$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0' '^null$'
+mark
+key Escape
+wait-log '^Closed Project after 1$' 10
+wait-idle
+
+# 3. The preference on again.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget linkProjectedGeometry
+key space
+expect-widget-property linkProjectedGeometry checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: link projected geometry by default on$'
+wait-idle
+
+# 4. Saved; MitCad quits.
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+mark
+command file.save
+wait-log 'Saved .*project-picks[.]mitcad' 30
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed'
+mark
+command file.exit
+wait-log '^Document windows closed: empty process registry$' 30
+sleep 10000

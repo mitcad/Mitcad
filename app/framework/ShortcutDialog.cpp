@@ -2,9 +2,11 @@
 #include "ShortcutDialog.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDebug>
 #include <QDialogButtonBox>
@@ -30,7 +32,9 @@
 #include "CommandRegistry.hpp"
 
 #include "Dialogs.hpp"
+#include "NoticeLevel.hpp"
 #include "PanelTree.hpp"
+#include "Theme.hpp"
 
 #include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
@@ -50,6 +54,11 @@ constexpr int kShortcutColumn = 2;
 constexpr int kReservedRole = Qt::UserRole + 2;
 constexpr int kReservedKeysRole = Qt::UserRole + 3;
 constexpr int kReservedMessageRole = Qt::UserRole + 4;
+// A row's conflicts in its contexts (mitcad#3804): their words, and both
+// keys of each in portable text (A; E and E, X), which a search for a key
+// with Only conflicting shortcuts finds.
+constexpr int kConflictRole = Qt::UserRole + 5;
+constexpr int kConflictKeysRole = Qt::UserRole + 6;
 
 bool sameEverywhere(const ContextShortcuts& keys) {
   const QList<QKeySequence> values = keys.values();
@@ -106,13 +115,13 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, QWidget* parent)
     : QDialog(parent), m_registry(registry) {
   setWindowTitle(tr("Keyboard Shortcuts"));
   auto* layout = new QVBoxLayout(this);
-  if (!registry.shortcutWarnings().isEmpty()) {
-    auto* warning = new QLabel(tr("Some saved shortcuts conflict and are disabled. The commands remain in menus. "
-                                  "Change these bindings or restore defaults:\n%1")
-                                  .arg(registry.shortcutWarnings().join(QLatin1Char('\n'))));
-    warning->setWordWrap(true);
-    layout->addWidget(warning);
-  }
+  // The conflicts in words (updateConflicts): those of the saved keys when
+  // the window opens, then of the keys as edited; hidden without any.
+  m_warning = new QLabel;
+  m_warning->setObjectName(QStringLiteral("shortcutConflicts"));
+  m_warning->setWordWrap(true);
+  m_warning->hide();
+  layout->addWidget(m_warning);
   auto* filters = new QHBoxLayout;
   m_search = new QLineEdit;
   m_search->setObjectName(QStringLiteral("shortcutSearch"));
@@ -130,6 +139,12 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, QWidget* parent)
     m_contextFilter->addItem(shortcutContextName(context), context);
   }
   filters->addWidget(m_contextFilter);
+  // The rows whose keys conflict alone (mitcad#3804, GitHub
+  // mitcad/Mitcad#1282).
+  m_conflictFilter = new QCheckBox(tr("Only conflicting shortcuts"));
+  m_conflictFilter->setObjectName(QStringLiteral("shortcutConflictFilter"));
+  m_conflictFilter->setToolTip(tr("Shows only the shortcuts that conflict with another shortcut"));
+  filters->addWidget(m_conflictFilter);
   layout->addLayout(filters);
 
   m_tree = new QTreeWidget;
@@ -180,6 +195,11 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, QWidget* parent)
 
   connect(m_search, &QLineEdit::textChanged, this, &ShortcutDialog::filter);
   connect(m_contextFilter, &QComboBox::currentIndexChanged, this, &ShortcutDialog::contextFilterChanged);
+  connect(m_conflictFilter, &QCheckBox::toggled, this, [this](bool on) {
+    filter();
+    qDebug().noquote() << QStringLiteral("Keyboard Shortcuts only conflicting: %1 (%2)")
+                              .arg(on ? QStringLiteral("on") : QStringLiteral("off"), shownRows());
+  });
   connect(m_tree, &QTreeWidget::currentItemChanged, this, [this, clearKey, defaultKey](QTreeWidgetItem* current) {
     // A reserved key's row is read-only.
     clearKey->setEnabled(!isReserved(current));
@@ -208,11 +228,24 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, QWidget* parent)
   connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, this,
           [this] { fill(true); });
   layout->addWidget(buttons);
+  // Only conflicting shortcuts comes after the table in the Tab order
+  // (mitcad#3804): Shift+Tab from the table still reaches the context list
+  // and then the search, as before the check box was there.
+  QWidget::setTabOrder(m_tree, m_conflictFilter);
   mac::styleDialogButtons(buttons, nullptr, true);
   mac::styleDialog(this);
   m_search->setFocus();
   resize(600, 520);
   qDebug() << "Keyboard Shortcuts opened";
+}
+
+ShortcutDialog::~ShortcutDialog() {
+  // QDialog hides the window after our members have been destroyed. A
+  // recorder losing focus then must not finish the edit or refocus the tree.
+  disconnect(qApp, &QApplication::focusChanged, this, nullptr);
+  if (!m_recorder.isNull()) {
+    m_recorder->disconnect(this);
+  }
 }
 
 void ShortcutDialog::showCommand(const QString& id) {
@@ -291,6 +324,7 @@ void ShortcutDialog::build() {
   }
   addReservedRows(wanted);
   if (!single) fitColumns();
+  updateConflicts();
   filter();
   restoreSelection();
 }
@@ -458,14 +492,40 @@ void ShortcutDialog::contextFilterChanged() {
 
 void ShortcutDialog::filter() {
   const QString needle = m_search->text().trimmed();
+  // Only conflicting shortcuts (mitcad#3804): the rows with a conflict
+  // marked. A search that is a conflict's key finds that key's conflicts
+  // alone (A, not every name with an "a" in it), else names and keys as
+  // without it.
+  const bool conflictsOnly = m_conflictFilter != nullptr && m_conflictFilter->isChecked();
+  QString conflictKey;
+  if (conflictsOnly && !needle.isEmpty()) {
+    const QKeySequence typed = QKeySequence::fromString(needle, QKeySequence::NativeText);
+    for (const ShortcutConflict& conflict : std::as_const(m_conflicts)) {
+      if (!typed.isEmpty() && (conflict.keys == typed || conflict.otherKeys == typed)) {
+        conflictKey = typed.toString(QKeySequence::PortableText);
+      }
+    }
+  }
   for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
     QTreeWidgetItem* top = m_tree->topLevelItem(i);
     bool match = needle.isEmpty() || top->text(kCommandColumn).contains(needle, Qt::CaseInsensitive);
     if (isReserved(top)) {
       // Its keys are its own, not those of a command of the same id
       // (Search Timeline).
-      top->setHidden(!match && !top->text(kShortcutColumn).contains(needle, Qt::CaseInsensitive));
+      top->setHidden(conflictsOnly ||
+                     (!match && !top->text(kShortcutColumn).contains(needle, Qt::CaseInsensitive)));
       continue;
+    }
+    if (conflictsOnly) {
+      const QStringList keys = top->data(kCommandColumn, kConflictKeysRole).toStringList();
+      if (keys.isEmpty()) {
+        top->setHidden(true);
+        continue;
+      }
+      if (!conflictKey.isEmpty()) {
+        top->setHidden(!keys.contains(conflictKey));
+        continue;
+      }
     }
     const ContextShortcuts keys = keysOf(top);
     for (auto it = keys.cbegin(); !match && it != keys.cend(); ++it) {
@@ -508,6 +568,8 @@ void ShortcutDialog::setKey(QTreeWidgetItem* item, const QKeySequence& key) {
                                                                 : it.value().toString(QKeySequence::PortableText)));
   }
   qDebug().noquote() << QStringLiteral("Keyboard Shortcuts keys of %1: %2").arg(name, all.join(QStringLiteral(", ")));
+  // A conflict put right loses its marks at once (mitcad#3804).
+  updateConflicts();
   filter();
 }
 
@@ -637,6 +699,12 @@ void ShortcutDialog::logRow(const QTreeWidgetItem* item) const {
   const QTreeWidgetItem* top = item->parent() != nullptr ? item->parent() : item;
   qDebug().noquote() << QStringLiteral("Keyboard Shortcuts row: %1 | %2 | %3")
                             .arg(top->text(kCommandColumn), item->text(kContextColumn), loggedKey(item));
+  const QStringList conflicts = item->data(kCommandColumn, kConflictRole).toStringList();
+  if (!conflicts.isEmpty()) {
+    // The row's tooltip and accessible description (mitcad#3804).
+    qDebug().noquote() << QStringLiteral("Keyboard Shortcuts row conflict: %1")
+                              .arg(item->data(kShortcutColumn, Qt::AccessibleDescriptionRole).toString());
+  }
 }
 
 void ShortcutDialog::showConflict(const ShortcutConflict& conflict) {
@@ -667,6 +735,99 @@ void ShortcutDialog::showConflict(const ShortcutConflict& conflict) {
   m_tree->setFocus(Qt::OtherFocusReason);
   qDebug().noquote() << QStringLiteral("Keyboard Shortcuts conflict at: %1 | %2")
                             .arg(m_items.value(id)->text(kCommandColumn), item->text(kContextColumn));
+}
+
+void ShortcutDialog::updateConflicts() {
+  m_conflicts = m_registry.shortcutConflicts(m_keys);
+  // Each command's conflicts, by their place in m_conflicts; a reserved
+  // key's side has no row to mark (its read-only row stays as it is).
+  QHash<QString, QList<qsizetype>> byCommand;
+  QStringList words;
+  for (qsizetype i = 0; i < m_conflicts.size(); ++i) {
+    const ShortcutConflict& conflict = m_conflicts.at(i);
+    for (const ShortcutBinding* binding : {&conflict.first, &conflict.second}) {
+      if (!binding->fixed && !byCommand.value(binding->id).contains(i)) byCommand[binding->id].append(i);
+    }
+    const QString text = conflict.description();
+    if (!words.contains(text)) words.append(text);
+  }
+  // The error colour on the key, and the error icon beside it: a conflict
+  // is never told by its colour alone (docs/ui-conventions.md, "Messages
+  // and severity").
+  const QBrush error(themeColor(ColorRole::ErrorText, m_tree->palette()));
+  const QIcon mark = noticeIcon(NoticeLevel::Error);
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    QTreeWidgetItem* row = *it;
+    if (isReserved(row)) continue;
+    const unsigned contexts = contextOf(row);
+    QStringList rowWords;
+    QStringList rowKeys;
+    for (const qsizetype index : byCommand.value(idOf(row))) {
+      const ShortcutConflict& conflict = m_conflicts.at(index);
+      // Only where the keys meet: a command's 3D view row stays unmarked
+      // when its key clashes in a sketch alone.
+      if ((conflict.contexts & contexts) == 0) continue;
+      const QString text = conflict.description();
+      if (!rowWords.contains(text)) rowWords.append(text);
+      for (const QKeySequence& key : {conflict.keys, conflict.otherKeys}) {
+        const QString portable = key.toString(QKeySequence::PortableText);
+        if (!key.isEmpty() && !rowKeys.contains(portable)) rowKeys.append(portable);
+      }
+    }
+    const bool clash = !rowWords.isEmpty();
+    const QString tip = rowWords.join(QLatin1Char('\n'));
+    row->setData(kCommandColumn, kConflictRole, rowWords);
+    row->setData(kCommandColumn, kConflictKeysRole, rowKeys);
+    row->setIcon(kShortcutColumn, clash ? mark : QIcon());
+    row->setData(kShortcutColumn, Qt::ForegroundRole, clash ? QVariant(error) : QVariant());
+    for (int column = 0; column < m_tree->columnCount(); ++column) row->setToolTip(column, tip);
+    row->setData(kShortcutColumn, Qt::AccessibleDescriptionRole,
+                 clash ? QVariant(tr("Conflict: %1").arg(rowWords.join(QLatin1Char(' ')))) : QVariant());
+  }
+  // The message above the rows: the saved keys' conflicts, which keep
+  // their keys disabled, or those of the keys changed here, which OK
+  // refuses.
+  m_warning->setVisible(!words.isEmpty());
+  if (!words.isEmpty()) {
+    const QString list = words.join(QLatin1Char('\n'));
+    m_warning->setText(m_edited.isEmpty() && !m_registry.shortcutWarnings().isEmpty()
+                           ? tr("Some saved shortcuts conflict and are disabled. The commands remain in menus. "
+                                "Change these bindings or restore defaults:\n%1")
+                                 .arg(list)
+                           : tr("These shortcuts conflict. Change one shortcut of each conflict before you click OK:\n%1").arg(list));
+  }
+  const QString logged = words.isEmpty() ? QStringLiteral("none")
+                                         : QStringLiteral("%1: %2").arg(words.size()).arg(words.join(QStringLiteral(" | ")));
+  if (logged != m_loggedConflicts) {
+    m_loggedConflicts = logged;
+    qDebug().noquote() << QStringLiteral("Keyboard Shortcuts marked conflicts: %1").arg(logged);
+  }
+}
+
+QString ShortcutDialog::shownRows() const {
+  QStringList names;
+  for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+    const QTreeWidgetItem* top = m_tree->topLevelItem(i);
+    if (!top->isHidden()) names.append(top->text(kCommandColumn));
+  }
+  return names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", "));
+}
+
+void ShortcutDialog::showConflicts(const QKeySequence& key, unsigned context) {
+  m_conflictFilter->setChecked(true);
+  const int index = m_contextFilter->findData(context);
+  m_contextFilter->setCurrentIndex(index >= 0 ? index : 0);
+  m_search->setText(keyText(key));
+  QTreeWidgetItem* first = nullptr;
+  for (int i = 0; i < m_tree->topLevelItemCount() && first == nullptr; ++i) {
+    if (!m_tree->topLevelItem(i)->isHidden()) first = m_tree->topLevelItem(i);
+  }
+  qDebug().noquote() << QStringLiteral("Keyboard Shortcuts showing conflicts of %1 in %2: %3")
+                            .arg(key.toString(QKeySequence::PortableText), m_contextFilter->currentText(), shownRows());
+  if (first == nullptr) return;
+  m_tree->setCurrentItem(first);
+  m_tree->scrollToItem(first);
+  m_tree->setFocus(Qt::OtherFocusReason);
 }
 
 void ShortcutDialog::accept() {

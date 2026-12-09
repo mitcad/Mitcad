@@ -89,14 +89,16 @@ wait-idle
 expect-undo-depth ${before} 0
 
 # 3. Three items block it together: no button, with Shift too.
+# c9 is clicked near its left end: its right part runs under the
+# orientation cube's Pan and Zoom controls in session 0's window on Windows.
 mark
-sketch-click 12 15
+sketch-click 8 15
 sketch-click 12 5
 wait-log '^Constraint perpendicular refused: ' 20
 wait-log '^Status error: Perpendicular not added: ' 10
 expect-no-log '^Sketch conflict replace offered: '
 mark
-sketch-click 12 15
+sketch-click 8 15
 sketch-pointer press 12 5 shift
 sketch-pointer release 12 5 shift
 wait-log '^Constraint perpendicular refused: ' 20

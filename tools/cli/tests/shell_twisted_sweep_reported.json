@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #1187's design (mitcad#3527; opened with --open, never committed; tools/cli/shell-twisted-sweep-reported-test.cmake). A regular hexagon 50 across its flats (Sketch1, F1) swept 90 mm along Sketch2's line (Sweep1, F3), turned 120 degrees and scaled to 2 at its end; Fillet1 (F4) rounds its six side edges with 4, Fillet2 (F5) its bottom rim with 2. The reported settings: at the end of Fillet2, Shell removes the top (Sweep1's end cap), 2 mm inside, Sharp, Tangent Chain on, Own Thickness empty: the panel's preview and the feature build one body with the top open and the inside of the wall along the sides (OCCT port patch 3527: the geometry kernel's offset gave the image of each rounding's tangential edge a curve over a sliver of its range and extended it where its curves lay up to 20 mm apart; in round 2 the rim's rounding, which collapses to a line at a wall of its own radius, was not found vanishing on the twisted sides and the floor's offset got no loop; geometry.shell_twisted_sweep, which also checks the diagnosis controls)."},
+  {"cmd": "set_marker", "position": 5},
+  {"preview": {"cmd": "add_feature", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]})"],
+    "inside": 2, "outside": 0, "tangent_chain": true, "rounded": false}}},
+  {"cmd": "add_feature", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]})"],
+    "inside": 2, "outside": 0, "tangent_chain": true, "rounded": false}},
+  {"comment": "The rim's rounding (2 mm) collapses to the line of its centres at the 2 mm wall, so the wall has no inside face of its own beside its faces: the shell builds the wall (checked below) and says in words that the inside of the wall runs past those faces (a warning, not a failure)."},
+  {"expect": {"feature": "F6", "status": "warning", "error_contains": "the inside of the wall runs past"}},
+  {"expect": {"bodies": 1, "body": "F3.b0", "has_face": "F6:offset(F3:side(c1[c6,c2]))",
+    "no_face": "F3:end(r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]})"}},
+  {"expect": {"body": "F3.b0", "has_face": "F3:side(c1[c6,c2])"}}
+]

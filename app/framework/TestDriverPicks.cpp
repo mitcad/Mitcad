@@ -132,6 +132,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // Where a click with no command picks each face, edge and vertex, as
     // "Pick places:" (mitcad#1955: a surface body's free edges).
     {"idle-pick-places", 0, 0, TestDriver::kIdle},
+    // Where a click picks an item, kept for a click while a job holds
+    // picking (mitcad#3827).
+    {"capture-pick-place", 2, 2, TestDriver::kIdle},
+    {"click-at-now", 2, 4, TestDriver::kPlain},
 };
 
 } // namespace
@@ -281,9 +285,11 @@ void TestDriver::runPickStep(const QString& name, const QStringList& a, int line
         });
         return;
       }
-      queue([this, point] { sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, Qt::ControlModifier); });
-      queue([this, point] { sendMouse(QEvent::MouseButtonPress, *point, Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier); });
+      // Keep the release order and deliver the click in one driver tick.
+      // A preview refresh between press and release can replace the picked geometry.
       queue([this, point, modifierFirst] {
+        sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, Qt::ControlModifier);
+        sendMouse(QEvent::MouseButtonPress, *point, Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
         const auto releaseKey = [this] {
           QKeyEvent event(QEvent::KeyRelease, Qt::Key_Control, Qt::NoModifier);
           if (auto* view = viewer()) QCoreApplication::sendEvent(view, &event);
@@ -444,6 +450,42 @@ void TestDriver::runPickStep(const QString& name, const QStringList& a, int line
       });
       queueHoldRelease(*at, since, 3000, held);
     }, mainWindow);
+  } else if (name == QLatin1String("capture-pick-place")) {
+    // Where a click picks the item now, into ${<name>_x} and ${<name>_y}
+    // (mitcad#3827): for click-at-now while a job holds picking.
+    QRegularExpression target;
+    if (!regex(QStringLiteral("^Pick (?:.*)(?:%1)").arg(a.at(1)), target)) { return; }
+    const QString var = a.at(0);
+    whenReady([this, target, var] {
+      auto* window = qobject_cast<MainWindow*>(m_main.data());
+      if (!window || window->modelBusy()) { return false; }
+      auto& view = window->viewer();
+      for (const auto& [item, point] : view.pickPoints(SelectKind::Face | SelectKind::Edge | SelectKind::Vertex)) {
+        const QString description = QStringLiteral("Pick %1 %2/%3")
+            .arg(SelectionItem::kindName(item.kind), item.owner, item.name);
+        if (target.match(description).hasMatch()) {
+          const QPoint at = view.mapTo(topWindow(), point);
+          m_vars.insert(var + QStringLiteral("_x"), QString::number(at.x()));
+          m_vars.insert(var + QStringLiteral("_y"), QString::number(at.y()));
+          qInfo().noquote() << QStringLiteral("TestDriver: %1 at %2,%3").arg(description).arg(at.x()).arg(at.y());
+          return true;
+        }
+      }
+      m_waitDetail = QStringLiteral("no place for %1").arg(target.pattern());
+      return false;
+    }, 6, QStringLiteral("no pick place for '%1'").arg(a.at(1)));
+  } else if (name == QLatin1String("click-at-now")) {
+    // A click at a place of the window (capture-pick-place's) without
+    // waiting for the model (mitcad#3827: a click while a preview computes).
+    bool xOk = false;
+    bool yOk = false;
+    const QPoint at(a.at(0).toInt(&xOk), a.at(1).toInt(&yOk));
+    Qt::MouseButton button = Qt::LeftButton;
+    Qt::KeyboardModifiers modifiers;
+    QString error;
+    if (!xOk || !yOk) { fail(line, QStringLiteral("click-at-now <x> <y>: logical pixels of the window")); return; }
+    if (!parseMouseOptions(a, 2, button, modifiers, error)) { fail(line, error); return; }
+    queueClick(at, button, modifiers, 1);
   }
 }
 

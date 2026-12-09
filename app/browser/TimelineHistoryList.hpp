@@ -49,7 +49,9 @@ class TimelineWidget;
 // "History list: Sketch1, Extrude1, [Holes: Hole1, Hole2], ...; marker
 // after Extrude1" when its rows change (a folded group "[Holes folded]", a
 // run "(2 hidden)"), "History eye <name>: shown|hidden" when a light
-// bulb's state changes, "History selected: <names>|nothing" and "History
+// bulb's state changes, "History marker dragged to <boundary>" each time a
+// drag of the marker reaches another boundary (mitcad#3799),
+// "History selected: <names>|nothing" and "History
 // drag ended: the timeline changed" when the items change while a feature
 // is pressed or dragged (the release then moves nothing).
 class TimelineHistoryList : public QTreeWidget {
@@ -73,6 +75,8 @@ public:
   int contentHeight() const;
   // The places TimelineWidget::logLayout logs (window coordinates).
   QStringList layoutLines() const;
+  // The marker is pressed and dragged (mitcad#3799).
+  bool markerDragging() const { return m_dragMarker; }
 
 protected:
   void paintEvent(QPaintEvent* event) override;
@@ -119,6 +123,10 @@ private:
   // The items' uids in timeline order, as the press and drop indices name
   // them.
   QStringList itemOrder() const;
+  // The marker's drag ended (released, or interrupted by a modal dialog or
+  // the list hidden): "History marker drag <how> at <boundary>: <n>
+  // boundaries, <m> back" (mitcad#3842).
+  void logMarkerDragEnd(const QString& how) const;
 
   TimelineWidget& m_owner;
   QStyledItemDelegate* m_delegate = nullptr;
@@ -131,6 +139,12 @@ private:
   // Dragging the marker.
   bool m_dragMarker = false;
   int m_dragPosition = 0;
+  // The drag's course (mitcad#3842): how many boundaries it moved to, how
+  // often it turned back against its last direction, and that direction
+  // (-1 up, 1 down, 0 none yet).
+  int m_dragMoves = 0;
+  int m_dragTurns = 0;
+  int m_dragDirection = 0;
   // Pressing and dragging a feature's row.
   int m_press = -1;
   QPoint m_pressAt;

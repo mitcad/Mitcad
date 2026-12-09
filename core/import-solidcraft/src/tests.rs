@@ -1742,3 +1742,175 @@ fn a_pattern_of_a_primitive_copies_it_without_its_plane() {
         Some(FeatureDef::ConstructionPlane(_))
     ));
 }
+
+/// The datum of the MitCad feature a file's feature became.
+fn datum_of(doc: &Document<MockKernel>, name: &str) -> mitcad_model::Datum {
+    let uid = doc
+        .features()
+        .find(|f| f.name == name)
+        .unwrap_or_else(|| panic!("no feature {name}"))
+        .uid;
+    doc.datum(uid)
+        .unwrap_or_else(|| panic!("{name} has no datum"))
+}
+
+fn plane_of(doc: &Document<MockKernel>, name: &str) -> mitcad_model::datum::DatumPlane {
+    match datum_of(doc, name) {
+        mitcad_model::Datum::Plane(p) => p,
+        other => panic!("{name} is no plane: {other:?}"),
+    }
+}
+
+#[track_caller]
+fn assert_close(actual: [f64; 3], expected: [f64; 3]) {
+    let d = mitcad_import_base::geom::distance(actual, expected);
+    assert!(d < 1e-6, "expected {expected:?}, got {actual:?}");
+}
+
+/// The reference forms of formats 64 to 80 (mitcad#3969) come in as MitCad
+/// construction geometry of the same definitions, each with its own check:
+/// a plane square to a sketch line or an origin axis through a point
+/// (format 64), a point at the average of points (67), a plane at an angle
+/// through the whole axis (74), a plane at an angle from one sketch line,
+/// square to the line's sketch (`sketch_plane`, 78), a plane and a point
+/// along a tangent chain of sketch curves and a plane lying along an arc
+/// (80). A sketch's driven offset distance (80) is left out with the
+/// offset, named in the sketch's record.
+#[test]
+fn format_80_reference_forms_come_in() {
+    let (doc, report) = import(
+        "format-80-reference-forms.solidcraft.json",
+        &SolidcraftOptions::default(),
+    );
+    assert_eq!(report.format, 80);
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+
+    // Square to a line (64): normal along the line, through the point.
+    assert_eq!(outcome(&report, "Across"), Outcome::Parametric);
+    let across = plane_of(&doc, "Across");
+    assert_close(across.normal(), [1.0, 0.0, 0.0]);
+    assert!((across.origin[0] - 4.0).abs() < 1e-6, "{:?}", across.origin);
+    let across_def = def_of(&doc, "Across");
+    assert!(across_def.contains("OffsetThroughPoint"), "{across_def}");
+    assert_eq!(outcome(&report, "SquareX"), Outcome::Parametric);
+    let square_x = plane_of(&doc, "SquareX");
+    assert_close(square_x.normal(), [1.0, 0.0, 0.0]);
+    assert!(
+        (square_x.origin[0] - 7.0).abs() < 1e-6,
+        "{:?}",
+        square_x.origin
+    );
+
+    // The average of three sketch points (67), MitCad's own definition.
+    assert_eq!(outcome(&report, "Middle"), Outcome::Parametric);
+    match datum_of(&doc, "Middle") {
+        mitcad_model::Datum::Point(p) => assert_close(p.point, [4.0, 3.0, 0.0]),
+        other => panic!("Middle is no point: {other:?}"),
+    }
+    assert!(def_of(&doc, "Middle").contains("Average"));
+
+    // Through the whole axis (74): XY brought up onto the axis at z = 5,
+    // then turned 30 degrees about it, as MitCad's Plane at Angle.
+    assert_eq!(outcome(&report, "Through"), Outcome::Parametric);
+    let through = plane_of(&doc, "Through");
+    let s = 30f64.to_radians();
+    assert_close(through.normal(), [0.0, -s.sin(), s.cos()]);
+    assert!(
+        mitcad_vec3::dot(
+            mitcad_vec3::sub([0.0, 0.0, 5.0], through.origin),
+            through.normal()
+        )
+        .abs()
+            < 1e-6
+    );
+    assert!(def_of(&doc, "Through").contains("Angle"));
+
+    // From one sketch line (78): square to the line's sketch through the
+    // line, then 20 degrees about it; the square plane follows the sketch's
+    // plane (a Plane at Angle, a quarter turn), not fixed.
+    assert_eq!(outcome(&report, "FromLine"), Outcome::Parametric);
+    let from_line = plane_of(&doc, "FromLine");
+    let a = 20f64.to_radians();
+    assert_close(from_line.normal(), [0.0, -a.cos(), -a.sin()]);
+
+    // Along a tangent chain (80): the line, the arc and the line after
+    // it; halfway along them is 45 degrees into the arc.
+    assert_eq!(outcome(&report, "Chained"), Outcome::Parametric);
+    let chained = plane_of(&doc, "Chained");
+    let mid = [10.0 + 5.0 * h, 5.0 - 5.0 * h, 0.0];
+    assert_close(chained.origin, mid);
+    assert_close(chained.normal(), [h, h, 0.0]);
+    let chained_def = def_of(&doc, "Chained");
+    assert!(chained_def.contains("SketchCurves"), "{chained_def}");
+    // A point along the same chain picked on its first line: a quarter of
+    // its length.
+    assert_eq!(outcome(&report, "ChainPoint"), Outcome::Parametric);
+    let length = 20.0 + 2.5 * std::f64::consts::PI;
+    match datum_of(&doc, "ChainPoint") {
+        mitcad_model::Datum::Point(p) => assert_close(p.point, [0.25 * length, 0.0, 0.0]),
+        other => panic!("ChainPoint is no point: {other:?}"),
+    }
+
+    // Lying along the arc (80): it holds the arc's tangent halfway along,
+    // stands square to the sketch and faces out of the arc's turn.
+    let lying = report.features.iter().find(|f| f.name == "Lying").unwrap();
+    assert_eq!(lying.outcome, Outcome::Partial, "{:?}", lying.notes);
+    assert!(
+        lying
+            .notes
+            .iter()
+            .any(|n| n.contains("the path's turn gives now")),
+        "{:?}",
+        lying.notes
+    );
+    let plane = plane_of(&doc, "Lying");
+    assert_close(plane.origin, mid);
+    assert_close(plane.x_axis, [h, h, 0.0]);
+    assert_close(plane.normal(), [h, -h, 0.0]);
+    assert!(def_of(&doc, "Lying").contains("PerpendicularAtPoint"));
+
+    // A driven offset distance (80) is read and left out with the offset.
+    let offsets = report
+        .sketches
+        .iter()
+        .find(|s| s.name == "Offsets")
+        .expect("the sketch's record");
+    assert!(
+        offsets
+            .dropped
+            .iter()
+            .any(|d| d.contains("offset_distance")),
+        "{:?}",
+        offsets.dropped
+    );
+    assert!(
+        offsets
+            .dropped
+            .iter()
+            .any(|d| d.contains("an offset is left out of the sketch")),
+        "{:?}",
+        offsets.dropped
+    );
+}
+
+/// A form this import cannot resolve stays a placeholder whose note names
+/// it (mitcad#3969): a plane lying along an edge of the model, a plane
+/// square to a construction axis, a plane lying along a straight line.
+#[test]
+fn unresolved_reference_forms_are_placeholders_with_their_reasons() {
+    let (doc, report) = import(
+        "format-80-unresolved-forms.solidcraft.json",
+        &SolidcraftOptions::default(),
+    );
+    assert_eq!(outcome(&report, "Axis1"), Outcome::Parametric);
+    for (name, why) in [
+        ("SquareToAxis", "square to a construction axis"),
+        ("Flat", "straight path"),
+        ("OnEdge", "lying along an edge of the model"),
+    ] {
+        let f = doc.features().find(|f| f.name == name).unwrap();
+        assert!(f.suppressed, "{name}");
+        let note = doc.import_note(f.uid).unwrap_or_default();
+        assert!(note.contains(why), "{name}: {note}");
+    }
+}

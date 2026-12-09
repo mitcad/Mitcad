@@ -3,7 +3,7 @@
 # check-all sources: app/files/StartPage.cpp app/MainWindowStart.cpp app/WindowManager.cpp app/DocumentFrame.cpp
 # check-all sources: app/files/MainWindowFiles.cpp app/projects/MainWindowProjectsPanel.cpp app/framework/Ribbon.cpp
 # check-all sources: tools/ui-scripts/start-page-open.mitcad-ui tools/ui-scripts/start-page-open-card.mitcad-ui
-# check-all sources: tools/ui-scripts/start-page-open-fixture.mitcad-ui tools/cli
+# check-all sources: tools/ui-scripts/start-page-open-fixture.mitcad-ui tools/ui-scripts/start-page-open-two.mitcad-ui tools/cli
 # New Design and a recent design's card on the Start page show their design
 # (mitcad#3565, GitHub mitcad/Mitcad#1205), as
 # tools/ui-windows-start-page-open-test.ps1 on Windows: two designs that
@@ -11,7 +11,10 @@
 # start-page-open-fixture.mitcad-ui, then MitCad on the Start tab with a new
 # user's settings: Floating in German (New Design first, then a card first,
 # start-page-open.mitcad-ui and start-page-open-card.mitcad-ui) and Docked
-# in English (start-page-open.mitcad-ui).
+# in English (start-page-open.mitcad-ui); then two recent designs
+# double-clicked, each chosen again, a tab closed and the last design
+# closed, Floating in German and Docked (start-page-open-two.mitcad-ui,
+# mitcad#3821, GitHub mitcad/Mitcad#1308).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-open-test.sh
@@ -57,4 +60,11 @@ run_script card start-page-open-card.mitcad-ui --chrome=floating --language de
 ui_expect_log 'Start page chosen: open open-b.mitcad' 'Floating, German: a recent design at launch'
 run_script docked start-page-open.mitcad-ui --chrome=docked
 ui_expect_log 'Start page chosen: New Design' 'Docked: New Design chosen'
+# The reporter's sequence (mitcad#3821, GitHub mitcad/Mitcad#1308): two
+# designs from Recent designs, each chosen again, their tabs closed.
+run_script two start-page-open-two.mitcad-ui --chrome=floating --language de
+ui_expect_log 'Start page left by an open of the design' 'Floating, German: a design chosen again shows its tab'
+ui_expect_log 'Last design closed: Start page' 'Floating, German: the last design closed to the Start page'
+run_script docked-two start-page-open-two.mitcad-ui --chrome=docked
+ui_expect_log 'Start page left by an open of the design' 'Docked: a design chosen again shows its tab'
 ui_finish 'UI Start page New Design and recent designs'

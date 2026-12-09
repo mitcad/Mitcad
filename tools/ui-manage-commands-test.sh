@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowFiles.cpp app/browser/BrowserController.cpp app/commands/PlasticCommands.cpp
+# check-all sources: app/framework/CommandSearch.cpp
 # check-all sources: app/resources/layout/default.json app/framework/Ribbon.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/document.rs core/model-api/src/lib.rs tools/cli
 # check-all sources: tools/ui-scripts/manage-commands.mitcad-ui tools/ui-scripts/manage-commands.json
@@ -41,6 +42,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'Manage commands driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Recompute All: 2 features, no undo step' 'Recompute All from Manage › Design'
+ui_expect_log 'Command search chose manage.recompute_all' 'Recompute All found by its name in the command search (mitcad#3838)'
 ui_expect_log 'Units dialog opened: mm' 'Units… from Manage › Design'
 ui_expect_log 'Added plastic feature (Plastic Rule)' 'Plastic Rules from Manage › Rules'
 ui_expect_log "TestDriver: dialog 'Components in This Design'" 'Components in This Design… from Manage › Libraries'

@@ -208,6 +208,14 @@ impl<K: Kernel> Document<K> {
             }
             _ => {}
         }
+        // Linked with its sketches and construction geometry (mitcad#3537,
+        // mitcad#3800): shown in full, as they are.
+        if show && link.references.is_some() {
+            return Err(invalid(
+                "a design linked with its sketches and construction geometry is shown in full; \
+                 insert it again to show it by its envelope",
+            ));
+        }
         if let Some(tree) = link.tree.clone() {
             let occurrences = if all {
                 self.state

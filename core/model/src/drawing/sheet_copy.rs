@@ -20,6 +20,15 @@
 //! letter the next free datum letter, the frames copied with it following
 //! it. An item whose parent view or owner is neither copied with it nor on
 //! the sheet it is pasted on is refused in words, the drawing unchanged.
+//!
+//! Views of linked designs' drawings on the sheet (mitcad#3661) are copied
+//! and pasted as the views are, each with a fresh view id (mitcad#3893).
+//! Pasted into another drawing of the same design ([`PasteSource`],
+//! mitcad#3893) the model references still hold, but view ids are the
+//! drawing's own: a view needs its parent copied with it, and annotations
+//! need their view copied with them. Into another design only what does
+//! not refer to the model goes: text notes and lines, arcs, texts and
+//! hatches drawn on the sheet with no point on a view's geometry.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -66,6 +75,24 @@ pub struct SheetItems {
     /// Pasted at a point, the group moves by that point less this.
     #[serde(default)]
     pub anchor: P2,
+    /// Views of linked designs' drawings (mitcad#3661, mitcad#3893).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub linked: Vec<LinkedView>,
+}
+
+/// Where copied items come from, seen from the drawing they are pasted
+/// into (mitcad#3893).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PasteSource {
+    /// The same drawing: a view's parent or an annotation's view may be on
+    /// the sheet pasted on.
+    #[default]
+    SameDrawing,
+    /// Another drawing of the same design: the model references hold, the
+    /// view ids do not.
+    OtherDrawing,
+    /// Another design: nothing that refers to its model holds.
+    OtherDesign,
 }
 
 /// The ids pasted items got.
@@ -85,6 +112,21 @@ const NO_PARENT: &str = "a projected, section or detail view needs its parent vi
 /// Why an annotation or a drawn item is not pasted without its view.
 const NO_OWNER: &str = "an annotation or a line drawn in a view needs its view: \
                         copy them together, or paste it onto its view's sheet";
+
+/// Why a view is not pasted into another drawing without its parent view.
+const NO_PARENT_ELSEWHERE: &str = "a projected, section or detail view needs its parent view: \
+                                   copy them together to paste it into another drawing";
+
+/// Why an annotation or a drawn item is not pasted into another drawing
+/// without its view.
+const NO_OWNER_ELSEWHERE: &str = "an annotation or a line drawn in a view needs its view: \
+                                  copy them together to paste it into another drawing";
+
+/// Why views and what refers to the model are not pasted into another
+/// design.
+const OTHER_DESIGN: &str = "views and items attached to the model are pasted only into \
+                            a drawing of the design they were copied from; text notes and \
+                            lines drawn on the sheet can be pasted into another design";
 
 fn plus(a: P2, b: P2) -> P2 {
     [a[0] + b[0], a[1] + b[1]]
@@ -192,7 +234,10 @@ impl DrawingSheet {
         if views.is_empty() && annotations.is_empty() {
             return Err("nothing is selected to copy".to_owned());
         }
-        if let Some(gone) = views.iter().find(|id| self.view(**id).is_none()) {
+        if let Some(gone) = views
+            .iter()
+            .find(|id| self.view(**id).is_none() && self.linked_view(**id).is_none())
+        {
             return Err(FeatureError::new("a view to copy is not on this sheet")
                 .with_detail(format!("view {gone} is not on the sheet"))
                 .text());
@@ -239,6 +284,11 @@ impl DrawingSheet {
                 sketch,
             });
         }
+        // Linked designs' views (mitcad#3893), at their places.
+        for linked in self.linked.iter().filter(|l| views.contains(&l.id)) {
+            points.push(linked.place);
+            out.linked.push(linked.clone());
+        }
         for note in self.notes.iter().filter(|n| annotations.contains(&n.id)) {
             points.push(note.at);
             found.push(note.id);
@@ -283,6 +333,30 @@ impl Drawing {
         offset: P2,
         datum: &mut dyn FnMut(&[String]) -> Result<String, String>,
     ) -> Result<Pasted, String> {
+        self.paste_items_from(sheet, items, offset, PasteSource::SameDrawing, datum)
+    }
+
+    /// [`Drawing::paste_items`] of items copied from `source` (mitcad#3893):
+    /// from another drawing a view's parent and an annotation's view must
+    /// be copied with it, from another design only what does not refer to
+    /// the model is pasted; else refused in words, the drawing unchanged.
+    pub fn paste_items_from(
+        &mut self,
+        sheet: usize,
+        items: &SheetItems,
+        offset: P2,
+        source: PasteSource,
+        datum: &mut dyn FnMut(&[String]) -> Result<String, String>,
+    ) -> Result<Pasted, String> {
+        if source == PasteSource::OtherDesign
+            && (!items.views.is_empty()
+                || !items.linked.is_empty()
+                || !items.view_items.is_empty()
+                || items.sketch.iter().any(SketchItem::refers))
+        {
+            return Err(OTHER_DESIGN.to_owned());
+        }
+        let same = source == PasteSource::SameDrawing;
         if self.cut_sheet.is_some() {
             return Err(format!(
                 "{} is a cut sheet: it holds components only, nothing is pasted onto it",
@@ -294,23 +368,40 @@ impl Drawing {
         };
         // Fresh view ids, then fresh annotation ids (one set for
         // annotations, notes and drawn items).
+        // The linked designs' views (mitcad#3893) after the views: one set
+        // of ids.
+        let mut fresh_views = self.next_view_id()..;
         let views: HashMap<u32, u32> = items
             .views
             .iter()
-            .zip(self.next_view_id()..)
+            .zip(&mut fresh_views)
             .map(|(view, id)| (view.id, id))
             .collect();
-        // Each parent and owner there.
+        let linked_ids: Vec<u32> = items
+            .linked
+            .iter()
+            .zip(&mut fresh_views)
+            .map(|(_, id)| id)
+            .collect();
+        // Each parent and owner there: on the sheet only in the drawing
+        // copied from, whose view ids they are.
         for view in &items.views {
             if let Some(parent) = view.kind.parent()
                 && !views.contains_key(&parent)
-                && target.view(parent).is_none()
+                && (!same || target.view(parent).is_none())
             {
                 let detail = format!("view {}'s parent view {parent} is not there", view.id);
-                return Err(FeatureError::new(NO_PARENT).with_detail(detail).text());
+                let why = if same { NO_PARENT } else { NO_PARENT_ELSEWHERE };
+                return Err(FeatureError::new(why).with_detail(detail).text());
             }
         }
         for owned in &items.view_items {
+            if !same {
+                let detail = format!("view {} is in the drawing copied from", owned.view);
+                return Err(FeatureError::new(NO_OWNER_ELSEWHERE)
+                    .with_detail(detail)
+                    .text());
+            }
             if target.view(owned.view).is_none() {
                 let detail = format!("view {} is not on the sheet", owned.view);
                 return Err(FeatureError::new(NO_OWNER).with_detail(detail).text());
@@ -393,9 +484,24 @@ impl Drawing {
                         *id = *new;
                     }
                 }
+                // Its depth's view (mitcad#3854): the copy's when copied
+                // with it.
+                if let Some(depth_from) = &mut local.depth_from
+                    && let Some(new) = views.get(&depth_from.view)
+                {
+                    depth_from.view = *new;
+                }
             }
             pasted.views.push(view.id);
             self.sheets[sheet].views.push(view);
+        }
+        for (source, id) in items.linked.iter().zip(linked_ids) {
+            pasted.views.push(id);
+            self.sheets[sheet].linked.push(LinkedView {
+                id,
+                place: plus(source.place, offset),
+                ..source.clone()
+            });
         }
         for owned in &items.view_items {
             let target = &mut self.sheets[sheet];

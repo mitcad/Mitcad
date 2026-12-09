@@ -2,13 +2,18 @@
 # The timeline's History list (mitcad#2427, GitHub mitcad/Mitcad#581) in the
 # Docked layout, on tools/ui-scripts/timeline-history-list.json (Sketch1,
 # Base, Plane1, the group Posts of Post and Cap; the marker at the end):
-#   0. The strip at the bottom (timeline-history-list.mitcad-ui, run before
-#      it, leaves the strip in the settings the runs share).
+#   0. The strip at the bottom (timeline-history-list.mitcad-ui and
+#      timeline-history-list-drag.mitcad-ui, run before it, leave the strip
+#      in the settings the runs share).
 #   1. Preferences › Display › Timeline: History list. The Timeline dock
 #      goes under the Browser's dock in its column; the rows name the items
 #      in timeline order, the group a folder row with its features under it.
 #   2. The marker dragged up between Plane1 and the group: the model rolls
 #      back to 3 of 5.
+#      2b. Stepped drags up to Sketch1 and down to Plane1 again, the
+#      control of the Floating run's (mitcad#3799): nothing held.
+#      2c. Released outside the list, and ended by a modal dialog
+#      (mitcad#3842): the last boundary kept, nothing held.
 #   3. The group folded by its arrow, and opened again.
 #   4. Sketch1's eye hides the sketch.
 #   5. Plane1 renamed from its row's context menu, in its row.
@@ -63,6 +68,56 @@ drag-logged '^History marker at ' '^History row Plane1 at '
 wait-log '^Marker at 3 of 5$'
 wait-idle
 wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Plane1$'
+
+# 2b. The control of the Floating run's stepped drag (mitcad#3799): the
+# docks do not follow the Browser's rows, nothing is held, and the marker
+# visits the boundaries in order up to Sketch1 and down to Plane1 again.
+mark
+set-env MITCAD_TEST_DRAG_STEPS 40
+drag-logged '^History marker at ' '^History row Sketch1 at ' 0 3
+wait-log '^Marker at 1 of 5$'
+wait-idle
+expect-log '^History marker dragged to 2$'
+expect-log '^History marker dragged to 1$'
+expect-no-log '^History marker dragged to [03-5]$'
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Sketch1$'
+sleep 300
+drag-logged '^History marker at ' '^History row Plane1 at ' 0 3
+wait-log '^Marker at 3 of 5$'
+wait-idle
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Plane1$'
+expect-no-log '^Floating left column held$'
+unset-env MITCAD_TEST_DRAG_STEPS
+sleep 300
+
+# 2c. The controls of the Floating run's drag ends
+# (timeline-history-list-drag.mitcad-ui, mitcad#3842): a drag released
+# outside the list, in the view level with Sketch1's row, and one that a
+# modal dialog ends while the button is held. Nothing held; each keeps the
+# last boundary, in order.
+mark
+set-env MITCAD_TEST_DRAG_STEPS 40
+drag-logged '^History marker at ' '^History row Sketch1 at ' 400 3
+wait-log '^Marker at 1 of 5$'
+wait-idle
+expect-log '^History marker drag released at 1: [0-9]+ boundaries, 0 back$'
+expect-no-log '^History marker dragged to [03-5]$'
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Sketch1$'
+sleep 300
+mark
+drag-logged-modal '^History marker at ' '^History row Plane1 at ' 0 3
+wait-log '^Test modal dialog closed$'
+focus-main
+wait-log '^Marker at 3 of 5$'
+wait-idle
+expect-log '^Test modal dialog opened while the button was held$'
+expect-log '^History marker drag interrupted at 3: [0-9]+ boundaries, 0 back$'
+expect-no-log '^History marker drag released '
+expect-no-log '^History marker dragged to [0145]$'
+wait-log '^History list: Sketch1, Base, Plane1, \[Posts: Post, Cap\]; marker after Plane1$'
+expect-no-log '^Floating left column held$'
+unset-env MITCAD_TEST_DRAG_STEPS
+sleep 300
 
 # 3. The group folded by its arrow, and opened again.
 mark

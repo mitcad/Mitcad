@@ -304,6 +304,11 @@ fn fillet_and_chamfer_options_come_in_as_their_definitions() {
             "chamfer" => assert_eq!(def["corner"], "miter"),
             _ if set["continuity"] == "curvature" => {
                 assert_eq!(value(&set["tangency_weight"]), Some(1.5));
+                // The file's own cross-section (mitcad#3878): held to the
+                // plain tolerance.
+                assert_eq!(set["section"], "two_span");
+                assert_eq!(Candidate::new(def.clone()).tolerance(), history::RELATIVE);
+                continue;
             }
             _ if set["size"]["type"] == "variable" => {
                 assert_eq!(set["size"]["mid"][0]["position"], 0.25);
@@ -614,6 +619,7 @@ fn a_fillet_with_edge_references_the_file_lost_says_so() {
         tangent_chain: true,
         curvature: false,
         weight: 0.0,
+        two_span: false,
     };
     let filleted = kernel
         .fillet(FeatureUid(10), &stored, &[set], true)

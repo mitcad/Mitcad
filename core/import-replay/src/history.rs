@@ -448,16 +448,54 @@ pub fn own_difference(own: Option<Change>, target: &[Sig], after: &[Sig]) -> Opt
 /// that no body of the candidate's result `current` is (the candidate
 /// merged them). The signatures that are left, and the merged bodies' ids;
 /// None when there are none.
+///
+/// A join of several bodies the history keeps step by step as well
+/// (mitcad#3766): the first bodies joined into a new body, which the next
+/// step joined with another body into the result. The state keeps that
+/// step as it was, a new body the candidate's result does not have, and
+/// the design does not have it any more either. It is left out where a
+/// new body of the state that the candidate's result has holds it and,
+/// besides, at least one other of the bodies the join took (the state
+/// before's bodies whose ids are gone), and the step itself holds at
+/// least one of those and is no body of the state before (a join's
+/// result, not a body that only took a new id).
 pub(crate) fn without_merged(
     before: &[(u64, Sig)],
     after: &[(Option<u64>, Sig)],
     current: &[Sig],
 ) -> Option<(Vec<Sig>, Vec<u64>)> {
+    let theirs = |sig: &Sig| current.iter().any(|c| c.distance(sig) <= RELATIVE);
+    let is_new = |id: &Option<u64>| id.is_some_and(|id| !before.iter().any(|(b, _)| *b == id));
+    // The volumes of the bodies the join took.
+    let taken: Vec<f64> = before
+        .iter()
+        .filter(|(b, _)| !after.iter().any(|(a, _)| *a == Some(*b)))
+        .map(|(_, s)| s.volume)
+        .collect();
+    let holds = |volume: f64, k: usize| taken[k] <= volume * (1.0 + RELATIVE);
+    // (A step is a join: no body of the state before is the same solid.
+    // One that is, under a new id, is that body changed in name only.)
+    let step = |id: &Option<u64>, sig: &Sig| {
+        is_new(id)
+            && !theirs(sig)
+            && !before.iter().any(|(_, s)| s.same(sig))
+            && after.iter().any(|(other, result)| {
+                other != id
+                    && is_new(other)
+                    && theirs(result)
+                    && result.volume > sig.volume
+                    && (0..taken.len()).any(|i| {
+                        holds(sig.volume, i)
+                            && (0..taken.len())
+                                .any(|j| j != i && holds(result.volume - sig.volume, j))
+                    })
+            })
+    };
     let mut kept = Vec::new();
     let mut ids = Vec::new();
     for (id, sig) in after {
         let unchanged = id.is_some_and(|id| before.iter().any(|(b, s)| *b == id && s.same(sig)));
-        if unchanged && !current.iter().any(|c| c.distance(sig) <= RELATIVE) {
+        if (unchanged && !theirs(sig)) || step(id, sig) {
             ids.extend(*id);
         } else {
             kept.push(*sig);
@@ -956,6 +994,42 @@ mod tests {
         // Bodies without an id are never left out.
         let after = [(Some(3), merged), (None, b)];
         assert!(without_merged(&before, &after, &[merged]).is_none());
+    }
+
+    /// mitcad#3766: a join of three bodies with a thin tool. The history
+    /// keeps the step that joined the first two (and the tool) as a body of
+    /// its own, beside the result that joined that step with the third, and
+    /// the third's merged body as it was.
+    #[test]
+    fn a_step_of_a_join_the_history_keeps_is_left_out() {
+        let (a, b, c, other) = (sig(848.0), sig(289.0), sig(63.7), sig(424.0));
+        let before = [(17, a), (18, b), (19, c), (14, other)];
+        let (step, result) = (sig(911.71), sig(1200.71));
+        let after = [
+            (Some(20), step),
+            (Some(21), result),
+            (Some(14), other),
+            (Some(19), c),
+        ];
+        let (kept, ids) =
+            without_merged(&before, &after, &[result, other]).expect("the step and body 19");
+        assert_eq!(ids, vec![20, 19]);
+        assert!(same_bodies(&kept, &[result, other]));
+        // The step that the candidate's result has is kept: two bodies.
+        let (kept, ids) = without_merged(&before, &after, &[step, result, other]).unwrap();
+        assert_eq!(ids, vec![19]);
+        assert_eq!(kept.len(), 3);
+        // A new body that holds none of the bodies the join took is not a
+        // step of it: a second result.
+        let after = [
+            (Some(20), sig(100.0)),
+            (Some(21), result),
+            (Some(14), other),
+            (Some(19), c),
+        ];
+        let (kept, ids) = without_merged(&before, &after, &[result, other]).unwrap();
+        assert_eq!(ids, vec![19]);
+        assert_eq!(kept.len(), 3);
     }
 
     #[test]

@@ -335,9 +335,9 @@
 #                         node ([--tree DIR] [--wait-min M] [--gate-mib N]
 #                         [--fallback CMD] CMD); clippy runs through it
 #   MITCAD_CXX_LINKER     mold: the C++ programs link with mold (CMakeLists.txt)
-# Without --full, the documentation tests run only for the crates this
-# checkout changes against origin/dev and the crates that depend on them
-# (MITCAD_DOCTEST_PACKAGES, core/cargo-tests.cmake's doc mode).
+# Without --full, no documentation test runs (mitcad#3884:
+# MITCAD_DOCTEST_PACKAGES=none, core/cargo-tests.cmake's doc mode); --full
+# runs them for every crate.
 #
 # On a slower machine, MITCAD_TEST_TIME_SCALE (a whole number from 1 to
 # 100, default 1; e.g. 3) makes every time limit that many times as long
@@ -1679,53 +1679,22 @@ touch "$BUILD/.cmake/api/v1/query/codemodel-v2" "$BUILD/.cmake/api/v1/query/tool
 if wanted configure; then
   step configure cmake --preset dev "${FRESH[@]}" || { echo "configure failed"; exit 1; }
 fi
-# doctest_scope: the crates whose documentation tests run (2.12.2026, check
-# pipeline plan D3): those this checkout changes against origin/dev (since
-# their merge base, committed or not) and every crate that depends on them,
-# space-separated; "all" when a workspace-wide file changes (core/Cargo.toml,
-# core/Cargo.lock, rust-toolchain.toml) or the crates cannot be read, "none"
-# when no crate changes. With --full every crate.
-doctest_scope() {
-  local base changed
-  base=$(git -C "$ROOT" merge-base origin/dev HEAD 2> /dev/null) ||
-    base=$(git -C "$ROOT" merge-base origin/main HEAD 2> /dev/null) || { echo all; return; }
-  changed=$LOGS/doctest-changed.txt
-  { git -C "$ROOT" diff --name-only "$base" HEAD; git -C "$ROOT" diff --name-only HEAD; } | sort -u > "$changed"
-  cargo metadata --format-version 1 --no-deps --offline --manifest-path core/Cargo.toml 2> /dev/null |
-    python3 -I -c '
-import json, os, sys
-root, changed = sys.argv[1], sys.argv[2]
-try:
-    meta = json.load(sys.stdin)
-except ValueError:
-    print("all"); sys.exit()
-files = [l.strip() for l in open(changed) if l.strip()]
-if any(f in ("core/Cargo.toml", "core/Cargo.lock", "rust-toolchain.toml") for f in files):
-    print("all"); sys.exit()
-dirs, deps = {}, {}
-for p in meta["packages"]:
-    dirs[p["name"]] = os.path.relpath(os.path.dirname(p["manifest_path"]), root) + "/"
-for p in meta["packages"]:
-    deps[p["name"]] = {d["name"] for d in p["dependencies"] if d.get("path") and d["name"] in dirs}
-touched = set()
-for f in files:
-    best = max((n for n, d in dirs.items() if f.startswith(d)), key=lambda n: len(dirs[n]), default=None)
-    if best:
-        touched.add(best)
-grown = True
-while grown:
-    grown = False
-    for n, ds in deps.items():
-        if n not in touched and ds & touched:
-            touched.add(n)
-            grown = True
-print(" ".join(sorted(touched)) or "none")
-' "$ROOT" "$changed" || echo all
-}
+# The documentation tests (mitcad#3884, 8.12.2026): a scoped check runs none
+# (MITCAD_DOCTEST_PACKAGES=none, core/cargo-tests.cmake's doc mode skips
+# them), only --full runs them for every crate. cargo test --doc over a
+# subset of the workspace resolves other features than the test build and
+# compiled about a hundred units, mitcad_model among them, a second time;
+# the few doc examples of core/ are covered by their crates' own tests. A
+# documentation test named in --only (ctest:core.doctests) still runs every
+# crate's.
 if [ "$FULL" = 0 ] && [ "$DRY" = 0 ] && { wanted ctest || [ -n "$(ctest_named)" ]; }; then
-  MITCAD_DOCTEST_PACKAGES=$(doctest_scope)
-  export MITCAD_DOCTEST_PACKAGES
-  echo "== pipeline: doctests of: $MITCAD_DOCTEST_PACKAGES (the crates changed against origin/dev and their dependents)"
+  if ctest_named | grep -q '^core\.doctests'; then
+    echo "== pipeline: doctests: every crate's (named in --only)"
+  else
+    MITCAD_DOCTEST_PACKAGES=none
+    export MITCAD_DOCTEST_PACKAGES
+    echo "== pipeline: doctests: skipped (a scoped check runs none; --full runs them)"
+  fi
 fi
 # The crates' test build beside the build step (mitcad#2886): its state
 # (none, planning, running, ok, failed) and the builds it runs, a name a

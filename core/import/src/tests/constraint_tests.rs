@@ -190,10 +190,12 @@ fn offset_plane_on_the_far_side_of_its_base_negates_the_offset() {
     }
 }
 
-/// mitcad#186: what ties a text box's lines to their text, or a control
-/// point spline's polygon to its spline, constrains no geometry and
-/// leaves the sketch whole; a horizontal line on construction lines is a
-/// constraint as any other.
+/// mitcad#186: what ties a control point spline's polygon to its spline
+/// constrains no geometry and leaves the sketch whole; a horizontal line
+/// on construction lines is a constraint as any other. A text box's
+/// constraint keeps its four lines a rectangle (mitcad#3819): beside the
+/// file's horizontal side, the next side perpendicular to it and the
+/// opposite sides parallel.
 #[test]
 fn text_box_and_control_polygon_constraints_leave_the_sketch_whole() {
     let line = |id: &str, a: &str, b: &str| {
@@ -231,7 +233,11 @@ fn text_box_and_control_polygon_constraints_leave_the_sketch_whole() {
         .iter()
         .filter_map(|k| k["type"].as_str())
         .collect();
-    assert_eq!(kinds, ["horizontal"], "{s}");
+    assert_eq!(
+        kinds,
+        ["horizontal", "perpendicular", "parallel", "parallel"],
+        "{s}"
+    );
 }
 
 #[test]
@@ -1074,4 +1080,196 @@ fn a_constraint_the_file_does_not_meet_comes_in_inactive_and_the_others_stay() {
         let [x, y] = at(&s, &corner);
         assert!((x - 60.0).abs() < 1e-6 && (y - 20.0).abs() < 1e-6, "{s}");
     }
+}
+
+/// mitcad#3819: a text box tied to the plate it labels by its left side,
+/// a horizontal bottom side and a corner on the plate's right side (a
+/// reported spring generator's boxes). The file holds the box's top right
+/// corner by nothing but the box constraint; it comes in as a rectangle,
+/// so when the plate grows wider the box follows it square instead of
+/// leaving that corner behind (the letters then overhung the plate).
+#[test]
+fn a_text_box_follows_its_plate_square() {
+    let mut points = vec![
+        gfixed("p0", 0.0, 0.0),
+        gpoint("p1", 2.0, 0.0),
+        gpoint("p2", 2.0, 1.0),
+        gpoint("p3", 0.0, 1.0),
+    ];
+    // The box (cm): 2.5 mm up the plate's left side, 5 mm high.
+    points.extend([
+        gpoint("p4", 0.0, 0.25),
+        gpoint("p5", 2.0, 0.25),
+        gpoint("p6", 2.0, 0.75),
+        gpoint("p7", 0.0, 0.75),
+    ]);
+    let construction = |id: &str, a: &str, b: &str| {
+        let mut c = gline(id, a, b);
+        c["isConstruction"] = json!(true);
+        c
+    };
+    let curves = vec![
+        gline("c0", "p0", "p1"),
+        gline("c1", "p1", "p2"),
+        gline("c2", "p2", "p3"),
+        gline("c3", "p3", "p0"),
+        construction("c4", "p4", "p5"),
+        construction("c5", "p5", "p6"),
+        construction("c6", "p6", "p7"),
+        construction("c7", "p7", "p4"),
+    ];
+    let line = |id: &str, kind: &str, refs: &[&str]| json!({"id": id, "type": kind, "refs": {"entities": refs}});
+    let constraints = json!([
+        line("k0", "HorizontalConstraint", &["c0"]),
+        line("k1", "VerticalConstraint", &["c1"]),
+        line("k2", "HorizontalConstraint", &["c2"]),
+        line("k3", "VerticalConstraint", &["c3"]),
+        line("k4", "TextBoxConstraint", &["c4", "c5", "c6", "c7"]),
+        line("k5", "HorizontalConstraint", &["c4"]),
+        line("k6", "CoincidentConstraint", &["p4", "c3"]),
+        line("k7", "CoincidentConstraint", &["p7", "c3"]),
+        line("k8", "CoincidentConstraint", &["p5", "c1"]),
+    ]);
+    let distance = |id: &str, name: &str, mm: f64, orientation: &str, refs: &[&str]| {
+        json!({"id": id, "type": "SketchLinearDimension",
+               "parameter": param(name, &format!("{mm} mm"), mm / 10.0, "mm"),
+               "props": {"orientation": orientation},
+               "refs": {"entities": refs}})
+    };
+    let model = |name: &str, mm: f64| json!({"name": name, "expression": format!("{mm} mm"), "value": mm / 10.0, "unit": "mm"});
+    let (horizontal, vertical) = (
+        "HorizontalDimensionOrientation",
+        "VerticalDimensionOrientation",
+    );
+    let dimensions = json!([
+        distance("d0", "d1", 20.0, horizontal, &["p0", "p1"]),
+        distance("d1", "d2", 10.0, vertical, &["p1", "p2"]),
+        distance("d2", "d3", 2.5, vertical, &["p0", "p4"]),
+        distance("d3", "d4", 5.0, vertical, &["p4", "p7"]),
+    ]);
+    let dump = group_sketch_dump(
+        vec![
+            model("d1", 20.0),
+            model("d2", 10.0),
+            model("d3", 2.5),
+            model("d4", 5.0),
+        ],
+        points,
+        curves,
+        constraints,
+        dimensions,
+    );
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_parametric(&report);
+    let s = sketch_query(&doc);
+    let count = |t: &str| {
+        s["constraints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|k| k["type"] == t)
+            .count()
+    };
+    assert_eq!((count("perpendicular"), count("parallel")), (1, 2), "{s}");
+    let corners: Vec<String> = [[0.0, 2.5], [20.0, 2.5], [20.0, 7.5], [0.0, 7.5]]
+        .iter()
+        .map(|p| point_at(&s, *p))
+        .collect();
+    // The plate 50 % wider: the box spans it, its corners square.
+    doc.set_parameter_expression("d1", "30 mm", None).unwrap();
+    let s = sketch_query(&doc);
+    assert!(s["error"].is_null(), "{s}");
+    let want = [[0.0, 2.5], [30.0, 2.5], [30.0, 7.5], [0.0, 7.5]];
+    for (id, w) in corners.iter().zip(want) {
+        let [x, y] = at(&s, id);
+        assert!(
+            (x - w[0]).abs() < 1e-6 && (y - w[1]).abs() < 1e-6,
+            "{id} at ({x}, {y}), not {w:?}: {s}"
+        );
+    }
+}
+
+/// A smooth (curvature continuous) join of an arc and a fitted spline
+/// (mitcad#3932): the spline keeps the file's curve and starts at the
+/// arc's end point, which the file's curves share, so the join is kept and
+/// the sketch is imported whole.
+#[test]
+fn a_smooth_join_of_an_arc_and_a_fitted_spline_is_kept() {
+    // The outline (0, 0) → (40, 0) → (40, 10), a 10 mm arc about (30, 10)
+    // to (30, 20), a cubic from there to (0, 10) with the arc's tangent and
+    // curvature at its start (second control point 5 mm along the tangent,
+    // the third 3.75 mm below it: curvature 2/3 · 3.75 / 5² = 1/10 mm), and
+    // a line back down (cm, as the file stores them).
+    let points = vec![
+        gpoint("p1", 0.0, 1.0),
+        gpoint("p2", 0.0, 0.0),
+        gpoint("p3", 4.0, 0.0),
+        gpoint("p4", 4.0, 1.0),
+        gpoint("p5", 3.0, 1.0),
+        gpoint("p6", 3.0, 2.0),
+        gpoint("p7", 1.875, 1.734_375),
+    ];
+    let spline = json!({"id": "c4", "type": "SketchFittedSpline",
+        "fitPoints": ["p6", "p7", "p1"], "startSketchPoint": "p6", "endSketchPoint": "p1",
+        "geometry": {"type": "NurbsCurve3D", "nurbs": {
+            "degree": 3, "isRational": false, "isPeriodic": false, "controlPointCount": 4,
+            "knots": [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            "controlPoints": [[3.0, 2.0, 0.0], [2.5, 2.0, 0.0], [1.5, 1.625, 0.0],
+                              [0.0, 1.0, 0.0]]}}});
+    let curves = vec![
+        gline("c0", "p1", "p2"),
+        gline("c1", "p2", "p3"),
+        gline("c2", "p3", "p4"),
+        json!({"id": "c3", "type": "SketchArc", "centerSketchPoint": "p5",
+               "startSketchPoint": "p4", "endSketchPoint": "p6"}),
+        spline,
+    ];
+    let constraints = json!([{"id": "k0", "type": "SmoothConstraint",
+                              "refs": {"curveOne": "c4", "curveTwo": "c3"}}]);
+    let dump = group_sketch_dump(vec![], points, curves, constraints, json!([]));
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_parametric(&report);
+    assert_eq!(report.items[0].note, None, "{}", report.text());
+    let s = sketch_query(&doc);
+    assert!(s["error"].is_null(), "{s}");
+    let smooth: Vec<&Value> = s["constraints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|k| k["type"] == "smooth")
+        .collect();
+    assert_eq!(smooth.len(), 1, "{s}");
+    // One point where the arc ends and the spline starts, which both use.
+    let joint: Vec<&Value> = s["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| {
+            e["type"] == "point"
+                && (e["at"][0].as_f64().unwrap() - 30.0).abs() < 1e-6
+                && (e["at"][1].as_f64().unwrap() - 20.0).abs() < 1e-6
+        })
+        .collect();
+    assert_eq!(joint.len(), 1, "{s}");
+    let joint = joint[0]["id"].as_str().unwrap();
+    let of = |kind: &str| -> &Value {
+        s["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["type"] == kind)
+            .unwrap_or_else(|| panic!("a {kind}: {s}"))
+    };
+    assert_eq!(of("spline")["control"][0], joint, "{s}");
+    assert_eq!(of("spline")["fixed"], true, "{s}");
+    assert!(
+        of("arc")["start"] == joint || of("arc")["end"] == joint,
+        "{s}"
+    );
+    // The solve keeps the arc as the file has it: its centre and radius.
+    point_at(&s, [30.0, 10.0]);
+    let arc = of("arc")["id"].as_str().unwrap();
+    assert!((radius(&s, arc) - 10.0).abs() < 1e-6, "{s}");
 }

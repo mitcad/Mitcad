@@ -74,6 +74,7 @@
 #include "view/MeasurementDrawing.hpp"
 #include "view/MeasureReadoutOverlay.hpp"
 #include "view/SelectionLook.hpp"
+#include "view/BodyEdgeLook.hpp"
 #include "view/ConstrainedCurveLook.hpp"
 #include "view/SketchDashes.hpp"
 #include "view/AnchoredDashes.hpp"
@@ -86,6 +87,7 @@
 #include "view/WheelZoomGlide.hpp"
 #include "view/MiddleHomeClick.hpp"
 #include "view/MiddleRightChord.hpp"
+#include "view/LeftRightChord.hpp"
 #include "view/CubePlace.hpp"
 
 class OpenGl_Context;
@@ -233,6 +235,11 @@ struct BodyDisplay {
   // operation of the sheet's setup picked there machines every copy of
   // the body on the sheet. Empty for the body itself.
   std::string nestCopy = std::string();
+  // Under a sketch being edited (mitcad#3839): its plain edges keep the
+  // default look (the Edge role, one device pixel) whatever Preferences ›
+  // Display › Body edge color and width say, so that the sketch's lines
+  // stand apart from them (OcctViewer::setBodyEdgeLook).
+  bool sketchBackdrop = false;
 };
 
 // A sketch curve or point in model space.
@@ -1400,6 +1407,16 @@ public:
   // A model job owns the document and its geometry. Keep drawing cached
   // presentations, but do not resolve owners or call command predicates.
   void setPickingSuspended(bool suspended);
+  // A click on the view that picked nothing because a job held picking
+  // (mitcad#3827: an edge clicked while Fillet's preview was computed) is
+  // kept and taken where it was once the job has ended, as a click there
+  // then: picked() follows with what it picks, unless the view moved
+  // meanwhile. Only while a command's pick input asks for it
+  // (setKeepsBusyClicks: not a click on a command's plane, which it takes
+  // at once, nor with no command); off, or a command that ends, drops the
+  // one kept.
+  void setKeepsBusyClicks(bool keeps);
+  void dropSuspendedClick();
   // A selection scope (mitcad#217, framework/SelectionScope.hpp): `kinds`
   // can be picked, `expanded` (which holds them) while Shift is held over a
   // click; `test` decides each item by how it is picked: a click or a
@@ -1470,6 +1487,14 @@ public:
   // contrast").
   void setHighContrastPointer(bool on);
   bool highContrastPointer() const { return m_highContrastPointer; }
+  // Preferences › Display › Sketch pen pointer (mitcad#3911,
+  // view/PointerPreference.hpp; on by default): off, a sketch being edited
+  // shows the idle arrow (of the chosen contrast) instead of the sketch
+  // pen. Changed while a sketch is edited: the cursor at once, logged
+  // ("Sketch cursor: pen, ..." or "Sketch cursor: arrow" or the
+  // high-contrast arrow's line).
+  void setSketchPenPointer(bool on);
+  bool sketchPenPointer() const { return m_sketchPenPointer; }
   // Preferences › Display › Hidden edge style (mitcad#3313,
   // view/HiddenEdgeStylePreference.hpp; Normal Dashes by default): how
   // Shaded with Hidden Edges and Wireframe with Hidden Edges draw the edges
@@ -1479,6 +1504,17 @@ public:
   // <id>").
   void setHiddenEdgeStyle(HiddenEdgeStyle style);
   HiddenEdgeStyle hiddenEdgeStyle() const { return m_hiddenEdgeStyle; }
+  // Preferences › Display › Body edge color and Body edge width
+  // (mitcad#3839, view/BodyEdgeLook.hpp; the Edge role and Thin by
+  // default): the colour and width of the bodies' plain edges in every
+  // display style that draws them (face boundaries, faces with colours of
+  // their own, the edges in sight, the wireframe styles' edges and
+  // outlines, a transparent body's edges). The edges behind faces, the
+  // selection and the hover keep their looks; a body under an edited
+  // sketch (BodyDisplay::sketchBackdrop) keeps the default look. Changed:
+  // every body drawn again at once; logged ("View body edges: ...").
+  void setBodyEdgeLook(const BodyEdgeLook& look);
+  const BodyEdgeLook& bodyEdgeLook() const { return m_bodyEdgeLook; }
   // The point under a widget position on the plane through `through` that
   // faces the viewer; none when the view looks along it.
   std::optional<gp_Pnt> viewPlanePoint(const QPointF& position, const gp_Pnt& through) const;
@@ -2112,6 +2148,8 @@ private:
     double fade = 0.0;
     // BodyDisplay::nestCopy (mitcad#3698).
     std::string nestCopy;
+    // BodyDisplay::sketchBackdrop (mitcad#3839).
+    bool sketchBackdrop = false;
     // The hidden-edge styles' edges: dashed through faces, solid in sight.
     occ::handle<AIS_Shape> hiddenEdges;
     occ::handle<AIS_Shape> visibleEdges;
@@ -2555,6 +2593,12 @@ private:
   // Wireframe with Hidden Edges (Shaded with Hidden Edges draws it over the
   // body's light faces whatever the background).
   Quantity_Color hiddenEdgeColor() const;
+  // A body's plain edges' colour and width in device pixels (mitcad#3839):
+  // Body edge color and width, or the default look under an edited sketch.
+  Quantity_Color plainEdgeColor(const BodyEntry& entry) const;
+  double plainEdgeWidth(const BodyEntry& entry) const;
+  // Logs the plain edges' look when it changes ("View body edges: ...").
+  void logBodyEdges();
   // Model units a device pixel at the camera's target; 0 without a view
   // size yet.
   double modelPerDevicePixel() const;
@@ -2934,6 +2978,7 @@ private:
   QString m_sketchToolIcon;
   bool m_sketchSnapping = false;
   bool m_sketchEditing = false; // the idle sketch pen (mitcad#3609)
+  bool m_sketchPenPointer = true; // its preference (mitcad#3911)
   bool m_sketchConstruction = false; // its construction badge (mitcad#3652)
   bool m_fitPending = false;
   // mitcad#1000: the pending fit is a new design's framing (frameNewDesign);
@@ -3131,6 +3176,21 @@ private:
   bool m_clickDoubleClick = false;
   // The last click's number (clickedAt, picked).
   quint64 m_clickSerial = 0;
+  // A click a job's suspended picking left without its pick
+  // (dropSuspendedClick, mitcad#3827): where it was, its keys and number,
+  // and the view it was made in.
+  struct SuspendedClick {
+    QPointF position;
+    Qt::KeyboardModifiers modifiers;
+    quint64 click = 0;
+    gp_Pnt eye;
+    gp_Pnt center;
+    double scale = 0.0;
+    QSize size;
+  };
+  std::optional<SuspendedClick> m_suspendedClick;
+  bool m_keepsBusyClicks = false;
+  void takeSuspendedClick();
   // The number of the last click that named its item (clickItem: a pick
   // list's chosen row; clickNamedItem), 0 before any.
   quint64 m_namedClick = 0;
@@ -3231,6 +3291,20 @@ private:
   // with the middle held opens the menu as before.
   MiddleRightChord m_middleRight;
   bool m_middleRightBound = false;
+  // The left and the right button together (mitcad#3864,
+  // view/LeftRightChord.hpp): followed only while the navigation binds its
+  // row (m_leftRightBound), so that elsewhere both buttons behave as they
+  // did. leftRightAllowed: whether a press may start it now;
+  // startLeftRightChord ends what the first button began, without its
+  // click, window, drag, gesture or menu, and starts the drag;
+  // leftRightChordMove drives it (true: the move was the gesture's);
+  // endLeftRightChord ends its drag, `how` for the log.
+  LeftRightChord m_leftRight;
+  bool m_leftRightBound = false;
+  bool leftRightAllowed(const QPointF& position);
+  void startLeftRightChord(const QMouseEvent* event);
+  bool leftRightChordMove(const QMouseEvent* event);
+  void endLeftRightChord(const QMouseEvent* event, const char* how);
   // Mouse gestures (mitcad#3225): the right drag followed from its press
   // (the view gets every event as before; nothing is bound to the
   // gesture's drag), the guide drawn while it is dragged, and what tells
@@ -3318,6 +3392,13 @@ private:
   std::vector<float> m_thicknessPieces;
   std::vector<float> m_thicknessWalls;
   bool thicknessToolTip(const QPoint& at, const QPoint& global);
+  // A shown Symmetry Check (mitcad#3867): its classes' triangles (9
+  // numbers each: symmetric, asymmetric, unique) for the hover's words
+  // (symmetryToolTip, view/PrintOverlay.cpp), and whether the overlay's
+  // three classes are its, recolored in its roles (recolorPrintOverlay).
+  std::array<std::vector<float>, 3> m_symmetryClasses;
+  bool m_printSymmetry = false;
+  bool symmetryToolTip(const QPoint& at, const QPoint& global);
   // The design's length unit the two hovers' words are in (mitcad#3449,
   // PrintOverlay::unit); empty: mm.
   QString m_printUnit;
@@ -3398,6 +3479,9 @@ private:
   double m_hiddenDashPeriod = 0.0;
   // Preferences' Hidden edge style (mitcad#3313, setHiddenEdgeStyle).
   HiddenEdgeStyle m_hiddenEdgeStyle = HiddenEdgeStyle::NormalDashes;
+  // Preferences' Body edge color and width (mitcad#3839, setBodyEdgeLook).
+  BodyEdgeLook m_bodyEdgeLook;
+  QString m_loggedBodyEdges; // logBodyEdges' last line
   // The sketch curves' dash period in model units (updateSketchDashes); 0
   // before the first (the lines solid until then).
   double m_sketchDashPeriod = 0.0;
@@ -3734,7 +3818,8 @@ private:
   // paintGL), about where the cursor was at the last step (device pixels;
   // none without Zoom about the cursor). The camera as the glide's last
   // frame left it: a camera that moved otherwise since (a fit, a view turn,
-  // a camera glide, the 3D mouse) drops the rest. With Smooth view
+  // a camera glide, the 3D mouse) drops the rest; a fit still pending when a
+  // step comes is made before it (mitcad#3926). With Smooth view
   // transitions off or the system's reduced motion on, the wheel zooms at
   // once (smoothWheelZoom); the reduced-motion setting is read again at
   // the first wheel step after the window is activated (m_reducedMotion:
@@ -3842,6 +3927,47 @@ private:
   int m_cubeCursor = -1;    // the override cursor's shape set (-1: none)
   ViewCubeHomeButton* m_cubeHandle = nullptr;
   QWidget* m_cubeSnapLines = nullptr;
+
+  // The orientation cube's Pan and Zoom controls (mitcad#3794, GitHub
+  // mitcad/Mitcad#1307; OcctViewerCubeNavigate.cpp): two glass capsules in
+  // the corner's square, below the left arrow, that pan or zoom the view
+  // while dragged with the left button, whatever the mouse mapping, by its
+  // pan and zoom speeds. Made once by the constructor.
+  void setupCubeNavigate();
+  // Their size and icons' size at the cube's size (sizeCubeButtons).
+  void sizeCubeNavigate();
+  // Their place in the square (placeCubeArrows), logged as
+  // "Orientation cube navigation controls <size> %: pan ... zoom ...".
+  void placeCubeNavigate();
+  // A press, move or release that a control took (`global`: screen
+  // pixels; `buttons`: the buttons held after it).
+  void cubeNavigatePress(NavigationAction action, const QPointF& global);
+  void cubeNavigateMove(const QPointF& global, Qt::MouseButtons buttons);
+  void cubeNavigateRelease(const QPointF& global, Qt::MouseButtons buttons);
+  // The drag's end: the synthetic button up, the navigation ended; logs
+  // whether it moved the view. `cancel`: cut off (cancelPointerInteraction).
+  void endCubeNavigate(bool cancel);
+  // Whether `widget` is one of the two controls.
+  bool isCubeNavigateControl(const QObject* widget) const;
+  // OcctViewer.cpp: the synthetic left button of the drag down or up, and
+  // its moves, with the keys of the action's own (as the pointer move
+  // gesture's, kMovePan and kMoveZoom); `device`: device pixels.
+  void cubeNavigateButton(NavigationAction action, const QPointF& device, bool down);
+  bool cubeNavigateStep(NavigationAction action, const QPointF& device);
+  struct CubeNavigate {
+    NavigationAction action = NavigationAction::None;
+    QPointF pressAt;     // screen pixels
+    QPointF start;       // the synthetic pointer's start: the free area's middle, device pixels
+    QPointF point;       // where it is now, device pixels
+    bool moved = false;  // further than a click
+    CameraState camera;  // at the press
+  };
+  std::optional<CubeNavigate> m_cubeNavigate;
+  // A drag that ended, until the camera rests after it (its log line).
+  std::optional<CubeNavigate> m_cubeNavigateEnded;
+  ViewCubeHomeButton* m_cubePan = nullptr;
+  ViewCubeHomeButton* m_cubeZoom = nullptr;
+  QString m_loggedCubeNavigate;
 };
 
 } // namespace mitcad

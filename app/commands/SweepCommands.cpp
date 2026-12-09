@@ -538,20 +538,13 @@ CommandDef sweepCommand(const CommandContext& context) {
 
 namespace {
 
-// End conditions as the first or last section takes them: a direction at a
-// sketch profile or sketch curves, tangent and smooth at a face, a sharp or
-// rounded tip at a point; at right angles to a face at all but a point
-// (Perpendicular to Face, mitcad#2345).
+// End conditions as the first or last section takes them
+// (loftEndChoices, LoftEnds.cpp; at a chain of a body's edges since
+// mitcad#3822); before any section, a profile's.
 const QString kPerpendicular = QStringLiteral("perpendicular");
 const Choices kProfileEnds = {{QStringLiteral("free"), QStringLiteral("Free")},
                               {QStringLiteral("direction"), QStringLiteral("Direction")},
                               {kPerpendicular, QStringLiteral("Perpendicular to Face")}};
-const Choices kFaceEnds = {{QStringLiteral("free"), QStringLiteral("Free")},
-                           {QStringLiteral("tangent"), QStringLiteral("Tangent")},
-                           {QStringLiteral("smooth"), QStringLiteral("Smooth")},
-                           {kPerpendicular, QStringLiteral("Perpendicular to Face")}};
-const Choices kPointEnds = {{QStringLiteral("point_sharp"), QStringLiteral("Point Sharp")},
-                            {QStringLiteral("point_tangent"), QStringLiteral("Point Tangent")}};
 
 const QString kRails = QStringLiteral("rails");
 
@@ -568,22 +561,7 @@ QString endKey(bool last, const char* field) {
 }
 
 // The conditions the first (or the last) section takes.
-const Choices& endChoices(const CommandState& state, bool last) {
-  const Selection& sections = state.items(QStringLiteral("sections"));
-  if (sections.isEmpty()) {
-    return kProfileEnds;
-  }
-  const SelectionItem& section = last ? sections.last() : sections.first();
-  switch (section.kind) {
-  case SelectKind::Profile:
-  case SelectKind::SketchCurve: // Surface Loft's (mitcad#2345)
-    return kProfileEnds;
-  case SelectKind::Face:
-    return kFaceEnds;
-  default:
-    return kPointEnds;
-  }
-}
+const Choices& endChoices(const CommandState& state, bool last) { return loftEndChoices(state, last); }
 
 // The condition chosen at an end if its section takes it, else empty.
 QString endCondition(const CommandState& state, bool last) {
@@ -608,7 +586,8 @@ QVector<InputDef> endInputs(bool last) {
   return {
       choiceInput(endKey(last, "condition"), last ? QObject::tr("End Condition") : QObject::tr("Start Condition"),
                   kProfileEnds, QStringLiteral("free"))
-          .withChoices([last](const CommandState& state) { return endChoices(state, last); })
+          // In the interface language (mitcad#3938).
+          .withChoices([last](const CommandState& state) { return shownChoices(endChoices(state, last)); })
           .withTooltip(QObject::tr("How the loft leaves the section: free, a direction, tangent, smooth, perpendicular "
                                    "or a tip")),
       // Perpendicular to Face (mitcad#2345): the face to leave at right
@@ -3138,6 +3117,202 @@ CommandDef offsetCurveCommand(const CommandContext& context) {
     return QStringLiteral("Added offset curve, %1 along the face%2")
         .arg(number(state.value(QStringLiteral("distance"))),
              state.checked(QStringLiteral("flip")) ? QStringLiteral(", flipped") : QString());
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Composite Curve (mitcad#3866, GitHub mitcad/Mitcad#1327): curves of planar
+// and 3D sketches, edges of bodies (single free edges of surface bodies
+// too) and whole curve features joined end to end into one curve feature,
+// a path, rail or centre line for the features after it. Curves keeps the
+// picks in their order (the first sets where the curve starts and which
+// way it runs); Chain Selection adds, within each pick's own sketch, body
+// or curve, what joins it there; Reverse runs it the other way. The
+// model's preview reports the chain's length, whether it closes, its start
+// and its direction there (`composite_curve`): the panel's result line
+// and the view's Start marker and Direction arrow.
+
+namespace {
+
+const QString kCompositeCurves = QStringLiteral("curves");
+const QString kCompositeChain = QStringLiteral("chain");
+const QString kCompositeReverse = QStringLiteral("reverse");
+// The chain of the last preview (the report's `composite_curve`).
+const QString kCompositeRun = QStringLiteral("composite_run");
+
+// A pick of Curves as the model's composite_curve keeps it: a sketch's
+// curve, a body's named edge, a single free edge or a whole opening of a
+// surface body by its opening, or a curve feature.
+QJsonObject compositePick(const SelectionItem& item) {
+  if (item.kind == SelectKind::Feature) {
+    return {{QStringLiteral("feature"), item.owner}};
+  }
+  if (item.kind == SelectKind::SketchCurve) {
+    return {{QStringLiteral("sketch"), item.owner}, {QStringLiteral("curve"), item.name}};
+  }
+  if (isOpeningEdge(item)) {
+    const QJsonObject entry = isFreeEdge(item) ? QJsonDocument::fromJson(item.name.toUtf8()).object()
+                                               : QJsonObject{{QStringLiteral("opening"), openingOf(item)}};
+    return {{QStringLiteral("body"), item.owner}, {QStringLiteral("free_edges"), entry}};
+  }
+  return {{QStringLiteral("body"), item.owner}, {QStringLiteral("edge"), item.name}};
+}
+
+// The item of a kept pick, as the view picks it; invalid for a pick the
+// panel cannot show.
+SelectionItem compositeItem(const QJsonObject& pick, const CommandContext& context) {
+  if (pick.contains(QStringLiteral("feature"))) {
+    return featureCurveItem(str(pick, "feature"));
+  }
+  if (pick.contains(QStringLiteral("free_edges"))) {
+    const QJsonObject entry = pick.value(QStringLiteral("free_edges")).toObject();
+    const QJsonObject opening = entry.value(QStringLiteral("opening")).toObject();
+    const QJsonArray at = entry.value(QStringLiteral("at")).toArray();
+    if (at.size() == 1 && at.first().toArray().size() == 3) {
+      const QJsonArray p = at.first().toArray();
+      return freeEdgeItem(str(pick, "body"), opening, {p[0].toDouble(), p[1].toDouble(), p[2].toDouble()});
+    }
+    if (!at.isEmpty() || entry.contains(QStringLiteral("faces"))) {
+      return SelectionItem(); // a script's narrower entry
+    }
+    return openingEdgeItem(str(pick, "body"), opening);
+  }
+  return itemOf(pick, context);
+}
+
+std::optional<gp_Pnt> compositePoint(const QJsonValue& value) {
+  const QJsonArray p = value.toArray();
+  if (p.size() != 3) {
+    return std::nullopt;
+  }
+  return gp_Pnt(p[0].toDouble(), p[1].toDouble(), p[2].toDouble());
+}
+
+} // namespace
+
+CommandDef compositeCurveCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("solid.composite_curve");
+  def.name = QObject::tr("Composite Curve");
+  def.icon = QStringLiteral("composite-curve");
+  def.tooltip = QObject::tr("One curve of sketch curves, edges and curve features joined end to end");
+  def.keywords = {QStringLiteral("composite"), QStringLiteral("join"),     QStringLiteral("chain"),
+                  QStringLiteral("path"),      QStringLiteral("3d curve"), QStringLiteral("curve"),
+                  QStringLiteral("route"),     QStringLiteral("wire")};
+  def.featureType = QStringLiteral("composite_curve");
+  def.inputs = {
+      selectionInput(kCompositeCurves, QObject::tr("Curves"), kPathKinds, 1, 0)
+          .withTooltip(QObject::tr("Sketch curves, edges and curve features that meet end to end; the first "
+                                   "sets the start"))
+          .withAccepts(
+              [&context](const SelectionItem& item) { return !wholeSketchPick(item) && spatialPathTakes(item, context); })
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            return spatialPathRefusal(item, context);
+          })
+          .withFreeEdges()
+          .withOrdered(),
+      checkInput(kCompositeChain, QObject::tr("Chain Selection"), false)
+          .withTooltip(QObject::tr("Also take what joins each pick in its own sketch, body or curve")),
+      checkInput(kCompositeReverse, QObject::tr("Reverse"), false)
+          .withTooltip(QObject::tr("Run the curve the other way")),
+  };
+  def.enabled = [&context] { return hasSketches(context, true) || hasBodies(context); };
+
+  def.build = [](const CommandState& state, const CommandContext&) {
+    const Selection& items = state.items(kCompositeCurves);
+    if (items.isEmpty()) {
+      return Built::failure(QObject::tr("Pick the curves to join."), kCompositeCurves);
+    }
+    QJsonArray picks;
+    for (const SelectionItem& item : items) {
+      picks.append(compositePick(item));
+    }
+    QJsonObject feature{{QStringLiteral("type"), QStringLiteral("composite_curve")},
+                        {QStringLiteral("curves"), picks}};
+    if (state.checked(kCompositeChain)) {
+      feature.insert(QStringLiteral("chain"), true);
+    }
+    if (state.checked(kCompositeReverse)) {
+      feature.insert(QStringLiteral("reversed"), true);
+    }
+    return Built::of(feature);
+  };
+
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    Selection items;
+    for (const QJsonValue& value : feature.value(QStringLiteral("curves")).toArray()) {
+      const SelectionItem item = compositeItem(value.toObject(), context);
+      if (item.isValid()) {
+        items.append(item);
+      }
+    }
+    state.setItems(kCompositeCurves, items);
+    state.setChecked(kCompositeChain, feature.value(QStringLiteral("chain")).toBool());
+    state.setChecked(kCompositeReverse, feature.value(QStringLiteral("reversed")).toBool());
+  };
+
+  // Every pick shown, so that an edit keeps them all, in their order.
+  def.canEdit = [&context](const QJsonObject& feature) {
+    const QJsonArray picks = feature.value(QStringLiteral("curves")).toArray();
+    return std::all_of(picks.begin(), picks.end(), [&context](const QJsonValue& value) {
+      return compositeItem(value.toObject(), context).isValid();
+    });
+  };
+
+  // The chain the preview found, for the result line and the markers.
+  def.previewReported = [](QJsonObject& report, CommandState& state) {
+    const QJsonObject run = report.value(QStringLiteral("composite_curve")).toObject();
+    if (run == state.object(kCompositeRun)) {
+      return false;
+    }
+    state.setObject(kCompositeRun, run);
+    return true;
+  };
+
+  // The result line after a preview: the length in the document's unit
+  // and whether the chain is open or closed.
+  def.note = [](const CommandState& state, const CommandContext& model) {
+    const QJsonObject run = state.object(kCompositeRun);
+    if (run.isEmpty()) {
+      return QString();
+    }
+    const QString length = lengthText(run.value(QStringLiteral("length")).toDouble(), model);
+    return run.value(QStringLiteral("closed")).toBool() ? QObject::tr("Length %1 · closed").arg(length)
+                                                        : QObject::tr("Length %1 · open").arg(length);
+  };
+
+  // Where the chain starts and which way it runs; an open chain's end.
+  def.previewMarkersIn = [](const QJsonObject& report, const CommandState&) {
+    std::vector<PreviewMarker> markers;
+    const QJsonObject run = report.value(QStringLiteral("composite_curve")).toObject();
+    const std::optional<gp_Pnt> start = compositePoint(run.value(QStringLiteral("start")));
+    if (!start) {
+      return markers;
+    }
+    markers.push_back({QObject::tr("Start"), *start});
+    const QJsonArray along = run.value(QStringLiteral("direction")).toArray();
+    const gp_Vec direction = along.size() == 3
+                                 ? gp_Vec(along[0].toDouble(), along[1].toDouble(), along[2].toDouble())
+                                 : gp_Vec();
+    if (direction.Magnitude() > 1e-9) {
+      PreviewMarker arrow{QObject::tr("Direction"), *start};
+      arrow.direction = gp_Dir(direction);
+      arrow.captioned = true;
+      markers.push_back(arrow);
+    }
+    const std::optional<gp_Pnt> end = compositePoint(run.value(QStringLiteral("end")));
+    if (end && !run.value(QStringLiteral("closed")).toBool()) {
+      markers.push_back({QObject::tr("End"), *end});
+    }
+    return markers;
+  };
+
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Added composite curve of %1 pick(s)%2%3")
+        .arg(state.items(kCompositeCurves).size())
+        .arg(state.checked(kCompositeChain) ? QStringLiteral(", chained") : QString(),
+             state.checked(kCompositeReverse) ? QStringLiteral(", reversed") : QString());
   };
   return def;
 }

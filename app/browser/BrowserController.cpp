@@ -47,6 +47,8 @@
 #include "ConvertToFeatures.hpp"
 #include "DiscardHistory.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/FormulaEditor.hpp"
+#include "../framework/ParameterField.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/MenuSort.hpp"
@@ -446,6 +448,7 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
       Qt::QueuedConnection);
   follow(m_browser, &BrowserPanel::optionsClicked, &BrowserController::optionsClicked); // mitcad#2778
   follow(m_browser, &BrowserPanel::renamed, &BrowserController::rename);
+  follow(m_browser, &BrowserPanel::nameFormulaRequested, &BrowserController::editNameFormula); // mitcad#3861
   follow(m_browser, &BrowserPanel::doubleClicked, &BrowserController::browserDoubleClicked);
   follow(m_browser, &BrowserPanel::deleteRequested, &BrowserController::deleteKeyed);
   follow(m_browser, &BrowserPanel::contextMenuRequested, &BrowserController::browserMenu, true);
@@ -1710,10 +1713,12 @@ void BrowserController::activate(const BrowserNode& node) {
   // A linked component is never activated here (mitcad#3617): its control
   // is disabled and does nothing, or, with Preferences › Assembly's Start
   // Edit in Place from a linked component's row, it starts Edit in Place.
+  // A component inside a design linked with its components (mitcad#3894):
+  // that design edited in place with the component active.
   if (const QString owner = linkedOwnerOf(node); !owner.isEmpty()) {
-    if (linkedRowControl(node.component.isEmpty() ? node.uid : node.component).control ==
-        BrowserPanel::LinkedControl::EditInPlace) {
-      editLinkedInPlace(owner, QStringLiteral("row button"));
+    const QString component = node.component.isEmpty() ? node.uid : node.component;
+    if (linkedRowControl(component).control == BrowserPanel::LinkedControl::EditInPlace) {
+      editLinkedInPlace(component, QStringLiteral("row button"));
     } else {
       qDebug().noquote() << QStringLiteral("Browser linked control unavailable: %1").arg(node.path);
     }
@@ -1764,6 +1769,24 @@ BrowserPanel::LinkedRowControl BrowserController::linkedRowControl(const QString
   const DocumentSnapshot::Component* def = m_snapshot.component(owner);
   const QString name = def != nullptr && !def->name.isEmpty() ? def->name : m_snapshot.componentName(owner);
   const QString file = def != nullptr ? QFileInfo(def->link).fileName() : QString();
+  // A component inside a design linked with its components (mitcad#3894):
+  // the linked design that owns it named too.
+  if (component != owner) {
+    const DocumentSnapshot::Component* inner = m_snapshot.component(component);
+    const QString part =
+        inner != nullptr && !inner->name.isEmpty() ? inner->name : m_snapshot.componentName(component);
+    if (commands.editInPlace) {
+      row.tooltip =
+          tr("%1, part of %2 from %3, cannot be activated here; its menu has Edit in Place and Open Linked Design")
+              .arg(part, name, file);
+    } else if (commands.open) {
+      row.tooltip =
+          tr("%1, part of %2 from %3, cannot be activated here; its menu has Open Linked Design").arg(part, name, file);
+    } else {
+      row.tooltip = tr("%1, part of %2 from %3, cannot be activated here").arg(part, name, file);
+    }
+    return row;
+  }
   if (commands.editInPlace) {
     row.tooltip =
         tr("%1, linked from %2, cannot be activated here; its menu has Edit in Place and Open Linked Design")
@@ -1776,19 +1799,22 @@ BrowserPanel::LinkedRowControl BrowserController::linkedRowControl(const QString
   return row;
 }
 
-void BrowserController::editLinkedInPlace(const QString& owner, const QString& how) {
+void BrowserController::editLinkedInPlace(const QString& component, const QString& how) {
   // Checked again now (mitcad#3617): the owner may have gone, the window
   // turned read-only or the link lost its access since the row was built;
-  // MainWindow::editInPlace checks the file, the lock and the session.
-  if (!linkedCommandsOf(owner).editInPlace) {
-    qDebug().noquote() << QStringLiteral("Browser linked Edit in Place %1 (%2): not available").arg(owner, how);
+  // MainWindow::editInPlace checks the file, the lock and the session. A
+  // component inside a design linked with its components is edited as that
+  // design with it active (mitcad#3657, mitcad#3894).
+  const QString owner = linkedSourceOwner(m_snapshot, component);
+  if (owner.isEmpty() || !linkedCommandsOf(owner).editInPlace) {
+    qDebug().noquote() << QStringLiteral("Browser linked Edit in Place %1 (%2): not available").arg(component, how);
     return;
   }
   if (!canChange()) {
     return;
   }
-  qDebug().noquote() << QStringLiteral("Browser linked Edit in Place %1 (%2)").arg(owner, how);
-  m_host.editInPlace(owner);
+  qDebug().noquote() << QStringLiteral("Browser linked Edit in Place %1 (%2)").arg(component, how);
+  m_host.editInPlace(component);
 }
 
 void BrowserController::rename(const BrowserNode& node, const QString& name) {
@@ -1887,6 +1913,62 @@ void BrowserController::rename(const BrowserNode& node, const QString& name) {
   }
 }
 
+void BrowserController::editNameFormula(const BrowserNode& node) {
+  const bool component = node.type == BrowserNode::Type::Component;
+  if ((!component && node.type != BrowserNode::Type::Body) || !canChange()) {
+    return;
+  }
+  const ParameterSource* source = parameterSourceOf(m_browser);
+  if (source == nullptr || !source->query) {
+    return;
+  }
+  QString name;
+  QString formula;
+  if (component) {
+    const DocumentSnapshot::Component* def = m_snapshot.component(node.uid);
+    name = def != nullptr ? def->name : m_snapshot.componentName(node.uid);
+    formula = def != nullptr ? def->nameFormula : QString();
+  } else {
+    const auto body = m_snapshot.bodies.constFind(node.uid);
+    name = body != m_snapshot.bodies.cend() ? body->name : node.name;
+    formula = body != m_snapshot.bodies.cend() ? body->nameFormula : QString();
+  }
+  // A name without a formula yet starts as a text of itself, to be built on
+  // (`'Panel'` → `'Panel ' & Width`).
+  if (formula.isEmpty()) {
+    QString quoted = name;
+    quoted.replace(QLatin1Char('\''), QStringLiteral("''"));
+    formula = QLatin1Char('\'') + quoted + QLatin1Char('\'');
+  }
+  ParameterFieldOptions options;
+  options.kind = ParameterKind::Text;
+  options.label = component ? tr("Component name") : tr("Body name");
+  // A dialog would end the Formula Editor's own: no Add User Parameter….
+  options.create = false;
+  FormulaEditor dialog(*source, options, formula, m_browser->window());
+  qDebug().noquote() << QStringLiteral("Browser name formula of %1: %2").arg(name, formula);
+  while (execDialog(&dialog) == QDialog::Accepted) {
+    const QString chosen = dialog.expression();
+    const QJsonObject command =
+        component ? cmd("rename_component", {{QStringLiteral("component"), node.uid}, {QStringLiteral("formula"), chosen}})
+                  : cmd("rename_body", {{QStringLiteral("uid"), node.uid}, {QStringLiteral("formula"), chosen}});
+    QJsonObject result;
+    if (m_host.runPreviewCommand(command, &result)) {
+      m_host.commandApplied(command);
+      qDebug().noquote() << QStringLiteral("Named %1 by the formula %2: %3")
+                                .arg(name, chosen, result.value(QStringLiteral("name")).toString());
+      return;
+    }
+    if (m_host.lastCancelled()) {
+      return;
+    }
+    // Refused (it cannot be evaluated, gives an empty name or a taken one):
+    // the name stays, and the editor stays open with the reason.
+    qDebug().noquote() << QStringLiteral("Name formula refused: %1").arg(m_host.lastError());
+    sheetWarning(&dialog, dialog.windowTitle(), modelMessage(m_host.lastError()));
+  }
+}
+
 void BrowserController::renameFeature(const QString& uid, const QString& name) {
   const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
   if (feature == nullptr || feature->name == name || !canChange()) {
@@ -1912,11 +1994,13 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
     // (mitcad#3617, by its root's policy): Edit in Place, when Preferences ›
     // Assembly starts it from the row and it is available; a rename
     // otherwise, as on every other row.
+    // A component inside a design linked with its components: that design
+    // with it active (mitcad#3894).
     if (const QString owner = linkedOwnerOf(node);
         !owner.isEmpty() && m_snapshot.designPreset == QStringLiteral("assembly") &&
         linkedRowControl(node.component.isEmpty() ? node.uid : node.component).control ==
             BrowserPanel::LinkedControl::EditInPlace) {
-      editLinkedInPlace(owner, QStringLiteral("double-click"));
+      editLinkedInPlace(node.component.isEmpty() ? node.uid : node.component, QStringLiteral("double-click"));
       break;
     }
     if (canChange()) {
@@ -3212,24 +3296,36 @@ HybridModel BrowserController::hybridModel() {
   return model;
 }
 
-// Create Components from Bodies on a body: asked first when the body is
-// one of the root's (mitcad#171); moved, it takes the features that made
-// it along.
+// Create Components from Bodies on a body: for every selected body when
+// the row is one of them, else the row's alone (mitcad#3824), a component
+// each, in one step, as New Component's From Bodies makes them. Asked
+// first when one of them is the root's (mitcad#171); moved, each takes the
+// features that made it along.
 void BrowserController::componentsFromBodies(const BrowserNode& node) {
   if (!canChange()) {
     return;
   }
+  const QStringList uids = menuBodies(node);
+  const QJsonArray bodies = QJsonArray::fromStringList(uids);
   ComponentRequest request;
   request.kind = ComponentRequest::Kind::FromBodies;
-  request.bodies = QJsonArray{node.uid};
+  request.bodies = bodies;
   const ComponentAnswer answer = askHybridAssembly(m_window, hybridModel(), request);
   if (answer.outcome != ComponentAnswer::Outcome::Proceed) {
     return;
   }
   QJsonObject result;
-  if (m_host.runModelCommand(cmd("components_from_bodies", {{QStringLiteral("bodies"), QJsonArray{node.uid}}}),
-                             &result)) {
-    qDebug().noquote() << QStringLiteral("Component from %1").arg(node.name);
+  if (m_host.runModelCommand(cmd("components_from_bodies", {{QStringLiteral("bodies"), bodies}}), &result)) {
+    if (uids.size() == 1) {
+      qDebug().noquote() << QStringLiteral("Component from %1").arg(node.name);
+      return;
+    }
+    QStringList names;
+    for (const QString& uid : uids) {
+      const auto body = m_snapshot.bodies.constFind(uid);
+      names << (body != m_snapshot.bodies.constEnd() ? body->name : uid);
+    }
+    qDebug().noquote() << QStringLiteral("Components from %1").arg(names.join(QStringLiteral(", ")));
   }
 }
 
@@ -3611,6 +3707,20 @@ Selection BrowserController::menuMoveItems(const BrowserNode& node) const {
   return items;
 }
 
+QStringList BrowserController::menuMoveBodies(const BrowserNode& node) const {
+  // As a drag takes them (BrowserPanel::dropFor): bodies of one component
+  // in one occurrence; selected bodies elsewhere stay out.
+  const DocumentSnapshot::Component* def = m_snapshot.component(node.component);
+  QStringList bodies{node.uid};
+  for (const SelectionItem& item : menuMoveItems(node)) {
+    if (item.kind == SelectKind::Body && item.occurrence == node.occurrence && def != nullptr &&
+        def->bodies.contains(item.owner) && !bodies.contains(item.owner)) {
+      bodies << item.owner;
+    }
+  }
+  return bodies;
+}
+
 void BrowserController::drawingMenu(const QString& drawing, const QString& component, const QString& name,
                                     const QPoint& at, const std::function<void()>& startRename) {
   BrowserNode node;
@@ -3871,11 +3981,15 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // A linked component (mitcad#3617): its source commands where Activate
     // Component is, which it never is here: Edit in Place, then Open Linked
     // Design (each once in the menu; not offered where unavailable).
+    // A component inside a design linked with its components (mitcad#3657,
+    // mitcad#3894): Edit in Place edits that design with this component
+    // active, Open Linked Design opens that design.
     if (const QString owner = linkedOwnerOf(node); !owner.isEmpty()) {
       const LinkedSourceCommands commands = linkedCommandsOf(owner);
       if (commands.editInPlace) {
+        const QString component = node.component.isEmpty() ? node.uid : node.component;
         menu.add(QStringLiteral("edit"), tr("Edit in Place"),
-                 [this, owner] { editLinkedInPlace(owner, QStringLiteral("menu")); });
+                 [this, component] { editLinkedInPlace(component, QStringLiteral("menu")); });
       }
       if (commands.open) {
         menu.add(QStringLiteral("open"), tr("Open Linked Design"), [this, owner] {
@@ -4152,22 +4266,9 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       }
     }
     // A component inside a design linked with its components, a
-    // sub-assembly of it (mitcad#3657): that design edited in place with
-    // this component active, the assembly around it shown.
-    for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
-      const DocumentSnapshot::Component* holder =
-          c.linkedIn.isEmpty() ? nullptr : m_snapshot.component(c.linkedIn);
-      if (!root && c.uid == node.uid && holder != nullptr && holder->linked && !holder->library &&
-          !m_host.linkWithoutAccess(holder->link)) {
-        const QString component = c.uid;
-        menu.separator();
-        menu.add(QStringLiteral("edit"), tr("Edit in Place"), [this, component] {
-          if (canChange()) {
-            m_host.editInPlace(component);
-          }
-        });
-      }
-    }
+    // sub-assembly of it (mitcad#3657): its Edit in Place, that design
+    // edited in place with this component active, is at the menu's top with
+    // Open Linked Design, once (mitcad#3894).
     // A linked design (mitcad#1416): opened in a tab of its own, and its
     // file read again now, this one's or every linked design's.
     for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
@@ -4338,11 +4439,17 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       menu.add(QStringLiteral("component"), tr("Find Repeated Parts"),
                [this, feature] { findRepeatedParts(feature); });
     }
-    // The body with the features that made it (mitcad#171).
+    // The body with the features that made it (mitcad#171); with the
+    // selected bodies of its component in its occurrence when the row is
+    // one of them, all into one destination (mitcad#3824).
     menu.add(QStringLiteral("component"), tr("Move to Component…"), [this, node] {
+      const QStringList moved = menuMoveBodies(node);
+      if (moved.size() > 1) {
+        qDebug().noquote() << QStringLiteral("Move to Component on %1 selected bodies").arg(moved.size());
+      }
       moveToComponent({{QStringLiteral("component"), node.component},
                        {QStringLiteral("source_occurrence"), node.occurrence},
-                       {QStringLiteral("bodies"), QJsonArray{node.uid}}});
+                       {QStringLiteral("bodies"), QJsonArray::fromStringList(moved)}});
     });
     // Organization only (mitcad#2103): the selected bodies of its
     // component into a folder of its Bodies folder, or out of them.
@@ -4668,6 +4775,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_host.startCommand(QStringLiteral("inspect.curvature_comb"), {}, nullptr);
       }
     });
+    // mitcad#3867
+    menu.add(QStringLiteral("symmetry-check"), tr("New Symmetry Check"), [this] {
+      if (canChange()) {
+        m_host.startCommand(QStringLiteral("inspect.symmetry_check"), {}, nullptr);
+      }
+    });
     break;
   case BrowserNode::Type::Joints:
     // Joints (mitcad#55): in the component the folder is in, when active.
@@ -4728,6 +4841,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
              : node.featureType == QStringLiteral("interference")          ? tr("Run Interference")
              : node.featureType == QStringLiteral("thickness")             ? tr("Edit Thickness Analysis") // mitcad#2639
              : node.featureType == QStringLiteral("curvature_comb")        ? tr("Edit Curvature Comb") // mitcad#3636
+             : node.featureType == QStringLiteral("symmetry")              ? tr("Edit Symmetry Check") // mitcad#3867
                                                                            : tr("Edit Section Analysis"),
              [this, node] { m_host.editAnalysis(node.uid); });
     // A section's other side (mitcad#1975: here, no longer in the
@@ -7880,6 +7994,160 @@ void BrowserController::timelineEye(const QString& uid) {
     qDebug().noquote() << QStringLiteral("Visibility History/%1: %2")
                               .arg(feature->name, show ? QStringLiteral("shown") : QStringLiteral("hidden"));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Invert Visibility (mitcad#3857)
+
+QVector<BrowserController::VisibilityTarget> BrowserController::inversionTargets() const {
+  QVector<VisibilityTarget> targets;
+  const QString active = m_snapshot.activeComponent;
+  if (const DocumentSnapshot::Component* component = m_snapshot.component(active)) {
+    for (const QString& uid : component->bodies) {
+      if (m_snapshot.bodies.contains(uid)) {
+        targets.append(bodyTarget(uid));
+      }
+    }
+  }
+  // The occurrences placed in the active component: the root's top level,
+  // or the children of every occurrence that places it.
+  const bool root = m_snapshot.components.isEmpty() || m_snapshot.components.first().uid == active;
+  QSet<QString> seen;
+  const auto add = [this, &targets, &seen](const DocumentSnapshot::Occurrence& o) {
+    if (!o.path.isEmpty() && !seen.contains(o.path)) {
+      seen.insert(o.path);
+      targets.append(occurrenceTarget(o.path));
+    }
+  };
+  if (root) {
+    for (const DocumentSnapshot::Occurrence& o : m_snapshot.occurrences) {
+      add(o);
+    }
+    return targets;
+  }
+  std::function<void(const QVector<DocumentSnapshot::Occurrence>&)> visit =
+      [&](const QVector<DocumentSnapshot::Occurrence>& level) {
+        for (const DocumentSnapshot::Occurrence& o : level) {
+          if (o.component == active) {
+            for (const DocumentSnapshot::Occurrence& child : o.children) {
+              add(child);
+            }
+          }
+          visit(o.children);
+        }
+      };
+  visit(m_snapshot.occurrences);
+  return targets;
+}
+
+bool BrowserController::inversionStillApplied() const {
+  for (const VisibilityTarget& before : m_invertedBefore) {
+    bool visible = before.visible;
+    if (before.kind == VisibilityTarget::Kind::Body) {
+      if (!m_snapshot.bodies.contains(before.id)) {
+        continue;
+      }
+      visible = m_snapshot.bodies.value(before.id).visible;
+    } else if (const DocumentSnapshot::Occurrence* found = occurrence(before.id)) {
+      visible = found->visible;
+    }
+    if (visible != before.visible) {
+      return true;
+    }
+  }
+  return false;
+}
+
+BrowserController::Inversion BrowserController::invertVisibility() {
+  const QString during = m_host.activeCommandName();
+  const auto logged = [&during](const QString& what, const QStringList& shown, const QStringList& hidden) {
+    QStringList parts;
+    if (!shown.isEmpty()) {
+      parts << QStringLiteral("shown %1").arg(shown.join(QStringLiteral(", ")));
+    }
+    if (!hidden.isEmpty()) {
+      parts << QStringLiteral("hidden %1").arg(hidden.join(QStringLiteral(", ")));
+    }
+    QString line = QStringLiteral("Visibility %1: %2").arg(what, parts.join(QStringLiteral("; ")));
+    if (!during.isEmpty()) {
+      line += QStringLiteral(" (during %1)").arg(during);
+    }
+    qDebug().noquote() << line;
+  };
+  // The second use: every remembered light bulb back as it was, and the
+  // isolation too.
+  if (!m_invertedBefore.isEmpty() && inversionStillApplied()) {
+    QJsonArray commands;
+    QStringList shown;
+    QStringList hidden;
+    for (const VisibilityTarget& before : m_invertedBefore) {
+      VisibilityTarget now;
+      if (before.kind == VisibilityTarget::Kind::Body) {
+        if (!m_snapshot.bodies.contains(before.id)) {
+          continue; // gone meanwhile
+        }
+        now = bodyTarget(before.id);
+      } else {
+        if (occurrence(before.id) == nullptr) {
+          continue;
+        }
+        now = occurrenceTarget(before.id);
+      }
+      if (now.visible == before.visible) {
+        continue;
+      }
+      commands.append(targetCommand(before, before.visible));
+      (before.visible ? shown : hidden) << now.name;
+    }
+    if (!m_invertedIsolation.isEmpty() && m_host.isolation() != m_invertedIsolation) {
+      commands.append(isolationCommand(m_invertedIsolation));
+    }
+    if (!m_host.runVisibilityCommands(commands, commands.size() == 1 ? QString() : tr("Restore Visibility"))) {
+      qDebug().noquote() << "Restore Visibility refused";
+      return Inversion::Refused;
+    }
+    forgetVisibilityInversion();
+    logged(QStringLiteral("restored"), shown, hidden);
+    return Inversion::Restored;
+  }
+  // Undone or set back by hand meanwhile: a new inversion.
+  forgetVisibilityInversion();
+  const QVector<VisibilityTarget> targets = inversionTargets();
+  QJsonArray commands;
+  QVector<VisibilityTarget> before;
+  QStringList shown;
+  QStringList hidden;
+  QStringList kept;
+  for (const VisibilityTarget& target : targets) {
+    if (!target.condition.isEmpty()) {
+      kept << target.name;
+      continue;
+    }
+    commands.append(targetCommand(target, !target.visible));
+    (target.visible ? hidden : shown) << target.name;
+    before.append(target);
+  }
+  const QString label = tr("Invert Visibility");
+  if (!kept.isEmpty()) {
+    keptByConditions(label, QString(), kept);
+  }
+  if (commands.isEmpty()) {
+    return Inversion::Nothing;
+  }
+  // What it shows is seen: an isolation ends with it, and comes back with
+  // the second use.
+  const Selection isolation = m_host.isolation();
+  if (!isolation.isEmpty()) {
+    commands.append(isolationCommand({}));
+  }
+  if (!m_host.runVisibilityCommands(commands, commands.size() == 1 ? QString() : label)) {
+    qDebug().noquote() << "Invert Visibility refused";
+    return Inversion::Refused;
+  }
+  m_invertedBefore = before;
+  m_invertedIsolation = isolation;
+  logged(QStringLiteral("inverted"), shown, hidden);
+  return Inversion::Inverted;
 }
 
 } // namespace mitcad

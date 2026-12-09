@@ -1069,6 +1069,7 @@ impl<K: Kernel> Evaluate<K> for BossDef {
                         tangent_chain: true,
                         curvature: false,
                         weight: 0.0,
+                        two_span: false,
                     }],
                     true,
                 )

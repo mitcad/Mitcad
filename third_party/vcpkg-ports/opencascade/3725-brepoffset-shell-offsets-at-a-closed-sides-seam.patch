@@ -1,0 +1,292 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Inward offsets (sharp joins, without the complete intersection) of a body
+whose closed side has its seam where a chamfer band ends or where a hole
+opens the side (mitcad#3725, the stress items S1595 and S6718 traced in
+mitcad#3587). MitCad's closed Shell takes such an offset out of the body.
+
+1. BRepOffset_Inter2d's RefEdgeInter: where one of the two edges is the
+   image of a face's seam (closed on the face) and the 2d intersection
+   finds no crossing, an end of the other edge lying on the seam's curve
+   (within the vertex's and the seam's tolerances) is where they meet. A
+   chamfer band of two faces ending at a spline extrusion's seam: the
+   side's offset crosses each band face's enlarged offset in a section
+   that runs across the offset side's seam, so it comes in two pieces,
+   each ending on the seam's image. At the seam's top vertex the seam's
+   image was intersected with those pieces and got no vertex (a crossing
+   at the end of a curve is not found), so it was not trimmed, the side's
+   offset was built from its top edges alone (unorientable), and the
+   bottom's offset had no partner: 11 faces, no shell.
+2. BRepOffset_MakeOffset's TrimOverOrigins: where every arc between the
+   vertices of an image running all round a closed section lies over the
+   one edge it is the image of (by the arc's middle), the arc kept is the
+   one whose two ends and middle project inside that edge's range in
+   order. A hole beside the seam of a plate's leaning side, breaking
+   through the side: the hole grown by the wall takes the stretch of the
+   top's long edge next to the seam, the image's vertices (the crossing
+   with the hole's offset and the seam's image) lie on both sides of it,
+   and both arcs between them were over the edge; the image stayed whole
+   round the plate.
+3. BRepOffset_Inter2d's EdgeInter: a crossing with the image of a seam at
+   an end of the other edge (an edge not closed on the face) takes that
+   end's side: at its first vertex FORWARD, at its last REVERSED. The
+   floor's section on the side crosses the seam's image as two pieces, one
+   ending on it and one starting there, both running the same way in the
+   face's parameters; the tangents gave both the orientation of an end,
+   and BRepAlgo_Loop made no piece of the one starting there (CutEdge pairs
+   a FORWARD vertex with the next REVERSED one). Neither the side's offset
+   nor the floor's was built; the offset failed.
+
+Both offsets are now closed and valid, every face at the wall's distance
+from the body's faces: the band's 12 faces, the holed plate's one solid of
+five faces. Without the notch (the band one closed face with a seam of its
+own) the band's offset failed in EnLargeFace; port patch 3844 fixes it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3725.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 8e0ad7bc..d6535c7b 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -633,6 +633,36 @@ static void EdgeInter(
+         {
+           OO2 = TopAbs_FORWARD;
+         }
++        // (mitcad#3725) Against a seam's image, a crossing at an end of the
++        // other edge bounds that edge's side of it: a section crossing the
++        // seam comes as two pieces, one ending on the seam and one starting
++        // there, both running the same way in the face's parameters, and
++        // the tangents gave both the orientation of the end. The piece
++        // starting on the seam then had its start as an end (CutEdge,
++        // BRepAlgo_Loop, made no piece of it): a hole's offset opening a
++        // closed side beside its seam, the floor's section on the side.
++        for (int k = 0; k < 2; ++k)
++        {
++          const bool          aOtherClosed = k == 0 ? aClosed2 : aClosed1;
++          const bool          aOwnClosed   = k == 0 ? aClosed1 : aClosed2;
++          const TopoDS_Edge&  aEk          = k == 0 ? E1 : E2;
++          TopAbs_Orientation& anOOk        = k == 0 ? OO1 : OO2;
++          if (!aOtherClosed || aOwnClosed)
++          {
++            continue;
++          }
++          // (the vertices by the curve's parameter, as CutEdge orders them)
++          TopoDS_Vertex aVk[2];
++          TopExp::Vertices(TopoDS::Edge(aEk.Oriented(TopAbs_FORWARD)), aVk[0], aVk[1]);
++          for (int m = 0; m < 2; ++m)
++          {
++            if (!aVk[m].IsNull() && !aVk[0].IsSame(aVk[1])
++                && P.Distance(BRep_Tool::Pnt(aVk[m])) <= std::max(Tol, BRep_Tool::Tolerance(aVk[m])))
++            {
++              anOOk = m == 0 ? TopAbs_FORWARD : TopAbs_REVERSED;
++            }
++          }
++        }
+       }
+       LV1.Append(aNewVertex.Oriented(OO1));
+       LV2.Append(aNewVertex.Oriented(OO2));
+@@ -782,6 +812,75 @@ static void TraceSeamMeeting(const char* theWhat, const TopoDS_Edge& theE, const
+                aPC.IsNull() ? " (no curve on the face)" : "");
+ }
+ 
++//=======================================================================
++// function : EndOnSeam
++// purpose  : (mitcad#3725) Where one of two edges is the image of a face's
++//            seam (closed on the face) and the other ends on it, the end
++//            is where they meet: an intersection of the face's offset
++//            with an enlarged neighbour, crossing the periodic surface's
++//            seam, comes in pieces split there, each ending on the
++//            seam's image, and the 2d intersection does not find a
++//            crossing at the end of a curve. Gives the vertex for each
++//            edge, as RefEdgeInter's intersections are.
++//=======================================================================
++static bool EndOnSeam(const TopoDS_Face&              theF,
++                      const TopoDS_Edge&              theE1,
++                      const TopoDS_Edge&              theE2,
++                      const double                    theTol,
++                      NCollection_List<TopoDS_Shape>& theLV1,
++                      NCollection_List<TopoDS_Shape>& theLV2)
++{
++  const bool isSeam1 = BRep_Tool::IsClosed(theE1, theF);
++  const bool isSeam2 = BRep_Tool::IsClosed(theE2, theF);
++  if (isSeam1 == isSeam2 || BRep_Tool::Degenerated(theE1) || BRep_Tool::Degenerated(theE2))
++  {
++    return false;
++  }
++  const TopoDS_Edge&            aES = isSeam1 ? theE1 : theE2;
++  const TopoDS_Edge&            aEO = isSeam1 ? theE2 : theE1;
++  double                        aFS = 0., aLS = 0., aFO = 0., aLO = 0.;
++  const occ::handle<Geom_Curve> aCS = BRep_Tool::Curve(aES, aFS, aLS);
++  if (aCS.IsNull())
++  {
++    return false;
++  }
++  BRep_Tool::Range(aEO, aFO, aLO);
++  TopoDS_Vertex aVO[2];
++  TopExp::Vertices(aEO, aVO[0], aVO[1]);
++  BRep_Builder aBB;
++  bool         isFound = false;
++  for (int k = 0; k < 2 && !isFound; ++k)
++  {
++    if (aVO[k].IsNull() || (k == 1 && aVO[1].IsSame(aVO[0])))
++    {
++      continue;
++    }
++    const gp_Pnt                aP = BRep_Tool::Pnt(aVO[k]);
++    GeomAPI_ProjectPointOnCurve aProj(aP, aCS, aFS, aLS);
++    if (aProj.NbPoints() == 0)
++    {
++      continue;
++    }
++    const double aDist  = aProj.LowerDistance();
++    const double aTolOn = std::max(theTol, BRep_Tool::Tolerance(aVO[k]) + BRep_Tool::Tolerance(aES));
++    if (aDist > aTolOn)
++    {
++      continue;
++    }
++    const double  aTS = aProj.LowerDistanceParameter();
++    TopoDS_Vertex aNV = BRepLib_MakeVertex(aP);
++    aNV.Orientation(TopAbs_INTERNAL);
++    aBB.UpdateVertex(aNV, k == 0 ? aFO : aLO, aEO, theTol);
++    aBB.UpdateVertex(aNV, aTS, aES, theTol);
++    aBB.UpdateVertex(aNV, std::max(aDist, BRep_Tool::Tolerance(aVO[k])));
++    const TopAbs_Orientation anOrO = k == 0 ? TopAbs_FORWARD : TopAbs_REVERSED;
++    (isSeam1 ? theLV2 : theLV1).Append(aNV.Oriented(anOrO));
++    (isSeam1 ? theLV1 : theLV2).Append(aNV.Oriented(TopAbs_INTERNAL));
++    isFound = true;
++  }
++  return isFound;
++}
++
+ static void RefEdgeInter(
+   const TopoDS_Face&                 F,
+   const BRepAdaptor_Surface&         BAsurf,
+@@ -877,14 +976,19 @@ static void RefEdgeInter(
+ 
+   Geom2dInt_GInter Inter2d(GAC1, GAC2, TolDub, TolDub);
+   //
+-  if (!Inter2d.IsDone() || !Inter2d.NbPoints())
++  const bool isNoPoint = !Inter2d.IsDone() || !Inter2d.NbPoints();
++  if (isNoPoint)
+   {
+     theCoincide = (Inter2d.NbSegments() && (GAC1.GetType() == GeomAbs_Line)
+                    && (GAC2.GetType() == GeomAbs_Line));
+-    return;
++    // (mitcad#3725) an edge ending on the seam's image meets it there
++    if (theCoincide || !EndOnSeam(F, E1, E2, Tol, LV1, LV2))
++    {
++      return;
++    }
+   }
+   //
+-  for (i = 1; i <= Inter2d.NbPoints(); i++)
++  for (i = 1; !isNoPoint && i <= Inter2d.NbPoints(); i++)
+   {
+     gp_Pnt P3d;
+     if (WithDegen)
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index da8ddd9e..7cce508a 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -7258,6 +7258,59 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
+   return false;
+ }
+ 
++//=======================================================================
++// function : FootInsideEdge
++// purpose  : (mitcad#3725) The parameter of the foot of the perpendicular
++//            from the point on the edge's curve inside the edge's range,
++//            a nearest point there, as IsOverOrigins takes it. False where
++//            there is none.
++//=======================================================================
++static bool FootInsideEdge(const gp_Pnt&      thePnt,
++                           const TopoDS_Edge& theE,
++                           double&            theU,
++                           const bool         theEndsIn = false)
++{
++  if (BRep_Tool::Degenerated(theE))
++  {
++    return false;
++  }
++  double                        aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theE, aF, aL);
++  if (aC.IsNull() || aL - aF < Precision::PConfusion())
++  {
++    return false;
++  }
++  GeomAPI_ProjectPointOnCurve aProj(thePnt, aC);
++  // (theEndsIn: the ends of the range count as inside, for the image of
++  // the edge's vertex)
++  const double                aMargin = (theEndsIn ? -1.e-6 : 1.e-6) * (aL - aF);
++  const double                aStep   = 1.e-3 * (aL - aF);
++  bool                        isFound = false;
++  double                      aDMin   = Precision::Infinite();
++  for (int i = 1; i <= aProj.NbPoints(); ++i)
++  {
++    const double aUc = aProj.Parameter(i);
++    double       aU  = aUc;
++    if (aC->IsPeriodic())
++    {
++      aU = ElCLib::InPeriod(aU, aF + std::min(aMargin, 0.), aF + std::min(aMargin, 0.) + aC->Period());
++    }
++    if (!(aU > aF + aMargin && aU < aL - aMargin))
++    {
++      continue;
++    }
++    const double aD = aProj.Distance(i);
++    if (aD < aDMin && thePnt.Distance(aC->Value(aUc - aStep)) >= aD
++        && thePnt.Distance(aC->Value(aUc + aStep)) >= aD)
++    {
++      aDMin   = aD;
++      theU    = aU;
++      isFound = true;
++    }
++  }
++  return isFound;
++}
++
+ //=======================================================================
+ // function : MiddleOfArc
+ // purpose  : (mitcad#3626) The parameter of the middle by length of the
+@@ -7400,6 +7453,37 @@ static bool TrimOverOrigins(const TopoDS_Edge&                                th
+     aKept[i] = IsOverOrigins(aC->Value(aUm), theOrigins);
+     aNbKept += aKept[i] ? 1 : 0;
+   }
++  if (aNbKept == aNb && aNb > 1 && theOrigins.Extent() == 1)
++  {
++    // (mitcad#3725) Every arc over the one edge the image is of: a part of
++    // that edge vanishes in the offset (a hole beside the face's seam,
++    // grown by the offset, takes the stretch of the edge next to the seam,
++    // and the image's vertices, the crossing with the hole's offset and
++    // the seam's image, lie on both sides of it). The arc the edge's image
++    // runs over goes along the edge from its one end to the other: its
++    // ends and its middle project inside the edge's range in that order.
++    // The arc over the vanished stretch turns back: one of its ends
++    // projects past the other end of the edge.
++    const TopoDS_Edge& anOrigin = TopoDS::Edge(theOrigins.First());
++    aNbKept                     = 0;
++    for (size_t i = 0; i < aNb; ++i)
++    {
++      const double aU1 = aParams[i].first;
++      const double aU2 = i + 1 < aNb ? aParams[i + 1].first : aParams[0].first + aPeriod;
++      double       aUm = MiddleOfArc(aC, aF, aPeriod, aU1, aU2);
++      if (aClosedOnly && aUm > aL)
++      {
++        aUm -= aPeriod;
++      }
++      const double aU2In = aClosedOnly && aU2 > aL ? aU2 - aPeriod : aU2;
++      double       aP1 = 0., aPm = 0., aP2 = 0.;
++      aKept[i] = FootInsideEdge(aC->Value(aU1), anOrigin, aP1, true)
++                 && FootInsideEdge(aC->Value(aUm), anOrigin, aPm)
++                 && FootInsideEdge(aC->Value(aU2In), anOrigin, aP2, true)
++                 && (aPm - aP1) * (aP2 - aPm) > 0.;
++      aNbKept += aKept[i] ? 1 : 0;
++    }
++  }
+   if (aNbKept == 0 || aNbKept == aNb)
+   {
+     return false;

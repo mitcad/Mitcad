@@ -25,7 +25,7 @@ use super::{Constraint, ConstraintKind, ConstraintUid, DimensionKind, Entity, En
 use super::{SpacingMode, spacing};
 use crate::ids::EntityUid;
 // Tangent dimensions to a far side (mitcad#2451).
-use super::TangentSide;
+use super::{LineSide, TangentSide};
 // Points held on derived offsets (mitcad#2278).
 use crate::offset_hold::{DerivedOffset, Holds, Ids};
 // Tangent handles of fit point splines (mitcad#3619).
@@ -640,7 +640,7 @@ impl Built {
             let item = SolverItem::Constraint(c.id);
             let list = match &holds {
                 Some(holds) if names_derived(&c.kind) => {
-                    let (s, user, place) = {
+                    let (s, moves) = {
                         let point = |u: EntityUid| built.point(u);
                         let curve = |u: EntityUid| built.curve(u);
                         let at = |u: EntityUid| {
@@ -655,14 +655,18 @@ impl Built {
                     };
                     // The held point starts where the hold puts it, so that
                     // the solve moves it there and leaves the source
-                    // (mitcad#2278, `Holds::hold`).
-                    if let (Some(place), false) = (place, pinned.contains(&user))
-                        && let Some(&p) = built.points.get(&user)
-                    {
-                        built
-                            .system
-                            .set_point(p, place)
-                            .map_err(|e| format!("{}: {e}", c.id))?;
+                    // (mitcad#2278, `Holds::hold`); a circle tangent to the
+                    // offset with its centre (an arc with its ends,
+                    // mitcad#3847), unless one of them may not move.
+                    if !moves.iter().any(|(user, _)| pinned.contains(user)) {
+                        for (user, place) in moves {
+                            if let Some(&p) = built.points.get(&user) {
+                                built
+                                    .system
+                                    .set_point(p, place)
+                                    .map_err(|e| format!("{}: {e}", c.id))?;
+                            }
+                        }
                     }
                     vec![s]
                 }
@@ -670,8 +674,21 @@ impl Built {
                     .constraint(&c.kind)
                     .map_err(|e| format!("{}: {e}", c.id))?,
             };
+            // A Perpendicular of a line and a spline picked at a place
+            // (mitcad#3946): its own contact starts at the crossing there,
+            // the branch the solve keeps.
+            let picked = match c.kind {
+                ConstraintKind::Perpendicular { at: Some(t), .. } => Some(t),
+                _ => None,
+            };
             for s in list {
-                built.add(s, item)?;
+                let id = built.add(s, item)?;
+                if let Some(t) = picked {
+                    built
+                        .system
+                        .seat_perpendicular_contact(id, t)
+                        .map_err(|e| format!("{}: {e}", c.id))?;
+                }
             }
         }
         for d in dimensions
@@ -762,13 +779,13 @@ impl Built {
         planar_binding(self, kind)
     }
 
-    fn add(&mut self, c: S, item: SolverItem) -> Result<(), String> {
+    fn add(&mut self, c: S, item: SolverItem) -> Result<ConstraintId, String> {
         let id = self
             .system
             .add_constraint(c)
             .map_err(|e| format!("{item}: {e}"))?;
         self.items.insert(id, item);
-        Ok(())
+        Ok(id)
     }
 
     fn point(&self, uid: EntityUid) -> Result<PointId, String> {
@@ -1370,7 +1387,9 @@ pub(crate) fn planar_constraint(
             position_id(ids, *b)?,
         )],
         K::Parallel { a, b } => vec![S::Parallel(c(*a)?, c(*b)?)],
-        K::Perpendicular { a, b } => vec![S::Perpendicular(c(*a)?, c(*b)?)],
+        // Its picked place (mitcad#3946) seats the contact once added
+        // (`Built::new`).
+        K::Perpendicular { a, b, .. } => vec![S::Perpendicular(c(*a)?, c(*b)?)],
         K::Collinear { a, b } => vec![S::Collinear(c(*a)?, c(*b)?)],
         K::Tangent { a, b, at: None } => vec![S::Tangent(c(*a)?, c(*b)?)],
         K::Smooth { a, b, at: None } => vec![S::Smooth(c(*a)?, c(*b)?)],
@@ -1524,11 +1543,21 @@ pub(crate) fn planar_dimension(
             b: c(*b)?,
             value,
         },
-        D::TangentDistance { circle, line, side } => S::TangentDistance {
+        D::TangentDistance {
+            circle,
+            line,
+            side,
+            cap,
+        } => S::TangentDistance {
             circle: c(*circle)?,
             line: c(*line)?,
             value,
             far: side.far(),
+            inside: side.inside(),
+            // A full circle's cap keeps its side of the line (mitcad#3971).
+            left: cap
+                .filter(|_| side.inside())
+                .map(|cap| cap == LineSide::Left),
         },
         D::ConcentricDistance { a, b } => S::RadiusGap {
             a: c(*a)?,
@@ -1638,6 +1667,36 @@ pub(crate) fn planar_dimension(
     })
 }
 
+/// The side of `line` the cap of an inside tangent distance on the full
+/// circle `circle` is on in solved geometry (mitcad#3971). Without
+/// `value`, the side away from the centre, where a newly placed one
+/// measures; with the value the dimension holds now, the side whose depth
+/// in this geometry is nearer to it: across from the centre for a depth
+/// within the radius, the centre's own side once a depth past the radius
+/// has taken the centre across. None for an arc (its middle tells), for
+/// anything else, and for a centre on the line.
+pub fn circle_cap(
+    solved: &Solved,
+    circle: EntityUid,
+    line: EntityUid,
+    value: Option<f64>,
+) -> Option<LineSide> {
+    let Curve2::Circle { center, radius, .. } = solved.curves.get(&circle)? else {
+        return None;
+    };
+    let Curve2::Line { a, b } = solved.curves.get(&line)? else {
+        return None;
+    };
+    let across = cross(sub(*b, *a), sub(*center, *a)).abs() / norm(sub(*b, *a));
+    let own = LineSide::of(*center, *a, *b);
+    let beyond = value.is_some_and(|v| (radius + across - v).abs() < (radius - across - v).abs());
+    if beyond {
+        own
+    } else {
+        own.map(LineSide::other)
+    }
+}
+
 /// The value a dimension measures in solved geometry.
 pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
     use DimensionKind as D;
@@ -1668,14 +1727,45 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
             circle,
             line: l,
             side,
+            cap,
         } => {
             let centre = match solved.curves.get(circle)? {
                 Curve2::Circle { center, .. } | Curve2::Arc { center, .. } => *center,
                 _ => return None,
             };
             let to_centre = point_line(centre, line(l)?);
-            // To the far side (mitcad#2451).
-            if side.far() {
+            // To the far side (mitcad#2451); inside, a line that cuts the
+            // circle, the depth of the cap across it (mitcad#3901): an
+            // arc's on the side of its middle, a full circle's on the side
+            // it keeps (mitcad#3971), which takes the centre's distance as
+            // well once the centre is across too, as the solver measures
+            // it.
+            if side.inside() {
+                let (a, b) = line(l)?;
+                let across = |q: P2| cross(sub(q, a), unit(sub(b, a)));
+                let beyond = match (cap, solved.curves.get(circle)?) {
+                    (Some(cap), _) => LineSide::of(centre, a, b) == Some(*cap),
+                    (
+                        None,
+                        Curve2::Arc {
+                            center,
+                            radius,
+                            start,
+                            end,
+                        },
+                    ) => {
+                        let at = (start + end) / 2.0;
+                        let middle = [center[0] + radius * at.cos(), center[1] + radius * at.sin()];
+                        (across(middle) < 0.0) == (across(centre) < 0.0)
+                    }
+                    _ => false,
+                };
+                if beyond {
+                    radius(circle)? + to_centre
+                } else {
+                    radius(circle)? - to_centre
+                }
+            } else if side.far() {
                 to_centre + radius(circle)?
             } else {
                 to_centre - radius(circle)?

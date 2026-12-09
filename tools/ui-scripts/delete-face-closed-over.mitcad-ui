@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# Delete Face of a region of a face split out by a sketch's circle
+# (mitcad#3795, cloud report #1384), on delete-face-closed-over.json:
+# Body1 (F2.b0), a 60 x 40 x 20 block whose top is split by Sketch2's
+# circle into the face around (#0) and a disc (#1); Sketch2 shown.
+#   1. Delete Face, the disc picked in Faces: the preview is built and its
+#      remark says that the faces around close over the deleted face, so
+#      the shape is unchanged; Enter adds the feature, the body keeps its
+#      volume and Sketch2 stays shown.
+#   2. Delete Face again: the pick places of the committed body list the
+#      top, and the disc is no face of its own to pick.
+#   3. The same with Sketch2 hidden by its light bulb in the browser.
+# Run by tools/ui-delete-face-closed-over-test.sh, Floating and Docked.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 1 48000
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The disc deleted.
+mark
+command solid.delete_face
+wait-log '^Command Delete Face started'
+wait-idle
+wait-log '^Pick face F2[.]b0/F2:end[(].*[)]#1 at ' 20
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:end[(].*[)]#1 at '
+wait-log '^Delete Face Faces: 1 face' 20
+wait-log '^Preview Delete Face: ok, remark: The faces around lie on the same surfaces as the deleted faces' 30
+wait-idle
+mark
+key Return
+wait-log '^Added Delete Face as F5' 30
+wait-idle
+expect-no-log '^Delete Face: OK refused'
+expect-no-log '^Sketches shown: none'
+expect-model-bodies 1 48000
+
+# 2. The committed body's faces to pick: the top, no disc.
+mark
+command solid.delete_face
+wait-log '^Command Delete Face started'
+wait-idle
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+wait-idle
+expect-no-log '^Pick face F2[.]b0/F2:end[(].*[)]#1 at '
+mark
+key Escape
+wait-log '^Command Delete Face cancelled' 20
+wait-idle
+
+# 3. Sketch2 hidden: the same faces to pick.
+mark
+click-logged '^Browser eye Root/Sketches/Sketch2 at '
+wait-log 'Visibility Root/Sketches/Sketch2: hidden'
+wait-idle
+mark
+command solid.delete_face
+wait-log '^Command Delete Face started'
+wait-idle
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+wait-idle
+expect-no-log '^Pick face F2[.]b0/F2:end[(].*[)]#1 at '
+mark
+key Escape
+wait-log '^Command Delete Face cancelled' 20
+wait-idle
+expect-model-bodies 1 48000

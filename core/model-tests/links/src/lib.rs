@@ -132,3 +132,13 @@ mod linked_names_looks_3623_tests;
 // The faces of a linked design followed by their names there, Re-attach's
 // proposal and Update Link's hold (mitcad#3643).
 mod linked_face_names_3643_tests;
+// Skeleton designs with bodies linked whole: their bodies' names and ids,
+// and their sketches and construction geometry (mitcad#3800).
+mod skeleton_mixed_3800_tests;
+// A plain link of a skeleton with bodies that starts to show sketches or
+// construction geometry takes them on Update Link and on open; the line
+// for such a link whose file cannot be read (mitcad#3874).
+mod skeleton_switch_3874_tests;
+// Old plain links of a skeleton showing sketches, chosen parts linked whole
+// again, and the not-a-design line in words (mitcad#3920).
+mod skeleton_switch_3920_tests;

@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Turntable pinned to the navigation bar from the command search
+# (mitcad#3858, GitHub mitcad/Mitcad#1298; app/COMMANDS.md "Navigation Bar
+# pins from the command search") on turntable.json, in the layout the
+# runner chose (Floating, Docked), with saved pins that leave Turntable
+# out (navigationBarPins "inspect.measure, solid.parameters", written by
+# the runner before the start):
+#   1. The bar has the saved pins in their order, without Turntable; View ›
+#      Turntable is off.
+#   2. "turntable" in the command search: its result's right-click has Add
+#      to Quick Access and Pin to Navigation Bar; Pin to Navigation Bar
+#      puts Turntable after the saved pins, which stay as they were, and
+#      runs nothing.
+#   3. The bar's new button runs View › Turntable: on, the button and the
+#      View menu's entry checked; a second click stops it.
+#   4. Started from the View menu's command, the bar's button shows it on;
+#      the command again stops it.
+# The runner then checks the saved pins and starts the application again
+# with tools/ui-scripts/nav-bar-search-pin-restart.mitcad-ui.
+# Run by tools/ui-nav-bar-search-pin-test.sh (Linux) and
+# tools/ui-windows-nav-bar-search-pin-test.ps1 (Windows).
+expect-ever 'View area' 30
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The saved pins, without Turntable.
+expect-ever '^Navigation bar pinned: inspect[.]measure, solid[.]parameters$'
+expect-ever '^Navigation bar Measure at '
+expect-ever '^Navigation bar Edit Parameters at '
+expect-never '^Navigation bar Turntable at '
+expect-ever '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+expect-command-checked view.turntable false
+
+# 2. Pinned from the command search's result.
+mark
+command tools.search
+focus-widget commandSearchInput
+type turntable
+expect-widget-property commandSearchResults visible true
+invoke-widget commandSearch openResultMenu view.turntable
+popup 'Pin to Navigation Bar'
+wait-log '^Command search menu view[.]turntable: Add to Quick Access$'
+wait-log '^Command search menu view[.]turntable: Pin to Navigation Bar$'
+wait-log '^Pinned to navigation bar: Turntable$'
+wait-log '^Navigation bar pinned: inspect[.]measure, solid[.]parameters, view[.]turntable$'
+expect-no-log '^Command search chose'
+expect-no-log '^View turntable on: '
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+wait-log '^Navigation bar Turntable at '
+expect-command-checked view.turntable false
+
+# 3. The bar's button runs the View menu's toggle.
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^Navigation bar: Turntable$'
+wait-log '^View turntable on: '
+wait-log '^Navigation bar states: .*, Turntable on [(]View menu on[)]$'
+expect-command-checked view.turntable true
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^Navigation bar: Turntable$'
+wait-log '^View turntable off '
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+expect-command-checked view.turntable false
+wait-idle
+
+# 4. From the View menu's command: the bar's button follows.
+mark
+command view.turntable
+wait-log '^View turntable on: '
+wait-log '^Navigation bar states: .*, Turntable on [(]View menu on[)]$'
+mark
+command view.turntable
+wait-log '^View turntable off '
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+wait-idle
+expect-no-log '^Unpinned from navigation bar: '
+expect-no-log '^Command search chose'

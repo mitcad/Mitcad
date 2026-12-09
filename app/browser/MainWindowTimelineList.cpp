@@ -45,6 +45,26 @@ void MainWindow::followTimelinePresentation() {
   if (m_floating != nullptr) {
     // The card as high as the list's rows, sharing the column.
     connect(m_controller->timeline(), &TimelineWidget::listHeightChanged, m_floating, &FloatingLayout::requestLayout);
+    // The left column held while the list's marker is dragged (mitcad#3799,
+    // GitHub mitcad/Mitcad#1310): the rows the rollback adds to or takes
+    // from the Browser would move the list under the pointer, and the next
+    // move would pick another boundary. Held at once at the press; let go
+    // queued, after the drag's end is handled (BrowserController follows
+    // markerDragFinished queued), unless another drag began meanwhile.
+    TimelineWidget* timeline = m_controller->timeline();
+    connect(timeline, &TimelineWidget::listMarkerHeld, m_floating, [floating = m_floating](bool held) {
+      if (held) {
+        floating->holdLeftColumn(true);
+      }
+    });
+    connect(
+        timeline, &TimelineWidget::listMarkerHeld, m_floating,
+        [floating = m_floating, list = QPointer<TimelineWidget>(timeline)](bool held) {
+          if (!held && (list == nullptr || !list->listMarkerDragging())) {
+            floating->holdLeftColumn(false);
+          }
+        },
+        Qt::QueuedConnection);
     applyTimelinePresentation();
     return;
   }

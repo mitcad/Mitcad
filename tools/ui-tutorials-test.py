@@ -128,6 +128,31 @@ each refused before the browser starts, in words and log lines of their own
 log, and the version read again at the second try; MitCad quits with exit
 code 0.
 
+With input-hint (mitcad#3841, follow-up of mitcad#3801, a test of its own):
+a tutorial of the test's own whose page starts a step on Extrude's Operation
+and plays its demonstration over it, in the Floating and the Docked layout,
+each in a run of its own, in a low window with the panel's page at its top
+(Operation below the page's view): the field is brought into view once as
+the step starts and the demonstration plays on it; scrolled out of the
+page's view by the learner, the demonstration waits (no frame drawn, not
+ended) and the guide does not scroll it back; scrolled into view again, the
+demonstration plays on the field.
+
+With hold-commit (mitcad#3862, GitHub mitcad/Mitcad#1316, a test of its
+own): a tutorial of the test's own whose one step asks for Extrude's
+Distance 30 mm, Operation Cut and Extent All and targets the panel's OK
+with holdCommit, in the Floating and the Docked layout, each in a run of
+its own, in the tutorial's own design (a block and a smaller rectangle
+sketched under it). OK held with an empty panel, then Esc: the hold is
+cleared and the step stays. In a new panel the page reads Distance 30 mm
+while Extent is Distance (state().panel), then Extent through_all and
+Operation join; OK clicked while the preview computes and Enter are held
+(commit_held with the panel's inputs), the design and the undo history
+unchanged, and the page asks for Cut. The window resized: the outline on
+OK follows it and the callout stays clear of it. With Cut the page
+releases the hold, which alone makes nothing; the next OK makes one cut
+with Extent All and completes the step.
+
 Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built web browser component> [<example>]]]
        ui-tutorials-test.py resume <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py hold <app> <cli> <output folder> [<Qt's bin> [<component>]]
@@ -136,6 +161,8 @@ Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built 
        ui-tutorials-test.py old-windows <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py unread-windows <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py placement <app> <cli> <output folder> [<Qt's bin> [<component>]]
+       ui-tutorials-test.py input-hint <app> <cli> <output folder> [<Qt's bin> [<component>]]
+       ui-tutorials-test.py hold-commit <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py look <app> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py prepare <output folder> [<example>]   (the sources and the steps, for the macOS wrapper)
        ui-tutorials-test.py prepare-start-page <output folder> [<example>]   (the same for the Start page's runs)
@@ -255,6 +282,7 @@ READING_PAGE = """<!doctype html>
 <p><a href="#square" onclick="checkSquare(); return false;">Check the square</a></p>
 <p><a href="#cut" onclick="checkCut(); return false;">Check the cut</a></p>
 <p><a href="#refusals" onclick="checkRefusals(); return false;">Check the refusals</a></p>
+<p><a href="#theme" onclick="checkTheme('now'); return false;">Check the theme</a></p>
 <script>
 function say(text) { console.log('mitcad:tutorial:' + text); }
 function near(a, b) { return Math.abs(a - b) < 1e-6; }
@@ -288,7 +316,16 @@ function checkRefusals() {
     .then(function () { return mitcad.query({query: 'timeline'}); })
     .then(function () { say('timeline answered'); }, function (error) { say('timeline refused: ' + error.message); });
 }
+// MitCad's theme (mitcad#3792): read on load, the page styled by it, and
+// read again by a link after the Theme changed.
+function checkTheme(when) {
+  mitcad.state().then(function (state) {
+    document.body.classList.toggle('dark', state.theme === 'dark');
+    say('theme ' + when + ' ' + state.theme);
+  }, function (error) { say('theme refused: ' + error.message); });
+}
 say('reading page ' + (window.mitcad && typeof window.mitcad.query === 'function' ? 'with query' : 'without query'));
+checkTheme('on load');
 </script>
 </body></html>
 """
@@ -528,7 +565,9 @@ def prepare_reading(directory):
 
 def reading_workflow(source):
     """The test driver's steps for the reading tutorial (mitcad#2371): its
-    page reads the open sketch, a 30 x 30 mm square, free to move and then
+    page reads MitCad's theme on load and after Theme is set to Dark, Light
+    and System again in Preferences (mitcad#3792); the open sketch, a
+    30 x 30 mm square, free to move and then
     fully constrained; then the last extrude of a cube with a circle sketched
     under it, a cut through, a blind pocket and a new body; and is refused a
     command, another design and a query not on the list."""
@@ -566,7 +605,31 @@ def reading_workflow(source):
         "focus-main",
         "expect-log '^Tutorial page loaded: file:.*/%s/index\\.html \\(bridge: yes\\)$' 90" % READING_TUTORIAL,
         "expect-log '^Tutorial page says: reading page with query$' 30",
+        # MitCad's theme on load (mitcad#3792): Theme System, the desktop's;
+        # which one is checked against the log afterwards (reading_themes).
+        "expect-log '^Tutorial page says: theme on load (light|dark)$' 30",
     ]
+    # Theme changed in Preferences with the page open: a fresh state call
+    # gives the theme the window shows, Dark and Light whatever the
+    # desktop's is (one of them the opposite of it), then System again.
+    for choice in ("Dark", "Light", "System"):
+        lines += [
+            "wait-idle",
+            "mark",
+            "command tools.preferences.display",
+            "focus-dialog '^Preferences$'",
+            "qt-choice preferencesTheme '%s'" % choice,
+            "key Return",
+            "expect-dialog-gone '^Preferences$'",
+            "focus-main",
+            "expect-log '^Preferences: theme %s$' 10" % choice.lower(),
+            ("expect-log '^Theme: system [(](light|dark)[)]$' 10" if choice == "System"
+             else "expect-log '^Theme: %s [(]preference' 10" % choice.lower()),
+            "wait-idle",
+            "sleep 500",
+        ]
+        lines += check("Check the theme", "theme now %s" % ("(light|dark)" if choice == "System"
+                                                              else choice.lower()))
     # No sketch open: the open sketch is refused in words.
     lines += check("Check the square", "square refused: No sketch is open; .*")
     # A sketch on the XY plane, open in sketch mode (the planes zoomed clear
@@ -1342,15 +1405,45 @@ def run(app, cli, directory, qt_bin=None, component=None, example=None):
                                                       encoding="utf-8")
     run_app(app, directory, "other-source", qt_bin, component, allow_unsandboxed=False)
     run_app(app, directory / EXAMPLE_RUN, "example", qt_bin, component)
-    run_app(app, directory / READING_RUN, "reading", qt_bin, component)
+    reading_themes(run_app(app, directory / READING_RUN, "reading", qt_bin, component),
+                   directory / READING_RUN / "reading.log")
     verify(directory)
     print("PASS: Tutorials: listed and opened from Help > Tutorials..., the bridge's steps, a command refused, "
           "the steps completed with their events, no bridge outside the tutorial, Leave Tutorial frees the input; "
           "the example tutorial's steps done to its end; a page that reads the design tells a free square from "
           "a fully constrained one and a cut through from a blind pocket and a new body, and is refused a "
-          "command and another design; the browser's sandbox %s, so a tutorial of another source %s"
+          "command and another design, and reads MitCad's theme as the window shows it after each Theme change; "
+          "the browser's sandbox %s, so a tutorial of another source %s"
           % (state, "opens" if state == "on"
              else "is refused until its source is trusted after the warning, and then opens"))
+
+
+def reading_themes(text, log_path):
+    """The reading page's theme (mitcad#3792) as the app's log says the
+    theme settled: on load under Theme System, the system's line at start;
+    after Dark and Light, those; after System chosen again, the system's
+    line then. An error naming the first that differs."""
+    said = []
+    system = None
+    for line in text.splitlines():
+        match = re.match(r"Theme: system \((light|dark)\)$", line)
+        if match:
+            system = match.group(1)
+            continue
+        match = re.match(r"Tutorial page says: theme (on load|now) (light|dark)$", line)
+        if match:
+            said.append((match.group(1), match.group(2), system))
+    wanted = [("on load", None), ("now", "dark"), ("now", "light"), ("now", None)]
+    if len(said) != len(wanted):
+        raise RuntimeError("the reading page said its theme %d times, not %d: %s"
+                           % (len(said), len(wanted), log_path))
+    for (when, theme, system), (wanted_when, wanted_theme) in zip(said, wanted):
+        expected = wanted_theme or system
+        if when != wanted_when or theme != expected:
+            raise RuntimeError("the reading page's theme %s was %s, the window's %s: %s"
+                               % (when, theme, expected, log_path))
+    print("ok   the reading page's theme: %s on load (Theme System), dark, light, then %s (System again)"
+          % (said[0][1], said[3][1]))
 
 
 def look_workflow(source, manifest, picture):
@@ -2409,6 +2502,590 @@ def run_resume(app, cli, directory, qt_bin=None, component=None, example=None):
           "Done, and Start Again starts it from its first step in a design of its own")
 
 
+# The input hint's runs (mitcad#3841, follow-up of mitcad#3801): a page's
+# demonstration over a command panel's input that the learner scrolls out of
+# the panel's view and back, once in each layout.
+INPUT_HINT_TUTORIAL = "input-hint"
+INPUT_HINT_LAYOUTS = ("floating", "docked")
+
+# The input hint's page: its link starts a step on Extrude's Operation and
+# plays its own mouse over it until the step ends; its other link ends the
+# step.
+INPUT_HINT_PAGE = r"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Input hint</title></head><body>
+<h1>Input hint</h1>
+<p><a href="#op" id="op">Start the Operation step</a></p>
+<p><a href="#end" id="end">End the step</a></p>
+<script>
+function say(text) { console.log('mitcad:tutorial:' + text); }
+// The page's own mouse, its left button lit or not.
+function mouse(lit) {
+  var body = '<rect x="1" y="1" width="30" height="44" rx="14" fill="#ffffff" stroke="#202020" stroke-width="2"/>' +
+    '<line x1="16" y1="1" x2="16" y2="18" stroke="#202020" stroke-width="2"/>' +
+    '<line x1="1" y1="18" x2="31" y2="18" stroke="#202020" stroke-width="2"/>' +
+    (lit ? '<rect x="3" y="3" width="12" height="14" rx="3" fill="#2a9d5c"/>' : '');
+  return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" ' +
+    'height="46">' + body + '</svg>');
+}
+// The mouse comes from below right, clicks Operation with its left button
+// and lets go, until the step ends.
+var hint = {label: 'Click Operation with the left button', repeat: 0, pause: 400, frames: [
+  {image: mouse(false), offset: [70, 50], ms: 500},
+  {image: mouse(false), move: true, ms: 700},
+  {image: mouse(true), ms: 500},
+  {image: mouse(false), ms: 400}]};
+var step = {id: 'op', text: 'Choose New Body.', target: {input: 'operation'}};
+if (!window.mitcad) {
+  say('no bridge');
+} else {
+  mitcad.on('demonstration_ended', function (event) {
+    say('demonstration ended ' + event.step + ' ' + event.reason);
+  });
+  document.getElementById('op').onclick = function () {
+    mitcad.startStep(step).then(function () {
+      say('started op');
+      return mitcad.demonstrate(hint);
+    }).then(function () { say('demonstrating'); },
+            function (error) { say('refused: ' + error.message); });
+    return false;
+  };
+  document.getElementById('end').onclick = function () {
+    mitcad.endStep().then(function () { say('ended op'); },
+                          function (error) { say('end refused: ' + error.message); });
+    return false;
+  };
+  say('page ready');
+}
+</script>
+</body></html>
+"""
+
+
+def prepare_input_hint(directory):
+    """The input hint's runs (mitcad#3841): a tutorials repository of the
+    test's own with the input hint's tutorial (INPUT_HINT_PAGE), a bare
+    clone of it as the source, and each layout's folder with its driver's
+    steps (<layout>/<layout>.mitcad-ui), after what an earlier run left is
+    removed."""
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in ["course", "source.git"] + list(INPUT_HINT_LAYOUTS):
+        remove(directory / name)
+    course = directory / "course"
+    tutorial = course / "tutorials" / INPUT_HINT_TUTORIAL
+    tutorial.mkdir(parents=True)
+    (course / "mitcad-tutorials.json").write_text(json.dumps(
+        {"format": "mitcad-tutorials", "version": 1, "name": "Input hint tutorials"}), encoding="utf-8")
+    (tutorial / "tutorial.json").write_text(json.dumps(
+        {"id": INPUT_HINT_TUTORIAL, "title": "Input hint", "language": "en", "version": "1.0",
+         "min_mitcad": "0.1.0", "license": "CC0-1.0", "description": "A hint over a panel's input.",
+         "start": "index.html"}), encoding="utf-8")
+    (tutorial / "index.html").write_text(INPUT_HINT_PAGE, encoding="utf-8")
+    git(course, "init", "-q")
+    git(course, "add", "-A")
+    git(course, "commit", "-q", "-m", "Input hint")
+    source = directory / "source.git"
+    git(directory, "clone", "-q", "--bare", str(course), str(source))
+    for layout in INPUT_HINT_LAYOUTS:
+        (directory / layout).mkdir()
+        (directory / layout / (layout + ".mitcad-ui")).write_text(input_hint_workflow(source.as_posix()),
+                                                                   encoding="utf-8")
+    return directory
+
+
+def input_hint_at_operation():
+    """The driver's steps that check the demonstration's frame on the
+    field (the mouse's click, frame 3, at the middle of the target): logged
+    in the target, and at Operation's last logged place since the mark
+    (both in the top window's coordinates)."""
+    return [
+        "expect-log '^Guide: demonstration frame 3 at [0-9]+,[0-9]+ \\(in the target\\)$' 20",
+        "capture hintX '^Guide: demonstration frame 3 at ([0-9]+),[0-9]+ '",
+        "capture hintY '^Guide: demonstration frame 3 at [0-9]+,([0-9]+) '",
+        "capture placeX '^Panel Extrude input operation at ([0-9]+),[0-9]+$'",
+        "capture placeY '^Panel Extrude input operation at [0-9]+,([0-9]+)$'",
+        "expect-near ${hintX} ${placeX} 0 3",
+        "expect-near ${hintY} ${placeY} 0 3",
+    ]
+
+
+def input_hint_workflow(source):
+    """The driver's steps of an input hint run (mitcad#3841): the test's
+    tutorial started from its card; in its design a sketch with a rectangle
+    that Extrude takes; Extrude opened in a low window (1280 x 520) with its
+    panel taller (Start Offset, Two Sides) and its page at its top, so that
+    Operation is below the page's view, as tools/ui-guide-input-view-test.sh
+    has it. The page's step on Operation brings the field into view once and
+    its demonstration plays on the field; the learner scrolls the page back
+    up: the demonstration waits (no frame drawn, not ended) and the guide
+    does not scroll the page back; the learner scrolls Operation into view:
+    the demonstration plays on the field again. The page ends the step, which
+    ends the demonstration; Leave Tutorial."""
+    rectangle = {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30}
+    lines = [
+        "wait-idle",
+        "set-setting tutorials/sources '%s'" % json.dumps([source]),
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page section: tutorials$' 20",
+        "expect-log '^Library fetched: tutorials Input hint tutorials \\(\\) from ' 60",
+        "expect-log '^Tutorials: listed %s \\(Input hint\\) from .*: not started$' 30" % INPUT_HINT_TUTORIAL,
+        "wait-idle",
+        "mark",
+        "button '^Start$' tutorialStart_%s" % INPUT_HINT_TUTORIAL,
+        "expect-log '^Tutorial: opened Input hint ' 30",
+        "focus-main",
+        "expect-log '^Tutorial page loaded: file:.*/%s/index\\.html \\(bridge: yes\\)$' 90" % INPUT_HINT_TUTORIAL,
+        "expect-log '^Tutorial page says: page ready$' 30",
+        "window-resize 1280 800",
+        "wait-idle",
+        # A sketch with a rectangle in the tutorial's own design; Extrude
+        # takes it as its profile.
+        "mark",
+        "model-command '{\"cmd\":\"sketch.create\"}'",
+        "model-command '%s'" % json.dumps(rectangle),
+        "wait-idle",
+        "mark",
+        "command solid.extrude",
+        "expect-log '^Command Extrude started' 10",
+        "wait-log '^Extrude Profiles: 1 profile' 20",
+        "wait-log '^Panel Extrude input operation at ' 20",
+        "wait-idle",
+        # A low window, a taller panel, its page at its top: Operation below
+        # the page's view.
+        "window-resize 1280 520",
+        "wait-idle",
+        "qt-choice input_start 'Offset'",
+        "wait-idle",
+        "qt-choice input_direction 'Two Sides'",
+        "wait-idle",
+        "reveal-widget input_profiles",
+        "wait-idle",
+        "sleep 600",
+        # 1. The page's step on Operation: the field brought into view once
+        # as the step starts, and the page's demonstration plays on it.
+        "mark",
+        "invoke-widget tutorialPage clickLink 'Start the Operation step'",
+        "expect-log '^Guide: step op started: target input operation, ' 30",
+        "expect-log '^Tutorial page says: started op$' 20",
+        "expect-log '^Panel Extrude input operation scrolled into view$' 10",
+        "expect-log '^Guide: step op target at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+$' 10",
+        "expect-log '^Guide: demonstration on step op started: 4 frames, until stopped, "
+        "\"Click Operation with the left button\"$' 20",
+        "expect-log '^Tutorial page says: demonstrating$' 20",
+        "expect-widget-property guideDemonstration visible true",
+    ] + input_hint_at_operation() + [
+        "wait-idle",
+        # 2. The learner scrolls the page back up: Operation out of the
+        # page's view, the demonstration waits for it (its frames cleared)
+        # and goes on, and the guide leaves the page where the learner put
+        # it.
+        "mark",
+        "reveal-widget input_profiles",
+        "expect-log '^Guide: step op target not shown$' 10",
+        "expect-log '^Guide: demonstration on step op waits for its target$' 10",
+        "wait-idle",
+        # Longer than the hint's round (2.1 s and its pause): no frame drawn
+        # anywhere while Operation is out of view.
+        "mark",
+        "sleep 3500",
+        "expect-no-log '^Guide: demonstration frame '",
+        "expect-no-log '^Guide: demonstration on step op ended'",
+        "expect-no-log '^Tutorial page says: demonstration ended'",
+        "expect-no-log '^Panel Extrude input operation scrolled into view$'",
+        "expect-no-log '^Guide: step op target at '",
+        # 3. The learner scrolls Operation into view: the demonstration plays
+        # on the field again, the same demonstration (not started anew).
+        "mark",
+        "reveal-widget input_operation",
+        "expect-log '^Guide: step op target at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+$' 10",
+    ] + input_hint_at_operation() + [
+        "expect-no-log '^Guide: demonstration on step op (started|ended)'",
+        "expect-no-log '^Panel Extrude input operation scrolled into view$'",
+        "wait-idle",
+        # The page ends the step: the demonstration ends with it.
+        "mark",
+        "invoke-widget tutorialPage clickLink 'End the step'",
+        "expect-log '^Guide: demonstration on step op ended \\(step\\)$' 20",
+        "expect-log '^Guide: step op left \\(ended\\)$' 20",
+        "expect-log '^Tutorial page says: demonstration ended op step$' 20",
+        "expect-log '^Tutorial page says: ended op$' 20",
+        "expect-widget-property guideDemonstration visible false",
+        "wait-idle",
+        "focus-main",
+        "key Escape",
+        "wait-idle",
+        "mark",
+        "command help.leave_tutorial",
+        "expect-log '^Tutorial: pane closed$' 20",
+        "wait-idle",
+        "quit",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def run_input_hint(app, cli, directory, qt_bin=None, component=None):
+    """A page's demonstration on a panel's input scrolled out of view and
+    back (mitcad#3841), in the Floating and the Docked layout, each in a run
+    of its own."""
+    del cli  # the same arguments as the other UI tests; nothing to build here
+    directory = prepare_input_hint(directory)
+    for layout in INPUT_HINT_LAYOUTS:
+        run_app(app, directory / layout, layout, qt_bin, component, arguments=("--chrome=" + layout,))
+    print("PASS: Tutorial hint on a panel's input: the demonstration on Extrude's Operation brought into view as "
+          "its step starts, waiting with no frame while the learner scrolls the field out of the panel's view, "
+          "and on the field again when it is scrolled back, in the Floating and the Docked layout")
+
+
+# The held OK's runs (mitcad#3862, GitHub mitcad/Mitcad#1316): the
+# tutorial's name and the layouts, each a run of its own.
+HOLD_COMMIT_TUTORIAL = "hold-commit"
+HOLD_COMMIT_LAYOUTS = ("floating", "docked")
+
+# The held OK's tutorial: one step on the panel's OK with holdCommit. The
+# page reads the panel (state().panel) while the learner sets it up: it
+# notes Distance at 30 mm while Extent is Distance (Distance is hidden at
+# All), and once Extent is All and Operation Cut as well it releases the
+# hold. Each held attempt is said with the panel's inputs it carried and
+# the design's last extrude (unchanged), and asks for Cut when Operation is
+# not Cut. Once done, the page says what was made.
+HOLD_COMMIT_PAGE = r"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Held OK</title></head><body>
+<h1>Held OK</h1>
+<p id="ask">Set Distance to 30 mm, Operation to Cut and Extent to All, then click OK.</p>
+<p><a href="#cut" id="cut">Start the Cut step</a></p>
+<script>
+function say(text) { console.log('mitcad:tutorial:' + text); }
+var step = {id: 'cut', text: 'Set Distance to 30 mm, Operation to Cut and Extent to All, then click OK.',
+            target: {panel_button: 'ok'}, holdCommit: true, done: {command: 'solid.extrude'}};
+var distanceSeen = false, released = false, lastSaid = '';
+function inputsText(inputs) {
+  return 'distance=' + (inputs.distance === undefined ? 'hidden' : inputs.distance) + ' extent=' + inputs.extent
+      + ' operation=' + inputs.operation;
+}
+function lastExtrude(what) {
+  mitcad.query({query: 'feature', type: 'extrude'}).then(function (feature) {
+    say(what + ' ' + feature.uid + ' ' + feature.operation + ' ' + feature.extent.type);
+  }, function (error) { say(what + ' refused: ' + error.message); });
+}
+// The panel as the learner sets it up: Distance noted while Extent is
+// Distance; the hold released once all three are as the step asks.
+function check(panel) {
+  if (!panel || panel.command !== 'solid.extrude') {
+    return;
+  }
+  var inputs = panel.inputs;
+  if (inputs.extent === 'distance' && inputs.distance === '30 mm' && !distanceSeen) {
+    distanceSeen = true;
+    say('distance checked');
+  }
+  if (distanceSeen && inputs.extent === 'through_all' && inputs.operation === 'cut' && !released) {
+    released = true;
+    mitcad.releaseHold().then(function (state) { say('released ' + state.commit_hold); },
+                              function (error) { say('release refused: ' + error.message); });
+  }
+}
+function poll() {
+  mitcad.state().then(function (state) {
+    var panel = state.panel;
+    var text = panel ? panel.command + ' ' + inputsText(panel.inputs) : 'none';
+    if (text !== lastSaid) {
+      lastSaid = text;
+      say('panel ' + text);
+    }
+    check(panel);
+  }, function (error) { say('state refused: ' + error.message); });
+}
+if (!window.mitcad) {
+  say('no bridge');
+} else {
+  mitcad.on('commit_held', function (event) {
+    var inputs = event.panel ? event.panel.inputs : {};
+    say('held ' + event.attempt + ' ' + event.command + ' ' + inputsText(inputs));
+    lastExtrude('last extrude');
+    if (inputs.operation !== 'cut') {
+      document.getElementById('ask').textContent = 'Choose Cut as the Operation, then click OK.';
+      say('asks for Cut');
+    }
+  });
+  mitcad.on('commit_hold_cleared', function (event) {
+    distanceSeen = false;
+    released = false;
+    say('hold cleared ' + event.reason);
+  });
+  mitcad.on('step_done', function (event) {
+    say('done ' + event.step);
+    lastExtrude('made');
+  });
+  mitcad.on('step_left', function (event) { say('left ' + event.step + ' ' + event.reason); });
+  document.getElementById('cut').onclick = function () {
+    mitcad.startStep(step).then(function (state) { say('started cut ' + state.step.target.panel_button); },
+                                function (error) { say('refused: ' + error.message); });
+    return false;
+  };
+  setInterval(poll, 400);
+  say('page ready');
+}
+</script>
+</body></html>
+"""
+
+
+def prepare_hold_commit(directory):
+    """The held OK's runs (mitcad#3862): a tutorials repository of the
+    test's own with the held OK's tutorial (HOLD_COMMIT_PAGE), a bare clone
+    of it as the source, and each layout's folder with its driver's steps
+    (<layout>/<layout>.mitcad-ui), after what an earlier run left is
+    removed."""
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in ["course", "source.git"] + list(HOLD_COMMIT_LAYOUTS):
+        remove(directory / name)
+    course = directory / "course"
+    tutorial = course / "tutorials" / HOLD_COMMIT_TUTORIAL
+    tutorial.mkdir(parents=True)
+    (course / "mitcad-tutorials.json").write_text(json.dumps(
+        {"format": "mitcad-tutorials", "version": 1, "name": "Held OK tutorials"}), encoding="utf-8")
+    (tutorial / "tutorial.json").write_text(json.dumps(
+        {"id": HOLD_COMMIT_TUTORIAL, "title": "Held OK", "language": "en", "version": "1.0",
+         "min_mitcad": "0.1.0", "license": "CC0-1.0", "description": "A cut checked before its OK.",
+         "start": "index.html"}), encoding="utf-8")
+    (tutorial / "index.html").write_text(HOLD_COMMIT_PAGE, encoding="utf-8")
+    git(course, "init", "-q")
+    git(course, "add", "-A")
+    git(course, "commit", "-q", "-m", "Held OK")
+    source = directory / "source.git"
+    git(directory, "clone", "-q", "--bare", str(course), str(source))
+    for layout in HOLD_COMMIT_LAYOUTS:
+        (directory / layout).mkdir()
+        (directory / layout / (layout + ".mitcad-ui")).write_text(hold_commit_workflow(source.as_posix()),
+                                                                   encoding="utf-8")
+    return directory
+
+
+def hold_commit_workflow(source):
+    """The driver's steps of a held OK run (mitcad#3862): the test's
+    tutorial started from its card; in its design a 40 x 30 x 20 mm block
+    (Sketch1 F1, Extrude1 F2) and a 10 x 10 mm rectangle sketched under it
+    (Sketch2 F3), which Extrude takes, so that Join and Cut are both valid.
+    The page's step on the panel's OK, with holdCommit: Enter with the panel
+    as it opened is held, Esc clears the hold and the step stays; in a new
+    panel the page reads Distance 30 mm (the automatic Operation turns to
+    Cut), then Operation Join chosen by hand and Extent All; Enter while
+    that preview computes and OK after it are held, nothing
+    made; the window resized; Cut: the page releases the hold, which makes
+    nothing; OK makes one cut through all and completes the step."""
+    block = {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30}
+    base = {"cmd": "add_feature", "def": {
+        "type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+        "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}
+    hole = {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [15, 10], "width": 10, "height": 10}
+    lines = [
+        "wait-idle",
+        "set-setting tutorials/sources '%s'" % json.dumps([source]),
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page section: tutorials$' 20",
+        "expect-log '^Library fetched: tutorials Held OK tutorials \\(\\) from ' 60",
+        "expect-log '^Tutorials: listed %s \\(Held OK\\) from .*: not started$' 30" % HOLD_COMMIT_TUTORIAL,
+        "wait-idle",
+        "mark",
+        "button '^Start$' tutorialStart_%s" % HOLD_COMMIT_TUTORIAL,
+        "expect-log '^Tutorial: opened Held OK ' 30",
+        "focus-main",
+        "expect-log '^Tutorial page loaded: file:.*/%s/index\\.html \\(bridge: yes\\)$' 90" % HOLD_COMMIT_TUTORIAL,
+        "expect-log '^Tutorial page says: page ready$' 30",
+        "expect-log '^Tutorial page says: panel none$' 30",
+        "window-resize 1280 800",
+        "wait-idle",
+        # The block and the rectangle under it, in the tutorial's own design.
+        "mark",
+        "model-command '{\"cmd\":\"sketch.create\"}'",
+        "model-command '%s'" % json.dumps(block),
+        "model-command '%s'" % json.dumps(base),
+        "model-command '{\"cmd\":\"sketch.create\"}'",
+        "model-command '%s'" % json.dumps(hole),
+        "wait-idle",
+        "mark",
+        "command solid.extrude",
+        "expect-log '^Command Extrude started' 10",
+        "wait-log '^Extrude Profiles: 1 profile' 20",
+        "wait-log '^Panel Extrude OK at ' 20",
+        "wait-idle",
+        "expect-log '^Tutorial page says: panel solid\\.extrude distance=' 20",
+        # 1. The page's step on OK, holding it.
+        "mark",
+        "invoke-widget tutorialPage clickLink 'Start the Cut step'",
+        "expect-log '^Guide: step cut started: target the panel.s OK, navigation free$' 30",
+        "expect-log '^Tutorial page says: started cut ok$' 20",
+        "expect-log '^Guide: step cut target at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+$' 10",
+        "wait-idle",
+        "capture-undo-depth before",
+        # Enter with the panel as it opened: held; Esc clears the hold, the
+        # step stays.
+        "mark",
+        "focus-main",
+        "key Return",
+        "expect-log '^Guide: step cut OK of solid\\.extrude held \\(attempt 1\\)$' 20",
+        "expect-log '^Tutorial page says: held 1 solid\\.extrude ' 20",
+        "expect-log '^Tutorial page says: asks for Cut$' 20",
+        "expect-log '^Tutorial page says: last extrude F2 new_body distance$' 20",
+        "wait-idle",
+        "expect-no-log '^Added extrude '",
+        "mark",
+        "focus-main",
+        "key Escape",
+        "expect-log '^Command Extrude cancelled' 20",
+        "expect-log '^Guide: step cut OK hold cleared \\(cancel\\)$' 20",
+        "expect-log '^Tutorial page says: hold cleared cancel$' 20",
+        "expect-log '^Tutorial page says: panel none$' 20",
+        "wait-idle",
+        "expect-no-log '^Guide: step cut (left|done)'",
+        "expect-undo-depth ${before} 0",
+        # 2. A new panel, held again: Distance 30 mm read while Extent is
+        # Distance.
+        "mark",
+        "command solid.extrude",
+        "expect-log '^Command Extrude started' 10",
+        "wait-log '^Panel Extrude input distance at ' 20",
+        "wait-idle",
+        "type-in '^Panel Extrude input distance at ' '30'",
+        "wait-idle",
+        "expect-log '^Tutorial page says: panel solid\\.extrude distance=30 mm extent=distance ' 20",
+        "expect-log '^Tutorial page says: distance checked$' 20",
+        # Operation Join chosen by hand (the automatic choice, Cut for a
+        # tool going into the block, stays off for the rest of the
+        # command), then Extent All, which hides Distance.
+        "mark",
+        "qt-choice input_operation 'Join'",
+        "wait-idle",
+        "expect-log '^Extrude: operation chosen by hand' 20",
+        "expect-log '^Tutorial page says: panel solid\\.extrude distance=30 mm extent=distance operation=join$' 20",
+        "mark",
+        "qt-choice input_extent 'All'",
+        # Enter at once after the choice, its preview perhaps still
+        # computing: held, and the page hears of it with Join.
+        "focus-main",
+        "key-now Return",
+        "expect-log '^Guide: step cut OK of solid\\.extrude held \\(attempt 2\\)$' 20",
+        "wait-idle",
+        "expect-log '^Tutorial page says: held 2 solid\\.extrude distance=hidden extent=through_all "
+        "operation=join$' 20",
+        "expect-log '^Tutorial page says: panel solid\\.extrude distance=hidden extent=through_all "
+        "operation=join$' 20",
+        # OK clicked once the preview is shown: held, the design as it was.
+        "mark",
+        "button '^OK$' commandOk",
+        "expect-log '^Guide: step cut OK of solid\\.extrude held \\(attempt 3\\)$' 20",
+        "expect-log '^Tutorial page says: held 3 solid\\.extrude distance=hidden extent=through_all "
+        "operation=join$' 20",
+        "expect-log '^Tutorial page says: asks for Cut$' 20",
+        "expect-log '^Tutorial page says: last extrude F2 new_body distance$' 20",
+        "wait-idle",
+        "expect-no-log '^Added extrude '",
+        "expect-no-log '^Guide: step cut (left|done)'",
+        "expect-undo-depth ${before} 0",
+        # 3. The window resized: the outline follows OK (the wrapper checks
+        # its last place against OK's and the callout's).
+        "mark",
+        "window-resize 1100 700",
+        "wait-idle",
+        "expect-log '^Guide: step cut target at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+$' 10",
+        "sleep 600",
+        # 4. Cut: the page sees all three as the step asks and releases the
+        # hold; the release alone makes nothing.
+        "mark",
+        "qt-choice input_operation 'Cut'",
+        "wait-idle",
+        "expect-log '^Tutorial page says: panel solid\\.extrude distance=hidden extent=through_all "
+        "operation=cut$' 20",
+        "expect-log '^Guide: step cut OK released \\(released\\)$' 20",
+        "expect-log '^Tutorial page says: released released$' 20",
+        "sleep 1000",
+        "wait-idle",
+        "expect-no-log '^Added extrude '",
+        "expect-no-log '^Guide: step cut (left|done)'",
+        "expect-undo-depth ${before} 0",
+        # A fresh OK: one cut through all, the step done.
+        "mark",
+        "button '^OK$' commandOk",
+        "expect-log '^Added extrude \\(Cut\\), distance all$' 30",
+        "expect-log '^Guide: step cut done: command solid\\.extrude finished$' 20",
+        "expect-log '^Tutorial page says: done cut$' 20",
+        "expect-log '^Tutorial page says: made F[0-9]+ cut through_all$' 20",
+        "capture cut '^Tutorial page says: made (F[0-9]+) cut through_all$'",
+        "wait-idle",
+        "expect-no-log '^Guide: step cut OK of '",
+        "expect-undo-depth ${before} 1",
+        "expect-model-text '{\"query\":\"feature\",\"uid\":\"${cut}\"}' 'def.operation' '^cut$'",
+        "expect-model-text '{\"query\":\"feature\",\"uid\":\"${cut}\"}' 'def.extent.type' '^through_all$'",
+        "mark",
+        "command help.leave_tutorial",
+        "expect-log '^Tutorial: pane closed$' 20",
+        "wait-idle",
+        "quit",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def last_place(lines, prefix):
+    """The last line of `lines` starting with `prefix` ("... at x,y" or "...
+    at x,y wxh"), as (x, y, width, height); width and height 0 for a point;
+    None when there is none."""
+    found = None
+    for line in lines:
+        if line.startswith(prefix):
+            words = line.split()
+            if "x" in words[-1] and "," in words[-2]:
+                x, y = words[-2].split(",")
+                width, height = words[-1].split("x")
+                found = (int(x), int(y), int(width), int(height))
+            elif "," in words[-1]:
+                x, y = words[-1].split(",")
+                found = (int(x), int(y), 0, 0)
+    return found
+
+
+def check_hold_commit_places(text, layout, log_path):
+    """The step's last outline before it was done holds OK's last logged
+    place, and its last callout does not overlap the outline (mitcad#3862):
+    after the window was resized, the learner reaches OK without moving the
+    callout."""
+    lines = text.splitlines()
+    done = next((i for i, line in enumerate(lines) if line.startswith("Guide: step cut done:")), len(lines))
+    before = lines[:done]
+    outline = last_place(before, "Guide: step cut outline at ")
+    ok = last_place(before, "Panel Extrude OK at ")
+    callout = last_place(before, "Guide: step cut callout at ")
+    if outline is None or ok is None or callout is None:
+        raise RuntimeError("%s: no outline, OK place or callout logged (%s, %s, %s): %s"
+                           % (layout, outline, ok, callout, log_path))
+    ox, oy, ow, oh = outline
+    if not (ox <= ok[0] <= ox + ow and oy <= ok[1] <= oy + oh):
+        raise RuntimeError("%s: OK at %d,%d is not in the outline %s: %s" % (layout, ok[0], ok[1], outline, log_path))
+    cx, cy, cw, ch = callout
+    apart = cx + cw <= ox or ox + ow <= cx or cy + ch <= oy or oy + oh <= cy
+    if not apart:
+        raise RuntimeError("%s: the callout %s covers the outline on OK %s: %s" % (layout, callout, outline, log_path))
+    print("ok   %s: OK at %d,%d in its outline %s, the callout %s clear of it" % (layout, ok[0], ok[1], outline,
+                                                                                callout))
+
+
+def run_hold_commit(app, cli, directory, qt_bin=None, component=None):
+    """A step that holds the panel's OK (mitcad#3862) until its page has
+    checked the panel, in the Floating and the Docked layout, each in a run
+    of its own."""
+    del cli  # the same arguments as the other UI tests; nothing to build here
+    directory = prepare_hold_commit(directory)
+    for layout in HOLD_COMMIT_LAYOUTS:
+        text = run_app(app, directory / layout, layout, qt_bin, component, arguments=("--chrome=" + layout,))
+        check_hold_commit_places(text, layout, directory / layout / (layout + ".log"))
+    print("PASS: Tutorial with a held OK: the page reads Extrude's Distance, Extent and Operation before OK, OK "
+          "and Enter with Join held without a change to the design or its undo history, Esc clears the hold, the "
+          "outline on OK and the callout apart after a resize, the page's release alone makes nothing and the "
+          "next OK makes one cut through all, in the Floating and the Docked layout")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(*sys.argv[2:4])
@@ -2434,5 +3111,12 @@ if __name__ == "__main__":
         run_hints(*sys.argv[2:])
     elif sys.argv[1] == "resume":
         run_resume(*sys.argv[2:])
+    elif sys.argv[1] == "input-hint":
+        run_input_hint(*sys.argv[2:])
+    elif sys.argv[1] == "hold-commit":
+        run_hold_commit(*sys.argv[2:])
+    elif sys.argv[1] == "reading-themes":
+        # The reading run's log of a wrapper of its own (the macOS one).
+        reading_themes(Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace"), sys.argv[2])
     else:
         run(*sys.argv[1:])

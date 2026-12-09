@@ -368,7 +368,8 @@ bool scopeAccepts(const SelectionScope& scope, const SelectionItem& item, const 
 }
 
 std::optional<SelectionScope> commandSelectionScope(const QString& commandId) {
-  if (commandId == QStringLiteral("sketch.project")) {
+  // Project with Options… picks as Project does (mitcad#3836).
+  if (commandId == QStringLiteral("sketch.project") || commandId == QStringLiteral("sketch.project_with_options")) {
     return SelectionScope::project();
   }
   if (commandId == QStringLiteral("sketch.intersect")) {

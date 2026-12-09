@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Sketch1 (F1) on XY for Offset's Maintain Source Construction Mode (mitcad#3835, tools/ui-sketch-offset-construction-test.sh): two free points that frame the view's fit (p1, p2), a construction circle c4 of radius 5 about p3 (-10, 0), and an ordinary line c7 from p5 (5, -5) to p6 (20, -5). All geometry is synthetic."},
+  {"cmd": "add_feature", "name": "Sketch1", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [-30, -20]},
+    {"id": "p2", "type": "point", "at": [30, 20]},
+    {"id": "p3", "type": "point", "at": [-10, 0]},
+    {"id": "c4", "type": "circle", "center": "p3", "radius": 5, "construction": true},
+    {"id": "p5", "type": "point", "at": [5, -5]},
+    {"id": "p6", "type": "point", "at": [20, -5]},
+    {"id": "c7", "type": "line", "start": "p5", "end": "p6"}
+  ]}}
+]

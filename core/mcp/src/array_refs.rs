@@ -41,6 +41,8 @@ const DRAWING_COMMANDS: &[&str] = &[
     "sketch.slot",
     "sketch.ellipse",
     "sketch.spline",
+    // Printable Circle (mitcad#3791).
+    "sketch.printable_circle",
 ];
 
 /// The point inputs of the drawing commands; `points` is a spline's list.

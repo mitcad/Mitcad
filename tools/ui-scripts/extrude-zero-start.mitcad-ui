@@ -14,10 +14,15 @@
 #      positive distance and previews; dragged down through the start a
 #      negative one, previewed too. Distance 0 again waits; Symmetric at
 #      zero waits; Two Sides with both distances zero waits with both
-#      arrows shown, and Distance 2's arrow dragged from zero previews.
+#      arrows shown, and Distance 2's arrow dragged from zero previews;
+#      hovered first, it highlights the Distance 2 row and its tooltip
+#      says Distance 2 (mitcad#3833).
 #   4b. Start: Offset (mitcad#2508): the Start Offset's knob off the
 #      profile, the distance's knob past the Start Offset's head; each
-#      hovered on its own; each grabbed at zero and dragged 12 px up, the
+#      hovered on its own, highlighting only its own row (Offset under
+#      Start, not Profile Offset) with its label as the tooltip, switched
+#      by moving to the other arrow and ended by a press (mitcad#3833);
+#      each grabbed at zero and dragged 12 px up, the
 #      first move taking the value about as far as the pointer (logged
 #      "Handle first move"), not by the lift; Start back to Profile Plane.
 #   5. The block's top face as the profile: zero waits the same way, no
@@ -134,6 +139,14 @@ wait-idle 30
 expect-input-text distance2 '^0 mm$'
 expect-no-log '^Panel Extrude error|The two sides overlap'
 focus-main
+# The second side's arrow at zero names its own field (mitcad#3833).
+mark
+hover-logged '^Manipulator Extrude distance2 at '
+wait-log '^Handle pointed Extrude distance2$' 20
+wait-log '^Panel Extrude input distance2 highlighted$' 20
+tooltip-logged '^Manipulator Extrude distance2 at '
+wait-log '^Handle tooltip Extrude distance2: Distance 2$' 20
+expect-no-log '^Panel Extrude input distance highlighted'
 mark
 drag-from '^Manipulator Extrude distance2 at ' 0 80
 wait-log '^Manipulator Extrude distance2 dragged to [0-9]' 30
@@ -171,16 +184,33 @@ capture distanceKnobY '^Arrow knob Extrude distance at -?[0-9]+,(-?[0-9]+)$'
 expect-less ${offsetKnobY} ${originY}
 expect-less ${distanceKnobY} ${offsetHeadY}
 focus-main
+# Each arrow names the field a drag of it changes (mitcad#3833): its row
+# drawn as hovered in the panel, its label as the arrow's tooltip; the
+# Start's Offset, never Profile Offset; moving to the other arrow switches
+# both; a press ends them. The fields keep their text.
 mark
 hover-logged '^Manipulator Extrude start_offset at '
 wait-log '^Handle hover Extrude start_offset: ' 20
+wait-log '^Handle pointed Extrude start_offset$' 20
+wait-log '^Panel Extrude input start_offset highlighted$' 20
+tooltip-logged '^Manipulator Extrude start_offset at '
+wait-log '^Handle tooltip Extrude start_offset: Offset$' 20
+expect-no-log '^Panel Extrude input (profile_offset|distance) highlighted'
 mark
 hover-logged '^Manipulator Extrude distance at '
 wait-log '^Handle hover Extrude distance: ' 20
+wait-log '^Handle pointed Extrude distance$' 20
+wait-log '^Panel Extrude input distance highlighted$' 20
+tooltip-logged '^Manipulator Extrude distance at '
+wait-log '^Handle tooltip Extrude distance: Distance$' 20
+expect-no-log '^Panel Extrude input (profile_offset|start_offset) highlighted'
+expect-input-text start_offset '^0 mm$'
+expect-input-text distance '^0 mm$'
 # The distance's arrow grabbed at zero: a small drag up.
 mark
 drag-from '^Manipulator Extrude distance at ' 0 -12
 wait-log '^Manipulator Extrude distance dragged to [0-9]' 30
+wait-log '^Panel Extrude input highlight none$' 20
 capture pointer '^Handle first move Extrude distance: (-?[0-9.]+) px along the arrow'
 capture moved '^Handle first move Extrude distance: -?[0-9.]+ px along the arrow, the value (-?[0-9.]+) px$'
 expect-less 0 ${pointer}

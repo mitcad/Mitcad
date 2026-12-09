@@ -72,6 +72,12 @@ fn fillet_sets_and_unsupported_options() {
                    "tangency_weight": 1.5}),
             "1,G2 weight 1.5",
         ),
+        // The cross-section of two quartic spans (mitcad#3878).
+        (
+            json!({"size": {"type": "constant", "radius": 1.0}, "continuity": "curvature",
+                   "tangency_weight": 2.0, "section": "two_span"}),
+            "1,G2 weight 2 two-span",
+        ),
         (
             json!({"size": {"type": "asymmetric", "distance1": 1.0, "distance2": 2.0, "flip": true},
                    "reference_face": side(b.extrude, 1, 1)}),
@@ -103,6 +109,10 @@ fn fillet_sets_and_unsupported_options() {
             json!({"size": {"type": "constant", "radius": 1.0}, "continuity": "curvature",
                    "tangency_weight": 3.0}),
             "tangency weight must be between 0.1 and 2",
+        ),
+        (
+            json!({"size": {"type": "constant", "radius": 1.0}, "section": "two_span"}),
+            "cross-section shape is taken only with curvature continuity",
         ),
         (
             json!({"size": {"type": "constant", "radius": 1.0},
@@ -1132,4 +1142,85 @@ fn drafts_about_fixed_edges_take_one_edge_per_face() {
     let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
     assert_eq!(loaded.state(), b.doc.state());
     assert_eq!(loaded.to_json(), json);
+}
+
+#[test]
+fn variable_fillet_tapers_to_zero_at_its_ends() {
+    // mitcad#3798: 0 at the start and the end, 1 half way, reaches the
+    // kernel; it is written and read back, and an edit of the end radius
+    // recomputes it.
+    let mut b = block();
+    let fillet = add!(
+        b,
+        json!({"type": "fillet", "body": b.body, "sets": [
+            {"edges": [corner(b.extrude, 1, 1)], "size": {"type": "variable", "start": 0.0,
+             "end": 0.0, "mid": [{"position": 0.5, "radius": 1.0}]}}]}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, fillet), FeatureStatus::Ok);
+    let made = history(&b, b.body);
+    assert!(
+        made.contains("Variable { start: 0.0, end: 0.0, start_vertex: None, mid: [(0.5, 1.0)]"),
+        "{made}"
+    );
+    let json = b.doc.to_json();
+    let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
+    assert_eq!(loaded.state(), b.doc.state());
+    assert_eq!(loaded.to_json(), json);
+    let end = b
+        .doc
+        .parameters()
+        .iter()
+        .find(|p| p.comment().ends_with(" end_radius"))
+        .map(|p| p.name().to_owned())
+        .expect("the end radius's parameter");
+    b.doc.set_parameter(&end, 0.5).unwrap();
+    assert_eq!(status(&b, fillet), FeatureStatus::Ok);
+    let made = history(&b, b.body);
+    assert!(made.contains("start: 0.0, end: 0.5,"), "{made}");
+    // Back to zero, and a zero at one end only.
+    b.doc.set_parameter(&end, 0.0).unwrap();
+    assert_eq!(status(&b, fillet), FeatureStatus::Ok);
+    b.doc.delete_feature(fillet, false).unwrap();
+    let one_end = add!(
+        b,
+        json!({"type": "fillet", "body": b.body, "sets": [
+            {"edges": [corner(b.extrude, 1, 1)], "size": {"type": "variable", "start": 0.0,
+             "end": 2.0}}]}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, one_end), FeatureStatus::Ok);
+    b.doc.delete_feature(one_end, false).unwrap();
+
+    // Refused in words: a negative end, nothing above zero, a mid radius of
+    // zero.
+    for (size, expected) in [
+        (
+            json!({"type": "variable", "start": -1.0, "end": 1.0}),
+            "a variable fillet's start radius must not be negative",
+        ),
+        (
+            json!({"type": "variable", "start": 1.0, "end": -0.5,
+                   "mid": [{"position": 0.5, "radius": 1.0}]}),
+            "a variable fillet's end radius must not be negative",
+        ),
+        (
+            json!({"type": "variable", "start": 0.0, "end": 0.0}),
+            "a variable fillet with a start and end radius of zero needs a mid radius above zero",
+        ),
+        (
+            json!({"type": "variable", "start": 0.0, "end": 0.0,
+                   "mid": [{"position": 0.5, "radius": 0.0}]}),
+            "fillet mid radius must be greater than zero",
+        ),
+    ] {
+        let message = add!(
+            b,
+            json!({"type": "fillet", "body": b.body, "sets": [
+                {"edges": [corner(b.extrude, 1, 1)], "size": size}]})
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(message.contains(expected), "{message}");
+    }
 }

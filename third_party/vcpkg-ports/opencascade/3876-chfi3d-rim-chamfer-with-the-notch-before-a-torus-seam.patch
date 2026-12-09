@@ -1,0 +1,72 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: the walk that joins a stripe's end piece across a
+seam starts inside the unbounded face it is walked on (mitcad#3876, after
+mitcad#3782).
+
+The case: the upper half of a torus (centre circle 3.6, tube 1.2) cut at
+z = 0, a notch of 0.14, 0.3 deep, on the flat face's outer rim with its
+near side 1e-5 or 1e-3 clear of the torus' seam on the seam's negative
+side, so that the rim's chain starts with the short piece from the notch's
+vertex to the seam's vertex and goes on round the rim to the notch's other
+vertex. The flat face's outer loop chamfered (0.06 across the flat face
+and 0.12 down the torus, or with the notch 1e-3 clear either way round)
+failed at the corner of the rim's chamfer with the notch's, beside the
+seam. With the notch on the seam's other side (the short piece last on the
+chain) the same loop builds.
+
+ChFi3d_Builder::WalkedAcrossSeamAtEnd (port patch 3304) walks the stripe's
+end piece E and the piece P before it again as one, from P's other end
+over N's surface unbounded, N's range [lo, lo + T] centred on the stretch
+P's contact runs over. BRepLib_MakeFace takes the range of a periodic
+surface into its first period, so where lo is below 0 the face's range is
+[lo + T, lo + 2T], and the start, taken from P's p-curve in [lo, lo + T],
+lies outside the face. Here P's contact on the torus runs from the seam
+(u = 0) round to the notch's far side (u = T - 0.0587), lo is -0.029: every
+step back from the start was classified out of the face and halved, the
+walk was corrected onto the face's boundary at u = T - 0.029, a notch's
+width past P's end the wrong way, the join was given up, and the corner
+on the end piece left beside the seam failed. With the short piece last
+(the notch past the seam) P starts at the notch (u = 0.0587) and lo is
+0.029: no move. Now the start's parameter on N is moved by the whole
+periods between lo and the face's own first parameter; the walk's p-curves
+on N are already moved into P's and E's periods afterwards.
+
+Result in the OCCT lab (case 3876-half-torus-rim-chamfered-with-the-notch-
+before-the-seam): every row one valid solid, its volume that of the notch
+1e-3 past the seam (6.3402 with 0.12 across, 6.3369 with 0.06 across).
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3876.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index c065de37..4664c468 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -22294,6 +22294,23 @@ bool ChFi3d_Builder::WalkedAcrossSeamAtEnd(const occ::handle<ChFiDS_Stripe>& Str
+   Soldep(2)          = uv1.Y();
+   Soldep(3)          = uv2.X();
+   Soldep(4)          = uv2.Y();
++  // (BRepLib_MakeFace takes the range of a periodic surface into its first
++  // period: a range from lo below 0 became one from lo + T, and the start,
++  // in [lo, lo + T], lay outside NF. The start is moved by the same whole
++  // periods into NF's own range. A half torus' rim chamfered from a notch
++  // just before the torus' seam, the rim's short piece from the notch to the
++  // seam first on the spine: P's contact on the torus ran from the seam
++  // (u = 0) round to the notch's far side (u = T - 0.0587), lo was -0.029,
++  // NF's range started at T - 0.029; every step back from the start was
++  // taken as too large, the walk ended on NF's boundary a notch's width
++  // past P's end and the end's corner failed, mitcad#3876. With the notch
++  // just past the seam, the short piece last, lo was above 0. X's p-curves
++  // on N are moved into N's periods below.)
++  {
++    const double aGot   = isU ? HSN->FirstUParameter() : HSN->FirstVParameter();
++    const double aMoveN = T * std::round((aGot - lo) / T);
++    Soldep(ns == 1 ? (isU ? 1 : 2) : (isU ? 3 : 4)) += aMoveN;
++  }
+   NCollection_Sequence<occ::handle<ChFiDS_SurfData>> SeqSD;
+   SeqSD.Append(new ChFiDS_SurfData());
+   double                   First = W0, Last = WEnd;

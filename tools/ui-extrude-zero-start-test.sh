@@ -3,6 +3,7 @@
 # check-all sources: app/commands/ExtrudeCommands.cpp app/framework/AutoOperationPolicy.hpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSessionAuto.cpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/framework/CommandPanel.cpp app/framework/TestDriverPointer.cpp
 # check-all sources: tools/ui-scripts/extrude-zero-start.mitcad-ui tools/ui-scripts/extrude-zero-start.json
 # A new Extrude starts at zero distance (mitcad#2481, GitHub #698) through
 # the real UI, the input script tools/ui-scripts/extrude-zero-start.mitcad-ui
@@ -14,8 +15,9 @@
 # arrow drags from zero; with Start Offset (mitcad#2508) its arrow and the
 # distance's are drawn apart and off the profile, each hovered on its own
 # and grabbed at zero without a jump (the first move takes the value about
-# as far as the pointer); a body face at zero waits and its first distance
-# chooses Cut.
+# as far as the pointer), each arrow highlighting its own field's row with
+# its label as its tooltip (mitcad#3833); a body face at zero waits and its
+# first distance chooses Cut.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-zero-start-test.sh

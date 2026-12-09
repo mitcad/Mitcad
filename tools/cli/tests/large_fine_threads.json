@@ -1,0 +1,51 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "M36x1 in the ISO metric thread table and a large fine-pitch thread of Custom (mitcad#3908), modeled: a rod of Ø36 10 long (Sketch1 F1, Extrude1 F2) with M36x1 6g over its round face (Thread1 F3), a 50 x 50 x 10 block (Sketch2 F4, Extrude2 F5) with an M36x1 6H tapped hole through it at (85, 0) (Hole1 F6), and a rod of Ø45 10 long at (0, 80) (Sketch3 F7, Extrude3 F8) with a custom 45 x 1 thread, a pair the table does not list (Thread2 F9). The design is saved here; large_fine_threads_reopened.json drives it."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 36},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"body": "F2.b0", "volume": 10178.760197630929}},
+
+  {"comment": "The groove of the basic profile comes off the rod: per millimetre 2 pi rc A / P, A = 9/16 x 5H/8 x P the groove's section and rc = d/2 - 5H/8 + 0.320750 P its centroid's radius (as in optics_fine_threads.json): 34.012002 per millimetre for M36x1."},
+  {"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
+    "thread": {"designation": "M36x1", "class": "6g"}, "modeled": true}},
+  {"expect": {"feature": "Thread1", "status": "ok", "body": "F2.b0", "volume": 9838.640174604649, "tolerance": 2e-4,
+    "has_face": "F3:thread(F2:side(c1))"}},
+
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [60, -25], "width": 50, "height": 50},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F4", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"body": "F5.b0", "volume": 25000}},
+
+  {"comment": "The tapped hole is bored at the minor diameter D1 = 36 - 5H/4 = 34.917468 and the thread takes the teeth's spaces up to the major diameter: per millimetre 2 pi rc A / P with A = 7/16 x 5H/8 x P the external tooth's section and rc = D/2 - 5H/8 + 0.206197 P: 26.283338 per millimetre for M36x1."},
+  {"cmd": "add_feature", "def": {"type": "hole",
+    "placement": {"type": "face", "body": "F5.b0", "face": "F5:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})",
+                  "points": [[85, 0, 10]]},
+    "diameter": 34.9, "extent": {"type": "through_all"},
+    "thread": {"designation": "M36x1", "class": "6H", "modeled": true}}},
+  {"expect": {"feature": "Hole1", "status": "ok", "body": "F5.b0", "volume": 15161.359821184476, "tolerance": 2e-4,
+    "has_face": "F6:thread(F6:hole0.wall)"}},
+
+  {"comment": "Custom: 45 x 1, the groove 42.620464 per millimetre."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F7", "center": [0, 80], "diameter": 45},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F7", "region": "r{c1}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"body": "F8.b0", "volume": 15904.312808798328}},
+  {"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F8.b0", "face": "F8:side(c1)"}],
+    "thread": {"standard": "custom"}, "custom": {"major": 45, "pitch": 1}, "modeled": true}},
+  {"expect": {"feature": "Thread2", "status": "ok", "body": "F8.b0", "volume": 15478.108167508588, "tolerance": 2e-4,
+    "has_face": "F9:thread(F8:side(c1))"}},
+
+  {"comment": "The threads query gives each with its designation, diameters and pitch."},
+  {"expect": {"query": {"query": "threads"}, "result": [
+    {"feature": "F3", "face": "F2:side(c1)", "designation": "M36x1", "class": "6g", "modeled": true, "internal": false,
+     "major_diameter": 36, "pitch": 1},
+    {"feature": "F6", "face": "F6:hole0.wall", "designation": "M36x1", "class": "6H", "modeled": true,
+     "internal": true, "major_diameter": 36, "minor_diameter": 34.917468245269454, "pitch": 1},
+    {"feature": "F9", "face": "F8:side(c1)", "standard": "custom", "modeled": true, "internal": false,
+     "major_diameter": 45, "minor_diameter": 43.917468245269454, "pitch": 1}]}}
+]

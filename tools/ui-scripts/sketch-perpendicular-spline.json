@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3902: Sketch1 on XY holds the spline c5 on the fixed control points p1 (-20, -5), p2 (-10, 15), p3 (10, 15) and p4 (20, -5) (one cubic piece: (0, 10) at its middle, (-10.9375, 6.25) a quarter along) and the line c8 from p6, held on the spline near (6, 8.9), to the fixed p7 (0, -15): 1 degree of freedom, p6 along the spline. Perpendicular of the line and the spline turns the line about p7 until it is at right angles to the spline's tangent at p6, which puts p6 at the spline's top (0, 10). Two fixed points frame the view as the other sketch UI tests' do."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-20, -5], "fixed": true},
+      {"id": "p2", "type": "point", "at": [-10, 15], "fixed": true},
+      {"id": "p3", "type": "point", "at": [10, 15], "fixed": true},
+      {"id": "p4", "type": "point", "at": [20, -5], "fixed": true},
+      {"id": "c5", "type": "spline", "degree": 3, "control": ["p1", "p2", "p3", "p4"]},
+      {"id": "p6", "type": "point", "at": [6, 9]},
+      {"id": "p7", "type": "point", "at": [0, -15], "fixed": true},
+      {"id": "c8", "type": "line", "start": "p6", "end": "p7"},
+      {"id": "p9", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p10", "type": "point", "at": [40, 30], "fixed": true}],
+    "constraints": [
+      {"id": "k11", "type": "coincident", "point": "p6", "entity": "c5"}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [], "dof": 1}}}
+]

@@ -19,6 +19,9 @@ mitcad-dxf = { path = "../dxf" }
 # its reader, without the 3D content (the feature `solids` needs the .f3d
 # reader).
 mitcad-dwg = { path = "../dwg", default-features = false }
+# A template file that holds its drawing in a zip archive (mitcad#3855,
+# `template_import`).
+mitcad-zip = { path = "../zip" }
 serde_json.workspace = true
 # A title block's PNG images decoded and compressed again for PDF
 # (mitcad#1625), pure Rust (as the model's).

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# Check for Updates… on the Updates page of Preferences (mitcad#3838), with
+# the update tests' fake offer (the step update-fake-offer: a newer
+# release, MitCad 999.0.0, offered without a request, "downloaded" in a
+# few seconds and then neither verified nor installed, so nothing is ever
+# sent). The wrappers turn the administrator's switch off (it disables the
+# Channel choice) and the start-up check off in the test's settings:
+#   1. Tools › Preferences › Updates: the button is on the page, whole,
+#      and the window fits the screen, within 1366 x 690 (what the
+#      smallest supported screen, 1366 x 768, shows below a title bar and
+#      above a taskbar; mitcad#25, mitcad#3890).
+#   2. The channel changed to Pre-releases too and the button pressed: the
+#      check is made on that channel (the dialog: not saved, the wrappers
+#      check the log), with the start-up check off; Preferences stays
+#      open and its page shows the offer, with Install: the notice's
+#      tallest state, whole in view (not scrolled away or cut), its texts
+#      whole, and the window still within 1366 x 690 (mitcad#3890).
+#   3. Install on the page: the download's progress there, then
+#      "downloaded"; the window still fits with the notice shown.
+#   4. Escape closes Preferences (in the dialog: Cancel, nothing saved).
+# Run by tools/ui-preferences-check-updates-test.sh (Linux, the Floating
+# and the Docked layout), tools/ui-windows-preferences-check-updates-test.ps1
+# (Windows) and tools/ui-macos-preferences-check-updates-test.sh (macOS, the
+# Settings window).
+expect-ever 'View area'
+wait-idle
+update-fake-offer 4
+
+# 1. The page and its button.
+command tools.preferences.updates
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property updatesCheckNow text 'Check for Updates…'
+expect-widget-whole updatesCheckNow
+expect-dialog-fits 1366 690
+
+# 2. Another channel than the saved one, and the button.
+mark
+qt-choice updatesChannel 'Pre-releases too'
+expect-widget-property updatesChannel currentText 'Pre-releases too'
+# (The step matches the caption without its trailing "…".)
+button '^Check for Updates$' updatesCheckNow
+wait-log '^Preferences: Check for Updates on the channel prerelease$' 10
+wait-log '^Update check: the test.s fake offer, no request$' 10
+wait-log '^Update notice in Preferences \(offer\): MitCad 999[.]0[.]0 is available' 20
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-whole updateNoticeInstall
+expect-widget-whole updatePreferencesNotice
+expect-texts-whole updatePreferencesNotice
+expect-widget-whole updatesCheckNow
+expect-dialog-fits 1366 690
+
+# 3. Install on the page: the download, then downloaded.
+mark
+button '^Install$' updateNoticeInstall
+wait-log '^Update download: the test.s fake offer of MitCad 999[.]0[.]0 in 4 s$' 10
+wait-log '^Update notice in Preferences \(progress\): Downloading MitCad 999[.]0[.]0' 10
+wait-log '^Update notice in Preferences \(message\): MitCad 999[.]0[.]0 is downloaded[.]' 30
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-whole updatePreferencesNotice
+expect-dialog-fits 1366 690
+
+# 4. Closed with Escape.
+key Escape
+focus-main
+wait-idle

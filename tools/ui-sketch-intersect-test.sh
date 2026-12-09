@@ -174,23 +174,22 @@ ui_expect_new "other-sketch-geometry=cross" "Project's filter has the row for ot
 ui_expect_new "Sketch entity F1/c3 at" "Sketch1's line can be picked"
 ui_step "pick Sketch1's line"            ui_click_logged "Sketch entity F1/c3"
 ui_expect_new "Project Geometry: 1 sketch curve [sketch curve c3 of F1]" "the line went to Project"
-ui_expect_new "Preview Project: ok" "the projection previewed"
+# Each pick goes into the sketch at once (mitcad#3836).
+ui_expect_new "Projected 1 item(s): sketch curve c3 of F1" "the line projected at once"
 ui_wait_idle
 ui_sync
 sketch1_drawn "Sketch1 still drawn after its line went to Project (mitcad#2045)"
 ui_mark
 ui_step "pick Sketch1's circle"          ui_click_logged "Sketch entity F1/c5"
 ui_expect_new "Project Geometry: 2 sketch curves" "the circle went to the same Project"
-ui_expect_new "Preview Project: ok" "both previewed"
+ui_expect_new "Projected 1 item(s): sketch curve c5 of F1" "the circle projected at once"
 ui_wait_idle
 ui_sync
 sketch1_drawn "Sketch1 still drawn after its circle went to Project"
 ui_focus_main
 ui_mark
-ui_step "OK (Enter)"                     ui_key Return
-ui_expect_new "Projected 2 item(s): " "both projected"
-ui_expect_new "sketch curve c3 of F1" "the log names the line"
-ui_expect_new "sketch curve c5 of F1" "the log names the circle"
+ui_step "close Project (Enter)"          ui_key Return
+ui_expect_new "Closed Project after 2" "Project closed, both projections kept"
 ui_mark
 ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
 ui_expect_new "Sketch finished" "Sketch2 finished"

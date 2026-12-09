@@ -37,8 +37,13 @@ namespace mitcad::geometry::detail {
 // curved wall a rib runs into. Of the region split by them only the pieces
 // that hold a piece of the faces are removed; the material past them stays,
 // and the region's faces on them take their names.
+// With `whole_cells` (mitcad#3852) it throws, before the body changes,
+// unless each region added or removed lies wholly outside or wholly inside
+// the body (measured to a relative 1e-9 of its volume), none reaches past
+// the body's other faces and none is divided by faces behind it.
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
-                         const std::string& name, bool name_walls = true, bool trim_behind = false);
+                         const std::string& name, bool name_walls = true, bool trim_behind = false,
+                         bool whole_cells = false);
 
 // Planar faces moved along their normal across the body's other faces
 // (mitcad#2548): a raised block's end moved flush with the side of the
@@ -81,8 +86,12 @@ std::optional<gp_Vec> landing_motion(const Shape& body, const std::vector<int>& 
 // continues no face of the body (the underside of an overhang) is
 // "<feature>:step(<face>)" after the first moved face. Throws when the
 // region cannot be built or added, or the result is not a valid solid.
+// With `whole_region` (mitcad#3852) only a region wholly inside or wholly
+// outside the body is removed or added (replace_by_slab's whole cells): it
+// throws, before the body changes, where the region reaches past the
+// body's other faces or faces behind it divide it.
 ShapePtr move_planar_faces(const Shape& body, const std::vector<int>& faces, const gp_Pln& plane,
-                           const gp_Vec& motion, const std::string& feature);
+                           const gp_Vec& motion, const std::string& feature, bool whole_region = false);
 
 // The faces of a feature (a boss, a pocket, a rib) moved rigidly as a whole
 // where the faces around cannot follow them along their surfaces

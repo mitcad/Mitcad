@@ -496,15 +496,26 @@ pub(crate) fn update_linked_mounts(
 }
 
 /// A copied part's mount frames: the copies of the design's joint
-/// origins, each with its mount (a frame named `mount:<name>` gets one, as
-/// a copy's features take new names) and named after it.
+/// origins, each with its mount (a frame named `mount:<name>` gets one)
+/// and named after it, apart from the names other features have (a copy's
+/// features keep their source's names, mitcad#3831; the frames are named
+/// here as before, beside an earlier copy's frames).
 pub(crate) fn copied_mounts(
     state: &mut DocState,
     made: ComponentUid,
     listed: &[(FeatureUid, MountSpec)],
     copy: &ComponentCopy,
 ) -> Vec<MountFrame> {
-    let mut taken: BTreeSet<String> = state.features.iter().map(|f| f.name.clone()).collect();
+    let frames_made: BTreeSet<FeatureUid> = listed
+        .iter()
+        .filter_map(|(source, _)| copy.features.get(source).copied())
+        .collect();
+    let mut taken: BTreeSet<String> = state
+        .features
+        .iter()
+        .filter(|f| !frames_made.contains(&f.uid))
+        .map(|f| f.name.clone())
+        .collect();
     let mut frames = Vec::new();
     for (source, spec) in listed {
         let Some(&uid) = copy.features.get(source) else {
@@ -520,7 +531,6 @@ pub(crate) fn copied_mounts(
         if def.mount.is_none() {
             def.mount = Some(spec.numbers());
         }
-        taken.remove(&entry.name);
         entry.name = frame_feature_name(&mut taken, spec);
         let component = entry.component;
         state.features[position] = Arc::new(entry);

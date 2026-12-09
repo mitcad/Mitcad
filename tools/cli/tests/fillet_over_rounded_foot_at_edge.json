@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3944: a 40 x 40 x 10 block with a boss of diameter 20 (4 high) standing on its top, centred 12 from the front edge, the boss's foot rounded with 2: the foot's rounding touches the top 12 from the boss's axis, so its loop on the top touches the front top edge at one point, splitting it there. The front top edge rounded with 0.5: within about 2.7 of that point the foot's rounding lies in the rounding's band. Before, that counted as material standing in the band 0 from the edge, the face rounded as if the boss were not there gave the boss back with the corner, and the rounding was refused in words before the geometry kernel tried it. The ball rolls on from the top onto the foot's rounding, which goes on from the top tangentially, and takes away the little of the foot beside the edge: now the kernel's own rolling ball, one closed body. Its volume: the block and boss with the foot, less the rounding's section (the corner's square of 0.5 less its quarter circle, 0.0536505) along the edge's 40 mm (2.14602), less a little where the ball rides higher on the foot (about 0.03 near the touching point)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-20.0, -20.0], "length": 40.0, "width": 40.0, "height": 10.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 10.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, -8.0], "diameter": 20.0, "height": 4.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 17256.637061435917}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:top|F2:side0}"], "radius": 2.0}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 17312.98, "tolerance": 1e-5}},
+  {"expect": {"body": "F1.b0", "keep": "with foot"}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F1:top}"], "radius": 0.5}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume_kept": "with foot", "added": -2.12, "tolerance": 1e-5}}
+]

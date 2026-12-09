@@ -917,3 +917,25 @@ fn a_sketch_off_the_block_or_a_hidden_block_has_no_section() {
     );
     assert_eq!(plane_section(&doc, &through), Vec::<Value>::new());
 }
+
+/// A cancel that comes while the one body is read, here once the kernel
+/// gave its first edge's curve (mitcad#3826): the read stops inside the
+/// body and answers Cancelled, not the body read to its end; without the
+/// cancel the same query answers in full.
+#[test]
+fn a_cancel_inside_a_body_stops_its_read() {
+    let Block { mut doc, top, .. } = block();
+    let above = sketch_off_the_top(&mut doc, &top, 1.0);
+    let request = json!({"query": "plane_geometry", "sketch": above, "out_of_plane": true});
+    let full = plane_geometry_all(&doc, &above);
+    assert!(full.len() > 4, "{full:?}");
+    let monitor = std::sync::Arc::new(mitcad_model::RecomputeMonitor::new());
+    doc.set_monitor(Some(monitor.clone()));
+    *doc.kernel().cancel_on.borrow_mut() = Some(("curves_of", monitor.clone()));
+    let answer = doc.query(&request.to_string());
+    assert!(monitor.is_cancelled());
+    assert!(answer.is_err(), "a cancelled read answered {answer:?}");
+    doc.kernel().cancel_on.borrow_mut().take();
+    doc.set_monitor(None);
+    assert_eq!(plane_geometry_all(&doc, &above), full);
+}

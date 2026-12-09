@@ -357,9 +357,13 @@ impl<K: Kernel> Document<K> {
                 for (j, i) in mine.enumerate() {
                     let mut body = fresh[i].clone();
                     // The number it had: as this part's, else in the whole
-                    // design.
+                    // design, by where it comes from there (mitcad#3800)
+                    // or its place.
                     let had = part.bodies.get(j).copied().or_else(|| {
-                        (whole && part.bodies.is_empty()).then_some(shapes.whole_index[i])
+                        (whole && part.bodies.is_empty()).then(|| {
+                            super::linked_numbers::number_from(before, &body)
+                                .unwrap_or(shapes.whole_index[i])
+                        })
                     });
                     let first = had
                         .and_then(|n| numbered(before, n))
@@ -517,7 +521,9 @@ impl<K: Kernel> Document<K> {
     /// chosen before that the design no longer has keeps its saved bodies,
     /// with a message; a new one must be in the design. The joint origins
     /// on the bodies of a part no longer chosen keep the frames they have
-    /// now (see the module docs).
+    /// now (see the module docs). The whole design again of a design that
+    /// comes in flat and shows sketches or construction geometry links
+    /// them at once, as a fresh insert does (mitcad#3920).
     pub fn set_link_parts(
         &mut self,
         component: ComponentUid,
@@ -541,6 +547,14 @@ impl<K: Kernel> Document<K> {
             .map_err(|e| invalid(format!("cannot read {} ({e})", link.path)))?;
         let (source, _) = crate::file::load_state_at(&text, &file)
             .map_err(|e| invalid(format!("{}: {e}", link.path)))?;
+        // Linked with its sketches and construction geometry (mitcad#3537,
+        // mitcad#3800): the whole design.
+        if parts.is_some() && link.references.is_some() {
+            return Err(invalid(
+                "a design linked with its sketches and construction geometry is linked whole; \
+                 insert it again with chosen parts to link only some of its bodies",
+            ));
+        }
         let wanted = match parts {
             Some(input) => Some(merged_parts(
                 link.parts.as_deref(),
@@ -554,6 +568,19 @@ impl<K: Kernel> Document<K> {
                 parts: link.parts,
                 messages: Vec::new(),
             });
+        }
+        // Back to the whole design of a design that shows sketches or
+        // construction geometry (mitcad#3920): linked with them at once, as
+        // a fresh insert links it, not plainly until its file changes.
+        if wanted.is_none() && link.envelope.is_none() {
+            let whole = crate::assembly::ExternalLink {
+                parts: None,
+                ..link.clone()
+            };
+            let origin = CopySource::Document(file.parent());
+            if let Some(mixed) = self.plain_link_mixed_read(&whole, &source, &origin)? {
+                return self.whole_with_references(component, whole, mixed, &source, &text);
+            }
         }
         if let Some(tree) = &link.tree {
             let origin = CopySource::Document(file.parent());
@@ -709,8 +736,11 @@ impl<K: Kernel> Document<K> {
                 (bodies, mounts, Vec::new(), Some(parts))
             }
             (None, None) => {
-                let (bodies, mounts, looks) =
+                let (mut bodies, mounts, mut looks) =
                     self.design_parts_looked(&source, &link.path, &origin)?;
+                // The bodies of the parts chosen before keep their
+                // numbers (mitcad#3800).
+                super::linked_numbers::keep_source_numbers(&before, &mut bodies, &mut looks);
                 (bodies, mounts, looks, None)
             }
             (None, Some(detail)) => {
@@ -789,6 +819,109 @@ impl<K: Kernel> Document<K> {
         Ok(LinkPartsSet {
             changed: true,
             parts: reply_parts,
+            messages,
+        })
+    }
+
+    /// The linked component `component` of chosen parts linked whole again
+    /// as `whole` (its link without the parts) with the sketches and
+    /// construction geometry `mixed` of the design `source` read from
+    /// `text` (part of [`Self::set_link_parts`], mitcad#3920): as a fresh
+    /// insert links such a design, and as Update Link switches a plain link
+    /// of it (mitcad#3874). The bodies of the parts chosen before keep
+    /// their numbers by where they come from; the sketches and construction
+    /// geometry come in after the base feature; the joint origins on bodies
+    /// that go keep their frames now.
+    fn whole_with_references(
+        &mut self,
+        component: ComponentUid,
+        whole: crate::assembly::ExternalLink,
+        mixed: super::link_references::MixedRead,
+        source: &DocState,
+        text: &str,
+    ) -> Result<LinkPartsSet, ModelError> {
+        let name = self.state.assembly.name(component);
+        let feature = whole.feature;
+        let position = self.state.require(feature)?;
+        let FeatureDef::Base(base_def) = &self.state.features[position].def else {
+            return Err(invalid(format!("{name}'s linked bodies are missing")));
+        };
+        let mut before = self.numbered_bodies(feature, &base_def.bodies);
+        // Linked as the design's one component (mitcad#2429): the new
+        // bodies record their sources through its occurrence.
+        if let Some(top) = whole.tree.as_ref().and_then(|t| t.top) {
+            before = super::linked_numbers::through_occurrence(&before, top.occurrence);
+        }
+        let super::link_references::MixedRead {
+            mut read,
+            mut bodies,
+            mut looks,
+        } = mixed;
+        super::linked_numbers::keep_source_numbers(&before, &mut bodies, &mut looks);
+        let mounts = std::mem::take(&mut read.mounts);
+        let numbers: BTreeSet<u32> = bodies
+            .iter()
+            .zip(0u32..)
+            .map(|(b, i)| b.number.unwrap_or(i))
+            .collect();
+        let going: Vec<EnvelopeFrame> =
+            crate::joints::envelope_frames(&self.kernel, &self.state, &self.result, component)
+                .into_iter()
+                .filter(|f| frame_body(&f.geometry).is_some_and(|b| b.feature == feature))
+                .filter(|f| frame_body(&f.geometry).is_some_and(|b| !numbers.contains(&b.index)))
+                .collect();
+        let digest = digest(text);
+        let purchased = source.all_purchased_rows();
+        let path = whole.path.clone();
+        let messages = self.apply(|state| {
+            if let Some(c) = state.assembly.component_mut(component) {
+                c.purchased = purchased;
+            }
+            super::mounts::update_linked_mounts(state, component, &mounts)?;
+            // None of them linked yet: every one comes in after the base
+            // feature.
+            let none = crate::assembly::LinkReferences {
+                top: read.top,
+                items: Vec::new(),
+            };
+            let (update, messages) = state.plan_reference_update(component, &none, read, &path);
+            let position = state.require(feature)?;
+            let mut entry = (*state.features[position]).clone();
+            if let FeatureDef::Base(base) = &mut entry.def {
+                let mut bodies = bodies;
+                give_chosen_looks(
+                    state,
+                    feature,
+                    &base.bodies,
+                    &mut bodies,
+                    &looks,
+                    &BTreeSet::new(),
+                );
+                base.bodies = bodies;
+                // It may come to hold no bodies, as a fresh insert's
+                // (mitcad#3537).
+                base.linked_tree = true;
+            }
+            state.features[position] = Arc::new(entry);
+            if let Some(l) = state
+                .assembly
+                .component_mut(component)
+                .and_then(|c| c.link.as_mut())
+            {
+                l.digest = digest;
+                l.parts = None;
+                l.looks = true;
+                // It stands for the design's one component through its
+                // references, as a fresh insert's, not through a tree.
+                l.tree = None;
+                retain_unlinked_frames(l, &numbers, going);
+            }
+            state.apply_reference_update(component, update)?;
+            Ok((format!("Choose Linked Parts of {name}"), messages))
+        })?;
+        Ok(LinkPartsSet {
+            changed: true,
+            parts: None,
             messages,
         })
     }

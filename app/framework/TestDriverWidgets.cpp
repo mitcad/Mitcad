@@ -559,7 +559,9 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: cube corner: %1").arg(m_waitDetail); });
   } else if (name == QLatin1String("expect-widget-property")) {
     QWidget* window = targetWindow();
-    QObject* widget = namedWidget(window, a.at(0));
+    // The window itself (a popup that has the keys, as invoke-widget takes
+    // it, mitcad#3803), or a widget in it.
+    QObject* widget = window != nullptr && window->objectName() == a.at(0) ? window : namedWidget(window, a.at(0));
     const QVariant value = widget ? widget->property(a.at(1).toUtf8().constData()) : QVariant();
     // A size as WxH (an item view's iconSize, mitcad#1610); others as
     // QVariant gives them as text.
@@ -676,7 +678,14 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
           scroll->ensureWidgetVisible(widget);
         }
       }
-      const bool inView = widget->visibleRegion().contains(widget->rect().center());
+      // The centre inside every ancestor's rectangle: visibleRegion() leaves
+      // out what opaque children cover, so a list's own viewport made its
+      // centre count as hidden (0.85.0-rc2's Hole panel on Windows).
+      bool inView = !widget->visibleRegion().isEmpty();
+      for (QWidget* clip = widget->parentWidget(); inView && clip; clip = clip->parentWidget()) {
+        inView = clip->rect().contains(widget->mapTo(clip, widget->rect().center()));
+        if (clip->isWindow()) break;
+      }
       m_waitDetail = QStringLiteral("visible=%1 enabled=%2 center in visible region=%3; size %4x%5")
                          .arg(widget->isVisible()).arg(widget->isEnabled()).arg(inView)
                          .arg(widget->width()).arg(widget->height());

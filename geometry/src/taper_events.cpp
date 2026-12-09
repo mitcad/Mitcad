@@ -74,6 +74,11 @@ constexpr const char* kClosesPart =
     "the taper closes part of the profile on its way, and the geometry kernel could not build that; make the angle "
     "smaller";
 
+// (KernelError::TAPER_CLOSES_EMBOSS, mitcad#3868: a wrapped emboss's
+// narrowing taper that closes the whole profile before its depth.)
+constexpr const char* kClosesEmboss = "the taper closes the whole profile before the emboss reaches its Depth; make "
+                                      "the Depth smaller or the Taper Angle closer to zero";
+
 // A length or an angle in words: up to three decimals, no trailing zeros.
 std::string number_text(const double value) {
   char text[64];
@@ -518,6 +523,10 @@ std::string taper_vanishes_error(const Shape& solid, int near, double angle, dou
 
 std::string taper_closes_part(const std::string& detail, const std::vector<ErrorPlace>& places) {
   return placed_error(kClosesPart, std::string(kClosesPart) + " (" + detail + ")", places);
+}
+
+std::string taper_closes_emboss(const std::string& detail, const std::vector<ErrorPlace>& places) {
+  return placed_error(kClosesEmboss, std::string(kClosesEmboss) + " (" + detail + ")", places);
 }
 
 ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int near, const gp_Pln& neutral,

@@ -94,7 +94,16 @@ Language ([user guide](user-guide.md#language)).
   that names the choice made takes the panel's translation
   (`cmd::shownLabel`, `choiceText`); a log keeps the English label
   (`cmd::label`). Run-time labels (a design's names, a text made with
-  `arg()`) are shown as they are. The ctest `repo.choice-labels`
+  `arg()`) are shown as they are. The options of a choice that follow
+  other inputs (`InputDef::withChoices`) are shown as the command gives
+  them, untranslated by the panel, because such a list mixes the
+  command's words with names users gave (mitcad#3938): the command gives
+  its own words translated, `QCoreApplication::translate("Choice", "…")`
+  for a literal (Hole's Placement, `commands/HoleChoices.hpp`),
+  `cmd::shownChoices` for a fixed table it copies (Loft's end
+  conditions, the Constraint types) or for the model's English titles
+  (Hole's Fit), and leaves the names users gave (a preset's, a
+  machine's, a material's) as they are. The ctest `repo.choice-labels`
   (`tools/choice-labels`, a source scan run with `python3 -I`, no build
   needed) fails on a literal label of a fixed choice list in `app/` that is
   not marked in `Choice` or is translated in another context, and
@@ -550,8 +559,11 @@ record, whatever languages the walks walk.
   the tree does not have, or one taken out of the code) is stale: it is
   named in a note, not counted, and the walk's next refresh drops it; a
   text the sources do write and no catalogue has (marked nowhere) fails.
-  A text the sources write only as pieces of several literals is not
-  found there and counts as stale. `repo.translation-lookups-self-test` checks it
+  A text counts as written only as a whole string literal, between its
+  quotes: met in a comment (a doc comment that quotes an old tooltip) or
+  inside a longer literal, it does not keep a stale lookup failing
+  (mitcad#3978). A text the sources write only as pieces of several
+  literals is not found there and counts as stale. `repo.translation-lookups-self-test` checks it
   on planted catalogues: a text missing in one language, a text marked in
   another context only, another disambiguation, a lookup found without its
   context, a stale lookup, and the refresh.

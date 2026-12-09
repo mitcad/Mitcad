@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: MIT
+# Export Turntable of an exploded view and a motion study (mitcad#3840,
+# GitHub mitcad/Mitcad#1265; app/COMMANDS.md "Export Turntable: an exploded
+# view or a motion study") on turntable-animation.json: Explode1 (3 steps of
+# 1 s: Arm:1 up, Knob:1 up, Knob:1 along x) and the motion study Swing (Joint1
+# turned 90 degrees in 20 steps).
+#   1. Explode1 in the view's style, the camera still, framed by the view's
+#      camera: 3 s at 8 fps are 24 frames; frame 1 is the design assembled
+#      (every step's fraction 0), frame 12 at 1.43 s the second step under
+#      way (fractions 1, 0.43, 0), frame 24 the design exploded (all 1).
+#   2. Explode1 rendered, the camera turning 90 degrees about Z and the
+#      framing following the parts: 3 s at 2 fps are 6 frames of 160 x 120,
+#      each turned 18 degrees on, the target and the height going from the
+#      first frame's fit to the last frame's by the same amounts each frame,
+#      the scene written again from each frame's pose.
+#   3. Swing in the view's style: steps 0 to 20 in 21 frames, the first at
+#      step 0 (Joint1 at 0), the last at step 20 (Joint1 at 90 degrees).
+#   4. Swing rendered in 5 frames: steps 0, 5, 10, 15 and 20.
+# After each export the design is shown as it was and its revision and
+# unmodified state are the ones it had before.
+# The harness chooses what is saved, by what the machine has:
+#   TURNTABLE_OUTPUT  'MP4 video and PNG frames' with an FFmpeg program
+#                     (MITCAD_FFMPEG), else 'PNG frames'
+#   TURNTABLE_EXT     .mp4, else -frames
+# Either way each round's frames go into ${MITCAD_TEST_WORK}/<name>-frames;
+# the harness checks the videos (their frame counts and sizes) itself.
+# Run by tools/ui-turntable-animation-test.sh (Linux),
+# tools/ui-windows-turntable-animation-test.ps1 (Windows) and
+# tools/ui-macos-turntable-animation-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Explode1 in the view's style, the camera still.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+wait-log '^Turntable dialog animate: [a-z]+, 1 exploded view[(]s[)], 1 motion stud[(]ies[)]$'
+qt-choice turntableOutput "${TURNTABLE_OUTPUT}"
+qt-choice turntableAnimate 'Exploded View'
+qt-choice turntableContent 'Explode1'
+qt-choice turntableFraming "The view's camera"
+qt-choice turntableStyle "The view's visual style"
+qt-choice turntableSize 'Custom'
+focus-widget turntableWidth
+key ctrl+a
+type 320
+focus-widget turntableHeight
+key ctrl+a
+type 240
+focus-widget turntableFps
+key ctrl+a
+type 8
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/explode${TURNTABLE_EXT}"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: (mp4[+]frames|frames), 24 frames of 0 deg about z at 8 fps, 320 x 240, view style, '
+wait-log '^Turntable dialog: animate explode Explode1 from 0 to 3, camera turn off, framing view$'
+wait-log '^Turntable animation: explode Explode1 from 0[.]00 s to 3[.]00 s, 24 frames, camera turn off, framing view$'
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, before the export$'
+capture before '^Turntable animation: design revision ([0-9]+), unmodified, before the export$'
+wait-log '^Turntable pose: explode Explode1 at 0[.]00 s: step fractions 0[.]00 0[.]00 0[.]00, '
+wait-log '^Turntable frame 1 of 24: explode Explode1 at 0[.]00 s$'
+wait-log '^Turntable pose: explode Explode1 at 1[.]43 s: step fractions 1[.]00 0[.]43 0[.]00, '
+wait-log '^Turntable frame 12 of 24: explode Explode1 at 1[.]43 s$' 60
+wait-log '^Turntable pose: explode Explode1 at 3[.]00 s: step fractions 1[.]00 1[.]00 1[.]00, ' 120
+wait-log '^Turntable frame 24 of 24: explode Explode1 at 3[.]00 s$' 120
+wait-log '^Turntable frames saved .*explode-frames: 24 frames, 320 x 240$'
+expect-files ${MITCAD_TEST_WORK}/explode-frames 'frame-*.png' 24
+wait-log '^Turntable done: 24 frames' 180
+wait-log '^Turntable pose: the design shown as it was$' 30
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, after the export$' 30
+capture after '^Turntable animation: design revision ([0-9]+), unmodified, after the export$'
+expect-near ${after} ${before} 0 0
+expect-no-log '^Turntable failed'
+expect-no-log '^Turntable video differs'
+wait-idle
+
+# 2. Explode1 rendered, turning 90 degrees about Z, following the parts.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+qt-choice turntableOutput "${TURNTABLE_OUTPUT}"
+qt-choice turntableAnimate 'Exploded View'
+qt-choice turntableContent 'Explode1'
+button '^Turn the camera too$' turntableTurn
+wait-log '^Turntable dialog: turn = on$'
+qt-choice turntableAxis 'Z axis of the design'
+focus-widget turntableAngle
+key ctrl+a
+type 90
+qt-choice turntableFraming 'Follow the parts'
+wait-log '^Turntable dialog: framing = follow$'
+qt-choice turntableStyle 'Rendered'
+qt-choice turntableSize 'Custom'
+focus-widget turntableWidth
+key ctrl+a
+type 160
+focus-widget turntableHeight
+key ctrl+a
+type 120
+focus-widget turntableFps
+key ctrl+a
+type 2
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/explode-rendered${TURNTABLE_EXT}"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: (mp4[+]frames|frames), 6 frames of 90 deg about z at 2 fps, 160 x 120, rendered, '
+wait-log '^Turntable dialog: animate explode Explode1 from 0 to 3, camera turn on, framing follow the parts$'
+wait-log '^Turntable started: 6 frames of 90 deg about z through .*, step 18[.]0000 deg, 160 x 120, rendered$'
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, before the export$'
+capture before '^Turntable animation: design revision ([0-9]+), unmodified, before the export$'
+wait-log '^Turntable render scene: written at each frame, worker '
+wait-log '^Turntable framing: follow the parts, target [(][-0-9., ]+[)] to [(][-0-9., ]+[)], height [0-9.]+ to [0-9.]+ mm$' 60
+wait-log '^Turntable render scene of frame 1: 3 bodies$' 60
+wait-log '^Turntable frame 1 of 6: explode Explode1 at 0[.]00 s, target [(][-0-9., ]+[)], height [0-9.]+ mm$' 120
+wait-log '^Turntable frame 2 of 6: explode Explode1 at 0[.]60 s, target .*, moved [0-9.]+ mm, height -?[0-9.]+ mm$' 120
+wait-log '^Turntable frame 6 of 6: camera direction [(][-0-9., ]+[)], step 18[.]00 deg$' 300
+wait-log '^Turntable frame 6 of 6: explode Explode1 at 3[.]00 s, target .*, moved [0-9.]+ mm, height -?[0-9.]+ mm$' 300
+expect-no-log '^Turntable frame [0-9]+ of 6: camera direction [(][-0-9., ]+[)], step (?!-$)(?!18[.]00 deg$)'
+capture moved2 '^Turntable frame 2 of 6: explode Explode1 at .*, moved ([0-9.]+) mm, height -?[0-9.]+ mm$'
+capture moved6 '^Turntable frame 6 of 6: explode Explode1 at .*, moved ([0-9.]+) mm, height -?[0-9.]+ mm$'
+capture grown2 '^Turntable frame 2 of 6: explode Explode1 at .*, moved [0-9.]+ mm, height (-?[0-9.]+) mm$'
+capture grown6 '^Turntable frame 6 of 6: explode Explode1 at .*, moved [0-9.]+ mm, height (-?[0-9.]+) mm$'
+expect-near ${moved6} ${moved2} 0 0.002
+expect-near ${grown6} ${grown2} 0 0.002
+wait-log '^Turntable frames saved .*explode-rendered-frames: 6 frames, 160 x 120$'
+expect-files ${MITCAD_TEST_WORK}/explode-rendered-frames 'frame-*.png' 6
+wait-log '^Turntable done: 6 frames' 180
+wait-log '^Turntable pose: the design shown as it was$' 30
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, after the export$' 30
+capture after '^Turntable animation: design revision ([0-9]+), unmodified, after the export$'
+expect-near ${after} ${before} 0 0
+expect-no-log '^Turntable failed'
+expect-no-log '^Turntable video differs'
+wait-idle
+
+# 3. Swing in the view's style: steps 0 to 20, a frame a step.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+qt-choice turntableOutput "${TURNTABLE_OUTPUT}"
+qt-choice turntableAnimate 'Motion Study'
+wait-log '^Turntable dialog: animate = study$'
+qt-choice turntableContent 'Swing'
+qt-choice turntableFraming "The view's camera"
+qt-choice turntableStyle "The view's visual style"
+qt-choice turntableSize 'Custom'
+focus-widget turntableWidth
+key ctrl+a
+type 320
+focus-widget turntableHeight
+key ctrl+a
+type 240
+focus-widget turntableFps
+key ctrl+a
+type 8
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/study${TURNTABLE_EXT}"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: (mp4[+]frames|frames), 21 frames of 0 deg about z at 8 fps, 320 x 240, view style, '
+wait-log '^Turntable dialog: animate study Swing from 0 to 20, camera turn off, framing view$'
+wait-log '^Turntable animation: study Swing from step 0[.]00 to step 20[.]00, 21 frames, camera turn off, framing view$'
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, before the export$'
+capture before '^Turntable animation: design revision ([0-9]+), unmodified, before the export$'
+wait-log '^Turntable pose: study Swing at step 0[.]00 from 0[.]00: [A-Z0-9.]+ rz 0[.]0000$'
+wait-log '^Turntable frame 1 of 21: study Swing at step 0[.]00$'
+wait-log '^Turntable pose: study Swing at step 10[.]00 from 9[.]00: [A-Z0-9.]+ rz 0[.]7854$' 60
+wait-log '^Turntable pose: study Swing at step 20[.]00 from 19[.]00: [A-Z0-9.]+ rz 1[.]5708$' 120
+wait-log '^Turntable frame 21 of 21: study Swing at step 20[.]00$' 120
+wait-log '^Turntable frames saved .*study-frames: 21 frames, 320 x 240$'
+expect-files ${MITCAD_TEST_WORK}/study-frames 'frame-*.png' 21
+wait-log '^Turntable done: 21 frames' 180
+wait-log '^Turntable pose: the design shown as it was$' 30
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, after the export$' 30
+capture after '^Turntable animation: design revision ([0-9]+), unmodified, after the export$'
+expect-near ${after} ${before} 0 0
+expect-no-log '^Turntable failed'
+expect-no-log '^Turntable video differs'
+wait-idle
+
+# 4. Swing rendered in 5 frames.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+qt-choice turntableOutput "${TURNTABLE_OUTPUT}"
+qt-choice turntableAnimate 'Motion Study'
+qt-choice turntableContent 'Swing'
+qt-choice turntableStyle 'Rendered'
+qt-choice turntableSize 'Custom'
+focus-widget turntableWidth
+key ctrl+a
+type 160
+focus-widget turntableHeight
+key ctrl+a
+type 120
+focus-widget turntableFrames
+key ctrl+a
+type 5
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/study-rendered${TURNTABLE_EXT}"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: (mp4[+]frames|frames), 5 frames of 0 deg about z at [0-9.]+ fps, 160 x 120, rendered, '
+wait-log '^Turntable dialog: animate study Swing from 0 to 20, camera turn off, framing view$'
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, before the export$'
+capture before '^Turntable animation: design revision ([0-9]+), unmodified, before the export$'
+wait-log '^Turntable pose: study Swing at step 0[.]00 from 0[.]00: [A-Z0-9.]+ rz 0[.]0000$' 60
+wait-log '^Turntable pose: study Swing at step 5[.]00 from 0[.]00: [A-Z0-9.]+ rz 0[.]3927$' 120
+wait-log '^Turntable pose: study Swing at step 20[.]00 from 15[.]00: [A-Z0-9.]+ rz 1[.]5708$' 300
+wait-log '^Turntable frame 5 of 5: study Swing at step 20[.]00$' 300
+wait-log '^Turntable frames saved .*study-rendered-frames: 5 frames, 160 x 120$'
+expect-files ${MITCAD_TEST_WORK}/study-rendered-frames 'frame-*.png' 5
+wait-log '^Turntable done: 5 frames' 180
+wait-log '^Turntable pose: the design shown as it was$' 30
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, after the export$' 30
+capture after '^Turntable animation: design revision ([0-9]+), unmodified, after the export$'
+expect-near ${after} ${before} 0 0
+expect-no-log '^Turntable failed'
+expect-no-log '^Turntable video differs'
+wait-idle

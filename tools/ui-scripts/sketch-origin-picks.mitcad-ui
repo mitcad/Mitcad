@@ -16,9 +16,9 @@
 #      finished: Finish Sketch takes an empty sketch back.
 #   3. Create Sketch at Face Center from the top face's context menu:
 #      Sketch3 (F5) on the face, its origin at the face's center. A circle
-#      at (6, 4) mirrored about the sketch's y axis lies at (-6, 4); its
+#      at (6, -4) mirrored about the sketch's y axis lies at (-6, -4); its
 #      Circular Pattern turns about the sketch's origin by default: the
-#      copies' centers at (-6.464, 3.196) and (0.464, -7.196), all in
+#      copies' centers at (-6.464, -3.196) and (0.464, 7.196), all in
 #      the sketch's coordinates, whose origin the model puts at the face's
 #      center.
 #   4. Redefine Sketch Plane on Sketch1 (from its Browser row): Face
@@ -31,7 +31,9 @@
 # The circles' clicks lie near the face's center, where the view's fit
 # puts the face's middle: on the build VM's 1024 x 768 screen the Sketch
 # Palette covers the view's right part, and a click at the corner's side of
-# the face reached the palette's rows instead (0.82.0-rc2 on Windows).
+# the face reached the palette's rows instead (0.82.0-rc2 on Windows). Sketch3's
+# circle lies below its x axis: above it, at (6, 4), its clicks met the
+# orientation cube's Pan and Zoom controls in Docked there (0.85.0-rc2).
 # Run by tools/ui-sketch-origin-picks-test.sh (Linux) and
 # tools/ui-windows-sketch-origin-picks-test.ps1 (Windows), in the Floating
 # and the Docked layout.
@@ -165,18 +167,18 @@ expect-near ${fy} 35
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/sketch-origin-face-center.png'
 
-# A circle of diameter 4 at (6, 4).
+# A circle of diameter 4 at (6, -4).
 mark
 command sketch.circle
-sketch-click 6 4
-sketch-click 6 6
-wait-log '^Added circle, diameter 4 mm at [(]6, 4[)]' 20
+sketch-click 6 -4
+sketch-click 6 -2
+wait-log '^Added circle, diameter 4 mm at [(]6, -4[)]' 20
 key Escape
 wait-idle
 
-# Mirror about the sketch's y axis: the copy at (-6, 4).
+# Mirror about the sketch's y axis: the copy at (-6, -4).
 mark
-sketch-click 6 6
+sketch-click 6 -2
 expect-selection 1 0
 mark
 command sketch.mirror
@@ -191,7 +193,7 @@ key Return
 wait-log '^Mirrored 1 object[(]s[)] about the y axis'
 wait-idle
 mark
-sketch-click -6 6
+sketch-click -6 -2
 wait-log '^Selected: 1 sketch curve '
 expect-selection 1 0
 wait-idle
@@ -199,7 +201,7 @@ wait-idle
 # Circular Pattern of the original circle, no Center picked: about the
 # sketch's origin.
 mark
-sketch-click 6 6
+sketch-click 6 -2
 wait-log '^Selected: 1 sketch curve '
 expect-selection 1 0
 mark
@@ -208,8 +210,8 @@ wait-log '^Command Circular Pattern started' 10
 wait-log '^Preview Circular Pattern: ok'
 wait-log '^Preview Circular Pattern copies: '
 expect-input-text quantity '^3$'
-expect-log '^Preview Circular Pattern copies: .*[(]-6[.]464, 3[.]196[)]'
-expect-log '^Preview Circular Pattern copies: .*[(]0[.]464, -7[.]196[)]'
+expect-log '^Preview Circular Pattern copies: .*[(]-6[.]464, -3[.]196[)]'
+expect-log '^Preview Circular Pattern copies: .*[(]0[.]464, 7[.]196[)]'
 wait-idle
 mark
 key Return

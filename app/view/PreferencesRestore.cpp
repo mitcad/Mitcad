@@ -68,6 +68,7 @@
 #include "TransparencyPreference.hpp"
 #include "PointerPreference.hpp"
 #include "HiddenEdgeStylePreference.hpp"
+#include "BodyEdgeLook.hpp"
 #include "ClickSelection.hpp"
 #include "ShadedBrightnessPreference.hpp"
 #include "VersionWatermark.hpp"
@@ -254,8 +255,14 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     saveTransparency(kDefaultTransparency);
     // The system's pointer in every window's view (mitcad#3368).
     saveHighContrastPointer(false);
+    // The sketch editor's idle pen again in every window's view
+    // (mitcad#3911).
+    saveSketchPenPointer(true);
     // Normal Dashes in every window's hidden-edge styles (mitcad#3313).
     saveHiddenEdgeStyle(HiddenEdgeStyle::NormalDashes);
+    // The Edge role's colour and Thin for every window's bodies' edges
+    // (mitcad#3839).
+    saveBodyEdgeLook(BodyEdgeLook());
     // 75 % in the dark theme, every window's view lit with it (mitcad#3285).
     saveDarkShadedBrightness(kDefaultDarkShadedBrightness);
   }
@@ -338,6 +345,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveShowViewportSize(false); // mitcad#3234
     sketch::resetHidePlanesWhileSketching(); // mitcad#3315
     sketch::saveShowSketchPoints(false);     // mitcad#3625
+    sketch::saveShowAutoselectAfterSketching(true); // mitcad#3797
+    sketch::saveLinkProjectionsByDefault(true);     // mitcad#3836
   }
 
   if (resets("suppliers")) {

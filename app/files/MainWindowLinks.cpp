@@ -103,12 +103,25 @@ bool MainWindow::showLinkedRefusal(const QString& message) {
   }
   // The linked design it names, resolved against the snapshot (mitcad#3617):
   // none when no linked design or several match, never guessed.
-  showLinkedNotice(refusal->component, refusal->path, linkedRefusalOwner(m_snapshot, refusal->owner, refusal->path));
+  const QString owner = linkedRefusalOwner(m_snapshot, refusal->owner, refusal->path);
+  if (refusal->part.isEmpty()) {
+    showLinkedNotice(refusal->component, refusal->path, owner);
+  } else {
+    // A component inside a design linked with its components (mitcad#3894):
+    // the notice names the linked design that owns it, and Edit in Place
+    // makes it active there when it is the one component of that name.
+    showLinkedNotice(refusal->owner, refusal->path, owner, refusal->part,
+                     linkedRefusalPart(m_snapshot, owner, refusal->part));
+  }
   return true;
 }
 
-void MainWindow::showLinkedNotice(const QString& component, const QString& path, const QString& owner) {
+void MainWindow::showLinkedNotice(const QString& component, const QString& path, const QString& owner,
+                                  const QString& part, const QString& target) {
   const QString file = linkedFilePath(m_filePath, path);
+  // The component Edit in Place starts with: the one inside the linked
+  // design when it is known (mitcad#3894), else the linked design.
+  const QString edited = target.isEmpty() ? owner : target;
   // Edit in Place before Open Linked Design (mitcad#3617,
   // docs/ui-conventions.md "The message band": the one notice with two
   // buttons) where it is available for the owner, as the context menus
@@ -127,23 +140,28 @@ void MainWindow::showLinkedNotice(const QString& component, const QString& path,
     // Checked again when it is pressed: the component may have gone or the
     // window turned read-only; editInPlace checks the file, the lock and
     // the session.
-    edit.run = [this, owner, available] {
+    edit.run = [this, owner, edited, available] {
       if (!available(owner)) {
         qInfo().noquote() << QStringLiteral("Edit in Place from the notice: %1 not available any more").arg(owner);
         showHint(tr("Edit in Place is not available for this component now."));
         return;
       }
-      editInPlace(owner);
+      editInPlace(edited);
     };
   }
   qInfo().noquote() << QStringLiteral("Edit of linked %1 refused; %2 offered (%3)")
-                           .arg(component,
+                           .arg(part.isEmpty() ? component : part + QStringLiteral(" in ") + component,
                                 edit.label.isEmpty() ? QStringLiteral("Open Linked Design")
                                                      : QStringLiteral("Edit in Place and Open Linked Design"),
                                 path);
-  showActionStatus(tr("%1 is linked from %2").arg(component, fileName(path)), NoticeLevel::Information,
-                   tr("Open Linked Design"), [this, target = file.isEmpty() ? path : file] { openLinkedFile(target); },
-                   QString(), QString(), std::move(edit));
+  // A component inside a design linked with its components names the
+  // linked design that owns it (mitcad#3894), as the model's refusal does.
+  const QString message = part.isEmpty()
+                              ? tr("%1 is linked from %2").arg(component, fileName(path))
+                              : tr("%1 is part of %2, which is linked from %3").arg(part, component, fileName(path));
+  showActionStatus(message, NoticeLevel::Information, tr("Open Linked Design"),
+                   [this, target = file.isEmpty() ? path : file] { openLinkedFile(target); }, QString(), QString(),
+                   std::move(edit));
 }
 
 void MainWindow::openLinkedDesign(const QString& component) {
@@ -282,10 +300,15 @@ void MainWindow::updateLink(const QString& component) {
       return;
     }
   }
+  // A line may carry the agents' detail after its words (mitcad#3920: why
+  // a linked file is not a design, which may name the file): the log
+  // keeps it, the status bar shows the words.
   QStringList lines;
+  QStringList logged;
   bool problem = false;
   for (const QJsonValue& value : result.value(QStringLiteral("messages")).toArray()) {
-    lines << value.toString();
+    lines << userText(value.toString());
+    logged << agentText(value.toString());
     problem = problem || linkProblem(value.toString());
   }
   const int updated = static_cast<int>(result.value(QStringLiteral("updated")).toArray().size());
@@ -293,7 +316,7 @@ void MainWindow::updateLink(const QString& component) {
                            .arg(component.isEmpty() ? QStringLiteral("Update All Links")
                                                     : QStringLiteral("Update Link %1").arg(component))
                            .arg(updated)
-                           .arg(lines.join(QStringLiteral(" | ")));
+                           .arg(logged.join(QStringLiteral(" | ")));
   // A linked board taken without a layer that could not be built
   // (mitcad#3161): a warning each; the board's line above says why, and
   // the status bar shows it.
@@ -488,7 +511,9 @@ void MainWindow::chooseLinkedParts(const QString& component) {
 
 void MainWindow::showLinkMessages(const QJsonArray& messages) {
   for (const QJsonValue& value : messages) {
-    const QString line = value.toString();
+    // Its words; the agents' detail after them stays in the log
+    // (mitcad#3920).
+    const QString line = userText(value.toString());
     if (!line.isEmpty()) {
       showStatus(line, linkProblem(line) ? NoticeLevel::Warning : NoticeLevel::Information);
     }

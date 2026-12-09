@@ -600,7 +600,7 @@ limit. Give
 `contact_check` and the print and shape analyses (`print_overhangs`,
 `print_thickness`, `print_min_gap`, `draft_analysis`,
 `point_cloud_deviation`, `min_radius_analysis`, `accessibility_analysis`,
-`thickness_analysis`) can run for minutes on a
+`thickness_analysis`, `symmetry_check`) can run for minutes on a
 large design. They run on the model's worker as a model job, as a
 recompute does: the window keeps drawing and, after a moment, shows the
 progress with its Cancel. The client can cancel the call too (below).
@@ -899,7 +899,7 @@ A new bridge can connect again to the same document. `--workspace`,
 | `ui_screenshot` | `window` (default false). `max_size` (default 1280, 64 to 4096). `max_bytes` (the encoded image's bytes, 4096 to 5 MiB; default 5 MiB inline, none for a file). `format` (`png` default, `jpeg`), `quality` (JPEG, default 90). `width` and `height`, or `aspect`. `path`, `overwrite`. | An MCP image block, after the text: `format`, `mime_type`, `of`, `width`, `height`, `full_width`, `full_height`, `bytes`, `downscaled_for_bytes`, `max_bytes`; of the window, `windows`. With `path`, also `path` and no image. Refer to the text below the table. |
 | `ui_select` | `document`. `items` (entities) or `comment` (a comment's id). `reveal` (`none`, `pan` default, `fit`). | `document`, `selected`, `selection`, `view` (`none`, `pan`, `zoom`), `camera`. With a command panel open, also `picked`, `into_command` and `command`. With `comment`, also `comment`. Refer to the text below the table. |
 | `ui_command` | `document`. `id` or `edit`. `inputs`. `finish` (`ok` default, `cancel`, `keep_open`). Or `search` alone (words, `""` for all) to list the commands. | `document`, `command`, `panel`, `committed`, `open`, `mode`, `sketch`, `undo`, `previews`, `log`, `hint`. For a `view.*` command, also `camera`. A listing: `document`, `mode`, `search`, `commands` (`id`, `name`, `kind`, `agents`, `why`, `available`), `count`, `total`, and `note` when there was nothing to finish. Refer to the text below the table. |
-| `ui_guide` | `action` (`start`, `end`, `state` default). `step` with `start` ([docs/tutorials.md](tutorials.md#guide-steps)). | `active`, `holding`, `tool` (the interactive tool on, mitcad#3253), `sequence`, `step`, `last_event`, `target_shown` while active, `document`. Refer to [Guided tutorials](#guided-tutorials). |
+| `ui_guide` | `action` (`start`, `end`, `release` (mitcad#3862), `state` default). `step` with `start` ([docs/tutorials.md](tutorials.md#guide-steps)). | `active`, `holding`, `tool` (the interactive tool on, mitcad#3253), `sequence`, `step`, `last_event`, `target_shown` while active, `document`. Refer to [Guided tutorials](#guided-tutorials). |
 | `cloud_publish_suggest` | Optional `title`, `description`, `tags` (at most 8), `category` (one of the gallery's), `extra_categories` (at most 3). | `form` (`add_card`, `project_card`), `filled` (the fields filled), the values filled (`title`, `description`, `tags`, `category`), `extra_categories`, `published` (always false), `note`, `document`. Refer to [Publish suggestions](#publish-suggestions). |
 | `feedback_refine` | `summary`, `what`, `why`, `how` (required, not empty; 200 and 2000 characters). Optional `existing` (at most 5: `name`, `where`, `tried`, optional `enough` and `missing`) and `replaces_user_text`. | `form` (`send_feedback`), `filled`, `summary`, `description`, `existing` (their number), `user_text_kept`, `sent` (always false), `note`, `document`. Refer to [Refined wishes](#refined-wishes). |
 | `ui_camera` | `eye`, `target`, `up`, `height`, `fov`, `projection`. `box`, `frame` (`none` default, `shown`, `selection`) or `comment` (a comment's id), optional `aspect` with them. Or `motion` (`move`, `end`) with only `eye`, `target`, `up`, `height`. | `camera`, `framed` (`none`, `box`, `shown`, `selection`, `comment`), `changed`, `revision`, `viewport` (`aspect`, `view_size`, `cursor`, `focused`), `aspect` when given, `comment` with it. A `move`: `motion`, `pose`, `applied_pose`, `coalesced`, `revision`, a compact `camera`; an `end`: also `streamed`, `submitted`, `drawn`, `frames`. Refer to the text below the table and [Scene-aware navigation](#scene-aware-navigation). |
@@ -1262,7 +1262,10 @@ events. Where:
   lists the inputs (`key=value` for one of a choice's icon buttons). The
   place is the one that `ui_command`'s `log` gives for it ("Panel Extrude
   input distance at 1471,595"): a value field's middle where the text is
-  typed.
+  typed. Only a place the panel's page shows (mitcad#3801): the middle of
+  the part in view of an input half scrolled away; an input scrolled out
+  of the page's view is refused, as a click at its place would reach what
+  lies under the page.
 - `at`: `[x, y]` in the window's logical pixels from its top-left corner,
   as those log lines and a whole-window `ui_screenshot` at full size show
   them. A place outside the window is refused.
@@ -1439,6 +1442,13 @@ which keeps room within its 2,048 characters.
   callout hidden, until the next `start`, an `end` or Leave Tutorial
   ([After a step with hold](tutorials.md#after-a-step-with-hold),
   mitcad#2368); `holding` says whether one is on.
+- A step with `"holdCommit": true` holds the open panel's OK and Enter
+  while it is shown (each attempt a `commit_held` event; the inputs and
+  Cancel stay free) until `action: "release"` lets that panel's next OK
+  through ([Holding OK](tutorials.md#holding-ok), mitcad#3862); an
+  agent's own `ui_command` OK is held the same way. Its target may be
+  the panel's OK, `{"panel_button": "ok"}`. `release` also ends the
+  hold after a step with `hold`.
 - The result is the guide's state: `active`, `holding`, `tool` (the
   interactive tool on by its command id, `selection` when none is;
   [Tool steps](tutorials.md#tool-steps), mitcad#3253), `sequence` (one per step

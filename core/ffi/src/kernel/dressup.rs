@@ -37,6 +37,8 @@ pub mod ffi {
         flip: bool,
         curvature: bool,
         weight: f64,
+        /// G2 cross-sections of two quartic spans (mitcad#3878).
+        two_span: bool,
         tangent_chain: bool,
         knots: Vec<f64>,
         radii: Vec<f64>,

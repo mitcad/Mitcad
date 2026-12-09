@@ -43,7 +43,8 @@ public:
   // Shows what the overlay has of it; an empty overlay hides it.
   void setOverlay(const PrintOverlay& overlay);
   // The categories' colours for another background (mitcad#1041); `draft`
-  // Draft Analysis' classes (mitcad#2166).
+  // Draft Analysis' classes (mitcad#2166), or a Symmetry Check's
+  // (mitcad#3867) when the overlay is one.
   void setColors(const QColor& overhang, const QColor& thin, const QColor& gap, const std::array<QColor, 3>& draft);
 
 private:

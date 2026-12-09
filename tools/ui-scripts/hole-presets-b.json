@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Heat-set insert holes and user presets of the Hole panel (mitcad#3865, tools/ui-hole-presets-test.sh), the second design: a box 40 x 40 x 20 (F1) with an M3 insert hole as a hole saved before the fits has it (its size, no fit: 4 mm, 6.7 deep), which the panel opens with its own values."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-20, -20],
+    "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"expect": {"bodies": 1, "body": "F1.b0", "volume": 32000, "has_face": "F1:top"}},
+  {"cmd": "add_feature", "def": {"type": "hole",
+    "placement": {"type": "face", "body": "F1.b0", "face": "F1:top", "points": [[-10, -10, 20]]},
+    "diameter": 4, "flat": true, "extent": {"type": "distance", "depth": 6.7},
+    "insert": {"size": "M3"}}},
+  {"expect": {"bodies": 1}}
+]

@@ -1,0 +1,5 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"An empty sketch on XY (F1, Sketch1) for tools/ui-scripts/sketch-printable-circle.mitcad-ui (mitcad#3791)."},
+  {"cmd":"sketch.create"}
+]

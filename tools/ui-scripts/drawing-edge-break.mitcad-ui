@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# Edge break symbols (ISO 13715, mitcad#3793) on drawing-edge-break.json:
+# a 40 x 30 x 20 block in Drawing1's top view at 1:1, its upright edge at
+# x 40, y 30 seen end on as the corner at sheet (170, 165).
+#   1. Edge Break Symbol (the Symbols group): Edge Passing (+) chosen, Size
+#      1 typed; the corner clicked, then where the reference line starts:
+#      the symbol writes +1 (the reported external corner).
+#   2. Selected, its panel shows the same fields; Second Size 0.2 typed
+#      makes a range, +1 over +0.2; Edge Undercut (-) chosen keeps the
+#      sizes, -0.2 over -1.
+#   3. Undone: the passing's range again.
+# Run by tools/ui-drawing-edge-break-test.sh in the Docked and the
+# Floating layout.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. A passing of up to 1 on the block's corner.
+mark
+command drawing.edge_break
+wait-log '^Drawing tool: Edge Break Symbol'
+wait-log '^Drawing panel drawingOption_deviation at '
+wait-log '^Drawing panel drawingOption_size at '
+wait-idle
+qt-choice drawingOption_deviation 'Passing (+)'
+wait-log '^Drawing option deviation: passing$'
+click-logged '^Drawing panel drawingOption_size at '
+type '1'
+key Tab
+wait-log '^Drawing option size: 1$'
+wait-idle
+drawing-sheet-click 170 165
+wait-log '^Drawing picked '
+wait-log '^Drawing placing view'
+wait-idle
+drawing-sheet-click 182 177
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"edge_break")(?=.*"deviation":"passing")(?=.*"upper":1)'
+wait-log '^Drawing annotations drawn: 1 = passing [+]1$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 2. Its panel: a second size makes a range, the type changed keeps it.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel edge break symbol: passing, size 1, second size $'
+wait-log '^Drawing panel drawingAnnotationEdgeBreak_second_size at '
+wait-idle
+click-logged '^Drawing panel drawingAnnotationEdgeBreak_second_size at '
+type '0.2'
+key Tab
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"upper":1)(?=.*"lower":0[.]2)'
+wait-log '^Drawing annotations drawn: 1 = passing [+]1 / [+]0[.]2$'
+expect-no-log '^Drawing command refused'
+wait-log '^Drawing panel edge break symbol: passing, size 1, second size 0[.]2$'
+wait-idle
+mark
+qt-choice drawingAnnotationEdgeBreak_deviation 'Undercut (-)'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"deviation":"undercut")'
+wait-log '^Drawing annotations drawn: 1 = undercut -0[.]2 / -1$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. Undone: the passing's range again.
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = passing [+]1 / [+]0[.]2$'
+wait-idle
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

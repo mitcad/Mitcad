@@ -143,6 +143,8 @@ fn without_components(state: &mut DocState, components: &BTreeSet<ComponentUid>)
 /// components' colors and the counters new uids come from.
 fn neutralize(state: &mut DocState) {
     state.body_names.clear();
+    // The formulas names follow (mitcad#3861).
+    state.name_formulas = super::NameFormulas::default();
     state.next_uid = 0;
     let assembly = &mut state.assembly;
     assembly.root_name.clear();

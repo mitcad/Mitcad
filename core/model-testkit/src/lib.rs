@@ -330,6 +330,9 @@ pub struct MockKernel {
     /// Drawings (mitcad#2479): the section plane each `project_view` call
     /// was given (`ViewSpec::section`, with its bound), in order.
     pub projected_sections: RefCell<Vec<Option<mitcad_model_base::drawing_view::CutPlane>>>,
+    /// Drawings (mitcad#3954): the cutting line of more than one leg each
+    /// `project_view` call was given (`ViewSpec::section_path`), in order.
+    pub projected_paths: RefCell<Vec<Option<mitcad_model_base::drawing_view::CutPath>>>,
     /// Drawings (mitcad#3135): the shapes each `project_view` call was
     /// told to leave whole (`ViewSpec::uncut`), in order.
     pub projected_uncut: RefCell<Vec<Vec<usize>>>,
@@ -1855,7 +1858,8 @@ impl Kernel for MockKernel {
                     size => format!("{size:?}"),
                 };
                 if set.curvature {
-                    format!("{size},G2 weight {}", number(set.weight))
+                    let section = if set.two_span { " two-span" } else { "" };
+                    format!("{size},G2 weight {}{section}", number(set.weight))
                 } else {
                     size
                 }
@@ -5711,6 +5715,9 @@ impl Kernel for MockKernel {
             .push(shapes.iter().map(|s| s.history.clone()).collect());
         self.projected_scales.borrow_mut().push(spec.scale);
         self.projected_sections.borrow_mut().push(spec.section);
+        self.projected_paths
+            .borrow_mut()
+            .push(spec.section_path.clone());
         self.projected_uncut.borrow_mut().push(spec.uncut.clone());
         self.projected_locals.borrow_mut().push(spec.local.clone());
         // The front of the boxes, which local sections measure their depths
@@ -5821,7 +5828,7 @@ impl Kernel for MockKernel {
                 let high = [0usize, 1]
                     .map(|k| seen.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
                 for local in &spec.local {
-                    let level = front - local.depth;
+                    let level = local.plane_at(front);
                     if !(level > far + 1e-9 && level < near - 1e-9) {
                         continue;
                     }
@@ -9231,6 +9238,126 @@ impl Kernel for MockKernel {
         let mut extended = body.clone();
         extended.history = format!("extend({},sheet)", body.history);
         Ok(extended)
+    }
+
+    // Symmetry Check (mitcad#3867).
+
+    /// Each face on the side of the bounding box that
+    /// [`Kernel::triangle_mesh_faces`] puts it on (side `i` of -Z, +Z, -Y,
+    /// +Y, -X, +X for face `i` modulo 6), sampled on a grid of 21 x 21
+    /// points, each mirrored in the plane and measured from the box's
+    /// surface: symmetric when every sample is within the tolerance, unique
+    /// when none is, asymmetric otherwise; every face symmetric without
+    /// bounds. A tolerance that is not positive and finite is an error, as
+    /// is the call when `fail` has "symmetry_faces".
+    fn symmetry_faces(
+        &self,
+        shape: &MockShape,
+        origin: [f64; 3],
+        normal: [f64; 3],
+        tolerance: f64,
+    ) -> Result<Vec<mitcad_model_base::kernel::FaceSymmetry>, KernelError> {
+        use mitcad_model_base::kernel::{FaceSymmetry, SymmetryClass};
+        self.call("symmetry_faces")?;
+        if !(tolerance > 0.0 && tolerance.is_finite()) {
+            return Err(KernelError::failed(
+                "the tolerance must be a length greater than zero",
+            ));
+        }
+        let length = normal.iter().map(|c| c * c).sum::<f64>().sqrt();
+        if !(length > 0.0 && length.is_finite()) {
+            return Err(KernelError::failed("the plane of symmetry has no normal"));
+        }
+        let n = normal.map(|c| c / length);
+        let Some(b) = shape.bounds else {
+            return Ok((0..shape.faces.len())
+                .map(|face| FaceSymmetry {
+                    face,
+                    class: SymmetryClass::Symmetric,
+                })
+                .collect());
+        };
+        // The distance of a point from the box's surface.
+        let from_surface = |q: [f64; 3]| -> f64 {
+            let outside: f64 = (0..3)
+                .map(|k| (b.min[k] - q[k]).max(q[k] - b.max[k]).max(0.0).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            if outside > 0.0 {
+                return outside;
+            }
+            (0..3)
+                .map(|k| (q[k] - b.min[k]).min(b.max[k] - q[k]))
+                .fold(f64::INFINITY, f64::min)
+        };
+        const STEPS: usize = 20;
+        Ok((0..shape.faces.len())
+            .map(|face| {
+                let side = face % 6;
+                let axis = 2 - side / 2;
+                let (s, t) = ((axis + 1) % 3, (axis + 2) % 3);
+                let mut matching = 0;
+                let mut samples = 0;
+                for i in 0..=STEPS {
+                    for j in 0..=STEPS {
+                        let mut p = [0.0; 3];
+                        p[axis] = if side % 2 == 1 {
+                            b.max[axis]
+                        } else {
+                            b.min[axis]
+                        };
+                        p[s] = b.min[s] + (b.max[s] - b.min[s]) * i as f64 / STEPS as f64;
+                        p[t] = b.min[t] + (b.max[t] - b.min[t]) * j as f64 / STEPS as f64;
+                        let along: f64 = (0..3).map(|k| (p[k] - origin[k]) * n[k]).sum();
+                        let mirrored: [f64; 3] = std::array::from_fn(|k| p[k] - 2.0 * along * n[k]);
+                        samples += 1;
+                        if from_surface(mirrored) <= tolerance * (1.0 + 1e-9) {
+                            matching += 1;
+                        }
+                    }
+                }
+                let class = if matching == samples {
+                    SymmetryClass::Symmetric
+                } else if matching == 0 {
+                    SymmetryClass::Unique
+                } else {
+                    SymmetryClass::Asymmetric
+                };
+                FaceSymmetry { face, class }
+            })
+            .collect())
+    }
+
+    /// A planar face's (by [`Kernel::face_geometry`]) centroid: the middle
+    /// of the bounding box moved onto its plane; another face's: the middle
+    /// of the box side [`Kernel::triangle_mesh_faces`] puts it on. An error
+    /// for a face the shape lacks.
+    fn face_centroid(&self, shape: &MockShape, face: &FaceName) -> Result<[f64; 3], KernelError> {
+        self.call("face_centroid")?;
+        let index = shape
+            .faces
+            .iter()
+            .position(|f| f.matches(face))
+            .ok_or_else(|| KernelError::failed(format!("the body has no face {face}")))?;
+        let b = shape.bounds.ok_or(KernelError::failed("no bounds"))?;
+        let middle: [f64; 3] = std::array::from_fn(|k| (b.min[k] + b.max[k]) / 2.0);
+        if let Ok(SurfaceGeometry::Plane { origin, normal }) = self.face_geometry(shape, face) {
+            let length = normal.iter().map(|c| c * c).sum::<f64>().sqrt();
+            if length > 0.0 {
+                let n = normal.map(|c| c / length);
+                let along: f64 = (0..3).map(|k| (middle[k] - origin[k]) * n[k]).sum();
+                return Ok(std::array::from_fn(|k| middle[k] - along * n[k]));
+            }
+        }
+        let side = index % 6;
+        let axis = 2 - side / 2;
+        let mut at = middle;
+        at[axis] = if side % 2 == 1 {
+            b.max[axis]
+        } else {
+            b.min[axis]
+        };
+        Ok(at)
     }
 }
 

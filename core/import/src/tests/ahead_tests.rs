@@ -344,3 +344,152 @@ fn threads_beside_the_import_share_one_budget() {
     progress.set_threads(1);
     assert!(progress.helper().is_none(), "one thread: the import's own");
 }
+
+// A read definition that gave way is not overtaken by an inferred one
+// (mitcad#3853).
+
+/// The decoded small rectangle extruded by 10 mm with every input in the
+/// stream (its definition is read), against the file's state of that
+/// extrusion, on a kernel whose extrusions all measure alike (so the
+/// inferred definitions of the other regions give the state too) and
+/// whose read extrusion (the small rectangle along the sketch's normal)
+/// takes `slow` seconds: the report, the item's definition and the seconds
+/// the import took.
+fn read_slow_import(
+    threads: usize,
+    known: bool,
+    slow: f64,
+    item_seconds: f64,
+) -> (DesignReport, Value, f64) {
+    let mut items = decoded_small_rectangle();
+    items[1]["_f3d"]["extrude"] = json!({"operation_code": 4, "extent_a": 1, "extent_b": 2,
+        "direction": 1.0, "direction_vector": [0.0, 0.0, -1.0], "flag": 0, "solid": true,
+        "start": 0, "sides": [1, 0], "thin": false, "thin_location": 0});
+    let kernel = |slow: Option<SlowExtrusions>| TestKernel {
+        alike: true,
+        directed: true,
+        slow,
+        ..TestKernel::default()
+    };
+    let mut reference = Document::new(kernel(None));
+    import_design(
+        &mut reference,
+        &timeline_dump(items[..1].to_vec()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    add(
+        &mut reference,
+        json!({"type": "extrude", "profiles": [{"sketch": "F1", "region": SMALL}],
+               "extent": {"type": "distance", "distance": 10.0}, "operation": "new_body"}),
+    );
+    let mut geometry = TestGeometry {
+        states: vec![Vec::new(), shapes(&reference)],
+        items: if known {
+            HashMap::from([(1, 1)])
+        } else {
+            HashMap::new()
+        },
+        ..TestGeometry::default()
+    };
+    let mut doc = Document::new(kernel(Some(SlowExtrusions {
+        regions: &[SMALL],
+        along: true,
+        against: false,
+        seconds: slow,
+        deaf: false,
+    })));
+    let started = std::time::Instant::now();
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut geometry,
+        &Options {
+            item_seconds,
+            threads,
+            ..Options::default()
+        },
+    );
+    let elapsed = started.elapsed().as_secs_f64();
+    let def = report.items[1]
+        .features
+        .last()
+        .and_then(|uid| {
+            doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+                .ok()
+        })
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .map(|def| def["def"].clone())
+        .unwrap_or_default();
+    (report, def, elapsed)
+}
+
+#[test]
+fn a_read_definition_slower_than_its_share_is_taken_over_an_inferred_one() {
+    wall_clock();
+    // The read definition takes 4 s of the item's 9 s, more than its share
+    // (3 s): it gives way, and an inferred one after it (another region)
+    // gives the state at once. That one is held: the read one is evaluated
+    // on (on its worker) or again (without workers, in the 6 s left) and
+    // gives the state within the item's time, so it is taken, as on a
+    // machine fast enough for it to end within its share. Before
+    // mitcad#3853 the inferred one was taken whenever the read one ran
+    // past its share (a design's rounding came in inferred under load).
+    for threads in [1, 8] {
+        for known in [true, false] {
+            let (report, def, elapsed) = read_slow_import(threads, known, 4.0, 9.0);
+            let item = &report.items[1];
+            assert_eq!(
+                item.outcome,
+                Outcome::Parametric,
+                "{threads} {known}: {}",
+                report.text()
+            );
+            assert_eq!(
+                item.input_provenance,
+                Some(InputProvenance::Read),
+                "{threads} {known}: {}",
+                report.text()
+            );
+            assert_eq!(
+                def["profiles"][0]["region"], SMALL,
+                "{threads} {known}: {def}"
+            );
+            assert_ne!(def["flip"], true, "{threads} {known}: {def}");
+            assert!(elapsed < 20.0, "{threads} {known}: {elapsed} s");
+        }
+    }
+}
+
+#[test]
+fn an_inferred_definition_held_for_a_read_one_is_taken_when_that_one_runs_out_of_time() {
+    wall_clock();
+    // The read definition would take 30 s of the item's 4 s: it gives way
+    // at its share, the inferred one after it that gives the state is
+    // held, the read one runs out of the item's time in the second round,
+    // and the one held is taken then (its results kept from the first
+    // round), so the item stays parametric.
+    for threads in [1, 8] {
+        for known in [true, false] {
+            let (report, def, elapsed) = read_slow_import(threads, known, 30.0, 4.0);
+            let item = &report.items[1];
+            assert_eq!(
+                item.outcome,
+                Outcome::Parametric,
+                "{threads} {known}: {}",
+                report.text()
+            );
+            assert_ne!(
+                item.input_provenance,
+                Some(InputProvenance::Read),
+                "{threads} {known}: {}",
+                report.text()
+            );
+            assert!(
+                def["profiles"][0]["region"] != SMALL || def["flip"] == true,
+                "{threads} {known}: {def}"
+            );
+            assert!(elapsed < 20.0, "{threads} {known}: {elapsed} s");
+        }
+    }
+}

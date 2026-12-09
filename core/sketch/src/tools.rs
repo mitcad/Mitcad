@@ -331,10 +331,7 @@ impl SketchEdit<'_> {
             }
         } else {
             for i in 0..3 {
-                self.add_constraint(ConstraintKind::Perpendicular {
-                    a: lines[i],
-                    b: lines[i + 1],
-                });
+                self.add_constraint(ConstraintKind::perpendicular(lines[i], lines[i + 1]));
             }
         }
         if let RectangleMode::Center { center, .. } = mode {

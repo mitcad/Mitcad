@@ -639,10 +639,13 @@ void trace_events(const std::string& what) {
 // at the top development's parameters of (x, y), on which the untapered
 // emboss's walls lie (space_map.hpp). Its foot and top lie on the two
 // surfaces exactly; at the top its loops are those moved by the shift,
-// with mitred corners, as tapered_tops moves them. Rethrows the collapse
-// when the taper closes the whole profile before the top (the emboss's
-// own refusal, as mitcad#1851's); throws in words when this cannot be
-// built (the reason in the detail, the foot's edges as places).
+// with mitred corners, as tapered_tops moves them. When the taper closes
+// the whole profile before the top, throws the emboss's own refusal (as
+// mitcad#1851's), which asks for a smaller Depth or a Taper Angle closer
+// to zero (taper_closes_emboss, mitcad#3868: the collapse naming the
+// region in the detail, the foot's edges as places); throws in words when
+// this cannot be built (the reason in the detail, the foot's edges as
+// places).
 ShapePtr wrapped_events(const std::string& feature, const Wrap& wrap, const detail::SweepFace& profile,
                         const EdgeMap& edges, const std::string& collapse) {
   trace_events("the top's loops collapse: " + error_message(collapse));
@@ -674,9 +677,9 @@ ShapePtr wrapped_events(const std::string& feature, const Wrap& wrap, const deta
     throw;
   } catch (const std::invalid_argument& error) {
     // The whole profile closes: the emboss's own refusal (as mitcad#1851's
-    // projected one).
+    // projected one), saying what to change (mitcad#3868).
     trace_events("the flat taper refused: " + error_message(error.what()));
-    throw std::invalid_argument(collapse);
+    throw std::invalid_argument(detail::taper_closes_emboss(why, places));
   } catch (const std::exception& error) {
     if (std::string(error.what()).find("out of memory") != std::string::npos) {
       throw;
@@ -688,14 +691,18 @@ ShapePtr wrapped_events(const std::string& feature, const Wrap& wrap, const deta
   // an extrusion's taper builds it): the emboss would not reach its top.
   if (!straight || straight->occt().IsNull()) {
     trace_events("the flat taper built nothing");
-    throw std::invalid_argument(detail::taper_closes_part(why, places));
+    throw std::invalid_argument(detail::taper_closes_emboss(why, places));
   }
   const double reached = detail::bounds_of(straight->occt()).CornerMax().Z();
   trace_events("the flat taper: " + std::to_string(straight->face_count()) + " faces, " +
                (detail::is_valid(straight->occt()) ? "valid" : "INVALID") + ", reaching " + std::to_string(reached) +
                " of " + std::to_string(wrap.depth));
   if (reached < wrap.depth * (1.0 - 1.0e-7) - wrap.tolerance) {
-    throw std::invalid_argument(collapse); // (the emboss's own refusal, as #1851)
+    // (The emboss's own refusal, as #1851's, saying what to change.)
+    throw std::invalid_argument(detail::taper_closes_emboss(
+        why + "; the profile closes " + std::to_string(reached) + " mm from the face, before the depth " +
+            std::to_string(wrap.depth) + " mm",
+        places));
   }
   // The point h / depth of the way from the foot to the top.
   const Wrap* on = &wrap;

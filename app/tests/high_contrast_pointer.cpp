@@ -3,6 +3,8 @@
 // view/PointerPreference.hpp, framework/Cursors.hpp):
 // - the setting: off when nothing is saved, on and off saved and read back,
 //   every window told once per change, nothing told when nothing changes;
+// - Sketch pen pointer's setting beside it (mitcad#3911): on when nothing
+//   is saved, saved and told the same way, independent of the contrast;
 // - the 3D view's cursor choice: with the preference off the system's
 //   arrow, hand and move cursor and the precision cross as before; on, the
 //   high-contrast arrow at rest, the hand and the move cursor unchanged,
@@ -94,6 +96,47 @@ void settingTests() {
     QSettings().setValue(kKey, before);
   } else {
     QSettings().remove(kKey);
+  }
+}
+
+// Preferences › Display › Sketch pen pointer (mitcad#3911): on when
+// nothing is saved; off and on saved and read back (a new window and the
+// next start read it), every window told once per change, nothing told
+// when nothing changes, High-contrast pointer neither changed nor told.
+void sketchPenSettingTests() {
+  const QString key = QStringLiteral("view/sketchPenPointer");
+  const QVariant before = QSettings().value(key);
+  QSettings().remove(key);
+  std::vector<bool> told;
+  int contrastTold = 0;
+  const QMetaObject::Connection counting = QObject::connect(
+      &PointerNotifier::instance(), &PointerNotifier::sketchPenChanged, [&told](bool on) { told.push_back(on); });
+  const QMetaObject::Connection contrast = QObject::connect(&PointerNotifier::instance(), &PointerNotifier::changed,
+                                                            [&contrastTold](bool) { ++contrastTold; });
+  const bool highContrast = savedHighContrastPointer();
+
+  CHECK(savedSketchPenPointer());
+  CHECK(!saveSketchPenPointer(true));
+  CHECK(told.empty());
+  CHECK(saveSketchPenPointer(false));
+  CHECK(QSettings().contains(key) && !QSettings().value(key).toBool());
+  CHECK(!savedSketchPenPointer());
+  CHECK(told.size() == 1 && !told.back());
+  CHECK(!saveSketchPenPointer(false));
+  CHECK(told.size() == 1);
+  // On again (Restore Defaults saves on).
+  CHECK(saveSketchPenPointer(true));
+  CHECK(savedSketchPenPointer());
+  CHECK(told.size() == 2 && told.back());
+  CHECK(contrastTold == 0);
+  CHECK(savedHighContrastPointer() == highContrast);
+
+  QObject::disconnect(counting);
+  QObject::disconnect(contrast);
+  if (before.isValid()) {
+    QSettings().setValue(key, before);
+  } else {
+    QSettings().remove(key);
   }
 }
 
@@ -253,6 +296,7 @@ int highContrastPointerTests() {
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
   settingTests();
+  sketchPenSettingTests();
   choiceTests();
   arrowTests();
   crossTests();

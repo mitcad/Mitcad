@@ -266,6 +266,8 @@ impl DocState {
                 *expression = replace_table_references(expression, &expr, table, column, new);
             }
         });
+        // The formulas of names (mitcad#3861).
+        self.rename_table_in_name_formulas(table, column, new);
         // The rules' `in_table` actions and column lists (mitcad#806).
         match column {
             None => self.configurations.rename_table(table, new),

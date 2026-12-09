@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# Up and Down in Fillet's Radius and End Radius under Radius Type ›
+# Variable (mitcad#3850, follow-up of mitcad#3798), on fillet-mid-radii.json
+# (a stepped block F1.b0, its top's edge at x 0 E{F1:side3|F1:top}):
+#   Constant: Down from a Radius of 1 mm stays at 1 mm (a radius above 0).
+#   Variable: Down takes Radius and End Radius from 1 mm to 0 mm, the start
+#   and end radius a Variable set may have, and stops there.
+# Run by tools/ui-fillet-variable-zero-steps-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# Fillet on the top's edge, Constant: Radius 1 mm, Down keeps it above 0.
+mark
+command solid.fillet
+wait-log '^Panel Fillet input sets[.]0[.]size at ' 20
+click-pick-offset 'edge F1[.]b0/E[{]F1:side3[|]F1:top[}]' 0 0 '^edge E[{]F1:side3[|]F1:top[}] of F1[.]b0$'
+wait-log '^Fillet Edges: 1 edge' 20
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '1 mm'
+wait-log '^Fillet Radius: 1 mm = 1 mm$' 30
+wait-idle 30
+mark
+key Down
+wait-log '^Value field Fillet Radius: Down not stepped: 1 mm is at its minimum$' 10
+expect-input-text sets.0.radius '^1 mm$'
+
+# Variable: Radius and End Radius step down to 0 mm and stop there.
+mark
+qt-choice input_sets.0.size 'Variable'
+expect-choice-text sets.0.size '^Variable$'
+wait-log '^Panel Fillet input sets[.]0[.]end at [0-9]+,[0-9]+$' 20
+wait-idle 30
+mark
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '1 mm'
+wait-idle 30
+key Down
+wait-log '^Value field Fillet Radius: Down stepped 1 mm to 0 mm$' 10
+expect-input-text sets.0.radius '^0 mm$'
+wait-idle 30
+key Down
+wait-log '^Value field Fillet Radius: Down not stepped: 0 mm is at its minimum$' 10
+expect-input-text sets.0.radius '^0 mm$'
+mark
+type-in '^Panel Fillet input sets[.]0[.]end at ' '1 mm'
+wait-idle 30
+key Down
+wait-log '^Value field Fillet End Radius: Down stepped 1 mm to 0 mm$' 10
+expect-input-text sets.0.end '^0 mm$'
+wait-idle 30
+
+# Constant again: the Radius stays above 0 (back to 1 mm, Down keeps it).
+mark
+qt-choice input_sets.0.size 'Constant'
+expect-choice-text sets.0.size '^Constant$'
+wait-idle 30
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '1 mm'
+wait-idle 30
+key Down
+wait-log '^Value field Fillet Radius: Down not stepped: 1 mm is at its minimum$' 10
+expect-input-text sets.0.radius '^1 mm$'
+mark
+button '^Cancel$'
+wait-idle 30
+expect-never 'TestDriver: FAIL'

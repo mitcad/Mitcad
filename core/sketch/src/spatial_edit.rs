@@ -1861,10 +1861,7 @@ impl<'a> SpatialEdit<'a> {
             }
         } else {
             for pair in lines.windows(2) {
-                let relation = ConstraintKind::Perpendicular {
-                    a: pair[0],
-                    b: pair[1],
-                };
+                let relation = ConstraintKind::perpendicular(pair[0], pair[1]);
                 made.constraints.push(self.in_plane(relation, normal)?);
             }
         }

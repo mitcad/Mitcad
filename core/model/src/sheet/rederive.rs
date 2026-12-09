@@ -630,6 +630,9 @@ fn rederive<K: Kernel>(
 #[path = "rederive_bends.rs"]
 mod bends;
 
+// Holes and pockets inside a converted sheet's bends (mitcad#3886).
+pub(super) use bends::{BendHoles, holes_in_bends};
+
 /// A sheet re-derived for an ordinary feature: its state, the body's shape
 /// where it is not the feature's result (a cut across a bend, made normal
 /// to the material), and the warning that says so.

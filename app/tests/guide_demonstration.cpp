@@ -251,6 +251,24 @@ void bindings() {
   CHECK(gestures.value(QStringLiteral("orbit")).toArray() == QJsonArray({gesture("right", {QStringLiteral("ctrl")})}));
   CHECK(gestures.value(QStringLiteral("pan")).toArray().isEmpty());
   CHECK(gestures.value(QStringLiteral("custom")).toBool());
+  // The left and the right button together (mitcad#3864): after the single
+  // buttons, a drag of the mouse's, none of the trackpad's.
+  for (NavigationBinding& binding : settings.customBindings) {
+    if (binding.input == NavigationInput::LeftRightButtons) {
+      binding.action = NavigationAction::Orbit;
+    }
+  }
+  gestures = guideNavigationJson(settings);
+  CHECK(gestures.value(QStringLiteral("orbit")).toArray() ==
+        QJsonArray({gesture("right", {QStringLiteral("ctrl")}), gesture("left+right", {})}));
+  {
+    const QJsonArray mouseOrbit =
+        gestures.value(QStringLiteral("mouse")).toObject().value(QStringLiteral("orbit")).toArray();
+    CHECK(mouseOrbit.size() == 2);
+    CHECK(mouseOrbit.at(1).toObject().value(QStringLiteral("device")).toString() == QStringLiteral("mouse"));
+    CHECK(mouseOrbit.at(1).toObject().value(QStringLiteral("input")).toString() == QStringLiteral("left+right"));
+    CHECK(gestures.value(QStringLiteral("trackpad")).toObject().value(QStringLiteral("orbit")).toArray().isEmpty());
+  }
 
   // A command's keys; none is an empty list.
   const QJsonArray keys =
@@ -294,16 +312,28 @@ void deviceBindings() {
   const QJsonObject pinch = onDevice("trackpad", "pinch", {}, 2);
   NavigationSettings settings;
 
-  // The middle button's scheme: every slide zooms; no trackpad gesture
-  // orbits or pans.
+  // The middle button's scheme: no trackpad gesture orbits. On macOS every
+  // slide zooms; on Windows and Linux the default mapping's plain slide pans
+  // where the touchpad is recognized (mitcad#3794) and a slide with a key
+  // zooms.
   settings.scheme = NavigationScheme::MiddlePan;
   QJsonObject navigation = guideNavigationJson(settings);
   CHECK(deviceGestures(navigation, "mouse", "orbit") == QJsonArray({onDevice("mouse", "middle", {shift})}));
   CHECK(deviceGestures(navigation, "mouse", "pan") == QJsonArray({onDevice("mouse", "middle", {})}));
   CHECK(deviceGestures(navigation, "mouse", "zoom") == QJsonArray({wheel}));
   CHECK(deviceGestures(navigation, "trackpad", "orbit").isEmpty());
+#if defined(Q_OS_MACOS)
   CHECK(deviceGestures(navigation, "trackpad", "pan").isEmpty());
   CHECK(deviceGestures(navigation, "trackpad", "zoom") == QJsonArray({onDevice("trackpad", "slide", {}, 2), pinch}));
+#else
+  CHECK(deviceGestures(navigation, "trackpad", "pan") == QJsonArray({onDevice("trackpad", "slide", {}, 2)}));
+  CHECK(deviceGestures(navigation, "trackpad", "zoom") ==
+        QJsonArray({onDevice("trackpad", "slide", {shift}, 2), onDevice("trackpad", "slide", {ctrl}, 2),
+                    onDevice("trackpad", "slide", {alt}, 2), pinch}));
+#endif
+  // The first form's scroll is the wheel's here (mitcad#3794): it pans
+  // nothing and zooms, as before.
+  CHECK(navigation.value(QStringLiteral("pan")).toArray() == QJsonArray({gesture("middle", {})}));
   // The first form stays as it was.
   CHECK(navigation.value(QStringLiteral("zoom")).toArray() == QJsonArray({gesture("scroll", {})}));
 #if defined(Q_OS_MACOS)

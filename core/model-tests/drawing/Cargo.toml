@@ -19,5 +19,8 @@ mitcad-model-diff = { path = "../../model-diff" }
 serde_json.workspace = true
 mitcad-dwg = { path = "../../dwg", default-features = false }
 mitcad-dxf = { path = "../../dxf" }
+# A template file's zip archive written by Import Template…'s tests
+# (mitcad#3855).
+mitcad-zip = { path = "../../zip" }
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).
 mitcad-model-tests-support = { path = "../support" }

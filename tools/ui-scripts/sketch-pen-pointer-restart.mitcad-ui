@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Sketch pen pointer (mitcad#3911), the start after
+# sketch-pen-pointer.mitcad-ui (which left it off, High-contrast pointer
+# off), with the design opened anew (construction-cursor.json):
+#   1. Kept across the restart: the check box cleared; Sketch1 and
+#      3DSketch1 edited show the arrow, never the pen.
+#   2. Restore Defaults › Current Group (Display) while 3DSketch1 is
+#      edited: on saved again, the pen at once.
+# Preferences is the dialog on Linux.
+# Run by tools/ui-sketch-pen-pointer-test.sh after sketch-pen-pointer.mitcad-ui,
+# with the same settings.
+expect-ever 'View area' 30
+wait-idle
+expect-setting view/sketchPenPointer false
+
+# 1. Kept across the restart.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget sketchPenPointer
+expect-widget-property sketchPenPointer checked false
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Preferences: sketch pen pointer '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Sketch cursor: arrow$'
+wait-idle
+expect-no-log '^Sketch cursor: pen'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]' 30
+wait-log '^Sketch cursor: arrow$'
+wait-log '^3D sketch frame at '
+wait-idle
+expect-no-log '^Sketch cursor: pen'
+
+# 2. Restore Defaults of the Display group: the pen again at once.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Display)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: display$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property sketchPenPointer checked true
+expect-setting view/sketchPenPointer true
+key Escape
+focus-main
+wait-log '^Sketch cursor: pen, hot spot 2,21, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-log '^Sketch cursor: arrow$'
+wait-idle
+expect-never 'TestDriver: FAIL|OCCT view event failed'

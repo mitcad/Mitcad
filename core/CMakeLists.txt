@@ -185,7 +185,11 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Free curves of given geometry: a sketch written to IGES (mitcad#3540).
   kernel/free_curves.rs
   # The order of a split face's pieces: patterns built once (mitcad#3751).
-  kernel/piece_order.rs)
+  kernel/piece_order.rs
+  # Copies glued onto a body: patterns built once (mitcad#3815).
+  kernel/glued_join.rs
+  # Symmetry Check: faces by their mirror images in a plane (mitcad#3867).
+  kernel/symmetry_check.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -458,6 +462,14 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/piece_order.cpp
   cpp/bridge/piece_order.hpp)
+# Copies glued onto a body: patterns built once (mitcad#3815).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/glued_join.cpp
+  cpp/bridge/glued_join.hpp)
+# Symmetry Check: faces by their mirror images in a plane (mitcad#3867).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/symmetry_check.cpp
+  cpp/bridge/symmetry_check.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
@@ -1032,9 +1044,9 @@ if(BUILD_TESTING)
       ENVIRONMENT "${cargo_build_environment}" TIMEOUT 7200 ${cargo_build_alone})
     include("${CMAKE_SOURCE_DIR}/cmake/MacTestScheduling.cmake")
     mitcad_macos_cargo_build(core.cargo_build${suffix})
-    # Through cargo-tests.cmake (2.12.2026, check pipeline plan D3): only
-    # the crates a scoped check changes (MITCAD_DOCTEST_PACKAGES), under the
-    # build's lock of its folder.
+    # Through cargo-tests.cmake (2.12.2026, check pipeline plan D3), under
+    # the build's lock of its folder; a scoped check skips them
+    # (MITCAD_DOCTEST_PACKAGES=none, mitcad#3884), --full runs every crate's.
     # 7200 s like core.cargo_build, not ctest's default 1500 (mitcad#3149):
     # the doctests compile too, each rustc and rustdoc first waiting for its
     # memory at the compile gate (check-all.sh, MITCAD_COMPILE_GATE) while

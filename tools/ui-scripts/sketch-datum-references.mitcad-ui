@@ -21,14 +21,14 @@ wait-idle
 
 # 1. Project of the construction point picked in the view.
 mark
-command sketch.project
-wait-log '^Command Project started' 10
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
 wait-idle
 click-view-point 30,20,25
-wait-log '^Project Geometry: 1 point' 10
-wait-log '^Preview Project: ok' 30
+wait-log '^Project with Options… Geometry: 1 point' 10
+wait-log '^Preview Project with Options…: ok' 30
 wait-idle
-expect-no-log '^Panel Project error: '
+expect-no-log '^Panel Project with Options… error: '
 mark
 key Return
 wait-log '^Projected 1 item\(s\): .*F1' 30
@@ -36,15 +36,15 @@ wait-idle
 
 # 2. Project of the construction axis picked on its Browser row.
 mark
-command sketch.project
-wait-log '^Command Project started' 10
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
 wait-idle
 expect-ever '^Browser Root/Construction/Axis1 at ' 30
 click-logged '^Browser Root/Construction/Axis1 at '
-wait-log '^Project Geometry: 1 axis' 10
-wait-log '^Preview Project: ok' 30
+wait-log '^Project with Options… Geometry: 1 axis' 10
+wait-log '^Preview Project with Options…: ok' 30
 wait-idle
-expect-no-log '^Panel Project error: '
+expect-no-log '^Panel Project with Options… error: '
 mark
 key Return
 wait-log '^Projected 1 item\(s\): .*F2' 30

@@ -464,9 +464,10 @@ fn a_copied_library_box_keeps_its_hinge_as_an_assembled_component_does() {
     assert!(doc.assembly().occurrence(base).unwrap().grounded);
     let joints = joints_of(&doc, copy);
     assert_eq!(joints.len(), 1, "{joints:?}");
-    // A copy's features take default names, as any copy's do (copy.rs).
+    // A copy's features keep the design's names, as any copy's do
+    // (copy.rs, mitcad#3831).
     let hinge = joints[0];
-    assert_eq!(doc.feature(hinge).unwrap().name, "Joint1");
+    assert_eq!(doc.feature(hinge).unwrap().name, "Hinge");
     assert_near(tip(&doc, occurrence, lid), [10.0, 0.0, 10.0], "closed");
 
     // Editable: driven as any joint, within its limits.

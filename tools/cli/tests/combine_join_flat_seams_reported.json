@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #1333's design (mitcad#3825; saved with MitCad 0.83.0, opened with --open, never committed; tools/cli/combine-join-flat-seams-reported-test.cmake): a folding stand of two hinged halves, 8 mm thick (z 0..8), 40 wide (y -20..20). Sketch1 (XZ) holds the two plates x -40..0 and 0..40 and the hinge circle R8 at x = 0, z = 8. Body1 (F2.b0, pink) is the left plate with the middle knuckle and the pin, Body2 (F6.b0, yellow) the right plate with the two outer knuckles (Combine1 cuts Body1 out of it); OffsetFace1 to OffsetFace4 open the hinge clearances. Mirror1 (F12) mirrors both bodies in XZ and joins each to its image (y -20..0 to 0..20). Extrude5 (F14, Body3) extends Body1 from x = -40 to -98.3 against Body1's own top and bottom; Mirror2 (F15, Body4) mirrors it in YZ, x 40..98.3. Combine2 (F16) joins Body3 to Body1 and Combine3 (F17) Body4 to Body2."},
+  {"comment": "The report: two lines across Body2's flat faces, one at y = 0 from the hinge to x = 40 (where Mirror1 joined Body2 and its image) and one at x = 40 across the whole width (where Combine3 joined Body4). Both lie between faces of one solid on one plane, so neither is a real boundary. Before mitcad#3825 the union Combine Join makes kept such faces apart where OCCT's exact face merge did not join them."},
+  {"comment": "Every feature built again from the start, without stored results."},
+  {"cmd": "recompute", "all": true},
+  {"expect": {"bodies": 2}},
+  {"expect": {"query": {"query": "feature", "uid": "F12"}, "result": {"status": "ok", "level": null}}},
+  {"expect": {"query": {"query": "feature", "uid": "F16"}, "result": {"status": "ok", "level": null}}},
+  {"expect": {"query": {"query": "feature", "uid": "F17"}, "result": {"status": "ok", "level": null}}},
+  {"comment": "Body2's bottom (z = 0): one face over the plate, its mirror image and Body4, holding the names of all three, without either line."},
+  {"expect": {"query": {"query": "faces", "body": "F6.b0", "normal": [0, 0, -1], "normal_tolerance": 0.001}, "result": {"total": 1}}},
+  {"expect": {"query": {"query": "faces", "body": "F6.b0", "normal": [0, 0, -1], "normal_tolerance": 0.001}, "result": {"faces": [{"names": ["F12:inst1(F6:side(c10[c1+c2+c19,c24]))", "F12:inst1(F6:side(c10[c24,c11]))", "F12:inst1(F6:side(c1[c21,c2+c10+c19]))", "F15:inst1(F14:end(r{c15[c34,c18],c18[c15,c20],c20[c18,c22],c22[c20,c24],c24[c22,c26],c26[c24,c28],c28[c26,c30],c30[c28,c32],c32[c30,c34],c34[c32,c15]}))", "F6:side(c10[c1+c2+c19,c24])", "F6:side(c10[c24,c11])", "F6:side(c1[c21,c2+c10+c19])"]}]}}},
+  {"comment": "Body2's top (z = 8) still comes in three faces (mitcad#3880): OffsetFace1 moves the outer knuckles' end faces from y = 10 to 10.3 and widens the cut round the middle knuckle to R8.3, but the offset makes no edge between the top face and the moved end face; it closes the 0.3 mm step with one vertex of 0.225 mm tolerance, and the join leaves the top's faces apart through it. Its checks of one face facing +z on each body come with mitcad#3880."},
+  {"comment": "The material as designed: each body from its far end to the far side of the hinge circle (R8 about x = 0, z = 8), the whole width, and the two halves still apart (the hinge clearances kept: no overlap)."},
+  {"expect": {"body": "F6.b0", "bbox": {"min": [-8, -20, 0], "max": [98.3, 20, 16]}, "tolerance": 0.01}},
+  {"expect": {"body": "F2.b0", "bbox": {"min": [-98.3, -20, 0], "max": [8, 20, 16]}, "tolerance": 0.01}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F2.b0", "F6.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+]

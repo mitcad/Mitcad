@@ -7,8 +7,9 @@
 //! Environment Map (mitcad#2517, `surface_analyses.rs`), accessibility
 //! analyses (mitcad#2638, `accessibility_analyses.rs`), interference
 //! checks (mitcad#2664), thickness analyses (mitcad#2639,
-//! `thickness_analysis.rs`) and curvature combs (mitcad#3636,
-//! `curvature_comb_analysis.rs`), listed in the
+//! `thickness_analysis.rs`), curvature combs (mitcad#3636,
+//! `curvature_comb_analysis.rs`) and symmetry checks (mitcad#3867,
+//! `symmetry_analysis.rs`), listed in the
 //! browser's Analysis folder and saved in the design file. They change no
 //! geometry: adding, editing, renaming, showing, hiding and deleting one is
 //! an undo step that recomputes nothing.
@@ -97,6 +98,9 @@ pub enum AnalysisDef {
     /// bends and the portions under a radius limit (mitcad#3636,
     /// `curvature_comb_analysis.rs`).
     CurvatureComb(super::CurvatureCombAnalysis),
+    /// Solid bodies' faces by how their mirror images in a plane lie on
+    /// the same body's faces (mitcad#3867, `symmetry_analysis.rs`).
+    Symmetry(super::SymmetryAnalysis),
 }
 
 impl AnalysisDef {
@@ -124,6 +128,7 @@ impl AnalysisDef {
             Self::Interference(_) => "Interference",
             Self::Thickness(_) => "Thickness",
             Self::CurvatureComb(_) => "CurvatureComb",
+            Self::Symmetry(_) => "Symmetry",
         }
     }
 }
@@ -852,6 +857,12 @@ impl Analysis {
             AnalysisDef::CurvatureComb(comb) => {
                 comb.check().map_err(|e| format!("{}: {e}", self.name))?;
             }
+            // mitcad#3867
+            AnalysisDef::Symmetry(symmetry) => {
+                symmetry
+                    .check()
+                    .map_err(|e| format!("{}: {e}", self.name))?;
+            }
         }
         Ok(())
     }
@@ -1178,6 +1189,19 @@ impl<K: Kernel> Document<K> {
                                 value["error"] = json!(error);
                             }
                         }
+                        // The plane of symmetry at the marker, or why a
+                        // body or a reference is not there, or why the
+                        // classes could not be computed (mitcad#3867); the
+                        // classes are the `symmetry_check` query's.
+                        AnalysisDef::Symmetry(symmetry) => match self.symmetry_plane(symmetry) {
+                            Ok(plane) => {
+                                value["plane"] = plane.json();
+                                if let Some(error) = self.symmetry_failure(symmetry, &plane) {
+                                    value["error"] = json!(error);
+                                }
+                            }
+                            Err(error) => value["error"] = json!(error),
+                        },
                     }
                     value
                 })
@@ -1243,6 +1267,11 @@ impl<K: Kernel> Document<K> {
             AnalysisDef::CurvatureComb(comb) => {
                 self.curvature_comb_check(comb)
                     .map_err(|e| invalid(format!("the curvature comb: {e}")))?;
+            }
+            // mitcad#3867
+            AnalysisDef::Symmetry(symmetry) => {
+                self.symmetry_plane(symmetry)
+                    .map_err(|e| invalid(format!("the symmetry check: {e}")))?;
             }
         }
         Ok(())

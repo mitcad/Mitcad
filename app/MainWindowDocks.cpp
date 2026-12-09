@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The Docked layout's docks kept between starts (mitcad#2070, GitHub
 // mitcad/Mitcad#451, framework/DockState.hpp): saved at quit beside the
-// window's place, restored in the first window of the next start, the kept
-// arrangement with its floating docks docked in a new window, and the
+// window's place, restored in the first window of the next start, the
+// arrangement of the window it opens from in a new window, its floating
+// docks at their places (mitcad#3900), and the
 // default arrangement again with Restore Default Layout. The model's docks
 // hidden while a drawing is open (mitcad#2082).
 #include "MainWindow.hpp"
@@ -154,19 +155,24 @@ void MainWindow::restoreDockArrangement(bool first, MainWindow* from) {
   // Another window takes the arrangement of the window it opens from, as it
   // is now; the first window the one kept at the last quit.
   const bool fromWindow = !first && from != nullptr && from != this && from->keepsDockArrangement();
-  QStringList shownOutside;
-  if (fromWindow) {
-    shownOutside = from->m_startHiddenDocks;
-    shownOutside << from->m_renderHiddenDocks;
-    shownOutside << from->m_drawingHiddenDocks;
-  }
-  const KeptDockState kept = fromWindow ? dockStateOf(*from, from->dockArrangementLeftOut(), shownOutside)
-                                        : savedDockState(QSettings());
+  // The docks the window it opens from shows count as shown, also those its
+  // page (Start, Render, a drawing) hides and the floating ones its tab hid
+  // as this window's tab took its place, or the active design's cover
+  // (mitcad#3900, GitHub mitcad/Mitcad#1351): a new design opened beside
+  // another has its panels shown, not only ticked off in View › Panels.
+  const KeptDockState kept = fromWindow
+                                 ? dockStateOf(*from, from->dockArrangementLeftOut(), from->docksShownOutside())
+                                 : savedDockState(QSettings());
   if (!kept.valid()) {
     qInfo().noquote() << QStringLiteral("Dock state: none saved, the default arrangement");
     return;
   }
-  applyKeptDocks(kept, first, QStringLiteral("Dock state"));
+  // Its floating docks float where the other window's are, on a second
+  // monitor too (mitcad#3900): the active design's panels in sight, the
+  // other design's hidden with its tab or under them (setPagePanelsShown,
+  // coverFloatingPanels, mitcad#3634). One whose place is no longer wholly
+  // on a connected screen is docked, as at a start.
+  applyKeptDocks(kept, first || fromWindow, QStringLiteral("Dock state"));
 }
 
 bool MainWindow::applyKeptDocks(const KeptDockState& kept, bool keepFloating, const QString& label) {

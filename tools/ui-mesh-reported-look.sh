@@ -44,7 +44,12 @@ for _ in $(seq 1 9000); do
   sleep 0.2
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'mesh reported look driver timed out'; exit 1; }
-wait "$UI_RUNNER" || { tail -n 60 "$UI_LOG" >&2; exit 1; }
+wait "$UI_RUNNER" || {
+  # A refused conversion names its reason before the log's end.
+  grep -E '^Insert Mesh (converted|did not convert)' "$UI_LOG" >&2
+  tail -n 60 "$UI_LOG" >&2
+  exit 1
+}
 ui_expect_log 'TestDriver: done' 'the pictures were taken'
 grep -E '^View mesh shading |^View mesh body |^Imported reported|^Insert Mesh (converted|: )' "$UI_LOG"
 for picture in "$DIR"/mesh-*.png "$DIR"/solid-*.png; do

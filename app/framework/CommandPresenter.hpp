@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <QPoint>
+#include <QRect>
 #include <QString>
 
 #include "Command.hpp"
@@ -148,7 +149,20 @@ public:
   // or a callout row of Measure's readout, by the key the rows hover by),
   // drawn as hovered; empty: none. A frontend without rows ignores it.
   virtual void setResultHighlighted(const QString& /*key*/) {}
+  // The input whose arrow the pointer is on in the 3D view (mitcad#3833),
+  // by its scoped key ("distance", "<list>.<row>.<id>"): its row drawn as
+  // hovered (docs/ui-conventions.md, "17. States": HoverFill) while the
+  // row shows; empty: none. Changes neither the keyboard focus, a
+  // field's text or selection, a folded section, the scroll position nor
+  // the panel's size. A frontend without it ignores it.
+  virtual void setInputHighlighted(const QString& /*key*/) {}
   virtual void setOkEnabled(bool enabled) = 0;
+  // What the panel shows of its OK button (Close in a panel that only
+  // shows something), and of the whole panel, now, in global (screen)
+  // coordinates (mitcad#3862: a tutorial step's OK target, its callout kept
+  // clear of the panel). Null when not shown or the frontend cannot tell.
+  virtual QRect okShownRect() const { return QRect(); }
+  virtual QRect shownRect() const { return QRect(); }
   virtual QColor colorOf(const QString& key) const = 0;
   virtual bool focusFirstValue() = 0;
   virtual bool focusValue(const QString& key) = 0;
@@ -167,6 +181,25 @@ public:
   // "key=value" for a choice's button. None when the input is not shown or
   // the frontend cannot tell.
   virtual std::optional<QPoint> inputPlace(const QString& /*key*/) const { return std::nullopt; }
+  // What the panel shows of input `key`'s control ("key", or "key=value"
+  // for a choice's button) now, in global (screen) coordinates: the control
+  // clipped by the panel's page and whatever it lies in (mitcad#3801, a
+  // tutorial step's target). Null when the input is not shown, lies in a
+  // folded section, is scrolled out of the page's view, or the frontend
+  // cannot tell.
+  virtual QRect inputShownRect(const QString& /*key*/) const { return QRect(); }
+  // Scrolls the panel's page as little as it takes to show input `key`
+  // whole (mitcad#3801: once as a tutorial step on it starts). True when
+  // the panel shows the input (in view already or scrolled into it now);
+  // false when it does not (no such input, hidden, in a folded section) or
+  // the frontend cannot tell, and then nothing scrolls.
+  virtual bool revealInputInView(const QString& /*key*/) { return false; }
+  // Value input `key` is being edited in a value editor over the 3D view
+  // (mitcad#3828): its label (with its parameter's name, "Distance (d4)")
+  // shows so while `on`; false clears it. One input at a time. A frontend
+  // without labels ignores it. Not setInputHighlighted (mitcad#3833), the
+  // row of the arrow the pointer is on.
+  virtual void setInputEditedInView(const QString& /*key*/, bool /*on*/) {}
 
 private:
   Actions m_actions;

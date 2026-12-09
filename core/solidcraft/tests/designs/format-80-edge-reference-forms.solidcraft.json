@@ -1,0 +1,68 @@
+{
+  "format": "solidcraft/80",
+  "name": "Format 80 reference forms on edges",
+  "units": "mm",
+  "params": [],
+  "features": [
+    {
+      "id": 1, "name": "BaseBlock", "type": "box", "body_names": ["Base"],
+      "param_names": ["d1", "d2", "d3"],
+      "corner": [0, 0, 0], "length": "20", "width": "10", "height": "10",
+      "operation": "new_body", "least_face_piece_order": true
+    },
+    {
+      "id": 2, "name": "Across", "type": "construction_plane",
+      "plane": {"type": "square_to_line",
+        "line": {"type": "edge", "at": [10.0, 0.0, 0.0]},
+        "point": {"type": "point", "p": [25.0, 5.0, 5.0]}}
+    },
+    {
+      "id": 3, "name": "MirrorAcross", "type": "mirror", "body_names": ["AcrossCopy"],
+      "features": [], "bodies": ["Base"],
+      "plane": {"type": "construction", "feature": 2},
+      "combine": false
+    },
+    {
+      "id": 4, "name": "RodSketch", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [0.0, 20.0]},
+          {"id": "p2", "pos": [10.0, 20.0]},
+          {"id": "p3", "pos": [10.0, 25.0]},
+          {"id": "p4", "pos": [10.0, 30.0]},
+          {"id": "p5", "pos": [0.0, 30.0]}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2},
+          {"id": "a1", "type": "arc", "c": 3, "a": 2, "b": 4},
+          {"id": "l2", "type": "line", "a": 4, "b": 5},
+          {"id": "l3", "type": "line", "a": 5, "b": 1}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": 5, "name": "Rod", "type": "extrude", "body_names": ["Rod"],
+      "param_names": ["d4"],
+      "sketch": 4, "profiles": {"type": "all"},
+      "extent": {"distance": "4", "direction": "positive"},
+      "operation": "new_body"
+    },
+    {
+      "id": 6, "name": "Chained", "type": "construction_plane",
+      "param_names": ["d5"],
+      "plane": {"type": "along_path",
+        "path": {"type": "edge", "at": [5.0, 20.0, 4.0]},
+        "t": "0.5", "chain": true}
+    },
+    {
+      "id": 7, "name": "MirrorChained", "type": "mirror", "body_names": ["ChainCopy"],
+      "features": [], "bodies": ["Base"],
+      "plane": {"type": "construction", "feature": 6},
+      "combine": false
+    }
+  ],
+  "next_id": 8
+}

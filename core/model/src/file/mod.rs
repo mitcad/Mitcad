@@ -166,7 +166,9 @@
 //! `thickness` with `bodies`, `minimum`, `maximum`, `rules`, `scale`,
 //! mitcad#2639; `curvature_comb` with `curves` (each `{"sketch",
 //! "curve"}` or `{"body", "edge"}`, with `occurrence`), `teeth`, `size`,
-//! `limit`, mitcad#3636).
+//! `limit`, mitcad#3636; `symmetry` with `bodies`, `mode` (`reference`,
+//! `faces`, `points`), `references`, `occurrences` (left out when none
+//! has one), `tolerance`, mitcad#3867).
 //!
 //! Motion studies and contact sets (mitcad#454), when there are any:
 //! `motion_studies` (`name`, `steps`, `keys`: `joint`, `motion`, `points`
@@ -246,6 +248,12 @@
 //! occurrence's own value (mitcad#3705), `parameters`: each `{"name", "value"}` or
 //! `{"name", "text"}`), see [`crate::assembly_positions`]. A projection's
 //! `link` names one by its `position` id.
+//!
+//! Names given by text formulas (mitcad#3861), when there are any:
+//! `name_formulas`, with `components` (formulas by component uid, `C0` the
+//! root's) and `bodies` (formulas by body uid), each left out when empty.
+//! The components' and bodies' names are saved as they are too; a formula
+//! gives its name again only at the next change of what it reads.
 //!
 //! Point clouds (mitcad#2240), when there are any: `point_clouds` (`name`,
 //! `"visible": false`, `occurrence`, `placement` (`linear`, `translation`)

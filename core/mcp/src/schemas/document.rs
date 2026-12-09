@@ -416,10 +416,26 @@ fn analysis_def() -> Value {
         "required": ["type", "curves"],
         "additionalProperties": false
     });
+    // Symmetry Check (mitcad#3867): its classes and areas come from the
+    // symmetry_check query.
+    let symmetry = json!({
+        "type": "object",
+        "description": "Symmetry Check: each face of solid bodies symmetric, asymmetric or unique by how its mirror image in a plane lies within the tolerance of the same body's faces; the classes and areas come from the symmetry_check query with the same fields",
+        "properties": {
+            "type": {"const": "symmetry"},
+            "bodies": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The solid bodies checked, each against its own faces (uids, F2.b0)"},
+            "mode": {"enum": ["reference", "faces", "points"], "default": "reference", "description": "reference: one origin or construction plane or planar face; faces: the plane between two parallel planar faces; points: the plane square to the line between two points, through its middle"},
+            "references": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": ["string", "object"]}, "description": "One plane reference (reference), two face references {\"body\", \"face\"} (faces) or two point references: vertices {\"body\", \"vertex\"}, construction points \"F5\" or sketch points {\"sketch\", \"point\"} (points)"},
+            "occurrences": {"type": "array", "items": {"type": ["string", "null"]}, "description": "Each reference's occurrence, a path from the root (O1/O4), or null"},
+            "tolerance": {"type": "number", "minimum": 0.0001, "default": 0.01, "description": "The largest distance from a face point's mirror image to the body's faces that still matches, mm"}
+        },
+        "required": ["type", "bodies", "references"],
+        "additionalProperties": false
+    });
     json!({
         "type": "object",
-        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness or curvature_comb",
-        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb]
+        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb or symmetry",
+        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb, symmetry]
     })
 }
 
@@ -443,13 +459,17 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "reorder_feature", "uid": "F4", "index": 1}]
         }),
         "rename_body" => json!({
-            "description": "Renames a body.",
+            "description": "Renames a body, by a name or by a text formula (one of the two). A name takes off the body's formula; a formula's value becomes the name and follows its parameters. Result: name.",
             "properties": {
                 "uid": body("The body"),
-                "name": {"type": "string", "minLength": 1, "description": "Its new name"}
+                "name": {"type": "string", "minLength": 1, "description": "Its new name (unique in its component); leave out with formula"},
+                "formula": text("A text formula giving the name, e.g. concat(Wood; ' top'): refused when it cannot be evaluated, gives an empty name or one another body of the component has; leave out with name")
             },
-            "required": ["uid", "name"],
-            "examples": [{"cmd": "rename_body", "uid": "F2.b0", "name": "Lid"}]
+            "required": ["uid"],
+            "examples": [
+                {"cmd": "rename_body", "uid": "F2.b0", "name": "Lid"},
+                {"cmd": "rename_body", "uid": "F2.b0", "formula": "'Lid ' & Width"}
+            ]
         }),
         "set_marker" => json!({
             "description": "Moves the timeline marker: the features from position on are rolled back.",
@@ -684,10 +704,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "rename_group", "name": "Base", "new_name": "Housing"}]
         }),
         "add_analysis" => json!({
-            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility or thickness analysis or a curvature comb, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
+            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility or thickness analysis, a curvature comb or a symmetry check, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
             "properties": {
                 "def": analysis_def(),
-                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n>, Thickness<n> or CurvatureComb<n> when left out")
+                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n>, Thickness<n>, CurvatureComb<n> or Symmetry<n> when left out")
             },
             "required": ["def"],
             "examples": [
@@ -699,7 +719,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 {"cmd": "add_analysis", "def": {"type": "curvature", "bodies": ["F2.b0"], "kind": "mean"}},
                 {"cmd": "add_analysis", "def": {"type": "accessibility", "bodies": ["F2.b0"], "direction": "xy", "tool_radius": 3}},
                 {"cmd": "add_analysis", "def": {"type": "interference", "bodies": ["F2.b0", "F4.b0"]}},
-                {"cmd": "add_analysis", "def": {"type": "thickness", "bodies": ["F2.b0"], "minimum": 1.5, "maximum": 4, "scale": "limits"}}
+                {"cmd": "add_analysis", "def": {"type": "thickness", "bodies": ["F2.b0"], "minimum": 1.5, "maximum": 4, "scale": "limits"}},
+                {"cmd": "add_analysis", "def": {"type": "symmetry", "bodies": ["F2.b0"], "mode": "reference", "references": ["yz"], "tolerance": 0.01}}
             ]
         }),
         "edit_analysis" => json!({

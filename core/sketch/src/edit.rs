@@ -48,6 +48,10 @@ pub struct EditReport {
     /// The id of the step that recorded what the edit made (mitcad#1750,
     /// `steps.rs`), set by the document.
     pub step: Option<u32>,
+    /// The sketch's entities a projection used instead of making new ones
+    /// (mitcad#3836, [`crate::project::Joined::reused`]): Project's picks
+    /// keep them when another pick is taken back.
+    pub reused: Vec<Ref>,
 }
 
 /// A dimension's own parameter kept as a user parameter (mitcad#1535):
@@ -210,7 +214,19 @@ pub struct SketchEdit<'a> {
     /// (a new value, activated): a refusal counts them as the change, not
     /// as what blocks it (mitcad#1566).
     pub changing: Vec<ConstraintUid>,
+    /// Where the sketch lies (mitcad#3907): its frame and, on a curved
+    /// face, the map onto the face ([`Self::set_space`]). A refusal's
+    /// places at sketch points ([`Self::point_place`]) are put there; the
+    /// XY plane when not set.
+    space: Option<SketchSpace>,
 }
+
+/// A sketch's frame and, for a sketch on a curved face, the map of its
+/// points onto the face (mitcad#3907).
+type SketchSpace = (
+    crate::profile::SketchFrame,
+    Option<std::sync::Arc<mitcad_model_base::developed::Development>>,
+);
 
 impl<'a> SketchEdit<'a> {
     pub fn new(
@@ -236,7 +252,31 @@ impl<'a> SketchEdit<'a> {
             dragged: None,
             change: conflict::Change::Other,
             changing: Vec::new(),
+            space: None,
         }
+    }
+
+    /// Where the sketch lies, as its last evaluation placed it
+    /// (mitcad#3907): its frame and, on a curved face, the map onto the
+    /// face. A refusal's places at sketch points are painted there.
+    pub fn set_space(
+        &mut self,
+        frame: crate::profile::SketchFrame,
+        developed: Option<std::sync::Arc<mitcad_model_base::developed::Development>>,
+    ) {
+        self.space = Some((frame, developed));
+    }
+
+    /// A refusal's place at the sketch point `at` (mitcad#3907): where it
+    /// lies in its component, by the sketch's frame ([`Self::set_space`]),
+    /// painted while the pointer is over the message.
+    pub(crate) fn point_place(&self, at: [f64; 2]) -> mitcad_model_base::notice::NoticePlace {
+        let point = match &self.space {
+            Some((_, Some(developed))) => developed.point(at),
+            Some((frame, None)) => frame.point(at),
+            None => [at[0], at[1], 0.0],
+        };
+        mitcad_model_base::notice::NoticePlace::point(point)
     }
 
     /// Use the current linked source joins for Offset.
@@ -396,6 +436,50 @@ impl<'a> SketchEdit<'a> {
         id
     }
 
+    // Perpendicular to a spline at the picked place (mitcad#3946).
+    /// `kind` with the place `near` (sketch coordinates) where it was
+    /// picked: a Perpendicular of a line and a spline, or of a line and a
+    /// curve a derived offset computes, gets as its `at` the parameter of
+    /// that curve's point nearest `near`, the curve as the sketch solves
+    /// now. Any other constraint, one with its `at` given, and one on a
+    /// sketch that does not solve now come back as they are.
+    pub fn picked_place(&self, kind: ConstraintKind, near: [f64; 2]) -> ConstraintKind {
+        let ConstraintKind::Perpendicular { a, b, at: None } = kind else {
+            return kind;
+        };
+        let line = |u: EntityUid| {
+            matches!(
+                self.def.entity(u).map(|e| &e.kind),
+                Some(EntityKind::Line { .. })
+            )
+        };
+        let curve = match (line(a), line(b)) {
+            (true, false) => b,
+            (false, true) => a,
+            _ => return kind,
+        };
+        let spline = matches!(
+            self.def.entity(curve).map(|e| &e.kind),
+            Some(EntityKind::Spline { .. } | EntityKind::FittedSpline { .. })
+        );
+        let computed = || {
+            let index = super::EntityIndex::new(&self.def.entities);
+            crate::offset::derived_entities(&self.def.offsets, &index).contains(&curve)
+        };
+        if !(spline || computed()) || !(near[0].is_finite() && near[1].is_finite()) {
+            return kind;
+        }
+        let Some(shown) = self
+            .solved()
+            .ok()
+            .and_then(|s| s.curves.get(&curve).cloned())
+        else {
+            return kind;
+        };
+        let (t, _) = shown.closest(near);
+        ConstraintKind::Perpendicular { a, b, at: Some(t) }
+    }
+
     /// The current geometry solved with the current values. A conflict is
     /// told as [`SketchEdit::refusal`] tells it, every user constraint and
     /// dimension of it named.
@@ -538,6 +622,10 @@ impl<'a> SketchEdit<'a> {
         // A handle the spline does not have is refused in words before any
         // solve with it (mitcad#3619).
         self.def.check_new_dimension(id, &kind)?;
+        // A full circle's inside tangent distance keeps the side of the
+        // line its cap is on (mitcad#3971).
+        let mut kind = kind;
+        self.place_circle_cap(&mut kind, None);
         let mut dimension: Dimension<ParamId> = Dimension::new(id, kind, None);
         if !driven {
             let measured;

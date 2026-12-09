@@ -17,7 +17,7 @@ use mitcad_vec3::{cross, unit_above, unit_div_above};
 use crate::geometry::Curve2;
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::KernelError;
-use crate::kernel::{FontRequest, Kernel};
+use crate::kernel::{FontGlyphs, FontRequest, Kernel};
 use crate::legacy::{LegacyShape, convert};
 use crate::offset::{self, SketchOffset, derived_entities};
 use crate::parameters::ParamId;
@@ -445,6 +445,13 @@ pub struct SketchDef<P = ParamId> {
     /// entities keep their last geometry until an explicit update.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assembly_projections: Vec<crate::assembly_projection::AssemblyProjection>,
+    /// Projections with Projection Link off whose source is remembered
+    /// (mitcad#3836, `projection_link.rs`): their entities are fixed
+    /// reference geometry that keeps its place, as an unlinked
+    /// projection's, and Projection Link on moves the record back to
+    /// `projections`, so that they follow the same source again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unlinked_projections: Vec<Projection>,
 }
 
 impl<P> Default for SketchDef<P> {
@@ -468,6 +475,7 @@ impl<P> Default for SketchDef<P> {
             equations: Vec::new(),
             origin: None,
             assembly_projections: Vec::new(),
+            unlinked_projections: Vec::new(),
         }
     }
 }
@@ -523,6 +531,9 @@ struct SketchDefIn<P> {
     /// None in designs saved before mitcad#3496.
     #[serde(default)]
     assembly_projections: Vec<crate::assembly_projection::AssemblyProjection>,
+    /// None in designs saved before mitcad#3836.
+    #[serde(default)]
+    unlinked_projections: Vec<Projection>,
 }
 
 impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
@@ -548,6 +559,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
             equations: def.equations,
             origin: def.origin,
             assembly_projections: def.assembly_projections,
+            unlinked_projections: def.unlinked_projections,
         };
         if !def.shapes.is_empty() {
             if !sketch.entities.is_empty() || !sketch.dimensions.is_empty() {
@@ -956,6 +968,7 @@ impl<P> SketchDef<P> {
             equations: self.equations.clone(),
             origin: self.origin.clone(),
             assembly_projections: self.assembly_projections.clone(),
+            unlinked_projections: self.unlinked_projections.clone(),
         })
     }
 
@@ -1522,8 +1535,9 @@ impl SketchDef {
     }
 
     /// The texts laid out with the kernel's fonts, or with the outlines
-    /// stored with a text whose font is not installed. Without font support
-    /// (a test kernel) the texts have no outlines.
+    /// stored with a text whose font is not installed, or with the design's
+    /// own outlines ([`crate::StoredGlyphs::own`], mitcad#3875). Without
+    /// font support (a test kernel) the texts have no outlines.
     pub fn text_outlines<K: Kernel + ?Sized>(
         &self,
         solved: &Solved,
@@ -1545,8 +1559,11 @@ impl SketchDef {
                 continue;
             }
             // Right-to-left and joined scripts in an installed font: shaped
-            // from the font's file (mitcad#473).
-            if crate::fonts::needs_shaping(&t.text)
+            // from the font's file (mitcad#473); not where the design's own
+            // outlines stand in (mitcad#3875).
+            let own = t.glyphs.as_ref().is_some_and(|g| g.own && g.fit(t));
+            if !own
+                && crate::fonts::needs_shaping(&t.text)
                 && let Ok(source) = kernel.font_source(&text::request(t))
                 && let Ok(font) =
                     crate::fonts::FontData::read(std::path::Path::new(&source.path), source.index)
@@ -1556,58 +1573,9 @@ impl SketchDef {
                 out.push(text::layout(t, &glyphs, &solved.points, &solved.curves)?);
                 continue;
             }
-            let mut glyphs = match kernel.font_glyphs(&text::request(t)) {
-                Ok(glyphs) => glyphs,
-                Err(KernelError::Unsupported(_)) => return Ok(Vec::new()),
-                Err(e) => return Err(format!("text t{}: {e}", t.id.0)),
+            let Some(glyphs) = installed_glyphs(t, kernel)? else {
+                return Ok(Vec::new());
             };
-            if t.cap_height && glyphs.cap_height <= 0.0 {
-                // The font's capital height: the top of an A (the glyph the file's own scale
-                // follows: its apex is flat in a sans-serif face, but reaches the
-                // serif overshoot of a roman one, 1387 against 1356 units for an H).
-                let request = FontRequest {
-                    text: "A",
-                    ..text::request(t)
-                };
-                glyphs.cap_height = kernel
-                    .font_glyphs(&request)
-                    .map_err(|e| format!("text t{}: {e}", t.id.0))?
-                    .glyphs
-                    .first()
-                    .into_iter()
-                    .flat_map(|g| g.contours.iter().flatten().flatten())
-                    .map(|p| p[1])
-                    .fold(0.0, f64::max);
-            }
-            // Without kerning (mitcad#1177): each character's advance is
-            // its own, as the font gives it for the character alone.
-            if t.no_kerning {
-                let mut own: BTreeMap<char, f64> = BTreeMap::new();
-                for (c, g) in t.text.chars().zip(glyphs.glyphs.iter_mut()) {
-                    if c == '\n' {
-                        continue;
-                    }
-                    let advance = match own.get(&c) {
-                        Some(a) => *a,
-                        None => {
-                            let one = c.to_string();
-                            let request = FontRequest {
-                                text: &one,
-                                ..text::request(t)
-                            };
-                            let a = kernel
-                                .font_glyphs(&request)
-                                .map_err(|e| format!("text t{}: {e}", t.id.0))?
-                                .glyphs
-                                .first()
-                                .map_or(g.advance, |alone| alone.advance);
-                            own.insert(c, a);
-                            a
-                        }
-                    };
-                    g.advance = advance;
-                }
-            }
             // The outlines the file stored with the text while its font is
             // missing (mitcad#416).
             let stored = text::stored_glyphs(t, &glyphs);
@@ -1618,10 +1586,82 @@ impl SketchDef {
                 &solved.curves,
             )?;
             outline.stored = stored.is_some();
+            // One curve per edge of the file's own outlines (mitcad#3875).
+            if outline.stored
+                && let Some(g) = &t.glyphs
+            {
+                text::join_runs(&mut outline, g);
+            }
             out.push(outline);
         }
         Ok(out)
     }
+}
+
+/// The glyphs of a text in its installed font as the kernel gives them
+/// (or the substitute font's, `fallback`, when it is not installed), with
+/// the capitals' height a `cap_height` text needs and each character's own
+/// advance for a text without kerning: what [`SketchDef::text_outlines`]
+/// lays a text out with when no stored outlines stand in. None without
+/// font support (a test kernel). The `.f3d` import compares a file's own
+/// letters with these (mitcad#3875).
+pub fn installed_glyphs<K: Kernel + ?Sized>(
+    t: &SketchText,
+    kernel: &K,
+) -> Result<Option<FontGlyphs>, String> {
+    let mut glyphs = match kernel.font_glyphs(&text::request(t)) {
+        Ok(glyphs) => glyphs,
+        Err(KernelError::Unsupported(_)) => return Ok(None),
+        Err(e) => return Err(format!("text t{}: {e}", t.id.0)),
+    };
+    if t.cap_height && glyphs.cap_height <= 0.0 {
+        // The font's capital height: the top of an A (the glyph the file's own scale
+        // follows: its apex is flat in a sans-serif face, but reaches the
+        // serif overshoot of a roman one, 1387 against 1356 units for an H).
+        let request = FontRequest {
+            text: "A",
+            ..text::request(t)
+        };
+        glyphs.cap_height = kernel
+            .font_glyphs(&request)
+            .map_err(|e| format!("text t{}: {e}", t.id.0))?
+            .glyphs
+            .first()
+            .into_iter()
+            .flat_map(|g| g.contours.iter().flatten().flatten())
+            .map(|p| p[1])
+            .fold(0.0, f64::max);
+    }
+    // Without kerning (mitcad#1177): each character's advance is
+    // its own, as the font gives it for the character alone.
+    if t.no_kerning {
+        let mut own: BTreeMap<char, f64> = BTreeMap::new();
+        for (c, g) in t.text.chars().zip(glyphs.glyphs.iter_mut()) {
+            if c == '\n' {
+                continue;
+            }
+            let advance = match own.get(&c) {
+                Some(a) => *a,
+                None => {
+                    let one = c.to_string();
+                    let request = FontRequest {
+                        text: &one,
+                        ..text::request(t)
+                    };
+                    let a = kernel
+                        .font_glyphs(&request)
+                        .map_err(|e| format!("text t{}: {e}", t.id.0))?
+                        .glyphs
+                        .first()
+                        .map_or(g.advance, |alone| alone.advance);
+                    own.insert(c, a);
+                    a
+                }
+            };
+            g.advance = advance;
+        }
+    }
+    Ok(Some(glyphs))
 }
 
 fn check_range(range: ValueRange, v: f64) -> Result<(), String> {
@@ -1689,28 +1729,35 @@ fn mid_with_own_curve(refs: &[Ref]) -> bool {
 }
 
 /// Why a curve of `kind` takes no Perpendicular (mitcad#2114), a whole
-/// message for each kind (mitcad#1626); None for a line, a circle or an
-/// arc.
+/// message for each kind (mitcad#1626); None for a line, a circle, an arc
+/// or a spline (a spline only with a line, mitcad#3902).
 fn not_perpendicular(kind: &EntityKind) -> Option<&'static str> {
     Some(match kind {
-        EntityKind::Line { .. } | EntityKind::Circle { .. } | EntityKind::Arc { .. } => {
+        EntityKind::Line { .. }
+        | EntityKind::Circle { .. }
+        | EntityKind::Arc { .. }
+        | EntityKind::Spline { .. }
+        | EntityKind::FittedSpline { .. } => {
             return None;
         }
-        EntityKind::Point { .. } => "Perpendicular takes lines, circles and arcs, not a point",
-        EntityKind::Ellipse { .. } => "Perpendicular takes lines, circles and arcs, not an ellipse",
+        EntityKind::Point { .. } => {
+            "Perpendicular takes lines, circles, arcs and splines, not a point"
+        }
+        EntityKind::Ellipse { .. } => {
+            "Perpendicular takes lines, circles, arcs and splines, not an ellipse"
+        }
         EntityKind::EllipticalArc { .. } => {
-            "Perpendicular takes lines, circles and arcs, not an elliptical arc"
+            "Perpendicular takes lines, circles, arcs and splines, not an elliptical arc"
         }
-        EntityKind::Spline { .. } => "Perpendicular takes lines, circles and arcs, not a spline",
-        EntityKind::FittedSpline { .. } => {
-            "Perpendicular takes lines, circles and arcs, not a fitted spline"
+        EntityKind::Conic { .. } => {
+            "Perpendicular takes lines, circles, arcs and splines, not a conic"
         }
-        EntityKind::Conic { .. } => "Perpendicular takes lines, circles and arcs, not a conic",
     })
 }
 
 /// A Perpendicular of `a` and `b` refused in words when either is a curve
-/// it does not take (mitcad#2114), the ids in the detail.
+/// it does not take (mitcad#2114), or a spline goes with anything but a
+/// line (mitcad#3902), the ids in the detail.
 fn perpendicular_kinds(
     index: &EntityIndex<'_>,
     what: &str,
@@ -1724,9 +1771,36 @@ fn perpendicular_kinds(
             return Err(crate::said(
                 why,
                 format!(
-                    "{what}: {} is a {}, expected line, circle or arc",
+                    "{what}: {} is a {}, expected line, circle, arc or spline",
                     Ref::Curve(r),
                     e.kind.type_name()
+                ),
+            ));
+        }
+    }
+    let spline = |r: EntityUid| {
+        index.get(r).is_some_and(|e| {
+            matches!(
+                e.kind,
+                EntityKind::Spline { .. } | EntityKind::FittedSpline { .. }
+            )
+        })
+    };
+    // A sketch axis is a line; a reference the index does not have is
+    // left to the solve.
+    let not_line = |r: EntityUid| {
+        index
+            .get(r)
+            .is_some_and(|e| !matches!(e.kind, EntityKind::Line { .. }))
+    };
+    for (s, other) in [(a, b), (b, a)] {
+        if spline(s) && not_line(other) {
+            return Err(crate::said(
+                "Perpendicular takes a spline only with a line",
+                format!(
+                    "{what}: {} is a spline and {} no line",
+                    Ref::Curve(s),
+                    Ref::Curve(other)
                 ),
             ));
         }
@@ -1765,7 +1839,11 @@ impl<P> SketchDef<P> {
     /// point of the sketch with one of their curves or points names them,
     /// which holds the point on the exact offset of the source
     /// (mitcad#2278, [`crate::offset_hold`]; that refuses a trimmed inner
-    /// corner).
+    /// corner), a Tangent of a circle or an arc of the sketch with one
+    /// of their curves, which holds the circle tangent to that exact offset
+    /// (mitcad#3847), and a Perpendicular of a line of the sketch with one
+    /// of their curves (mitcad#3902; that refuses a round corner and a
+    /// curve other than a line).
     fn check_derived(&self, derived: &BTreeSet<EntityUid>) -> Result<(), String> {
         if derived.is_empty() {
             return Ok(());
@@ -1789,6 +1867,27 @@ impl<P> SketchDef<P> {
                     // Not the midpoint of a computed curve (mitcad#3356).
                     Ref::Mid(_) => false,
                 },
+                // A circle or an arc of the sketch tangent to a computed
+                // curve, not to a round corner (mitcad#3847); refused in
+                // words otherwise.
+                ConstraintKind::Tangent { .. } => {
+                    let index = EntityIndex::new(&self.entities);
+                    let is_result = |u: EntityUid| {
+                        self.offsets
+                            .iter()
+                            .any(|o| o.derived && o.results.contains(&u))
+                    };
+                    match crate::offset_hold::tangent_pair(
+                        &c.id, &c.kind, derived, &index, &is_result,
+                    ) {
+                        Some(Ok(_)) => true,
+                        Some(Err(why)) => return Err(why),
+                        None => false,
+                    }
+                }
+                // A line of the sketch at right angles to a computed curve
+                // (mitcad#3902; the solve refuses other curves in words).
+                ConstraintKind::Perpendicular { a, b, .. } => is(a) != is(b),
                 _ => false,
             };
             if !held {
@@ -1831,7 +1930,7 @@ impl<P> SketchDef<P> {
             return Err(format!("{id}: an entity is constrained to itself"));
         }
         match &c.kind {
-            ConstraintKind::Perpendicular { a, b } => {
+            ConstraintKind::Perpendicular { a, b, .. } => {
                 perpendicular_kinds(&index, &id.to_string(), *a, *b)
             }
             // A line to mirror about or a centre point apart from the two
@@ -2107,7 +2206,7 @@ impl<P> SketchDef<P> {
                 }
                 // Two lines, a line and a circle or arc, or two circles or
                 // arcs (mitcad#2114); another kind is refused in words.
-                K::Perpendicular { a, b } => {
+                K::Perpendicular { a, b, .. } => {
                     perpendicular_kinds(&index, &what, *a, *b)?;
                     check_kinds(&index, &what, &[(cv(*a), ANY), (cv(*b), ANY)])?;
                 }
@@ -2204,11 +2303,14 @@ impl<P> SketchDef<P> {
                     }
                     vec![(cv(*a), LINE), (cv(*b), LINE)]
                 }
-                D::TangentDistance { circle, line, side } => {
-                    // Near or far (mitcad#2451): a line has no inside.
-                    if !matches!(side, TangentSide::Outside | TangentSide::Far) {
+                D::TangentDistance {
+                    circle, line, side, ..
+                } => {
+                    // Near or far (mitcad#2451); inside, the near side of a
+                    // circle the line cuts (mitcad#3901).
+                    if *side == TangentSide::NearFar {
                         return Err(format!(
-                            "{what}: a tangent distance to a line takes side outside or far"
+                            "{what}: a tangent distance to a line takes side outside, inside or far"
                         ));
                     }
                     vec![(cv(*circle), ROUND), (cv(*line), LINE)]
@@ -2296,6 +2398,15 @@ impl<P> SketchDef<P> {
             }
             for r in &projection.entities {
                 check_kinds(&index, &format!("assembly_projections[{i}]"), &[(*r, ANY)])?;
+            }
+        }
+        // Projections with Projection Link off (mitcad#3836) likewise.
+        for (i, projection) in self.unlinked_projections.iter().enumerate() {
+            if projection.entities.is_empty() {
+                return Err(format!("unlinked_projections[{i}]: no entities"));
+            }
+            for r in &projection.entities {
+                check_kinds(&index, &format!("unlinked_projections[{i}]"), &[(*r, ANY)])?;
             }
         }
         for p in &self.patterns {

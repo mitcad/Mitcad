@@ -332,6 +332,9 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   // (mitcad#264).
   m_warnings = new PaletteWarnings;
   m_warnings->activated = [this](int index) { selectWarning(index); };
+  // Acknowledge Warning and Show Warning Again on the sketch's own warnings
+  // (mitcad#3956): through the sketch edit's own path.
+  m_warnings->acknowledge = [this](bool acknowledged) { m_c.acknowledgeWarnings(acknowledged); };
   layout->addWidget(m_warnings);
   // Under a warning about linked projections that cannot follow their
   // sources: the command that tidies them (mitcad#252).
@@ -1383,7 +1386,22 @@ void SketchPalette::refresh() {
   // not follow their sources), as links to what they are about (mitcad#264);
   // also the solve's redundant constraints, grouped by the offset, pattern
   // or sketch they come from, as links to what they name (mitcad#1171).
-  m_warnings->setWarnings(model.warnings, model.warningEntities);
+  // The first of them the sketch feature's own, acknowledged together from
+  // here as from the Timeline (mitcad#3956).
+  m_warnings->setWarnings(model.warnings, model.warningEntities, model.featureWarnings, model.warningsAcknowledged);
+  // "Sketch Palette acknowledgement: 2 feature warnings, acknowledged" (or
+  // "active", or "none"), when it changes, for UI tests.
+  const QString acknowledgementLine =
+      model.featureWarnings == 0
+          ? QStringLiteral("none")
+          : QStringLiteral("%1 feature warning%2, %3")
+                .arg(model.featureWarnings)
+                .arg(model.featureWarnings == 1 ? QString() : QStringLiteral("s"),
+                     model.warningsAcknowledged ? QStringLiteral("acknowledged") : QStringLiteral("active"));
+  if (acknowledgementLine != m_loggedAcknowledgement) {
+    m_loggedAcknowledgement = acknowledgementLine;
+    qDebug().noquote() << QStringLiteral("Sketch Palette acknowledgement: %1").arg(acknowledgementLine);
+  }
   // "Sketch Palette warnings: An offset: 2 dimensions follow from the
   // others" and the redundant constraints' ids ("Sketch Palette redundant:
   // k7, k9"), when they change, for UI tests and the log.

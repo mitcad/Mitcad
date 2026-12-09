@@ -314,17 +314,16 @@ fn far_sides_of_circles_to_a_point_and_between_circles() {
 #[test]
 fn sides_a_tangent_dimension_cannot_have_are_refused() {
     let (mut d, line, arc) = arc_above_a_line();
-    // A line has no inside, and no second circle.
-    for side in ["inside", "near_far"] {
-        let message = rejected(
-            &mut d,
-            json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-                   "dimension": {"type": "tangent_distance", "circle": arc, "line": line,
-                                 "side": side},
-                   "value": 30}),
-        );
-        assert!(message.contains("side outside or far"), "{side}: {message}");
-    }
+    // A line has no second circle; its inside is the depth of a circle
+    // it cuts (mitcad#3901).
+    let message = rejected(
+        &mut d,
+        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
+               "dimension": {"type": "tangent_distance", "circle": arc, "line": line,
+                             "side": "near_far"},
+               "value": 30}),
+    );
+    assert!(message.contains("side outside, inside or far"), "{message}");
     let s = sketch(&d);
     let p = entity(&s, &line)["start"].as_str().unwrap().to_owned();
     let message = rejected(

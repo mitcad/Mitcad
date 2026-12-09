@@ -78,6 +78,16 @@
 // missing: …" and "Guide: step <id> target found again: …" (the
 // "target_missing" and "target_found" events) when the design no longer
 // has it, and has it again.
+//
+// A step with holdCommit (mitcad#3862, GitHub mitcad/Mitcad#1316) holds
+// the open panel's OK, Enter and its other ways to confirm while it is
+// shown, so that a page checks the panel's inputs (MainWindow's tutorial
+// state "panel") before the feature is made: "Guide: step <id> OK of
+// <command> held (attempt <n>)" and a "commit_held" event at each attempt,
+// "Guide: step <id> OK released (<reason>)" once the page releases it, and
+// "Guide: step <id> OK hold cleared (<cancel|ok>)" when the panel closes.
+// A step's target may be the panel's OK ({"panel_button": "ok"}): the
+// callout then keeps clear of the whole panel.
 
 #include <functional>
 
@@ -161,6 +171,30 @@ struct GuideHost {
   // The window checks its tool again and reports a change it has not
   // reported yet through toolChanged (as "ended"): each tick of a step.
   std::function<void()> syncTool;
+  // Whether a press at `global` (a point on the screen) on `widget` is on
+  // the Show eye of the Browser row the step's Browser target names, where
+  // the row's click would toggle its visibility (mitcad#3802; the eye's hit
+  // area as the Browser's own click finds it).
+  std::function<bool(const GuideStep& step, const QWidget* widget, const QPoint& global)> browserTargetEye;
+  // Brings the step's target into view where it is shown but scrolled out
+  // of a view (mitcad#3801: a panel's input below its page's view): true
+  // once the target is shown (in view already, or scrolled into it now) or
+  // has nothing to bring into view; false while it is not shown. The guide
+  // asks at each tick until it is true, once per step: the learner's own
+  // scrolling after it stands.
+  std::function<bool(const GuideStep& step)> revealTarget;
+  // The panel's OK held back by a step with holdCommit (mitcad#3862):
+  // the open panel's inputs as a tutorial page may read them (MainWindow::
+  // tutorialPanel: {"command", "inputs"}), null with no panel open or
+  // outside the tutorial's own design; whether a value just typed into the
+  // panel is still waiting for the model to take it (CommandSession::
+  // scriptBusy), so that a held attempt's event carries it; and the area
+  // the callout keeps clear of beside the target, in the window's
+  // coordinates (the whole panel for its OK, so that the callout covers
+  // neither OK nor the inputs and Cancel; null: the target only).
+  std::function<QJsonValue()> panelState;
+  std::function<bool()> panelBusy;
+  std::function<QRect(const GuideStep& step, const QRect& target)> calloutClear;
 };
 
 class TutorialGuide : public QObject {
@@ -196,6 +230,28 @@ public:
   // A command the step does not allow was asked for: logged, said in the
   // callout, an event.
   void refuseCommand(const QString& id, const QString& name);
+
+  // The panel's OK held back (mitcad#3862, GitHub mitcad/Mitcad#1316): a
+  // step with holdCommit is shown and the page has not released the open
+  // panel's OK. CommandSession::commit asks the window (CommandHost::
+  // commitHeld) at each OK, Enter, Shift-click on OK or the AppKit form's
+  // OK, and commits nothing while it holds.
+  bool holdsCommit() const { return m_active && m_step.holdCommit && !m_commitReleased; }
+  // An attempt to confirm the panel of `command` was held back: logged
+  // ("Guide: step <id> OK of <command> held (attempt <n>)"), the callout's
+  // note says why, and a "commit_held" event with the panel's inputs, sent
+  // once a value just typed has been taken.
+  void commitHeld(const QString& command);
+  // The page's release_hold (or MCP's release): the open panel's next OK
+  // goes through its command's own checks; the attempts held before are
+  // dropped, none of them is made now. "Guide: step <id> OK released
+  // (<reason>)". Nothing happens when nothing holds OK.
+  void releaseCommit(const QString& reason);
+  // The command's panel closed, with OK (`committed`) or Cancel: a held
+  // attempt and a release were that panel's, cleared ("Guide: step <id>
+  // OK hold cleared (<cancel|ok>)", a "commit_hold_cleared" event); a
+  // panel opened again during the step is held again.
+  void panelClosed(const QString& command, bool committed);
   // A command finished (a feature's panel closed: `committed` for OK) or an
   // action ran: a Finished step on it is done.
   void commandFinished(const QString& id, bool committed);
@@ -294,6 +350,12 @@ private:
   // Whether the press `mouse` on `widget` (of the window) is held back now,
   // and the name of the place for the log.
   bool holdsBack(QWidget* widget, const QMouseEvent& mouse, QString* place) const;
+  // A selection step on a Browser row (mitcad#3802: a Browser target, done
+  // by a pick): whether the left press `mouse` on `widget` is on that row's
+  // Show eye. Held back by holdsBack with no panel open, in a sketch and
+  // with a command's panel open alike: the eye would hide what the step
+  // asks to select. The row's name and the view stay free.
+  bool onTargetEye(QWidget* widget, const QMouseEvent& mouse) const;
   // The application's event filter while a step is shown, its hold lasts
   // or the view is held (holdView), else none.
   void updateEventFilter();
@@ -305,6 +367,9 @@ private:
   void emitHeld(const QString& place, const QString& input, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
   // A frame of the demonstration: where it is now over the target.
   void demonstrationTick();
+  // The "commit_held" event of the attempt held last (mitcad#3862), with
+  // the panel's inputs as they are now.
+  void emitCommitHeld();
   // `point` of the window in its top window's coordinates (the test
   // driver's), as "x,y".
   QString topText(const QPointF& point) const;
@@ -325,6 +390,9 @@ private:
   QTimer m_noteTimer;
   QRect m_target;
   bool m_targetLogged = false;
+  // The target brought into view once this step (GuideHost::revealTarget,
+  // mitcad#3801).
+  bool m_targetRevealed = false;
   QString m_calloutLogged;
   // The callout moved by hand during this step (mitcad#3133), the widget
   // of the callout the press was on (its moves and release are the
@@ -373,6 +441,15 @@ private:
   QElapsedTimer m_demonstrationClock;
   int m_demonstrationFrame = -1;
   bool m_demonstrationHidden = false;
+  // A step with holdCommit (mitcad#3862): the page released the open
+  // panel's OK, an attempt is held (not yet released or cleared), how many
+  // were held during the step, the command of the last one, and its event
+  // waiting for a value just typed to be taken.
+  bool m_commitReleased = false;
+  bool m_commitHeld = false;
+  int m_commitAttempts = 0;
+  QString m_commitCommand;
+  bool m_commitEventPending = false;
 };
 
 } // namespace mitcad

@@ -381,8 +381,20 @@ fn param(p0: P2, p1: P2, q: P2) -> f64 {
 }
 
 /// An angle dimension with a side (mitcad#296) measuring from the other
-/// ray of `line`: for a line that is to run the other way.
+/// ray of `line`: for a line that is to run the other way. A full circle's
+/// inside tangent distance to it keeps its cap where it is, now on the
+/// line's other side as the line runs (mitcad#3971).
 pub(super) fn reverse_angle_ray(kind: &mut DimensionKind, line: EntityUid) {
+    if let DimensionKind::TangentDistance {
+        line: l,
+        cap: Some(cap),
+        ..
+    } = kind
+        && *l == line
+    {
+        *cap = cap.other();
+        return;
+    }
     if kind.angle_side().is_none() {
         return;
     }

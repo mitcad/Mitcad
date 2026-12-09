@@ -228,6 +228,9 @@ const TestDriver::StepSpec kSpecs[] = {
     // An entry of the open popup menu without the model-idle gate: chosen
     // while a job computes the model (mitcad#2500, hold-model-job).
     {"popup-now", 1, 1, TestDriver::kPlain},
+    // A visible button clicked without the model-idle gate: a panel's
+    // Cancel while its preview computes (mitcad#3813).
+    {"button-now", 1, 2, TestDriver::kPlain},
 };
 
 // Splits a script line into words, as a shell does (see TestDriver.hpp).
@@ -1297,11 +1300,13 @@ void TestDriver::fail(int line, const QString& reason) {
 void TestDriver::leave(int code) {
   if (auto* window = qobject_cast<MainWindow*>(m_main.data())) {
     auto& session = window->documentSession();
-    if (session.m_testHoldPreview->load() || session.m_testHoldEdit->load() || session.m_testHoldDisplay->load()) {
+    if (session.m_testHoldPreview->load() || session.m_testHoldEdit->load() || session.m_testHoldDisplay->load() ||
+        session.m_testHoldQuery->load()) {
       session.cancelJob();
       session.m_testHoldPreview->store(false);
       session.m_testHoldEdit->store(false);
       session.m_testHoldDisplay->store(false);
+      session.m_testHoldQuery->store(false);
     }
   }
   QObject::disconnect(m_jobPickConnection);
@@ -1368,6 +1373,10 @@ void TestDriver::finish() {
     }
     if (window->documentSession().m_testHoldDisplay->load()) {
       fail(m_line, QStringLiteral("the display worker gate was not released"));
+      return;
+    }
+    if (window->documentSession().m_testHoldQuery->load()) {
+      fail(m_line, QStringLiteral("the query worker gate was not released"));
       return;
     }
     if (!window->documentSession().m_testFailCommand.isEmpty()) {
@@ -1537,10 +1546,20 @@ void TestDriver::sendKey(const KeyPress& press) {
     return;
   }
   m_sequenceKeys.clear();
+  // The press may delete the widget that takes it (mitcad#3793: Escape in
+  // a selected annotation's panel clears the selection and the panel with
+  // it): the release then goes where the focus is now, as the platform
+  // sends it, and nowhere when nothing takes keys.
+  const QPointer<QWidget> pressed(receiver);
   QKeyEvent down(QEvent::KeyPress, press.key, modifiers, press.text);
   QCoreApplication::sendEvent(receiver, &down);
+  QWidget* releaseWindow = nullptr;
+  QWidget* released = pressed ? pressed.data() : keyReceiver(releaseWindow);
+  if (released == nullptr) {
+    return;
+  }
   QKeyEvent up(QEvent::KeyRelease, press.key, modifiers, press.text);
-  QCoreApplication::sendEvent(receiver, &up);
+  QCoreApplication::sendEvent(released, &up);
 }
 
 // A key held or let go on its own (key-down, key-up, mitcad#1421): its
@@ -3044,7 +3063,7 @@ void TestDriver::run(const Step& step) {
           menu->setActiveAction(action);
           press(Qt::Key_Return, QStringLiteral("\r"));
         });
-  } else if (name == QLatin1String("button")) {
+  } else if (name == QLatin1String("button") || name == QLatin1String("button-now")) {
     QRegularExpression re;
     if (!regex(a.at(0), re)) {
       return;

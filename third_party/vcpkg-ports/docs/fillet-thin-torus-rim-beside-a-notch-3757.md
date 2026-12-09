@@ -68,6 +68,13 @@ had it failing on dev.
 
 ## Not solved
 
+(Followed up in mitcad#3788,
+[fillet-torus-rim-beside-a-notch-at-the-seam-3788.md](fillet-torus-rim-beside-a-notch-at-the-seam-3788.md):
+the thin tori beside the seam and the small torus over it build with patch
+3788; the first deviation was the walk of the piece past the seam, lost
+before the end corner. The small torus rounded 0.084 beside the seam is
+traced there, not solved.)
+
 - **The thin tori beside the seam** (the notch 1e-5 or 2e-5 clear of the
   seam; S1100, S6242, S7982 with a neck, a bent tube or a sphere joined at
   the seam besides): still refused. The notch's near vertex on the rim lies

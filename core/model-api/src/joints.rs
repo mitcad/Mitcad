@@ -102,6 +102,13 @@ pub(crate) struct AddAsBuiltJoint {
     name: Option<String>,
     #[serde(default)]
     component: Option<String>,
+    /// A slider's line (mitcad#3856): a straight edge, a sketch line or an
+    /// axis by a path from the joint's component, the other way with
+    /// `slide_reverse`.
+    #[serde(default)]
+    slide_direction: Option<OriginInput>,
+    #[serde(default)]
+    slide_reverse: bool,
 }
 
 named_enum! {
@@ -412,6 +419,8 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     position,
                     name,
                     component: c,
+                    slide_direction,
+                    slide_reverse,
                 } = *input;
                 let c = component(self, &c)?;
                 let def = AsBuiltJointDef {
@@ -426,6 +435,11 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     relative: None,
                     limits,
                     position,
+                    slide_direction: slide_direction
+                        .map(|o| self.origin_from(c, o))
+                        .transpose()
+                        .map_err(|e| ApiError(format!("slide_direction: {e}")))?,
+                    slide_reverse,
                 };
                 self.add_as_built_joint(&def, name.as_deref(), Some(c))?
             }
@@ -1295,6 +1309,13 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
         }
         if kind == JointKind::Slider {
             value["slide_axis"] = json!(slide);
+        }
+        // An as-built slider's picked line (mitcad#3856).
+        if let FeatureDef::AsBuiltJoint(j) = &entry.def
+            && let Some(line) = &j.slide_direction
+        {
+            value["slide_direction"] = self.origin_side_json(entry.component, line);
+            value["slide_reverse"] = json!(j.slide_reverse);
         }
         let mut limit_map = Map::new();
         for (m, [min, max, rest]) in limit_values(self.parameters(), limits) {

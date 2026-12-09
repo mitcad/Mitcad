@@ -3,7 +3,8 @@
 // (the Sketch Palette's warnings, mitcad#264; live MCP, mitcad#265), and a
 // curve's closed loop or open chain by a double-click (mitcad#1541), and
 // the curves and points that are not fully constrained (Show
-// Unconstrained, mitcad#2026).
+// Unconstrained, mitcad#2026), of them only the profile curves (Show
+// Unconstrained Profile Curves, mitcad#3859).
 #include "SketchController.hpp"
 
 #include <algorithm>
@@ -24,6 +25,7 @@
 #include "../view/ViewReveal.hpp"
 #include "SketchChains.hpp"
 #include "SketchOverlay.hpp"
+#include "SketchProfileVerdict.hpp"
 
 namespace mitcad::sketch {
 
@@ -176,6 +178,54 @@ int SketchController::selectUnconstrained() {
   }
   m_host.showStatus(message, NoticeLevel::Information);
   return curves + points;
+}
+
+QStringList SketchController::profileCurves() const {
+  QStringList ids;
+  // As SketchDef::profile_curves takes them: every curve that is not
+  // construction, open curves and center lines too; the axes are
+  // construction lines of the sketch's frame.
+  for (const CurveData& curve : m_model.curves) {
+    if (!curve.construction && curve.axis.isEmpty()) {
+      ids << curve.id;
+    }
+  }
+  return ids;
+}
+
+int SketchController::selectUnconstrainedProfileCurves() {
+  const QStringList profile = profileCurves();
+  // The flags of the one solve of the whole sketch (SketchModel's
+  // `constrained`): a curve that moves with free construction geometry
+  // is free here too.
+  QStringList ids;
+  for (const QString& id : profile) {
+    const CurveData* curve = m_model.curve(id);
+    if (curve != nullptr && !curve->constrained) {
+      ids << id;
+    }
+  }
+  if (ids.isEmpty() || !selectItems(ids, Qt::NoModifier)) {
+    m_host.setSelection({});
+  }
+  m_overlay->update();
+  const ProfileSolve solve = profileSolveOf(m_model.solved, m_model.error, !m_model.conflicts.empty());
+  // "Show Unconstrained Profile Curves: 1 of 4 curve(s), conflicts: c4",
+  // for UI tests.
+  qDebug().noquote() << QStringLiteral("Show Unconstrained Profile Curves: %1 of %2 curve(s), %3: %4")
+                            .arg(ids.size())
+                            .arg(profile.size())
+                            .arg(profileSolveWord(solve))
+                            .arg(ids.isEmpty() ? QStringLiteral("none") : ids.join(QStringLiteral(", ")));
+  // In words, without ids (docs/ui-conventions.md, What a message says).
+  // A conflict or a failed solve never says that the profile curves are
+  // fully constrained (SketchProfileVerdict.cpp, mitcad#3915).
+  const QString message = unconstrainedProfileMessage(static_cast<int>(profile.size()), static_cast<int>(ids.size()),
+                                                      solve, m_model.fullyConstrained());
+  // The text as shown, in either layout, for UI tests.
+  qDebug().noquote() << QStringLiteral("Show Unconstrained Profile Curves says: %1").arg(message);
+  m_host.showStatus(message, NoticeLevel::Information);
+  return static_cast<int>(ids.size());
 }
 
 const PatternData* SketchController::patternOfStep(const QString& kind, const QStringList& items) const {

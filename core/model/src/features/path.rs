@@ -1416,21 +1416,20 @@ pub(crate) struct EquationSource {
 /// moved pieces those of the curves it moves, in their order (a Move of a
 /// Move too); None for a piece of any other curve. None for the whole
 /// when the feature has no curve at this point of the timeline, or its
-/// pieces do not add up.
-fn curve_sources<K: Kernel>(
+/// pieces do not add up. A Composite Curve's pieces (mitcad#3866) those
+/// its evaluation found for them, in their order along it.
+pub(crate) fn curve_sources<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     feature: FeatureUid,
 ) -> Option<Vec<Option<EquationSource>>> {
-    let count = ctx
-        .env
-        .result_of(feature)?
-        .output
-        .as_ref()?
-        .curve
-        .as_ref()?
-        .len();
+    let output = ctx.env.result_of(feature)?.output.as_ref()?;
+    let count = output.curve.as_ref()?.len();
     let def = &ctx.env.feature(feature)?.def;
     let found = match def {
+        FeatureDef::CompositeCurve(_) => output
+            .curve_equations
+            .clone()
+            .unwrap_or_else(|| vec![None; count]),
         FeatureDef::Move(moved) if !moved.curves.is_empty() => {
             let mut found = Vec::with_capacity(count);
             for source in &moved.curves {

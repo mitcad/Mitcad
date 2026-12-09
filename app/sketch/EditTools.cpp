@@ -1182,8 +1182,15 @@ private:
             return std::nullopt;
           }
           set(QStringLiteral("tangent_distance"), {{"circle", circle->id}, {"line", otherCurve->id}});
+          const V2 along = unit(otherCurve->curve.b - otherCurve->curve.a);
+          const double toCentre = std::abs(cross(along, circle->curve.center - otherCurve->curve.a));
           if (farSide) {
             markFar();
+          } else if (toCentre < circle->curve.radius) {
+            // A line that cuts the circle (an arc's whole circle): the
+            // depth the circle reaches across it (mitcad#3901), as a chord's
+            // arc is dimensioned from its chord.
+            d.json.insert(QStringLiteral("side"), QStringLiteral("inside"));
           }
         } else {
           // A point, or another circle's centre.
@@ -1732,9 +1739,16 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
   }
   if (type == QStringLiteral("perpendicular")) {
     // Two lines, a line and a circle or arc, or two circles or arcs
-    // (mitcad#2114).
-    return curve != nullptr && (curve->isLine() || curve->isCircular()) ? QString()
-                                                                        : QObject::tr("pick a line, a circle or an arc");
+    // (mitcad#2114); a line and a spline, at right angles where they meet
+    // (mitcad#3902).
+    if (curve == nullptr || !(curve->isLine() || curve->isCircular() || curve->isSpline())) {
+      return QObject::tr("pick a line, a circle, an arc or a spline");
+    }
+    const CurveData* first = index == 0 ? nullptr : model.curve(picks.first());
+    if (first != nullptr && (first->isSpline() || curve->isSpline()) && !first->isLine() && !curve->isLine()) {
+      return QObject::tr("a spline is perpendicular only to a line: pick a line");
+    }
+    return {};
   }
   if (type == QStringLiteral("tangent") || type == QStringLiteral("smooth")) {
     return curve != nullptr ? QString() : QObject::tr("pick a curve");
@@ -1791,6 +1805,24 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
 bool acceptable(const QString& type, const QStringList& picks, const QString& entity,
                 const SketchModel& model) {
   return refusal(type, picks, entity, model).isEmpty();
+}
+
+// Where the spline of a Perpendicular with a line was clicked (mitcad#3946),
+// for `sketch.add_constraint`'s `near`: the right angle is kept at the
+// crossing nearest it. Null for other constraints and for picks taken from
+// the selection.
+QJsonValue pickedPlace(const QString& type, const QStringList& picks, const SketchModel& model,
+                       const std::vector<V2>& clicks) {
+  if (type != QStringLiteral("perpendicular") || picks.size() != 2 || clicks.size() < 2) {
+    return {};
+  }
+  for (int i = 0; i < 2; ++i) {
+    const CurveData* c = model.curve(picks[i]);
+    if (c != nullptr && c->isSpline()) {
+      return xy(clicks[static_cast<std::size_t>(i)]);
+    }
+  }
+  return {};
 }
 
 // The constraint of complete picks, clicked at `clicks` (none for a
@@ -1926,6 +1958,9 @@ void replaceConstraint(SketchController& c, const QString& type, QStringList pic
     constraint = build(type, picks, op.model(), clicks);
     QJsonObject cmd = op.command(QStringLiteral("sketch.add_constraint"));
     cmd.insert(QStringLiteral("constraint"), constraint);
+    if (const QJsonValue nearPlace = pickedPlace(type, picks, op.model(), clicks); !nearPlace.isNull()) {
+      cmd.insert(QStringLiteral("near"), nearPlace);
+    }
     ok = op.run(cmd, &result);
   }
   if (!ok) {
@@ -2009,6 +2044,10 @@ bool applyEach(SketchController& c, const QString& type, const QVector<QStringLi
     }
     QJsonObject cmd = op.command(QStringLiteral("sketch.add_constraint"));
     cmd.insert(QStringLiteral("constraint"), constraint);
+    // The spline's click (mitcad#3946).
+    if (const QJsonValue nearPlace = pickedPlace(type, picks, op.model(), clicks); !nearPlace.isNull()) {
+      cmd.insert(QStringLiteral("near"), nearPlace);
+    }
     QJsonObject result;
     if (!op.run(cmd, &result)) {
       reason = op.error();
@@ -2638,8 +2677,8 @@ private:
                              ? QObject::tr("two lines, two circles or arcs, or two spline handles")
                          : m_type == QStringLiteral("concentric")   ? QObject::tr("two circles or arcs")
                          : m_type == QStringLiteral("perpendicular")
-                             ? QObject::tr("two lines, a line and a circle or arc, two circles or arcs, or a "
-                                           "spline handle and a line or another handle")
+                             ? QObject::tr("two lines, a line and a circle, arc or spline, two circles or arcs, "
+                                           "or a spline handle and a line or another handle")
                          : m_type == QStringLiteral("parallel")
                              ? QObject::tr("two lines, or a spline handle and a line or another handle")
                          : m_type == QStringLiteral("tangent") || m_type == QStringLiteral("smooth")

@@ -49,15 +49,22 @@ enum class NavigationAction { None, Orbit, Pan, Zoom };
 // three fingers (threeFingerScrollDelivered), or as MitCad reads them from
 // a Windows precision touchpad (mitcad#3624); without keys only, and no
 // scheme binds it: a Custom table may.
+// LeftRightButtons (mitcad#3864): the left and the right button held
+// together and dragged (view/LeftRightChord.hpp); without keys only, and
+// no scheme binds it: a Custom table may. Its number comes after every
+// earlier input's, so that saved tables keep theirs; the table lists it
+// before the three-finger row.
 enum class NavigationInput {
   LeftButton, MiddleButton, RightButton, TrackpadScroll, PointerMove, MiddleRightButtons, MiddleRightTap,
-  ThreeFingerScroll,
+  ThreeFingerScroll, LeftRightButtons,
 };
 
-// Whether a row is one of the middle and right button's together
-// (mitcad#3138).
+// Whether a row is one of two buttons held together: the middle and the
+// right button's (mitcad#3138), the left and the right button's
+// (mitcad#3864).
 inline bool navigationInputIsChord(NavigationInput input) {
-  return input == NavigationInput::MiddleRightButtons || input == NavigationInput::MiddleRightTap;
+  return input == NavigationInput::MiddleRightButtons || input == NavigationInput::MiddleRightTap ||
+         input == NavigationInput::LeftRightButtons;
 }
 
 // Whether the platform's windowing hands the view a three-finger slide as a
@@ -106,10 +113,55 @@ inline ThreeFingerOffer threeFingerScrollOffer(const QString& platform, bool pre
 }
 
 // Whether a two-finger trackpad scroll follows the scheme's table (pans,
-// orbits or zooms as its rows say); in the other schemes every scroll zooms.
+// orbits or zooms as its rows say); in the other schemes every scroll zooms
+// (but see navigationPansRecognizedTouchpad).
 inline bool navigationScrollFollowsTable(NavigationScheme scheme) {
   return scheme == NavigationScheme::Trackpad || scheme == NavigationScheme::TrackpadShift ||
          scheme == NavigationScheme::PointerMove || scheme == NavigationScheme::Custom;
+}
+
+// The default mapping's two-finger pan (mitcad#3794, GitHub
+// mitcad/Mitcad#1312): on Windows and Linux, whose default is Middle pan,
+// a two-finger scroll without keys that the view recognizes as a
+// touchpad's (recognizedTouchpadScroll) pans, as in the Trackpad schemes;
+// a scroll with keys, a mouse wheel's, and one that cannot be told from a
+// wheel's zoom as the wheel does. Its table's Two-finger scroll row without
+// keys says Pan. On macOS, whose default is Trackpad, Middle pan is a
+// choice the user made, and every scroll zooms in it as before.
+inline bool navigationPansRecognizedTouchpad(NavigationScheme scheme) {
+#ifdef Q_OS_MACOS
+  (void)scheme;
+  return false;
+#else
+  return scheme == NavigationScheme::MiddlePan;
+#endif
+}
+
+// What tells a touchpad's two-finger scroll from a mouse wheel's
+// (mitcad#3794) where a scheme pans only a recognized one: a scroll phase
+// (Wayland gives one to a finger scroll, never to a wheel), the event's
+// device being a touchpad (xcb's XInput 2 names it, GitHub
+// mitcad/Mitcad#381), or two fingers on a Windows precision touchpad as
+// the wheel message comes (TwoFingerScrollWatch,
+// platform/PrecisionTouchpadReports.hpp). Pixel deltas alone are not
+// enough: a smooth-scrolling wheel sends them too.
+struct TouchpadScrollEvidence {
+  bool phase = false;
+  bool touchpadDevice = false;
+  bool twoFingers = false;
+};
+
+inline bool recognizedTouchpadScroll(const TouchpadScrollEvidence& evidence) {
+  return evidence.phase || evidence.touchpadDevice || evidence.twoFingers;
+}
+
+// The evidence as the log names it: "scroll phase", "touchpad device" or
+// "two fingers on the precision touchpad" (the first that holds).
+inline const char* touchpadScrollEvidenceName(const TouchpadScrollEvidence& evidence) {
+  return evidence.phase            ? "scroll phase"
+         : evidence.touchpadDevice ? "touchpad device"
+         : evidence.twoFingers     ? "two fingers on the precision touchpad"
+                                   : "none";
 }
 
 // What a mouse orbit turns about (mitcad#1791, `view/orbitCenter`): the
@@ -394,12 +446,13 @@ inline double sanitizeNavigationSpeed(double speed) {
 inline bool navigationBindingAllowed(const NavigationBinding& binding) {
   const auto keys = Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier;
   if ((binding.modifiers & ~keys) != Qt::NoModifier ||
-      int(binding.input) < 0 || int(binding.input) > int(NavigationInput::ThreeFingerScroll) ||
+      int(binding.input) < 0 || int(binding.input) > int(NavigationInput::LeftRightButtons) ||
       int(binding.action) < 0 || int(binding.action) > int(NavigationAction::Zoom)) {
     return false;
   }
-  // The middle and the right button together (mitcad#3138) and the
-  // three-finger slide (mitcad#3398): without keys.
+  // The middle and the right button together (mitcad#3138), the left and
+  // the right one (mitcad#3864) and the three-finger slide (mitcad#3398):
+  // without keys.
   if (navigationInputIsChord(binding.input) || binding.input == NavigationInput::ThreeFingerScroll) {
     return !binding.f4 && binding.modifiers == Qt::NoModifier;
   }
@@ -432,6 +485,10 @@ inline QVector<NavigationBinding> navigationBindings(NavigationScheme scheme) {
   // The middle and the right button together, without keys (mitcad#3138).
   bindings.push_back({Input::MiddleRightButtons, Qt::NoModifier, false, Action::None});
   bindings.push_back({Input::MiddleRightTap, Qt::NoModifier, false, Action::None});
+  // The left and the right button together, without keys (mitcad#3864):
+  // unassigned in every scheme, so that the schemes and the presets stay as
+  // they were.
+  bindings.push_back({Input::LeftRightButtons, Qt::NoModifier, false, Action::None});
   // Three fingers slid, without keys (mitcad#3398): unassigned in every
   // scheme, so that the presets stay as they were.
   bindings.push_back({Input::ThreeFingerScroll, Qt::NoModifier, false, Action::None});
@@ -453,6 +510,10 @@ inline QVector<NavigationBinding> navigationBindings(NavigationScheme scheme) {
       binding.action = !trackpad || (binding.modifiers & (zoomKey | Qt::ControlModifier)) ? Action::Zoom
                        : binding.modifiers.testFlag(orbitKey) ? Action::Orbit : Action::Pan;
     }
+  }
+  // The default mapping's recognized two-finger scroll pans (mitcad#3794).
+  if (navigationPansRecognizedTouchpad(scheme)) {
+    bind(Input::TrackpadScroll, Qt::NoModifier, Action::Pan);
   }
   switch (scheme) {
   case NavigationScheme::MiddlePan:

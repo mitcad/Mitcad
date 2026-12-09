@@ -23,9 +23,11 @@
 
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/OpeningEdges.hpp"
+#include "BlendSides.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "Commands.hpp"
+#include "LoftEnds.hpp"
 #include "PlaceInputs.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -811,9 +813,13 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
             return spatialPathRefusal(item, context);
           })
           .withOpenings(kLoftWholeOpening)
-          .withOrdered(),
+          .withOrdered()
+          // A condition the new first or last section does not take is
+          // Free again (mitcad#3822: a point's Point Tangent at an edge).
+          .withOnChange([](CommandState& state, const CommandContext&) { settleLoftEnds(state); }),
       wholeOpeningInput().withVisible(loftPicksOpenEdges),
   };
+  def.preselected = [](const Selection&, CommandState& state, const CommandContext&) { settleLoftEnds(state); };
   // Start and End Condition as the solid Loft's (mitcad#2345).
   def.inputs += loftEndInputs(false);
   def.inputs += loftEndInputs(true);
@@ -2183,6 +2189,9 @@ QVector<InputDef> blendSideInputs(const QString& prefix, const QString& which) {
 }
 
 bool addBlendSide(QJsonObject& def, const CommandState& state, const QString& prefix, Built& result) {
+  if (!blendSideOfOneBody(state, prefix, result)) {
+    return false;
+  }
   QJsonObject side;
   const QString body = addEdgesOf(side, state, result, key(prefix, "edges"), key(prefix, "open_faces"));
   if (body.isEmpty() || !addFaceBeside(side, state, key(prefix, "face"), body, result)) {
@@ -2233,6 +2242,11 @@ CommandDef blendSurfaceCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Sews the blend onto both bodies, into the first")),
   };
   def.enabled = [&context] { return hasBodies(context); };
+  // Edges of two bodies selected before the command: a side each, in pick
+  // order (mitcad#3822).
+  def.preselected = [](const Selection&, CommandState& state, const CommandContext&) {
+    splitBlendPreselection(state);
+  };
   def.build = [](const CommandState& state, const CommandContext&) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("blend_surface")}};

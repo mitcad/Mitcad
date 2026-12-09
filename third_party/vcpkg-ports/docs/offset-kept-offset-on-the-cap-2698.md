@@ -211,8 +211,8 @@ chain without the patch; their other bodies are as before the extension.
   (`test_shell_own_thickness_to_opening.cpp`), MitCad's shell: the vase,
   the plate and (mitcad#2914) the chamfered vase with their flange top in a
   row of its own, the volumes, the inside of the flange top's wall at
-  8 - own, and at 8 the faces left solid noted (against their own 2 mm
-  wall); at 8.01 the vase and the plate refused in words, the wall reaching
+  8 - own, and at 8 no note (since mitcad#3891: the faces whose inside the
+  flange top's wall fills lie within it; before, noted as left solid); at 8.01 the vase and the plate refused in words, the wall reaching
   0.01 mm through the opening (mitcad#2914); the rounded vase (mitcad#2936,
   Tangent Chain: the side and the rounding take the top's wall), its
   volume by hand, the side's inside at r = 59 - own, no inside of the

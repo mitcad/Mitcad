@@ -468,3 +468,43 @@ fn placements_stay_apart_and_a_missing_source_keeps_its_place_with_the_reason() 
     assert!(error.contains("no longer in"), "{error}");
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// A linked view selected with others is copied and pasted as a view is
+/// (mitcad#3893): a fresh view id, moved with the group, the source
+/// placement unchanged; one undo step.
+#[test]
+fn a_linked_view_is_copied_and_pasted_with_a_fresh_id() {
+    let (dir, mut main) = project("linked-view-copy");
+    let id = place(&mut main, &dir, "brace.mitcad", [120.0, 150.0]);
+    let answer = query(
+        &main,
+        json!({"query": "copy_drawing_items", "drawing": "D1", "sheet": 0, "views": [id]}),
+    );
+    let items = answer["items"].clone();
+    assert_eq!(items["linked"].as_array().map(Vec::len), Some(1), "{items}");
+    assert!(items.get("views").is_none(), "{items}");
+    let before = main.to_json();
+    let pasted = command(
+        &mut main,
+        json!({"cmd": "paste_drawing_items", "drawing": "D1", "sheet": 0,
+               "items": items, "from": answer["drawing"], "offset": [50, 0]}),
+    );
+    let copy = pasted["views"][0]
+        .as_u64()
+        .unwrap_or_else(|| panic!("{pasted}"));
+    assert_ne!(copy, id);
+    assert_eq!(
+        query(&main, json!({"query": "document"}))["undo"],
+        "Paste 1 items into Assembly"
+    );
+    let drawn = sheet(&main);
+    assert_eq!(view_of(&drawn, copy)["type"], "linked");
+    let (a, b) = (box_of(&view_of(&drawn, id)), box_of(&view_of(&drawn, copy)));
+    assert!(
+        near(b[0][0], a[0][0] + 50.0) && near(b[0][1], a[0][1]),
+        "{a:?} {b:?}"
+    );
+    command(&mut main, json!({"cmd": "undo"}));
+    assert_eq!(main.to_json(), before);
+    mitcad_model::testing::remove_temp(&dir);
+}

@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-local-section-depth.mitcad-ui (mitcad#3930): a stepped block with two holes, as tools/cli/drawing-local-section-depth-test.py builds it. The block 60 x 40 x 30 (F1.b0), its front upper part cut away 10 deep from the front to y = 20 (F2: the step, its riser square to Y at y = 20), and two 6 mm holes through it along X from its right face (F1:side1): F3 at y = 10, z = 6 and F4 at y = 28, z = 14. Drawing1 (D1, A3, third angle) has its front view at 1:1 (view 1, looking along +Y) and the view projected to its right (view 2, looking along -X, across the front view): F3 seen end on there, the riser as a vertical line. tools/ui-drawing-local-section-depth-test.sh reads where the views place the block from the drawing query. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40, "height": 30, "operation": "new_body"}},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, 20], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "corner": [-5, -5], "length": 70, "width": 25, "height": 15, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "face", "body": "F1.b0", "face": "F1:side1", "points": [[60, 10, 6]]}, "diameter": 6, "extent": {"type": "through_all"}}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "face", "body": "F1.b0", "face": "F1:side1", "points": [[60, 28, 14]]}, "diameter": 6, "extent": {"type": "through_all"}}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3", "projection": "third_angle"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [110, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "right", "at": [230, 150]}
+]

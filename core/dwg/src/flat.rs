@@ -13,6 +13,35 @@ use crate::objects::{Color, EntityData, Kind};
 
 /// The model space's 2D entities in handle order, with their layers.
 pub fn drawing(file: &DwgFile) -> Drawing {
+    space(file, 2, None)
+}
+
+/// The 2D entities of the drawing's sheet (mitcad#3855, a drawing template
+/// read into a sheet template): the paper space's when it has any of the
+/// entities above, else the model space's; the entities of that space left
+/// out (block references, polylines, hatches and the rest) counted in the
+/// drawing's `warnings` as `skipped <count> <type> entities`, as the DXF
+/// reader words them.
+pub fn sheet_drawing(file: &DwgFile) -> Drawing {
+    let paper = space(file, 1, None);
+    let entmode = if paper.entities.is_empty() { 2 } else { 1 };
+    let mut skipped = BTreeMap::new();
+    let mut out = space(file, entmode, Some(&mut skipped));
+    for (kind, count) in skipped {
+        out.warnings
+            .push(format!("skipped {count} {kind} entities"));
+    }
+    out
+}
+
+/// The 2D entities of one space (`entmode` 1: paper, 2: model), and the
+/// types of the others there counted in `skipped` (the paper space's
+/// viewports not, which every sheet has).
+fn space(
+    file: &DwgFile,
+    entmode: u8,
+    mut skipped: Option<&mut BTreeMap<String, usize>>,
+) -> Drawing {
     let units = file
         .header
         .as_ref()
@@ -39,7 +68,7 @@ pub fn drawing(file: &DwgFile) -> Drawing {
         let Kind::Entity(common, data) = &o.kind else {
             continue;
         };
-        if common.entmode != 2 {
+        if common.entmode != entmode {
             continue;
         }
         let geometry = match data {
@@ -89,7 +118,14 @@ pub fn drawing(file: &DwgFile) -> Drawing {
                     value.clone()
                 },
             }),
-            _ => continue,
+            _ => {
+                if let Some(skipped) = skipped.as_deref_mut()
+                    && o.type_name != "VIEWPORT"
+                {
+                    *skipped.entry(o.type_name.clone()).or_default() += 1;
+                }
+                continue;
+            }
         };
         let layer = common
             .layer

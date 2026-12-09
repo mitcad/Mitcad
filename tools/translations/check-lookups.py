@@ -25,8 +25,8 @@ them; the list of the start test, tools/ui-language-start-log.sh, and a
 few more), the model's messages (ModelMessage: a message of no template
 stays English by design, app/tests/model_messages.cpp checks the templates)
 and texts without a letter. A listed lookup whose text no catalogue has in
-any context and no source of app/ or core/ writes (as it is or as a string
-literal) is stale: a text of a branch the tree does not have, or one taken
+any context and no source of app/ or core/ writes as a whole string literal
+(a comment or a longer literal that holds the text does not count) is stale: a text of a branch the tree does not have, or one taken
 out of the code. It is named in a note and not counted; the walk's next
 refresh drops it. A text the sources write that no catalogue has (marked
 nowhere) fails.
@@ -242,15 +242,18 @@ def literal(text):
 
 
 def writer(corpus_of):
-    """written() for check(): whether the sources write a text, as it is or
-    as a literal; `corpus_of` gives the sources' text, read once when first
-    asked."""
+    """written() for check(): whether the sources write a text as a whole
+    string literal, between its quotes (escaped, or as it is in a raw
+    literal); `corpus_of` gives the sources' text, read once when first
+    asked. The text met elsewhere does not count: a comment that quotes a
+    tooltip the code no longer writes, or a longer literal that holds it,
+    would keep a stale lookup failing (mitcad#3978)."""
     corpus = []
 
     def written(text):
         if not corpus:
             corpus.append(corpus_of())
-        return text in corpus[0] or literal(text) in corpus[0]
+        return '"%s"' % literal(text) in corpus[0] or '"%s"' % text in corpus[0]
     return written
 
 
@@ -408,11 +411,16 @@ def self_test():
     # A text no catalogue has in any context: stale when the sources do not
     # write it (a branch the tree does not have; not counted), a gap when
     # they do (marked nowhere). The sources are planted, one literal with an
-    # escaped line end.
-    sources = 'tr("Marked nowhere");\nconst char* kTwo = "Two\\nlines";\n'
+    # escaped line end and a raw one; "Gone text" only in a comment and
+    # inside a longer literal, which do not write it (mitcad#3978: a doc
+    # comment kept a replaced tooltip's lookup failing).
+    sources = ('tr("Marked nowhere");\nconst char* kTwo = "Two\\nlines";\nlet raw = r#"Raw "quoted" text"#;\n'
+               '/// Gone text of an old tooltip\ntr("Gone text, now longer");\n')
     written = writer(lambda: sources)
-    expect(written("Marked nowhere") and written("Two\nlines") and not written("Gone text"),
-           "the sources' texts were read wrong")
+    expect(written("Marked nowhere") and written("Two\nlines") and written('Raw "quoted" text'),
+           "the sources' literals were not found")
+    expect(not written("Gone text") and not written("Marked"),
+           "a text met in a comment or inside a longer literal was taken as written")
     gone = {("MainWindow", "Gone text", ""): "-", ("MainWindow", "Marked nowhere", ""): "-",
             ("MainWindow", "Two\nlines", ""): "-", ("MainWindow", "Open", ""): "-"}
     problems, stale = check(gone, complete, written)

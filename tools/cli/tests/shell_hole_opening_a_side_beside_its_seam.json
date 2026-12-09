@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3725 (port patch 3725, a stress corpus item, traced in mitcad#3587): a 1 mm plate of a closed spline outline closing at (500, 0), a hole 0.48 across and 0.5 deep centred at (499.75999, 0) that breaks through the leaning side beside its seam, the top offset 0.4, then Shell 0.24 inside with no face removed. The kernel's offset kept the top's image whole round the plate and lost the floor's piece starting on the seam ('the offset faces do not close up'). Now the Shell is done."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [{"type": "point", "at": [500.0, 0.0], "fixed": true, "id": "p1"}, {"type": "point", "at": [379.0, 75.7], "fixed": true, "id": "p2"}, {"type": "point", "at": [0.0, 90.0], "fixed": true, "id": "p3"}, {"type": "point", "at": [-379.0, 75.7], "fixed": true, "id": "p4"}, {"type": "point", "at": [-500.0, 0.0], "fixed": true, "id": "p5"}, {"type": "point", "at": [-329.0, -65.7], "fixed": true, "id": "p6"}, {"type": "point", "at": [-0.0, -110.0], "fixed": true, "id": "p7"}, {"type": "point", "at": [329.0, -65.7], "fixed": true, "id": "p8"}, {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "closed": true, "id": "c9"}]}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}], "extent": {"type": "distance", "distance": 1.0}, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.5], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [499.75999, 0.0], "diameter": 0.48, "height": 0.5, "operation": "cut", "participants": ["F2.b0"]}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "offset_face", "body": "F2.b0", "faces": ["F2:end(r{c9})"], "distance": 0.4}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "shell", "body": "F2.b0", "faces": [], "inside": 0.24, "outside": 0}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F2.b0"}}
+]

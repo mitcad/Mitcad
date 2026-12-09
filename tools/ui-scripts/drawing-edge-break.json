@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-edge-break.mitcad-ui (mitcad#3793): a 40 x 30 x 20 block (F2.b0). Drawing1 (D1, A3) has its top view at 1:1 with the block's box in the middle at (150, 150): the model's (x, y) on the sheet at (130 + x, 135 + y), the block's upright edge at x 40, y 30 seen end on as the corner at (170, 165). All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [150, 150], "scale": "1:1"}
+]

@@ -606,6 +606,18 @@ pub struct AsBuiltJointDef<P = ParamId> {
     /// Values the free motions are driven to (`drive_joint`).
     #[serde(default = "BTreeMap::new", skip_serializing_if = "BTreeMap::is_empty")]
     pub position: JointPosition<P>,
+    /// A slider's line (mitcad#3856, GitHub mitcad/Mitcad#1286): a
+    /// straight edge, a sketch line or an axis of an occurrence (a path
+    /// from the joint's component, as the origin's), kept as a reference.
+    /// The motion frame is turned, about its origin, so that its
+    /// `slide_axis` points along it (a straight edge's from its start to
+    /// its end), the other way with `slide_reverse`; the slide's limits,
+    /// rest and position stay those of that axis. Sliders only; without
+    /// it the slider slides along the frame's own axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slide_direction: Option<JointOrigin>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub slide_reverse: bool,
 }
 
 impl<P> AsBuiltJointDef<P> {
@@ -622,14 +634,81 @@ impl<P> AsBuiltJointDef<P> {
             relative: copy,
             limits: with(map_limits),
             position: with(map_position),
+            slide_direction: clone,
+            slide_reverse: copy,
         }
     }
+
+    /// Its references in occurrences: the motion origin and the slide's
+    /// line (mitcad#3856).
+    pub fn origins(&self) -> impl Iterator<Item = &JointOrigin> {
+        self.origin.iter().chain(self.slide_direction.iter())
+    }
+
+    /// [`Self::origins`], to change.
+    pub fn origins_mut(&mut self) -> impl Iterator<Item = &mut JointOrigin> {
+        self.origin
+            .iter_mut()
+            .chain(self.slide_direction.iter_mut())
+    }
+
+    /// Fails, in words, when the slide's line is gone (mitcad#3856):
+    /// Replace Component or a linked design read again found nothing that
+    /// matches it and marked it on a face no face is (mitcad#3388).
+    pub(crate) fn slide_direction_kept(&self) -> Result<(), String> {
+        match &self.slide_direction {
+            Some(d) if marked(&d.geometry) => Err(SLIDE_DIRECTION_GONE.to_owned()),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// An as-built slider's line that cannot be found (mitcad#3856), in words.
+pub(crate) const SLIDE_DIRECTION_GONE: &str = "the line the slider slides along is gone: its \
+     component was replaced or changed, and nothing there matches it; pick a new direction in \
+     the joint's panel";
+
+/// Checks an as-built joint's slide direction (mitcad#3856): a slider's,
+/// on a straight edge, a sketch line or an axis, without a direction or a
+/// frame override of its own.
+fn check_slide_direction(
+    ctx: &CheckContext<'_>,
+    kind: JointKind,
+    direction: Option<&JointOrigin>,
+    reverse: bool,
+) -> Result<(), String> {
+    let Some(direction) = direction else {
+        return if reverse {
+            Err("slide_reverse needs a slide_direction".to_owned())
+        } else {
+            Ok(())
+        };
+    };
+    if kind != JointKind::Slider {
+        return Err("slide_direction is for slider joints".to_owned());
+    }
+    direction
+        .check_undirected()
+        .map_err(|e| format!("slide_direction: {e}"))?;
+    if direction.frame_override.is_some() {
+        return Err("slide_direction: a line takes no frame override".to_owned());
+    }
+    if marked(&direction.geometry) {
+        // Gone (Replace Component, a linked design read again): kept so
+        // that the joint fails saying so until a new line is picked.
+        return Ok(());
+    }
+    direction
+        .geometry
+        .check(ctx, Want::Line)
+        .map_err(|e| format!("slide_direction: {e}"))
 }
 
 impl FeatureInfo for AsBuiltJointDef {
     fn references(&self) -> References {
         let mut references = References::default();
-        if let Some(origin) = &self.origin {
+        // The motion origin and the slide's line (mitcad#3856).
+        for origin in self.origins() {
             origin.add_references(&mut references);
         }
         references
@@ -637,6 +716,12 @@ impl FeatureInfo for AsBuiltJointDef {
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         check_kind(self.kind, self.slide_axis, &self.limits, &self.position)?;
+        check_slide_direction(
+            ctx,
+            self.kind,
+            self.slide_direction.as_ref(),
+            self.slide_reverse,
+        )?;
         if self.a.is_empty() && self.b.is_empty() {
             return Err("an as-built joint connects occurrences: a and b are empty".to_owned());
         }

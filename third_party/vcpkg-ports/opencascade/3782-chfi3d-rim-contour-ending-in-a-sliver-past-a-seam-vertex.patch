@@ -1,0 +1,536 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers and fillets: a contour that ends in a sliver of an edge past a
+seam vertex (mitcad#3782, the stress corpus' item S3204, after
+mitcad#3756).
+
+The case: the upper half of a torus (centre circle 3.6, tube 1.2) cut at
+z = 0, a notch of 0.14, 0.3 deep, centred on the flat face's outer rim with
+its near side 1e-5 clear of the torus' seam. The rim is a long edge round
+to the seam's vertex and a sliver of 7.5e-6 from there to the notch; the
+notch's cylinder crosses the seam at z = 0.035, so the sliver borders a
+face of its own below that height and the torus' big face has no edge at
+the notch's vertex. The flat face's outer loop chamfered 0.12 across the
+flat face and 0.06 down the torus, or the other way round, failed
+("PerformSurf : Fail of approximation!", after minutes of walking; in
+MitCad the item ran past the corpus' 120 s).
+
+1. ChFi3d_PerformElSpine: the rim's guide was the concatenation of the long
+   edge and the sliver, its last span the sliver's 7.5e-6; its extension
+   past the spine's end (GeomLib::ExtendCurveToPoint from that span's end
+   derivatives, the circle's B-spline being rational) ran off the rim, 7.5
+   from it within the 0.084 of the extension, its speed up to 350. The walk
+   of 0.12 across ended at the seam with 49 points whose approximation
+   reached 3.6 only ("no orientation of the piece"); 0.06 across took 7126
+   points and found no section near the end. A guide whose stretch on its
+   last (first) edge is no longer than 1e-5 of the guide, the edge before
+   (after) it continuing that sliver within the tolerance (the sliver's far
+   end within it of that edge's tangent line at their vertex, their
+   tangents within 1e-3 rad), now leaves the sliver out of its curve and
+   is extended over it from that edge's end like an open end of the
+   spine; the sliver's vertex is still given to the guide with its tangent
+   (AddVertexWithTangent). The long piece's line is then approximated
+   within 4.8e-6. Only a chamfer's guide, and only at the spine's own end
+   edges, the guide reaching the spine's end there (a guide ending a hair
+   past a vertex inside the spine keeps its edges; a rounding of that rim,
+   which patch 3788 builds, took 1e-5 more with the sliver left out).
+2. ChFi3d_Builder::PerformSetOfSurfOnElSpine: the walk stops where the
+   torus contact crosses the big face's seam (z = 0.06), 7.5e-6 of the
+   spine short of its end, and the stripe went on with a piece of its own
+   past the seam, whose contact on the torus meets the notch's cut 2.8e-5
+   later: every section there lies within the walk's 3d tolerance (1e-4)
+   of the face's boundary, and the walk dragged ("Path failed"). Walked
+   anyway (by keeping a two-section walk), the end piece made a rim
+   chamfer face whose wire crossed itself: the corner's mitre meets the
+   torus contact at a grazing angle 1.2e-4 before the seam, the seam's
+   vertex between the mitre's end and the end of the stripe. Now a piece
+   that stopped where its contact on one face crossed that face's seam,
+   the other contact on no edge, short of the spine's end (start) by no
+   more than the walk's 3d tolerance ends the stripe
+   (ChFi3d_StoppedOnSeamOfFace; the seam of a periodic surface only) where
+   the face has an edge other than the spine's and its seams within
+   that tolerance of the contact's point (the notch's cut,
+   ChFi3d_SeamEndOntoEdge): the point is taken as on that edge, with the
+   transition of a contact leaving the face across it, as the end with the
+   notch elsewhere is, and the corner of the two chamfers is made on it.
+   Only where the spine's last (first) edge is itself that sliver, no
+   longer than the tolerance: where the spine ends at the seam (a notch's
+   vertex merged with the seam's, port patch 3788's thin tori) the piece
+   past the seam is walked as patch 3788 keeps it and joined across the
+   seam (patch 3304); the rule ended those stripes at the seam first and
+   their roundings failed. And only for chamfers: a rounding's piece past
+   the seam is walked and joined so too (patch 3788's small torus with the
+   notch 1e-5 clear, its volume as with the notch near the seam to 7
+   digits), while a chamfer's corner, its mitre meeting the contact at a
+   grazing angle within the tolerance of the seam, made a wire that
+   crossed itself.
+3. ChFiDS_CommonPoint::SetSeamArc and ChFi3d_FilDS: that point is on the
+   seam as well, as its second arc, and the data structure cuts both the
+   notch's cut and the seam at it (one vertex), so that the torus face
+   keeps its seam above the chamfer.
+
+Result in the OCCT lab (case 3782-half-torus-rim-sliver-at-the-seam-both-
+orders): the loop chamfered 0.12 across and 0.06 down, and 0.06 across and
+0.12 down, each one valid solid of 6.3402 and 6.3369, as with the notch
+1e-3 clear of the seam; with the notch 1e-5 before the seam, 0.12 across
+too. The lab case of mitcad#3756 (gap 1e-5 0.12 across, gap 2e-5 0.06
+across) builds both. Not solved: the notch 2e-5 clear chamfered 0.12
+across (failed before, now an invalid solid), and the notch 1e-5 before
+the seam chamfered 0.06 across (fails with and without the patch: its
+stretch past the seam, 8.7e-4, is walked as a piece of its own). The
+spline plate beside its closing point (lab cases 3433 and 3739), whose
+side's surface is not periodic, is left as it was.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3782.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index e215f1c5..4d012c17 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -23,6 +23,7 @@
+ #include <ChFi3d_Builder_0.hxx>
+ 
+ #include <cstdio>
++#include <vector>
+ 
+ #include <OSD_Environment.hxx>
+ #include <AppParCurves_MultiBSpCurve.hxx>
+@@ -5437,6 +5438,21 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+             DStr.ChangeShapeInterferences(V2.Arc()).Append(Interfp2);
+           }
+         }
++        // (A point on a seam as well, its second arc: the seam is cut there
++        // too, mitcad#3782.)
++        for (const ChFiDS_CommonPoint* aV : {&V1, &V2})
++        {
++          if (aV->IsOnArc() && aV->IsOnSeamArc())
++          {
++            const int Is = DStr.AddShape(aV->SeamArc());
++            const int Ip = aV == &V1 ? Ipoin1 : Ipoin2;
++            if (!ChFi3d_Contains(DStr.ShapeInterferences(Is), Is, Ip))
++            {
++              DStr.ChangeShapeInterferences(aV->SeamArc())
++                .Append(ChFi3d_FilPointInDS(aV->TransitionOnSeamArc(), Is, Ip, aV->ParameterOnSeamArc()));
++            }
++          }
++        }
+       }
+ 
+       // (No end curve where the blend ends in a point of its surface.)
+@@ -6092,6 +6108,21 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+           }
+         }
+       }
++      // (A point on a seam as well, its second arc: the seam is cut there
++      // too, mitcad#3782.)
++      for (const ChFiDS_CommonPoint* aV : {&V3, &V4})
++      {
++        if (aV->IsOnArc() && aV->IsOnSeamArc())
++        {
++          const int Is = DStr.AddShape(aV->SeamArc());
++          const int Ip = aV == &V3 ? Ipoin1 : Ipoin2;
++          if (!ChFi3d_Contains(DStr.ShapeInterferences(Is), Is, Ip))
++          {
++            DStr.ChangeShapeInterferences(aV->SeamArc())
++              .Append(ChFi3d_FilPointInDS(aV->TransitionOnSeamArc(), Is, Ip, aV->ParameterOnSeamArc()));
++          }
++        }
++      }
+     }
+     if (aPartSide != 0)
+     {
+@@ -8194,6 +8225,103 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+       aPreFin    = 0.;
+     }
+   }
++  // A guide whose stretch on its last edge (first edge) is a sliver of
++  // that edge, which the edge before (after) it continues within the
++  // tolerance (the sliver's far end lies within it of that edge's tangent
++  // line at their common vertex, their tangents there the same): the
++  // sliver is left out of the guide's curve and the guide is extended over
++  // it from that edge's end, as past an open end of the spine. Else the
++  // guide ends in a span of the sliver's length, whose high derivatives
++  // are noise, and its extension past the spine's end, a continuation of
++  // those derivatives, ran off: a half torus's rim cut by a notch 1e-5
++  // from the torus's seam, the rim a long edge round to the seam's vertex
++  // and a sliver of 7.5e-6 from there to the notch, chamfered: the guide
++  // went 7.5 off the rim within the 0.084 of its extension, the walk along
++  // it took thousands of steps or the approximation of its line reached
++  // only 3.6, and the chamfer failed (mitcad#3782). (The sliver's vertex
++  // is still given to the guide, with its tangent.) Chamfers only: a
++  // rounding of that rim beside the seam builds with its guide as it was
++  // (port patch 3788), and took 1e-5 more with the sliver left out.
++  std::vector<gp_Ax1> aSliverVertices;
++  if (!periodic && !ES.IsPeriodic() && !aWhollyOff && IL > IF
++      && !occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull())
++  {
++    // The point and tangent where edge theEdge starts (ends) as the spine runs.
++    const auto edgeEnd = [&Spine, IsOffset](const int theEdge, const bool theAtEnd, gp_Pnt& theP, gp_Vec& theT) {
++      const TopoDS_Edge& anE = IsOffset ? Spine->OffsetEdges(theEdge) : Spine->Edges(theEdge);
++      double             aF = 0., aL = 0.;
++      const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(anE, aF, aL);
++      if (aC.IsNull())
++      {
++        return false;
++      }
++      const bool aFwd = anE.Orientation() != TopAbs_REVERSED;
++      aC->D1((aFwd == theAtEnd) ? aL : aF, theP, theT);
++      if (theT.Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      theT.Normalize();
++      if (!aFwd)
++      {
++        theT.Reverse();
++      }
++      return true;
++    };
++    const double aGuideLength = WL - WF;
++    // Whether edge theSliver's stretch [theA, theB] of the spine is a sliver
++    // that edge theNext continues (theNextBefore: theNext runs before it).
++    const auto continuesSliver =
++      [&](const int theSliver, const int theNext, const bool theNextBefore, const double theA, const double theB) {
++        const double aStretch = theB - theA;
++        if (aStretch <= 0. || aStretch > 1.e-5 * aGuideLength)
++        {
++          return false;
++        }
++        gp_Pnt aP0, aP1, aFar;
++        gp_Vec aT0, aT1;
++        if (!edgeEnd(theNext, theNextBefore, aP0, aT0) || !edgeEnd(theSliver, !theNextBefore, aP1, aT1))
++        {
++          return false;
++        }
++        if (aP0.Distance(aP1) > tol || aT0.Angle(aT1) > 1.e-3)
++        {
++          return false;
++        }
++        aFar = Spine->Value(theNextBefore ? theB : theA);
++        const gp_Vec aD(aP0, aFar);
++        return aD.Crossed(aT0).Magnitude() <= tol;
++      };
++    // (Only the spine's own last and first edges, the guide reaching the
++    // spine's end there: a guide that ends a hair past a vertex inside the
++    // spine keeps its edges.)
++    if (aPreFin == 0. && IL == nbed && WL >= Spine->LastParameter(IL) - tol
++        && WL - Spine->FirstParameter(IL) > 2. * tol
++        && continuesSliver(IL, IL - 1, true, Spine->FirstParameter(IL), Wreffin))
++    {
++      gp_Pnt aP;
++      gp_Vec aT;
++      if (edgeEnd(IL, false, aP, aT))
++      {
++        aSliverVertices.push_back(gp_Ax1(aP, aT));
++      }
++      IL--;
++      Wreffin = Spine->LastParameter(IL);
++    }
++    if (aPreDeb == 0. && IL > IF && IF == 1 && WF <= Spine->FirstParameter(IF) + tol
++        && Spine->LastParameter(IF) - WF > 2. * tol
++        && continuesSliver(IF, IF + 1, false, Wrefdeb, Spine->LastParameter(IF)))
++    {
++      gp_Pnt aP;
++      gp_Vec aT;
++      if (edgeEnd(IF + 1, false, aP, aT))
++      {
++        aSliverVertices.push_back(gp_Ax1(aP, aT));
++      }
++      IF++;
++      Wrefdeb = Spine->FirstParameter(IF);
++    }
++  }
+   //
+   Spine->D1(WF, PDeb, VrefDeb);
+   Spine->D1(WL, PFin, VrefFin);
+@@ -8347,6 +8475,10 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+     }
+     return; // =>
+   }
++  for (const gp_Ax1& anAx1 : aSliverVertices)
++  {
++    ES.AddVertexWithTangent(anAx1);
++  }
+   //
+   TC = new (Geom_TrimmedCurve)(Cv, First, Last);
+   // (The end edges' own curves as the spine runs and the edges' ends on
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index e7766e85..c065de37 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -6116,6 +6116,164 @@ static bool ChFi3d_ContactAtSpineEnd(const occ::handle<ChFiDS_SurfData>& SD,
+   return false;
+ }
+ 
++// Whether the piece theSD, at its end (theFirst: at its start), stopped
++// where its contact on one side crossed a seam of that side's face (its
++// point there on an edge closed on that face, the face's surface periodic),
++// its contact on the other side on no edge (mitcad#3782).
++static bool ChFi3d_StoppedOnSeamOfFace(const occ::handle<ChFiDS_SurfData>& theSD,
++                                       const bool                          theFirst,
++                                       const TopOpeBRepDS_DataStructure&   theDS)
++{
++  if (theSD.IsNull() || theSD->IndexOfS1() <= 0 || theSD->IndexOfS2() <= 0 || theSD->IsOnCurve1()
++      || theSD->IsOnCurve2())
++  {
++    return false;
++  }
++  int aSeamSides = 0, anArcSides = 0;
++  for (int s = 1; s <= 2; s++)
++  {
++    const ChFiDS_CommonPoint& aP = theSD->Vertex(theFirst, s);
++    if (!aP.IsOnArc())
++    {
++      continue;
++    }
++    anArcSides++;
++    const TopoDS_Shape& aF = theDS.Shape(theSD->Index(s));
++    if (aF.ShapeType() != TopAbs_FACE || !BRepTools::IsReallyClosed(aP.Arc(), TopoDS::Face(aF)))
++    {
++      continue;
++    }
++    // (Only the seam of a periodic surface: a face closed round a surface
++    // that is not periodic, the extrusion of a clamped closed outline, is
++    // not walked across its closing edge, mitcad#3433's plate.)
++    const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(TopoDS::Face(aF));
++    if (!aS.IsNull() && (aS->IsUPeriodic() || aS->IsVPeriodic()))
++    {
++      aSeamSides++;
++    }
++  }
++  return aSeamSides == 1 && anArcSides == 1;
++}
++
++// The piece theSD stopped on a seam of a face N at its end (theFirst: its
++// start), a sliver of the spine further on: where an edge of N other than
++// the spine's edges and N's seams passes within theTol of the contact's
++// point on the seam (the edge a notch cut into N, which the contact meets
++// within the tolerance past the seam), that point is taken as on that edge
++// (the stripe ends on it, as where the seam lies elsewhere), its transition
++// that of a contact leaving N across the edge as the spine runs (theTs, the
++// spine's tangent there, pointing on past the end), and as on the seam
++// too, its second arc (ChFiDS_CommonPoint::SetSeamArc), which
++// ChFi3d_FilDS cuts at the same point. False, changing nothing, where no
++// such edge is found (mitcad#3782).
++static bool ChFi3d_SeamEndOntoEdge(const occ::handle<ChFiDS_SurfData>& theSD,
++                                   const bool                          theFirst,
++                                   const occ::handle<ChFiDS_Spine>&    theSpine,
++                                   const gp_Vec&                       theTs,
++                                   const TopOpeBRepDS_DataStructure&   theDS,
++                                   const double                        theTol)
++{
++  if (theTs.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  int aSide = 0;
++  for (int s = 1; s <= 2; s++)
++  {
++    if (theSD->Vertex(theFirst, s).IsOnArc())
++    {
++      aSide = s;
++    }
++  }
++  if (aSide == 0)
++  {
++    return false;
++  }
++  ChFiDS_CommonPoint& aCP   = theSD->ChangeVertex(theFirst, aSide);
++  const TopoDS_Face   aFace = TopoDS::Face(theDS.Shape(theSD->Index(aSide)));
++  const gp_Pnt        aP    = aCP.Point();
++  TopoDS_Edge         aBest;
++  double              aBestW = 0., aBestD = RealLast();
++  for (TopExp_Explorer anExp(aFace, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    if (BRep_Tool::Degenerated(anE) || anE.IsSame(aCP.Arc()) || BRepTools::IsReallyClosed(anE, aFace))
++    {
++      continue;
++    }
++    bool anOnSpine = false;
++    for (int ie = 1; ie <= theSpine->NbEdges() && !anOnSpine; ie++)
++    {
++      anOnSpine = anE.IsSame(theSpine->Edges(ie));
++    }
++    if (anOnSpine)
++    {
++      continue;
++    }
++    double                        aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(anE, aF, aL);
++    if (aC.IsNull())
++    {
++      continue;
++    }
++    GeomAPI_ProjectPointOnCurve aProj(aP, aC, aF, aL);
++    if (aProj.NbPoints() > 0 && aProj.LowerDistance() < aBestD)
++    {
++      aBestD = aProj.LowerDistance();
++      aBestW = aProj.LowerDistanceParameter();
++      aBest  = anE;
++    }
++  }
++  if (aBest.IsNull() || aBestD > theTol)
++  {
++    return false;
++  }
++  // The transition: by the side of the edge in N the contact goes on to
++  // (as for the piece before an edge its contact crossed, above).
++  BRepAdaptor_Curve aCurve(aBest);
++  gp_Pnt            aPe;
++  gp_Vec            aTe;
++  aCurve.D1(aBestW, aPe, aTe);
++  if (aBest.Orientation() == TopAbs_REVERSED)
++  {
++    aTe.Reverse();
++  }
++  double                     u = 0., v = 0.;
++  GeomAPI_ProjectPointOnSurf aOnFace(aPe, BRep_Tool::Surface(aFace));
++  if (!aOnFace.IsDone() || aOnFace.NbPoints() == 0)
++  {
++    return false;
++  }
++  aOnFace.LowerDistanceParameters(u, v);
++  BRepAdaptor_Surface aSurf(aFace);
++  gp_Pnt              aQ;
++  gp_Vec              aDu, aDv;
++  aSurf.D1(u, v, aQ, aDu, aDv);
++  gp_Vec aN = aDu.Crossed(aDv);
++  if (aFace.Orientation() == TopAbs_REVERSED)
++  {
++    aN.Reverse();
++  }
++  const TopAbs_Orientation aTr = aN.Crossed(aTe).Dot(theTs) < 0. ? TopAbs_REVERSED : TopAbs_FORWARD;
++  const bool               aHasVector = aCP.HasVector();
++  const gp_Vec             aVector    = aHasVector ? aCP.Vector() : gp_Vec();
++  const double             aParam     = aCP.Parameter();
++  const double             aTol       = std::max(aCP.Tolerance(), 1.01 * aBestD);
++  const TopoDS_Edge        aSeam      = aCP.Arc();
++  const double             aSeamW     = aCP.ParameterOnArc();
++  const TopAbs_Orientation aSeamTr    = aCP.TransitionOnArc();
++  aCP.Reset();
++  aCP.SetPoint(aP);
++  if (aHasVector)
++  {
++    aCP.SetVector(aVector);
++  }
++  aCP.SetParameter(aParam);
++  aCP.SetArc(aTol, aBest, aBestW, aTr);
++  aCP.SetSeamArc(aSeam, aSeamW, aSeamTr);
++  return true;
++}
++
+ // Whether the piece theSD, at its end (theFirst: at its start), has a contact
+ // within theTol of the point on the same side where the analytic piece
+ // theNext after the guide starts (theFirst: where the one before it ends).
+@@ -8157,6 +8315,34 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         fini = true;
+       }
+ 
++      // (A piece that stopped where its contact on one face crossed that
++      // face's seam, the other contact on no edge, short of the spine's end
++      // by less than the walk's 3d tolerance: the stripe ends there, the
++      // sliver of the spine past the seam taken into it within that
++      // tolerance, and the end's corner is made from it. The rim of a half
++      // torus chamfered round its seam to a notch 1e-5 past it: the piece
++      // past the seam, 7.5e-6 of the spine and 2.8e-5 of the contact on the
++      // torus before the notch's cut, lies within the tolerance of the
++      // face's boundary all along and was not walked, mitcad#3782. Only
++      // where the spine's last edge is that sliver, from a vertex at the
++      // seam: where the spine ends at the seam itself (a notch's vertex
++      // merged with the seam's, mitcad#3788) the piece past the seam is
++      // walked and joined to the one before it. And only for chamfers: a
++      // rounding's piece past the seam is walked and joined so too
++      // (mitcad#3788's small torus with the notch 1e-5 clear, its volume as
++      // with the notch away to 7 digits), while a chamfer's corner, its
++      // mitre meeting the contact at a grazing angle within the tolerance
++      // of the seam, made a wire that crossed itself there.)
++      const int aNbEd = Spine->NbEdges();
++      if (!fini && !Spine->IsPeriodic() && aNbEd > 1 && Last < lastedlastp && Last >= lastedlastp - tolapp3d
++          && Spine->LastParameter(aNbEd) - Spine->FirstParameter(aNbEd) <= tolapp3d
++          && !occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull() && ChFi3d_StoppedOnSeamOfFace(ref, false, DStr))
++      {
++        gp_Pnt aPs;
++        gp_Vec aTs;
++        Spine->D1(lastedlastp, aPs, aTs);
++        fini = ChFi3d_SeamEndOntoEdge(ref, false, Spine, aTs, DStr, tolapp3d);
++      }
+       if (!fini && Guide.IsPeriodic() && ((wl - Last) < Guide.Period() * 1.e-3))
+       {
+         // It is tested if reframing of extremes is done at the same edge
+@@ -8262,6 +8448,19 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+       {
+         fini = true;
+       }
++      // (A piece stopped on a seam within the walk's 3d tolerance of the
++      // spine's start, its first edge that sliver: the same as at its end,
++      // mitcad#3782.)
++      if (!fini && !Spine->IsPeriodic() && Spine->NbEdges() > 1 && First > Spine->FirstParameter(1)
++          && First <= Spine->FirstParameter(1) + tolapp3d
++          && Spine->LastParameter(1) - Spine->FirstParameter(1) <= tolapp3d
++          && !occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull() && ChFi3d_StoppedOnSeamOfFace(ref, true, DStr))
++      {
++        gp_Pnt aPs;
++        gp_Vec aTs;
++        Spine->D1(Spine->FirstParameter(1), aPs, aTs);
++        fini = ChFi3d_SeamEndOntoEdge(ref, true, Spine, -aTs, DStr, tolapp3d);
++      }
+       complete = false;
+       Last     = wf;
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_CommonPoint.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_CommonPoint.cxx
+index 24baaa69..48b6d6e6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_CommonPoint.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_CommonPoint.cxx
+@@ -40,6 +40,7 @@ void ChFiDS_CommonPoint::Reset()
+   isvtx     = false;
+   isonarc   = false;
+   hasvector = false;
++  isonseam  = false;
+ }
+ 
+ //=======================================================================
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_CommonPoint.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_CommonPoint.hxx
+index b87dcad9..c56833d8 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_CommonPoint.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_CommonPoint.hxx
+@@ -136,7 +136,35 @@ public:
+     return vector;
+   }
+ 
++  //! Sets a second arc the point lies on within its tolerance, a seam of the
++  //! face that the first arc's face shares (a blend's end on the seam of its
++  //! face and on another edge of that face at once, the two within the
++  //! tolerance): the data structure cuts both at the point (mitcad#3782).
++  void SetSeamArc(const TopoDS_Edge& theArc, const double theParam, const TopAbs_Orientation theTrans)
++  {
++    seamarc   = theArc;
++    prmseam   = theParam;
++    traseam   = theTrans;
++    isonseam  = true;
++  }
++
++  //! Returns TRUE if the point lies on a second arc, a seam (SetSeamArc).
++  bool IsOnSeamArc() const { return isonseam; }
++
++  //! The second arc (SetSeamArc).
++  const TopoDS_Edge& SeamArc() const { return seamarc; }
++
++  //! The parameter of the point on the second arc.
++  double ParameterOnSeamArc() const { return prmseam; }
++
++  //! The transition of the point on the second arc.
++  TopAbs_Orientation TransitionOnSeamArc() const { return traseam; }
++
+ private:
++  TopoDS_Edge        seamarc;
++  double             prmseam  = 0.;
++  TopAbs_Orientation traseam  = TopAbs_FORWARD;
++  bool               isonseam = false;
+   TopoDS_Edge        arc;
+   TopoDS_Vertex      vtx;
+   gp_Pnt             point;

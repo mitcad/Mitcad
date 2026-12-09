@@ -342,11 +342,20 @@ pub struct HoleClearance {
 /// `hole_sizes` query's insert series. As a clearance hole's size, it names
 /// where the hole's values came from (the series' hole diameter and depth),
 /// so that the Hole panel shows them again; the hole is cut at its own
-/// `diameter` and `extent`, plain values as any hole's.
+/// `diameter` and `extent`, plain values as any hole's. An inch size (`1/4`,
+/// `3/8`) names its own (mitcad#3865), and `fit` the Fit its diameter came
+/// from (`fine`, `normal` or `coarse`; Normal when left out, as in a hole
+/// saved before it).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HoleInsert {
     pub size: String,
+    #[serde(default, skip_serializing_if = "is_normal_fit")]
+    pub fit: ClearanceFit,
+}
+
+fn is_normal_fit(fit: &ClearanceFit) -> bool {
+    *fit == ClearanceFit::Normal
 }
 
 /// The shape of a press-fit hole (mitcad#1517).
@@ -2610,11 +2619,22 @@ mod tests {
         assert_eq!(
             def.insert,
             Some(HoleInsert {
-                size: "M3".to_owned()
+                size: "M3".to_owned(),
+                fit: ClearanceFit::Normal,
             })
         );
         insert.as_object_mut().unwrap().remove("kind");
         assert_eq!(serde_json::to_value(&def).unwrap(), insert);
+        // A Fit (mitcad#3865) is written unless Normal; an inch insert's
+        // Close and Loose are read as Fine and Coarse; another word refused.
+        let mut fitted = insert.clone();
+        fitted["insert"] = serde_json::json!({"size": "1/4", "fit": "loose"});
+        let def: HoleDef<String> = serde_json::from_value(fitted.clone()).unwrap();
+        assert_eq!(def.insert.as_ref().unwrap().fit, ClearanceFit::Coarse);
+        fitted["insert"] = serde_json::json!({"size": "1/4", "fit": "coarse"});
+        assert_eq!(serde_json::to_value(&def).unwrap(), fitted);
+        fitted["insert"] = serde_json::json!({"size": "M3", "fit": "snug"});
+        assert!(serde_json::from_value::<HoleDef<String>>(fitted).is_err());
 
         // The kernel's pocket from the values, and the values refused.
         assert_eq!(

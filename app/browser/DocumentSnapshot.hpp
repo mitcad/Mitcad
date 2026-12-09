@@ -111,12 +111,13 @@ struct DocumentSnapshot {
     // A feature whose output is a 3D curve that paths, Project and the view
     // take: an Intersection Curve (mitcad#1405), a Helix Curve
     // (mitcad#1777), an Isoparametric Curve (mitcad#2522), a Blend Curve
-    // (mitcad#3116), a Reference Edges (mitcad#3200) or a 3D Equation
-    // Curve (mitcad#3222).
+    // (mitcad#3116), a Reference Edges (mitcad#3200), a 3D Equation
+    // Curve (mitcad#3222) or a Composite Curve (mitcad#3866).
     static bool makesCurve(const QString& featureType) {
       return featureType == QStringLiteral("intersection_curve") || featureType == QStringLiteral("helix_curve") ||
              featureType == QStringLiteral("isoparametric_curve") || featureType == QStringLiteral("blend_curve") ||
-             featureType == QStringLiteral("reference_edges") || featureType == QStringLiteral("equation_curve");
+             featureType == QStringLiteral("reference_edges") || featureType == QStringLiteral("equation_curve") ||
+             featureType == QStringLiteral("composite_curve");
     }
     bool makesCurve() const { return makesCurve(type); }
     // Construction planes, axes and points, the curve features
@@ -190,6 +191,11 @@ struct DocumentSnapshot {
   struct Component {
     QString uid;
     QString name;
+    // The text formula its name follows (mitcad#3861, the `components`
+    // query's `name_formula`), empty for a literal name, and why the name
+    // is not its value now (translated; empty: it is).
+    QString nameFormula;
+    QString nameProblem;
     QStringList bodies; // at the marker
     bool linked = false;
     // Inserted from a library (its record, mitcad#64): it may have options
@@ -243,6 +249,10 @@ struct DocumentSnapshot {
   struct Body {
     QString uid;
     QString name;
+    // Its name's text formula and why the name is not its value now, as a
+    // component's (mitcad#3861).
+    QString nameFormula;
+    QString nameProblem;
     QString component;
     bool visible = true;
     bool transparent = false; // drawn see-through (mitcad#1093)

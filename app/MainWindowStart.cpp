@@ -611,11 +611,11 @@ void MainWindow::leaveStartPage() {
   }
 }
 
-void MainWindow::leaveStartPageForDesign() {
+void MainWindow::leaveStartPageForDesign(const QString& by) {
   if (!startPageShown() || m_ribbon == nullptr) {
     return;
   }
-  qDebug().noquote() << QStringLiteral("Start page left by the design's tab");
+  qDebug().noquote() << QStringLiteral("Start page left by %1").arg(by);
   if (m_ribbon->hasWorkspaceSelector()) {
     m_ribbon->showWorkspaceTab();
   } else {

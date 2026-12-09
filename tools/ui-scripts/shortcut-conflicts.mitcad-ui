@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# Conflicting shortcuts found and put right (mitcad#3804, GitHub
+# mitcad/Mitcad#1282), on shortcut-conflicts.json with A saved for View ›
+# Show › Origins while A is the sketch's default key of Hide/Show
+# Constraints and Dimensions (the wrapper writes the settings). The keys
+# meet in a sketch; the saved one gives way, so Origins has no key:
+#   1. Keyboard Shortcuts: Only conflicting shortcuts shows the two rows,
+#      whose conflict names both commands and the sketch; Cancel.
+#   2. A in the 3D view does nothing: the message band says why, with Open
+#      Keyboard Shortcuts; Origins does not change.
+#   3. In a sketch A is Hide/Show Constraints and Dimensions' as before:
+#      it runs, and nothing is said.
+#   4. Open Keyboard Shortcuts from the band: the window on A's conflicts
+#      in the sketch, Hide/Show Constraints and Dimensions' row selected
+#      with its conflict in words. Its key cleared, the conflict goes at
+#      once; OK saves it.
+#   5. A in the 3D view shows or hides the origins, and nothing is said.
+# Run by tools/ui-shortcut-conflicts-test.sh.
+wait-idle 30
+expect-ever '^Timeline Sketch1 at '
+
+# 1. The conflict in the table.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts marked conflicts: 1: A is used by both Hide/Show Constraints and Dimensions and Origins in a sketch'
+button '^Only conflicting shortcuts$' shortcutConflictFilter
+wait-log '^Keyboard Shortcuts only conflicting: on \(Hide/Show Constraints and Dimensions, Origins\)$'
+key Escape
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+
+# 2. A in the 3D view: the band says why.
+focus-widget modelView
+mark
+key a
+wait-log '^Disabled shortcut pressed: A$'
+wait-log '^Message band: warning The shortcut A is disabled because it conflicts: A is used by both Hide/Show Constraints and Dimensions and Origins in a sketch.* Change one of them[.]$'
+expect-log '^Message band action: Open Keyboard Shortcuts$'
+wait-idle
+expect-no-log '^View show origins: '
+
+# 3. In a sketch A runs Hide/Show Constraints and Dimensions.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-idle
+mark
+key a
+wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-idle
+expect-no-log '^Disabled shortcut pressed: '
+command sketch.finish
+wait-log '^Sketch finished$' 10
+wait-idle
+
+# 4. Open Keyboard Shortcuts from the band, on A's conflicts.
+focus-widget modelView
+mark
+key a
+wait-log '^Disabled shortcut pressed: A$'
+wait-log '^Message band: warning The shortcut A is disabled because it conflicts: '
+click-logged '^Message band action Open Keyboard Shortcuts at '
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts showing conflicts of A in (Sketch|All Contexts): Hide/Show Constraints and Dimensions, Origins$'
+wait-log '^Keyboard Shortcuts row: Hide/Show Constraints and Dimensions \| [^|]+ \| A$'
+wait-log '^Keyboard Shortcuts row conflict: Conflict: A is used by both Hide/Show Constraints and Dimensions and Origins in a sketch'
+expect-widget-property shortcutConflictFilter checked true
+focus-widget shortcutTree
+mark
+key Delete
+wait-log '^Keyboard Shortcuts key: Hide/Show Constraints and Dimensions \| [^|]+ = \(none\)$'
+wait-log '^Keyboard Shortcuts marked conflicts: none$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+
+# 5. A is Origins' again.
+focus-widget modelView
+mark
+key a
+wait-log '^View show origins: (shown|hidden)$' 10
+wait-idle
+expect-no-log '^Disabled shortcut pressed: '
+expect-never 'Recompute failed|TestDriver: FAIL'

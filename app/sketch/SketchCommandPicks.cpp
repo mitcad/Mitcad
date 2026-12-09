@@ -197,7 +197,7 @@ std::optional<SketchController::HandleShape> SketchController::handleShape() con
   shape.xTip = tip[0];
   shape.yTip = tip[1];
   shape.square = handle->square;
-  shape.faint = handle->faint;
+  shape.hidden = handle->hidden;
   shape.dragged = m_handleDrag ? m_handlePart : '\0';
   return shape;
 }
@@ -211,10 +211,11 @@ char SketchController::handlePartAt(const QPointF& screen) const {
       std::abs(screen.y() - shape->center.y()) <= kSquarePixels) {
     return 'b';
   }
-  // A faint arrow is a hint only (mitcad#1640): it takes no press.
+  // An arrow that drags nothing is not drawn and takes no press
+  // (mitcad#1640, mitcad#3895).
   constexpr double kFar = std::numeric_limits<double>::infinity();
-  const double toX = shape->faint[0] ? kFar : segmentDistance(screen, shape->xFrom, shape->xTip);
-  const double toY = shape->faint[1] ? kFar : segmentDistance(screen, shape->yFrom, shape->yTip);
+  const double toX = shape->hidden[0] ? kFar : segmentDistance(screen, shape->xFrom, shape->xTip);
+  const double toY = shape->hidden[1] ? kFar : segmentDistance(screen, shape->yFrom, shape->yTip);
   if (std::min(toX, toY) > kArrowNear) {
     return 0;
   }
@@ -533,7 +534,7 @@ void SketchController::logHandle() {
       const V2 axis = handleAxis(*handle, k);
       arrows << QStringLiteral("%1 from (%2, %3) along (%4, %5)%6")
                     .arg(k == 0 ? handle->x : handle->y, logged(start.x), logged(start.y), logged(axis.x),
-                         logged(axis.y), handle->faint[k] ? QStringLiteral(" faint") : QString());
+                         logged(axis.y), handle->hidden[k] ? QStringLiteral(" hidden") : QString());
     }
     place += QStringLiteral(", arrows ") + arrows.join(QStringLiteral(", "));
   }

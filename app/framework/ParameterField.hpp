@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 
+#include <QIcon>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -51,6 +52,10 @@ void setParameterSource(QWidget* window, ParameterSource source);
 // The source of the window the widget is in, or of the window that window
 // belongs to; null when none has one.
 const ParameterSource* parameterSourceOf(const QWidget* widget);
+
+// The fx icon of a field's fx button, "fx" in the field's text colour, for
+// another field's own fx (mitcad#3861: the Browser's rename editor).
+QIcon formulaFieldIcon(const QWidget& field);
 
 // A command panel's value field losing the keyboard: a long expression
 // shows from its start again (mitcad#656), and the caret it had is
@@ -161,6 +166,9 @@ public:
   // ParameterFieldOptions::keepOwn (mitcad#1535).
   void setKeepOwn(bool keep) { m_options.keepOwn = keep; }
   void setLabel(const QString& label);
+  // ParameterFieldOptions::stepLimit, where it follows the command's other
+  // inputs (InputDef::stepAboveMinimumWhen, mitcad#3850).
+  void setStepLimit(const ValueStepLimit& limit) { m_options.stepLimit = limit; }
   // Native editors use the same current kind, naming and creation rules.
   const ParameterFieldOptions& options() const { return m_options; }
   // A native editor owns its suggestions/menu while retaining the hidden

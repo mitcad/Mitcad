@@ -265,19 +265,21 @@ run_layout() {
   ui_expect_new "Command Offset cancelled" "Offset cancelled"
   expect_none "Sketch bodies: usual" "the bodies stay hidden after the panel"
 
-  echo "--- Project's panel"
+  # Project with Options… has Project's panel; Project (P) itself adds
+  # each pick at once (mitcad#3836).
+  echo "--- Project with Options…' panel"
   ui_mark
-  ui_step "project (P)"                      ui_key p
-  ui_expect_new "Command Project started" "Project started"
+  ui_step "project with options (search)"    ui_command "Project with Options"
+  ui_expect_new "Command Project with Options… started" "Project with Options… started"
   ui_mark
   ui_step "click where Body1's edge is"     ui_sketch_click 30 0
-  expect_none "Project Geometry: 1" "nothing of the hidden bodies picked"
-  toggle_key usual "V over Project's panel shows the bodies"
+  expect_none "Project with Options… Geometry: 1" "nothing of the hidden bodies picked"
+  toggle_key usual "V over Project with Options…' panel shows the bodies"
   ui_mark
   ui_step "click Body1's edge"               ui_sketch_click 30.3 0
-  ui_expect_new "Project Geometry: 1" "the edge picked once shown"
+  ui_expect_new "Project with Options… Geometry: 1" "the edge picked once shown"
   ui_step "cancel (Esc)"                     ui_key Escape
-  ui_expect_new "Command Project cancelled" "Project cancelled"
+  ui_expect_new "Command Project with Options… cancelled" "Project with Options… cancelled"
 
   echo "--- Fade Bodies"
   ui_mark

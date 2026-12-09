@@ -139,7 +139,12 @@ named_enum! {
         },
         "rename_component" => RenameComponent {
             component: String,
+            #[serde(default)]
             name: String,
+            /// A text formula whose value is the name, which follows it
+            /// (mitcad#3861), instead of `name`.
+            #[serde(default)]
+            formula: Option<String>,
         },
         "ground_occurrence" => GroundOccurrence {
             occurrence: String,
@@ -854,7 +859,25 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     json!({"component": uid})
                 }
             }
-            ComponentCommand::RenameComponent { component, name } => {
+            ComponentCommand::RenameComponent {
+                component,
+                name,
+                formula: Some(formula),
+            } => {
+                let uid = self.component_ref(&component)?;
+                if !name.is_empty() {
+                    return Err(ApiError(
+                        "rename_component takes a name or a formula, not both".to_owned(),
+                    ));
+                }
+                self.rename_component_by_formula(uid, &formula)?;
+                json!({"renamed_body": null, "name": self.assembly().name(uid)})
+            }
+            ComponentCommand::RenameComponent {
+                component,
+                name,
+                formula: None,
+            } => {
                 let uid = self.component_ref(&component)?;
                 // Its only body, default-named, is renamed with it (mitcad#291).
                 let body = self.rename_component(uid, &name)?;
@@ -1545,6 +1568,12 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             }
             if let Some(linked) = a.linked_in(uid) {
                 value["linked_in"] = json!(linked);
+            }
+            // Named by a text formula (mitcad#3861): the formula, and why
+            // the name is not its value now (null when it is).
+            if let Some(formula) = self.component_name_formula(uid) {
+                value["name_formula"] =
+                    json!({"formula": formula.formula, "problem": formula.problem});
             }
             // Inserted with options whose source keeps values per
             // occurrence (mitcad#2691): those values, and the family of

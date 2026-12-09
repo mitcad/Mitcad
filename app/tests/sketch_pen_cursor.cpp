@@ -5,6 +5,9 @@
 //   the arrow would be, with either High-contrast pointer value; a sketch
 //   tool's precision cross, the hand and the move cursor before it; the
 //   arrow again outside the sketch;
+// - Sketch pen pointer off (mitcad#3911): the arrow of either contrast in
+//   a sketch being edited, the cross, the hand and the move cursor
+//   unchanged, the pen again when it is turned on;
 // - the pen at ratio 1 and 2: 24 x 24 logical pixels drawn at the ratio,
 //   its tip the hot spot at 2,21 with a dark lead, the wood light, the
 //   body in the sketch pencil's violet, a white halo (opaque with the
@@ -111,6 +114,64 @@ void choiceTests() {
   }
 }
 
+// Preferences › Display › Sketch pen pointer off (mitcad#3911): a sketch
+// being edited shows the idle arrow of the chosen contrast where the pen
+// would be; the precision cross, its snap square and construction badge,
+// the hand and the move cursor as with the pen; on again, the pen.
+void noPenTests() {
+  for (const qreal dpr : {1.0, 2.0}) {
+    std::fprintf(stderr, "sketch pen pointer off at ratio %g\n", dpr);
+    for (const bool highContrast : {false, true}) {
+      ViewCursorState outside;
+      outside.highContrast = highContrast;
+      const QCursor arrow = viewCursor(outside, dpr);
+      ViewCursorState state;
+      state.highContrast = highContrast;
+      state.sketchEditing = true;
+      state.sketchPen = false;
+      // Idle in the sketch: the arrow of the contrast, as outside it.
+      const QCursor idle = viewCursor(state, dpr);
+      CHECK(idle.shape() == arrow.shape());
+      if (highContrast) {
+        CHECK(idle.shape() == Qt::BitmapCursor);
+        CHECK(idle.pixmap().cacheKey() == pointerArrowCursor(dpr).pixmap().cacheKey());
+        CHECK(idle.hotSpot() == pointerArrowLayout(dpr, pointerScale()).hotSpot);
+      } else {
+        CHECK(idle.shape() == Qt::ArrowCursor);
+      }
+      CHECK(idle.pixmap().cacheKey() != sketchPenCursor(dpr, highContrast).pixmap().cacheKey());
+      // A sketch tool: its precision cross as with the pen.
+      state.sketchInput = true;
+      state.toolIcon = QStringLiteral("line");
+      CHECK(viewCursor(state, dpr).pixmap().cacheKey() ==
+            precisionCursor(QStringLiteral("line"), dpr, false, highContrast).pixmap().cacheKey());
+      state.snapping = true;
+      state.construction = true;
+      CHECK(viewCursor(state, dpr).pixmap().cacheKey() ==
+            precisionCursor(QStringLiteral("line"), dpr, true, highContrast, true).pixmap().cacheKey());
+      // The tool ended: the arrow again, not the pen.
+      state.sketchInput = false;
+      state.snapping = false;
+      state.construction = false;
+      state.toolIcon.clear();
+      CHECK(viewCursor(state, dpr).shape() == arrow.shape());
+      // The hand and the move cursor as before.
+      state.drag = true;
+      CHECK(viewCursor(state, dpr).shape() == Qt::SizeAllCursor);
+      state.hand = ViewHand::Closed;
+      CHECK(viewCursor(state, dpr).shape() == Qt::ClosedHandCursor);
+      // On again: the pen at once.
+      state.drag = false;
+      state.hand = ViewHand::None;
+      state.sketchPen = true;
+      CHECK(viewCursor(state, dpr).pixmap().cacheKey() == sketchPenCursor(dpr, highContrast).pixmap().cacheKey());
+      // Outside a sketch the preference changes nothing.
+      outside.sketchPen = false;
+      CHECK(viewCursor(outside, dpr).shape() == arrow.shape());
+    }
+  }
+}
+
 void pictureTests() {
   QColor violet = iconRoleColour(IconRole::SketchAccent, false, true);
   violet.setAlpha(255);
@@ -174,6 +235,7 @@ void pictureTests() {
 int sketchPenCursorTests() {
   failures = 0;
   choiceTests();
+  noPenTests();
   pictureTests();
   return failures;
 }

@@ -263,4 +263,9 @@ CommandDef showPositionCommand(const CommandContext& context);
 CommandDef curveOnFaceCommand(const CommandContext& context);
 CommandDef offsetCurveCommand(const CommandContext& context);
 
+// SweepCommands.cpp (mitcad#3866): Composite Curve in the Solid tab's
+// Create group, Curves submenu, sketch curves, edges and curve features
+// joined end to end into one curve feature.
+CommandDef compositeCurveCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

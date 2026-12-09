@@ -515,3 +515,234 @@ pub(super) fn merged<K: Kernel>(
     }
     Ok(out)
 }
+
+/// The holes and pockets inside the folded bends of a converted sheet
+/// (mitcad#3886), cut through it: [`holes_in_bends`].
+pub(crate) struct BendHoles {
+    /// The sheet with each hole cut through the thickness, normal to the
+    /// material.
+    pub state: SheetState,
+    /// Per bend the area (mm²) the holes take from its front and its back
+    /// cylinder, as the body's faces there have them.
+    pub areas: Vec<(BendId, [f64; 2])>,
+    /// The material (mm³) the cuts through the thickness take: their
+    /// developed areas through the bends' walls.
+    pub volume: f64,
+}
+
+/// The loops of the faces of `shape` on the cylinder of `radius` about the
+/// folded bend `patch` (its chart `c`) that lie inside the bend's material,
+/// clear of its edges: the holes and pockets inside it (mitcad#3886), each
+/// a region of its own in the bend's chart. Only those loops need to close:
+/// a face's outline along the bend's edges (which may be stored as
+/// approximated curves whose ends meet only within their tolerance) holds
+/// no hole and is left out.
+fn hole_loops<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: &K::Shape,
+    patch: &SheetPatch,
+    c: &CylinderEmbedding,
+    radius: f64,
+    slot: &mut u32,
+) -> Result<Vec<MaterialRegion>, Failure> {
+    use crate::sketch::geometry::dist;
+    let mut out = Vec::new();
+    for face in kernel(
+        ctx.kernel
+            .sheet_cylinder_footprint(shape, c, radius, RECOGNITION),
+    )? {
+        let mut edges = Vec::new();
+        for e in face {
+            let bounded = BoundedCurve2::from_geometry(e.geometry.clone())?;
+            let ends = bounded.ends()?;
+            edges.push((e.geometry, bounded, ends));
+        }
+        // Chain the edges by their ends (closed curves are loops of their
+        // own), as `regions` does; a chain that does not close is no hole.
+        let mut used = vec![false; edges.len()];
+        for first in 0..edges.len() {
+            if used[first] {
+                continue;
+            }
+            used[first] = true;
+            let (start, mut end) = edges[first].2;
+            let mut chain = vec![first];
+            let mut closed = true;
+            while dist(start, end) > RECOGNITION {
+                let next = (0..edges.len()).find(|&k| {
+                    !used[k]
+                        && (dist(edges[k].2.0, end) <= RECOGNITION
+                            || dist(edges[k].2.1, end) <= RECOGNITION)
+                });
+                let Some(k) = next else {
+                    closed = false;
+                    break;
+                };
+                used[k] = true;
+                end = if dist(edges[k].2.0, end) <= RECOGNITION {
+                    edges[k].2.1
+                } else {
+                    edges[k].2.0
+                };
+                chain.push(k);
+            }
+            if !closed {
+                continue;
+            }
+            // Inside the bend's material and clear of its edges: every
+            // point of the loop strictly within a chord of the chart.
+            let mut inside = true;
+            'points: for &k in &chain {
+                let curve = &edges[k].1;
+                let (t0, t1) = (curve.range.first, curve.range.last);
+                for i in 0..=16 {
+                    let p = curve.point(t0 + (t1 - t0) * f64::from(i) / 16.0)?;
+                    let clear = super::super::folded::develop::chord(&patch.regions, p[0])?
+                        .iter()
+                        .any(|v| v[0] + TOLERANCE < p[1] && p[1] < v[1] - TOLERANCE);
+                    if !clear {
+                        inside = false;
+                        break 'points;
+                    }
+                }
+            }
+            if !inside {
+                continue;
+            }
+            let mut segments = Vec::new();
+            for &k in &chain {
+                segments.push(SheetSegment {
+                    id: SheetCurveId::Generated {
+                        feature: ctx.uid,
+                        slot: *slot,
+                    },
+                    geometry: edges[k].0.clone(),
+                });
+                *slot += 1;
+            }
+            let mut region = MaterialRegion::from_legacy(&SheetRegion {
+                loops: vec![SheetLoop { segments }],
+            })?;
+            super::super::folded::develop::orient(&mut region)?;
+            out.push(region);
+        }
+    }
+    Ok(out)
+}
+
+/// Holes and pockets inside a converted sheet's folded bends (mitcad#3886):
+/// the closed loops of the faces of the body `shape` on each bend's front
+/// and back cylinders that lie inside the bend (a hole drilled into the
+/// bend, through it or blind; a loop that reaches the bend's edges is no
+/// hole of it and stays out, [`hole_loops`]), in
+/// the bend's developed coordinates (the angle times the neutral radius, so
+/// one point of the chart is one radial line through the thickness), are
+/// cut through the sheet as an ordinary cut across a bend is with its walls
+/// square to the material (what either surface lost goes, through the whole
+/// thickness), each bend opened beside a panel it joins. None where no bend
+/// has a hole, or where the kernel cannot read the faces.
+pub(crate) fn holes_in_bends<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    state: &SheetState,
+    thickness: f64,
+    shape: &K::Shape,
+) -> Result<Option<BendHoles>, String> {
+    let reason = |f: Failure| match f {
+        Failure::Unsupported => "the geometry kernel cannot read the body's faces".to_string(),
+        Failure::Reason(reason) => reason,
+    };
+    // Curves of their own, apart from the conversion's outlines and cuts.
+    let mut slot = 3_000_000;
+    let mut holed: Vec<(SheetDomainRef, Vec<MaterialRegion>)> = Vec::new();
+    let mut areas = Vec::new();
+    let mut volume = 0.0;
+    for patch in &state.charts {
+        let (SheetDomainRef::Bend(bend), SheetEmbedding::Cylinder(c)) =
+            (patch.domain, &patch.embedding)
+        else {
+            continue;
+        };
+        let mut tools = Vec::new();
+        let mut taken = [0.0; 2];
+        for (k, back) in [false, true].into_iter().enumerate() {
+            let radius = c.inside_radius
+                + if back == c.inner_is_front {
+                    thickness
+                } else {
+                    0.0
+                };
+            let holes = match hole_loops(ctx, shape, patch, c, radius, &mut slot) {
+                Ok(holes) => holes,
+                Err(Failure::Unsupported) => return Ok(None),
+                Err(other) => return Err(reason(other)),
+            };
+            for tool in holes {
+                let area = region_area(&tool)?;
+                if area <= super::SQUARE_MINIMUM_AREA {
+                    continue;
+                }
+                taken[k] += area * radius / c.neutral_radius;
+                tools.push(tool);
+            }
+        }
+        if tools.is_empty() {
+            continue;
+        }
+        // A hole through the bend has a loop on each surface: one opening.
+        let tools = merged(ctx, patch.domain, tools, &mut slot).map_err(reason)?;
+        let mut developed = 0.0;
+        for tool in &tools {
+            developed += region_area(tool)?;
+        }
+        // The wall between the two cylinders over the developed area.
+        volume += developed * thickness * (c.inside_radius + thickness / 2.0) / c.neutral_radius;
+        areas.push((bend, taken));
+        holed.push((patch.domain, tools));
+    }
+    if holed.is_empty() {
+        return Ok(None);
+    }
+    let mut state = state.clone();
+    for (domain, regions) in holed {
+        let SheetDomainRef::Bend(bend) = domain else {
+            continue;
+        };
+        let stationary = stationary_panel(&state, &[(domain, Vec::new())])
+            .ok_or("a bend with a hole joins no panel")?;
+        let mut work = state.clone();
+        let targets: BTreeMap<BendId, bool> = [(bend, true)].into_iter().collect();
+        reconfigure(&mut work, thickness, stationary, &targets)?;
+        let embedding = |d: SheetDomainRef| {
+            work.charts
+                .iter()
+                .find(|p| p.domain == d)
+                .map(|p| p.embedding.clone())
+        };
+        let (Some(opened), Some(fixed)) = (
+            embedding(domain),
+            embedding(SheetDomainRef::Panel(stationary)),
+        ) else {
+            return Err("a bend with a hole has no chart".into());
+        };
+        let map = planar_map(&opened, &fixed)?;
+        let tools = mapped_regions(&regions, map);
+        let outcome = developed_cut(
+            ctx,
+            &state,
+            thickness,
+            stationary,
+            &[bend],
+            &tools,
+            "the hole in a bend",
+        )?;
+        if !outcome.used_tools {
+            return Err("a hole in a bend does not reach the bend's material".into());
+        }
+        state = outcome.state;
+    }
+    Ok(Some(BendHoles {
+        state,
+        areas,
+        volume,
+    }))
+}

@@ -67,7 +67,8 @@ int drawingToolsTests() {
                               QStringLiteral("Surface Finish"), QStringLiteral("Hole Table"),
                               QStringLiteral("Bill of Materials"), QStringLiteral("Bend Table"),
                               QStringLiteral("Balloon"),
-                              QStringLiteral("Weld Symbol"), QStringLiteral("Propose Welds")}));
+                              QStringLiteral("Weld Symbol"), QStringLiteral("Propose Welds"),
+                              QStringLiteral("Edge Break Symbol")}));
   // The annotations' and the tables' tools pick on views (the model says
   // what) or take a view, and show their icons only; the views' tools
   // their names too.
@@ -86,10 +87,11 @@ int drawingToolsTests() {
   // Symbols, Tables, each with its caption; Geometry with Line, Arc, Center
   // Pattern and Edge Extension (mitcad#729); Dimensions with Model Items
   // (mitcad#1406); Text with Hole Callout after Note (mitcad#2054); Symbols
-  // with Weld Symbol and Propose Welds (mitcad#2350); Tables with Bend
-  // Table (mitcad#3124); Geometry with Hatch (mitcad#3323).
+  // with Weld Symbol and Propose Welds (mitcad#2350) and Edge Break Symbol
+  // (mitcad#3793); Tables with Bend Table (mitcad#3124); Geometry with
+  // Hatch (mitcad#3323).
   CHECK(groups.count(0) == 6 && groups.count(1) == 7 && groups.count(2) == 4 && groups.count(3) == 3 &&
-        groups.count(4) == 5 && groups.count(5) == 4);
+        groups.count(4) == 6 && groups.count(5) == 4);
   CHECK(toolGroupName(0) == QStringLiteral("Create") && toolGroupName(1) == QStringLiteral("Geometry") &&
         toolGroupName(2) == QStringLiteral("Dimensions") && toolGroupName(3) == QStringLiteral("Text") &&
         toolGroupName(4) == QStringLiteral("Symbols") && toolGroupName(5) == QStringLiteral("Tables"));

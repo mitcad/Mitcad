@@ -144,7 +144,9 @@ struct DrawingToolDef {
 // Balloon; then Weld Symbol and Propose Welds (mitcad#2350: a weld symbol
 // on an edge, its symbols chosen from icons first; weld symbols proposed
 // for the BUILD joints of the members clicked on a view, placed by a
-// click beside them). The bar shows them by their groups (`toolGroup`).
+// click beside them); then Edge Break Symbol (mitcad#3793: ISO 13715's
+// requirement on an edge or a corner, placed as a weld symbol's reference
+// line). The bar shows them by their groups (`toolGroup`).
 //
 // Line and Arc (mitcad#729) draw outside the model, on the sheet or in the
 // view under their first click (their Drawn option), which they then move,
@@ -170,7 +172,7 @@ const DrawingToolDef* drawingTool(const QString& id);
 // (Center Mark, Centerline, Line, Arc, Center Pattern, Edge Extension;
 // mitcad#729), Dimensions (Dimension, Ordinate, Baseline, Model Items),
 // Text (Text, Note), Symbols (Datum Label, Feature Control Frame, Surface
-// Finish, Weld Symbol, Propose Welds), Tables (Hole Table, Parts List,
+// Finish, Weld Symbol, Propose Welds, Edge Break Symbol), Tables (Hole Table, Parts List,
 // Balloon); the bar's Export
 // group comes after them.
 constexpr int kToolGroups = 6;
@@ -459,6 +461,27 @@ QJsonObject weldEdit(const QJsonObject& weld, const QString& field, const QStrin
 QJsonObject weldOf(const QHash<QString, QString>& options);
 // A weld symbol's fields as the panel shows them.
 QHash<QString, QString> weldFields(const QJsonObject& weld);
+
+// Edge break symbols (ISO 13715, mitcad#3793). The Edge Break Symbol
+// tool's options and a selected symbol's panel name its fields alike:
+// "deviation" ("undercut", "passing" or "either", Edge's choices
+// `edgeDeviationChoices`), "size" and "second_size" (plain sizes more than
+// 0 in the drawing's length unit, a decimal comma taken; empty is none).
+// The model keeps signed limits (`edge_break`: `deviation`, `upper`,
+// `lower`): a passing's Size is its upper limit, an undercut's its lower
+// (negative); with a Second Size the two are a range, the upper limit the
+// larger number either way (a passing's larger size over its smaller, an
+// undercut's smaller over its larger); Passing or Undercut's Size is the
+// passing's and Second Size the undercut's, the same as Size when empty.
+QList<QPair<QString, QString>> edgeDeviationChoices();
+// The model's `edge_break` of the tool's options; empty when a size is no
+// plain number more than 0.
+QJsonObject edgeBreakOf(const QHash<QString, QString>& options);
+// An edge break symbol's fields as the panel shows them.
+QHash<QString, QString> edgeBreakFields(const QJsonObject& edge);
+// The symbol with one field changed; empty when the field is unknown or
+// the value no size.
+QJsonObject edgeBreakEdit(const QJsonObject& edge, const QString& field, const QString& value);
 
 // The same warning more than once (a view's bodies gone from the design,
 // one warning each; GitHub mitcad/Mitcad#694: 141 of them) as one, in the

@@ -37,12 +37,15 @@
 // model could not draw keeps a red box at its place, as does an annotation
 // whose picks are gone, to be selected and deleted.
 //
-// Several items are selected with Ctrl+click (mitcad#725): Delete deletes
+// Several items are selected with Ctrl+click or Shift+click (mitcad#725,
+// mitcad#3893: Shift's click toggles on the release, so a Shift drag still
+// moves an item freely): Delete deletes
 // them and a drag moves them together; the right button asks for the
 // sheet's menu of what is under the pointer, a double-click on a note for
 // its text. A drag on the blank sheet selects with a box (mitcad#3651):
 // from left to right what lies inside it, from right to left also what it
-// crosses, as the 3D view's window; with Ctrl it adds to the selection.
+// crosses, as the 3D view's window; with Ctrl or Shift it adds to the
+// selection.
 // Logs "Drawing box selection: window|crossing, <n> items". Ctrl+C and
 // Ctrl+V (the platform's Copy and Paste keys) ask the workspace to copy
 // the selected items and paste them.
@@ -115,6 +118,15 @@ struct SheetView {
   // the line's start's first: their boxes on the sheet (mm), which a drag
   // moves each on its own; empty when it draws none.
   QRectF letterBoxes[2];
+  // A section's line on its parent as a drag edits it (mitcad#3954): its
+  // kind (straight, offset or angled), its cut's corners, and each arrow's
+  // end of the line with its way along its end leg away from the view, on
+  // the sheet (mm), the line's start's first; no corners when it draws
+  // none.
+  QString cutKind;
+  QVector<QPointF> cutCorners;
+  QPointF arrowEnds[2];
+  QPointF arrowOutward[2];
   QString error;
   QJsonObject json; // all the query says of it
 };
@@ -162,6 +174,14 @@ public:
   // What the clicks are for; None: the selection. With `place`, one more
   // click after a line or a circle says where the new view goes.
   void setPick(SheetPick pick, bool place = false);
+  // How many clicks a Line pick takes before what it makes is placed
+  // (mitcad#3954): 2, a section's straight line or a break's sides; 3, an
+  // angled section's start, bend and end; 0, an offset section's corners
+  // until the last one is clicked again. setPick sets it back to 2.
+  void setLineCorners(int corners);
+  // Whether a corner or a leg of a selected section's line is dragged
+  // (mitcad#3954): it snaps as Section View's clicks do.
+  bool draggingCutLine() const;
   SheetPick pick() const { return m_pick; }
   // A line over the top of the sheet (the active tool's hint); none when
   // empty. Logged as "Drawing hint: <text>".
@@ -429,6 +449,13 @@ signals:
   // the section view, which letter (0 at the line's start, 1 at its end)
   // and by how much on the sheet.
   void sectionLetterMoved(int id, int end, QPointF delta);
+  // A selected section's line on its parent dragged (mitcad#3954): the
+  // section view and its cut's corners where they now are (sheet mm).
+  void sectionLineEdited(int id, QVector<QPointF> corners);
+  // A selected section's arrow dragged along its end leg (mitcad#3954): the
+  // section view, which arrow (0 at the line's start, 1 at its end) and how
+  // far, sheet mm, away from the view positive.
+  void sectionArrowMoved(int id, int end, double by);
   // An annotation tool's click (SheetPick::Picks) before its placing one:
   // the view under it (0: none) and where it is; the workspace asks the
   // model what it picks.
@@ -655,6 +682,10 @@ private:
   // A press on an item of several selected keeps them for a drag; a
   // click without a drag then selects it alone.
   bool m_dragSelection = false;
+  // A Shift press on an item (mitcad#3893): its release without a drag
+  // adds it to the selection or takes it out; a drag moves it as before
+  // (a dimension then placed freely).
+  bool m_shiftToggle = false;
   QJsonArray m_hoverMarks;
   QString m_loggedMarker;
   QVector<QPointF> m_cornerDots;
@@ -687,7 +718,35 @@ private:
   // with the middle button, out of a view with the projected view's tool,
   // of a selected detail's circle on its parent, of a view's label
   // (mitcad#1909), a box selection on the blank sheet (mitcad#3651).
-  enum class Drag { None, View, Pan, OutOfView, DetailCircle, Annotation, Label, Letter, Box };
+  enum class Drag {
+    None,
+    View,
+    Pan,
+    OutOfView,
+    DetailCircle,
+    Annotation,
+    Label,
+    Letter,
+    Box,
+    CutCorner,
+    CutLeg,
+    Arrow
+  };
+  // A handle of the selected section's line under a sheet point
+  // (mitcad#3954): an arrow's end (Drag::Arrow), a corner of its cut
+  // (Drag::CutCorner; an offset section's ends only) or the middle of an
+  // offset section's leg (Drag::CutLeg), its index in *index; Drag::None
+  // for none.
+  Drag cutHandleAt(const QPointF& sheet, int* index) const;
+  // The dragged section's cut's corners as the drag leaves them, and how
+  // far its dragged arrow moves along its end leg (mitcad#3954).
+  QVector<QPointF> editedCorners() const;
+  double arrowMove() const;
+  // The handle dragged (mitcad#3954) and where the pointer, snapped, now is.
+  int m_dragHandle = 0;
+  QPointF m_dragTo;
+  // Clicks a Line pick takes (setLineCorners).
+  int m_lineCorners = 2;
   // A box selection started with Ctrl: it adds to the selection.
   bool m_boxAdds = false;
   // A section letter's drag (Drag::Letter, mitcad#3466): which of its

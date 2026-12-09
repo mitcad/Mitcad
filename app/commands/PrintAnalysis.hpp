@@ -126,6 +126,11 @@ struct PrintOverlay {
   // (draft[0], in draftColors[0]), not accessible (draft[1]) and partly
   // accessible (draft[2]); logged by these words.
   bool accessibility = false;
+  // Symmetry Check (mitcad#3867, SymmetryCheck.hpp, addSymmetryOverlay):
+  // its faces in `draft` by their class, symmetric (draft[0]), asymmetric
+  // (draft[1]) and unique (draft[2]), in its own colors in `draftColors`;
+  // logged by these words, and the view's hover names the class.
+  bool symmetry = false;
   // Point Cloud Deviation (mitcad#2240, PointCloudDeviation.hpp): the
   // measured points (3 numbers each, design coordinates, mm), drawn as
   // points depth-tested with the bodies, each in its colour on the
@@ -229,7 +234,8 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
 // marker 5.00 mm at (x, y, z)" in place of the narrow gaps. An
 // Accessibility Analysis' faces (mitcad#2638) are ", accessibility 10
 // accessible #rrggbb, 4 partly #rrggbb, 6 not #rrggbb" (triangles) in place
-// of the draft classes. A surface quality
+// of the draft classes; a Symmetry Check's (mitcad#3867) ", symmetry 10
+// symmetric #rrggbb, 4 asymmetric #rrggbb, 2 unique #rrggbb". A surface quality
 // analysis' (mitcad#2517) adds ", zebra 4 dark #rrggbb, 8 light #rrggbb",
 // ", curvature 12 triangle(s)", ", isocurves 36 curve(s) 72 point(s)" or
 // ", environment 12 triangle(s) 256x256 picture". A Thickness Analysis'

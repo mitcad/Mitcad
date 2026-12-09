@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QPair>
 #include <QPoint>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -102,6 +103,12 @@ public:
   void setResult(const QString& text) override;
   void setInspection(const Inspection& result) override;
   void setResultHighlighted(const QString& key) override;
+  // The row of the input whose arrow the pointer is on in the view
+  // (mitcad#3833): a HoverFill band under its label and field while the
+  // row shows, logged "Panel <command> input <key> highlighted" (with ",
+  // its row not shown" for a hidden, folded one) and "Panel <command>
+  // input highlight none".
+  void setInputHighlighted(const QString& key) override;
   // OK's; a panel with only Close (CommandDef::closeOnly) keeps Close
   // enabled.
   void setOkEnabled(bool enabled) override;
@@ -112,8 +119,14 @@ public:
   QColor colorOf(const QString& key) const override;
   // Puts the keyboard into the first value field shown; false if none.
   bool focusFirstValue() override;
-  // Puts the keyboard into a value field by its key; false if not shown.
+  // Puts the keyboard into a value field by its key, its text selected
+  // whole, opening a folded section it is in; false if not shown or
+  // disabled.
   bool focusValue(const QString& key) override;
+  // The label of a value edited over the 3D view (mitcad#3828): in the
+  // accent and underlined while `on`, its width unchanged; logged as
+  // "Panel <command> label <key> highlighted: <label>" and "… unhighlighted".
+  void setInputEditedInView(const QString& key, bool on) override;
   // A parameter's name picked in the view, at the field's cursor (mitcad#250).
   bool insertIntoValue(const QString& key, const QString& text) override;
   // The message, the result, OK and the notes as shown (live MCP, mitcad#265;
@@ -124,6 +137,14 @@ public:
   // Where logLayout logs an input ("key", or "key=value" for a choice's
   // icon button), for live MCP's ui_click (mitcad#1735).
   std::optional<QPoint> inputPlace(const QString& key) const override;
+  // What the page shows of an input's control, and the page scrolled to
+  // show it (mitcad#3801: a tutorial step's target; ShownPart.hpp).
+  QRect inputShownRect(const QString& key) const override;
+  bool revealInputInView(const QString& key) override;
+  // Its OK (Close) and the whole panel as the screen shows them
+  // (mitcad#3862).
+  QRect okShownRect() const override;
+  QRect shownRect() const override;
   // A button for `action` at the end of the title row, its place logged as
   // "Panel <command> <id> at x,y" with the action's command id's last part
   // (mitcad#564: Change Parameters while the panel stays open;
@@ -261,6 +282,8 @@ private:
   // Logs the places again, a moment after the panel or what it is in moved,
   // when they are not those logged last (mitcad#528).
   void scheduleMovedCheck();
+  // The band of setInputHighlighted where its row is now.
+  void placeInputBand();
   // Logs the message's size and the panel's width once laid out, after the
   // message or a note changed, for UI tests (mitcad#198).
   void scheduleLogFit();
@@ -321,6 +344,12 @@ private:
   // the text is typed (mitcad#1735 shares it with ui_click).
   static const QWidget* placedWidget(const Row& row);
   static QPoint placeOf(const QWidget* widget);
+  // The part of `widget` whose middle placeOf gives, in its own
+  // coordinates.
+  static QRect placeArea(const QWidget* widget);
+  // The widget input `key` ("key", or "key=value" for a choice's icon
+  // button) is placed on while the panel shows it; null when it does not.
+  const QWidget* shownInput(const QString& key) const;
   // The widget of a row that Tab moves the keyboard to: a value or text
   // field, a tile or a choice's rows; none for the rest.
   static QWidget* tabStop(const Row& row);
@@ -396,6 +425,12 @@ private:
   QTimer* m_movedTimer = nullptr;
   // The places of the sections added (addSection, mitcad#648).
   std::vector<std::function<QStringList()>> m_sectionPlaces;
+  // setInputHighlighted (mitcad#3833): the row's key, its band and the line
+  // last logged.
+  QString m_highlightedInput;
+  QPointer<QWidget> m_inputBand;
+  QString m_loggedInputBand;
+  bool m_inputBandQueued = false;
 };
 
 } // namespace mitcad

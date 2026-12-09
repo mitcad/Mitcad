@@ -6,6 +6,7 @@
 #include <exception>
 #include <utility>
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QDate>
 #include <QDateTime>
@@ -196,7 +197,7 @@ void UpdateController::startUp() {
   });
 }
 
-void UpdateController::checkNow() {
+void UpdateController::checkNow(std::optional<UpdateSettings::Channel> channel) {
   // The tests' fake offer makes no request: the UI tests keep the
   // administrator's switch on (no automatic check, nothing sent).
   if (!fake() && updatesDisabledByAdministrator()) {
@@ -204,10 +205,10 @@ void UpdateController::checkNow() {
     m_row->showMessage(tr("Update checks are turned off by your administrator."));
     return;
   }
-  check(true);
+  check(true, channel);
 }
 
-void UpdateController::check(bool manual) {
+void UpdateController::check(bool manual, std::optional<UpdateSettings::Channel> channel) {
   if (m_state != State::Idle) {
     if (manual && m_state == State::Checking && !m_manual) {
       // The silent automatic check under way: its answer is shown now.
@@ -235,6 +236,14 @@ void UpdateController::check(bool manual) {
   if (manual) {
     m_row->showProgress(tr("Checking for updates…"), 0, 0);
   }
+  // Preferences' button (mitcad#3838): the channel the page shows, for this
+  // check alone; the saved settings stay as they are.
+  const UpdateSettings::Channel asked = channel.value_or(settings.channel);
+  if (asked != settings.channel) {
+    qInfo().noquote() << QStringLiteral("Update check: on the channel %1, not the saved one")
+                             .arg(asked == UpdateSettings::Channel::Prerelease ? QStringLiteral("prerelease")
+                                                                               : QStringLiteral("stable"));
+  }
   if (fake()) {
     qInfo() << "Update check: the test's fake offer, no request";
     QTimer::singleShot(0, this, [this] {
@@ -244,7 +253,7 @@ void UpdateController::check(bool manual) {
     });
     return;
   }
-  m_client->check(settings.channel, settings.skippedVersion);
+  m_client->check(asked, settings.skippedVersion);
 }
 
 void UpdateController::onChecked(const UpdateOffer& offer) {
@@ -414,6 +423,18 @@ void UpdateController::finish(const QString& path) {
   }
   if (m_asking) {
     // The last window's question is open: its answer first.
+    QTimer::singleShot(200, this, [this, path] { finish(path); });
+    return;
+  }
+  if (QApplication::activeModalWidget() != nullptr) {
+    // A dialog is open (Install clicked on the Updates page of Preferences,
+    // mitcad#3838): the windows close once it has been closed, not under it.
+    const QString waiting = tr("MitCad %1 installs once the open dialog is closed.").arg(m_offer.version);
+    if (m_row->kind() != UpdateRow::Kind::Progress || m_row->text() != waiting) {
+      qInfo().noquote() << QStringLiteral("Update: MitCad %1 installs once the open dialog is closed")
+                               .arg(m_offer.version);
+      m_row->showProgress(waiting, 0, 0);
+    }
     QTimer::singleShot(200, this, [this, path] { finish(path); });
     return;
   }

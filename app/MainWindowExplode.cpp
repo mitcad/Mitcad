@@ -168,6 +168,48 @@ QJsonObject MainWindow::shownExplode() const {
   return shown;
 }
 
+// The bodies at an `explode_view` answer's places and its trail lines in the
+// design (the view's shown explode, Export Turntable's frames, mitcad#3840).
+int MainWindow::placeExploded(const QJsonObject& explode, std::vector<BodyDisplay>& bodies, std::vector<float>& lines) {
+  QHash<QString, QJsonArray> placed;
+  for (const QJsonValue& value : explode.value(QStringLiteral("placements")).toArray()) {
+    const QJsonObject p = value.toObject();
+    placed.insert(str(p, "path"), p.value(QStringLiteral("transform")).toArray());
+  }
+  QHash<QString, QJsonArray> placedBodies;
+  for (const QJsonValue& value : explode.value(QStringLiteral("body_placements")).toArray()) {
+    const QJsonObject p = value.toObject();
+    placedBodies.insert(str(p, "path") + QLatin1Char('|') + str(p, "body"),
+                        p.value(QStringLiteral("transform")).toArray());
+  }
+  int moved = 0;
+  for (BodyDisplay& body : bodies) {
+    const QString occurrence = QString::fromStdString(body.occurrence);
+    auto at = placed.constFind(occurrence);
+    if (at == placed.cend()) {
+      at = placedBodies.constFind(occurrence + QLatin1Char('|') + QString::fromStdString(body.uid));
+      if (at == placedBodies.cend()) {
+        continue;
+      }
+    }
+    body.placement = isIdentity(at.value()) ? TopLoc_Location() : TopLoc_Location(trsfOf(at.value()));
+    ++moved;
+  }
+  lines.clear();
+  const QJsonArray trails = explode.value(QStringLiteral("design_trails")).toArray();
+  lines.reserve(static_cast<std::size_t>(trails.size()) * 6);
+  for (const QJsonValue& value : trails) {
+    const QJsonArray ends = value.toArray();
+    for (const QJsonValue& end : ends) {
+      const QJsonArray p = end.toArray();
+      for (int i = 0; i < 3; ++i) {
+        lines.push_back(static_cast<float>(p.at(i).toDouble()));
+      }
+    }
+  }
+  return moved;
+}
+
 void MainWindow::explodeBodies(std::vector<BodyDisplay>& bodies) {
   if (!explodeDisplayed()) {
     m_viewer->setExplodeTrails({});
@@ -205,42 +247,9 @@ void MainWindow::explodeBodies(std::vector<BodyDisplay>& bodies) {
     }
     return;
   }
-  QHash<QString, QJsonArray> placed;
-  for (const QJsonValue& value : explode.value(QStringLiteral("placements")).toArray()) {
-    const QJsonObject p = value.toObject();
-    placed.insert(str(p, "path"), p.value(QStringLiteral("transform")).toArray());
-  }
-  QHash<QString, QJsonArray> placedBodies;
-  for (const QJsonValue& value : explode.value(QStringLiteral("body_placements")).toArray()) {
-    const QJsonObject p = value.toObject();
-    placedBodies.insert(str(p, "path") + QLatin1Char('|') + str(p, "body"),
-                        p.value(QStringLiteral("transform")).toArray());
-  }
-  int moved = 0;
-  for (BodyDisplay& body : bodies) {
-    const QString occurrence = QString::fromStdString(body.occurrence);
-    auto at = placed.constFind(occurrence);
-    if (at == placed.cend()) {
-      at = placedBodies.constFind(occurrence + QLatin1Char('|') + QString::fromStdString(body.uid));
-      if (at == placedBodies.cend()) {
-        continue;
-      }
-    }
-    body.placement = isIdentity(at.value()) ? TopLoc_Location() : TopLoc_Location(trsfOf(at.value()));
-    ++moved;
-  }
   std::vector<float> lines;
+  const int moved = placeExploded(explode, bodies, lines);
   const QJsonArray trails = explode.value(QStringLiteral("design_trails")).toArray();
-  lines.reserve(static_cast<std::size_t>(trails.size()) * 6);
-  for (const QJsonValue& value : trails) {
-    const QJsonArray ends = value.toArray();
-    for (const QJsonValue& end : ends) {
-      const QJsonArray p = end.toArray();
-      for (int i = 0; i < 3; ++i) {
-        lines.push_back(static_cast<float>(p.at(i).toDouble()));
-      }
-    }
-  }
   m_viewer->setExplodeTrails(lines);
   // For UI tests: what the view shows of it, when that changes.
   const QJsonValue time = explode.value(QStringLiteral("time"));

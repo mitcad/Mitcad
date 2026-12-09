@@ -47,7 +47,15 @@ struct FeatureChanges {
 // (removed.hpp), so that a large body costs what the features' own
 // neighbourhood does. Both empty when the bodies do not differ. Face names
 // carry through from both bodies. Slivers along faces the two share are
-// left out.
+// left out. Added material is made of `after`'s own faces where it can be
+// (mitcad#3815): each connected set of the faces the features made, closed
+// by a face over the hole they left in a face of the body (on that face's
+// surface, bounded by the features' own edges), kept where those solids
+// are the boolean's pieces to its noise. A rounding at a feature's foot
+// that leaves the body's face tangentially then keeps its exact area,
+// which the boolean finds only to the kernel's tolerance. Sets whose edges
+// with the body are not whole holes of the body's faces keep the
+// boolean's pieces.
 FeatureChanges feature_changes(const Shape& before, const Shape& after);
 
 // The part of each copy of added material that stands on `body`: `solids[i]`

@@ -101,3 +101,11 @@ mod pocket_insert_3672_tests;
 // Discard History: a component's bodies without the features that made
 // them, with Flatten (mitcad#3720).
 mod discard_history_3720_tests;
+
+// Copied features keep their names: Paste New, Make Unique and a design
+// inserted as a copy (mitcad#3831).
+mod copied_names_3831_tests;
+
+// Component and body names given by text formulas, followed when what
+// they read changes (mitcad#3861).
+mod name_formulas_3861_tests;

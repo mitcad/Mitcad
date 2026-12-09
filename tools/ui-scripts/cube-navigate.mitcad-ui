@@ -1,0 +1,230 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube's Pan and Zoom controls (mitcad#3794, GitHub
+# mitcad/Mitcad#1307) and the default mapping's two-finger pan (GitHub
+# mitcad/Mitcad#1312), Floating, on the demo block, the cube's places logged
+# (MITCAD_LOG_ORIENTATION_CUBE=1). "Orientation cube navigation controls
+# <size> %: WxH icon N; clear by D px, inside the corner" logs the
+# controls' size, how far the nearest of the Home button, the arrows and
+# the move handle is from them, and that both lie in the corner's square:
+#   1. An oblique and a face view: both controls shown, clear of Home, the
+#      arrows and each other.
+#   2. Drags through the window: Pan moves the view, Zoom up zooms; a click
+#      keeps the view; a drag let go far away over the view ends there.
+#   3. Each case through application events (expect-cube-navigate-controls:
+#      the mappings, the speeds, cut-off and lost releases) and the
+#      default mapping's two-finger pan (expect-default-touchpad-pan).
+#   4. Cube Size 75 % and 150 %: the controls scale with the cube, stay
+#      clear and inside the corner, and still pan and zoom.
+#   5. The Command card stacked on the upper right keeps clear of them.
+#   6. A narrow and a wide window.
+#   7. Compact view with room (the cube nested beside the tabs) and without
+#      (its fallback below the rows): the controls in the corner, panning.
+#   8. The cube moved to the lower left: the controls go with it and pan;
+#      Reset Cube Position.
+# Run by tools/ui-cube-navigate-test.sh (Linux).
+wait-idle 30
+window-resize 1560 900
+command view.iso
+command view.fit
+wait-idle
+
+# 1. Oblique, then a face view.
+expect-ever '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$' 30
+expect-widget-property orientationCubePan visible true
+expect-widget-property orientationCubeZoom visible true
+expect-widgets-disjoint orientationCubePan viewHome
+expect-widgets-disjoint orientationCubeZoom viewHome
+expect-widgets-disjoint orientationCubePan orientationCubeZoom
+mark
+command view.front
+wait-log '^Orientation cube arrow left at ' 30
+wait-idle
+expect-widget-property orientationCubePan visible true
+expect-widget-property orientationCubeZoom visible true
+expect-widgets-disjoint orientationCubePan orientationCube_left
+expect-widgets-disjoint orientationCubeZoom orientationCube_down
+expect-widgets-disjoint orientationCubeZoom orientationCube_left
+screenshot '${MITCAD_TEST_WORK}/cube-navigate-face.png'
+mark
+command view.iso
+wait-log '^Orientation cube front at ' 30
+wait-idle
+
+# 2. Drags through the window.
+mark
+drag-from '^Orientation cube Pan control at ' 60 30
+wait-log '^Orientation cube Pan control pressed$'
+wait-log '^Orientation cube Pan control released$'
+wait-log '^Orientation cube Pan control moved the view: target (?!0\.000 )[0-9.]+ mm away, height ([0-9.]+) to \1 mm$' 30
+wait-idle
+mark
+drag-from '^Orientation cube Zoom control at ' 0 -60
+wait-log '^Orientation cube Zoom control released$'
+wait-log '^Orientation cube Zoom control moved the view: ' 30
+wait-idle
+mark
+click-logged '^Orientation cube Pan control at '
+wait-log '^Orientation cube Pan control: click, the view stays$'
+wait-idle
+mark
+drag-from '^Orientation cube Pan control at ' -700 300
+wait-log '^Orientation cube Pan control released$'
+wait-idle
+command view.fit
+wait-idle
+
+# 3. The cases through application events.
+expect-cube-navigate-controls
+expect-default-touchpad-pan
+wait-idle
+
+# 4. Cube Size 75 % and 150 %. The cube's places are logged as the
+# camera's direction changes: a face view and back, so that they are
+# fresh (the cases above leave the direction as it was).
+mark
+command view.front
+wait-log '^Orientation cube arrow left at ' 30
+wait-idle
+mark
+command view.iso
+wait-log '^Orientation cube front at ' 30
+wait-idle
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Cube Size: 75 % \| 100 % \| 125 % \| 150 %$'
+popup 'Cube Size/75 %'
+wait-log '^Orientation cube size 75 %$'
+wait-log '^Orientation cube navigation controls 75 %: 16x16 icon 10; clear by [1-9][0-9]* px, inside the corner$'
+wait-log '^Orientation cube front at ' 30
+wait-idle
+mark
+drag-from '^Orientation cube Pan control at ' 40 20
+wait-log '^Orientation cube Pan control released$'
+wait-idle
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Cube Size: '
+popup 'Cube Size/150 %'
+wait-log '^Orientation cube size 150 %$'
+wait-log '^Orientation cube navigation controls 150 %: 33x33 icon 21; clear by [1-9][0-9]* px, inside the corner$'
+wait-log '^Orientation cube front at ' 30
+wait-idle
+mark
+drag-from '^Orientation cube Zoom control at ' 0 50
+wait-log '^Orientation cube Zoom control released$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/cube-navigate-150.png'
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu Cube Size: '
+popup 'Cube Size/100 %'
+wait-log '^Orientation cube size 100 %$'
+wait-log '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
+wait-idle
+
+# 5. The Command card on the upper right.
+mark
+command solid.box
+expect-log '^Command Box started$' 10
+wait-idle
+expect-clear-of-cube commandDock
+expect-widgets-disjoint orientationCubePan commandDock
+expect-widgets-disjoint orientationCubeZoom commandDock
+focus-main
+key Escape
+wait-idle
+
+# 6. A narrow and a wide window.
+mark
+window-resize 1100 600
+wait-log '^Orientation cube Pan control at '
+wait-idle
+expect-ever '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
+mark
+drag-from '^Orientation cube Pan control at ' 30 30
+wait-log '^Orientation cube Pan control released$'
+wait-idle
+mark
+window-resize 1600 960
+wait-log '^Orientation cube Pan control at '
+wait-idle
+mark
+drag-from '^Orientation cube Zoom control at ' 0 -40
+wait-log '^Orientation cube Zoom control released$'
+wait-idle
+window-resize 1560 900
+wait-idle
+
+# 7. Compact view: nested with room, below the rows without.
+mark
+click-logged '^Ribbon tab ASSEMBLY at '
+wait-log '^Ribbon tab shown: ASSEMBLY$'
+wait-idle
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget preferencesCompactView
+key Space
+expect-widget-property preferencesCompactView checked true
+key Return
+focus-main
+wait-log '^Preferences: compact view on$'
+wait-idle
+expect-cube-corner nested at-right
+expect-ever '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
+screenshot '${MITCAD_TEST_WORK}/cube-navigate-compact.png'
+mark
+drag-from '^Orientation cube Pan control at ' 40 40
+wait-log '^Orientation cube Pan control released$'
+wait-log '^Orientation cube Pan control moved the view: ' 30
+wait-idle
+# Without room: narrow on the Solid tab, the groups fill the panel and the
+# cube's corner goes below the rows (as tools/ui-scripts/cube-corner.mitcad-ui).
+mark
+click-logged '^Ribbon tab SOLID at '
+wait-log '^Ribbon tab shown: SOLID$'
+window-resize 820 900
+wait-idle
+expect-cube-corner below at-right
+mark
+drag-from '^Orientation cube Zoom control at ' 0 -40
+wait-log '^Orientation cube Zoom control released$'
+wait-idle
+window-resize 1560 900
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget preferencesCompactView
+key Space
+expect-widget-property preferencesCompactView checked false
+key Return
+focus-main
+wait-log '^Preferences: compact view off$'
+wait-idle
+
+# 8. The cube moved to the lower left, then reset.
+mark
+drag-cube bottom-left 0 0 handle
+wait-log '^Orientation cube moved to bottom-left 0 0$'
+wait-log '^Orientation cube front at ' 30
+wait-idle
+expect-ever '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
+expect-cube-place bottom-left 0 0
+mark
+drag-from '^Orientation cube Pan control at ' 40 -40
+wait-log '^Orientation cube Pan control released$'
+wait-log '^Orientation cube Pan control moved the view: ' 30
+wait-idle
+expect-cube-place bottom-left 0 0
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+popup 'Reset Cube Position'
+wait-log '^Orientation cube place reset$'
+expect-cube-place top-right 0 0
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL'

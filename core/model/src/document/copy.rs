@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Copies of components with their history (F6): Paste New, and inserting
 //! a copy of another design file. The copied features get new uids and
-//! default names; references among them follow (feature and body ids,
+//! keep their source's names, generated ones too (mitcad#3831: a feature's
+//! name carries no mark of being chosen; names may be shared, and lookups
+//! by name refuse a shared one, see `feature_names`); references among
+//! them follow (feature and body ids,
 //! topological names, occurrences), their own parameters are copied with
 //! their expressions, and other parameters are shared (the same document)
 //! or brought along by name (another file).
@@ -468,7 +471,8 @@ impl DocState {
             }
             let entry = FeatureEntry {
                 uid: uids[&f.uid],
-                name: self.default_name(def.base_name()),
+                // The source's name, as it is (mitcad#3831).
+                name: f.name.clone(),
                 suppressed: f.suppressed,
                 component,
                 def,
@@ -1597,6 +1601,10 @@ impl CopyReferences<'_> {
                         }
                     });
                 }
+                // The copy's projections with Projection Link off remember
+                // no source (mitcad#3836): their geometry stays where it
+                // is, as an unlinked projection's.
+                copy.unlinked_projections.clear();
             }
             // A Flex item's nodes on other components' geometry
             // (mitcad#1713): as a construction plane's.

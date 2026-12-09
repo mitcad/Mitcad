@@ -268,7 +268,12 @@ The reader decodes `LINE`, `ARC`, `CIRCLE`, `POINT`, `ELLIPSE` and `TEXT`
 (`objects::EntityData`; one that does not read stays undecoded, as other
 2D entities), and `flat::drawing` gives a drawing's model space back as a
 `mitcad_dxf::Drawing`: the tests read what the writer writes. The import
-leaves 2D entities out as before.
+leaves 2D entities out as before. `flat::sheet_drawing` (mitcad#3855,
+Import Template…) gives the paper space's entities when it has any, else
+the model space's, and counts the entities of that space it leaves out
+(block references, polylines, hatches, images; not the viewports) in the
+drawing's warnings as `skipped <count> <type> entities`, as the DXF reader
+words them.
 
 ## Tests
 

@@ -167,6 +167,23 @@ impl<K: Kernel> Document<K> {
         output.curve.clone()
     }
 
+    /// How the previewed Composite Curve runs (mitcad#3866): its length,
+    /// whether it closes, its start and its direction there, for its
+    /// panel's readout and start marker; None for another feature or when
+    /// the preview failed.
+    pub fn preview_composite_run(&self) -> Option<crate::features::CurveRun> {
+        let preview = self.preview.as_ref()?;
+        let entry = preview
+            .state
+            .features
+            .iter()
+            .find(|entry| entry.uid == preview.uid)?;
+        if !matches!(entry.def, crate::features::FeatureDef::CompositeCurve(_)) {
+            return None;
+        }
+        crate::features::curve_run(&self.preview_curve()?)
+    }
+
     pub fn resolver(&self) -> DocResolver<'_, K> {
         DocResolver { document: self }
     }

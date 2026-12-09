@@ -61,6 +61,9 @@ public:
     // color #rrggbb on a light|dark view".
     QColor tint = QColor();
     bool provisional = false;
+    // The field's label as the panel shows it now (InputDef::labelIn): an
+    // arrow's tooltip (mitcad#3833); `label` when empty.
+    QString field = QString();
   };
 
   ManipulatorOverlay(OcctViewer& viewer, const QString& command);
@@ -86,6 +89,22 @@ public:
   QStringList boxKeys() const;
   std::optional<QPoint> boxCentre(const QString& key) const;
   bool isDragging() const { return m_drag >= 0; }
+  // Whether a press at the position (the view's coordinates) goes to a
+  // handle or a value box (a drag or a click of the overlay's own).
+  bool takesPress(const QPointF& position) const { return handleAt(position) >= 0 || boxAt(position) >= 0; }
+  // Where a value editor of `size` goes for a handle clicked at `knob`
+  // (mitcad#3828): above the knob, so that the handle stays in sight and
+  // can still be dragged, else below it; pushed out of the panels floating
+  // over the view and off the value boxes shown, inside the view. A value
+  // box clicked (`overBox`): centred on the box it replaces, likewise kept
+  // out of the panels and inside the view.
+  QRect editorPlace(const QPoint& knob, const QSize& size, bool overBox) const;
+  // Where a value editor at `placed` (the view's coordinates) lies, in
+  // words, for UI tests (mitcad#3917): "inside the 3D View, clear of the
+  // panels over it, clear of the value boxes", each part turned ("outside
+  // the 3D View", "over a panel", "over a value box") where it is not so;
+  // the value boxes of input `key`, which the editor replaces, left out.
+  QString editorPlaceNote(const QRect& placed, const QString& key) const;
   // Hidden with the command's preview while Ctrl is held (mitcad#1421):
   // neither drawn nor taking the mouse, and the view picks where its value
   // boxes were; shown again as they were.
@@ -126,6 +145,14 @@ signals:
   void dragStarted(const QString& key, int element);
   void dragged(const QString& key, double value);
   void dragFinished(const QString& key);
+  // The drag ended by the mouse button's release (after dragFinished; not
+  // when a dialog took the input): the command panel's field of the value
+  // takes the keyboard (mitcad#3828).
+  void dragReleased(const QString& key);
+  // An arrow or a ring pressed and released without a drag (mitcad#3828):
+  // `at` is its knob in the view's coordinates, where a value editor
+  // opens. The click never reaches the view (mitcad#1105).
+  void handleClicked(const QString& key, const QPoint& at);
   // A toggle was clicked (P9: a pattern's instance).
   void toggled(const QString& key, int element);
   // A handle's value box was clicked (Manipulator::valueBox, mitcad#656):
@@ -133,9 +160,16 @@ signals:
   void valueBoxClicked(const QString& key, const QPoint& at);
   // The hint's pill came, went or moved (shownHint, mitcad#3054).
   void hintMoved();
+  // The pointer came over a value arrow, with no button held (mitcad#3833):
+  // the scoped key of the value input a drag of it changes, its panel row
+  // highlighted meanwhile. Empty: it left the arrow, or a press (a drag, a
+  // navigation), the wheel, a dialog, the handles hidden or made again
+  // without the arrow under it ended the hover. Emitted on a change only.
+  void arrowPointed(const QString& key);
 
 protected:
   void paintEvent(QPaintEvent* event) override;
+  void hideEvent(QHideEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -200,6 +234,16 @@ private:
   // The hint's place logged when it changed ("View hint at x,y WxH" in the
   // window), and the overlay drawn again.
   void placeHint();
+  // The value arrow under the pointer (mitcad#3833): handle `index` of
+  // handleAt where it is an arrow with a value input and no value box is
+  // under the pointer, else -1.
+  int arrowAt(int index, int box) const;
+  // The arrow pointed at now (arrowAt; -1: none): arrowPointed on a
+  // change; a tooltip of the arrow shown goes or says the new one's field.
+  void pointArrow(int index);
+  // The arrow's tooltip at `global`: its field's label, one line
+  // (logged "Handle tooltip <command> <key>: <label>").
+  void showArrowTip(int index, const QPoint& global);
 
   OcctViewer& m_viewer;
   EventFilterGuard m_viewerFilter{this}; // its input; the view may go first (mitcad#226)
@@ -232,6 +276,14 @@ private:
   QString m_hint;
   QString m_hintLogged; // "View hint at x,y WxH", last logged
   QRectF m_hintPlaced;  // the pill's place hintMoved was last emitted for
+  // The arrow pointed at (mitcad#3833): its key as arrowPointed last gave
+  // it, whether its tooltip shows, and where the pointer was last seen in
+  // the view with no button held (the handles made again look there).
+  QString m_pointed;
+  QString m_tipShown; // the key whose tooltip shows; empty: none of ours
+  QString m_tipText;  // and its text
+  QPointF m_pointer;
+  bool m_pointerIn = false;
 };
 
 } // namespace mitcad

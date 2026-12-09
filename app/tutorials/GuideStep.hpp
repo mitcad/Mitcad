@@ -107,6 +107,8 @@ struct GuideStep {
   // Field (a drawing tool's value box by its key).
   // mitcad#3254: Entity (an exact entity of the design, where it is in the
   // view; `entity`).
+  // mitcad#3862: PanelButton (a button of the open command's panel by its
+  // name, kGuidePanelOk: its OK, in the layout shown).
   enum class Target {
     Command,
     Input,
@@ -118,7 +120,8 @@ struct GuideStep {
     Timeline,
     Plane,
     Field,
-    Entity
+    Entity,
+    PanelButton
   };
   // mitcad#2369: Navigate (the view orbited, panned or zoomed).
   // mitcad#2370: Opened (the workspace selector's list), Chosen (a
@@ -154,8 +157,8 @@ struct GuideStep {
   // row's name (Browser), a workspace's or a tab's name as the step gives it
   // (MainWindow resolves it to the toolbar's key: "DESIGN", "SOLID"), a
   // plane's name as the step gives it (Plane), a drawing tool's value box's
-  // key (Field); empty for the view, the workspace selector and the
-  // timeline.
+  // key (Field), a panel's button (PanelButton: kGuidePanelOk); empty for
+  // the view, the workspace selector and the timeline.
   QString targetName;
   // The kinds a pick in the view may be of ("face", "edge"; Selection's
   // kindName), for a View target or a Pick step; empty: any. An Entity
@@ -200,6 +203,12 @@ struct GuideStep {
   // the view, even with a tool open) until the next step starts, the page
   // releases it, or the tutorial is left or closed.
   bool hold = false;
+  // "holdCommit": true (mitcad#3862, GitHub mitcad/Mitcad#1316): while the
+  // step is shown, the open command panel's OK, Enter and its other ways
+  // to confirm are held back (each attempt a "commit_held" event) until
+  // the page releases them (release_hold) for that panel; its inputs and
+  // Cancel stay free.
+  bool holdCommit = false;
 
   // The step from its JSON (docs/tutorials.md "Guide steps"); empty `id`
   // and the reason in `error` when it is not one. Its commands are not
@@ -288,5 +297,8 @@ inline constexpr char kGuideSelectionTool[] = "selection";
 // Cancel or Esc), ended (a tool with no OK and Cancel of its own, such as a
 // sketch's drawing tool, or Create Sketch's wait for its plane).
 const QStringList& guideToolOutcomes();
+// The panel's button a PanelButton target names (mitcad#3862): its OK
+// (Close in a panel that only shows something).
+inline constexpr char kGuidePanelOk[] = "ok";
 
 } // namespace mitcad

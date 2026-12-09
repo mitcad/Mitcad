@@ -1,0 +1,20 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. A flange whose edge ends at the inner corner of an L-shaped notch takes the bend relief inside its span there (relieve_ends, mitcad#2117), and the relief's side lies on the line of the notch's side: one side of the panel over both, not two coplanar sides (mitcad#3877). t=2, r=2, K=0.44, the relief 4 wide and 2 deep. The 60 x 50 panel lacks the 20 x 20 square above x > 40, y > 30; the flange (90 degrees, Inside, 10) on the edge y = 30 from x = 60 to the inner corner at x = 40 (c7). The panel's outline after the flange: its bottom and its right side up to the setback line, the bend's port line, the relief's inner side and bottom, the one side at x = 40 from the relief's bottom up to y = 50, the top and the left side: 8 edges (9 with the relief's side an edge of its own)."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":2,"allowance":{"type":"k_factor","k":0.44},"reference_side":"back","bend_relief":{"type":"rectangular","width":4,"depth":2},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[0,0],"end":[60,0]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[60,0],"end":[60,30]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[60,30],"end":[40,30]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[40,30],"end":[40,50]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[40,50],"end":[0,50]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[0,50],"end":[0,0]},
+  {"expect":{"sketch":"F2","regions":["r{c1[c16,c4],c4[c1,c7],c7[c4,c10],c10[c7,c13],c13[c10,c16],c16[c13,c1]}"]}},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c16,c4],c4[c1,c7],c7[c4,c10],c10[c7,c13],c13[c10,c16],c16[c13,c1]}"}]}},
+  {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":5200}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c7[c4,c10]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":10},"position":"inside","relieve_ends":true}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1,"body":"F3.b0"}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid","charts":[{"domain":{"kind":"panel","id":{"feature":"F3","slot":0}},"regions":[{"loops":[{"edges":[{},{},{},{},{},{},{},{}]}]}]},{"domain":{"kind":"bend","id":{"feature":"F4","slot":0}}},{"domain":{"kind":"panel","id":{"feature":"F4","slot":0}}}]}}},
+  {"comment":"The Flat Pattern develops the panel with the one side."},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","regions":[{"loops":[{}]}]}}}
+]

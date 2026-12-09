@@ -1230,7 +1230,9 @@ fn wall_region(
 /// ends where the panel now ends (a rectangular corner relief of the cut's
 /// depth), mitcad#211. The piece of the new boundary (the feature's
 /// generated curve 13), or the boundary itself where the cut removes
-/// nothing (`at_edge`).
+/// nothing (`at_edge`). A side of the cut that goes on along the panel's
+/// outline in a line is one edge with it, one side face (mitcad#3877,
+/// [`super::sides`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn cut_back<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -1264,6 +1266,7 @@ pub(super) fn cut_back<K: Kernel>(
         [far, frame.width - end],
     );
     if crossed.is_empty() {
+        let own = boundary(state, reference).ok().map(|e| e.piece.clone());
         trim(
             ctx,
             state,
@@ -1272,6 +1275,15 @@ pub(super) fn cut_back<K: Kernel>(
             &tools,
             &[frame.to_operation],
         )?;
+        // A side of the cut that goes on along the outline in a line (a
+        // bend relief at a concave corner, its side on the line of the
+        // corner's other side) is one side with it (mitcad#3877); the new
+        // boundary and the boundary itself stay as the port's edge.
+        let keep: Vec<CurvePieceRef> = [Some(generated(ctx.uid, slot + 3)), own]
+            .into_iter()
+            .flatten()
+            .collect();
+        super::sides::merge_continued_sides(state, SheetDomainRef::Panel(panel), &keep);
     } else {
         let lower = crossed.iter().filter(|c| !c.upper).map(|c| c.allowance);
         let upper = crossed.iter().filter(|c| c.upper).map(|c| c.allowance);

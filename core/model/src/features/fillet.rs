@@ -64,6 +64,24 @@ impl VariableLaw {
     }
 }
 
+/// The cross-section of a curvature continuous (G2) set (mitcad#3878).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CurvatureSection {
+    /// One quintic (MitCad's own shape, the shape before the choice).
+    #[default]
+    Quintic,
+    /// Two quartic spans, C3 where they meet: the shape of the G2
+    /// roundings stored in `.f3d` designs.
+    TwoSpan,
+}
+
+impl CurvatureSection {
+    fn is_quintic(&self) -> bool {
+        *self == Self::Quintic
+    }
+}
+
 /// A radius along a variable fillet at a relative position (0 to 1).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -218,6 +236,9 @@ pub struct FilletSetDef<P = ParamId> {
     /// left out); unitless.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tangency_weight: Option<P>,
+    /// G2: the cross-section's shape (the quintic when left out).
+    #[serde(default, skip_serializing_if = "CurvatureSection::is_quintic")]
+    pub section: CurvatureSection,
     /// Asymmetric: the face `distance1` is measured on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_face: Option<FaceName>,
@@ -234,6 +255,7 @@ impl<P> FilletSetDef<P> {
             tangent_chain: true,
             continuity: Continuity::Tangent,
             tangency_weight: None,
+            section: CurvatureSection::Quintic,
             reference_face: None,
         }
     }
@@ -299,6 +321,7 @@ impl<P: Serialize> Serialize for FilletDef<P> {
                     && set.tangent_chain
                     && is_tangent(&set.continuity)
                     && set.tangency_weight.is_none()
+                    && set.section.is_quintic()
                     && set.reference_face.is_none() =>
             {
                 match &set.size {
@@ -435,6 +458,7 @@ impl<P> FilletDef<P> {
                 tangent_chain: set.tangent_chain,
                 continuity: set.continuity,
                 tangency_weight,
+                section: set.section,
                 reference_face: set.reference_face.clone(),
             });
         }
@@ -525,6 +549,12 @@ impl FeatureInfo for FilletDef {
                     ));
                 }
             }
+            if !set.section.is_quintic() && set.continuity != Continuity::Curvature {
+                return Err(at(
+                    "a fillet's cross-section shape is taken only with curvature continuity"
+                        .to_owned(),
+                ));
+            }
             if let Some(face) = &set.reference_face {
                 if !matches!(set.size, FilletSizeDef::Asymmetric { .. }) {
                     return Err(at(
@@ -553,11 +583,10 @@ impl FeatureInfo for FilletDef {
                 FilletSizeDef::Variable {
                     start, end, mid, ..
                 } => {
-                    positive(start, "start radius")?;
-                    positive(end, "end radius")?;
                     for m in mid {
                         positive(&m.radius, "mid radius")?;
                     }
+                    check_variable_ends(value(*start), value(*end), mid.is_empty())?;
                 }
                 FilletSizeDef::Asymmetric {
                     distance1,
@@ -581,6 +610,27 @@ impl FeatureInfo for FilletDef {
         }
         Ok(())
     }
+}
+
+/// The start and end radius of a variable set (mitcad#3798): either may be
+/// zero, the rounding then narrowing to a point on the edge there, but not
+/// negative, and not both zero without a mid radius (which is above zero),
+/// as nothing would be rounded.
+fn check_variable_ends(start: f64, end: f64, no_mid: bool) -> Result<(), String> {
+    for (what, v) in [("start radius", start), ("end radius", end)] {
+        if !v.is_finite() || v < 0.0 {
+            return Err(format!(
+                "a variable fillet's {what} must not be negative, got {v}"
+            ));
+        }
+    }
+    if start == 0.0 && end == 0.0 && no_mid {
+        return Err(
+            "a variable fillet with a start and end radius of zero needs a mid radius above zero"
+                .to_owned(),
+        );
+    }
+    Ok(())
 }
 
 /// A set of every edge (`all_edges`, mitcad#793) lists no edges or faces
@@ -790,7 +840,11 @@ impl FilletDef {
                     for m in mid {
                         radii.push((m.position, ctx.positive(m.radius)?));
                     }
-                    Size::Variable(ctx.positive(*start)?, ctx.positive(*end)?, radii)
+                    // A zero end narrows the rounding to a point there
+                    // (mitcad#3798).
+                    let (start, end) = (ctx.param(*start)?, ctx.param(*end)?);
+                    check_variable_ends(start, end, radii.is_empty())?;
+                    Size::Variable(start, end, radii)
                 }
                 FilletSizeDef::Asymmetric {
                     distance1,
@@ -870,6 +924,8 @@ impl FilletDef {
                 tangent_chain: set.tangent_chain,
                 curvature: set.continuity == Continuity::Curvature,
                 weight: *weight,
+                two_span: set.continuity == Continuity::Curvature
+                    && set.section == CurvatureSection::TwoSpan,
             })
             .collect();
         let rounded = ctx
@@ -983,6 +1039,25 @@ mod tests {
         let given = parse(&natural.replace("natural", "level")).unwrap();
         assert_eq!(given, def);
         assert!(parse(&natural.replace("natural", "straight")).is_err());
+    }
+
+    #[test]
+    fn a_curvature_section_round_trips_and_is_left_out_when_quintic() {
+        // mitcad#3878: two quartic spans are written; the quintic, the
+        // default, is not, so designs saved before the choice read alike.
+        let two_span = r#"{"type":"fillet","body":"F2.b0","sets":[{"edges":["E{F2:a|F2:b}"],"size":{"type":"constant","radius":3.0},"continuity":"curvature","tangency_weight":1.0,"section":"two_span"}]}"#;
+        let def = parse(two_span).unwrap();
+        let FeatureDef::Fillet(fillet) = &def else {
+            panic!("a fillet");
+        };
+        assert_eq!(fillet.sets[0].section, super::CurvatureSection::TwoSpan);
+        assert_eq!(serde_json::to_string(&def).unwrap(), two_span);
+        let quintic = two_span.replace(r#","section":"two_span""#, "");
+        let def = parse(&quintic).unwrap();
+        assert_eq!(serde_json::to_string(&def).unwrap(), quintic);
+        let given = parse(&two_span.replace("two_span", "quintic")).unwrap();
+        assert_eq!(given, def);
+        assert!(parse(&two_span.replace("two_span", "cubic")).is_err());
     }
 
     #[test]

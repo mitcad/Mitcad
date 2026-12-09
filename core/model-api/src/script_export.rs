@@ -478,6 +478,23 @@ pub fn export_script<K: Kernel>(
                                "component": c.uid.to_string(), "color": color}));
         }
     }
+    // Names given by text formulas (mitcad#3861), once every parameter they
+    // may read is there.
+    let formulas = doc.name_formulas();
+    for (uid, formula) in &formulas.components {
+        if uid.is_root() || placing.made.contains(uid) {
+            script.push(
+                json!({"cmd": "rename_component", "component": uid.to_string(),
+                               "formula": formula}),
+            );
+        }
+    }
+    for (uid, formula) in &formulas.bodies {
+        if kept.contains(&uid.feature) {
+            script.push(json!({"cmd": "rename_body", "uid": uid.to_string(),
+                               "formula": formula}));
+        }
+    }
     if assembly.active != active {
         script.push(json!({"cmd": "activate_component",
                            "component": assembly.active.to_string()}));

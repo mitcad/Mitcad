@@ -304,7 +304,7 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
   m_autosave->saveSoon();
   updateWindowTitle();
   for (const QJsonValue& message : std::as_const(messages)) {
-    qInfo().noquote() << message.toString();
+    qInfo().noquote() << agentText(message.toString()); // the agents' detail (mitcad#3920)
   }
   qInfo().noquote() << QStringLiteral("Recovered %1 from autosave of %2")
                            .arg(name, session.savedAt.toString(Qt::ISODate));

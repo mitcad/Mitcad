@@ -45,3 +45,10 @@ mod sketch_fillet_elliptical_arc_3233_tests;
 // Convert to Curve: a path of joined lines as one smooth spline, a closed
 // loop still a profile, refused when a later feature uses it (mitcad#3633).
 mod sketch_convert_curve_3633_tests;
+// Printable Circle: an arc and two tangent flanks to a tip, its Diameter
+// and Cap Angle driving (mitcad#3791).
+mod sketch_printable_circle_3791_tests;
+// Sketch Chamfer at several corners at once: lines or corner points, the
+// first corner's dimensions driving the others by expressions, Flip
+// (mitcad#3942).
+mod sketch_chamfer_corners_3942_tests;

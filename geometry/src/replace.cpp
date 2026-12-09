@@ -65,6 +65,10 @@ constexpr double kTwoPi = 6.28318530717958647692;
 // A cell is inside or outside the body when no more than this share of
 // its volume is on the other side.
 constexpr double kMixed = 1.0e-4;
+// replace_by_slab's whole cells (mitcad#3852): no more than this share of
+// a cell's volume on the other side of the body's surface, what boolean
+// operations leave where the cell's faces lie on the body's.
+constexpr double kWholeCell = 1.0e-7;
 
 double diagonal(const Bnd_Box& box) { return box.IsVoid() ? 0.0 : std::sqrt(box.SquareExtent()); }
 
@@ -295,7 +299,17 @@ std::vector<int> neighbours_of(const Shape& body, const std::set<int>& faces) {
 }
 
 // The share of the cell's volume inside the body.
-double inside_share(const Shape& body, const TopoDS_Shape& cell, double cell_volume) {
+// The volume of a shape integrated to a relative 1e-9 (whole cells,
+// mitcad#3852).
+double precise_volume(const TopoDS_Shape& shape) {
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(shape, props, 1.0e-9, true);
+  return std::abs(props.Mass());
+}
+
+// The volume of the part of the cell inside the body, `precise` to a
+// relative 1e-9; null where the boolean operation fails.
+std::optional<double> volume_inside(const Shape& body, const TopoDS_Shape& cell, bool precise) {
   BRepAlgoAPI_Common common;
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(body.occt());
@@ -305,8 +319,15 @@ double inside_share(const Shape& body, const TopoDS_Shape& cell, double cell_vol
   common.SetTools(tools);
   common.SetNonDestructive(true);
   detail::build(common);
-  if (common.IsDone() && !common.HasErrors()) {
-    return volume_of(common.Shape()) / cell_volume;
+  if (!common.IsDone() || common.HasErrors()) {
+    return std::nullopt;
+  }
+  return precise ? precise_volume(common.Shape()) : volume_of(common.Shape());
+}
+
+double inside_share(const Shape& body, const TopoDS_Shape& cell, double cell_volume) {
+  if (const std::optional<double> inside = volume_inside(body, cell, false)) {
+    return *inside / cell_volume;
   }
   // The middle of the cell, when the boolean operation fails.
   GProp_GProps props;
@@ -582,7 +603,7 @@ TopoDS_Shape trimmed_behind(const TopoDS_Shape& cell, const std::vector<Behind>&
 } // namespace
 
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
-                         const std::string& name, bool name_walls, bool trim_behind) {
+                         const std::string& name, bool name_walls, bool trim_behind, bool whole_cells) {
   const std::set<int> sources(faces.begin(), faces.end());
   // The target's faces as given.
   std::vector<TopoDS_Face> given;
@@ -756,12 +777,22 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
   struct Cell {
     TopoDS_Shape solid;
     double volume = 0.0;
+    double share = 0.0;       // of its volume inside the body
     bool inside = false;
     bool through = false;     // removed, reaching past the other faces
     std::vector<int> sources; // indices into source_images
   };
   std::vector<Cell> cells;
   bool through = false;
+  // Only whole cells (mitcad#3852): each kept cell wholly inside the body
+  // (removed) or wholly outside it (added), measured to a relative 1e-9,
+  // none reaching past the body's other faces and none the faces behind
+  // divide.
+  const auto require_whole = [](bool whole) {
+    if (!whole) {
+      throw std::runtime_error("the region the faces sweep does not lie wholly inside or wholly outside the body");
+    }
+  };
   for (TopExp_Explorer it(maker.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
     Cell cell;
     cell.solid = it.Current();
@@ -776,11 +807,19 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     if (!meets_target || cell.sources.empty()) {
       continue;
     }
-    cell.volume = volume_of(cell.solid);
+    cell.volume = whole_cells ? precise_volume(cell.solid) : volume_of(cell.solid);
     if (!(cell.volume > 0.0)) {
       continue;
     }
-    const double share = inside_share(body, cell.solid, cell.volume);
+    double share = 0.0;
+    if (whole_cells) {
+      const std::optional<double> inside = volume_inside(body, cell.solid, true);
+      require_whole(inside.has_value());
+      share = *inside / cell.volume;
+    } else {
+      share = inside_share(body, cell.solid, cell.volume);
+    }
+    cell.share = share;
     if (share > kMixed && share < 1.0 - kMixed) {
       // Through the body's surface elsewhere: the target lies past the
       // body's other faces there.
@@ -815,6 +854,15 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       kept[static_cast<std::size_t>(best)] = true;
     }
   }
+  if (whole_cells) {
+    require_whole(!through);
+    for (std::size_t c = 0; c < cells.size(); ++c) {
+      if (kept[c]) {
+        require_whole(!cells[c].through &&
+                      (cells[c].inside ? cells[c].share >= 1.0 - kWholeCell : cells[c].share <= kWholeCell));
+      }
+    }
+  }
 
   // Faces moved into the material end where the feature they bound runs
   // into the faces it stands on (mitcad#2742, GitHub mitcad/Mitcad#817): a
@@ -837,8 +885,12 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     const std::vector<Behind> behind = faces_behind(body, sources, neighbours, wall_of, skip);
     for (std::size_t c = 0; c < cells.size() && !behind.empty(); ++c) {
       if (kept[c] && cells[c].inside) {
+        const TopoDS_Shape whole = cells[c].solid;
         cells[c].solid = trimmed_behind(cells[c].solid, behind, source_images, target_images, wall_images,
                                         behind_images, behind_names);
+        if (whole_cells) {
+          require_whole(cells[c].solid.IsSame(whole));
+        }
       }
     }
   }
@@ -1021,14 +1073,15 @@ std::optional<gp_Vec> landing_motion(const Shape& body, const std::vector<int>& 
 }
 
 ShapePtr move_planar_faces(const Shape& body, const std::vector<int>& faces, const gp_Pln& plane,
-                           const gp_Vec& motion, const std::string& feature) {
+                           const gp_Vec& motion, const std::string& feature, bool whole_region) {
   if (faces.empty()) {
     throw std::invalid_argument("there are no faces to move");
   }
   const std::string first = primary_name(body, faces.front());
   // The faces' new place under a name of its own until it gets theirs.
   const std::string moved = face_name(feature, "moved", first);
-  const ShapePtr slab = replace_by_slab(body, faces, Tool::of_plane(plane.Translated(motion)), moved, false, true);
+  const ShapePtr slab = replace_by_slab(body, faces, Tool::of_plane(plane.Translated(motion)), moved, false, true,
+                                         whole_region);
   FaceNamer namer(slab->occt());
   for (int i = 0; i < slab->face_count(); ++i) {
     const TopoDS_Face& face = slab->face(i);

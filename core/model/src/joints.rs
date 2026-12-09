@@ -612,6 +612,50 @@ pub fn direction_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Tran
     Ok(frame_along(axis.origin, z))
 }
 
+/// The frame of an as-built slider's line (mitcad#3856) as
+/// [`direction_frame`] gives it, but only for a straight one
+/// (mitcad#3914): an edge that is not straight fails with
+/// [`SLIDE_DIRECTION_NOT_STRAIGHT`], where [`direction_frame`] would take
+/// a circular edge's axis and slide along that. The definition's check
+/// refuses the other geometry that is no line (a face, a sketch circle)
+/// before evaluation; only evaluation tells whether an edge is straight.
+#[doc(hidden)]
+pub fn line_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transform, String> {
+    if let GeomRef::Edge { body, edge } = geometry {
+        let shape = r.shape(*body)?;
+        let edge = &crate::features::renamed::edge_for(r, &shape, edge)?;
+        let curve = r.kernel().edge_geometry(&shape, edge).map_err(|e| {
+            crate::notice::about_place(
+                crate::notice::NoticePlace::edge(edge.to_string()),
+                &e.to_string(),
+            )
+        })?;
+        if !matches!(curve, crate::datum::CurveGeometry::Line { .. }) {
+            return Err(SLIDE_DIRECTION_NOT_STRAIGHT.to_owned());
+        }
+    }
+    direction_frame(r, geometry)
+}
+
+/// Which frame of a joint's geometry is resolved: an origin's
+/// ([`origin_frame`]), a direction's ([`direction_frame`], mitcad#3185) or
+/// an as-built slider's straight line ([`line_frame`], mitcad#3914).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FrameOf {
+    Origin,
+    Direction,
+    Line,
+}
+
+/// [`origin_frame`], [`direction_frame`] or [`line_frame`], as `of` asks.
+fn frame_of(r: &mut impl Resolver, geometry: &GeomRef, of: FrameOf) -> Result<Transform, String> {
+    match of {
+        FrameOf::Origin => origin_frame(r, geometry),
+        FrameOf::Direction => direction_frame(r, geometry),
+        FrameOf::Line => line_frame(r, geometry),
+    }
+}
+
 /// An origin's frame `frame_in` aimed along a direction (mitcad#3185): at
 /// its origin, z along the z axis of `along` (a [`direction_frame`]),
 /// reversed with `reverse`, and the default x axis for that z, as any
@@ -621,6 +665,21 @@ pub fn aimed(frame_in: &Transform, along: &Transform, reverse: bool) -> Transfor
     let z = frame_parts(along)[3];
     let z = if reverse { z.map(|v| -v) } else { z };
     frame_along(frame_in.translation, z)
+}
+
+/// A slider's motion frame `frame_in` turned about its origin so that its
+/// `slide` axis points along the unit vector `along` (an as-built
+/// slider's picked line, mitcad#3856): the least turn that does it, half a
+/// turn about the frame's next axis when `along` is the other way.
+#[doc(hidden)]
+pub fn slide_along(frame_in: &Transform, slide: SlideAxis, along: Vec3) -> Transform {
+    let [origin, x, y, z] = frame_parts(frame_in);
+    let (from, fallback) = match slide {
+        SlideAxis::X => (x, y),
+        SlideAxis::Y => (y, z),
+        SlideAxis::Z => (z, x),
+    };
+    crate::transform::rotation_between(origin, from, along, fallback).after(frame_in)
 }
 
 /// A joint origin's frame in its component's coordinates as joints resolve
@@ -842,10 +901,13 @@ pub(crate) fn check_components(
             }
             Ok(())
         })(),
-        FeatureDef::AsBuiltJoint(joint) => match &joint.origin {
-            Some(origin) => check_origin("origin", origin),
-            None => Ok(()),
-        },
+        // With the slide's line (mitcad#3856).
+        FeatureDef::AsBuiltJoint(joint) => joint
+            .origin
+            .iter()
+            .map(|o| ("origin", o))
+            .chain(joint.slide_direction.iter().map(|o| ("slide_direction", o)))
+            .try_for_each(|(label, origin)| check_origin(label, origin)),
         FeatureDef::RigidGroup(_) => Ok(()),
         FeatureDef::BoundLength(b) => {
             let [from, to] = b.origins();
@@ -948,7 +1010,8 @@ pub(crate) fn occurrences_used(def: &FeatureDef) -> Vec<OccurrenceUid> {
             .map_or_else(|_| Vec::new(), |(part, target)| [part, target].concat()),
         FeatureDef::AsBuiltJoint(j) => {
             let mut used = [&j.a.0[..], &j.b.0[..]].concat();
-            if let Some(origin) = &j.origin {
+            // The motion origin's and the slide line's (mitcad#3856).
+            for origin in j.origins() {
                 used.extend(&origin.occurrence.0);
             }
             used
@@ -1123,7 +1186,8 @@ pub(crate) fn remap_occurrences(
         FeatureDef::AsBuiltJoint(j) => {
             path(&mut j.a.0);
             path(&mut j.b.0);
-            if let Some(origin) = &mut j.origin {
+            // With the slide's line (mitcad#3856).
+            for origin in j.origins_mut() {
                 path(&mut origin.occurrence.0);
             }
         }
@@ -1302,7 +1366,8 @@ fn follow(
         FeatureDef::AsBuiltJoint(j) => {
             f.path(&mut j.a.0);
             f.path(&mut j.b.0);
-            if let Some(origin) = &mut j.origin {
+            // With the slide's line (mitcad#3856).
+            for origin in j.origins_mut() {
                 f.origin(origin);
             }
         }
@@ -1778,6 +1843,18 @@ pub(crate) enum EnvelopeSide {
 pub(crate) const UNLINKED_WARNING: &str = "the geometry it joins to is in a part of the linked \
      design that is no longer linked; it keeps the place it had there";
 
+/// An as-built slider's line (mitcad#3856) that does not resolve: its
+/// geometry or its occurrence deleted, or no longer straight.
+pub(crate) const SLIDE_DIRECTION_NOT_FOUND: &str = "the line the slider slides along cannot be \
+     found or is not straight: pick another direction in the joint's panel";
+
+/// An as-built slider's line (mitcad#3914) on an edge that is not straight
+/// (a circle, an arc, a curve): refused in words rather than slid along
+/// the circle's axis.
+pub(crate) const SLIDE_DIRECTION_NOT_STRAIGHT: &str = "the slider's direction is a curved edge: \
+     a slider slides along a straight edge, a sketch line or an axis; pick one of these as Slide \
+     Direction in the joint's panel";
+
 /// The body whose face, edge or vertex the geometry is.
 fn geometry_body(geometry: &GeomRef) -> Option<BodyUid> {
     match geometry {
@@ -1846,15 +1923,28 @@ pub(crate) fn envelope_frames<K: Kernel>(
             _ => Vec::new(),
         })
         .collect();
+    // As-built sliders' lines (mitcad#3856): directions too, straight
+    // ones only (mitcad#3914).
+    let slide_lines = state.features.iter().filter_map(|entry| match &entry.def {
+        FeatureDef::AsBuiltJoint(j) => j
+            .slide_direction
+            .as_ref()
+            .map(|d| (&d.geometry, FrameOf::Line)),
+        _ => None,
+    });
     // The origins' geometry first, then their directions' (mitcad#3185),
     // whose frames give only their z axes: an edge that is both keeps its
     // frame as an origin.
-    let geometries = origins.iter().map(|o| (&o.geometry, false)).chain(
-        origins
-            .iter()
-            .filter_map(|o| o.direction.as_ref().map(|d| (&d.geometry, true))),
-    );
-    for (geometry, direction) in geometries {
+    let geometries = origins
+        .iter()
+        .map(|o| (&o.geometry, FrameOf::Origin))
+        .chain(origins.iter().filter_map(|o| {
+            o.direction
+                .as_ref()
+                .map(|d| (&d.geometry, FrameOf::Direction))
+        }))
+        .chain(slide_lines);
+    for (geometry, of) in geometries {
         let Some(body) = geometry_body(geometry) else {
             continue;
         };
@@ -1874,12 +1964,7 @@ pub(crate) fn envelope_frames<K: Kernel>(
             history: &result.results,
             renamed: Vec::new(),
         };
-        let frame = if direction {
-            direction_frame(&mut resolver, geometry)
-        } else {
-            origin_frame(&mut resolver, geometry)
-        };
-        if let Ok(frame) = frame {
+        if let Ok(frame) = frame_of(&mut resolver, geometry, of) {
             frames.push(crate::assembly::EnvelopeFrame {
                 geometry: geometry.clone(),
                 frame,
@@ -1902,6 +1987,21 @@ pub(crate) fn resolved_origin_frame<K: Kernel>(
 ) -> Result<Transform, String> {
     let mut resolver = linked_origin_resolver(kernel, state, result, component, origin)?;
     joint_origin_frame(&mut resolver, origin)
+}
+
+/// An as-built slider's line (mitcad#3856) as the recompute `result` has
+/// it: its [`line_frame`] (a straight one only, mitcad#3914) in the
+/// coordinates of the component its path ends in (a design linked with its
+/// components takes it as a fixed axis).
+pub(crate) fn resolved_direction_frame<K: Kernel>(
+    kernel: &K,
+    state: &DocState,
+    result: &Recomputed<K::Shape>,
+    component: ComponentUid,
+    line: &JointOrigin,
+) -> Result<Transform, String> {
+    let mut resolver = linked_origin_resolver(kernel, state, result, component, line)?;
+    line_frame(&mut resolver, &line.geometry)
 }
 
 /// Resolves the geometric kind as well as the frame of a linked constraint.
@@ -2083,11 +2183,12 @@ pub(crate) fn apply<K: Kernel>(
     // What the geometry found under other names after a sketch change
     // (mitcad#272): the feature's warnings.
     let renamed = std::cell::RefCell::new(Vec::<String>::new());
-    // The frame of an origin's geometry (with `direction`, of its
-    // direction's, mitcad#3185) in the component its path ends in; on a
-    // linked design shown by its envelope, as it is in full (mitcad#1276).
+    // The frame of an origin's geometry (of its direction's, mitcad#3185;
+    // of an as-built slider's straight line, mitcad#3914: `of`) in the
+    // component its path ends in; on a linked design shown by its
+    // envelope, as it is in full (mitcad#1276).
     let geometry_frame =
-        |origin: &JointOrigin, geometry: &GeomRef, direction: bool| -> Result<Transform, String> {
+        |origin: &JointOrigin, geometry: &GeomRef, of: FrameOf| -> Result<Transform, String> {
             let mut at = path_component(assembly, component, &origin.occurrence.0)?;
             let mut kept = None;
             match envelope_side(state, at, geometry) {
@@ -2118,11 +2219,7 @@ pub(crate) fn apply<K: Kernel>(
                         history: &done.results,
                         renamed: Vec::new(),
                     };
-                    let frame = if direction {
-                        direction_frame(&mut resolver, geometry)
-                    } else {
-                        origin_frame(&mut resolver, geometry)
-                    };
+                    let frame = frame_of(&mut resolver, geometry, of);
                     renamed.borrow_mut().append(&mut resolver.renamed);
                     frame?
                 }
@@ -2131,12 +2228,12 @@ pub(crate) fn apply<K: Kernel>(
     // An origin's frame: its geometry's, aimed along its direction
     // (mitcad#3185), with its override.
     let local = |origin: &JointOrigin| -> Result<Transform, String> {
-        let mut local = geometry_frame(origin, &origin.geometry, false)?;
+        let mut local = geometry_frame(origin, &origin.geometry, FrameOf::Origin)?;
         if let Some(d) = &origin.direction {
             // Gone, in words (mitcad#3388).
             d.kept()?;
-            let along =
-                geometry_frame(origin, &d.geometry, true).map_err(|e| format!("direction: {e}"))?;
+            let along = geometry_frame(origin, &d.geometry, FrameOf::Direction)
+                .map_err(|e| format!("direction: {e}"))?;
             local = aimed(&local, &along, d.reverse);
         }
         if let Some(o) = &origin.frame_override {
@@ -2324,26 +2421,46 @@ pub(crate) fn apply<K: Kernel>(
             let pa = path_placement(&done.placements, &done.joints.flexed, a_path);
             let pb = path_placement(&done.placements, &done.joints.flexed, b_path);
             let relative = j.relative.unwrap_or_else(|| inverse(&pb).after(&pa));
-            // The motion frame in b's coordinates, with a where the
-            // recorded relation puts it: an origin that moves with a is
-            // taken there.
-            let motion_frame = match &j.origin {
-                None => Transform::IDENTITY,
-                Some(origin) => {
-                    let world =
-                        path_placement(&done.placements, &done.joints.flexed, &origin.occurrence.0)
-                            .after(&local(origin).map_err(|e| format!("origin: {e}"))?);
-                    let groups = &done.joints.groups;
-                    let side = |path: &[OccurrenceUid]| {
-                        path.first().map(|o| group_of(groups, component, *o))
-                    };
-                    if side(&origin.occurrence.0) == side(a_path) {
-                        relative.after(&inverse(&pa)).after(&world)
-                    } else {
-                        inverse(&pb).after(&world)
-                    }
+            // A frame of an occurrence's geometry in b's coordinates, with
+            // a where the recorded relation puts it: an origin that moves
+            // with a is taken there.
+            let in_b = |path: &[OccurrenceUid], local: &Transform| -> Transform {
+                let world =
+                    path_placement(&done.placements, &done.joints.flexed, path).after(local);
+                let groups = &done.joints.groups;
+                let side =
+                    |path: &[OccurrenceUid]| path.first().map(|o| group_of(groups, component, *o));
+                if side(path) == side(a_path) {
+                    relative.after(&inverse(&pa)).after(&world)
+                } else {
+                    inverse(&pb).after(&world)
                 }
             };
+            // The motion frame in b's coordinates.
+            let mut motion_frame = match &j.origin {
+                None => Transform::IDENTITY,
+                Some(origin) => in_b(
+                    &origin.occurrence.0,
+                    &local(origin).map_err(|e| format!("origin: {e}"))?,
+                ),
+            };
+            // A slider along a picked line (mitcad#3856): the frame's slide
+            // axis turned along it; gone, not found or not straight
+            // (mitcad#3914: a circular edge, not slid along its axis), in
+            // words.
+            if let Some(line) = &j.slide_direction {
+                j.slide_direction_kept()?;
+                let along = geometry_frame(line, &line.geometry, FrameOf::Line).map_err(|e| {
+                    if e == SLIDE_DIRECTION_NOT_STRAIGHT {
+                        e
+                    } else {
+                        SLIDE_DIRECTION_NOT_FOUND.to_owned()
+                    }
+                })?;
+                let z = frame_parts(&in_b(&line.occurrence.0, &along))[3];
+                let z = if j.slide_reverse { z.map(|v| -v) } else { z };
+                motion_frame = slide_along(&motion_frame, j.slide_axis, z);
+            }
             (
                 inverse(&relative).after(&motion_frame),
                 motion_frame,

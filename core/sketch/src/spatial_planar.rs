@@ -1334,7 +1334,7 @@ fn flatten<P: Clone>(
             }
             SpatialConstraintKind::Perpendicular { a, b } => {
                 if lines(def, &[*a, *b]) {
-                    ConstraintKind::Perpendicular { a: *a, b: *b }
+                    ConstraintKind::perpendicular(*a, *b)
                 } else {
                     flat.dropped.push(c.id);
                     continue;

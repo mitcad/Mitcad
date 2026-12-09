@@ -16,8 +16,11 @@ expect-log 'Fillet Edges: 2 edges'
 key Escape
 key Escape
 command solid.chamfer
+mark
 click-edge-release 1 modifier-first
 expect-log 'Chamfer Edges: 1 edge'
+# Refinement replaces the pickable preview mesh after the first result.
+wait-log '^Preview Chamfer: display meshes refined' 30
 click-edge-release 2 button-first
 expect-log 'Chamfer Edges: 2 edges'
 expect-view-buttons none
@@ -25,8 +28,11 @@ expect-view-orientation ${selection_orientation} unchanged
 key Escape
 key Escape
 command solid.fillet
+mark
 click-edge-release 1 button-first
 expect-log 'Fillet Edges: 1 edge'
+# Refinement replaces the pickable preview mesh after the first result.
+wait-log '^Preview Fillet: display meshes refined' 30
 click-edge-release 2 modifier-first
 expect-log 'Fillet Edges: 2 edges'
 expect-view-buttons none

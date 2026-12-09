@@ -122,13 +122,17 @@ struct ViewCursorState {
   // The sketch tool's next pick makes construction geometry (mitcad#3652):
   // the precision cursor's construction badge.
   bool construction = false;
+  // Preferences › Display › Sketch pen pointer (mitcad#3911, on by
+  // default): off, a sketch being edited shows the idle arrow of the
+  // chosen contrast instead of the pen.
+  bool sketchPen = true;
 };
 // The 3D view's cursor for `state` on a screen of ratio `dpr`: in a sketch
 // tool its precision cursor (high-contrast with the preference, with the
 // construction badge while `construction`, mitcad#3652); else the
 // hand while one is shown, the move cursor over a body a drag would move,
 // in a sketch being created or edited the pen (high-contrast with the
-// preference), and otherwise the arrow: the system's, or with the
+// preference; only while `sketchPen`, mitcad#3911), and otherwise the arrow: the system's, or with the
 // preference the high-contrast arrow. The hand and the move cursor stay
 // the system's.
 QCursor viewCursor(const ViewCursorState& state, qreal dpr);

@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# Esc and Cancel stop a Fillet preview whose geometry kernel call does not
+# return (mitcad#3813, a follow-up of the reported wedge whose preview spun
+# for good, mitcad#3708), on fillet-wheel-busy.json (a cylinder of 30 mm
+# diameter and 12 mm height, F1.b0, 2700 pi mm3). The test runs the app with
+# MITCAD_TEST_KERNEL_HANG, so that each fillet's kernel call first waits a
+# minute deaf to any cancel, wherever in it the step that does not return
+# stands (the kernel's walk, the 0.1 % smaller retry, the narrow faces
+# continued). Unlike fillet-preview-cancel.mitcad-ui, whose preview is held
+# before its job starts, the preview here runs inside that call.
+#
+# Fillet on the cylinder's top edge: its preview starts with the pick and
+# hangs; Esc a second in stops it within a few seconds, not after the
+# minute, and ends the command. A second Fillet: the panel's Cancel button
+# stops its preview the same way. The design is as it was, nothing on the
+# undo stack, nothing unsaved, and the model is free for the next request.
+# Run by tools/ui-fillet-preview-kernel-hang-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth initial_depth
+
+# Esc while the preview's kernel call does not return.
+mark
+command solid.fillet
+expect-log '^Command Fillet started'
+wait-log '^Pick places:' 20
+mark
+click-pick 'edge F1[.]b0/E[{][^}]*F1:top[^}]*[}]'
+wait-log '^Fillet Edges: 1 edge'
+wait-log '^Computing preview started' 30
+sleep 1000
+expect-model-busy true
+mark
+key-now Escape
+wait-log '^Computing preview cancelled after ' 10
+capture esc_ms '^Computing preview cancelled after ([0-9]+) ms'
+expect-less ${esc_ms} 8000
+expect-log '^Command Fillet cancelled' 10
+wait-idle 10
+expect-model-busy false
+expect-no-log '^Added Fillet|^Preview Fillet: ok'
+
+# The panel's Cancel button while the preview's kernel call does not
+# return.
+mark
+command solid.fillet
+expect-log '^Command Fillet started'
+wait-log '^Pick places:' 20
+mark
+click-pick 'edge F1[.]b0/E[{][^}]*F1:top[^}]*[}]'
+wait-log '^Fillet Edges: 1 edge'
+wait-log '^Computing preview started' 30
+sleep 1000
+expect-model-busy true
+mark
+button-now '^Cancel$' commandCancel
+wait-log '^Computing preview cancelled after ' 10
+capture cancel_ms '^Computing preview cancelled after ([0-9]+) ms'
+expect-less ${cancel_ms} 8000
+expect-log '^Command Fillet cancelled' 10
+wait-idle 10
+expect-model-busy false
+expect-no-log '^Added Fillet|^Preview Fillet: ok'
+
+# The design as it was: the cylinder alone, nothing on the undo stack,
+# nothing unsaved; the model answers at once though the calls given up
+# still wait.
+expect-model-bodies 1 8482.300164692
+expect-undo-depth ${initial_depth} 0
+expect-document-modified no
+expect-never 'The document was read while a job computes it|Input dropped while the model computes|TestDriver: FAIL'

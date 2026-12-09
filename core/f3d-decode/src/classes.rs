@@ -334,7 +334,20 @@ pub const ITEM_CLASSES: &[(&str, &str)] = &[
     // develops about a stationary face, and their refold.
     ("EC187027-FF97-48A3-8031-F923807E630B", "UnfoldFeature"),
     ("483D584F-29AA-46DA-ABA2-F139B0ED8100", "RefoldFeature"),
+    // Scales of bodies (mitcad#3935).
+    (SCALE, "ScaleFeature"),
 ];
+
+/// A scale of bodies (class version 3; mitcad#3935): after its root part
+/// `f64 factor` (0 when it scales along the axes), a reference to its
+/// [`KEY_POINT`] input (the point it scales about, whose entity reference
+/// names the origin or construction point), the holder of its factor (a
+/// `ScaleFactor` parameter) or of the three along the axes (`ScaleX`,
+/// `ScaleY`, `ScaleZ`), its body input slot, and the item's inputs before
+/// the tail: the holders, the slot, the body reference, the entity
+/// reference and the key point *(the reference models' uniform and
+/// non-uniform scales about the origin and about a construction point)*.
+pub const SCALE: &str = "D45FD6C4-161B-4240-BFAC-83A7C2C97A0C";
 
 /// A cylinder primitive (mitcad#154, mitcad#25): `u32 operation | u8 1 |
 /// refs`, a frame input among them, then `u8 flag | [f64[16]]`: the

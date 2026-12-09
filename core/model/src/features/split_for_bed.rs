@@ -27,6 +27,14 @@
 //! ([`CONNECTOR_BASE`]); the document names them after the body
 //! (`document/bed_split.rs`), and counts the pieces that are alike on a
 //! print plate.
+//!
+//! **By Plane** (mitcad#3779, `split_for_bed/plane.rs`): with `plane` the
+//! body is cut once at that plane, also when it fits the bed, and joined
+//! by a connector at each of `points` along the plane's normal (`flip`
+//! turns them round); a point without material around its connector is
+//! left out with a warning that marks it, never moved.
+
+mod plane;
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -34,9 +42,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::finger_joint::polygon;
+use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{BooleanOp, BoundingBox, ExtrudeSpec, Kernel, ToolInput};
@@ -110,6 +120,16 @@ pub struct SplitForBedDef<P = ParamId> {
     /// The fit on each side; default [`DEFAULT_CLEARANCE`].
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub clearance: Option<P>,
+    /// By Plane (mitcad#3779): the plane the body is cut at, once, whether
+    /// or not it fits the bed; none: cut to fit the bed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plane: Option<GeomRef>,
+    /// By Plane: a connector at each point, projected onto the plane.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<GeomRef>,
+    /// By Plane: the connectors point against the plane's normal.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flip: bool,
 }
 
 /// Cut positions given by the user: along each axis, the distances of the
@@ -188,6 +208,9 @@ impl<P> SplitForBedDef<P> {
             size: option,
             length: option,
             clearance: option,
+            plane: clone,
+            points: clone,
+            flip: copy,
         }
     }
 }
@@ -348,11 +371,49 @@ impl FeatureInfo for SplitForBedDef {
     fn references(&self) -> References {
         let mut references = References::default();
         references.body(self.body);
+        if let Some(plane) = &self.plane {
+            plane.add_to(&mut references);
+        }
+        for point in &self.points {
+            point.add_to(&mut references);
+        }
         references
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         ctx.body(self.body)?;
+        let Some(plane) = &self.plane else {
+            if !self.points.is_empty() || self.flip {
+                return Err(
+                    "connector points and Flip belong to a cut at a plane: choose the plane too"
+                        .to_owned(),
+                );
+            }
+            return Ok(());
+        };
+        plane
+            .check(ctx, Want::Plane)
+            .map_err(|e| format!("the splitting plane: {e}"))?;
+        if self.cuts.is_some() {
+            return Err("give either a splitting plane or cut positions, not both".to_owned());
+        }
+        if self.count.is_some() {
+            return Err(
+                "a cut at a plane has one connector at each of its points: leave out their count"
+                    .to_owned(),
+            );
+        }
+        if self.points.len() > MAX_CONNECTORS {
+            return Err(format!(
+                "a cut at a plane takes at most {MAX_CONNECTORS} connector points, got {}",
+                self.points.len()
+            ));
+        }
+        for (i, point) in self.points.iter().enumerate() {
+            point
+                .check(ctx, Want::Point)
+                .map_err(|e| format!("connector point {}: {e}", i + 1))?;
+        }
         Ok(())
     }
 
@@ -755,6 +816,11 @@ fn listed(numbers: &[usize]) -> String {
 impl<K: Kernel> Evaluate<K> for SplitForBedDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let settings = Settings::new(self, &mut |id| ctx.param(id))?;
+        // By Plane (mitcad#3779): one cut where the user says, the bed not
+        // read.
+        if let Some(plane) = &self.plane {
+            return plane::evaluate(self, plane, &settings, ctx);
+        }
         // The bed: the definition's, else the printer's, else the default
         // plate (mitcad#2691).
         let printer = if settings.bed.is_none() || settings.height.is_none() {
@@ -908,38 +974,53 @@ impl<K: Kernel> Evaluate<K> for SplitForBedDef {
                 mm(room[1])
             ),
         });
-        // The pieces alike, as a print plate counts them
-        // (`document/bed_split.rs`).
-        let refs: Vec<&K::Shape> = shapes.iter().collect();
-        if let Ok(copies) = ctx.kernel.rigid_copies(&refs, COPY_TOLERANCE) {
-            let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-            for (i, copy) in copies.iter().enumerate() {
-                groups.entry(copy.of).or_default().push(i + 1);
-            }
-            for members in groups.values().filter(|m| m.len() > 1) {
-                ctx.inform(format!(
-                    "Pieces {} are alike: a print plate prints {} copies of piece {}.",
-                    listed(members),
-                    members.len(),
-                    members[0]
-                ));
-            }
+        inform_alike(ctx, &shapes);
+        Ok(output_of(ctx, self.body, shapes, parts))
+    }
+}
+
+/// Says which pieces are alike, as a print plate counts them
+/// (`document/bed_split.rs`).
+fn inform_alike<K: Kernel>(ctx: &mut EvalContext<'_, K>, shapes: &[K::Shape]) {
+    let refs: Vec<&K::Shape> = shapes.iter().collect();
+    if let Ok(copies) = ctx.kernel.rigid_copies(&refs, COPY_TOLERANCE) {
+        let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (i, copy) in copies.iter().enumerate() {
+            groups.entry(copy.of).or_default().push(i + 1);
         }
-        let mut output = FeatureOutput::default();
-        output.changes.push(BodyChange::Remove(self.body));
-        for (k, piece) in shapes.into_iter().enumerate() {
-            output
-                .changes
-                .push(BodyChange::Set(BodyUid::new(ctx.uid, k as u32), piece));
-        }
-        for (k, part) in parts.into_iter().enumerate() {
-            output.changes.push(BodyChange::Set(
-                BodyUid::new(ctx.uid, CONNECTOR_BASE + k as u32),
-                part,
+        for members in groups.values().filter(|m| m.len() > 1) {
+            ctx.inform(format!(
+                "Pieces {} are alike: a print plate prints {} copies of piece {}.",
+                listed(members),
+                members.len(),
+                members[0]
             ));
         }
-        Ok(output)
     }
+}
+
+/// The body removed, the pieces `<feature>.b0`, … and the connector parts
+/// `<feature>.b1000`, ….
+fn output_of<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    body: BodyUid,
+    shapes: Vec<K::Shape>,
+    parts: Vec<K::Shape>,
+) -> FeatureOutput<K::Shape> {
+    let mut output = FeatureOutput::default();
+    output.changes.push(BodyChange::Remove(body));
+    for (k, piece) in shapes.into_iter().enumerate() {
+        output
+            .changes
+            .push(BodyChange::Set(BodyUid::new(ctx.uid, k as u32), piece));
+    }
+    for (k, part) in parts.into_iter().enumerate() {
+        output.changes.push(BodyChange::Set(
+            BodyUid::new(ctx.uid, CONNECTOR_BASE + k as u32),
+            part,
+        ));
+    }
+    output
 }
 
 /// Pins across each joint: a hole in both pieces and a pin of its own,
@@ -1018,33 +1099,7 @@ fn pins<K: Kernel>(
                 continue;
             };
             let tool = cylinder(ctx, joint.axis, joint.at(-depth, pu, pv), hole, 2.0 * depth)?;
-            let output = ctx
-                .kernel
-                .boolean(
-                    BooleanOp::Cut,
-                    &[&shapes[joint.lower], &shapes[joint.upper]],
-                    &tool,
-                )
-                .map_err(|e| format!("a pin hole between pieces {a} and {b}: {e}"))?;
-            for (k, piece) in [joint.lower, joint.upper].into_iter().enumerate() {
-                match one_piece(&output, k) {
-                    Ok(Some(shape)) => shapes[piece] = shape,
-                    Ok(None) => {}
-                    Err(0) => {
-                        return Err(format!(
-                            "a pin hole between pieces {a} and {b} leaves nothing of piece {}",
-                            piece + 1
-                        ));
-                    }
-                    Err(_) => {
-                        return Err(format!(
-                            "a pin hole between pieces {a} and {b} cuts piece {} apart: make the \
-                             pins smaller",
-                            piece + 1
-                        ));
-                    }
-                }
-            }
+            drill(ctx, shapes, joint.lower, joint.upper, &tool)?;
             parts.push(cylinder(
                 ctx,
                 joint.axis,
@@ -1055,6 +1110,113 @@ fn pins<K: Kernel>(
         }
     }
     Ok(parts)
+}
+
+/// Cuts a pin's hole (`tool`) into the pieces `lower` and `upper`, which
+/// must each stay one piece.
+fn drill<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shapes: &mut [K::Shape],
+    lower: usize,
+    upper: usize,
+    tool: &K::Shape,
+) -> Result<(), String> {
+    let (a, b) = (lower.min(upper) + 1, lower.max(upper) + 1);
+    let output = ctx
+        .kernel
+        .boolean(BooleanOp::Cut, &[&shapes[lower], &shapes[upper]], tool)
+        .map_err(|e| format!("a pin hole between pieces {a} and {b}: {e}"))?;
+    for (k, piece) in [lower, upper].into_iter().enumerate() {
+        match one_piece(&output, k) {
+            Ok(Some(shape)) => shapes[piece] = shape,
+            Ok(None) => {}
+            Err(0) => {
+                return Err(format!(
+                    "a pin hole between pieces {a} and {b} leaves nothing of piece {}",
+                    piece + 1
+                ));
+            }
+            Err(_) => {
+                return Err(format!(
+                    "a pin hole between pieces {a} and {b} cuts piece {} apart: make the pins \
+                     smaller",
+                    piece + 1
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Joins a dovetail's tenon (`tenon`, the prism of its shape) to piece
+/// `lower`: the part of it where piece `upper` has material. False when
+/// it finds none there (no room).
+fn join_tenon<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shapes: &mut [K::Shape],
+    lower: usize,
+    upper: usize,
+    tenon: &K::Shape,
+) -> Result<bool, String> {
+    let (a, b) = (lower.min(upper) + 1, lower.max(upper) + 1);
+    // The tenon is the upper piece's material where it reaches.
+    let inside = ctx
+        .kernel
+        .boolean(BooleanOp::Intersect, &[&shapes[upper]], tenon)
+        .map_err(|e| format!("a dovetail between pieces {a} and {b}: {e}"))?;
+    let made: Vec<K::Shape> = inside
+        .pieces
+        .into_iter()
+        .filter(|p| p.sources == [0])
+        .map(|p| p.shape)
+        .collect();
+    if made.is_empty() {
+        return Ok(false);
+    }
+    for piece in made {
+        let joined = ctx
+            .kernel
+            .boolean(BooleanOp::Join, &[&shapes[lower]], &piece)
+            .map_err(|e| format!("a dovetail between pieces {a} and {b}: {e}"))?;
+        match one_piece(&joined, 0) {
+            Ok(Some(shape)) if joined.pieces.len() == 1 => shapes[lower] = shape,
+            _ => {
+                return Err(format!(
+                    "a dovetail between pieces {a} and {b} does not join piece {}",
+                    lower + 1
+                ));
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Cuts a dovetail's socket (`socket`) into piece `upper`, which must stay
+/// one piece.
+fn cut_socket<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shapes: &mut [K::Shape],
+    lower: usize,
+    upper: usize,
+    socket: &K::Shape,
+) -> Result<(), String> {
+    let (a, b) = (lower.min(upper) + 1, lower.max(upper) + 1);
+    let cut = ctx
+        .kernel
+        .boolean(BooleanOp::Cut, &[&shapes[upper]], socket)
+        .map_err(|e| format!("a dovetail's socket between pieces {a} and {b}: {e}"))?;
+    match one_piece(&cut, 0) {
+        Ok(Some(shape)) => shapes[upper] = shape,
+        Ok(None) => {}
+        Err(_) => {
+            return Err(format!(
+                "a dovetail's socket between pieces {a} and {b} cuts piece {} apart: make the \
+                 dovetails smaller",
+                upper + 1
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Dovetails across each joint: a tenon of the lower piece in a socket of
@@ -1094,38 +1256,12 @@ fn dovetails<K: Kernel>(
         for i in 0..count {
             let centre = joint.u_place(i, count);
             let tenon = dovetail_prism(ctx, joint, centre, -OVERLAP, depth, half, slope, 1)?;
-            // The tenon is the upper piece's material where it reaches.
-            let inside = ctx
-                .kernel
-                .boolean(BooleanOp::Intersect, &[&shapes[joint.upper]], &tenon)
-                .map_err(|e| format!("a dovetail between pieces {a} and {b}: {e}"))?;
-            let made: Vec<K::Shape> = inside
-                .pieces
-                .into_iter()
-                .filter(|p| p.sources == [0])
-                .map(|p| p.shape)
-                .collect();
-            if made.is_empty() {
+            if !join_tenon(ctx, shapes, joint.lower, joint.upper, &tenon)? {
                 ctx.warn(format!(
                     "no room for connector {} of {count} between pieces {a} and {b}",
                     i + 1
                 ));
                 continue;
-            }
-            for piece in made {
-                let joined = ctx
-                    .kernel
-                    .boolean(BooleanOp::Join, &[&shapes[joint.lower]], &piece)
-                    .map_err(|e| format!("a dovetail between pieces {a} and {b}: {e}"))?;
-                match one_piece(&joined, 0) {
-                    Ok(Some(shape)) if joined.pieces.len() == 1 => shapes[joint.lower] = shape,
-                    _ => {
-                        return Err(format!(
-                            "a dovetail between pieces {a} and {b} does not join piece {}",
-                            joint.lower + 1
-                        ));
-                    }
-                }
             }
             let socket = dovetail_prism(
                 ctx,
@@ -1137,21 +1273,7 @@ fn dovetails<K: Kernel>(
                 slope,
                 5,
             )?;
-            let cut = ctx
-                .kernel
-                .boolean(BooleanOp::Cut, &[&shapes[joint.upper]], &socket)
-                .map_err(|e| format!("a dovetail's socket between pieces {a} and {b}: {e}"))?;
-            match one_piece(&cut, 0) {
-                Ok(Some(shape)) => shapes[joint.upper] = shape,
-                Ok(None) => {}
-                Err(_) => {
-                    return Err(format!(
-                        "a dovetail's socket between pieces {a} and {b} cuts piece {} apart: \
-                         make the dovetails smaller",
-                        joint.upper + 1
-                    ));
-                }
-            }
+            cut_socket(ctx, shapes, joint.lower, joint.upper, &socket)?;
         }
     }
     Ok(Vec::new())

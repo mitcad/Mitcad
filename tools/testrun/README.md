@@ -351,6 +351,14 @@ Whenever a test ends, and every 0.5 s:
    one slot less, so the lane runs beside the long tests.
    With `--changed FILE` the tests related to the change join the lane
    too ([below](#tests-related-to-a-change)).
+   **Long entries ahead of the lane** (mitcad#3963,
+   `schedule::ahead_of_lane`): a test outside the lane predicted to run
+   at least 300 s (`schedule::LONG_WALL`) starts before the lane (the
+   highest rank first) and is not held back by the lane's share of the
+   budget or its slot. In big bundle checks the lane held 1541 to 1813 of
+   some 2120 entries; a long entry outside it waited until the lane
+   drained, found the nodes full and ran last, late, on the busy machine of
+   the run. Everything else keeps the lane's order.
 6. **Timing-sensitive tests** start only below `--sensitive-load` (0.7),
    at most `--sensitive-max` (2) at once; `--sensitive 'app.ui-*'` marks
    tests sensitive from the start. With a bound for the UI entries
@@ -812,6 +820,18 @@ switch, off by default:
   entries in the queue kept every node busy (the node held for the rerun
   is held only from its own client), and the run slept with its last test
   waiting and nothing running.
+- **Long entries off a busy machine of the run** (mitcad#3963,
+  `cluster::for_a_node`, `Movable::for_a_node`). While the machine of the
+  run is at or above its CPU gate by its measured load (it builds the next
+  bundle), a test predicted to run at least 300 s that a node could take
+  does not start there (`cluster::here_first`, the queue's `here` too):
+  a node that admits it takes it before anything but the reruns
+  (`cluster::place`), and while none does, the node with the fewest tests
+  running that could take it is held for it as for a rerun. Once the load
+  falls below the gate it may start here as before; one that no node can
+  take, and a rerun after its node was lost, start here as before. In big
+  bundle checks such an entry ran 1095 s on the busy machine of the run
+  against 650 to 710 s on a node, the check's last entry.
 - **A node that stops answering.** When a test's ssh ends without a result
   line (no connection, the connection lost, the node could not start
   ctest), or the node's agent has not answered for 20 s, the node is left
@@ -927,8 +947,10 @@ tests staying here, a node's own memory and UI entries, locks and tests
 alone across the hosts, a node filled up to its threads, the node with the
 most room in its scarcer resource first, UI entries spread evenly, the
 tests only this machine can run first here, reruns alone on idle nodes
-first and a busy node held for a rerun that waits; `schedule.rs`: a rerun
-alone on its host only), a run with the switch off
+first and a busy node held for a rerun that waits, a long entry kept off
+a busy machine of the run with a node held for it; `schedule.rs`: a rerun
+alone on its host only, long entries ahead of the lane; `queue.rs`: the
+same long entry through the queue), a run with the switch off
 against one without a cluster (`tests/runs/cluster_off.rs`), and runs with
 two fake nodes (`tests/runs/cluster_nodes.rs`: loopback addresses with fake
 agents on `MITCAD_CLUSTER_AGENT_PORT` and a fake `ssh` that runs the

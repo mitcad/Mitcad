@@ -148,6 +148,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The hover reveal's symbols and values each seen and picked on its
     // own (mitcad#3707).
     {"expect-sketch-reveal-clear", 1, 1, TestDriver::kIdle},
+    // sketch-click without waiting for the model (mitcad#3826): a click
+    // while a read off the UI thread runs.
+    {"sketch-click-now", 2, 4, TestDriver::kPlain},
 };
 
 } // namespace
@@ -630,7 +633,7 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
       }
     }, mainWindow);
   } else if (name == QLatin1String("sketch-click") || name == QLatin1String("sketch-dblclick") ||
-             name == QLatin1String("sketch-drag") ||
+             name == QLatin1String("sketch-click-now") || name == QLatin1String("sketch-drag") ||
              name == QLatin1String("sketch-move") || name == QLatin1String("drawing-sheet-click")) {
     // drawing-sheet-click: a click at a drawing sheet's point (mm), as
     // sketch-click at a sketch's (mitcad#1841).

@@ -8,7 +8,9 @@
 
 #include "ShortcutBindings.hpp"
 
+class QCheckBox;
 class QComboBox;
+class QLabel;
 class QKeySequenceEdit;
 class QLineEdit;
 class QTimer;
@@ -29,18 +31,30 @@ class CommandRegistry;
 // context alone, and the Context column is hidden (mitcad#730). The
 // reserved keys (fixedShortcutBindings: Ctrl+F for Search Timeline, Enter
 // for OK) are read-only rows marked "(reserved)": under the command of the
-// same id (Search Timeline), else after the commands.
+// same id (Search Timeline), else after the commands. Conflicting keys are
+// marked on their rows and found with Only conflicting shortcuts
+// (mitcad#3804, updateConflicts).
 class ShortcutDialog : public QDialog {
   Q_OBJECT
 
 public:
   explicit ShortcutDialog(CommandRegistry& registry, QWidget* parent = nullptr);
+  ~ShortcutDialog() override;
 
   // Opens at a command (a group menu row's Change Keyboard Shortcut…,
   // mitcad#1001): its row selected and in sight, the search cleared, the
   // keyboard on the rows (Enter records its key); logged as "Keyboard
   // Shortcuts at Sweep".
   void showCommand(const QString& id);
+
+  // Opens on the conflicts of a key (mitcad#3804: a disabled shortcut
+  // pressed, the message band's Open Keyboard Shortcuts): Only
+  // conflicting shortcuts on, the context filter at `context`
+  // (EveryShortcutContext: All Contexts), the search the key, which then
+  // finds the rows whose conflicts are of that key alone; the first row
+  // found selected. Logged "Keyboard Shortcuts showing conflicts of A in
+  // Sketch: Hide/Show Constraints and Dimensions, Origins".
+  void showConflicts(const QKeySequence& key, unsigned context);
 
   void accept() override;
 
@@ -90,6 +104,17 @@ private:
   QString loggedKey(const QTreeWidgetItem* item) const;
   void logRow(const QTreeWidgetItem* item) const;
   void showConflict(const ShortcutConflict& conflict);
+  // The conflicts of the keys as edited (mitcad#3804): each row of a
+  // command in a context where its key clashes is marked (the error
+  // colour and icon on its key, the conflicts' words as its tooltip and
+  // accessible description), the message above the rows lists them, and
+  // Only conflicting shortcuts shows these rows. Made again with the rows
+  // and after every key changed, so a conflict put right loses its marks.
+  // Logged "Keyboard Shortcuts marked conflicts: none" or
+  // "Keyboard Shortcuts marked conflicts: 1: <words>" when they change.
+  void updateConflicts();
+  // The rows the filters show, by name, for the log.
+  QString shownRows() const;
 
   CommandRegistry& m_registry;
   QLineEdit* m_search = nullptr;
@@ -106,6 +131,10 @@ private:
   bool m_restoring = false;           // restoreSelection() selecting
   int m_commandNeeds = 0;             // the Command column's room for its longest name
   QTimer* m_columnsLog = nullptr;     // logColumns() after a resize
+  QLabel* m_warning = nullptr;          // the conflicts in words, hidden without any
+  QCheckBox* m_conflictFilter = nullptr; // Only conflicting shortcuts (mitcad#3804)
+  QList<ShortcutConflict> m_conflicts;   // of the keys as edited
+  QString m_loggedConflicts;
 };
 
 } // namespace mitcad

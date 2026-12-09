@@ -206,6 +206,13 @@ pub struct System {
 
 const HIDDEN_WEIGHT: f64 = 1e-2;
 
+/// How reluctantly the solve slides a Perpendicular's contact seated at a
+/// picked place along the spline, against a point moving as far
+/// (mitcad#3946): the mirror of [`HIDDEN_WEIGHT`]. The user chose the
+/// place, so the line turns about it, and the contact leaves it only where
+/// the right angle cannot be had there.
+const PICKED_CONTACT_WEIGHT: f64 = 1e2;
+
 impl System {
     pub fn new() -> Self {
         Self::default()
@@ -922,6 +929,131 @@ impl System {
         Ok(())
     }
 
+    // Perpendicular to a spline at a picked place (mitcad#3946).
+    /// Starts the contact of its own of a Perpendicular of a line and a
+    /// spline (`id`) by the place the spline parameter `near` names (where
+    /// the spline was picked): where the line, extended both ways, crosses
+    /// the spline nearest the spline's point at `near`, as the geometry is
+    /// now; where the line crosses it nowhere, at `near` itself. That
+    /// crossing, not the one nearest to a right angle, is the branch the
+    /// solve then keeps. Where the line meets the spline at a place the two
+    /// share already (an end, a fit point, a point held on both), the
+    /// relation holds there and leaves this contact unused, as it does for
+    /// every other constraint: nothing changes for them.
+    pub fn seat_perpendicular_contact(&mut self, id: ConstraintId, near: f64) -> Result<(), Error> {
+        let Some(Some(rec)) = self.constraints.get(id.index()) else {
+            return Err(Error::UnknownConstraint(id));
+        };
+        let Constraint::Perpendicular(a, b) = rec.def else {
+            return Ok(());
+        };
+        let Some(&param) = rec.params.first() else {
+            return Ok(());
+        };
+        let is_line = |e: EntityId| matches!(self.ent(e), Ok(EntityData::Line { .. }));
+        let is_spline = |e: EntityId| self.ent(e).is_ok_and(|d| d.spline().is_some());
+        let (line, spline) = if is_line(a) && is_spline(b) {
+            (a, b)
+        } else if is_line(b) && is_spline(a) {
+            (b, a)
+        } else {
+            return Ok(());
+        };
+        let (p1, p2) = self.line(line)?;
+        let (basis, ctrl) = self
+            .ent(spline)?
+            .spline()
+            .map(|(b, c)| (b.clone(), c.to_vec()))
+            .ok_or(Error::WrongEntityKind {
+                entity: spline,
+                expected: "a spline",
+            })?;
+        let t = self.spline_crossing_near(&basis, &ctrl, self.xy(p1), self.xy(p2), near);
+        self.params[param] = t;
+        // The picked place is the user's choice: the solve slides the
+        // contact along the spline far more reluctantly than it moves a
+        // point (`PICKED_CONTACT_WEIGHT`), not at a hundredth of a point's
+        // cost as a contact it chose itself (`spline_t_param`, a tenth of
+        // the spline's length per unit of the parameter). With the cheaper
+        // contact, a line turned far to reach its right angle took the
+        // contact 3 to 4 mm along the spline to where the spline runs
+        // steeper.
+        let (lo, hi) = basis.domain();
+        let len: f64 = ctrl
+            .windows(2)
+            .map(|w| self.xy(w[1]).sub(self.xy(w[0])).norm())
+            .sum();
+        if hi > lo && len.is_finite() {
+            self.weights[param] = PICKED_CONTACT_WEIGHT * (len / (hi - lo)).powi(2).max(1e-6);
+            self.invalidate();
+        }
+        Ok(())
+    }
+
+    /// The parameter where the infinite line through `a` and `b` crosses
+    /// the spline (`basis`, `ctrl`) nearest the spline's point at `near`
+    /// (mitcad#3946): every sign change of the side of the line along a
+    /// dense sampling, refined by bisection; `near` (kept in the parameter
+    /// range) when the line crosses the spline nowhere or has no length.
+    fn spline_crossing_near(
+        &self,
+        basis: &SplineBasis,
+        ctrl: &[usize],
+        a: V2<f64>,
+        b: V2<f64>,
+        near: f64,
+    ) -> f64 {
+        let c: Vec<V2<f64>> = ctrl.iter().map(|&p| self.xy(p)).collect();
+        let (lo, hi) = basis.domain();
+        let near = near.max(lo.min(hi)).min(hi.max(lo));
+        let at = |t: f64| basis.eval(&c, t, 0).p;
+        let target = at(near);
+        let along = b.sub(a);
+        let len = along.norm();
+        if !(len.is_finite() && len > 0.0) {
+            return near;
+        }
+        let u = along.mulf(1.0 / len);
+        let side = |t: f64| u.cross(at(t).sub(a));
+        let mut best: Option<(f64, f64)> = None;
+        let mut keep = |t: f64| {
+            let d = at(t).sub(target).norm();
+            if best.is_none_or(|(bd, _)| d < bd) {
+                best = Some((d, t));
+            }
+        };
+        let n = 32 * ctrl.len().max(2);
+        let mut prev = (lo, side(lo));
+        if prev.1 == 0.0 {
+            keep(lo);
+        }
+        for i in 1..=n {
+            let t = lo + (hi - lo) * i as f64 / n as f64;
+            let s = side(t);
+            if s == 0.0 {
+                keep(t);
+            } else if prev.1 != 0.0 && (prev.1 < 0.0) != (s < 0.0) {
+                let (mut l, mut h, mut sl) = (prev.0, t, prev.1);
+                for _ in 0..100 {
+                    let m = 0.5 * (l + h);
+                    let sm = side(m);
+                    if sm == 0.0 {
+                        (l, h) = (m, m);
+                        break;
+                    }
+                    if (sm < 0.0) == (sl < 0.0) {
+                        (l, sl) = (m, sm);
+                    } else {
+                        h = m;
+                    }
+                }
+                keep(0.5 * (l + h));
+            }
+            prev = (t, s);
+        }
+        best.map_or(near, |(_, t)| t)
+    }
+
     pub fn entity_kind(&self, e: EntityId) -> Option<EntityKind> {
         self.ent(e).ok().map(|d| d.kind())
     }
@@ -1119,6 +1251,10 @@ pub(crate) fn constraint_entities(c: &Constraint) -> Vec<EntityId> {
         // Points on offsets of curves (mitcad#2278).
         PointOnOffset { curve, .. } => vec![curve],
         PointOnOffsetCorner { a, b, .. } => vec![a, b],
+        // Circles tangent to offsets of curves (mitcad#3847).
+        TangentToOffset { circle, curve, .. } => vec![circle, curve],
+        // Perpendicular to the offset of a curve (mitcad#3902).
+        OffsetPerpendicular { line, curve, .. } => vec![line, curve],
         EqualSpacing {
             mode: SpacingMode::Along(e),
             ..
@@ -1263,6 +1399,20 @@ impl System {
                 expected: "a circle or an arc",
             }),
         }
+    }
+
+    /// The point in the middle of an arc's sweep, counter-clockwise from its
+    /// start; none for another entity (mitcad#3901).
+    fn arc_middle(&self, arc: EntityId) -> Option<V2<f64>> {
+        let EntityData::Arc { c, s, e } = *self.ent(arc).ok()? else {
+            return None;
+        };
+        let (c, s, e) = (self.xy(c), self.xy(s), self.xy(e));
+        let (u, w) = (s.sub(c), e.sub(c));
+        let from = u.y.atan2(u.x);
+        let sweep = (w.y.atan2(w.x) - from).rem_euclid(std::f64::consts::TAU);
+        let at = from + sweep / 2.0;
+        Some(c.add(V2::new(at.cos(), at.sin()).mulf(u.norm())))
     }
 
     fn signed_dist(&self, p: V2<f64>, a: usize, b: usize) -> f64 {
@@ -1411,6 +1561,21 @@ impl System {
             }
             // Two lines, a line and a circle or arc in either order, or two
             // circles or arcs (mitcad#2114).
+            // A line and a spline in either order, at right angles where
+            // they meet (mitcad#3902).
+            Perpendicular(a, b)
+                if [(a, b), (b, a)].iter().any(|&(l, s)| {
+                    matches!(self.ent(l), Ok(EntityData::Line { .. }))
+                        && self.ent(s).is_ok_and(|d| d.spline().is_some())
+                }) =>
+            {
+                let (line, spline) = if matches!(self.ent(a)?, EntityData::Line { .. }) {
+                    (a, b)
+                } else {
+                    (b, a)
+                };
+                self.setup_spline_perpendicular(rec, line, spline)?;
+            }
             Perpendicular(a, b) => {
                 for e in [a, b] {
                     if !(self.is_round(e)? || matches!(self.ent(e)?, EntityData::Line { .. })) {
@@ -1537,10 +1702,29 @@ impl System {
                 let mid = self.xy(b1).add(self.xy(b2)).mulf(0.5);
                 rec.side = sign(self.signed_dist(mid, a1, a2));
             }
-            TangentDistance { circle, line, .. } => {
+            TangentDistance {
+                circle,
+                line,
+                inside,
+                left,
+                ..
+            } => {
                 let (a1, a2) = self.line(line)?;
                 let (c, _) = self.round(circle)?;
                 rec.side = sign(self.signed_dist(self.xy(c), a1, a2));
+                // Inside (mitcad#3901): the cap across the line is the one
+                // the middle of an arc is in, also once a depth past the
+                // radius has taken the centre across the line; a circle's
+                // is the one away from its centre. The side given with the
+                // constraint wins (mitcad#3971): a full circle's centre
+                // across the line does not turn its cap over.
+                if inside {
+                    if let Some(left) = left {
+                        rec.side = if left { -1.0 } else { 1.0 };
+                    } else if let Some(middle) = self.arc_middle(circle) {
+                        rec.side = -sign(self.signed_dist(middle, a1, a2));
+                    }
+                }
             }
             RadiusGap { a, b, .. } => {
                 let (_, ra) = self.round(a)?;
@@ -1650,7 +1834,86 @@ impl System {
                 rec.params
                     .push(self.new_param(s, ParamKind::SplineT { lo: 0.0, hi: 1.0 }, w));
             }
+            // Circles tangent to offsets of curves (mitcad#3847).
+            TangentToOffset {
+                circle,
+                curve,
+                left,
+                side,
+                at,
+            } => {
+                if !left.is_finite() {
+                    return Err(Error::InvalidValue("the offset must be finite"));
+                }
+                if side != 1.0 && side != -1.0 {
+                    return Err(Error::InvalidValue(
+                        "a circle is on one side of an offset or the other",
+                    ));
+                }
+                if circle == curve {
+                    return Err(Error::InvalidValue(
+                        "a circle cannot touch an offset of itself",
+                    ));
+                }
+                self.round(circle)?;
+                self.offset_end(curve, at)?;
+                if let OffsetAt::Along { t, range } = at {
+                    let p = self.offset_param(curve, t, range)?;
+                    rec.params.push(p);
+                }
+            }
+            // Perpendicular to the offset of a curve (mitcad#3902): a
+            // contact of its own when no point of the line is held on the
+            // offset (unused parameters are not unknowns).
+            OffsetPerpendicular {
+                line,
+                curve,
+                left,
+                at,
+            } => {
+                self.line(line)?;
+                if !left.is_finite() {
+                    return Err(Error::InvalidValue("the offset must be finite"));
+                }
+                self.offset_end(curve, at)?;
+                if let OffsetAt::Along { t, range } = at {
+                    let p = self.offset_param(curve, t, range)?;
+                    rec.params.push(p);
+                }
+            }
         }
+        Ok(())
+    }
+
+    // Perpendicular to a spline (mitcad#3902).
+    /// A line at right angles to a spline: the parameter of a contact of
+    /// its own (used where the line meets the spline at no point the two
+    /// share, prepare's `perpendicular_plan`), where the spline is nearest
+    /// to crossing the line at right angles.
+    fn setup_spline_perpendicular(
+        &mut self,
+        rec: &mut ConstraintRec,
+        line: EntityId,
+        spline: EntityId,
+    ) -> Result<(), Error> {
+        let (p1, p2) = self.line(line)?;
+        let (basis, ctrl) = self
+            .ent(spline)?
+            .spline()
+            .map(|(b, c)| (b.clone(), c.to_vec()))
+            .ok_or(Error::WrongEntityKind {
+                entity: spline,
+                expected: "a spline",
+            })?;
+        let (a, b) = (self.xy(p1), self.xy(p2));
+        let u = b.sub(a).unit();
+        let len = b.sub(a).norm();
+        let t = self.spline_param(&basis, &ctrl, |pt, d1| {
+            let dist = u.cross(pt.sub(a));
+            let s = u.dot(d1.unit()) * len;
+            dist * dist + s * s
+        });
+        rec.params.push(self.spline_t_param(&basis, &ctrl, t));
         Ok(())
     }
 
@@ -2139,13 +2402,17 @@ impl System {
                 circle,
                 line: l,
                 far,
+                inside,
                 ..
             } => {
                 let (a, b) = line(l)?;
                 let (c, radius) = self.round(circle).ok()?;
                 let centre = rec.side * self.signed_dist(self.xy(c), a, b);
-                // To the far side (mitcad#2451).
-                if far {
+                // To the far side (mitcad#2451); inside, the depth of the
+                // cap across the line (mitcad#3901).
+                if inside {
+                    radius - centre
+                } else if far {
                     centre + radius
                 } else {
                     centre - radius

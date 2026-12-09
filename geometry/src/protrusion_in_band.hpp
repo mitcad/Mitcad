@@ -32,6 +32,10 @@
 
 namespace mitcad::geometry::detail {
 
+// How near the selected edge a rounded foot counts as touching it
+// (mitcad#3944), in millimetres.
+inline constexpr double kFootTouching = 1.0e-3;
+
 // A protrusion standing in a bevel's band: the selected edge, the face
 // beside it the protrusion stands on, a face of the protrusion rising
 // from it (each by index in the body), how far the protrusion's foot lies
@@ -43,6 +47,14 @@ struct ProtrusionInBand {
   int wall = -1;
   double clear = 0.0;
   double reach = 0.0;
+  // Whether every piece of material found in a band meets its face
+  // tangentially (a rounded foot rising out of the face's surface, none
+  // with a sharp, concave foot) and touches the selected edge (its foot
+  // within kFootTouching of it), mitcad#3944: a rounding's ball can roll on
+  // from the face onto such a foot, as onto a face that goes on from it.
+  // (A rounded foot farther in is what mitcad#3267 refuses: the rounding
+  // would cut it.)
+  bool rounded_feet_at_edge_only = false;
 };
 
 // Where a selected edge (`owner`: a set per edge, -1 for none) is convex

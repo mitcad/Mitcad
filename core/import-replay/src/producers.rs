@@ -395,6 +395,25 @@ impl<K: Kernel> Importer<'_, K> {
             .iter()
             .map(|(b, s)| (b.id, *s))
             .collect();
+        if crate::tracing() {
+            let list = |v: Vec<(Option<u64>, f64)>| {
+                v.iter()
+                    .map(|(id, volume)| format!("{id:?}:{volume:.3}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            eprintln!(
+                "import:   merged by a join? state {before}: {}; state {}: {}",
+                list(
+                    earlier
+                        .iter()
+                        .map(|(id, s)| (Some(*id), s.volume))
+                        .collect()
+                ),
+                states.after,
+                list(later.iter().map(|(id, s)| (*id, s.volume)).collect())
+            );
+        }
         crate::history::without_merged(&earlier, &later, current)
     }
 

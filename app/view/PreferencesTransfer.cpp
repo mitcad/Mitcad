@@ -69,6 +69,7 @@
 #include "TransparencyPreference.hpp"
 #include "PointerPreference.hpp"
 #include "HiddenEdgeStylePreference.hpp"
+#include "BodyEdgeLook.hpp"
 #include "ShadedBrightnessPreference.hpp"
 #include "VersionWatermark.hpp"
 
@@ -445,9 +446,15 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // High-contrast pointer (mitcad#3368): every window's view.
     through<bool>(before, {QStringLiteral("view/highContrastPointer")}, [] { return savedHighContrastPointer(); },
                   [](const bool& on) { saveHighContrastPointer(on); });
+    // Sketch pen pointer (mitcad#3911): every window's view.
+    through<bool>(before, {QStringLiteral("view/sketchPenPointer")}, [] { return savedSketchPenPointer(); },
+                  [](const bool& on) { saveSketchPenPointer(on); });
     // Hidden edge style (mitcad#3313): every window's hidden edges.
     through<HiddenEdgeStyle>(before, {QStringLiteral("view/hiddenEdgeStyle")}, [] { return savedHiddenEdgeStyle(); },
                              [](const HiddenEdgeStyle& style) { saveHiddenEdgeStyle(style); });
+    // Body edge color and width (mitcad#3839): every window's bodies.
+    through<BodyEdgeLook>(before, {QStringLiteral("view/bodyEdgeColor"), QStringLiteral("view/bodyEdgeWidth")},
+                          [] { return savedBodyEdgeLook(); }, [](const BodyEdgeLook& look) { saveBodyEdgeLook(look); });
     // Brightness in Dark (mitcad#3285): every window's view in the dark theme.
     through<int>(before, {QStringLiteral("view/darkShadedBrightness")}, [] { return savedDarkShadedBrightness(); },
                  [](const int& percent) { saveDarkShadedBrightness(percent); });
@@ -527,6 +534,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Show sketch points (mitcad#3625): every window's Show points as
     // imported.
     sketch::followShowSketchPoints();
+    // Show Autoselect after sketching (mitcad#3797): every window's idle
+    // card as imported.
+    emit sketch::SketchPreferenceNotifier::instance().autoselectChanged(sketch::showAutoselectAfterSketching());
     if (generalChanged) {
       generalChanged();
     }

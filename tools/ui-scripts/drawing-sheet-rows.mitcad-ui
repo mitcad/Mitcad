@@ -36,7 +36,7 @@ wait-idle
 mark
 context-menu-logged '^Drawings card Drawing2/Sheet2 at ' 'Rename…'
 wait-log '^Drawings card sheet menu: Drawing2/Sheet2$'
-wait-log '^Drawing sheet row menu: D2 sheet 2: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [|] Add Sheet$'
+wait-log '^Drawing sheet row menu: D2 sheet 2: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [|] Import Template… [|] Add Sheet$'
 focus-dialog '^Rename Sheet$'
 key ctrl+a
 type Middle

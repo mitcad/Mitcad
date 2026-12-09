@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A tutorial's selection step on a Browser row and the row's Show eye (mitcad#3802), tools/ui-guide-browser-eye-test.sh: Body1 F1.b0, a 20 x 20 x 10 box from (30, 0), and Body2 F2.b0, a 10 x 10 x 10 box from (60, 0), both in the root."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [30, 0],
+    "length": 20, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [60, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}}
+]

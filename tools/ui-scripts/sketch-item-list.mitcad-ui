@@ -55,10 +55,10 @@ wait-idle
 
 # 2. Project of the top face: its outline as one step.
 mark
-command sketch.project
-wait-log '^Command Project started' 10
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
 sketch-click 0 10
-wait-log '^Project Geometry: 1 face' 10
+wait-log '^Project with Options… Geometry: 1 face' 10
 key Return
 wait-log '^Projected 1 item\(s\)' 30
 wait-log '^Sketch steps: s[0-9]+ project x[0-9]+$' 30

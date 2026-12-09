@@ -348,6 +348,156 @@ const Choices kChamferTypes = {{QStringLiteral("equal_distance"), QStringLiteral
                                {QStringLiteral("two_distances"), QStringLiteral("Two Distances")},
                                {QStringLiteral("distance_angle"), QStringLiteral("Distance and Angle")}};
 
+// ---------------------------------------------------------------------------
+// Several bodies (mitcad#3829, GitHub mitcad/Mitcad#1338): the picks of
+// the sets may be on several bodies of one component. OK adds a Fillet or
+// Chamfer feature for each body, made of the sets as they reach that body
+// (each set's values, its edges and faces there), all of them one undo
+// step (Built::more); the preview computes all of them (Built::previewMore).
+
+// The bodies the sets' picks are on, in the order of their first pick.
+QStringList pickedBodies(const CommandState& state) {
+  QStringList bodies;
+  for (const SelectionItem& item : allItems(state)) {
+    if (!item.owner.isEmpty() && !bodies.contains(item.owner)) {
+      bodies.append(item.owner);
+    }
+  }
+  return bodies;
+}
+
+// The panel's state with each set's picks on `body` only; a set with none
+// there is no set of that body's feature (inFeature).
+CommandState onBody(const CommandState& state, const QString& body) {
+  CommandState one = state;
+  for (int i = 0; i < state.rows(kSets); ++i) {
+    if (allEdges(state.row(kSets, i))) {
+      continue;
+    }
+    Selection items;
+    for (const SelectionItem& item : state.items(rowKey(i, "edges"))) {
+      if (item.owner == body) {
+        items.append(item);
+      }
+    }
+    one.setItems(rowKey(i, "edges"), items);
+  }
+  return one;
+}
+
+// Whether a set is one of the feature's: All Edges, or picks on its body.
+bool inFeature(const CommandState& row) {
+  return allEdges(row) || !row.items(QStringLiteral("edges")).isEmpty();
+}
+
+// The panel's sets that are the feature's (all of them on one body).
+std::vector<int> featureRows(const CommandState& state) {
+  std::vector<int> rows;
+  for (int i = 0; i < state.rows(kSets); ++i) {
+    if (inFeature(state.row(kSets, i))) {
+      rows.push_back(i);
+    }
+  }
+  return rows;
+}
+
+bool spansBodies(const Selection& items) {
+  for (const SelectionItem& item : items) {
+    if (item.owner != items.first().owner) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A body's feature built from the panel's state of its picks.
+using BodyBuild = Built (*)(const CommandState& state, const QString& body);
+// The input of a set's pick that belongs to one body and is in effect for
+// the set's type (a Reference Face, a Start Vertex), or none.
+using OwnPick = QString (*)(const CommandState& row);
+
+// Fillet or Chamfer on the picks of the panel: one body as always, or a
+// feature for each body of one component.
+Built eachBody(const CommandState& state, const CommandContext& context, BodyBuild single, OwnPick ownPick) {
+  const QStringList bodies = pickedBodies(state);
+  if (bodies.size() <= 1) {
+    // Nothing picked yet: no definition, as before.
+    return bodies.isEmpty() ? Built() : single(state, bodies.first());
+  }
+  if (const std::optional<Built> alone = allEdgesAlone(state)) {
+    return *alone;
+  }
+  // The bodies' names and components, read once.
+  QHash<QString, QString> bodyNames;
+  QHash<QString, QString> components;
+  try {
+    for (const QJsonValue& value : context.queryArray(QStringLiteral("bodies"))) {
+      const QJsonObject body = value.toObject();
+      const QString uid = body.value(QStringLiteral("uid")).toString();
+      bodyNames.insert(uid, body.value(QStringLiteral("name")).toString(uid));
+      components.insert(uid, body.value(QStringLiteral("component")).toString());
+    }
+  } catch (const std::exception&) {
+    // Not read: the bodies are taken as of one component, the model
+    // checks each feature as it adds it.
+  }
+  for (const QString& body : bodies) {
+    if (components.value(body) != components.value(bodies.first())) {
+      return Built::failure(QObject::tr("Select edges and faces of bodies in one component."), rowKey(0, "edges"));
+    }
+  }
+  // A Reference Face or a Start Vertex is of one body: its set takes the
+  // edges of that body only.
+  for (int i = 0; i < state.rows(kSets); ++i) {
+    const CommandState row = state.row(kSets, i);
+    const QString own = ownPick(row);
+    if (!own.isEmpty() && spansBodies(row.items(QStringLiteral("edges")))) {
+      return Built::failure(own == QStringLiteral("start_vertex")
+                                ? QObject::tr("A set with a start vertex takes the edges of one body: give each "
+                                              "body a set of its own.")
+                                : QObject::tr("A set with a reference face takes the edges of one body: give each "
+                                              "body a set of its own."),
+                            rowKey(i, own.toLatin1().constData()));
+    }
+  }
+  Built result;
+  result.previewMore = true;
+  result.input = rowKey(0, "edges");
+  for (const QString& body : bodies) {
+    Built built = single(onBody(state, body), body);
+    const QString name = bodyNames.value(body, body);
+    if (!built.error.isEmpty()) {
+      // Said of the body it is about.
+      built.error = QObject::tr("%1: %2").arg(name, built.error);
+      return built;
+    }
+    if (result.def.isEmpty()) {
+      result.def = built.def;
+    } else {
+      result.more.append(built.def);
+    }
+    result.names.append(name);
+  }
+  return result;
+}
+
+// What OK adds when the picks are on several bodies.
+QString eachBodyNote(const CommandState& state, const QString& feature) {
+  const int bodies = static_cast<int>(pickedBodies(state).size());
+  if (bodies <= 1) {
+    return QString();
+  }
+  return feature == QStringLiteral("fillet")
+             ? QObject::tr("OK adds a fillet to each of the %n bodies, a Timeline feature each.", nullptr, bodies)
+             : QObject::tr("OK adds a chamfer to each of the %n bodies, a Timeline feature each.", nullptr, bodies);
+}
+
+// The end of the log's line of a feature on several bodies.
+QString bodiesText(const CommandState& state) {
+  const qsizetype bodies = pickedBodies(state).size();
+  return bodies > 1 ? QStringLiteral(" of %1 bodies").arg(bodies) : QString();
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -365,6 +515,12 @@ CommandDef filletCommand(const CommandContext& context) {
   def.describeBefore = true; // the edges are gone after it
   const auto sizeIs = [](const QString& size) {
     return [size](const CommandState& row) { return row.choice(QStringLiteral("size")) == size; };
+  };
+  // Up and Down stop above 0 (mitcad#1254), except a Variable set's start
+  // and end radius, which may be 0 (mitcad#3798): they step down to 0
+  // (mitcad#3850).
+  const auto aboveZero = [](const CommandState& row) {
+    return row.choice(QStringLiteral("size")) != QStringLiteral("variable");
   };
   def.inputs = {
       listInput(kSets, QObject::tr("Edge Sets"),
@@ -388,7 +544,7 @@ CommandDef filletCommand(const CommandContext& context) {
                              QStringLiteral("constant")),
                  valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length,
                             QStringLiteral("2 mm"))
-                     .withStepMinimum(0.0, true) // a radius above 0 (mitcad#1254)
+                     .withStepMinimumAboveWhen(0.0, aboveZero) // a radius above 0 (mitcad#1254)
                      .withTooltip(QObject::tr("The radius, or the first size of the other radius types"))
                      // A new fillet starts with the radius of the last one (mitcad#1028).
                      .withRemembered()
@@ -416,7 +572,7 @@ CommandDef filletCommand(const CommandContext& context) {
                        return std::nullopt;
                      }),
                  valueInput(QStringLiteral("end"), QObject::tr("End Radius"), ValueKind::Length,
-                            QStringLiteral("4 mm")).withStepMinimum(0.0, true)
+                            QStringLiteral("4 mm")).withStepMinimumAboveWhen(0.0, aboveZero)
                      .withTooltip(QObject::tr("The radius at the end; a spline's last control radius"))
                      .withVisible([](const CommandState& row) {
                        const QString size = row.choice(QStringLiteral("size"));
@@ -500,21 +656,21 @@ CommandDef filletCommand(const CommandContext& context) {
   };
   def.enabled = [&context] { return hasBodies(context); };
 
-  def.build = [](const CommandState& state, const CommandContext&) {
+  // A fillet of the sets on one body: the sets that reach it, with their
+  // values (eachBody, mitcad#3829).
+  const BodyBuild bodyBuild = [](const CommandState& state, const QString& body) -> Built {
     Built result;
-    const QString body = oneBody(allItems(state), result, rowKey(0, "edges"));
-    if (body.isEmpty()) {
-      return result;
-    }
     if (const std::optional<Built> alone = allEdgesAlone(state)) {
       return *alone;
     }
     const bool chain = state.checked(QStringLiteral("tangent_chain"));
     const bool rolling = state.choice(QStringLiteral("corner")) == QStringLiteral("rolling_ball");
     result.def = {{QStringLiteral("type"), QStringLiteral("fillet")}, {QStringLiteral("body"), body}};
+    // The sets of this body's feature: all of them on one body.
+    const std::vector<int> rows = featureRows(state);
     const int count = state.rows(kSets);
-    const CommandState first = state.row(kSets, 0);
-    if (count == 1 && chain && rolling && !allEdges(first) &&
+    const CommandState first = state.row(kSets, rows.empty() ? 0 : rows.front());
+    if (rows.size() == 1 && chain && rolling && !allEdges(first) &&
         first.choice(QStringLiteral("size")) == QStringLiteral("constant") &&
         first.choice(QStringLiteral("continuity")) == QStringLiteral("tangent") &&
         names(first.items(QStringLiteral("edges")), SelectKind::Face).isEmpty()) {
@@ -552,7 +708,7 @@ CommandDef filletCommand(const CommandContext& context) {
       controls[static_cast<std::size_t>(index)].append(state.expression(controlKey(k, "radius")));
     }
     QJsonArray sets;
-    for (int i = 0; i < count; ++i) {
+    for (const int i : rows) {
       const CommandState row = state.row(kSets, i);
       const QString size = row.choice(QStringLiteral("size"));
       QJsonObject sizeDef{{QStringLiteral("type"), size}};
@@ -646,6 +802,13 @@ CommandDef filletCommand(const CommandContext& context) {
       if (!fullRound(row) && row.choice(QStringLiteral("continuity")) == QStringLiteral("curvature")) {
         set.insert(QStringLiteral("continuity"), QStringLiteral("curvature"));
         set.insert(QStringLiteral("tangency_weight"), row.expression(QStringLiteral("weight")));
+        // The cross-section the set was loaded with (an imported G2
+        // rounding's two quartic spans, mitcad#3878): the panel has no
+        // input for it and keeps it.
+        const QString section = row.text(QStringLiteral("section"));
+        if (!section.isEmpty()) {
+          set.insert(QStringLiteral("section"), section);
+        }
       }
       sets.append(set);
     }
@@ -654,6 +817,25 @@ CommandDef filletCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("rolling_ball_corners"), false);
     }
     return result;
+  };
+  def.build = [bodyBuild](const CommandState& state, const CommandContext& context) {
+    return eachBody(state, context, bodyBuild, [](const CommandState& row) -> QString {
+      // A Start Vertex of a variable or spline radius, a Reference Face of
+      // an asymmetric one.
+      const QString size = row.choice(QStringLiteral("size"));
+      if ((size == QStringLiteral("variable") || size == QStringLiteral("spline")) &&
+          !row.items(QStringLiteral("start_vertex")).isEmpty()) {
+        return QStringLiteral("start_vertex");
+      }
+      if (size == QStringLiteral("asymmetric") && !row.items(QStringLiteral("reference")).isEmpty()) {
+        return QStringLiteral("reference");
+      }
+      return QString();
+    });
+  };
+  // A fillet on each body of the picks (mitcad#3829).
+  def.note = [](const CommandState& state, const CommandContext&) {
+    return eachBodyNote(state, QStringLiteral("fillet"));
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
@@ -728,6 +910,9 @@ CommandDef filletCommand(const CommandContext& context) {
       if (set.contains(QStringLiteral("tangency_weight"))) {
         loadCount(state, rowKey(i, "weight"), set.value(QStringLiteral("tangency_weight")), feature, context);
       }
+      if (set.contains(QStringLiteral("section"))) {
+        state.setText(rowKey(i, "section"), str(set, "section"));
+      }
       state.setChecked(QStringLiteral("tangent_chain"), set.value(QStringLiteral("tangent_chain")).toBool(true));
     }
     state.setChoice(QStringLiteral("corner"),
@@ -749,10 +934,11 @@ CommandDef filletCommand(const CommandContext& context) {
     for (int i = 0; i < count; ++i) {
       rounds = rounds && fullRound(state.row(kSets, i));
     }
-    return QStringLiteral("Added %1 on %2 edge(s)%3")
+    return QStringLiteral("Added %1 on %2 edge(s)%3%4")
         .arg(rounds ? QStringLiteral("full round fillet") : QStringLiteral("fillet"))
         .arg(context.edgeCount(allItems(state)))
-        .arg(count > 1 ? QStringLiteral(" in %1 sets").arg(count) : QString());
+        .arg(count > 1 ? QStringLiteral(" in %1 sets").arg(count) : QString())
+        .arg(bodiesText(state));
   };
   return def;
 }
@@ -836,21 +1022,21 @@ CommandDef chamferCommand(const CommandContext& context) {
   };
   def.enabled = [&context] { return hasBodies(context); };
 
-  def.build = [](const CommandState& state, const CommandContext&) {
+  // A chamfer of the sets on one body: the sets that reach it, with their
+  // values (eachBody, mitcad#3829).
+  const BodyBuild bodyBuild = [](const CommandState& state, const QString& body) -> Built {
     Built result;
-    const QString body = oneBody(allItems(state), result, rowKey(0, "edges"));
-    if (body.isEmpty()) {
-      return result;
-    }
     if (const std::optional<Built> alone = allEdgesAlone(state)) {
       return *alone;
     }
     const bool chain = state.checked(QStringLiteral("tangent_chain"));
     const QString corner = state.choice(QStringLiteral("corner"));
     result.def = {{QStringLiteral("type"), QStringLiteral("chamfer")}, {QStringLiteral("body"), body}};
-    const int count = state.rows(kSets);
+    // The sets of this body's feature: all of them on one body.
+    const std::vector<int> rows = featureRows(state);
+    const qsizetype count = static_cast<qsizetype>(rows.size());
     QJsonArray sets;
-    for (int i = 0; i < count; ++i) {
+    for (const int i : rows) {
       const CommandState row = state.row(kSets, i);
       const QString type = row.choice(QStringLiteral("type"));
       QJsonObject size{{QStringLiteral("type"), type}};
@@ -882,7 +1068,7 @@ CommandDef chamferCommand(const CommandContext& context) {
       }
       sets.append(set);
     }
-    const QJsonObject only = sets.first().toObject();
+    const QJsonObject only = sets.isEmpty() ? QJsonObject() : sets.first().toObject();
     if (count == 1 && chain && corner == QStringLiteral("chamfer") && !only.contains(QStringLiteral("faces")) &&
         !only.contains(QStringLiteral("reference_face")) && !only.contains(QStringLiteral("all_edges"))) {
       // The short form: one set of edges.
@@ -898,6 +1084,19 @@ CommandDef chamferCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("corner"), corner);
     }
     return result;
+  };
+  def.build = [bodyBuild](const CommandState& state, const CommandContext& context) {
+    return eachBody(state, context, bodyBuild, [](const CommandState& row) -> QString {
+      // A Reference Face of two distances or a distance and an angle.
+      return row.choice(QStringLiteral("type")) != QStringLiteral("equal_distance") &&
+                     !row.items(QStringLiteral("reference")).isEmpty()
+                 ? QStringLiteral("reference")
+                 : QString();
+    });
+  };
+  // A chamfer on each body of the picks (mitcad#3829).
+  def.note = [](const CommandState& state, const CommandContext&) {
+    return eachBodyNote(state, QStringLiteral("chamfer"));
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
@@ -935,10 +1134,11 @@ CommandDef chamferCommand(const CommandContext& context) {
           .arg(label(kChamferTypes, state.choice(rowKey(0, "type"))));
     }
     const int count = state.rows(kSets);
-    return QStringLiteral("Added chamfer (%1) on %2 edge(s)%3")
+    return QStringLiteral("Added chamfer (%1) on %2 edge(s)%3%4")
         .arg(label(kChamferTypes, state.choice(rowKey(0, "type"))))
         .arg(context.edgeCount(allItems(state)))
-        .arg(count > 1 ? QStringLiteral(" in %1 sets").arg(count) : QString());
+        .arg(count > 1 ? QStringLiteral(" in %1 sets").arg(count) : QString())
+        .arg(bodiesText(state));
   };
   return def;
 }
@@ -1096,10 +1296,12 @@ CommandDef pressPullCommand(const CommandContext& context) {
                                    "turns it with them"))
           .withChoices([](const CommandState& state) {
             // Editing a press_pull: Straight or Along the Walls only.
+            // The labels in the interface language: the panel shows this
+            // list as it is (mitcad#3938).
             if (state.checked(kEditingContinued)) {
-              return Choices{kContinueTypes[1], kContinueTypes[2]};
+              return shownChoices(Choices{kContinueTypes[1], kContinueTypes[2]});
             }
-            Choices options = kContinueTypes;
+            Choices options = shownChoices(kContinueTypes);
             const QJsonObject end = state.object(kRun).value(QStringLiteral("feature_end")).toObject();
             if (!end.isEmpty()) {
               options.append({QStringLiteral("feature"), QObject::tr("Edit %1 Instead").arg(str(end, "name"))});

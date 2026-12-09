@@ -30,6 +30,7 @@
 #include "../../framework/NoticeLevel.hpp"
 #include "../../framework/ResultRows.hpp"
 #include "../../framework/Theme.hpp"
+#include "../../framework/UiSizes.hpp"
 #include "NativeColors.hpp"
 #include "../../framework/TestSync.hpp"
 
@@ -601,7 +602,51 @@ public:
     }
     for (const Section& section : m_auxiliary) section.view->refresh();
     refreshControlAvailability();
+    // The row of a value arrow the pointer is on, as the rows show now
+    // (made again, shown or hidden; mitcad#3833).
+    if (!m_highlightedInput.isEmpty()) {
+      if (Row* row = findRow(m_highlightedInput)) {
+        paintRowHover(*row, shown(*row));
+      }
+    }
     requestLayout();
+  }
+
+  // The row of the input whose arrow the pointer is on in the 3D view
+  // (mitcad#3833), as the shared panel's band: HoverFill of the control
+  // radius behind its caption and its controls while the row shows;
+  // nothing unfolds, scrolls or changes size. Logged as the shared panel
+  // logs it.
+  void setInputHighlighted(const QString& key) override {
+    if (key == m_highlightedInput) {
+      return;
+    }
+    if (Row* old = m_highlightedInput.isEmpty() ? nullptr : findRow(m_highlightedInput)) {
+      paintRowHover(*old, false);
+    }
+    m_highlightedInput = key;
+    Row* row = key.isEmpty() ? nullptr : findRow(key);
+    const bool on = row != nullptr && shown(*row);
+    if (on) {
+      paintRowHover(*row, true);
+    }
+    qDebug().noquote() << (key.isEmpty() ? QStringLiteral("Panel %1 input highlight none").arg(m_def.name)
+                           : on          ? QStringLiteral("Panel %1 input %2 highlighted").arg(m_def.name, key)
+                                         : QStringLiteral("Panel %1 input %2 highlighted, its row not shown")
+                                               .arg(m_def.name, key));
+  }
+
+  void paintRowHover(Row& row, bool on) {
+    NSColor* fill = mac::roleColor(ColorRole::HoverFill);
+    NSView* __strong views[] = {row.caption, row.box};
+    for (NSView* view : views) {
+      if (view == nil) {
+        continue;
+      }
+      view.wantsLayer = YES;
+      view.layer.cornerRadius = on ? kControlRadius : 0;
+      view.layer.backgroundColor = on ? fill.CGColor : nil;
+    }
   }
 
   void setPreviewReport(const QJsonObject& report) override {
@@ -1424,7 +1469,7 @@ private:
     // down to the input's minimum, as CommandPanel::createRow sets them.
     options.steps = input.type == InputDef::Type::Value;
     options.stepLimit.minimum = input.stepMinimum;
-    options.stepLimit.above = input.stepAboveMinimum;
+    options.stepLimit.above = input.stepAboveIn(scope); // (mitcad#3850)
     return options;
   }
 
@@ -2013,11 +2058,9 @@ private:
   // while the target lists are open (targetPicksShown).
   void refreshTargetList(Row& row, const CommandState& scope) {
     const Selection& items = scope.items(row.input->id);
-    QStringList words = scope.itemWords(row.input->id);
-    for (int i = static_cast<int>(words.size()); i < items.size(); ++i) {
-      words << items[i].describe(); // until the session has named it
-    }
-    words = words.mid(0, items.size());
+    // As the shared form (mitcad#3823): each body by its Browser name, its
+    // kind until the session has named it.
+    const QStringList words = pickRowWords(items, scope.itemWords(row.input->id));
     const QStringList rows = targetPickRows(words);
     const bool open = targetPicksShown();
     row.picksToggle.title = nativeString(open ? QStringLiteral("▾") : QStringLiteral("▸"));
@@ -2419,6 +2462,7 @@ private:
   NSStackView* __strong m_footer;
   NSButton* __strong m_ok;
   std::vector<Row> m_rows;
+  QString m_highlightedInput; // setInputHighlighted (mitcad#3833)
   std::vector<HeaderAction> m_headerActions;
   // Declaration order keeps the presenter alive until its native adapter
   // has disconnected all callbacks, including queued model refreshes.

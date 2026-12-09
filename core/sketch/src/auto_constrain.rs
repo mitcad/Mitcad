@@ -924,7 +924,7 @@ impl SketchEdit<'_> {
                     {
                         continue;
                     }
-                    self.try_constraint(run, ConstraintKind::Perpendicular { a: a.id, b: b.id })?;
+                    self.try_constraint(run, ConstraintKind::perpendicular(a.id, b.id))?;
                 }
             }
         }

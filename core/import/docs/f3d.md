@@ -115,6 +115,13 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
   is the law of the stored roundings (mitcad#3687), and a set of one edge
   without a tangent chain with the start vertex at the start of the file's
   edge; with mid radii it is held to the plain tolerance.
+- A G2 (curvature continuous) fillet set, asymmetric ones aside (their
+  stored surface is another blend), comes with the section
+  `two_span`, the stored roundings' cross-section of two quartic spans
+  (mitcad#3878: the stored poles to 1e-15 on a right angle edge between
+  planes at tangency weights 1 and 2), and is held to the plain
+  tolerance; a constant one with its decoded tangency weight counts its
+  inputs as read. MitCad's quintic removed 19 % less than the file there.
 - A chamfer's blend corner cuts the bevels across twice their largest
   distance from the vertex; where those cuts end in one plane, the plane
   closes the corner and cuts the faces between the bevels too, as the
@@ -123,14 +130,24 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
   than in the file at a block's corner and the chamfer fell back). Where
   the cuts end in no one plane the patch is MitCad's own and the looser
   tolerance below holds.
-- Fillets with G2 continuity, asymmetric fillets, setback
+- Asymmetric fillets (G2 ones too), setback
   corners, and chamfers with miter or blend corners are translated, but
   MitCad builds them by its own rules (`commands.md`, `fillet`,
   `chamfer`), so they match the history within the looser conventions
   tolerance (a match is kept with a warning). Which face takes which
   offset of an asymmetric fillet is the set's flip (decoded from the
-  streams since mitcad#154, [*The published format descriptions*](f3d-undecoded.md#the-published-format-descriptions-mitcad154)); the
-  other reading is still tried after it. The stream decoder gives these
+  streams since mitcad#154, [*The published format descriptions*](f3d-undecoded.md#the-published-format-descriptions-mitcad154)):
+  since mitcad#3922 the first offset lies on the face on the left of the
+  file edge's direction, as a distance-and-angle chamfer's distance, on
+  the other face where the flag is on; the other reading is still tried
+  after it. An asymmetric set's rounding is the conic tangent to both
+  faces whatever its continuity flag says (mitcad#3922: the file stores
+  asymmetric sets flagged curvature continuous with weight 1, their
+  stored rounding the elliptic arc within 2 µm, with the volume it takes
+  away): the replay builds the conic first and the flag's curvature
+  continuous reading only after every conic one, as a guess; with their
+  sizes, side flag, tangent flag, corners and edges decoded, the sets'
+  inputs count as read. The stream decoder gives these
   options, a fillet's corners, each set's continuity, tangency weight and
   tangent chain, and a chamfer's corners since mitcad#154; before, it gave
   constant radii only and the import built the defaults.
@@ -176,7 +193,8 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
   ellipses (MitCad computes those curves itself, so the file's cannot be
   kept), offset curves without a source curve at the distance (e.g. extra
   corner arcs), and copies that are not where the pattern puts them
-  (suppressed or moved instances). MitCad's pattern counts are numbers and
+  (moved instances; suppressed instances are MitCad's skipped ones,
+  mitcad#3359 and mitcad#3768). MitCad's pattern counts are numbers and
   its directions vectors: the file's quantity parameters stay unused, and
   a direction along a sketch line keeps its imported direction. External
   dumps do not record these constraints' entities, so from them they are
@@ -481,3 +499,73 @@ text's side between two faces), `sketch::face_dimension_tests`
 decoder's and the dump's form) and `f3d.models_loft`
 (`diff_dim_target_construction_plane` and `diff_dim_target_face` under
 `MITCAD_F3D_MODELS`: every item parametric, the volume within 1e-6).
+
+## Signed horizontal and vertical distances; linked curves on an earlier sketch's curves (mitcad#3767)
+
+A horizontal or vertical sketch dimension keeps its sign in the file: a
+negative value (a storage bin's inner rectangle placed at `Overhang -
+WallThk - 0.25 mm`, -3.25 mm, from the sketch's origin) puts its points the
+other way round, and a change of its parameters may move the point across.
+The model's plain form holds a distance that is never negative, so such a
+dimension was refused ("must not be negative"), came in inactive and the
+sketch partial; a size change then let the rectangle move freely, its
+region split on the projected outline, and the rounding after the cut lost
+its edges. A horizontal or vertical distance whose value is negative now
+comes in signed (`"signed": true`, `b - a` is the value itself, see
+`commands.md`), its points ordered so that the file's points meet it
+(`import-replay/src/sketch.rs`, `axis_distance`); one whose value is not
+negative keeps the plain form.
+
+A linked curve may follow another sketch's curve, not an edge: the same
+bin's label sketch traces the rectangle the pocket is cut from, and the
+rounding of the pocket's corners shortened its edges on the body, so no
+edge or chain of edges follows a whole line. Those lines stayed fixed
+reference geometry and the label stayed where it was when the bin grew:
+its cut found nothing and the chamfer after it lost its edges. A linked
+curve that no edge made a projection of now becomes a linked projection of
+an earlier sketch's curve (`{"source": {"sketch": "F15", "curve": "c34"}}`,
+[Projecting another sketch's curves and
+points](../../model-api/src/commands-2.md#projecting-another-sketchs-curves-and-points))
+when the curve and its points lie where that curve projects (within 1e-6
+mm) and it is the only such curve of the sketches of its component before
+it, their own curves before their reference and construction ones
+(`linked.rs`, `resolve_sketch_curves`). Ties, other components' sketches
+and copies of sketches stay fixed as before.
+
+Tests: `sketch::axis_distance_tests` (`mitcad-import-replay`: a negative
+distance signed with the file's side, a positive one plain),
+`linked::sketch_curve_tests` (the rectangle's four lines follow the earlier
+sketch's own lines, a line drawn the other way turned, a line no sketch has
+and a tie kept fixed, an edge's projection first) and the ctest
+`cli.f3d_reported_storage_bins` (`tools/cli/f3d-reported-storage-bins-test.py`,
+two reported designs under `MITCAD_F3D_REPORTED` or the `f3d-reported`
+folder beside `MITCAD_F3D_CORPUS`: no item partial or falling back, and the
+height, floor, cell size and grid count changes rebuilding with no failed
+feature, the bin's volume changed and the label following the bin's width).
+
+## Smooth joins with a fitted spline (mitcad#3932)
+
+A fitted spline keeps the file's curve: its stored B-spline becomes a fixed
+`spline` (MitCad's own fit through the points would not give the same
+curve). Its control points were all points of its own, so where the file
+joins it to an arc, a line or another spline with a smooth (curvature
+continuous) constraint, the two curves did not share their end point in
+MitCad and the solver could not take the join: the constraint was left out
+and the sketch came in partly.
+
+Where both curves of a `SmoothConstraint` start or end at the same sketch
+point of the file, the spline's first or last control point is now that
+point (`sketch.rs`, `smooth_joined_ends`), when the point lies where the
+stored curve ends (within the import's geometric tolerance, 0.01 mm) and
+the curve's knots are clamped (it starts at its first control point and
+ends at its last). The curve is unchanged; the other curve ends on it and
+the solver holds that curve to the spline's tangent and curvature there.
+A smooth join with a fixed spline that does not end where the other curve
+ends is still left out, with the reason in the item's note. Other ends of
+the spline keep points of their own, as before.
+
+Tests: `a_smooth_join_of_an_arc_and_a_fitted_spline_is_kept`
+(`mitcad-import`, the arc and the spline sharing the point, the join kept
+and the arc as in the file) and `f3d.models_loft` (`con_smooth` under
+`MITCAD_F3D_MODELS`: every item parametric from the streams and from the
+dump, the volume within 1e-6).

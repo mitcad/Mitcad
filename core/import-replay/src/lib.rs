@@ -406,8 +406,9 @@ impl Candidate {
     /// conditions), so they get the looser [`history::CONVENTIONS`]; so do
     /// replace faces (P5: continued B-splines, which side of a target).
     /// So do the fillet and chamfer options P6 builds itself: curvature
-    /// continuous, asymmetric and mid radius fillets, setback corners, and
-    /// miter and blend chamfer corners.
+    /// continuous fillets of MitCad's quintic (not those of the file's two
+    /// quartic spans, mitcad#3878), asymmetric and mid radius fillets,
+    /// setback corners, and miter and blend chamfer corners.
     pub fn tolerance(&self) -> f64 {
         let conventions = |def: &Value| {
             let imposes = |key: &str| {
@@ -420,7 +421,9 @@ impl Candidate {
                     || imposes("start_condition")
                     || imposes("end_condition"));
             let own_set = |set: &Value| {
-                set["continuity"] == "curvature"
+                // (A G2 set of two quartic spans follows the file's own
+                // cross-section, mitcad#3878.)
+                (set["continuity"] == "curvature" && set["section"] != "two_span")
                     || set["size"]["type"] == "asymmetric"
                     // (Mid radii by the natural law follow the file's own
                     // law, mitcad#3687.)
@@ -1218,6 +1221,37 @@ pub fn feasible_any(name: &str, mut c: Vec<Candidate>, changes: &[(f64, f64)]) -
     c
 }
 
+/// The volume change from the solids `now` to an item's state `target`, and
+/// the volume a join may take in besides its prism ([`feasible_any`]): the
+/// bodies the state keeps unchanged, which a join may have merged (the
+/// state still holds them as they were). A join of several bodies whose
+/// step the history keeps beside its result (mitcad#3766,
+/// `history::without_merged`) counts the bodies the step holds twice as
+/// well: where the state has two new bodies or more, the bodies it no
+/// longer has may add to the prism too.
+pub fn state_change(target: &[Sig], now: &[Sig]) -> (f64, f64) {
+    let change =
+        target.iter().map(|s| s.volume).sum::<f64>() - now.iter().map(|s| s.volume).sum::<f64>();
+    let kept: f64 = now
+        .iter()
+        .filter(|s| target.iter().any(|t| t.same(s)))
+        .map(|s| s.volume)
+        .sum();
+    let new = target
+        .iter()
+        .filter(|t| !now.iter().any(|s| s.same(t)))
+        .count();
+    let taken: f64 = if new >= 2 {
+        now.iter()
+            .filter(|s| !target.iter().any(|t| t.same(s)))
+            .map(|s| s.volume)
+            .sum()
+    } else {
+        0.0
+    };
+    (change, kept + taken)
+}
+
 /// How many more definitions are tried for an extrusion whose result
 /// matched its state only approximately (see [`Importer::verified_at`]).
 const LOOSE_RETRIES: usize = 8;
@@ -1285,6 +1319,15 @@ pub const SHARE: f64 = 1.0 / 3.0;
 /// than it ran (it cannot finish in less). A definition that would have
 /// given the state within the item's time still does when those after it
 /// are quick.
+///
+/// A definition read from the item ([`read_definition`]) that gave way is
+/// not overtaken by one inferred after it (mitcad#3853): an inferred one
+/// that gives the state while a read one ranked before it waits is held,
+/// the first round ends there, and the read ones that wait are tried
+/// again first; the one held is taken only when none of them gives the
+/// state in the item's time. Which definition is taken then depends on
+/// whether the read one ends within the item's time, not on how fast it
+/// ran against its share (the load of the machine).
 #[derive(Debug, Default)]
 pub struct Turns {
     /// Definitions that gave way, by rank, with the seconds they ran.
@@ -1360,6 +1403,22 @@ impl Turns {
         None
     }
 
+    /// Whether a definition read from the item ([`read_definition`]) and
+    /// ranked before definition `k` of `candidates` gave way and waits for
+    /// the second round (mitcad#3853): one that matches the history after
+    /// it, but is not read itself, is then held until that one is done.
+    pub fn read_waits(&self, candidates: &[Candidate], k: usize) -> bool {
+        self.waiting
+            .iter()
+            .any(|(j, _)| *j < k && read_definition(&candidates[*j]))
+    }
+
+    /// No definition waits for the second round any more: the item's time
+    /// or its attempts are over (they stay among those cut short).
+    pub fn end_waiting(&mut self) {
+        self.waiting.clear();
+    }
+
     /// What an item that gave no state says about the definitions cut
     /// short: the one that ran longest, of `candidates` (with its seconds).
     pub fn note(&self, candidates: &[Candidate]) -> Option<(f64, String)> {
@@ -1399,6 +1458,13 @@ fn brief(c: &Candidate) -> String {
         words.push(format!("profiles: {n}"));
     }
     words.join(", ")
+}
+
+/// Whether a candidate's inputs are all read from the item (decoded), as
+/// the report gives them ([`InputProvenance::Read`]), none inferred or left
+/// open (mitcad#3853).
+pub fn read_definition(c: &Candidate) -> bool {
+    c.input_provenance == InputProvenance::Read
 }
 
 /// Whether a candidate's feature (its last definition) is a fillet or
@@ -3848,6 +3914,12 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             // again after the others ([`Turns`]).
             let mut turns = Turns::default();
             let mut position = 0;
+            // A definition not read from the item that gave a state while a
+            // read one ranked before it gave way and runs on: held until the
+            // read ones are done, taken then (`releasing`) only if none of
+            // them gave a state (mitcad#3853, as in `try_state_in`).
+            let mut held: Option<usize> = None;
+            let mut releasing: Option<usize> = None;
             // The definitions after the one evaluated, evaluated ahead by
             // workers on these bodies (mitcad#95).
             let mut ahead = self.ahead();
@@ -3855,12 +3927,24 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 let again = if position < limit {
                     None
                 } else {
-                    let Some(k) = turns
+                    let k = match turns
                         .again_or_going_on(budget - started.elapsed().as_secs_f64(), |k| {
                             ahead.as_mut().is_some_and(|a| a.continuing(k))
-                        })
-                    else {
-                        break;
+                        }) {
+                        Some(k) => k,
+                        None => match held.take() {
+                            Some(h) => {
+                                trace!(
+                                    "{}: {before:?} {} taken, as no read definition before it \
+                                     gave a state",
+                                    item_name(item),
+                                    summary(&candidates[h])
+                                );
+                                releasing = Some(h);
+                                h
+                            }
+                            None => break,
+                        },
                     };
                     Some(k)
                 };
@@ -3869,6 +3953,13 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                     position - 1
                 });
                 let c = &candidates[k];
+                let release = releasing == Some(k);
+                if held.is_some() && !read_definition(c) {
+                    if let Some(a) = &mut ahead {
+                        a.forget(k);
+                    }
+                    continue;
+                }
                 if again.is_none() && turns.waits_behind(&candidates, k) {
                     trace!(
                         "{}: {before:?} {} waits behind the same boolean, which gave way",
@@ -3880,7 +3971,15 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                     }
                     continue;
                 }
-                if attempts >= self.options.max_attempts || out_of_time() {
+                if !release && (attempts >= self.options.max_attempts || out_of_time()) {
+                    if held.is_some() {
+                        // (The one held is taken next.)
+                        turns.end_waiting();
+                        if let Some(a) = &mut ahead {
+                            a.forget(k);
+                        }
+                        continue;
+                    }
                     last_error = format!("{last_error} (gave up after {attempts} attempts)");
                     break;
                 }
@@ -3889,6 +3988,12 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 let share = turns.share(budget, position == limit, again.is_some());
                 let tried = now();
                 let until = limit.min(k + 1 + self.options.max_attempts.saturating_sub(attempts));
+                // (The one held gave a state in the item's time already.)
+                let item_deadline = if release {
+                    self.deadline.take()
+                } else {
+                    self.deadline
+                };
                 let evaluated = self.evaluate(
                     ahead.as_mut(),
                     &candidates,
@@ -3899,6 +4004,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                     share,
                     again.is_some(),
                 );
+                self.deadline = item_deadline;
                 let ran = evaluated.ran.unwrap_or_else(|| since(tried).as_secs_f64());
                 match evaluated.result.clone() {
                     Ok(uids) => {
@@ -3986,6 +4092,27 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                     continue;
                                 }
                             }
+                        }
+                        if let Some((r, _)) = found
+                            && !release
+                            && !read_definition(c)
+                            && turns.read_waits(&candidates, k)
+                        {
+                            trace!(
+                                "{}: {before:?} {} -> state {r}; held while a read definition \
+                                 before it is still evaluated",
+                                item_name(item),
+                                summary(c)
+                            );
+                            held = Some(k);
+                            if let Some(a) = &mut ahead {
+                                for j in position..limit {
+                                    a.forget(j);
+                                }
+                            }
+                            position = limit;
+                            self.undo_to(inner);
+                            continue;
                         }
                         if let Some((r, d)) = found {
                             trace!(
@@ -4621,19 +4748,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         }
         if volumes.is_none() {
             let target = self.target_sigs(target)?;
-            let pairs = nows
-                .iter()
-                .map(|now| {
-                    let change = target.iter().map(|s| s.volume).sum::<f64>()
-                        - now.iter().map(|s| s.volume).sum::<f64>();
-                    let mergeable: f64 = now
-                        .iter()
-                        .filter(|s| target.iter().any(|t| t.same(s)))
-                        .map(|s| s.volume)
-                        .sum();
-                    (change, mergeable)
-                })
-                .collect();
+            let pairs = nows.iter().map(|now| state_change(target, now)).collect();
             *volumes = Some(pairs);
         }
         let changes = volumes.as_deref().unwrap_or_default();
@@ -4819,6 +4934,15 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 let mut turns = Turns::default();
                 let mut second_round = false;
                 let mut next = 0;
+                // A definition not read from the item that gave the state
+                // while a read one ranked before it had given way and was
+                // still running (mitcad#3853): held, not taken, until the
+                // read ones are done; taken then (`releasing`) only if none
+                // of them gave the state. So which one is taken does not
+                // depend on how fast the read one runs (the load of the
+                // machine), as long as it ends within the item's time.
+                let mut held: Option<usize> = None;
+                let mut releasing: Option<usize> = None;
                 // The definitions after the one evaluated, evaluated ahead
                 // by workers (mitcad#95).
                 let mut ahead = self.ahead();
@@ -4867,10 +4991,24 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                             // The first round is over: those that gave way.
                             second_round = true;
                             let remaining = budget - started.elapsed().as_secs_f64();
-                            let Some(k) = turns.again_or_going_on(remaining, |k| {
+                            let k = match turns.again_or_going_on(remaining, |k| {
                                 ahead.as_mut().is_some_and(|a| a.continuing(k))
-                            }) else {
-                                break;
+                            }) {
+                                Some(k) => k,
+                                // The read definitions are done, none gave
+                                // the state: the one held is taken now.
+                                None => match held.take() {
+                                    Some(h) => {
+                                        trace!(
+                                            "{name}: {} taken, as no read definition before it \
+                                             gave the state",
+                                            summary(&candidates[h])
+                                        );
+                                        releasing = Some(h);
+                                        h
+                                    }
+                                    None => break,
+                                },
                             };
                             again = Some(k);
                         }
@@ -4880,15 +5018,39 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         next - 1
                     });
                     let c = &candidates[k];
-                    if loose.is_some() {
+                    let release = releasing == Some(k);
+                    // While one is held, only the read definitions that wait
+                    // are tried again: a definition not read ranked before
+                    // the one held would not have been taken before it had
+                    // they run in time (it gave way, the held one matched).
+                    if held.is_some() && !read_definition(c) {
+                        trace!(
+                            "{name}: {} not tried again: one after it is held",
+                            summary(c)
+                        );
+                        if let Some(a) = &mut ahead {
+                            a.forget(k);
+                        }
+                        continue;
+                    }
+                    if loose.is_some() && !release {
                         if closer_tries >= LOOSE_RETRIES {
+                            if held.is_some() {
+                                // (The one held is taken next.)
+                                turns.end_waiting();
+                                if let Some(a) = &mut ahead {
+                                    a.forget(k);
+                                }
+                                continue;
+                            }
                             break;
                         }
                         closer_tries += 1;
                     }
                     // (Participants in another component take the feature
                     // there: not the same.)
-                    if let Some((free, limited)) = participants_of(c)
+                    if !release
+                        && let Some((free, limited)) = participants_of(c)
                         && self.def_component(&free) == self.def_component(&c.defs[0])
                         && changed_by
                             .iter()
@@ -4913,7 +5075,8 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         }
                         continue;
                     }
-                    if let Some((shape, edges)) = dressup_edges(c)
+                    if !release
+                        && let Some((shape, edges)) = dressup_edges(c)
                         && failed_dressups
                             .iter()
                             .any(|(s, failed)| *s == shape && failed.is_subset(&edges))
@@ -4924,7 +5087,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         }
                         continue;
                     }
-                    if let Some(bodies) = same_result_combine(c)
+                    // (The one held gave its bodies itself.)
+                    if !release
+                        && let Some(bodies) = same_result_combine(c)
                         && combined.contains(&bodies)
                     {
                         trace!(
@@ -4936,9 +5101,21 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         }
                         continue;
                     }
-                    if attempt >= self.options.max_attempts
-                        || started.elapsed().as_secs_f64() > budget
+                    // (The one held gave the state within the item's time
+                    // already.)
+                    if !release
+                        && (attempt >= self.options.max_attempts
+                            || started.elapsed().as_secs_f64() > budget)
                     {
+                        if held.is_some() {
+                            // The read definitions are out of time: the one
+                            // held is taken next.
+                            turns.end_waiting();
+                            if let Some(a) = &mut ahead {
+                                a.forget(k);
+                            }
+                            continue;
+                        }
                         last_error = format!("{last_error} (gave up after {attempt} attempts)");
                         break;
                     }
@@ -4954,6 +5131,14 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                     if loose.is_some() {
                         until = until.min(k + 1 + LOOSE_RETRIES.saturating_sub(closer_tries));
                     }
+                    // The one held is added again past the read ones' time:
+                    // it gave the state within the item's time, and its
+                    // results are in the document's cache.
+                    let item_deadline = if release {
+                        self.deadline.take()
+                    } else {
+                        self.deadline
+                    };
                     let mut evaluated = self.evaluate(
                         ahead.as_mut(),
                         &candidates,
@@ -4964,6 +5149,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         share,
                         again.is_some(),
                     );
+                    self.deadline = item_deadline;
                     let ran = evaluated.ran.unwrap_or_else(|| since(tried).as_secs_f64());
                     // The item's state, asked for once its first definition
                     // was evaluated, whatever came of it (mitcad#701): its
@@ -5146,6 +5332,32 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                             if let Some((d, _)) = matched
                                 && loose.is_none_or(|(_, l)| closer(c, d, l))
                             {
+                                // Not read from the item, while a read one
+                                // ranked before it gave way and runs on: held
+                                // for the second round, in which the read
+                                // ones go first (mitcad#3853).
+                                if !release
+                                    && !read_definition(c)
+                                    && turns.read_waits(&candidates, k)
+                                {
+                                    trace!(
+                                        "{name}: {} -> its state {state} ({d:.1e}); held while a \
+                                         read definition before it is still evaluated",
+                                        summary(c)
+                                    );
+                                    held = Some(k);
+                                    // (No more definitions in the first
+                                    // round: none would be taken before it.)
+                                    if let Some(a) = &mut ahead {
+                                        for j in next..candidates.len() {
+                                            a.forget(j);
+                                        }
+                                    }
+                                    next = candidates.len();
+                                    second_round = true;
+                                    self.undo_to(inner);
+                                    continue;
+                                }
                                 // (Evaluated ahead: now into the document.)
                                 let uids = match self.take_over(index, c, item.name(), &evaluated) {
                                     Ok(uids) => uids,

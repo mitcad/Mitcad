@@ -455,6 +455,27 @@ vcpkg_from_github(
         3749-chfi3d-walk-past-a-spline-face-again-on-its-tangent-run-on.patch
         3755-draft-closed-rim-whole-turn-and-seam-within-its-tolerance.patch
         3638-bop-section-line-beside-a-seam-within-tolerance.patch
+        3788-chfi3d-rim-stripe-ending-at-a-torus-seam-beside-a-notch.patch
+        3527-brepoffset-offset-of-a-rounded-twisted-loft.patch
+        3780-chfi3d-chamfer-stopped-at-the-ends-of-its-edges-beside-a-rounded-rim.patch
+        3725-brepoffset-shell-offsets-at-a-closed-sides-seam.patch
+        3798-chfi3d-variable-rounding-vanishing-where-its-radius-is-zero.patch
+        3782-chfi3d-rim-contour-ending-in-a-sliver-past-a-seam-vertex.patch
+        3814-chfi3d-corner-ends-on-the-pivot-a-little-apart-met-at-one-point.patch
+        3784-chfi3d-half-torus-rim-chamfer-beside-the-seam.patch
+        3844-brepoffset-shell-offset-of-a-closed-chamfer-band-at-a-sides-seam.patch
+        3816-chfi3d-rim-rounding-across-a-torus-seam-consuming-a-notch-edge.patch
+        3843-draft-vertex-at-a-tangent-edge-not-encoded.patch
+        3781-chfi3d-contact-past-a-short-edge-to-the-other-stripes-prolongation.patch
+        3887-chfi3d-knife-edge-plane-cylinder-ball-on-the-faces-side.patch
+        3876-chfi3d-rim-chamfer-with-the-notch-before-a-torus-seam.patch
+        3863-chfi3d-rounding-end-past-a-narrow-ledge-capped.patch
+        3897-breptools-mirror-copy-wires-in-reverse-order.patch
+        3939-chfi3d-bevel-consuming-a-short-edge-between-converging-edges.patch
+        3936-chfi3d-rounding-where-its-wall-closes-to-zero-height.patch
+        3879-brepoffset-outward-offset-of-a-closed-chamfer-band-at-a-sides-seam.patch
+        3711-chfi3d-end-across-a-tangent-seam-of-the-end-faces.patch
+        3965-chfi3d-consumed-short-edge-beside-a-contact-starting-outside-the-face.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

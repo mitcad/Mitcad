@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -46,6 +45,24 @@ namespace {
 // native glass is a window of its own).
 QRect rectIn(const QWidget* widget, const QWidget* window, const QRect& local) {
   return QRect(window->mapFromGlobal(widget->mapToGlobal(local.topLeft())), local.size());
+}
+
+// The Browser row a step's Browser target names: by its name in full, else
+// by the name's start, the first one in sight; null when none is in sight.
+// The outline's row and the row whose Show eye the step holds back
+// (mitcad#3802).
+QTreeWidgetItem* guideBrowserRow(const QTreeWidget* tree, const QString& name) {
+  QList<QTreeWidgetItem*> rows = tree->findItems(name, Qt::MatchExactly | Qt::MatchRecursive);
+  if (rows.isEmpty()) {
+    rows = tree->findItems(name, Qt::MatchStartsWith | Qt::MatchRecursive);
+  }
+  for (QTreeWidgetItem* row : rows) {
+    const QRect rect = tree->visualItemRect(row);
+    if (!rect.isEmpty() && tree->viewport()->rect().intersects(rect)) {
+      return row;
+    }
+  }
+  return nullptr;
 }
 
 // A pick's kind as a guide step names it ("sketch_curve").
@@ -179,6 +196,31 @@ TutorialGuide* MainWindow::guide() {
   // The interactive tool on, and its changes (mitcad#3253).
   host.activeTool = [this] { return guideTool(); };
   host.syncTool = [this] { noteGuideTool(QStringLiteral("ended")); };
+  // The Show eye of a selection step's Browser row (mitcad#3802).
+  host.browserTargetEye = [this](const GuideStep& step, const QWidget* widget, const QPoint& global) {
+    return guideBrowserEyeAt(step, widget, global);
+  };
+  // A panel's input scrolled out of the panel's page (mitcad#3801): the
+  // page scrolled to show it; an input the panel does not show (yet) is
+  // asked again at the next tick, and never scrolls anything.
+  host.revealTarget = [this](const GuideStep& step) {
+    if (step.target != GuideStep::Target::Input) {
+      return true;
+    }
+    return m_session && m_session->revealInputInView(step.targetName);
+  };
+  // The panel's OK held by a step with holdCommit (mitcad#3862): the
+  // panel's inputs for the page, whether a value typed is still being
+  // taken, and the panel the callout keeps clear of beside its OK.
+  host.panelState = [this] { return tutorialPanel(); };
+  host.panelBusy = [this] { return m_session && m_session->scriptBusy(); };
+  host.calloutClear = [this](const GuideStep& step, const QRect& target) {
+    if (step.target != GuideStep::Target::PanelButton || target.isNull() || !m_session) {
+      return QRect();
+    }
+    const QRect panel = m_session->panelShownRect();
+    return panel.isNull() ? QRect() : QRect(mapFromGlobal(panel.topLeft()), panel.size());
+  };
   m_guide = new TutorialGuide(std::move(host), this);
   // A drawing tool's clicks and Enter in a 2D sketch, checked by the step
   // (mitcad#2440): its point where it snapped, its value box's value.
@@ -571,34 +613,39 @@ QRect MainWindow::guideTargetRect(const GuideStep& step) const {
     return QRect();
   }
   case GuideStep::Target::Input: {
+    // The input's own control as the panel's page shows it (mitcad#3801):
+    // the part in view of one half scrolled away, none while it is
+    // scrolled out of the page's view, hidden or not in the panel. Not
+    // what lies under its place: scrolled below the page, the place was on
+    // the timeline, which the outline and the callout then pointed at.
     if (!m_session) {
       return QRect();
     }
-    const std::optional<QPoint> place = m_session->inputPlace(step.targetName);
-    if (!place) {
+    const QRect shown = m_session->inputShownRect(step.targetName);
+    if (shown.isNull()) {
       return QRect();
     }
-    if (QWidget* field = host->childAt(*place); field != nullptr) {
-      return rectIn(field, host, field->rect());
+    return QRect(host->mapFromGlobal(shown.topLeft()), shown.size());
+  }
+  case GuideStep::Target::PanelButton: {
+    // The open panel's OK (mitcad#3862) where the layout shown has it: a
+    // Floating card's, a Docked panel's; none without a panel.
+    if (!m_session) {
+      return QRect();
     }
-    return QRect(*place - QPoint(12, 12), QSize(24, 24));
+    const QRect shown = m_session->okShownRect();
+    if (shown.isNull()) {
+      return QRect();
+    }
+    return QRect(host->mapFromGlobal(shown.topLeft()), shown.size());
   }
   case GuideStep::Target::Browser: {
     auto* tree = host->findChild<QTreeWidget*>(QStringLiteral("modelBrowserTree"));
     if (tree == nullptr || !tree->isVisible()) {
       return QRect();
     }
-    QList<QTreeWidgetItem*> rows = tree->findItems(step.targetName, Qt::MatchExactly | Qt::MatchRecursive);
-    if (rows.isEmpty()) {
-      rows = tree->findItems(step.targetName, Qt::MatchStartsWith | Qt::MatchRecursive);
-    }
-    for (QTreeWidgetItem* row : rows) {
-      const QRect rect = tree->visualItemRect(row);
-      if (!rect.isEmpty() && tree->viewport()->rect().intersects(rect)) {
-        return rectIn(tree->viewport(), host, rect);
-      }
-    }
-    return QRect();
+    QTreeWidgetItem* row = guideBrowserRow(tree, step.targetName);
+    return row != nullptr ? rectIn(tree->viewport(), host, tree->visualItemRect(row)) : QRect();
   }
   case GuideStep::Target::View:
   case GuideStep::Target::Plane: // where the plane is picked (mitcad#2440)
@@ -665,6 +712,27 @@ QRect MainWindow::guideTargetRect(const GuideStep& step) const {
   return QRect();
 }
 
+bool MainWindow::guideBrowserEyeAt(const GuideStep& step, const QWidget* widget, const QPoint& global) const {
+  if (step.target != GuideStep::Target::Browser || widget == nullptr) {
+    return false;
+  }
+  const auto* tree = findChild<QTreeWidget*>(QStringLiteral("modelBrowserTree"));
+  if (tree == nullptr || !tree->isVisible() || widget != tree->viewport()) {
+    return false;
+  }
+  QTreeWidgetItem* row = guideBrowserRow(tree, step.targetName);
+  if (row == nullptr) {
+    return false;
+  }
+  // The panel the tree is in asks its own row parts (BrowserTree::partsOf).
+  for (const QObject* up = tree->parent(); up != nullptr; up = up->parent()) {
+    if (const auto* panel = qobject_cast<const BrowserPanel*>(up)) {
+      return panel->eyeAt(row, tree->viewport()->mapFromGlobal(global));
+    }
+  }
+  return false;
+}
+
 QJsonObject MainWindow::mcpGuide(const QJsonObject& arguments) {
   const QString action = arguments.value(QStringLiteral("action")).toString(QStringLiteral("state"));
   if (action == QLatin1String("start")) {
@@ -675,6 +743,11 @@ QJsonObject MainWindow::mcpGuide(const QJsonObject& arguments) {
     qInfo().noquote() << QStringLiteral("MCP: guide step %1 started").arg(guide()->step().id);
   } else if (action == QLatin1String("end")) {
     guide()->end(QStringLiteral("ended"));
+  } else if (action == QLatin1String("release")) {
+    // As a page's release_hold (mitcad#3862): the panel's OK held by a step
+    // with holdCommit, or the input held after a step with hold.
+    guide()->releaseCommit(QStringLiteral("released"));
+    guide()->releaseHold(QStringLiteral("released"));
   }
   QJsonObject state = guide()->state();
   state.insert(QStringLiteral("document"), m_mcpDocumentId);

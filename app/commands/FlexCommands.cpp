@@ -16,6 +16,7 @@
 #include <optional>
 #include <vector>
 
+#include <QCoreApplication>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -1129,9 +1130,12 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
       choiceInput(kSection, QObject::tr("Section"),
                   {{kRound, QStringLiteral("Round")}, {kRectangular, QStringLiteral("Rectangular")}}, kRound)
           .withChoices([shared](const CommandState& state) {
-            Choices options{{kRound, QStringLiteral("Round")}, {kRectangular, QStringLiteral("Rectangular")}};
+            // In the interface language: the panel shows a list made here
+            // as it is (mitcad#3938).
+            Choices options{{kRound, QCoreApplication::translate("Choice", "Round")},
+                            {kRectangular, QCoreApplication::translate("Choice", "Rectangular")}};
             if (flexSectionOf(baseItem(state, *shared)).type == kOutline) {
-              options.append(qMakePair(kOutline, QStringLiteral("Outline")));
+              options.append(qMakePair(kOutline, QCoreApplication::translate("Choice", "Outline")));
             }
             return options;
           })
@@ -1184,7 +1188,9 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
           .withAuto([](const CommandState&, const CommandContext&) { return QObject::tr("Does not bend this way"); }),
       choiceInput(kAppearance, QObject::tr("Appearance"), {}, QString())
           .withChoices([shared](const CommandState&) {
-            Choices options{{QString(), QStringLiteral("Default")}};
+            // Default in the interface language (mitcad#3938), the
+            // appearances under their names.
+            Choices options{{QString(), QCoreApplication::translate("Choice", "Default")}};
             options += shared->appearances;
             return options;
           }),

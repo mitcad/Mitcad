@@ -171,24 +171,37 @@ orbit() {
 }
 # orbited "what" max-repaints: the navigation's line since the mark: frames
 # drawn, no Print Analysis overlay set and nothing computed again, and at
-# most that many repaints of widgets over the view (the house button
-# may change once as the camera leaves its home; the marker and the
-# legend are drawn by the view itself: a widget over the view would be
-# painted again at each frame).
+# most that many repaints of widgets over the view, "once" for one repaint
+# of each widget named in the line (the buttons of the orientation cube's
+# corner, the Home button and the Pan and Zoom controls of mitcad#3794,
+# and the watermark may be painted once as the orbit begins; the marker
+# and the legend are drawn by the view itself: a widget over the view
+# would be painted again at each frame).
 orbited() {
-  local line frames repaints
+  local line frames repaints limit
   expect_new_re "^View navigation: [0-9]+ frame\(s\), [0-9]+ repaint\(s\) of widgets over the view" \
     "$1: the orbit ended"
   line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^View navigation: " | tail -1)
   frames=$(sed -E 's/^View navigation: ([0-9]+) frame.*/\1/' <<< "$line")
   repaints=$(sed -E 's/^.* frame\(s\), ([0-9]+) repaint.*/\1/' <<< "$line")
+  limit=$2
+  if [ "$limit" = once ]; then
+    # The widgets the line names: "(viewHome, versionWatermark)", none
+    # without the parentheses.
+    limit=0
+    case "$line" in
+    *"of widgets over the view ("*)
+      limit=$(sed -E 's/^.* of widgets over the view \(([^)]*)\).*/\1/' <<< "$line" | tr ',' '\n' | wc -l)
+      ;;
+    esac
+  fi
   [ "$frames" -ge 6 ] || ui_fail "$1: the orbit drew only $frames frame(s): $line"
   echo "ok   $1: the orbit drew $frames frames"
   case "$line" in
   *", Print Analysis overlay set 0 time(s)") echo "ok   $1: no overlay set during the orbit" ;;
   *) ui_fail "$1: the overlay was set during the orbit: $line" ;;
   esac
-  [ "$repaints" -le "$2" ] || ui_fail "$1: widgets over the view painted again during the orbit: $line"
+  [ "$repaints" -le "$limit" ] || ui_fail "$1: widgets over the view painted again during the orbit: $line"
   echo "ok   $1: $repaints repaint(s) of widgets over the view"
   tail -n +$((UI_MARK + 1)) "$UI_LOG" |
     grep -E "^(Print overlay: |Inspect Print Analysis: |Print analysis Print1: |Wait cursor on: print_)" &&
@@ -197,7 +210,7 @@ orbited() {
 }
 ui_mark
 ui_step "orbit with Print1 shown"          orbit
-orbited "Print1 shown" 2
+orbited "Print1 shown" once
 ui_double_click_expect "Browser Root/Analysis/Print1" "Editing analysis Print1 with Print Analysis" "its panel opens"
 ui_expect_new "Inspect Print Analysis: Body1 overhang 0.0 mm^2" "with its settings" 20
 ui_mark

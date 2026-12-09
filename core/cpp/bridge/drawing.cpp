@@ -43,6 +43,31 @@ DrawingProjection project_view(const ShapeList& shapes, const DrawingView& view)
       bound.to = view.section_to;
       spec.section_bound = bound;
     }
+    // A cutting line of more than one leg (mitcad#3954).
+    if (view.path_kind == 1) {
+      geometry::DrawingSectionPath path;
+      path.kind = geometry::DrawingSectionPath::Kind::Offset;
+      path.along = direction(view.path_along);
+      for (std::size_t k = 0; k + 2 < view.path_legs.size(); k += 3) {
+        geometry::DrawingSectionPath::Leg leg;
+        leg.depth = view.path_legs[k];
+        leg.from = view.path_legs[k + 1];
+        leg.to = view.path_legs[k + 2];
+        path.legs.push_back(leg);
+      }
+      spec.section_path = path;
+    } else if (view.path_kind == 2) {
+      geometry::DrawingSectionPath path;
+      path.kind = geometry::DrawingSectionPath::Kind::Aligned;
+      path.bend = point(view.path_bend);
+      path.axis = direction(view.path_axis);
+      path.first = direction(view.path_first);
+      path.second = direction(view.path_second);
+      path.normal = direction(view.path_normal);
+      path.before = view.path_before;
+      path.after = view.path_after;
+      spec.section_path = path;
+    }
   }
   // The view's local sections (mitcad#3519).
   for (const DrawingLocalCut& local : view.local_cuts) {
@@ -51,6 +76,10 @@ DrawingProjection project_view(const ShapeList& shapes, const DrawingView& view)
       cut.boundary.push_back({local.boundary[k], local.boundary[k + 1]});
     }
     cut.depth = local.depth;
+    // Its plane set by a model reference (mitcad#3854).
+    if (local.has_level) {
+      cut.level = local.level;
+    }
     // Its boundary's own sides (mitcad#3589): lines, arcs, Bézier curves.
     std::size_t at = 0;
     for (const std::uint8_t kind : local.side_kinds) {

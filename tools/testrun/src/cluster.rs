@@ -325,6 +325,24 @@ pub struct Movable {
     /// other checks' entries kept every node busy, and the run slept with
     /// its last test waiting and nothing running.
     pub node_lost: bool,
+    /// A long entry while the machine of the run is above its CPU gate
+    /// (`for_a_node`, mitcad#3963): a node that takes it does so before
+    /// anything else but the reruns, a node is held for it while none does
+    /// (`place`), and it does not start on the machine of the run while a
+    /// node could take it (`here_first`).
+    pub for_a_node: bool,
+}
+
+/// Whether an entry waits for a node rather than starting on the machine
+/// of the run (`Movable::for_a_node`, mitcad#3963): its predicted wall time
+/// (`wall`, seconds) is at least `schedule::LONG_WALL` and that machine's
+/// measured load (`load`, 0 to 1) is at or above its CPU gate. In a big
+/// bundle's check such an entry found the nodes full and started on the
+/// machine of the run while that compiled the next bundle: 1095 s there
+/// against 650 to 710 s on a node, the check's last entry. It waits only
+/// while the load stays that high; then it may start there as before.
+pub fn for_a_node(wall: f64, load: f64, cpu_gate: f64) -> bool {
+    wall >= schedule::LONG_WALL && load >= cpu_gate
 }
 
 /// Whether a test may go to a node whose tests may predict `cap`: not
@@ -382,7 +400,12 @@ pub fn takes(c: &Candidate, m: &Movable, host: &Host, cap: u64) -> bool {
 ///    tests running that could take it takes nothing more until it is idle
 ///    (so a rerun waits for one node, not for a moment when one happens to
 ///    be idle).
-/// 3. The other nodes in the order of their room (`room`, the most first;
+/// 3. The long entries kept from the busy machine of the run
+///    (`Movable::for_a_node`, mitcad#3963), the highest rank first: each on
+///    a node not held that takes it; for each that none takes, the node
+///    with the fewest tests running that could take it is held for it as
+///    for a rerun, until it admits it.
+/// 4. The other nodes in the order of their room (`room`, the most first;
 ///    of equal rooms the one with fewer tests running, then the first
 ///    listed), each taking the test `schedule::pick` chooses among those
 ///    that may leave the machine of the run (`movable`, `may_leave` for
@@ -440,7 +463,28 @@ pub fn place(
         }
     }
     order.retain(|(h, _)| !held.contains(h));
-    // 3. The other tests on the other nodes.
+    // 3. The long entries kept from the busy machine of the run.
+    let mut long: Vec<usize> = (0..candidates.len())
+        .filter(|&k| movable[k].for_a_node && !movable[k].rerun)
+        .collect();
+    long.sort_by(|&a, &b| candidates[b].rank.total_cmp(&candidates[a].rank));
+    for &k in &long {
+        let on = order.iter().find(|&&(h, host)| {
+            !held.contains(&h) && takes(&candidates[k], &movable[k], host, caps[h])
+        });
+        if let Some(&(h, _)) = on {
+            return Some((k, evenly(k, h, candidates, movable, &order, caps)));
+        }
+        let drain = order
+            .iter()
+            .filter(|&&(h, _)| !held.contains(&h) && may_leave(&movable[k], caps[h]))
+            .min_by(|(_, a), (_, b)| a.running.count.cmp(&b.running.count));
+        if let Some(&(h, _)) = drain {
+            held.push(h);
+        }
+    }
+    order.retain(|(h, _)| !held.contains(h));
+    // 4. The other tests on the other nodes.
     for &(h, host) in &order {
         let admissible: Vec<usize> = (0..candidates.len())
             .filter(|&k| takes(&candidates[k], &movable[k], host, caps[h]))
@@ -450,18 +494,36 @@ pub fn place(
             continue;
         };
         let k = admissible[k];
-        if !candidates[k].ui {
-            return Some((k, h));
-        }
-        let mut even = (h, host.running.ui);
-        for &(g, other) in &order {
-            if other.running.ui < even.1 && takes(&candidates[k], &movable[k], other, caps[g]) {
-                even = (g, other.running.ui);
-            }
-        }
-        return Some((k, even.0));
+        return Some((k, evenly(k, h, candidates, movable, &order, caps)));
     }
     None
+}
+
+/// The node a candidate `k` that the node `h` takes goes to (`place`): `h`,
+/// or for a UI entry the node with the fewest UI entries running among
+/// those in `order` that take it (of equal counts `h`, then the first in
+/// that order), so that the UI entries spread evenly over the nodes.
+fn evenly(
+    k: usize,
+    h: usize,
+    candidates: &[Candidate],
+    movable: &[Movable],
+    order: &[(usize, &Host)],
+    caps: &[u64],
+) -> usize {
+    let Some(&(_, host)) = order.iter().find(|&&(g, _)| g == h) else {
+        return h;
+    };
+    if !candidates[k].ui {
+        return h;
+    }
+    let mut even = (h, host.running.ui);
+    for &(g, other) in order {
+        if other.running.ui < even.1 && takes(&candidates[k], &movable[k], other, caps[g]) {
+            even = (g, other.running.ui);
+        }
+    }
+    even.0
 }
 
 /// Whether a test can go to none of the nodes that take tests now (`caps`:
@@ -480,12 +542,15 @@ pub fn stays_here(m: &Movable, caps: &[u64]) -> bool {
 /// it waits for an idle node (`place`); except a rerun after its node was
 /// left out (`Movable::node_lost`, mitcad#3517), which starts here when no
 /// idle node took it first, so that it never waits for a node that other
-/// work keeps busy.
+/// work keeps busy. Nor does a long entry a node could take start here
+/// while this machine is above its CPU gate (`Movable::for_a_node`,
+/// mitcad#3963): a node is held for it (`place`); one after its node was
+/// left out excepted, as above.
 pub fn here_first(movable: &[Movable], caps: &[u64]) -> Vec<usize> {
     let allowed: Vec<usize> = (0..movable.len())
         .filter(|&k| {
             let m = &movable[k];
-            !m.rerun || m.node_lost || stays_here(m, caps)
+            (!m.rerun && !m.for_a_node) || m.node_lost || stays_here(m, caps)
         })
         .collect();
     let only_here: Vec<usize> = allowed
@@ -730,6 +795,7 @@ pub fn movable(p: &Prediction, alone: bool, fixture: bool, lost: bool, rerun: bo
         rerun,
         memory: p.memory,
         node_lost: false,
+        for_a_node: false,
     }
 }
 
@@ -1308,6 +1374,84 @@ mod tests {
         // On an idle node it still goes there first.
         let (idle, cap) = node(14.0, &[]);
         assert_eq!(place(&candidates, &movable, &[idle], &[cap]), Some((0, 0)));
+    }
+
+    #[test]
+    fn a_long_entry_waits_for_a_node_while_this_machine_is_busy() {
+        // mitcad#3963: a long entry found the nodes full and started here
+        // while this machine compiled the next bundle (1095 s against 650
+        // to 710 s on a node).
+        assert!(for_a_node(650.0, 0.95, 0.9));
+        assert!(for_a_node(300.0, 0.9, 0.9));
+        assert!(!for_a_node(650.0, 0.5, 0.9));
+        assert!(!for_a_node(120.0, 0.95, 0.9));
+        let cap = node_cap(gib(16.0), DEFAULT_RESERVE);
+        let long = Movable {
+            memory: gib(2.0),
+            for_a_node: true,
+            ..Movable::default()
+        };
+        let small = Movable {
+            memory: gib(1.0),
+            ..Movable::default()
+        };
+        let fixture = Movable {
+            fixture: true,
+            ..small
+        };
+        // Not here while a node could take it; the rest as before.
+        assert_eq!(here_first(&[long, small], &[cap]), vec![1]);
+        assert!(here_first(&[long], &[cap]).is_empty());
+        assert_eq!(here_first(&[long, fixture], &[cap]), vec![1]);
+        // Here when no node could: none takes tests, or it is too large.
+        assert_eq!(here_first(&[long], &[]), vec![0]);
+        let big_long = Movable {
+            memory: gib(20.0),
+            ..long
+        };
+        assert_eq!(here_first(&[big_long], &[cap]), vec![0]);
+        // Back from a node left out it may start here as before
+        // (mitcad#3517).
+        let lost = Movable {
+            rerun: true,
+            node_lost: true,
+            ..long
+        };
+        assert_eq!(here_first(&[lost], &[cap]), vec![0]);
+        // With this machine calm it is as any other test.
+        let calm = Movable {
+            for_a_node: false,
+            ..long
+        };
+        assert_eq!(here_first(&[calm], &[cap]), vec![0]);
+
+        // On the nodes: node 0 is full (all its threads run tests), node 1
+        // has a slot but not the long entry's memory.
+        let candidates = [test(650.0, 1.0, 8.0), test(60.0, 1.0, 1.0)];
+        let mut movable = [
+            Movable {
+                for_a_node: true,
+                ..movable_of(&candidates[0])
+            },
+            movable_of(&candidates[1]),
+        ];
+        let full: Vec<Candidate> = (0..20).map(|_| test(100.0, 0.5, 0.1)).collect();
+        let (a, cap_a) = node(12.0, &full);
+        let (b, cap_b) = node(6.0, &full[..19]);
+        let hosts = [a, b];
+        let caps = [cap_a, cap_b];
+        // Node 1, the one with fewer tests running, is held for the long
+        // entry: the short one does not take its slot.
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), None);
+        // Without the rule the short one went there.
+        movable[0].for_a_node = false;
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((1, 1)));
+        movable[0].for_a_node = true;
+        // A node that takes it takes it first, before the short entry.
+        let (idle, cap_idle) = node(14.0, &[]);
+        let hosts = [hosts[0].clone(), idle];
+        let caps = [cap_a, cap_idle];
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((0, 1)));
     }
 
     #[test]

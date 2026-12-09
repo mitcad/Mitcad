@@ -20,10 +20,12 @@ std::optional<LinkedRefusal> linkedRefusal(const QString& message) {
   // A component of a design linked with its components (mitcad#2209): the
   // name read is "<name> is part of <design>, which" (mitcad#3617: the
   // owner whose source commands the notice offers).
-  static const QRegularExpression partOf(QStringLiteral(R"(^.+? is part of (.+), which$)"));
+  static const QRegularExpression partOf(QStringLiteral(R"(^(.+?) is part of (.+), which$)"));
   const QRegularExpressionMatch part = partOf.match(component);
-  const QString owner = part.hasMatch() ? part.captured(1).trimmed() : component;
-  return LinkedRefusal{component, match.captured(2).trimmed(), owner};
+  const QString owner = part.hasMatch() ? part.captured(2).trimmed() : component;
+  // And that component's own name (mitcad#3894).
+  const QString inner = part.hasMatch() ? part.captured(1).trimmed() : QString();
+  return LinkedRefusal{component, match.captured(2).trimmed(), owner, inner};
 }
 
 QString linkedFilePath(const QString& designFile, const QString& path) {

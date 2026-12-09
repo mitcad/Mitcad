@@ -505,7 +505,9 @@ fn paste_new_copies_the_component_with_its_history() {
     assert_eq!(doc.assembly().name(copy), "Part (1)");
     let copied: Vec<_> = doc.features().filter(|f| f.component == copy).collect();
     assert_eq!(copied.len(), 2);
-    assert_eq!(copied[0].name, "Sketch2");
+    // The copy's features keep their source's names (mitcad#3831).
+    assert_eq!(copied[0].name, "Sketch1");
+    assert_eq!(copied[1].name, "Extrude1");
     // The copy's extrude uses the copied sketch and its own parameters.
     let extrude_copy = copied[1].uid;
     let copy_body = BodyUid::new(extrude_copy, 0);

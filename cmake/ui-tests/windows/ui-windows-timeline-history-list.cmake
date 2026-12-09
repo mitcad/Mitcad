@@ -2,7 +2,9 @@
 # The timeline's History list (mitcad#2427): Preferences › Display ›
 # Timeline: History list puts the timeline under the Browser in the
 # Floating and the Docked layout; its rows in timeline order, the marker
-# dragged between them, a group folded, a sketch's eye, Rename in a row, and
+# dragged between them (its drags through offset planes, to a scrolling
+# list's edges, released outside it and ended by a modal dialog,
+# mitcad#3842), a group folded, a sketch's eye, Rename in a row, and
 # the strip back. The Linux test's shared input scripts
 # (tools/ui-timeline-history-list-test.sh).
 add_test(NAME app.ui-windows-timeline-history-list
@@ -11,4 +13,4 @@ add_test(NAME app.ui-windows-timeline-history-list
           -App "$<TARGET_FILE:mitcad>" -Cli "$<TARGET_FILE:mitcad-cli>"
           -Out "${CMAKE_BINARY_DIR}/ui-windows-timeline-history-list"
           -QtBin "$<TARGET_FILE_DIR:Qt6::Core>")
-set_tests_properties(app.ui-windows-timeline-history-list PROPERTIES TIMEOUT 420)
+set_tests_properties(app.ui-windows-timeline-history-list PROPERTIES TIMEOUT 720)

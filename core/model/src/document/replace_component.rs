@@ -2018,10 +2018,17 @@ fn origins_mut(def: &mut FeatureDef) -> Vec<OriginRefs<'_>> {
             OriginRefs::joint("a".to_owned(), &mut joint.a),
             OriginRefs::joint("b".to_owned(), &mut joint.b),
         ],
+        // With the slide's line (mitcad#3856).
         FeatureDef::AsBuiltJoint(joint) => joint
             .origin
             .iter_mut()
             .map(|o| OriginRefs::joint("origin".to_owned(), o))
+            .chain(
+                joint
+                    .slide_direction
+                    .iter_mut()
+                    .map(|o| OriginRefs::joint("slide direction".to_owned(), o)),
+            )
             .collect(),
         FeatureDef::ConstraintSet(set) => {
             let mut out = Vec::new();

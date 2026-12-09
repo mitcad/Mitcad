@@ -5,6 +5,7 @@
 # check-all sources: tools/ui-scripts/navigation-gesture-state.mitcad-ui
 # check-all sources: app/framework/MenuBarReveal.cpp app/framework/MenuBarReveal.hpp
 # check-all sources: app/platform/PrecisionTouchpad.hpp app/platform/PrecisionTouchpadReports.hpp
+# check-all sources: app/view/LeftRightChord.hpp
 # A press on the 3D view stays what it began as until its button is up
 # (mitcad#1571, #1572, #1573) through the real UI, the shared input script
 # tools/ui-scripts/navigation-gesture-state.mitcad-ui (also run by
@@ -20,7 +21,9 @@
 # ☰ menu and File (mitcad#2985). Three fingers slid orbit only where the
 # navigation's Three-finger scroll row says so (mitcad#3398), and so does a
 # Windows precision touchpad's slide decoded from synthesized contact
-# reports (mitcad#3624).
+# reports (mitcad#3624). The left and the right button held together orbit,
+# pan or zoom as a Custom table's Left + right drag row says, without a
+# pick or a menu, in either press and release order (mitcad#3864).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-navigation-gesture-state-test.sh
@@ -53,6 +56,8 @@ for chrome in floating docked; do
     "$chrome: a three-finger slide orbits only where its row says so (mitcad#3398)"
   ui_expect_log 'Touchpad three-finger navigation: decoded reports orbited with Orbit bound' \
     "$chrome: a touchpad's decoded three-finger slide orbits only where its row says so (mitcad#3624)"
+  ui_expect_log 'Left and right navigation: either press and release order orbited without a pick or a menu' \
+    "$chrome: the left and the right button together orbit, pan and zoom where their row says so (mitcad#3864)"
   ui_expect_log 'TestDriver: done' "$chrome: Ctrl released before a moved click, and F4 released elsewhere"
 done
 ui_finish 'UI navigation gesture state'

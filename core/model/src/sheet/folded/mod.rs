@@ -75,6 +75,9 @@ pub(crate) use seam::{corner_seam, rip};
 mod double_extend;
 // Where a flange's sizes are drawn while its panel is open (mitcad#3717).
 mod flange_sizes;
+// One side where a flange's trim continues the outline in a line
+// (mitcad#3877).
+mod sides;
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;

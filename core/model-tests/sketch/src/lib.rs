@@ -32,3 +32,6 @@ mod sketch_slot_construction_3321_tests;
 // A sketch's origin chosen on its plane: a face's centre, a vertex, an
 // edge's centre or a construction point (mitcad#3204).
 mod sketch_origin_3204_tests;
+// A sketch's own warnings acknowledged from the Sketch Palette: the sketch
+// query's feature_warnings and warnings_acknowledged (mitcad#3956).
+mod sketch_acknowledged_warnings_3956_tests;

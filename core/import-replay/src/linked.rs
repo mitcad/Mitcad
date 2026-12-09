@@ -162,6 +162,10 @@ pub struct Resolved {
     pub projections: Vec<Value>,
     /// Of them, those of other components (with a link).
     pub other: usize,
+    /// Of them, those of fixed curves that lie on a linked curve made a
+    /// projection and follow its edge too ([`lost_links`], mitcad#3771):
+    /// no linked curves of the file.
+    pub relinked: usize,
 }
 
 /// The import notes on a sketch's `linked` curves: those `resolved` as
@@ -178,7 +182,12 @@ pub(crate) fn notes(
     left: usize,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    let made = if used { resolved.projections.len() } else { 0 };
+    let relinked = if used { resolved.relinked } else { 0 };
+    let made = if used {
+        resolved.projections.len().saturating_sub(relinked)
+    } else {
+        0
+    };
     if made > 0 {
         out.push(format!(
             "{made} linked curves as projections{}",
@@ -187,6 +196,12 @@ pub(crate) fn notes(
             } else {
                 String::new()
             }
+        ));
+    }
+    if relinked > 0 {
+        out.push(format!(
+            "{relinked} fixed curves lying on linked curves follow the same edges (copies of \
+             earlier projections whose link the file lost)"
         ));
     }
     let rest = linked.saturating_sub(made);
@@ -564,6 +579,8 @@ pub(crate) fn resolve(
             let (start, end) = (e["start"].clone(), e["end"].clone());
             e["start"] = end;
             e["end"] = start;
+            let id = e["id"].clone();
+            turn_offsets_of(&mut parts.offsets, &id);
         }
         let mut projection = json!({"source": source.edge, "body": source.body.to_string(),
                                     "entities": refs});
@@ -574,6 +591,138 @@ pub(crate) fn resolve(
         out.projections.push(projection);
     }
     out
+}
+
+/// The offsets of the line `id` alone, which [`resolve`] turned: their side
+/// goes with it (mitcad#3766). An offset's side is to the left or the right
+/// of its source chain's direction, which for one curve is the curve's own
+/// (the sketch's `chain_directions`); a longer chain takes its direction
+/// from its order, whichever way its curves run, and keeps its side. The
+/// side was read on the file's line, so the offset of a linked line that
+/// the projection draws the other way round came out on the other side,
+/// twice its distance from where the file has it.
+fn turn_offsets_of(offsets: &mut [Value], id: &Value) {
+    for offset in offsets {
+        let alone = offset["curves"]
+            .as_array()
+            .is_some_and(|c| c.len() == 1 && c[0] == *id);
+        if alone {
+            let left = offset["left"].as_bool().unwrap_or(false);
+            offset["left"] = json!(!left);
+        }
+    }
+}
+
+/// Fixed curves of `parts` that the file keeps where a linked curve made a
+/// projection lies (mitcad#3771) follow that curve's edge too, as
+/// projections added to `resolved`. Such a curve is not linked in the file
+/// (its fixed flag set, its linked flag not) but lies exactly on the
+/// projection of the edge a linked curve of the same sketch follows: the
+/// file's copy of an earlier projection of that edge, whose link was lost
+/// when the edge was projected again (a sketch placed on its face anew
+/// projects the face's outline again, the earlier projections stay as
+/// fixed curves, and what was drawn on them still hangs on them). Kept
+/// fixed in place, the sketch's own curves that hang on it would stay
+/// where they were while the linked copy follows its edge (a vise's jaw
+/// outline, centred on the middle of such a line at the end of the face
+/// it lies on, stayed put when the face grew longer or moved, and the
+/// roundings at the jaw's end lost their edges). A fixed curve on no
+/// projected linked curve, or on several that follow different edges,
+/// stays as the file keeps it. `curves_of` as for [`resolve`].
+pub(crate) fn lost_links(
+    parts: &mut SketchParts,
+    frame: &SketchFrame,
+    edges: &[EdgeSource],
+    choices: &[Choice],
+    target: &[OccurrenceUid],
+    resolved: &mut Resolved,
+    curves_of: &mut dyn FnMut(&EdgeSource) -> Option<Vec<Curve3>>,
+) {
+    let projected: Vec<String> = resolved
+        .projections
+        .iter()
+        .flat_map(|p| p["entities"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    // Of them, those of edges (not of an earlier sketch's curve, mitcad#3767).
+    let of_edges: Vec<&str> = resolved
+        .projections
+        .iter()
+        .filter(|p| p["source"]["sketch"].is_null())
+        .flat_map(|p| p["entities"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    // The edges linked curves made projections follow, each once.
+    let mut followed: Vec<usize> = Vec::new();
+    for choice in choices {
+        let Some(k) = choice.chosen() else { continue };
+        let made = parts.entities[choice.entity]["id"]
+            .as_str()
+            .is_some_and(|id| of_edges.contains(&id));
+        if made && !followed.contains(&k) {
+            followed.push(k);
+        }
+    }
+    if followed.is_empty() {
+        return;
+    }
+    let mut curves: Vec<(usize, Vec<Curve3>)> = Vec::new();
+    for &k in &followed {
+        if let Some(c) = curves_of(&edges[k]) {
+            curves.push((k, c));
+        }
+    }
+    for i in 0..parts.entities.len() {
+        let e = &parts.entities[i];
+        let lost = e["type"].as_str().is_some_and(|t| t != "point")
+            && e["fixed"] == json!(true)
+            && e["reference"] != json!(true)
+            && e["id"]
+                .as_str()
+                .is_some_and(|id| !projected.iter().any(|p| p == id));
+        if !lost {
+            continue;
+        }
+        let on: Vec<(usize, Vec<String>, bool)> = curves
+            .iter()
+            .filter_map(|(k, c)| {
+                as_projection(&parts.entities, i, c, frame).map(|(refs, swap)| (*k, refs, swap))
+            })
+            .collect();
+        let [(k, refs, swap)] = on.as_slice() else {
+            if crate::tracing() && on.len() > 1 {
+                eprintln!(
+                    "import:   fixed {} lies on {} projected edges: kept fixed",
+                    parts.entities[i]["id"],
+                    on.len()
+                );
+            }
+            continue;
+        };
+        let source = &edges[*k];
+        let e = &mut parts.entities[i];
+        if *swap {
+            let (start, end) = (e["start"].clone(), e["end"].clone());
+            e["start"] = end;
+            e["end"] = start;
+        }
+        e["reference"] = json!(true);
+        if crate::tracing() {
+            eprintln!(
+                "import:   fixed {} lies on a linked curve's edge {}: follows it",
+                e["id"], source.edge
+            );
+        }
+        let mut projection = json!({"source": source.edge, "body": source.body.to_string(),
+                                    "entities": refs});
+        if let Some(path) = &source.path {
+            projection["link"] = link(path, target);
+            resolved.other += 1;
+        }
+        resolved.projections.push(projection);
+        resolved.relinked += 1;
+    }
 }
 
 /// A linked curve of the sketch as a curve of the sketch's plane (sketch
@@ -2400,7 +2549,183 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             None => curves,
         })
     }
+
+    /// The curves of the item's component's sketches before the marker
+    /// that a linked curve may follow (mitcad#3767, see
+    /// [`resolve_sketch_curves`]), each where its sketch last solved it.
+    pub(crate) fn sketch_curve_sources(&self, frame: &SketchFrame) -> Vec<SketchCurve> {
+        let mut out = Vec::new();
+        for entry in self.doc.features().take(self.doc.marker()) {
+            let mitcad_model::FeatureDef::Sketch(def) = &entry.def else {
+                continue;
+            };
+            if entry.suppressed || entry.component != self.component {
+                continue;
+            }
+            let Some(output) = self.doc.sketch_output(entry.uid) else {
+                continue;
+            };
+            for id in output.solved.curves.keys() {
+                let own = def
+                    .entities
+                    .iter()
+                    .find(|e| e.id == *id)
+                    .is_some_and(|e| !e.reference && !e.construction);
+                let Some(geometry) = self
+                    .doc
+                    .sketch_entity_curve(entry.uid, mitcad_model::sketch::Ref::Curve(*id))
+                else {
+                    continue;
+                };
+                out.push(SketchCurve::new(entry.uid, *id, own, geometry, frame));
+            }
+        }
+        out
+    }
 }
+
+/// A curve of an earlier sketch a linked curve may follow (mitcad#3767):
+/// the sketch, the curve's id there, whether it is the sketch's own curve
+/// (not reference or construction geometry), its geometry in the sketch's
+/// component's coordinates and the points of its projection onto the
+/// importing sketch's plane (sketch mm), to pass over the curves whose
+/// points are elsewhere quickly.
+#[derive(Debug, Clone)]
+pub struct SketchCurve {
+    pub sketch: mitcad_model::FeatureUid,
+    pub curve: EntityUid,
+    pub own: bool,
+    pub geometry: Curve3,
+    points: Vec<[f64; 2]>,
+}
+
+impl SketchCurve {
+    pub fn new(
+        sketch: mitcad_model::FeatureUid,
+        curve: EntityUid,
+        own: bool,
+        geometry: Curve3,
+        frame: &SketchFrame,
+    ) -> Self {
+        let mut counter = 0;
+        let points = entities(
+            &project(std::slice::from_ref(&geometry), frame),
+            &mut || {
+                counter += 1;
+                EntityUid(counter)
+            },
+        )
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EntityKind::Point { at } => Some(at),
+            _ => None,
+        })
+        .collect();
+        Self {
+            sketch,
+            curve,
+            own,
+            geometry,
+            points,
+        }
+    }
+}
+
+/// The linked curves of `parts` that no edge made a projection of but that
+/// are the projection of a curve of an earlier sketch (mitcad#3767), as
+/// projections of that curve (`{"source": {"sketch", "curve"}}`), added to
+/// `resolved`. The file links a sketch's curves to another sketch's as it
+/// links them to edges and stores no source either way: a storage bin's
+/// label sketch traces the rectangle the bin's pocket is cut from, whose
+/// edges a later rounding shortened on the body, so no edge follows the
+/// whole line and the label stayed where it was when the bin grew. A curve
+/// follows a sketch's curve when the curve and its points are where that
+/// curve projects (within [`EXACT`]) and it is the only such curve, the
+/// sketches' own curves before their reference and construction ones;
+/// every other curve is left as it was. Lines the projection draws the
+/// other way round are turned in `parts`.
+pub(crate) fn resolve_sketch_curves(
+    parts: &mut SketchParts,
+    frame: &SketchFrame,
+    sources: &[SketchCurve],
+    resolved: &mut Resolved,
+) -> usize {
+    let mut made: Vec<String> = resolved
+        .projections
+        .iter()
+        .flat_map(|p| p["entities"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    let mut count = 0;
+    for i in 0..parts.entities.len() {
+        let e = &parts.entities[i];
+        let Some(id) = e["id"].as_str() else {
+            continue;
+        };
+        let Some(keys) = e["type"].as_str().and_then(point_keys) else {
+            continue;
+        };
+        if e["reference"] != true || made.iter().any(|m| m == id) {
+            continue;
+        }
+        let Some(own_points) = keys
+            .iter()
+            .map(|k| point_at(&parts.entities, e[*k].as_str()?))
+            .collect::<Option<Vec<[f64; 2]>>>()
+        else {
+            continue;
+        };
+        let mut found: Vec<(&SketchCurve, Vec<String>, bool)> = Vec::new();
+        for source in sources {
+            let near = |p: &[f64; 2]| source.points.iter().any(|q| same_point(*p, *q, EXACT));
+            if !own_points.iter().all(near) {
+                continue;
+            }
+            let curves = std::slice::from_ref(&source.geometry);
+            if let Some((refs, swap)) = as_projection(&parts.entities, i, curves, frame) {
+                found.push((source, refs, swap));
+            }
+        }
+        if found.iter().any(|(s, _, _)| s.own) {
+            found.retain(|(s, _, _)| s.own);
+        }
+        let [(source, refs, swap)] = found.as_slice() else {
+            if crate::tracing() && !found.is_empty() {
+                eprintln!(
+                    "import:   linked {id} is where {} sketch curves project: kept fixed",
+                    found.len()
+                );
+            }
+            continue;
+        };
+        if crate::tracing() {
+            eprintln!(
+                "import:   linked {id} follows {}/c{} of an earlier sketch",
+                source.sketch, source.curve.0
+            );
+        }
+        let projection = json!({
+            "source": {"sketch": source.sketch.to_string(),
+                       "curve": format!("c{}", source.curve.0)},
+            "entities": refs,
+            "by_geometry": true,
+        });
+        made.extend(refs.iter().cloned());
+        if *swap {
+            let e = &mut parts.entities[i];
+            let (start, end) = (e["start"].clone(), e["end"].clone());
+            e["start"] = end;
+            e["end"] = start;
+        }
+        resolved.projections.push(projection);
+        count += 1;
+    }
+    count
+}
+
+#[cfg(test)]
+mod sketch_curve_tests;
 
 #[cfg(test)]
 mod tests {
@@ -2596,6 +2921,109 @@ mod tests {
         );
     }
 
+    /// mitcad#3766: a linked line drawn against its edge's direction is the
+    /// source of an offset of its own, 2 mm below it; the side was read on
+    /// the file's line (to its left, the line running from right to left).
+    /// The projection turns the line to run as its edge, and the offset's
+    /// side turns with it, so that the offset stays below the line rather
+    /// than going 2 mm above it. An offset of a chain of two keeps its side:
+    /// the chain's direction is its order's.
+    #[test]
+    fn the_offset_of_a_linked_line_the_projection_turns_keeps_its_side() {
+        let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y], "fixed": true, "reference": true});
+        let mut p = parts(vec![
+            point("p1", 10.0, 5.0),
+            point("p2", 0.0, 5.0),
+            json!({"id": "c3", "type": "line", "start": "p1", "end": "p2",
+                   "fixed": true, "reference": true}),
+            json!({"id": "p4", "type": "point", "at": [10.0, 3.0]}),
+            json!({"id": "p5", "type": "point", "at": [0.0, 3.0]}),
+            json!({"id": "c6", "type": "line", "start": "p4", "end": "p5"}),
+        ]);
+        p.linked = 1;
+        p.offsets = vec![
+            json!({"curves": ["c3"], "distance": 2.0, "left": true, "results": ["c6"]}),
+            json!({"curves": ["c3", "c7"], "distance": 1.0, "left": true, "results": ["c8", "c9"]}),
+        ];
+        let frame = SketchFrame::XY;
+        let edges = vec![line_edge(1, "E1", [0.0, 5.0, 0.0], [10.0, 5.0, 0.0], None)];
+        let c = choices(&p, &frame, &edges);
+        let r = resolve(&mut p, &frame, &edges, &c, &[], &mut curve_of);
+        assert_eq!(
+            r.projections,
+            vec![json!({"source": "E1", "body": "F1.b0", "entities": ["p2", "p1", "c3"]})]
+        );
+        assert_eq!(
+            (&p.entities[2]["start"], &p.entities[2]["end"]),
+            (&json!("p2"), &json!("p1"))
+        );
+        // Below the line, now running from left to right: its right.
+        assert_eq!(p.offsets[0]["left"], json!(false));
+        assert_eq!(p.offsets[1]["left"], json!(true));
+    }
+
+    /// mitcad#3771: a sketch on a face holds two copies of an edge of the
+    /// face's outline: a linked line, which follows the edge, and a fixed
+    /// line the file keeps unlinked at the same place (an earlier
+    /// projection whose link was lost; the sketch's own curves hang on
+    /// it). The fixed copy follows the same edge; a fixed line on an edge
+    /// no linked curve follows stays fixed.
+    #[test]
+    fn a_fixed_copy_of_a_projected_linked_curve_follows_its_edge() {
+        let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y]});
+        let reference = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y], "fixed": true, "reference": true});
+        let mut p = SketchParts {
+            entities: vec![
+                point("p1", 0.0, 0.0),
+                point("p2", 10.0, 0.0),
+                // The copy, drawn the other way round.
+                json!({"id": "c3", "type": "line", "start": "p2", "end": "p1", "fixed": true}),
+                reference("p4", 0.0, 0.0),
+                reference("p5", 10.0, 0.0),
+                json!({"id": "c6", "type": "line", "start": "p4", "end": "p5",
+                       "fixed": true, "reference": true}),
+                // Fixed on an edge, but no linked curve follows that edge.
+                point("p7", 0.0, 5.0),
+                point("p8", 10.0, 5.0),
+                json!({"id": "c9", "type": "line", "start": "p7", "end": "p8", "fixed": true}),
+            ],
+            linked: 1,
+            ..SketchParts::default()
+        };
+        let frame = at(1.6);
+        let edges = vec![
+            line_edge(1, "E1", [0.0, 0.0, 1.6], [10.0, 0.0, 1.6], None),
+            line_edge(1, "E2", [0.0, 5.0, 1.6], [10.0, 5.0, 1.6], None),
+        ];
+        let c = choices(&p, &frame, &edges);
+        let mut r = resolve(&mut p, &frame, &edges, &c, &[], &mut curve_of);
+        assert_eq!(r.projections.len(), 1, "{:?}", r.projections);
+        lost_links(&mut p, &frame, &edges, &c, &[], &mut r, &mut curve_of);
+        assert_eq!(r.projections.len(), 2, "{:?}", r.projections);
+        assert_eq!(r.relinked, 1);
+        assert_eq!(
+            r.projections[1],
+            json!({"source": "E1", "body": "F1.b0", "entities": ["p1", "p2", "c3"]})
+        );
+        // Turned to run as its edge, and reference geometry now.
+        assert_eq!(
+            (&p.entities[2]["start"], &p.entities[2]["end"]),
+            (&json!("p1"), &json!("p2"))
+        );
+        assert_eq!(p.entities[2]["reference"], json!(true));
+        assert_eq!(p.entities[8]["reference"], Value::Null);
+        // The notes count the file's linked curves apart from the copies.
+        assert_eq!(
+            notes(1, &r, true, true, 0, 0),
+            vec![
+                "1 linked curves as projections".to_owned(),
+                "1 fixed curves lying on linked curves follow the same edges (copies of earlier \
+                 projections whose link the file lost)"
+                    .to_owned(),
+            ]
+        );
+    }
+
     /// mitcad#3358: a groove's profile linked to a channel of another
     /// component, whose walls run along the sketch's normal: each line
     /// lies on the projections of both ends of one wall, two edges of one
@@ -2725,6 +3153,7 @@ mod tests {
         let resolved = Resolved {
             projections: vec![json!({}); 3],
             other: 2,
+            relinked: 0,
         };
         assert_eq!(
             notes(5, &resolved, true, true, 4, 0),

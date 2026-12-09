@@ -154,6 +154,7 @@ impl<K: Kernel> Document<K> {
             scale: None,
             uncut: Vec::new(),
             local: Vec::new(),
+            section_path: None,
         };
         let pixels = Pixels {
             center: spec.project(camera.target),

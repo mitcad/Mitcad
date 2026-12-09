@@ -209,12 +209,26 @@ pub enum Constraint {
     /// The gap between a circle (or arc) and a line (meant for a line the
     /// circle does not cross): the distance of its centre from the line
     /// minus its radius; with `far` (mitcad#2451) plus its radius, to the
-    /// circle's far side.
+    /// circle's far side. With `inside` (mitcad#3901), for a line that cuts
+    /// the circle: the depth of the cap across the line, the radius minus
+    /// the centre's distance on the cap's side (plus it once the centre is
+    /// across too). The cap is chosen when the dimension is added: an
+    /// arc's is on the side of the arc's middle, a circle's on the side
+    /// away from its centre, unless `left` says which (mitcad#3971).
     TangentDistance {
         circle: EntityId,
         line: EntityId,
         value: f64,
         far: bool,
+        inside: bool,
+        /// Inside: the side of the line the cap is on, left of the line's
+        /// direction from its first point to its second (`Some(true)`) or
+        /// right of it (`Some(false)`), whatever the geometry is when the
+        /// constraint is added. A full circle has nothing else that tells
+        /// its cap once a depth past the radius has taken its centre across
+        /// the line (mitcad#3971); None takes the cap from the geometry as
+        /// above. Not used without `inside`.
+        left: Option<bool>,
     },
     /// The gap between two circles or arcs (meant for concentric ones): the
     /// difference of their radii, on the side `b` is when the dimension is
@@ -510,6 +524,37 @@ pub enum Constraint {
         a: EntityId,
         b: EntityId,
         by: f64,
+    },
+    // Circles tangent to offsets of curves (mitcad#3847).
+    /// The circle or arc `circle` tangent to the offset of `curve` by
+    /// `left` (as [`Constraint::PointOnOffset`]'s): its centre on the
+    /// offset of `curve` by `left + side r`, `r` its radius and `side` 1 or
+    /// -1 (the side of the offset the circle is on, along the curve's left
+    /// normal), so that it touches the offset where its normal is the
+    /// curve's: `c = S(t) + (left + side r) n(t)`, at the parameter `at`
+    /// gives (the contact's).
+    TangentToOffset {
+        circle: EntityId,
+        curve: EntityId,
+        left: f64,
+        side: f64,
+        at: OffsetAt,
+    },
+    // Perpendicular to the offset of a curve (mitcad#3902).
+    /// The line `line` at right angles to the offset of `curve` by `left`
+    /// (as [`Constraint::PointOnOffset`] takes it, the offset itself not an
+    /// entity) where they meet: along the curve's normal at the place `at`
+    /// gives, the offset point there on the line. Where a
+    /// [`Constraint::PointOnOffset`] of the same curve and side holds a
+    /// point of the line (its end, or a point on it), the contact is that
+    /// point's: only the direction is added. Else the contact is free
+    /// along the curve as `at` says ([`OffsetAt::Along`] starting where the
+    /// offset is most nearly at right angles to the line and on it).
+    OffsetPerpendicular {
+        line: EntityId,
+        curve: EntityId,
+        left: f64,
+        at: OffsetAt,
     },
 }
 

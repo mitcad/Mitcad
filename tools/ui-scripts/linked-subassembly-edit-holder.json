@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The holder of tools/ui-linked-subassembly-edit-test.sh (mitcad#3894), run in the folder of sub.mitcad (tools/ui-scripts/linked-subassembly-edit-sub.json): a plate of its own (40 x 40 x 5 in the component Plate, 8000 mm3) and sub.mitcad linked with its components on it at z = 5 (its Bracket's cube 1000 mm3 and Pin's 8 mm3), its root under the Assembly preset."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Plate"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 40, "width": 40, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "insert_component", "path": "sub.mitcad", "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 5]]},
+  {"cmd": "set_policy", "component": "C0", "preset": "assembly"},
+  {"expect": {"bodies": 3, "world_volume": 9008}}
+]

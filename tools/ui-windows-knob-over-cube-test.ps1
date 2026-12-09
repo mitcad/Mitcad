@@ -121,6 +121,8 @@ $cube = Place 'Orientation cube top'
 Ui-Mark
 Ui-Step 'click the knob over the cube'   { Ui-ClickLogged 'Orientation cube top' }
 Ui-ExpectNew "$knob clicked without a drag: kept by the handle" 'the knob kept the click'
+# The click opens the value editor at the knob (mitcad#3828).
+Ui-ExpectNew 'Value box Fillet sets.0.radius opened: ' "the click opened Radius's value editor"
 Settle
 Start-Sleep -Milliseconds 1000
 Ui-Sync
@@ -136,6 +138,12 @@ if ((Ui-LogLines) | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 
 
 Write-Host '--- Without the handle the cube still turns the view'
 Ui-FocusMain
+# Esc first closes the value editor, its value as it was, and gives
+# Radius's panel field the keyboard (mitcad#3828).
+Ui-Mark
+Ui-Step 'close the value editor (Esc)'   { Ui-Key 'Escape' }
+Ui-ExpectNew 'Value box Fillet sets.0.radius closed: ' 'Esc closed the value editor'
+Settle
 Ui-Mark
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
 Ui-ExpectNew 'Command Fillet cancelled' 'the fillet cancelled' 30

@@ -63,6 +63,7 @@ CLASSES = [
     ("two contours intersect", "intersect each other"),
     ("chamfer wider than a face", "distance may be too large"),
     ("fillet too large", "radius may be too large"),
+    ("fillet too large", "no ball of the radius touches both faces, which"),
     ("corner: end", "cannot end the rounding at a vertex"),
     ("corner: join", "cannot join the roundings"),
     ("corner: in part", "only in part"),

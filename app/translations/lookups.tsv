@@ -1558,7 +1558,6 @@ QObject	Bevel edges or a face's edges; click a selected item to remove it; ✕ c
 QObject	Bevel every edge of a body, also the edges a later edit adds		-
 QObject	Bevels corners of the sheet through its thickness		-
 QObject	Bevels edges, each set of edges with its own size		-
-QObject	Bevels the corner of two lines		-
 QObject	Beyond the object (negative: short of it)		-
 QObject	Bill of Materials		-
 QObject	Binary		-
@@ -2190,7 +2189,6 @@ QObject	First		-
 QObject	First Angle		-
 QObject	First Axis		-
 QObject	First Curves		-
-QObject	First Line		-
 QObject	First Number		-
 QObject	First Offset		-
 QObject	First Profile		-
@@ -3318,7 +3316,6 @@ QObject	Second		-
 QObject	Second Axis		-
 QObject	Second Curves		-
 QObject	Second Face		-
-QObject	Second Line		-
 QObject	Second Moving Face		-
 QObject	Second Offset		-
 QObject	Second Profile		-

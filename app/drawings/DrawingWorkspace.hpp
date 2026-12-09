@@ -537,6 +537,10 @@ private:
   void setDirection(int view, const QString& direction);
   void viewMoved(int view, QPointF delta);
   void deleteView(int view);
+  // A local section of a view changed from the view's panel (mitcad#3854):
+  // Section View's Local Section takes the next click on a view across it
+  // as its depth (`depthOnly`), or its boundary drawn again on the view.
+  void startLocalEdit(int view, int index, bool depthOnly);
   // A sheet tab clicked (or chosen otherwise): its sheet shown.
   void switchSheet(int index);
   // Whether a key is one of the model's commands' shortcuts (`modelShortcut`).
@@ -668,7 +672,8 @@ private:
   // Paste (mitcad#3651): what Copy put on the clipboard onto the sheet
   // shown, its middle at `at` (sheet mm), else moved a little on the sheet
   // it came from (in place on another); the copies selected. Copies of
-  // another drawing or design are refused in words.
+  // another drawing or another design's drawing paste what holds there
+  // (mitcad#3893: the model refuses the rest in words).
   void pasteItems(std::optional<QPointF> at);
   // Whether the clipboard holds drawing items Paste takes.
   bool canPaste() const;
@@ -678,6 +683,13 @@ private:
   // name, to the user's or the project's library (`drawing`: the drawing
   // open, or another one's sheet row in the Drawings card).
   void saveTemplate(const QString& drawing, int sheet);
+  // Import Template… of a sheet tab's menu (mitcad#3855): a template file,
+  // or a DWG or DXF drawing of a template, checked by the model
+  // (`import_drawing_template` with `save` false), what it cannot keep
+  // shown, then saved under a name to the user's or the project's library;
+  // on the open drawing's sheet optionally used at once and its title
+  // block opened in the title block editor to finish it.
+  void importTemplate(const QString& drawing, int sheet);
   // The title block editor's panel (mitcad#1625).
   void fillTitleBlockPanel();
   // Done (`keep`: edit_drawing_title_block, the editor staying on when the
@@ -732,6 +744,16 @@ private:
   QElapsedTimer m_drawClock;
   QTimer* m_drawNoteTimer = nullptr;
   const DrawingToolDef* m_tool = nullptr;
+  // Section View's Local Section (mitcad#3854): the boundary drawn while
+  // its depth is still to be clicked on a view across it (and whether it
+  // waits for that click), and a local section changed from its view's
+  // panel: its view and index (-1: none), and whether only its depth is
+  // picked, else its boundary drawn again.
+  ToolPicks m_localBoundary;
+  bool m_localDepthPending = false;
+  int m_localView = 0;
+  int m_localIndex = -1;
+  bool m_localDepthOnly = false;
   // The annotation being re-attached (mitcad#3643; 0: none), the pick it
   // replaces, its view and type.
   int m_reattach = 0;

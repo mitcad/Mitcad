@@ -129,6 +129,30 @@ int autoselectTests() {
   enter(drawings);
   panel.setProfiles(AutoselectProfiles::read({{"eligible", false}}, QString()));
   check(panel.isHidden() && preview.isEmpty(), "consuming or suppressing the sketch clears preview and hides the box");
+
+  // A finished sketch's groups are offered, never selected (mitcad#3797),
+  // and with Show Autoselect after sketching off the window keeps the panel
+  // inactive in Solid idle mode too: a refresh with the groups keeps it
+  // hidden, its buttons change nothing, and the selection made in the view
+  // stays as it is; turned on again, the groups are offered, still without
+  // selecting any.
+  selected = {face};
+  selectionChanges = 0;
+  panel.setActive(true);
+  panel.setProfiles(profiles);
+  check(!panel.isHidden() && panel.available() && selected == Selection({face}) && selectionChanges == 0,
+        "the groups are offered without selecting any of them");
+  panel.setActive(false);
+  panel.setProfiles(profiles);
+  check(panel.isHidden() && !panel.available(), "with the preference off a refresh keeps Autoselect hidden");
+  drawings->click();
+  all->click();
+  clear->click();
+  check(selected == Selection({face}) && selectionChanges == 0,
+        "hidden Autoselect changes nothing and keeps the selection made in the view");
+  panel.setActive(true);
+  check(!panel.isHidden() && panel.available() && selected == Selection({face}) && selectionChanges == 0,
+        "turned on again the groups are offered, still selecting nothing");
   return failures;
 }
 MITCAD_UNIT_TEST(autoselectTests);

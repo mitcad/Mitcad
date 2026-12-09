@@ -68,6 +68,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // layout's (the Surface tab's Curves group).
   registry.add(curveOnFaceCommand(context));
   registry.add(offsetCurveCommand(context));
+  // Composite Curve (mitcad#3866): its place is the layout's (the Curves
+  // submenu, after Blend Curve).
+  registry.add(compositeCurveCommand(context));
 }
 
 } // namespace mitcad

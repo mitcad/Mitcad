@@ -37,3 +37,10 @@ mod equation_curve_parts_3590_tests;
 // Curve on Face, Offset Curve and an Intersection Curve of a plane and a
 // body (mitcad#3532).
 mod curves_on_faces_3532_tests;
+// Composite Curve: curves of sketches, edges and curve features joined
+// into one curve (mitcad#3866).
+mod composite_curve_3866_tests;
+// Composite Curve as a Loft's rail and center line, Pattern on Path's
+// path, a Sweep's rails and in Intersect; the join tolerance's two sides,
+// a crossing and ends too close to tell (mitcad#3904).
+mod composite_curve_consumers_3904_tests;

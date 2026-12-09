@@ -523,6 +523,72 @@ fn circular_pattern_copies_follow_their_original() {
 }
 
 #[test]
+fn circular_pattern_with_suppressed_instances_skips_them() {
+    // mitcad#3768: six instances over a full turn of a circle 20 mm above
+    // the fixed centre (90 degrees), instances 2 to 4 suppressed: the copies
+    // of instances 1 and 5 alone, at 150 and 30 degrees. MitCad's pattern
+    // skips the suppressed instances, and the copies follow the original.
+    let s3 = 3f64.sqrt();
+    let tau = std::f64::consts::TAU;
+    let points = vec![
+        gfixed("p0", 0.0, 0.0),
+        gpoint("p1", 0.0, 2.0),
+        gpoint("p2", -s3, 1.0),
+        gpoint("p3", s3, 1.0),
+    ];
+    let curves = vec![
+        gcircle("c0", "p1", 0.3),
+        gcircle("c1", "p2", 0.3),
+        gcircle("c2", "p3", 0.3),
+    ];
+    let dump = group_sketch_dump(
+        vec![
+            json!({"name": "d1", "expression": "20 mm", "value": 2.0, "unit": "mm"}),
+            json!({"name": "d6", "expression": "6", "value": 6.0, "unit": ""}),
+            json!({"name": "d7", "expression": "360 deg", "value": tau, "unit": "deg"}),
+        ],
+        points,
+        curves,
+        json!([{"id": "k0", "type": "CircularPatternConstraint",
+                "refs": {"entities": ["c0", "c1", "c2", "p0"]},
+                "props": {"centerPoint": "p0", "createdEntities": ["c1", "c2"],
+                          "quantity": param("d6", "6", 6.0, ""),
+                          "totalAngle": param("d7", "360 deg", tau, "deg"),
+                          "suppressedInstances": [2, 3, 4]}}]),
+        json!([{"id": "d0", "type": "SketchLinearDimension",
+                "parameter": param("d1", "20 mm", 2.0, "mm"),
+                "refs": {"entities": ["p0", "p1"]}}]),
+    );
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_parametric(&report);
+    let s = sketch_query(&doc);
+    let pattern = &s["patterns"][0];
+    assert_eq!(
+        (pattern["type"].clone(), pattern["count"].clone()),
+        (json!("circular"), json!(6)),
+        "{pattern}"
+    );
+    assert_eq!(
+        pattern["skipped"],
+        json!([[2, 0], [3, 0], [4, 0]]),
+        "{pattern}"
+    );
+    assert_eq!(pattern["copies"].as_array().unwrap().len(), 2, "{pattern}");
+    let left = point_at(&s, [-10.0 * s3, 10.0]);
+    let right = point_at(&s, [10.0 * s3, 10.0]);
+    doc.set_parameter_expression("d1", "30 mm", None).unwrap();
+    let s = sketch_query(&doc);
+    for (copy, x) in [(&left, -15.0 * s3), (&right, 15.0 * s3)] {
+        let p = at(&s, copy);
+        assert!(
+            (p[0] - x).abs() < 1e-6 && (p[1] - 15.0).abs() < 1e-6,
+            "{p:?}"
+        );
+    }
+}
+
+#[test]
 fn rectangular_pattern_with_a_negative_distance() {
     // A circle at the fixed origin and its copies 20 and 40 mm to the left
     // (direction +x, distance -20 mm).
@@ -1232,5 +1298,75 @@ fn an_ellipse_held_horizontal_and_a_line_parallel_to_it() {
     assert!(
         (m[0] - c[0] - 40.0).abs() < 1e-6 && (m[1] - c[1]).abs() < 1e-6,
         "{c:?} {m:?}"
+    );
+}
+
+/// mitcad#3768: a linked line of a second sketch, before any body, lies on
+/// a line of the first sketch (the same plane): it comes in as the
+/// projection of that line and follows the first sketch's dimension, and
+/// the second sketch's own line drawn from its end goes with it.
+#[test]
+fn a_linked_curve_on_an_earlier_sketchs_curve_follows_it() {
+    let plane = json!({"kind": "construction_plane", "name": "XY", "origin": "XY"});
+    let identity = json!({"sketch_to_model": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0],
+                                              [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]});
+    let mut linked = gline("c0", "p0", "p1");
+    linked["isLinked"] = json!(true);
+    linked["isReference"] = json!(true);
+    linked["isFixed"] = json!(true);
+    let dump = dump(json!({
+        "schema": "mitcad-f3d-dump", "schema_version": 2,
+        "source": {"mode": "f3d_stream", "file": "linked.f3d"},
+        "parameters": {"model": [
+            {"name": "d1", "expression": "40 mm", "value": 4.0, "unit": "mm"},
+            {"name": "d2", "expression": "20 mm", "value": 2.0, "unit": "mm"}]},
+        "timeline": {"items": [
+            {"index": 0, "name": "Sketch1", "objectType": "Sketch", "detail": {
+                "referencePlane": plane, "model_frame": identity,
+                "points": [gfixed("p0", 0.0, 0.0), gpoint("p1", 4.0, 0.0)],
+                "curves": [gline("c0", "p0", "p1")],
+                "constraints": [
+                    {"id": "k0", "type": "HorizontalConstraint", "refs": {"entities": ["c0"]}}],
+                "dimensions": [{"id": "d0", "type": "SketchLinearDimension",
+                                "parameter": param("d1", "40 mm", 4.0, "mm"),
+                                "refs": {"entities": ["p0", "p1"]}}]}},
+            {"index": 1, "name": "Sketch2", "objectType": "Sketch", "detail": {
+                "referencePlane": plane, "model_frame": identity,
+                "points": [gpoint("p0", 0.0, 0.0), gpoint("p1", 4.0, 0.0),
+                           gpoint("p2", 4.0, 2.0)],
+                "curves": [linked, gline("c1", "p1", "p2")],
+                "constraints": [
+                    {"id": "k0", "type": "VerticalConstraint", "refs": {"entities": ["c1"]}}],
+                "dimensions": [{"id": "d0", "type": "SketchLinearDimension",
+                                "parameter": param("d2", "20 mm", 2.0, "mm"),
+                                "refs": {"entities": ["p1", "p2"]}}]}}]}
+    }));
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    for item in &report.items {
+        assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    }
+    assert!(
+        report.items[1]
+            .note
+            .as_deref()
+            .is_some_and(|n| n.contains("1 linked curves as projections")),
+        "{}",
+        report.text()
+    );
+    let second = |doc: &Document<MockKernel>| -> Value {
+        serde_json::from_str(&doc.query(r#"{"query": "sketch", "uid": "F2"}"#).unwrap()).unwrap()
+    };
+    let s = second(&doc);
+    let projections = s["projections"].as_array().expect("projections");
+    assert_eq!(projections.len(), 1, "{s}");
+    assert_eq!(projections[0]["source"]["sketch"], "F1", "{s}");
+    let end = point_at(&s, [40.0, 20.0]);
+    doc.set_parameter_expression("d1", "60 mm", None).unwrap();
+    let s = second(&doc);
+    let p = at(&s, &end);
+    assert!(
+        (p[0] - 60.0).abs() < 1e-6 && (p[1] - 20.0).abs() < 1e-6,
+        "{p:?}"
     );
 }

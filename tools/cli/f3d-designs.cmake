@@ -335,7 +335,30 @@ set(designs
     # rounding (41.75 mm³ taken away, the file 3.2757) and fell back; the
     # ball rolls on the ring's outer edge now (port patch 3689), as the
     # file's does. Every item parametric, the replay the stored bodies.
-    "b73d0e72|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18|||1e-4")
+    "b73d0e72|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18|||1e-4"
+    # A cabinet assembly of five documents of its own beside it (14 items,
+    # mitcad#3937): a captured position (#3), a rigid group (#9) and four
+    # assembly relationships (#5, #7, #10, #13) between a rail, a spacer
+    # and parts inside a sub-assembly. The relationships' rows were
+    # measured where the replay had the occurrences before each item: the
+    # part inside the sub-assembly where the file places it at its end, the
+    # rail where the earlier captured position holds it, every row between
+    # them 254 mm off (two items partial, two left out). They are measured
+    # where the file places both sides right after the item now: all 12
+    # rows constraints, none on fixed geometry; their flips and offset
+    # signs are chosen there (inferred). The inserts and the pattern place
+    # occurrences, two rigid groups move nothing of their own (skipped).
+    "57d68164|#3,#5,#7,#9,#10,#13|#5,#7,#10,#13"
+    # A plate with a boss under it whose foot is rounded with 2 (25 items,
+    # mitcad#3944, the fifth link of the fillet and chamfer fallback chain):
+    # the foot's rounding touches the plate's bottom exactly where the
+    # outline's edge runs, splitting it there. The outline rounded with 0.5
+    # (#21) was refused as a rounding running into material standing in its
+    # band (0 from the edge) and fell back; the ball rolls on over the foot's
+    # rounding now, the geometry kernel's own rounding, tried once first
+    # where the material in the band has only rounded feet touching the
+    # edge. Every item parametric.
+    "3a5fe9db|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24|||1e-4")
 
 # Seconds as the trace gives them (two decimals) in hundredths.
 function(hundredths seconds out)

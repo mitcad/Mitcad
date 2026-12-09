@@ -42,17 +42,15 @@ key Down
 wait-log '^Keyboard Shortcuts row: Keyboard and Mouse Overview \| [^|]+ \| \(none\)$'
 key Return
 wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
-key g
-key l
-# No Enter: the pause after L ends the recording.
+key g l
+# The pause after L ends the recording.
 wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = G, L$'
 expect-no-log '^Keyboard Shortcuts recording ended by Enter$'
 # Esc while recording keeps the key the row had.
 mark
 key Return
 wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
-key x
-key Escape
+key x Escape
 wait-log '^Keyboard Shortcuts recording cancelled$'
 wait-log '^Keyboard Shortcuts row: Keyboard and Mouse Overview \| [^|]+ \| G, L$'
 expect-no-log '^Keyboard Shortcuts key: '
@@ -60,9 +58,7 @@ expect-no-log '^Keyboard Shortcuts key: '
 mark
 key Return
 wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
-key g
-key l
-key Return
+key g l Return
 wait-log '^Keyboard Shortcuts recording ended by Enter$'
 wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = G, L$'
 mark
@@ -90,6 +86,8 @@ wait-log '^Shortcut overview: [0-9]+ command shortcuts$'
 focus-dialog '^Keyboard and Mouse Overview$'
 
 # 3. The cheat sheet: Save as PDF… and Print….
+# Start the file picker in the test's own export directory.
+set-setting fileDialogs/export '${MITCAD_TEST_WORK}'
 mark
 button '.*' shortcutOverviewSavePdf
 focus-dialog '^Save Keyboard and Mouse Overview as PDF$'
@@ -120,9 +118,7 @@ key Down
 wait-log '^Keyboard Shortcuts row: Keyboard and Mouse Overview \| [^|]+ \| G, L$'
 key Return
 wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
-key e
-key x
-key Return
+key e x Return
 wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = E, X$'
 focus-widget shortcutSearch
 key Return
@@ -151,9 +147,7 @@ key Down
 wait-log '^Keyboard Shortcuts row: 2-Point Rectangle \| [^|]+ \| R$'
 key Return
 wait-log '^Keyboard Shortcuts recording: 2-Point Rectangle \| '
-key g
-key r
-key Return
+key g r Return
 wait-log '^Keyboard Shortcuts key: 2-Point Rectangle \| [^|]+ = G, R$'
 focus-widget shortcutSearch
 key Ctrl+a
@@ -162,9 +156,7 @@ key Down
 wait-log '^Keyboard Shortcuts row: 2-Point Rounded Rectangle \| [^|]+ \| \(none\)$'
 key Return
 wait-log '^Keyboard Shortcuts recording: 2-Point Rounded Rectangle \| '
-key g
-key r
-key r
+key g r r
 # The third key ends the recording.
 wait-log '^Keyboard Shortcuts key: 2-Point Rounded Rectangle \| [^|]+ = G, R, R$'
 mark

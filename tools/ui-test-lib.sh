@@ -470,7 +470,7 @@ ui_fail() {
 # pick had worked, to fail later at an unrelated step (mitcad#3688). There
 # ui_fail_begin sends the report to stderr, and ui_fail_end signals the
 # test's shell (USR1, which exits with status 1) before the subshell exits.
-ui_in_subshell() { [ "${BASHPID:-$$}" != "$$" ]; }
+ui_in_subshell() { [ "${BASH_SUBSHELL:-0}" -gt 0 ]; }
 ui_fail_begin() {
   if ui_in_subshell; then exec >&2; fi
 }

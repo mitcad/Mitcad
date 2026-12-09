@@ -899,3 +899,60 @@ fn an_extrusion_from_a_cylindrical_face_comes_in_as_a_feature() {
         "{asked:?}"
     );
 }
+
+/// An extrusion whose profiles the file takes from two sketches on one
+/// plane (mitcad#3770: a cut of a hinge slot drawn in each of two
+/// sketches). The decoder names the last profile source's sketch and lists
+/// the first source's loops, and since mitcad#3770 each source's sketch and
+/// loops (`_f3d_profile_sources`): the extrusion's profile is the small
+/// rectangle of each sketch, as one profile of their curves
+/// (`profile_curves`), the named sketch first.
+#[test]
+fn profiles_of_two_sketches_come_in_as_one_profile_of_their_curves() {
+    let items = decoded_small_rectangle();
+    let loops = items[1]["detail"]["_f3d_profile_loops"].clone();
+    // The second sketch: the same rectangles 3 cm further along y.
+    let mut second = items[0].clone();
+    second["index"] = json!(1);
+    second["name"] = json!("Sketch2");
+    for p in second["detail"]["points"].as_array_mut().unwrap() {
+        p["xyz"][1] = json!(p["xyz"][1].as_f64().unwrap() + 3.0);
+    }
+    for c in second["detail"]["curves"].as_array_mut().unwrap() {
+        for end in ["startPoint", "endPoint"] {
+            c["geometry"][end][1] = json!(c["geometry"][end][1].as_f64().unwrap() + 3.0);
+        }
+    }
+    let mut extrusion = extrude(2, 1, "NewBodyFeatureOperation", "d2");
+    extrusion["detail"]["profile"][0]["sketch"] = json!("Sketch2");
+    extrusion["detail"]["_f3d_profile_loops"] = loops.clone();
+    extrusion["detail"]["_f3d_profile_sources"] = json!([
+        {"sketch": "Sketch1", "sketch_timeline_index": 0, "loops": loops},
+        {"sketch": "Sketch2", "sketch_timeline_index": 1, "loops": loops}
+    ]);
+    let items = vec![items[0].clone(), second, extrusion];
+    let mut doc = Document::new(TestKernel::default());
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    assert_eq!(
+        report.items[2].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    let def: Value =
+        serde_json::from_str(&doc.query(r#"{"query": "feature", "uid": "F3"}"#).unwrap()).unwrap();
+    let small = json!(["c13", "c14", "c15", "c16"]);
+    assert_eq!(
+        def["def"]["profile_curves"],
+        json!([{"sketch": "F2", "curves": small}, {"sketch": "F1", "curves": small}]),
+        "{def}"
+    );
+    assert!(def["def"].get("profiles").is_none(), "{def}");
+    assert_eq!(def["def"]["extent"]["distance"], "d2", "{def}");
+    assert_eq!(doc.status(FeatureUid(3)).and_then(|s| s.error()), None);
+}

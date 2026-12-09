@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: MIT
+# A pick on Fillet's preview in an edit of the reported design of GitHub
+# mitcad/Mitcad#1334 (mitcad#3827), run by
+# tools/ui-fillet-slope-edge-reported-test.sh: two bodies; Body2 (F6.b0)
+# has an 8 mm plate joined to it (a mirrored copy of Extrude5's profile,
+# Mirror2 F15) whose top runs flat, down a slope (the profile's line c32)
+# and on to a hook. Fillet3 (F20), the last feature, rounds Body2 with two
+# Edge Sets of 4 mm: Set 1 the hook wall's (c28) two edges, Set 2 the
+# slope's edge on the plate's near side (its start face). Seen from the
+# side the design opens with, the slope's far edge (between c32 and the
+# plate's end face) is where the slope meets the background. The plate's
+# end face lies flush with Body2's mirrored side face (F12:inst1(F6:side(
+# c10…))): the body before Fillet3 keeps them apart, Fillet3's result
+# (the preview) joins them under the side face's name, so the far edge is
+# named between that face and c32 there.
+#   1. Fillet3 edited from the timeline: its preview is drawn, Set 2 ›
+#      Edges activated, and the slope's far edge clicked where the preview
+#      shows it, without Ctrl: it joins Set 2 as the edge of the body
+#      before the fillet (no "not taken"), once. The preview's edge,
+#      named between other faces, used to be refused (and left out of the
+#      pick places): its origin was looked up by name only.
+#   2. Ctrl held hides the preview: a Ctrl+click on the same edge of the
+#      part's own body takes it out again (the same entry), a second puts
+#      it back, a third takes it out; released, the preview is drawn again.
+#   3. The reported case: the far edge clicked while the preview is still
+#      computed (Tangent Chain turned off, its preview held by the test's
+#      worker gate). The view takes no pick while a job runs, and that
+#      click used to be lost without a word; now it is kept and, once the
+#      preview has ended, taken where it was: the far edge joins Set 2.
+#      Tangent Chain turned on again.
+#   OK keeps Set 1's two edges and Set 2's two, by the names the body
+#   before Fillet3 gives them.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Fillet3 edited: its two sets previewed.
+mark
+dblclick-logged '^Timeline Fillet3 at '
+expect-log '^Editing F20 with Fillet'
+wait-log '^Preview Fillet: ' 120
+wait-idle 120
+expect-log '^Preview Fillet: ok'
+
+# Set 2 › Edges, then the slope's far edge on the preview, no Ctrl held.
+mark
+click-logged '^Panel Fillet input sets[.]1[.]edges at [0-9]+,[0-9]+$'
+wait-idle 30
+mark
+click-pick 'edge F6[.]b0/E\{(?:F12:inst1\(F6:side\(c10\[c1[+]c2[+]c19,c24\]\)\)|F15:inst1\(F14:end\([^|;]*)\|F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\}(?:#[0-9]+)? at '
+wait-log '^Fillet Edges: 2 edges \[edge E\{F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\|F15:inst1\(F14:start\([^;]*\} of F6[.]b0 in O1; edge E\{(?:F12:inst1\(F6:side\(c10\[c1[+]c2[+]c19,c24\]\)\)|F15:inst1\(F14:end\([^|;]*)\|F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\}(?:#[0-9]+)? of F6[.]b0 in O1\]$' 30
+expect-no-log ' not taken: '
+wait-log '^Preview Fillet: ' 120
+wait-idle 120
+
+# 2. Ctrl held: the part's own edges. The same edge clicked takes its
+# entry out (the preview's edge was that edge), clicked again puts it
+# back, a third time takes it out.
+mark
+key-down ctrl
+expect-log '^Preview hidden [(]Ctrl held[)]$'
+mark
+click-pick 'edge F6[.]b0/E\{(?:F12:inst1\(F6:side\(c10\[c1[+]c2[+]c19,c24\]\)\)|F15:inst1\(F14:end\([^|;]*)\|F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\}(?:#[0-9]+)? at ' ctrl
+wait-log '^Fillet Edges: 1 edge \[edge E\{F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\|F15:inst1\(F14:start\(' 30
+wait-idle 120
+mark
+click-pick 'edge F6[.]b0/E\{(?:F12:inst1\(F6:side\(c10\[c1[+]c2[+]c19,c24\]\)\)|F15:inst1\(F14:end\([^|;]*)\|F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\}(?:#[0-9]+)? at ' ctrl
+wait-log '^Fillet Edges: 2 edges ' 30
+expect-no-log ' not taken: '
+wait-idle 120
+mark
+click-pick 'edge F6[.]b0/E\{(?:F12:inst1\(F6:side\(c10\[c1[+]c2[+]c19,c24\]\)\)|F15:inst1\(F14:end\([^|;]*)\|F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\}(?:#[0-9]+)? at ' ctrl
+wait-log '^Fillet Edges: 1 edge \[' 30
+wait-idle 120
+mark
+key-up ctrl
+expect-log '^Preview shown [(]Ctrl released[)]$'
+# The preview computed while Ctrl was held is drawn again, not computed anew.
+expect-log '^Preview bodies: .*F6[.]b0'
+wait-idle 120
+
+# 3. The far edge clicked while the preview computes: kept, and taken once
+# the preview has ended.
+capture-pick-place far 'edge F6[.]b0/E\{(?:F12:inst1\(F6:side\(c10\[c1[+]c2[+]c19,c24\]\)\)|F15:inst1\(F14:end\([^|;]*)\|F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\}(?:#[0-9]+)?$'
+mark
+hold-model-preview true
+click-logged '^Panel Fillet input tangent_chain at [0-9]+,[0-9]+$'
+wait-log '^Computing preview started' 30
+expect-model-busy true
+click-at-now ${far_x} ${far_y}
+wait-log '^Click while the model computes: taken once it is done$' 10
+expect-model-busy true
+expect-no-log '^Fillet Edges: '
+mark
+hold-model-preview false
+wait-log '^Click while the model computed: taken, edge E\{' 60
+wait-log '^Fillet Edges: 2 edges \[edge E\{F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\|F15:inst1\(F14:start\([^;]*\} of F6[.]b0 in O1; edge E\{(?:F12:inst1\(F6:side\(c10\[c1[+]c2[+]c19,c24\]\)\)|F15:inst1\(F14:end\([^|;]*)\|F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\}(?:#[0-9]+)? of F6[.]b0 in O1\]$' 30
+expect-no-log ' not taken: '
+wait-log '^Preview Fillet: ' 120
+wait-idle 120
+mark
+click-logged '^Panel Fillet input tangent_chain at [0-9]+,[0-9]+$'
+wait-log '^Preview Fillet: ' 120
+wait-idle 120
+
+# OK keeps both sets, Set 2 with the slope's two edges.
+mark
+button '^OK$'
+wait-log '^Edited F20' 120
+wait-idle 120
+expect-model-text '{"query": "feature", "uid": "F20"}' 'def.sets.0.edges' '^\["E\{F15:inst1\(F14:end\([^"]*\)\)\|F15:inst1\(F14:side\(c28\[c26,c30\]\)\)\}","E\{F15:inst1\(F14:side\(c28\[c26,c30\]\)\)\|F15:inst1\(F14:start\([^"]*\)\)\}"\]$'
+expect-model-text '{"query": "feature", "uid": "F20"}' 'def.sets.1.edges' '^\["E\{F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\|F15:inst1\(F14:start\([^"]*\)\)\}","E\{(?:F12:inst1\(F6:side\(c10\[c1[+]c2[+]c19,c24\]\)\)|F15:inst1\(F14:end\([^|;]*)\|F15:inst1\(F14:side\(c32\[c30,c34\]\)\)\}"\]$'
+expect-model-text '{"query": "feature", "uid": "F20"}' 'def.sets.1.tangent_chain' '^(true|null)$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

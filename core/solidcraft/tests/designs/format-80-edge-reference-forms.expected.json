@@ -1,0 +1,13 @@
+{
+  "comment": "Worked out by hand (mitcad#3979). Base 20 x 10 x 10 (2000). Across: square to Base's bottom front edge (along x), through (25, 5, 5), past the edge's end: the plane x = 25; Base mirrored on it is AcrossCopy, x 30 to 50 (2000). Rod: a 10 x 10 rectangle ended by a half circle of radius 5 about (10, 25), y 20 to 30, extruded 4 ((100 + 12.5 pi) x 4 = 557.079633). Chained: a plane along the tangent chain of Rod's top edge at (5, 20, 4): the line, the half circle and the other line (the closing line meets them at corners), 20 + 5 pi long; halfway is the half circle's middle (15, 25, 4), where the chain runs along y: the plane y = 25. Base mirrored on it is ChainCopy, y 40 to 50 (2000). Without the chain, halfway along the picked line alone would be x = 5.",
+  "body_count": 4,
+  "total": {"volume_mm3": 6557.079633},
+  "bbox": {"min": [0, 0, 0], "max": [50, 50, 10]},
+  "bodies": [
+    {"name": "Base", "volume_mm3": 2000, "bbox": {"min": [0, 0, 0], "max": [20, 10, 10]}},
+    {"name": "AcrossCopy", "volume_mm3": 2000, "bbox": {"min": [30, 0, 0], "max": [50, 10, 10]}},
+    {"name": "Rod", "volume_mm3": 557.079633, "bbox": {"min": [0, 20, 0], "max": [15, 30, 4]}},
+    {"name": "ChainCopy", "volume_mm3": 2000, "bbox": {"min": [0, 40, 0], "max": [20, 50, 10]}}
+  ],
+  "valid": true
+}

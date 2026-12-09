@@ -8,7 +8,10 @@
 //! The pieces come in order along a planar tool's normal (else in geometric
 //! order): the first keeps the body (its id and name), the others become new
 //! bodies of the split (`<split>.b0`, ...), named `Body<n>` like new bodies;
-//! later evaluations keep the pieces' ids (`pieces.rs`, mitcad#408).
+//! later evaluations keep the pieces' ids (`pieces.rs`, mitcad#408). With a
+//! single plane tool a piece alone on its side of the plane continues the
+//! piece remembered on that side, however much its size changed
+//! (mitcad#3846).
 //! The cut faces are `<split>:split`, after a face tool
 //! `<split>:split(<tool face>)`; split faces of the body get `#k`.
 //!
@@ -310,9 +313,12 @@ impl<K: Kernel> Evaluate<K> for SplitBodyDef {
                 output.changes.push(BodyChange::Remove(body));
                 continue;
             }
-            // The pieces' ids (mitcad#408); none left for the body removes
-            // it.
-            let named = ctx.piece_ids(body, pieces);
+            // The pieces' ids (mitcad#408), by their sides of a single
+            // plane tool (mitcad#3846); none left for the body removes it.
+            let named = match plane {
+                Some(plane) => ctx.piece_ids_by_sides(body, pieces, plane),
+                None => ctx.piece_ids(body, pieces),
+            };
             if !named.iter().any(|(id, _)| *id == body) {
                 output.changes.push(BodyChange::Remove(body));
             }

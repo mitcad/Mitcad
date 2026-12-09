@@ -18,6 +18,7 @@ fi
 . "$here/ui-macos-lib.sh"
 . "$here/ui-language-start-log.sh"
 ui_init "$1" "$2"
+ui_fixture_documents
 locale=$3
 smoke="$here/ui-scripts/language-$locale.mitcad-ui"
 case "$locale" in

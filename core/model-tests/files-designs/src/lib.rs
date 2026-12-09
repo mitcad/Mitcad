@@ -35,3 +35,6 @@ mod slider_return_on_release_reported_2812_tests;
 // The sketch rebuilt from the screenshots of GitHub mitcad/Mitcad#859: one
 // Trim click removes the circle's cap and keeps the chord (mitcad#3042).
 mod sketch_trim_cap_reported_3042_tests;
+// The reporter's design of GitHub mitcad/Mitcad#1344: Perpendicular between
+// a line and a fit point spline at their Coincident (mitcad#3902).
+mod sketch_perpendicular_spline_reported_3902_tests;

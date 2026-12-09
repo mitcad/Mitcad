@@ -19,6 +19,7 @@
 #include <initializer_list>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -94,7 +95,9 @@ Choices millSetups(const QJsonObject& data) {
 // The router bits of the setup's machine, after the choice that lets the
 // model take the one like the Router Edge's.
 Choices routerTools(const QJsonObject& data, int setup) {
-  Choices choices{qMakePair(kItsBit, QStringLiteral("The Router Edge's bit"))};
+  // In the interface language: the panel shows this list as it is
+  // (mitcad#3938); the machine's bits under their names.
+  Choices choices{qMakePair(kItsBit, QCoreApplication::translate("Choice", "The Router Edge's bit"))};
   const QJsonArray tools = machineOf(data, str(setupOf(data, setup), "machine"))
                                .value(QStringLiteral("tools"))
                                .toObject()

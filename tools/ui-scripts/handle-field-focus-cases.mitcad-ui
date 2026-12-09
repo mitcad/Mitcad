@@ -1,0 +1,393 @@
+# SPDX-License-Identifier: MIT
+# Numeric handles' keyboard handoff and value editor, the cases beyond
+# tools/ui-handle-field-focus-test.sh (mitcad#3917, follow-up of mitcad#3828;
+# GitHub mitcad/Mitcad#1322 and #1325), on the design
+# handle-field-focus-cases.json makes: a box (F1.b0), a 20 x 10 mm
+# rectangle beside it on XY (F2) and the user parameter plate = 8 mm. Run
+# by tools/ui-handle-field-focus-cases-test.sh in the Floating and the
+# Docked layout with
+# MITCAD_TEST_INPUT_STATE="solid.extrude:start_offset=disabled;solid.extrude:distance2=folded":
+# Extrude's Offset field disabled, its Distance 2 in a section folded at
+# the start (no command has such a handle of its own today).
+#   1. Extrude at zero: a click on the Distance arrow opens the editor
+#      with 0 mm (Esc keeps it); the arrow dragged from zero gives the
+#      Distance field the keyboard, its text selected (typing replaces it).
+#   2. A signed distance: -5 mm typed in the editor and Enter; the arrow
+#      dragged on below the start gives the field a negative value and the
+#      keyboard.
+#   3. The editor's parameter tools: "pla" lists plate, Enter puts it in,
+#      Enter keeps it; "rib", Add User Parameter (the list's first row), 12
+#      in its dialog, Create: rib is made and put in, the editor still
+#      open; Enter keeps it.
+#   4. Offset's field disabled: its arrow's drag leaves the keyboard where
+#      it is, its click opens no editor.
+#   5. Two Sides: Distance 2's arrow dragged opens its folded section and
+#      its field takes the keyboard.
+#   6. A modal dialog (as a long computation's progress shows) opens while
+#      the Distance arrow is held: the drag ends there and no field takes
+#      the keyboard; the next drag hands it over as before.
+#   7. Surface Extrude, Symmetric: either arrow's drag gives Distance the
+#      keyboard, either arrow's click opens Distance's editor; Two Sides:
+#      the second arrow's drag and click are Distance 2's.
+#   8. Revolve, Two Sides: the Angle 2 ring's drag gives Angle 2's field
+#      the keyboard, its click opens its editor (25 kept as 25°).
+#   9. Move/Copy's Free Move: the X arrow's drag gives X Distance the
+#      keyboard, its click opens the X Distance editor.
+#  10. Box on the box's front face: the placement's Offset arrow, shown
+#      while its field is folded under More (zero), opens no editor.
+expect-ever 'View area' 30
+wait-idle 30
+expect-ever '^Test input state: solid[.]extrude start_offset disabled$' 10
+expect-ever '^Test input state: solid[.]extrude distance2 folded$' 10
+command view.iso
+command view.fit
+wait-idle 30
+
+# --- 1. Extrude at zero.
+mark
+command solid.extrude
+wait-log '^Command Extrude started' 30
+wait-log '^Extrude Profiles: 1 profile' 30
+wait-log '^Manipulator Extrude distance at ' 30
+wait-idle 30
+expect-ever '^Panel Extrude section Test section folded at the start$' 10
+expect-ever '^Panel Extrude input start_offset disabled$' 10
+mark
+click-logged '^Manipulator Extrude distance at '
+wait-log '^Manipulator Extrude distance clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Extrude distance opened: 0 mm at ' 10
+wait-log '^Value box Extrude distance placed .*: inside the 3D View, clear of the panels over it, clear of the value boxes$' 10
+wait-log '^Panel Extrude label distance highlighted: Distance' 10
+key Escape
+wait-log '^Value box Extrude distance closed: 0 mm$' 10
+wait-log '^Panel Extrude label distance unhighlighted: ' 10
+wait-log '^Value box Extrude distance: its panel field has the keyboard$' 10
+expect-no-log '^Command Extrude cancelled'
+wait-idle 30
+mark
+drag-from '^Manipulator Extrude distance at ' 0 -30
+wait-log '^Manipulator Extrude distance dragged to ' 30
+wait-log '^Panel Extrude: the drag of distance gives its field the keyboard: ' 30
+wait-idle 30
+type '8 mm'
+wait-log '^Panel field distance: 8 mm$' 10
+wait-log '^Preview Extrude: ok' 60
+wait-idle 30
+
+# --- 2. A signed distance.
+mark
+click-logged '^Manipulator Extrude distance at '
+wait-log '^Value box Extrude distance opened: 8 mm at ' 10
+key ctrl+a
+type '-5 mm'
+wait-log '^Extrude Distance: -5 mm = -5' 10
+key Return
+wait-log '^Value box Extrude distance closed: -5 mm$' 10
+wait-log '^Value box Extrude distance: its panel field has the keyboard$' 10
+wait-log '^Preview Extrude: ok' 60
+expect-no-log '^Added extrude'
+wait-idle 30
+mark
+drag-from '^Manipulator Extrude distance at ' 0 20
+wait-log '^Manipulator Extrude distance dragged to -' 30
+wait-log '^Panel Extrude: the drag of distance gives its field the keyboard: -' 30
+wait-idle 30
+type '-6 mm'
+wait-log '^Panel field distance: -6 mm$' 10
+wait-log '^Preview Extrude: ok' 60
+wait-idle 30
+
+# --- 3. The editor's parameter tools.
+mark
+click-logged '^Manipulator Extrude distance at '
+wait-log '^Value box Extrude distance opened: -6 mm at ' 10
+key ctrl+a
+type pla
+wait-log '^Parameter suggestions for Extrude Distance "pla": plate' 10
+key Return
+wait-log '^Parameter suggestion inserted plate into Extrude Distance: plate$' 10
+wait-log '^Extrude Distance: plate = 8' 10
+expect-no-log '^Value box Extrude distance closed'
+key Return
+wait-log '^Value box Extrude distance closed: plate$' 10
+wait-log '^Value box Extrude distance: its panel field has the keyboard$' 10
+expect-input-text distance '^plate$'
+wait-log '^Preview Extrude: ok' 60
+wait-idle 30
+mark
+click-logged '^Manipulator Extrude distance at '
+wait-log '^Value box Extrude distance opened: plate at ' 10
+key ctrl+a
+type rib
+wait-log '^Parameter suggestions for Extrude Distance "rib": none; actions: create' 10
+key Return
+wait-log '^Add User Parameter opened for Extrude Distance: name rib, unit mm$' 10
+focus-dialog '^Add User Parameter$'
+key ctrl+a
+type 12
+key Return
+wait-log '^Created user parameter rib = 12 mm [(]mm[)] for Extrude Distance$' 10
+wait-log '^Parameter created inserted rib into Extrude Distance: rib$' 10
+focus-main
+expect-no-log '^Value box Extrude distance closed'
+key Return
+wait-log '^Value box Extrude distance closed: rib$' 10
+wait-log '^Value box Extrude distance: its panel field has the keyboard$' 10
+expect-input-text distance '^rib$'
+wait-log '^Preview Extrude: ok' 60
+wait-idle 30
+
+# --- 4. Offset's field disabled.
+mark
+qt-choice input_start 'Offset'
+wait-log '^Extrude: Start = Offset$' 10
+wait-log '^Manipulator Extrude start_offset at ' 30
+wait-idle 30
+mark
+drag-from '^Manipulator Extrude start_offset at ' 0 -20
+wait-log '^Manipulator Extrude start_offset dragged to ' 30
+wait-log '^Panel Extrude: the drag of start_offset leaves the keyboard where it is: its field is hidden or disabled$' 30
+expect-no-log 'the drag of start_offset gives its field the keyboard'
+wait-idle 30
+mark
+click-logged '^Manipulator Extrude start_offset at '
+wait-log '^Manipulator Extrude start_offset clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Extrude start_offset not opened: its field is hidden or disabled$' 10
+expect-no-log '^Value box Extrude start_offset opened'
+mark
+qt-choice input_start 'Profile Plane'
+wait-log '^Extrude: Start = Profile Plane$' 10
+wait-idle 30
+
+# --- 5. Distance 2 in a folded section.
+mark
+qt-choice input_direction 'Two Sides'
+wait-log '^Extrude: Direction = Two Sides$' 10
+wait-log '^Manipulator Extrude distance2 at ' 30
+wait-idle 30
+mark
+drag-from '^Manipulator Extrude distance2 at ' 0 20
+wait-log '^Manipulator Extrude distance2 dragged to ' 30
+wait-log '^Panel Extrude section Test section shown$' 30
+wait-log '^Panel Extrude: the drag of distance2 gives its field the keyboard: ' 30
+wait-idle 30
+type '4 mm'
+wait-log '^Panel field distance2: 4 mm$' 10
+wait-log '^Preview Extrude: ok' 60
+wait-idle 30
+
+# --- 6. A modal dialog over the drag.
+mark
+drag-logged-modal '^Manipulator Extrude distance at ' '^Manipulator Extrude distance at ' 0 15
+wait-log '^Test modal dialog opened while the button was held$' 30
+wait-log '^Manipulator Extrude distance dragged to .* [(]ended by a dialog[)]$' 30
+wait-log '^Test modal dialog closed$' 30
+wait-idle 30
+expect-no-log 'the drag of distance gives its field the keyboard'
+mark
+drag-from '^Manipulator Extrude distance at ' 0 10
+wait-log '^Manipulator Extrude distance dragged to ' 30
+wait-log '^Panel Extrude: the drag of distance gives its field the keyboard: ' 30
+wait-idle 30
+type '10 mm'
+wait-log '^Panel field distance: 10 mm$' 10
+wait-idle 30
+mark
+click-logged '^Panel Extrude Cancel at '
+wait-log '^Command Extrude cancelled' 30
+wait-idle 30
+
+# --- 7. Surface Extrude: Symmetric, then Two Sides. The distances stay
+# small (at most about 7 mm) so the downward arrows end above the
+# navigation bar, which the Floating layout raises over the view's bottom
+# while the message band shows a hint.
+mark
+command surface.extrude
+wait-log '^Command Surface Extrude started' 30
+wait-log '^Manipulator Surface Extrude distance at ' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+mark
+qt-choice input_direction 'Symmetric'
+wait-log '^Surface Extrude: Direction = Symmetric$' 10
+wait-log '^Manipulator Surface Extrude distance[.]1 at ' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+mark
+drag-from '^Manipulator Surface Extrude distance[.]0 at ' 0 -20
+wait-log '^Manipulator Surface Extrude distance dragged to ' 30
+wait-log '^Panel Surface Extrude: the drag of distance gives its field the keyboard: ' 30
+wait-idle 30
+type '5 mm'
+wait-log '^Panel field distance: 5 mm$' 10
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+mark
+drag-from '^Manipulator Surface Extrude distance[.]1 at ' 0 20
+wait-log '^Manipulator Surface Extrude distance dragged to ' 30
+wait-log '^Panel Surface Extrude: the drag of distance gives its field the keyboard: ' 30
+wait-idle 30
+type '4 mm'
+wait-log '^Panel field distance: 4 mm$' 10
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+mark
+click-logged '^Manipulator Surface Extrude distance[.]1 at '
+wait-log '^Manipulator Surface Extrude distance clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Surface Extrude distance opened: 4 mm at ' 10
+wait-log '^Panel Surface Extrude label distance highlighted: Distance' 10
+key ctrl+a
+type '6 mm'
+key Return
+wait-log '^Value box Surface Extrude distance closed: 6 mm$' 10
+wait-log '^Value box Surface Extrude distance: its panel field has the keyboard$' 10
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+mark
+click-logged '^Manipulator Surface Extrude distance[.]0 at '
+wait-log '^Manipulator Surface Extrude distance clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Surface Extrude distance opened: 6 mm at ' 10
+key Escape
+wait-log '^Value box Surface Extrude distance closed: 6 mm$' 10
+wait-log '^Value box Surface Extrude distance: its panel field has the keyboard$' 10
+wait-idle 30
+mark
+qt-choice input_direction 'Two Sides'
+wait-log '^Surface Extrude: Direction = Two Sides$' 10
+wait-log '^Manipulator Surface Extrude distance2 at ' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+mark
+type-in '^Panel Surface Extrude input distance2 at ' '4 mm'
+wait-log '^Panel field distance2: 4 mm$' 10
+wait-log '^Manipulator Surface Extrude distance2 at ' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+mark
+drag-from '^Manipulator Surface Extrude distance2 at ' 0 20
+wait-log '^Manipulator Surface Extrude distance2 dragged to ' 30
+wait-log '^Panel Surface Extrude: the drag of distance2 gives its field the keyboard: ' 30
+wait-idle 30
+type '3 mm'
+wait-log '^Panel field distance2: 3 mm$' 10
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+mark
+click-logged '^Manipulator Surface Extrude distance2 at '
+wait-log '^Manipulator Surface Extrude distance2 clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Surface Extrude distance2 opened: 3 mm at ' 10
+wait-log '^Panel Surface Extrude label distance2 highlighted: Distance 2' 10
+key ctrl+a
+type '2 mm'
+key Return
+wait-log '^Value box Surface Extrude distance2 closed: 2 mm$' 10
+wait-log '^Value box Surface Extrude distance2: its panel field has the keyboard$' 10
+wait-idle 30
+mark
+click-logged '^Panel Surface Extrude Cancel at '
+wait-log '^Command Surface Extrude cancelled' 30
+wait-idle 30
+
+# --- 8. Revolve's Angle 2 ring.
+mark
+command solid.revolve
+wait-log '^Command Revolve started' 30
+wait-log '^Revolve Profiles: 1 profile' 30
+wait-idle 30
+click-logged '^Panel Revolve input axis at '
+wait-idle 30
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at '
+wait-log '^Revolve Axis: 1 ' 20
+wait-idle 30
+qt-choice input_type 'Angle'
+wait-log '^Revolve: Extent = Angle$' 10
+wait-idle 30
+qt-choice input_direction 'Two Sides'
+wait-log '^Revolve: Direction = Two Sides$' 10
+wait-idle 30
+type-in '^Panel Revolve input angle at ' '30'
+type-in '^Panel Revolve input angle2 at ' '30'
+wait-log '^Manipulator Revolve angle2 at ' 30
+wait-log '^Preview Revolve: ok' 60
+wait-idle 30
+mark
+drag-from '^Manipulator Revolve angle2 at ' 25 25
+wait-log '^Manipulator Revolve angle2 dragged to ' 30
+wait-log '^Panel Revolve: the drag of angle2 gives its field the keyboard: ' 30
+wait-idle 30
+type 20
+wait-log '^Panel field angle2: 20$' 10
+wait-log '^Preview Revolve: ok' 60
+wait-idle 30
+mark
+click-logged '^Manipulator Revolve angle2 at '
+wait-log '^Manipulator Revolve angle2 clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Revolve angle2 opened: 20' 10
+wait-log '^Panel Revolve label angle2 highlighted: Angle 2' 10
+key ctrl+a
+type 25
+key Return
+wait-log '^Value box Revolve angle2 closed: 25°$' 10
+wait-log '^Value box Revolve angle2: its panel field has the keyboard$' 10
+wait-idle 30
+mark
+click-logged '^Panel Revolve Cancel at '
+wait-log '^Command Revolve cancelled' 30
+wait-idle 30
+
+# --- 9. Move/Copy's Free Move: the X arrow.
+mark
+command solid.move
+wait-log '^Command Move/Copy started' 30
+wait-idle 30
+click-pick 'body F1[.]b0/ at '
+wait-log '^Move/Copy Objects: 1 body \[body F1[.]b0\]$' 20
+wait-log '^Manipulator Move/Copy tx at ' 30
+wait-idle 30
+mark
+drag-from '^Manipulator Move/Copy tx at ' 40 0
+wait-log '^Manipulator Move/Copy tx dragged to ' 30
+wait-log '^Panel Move/Copy: the drag of tx gives its field the keyboard: ' 30
+wait-idle 30
+type '5 mm'
+wait-log '^Panel field tx: 5 mm$' 10
+wait-idle 30
+mark
+click-logged '^Manipulator Move/Copy tx at '
+wait-log '^Manipulator Move/Copy tx clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Move/Copy tx opened: 5 mm at ' 10
+wait-log '^Panel Move/Copy label tx highlighted: X Distance' 10
+key ctrl+a
+type '3 mm'
+key Return
+wait-log '^Value box Move/Copy tx closed: 3 mm$' 10
+wait-log '^Value box Move/Copy tx: its panel field has the keyboard$' 10
+wait-idle 30
+mark
+click-logged '^Panel Move/Copy Cancel at '
+wait-log '^Command Move/Copy cancelled' 30
+wait-idle 30
+
+# --- 10. Box: the placement's Offset arrow while its field is hidden.
+mark
+command solid.box
+wait-log '^Command Box started' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Box Place On: 1 face' 20
+wait-idle 30
+type-in '^Panel Box input at_offset1 at ' '10'
+type-in '^Panel Box input at_offset2 at ' '8'
+wait-log '^Preview Box: ok' 60
+wait-log '^Manipulator Box at_offset at ' 30
+wait-idle 30
+mark
+click-logged '^Manipulator Box at_offset at '
+wait-log '^Manipulator Box at_offset clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Box at_offset not opened: its field is hidden or disabled$' 10
+expect-no-log '^Value box Box at_offset opened'
+mark
+click-logged '^Panel Box Cancel at '
+wait-log '^Command Box cancelled' 30
+wait-idle 30
+expect-never 'Recompute failed'

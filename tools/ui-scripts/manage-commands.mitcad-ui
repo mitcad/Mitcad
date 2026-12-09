@@ -18,6 +18,8 @@
 #      Viewer… and Update Web Viewer, as in File › Share; Publish Design
 #      disabled while MitCad Cloud is off, as there. (Run from the group,
 #      it publishes: tools/ui-scripts/cloud-publish-design.mitcad-ui.)
+#   6. Recompute All found by its name in the command search (mitcad#3838)
+#      and run from there.
 # Run by tools/ui-manage-commands-test.sh (Linux),
 # tools/ui-windows-manage-commands-test.ps1 (Windows) and
 # tools/ui-macos-manage-commands-test.sh (macOS).
@@ -117,6 +119,22 @@ click-logged '^Ribbon MANAGE/SHARE at '
 wait-log '^Ribbon menu MANAGE/SHARE: Publish Design to MitCad Cloud. \| Web Viewer. \| Update Web Viewer$'
 expect-log '^Ribbon menu disabled MANAGE/SHARE: Publish Design to MitCad Cloud.( \|.*)?$'
 key Escape
+focus-main
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# 6. Recompute All found by its name in the command search (mitcad#3838,
+#    a user looking for "recompute"): chosen there, it computes both
+#    features again, as from Manage › Design.
+mark
+command tools.search
+focus-widget commandSearchInput
+type 'Recompute All'
+expect-command-search 'Recompute All' manage.recompute_all
+key Return
+expect-log '^Command search chose manage.recompute_all$'
+wait-log '^Recompute All: 2 features, no undo step$'
+expect-no-log '^Recompute failed'
 focus-main
 expect-undo-depth ${baseline} 0
 wait-idle

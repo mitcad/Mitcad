@@ -636,6 +636,7 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             scale: None,
             uncut: Vec::new(),
             local: Vec::new(),
+            section_path: None,
         };
         let shown = vec![first.clone()];
         let projection = self.projected(&shown, &spec)?;

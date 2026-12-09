@@ -25,6 +25,7 @@ if [ "$#" -ne 3 ]; then
   exit 2
 fi
 ui_init "$1" "$3"
+ui_fixture_documents
 cli=$2
 UI_TIMEOUT=180
 export MITCAD_TEST_WORK=$UI_ROOT/files MITCAD_TEST_STEP_MS=100

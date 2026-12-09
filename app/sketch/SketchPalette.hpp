@@ -169,6 +169,8 @@ private:
   // tests; mitcad#1171: the warnings group the redundant constraints).
   QString m_loggedWarnings;
   QString m_loggedRedundant;
+  // The feature warnings' acknowledgement last logged (mitcad#3956).
+  QString m_loggedAcknowledgement;
   QLabel* m_tool = nullptr;
   QCheckBox* m_construction = nullptr;
   QString m_loggedConstruction; // its state last logged (UI tests)

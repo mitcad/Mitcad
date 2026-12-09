@@ -4,16 +4,18 @@
 # check-all sources: app/framework/ManipulatorOverlay.cpp core/model/src/features/construction/plane.rs
 # check-all sources: core/model/src/features/geom_ref.rs core/model/src/document/datums.rs tools/cli
 # check-all sources: tools/ui-scripts/plane-along-path-limits.mitcad-ui tools/ui-scripts/plane-along-path-limits.json
-# Plane Along Path's path limits and its captioned normal (mitcad#3529,
-# GitHub mitcad/Mitcad#1194 and #1195) through the real UI:
-# tools/ui-scripts/plane-along-path-limits.mitcad-ui on the design that
-# mitcad-cli makes (tools/ui-scripts/plane-along-path-limits.json): a saved
-# plane along a chain of two top edges of a block, opened for edit, marks the chain's
-# start "Distance 0" and its end "Distance 1"; its normal marker is captioned
-# Plane normal and turns over with Reverse Normal while the plane and the
-# marks stay; Physical Distance reads the same places "Length 0 mm" and
-# "Length 100 mm"; a plane round a circle has one mark at its seam,
-# "Distance 0 and 1".
+# Plane Along Path's path limits (mitcad#3529, GitHub mitcad/Mitcad#1194)
+# and its Distance handle (mitcad#3895, GitHub mitcad/Mitcad#1195) through
+# the real UI: tools/ui-scripts/plane-along-path-limits.mitcad-ui on the
+# design that mitcad-cli makes (tools/ui-scripts/plane-along-path-limits.json):
+# a saved plane along a chain of two top edges of a block, opened for edit,
+# marks the chain's start "Distance 0" and its end "Distance 1"; its normal
+# is the Distance arrow from where the plane stands, which takes the pointer
+# and turns over with Reverse Normal while the plane and the marks stay;
+# dragged towards its head, the plane moves along the chain and Distance
+# follows; Physical Distance reads the same places "Length 0 mm" and
+# "Length 100 mm" and the arrow drags the Length; a plane round a circle
+# has one mark at its seam, "Distance 0 and 1", and its arrow.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-plane-along-path-limits-test.sh
@@ -41,9 +43,12 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the driver failed or the appl
 UI_RUNNER=""
 ui_expect_log 'Preview marker Plane Along Path Distance 0 world ' 'the chain'"'"'s start marked Distance 0'
 ui_expect_log 'Preview marker Plane Along Path Distance 1 world ' 'the chain'"'"'s end marked Distance 1'
-ui_expect_log 'Preview marker caption Plane Along Path: Plane normal' 'the normal marker captioned'
-ui_expect_log 'Preview marker direction Plane Along Path Plane normal: -1.000,0.000,0.000' \
-  'Reverse Normal turned the normal marker over'
+ui_expect_log 'Arrow direction Plane Along Path distance.0: 1.000,0.000,0.000' 'the Distance arrow along the normal'
+ui_expect_log 'Handle pointed Plane Along Path distance' 'the Distance arrow takes the pointer'
+ui_expect_log 'Arrow direction Plane Along Path distance.0: -1.000,0.000,0.000' \
+  'Reverse Normal turned the Distance arrow over'
+ui_expect_log 'Handle drag Plane Along Path distance: color ' 'the Distance arrow dragged'
+ui_expect_log 'Arrow direction Plane Along Path length.0: -1.000,0.000,0.000' 'the arrow drags the Length'
 ui_expect_log 'Preview marker Plane Along Path Length 100 mm world ' 'Physical Distance marks the whole length'
 ui_expect_log 'Preview marker Plane Along Path Distance 0 and 1 world ' 'one mark at a closed path'"'"'s seam'
 ui_expect_log 'TestDriver: done' 'Plane Along Path limits'

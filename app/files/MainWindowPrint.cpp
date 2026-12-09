@@ -582,7 +582,9 @@ CommandDef MainWindow::print3dCommand() {
   const auto choices = [rowsOf](const QString& kind) {
     const QVector<ProfilePickerRow> rows = rowsOf(kind);
     // None: the slicer's own (mitcad#2008), not a default of MitCad's.
-    QVector<QPair<QString, QString>> options{{QString(), QStringLiteral("None (slicer's own)")}};
+    // In the interface language (the panel shows this list as it is,
+    // mitcad#3938), the profiles under their names.
+    QVector<QPair<QString, QString>> options{{QString(), QCoreApplication::translate("Choice", "None (slicer's own)")}};
     for (const ProfilePickerRow& row : rows) {
       options.append({row.key, row.name});
     }
@@ -1658,7 +1660,10 @@ CommandDef MainWindow::print3dCommand() {
               }
               // The row's state first; its label is the field's tooltip.
               options.append({filamentNow(), bodyRowTooltip(groups.at(index))});
-              options.append({QString::fromLatin1(kNoMaterial), QStringLiteral("None (slicer's own)")});
+              // The words in the interface language (mitcad#3938), the
+              // materials under their names.
+              options.append(
+                  {QString::fromLatin1(kNoMaterial), QCoreApplication::translate("Choice", "None (slicer's own)")});
               QString heading;
               for (const MaterialPickerRow& material : std::as_const(panel->materialRows)) {
                 if (material.heading != heading) {
@@ -1668,7 +1673,8 @@ CommandDef MainWindow::print3dCommand() {
                 options.append({material.key, material.name});
               }
               options.append({choiceSeparatorPrefix() + QStringLiteral("edit"), QString()});
-              options.append({QString::fromLatin1(kEditMaterials), QStringLiteral("Edit materials…")});
+              options.append(
+                  {QString::fromLatin1(kEditMaterials), QCoreApplication::translate("Choice", "Edit materials…")});
               return options;
             })
             .withChoicePicker([panel, filamentsNow, index](const CommandState& state) {
@@ -1742,8 +1748,11 @@ CommandDef MainWindow::print3dCommand() {
           .withVisible(severalBodies)
           .withChoices([panel, filamentsNow, commonText](const CommandState& state) {
             filamentsNow(state);
-            QVector<QPair<QString, QString>> options{{jobMaterialNow(), commonText(state)},
-                                                     {QString::fromLatin1(kNoMaterial), QStringLiteral("None (slicer's own)")}};
+            // The words in the interface language (mitcad#3938), the
+            // materials under their names.
+            QVector<QPair<QString, QString>> options{
+                {jobMaterialNow(), commonText(state)},
+                {QString::fromLatin1(kNoMaterial), QCoreApplication::translate("Choice", "None (slicer's own)")}};
             QString heading;
             for (const MaterialPickerRow& material : std::as_const(panel->materialRows)) {
               if (material.heading != heading) {

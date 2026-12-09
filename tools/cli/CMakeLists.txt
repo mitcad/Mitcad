@@ -5380,11 +5380,16 @@ endif()
 # and each t's end face, in report #1324's each t's, rounded with 0.25 one by
 # one, previewed, committed and saved, each result one valid closed body with
 # the saved fillets of the other letters intact, and every feature
-# recomputed when the saved design is opened again (each design left out
-# without `github-995/` or `cloud-1324/` under MITCAD_MITCAD_REPORTED,
-# skipped without both). Port patch 3680 rounds the t's; the w of GitHub
-# #995's design at 0.25 is not valid yet (port patch 2992's header), so the
-# test fails on it once that archive is there until it is.
+# recomputed when the saved design is opened again (each design read from
+# its report's archive in `github-995/` or `cloud-1324/` under
+# MITCAD_MITCAD_REPORTED, left out without it, skipped without both). Port
+# patch 3680 rounds the t's and port patch 3749 the w at 0.25; port patch
+# 3814 the t at text height 20 from 0.35 (geometry.port.3814); the w's
+# notch flats keep their circles when an earlier Fillet makes their edges
+# analytic (mitcad#3885, geometry.canonical_short_arc). A rounding
+# that fails writes the body it started from into the test's folder, and
+# MITCAD_FILLET_WRAPPED_BODIES (a folder) has each design's body written
+# there first, for the OCCT lab (mitcad#3885).
 if(BUILD_TESTING)
   add_test(NAME cli.fillet_wrapped_text_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -5393,11 +5398,23 @@ if(BUILD_TESTING)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/fillet-wrapped-text-reported-test.cmake")
   set_tests_properties(cli.fillet_wrapped_text_reported PROPERTIES
     SKIP_REGULAR_EXPRESSION "fillet wrapped text reported: skipped" TIMEOUT 900)
-  # Disabled until mitcad#3814 builds the reported w and t: with GitHub
-  # #995's archive in the test files (8.12.2026) the w's Fillet preview is
-  # still refused (the kernel's walk between the two faces fails), a known,
-  # unfixed fault, not a regression (release 0.84.0-rc2's Linux gate).
-  set_tests_properties(cli.fillet_wrapped_text_reported PROPERTIES DISABLED TRUE)
+endif()
+
+# A cut whose profiles the file takes from two sketches, in a reported design
+# (mitcad#3770; f3d-reported-sketches-profile-test.py): the cut parametric as
+# one profile of both sketches' curves, no fallback, and its depth raised by
+# 20 % rebuilding (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.f3d_reported_sketches_profile
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-sketches-profile-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-sketches-profile")
+    set_tests_properties(cli.f3d_reported_sketches_profile PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "f3d reported sketches profile: skipped")
+  endif()
 endif()
 
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on

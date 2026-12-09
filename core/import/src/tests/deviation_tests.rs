@@ -49,6 +49,7 @@ fn deviating_roundings(
             tangent_chain: true,
             curvature: false,
             weight: 0.0,
+            two_span: false,
         }
     }
     let (a, b) = block[0].edges[0].clone();
@@ -367,6 +368,7 @@ fn carried_rounding(second: f64) -> (DesignReport, Document<TestKernel>, f64) {
             tangent_chain: true,
             curvature: false,
             weight: 0.0,
+            two_span: false,
         }
     }
     let (a, b) = block[0].edges[0].clone();

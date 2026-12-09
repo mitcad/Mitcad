@@ -3,8 +3,11 @@
 # check-all sources: app/commands/JointCommands.cpp app/browser/DocumentSnapshot.cpp app/resources/layout/default.json
 # check-all sources: core/model/src/features/pocket_insert.rs core/model/src/document tools/cli
 # check-all sources: tools/ui-scripts/pocket-insert.json tools/ui-scripts/pocket-insert.mitcad-ui
+# check-all sources: app/framework/CommandSession.cpp app/framework/ManipulatorOverlay.cpp
 # Pocket Insert through the Qt panel (mitcad#3672), using the same fixture
-# and input script as the macOS and Windows runners.
+# and input script as the macOS and Windows runners. Its Angle readout's
+# click opens the value editor (mitcad#3917: the numeric handles' editor of
+# mitcad#3828 keeps the readouts' way in).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)

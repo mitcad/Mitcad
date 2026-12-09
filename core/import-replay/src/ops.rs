@@ -1933,6 +1933,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
         match (explicit, guesses) {
             (Ok(mut a), Ok(b)) => {
+                if matches!(
+                    object_type,
+                    "CircularPatternFeature" | "RectangularPatternFeature"
+                ) {
+                    predicted_as_guessed(&mut a, &b);
+                }
                 a.extend(b);
                 Ok(a)
             }
@@ -1962,7 +1968,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     _ => "",
                 };
                 if target.is_none() && tools.is_empty() {
-                    return self.combine_by_history(operation);
+                    let keep = get("isKeepToolBodies").and_then(Value::as_bool);
+                    return self.combine_by_history(operation, keep);
                 }
                 // The bodies are those the items that made them gave (not bodies
                 // found by their names or measures alone).
@@ -2657,6 +2664,56 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     "transform": {"type": "free", "matrix": matrix}}))
                 .with_note("the bodies moved as the align moved them (a fixed transform: the geometry it aligns is not decoded)");
                 c.input_provenance = InputProvenance::Inferred;
+                Ok(vec![c])
+            }
+            // A scale of bodies (mitcad#3935): about its point, by its
+            // factor or by one factor along each axis, each a parameter.
+            // The point is the origin, a construction point, a vertex or a
+            // sketch point the file names (read), or, where the file keeps
+            // only where it was, that place (inferred).
+            "ScaleFeature" => {
+                let bodies: Vec<String> = references(get("inputEntities"))
+                    .iter()
+                    .map(|r| self.body_of(r).map(|b| b.to_string()))
+                    .collect::<Option<_>>()
+                    .ok_or("a scaled body was not found (scales of sketches are not supported)")?;
+                if bodies.is_empty() {
+                    return Err("its bodies were not decoded".to_owned());
+                }
+                let point = get("point")
+                    .and_then(reference)
+                    .ok_or("the point it scales about was not decoded")?;
+                let center = self
+                    .point_options(Some(&point))
+                    .into_iter()
+                    .next()
+                    .ok_or("the point it scales about was not found")?;
+                let factor = |k: &str| {
+                    self.value_of(get(k))
+                        .ok_or_else(|| "a scale factor was not decoded".to_owned())
+                };
+                let scale = match get("isUniform").and_then(Value::as_bool) {
+                    Some(true) => json!({"type": "uniform", "factor": factor("scaleFactor")?}),
+                    Some(false) => json!({"type": "non_uniform", "x": factor("xScale")?,
+                        "y": factor("yScale")?, "z": factor("zScale")?}),
+                    None => {
+                        return Err(
+                            "whether it scales alike along every axis was not decoded".to_owned()
+                        );
+                    }
+                };
+                // Only a place: `{"point": [x, y, z]}`.
+                let place_only = center.as_object().is_some_and(|o| o.len() == 1)
+                    && center.get("point").is_some_and(Value::is_array);
+                let mut c = Candidate::new(json!({"type": "scale", "bodies": bodies,
+                    "point": center, "scale": scale}));
+                if place_only {
+                    c = c
+                        .with_note("about the place of its point (the point itself was not found)");
+                    c.input_provenance = InputProvenance::Inferred;
+                } else {
+                    c.input_provenance = InputProvenance::Read;
+                }
                 Ok(vec![c])
             }
             "SplitBodyFeature" => {
@@ -3912,6 +3969,26 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }
                 v
             }
+            // Up to an object (`.f3d` holes and API dumps, mitcad#3960): a
+            // construction or origin plane, a face, a point or a body. The
+            // cylindrical part ends where the axis meets it, the drill point
+            // beyond, as the file's history state has it.
+            Some("OneSideToExtentDefinition") => {
+                let entity = extent
+                    .and_then(|e| e.get("toEntity"))
+                    .and_then(reference)
+                    .ok_or("the object it goes up to was not decoded")?;
+                let object = match &entity {
+                    Reference::ConstructionPlane(_) => self
+                        .plane_ref(&entity)
+                        .map(|plane| json!({"type": "plane", "plane": plane})),
+                    Reference::Face(_) => self.hole_end_face(&entity),
+                    _ => self
+                        .extent_object(&Some(entity.clone()), &mitcad_dump::Definition::default()),
+                }
+                .ok_or("the object it goes up to was not found")?;
+                json!({"type": "to_object", "object": object})
+            }
             _ => return Err("its extent was not decoded".to_owned()),
         };
         if get("isDefaultDirection").and_then(Value::as_bool) == Some(false) {
@@ -4822,8 +4899,18 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
     /// A combine the dump does not describe (the stream decoder): the
     /// bodies the next history states changed are its target and tools;
-    /// the decoded `operation` (when not empty) first (mitcad#96).
-    fn combine_by_history(&mut self, operation: &str) -> Result<Vec<Candidate>, String> {
+    /// the decoded `operation` (when not empty) first (mitcad#96), and the
+    /// decoded keep flag (`keep`, when the decoder read it) before the
+    /// other (mitcad#3925). The history keeps a consumed tool as it was, so
+    /// a state matches a join that consumes its tool as well as one that
+    /// keeps it; only the file's flag tells them apart (a reported design's
+    /// join with its mirror image kept the image, which the file's design
+    /// does not hold, and ended in a stored-bodies step).
+    fn combine_by_history(
+        &mut self,
+        operation: &str,
+        keep: Option<bool>,
+    ) -> Result<Vec<Candidate>, String> {
         if !self.oracle.enabled {
             return Err("its bodies were not decoded (no history to find them)".to_owned());
         }
@@ -4920,8 +5007,21 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         if candidates.is_empty() {
             return Err("no body changes in the next history states".to_owned());
         }
-        if !operation.is_empty() {
-            candidates.sort_by_key(|c| c.defs[0]["operation"] != operation);
+        // (Stable: the decoded operation first, within it the decoded keep
+        // flag, each in the order found.)
+        candidates.sort_by_key(|c| {
+            let def = &c.defs[0];
+            (
+                !operation.is_empty() && def["operation"] != operation,
+                keep.is_some_and(|k| def["keep_tools"] != k),
+            )
+        });
+        if crate::tracing() {
+            eprintln!(
+                "import: a combine by its history: decoded operation {operation:?}, keep tools \
+                 {keep:?}; {} candidates",
+                candidates.len()
+            );
         }
         Ok(candidates)
     }
@@ -5576,6 +5676,33 @@ pub fn pattern_not_searched(object_type: &str, decoded: &Result<Vec<Candidate>, 
             .iter()
             .any(|c| c.input_provenance == InputProvenance::Read && !c.guess),
         Err(e) => e == PATTERNED_NOT_IMPORTED,
+    }
+}
+
+/// A pattern's decoded definitions (`decoded`) take the volume change
+/// predicted for the history's guess that copies the same objects
+/// (`guesses`, mitcad#3769). The ranking puts definitions by how near their
+/// predicted change comes to the history's and those without one after
+/// every close guess, and keeps at most `max_candidates`: a pattern along
+/// an origin axis whose decoded settings were not all read (so its
+/// definition is not ranked first) had 21 guesses of the right volume
+/// (copies of the last extrusions along each origin axis, both computes)
+/// ahead of it, and its own definition, the only one going the file's way,
+/// was never tried. With the guess's prediction it comes before that guess
+/// (it is offered first, and the ranking keeps the order of equals).
+fn predicted_as_guessed(decoded: &mut [Candidate], guesses: &[Candidate]) {
+    let objects = |c: &Candidate| c.defs.first().and_then(|d| d.get("objects")).cloned();
+    for c in decoded
+        .iter_mut()
+        .filter(|c| !c.guess && c.predicted.is_none())
+    {
+        let Some(own) = objects(c) else {
+            continue;
+        };
+        c.predicted = guesses
+            .iter()
+            .filter(|g| g.guess && objects(g).as_ref() == Some(&own))
+            .find_map(|g| g.predicted);
     }
 }
 
@@ -6282,6 +6409,59 @@ mod taper_and_offset_tests {
         // A straight thread has none.
         assert!(taper_diameters(json!({"threadType": "NPT"}).as_object()).is_none());
     }
+
+    /// The fine pitches of optics in MitCad's thread table (mitcad#3869):
+    /// a file's ISO metric M30x1, M42x1 and M50x0.75 are taken as they are,
+    /// with their class and hand, on the shared table's pitch; a pitch the
+    /// table does not have is still refused.
+    #[test]
+    fn the_fine_pitches_of_optics_are_read_as_iso_metric_threads() {
+        use mitcad_model::features::thread_table::{self, ThreadStandard};
+        for (designation, class, internal, pitch) in [
+            ("M30x1", "6g", false, 1.0),
+            ("M42x1", "6H", true, 1.0),
+            ("M50x0.75", "6H", true, 0.75),
+        ] {
+            let info = json!({"threadType": "ISO Metric profile",
+                              "threadDesignation": designation, "threadClass": class,
+                              "isRightHanded": true});
+            let (spec, note) = thread_spec(info.as_object(), None, Some(internal))
+                .unwrap_or_else(|e| panic!("{designation}: {e}"));
+            assert_eq!(
+                spec,
+                json!({"designation": designation, "class": class, "right_handed": true})
+            );
+            assert_eq!(note, None, "{designation}");
+            let data = thread_table::lookup(ThreadStandard::IsoMetric, designation).unwrap();
+            assert!((data.pitch - pitch).abs() < 1e-12, "{designation}");
+        }
+        let info = json!({"threadType": "ISO Metric profile", "threadDesignation": "M42x0.5"});
+        assert!(thread_spec(info.as_object(), None, Some(true)).is_err());
+    }
+
+    /// M36x1 in MitCad's thread table (mitcad#3908): a file's ISO metric
+    /// M36x1, a shaft's and a hole's, is taken as it is, with its class and
+    /// hand, on the shared table's 1 mm pitch.
+    #[test]
+    fn m36x1_is_read_as_an_iso_metric_thread() {
+        use mitcad_model::features::thread_table::{self, ThreadStandard};
+        for (class, internal, right) in [("6g", false, true), ("6H", true, false)] {
+            let info = json!({"threadType": "ISO Metric profile",
+                              "threadDesignation": "M36x1", "threadClass": class,
+                              "isRightHanded": right});
+            let (spec, note) = thread_spec(info.as_object(), None, Some(internal))
+                .unwrap_or_else(|e| panic!("M36x1 {class}: {e}"));
+            assert_eq!(
+                spec,
+                json!({"designation": "M36x1", "class": class, "right_handed": right})
+            );
+            assert_eq!(note, None, "{class}");
+        }
+        let data = thread_table::lookup(ThreadStandard::IsoMetric, "M36x1").unwrap();
+        assert!((data.pitch - 1.0).abs() < 1e-12 && (data.major - 36.0).abs() < 1e-12);
+        let info = json!({"threadType": "ISO Metric profile", "threadDesignation": "M36x0.75"});
+        assert!(thread_spec(info.as_object(), None, Some(true)).is_err());
+    }
 }
 
 #[cfg(test)]
@@ -6689,5 +6869,64 @@ mod inner_element_tests {
         // Elements without a place come last, in their order.
         let places = vec![(0, None), (1, Some([0.0, 0.0, 54.0])), (2, None)];
         assert_eq!(nearest_first(&at, &places).0, vec![1, 0, 2]);
+    }
+}
+
+#[cfg(test)]
+mod decoded_pattern_rank_tests {
+    //! A pattern's decoded definitions rank with the history's guesses of
+    //! the same objects (mitcad#3769).
+    use super::*;
+
+    fn pattern(features: &[&str], axis: &str, distance: &str) -> Value {
+        json!({"type": "rectangular_pattern", "compute": "adjust",
+               "objects": {"type": "features", "features": features},
+               "direction1": {"axis": axis, "distance": distance, "quantity": 3}})
+    }
+
+    fn guess(features: &[&str], axis: &str, predicted: f64) -> Candidate {
+        Candidate {
+            guess: true,
+            predicted: Some(predicted),
+            input_provenance: InputProvenance::Inferred,
+            ..Candidate::new(pattern(features, axis, "d245"))
+        }
+    }
+
+    #[test]
+    fn a_decoded_pattern_takes_the_prediction_of_its_objects_guess() {
+        // The reported design's pattern along an origin axis whose stored
+        // vector points against it: its decoded definition copies the
+        // extrusion the guesses copy first, the file's way (the distance
+        // negated).
+        let mut decoded = vec![
+            Candidate::new(pattern(&["F16"], "y", "-(d245)")),
+            // Objects no guess copies keep no prediction.
+            Candidate::new(pattern(&["F9"], "y", "-(d245)")),
+            // A prediction of its own stays.
+            Candidate {
+                predicted: Some(5.0),
+                ..Candidate::new(pattern(&["F17"], "y", "-(d245)"))
+            },
+        ];
+        let guesses = vec![
+            guess(&["F17"], "x", 255.9),
+            guess(&["F16"], "x", 255.92),
+            guess(&["F16"], "y", 300.0),
+            // Not a guess: its prediction is not taken.
+            Candidate {
+                predicted: Some(1.0),
+                ..Candidate::new(pattern(&["F9"], "x", "d245"))
+            },
+        ];
+        predicted_as_guessed(&mut decoded, &guesses);
+        assert_eq!(decoded[0].predicted, Some(255.92));
+        assert_eq!(decoded[1].predicted, None);
+        assert_eq!(decoded[2].predicted, Some(5.0));
+        // The objects' keys in another order are the same objects.
+        let mut reordered = vec![Candidate::new(json!({"type": "rectangular_pattern",
+            "objects": {"features": ["F16"], "type": "features"}}))];
+        predicted_as_guessed(&mut reordered, &guesses);
+        assert_eq!(reordered[0].predicted, Some(255.92));
     }
 }

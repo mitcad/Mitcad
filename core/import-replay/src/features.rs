@@ -338,6 +338,29 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             linked::resolve_chains(&mut parts, &frame, &sources, &found, t, &mut resolved);
         }
+        // The others that are the projection of an earlier sketch's curve
+        // (mitcad#3767): a label sketch tracing the rectangle a pocket was
+        // cut from, whose edges a rounding shortened; a shaft's outline
+        // projected into the next sketch before any body (mitcad#3768).
+        if target.is_some() && parts.linked > resolved.projections.len() {
+            let curves = self.sketch_curve_sources(&frame);
+            linked::resolve_sketch_curves(&mut parts, &frame, &curves, &mut resolved);
+        }
+        // Fixed curves on linked curves made projections of edges: copies of
+        // earlier projections whose link the file lost, which follow the same
+        // edges (mitcad#3771). After the sketch curves above, whose test
+        // counts the linked curves' projections only.
+        if let Some(t) = &target {
+            linked::lost_links(
+                &mut parts,
+                &frame,
+                &sources,
+                &choices,
+                t,
+                &mut resolved,
+                &mut |e| self.edge_curves(e, t),
+            );
+        }
         if crate::tracing() && parts.linked > 0 {
             eprintln!(
                 "import: {name:?} in {} (owned {owned}, seen at {target:?}): {} linked curves, {} edges they may follow, {} projections ({} of other components)",
@@ -1509,7 +1532,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
     /// A point reference as the points it may be: the origin, an imported
     /// construction point, else that point fixed.
-    fn point_options(&self, r: Option<&Reference>) -> Vec<Value> {
+    pub(crate) fn point_options(&self, r: Option<&Reference>) -> Vec<Value> {
         // A vertex (mitcad#186), named by the faces that meet at it.
         if let Some(Reference::Vertex(fp)) = r {
             let found = refs::resolve_vertex(self.doc, fp);
@@ -1950,7 +1973,21 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             return Err(reason.to_owned());
         }
         match (&item.detail, object_type) {
-            (Some(Detail::Extrude(d)), _) => self.extrude(index, item, d),
+            (Some(Detail::Extrude(d)), _) => {
+                // The file's own letters of the texts it extrudes where the
+                // installed font draws them otherwise (mitcad#3875).
+                let letters = self.file_letters(index, d);
+                let mut candidates = self.extrude(index, item, d)?;
+                if let Some(note) = letters {
+                    for c in &mut candidates {
+                        c.note = Some(match c.note.take() {
+                            Some(n) => format!("{n}; {note}"),
+                            None => note.clone(),
+                        });
+                    }
+                }
+                Ok(candidates)
+            }
             (Some(Detail::Revolve(d)), _) => self.revolve(index, d),
             (Some(Detail::Fillet(d)), _) => {
                 let c = self.fillet(d)?;
@@ -2008,7 +2045,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 | "DeleteFaceFeature"
                 | "CopyPasteBodies"
                 | "MoveFaceFeature"
-                | "AlignFeature"),
+                | "AlignFeature"
+                | "ScaleFeature"),
             ) => self.translate_op(t, item),
             (None, t) => Err(format!("{t}: no details decoded")),
             (_, t) => Err(format!("{t} is not supported yet")),
@@ -2333,6 +2371,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let Some(loops) = other.get("_f3d_profile_loops") else {
             return self.text_set(other.get("_f3d_text_profiles")?, sketch);
         };
+        self.mapped_set_of(loops, sketch)
+    }
+
+    /// [`Importer::mapped_set`] of the decoded loops `loops`.
+    fn mapped_set_of(&self, loops: &Value, sketch: i64) -> Option<RegionSet> {
         let info = self.sketches.get(&sketch)?;
         let output = self.doc.sketch_output(info.uid)?;
         let regions = &output.region_info;
@@ -2404,6 +2447,71 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             measured: false,
             exact,
         })
+    }
+
+    /// The profile of an extrusion whose profiles the file takes from
+    /// several sketches (`_f3d_profile_sources`, mitcad#3770: a cut of the
+    /// regions of two sketches on one face) as a profile of curves
+    /// (`profile_curves`, mitcad#3212): per sketch the curves that bound the
+    /// regions its decoded loops select, `first` (the sketch the other
+    /// candidates use, whose plane and normal the extrusion's direction is
+    /// measured on) first; with the regions' total area (mm²). None when a
+    /// sketch is not imported, its loops select nothing, or a curve bounds
+    /// the selected regions only along a part of it ([`boundary_curves`]).
+    pub(crate) fn profile_curve_entries(
+        &self,
+        other: &serde_json::Map<String, Value>,
+        first: i64,
+    ) -> Option<(Vec<Value>, f64)> {
+        let sources = other.get("_f3d_profile_sources")?.as_array()?;
+        let mut entries: Vec<(i64, Value)> = Vec::new();
+        let mut area = 0.0;
+        // (Traced where a sketch's part refuses it: the item's sketch,
+        // what its loops select.)
+        let refused = |sketch: i64, keys: Option<&[String]>| {
+            if crate::tracing() {
+                eprintln!(
+                    "import: profiles of several sketches not as curves: item {sketch}, \
+                     regions {keys:?}"
+                );
+            }
+        };
+        for source in sources {
+            let sketch = source["sketch_timeline_index"].as_i64()?;
+            let Some(info) = self.sketches.get(&sketch) else {
+                refused(sketch, None);
+                return None;
+            };
+            let Some(set) = self.mapped_set_of(&source["loops"], sketch) else {
+                refused(sketch, None);
+                return None;
+            };
+            let output = self.doc.sketch_output(info.uid)?;
+            let Some(curves) = boundary_curves(&output.region_info, &set.keys) else {
+                refused(sketch, Some(set.keys.as_slice()));
+                return None;
+            };
+            area += set.area;
+            entries.push((
+                sketch,
+                json!({"sketch": info.uid.to_string(), "curves": curves}),
+            ));
+        }
+        if entries.len() < 2 || !entries.iter().any(|(s, _)| *s == first) {
+            return None;
+        }
+        entries.sort_by_key(|(s, _)| *s != first);
+        if crate::tracing() {
+            eprintln!(
+                "import: profiles of {} sketches as curves: {:?}",
+                entries.len(),
+                entries
+                    .iter()
+                    .map(|(_, e)| e.to_string())
+                    .collect::<Vec<_>>()
+            );
+        }
+        Some((entries.into_iter().map(|(_, e)| e).collect(), area))
     }
 
     /// The letters of the texts an extrusion's text profiles name
@@ -2786,7 +2894,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// An extent object: an origin or construction plane, a face, a body,
     /// or a point (mitcad#1329: a vertex, a sketch point or a construction
     /// point, the plane through it).
-    fn extent_object(&self, entity: &Option<Reference>, def: &Definition) -> Option<Value> {
+    pub(crate) fn extent_object(
+        &self,
+        entity: &Option<Reference>,
+        def: &Definition,
+    ) -> Option<Value> {
         match entity.as_ref()? {
             r @ (Reference::Vertex(_)
             | Reference::SketchEntity(_)
@@ -3505,6 +3617,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .doc
             .feature(self.sketches[&sketch].uid)
             .map(|f| f.component);
+        // Profiles the file takes from several sketches (mitcad#3770): the
+        // sketches' curves as one profile of curves.
+        let curve_profile = (mapped && wall_curves.is_none() && !surface)
+            .then(|| self.profile_curve_entries(&d.other, sketch))
+            .flatten();
         let mut candidates = Vec::new();
         // Profile sets outside, extents inside: the likeliest extent of
         // each set is tried before the next set.
@@ -3601,6 +3718,24 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }
                 if !notes.is_empty() {
                     c.note = Some(notes.join("; "));
+                }
+                // The file's profiles from several sketches (mitcad#3770):
+                // their curves as one profile, before the regions of the
+                // one sketch alone.
+                if decoded && let Some((entries, area)) = &curve_profile {
+                    let mut m = c.clone();
+                    if let Some(o) = m.defs[0].as_object_mut() {
+                        o.remove("profiles");
+                    }
+                    m.defs[0]["profile_curves"] = json!(entries);
+                    m.predicted = sign.zip(*swept).map(|(s, l)| s * l * area);
+                    let mut notes = notes.clone();
+                    notes.push(format!(
+                        "the profiles of {} sketches as one profile of their curves",
+                        entries.len()
+                    ));
+                    m.note = Some(notes.join("; "));
+                    candidates.extend(with_participants(&m, &participant_options));
                 }
                 candidates.extend(with_participants(&c, &participant_options));
                 // Which side of an open chain the file's side one is: the
@@ -4124,7 +4259,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// An extrusion's start as the model's `start`: an offset from the
     /// profile's plane, or an object (a face or plane) and an offset from
     /// it; `None` on the profile's plane.
-    fn extrude_start(&self, d: &ExtrudeDetail) -> Result<Option<Value>, String> {
+    pub(crate) fn extrude_start(&self, d: &ExtrudeDetail) -> Result<Option<Value>, String> {
         Ok(match d.start_extent.as_ref() {
             Some(s) if s.definition_type.as_deref() == Some("OffsetStartDefinition") => {
                 Some(json!({"type": "offset", "offset": self.value_or(&s.offset, "start offset")?}))
@@ -5333,9 +5468,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // radius, an asymmetric one by its contact distances).
         let mut sizes = Vec::new();
         let mut options = Vec::new();
+        // Per set: the curvature continuity an asymmetric set's flag asks
+        // for, kept for a later reading only (mitcad#3922).
+        let mut conic_g2: Vec<Option<serde_json::Map<String, Value>>> = Vec::new();
         let mut sections: Vec<Vec<Section>> = Vec::new();
         for s in &sets {
             let mut extra = serde_json::Map::new();
+            let mut g2 = None;
             let size = match s.edge_set_type.as_deref() {
                 Some("ChordLengthFilletEdgeSet") => {
                     sections.push(vec![Section::Fillet(value(&s.radius).unwrap_or(1.0))]);
@@ -5410,16 +5549,35 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }
             };
             if curvature(s) {
-                extra.insert("continuity".to_owned(), json!("curvature"));
+                let mut continuity = serde_json::Map::new();
+                continuity.insert("continuity".to_owned(), json!("curvature"));
                 if s.tangency_weight.is_some() {
-                    extra.insert(
+                    continuity.insert(
                         "tangency_weight".to_owned(),
                         self.value_or(&s.tangency_weight, "tangency weight")?,
                     );
                 }
+                // An asymmetric set's rounding is the conic tangent to both
+                // faces, whatever its continuity flag says (mitcad#3922:
+                // the file's flag says curvature continuous with weight 1,
+                // its stored rounding is the elliptic arc, within 2 µm and
+                // with the volume it takes away, which no curvature
+                // continuous section has): the conic first, the flag's
+                // reading after it as a guess.
+                if size["type"] == "asymmetric" {
+                    g2 = Some(continuity);
+                } else {
+                    extra.extend(continuity);
+                    // The stored rounding's cross-section is two quartic
+                    // spans (mitcad#3878: its poles to 1e-15 at weights 1
+                    // and 2); an asymmetric set's flag reading above keeps
+                    // the quintic, its stored surface is another blend.
+                    extra.insert("section".to_owned(), json!("two_span"));
+                }
             }
             sizes.push(size);
             options.push(extra);
+            conic_g2.push(g2);
         }
         let rolling = d.is_rolling_ball_corner != Some(false);
         let tangent = |s: &EdgeSet| s.is_tangent_chain.or(d.is_tangent_chain) != Some(false);
@@ -5438,10 +5596,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .collect();
             json!({"type": "fillet", "body": body, "sets": sets, "rolling_ball_corners": rolling})
         };
-        let inputs_read = read_constant_fillet_inputs(d) || read_variable_fillet_inputs(d, &sizes);
+        let inputs_read = read_constant_fillet_inputs(d)
+            || read_variable_fillet_inputs(d, &sizes)
+            || read_asymmetric_fillet_inputs(d);
         let mut candidates = self.dressup(&sets, &sections, &make, inputs_read)?;
-        // Asymmetric: which face takes which offset is not settled (K88),
-        // the other reading next to each definition (as for chamfers).
+        // Asymmetric: the first offset on the face on the left of the file
+        // edge's direction unless the set's flag (`decoded_sides`,
+        // mitcad#3922); the other reading next to each definition (as for
+        // chamfers), for edges whose direction is not known.
         if sizes.iter().any(|s| s["type"] == "asymmetric") {
             candidates = candidates
                 .into_iter()
@@ -5460,6 +5622,34 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     [c, flipped]
                 })
                 .collect();
+        }
+        // The asymmetric sets as their continuity flag reads, after all
+        // the conic ones (a set found by its sizes' parameters).
+        if conic_g2.iter().any(Option::is_some) {
+            let flagged: Vec<Candidate> = candidates
+                .iter()
+                .map(|c| {
+                    let mut g2 = c.clone();
+                    for def in &mut g2.defs {
+                        for set in def["sets"].as_array_mut().into_iter().flatten() {
+                            let of = sizes.iter().position(|s| {
+                                s["type"] == "asymmetric"
+                                    && s["distance1"] == set["size"]["distance1"]
+                                    && s["distance2"] == set["size"]["distance2"]
+                            });
+                            if let Some(Some(continuity)) = of.map(|i| &conic_g2[i]) {
+                                for (key, value) in continuity {
+                                    set[key] = value.clone();
+                                }
+                            }
+                        }
+                    }
+                    g2.guess = true;
+                    g2.input_provenance = InputProvenance::Inferred;
+                    g2
+                })
+                .collect();
+            candidates.extend(flagged);
         }
         Ok(candidates)
     }
@@ -6244,14 +6434,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 def
             })
             .collect();
-        // The sides of two distances come from the edges' directions.
-        let sides_read = !defs.iter().any(|def: &Value| {
-            def["sets"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|s| s["size"]["type"] == "two_distances")
-        }) || found_edges.iter().all(|e| e.direction.is_some());
+        // The sides of two distances and of an asymmetric fillet's offsets
+        // come from the edges' directions.
+        let sides_read =
+            !defs.iter().any(|def: &Value| {
+                def["sets"].as_array().into_iter().flatten().any(|s| {
+                    s["size"]["type"] == "two_distances" || s["size"]["type"] == "asymmetric"
+                })
+            }) || found_edges.iter().all(|e| e.direction.is_some());
         let input_provenance = if chosen {
             InputProvenance::Inferred
         } else if inputs_read && sides_read && !found_edges.is_empty() {
@@ -6280,7 +6470,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// set's `flip` as decoded) is off and on the other face where it is on
     /// (mitcad#343: the replay's names order an edge's faces either way, so
     /// that the flag taken against the name's first face put the chamfer on
-    /// the wrong face of every other replay). A tangent chain
+    /// the wrong face of every other replay). An asymmetric fillet's first
+    /// offset (`offsetOne`) lies there in the same way, on the other face
+    /// where its flag is on (mitcad#3922: in the file its offsets are on
+    /// the faces as a distance and angle's, the flag swapping them; the
+    /// size's `flip` carries it). A tangent chain
     /// takes the reading of most of its edges (the kernel carries the side
     /// of the chain's first edge along it); a set whose chains differ is
     /// split. Sets of equal distances and edges whose side is not known
@@ -6293,9 +6487,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         sections: &[Vec<Section>],
         found: &[refs::FoundEdge],
     ) {
-        if def["type"] != "chamfer" || found.iter().all(|e| e.direction.is_none()) {
+        if (def["type"] != "chamfer" && def["type"] != "fillet")
+            || found.iter().all(|e| e.direction.is_none())
+        {
             return;
         }
+        let fillet = def["type"] == "fillet";
         let Some(shape) = crate::body_scope::bodies(self.doc)
             .iter()
             .find(|b| b.uid == body)
@@ -6325,12 +6522,23 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 });
             // A distance and angle: the file's flag says which side of the
             // edge the distance is measured on (mitcad#343).
-            let angled = set["size"]["type"] == "distance_angle";
+            // (An asymmetric fillet's flag as a distance and angle's.)
+            let asymmetric = fillet && set["size"]["type"] == "asymmetric";
+            let angled = set["size"]["type"] == "distance_angle" || asymmetric;
+            if fillet && (!asymmetric || !unequal) {
+                out.push(set.clone());
+                continue;
+            }
             if !angled && (set["size"]["type"] != "two_distances" || !unequal) {
                 out.push(set.clone());
                 continue;
             }
-            let flip = set["flip"].as_bool().unwrap_or(false);
+            let flag = if fillet {
+                &set["size"]["flip"]
+            } else {
+                &set["flip"]
+            };
+            let flip = flag.as_bool().unwrap_or(false);
             let names: Vec<String> = set["edges"]
                 .as_array()
                 .into_iter()
@@ -6373,7 +6581,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             for (f, list) in groups {
                 let mut s = set.clone();
                 s["edges"] = json!(list);
-                s["flip"] = json!(f);
+                if fillet {
+                    s["size"]["flip"] = json!(f);
+                } else {
+                    s["flip"] = json!(f);
+                }
                 out.push(s);
             }
         }
@@ -6569,11 +6781,19 @@ const BY_NAME: &str = "edges found by their names in the file";
 /// flag and continuity and the feature's corner flag; their absence must
 /// not acquire read provenance from the translator's defaults. A G1
 /// constant fillet does not use tangency weight, side orientation or a
-/// variable-radius start vertex. Replay resolution is checked separately.
+/// variable-radius start vertex; a G2 one (mitcad#3878: built with the
+/// stored rounding's own cross-section) needs its decoded tangency weight.
+/// Replay resolution is checked separately.
 fn read_constant_fillet_inputs(d: &FilletDetail) -> bool {
-    if d.is_rolling_ball_corner != Some(true) || d.is_g2 == Some(true) {
+    if d.is_rolling_ball_corner != Some(true) {
         return false;
     }
+    let continuity_read = |s: &EdgeSet| match s.continuity.as_deref() {
+        Some("TangentSurfaceContinuityType") => d.is_g2 != Some(true),
+        Some("CurvatureSurfaceContinuityType") => param(&s.tangency_weight)
+            .is_some_and(|p| p.value.is_some_and(|v| (0.1..=2.0).contains(&v))),
+        _ => false,
+    };
     d.edge_sets.as_ref().is_some_and(|sets| {
         !sets.is_empty()
             && sets.iter().all(|s| {
@@ -6583,7 +6803,7 @@ fn read_constant_fillet_inputs(d: &FilletDetail) -> bool {
                             && p.value.is_some_and(|v| v.is_finite() && v > 0.0)
                     })
                     && s.is_tangent_chain.is_some()
-                    && s.continuity.as_deref() == Some("TangentSurfaceContinuityType")
+                    && continuity_read(s)
                     && named_edges_read(&s.edges)
             })
     })
@@ -6624,6 +6844,35 @@ fn read_variable_fillet_inputs(d: &FilletDetail, sizes: &[Value]) -> bool {
                     && size["start_vertex"].is_string()
                     && s.is_tangent_chain.is_some()
                     && s.continuity.as_deref() == Some("TangentSurfaceContinuityType")
+                    && named_edges_read(&s.edges)
+            })
+    })
+}
+
+/// Whether every input of a fillet of asymmetric sets is a decoded field
+/// (mitcad#3922), as [`read_constant_fillet_inputs`] for constant ones:
+/// the feature's corner flag, each set's two offsets as lengths, its side
+/// flag (`isFlipped`) and tangent flag, and edges named by the stream. The
+/// set's continuity flag is not an input: the rounding is the conic
+/// tangent to both faces whatever it says. Which face takes the first
+/// offset comes from the edges' directions (checked with the candidate).
+fn read_asymmetric_fillet_inputs(d: &FilletDetail) -> bool {
+    if d.is_rolling_ball_corner.is_none() {
+        return false;
+    }
+    let length = |r: &Option<Reference>| {
+        param(r).is_some_and(|p| {
+            p.unit.as_deref() == Some("mm") && p.value.is_some_and(|v| v.is_finite() && v > 0.0)
+        })
+    };
+    d.edge_sets.as_ref().is_some_and(|sets| {
+        !sets.is_empty()
+            && sets.iter().all(|s| {
+                s.edge_set_type.as_deref() == Some("AsymmetricFilletEdgeSet")
+                    && length(&s.offset_one)
+                    && length(&s.offset_two)
+                    && s.is_flipped.is_some()
+                    && s.is_tangent_chain.is_some()
                     && named_edges_read(&s.edges)
             })
     })
@@ -7168,6 +7417,68 @@ fn same_keys(a: &[String], b: &[String]) -> bool {
         b.sort();
         a == b
     }
+}
+
+/// The sketch curves whose closed loops bound the regions `keys` of
+/// `regions` together (mitcad#3770), as a profile of curves takes them
+/// (`curve_loop.rs`): the curves of the pieces that bound one selected
+/// region and no other one (a piece two selected regions share lies
+/// inside their union). None when a region is not found, a bounding piece
+/// is not a sketch curve's (a face's edge, a letter's outline), or a
+/// curve bounds the union only along a part of it (another piece of it
+/// lies inside the union or bounds only regions left out): the whole
+/// curve would bound other areas. The regions the edges of the sketch's
+/// face bound besides its curves are an arrangement of their own and do
+/// not count.
+pub(crate) fn boundary_curves(regions: &[Region], keys: &[String]) -> Option<Vec<String>> {
+    use mitcad_model::topo::{CurveId, SegmentKey};
+    let selected: Vec<&Region> = keys
+        .iter()
+        .map(|k| regions.iter().find(|r| r.profile.key.to_string() == *k))
+        .collect::<Option<_>>()?;
+    if selected.is_empty() {
+        return None;
+    }
+    let pieces = |r: &Region| -> Vec<SegmentKey> {
+        r.profile
+            .loops
+            .iter()
+            .flat_map(|l| l.segments.iter().map(|s| s.key.clone()))
+            .collect()
+    };
+    // How many selected regions each piece bounds.
+    let mut count: HashMap<SegmentKey, usize> = HashMap::new();
+    for region in &selected {
+        for piece in pieces(region) {
+            *count.entry(piece).or_default() += 1;
+        }
+    }
+    let mut curves: Vec<CurveId> = Vec::new();
+    for (piece, n) in &count {
+        if *n == 1 && !curves.contains(&piece.curve) {
+            curves.push(piece.curve.clone());
+        }
+    }
+    // Every piece of each such curve, in any region, bounds the union. (Not
+    // in a region bounded by the edges of the face the sketch lies on: the
+    // face's edges cut the curves there into pieces of their own, which a
+    // profile of curves, cut by its own curves only, does not have.)
+    for region in regions.iter().filter(|r| !r.profile.face_bounded()) {
+        for piece in pieces(region) {
+            if curves.contains(&piece.curve) && count.get(&piece) != Some(&1) {
+                return None;
+            }
+        }
+    }
+    let mut names: Vec<(u32, String)> = curves
+        .iter()
+        .map(|c| match c {
+            CurveId::Curve(uid) => Some((uid.0, uid.curve_name())),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    names.sort();
+    (!names.is_empty()).then(|| names.into_iter().map(|(_, n)| n).collect())
 }
 
 /// Profile regions of one sketch to try together.
@@ -7768,5 +8079,160 @@ mod tests {
         let mut outside = size(Some("V{F2:a|F2:b|F2:c}"));
         outside["mid"][0]["position"] = json!(1.5);
         assert!(!read_variable_fillet_inputs(&detail, &[outside]));
+    }
+
+    #[test]
+    fn an_asymmetric_fillet_reads_its_inputs_whatever_its_continuity_flag() {
+        // mitcad#3922: a block's top front edge with offsets 3 and 6 mm,
+        // the set flagged curvature continuous with weight 1 as the file
+        // stores it (its rounding is the conic all the same).
+        let parameter = |name: &str, value: f64, unit: &str| json!({"kind": "parameter", "name": name, "value": value, "unit": unit});
+        let set = |flipped: Value| {
+            json!({"_type": "AsymmetricFilletEdgeSet",
+                "continuity": "CurvatureSurfaceContinuityType", "isTangentChain": false,
+                "isFlipped": flipped, "tangencyWeight": parameter("d5", 1.0, ""),
+                "offsetOne": parameter("d6", 0.3, "mm"), "offsetTwo": parameter("d7", 0.6, "mm"),
+                "edges": [{"kind": "edge", "objectType": "BRepEdge", "mid_point": [3.0, 0.0, 2.0],
+                    "length": 6.0, "start_point": [0.0, 0.0, 2.0], "end_point": [6.0, 0.0, 2.0],
+                    "_f3d": {"object_id": 7, "recipe": "edge",
+                             "entities": [[{"tag": "t", "kind": 0, "ops": [3]}]]}}]})
+        };
+        let detail = |corner: Value, flipped: Value| -> FilletDetail {
+            serde_json::from_value(
+                json!({"isRollingBallCorner": corner, "edgeSets": [set(flipped)]}),
+            )
+            .unwrap()
+        };
+        assert!(read_asymmetric_fillet_inputs(&detail(
+            json!(false),
+            json!(false)
+        )));
+        assert!(read_asymmetric_fillet_inputs(&detail(
+            json!(true),
+            json!(true)
+        )));
+        // The side flag or the corner flag not decoded: not read.
+        assert!(!read_asymmetric_fillet_inputs(&detail(
+            json!(false),
+            Value::Null
+        )));
+        assert!(!read_asymmetric_fillet_inputs(&detail(
+            Value::Null,
+            json!(false)
+        )));
+        // Nor by the other sizes' rules.
+        assert!(!read_constant_fillet_inputs(&detail(
+            json!(true),
+            json!(false)
+        )));
+        // An offset without its length unit.
+        let mut unitless = detail(json!(false), json!(false));
+        if let Some(sets) = unitless.edge_sets.as_mut() {
+            sets[0].offset_two = serde_json::from_value(parameter("d7", 0.6, "")).ok();
+        }
+        assert!(!read_asymmetric_fillet_inputs(&unitless));
+    }
+
+    /// The curves that bound regions together (mitcad#3770), on a hinge
+    /// slot's sketch: a 7 × 10 mm rectangle (c1–c4) crossed by a smaller
+    /// one (c5–c8) that sticks out of it by 0.2 mm on one side, which
+    /// splits it into a rim (9.28 mm²) and an inside (60.72 mm²), with a
+    /// sliver (1.84 mm²) outside it.
+    #[test]
+    fn the_curves_around_regions_together_are_those_bounding_them_whole() {
+        use mitcad_model::EntityUid;
+        use mitcad_model::sketch::geometry::Curve2;
+        use mitcad_model::sketch::regions::{RegionCurve, regions};
+        let rectangle = |first: u32, a: [f64; 2], b: [f64; 2]| {
+            let corners = [[a[0], b[1]], b, [b[0], a[1]], a];
+            (0..4).map(move |i| {
+                RegionCurve::new(
+                    EntityUid(first + i as u32),
+                    Curve2::Line {
+                        a: corners[i],
+                        b: corners[(i + 1) % 4],
+                    },
+                )
+            })
+        };
+        let curves: Vec<RegionCurve> = rectangle(1, [13.0, 5.0], [20.0, 15.0])
+            .chain(rectangle(5, [13.4, 5.4], [20.2, 14.6]))
+            .collect();
+        let found = regions(&curves);
+        assert_eq!(found.len(), 3);
+        let key = |area: f64| {
+            let r = found
+                .iter()
+                .find(|r| (r.area - area).abs() < 0.01)
+                .unwrap_or_else(|| panic!("no region of {area} mm²"));
+            r.profile.key.to_string()
+        };
+        let (rim, inside, sliver) = (key(9.28), key(60.72), key(1.84));
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // The rim and the inside: the large rectangle, every curve whole.
+        assert_eq!(
+            boundary_curves(&found, &[rim.clone(), inside.clone()]),
+            Some(names(&["c1", "c2", "c3", "c4"]))
+        );
+        // The inside and the sliver: the small rectangle.
+        assert_eq!(
+            boundary_curves(&found, &[inside.clone(), sliver.clone()]),
+            Some(names(&["c5", "c6", "c7", "c8"]))
+        );
+        // The inside alone is bounded by parts of curves only.
+        assert_eq!(boundary_curves(&found, std::slice::from_ref(&inside)), None);
+        assert_eq!(boundary_curves(&found, &[rim, "r{c9}".to_owned()]), None);
+        assert_eq!(boundary_curves(&found, &[]), None);
+
+        // The sketch on a face (the reported cube's hinge sketch on a
+        // block's face): the slot's top and bottom lines (c1, c3) run on to
+        // the face's edge, a circle around the whole slot, and split the
+        // face's region in two. Those regions hold the lines' pieces cut at
+        // the face's edge, which a profile of curves does not have; the
+        // slot's own regions are bounded by the same whole curves.
+        use mitcad_model::FeatureUid;
+        use mitcad_model::sketch::regions::face_bounded_regions;
+        use mitcad_model::topo::{CurveId, EdgeName, FaceName};
+        let edge = EdgeName::new(
+            FaceName::new(FeatureUid(2), "end", None),
+            FaceName::new(FeatureUid(2), "side", None),
+        )
+        .with_index(0);
+        let mut on_face = curves;
+        for (uid, a, b) in [
+            (1u32, [13.0, 15.0], [25.0, 15.0]),
+            (3u32, [25.0, 5.0], [13.0, 5.0]),
+        ] {
+            on_face[(uid - 1) as usize] = RegionCurve::new(EntityUid(uid), Curve2::Line { a, b });
+        }
+        on_face.push(RegionCurve::new(
+            CurveId::FaceEdge(Box::new(edge.into())),
+            Curve2::Circle {
+                center: [13.0, 10.0],
+                radius: 9.0,
+                start: 0.0,
+            },
+        ));
+        let (found, _) = face_bounded_regions(&on_face);
+        let top = CurveId::Curve(EntityUid(1));
+        assert!(
+            found
+                .iter()
+                .filter(|r| r.profile.face_bounded())
+                .flat_map(|r| r.profile.loops.iter().flat_map(|l| &l.segments))
+                .any(|s| s.key.curve == top),
+            "no face-bounded region holds a piece of the slot's top line"
+        );
+        let key = |area: f64| {
+            let r = found
+                .iter()
+                .find(|r| !r.profile.face_bounded() && (r.area - area).abs() < 0.01)
+                .unwrap_or_else(|| panic!("no region of {area} mm²"));
+            r.profile.key.to_string()
+        };
+        assert_eq!(
+            boundary_curves(&found, &[key(9.28), key(60.72)]),
+            Some(names(&["c1", "c2", "c3", "c4"]))
+        );
     }
 }

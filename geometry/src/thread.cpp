@@ -2155,6 +2155,7 @@ std::atomic<std::size_t> g_merged_booleans{0};
 std::atomic<std::size_t> g_merged_tools{0};
 std::atomic<std::size_t> g_copied_faces{0};
 std::atomic<std::size_t> g_copied_tools{0};
+std::atomic<std::size_t> g_copied_batches{0};
 
 // Reads the k-th face of the spec from the body: its cylinder, the checks
 // of the spec against it, its part along the thread's axis and its end
@@ -2812,11 +2813,26 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
     // The later batches of grooves of many turns (mitcad#2973), built a
     // few at a time (kBatchesAhead) when the ones before have been cut out
     // of the body: the faces' batches do not reach each other's either.
+    // The faces alike with a face (mitcad#3750) take moved copies of its
+    // later batches as of its first: each batch is built once and cut out
+    // of that face and, moved, out of each face alike with it before the
+    // next batch is built, so that one batch's tool is in memory at a time
+    // as before.
     std::size_t later = 0;
+    std::size_t later_copied = 0;
     for (std::size_t k = 0; k < count; ++k) {
-      for (const Step& step : steps[k]) {
-        if (step.stage != stage) {
+      for (std::size_t i = 0; i < steps[k].size(); ++i) {
+        const Step& step = steps[k][i];
+        if (step.stage != stage || step.batches < 2 || copied(k, i)) {
           continue;
+        }
+        // The faces cutting this step's batches: k, and the faces taking
+        // moved copies of its tools.
+        std::vector<std::size_t> faces{k};
+        for (std::size_t m = 0; m < count; ++m) {
+          if (m != k && source[m] == k && copied(m, i)) {
+            faces.push_back(m);
+          }
         }
         // (Built kBatchesAhead side by side, mitcad#3081.)
         std::vector<TopoDS_Shape> batch_ahead;
@@ -2833,22 +2849,37 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
             tool = batch_ahead[static_cast<std::size_t>(b - ahead_from)];
             batch_ahead[static_cast<std::size_t>(b - ahead_from)].Nullify();
           }
-          const double tool_seconds = ahead_seconds[static_cast<std::size_t>(b - ahead_from)];
+          const double built_seconds = ahead_seconds[static_cast<std::size_t>(b - ahead_from)];
           if (tool.IsNull()) {
             continue;
           }
-          const Clock::time_point cut = Clock::now();
-          detail::LocalResult result;
-          {
-            // (Every batch with its faces' names only, as in thread_one_face:
-            // modeled_thread's namer works the rest out once, mitcad#3167.)
-            const Timed timed(booleans_time(&traces[k]));
-            result = detail::local_boolean(*current, tool, operation_of(stage), step.name, false);
+          for (const std::size_t m : faces) {
+            TopoDS_Shape own = tool;
+            double tool_seconds = built_seconds;
+            if (m != k) {
+              const Clock::time_point start = Clock::now();
+              {
+                const Timed timed(tools_time(&traces[m]));
+                own = moved_tool(tool, moves[m]);
+              }
+              tool_seconds = seconds_since(start);
+              ++later_copied;
+            }
+            const Step& own_step = steps[m][i];
+            const Clock::time_point cut = Clock::now();
+            detail::LocalResult result;
+            {
+              // (Every batch with its faces' names only, as in
+              // thread_one_face: modeled_thread's namer works the rest out
+              // once, mitcad#3167.)
+              const Timed timed(booleans_time(&traces[m]));
+              result = detail::local_boolean(*current, own, operation_of(stage), own_step.name, false);
+            }
+            current = result.shape;
+            ++later;
+            g_local_batched_cuts += result.local ? std::size_t{1} : std::size_t{0};
+            trace_batch(own_step.name, b, own_step.batches, tool_seconds, cut, result);
           }
-          current = result.shape;
-          ++later;
-          g_local_batched_cuts += result.local ? std::size_t{1} : std::size_t{0};
-          trace_batch(step.name, b, step.batches, tool_seconds, cut, result);
         }
       }
     }
@@ -2857,7 +2888,11 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
     }
     if (later > 0) {
       g_batched_cuts += later;
-      trace.note(std::string(stage_name(stage)) + "-later-batches=" + std::to_string(later));
+      g_copied_batches += later_copied;
+      trace.note(std::string(stage_name(stage)) + "-later-batches=" + std::to_string(later) +
+                 (later_copied > 0 ? " " + std::string(stage_name(stage)) +
+                                         "-copied-batches=" + std::to_string(later_copied)
+                                   : std::string()));
     }
     trace.mark(stage_name(stage));
   }
@@ -2918,6 +2953,7 @@ ThreadCounts thread_counts() {
   counts.local_batched_cuts = g_local_batched_cuts.load();
   counts.copied_faces = g_copied_faces.load();
   counts.copied_tools = g_copied_tools.load();
+  counts.copied_batches = g_copied_batches.load();
   return counts;
 }
 

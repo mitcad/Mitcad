@@ -22,9 +22,13 @@ features*), each checked against its own history state as any other item:
   the face), and later faces of that rule and side use it. The rules'
   values are the file's parameters (the thickness parameter, the bend
   radius and reliefs as expressions of it), so a changed thickness
-  rebuilds the sheet. The rule's inputs the decoder did not read (the
-  relief shapes; the corner relief's depth, which the files have no field
-  for and MitCad does not use) make the item `inferred`, with a note.
+  rebuilds the sheet. The corner relief's type is the rule's corner relief
+  shape where MitCad has it (round `round`, square `rectangular`,
+  mitcad#3807). The rule's inputs the decoder did not read or MitCad has
+  no type for (the bend relief's shape; a tear or trim-to-bend corner
+  relief, the latter carried by the mitred flange's own corner shape
+  instead, mitcad#3820; the corner relief's depth, which the files have no field for and
+  MitCad does not use) make the item `inferred`, with a note.
 - **A flange on one edge** (`sheet_flange`): the `.f3d` edge flange's edge
   is found in the replay by its geometry (its names found in the
   history), and `sheet_reference` names the panel boundary it lies on;
@@ -42,7 +46,29 @@ features*), each checked against its own history state as any other item:
   the edge's two ends) becomes the flange's `offsets`, the start offset
   the one at the boundary's axial start.
   An `.f3d` flange on several edges is one `sheet_flange` per edge in its
-  item. Bend position `tangent` (4, the bend tangent to the side face) is
+  item, except a flange with the miter option whose edges meet end to end
+  in the file's order (mitcad#3807): that is one `sheet_flange` on all of
+  them (`boundaries`, `commands.md`, *A flange on several edges*), its
+  walls mitred on the plane bisecting each corner with a gap of the
+  thickness, followed in the same item by a `sheet_corner_relief` of the
+  two bends at each corner when the rule's corner relief shape is square
+  (the rules' `corner_relief` `rectangular`, its size the rule's
+  expression of the thickness): the file's square relief is a square of
+  that size centred where the two bends' centre lines cross in the flat
+  pattern, the point `C` of the Corner Relief *(verified: the square
+  corner's stored body, its relief from 2.173 mm inside the face's tangent
+  lines; volume and faces as stored)*. The file's round relief cuts the
+  face as a disc of that size about `C` but each bend straight across
+  where the disc meets the face's tangent line *(seen: the round corner's
+  stored body)*, which MitCad's `round` relief (a developed disc through
+  the bends) is not: no Corner Relief is cut for it, nor for tear, whose
+  corners are not the file's yet (the history state then rejects the
+  flange). The rule's trim to bend is the flange's own `corner_shape`
+  `trim_to_bend` (mitcad#3820): each bend runs on to the other's tangent
+  line, the zone where they would cross stays open and nothing else is cut
+  *(verified: the trim to bend corner's stored body, its volume and faces
+  as stored)*. Its ends take
+  no bend relief (MitCad's flange on several edges has none). Bend position `tangent` (4, the bend tangent to the side face) is
   MitCad's position `side_tangent` and height datum 3 its length mode
   `outer_tangent` (mitcad#242: both measured from the bend's outer extent,
   defined up to the 180-degree hems) *(verified: the hems on two edges and
@@ -178,7 +204,11 @@ features*), each checked against its own history state as any other item:
   along a straight run*) *(verified: the reported design's first edge
   flange, whose four such ends each lose a relief of the rule's width,
   through the setback and the relief's depth past it: 827.4 mm³ in all)*.
-  Hems do not take it.
+  Hems do not take it. The relief's side on the line of the corner's
+  other side is one side face with it, as the file's body has
+  (mitcad#3877; `cli.f3d_sheet_relief_size` and
+  `cli.f3d_sheet_relief_straight` check the edge flanges at an L-shaped
+  notch's inner corner for the stored 18 faces).
 - An `.f3d` flange's edge that is not found in the replay names the first
   deviation in its note: where the decoder found the edge in the file's
   history, its middle and length there, and the replay's nearest edge to
@@ -197,11 +227,11 @@ The stream's records ([*From the descriptions to the decoder*](f3d-undecoded.md#
 | Record | Fields read |
 |---|---|
 | Base flange (`7AFA0A65…`, `Face<n>`) | its profile's sketch and loops; its thickness (f64 at offset 123, the rule's) *(verified: both designs)* |
-| Edge flange (`7AFA0A65…`, `EdgeFlange<n>`) | found by the marked angle and height owners `p` (the holders of `FlangeAngle` and `FlangeHeight`): before them `u32` bend position (1 outside, 2 inside, 3 adjacent, 4 tangent to the side face), `u32` edge count, a wrapper reference per edge, the settings reference, `u32` height datum (1 inner, 2 outer, 3 tangent to the bend's outer surface *(verified, mitcad#242)*); after them a `u32`, at `p + 26` a flip byte (0, 1) *(verified: two flanges of each design, one flipped, give their states)*, at `p + 37` the inside bend radius (f64, cm); width owners `EdgeWidth`, `EdgeWidth_1`/`_2` (distances from the edge's midpoint, mitcad#242) |
+| Edge flange (`7AFA0A65…`, `EdgeFlange<n>`) | found by the marked angle and height owners `p` (the holders of `FlangeAngle` and `FlangeHeight`): before them `u32` bend position (1 outside, 2 inside, 3 adjacent, 4 tangent to the side face), `u32` edge count, a wrapper reference per edge, the settings reference, `u32` height datum (1 inner, 2 outer, 3 tangent to the bend's outer surface *(verified, mitcad#242)*); after them a `u32`, at `p + 26` a flip byte (0, 1) *(verified: two flanges of each design, one flipped, give their states)*, at `p + 37` the inside bend radius (f64, cm); before the bend position (64 bytes with one edge, 80 with two) a byte, the miter option (1 on, 0 off), then the list header `u32 1`, `u32 1`, `u32` edge count, `u32 3` (mitcad#3807) *(seen: 1 in every flange of the test sets but the variant made without the option)*; width owners `EdgeWidth`, `EdgeWidth_1`/`_2` (distances from the edge's midpoint, mitcad#242) |
 | Hem (`7AFA0A65…`, `Hem<n>`, mitcad#1364) | its parameters by their roles (`HemGap`, `HemLength`, `HemRadius`, `HemAngle`, `HemSetback`), their holders the marked owners of the fixed section at base `b`: `u32` bend position (4, tangent to the side face *(seen: every hem)*), `u32` edge count 1, the edge wrapper and settings references, the owners from `b + 41`; at `b + 66` (two owners) or `b + 76` (three) a `u32` form (1 open, 2 rolled, 3 double, 4 teardrop, 5 rope, 6 flat *(ours: one hem of each form in the reference models)*), then a byte and the rule's inside bend radius (f64, cm); its edge as an edge flange's |
 | Unfold (`EC187027…`, `Unfold<n>`, mitcad#2117) | its input slots (`2CA5A1CD…`, each `u32 n`, n references, then the slot key `2DF7DA30…`, `u32 0` and `u32` role) in the order the record names them: the bends' faces (role 16, face inputs `5662F619…`, both cylinders of each bend), the stationary face (role 16, one face input), the body (role 4, a body input `9716F783…`); then a reference to the sheet-metal rule's holder (`E75C86D6…`) *(seen: one Unfold, its 24 faces the 12 bends of three edge flanges)* |
 | Refold (`483D584F…`, `Refold<n>`, mitcad#2117) | one input slot, the body (role 8), and the rule's holder; no bend and no reference to the Unfold: the group item `99F375B3…` (`UnfoldRefoldGroupMode`, no ASM state) names both *(seen: the Unfold's pair)* |
-| Sheet-metal rule (`B42ED662…`) | expressions with their values in order (bend radius, relief width, relief depth, two more), five GUID texts, the corner relief size, the K-factor (f64, four bytes after the corner relief size's value, the material's name right after it), the material, the thickness text and a reference to the thickness parameter *(seen: one rule; the order of the relief fields is taken from their default expressions)*. A later writer keeps the K-factor in an unfold rule the rule refers to (`B4439D38…`, named like `Linear (k=0.44)`): the f64 right after its root part, else the `k=` of its name; the rule itself then has the material's name where the K-factor was (mitcad#2117) *(verified: the reported design's Unfold, its developed bends as long as the file's)* |
+| Sheet-metal rule (`B42ED662…`) | expressions with their values in order (bend radius, relief width, relief depth, two more), five GUID texts, `u32 0` and the corner relief shape (`u32`: 0 round, 1 square, 2 tear, 3 trim to bend, mitcad#3807 *(verified: the four corner variants of the reference models; 3 in every other rule)*), the corner relief size, the K-factor (f64, four bytes after the corner relief size's value, the material's name right after it), the material, the thickness text and a reference to the thickness parameter *(seen: one rule; the order of the relief fields is taken from their default expressions)*. A later writer keeps the K-factor in an unfold rule the rule refers to (`B4439D38…`, named like `Linear (k=0.44)`): the f64 right after its root part, else the `k=` of its name; the rule itself then has the material's name where the K-factor was (mitcad#2117) *(verified: the reported design's Unfold, its developed bends as long as the file's)* |
 
 Edge recipes of some flanges have names with a nonzero word after their
 operations (`0x04000102`, `0x04000022`, `0x04000042`): the recipe reader

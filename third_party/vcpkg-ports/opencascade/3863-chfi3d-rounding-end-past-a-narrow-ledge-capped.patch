@@ -1,0 +1,887 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose end section passes a ledge narrower than its
+reach is cut by the ledge's plane and closed past the ledge by a cap in
+that plane (mitcad#3863).
+
+A reported knob's shaft hole: a bore with a flat, the convex edges between
+the flat and the bore rounded with 0.1 (their faces 77 degrees apart, the
+rounding touching the flat 0.126 from each edge). At the edges' top a
+ledge lies between the bore's circle and the side of a wider opening above,
+0.093 wide at the flat, and the flat goes on above the ledge's plane past
+the ledge's far end, under the material beside the opening. The corner's
+three edges are convex: the walk ended where the bore's contact left the
+bore across the circle, the flat's contact missed the ledge's edge with the
+flat and was walked on to the flat's top, and PerformIntersectionAtEnd cut
+the rounding with the faces round the corner (an open shell where the
+opening's side leans over the ledge, a groove up to the top where it is
+upright).
+
+- ChFi3d_LedgeNarrowerThanReach: the configuration (the opposite contact's
+  point in the ledge's plane on the line of the ledge's edge with the
+  opposite face, past that edge's far vertex V2; at V2 the ledge meets a
+  face Fw along an edge Ew and the opposite face meets the same Fw, which
+  rises from the ledge's plane away from the blend; the point inside the
+  opposite face and under Fw, the material going on over it; the ledge,
+  the opposite face and Fw planes).
+- ChFi3d_LedgeEndAsOnSame, PerformOneCorner: such an end is taken as
+  OnSame, the ledge's plane cutting the blend.
+- ChFi3d_CapPastNarrowLedge, PerformOneCorner: the cut is split where it
+  crosses Ew, its piece on the ledge up to there and its piece beyond on a
+  cap; the ledge's edge with the opposite face is dropped; no edge is
+  prolonged.
+- ChFi3d_CapPastLedgeCorner: the cap, a corner stripe of one surface datum
+  on the ledge's plane (as ChFi3d_CapAtEndSection's): the cut's piece past
+  Ew, a side on the opposite face from the contact's end to V2 and a side
+  on Fw from the cut to V2 in place of Ew's part there.
+
+Elsewhere nothing changes.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3863.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index fb8ae963..77085b64 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -9063,6 +9063,659 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtEndSection(TopOpeBRepDS_DataStruct
+   return corner;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_LedgeNarrowerThanReach
++// purpose  : The configuration of a blend's end past a ledge: the face at
++//           the end Fv (a ledge) meets the opposite face Fop along the
++//           edge Arcprol from the corner's vertex Vtx to V2, and the
++//           opposite contact's end Pop on Fv's plane lies on Arcprol's line
++//           past V2 (the ledge narrower than the blend's reach there). At
++//           V2 three edges meet: Arcprol, Fv's edge Ew with a face Fw and
++//           Fop's edge Eo with the same Fw, which leaves V2 on the side of
++//           Fv's plane away from the blend (where Pin, a point of the
++//           opposite contact inside the blend, does not lie); Pop lies
++//           inside Fop, which goes on there under the material over Fw.
++//           Only where Fv, Fop and Fw are planes and Arcprol a line.
++//=======================================================================
++
++static bool ChFi3d_LedgeNarrowerThanReach(const ChFiDS_Map&    EFMap,
++                                          const ChFiDS_Map&    VEMap,
++                                          const TopoDS_Vertex& Vtx,
++                                          const TopoDS_Edge&   Arcprol,
++                                          const TopoDS_Face&   Fv,
++                                          const TopoDS_Face&   Fop,
++                                          const gp_Pnt&        Pop,
++                                          const gp_Pnt&        Pin,
++                                          const double         tol,
++                                          TopoDS_Vertex&       V2,
++                                          TopoDS_Edge&         Ew,
++                                          TopoDS_Face&         Fw)
++{
++  if (Arcprol.IsNull() || BRep_Tool::Degenerated(Arcprol))
++  {
++    return false;
++  }
++  TopoDS_Face FvF = Fv, FopF = Fop;
++  FvF.Orientation(TopAbs_FORWARD);
++  FopF.Orientation(TopAbs_FORWARD);
++  const BRepAdaptor_Surface aBv(FvF, false), aBop(FopF, false);
++  if (aBv.GetType() != GeomAbs_Plane || aBop.GetType() != GeomAbs_Plane
++      || BRepAdaptor_Curve(Arcprol).GetType() != GeomAbs_Line)
++  {
++    return false;
++  }
++  TopoDS_Vertex aA, aB;
++  TopExp::Vertices(Arcprol, aA, aB);
++  if (aA.IsNull() || aB.IsNull() || aA.IsSame(aB))
++  {
++    return false;
++  }
++  V2 = Vtx.IsSame(aA) ? aB : (Vtx.IsSame(aB) ? aA : TopoDS_Vertex());
++  if (V2.IsNull())
++  {
++    return false;
++  }
++  // The opposite contact's end on Arcprol's line, past V2.
++  const gp_Pnt PV = BRep_Tool::Pnt(Vtx), P2 = BRep_Tool::Pnt(V2);
++  const gp_Vec aD(PV, P2);
++  const double L = aD.Magnitude();
++  if (L <= tol)
++  {
++    return false;
++  }
++  const gp_Lin aLin(PV, gp_Dir(aD));
++  if (aLin.Distance(Pop) > tol || gp_Vec(PV, Pop).Dot(aD) / L <= L + tol)
++  {
++    return false;
++  }
++  // At V2 three edges: Arcprol, Ew (Fv's with Fw) and Eo (Fop's with Fw).
++  // (The maps list an edge once for each face it bounds.)
++  if (!VEMap.Contains(V2))
++  {
++    return false;
++  }
++  TopoDS_Edge Eo;
++  TopoDS_Face Fo;
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(VEMap(V2)); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(itE.Value());
++    if (E.IsSame(Arcprol) || E.IsSame(Ew) || E.IsSame(Eo))
++    {
++      continue;
++    }
++    if (!EFMap.Contains(E))
++    {
++      return false;
++    }
++    TopoDS_Face F1, F2;
++    for (NCollection_List<TopoDS_Shape>::Iterator itF(EFMap(E)); itF.More(); itF.Next())
++    {
++      if (F1.IsNull())
++      {
++        F1 = TopoDS::Face(itF.Value());
++      }
++      else if (!itF.Value().IsSame(F1))
++      {
++        if (!F2.IsNull() && !itF.Value().IsSame(F2))
++        {
++          return false;
++        }
++        F2 = TopoDS::Face(itF.Value());
++      }
++    }
++    if (F1.IsNull() || F2.IsNull())
++    {
++      return false;
++    }
++    if (F1.IsSame(Fv) || F2.IsSame(Fv))
++    {
++      if (!Ew.IsNull())
++      {
++        return false;
++      }
++      Ew = E;
++      Fw = F1.IsSame(Fv) ? F2 : F1;
++    }
++    else if (F1.IsSame(Fop) || F2.IsSame(Fop))
++    {
++      if (!Eo.IsNull())
++      {
++        return false;
++      }
++      Eo = E;
++      Fo = F1.IsSame(Fop) ? F2 : F1;
++    }
++    else
++    {
++      return false;
++    }
++  }
++  if (Ew.IsNull() || Eo.IsNull() || !Fw.IsSame(Fo) || Fw.IsSame(Fop) || Fw.IsSame(Fv)
++      || BRep_Tool::Degenerated(Ew))
++  {
++    return false;
++  }
++  const bool aFwReversed = Fw.Orientation() == TopAbs_REVERSED;
++  Fw.Orientation(TopAbs_FORWARD);
++  const BRepAdaptor_Surface aBw(Fw, false);
++  if (aBw.GetType() != GeomAbs_Plane)
++  {
++    return false;
++  }
++  {
++    // The material over the cap: the contact's end lies under Fw (on the
++    // side of its plane away from its outward normal). Not so where the
++    // blend adds material (a concave edge rounded up to a step lower than
++    // its reach: the region past the step is empty).
++    gp_Pnt aP;
++    gp_Vec aDu, aDv;
++    aBw.D1(0., 0., aP, aDu, aDv);
++    gp_Vec aNw = aDu.Crossed(aDv);
++    if (aNw.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    if (aFwReversed)
++    {
++      aNw.Reverse();
++    }
++    if (gp_Vec(BRep_Tool::Pnt(V2), Pop).Dot(aNw) / aNw.Magnitude() >= -tol)
++    {
++      return false;
++    }
++  }
++  // Fw rises from Ew on the side of Fv's plane away from the blend, where
++  // Fop goes on: Eo leaves V2 to that side, and the contact's end lies
++  // inside Fop.
++  const gp_Vec            aN(aBv.Plane().Axis().Direction());
++  const BRepAdaptor_Curve aCo(Eo);
++  const gp_Pnt            aMid   = aCo.Value(0.5 * (aCo.FirstParameter() + aCo.LastParameter()));
++  const double            aSideW = gp_Vec(P2, aMid).Dot(aN);
++  const double            aSideB = gp_Vec(P2, Pin).Dot(aN);
++  if (std::abs(aSideW) <= tol || std::abs(aSideB) <= tol || (aSideW > 0.) == (aSideB > 0.))
++  {
++    return false;
++  }
++  double u = 0., v = 0.;
++  ElSLib::Parameters(aBop.Plane(), Pop, u, v);
++  BRepClass_FaceClassifier aCl(FopF, gp_Pnt2d(u, v), Precision::Confusion());
++  return aCl.State() == TopAbs_IN;
++}
++
++//=======================================================================
++// function : ChFi3d_LedgeEndAsOnSame
++// purpose  : An end that is not OnSame (all three edges at the vertex
++//           convex, say) where the contact on one side ends on an arc
++//           through the vertex, the face beyond that arc (Fv) a ledge
++//           narrower than the blend's reach: the contact on the other side
++//           runs past the far end of the edge between its face and Fv,
++//           beside the ledge, on along its face (the walk carried it on to
++//           a far edge of that face), and no face holds both ends. Fv's
++//           plane cuts the blend there as at an OnSame end, the cut's piece
++//           past the ledge capped (ChFi3d_CapPastNarrowLedge). Whether the
++//           end is such (ChFi3d_LedgeNarrowerThanReach, the opposite
++//           contact's end taken where its curve crosses Fv's plane).
++//=======================================================================
++
++static bool ChFi3d_LedgeEndAsOnSame(const TopOpeBRepDS_DataStructure&   DStr,
++                                    const occ::handle<ChFiDS_SurfData>& Fd,
++                                    const bool                          isfirst,
++                                    const TopoDS_Vertex&                Vtx,
++                                    const ChFiDS_Map&                   EFMap,
++                                    const ChFiDS_Map&                   VEMap,
++                                    const double                        tol)
++{
++  // The side whose point lies on an arc through the vertex.
++  int IFad = 0;
++  for (int k = 1; k <= 2; k++)
++  {
++    const ChFiDS_CommonPoint& CV = Fd->Vertex(isfirst, k);
++    if (!CV.IsOnArc() || CV.IsVertex())
++    {
++      continue;
++    }
++    bool atVtx = false;
++    for (TopExp_Explorer ex(CV.Arc(), TopAbs_VERTEX); ex.More() && !atVtx; ex.Next())
++    {
++      atVtx = ex.Current().IsSame(Vtx);
++    }
++    if (atVtx)
++    {
++      if (IFad != 0)
++      {
++        return false;
++      }
++      IFad = k;
++    }
++  }
++  if (IFad == 0 || Fd->Index(1) <= 0 || Fd->Index(2) <= 0)
++  {
++    return false;
++  }
++  const int          IFop = 3 - IFad;
++  const TopoDS_Face  Fad  = TopoDS::Face(DStr.Shape(Fd->Index(IFad)));
++  const TopoDS_Face  Fop  = TopoDS::Face(DStr.Shape(Fd->Index(IFop)));
++  const TopoDS_Edge& Arcpiv = Fd->Vertex(isfirst, IFad).Arc();
++  if (!EFMap.Contains(Arcpiv))
++  {
++    return false;
++  }
++  TopoDS_Face Fv;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(Arcpiv)); it.More(); it.Next())
++  {
++    if (!it.Value().IsSame(Fad))
++    {
++      Fv = TopoDS::Face(it.Value());
++    }
++  }
++  if (Fv.IsNull() || Fv.IsSame(Fop))
++  {
++    return false;
++  }
++  // The edge between Fop and Fv at the vertex.
++  TopoDS_Edge Arcprol;
++  if (!VEMap.Contains(Vtx))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(VEMap(Vtx)); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(itE.Value());
++    if (E.IsSame(Arcpiv) || !EFMap.Contains(E))
++    {
++      continue;
++    }
++    bool onFv = false, onFop = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator itF(EFMap(E)); itF.More(); itF.Next())
++    {
++      onFv  = onFv || itF.Value().IsSame(Fv);
++      onFop = onFop || itF.Value().IsSame(Fop);
++    }
++    if (onFv && onFop)
++    {
++      if (!Arcprol.IsNull() && !Arcprol.IsSame(E))
++      {
++        return false;
++      }
++      Arcprol = E;
++    }
++  }
++  if (Arcprol.IsNull())
++  {
++    return false;
++  }
++  // The opposite contact's crossing with Fv's plane, between its two ends
++  // (the end at the corner on the plane's other side).
++  TopoDS_Face FvF = Fv;
++  FvF.Orientation(TopAbs_FORWARD);
++  const BRepAdaptor_Surface aBv(FvF, false);
++  if (aBv.GetType() != GeomAbs_Plane)
++  {
++    return false;
++  }
++  const ChFiDS_FaceInterference& FiOp = Fd->Interference(IFop);
++  if (FiOp.LineIndex() <= 0 || DStr.Curve(FiOp.LineIndex()).Curve().IsNull())
++  {
++    return false;
++  }
++  const occ::handle<Geom_Curve>& Cop = DStr.Curve(FiOp.LineIndex()).Curve();
++  const gp_Pln                   aPv = aBv.Plane();
++  const auto                     side = [&](const double t) {
++    return gp_Vec(aPv.Location(), Cop->Value(t)).Dot(gp_Vec(aPv.Axis().Direction()));
++  };
++  double tEnd = FiOp.Parameter(isfirst), tIn = FiOp.Parameter(!isfirst);
++  if (side(tEnd) * side(tIn) >= 0.)
++  {
++    return false;
++  }
++  for (int i = 0; i < 100 && std::abs(tEnd - tIn) > Precision::PConfusion(); i++)
++  {
++    const double tm = 0.5 * (tEnd + tIn);
++    if (side(tm) * side(tIn) > 0.)
++    {
++      tIn = tm;
++    }
++    else
++    {
++      tEnd = tm;
++    }
++  }
++  const double tPop = 0.5 * (tEnd + tIn);
++  const gp_Pnt Pop  = Cop->Value(tPop);
++  const gp_Pnt Pin  = Cop->Value(tPop + 0.1 * (FiOp.Parameter(!isfirst) - tPop));
++  TopoDS_Vertex V2;
++  TopoDS_Edge   Ew;
++  TopoDS_Face   Fw;
++  return ChFi3d_LedgeNarrowerThanReach(EFMap, VEMap, Vtx, Arcprol, Fv, Fop, Pop, Pin, tol, V2, Ew, Fw);
++}
++
++//=======================================================================
++// function : ChFi3d_CapPastNarrowLedge
++// purpose  : An OnSame end whose opposite contact ends on the line of the
++//           prolonged edge Arcprol past that edge's other vertex V2, the
++//           face at the end Fv a ledge narrower than the blend's reach
++//           (ChFi3d_LedgeNarrowerThanReach, which gives V2, Fv's edge Ew
++//           from V2 and the face Fw beyond it). The cut on Fv's surface
++//           (Cc, Pc from Udeb to Ufin) crosses Ew at Q: at tQ on the cut,
++//           at wQ on Ew.
++//=======================================================================
++
++static bool ChFi3d_CapPastNarrowLedge(const ChFiDS_Map&                   EFMap,
++                                      const ChFiDS_Map&                   VEMap,
++                                      const TopoDS_Vertex&                Vtx,
++                                      const TopoDS_Edge&                  Arcprol,
++                                      const TopoDS_Face&                  Fv,
++                                      const TopoDS_Face&                  Fop,
++                                      const TopOpeBRepDS_DataStructure&   DStr,
++                                      const occ::handle<ChFiDS_SurfData>& Fd,
++                                      const bool                          isfirst,
++                                      const int                           IFopArc,
++                                      const occ::handle<Geom_Curve>&      Cc,
++                                      const occ::handle<Geom2d_Curve>&    Pc,
++                                      const double                        Udeb,
++                                      const double                        Ufin,
++                                      const double                        tol,
++                                      TopoDS_Vertex&                      V2,
++                                      TopoDS_Edge&                        Ew,
++                                      TopoDS_Face&                        Fw,
++                                      double&                             tQ,
++                                      double&                             wQ)
++{
++  if (Cc.IsNull() || Pc.IsNull())
++  {
++    return false;
++  }
++  // The opposite contact's end, and a point of that contact back inside the
++  // blend.
++  const ChFiDS_FaceInterference& FiOp = Fd->Interference(IFopArc);
++  if (FiOp.LineIndex() <= 0 || DStr.Curve(FiOp.LineIndex()).Curve().IsNull())
++  {
++    return false;
++  }
++  const gp_Pnt Pop = Fd->Vertex(isfirst, IFopArc).Point();
++  const double tA  = FiOp.Parameter(isfirst);
++  const gp_Pnt Pin = DStr.Curve(FiOp.LineIndex()).Curve()->Value(tA + 0.1 * (FiOp.Parameter(!isfirst) - tA));
++  if (!ChFi3d_LedgeNarrowerThanReach(EFMap, VEMap, Vtx, Arcprol, Fv, Fop, Pop, Pin, tol, V2, Ew, Fw))
++  {
++    return false;
++  }
++  // Q: the cut's one crossing with Ew on Fv's surface, inside both.
++  TopoDS_Face FvF = Fv;
++  FvF.Orientation(TopAbs_FORWARD);
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom2d_Curve> aEw2d = BRep_Tool::CurveOnSurface(Ew, FvF, f, l);
++  if (aEw2d.IsNull() || BRep_Tool::IsClosed(Ew, FvF))
++  {
++    return false;
++  }
++  Geom2dAPI_InterCurveCurve aInt(new Geom2d_TrimmedCurve(Pc, Udeb, Ufin),
++                                 new Geom2d_TrimmedCurve(aEw2d, f, l),
++                                 Precision::PConfusion());
++  if (aInt.NbPoints() != 1 || aInt.NbSegments() != 0)
++  {
++    return false;
++  }
++  tQ = aInt.Intersector().Point(1).ParamOnFirst();
++  wQ = aInt.Intersector().Point(1).ParamOnSecond();
++  const gp_Pnt PQ = Cc->Value(tQ);
++  if (PQ.Distance(Cc->Value(Udeb)) <= tol || PQ.Distance(Cc->Value(Ufin)) <= tol
++      || PQ.Distance(BRep_Tool::Pnt(V2)) <= tol || PQ.Distance(BRep_Tool::Pnt(TopExp::FirstVertex(Ew))) <= tol
++      || PQ.Distance(BRep_Tool::Pnt(TopExp::LastVertex(Ew))) <= tol)
++  {
++    return false;
++  }
++  return true;
++}
++
++//=======================================================================
++// function : ChFi3d_CapPastLedgeCorner
++// purpose  : The cap of ChFi3d_CapPastNarrowLedge: a corner stripe on Fv's
++//           plane, its material on the side away from the blend, bounded
++//           by the cut's piece Icut past Q (from side 1's point to side
++//           2's, p1 to p2), on Fop from the opposite contact's end A to V2
++//           and on Fw from Q to V2, where it takes the place of Ew's part
++//           from V2 to Q. IQ: Q's point in the DS.
++//=======================================================================
++
++static occ::handle<ChFiDS_Stripe> ChFi3d_CapPastLedgeCorner(TopOpeBRepDS_DataStructure&         DStr,
++                                                            const occ::handle<ChFiDS_Stripe>&   stripe,
++                                                            const occ::handle<ChFiDS_SurfData>& Fd,
++                                                            const bool                          isfirst,
++                                                            const int                           IFopArc,
++                                                            const TopoDS_Vertex&                Vtx,
++                                                            const TopoDS_Vertex&                V2,
++                                                            const TopoDS_Edge&                  Ew,
++                                                            const double                        wQ,
++                                                            const TopoDS_Face&                  Fv,
++                                                            const TopoDS_Face&                  Fop,
++                                                            const TopoDS_Face&                  Fw,
++                                                            const int                           Icut,
++                                                            const double                        p1,
++                                                            const double                        p2,
++                                                            const int                           IQ,
++                                                            const double                        tolapp3d)
++{
++  occ::handle<ChFiDS_Stripe>     aNone;
++  const int                      IFadArc = 3 - IFopArc;
++  const ChFiDS_FaceInterference& FiOp    = Fd->Interference(IFopArc);
++  const ChFiDS_CommonPoint&      CPad    = Fd->Vertex(isfirst, IFadArc);
++  const occ::handle<Geom_Curve>& Ccut    = DStr.Curve(Icut).Curve();
++  if (FiOp.PCurveOnFace().IsNull() || FiOp.LineIndex() <= 0 || DStr.Curve(FiOp.LineIndex()).Curve().IsNull()
++      || Ccut.IsNull())
++  {
++    return aNone;
++  }
++  TopoDS_Face FvF = Fv, FopF = Fop, FwF = Fw;
++  FvF.Orientation(TopAbs_FORWARD);
++  FopF.Orientation(TopAbs_FORWARD);
++  FwF.Orientation(TopAbs_FORWARD);
++  const gp_Pln aPlnV  = BRepAdaptor_Surface(FvF, false).Plane();
++  const gp_Pln aPlnOp = BRepAdaptor_Surface(FopF, false).Plane();
++  const gp_Pln aPlnW  = BRepAdaptor_Surface(FwF, false).Plane();
++  const double tA     = FiOp.Parameter(isfirst);
++  const gp_Pnt PA     = Fd->Vertex(isfirst, IFopArc).Point();
++  const gp_Pnt PV     = BRep_Tool::Pnt(Vtx);
++  const gp_Pnt P2     = BRep_Tool::Pnt(V2);
++  const gp_Pnt PQ     = DStr.Point(IQ).Point();
++  const double tolP   = 10. * tolapp3d;
++
++  // Nout: the normal of Fv's plane towards the blend (the side its
++  // contacts come from), out of the solid at the cap.
++  gp_Dir Nout = aPlnV.Axis().Direction();
++  {
++    const occ::handle<Geom_Curve>& Cop = DStr.Curve(FiOp.LineIndex()).Curve();
++    const double                   t1  = FiOp.Parameter(!isfirst);
++    const double aSide = gp_Vec(PA, Cop->Value(tA + 0.1 * (t1 - tA))).Dot(gp_Vec(Nout));
++    if (std::abs(aSide) <= tolP)
++    {
++      return aNone;
++    }
++    if (aSide < 0.)
++    {
++      Nout.Reverse();
++    }
++  }
++  // The cap's surface: that plane, its normal to the outside as the
++  // blend's is (the blend's normal at side 1's contact against its face's
++  // outward normal there).
++  bool blendOut = true;
++  {
++    const ChFiDS_FaceInterference& Fi1 = Fd->Interference(1);
++    if (Fi1.PCurveOnSurf().IsNull() || Fi1.PCurveOnFace().IsNull())
++    {
++      return aNone;
++    }
++    const gp_Pnt2d uvS = Fi1.PCurveOnSurf()->Value(Fi1.Parameter(isfirst));
++    const gp_Pnt2d uvF = Fi1.PCurveOnFace()->Value(Fi1.Parameter(isfirst));
++    gp_Pnt         p;
++    gp_Vec         du, dv;
++    DStr.Surface(Fd->Surf()).Surface()->D1(uvS.X(), uvS.Y(), p, du, dv);
++    const gp_Vec              nS = du.Crossed(dv);
++    const TopoDS_Face         F1 = TopoDS::Face(DStr.Shape(Fd->Index(1)));
++    const BRepAdaptor_Surface BF(F1, false);
++    BF.D1(uvF.X(), uvF.Y(), p, du, dv);
++    gp_Vec nF = du.Crossed(dv);
++    if (F1.Orientation() == TopAbs_REVERSED)
++    {
++      nF.Reverse();
++    }
++    blendOut = nS.Dot(nF) > 0.;
++  }
++  const gp_Dir aCapN = blendOut ? Nout : Nout.Reversed();
++  gp_Dir       aXDir(gp_Vec(P2, PA));
++  aXDir = gp_Dir(gp_Vec(aCapN).Crossed(gp_Vec(aXDir)).Crossed(gp_Vec(aCapN)));
++  const gp_Pln                  aCapPln(gp_Ax3(P2, aCapN, aXDir));
++  const occ::handle<Geom_Plane> Scap  = new Geom_Plane(aCapPln);
++  const auto                    onPln = [](const gp_Pln& thePln, const gp_Pnt& P) {
++    double u = 0., v = 0.;
++    ElSLib::Parameters(thePln, P, u, v);
++    return gp_Pnt2d(u, v);
++  };
++  const occ::handle<Geom2d_Curve> PcCap = GeomProjLib::Curve2d(Ccut, p1, p2, Scap);
++  if (PcCap.IsNull())
++  {
++    return aNone;
++  }
++
++  // The cap's sides, in the stripe's direction (from V2 at its first end,
++  // to V2 at its last), straight: on Fop from A, oriented with the rest of
++  // Fop on its left; on Fw from Q, oriented as Ew there.
++  occ::handle<Geom_Curve>   Cs[2];
++  occ::handle<Geom2d_Curve> PcF[2], PcC[2];
++  TopAbs_Orientation        Et[2] = {TopAbs_FORWARD, TopAbs_FORWARD};
++  for (int s = 1; s <= 2; s++)
++  {
++    const gp_Pnt& P  = s == IFopArc ? PA : PQ;
++    const gp_Pnt& P0 = isfirst ? P2 : P;
++    const gp_Pnt& P1 = isfirst ? P : P2;
++    const double  L  = P0.Distance(P1);
++    if (L <= tolP)
++    {
++      return aNone;
++    }
++    Cs[s - 1]  = new Geom_TrimmedCurve(new Geom_Line(P0, gp_Dir(gp_Vec(P0, P1))), 0., L);
++    PcC[s - 1] = ChFi3d_Segment2d(onPln(aCapPln, P0), onPln(aCapPln, P1), L);
++    if (s == IFopArc)
++    {
++      PcF[s - 1] = ChFi3d_Segment2d(onPln(aPlnOp, P0), onPln(aPlnOp, P1), L);
++      // (The rest of Fop lies beyond the cap, away from the blend.)
++      const gp_Vec   aK(Nout.Reversed());
++      const gp_Vec2d aKuv(aK.Dot(gp_Vec(aPlnOp.XAxis().Direction())), aK.Dot(gp_Vec(aPlnOp.YAxis().Direction())));
++      const gp_Vec2d aDuv(onPln(aPlnOp, P0), onPln(aPlnOp, P1));
++      Et[s - 1] = aDuv.Crossed(aKuv) > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++    }
++    else
++    {
++      PcF[s - 1] = ChFi3d_Segment2d(onPln(aPlnW, P0), onPln(aPlnW, P1), L);
++      TopAbs_Orientation aOEw = TopAbs_FORWARD;
++      bool               aIn  = false;
++      for (TopExp_Explorer ex(FwF, TopAbs_EDGE); ex.More() && !aIn; ex.Next())
++      {
++        if (ex.Current().IsSame(Ew))
++        {
++          aOEw = ex.Current().Orientation();
++          aIn  = true;
++        }
++      }
++      if (!aIn)
++      {
++        return aNone;
++      }
++      // (The side runs from V2 to Q at the first end: along Ew where Q's
++      // parameter is the greater.)
++      const bool aAlong = isfirst == (wQ > BRep_Tool::Parameter(V2, Ew));
++      Et[s - 1]         = aAlong ? aOEw : TopAbs::Reverse(aOEw);
++    }
++  }
++  {
++    // (The side on Fop oriented as the blend's own contact there is, by the
++    // same rule: at the section the rest of Fop lies away from the spine's
++    // edge, from the corner's vertex towards A.)
++    gp_Pnt2d p2d;
++    gp_Vec2d d2;
++    FiOp.PCurveOnFace()->D1(tA, p2d, d2);
++    const gp_Vec   aK(PV, PA);
++    const gp_Vec2d aKuv(aK.Dot(gp_Vec(aPlnOp.XAxis().Direction())), aK.Dot(gp_Vec(aPlnOp.YAxis().Direction())));
++    const double   aCross = d2.Crossed(aKuv);
++    if (std::abs(aCross) <= gp::Resolution())
++    {
++      return aNone;
++    }
++    const TopAbs_Orientation aRule = aCross > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++    if (aRule != FiOp.Transition())
++    {
++      Et[IFopArc - 1] = TopAbs::Reverse(Et[IFopArc - 1]);
++    }
++  }
++
++  // Q on Ew: Ew's part from V2 to Q goes (the cap's side takes its place on
++  // Fw, the blend takes it away from Fv); a point interference FORWARD keeps
++  // the edge after its point, REVERSED before.
++  ChFiDS_CommonPoint CPQ;
++  CPQ.Reset();
++  CPQ.SetPoint(PQ);
++  CPQ.SetTolerance(std::max(DStr.Point(IQ).Tolerance(), tolapp3d));
++  CPQ.SetParameter(CPad.Parameter());
++  CPQ.SetArc(CPQ.Tolerance(),
++             Ew,
++             wQ,
++             wQ > BRep_Tool::Parameter(V2, Ew) ? TopAbs_FORWARD : TopAbs_REVERSED);
++  ChFiDS_CommonPoint CPV;
++  CPV.Reset();
++  CPV.SetVertex(V2);
++  CPV.SetPoint(P2);
++  CPV.SetTolerance(std::max(BRep_Tool::Tolerance(V2), tolapp3d));
++  CPV.SetParameter(CPad.Parameter());
++
++  occ::handle<ChFiDS_Stripe> corner = new ChFiDS_Stripe();
++  corner->ChangeSetOfSurfData()     = new NCollection_HSequence<occ::handle<ChFiDS_SurfData>>();
++  occ::handle<ChFiDS_SurfData> cap  = new ChFiDS_SurfData();
++  corner->ChangeSetOfSurfData()->Append(cap);
++  cap->ChangeSurf(DStr.AddSurface(TopOpeBRepDS_Surface(Scap, tolapp3d)));
++  const int IFw = DStr.AddShape(Fw);
++  cap->ChangeIndexOfS1(IFopArc == 1 ? Fd->Index(IFopArc) : IFw);
++  cap->ChangeIndexOfS2(IFopArc == 2 ? Fd->Index(IFopArc) : IFw);
++  cap->ChangeOrientation() = Fd->Orientation();
++  for (int s = 1; s <= 2; s++)
++  {
++    const int                Ic = DStr.AddCurve(TopOpeBRepDS_Curve(Cs[s - 1], tolapp3d));
++    ChFiDS_FaceInterference& FI = cap->ChangeInterference(s);
++    FI.SetInterference(Ic, Et[s - 1], PcF[s - 1], PcC[s - 1]);
++    FI.SetFirstParameter(Cs[s - 1]->FirstParameter());
++    FI.SetLastParameter(Cs[s - 1]->LastParameter());
++    cap->ChangeVertex(!isfirst, s) = s == IFopArc ? Fd->Vertex(isfirst, s) : CPQ;
++    cap->ChangeVertex(isfirst, s)  = CPV;
++  }
++  const int IA = stripe->IndexPoint(isfirst, IFopArc);
++  const int I1 = IFopArc == 1 ? IA : IQ;
++  const int I2 = IFopArc == 2 ? IA : IQ;
++  const int IV = DStr.AddShape(V2);
++  if (isfirst)
++  {
++    corner->ChangeLastCurve(Icut);
++    corner->ChangeLastParameters(p1, p2);
++    corner->ChangeLastPCurve() = PcCap;
++    corner->LastPCurveOrientation(TopAbs_FORWARD);
++    corner->ChangeIndexLastPointOnS1(I1);
++    corner->ChangeIndexLastPointOnS2(I2);
++    corner->ChangeIndexFirstPointOnS1(IV);
++    corner->ChangeIndexFirstPointOnS2(IV);
++  }
++  else
++  {
++    corner->ChangeFirstCurve(Icut);
++    corner->ChangeFirstParameters(p1, p2);
++    corner->ChangeFirstPCurve() = PcCap;
++    corner->FirstPCurveOrientation(TopAbs_FORWARD);
++    corner->ChangeIndexFirstPointOnS1(I1);
++    corner->ChangeIndexFirstPointOnS2(I2);
++    corner->ChangeIndexLastPointOnS1(IV);
++    corner->ChangeIndexLastPointOnS2(IV);
++  }
++  corner->SetSolidIndex(stripe->SolidIndex());
++  return corner;
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSame)
+@@ -9166,6 +9819,15 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       onsame = false;
+     }
+   }
++  // (Not OnSame, the contact on one side ending on an arc through the
++  // vertex and the other's running on beside a ledge narrower than the
++  // blend's reach, past the far end of its edge with the ledge: the ledge's
++  // plane cuts the blend as at an OnSame end, ChFi3d_LedgeEndAsOnSame.)
++  if (!onsame && aRideSide == 0 && stat != ChFiDS_FreeBoundary && !thePrepareOnSame
++      && ChFi3d_LedgeEndAsOnSame(DStr, Fd, isfirst, Vtx, myEFMap, myVEMap, 10. * tolapp3d))
++  {
++    onsame = true;
++  }
+   // (OnSame: whether the opposite face lies beyond the face of the
+   // prolonged edge, away from the corner's vertex, and the face a blend
+   // rolling on an obstacle edge consumes.)
+@@ -10378,6 +11040,40 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     }
+   }
+ 
++  // OnSame, the opposite contact ending on the prolonged edge's line past
++  // that edge's far vertex, the face at the end a ledge narrower than the
++  // blend's reach (ChFi3d_CapPastNarrowLedge): the cut is split where it
++  // leaves that face, and its piece beyond is closed by a cap of the face's
++  // plane, under the material that goes on over the face beyond the ledge.
++  TopoDS_Vertex aLedgeV2;
++  TopoDS_Edge   aLedgeEw;
++  TopoDS_Face   aLedgeFw;
++  double        aLedgeTQ = 0., aLedgeWQ = 0.;
++  const bool    isCapPastLedge = onsame && !intcouture && !couture && !isEndOnFace && !isEndAlongEdge
++                              && !isSliverEnd && !isRolledEnd && !isRolledPast && !FopBeyond && aRideSide == 0
++                              && VtxProl.IsSame(Vtx)
++                              && ChFi3d_CapPastNarrowLedge(myEFMap,
++                                                           myVEMap,
++                                                           Vtx,
++                                                           Arcprol,
++                                                           Fv,
++                                                           Fop,
++                                                           DStr,
++                                                           Fd,
++                                                           isfirst,
++                                                           IFopArc,
++                                                           Cc,
++                                                           Pc,
++                                                           Udeb,
++                                                           Ufin,
++                                                           10. * tolapp3d,
++                                                           aLedgeV2,
++                                                           aLedgeEw,
++                                                           aLedgeFw,
++                                                           aLedgeTQ,
++                                                           aLedgeWQ);
++
++
+   // The cap leaving the face at the end across an edge tangent to the face
+   // beyond and coming back across it (ChFi3d_CapLeavesAcrossTangentEdge).
+   TopoDS_Edge aEacross;
+@@ -10408,7 +11104,92 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+                           && !isSliverEnd && !isRolledEnd && !isRolledPast && ZSide == 0 && aRideSide == 0
+                           && ChFi3d_CapWhollyAcrossTangentEdge(
+                             myEFMap, Fv, Pc, Udeb, Ufin, CV1, CV2, tol2d, aEwhole, aFwhole);
+-  if (isCapWhole)
++  if (isCapPastLedge)
++  {
++    // The cut in two pieces at Q: on the face at the end from the point on
++    // the arc of Fad to Q, and past Q on the cap (a corner stripe,
++    // ChFi3d_CapPastLedgeCorner). Both on the blend, as in the cut split at
++    // a seam below.
++    const bool   opFirst = IFopArc == 1;
++    const double a1 = opFirst ? aLedgeTQ : Udeb, b1 = opFirst ? Ufin : aLedgeTQ;
++    const double a2 = opFirst ? Udeb : aLedgeTQ, b2 = opFirst ? aLedgeTQ : Ufin;
++    const int    iQ = DStr.AddPoint(TopOpeBRepDS_Point(Cc->Value(aLedgeTQ), std::max(tolreached, tolapp3d)));
++    const int    Iv = DStr.AddCurve(TopOpeBRepDS_Curve(new Geom_TrimmedCurve(Cc, a1, b1), tolreached));
++    const int    Ic = DStr.AddCurve(TopOpeBRepDS_Curve(new Geom_TrimmedCurve(Cc, a2, b2), tolreached));
++    DStr.ChangeShapeInterferences(IShape).Append(
++      ChFi3d_FilCurveInDS(Iv, IShape, new Geom2d_TrimmedCurve(Pc, a1, b1), Et));
++    // (On the blend as ChFi3d_FilDS orients a stripe's end section, from
++    // side 1's contact: the face at the end may lie reversed in the shell.)
++    TopAbs_Orientation EtS = TopAbs::Compose(DStr.Shape(Fd->IndexOfS1()).Orientation(), Fd->Orientation());
++    EtS                    = TopAbs::Compose(TopAbs::Reverse(Fd->InterferenceOnS1().Transition()), EtS);
++    if (isfirst)
++    {
++      EtS = TopAbs::Reverse(EtS);
++    }
++    DStr.ChangeSurfaceInterferences(Isurf).Append(
++      ChFi3d_FilCurveInDS(Iv, Isurf, new Geom2d_TrimmedCurve(Ps, a1, b1), EtS));
++    DStr.ChangeSurfaceInterferences(Isurf).Append(
++      ChFi3d_FilCurveInDS(Ic, Isurf, new Geom2d_TrimmedCurve(Ps, a2, b2), EtS));
++    stripe->InDS(isfirst);
++    const int ind1 = stripe->IndexPoint(isfirst, 1);
++    const int ind2 = stripe->IndexPoint(isfirst, 2);
++    DStr.ChangeCurveInterferences(Iv).Append(
++      ChFi3d_FilPointInDS(TopAbs_FORWARD, Iv, opFirst ? iQ : ind1, a1, !opFirst && CV1.IsVertex()));
++    DStr.ChangeCurveInterferences(Iv).Append(
++      ChFi3d_FilPointInDS(TopAbs_REVERSED, Iv, opFirst ? ind2 : iQ, b1, opFirst && CV2.IsVertex()));
++    DStr.ChangeCurveInterferences(Ic).Append(
++      ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, opFirst ? ind1 : iQ, a2, opFirst && CV1.IsVertex()));
++    DStr.ChangeCurveInterferences(Ic).Append(
++      ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, opFirst ? iQ : ind2, b2, !opFirst && CV2.IsVertex()));
++    const occ::handle<ChFiDS_Stripe> aCorner = ChFi3d_CapPastLedgeCorner(DStr,
++                                                                         stripe,
++                                                                         Fd,
++                                                                         isfirst,
++                                                                         IFopArc,
++                                                                         Vtx,
++                                                                         aLedgeV2,
++                                                                         aLedgeEw,
++                                                                         aLedgeWQ,
++                                                                         Fv,
++                                                                         Fop,
++                                                                         aLedgeFw,
++                                                                         Ic,
++                                                                         a2,
++                                                                         b2,
++                                                                         iQ,
++                                                                         tolapp3d);
++    if (aCorner.IsNull())
++    {
++      throw Standard_Failure("OneCorner : the cap past the face at the end not built");
++    }
++    myListStripe.Append(aCorner);
++    // The edge between the opposite face and the face at the end lies under
++    // the blend from the corner's vertex to V2: cut at its vertices, so that
++    // the builder drops it (as a consumed face's edges above).
++    {
++      TopoDS_Edge E = Arcprol;
++      E.Orientation(TopAbs_FORWARD);
++      const int IE = DStr.AddShape(E);
++      for (TopExp_Explorer exv(E, TopAbs_VERTEX); exv.More(); exv.Next())
++      {
++        const TopoDS_Vertex& aV  = TopoDS::Vertex(exv.Current());
++        const int            IV  = DStr.AddShape(aV);
++        bool                 has = false;
++        for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(IE));
++             itI.More() && !has;
++             itI.Next())
++        {
++          has = itI.Value()->GeometryType() == TopOpeBRepDS_VERTEX && itI.Value()->Geometry() == IV;
++        }
++        if (!has)
++        {
++          DStr.ChangeShapeInterferences(IE).Append(
++            ChFi3d_FilVertexInDS(TopAbs::Reverse(aV.Orientation()), IE, IV, BRep_Tool::Parameter(aV, E)));
++        }
++      }
++    }
++  }
++  else if (isCapWhole)
+   {
+     // The cap on the face beyond alone, from one vertex of the edge between
+     // the faces to the other (the blend's surface cut by that face's). The
+@@ -11312,6 +12093,28 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       }
+       return;
+     }
++    if (isCapPastLedge)
++    {
++      // The cap is built (above): no edge is prolonged.
++      ChFi3d_EnlargeBox(DStr, stripe, Fd, box1, box2, isfirst);
++      if (CV1.IsOnArc())
++      {
++        ChFi3d_EnlargeBox(CV1.Arc(), myEFMap(CV1.Arc()), CV1.ParameterOnArc(), box1);
++      }
++      if (CV2.IsOnArc())
++      {
++        ChFi3d_EnlargeBox(CV2.Arc(), myEFMap(CV2.Arc()), CV2.ParameterOnArc(), box2);
++      }
++      if (!CV1.IsVertex())
++      {
++        ChFi3d_SetPointTolerance(DStr, box1, stripe->IndexPoint(isfirst, 1));
++      }
++      if (!CV2.IsVertex())
++      {
++        ChFi3d_SetPointTolerance(DStr, box2, stripe->IndexPoint(isfirst, 2));
++      }
++      return;
++    }
+ 
+     // Now the missing curves are constructed.
+     TopoDS_Vertex V2;

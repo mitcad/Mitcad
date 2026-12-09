@@ -1274,6 +1274,17 @@ impl<'o> Runner<'o> {
             .collect()
     }
 
+    /// What decides whether the test may run on a node now (`Test::movable`):
+    /// a long test waits for a node while this machine is above its CPU
+    /// gate (`cluster::for_a_node`, mitcad#3963).
+    fn movable_now(&self, i: usize) -> Movable {
+        let t = &self.tests[i];
+        Movable {
+            for_a_node: cluster::for_a_node(t.prediction.wall, self.load, self.limits.cpu_gate),
+            ..t.movable()
+        }
+    }
+
     /// Starts a ready test on a cluster node where one takes it
     /// (`cluster::place`); whether one started.
     fn start_on_node(&mut self, ready: &[usize]) -> bool {
@@ -1282,7 +1293,7 @@ impl<'o> Runner<'o> {
         }
         let (hosts, caps) = self.node_hosts();
         let candidates: Vec<Candidate> = ready.iter().map(|&i| self.tests[i].candidate()).collect();
-        let movable: Vec<Movable> = ready.iter().map(|&i| self.tests[i].movable()).collect();
+        let movable: Vec<Movable> = ready.iter().map(|&i| self.movable_now(i)).collect();
         let Some((k, n)) = cluster::place(&candidates, &movable, &hosts, &caps) else {
             return false;
         };
@@ -2194,10 +2205,8 @@ impl<'o> Runner<'o> {
                     // With the nodes first, what only this machine can run
                     // goes before what no node takes now (mitcad#2870).
                     let admissible = if nodes_first {
-                        let movable: Vec<Movable> = admissible
-                            .iter()
-                            .map(|&i| self.tests[i].movable())
-                            .collect();
+                        let movable: Vec<Movable> =
+                            admissible.iter().map(|&i| self.movable_now(i)).collect();
                         cluster::here_first(&movable, &self.node_caps())
                             .into_iter()
                             .map(|k| admissible[k])

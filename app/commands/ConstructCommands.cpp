@@ -270,6 +270,11 @@ std::vector<PreviewMarker> planeNormalMarker(const QJsonObject& report) {
   marker.label = QStringLiteral("normal");
   marker.point = at;
   marker.direction = gp_Dir(normal);
+  // Captioned Plane normal (mitcad#3895, GitHub mitcad/Mitcad#1195): a
+  // dark arrow that takes no drag says what it is, so that it is not read
+  // as a handle that does not work. The log keeps "normal".
+  marker.captioned = true;
+  marker.caption = QObject::tr("Plane normal");
   return {marker};
 }
 
@@ -280,10 +285,10 @@ std::vector<PreviewMarker> planeNormalMarker(const QJsonObject& report) {
 // occurrences it is linked from included, in the datum's coordinates and
 // placed as the datum is). With Physical Distance on, the marks say the
 // Length there: 0 and the path's length in the document's unit. At a
-// closed path's seam one mark says both. The plane's normal marker has its
-// caption, Plane normal (GitHub mitcad/Mitcad#1195): it shows which way the
-// normal points, which Reverse Normal turns and the drawn plane cannot
-// show, and takes no drag.
+// closed path's seam one mark says both. The plane's normal is no marker
+// here (mitcad#3895, GitHub mitcad/Mitcad#1195: a dark arrow that took no
+// drag read as a disabled handle): the Distance handle (alongPathHandle)
+// is an arrow along it that drags the plane along the path.
 std::vector<PreviewMarker> alongPathMarkers(const QJsonObject& report, const CommandState& state,
                                             const CommandContext& context) {
   std::vector<PreviewMarker> markers;
@@ -304,12 +309,54 @@ std::vector<PreviewMarker> alongPathMarkers(const QJsonObject& report, const Com
       markers.push_back({one.arg(last), pointOf(end)});
     }
   }
-  for (PreviewMarker normal : planeNormalMarker(report)) {
-    normal.label = QObject::tr("Plane normal");
-    normal.captioned = true;
-    markers.push_back(normal);
-  }
   return markers;
+}
+
+// Plane Along Path's Distance handle (mitcad#3895, GitHub
+// mitcad/Mitcad#1195): an arrow from where the shown preview's plane
+// stands on its path, along the plane's normal (the path's tangent there,
+// Reverse Normal included, so that it still shows which way the normal
+// points), which drags the Distance, or with Physical Distance the
+// Length: a drag along it moves the plane along the path. Placed by the
+// preview's own report (`datum` and `path_limits`' `at` and `tangent`), so
+// that the value it starts from and the place it stands at are of one
+// preview. Its origin is where the plane stands, so each preview places it
+// again; one named handle (element 0) keeps its drag through that, and a
+// path that bends is followed as the drag goes on, each step along the
+// tangent where the plane is. Against the tangent (Reverse Normal) a drag
+// towards the head lowers the value. The value stays on the path, from 0
+// to 1 (or to the path's length). None without a preview or limits.
+std::optional<Manipulator> alongPathHandle(const QJsonObject& report, bool physical) {
+  const QJsonObject datum = report.value(QStringLiteral("datum")).toObject();
+  const QJsonObject limits = report.value(QStringLiteral("path_limits")).toObject();
+  const double length = limits.value(QStringLiteral("length")).toDouble();
+  const QJsonValue at = limits.value(QStringLiteral("at"));
+  const gp_Vec tangent = vectorOf(limits.value(QStringLiteral("tangent")));
+  const gp_Vec normal = vectorOf(datum.value(QStringLiteral("normal")));
+  if (datum.value(QStringLiteral("type")).toString() != QStringLiteral("plane") ||
+      datum.value(QStringLiteral("origin")).toArray().size() != 3 || !at.isDouble() ||
+      !std::isfinite(at.toDouble()) || !std::isfinite(length) || length <= 0.0 || tangent.Magnitude() < 1e-9 ||
+      normal.Magnitude() < 1e-9) {
+    return std::nullopt;
+  }
+  // The plane's normal is the tangent, or against it with Reverse Normal.
+  const double along = normal.Normalized().Dot(tangent.Normalized());
+  if (std::abs(along) < 0.5) {
+    return std::nullopt;
+  }
+  Manipulator handle = arrow(pointOf(datum.value(QStringLiteral("origin"))), gp_Dir(normal));
+  const double sign = along > 0.0 ? 1.0 : -1.0;
+  // Millimetres along the arrow per unit of the value: the path's length
+  // per Distance, one per millimetre of Length.
+  handle.factor = sign * (physical ? 1.0 : length);
+  handle.base = physical ? at.toDouble() : at.toDouble() / length;
+  handle.minimum = 0.0;
+  handle.maximum = physical ? length : 1.0;
+  // The path's whole size in the value's unit: a drag steps finely enough
+  // on a short path (Manipulator::scale, mitcad#1431).
+  handle.scale = physical ? length : 1.0;
+  handle.element = 0;
+  return handle;
 }
 
 // Plane Perpendicular to Face at Point (mitcad#2111): where the shown
@@ -868,16 +915,30 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
           },
           false);
     }
+    // Plane Along Path's Distance dragged along the path (mitcad#3895).
+    const bool alongPlane = field.kind == Field::Along && plane && type == QStringLiteral("along_path");
+    if (alongPlane) {
+      input.withPreviewManipulator([](const CommandState&, const CommandContext&, const QJsonObject& report) {
+        return alongPathHandle(report, false);
+      });
+    }
     def.inputs.append(input);
     if (field.kind == Field::Along) {
       // The distance type: a fraction of the path, or a length.
       def.inputs.append(checkInput(QStringLiteral("physical"), QObject::tr("Physical Distance"), false)
                             .withTooltip(QObject::tr("A length along the path instead of a fraction")));
-      def.inputs.append(valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length,
+      InputDef length = valueInput(QStringLiteral("length"), QObject::tr("Length"), ValueKind::Length,
                                    QStringLiteral("10 mm"))
                             .withVisible([](const CommandState& state) {
                               return state.checked(QStringLiteral("physical"));
-                            }));
+                            });
+      if (alongPlane) {
+        // With Physical Distance the same handle drags the Length.
+        length.withPreviewManipulator([](const CommandState&, const CommandContext&, const QJsonObject& report) {
+          return alongPathHandle(report, true);
+        });
+      }
+      def.inputs.append(length);
       def.inputs[def.inputs.size() - 3].withVisible([](const CommandState& state) {
         return !state.checked(QStringLiteral("physical"));
       });
@@ -1232,7 +1293,9 @@ CommandDef coordinateSystem(const CommandContext& context) {
   def.id = QStringLiteral("construct.coordinate_system");
   def.name = QObject::tr("Coordinate System");
   def.icon = QStringLiteral("coordinate-system");
-  def.tooltip = QObject::tr("A frame at a point with its axes along edges, for sketches, joints and exports");
+  // The plane through a point with a direction as its normal
+  // (mitcad#3955): Origin and Z Axis picked independently.
+  def.tooltip = QObject::tr("A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal");
   def.keywords = {QStringLiteral("frame"), QStringLiteral("triad"), QStringLiteral("ucs"),
                   QStringLiteral("datum"), QStringLiteral("construction")};
   def.featureType = QStringLiteral("coordinate_system");

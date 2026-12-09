@@ -69,6 +69,10 @@ pub enum PointDefinition<P = ParamId> {
     /// A fixed point (the non-parametric points of .f3d designs, the importer's
     /// fallback).
     Fixed { point: Vec3 },
+    /// Point at the Average of Points (mitcad#3969): the centroid of two or
+    /// more points (vertices, sketch points, construction points, fixed
+    /// points), whatever their order, found again on every recompute.
+    Average { points: Vec<GeomRef> },
 }
 
 impl<P> ConstructionPointDef<P> {
@@ -125,6 +129,9 @@ impl<P> ConstructionPointDef<P> {
                 physical: *physical,
             },
             D::Fixed { point } => D::Fixed { point: *point },
+            D::Average { points } => D::Average {
+                points: points.clone(),
+            },
         };
         Ok(ConstructionPointDef {
             definition,
@@ -150,6 +157,7 @@ impl<P> ConstructionPointDef<P> {
             D::Center { entity } => vec![(entity, Want::EdgeOrFace)],
             D::EdgeAndPlane { line, plane } => vec![(line, Want::Line), (plane, Want::Plane)],
             D::AlongPath { .. } | D::Fixed { .. } => Vec::new(),
+            D::Average { points } => points.iter().map(|p| (p, Want::Point)).collect(),
         }
     }
 }
@@ -179,6 +187,11 @@ impl FeatureInfo for ConstructionPointDef {
             && !point.iter().all(|v| v.is_finite())
         {
             return Err("the point's coordinates must be finite".to_owned());
+        }
+        if let PointDefinition::Average { points } = &self.definition
+            && points.len() < 2
+        {
+            return Err("a point at the average of points needs two or more points".to_owned());
         }
         Ok(())
     }
@@ -237,6 +250,14 @@ impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
                 ctx.path_point(path, at)?.point
             }
             D::Fixed { point } => *point,
+            D::Average { points } => {
+                let mut sum = [0.0; 3];
+                for p in points {
+                    sum = add(sum, ctx.point(p)?);
+                }
+                // Checked: two or more.
+                scale(sum, 1.0 / points.len().max(1) as f64)
+            }
         };
         Ok(FeatureOutput {
             datum: Some(finite(Datum::Point(DatumPoint { point }))?),

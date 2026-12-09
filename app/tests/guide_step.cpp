@@ -662,6 +662,56 @@ void toolSteps() {
         QStringList({QStringLiteral("commit"), QStringLiteral("cancel"), QStringLiteral("ended")}));
 }
 
+// The panel's OK as a step's target and held while the step is shown
+// (mitcad#3862, GitHub mitcad/Mitcad#1316): read and written back; OK is
+// the only button a step names; holdCommit is true or false; a step with
+// it allows what one without it allows (only OK is held, by the window).
+void panelOkSteps() {
+  QString error;
+  const GuideStep cut = parsed(R"({"id": "cut", "text": "Set Distance to 30 mm, Operation to Cut and Extent to All, then click OK.",
+                                    "target": {"panel_button": "ok"}, "holdCommit": true,
+                                    "done": {"command": "solid.extrude"}})",
+                               &error);
+  CHECK(cut.id == QStringLiteral("cut"));
+  CHECK(cut.target == GuideStep::Target::PanelButton);
+  CHECK(cut.targetName == QLatin1String(kGuidePanelOk));
+  CHECK(cut.holdCommit);
+  CHECK(!cut.hold);
+  CHECK(cut.done == GuideStep::Done::Finished);
+  CHECK(cut.doneName == QStringLiteral("solid.extrude"));
+  CHECK(cut.commands() == QStringList{QStringLiteral("solid.extrude")});
+  CHECK(cut.allowsCommand(QStringLiteral("solid.extrude")));
+  CHECK(!cut.allowsCommand(QStringLiteral("solid.fillet")));
+  CHECK(!cut.takesPicks());
+  // Written back as read: the page's state shows the step it started.
+  const QJsonObject written = cut.toJson();
+  CHECK(written.value(QStringLiteral("target")).toObject().value(QStringLiteral("panel_button")).toString() ==
+        QStringLiteral("ok"));
+  CHECK(written.value(QStringLiteral("holdCommit")).toBool());
+  const GuideStep again = GuideStep::parse(written, &error);
+  CHECK(again.target == GuideStep::Target::PanelButton && again.holdCommit && again.id == cut.id);
+  // OK in any case of letters; no other button.
+  CHECK(parsed(R"({"text": "x", "target": {"panel_button": "OK"}})", &error).target ==
+        GuideStep::Target::PanelButton);
+  CHECK(parsed(R"({"text": "x", "target": {"panel_button": "cancel"}})", &error).id.isEmpty());
+  CHECK(error.contains(QStringLiteral("panel_button")));
+  CHECK(parsed(R"({"text": "x", "target": {"panel_button": ""}})", &error).id.isEmpty());
+  CHECK(parsed(R"({"text": "x", "target": {"panel_button": true}})", &error).id.isEmpty());
+  // holdCommit with any target and done, with hold too; not by default.
+  const GuideStep onInput =
+      parsed(R"({"text": "x", "target": {"input": "operation"}, "holdCommit": true, "hold": true})", &error);
+  CHECK(onInput.holdCommit && onInput.hold && onInput.target == GuideStep::Target::Input);
+  CHECK(onInput.done == GuideStep::Done::None);
+  const GuideStep plain = parsed(R"({"text": "x", "target": {"panel_button": "ok"}})", &error);
+  CHECK(!plain.holdCommit);
+  CHECK(!plain.toJson().contains(QStringLiteral("holdCommit")));
+  CHECK(parsed(R"({"text": "x", "target": {"panel_button": "ok"}, "holdCommit": "yes"})", &error).id.isEmpty());
+  CHECK(error.contains(QStringLiteral("holdCommit")));
+  // The reporter's spelling only: no snake_case twin.
+  CHECK(parsed(R"({"text": "x", "target": {"panel_button": "ok"}, "hold_commit": true})", &error).id.isEmpty());
+  CHECK(error.contains(QStringLiteral("hold_commit")));
+}
+
 } // namespace
 
 int guideStepTests() {
@@ -676,6 +726,7 @@ int guideStepTests() {
   sketchInputSteps();
   entitySteps();
   toolSteps();
+  panelOkSteps();
   return failures;
 }
 MITCAD_UNIT_TEST(guideStepTests);

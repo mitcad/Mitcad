@@ -486,6 +486,22 @@ pub struct SectionMark {
     /// How far each letter stands behind its arrow, sheet mm (mitcad#3466:
     /// the drawing's; [`LETTER_GAP`] by default).
     pub letter_gap: f64,
+    /// Where its line was drawn on the view, along it as `span` measures
+    /// (mitcad#3954: the ends a drag moves); None for a section without a
+    /// parent.
+    pub line: Option<[f64; 2]>,
+    /// The corners of a cutting line of more than one leg (mitcad#3954),
+    /// in the model's coordinates, its start's first; empty for a straight
+    /// line, which `plane` and `span` tell. Across the whole view unless
+    /// `span` is given.
+    pub corners: Vec<Vec3>,
+    /// The normal of the direction of sight at the line's end when it
+    /// differs from the plane's (an angled section's second leg's).
+    pub end_normal: Option<Vec3>,
+    /// Its arrows moved along their end legs (mitcad#3954): sheet mm from
+    /// their places [`ARROW_REACH`] past the cut, away from the view
+    /// positive, the line's start's first; each letter follows its arrow.
+    pub arrow_offsets: [f64; 2],
 }
 
 /// How far a section's letter stands behind its arrow by default, sheet
@@ -1494,6 +1510,10 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
                 letter: "A".to_owned(),
                 letter_offsets: [[0.0; 2]; 2],
                 letter_gap: LETTER_GAP,
+                line: None,
+                corners: Vec::new(),
+                end_normal: None,
+                arrow_offsets: [0.0; 2],
             })
         })
         .into_iter()
@@ -1992,18 +2012,44 @@ fn break_lines(group: &mut Group, view: &PlacedView) {
 }
 
 /// A section's cutting plane as a chain line across a view that sees it
-/// edge on, thick at its ends, with arrows in the direction of sight and
-/// the section's letter; None when the view does not see it edge on.
+/// edge on, thick at its ends and where it turns (mitcad#3954), with arrows
+/// in the direction of sight and the section's letter; None when the view
+/// does not see it edge on.
 fn section_line(views: &[PlacedView], mark: &SectionMark) -> Option<Group> {
-    let (a, b, along, sight) = section_ends(views, mark)?;
+    let line = mark_line(views, mark)?;
+    let points = &line.points;
+    let n = points.len();
     let mut g = Group::new("section-line");
-    g.line(Pen::Chain, a, b);
-    g.line(Pen::Thick, a, add2(a, mul2(along, 5.0)));
-    g.line(Pen::Thick, b, sub2(b, mul2(along, 5.0)));
+    for w in points.windows(2) {
+        g.line(Pen::Chain, w[0], w[1]);
+    }
+    g.line(
+        Pen::Thick,
+        points[0],
+        sub2(points[0], mul2(line.outward[0], 5.0)),
+    );
+    g.line(
+        Pen::Thick,
+        points[n - 1],
+        sub2(points[n - 1], mul2(line.outward[1], 5.0)),
+    );
+    // Each corner of a line of more than one leg thick a little along both
+    // legs (ISO 128-44: thick where the cutting plane changes direction).
+    for k in 1..n - 1 {
+        let c = points[k];
+        let back = unit2(sub2(points[k - 1], c));
+        let on = unit2(sub2(points[k + 1], c));
+        g.line(Pen::Thick, add2(c, mul2(back, BEND_MARK)), c);
+        g.line(Pen::Thick, c, add2(c, mul2(on, BEND_MARK)));
+    }
     // Each letter behind its own arrow, moved by hand on its own
     // (mitcad#3466).
-    let letters = section_letters_at(a, b, sight, mark);
-    for (end, at) in [a, b].into_iter().zip(letters) {
+    let letters = section_letters_at(&line, mark);
+    for ((end, sight), at) in [points[0], points[n - 1]]
+        .into_iter()
+        .zip(line.sight)
+        .zip(letters)
+    {
         let start = sub2(end, mul2(sight, 8.0));
         g.line(Pen::Thin, start, sub2(end, mul2(sight, 0.5)));
         arrow(&mut g, sub2(end, mul2(sight, 0.5)), sight);
@@ -2012,13 +2058,21 @@ fn section_line(views: &[PlacedView], mark: &SectionMark) -> Option<Group> {
     Some(g)
 }
 
+/// How far the thick part of a section line runs along each leg from a
+/// corner where it turns, sheet mm (mitcad#3954).
+const BEND_MARK: f64 = 3.0;
+
+/// How far a section line runs on past the cut to its arrow by default,
+/// sheet mm (mitcad#3954: each arrow moved from there on its own).
+pub const ARROW_REACH: f64 = super::def::ARROW_REACH;
+
 /// Where a section's two letters stand on the sheet (mitcad#3466): each
 /// text's anchor (the middle of its baseline), behind its own arrow and
 /// moved by its offset, the line's start's first; None when no view sees
 /// its plane edge on.
 pub fn section_letters(views: &[PlacedView], mark: &SectionMark) -> Option<[P2; 2]> {
-    let (a, b, _, sight) = section_ends(views, mark)?;
-    Some(section_letters_at(a, b, sight, mark))
+    let line = mark_line(views, mark)?;
+    Some(section_letters_at(&line, mark))
 }
 
 /// The box of a section's letter on the sheet whose anchor is `at`
@@ -2031,22 +2085,75 @@ pub fn section_letter_box(letter: &str, at: P2) -> [P2; 2] {
     ]
 }
 
-fn section_letters_at(a: P2, b: P2, sight: P2, mark: &SectionMark) -> [P2; 2] {
-    let place = |end: P2, offset: P2| {
+fn section_letters_at(line: &MarkLine, mark: &SectionMark) -> [P2; 2] {
+    let n = line.points.len();
+    let place = |end: P2, sight: P2, offset: P2| {
         let start = sub2(end, mul2(sight, 8.0));
         let label = sub2(start, mul2(sight, mark.letter_gap));
         add2([label[0], label[1] - DIMENSION_TEXT / 2.0], offset)
     };
     [
-        place(a, mark.letter_offsets[0]),
-        place(b, mark.letter_offsets[1]),
+        place(line.points[0], line.sight[0], mark.letter_offsets[0]),
+        place(line.points[n - 1], line.sight[1], mark.letter_offsets[1]),
     ]
 }
 
-/// A section line's two ends on the sheet, its direction along it and its
-/// direction of sight; None when the view it is on does not see its plane
-/// edge on.
-fn section_ends(views: &[PlacedView], mark: &SectionMark) -> Option<(P2, P2, P2, P2)> {
+/// What a drag edits of a section's mark on the sheet (mitcad#3954): the
+/// corners of its cut (a straight line's two ends as it was drawn), and
+/// each end of the line where its arrow stands with its direction outward
+/// along its end leg, the line's start's first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SectionHandles {
+    pub corners: Vec<P2>,
+    pub ends: [P2; 2],
+    pub outward: [P2; 2],
+}
+
+/// A section mark's handles on the sheet (mitcad#3954); None when no view
+/// sees its plane edge on.
+pub fn section_handles(views: &[PlacedView], mark: &SectionMark) -> Option<SectionHandles> {
+    let line = mark_line(views, mark)?;
+    let view = views.get(mark.on)?;
+    let corners = if !mark.corners.is_empty() {
+        mark.corners
+            .iter()
+            .map(|c| view.map.at(view.spec.project(*c)))
+            .collect()
+    } else if let Some([t0, t1]) = mark.line {
+        let along3 = cross(mark.plane.normal, view.spec.toward_eye);
+        let along = unit2([
+            dot(along3, view.spec.x_axis),
+            dot(along3, view.spec.y_axis()),
+        ]);
+        let through = view.spec.project(mark.plane.origin);
+        vec![
+            view.map.at(add2(through, mul2(along, t0))),
+            view.map.at(add2(through, mul2(along, t1))),
+        ]
+    } else {
+        Vec::new()
+    };
+    let n = line.points.len();
+    Some(SectionHandles {
+        corners,
+        ends: [line.points[0], line.points[n - 1]],
+        outward: line.outward,
+    })
+}
+
+/// A section line as it is drawn on the sheet: its points from its start
+/// (where its first arrow stands, past the cut) through its corners to its
+/// end, each end's direction outward along its leg and each end's
+/// direction of sight, the start's first.
+struct MarkLine {
+    points: Vec<P2>,
+    outward: [P2; 2],
+    sight: [P2; 2],
+}
+
+/// A section's line on the sheet; None when the view it is on does not see
+/// its plane edge on.
+fn mark_line(views: &[PlacedView], mark: &SectionMark) -> Option<MarkLine> {
     let view = views.get(mark.on)?;
     let section = &mark.plane;
     if dot(view.spec.toward_eye, section.normal).abs() >= 1e-9 || view.bounds.is_empty() {
@@ -2054,6 +2161,51 @@ fn section_ends(views: &[PlacedView], mark: &SectionMark) -> Option<(P2, P2, P2,
     }
     let place = &view.map;
     let bounds = view.bounds;
+    let corners = [
+        bounds.min,
+        [bounds.max[0], bounds.min[1]],
+        bounds.max,
+        [bounds.min[0], bounds.max[1]],
+    ];
+    // The direction of sight: against the normal, at the end of an angled
+    // section's second leg against its own (mitcad#3954).
+    let sight_of = |normal: Vec3| {
+        let s = normal.map(|v| -v);
+        unit2([dot(s, view.spec.x_axis), dot(s, view.spec.y_axis())])
+    };
+    let sight = sight_of(section.normal);
+    let end_sight = mark.end_normal.map_or(sight, sight_of);
+    // A line of more than one leg (mitcad#3954): through its corners, its
+    // end legs run on across the view unless it is limited to its line.
+    if mark.corners.len() >= 2 {
+        let mut points: Vec<P2> = mark.corners.iter().map(|c| view.spec.project(*c)).collect();
+        let n = points.len();
+        if mark.span.is_none() {
+            let reach = |from: P2, d: P2| {
+                corners
+                    .iter()
+                    .map(|c| dot2(sub2(*c, from), d))
+                    .fold(0.0, f64::max)
+            };
+            let d0 = unit2(sub2(points[0], points[1]));
+            points[0] = add2(points[0], mul2(d0, reach(points[0], d0)));
+            let d1 = unit2(sub2(points[n - 1], points[n - 2]));
+            points[n - 1] = add2(points[n - 1], mul2(d1, reach(points[n - 1], d1)));
+        }
+        let mut sheet: Vec<P2> = points.iter().map(|p| place.at(*p)).collect();
+        let out0 = unit2(sub2(sheet[0], sheet[1]));
+        let out1 = unit2(sub2(sheet[n - 1], sheet[n - 2]));
+        sheet[0] = add2(sheet[0], mul2(out0, ARROW_REACH + mark.arrow_offsets[0]));
+        sheet[n - 1] = add2(
+            sheet[n - 1],
+            mul2(out1, ARROW_REACH + mark.arrow_offsets[1]),
+        );
+        return Some(MarkLine {
+            points: sheet,
+            outward: [out0, out1],
+            sight: [sight, end_sight],
+        });
+    }
     let along3 = cross(section.normal, view.spec.toward_eye);
     let along = unit2([
         dot(along3, view.spec.x_axis),
@@ -2064,12 +2216,6 @@ fn section_ends(views: &[PlacedView], mark: &SectionMark) -> Option<(P2, P2, P2,
         Some([t0, t1]) => (t0, t1),
         None => {
             // The line's run across the view's box.
-            let corners = [
-                bounds.min,
-                [bounds.max[0], bounds.min[1]],
-                bounds.max,
-                [bounds.min[0], bounds.max[1]],
-            ];
             let ts: Vec<f64> = corners
                 .iter()
                 .map(|c| dot2(sub2(*c, through), along))
@@ -2082,15 +2228,14 @@ fn section_ends(views: &[PlacedView], mark: &SectionMark) -> Option<(P2, P2, P2,
     };
     let a = place.at(add2(through, mul2(along, t0)));
     let b = place.at(add2(through, mul2(along, t1)));
-    let a = sub2(a, mul2(along, 6.0));
-    let b = add2(b, mul2(along, 6.0));
-    // The direction of sight: against the normal.
-    let sight3 = section.normal.map(|v| -v);
-    let sight = unit2([
-        dot(sight3, view.spec.x_axis),
-        dot(sight3, view.spec.y_axis()),
-    ]);
-    Some((a, b, along, sight))
+    // Each arrow where it was moved along the line (mitcad#3954).
+    let a = sub2(a, mul2(along, ARROW_REACH + mark.arrow_offsets[0]));
+    let b = add2(b, mul2(along, ARROW_REACH + mark.arrow_offsets[1]));
+    Some(MarkLine {
+        points: vec![a, b],
+        outward: [mul2(along, -1.0), along],
+        sight: [sight, sight],
+    })
 }
 
 /// A detail's circle on its parent, thin, with its letter beside it.
@@ -2379,6 +2524,7 @@ pub fn section_spec(plane: &CutPlane, hidden: bool, smooth: bool, exact: bool) -
         scale: None,
         uncut: Vec::new(),
         local: Vec::new(),
+        section_path: None,
     }
 }
 

@@ -1975,6 +1975,12 @@ pub(super) fn relink(
                 .plane_link
                 .iter_mut()
                 .chain(s.projections.iter_mut().filter_map(|p| p.link.as_mut()))
+                // Remembered sources of Projection Link off (mitcad#3836).
+                .chain(
+                    s.unlinked_projections
+                        .iter_mut()
+                        .filter_map(|p| p.link.as_mut()),
+                )
             {
                 changed |= shorten(link);
             }
@@ -2156,8 +2162,9 @@ pub(super) fn note(
     });
 }
 
-/// The copied features keep their names in the new design (a copy into
-/// another component numbers them afresh; here they are the only ones).
+/// The copied features keep their names in the new design (the copier
+/// keeps them too since mitcad#3831; this stays so that the new design's
+/// names do not depend on it).
 fn keep_names(design: &mut DocState, source: &DocState, copy: &ComponentCopy) {
     for (from, to) in &copy.features {
         let (Some(name), Some(position)) = (

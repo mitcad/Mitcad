@@ -812,6 +812,10 @@ x,y` (with the palette's places), `Sketch badge clicked`. Tests:
 `app.ui-macos-sketch-show-unconstrained` (the shared script
 `tools/ui-scripts/sketch-show-unconstrained.mitcad-ui`); the query's flags
 in `core/model-tests/sketch-constraints/src/sketch_unconstrained_2026_tests.rs`.
+Only the profile curves of them: Show Unconstrained Profile Curves, beside
+it in the Constraints menu and the context menu
+([COMMANDS.md](COMMANDS.md#show-unconstrained-profile-curves-mitcad3859),
+mitcad#3859).
 
 ### The Sketch Palette's Create section
 
@@ -918,8 +922,9 @@ Rectangles (default 2-Point Rectangle; also the rounded ones, below), Circles (d
 Diameter Circle), Arcs (default 3-Point Arc), Other Geometry (Ellipse, the
 polygons, the slots, the splines; no default), Text, Patterns
 (Rectangular Pattern, Circular Pattern, Mirror; no default), Project / Include
-(Project, Intersect, Clean Up Projections, Clean Up Stale Projections,
-Project Again, Trace Image (mitcad#2674));
+(Project, Project with Options… (mitcad#3836), Intersect, Clean Up
+Projections, Clean Up Stale Projections, Project Again, Trace Image
+(mitcad#2674));
 Sketch Dimension follows on its own. Offset, Edit Pattern, Edit
 Offset and Edit Text are in MODIFY. The toolbar row has the Lines split
 button, the Point button, the other three split buttons (Rectangles,
@@ -2679,7 +2684,10 @@ picked curves through points where exactly two joinable curves of the
 same construction kind meet. A picked curve that joins nothing while a
 curve it lies on does (`chainStart`, mitcad#741: an edge an earlier
 version projected again after its face, with points of its own) is
-replaced by that curve, so the whole outline is offset. The model counts
+replaced by that curve, so the whole outline is offset. It also joins
+ends the sketch query's `offset_point_aliases` names as one: linked
+projections' shared sources (mitcad#2717) and an active Coincident that
+holds a drawn end at a projected one (mitcad#3832). The model counts
 the same curve listed twice once and says which it took, refuses a
 selection that is no chain with the reason (a branch, two ends at one
 place that are two points), and warns where an open chain stops at
@@ -2904,11 +2912,11 @@ drags Spacing 2; each against its direction while its Flip is on.
 A drag sets only the value of the arrow dragged (an expression in the
 other field stays as typed; Move/Copy's arrows alike) and steps by the
 grid only (`snapsToGeometry` off: not onto the copies it moves); Shift
-or Alt drags freely. An arrow whose Quantity is 1 is drawn faint and
-dashed (`faint`) and takes no press: it shows where those copies would
-go. Logged: `Sketch handle at (-20.000, -15.000), arrows distance1 from
+or Alt drags freely. An arrow whose Quantity is 1 is not drawn
+(`hidden`, mitcad#3895; drawn faint before) and takes no press: it
+would move no copy. Logged: `Sketch handle at (-20.000, -15.000), arrows distance1 from
 (-10.000, -15.000) along (1.000, 0.000), distance2 from (-20.000,
--5.000) along (0.000, 1.000)` (` faint` after a faint arrow), `Sketch
+-5.000) along (0.000, 1.000)` (` hidden` after a hidden arrow), `Sketch
 handle drag started on its distance2 arrow` (Move/Copy's: `dx arrow`,
 `dy arrow`, `square`), `Sketch handle dropped: distance1 10.000,
 distance2 20.000`, and once a preview is shown the copies' points
@@ -2917,7 +2925,7 @@ distance2 20.000`, and once a preview is shown the copies' points
 `app.ui-windows-sketch-pattern-dir2` (the shared script
 `tools/ui-scripts/sketch-pattern-dir2.mitcad-ui`) open it on a circle,
 find the 3 x 2 preview and both arrows, drag the second arrow 10 mm
-(Spacing 2 20 mm, Spacing kept), and see the arrow faint at Quantity 2
+(Spacing 2 20 mm, Spacing kept), and see the arrow hidden at Quantity 2
 of 1.
 
 The sketch **Rectangular Pattern**'s Direction (mitcad#1655, GitHub
@@ -11329,7 +11337,8 @@ settings in the user's settings (`ViewSettings`, group `view`);
   has the focus (a list's check box, a button, a text entry, a dialog, a
   menu) Space stays that widget's and only the handle moves the cube
   (mitcad#3347's follow-up: the drawing view's Shows list); with Space held a
-  left press anywhere on the square (the cube, the Home button, an arrow)
+  left press anywhere on the square (the cube, the Home button, an arrow;
+  not the Pan and Zoom controls, mitcad#3794, which pan and zoom)
   starts a move instead of an orbit or a click. **The drag**
   (`Orientation cube move started by its handle|Space`) keeps the
   pointer's offset from where it grabbed, the closed hand showing; within
@@ -16879,8 +16888,15 @@ the design in [docs/architecture.md](../docs/architecture.md)).
   a region across screens). Where that is refused or empty (macOS
   without the Screen Recording permission, `mac::screenCaptureAllowed`,
   which asks the system once per run and never in a UI test's run; a
-  Wayland session) the main window's `grab()` cropped to the region is
-  used and the log says so. The form then opens as Send Feedback's
+  Wayland session), or where it is blank (mitcad#3961,
+  `report::isBlankPicture`: every pixel of one color, as a compositor or
+  the GPU-drawn view can give it), the main window's own picture with the
+  3D view's frame in it (`ReportCenter::Host::windowPicture`,
+  `MainWindow::windowPictureWithView`) cropped to the region is used and
+  the log says so; a picture blank even then is not attached, and the
+  form says the screenshot came out empty with **Try Again**
+  ([details](COMMANDS.md#send-feedback-on-a-region-a-blank-screenshot-mitcad3961)).
+  The form then opens as Send Feedback's
   (`FeedbackStart::Region`): Bug chosen, the screenshot ticked (*Include
   the screenshot of the region*) with the region as its image, so that
   the crop's reset (**Whole Region**) goes back to the region, the
@@ -19758,7 +19774,8 @@ SVG at several sizes (`themeIcon`).
   line over the arrows, the arrow is grabbed; an arrow seen nearly
   end-on (within about 15 degrees of the view direction, the Y arrow in
   the front view) takes no press at all, as a drag along it could not
-  move anything. Both are drawn fainter while the mouse is not over them
+  move anything (since mitcad#3895 it is not drawn then, as no handle is
+  that cannot be dragged). Both were drawn fainter while the mouse is not over them
   (Free Move's only; other commands' rings yield to arrows the same way
   but are drawn as before). Logged `Handle hover Move/Copy tx: color
   HandleActive`, `Handle drag Move/Copy tx: color HandleActive`, `Arrow

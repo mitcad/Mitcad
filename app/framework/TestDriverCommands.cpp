@@ -139,6 +139,22 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-parameter-rows", 4, 4, TestDriver::kIdle},
 };
 
+// The command search's window that is shown: Command Search (S) and Recent
+// Commands (R) each have one (mitcad#3849), both named commandSearch; the
+// first when neither is shown.
+QWidget* shownCommandSearch(QWidget* main) {
+  if (main == nullptr) {
+    return nullptr;
+  }
+  const QList<QWidget*> windows = main->findChildren<QWidget*>(QStringLiteral("commandSearch"));
+  for (QWidget* window : windows) {
+    if (window->isVisible()) {
+      return window;
+    }
+  }
+  return windows.isEmpty() ? nullptr : windows.first();
+}
+
 } // namespace
 
 const TestDriver::StepArea TestDriver::kCommandSteps{
@@ -179,7 +195,7 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
                                 "[disabled|shortcuts|hint|no-hint]"));
       return;
     }
-    QWidget* popup = m_main ? m_main->findChild<QWidget*>(QStringLiteral("commandSearch")) : nullptr;
+    QWidget* popup = shownCommandSearch(m_main.data());
     auto* input = popup ? popup->findChild<QLineEdit*>() : nullptr;
     auto* list = popup ? popup->findChild<QTreeWidget*>() : nullptr;
     if (!popup || !popup->isVisible() || !input || !list || input->text() != a.at(0)) {
@@ -248,7 +264,7 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
     // other rows possibly between them: the ranking (exact name, prefix,
     // keyword, letters in order) checked without the rows a command added
     // later puts between them.
-    QWidget* popup = m_main ? m_main->findChild<QWidget*>(QStringLiteral("commandSearch")) : nullptr;
+    QWidget* popup = shownCommandSearch(m_main.data());
     auto* input = popup ? popup->findChild<QLineEdit*>() : nullptr;
     auto* list = popup ? popup->findChild<QTreeWidget*>() : nullptr;
     if (!popup || !popup->isVisible() || !input || !list || input->text() != a.at(0)) {

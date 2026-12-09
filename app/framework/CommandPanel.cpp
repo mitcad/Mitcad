@@ -73,6 +73,7 @@
 #include "Dialogs.hpp"
 #include "FormulaEditor.hpp"
 #include "GlassCard.hpp"
+#include "ShownPart.hpp"
 #include "Icons.hpp"
 #include "InputPicks.hpp"
 #include "Language.hpp"
@@ -1170,6 +1171,30 @@ QString fieldTooltip(const InputDef& input) {
   return input.tooltip;
 }
 
+// The band behind a row whose value arrow the pointer is on in the 3D view
+// (CommandPanel::setInputHighlighted, mitcad#3833): the row hover's
+// HoverFill (docs/ui-conventions.md, "17. States") of the control radius,
+// under the row's label and field. Not in a layout, so the panel keeps its
+// size; it takes no mouse and no keyboard.
+class InputHoverBand : public QWidget {
+public:
+  explicit InputHoverBand(QWidget* parent) : QWidget(parent) {
+    setObjectName(QStringLiteral("inputHoverBand"));
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    setAttribute(Qt::WA_NoSystemBackground);
+    setFocusPolicy(Qt::NoFocus);
+  }
+
+protected:
+  void paintEvent(QPaintEvent* /*event*/) override {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(themeColor(ColorRole::HoverFill, palette())); // follows a theme change
+    painter.drawRoundedRect(QRectF(rect()), kControlRadius, kControlRadius);
+  }
+};
+
 } // namespace
 
 CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, bool editing,
@@ -1879,7 +1904,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       // the step buttons at the field's right end (mitcad#2327).
       suggest.steps = true;
       suggest.stepLimit.minimum = input.stepMinimum;
-      suggest.stepLimit.above = input.stepAboveMinimum;
+      suggest.stepLimit.above = input.stepAboveIn(scope);
       // A grid's cell (InputDef::gridRows) has no step buttons: Up and Down
       // are the keys of a table there.
       const Row* owner = list.isEmpty() ? nullptr : m_byKey.value(list);
@@ -2600,6 +2625,11 @@ void CommandPanel::refresh(const CommandState& state) {
     scheduleLogLayout();
   }
   m_shownRows = layout;
+  // The row of a value arrow the pointer is on, as the rows show now
+  // (made again, shown or hidden; mitcad#3833).
+  if (!m_highlightedInput.isEmpty()) {
+    placeInputBand();
+  }
 }
 
 void CommandPanel::scheduleLogLayout() {
@@ -2688,6 +2718,17 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       row.title->setEnabled(on);
     }
   }
+  // A step minimum that follows other inputs (InputDef::stepAboveMinimumWhen,
+  // mitcad#3850): a Variable fillet's Radius steps down to 0, a Constant
+  // one's stays above it.
+  if (input.stepAboveMinimumWhen && row.edit != nullptr) {
+    if (ParameterField* field = ParameterField::of(row.edit)) {
+      ValueStepLimit limit;
+      limit.minimum = input.stepMinimum;
+      limit.above = input.stepAboveIn(scope);
+      field->setStepLimit(limit);
+    }
+  }
   const QString& id = input.id;
   // A label that follows other inputs (InputDef::labelFor, mitcad#545): a
   // pattern's length row says Spacing or Extent, with the parameter it
@@ -2712,16 +2753,9 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
     const QString listed = items.isEmpty() ? QString() : words.isEmpty() ? scope.itemsText(id) : words;
     const QString tip = input.tooltip.isEmpty() ? tr("Click to pick %1").arg(input.label) : input.tooltip;
     // Each pick in words (mitcad#1741), its kind until the session has
-    // named it: the list's rows and the chip's tooltip (mitcad#2064).
-    const QStringList wordsOfPicks = scope.itemWords(id);
-    QStringList pickTexts;
-    for (int i = 0; i < items.size(); ++i) {
-      QString word = i < wordsOfPicks.size() ? wordsOfPicks.at(i) : SelectionItem::kindText(items[i].kind);
-      if (!word.isEmpty()) {
-        word[0] = word[0].toUpper();
-      }
-      pickTexts << word;
-    }
+    // named it: the list's rows and the chip's tooltip (mitcad#2064); a
+    // name as the Browser spells it (mitcad#3823).
+    const QStringList pickTexts = pickRowWords(items, scope.itemWords(id));
     const QString pickTip = inputPicksTooltip(pickTexts, tip);
     // An empty row may stand for something (InputDef::emptyShows): its
     // text and swatch then.
@@ -3935,6 +3969,53 @@ void CommandPanel::setInspection(const Inspection& result) {
 
 void CommandPanel::setResultHighlighted(const QString& key) { m_resultRows->setHighlighted(key); }
 
+void CommandPanel::setInputHighlighted(const QString& key) {
+  m_highlightedInput = key;
+  placeInputBand();
+}
+
+void CommandPanel::placeInputBand() {
+  const Row* row = m_highlightedInput.isEmpty() ? nullptr : m_byKey.value(m_highlightedInput, nullptr);
+  QWidget* field = row != nullptr ? row->field : nullptr;
+  QWidget* parent = field != nullptr ? field->parentWidget() : nullptr;
+  // Only a row the panel shows: a folded section stays folded and the page
+  // keeps its scroll position (a row scrolled out of view keeps its band
+  // out of view with it).
+  const bool shown = parent != nullptr && field->isVisible() && !inFoldedSection(*row);
+  QString line;
+  if (!shown) {
+    if (m_inputBand) {
+      m_inputBand->hide();
+    }
+    line = m_highlightedInput.isEmpty()
+               ? QStringLiteral("Panel %1 input highlight none").arg(m_def.name)
+               : QStringLiteral("Panel %1 input %2 highlighted, its row not shown").arg(m_def.name, m_highlightedInput);
+  } else {
+    // Across the row: its label and its field, where the two are side by
+    // side or one under the other, a little beyond them.
+    QRect area = field->geometry();
+    if (row->label != nullptr && row->label->isVisible() && row->label->parentWidget() == parent) {
+      area |= row->label->geometry();
+    }
+    area = area.adjusted(-4, -2, 4, 2) & parent->rect();
+    if (!m_inputBand || m_inputBand->parentWidget() != parent) {
+      if (m_inputBand) {
+        m_inputBand->deleteLater();
+      }
+      m_inputBand = new InputHoverBand(parent);
+    }
+    m_inputBand->setGeometry(area);
+    m_inputBand->lower(); // under the label and the field
+    m_inputBand->show();
+    line = QStringLiteral("Panel %1 input %2 highlighted").arg(m_def.name, m_highlightedInput);
+  }
+  // For UI tests: which row is drawn as hovered.
+  if (line != m_loggedInputBand) {
+    m_loggedInputBand = line;
+    qDebug().noquote() << line;
+  }
+}
+
 void CommandPanel::setOkEnabled(bool enabled) {
   m_ok->setEnabled(enabled || m_def.closeOnly);
 }
@@ -4038,14 +4119,39 @@ bool CommandPanel::focusFirstValue() {
 }
 
 bool CommandPanel::focusValue(const QString& key) {
-  revealInput(key);
   const Row* row = m_byKey.value(key);
-  if (row == nullptr || row->edit == nullptr || !row->field->isVisibleTo(this)) {
+  // A disabled field takes no keyboard (mitcad#3828): its section stays
+  // as it is.
+  if (row == nullptr || row->edit == nullptr || !row->edit->isEnabled()) {
+    return false;
+  }
+  revealInput(key);
+  if (!row->field->isVisibleTo(this)) {
     return false;
   }
   focusField(row->edit);
   watchFieldKeys(this, row->edit, m_def.name, QStringLiteral("value field %1").arg(key));
   return true;
+}
+
+void CommandPanel::setInputEditedInView(const QString& key, bool on) {
+  const Row* row = m_byKey.value(key);
+  QLabel* label = row != nullptr ? row->label : nullptr;
+  if (label == nullptr || label->property("mitcadEditedInView").toBool() == on) {
+    return;
+  }
+  label->setProperty("mitcadEditedInView", on);
+  // The accent and an underline, not the colour alone (ui-conventions.md,
+  // States: Edited in the 3D View); the weight as it is, so that the label
+  // keeps its width and the row does not move.
+  label->setStyleSheet(on ? QStringLiteral("color: %1; text-decoration: underline;").arg(accentColor().name())
+                          : QString());
+  if (on) {
+    revealInput(key);
+  }
+  qDebug().noquote() << QStringLiteral("Panel %1 label %2 %3: %4")
+                            .arg(m_def.name, key, on ? QStringLiteral("highlighted") : QStringLiteral("unhighlighted"),
+                                 label->text());
 }
 
 void CommandPanel::logLayout() const {
@@ -4090,6 +4196,10 @@ void CommandPanel::showEvent(QShowEvent* event) {
 }
 
 QPoint CommandPanel::placeOf(const QWidget* widget) {
+  return GlassCard::mapToHost(widget, placeArea(widget).center());
+}
+
+QRect CommandPanel::placeArea(const QWidget* widget) {
   QRect area = widget->rect();
   if (const auto* edit = qobject_cast<const QLineEdit*>(widget)) {
     // The middle of where the text is typed: not on the field's trailing
@@ -4103,7 +4213,7 @@ QPoint CommandPanel::placeOf(const QWidget* widget) {
         }));
     area.setWidth(std::max(8, area.width() - trailing));
   }
-  return GlassCard::mapToHost(widget, area.center());
+  return area;
 }
 
 const QWidget* CommandPanel::placedWidget(const Row& row) {
@@ -4117,7 +4227,7 @@ const QWidget* CommandPanel::placedWidget(const Row& row) {
                                 : row.field;
 }
 
-std::optional<QPoint> CommandPanel::inputPlace(const QString& key) const {
+const QWidget* CommandPanel::shownInput(const QString& key) const {
   // "key", or "key=value" for a choice's icon button (as logLayout logs them).
   QString rowKey = key;
   QString option;
@@ -4127,18 +4237,60 @@ std::optional<QPoint> CommandPanel::inputPlace(const QString& key) const {
   }
   const Row* row = m_byKey.value(rowKey, nullptr);
   if (row == nullptr || !isVisible() || !row->field->isVisibleTo(this)) {
-    return std::nullopt;
+    return nullptr;
   }
   settleLayout();
   const QWidget* widget = placedWidget(*row);
   if (!option.isEmpty()) {
     const QToolButton* button = row->choiceButtons.value(option, nullptr);
     if (button == nullptr || !button->isVisibleTo(this)) {
-      return std::nullopt;
+      return nullptr;
     }
     widget = button;
   }
-  return placeOf(widget);
+  return widget;
+}
+
+std::optional<QPoint> CommandPanel::inputPlace(const QString& key) const {
+  const QWidget* widget = shownInput(key);
+  if (widget == nullptr) {
+    return std::nullopt;
+  }
+  // Only a place the page shows (mitcad#3801): the middle of a control in
+  // view as before, the middle of the part in view of one half scrolled
+  // away, none for one scrolled out of the page's view. Its place there
+  // lay on whatever is under the page (the timeline), which a click at it
+  // reached instead of the input.
+  const QRect area = placeArea(widget);
+  const QRect shown = shownPart(widget, area);
+  if (shown.isNull()) {
+    return std::nullopt;
+  }
+  const QPoint middle = widget->mapToGlobal(area.center());
+  return GlassCard::hostWindow(widget)->mapFromGlobal(shown.contains(middle) ? middle : shown.center());
+}
+
+QRect CommandPanel::inputShownRect(const QString& key) const {
+  const QWidget* widget = shownInput(key);
+  return widget != nullptr ? shownPart(widget, widget->rect()) : QRect();
+}
+
+QRect CommandPanel::okShownRect() const {
+  return m_ok != nullptr ? shownPart(m_ok, m_ok->rect()) : QRect();
+}
+
+QRect CommandPanel::shownRect() const { return shownPart(this, rect()); }
+
+bool CommandPanel::revealInputInView(const QString& key) {
+  const QWidget* widget = shownInput(key);
+  if (widget == nullptr) {
+    return false;
+  }
+  constexpr int kRoom = 6; // a little of the panel round it, as revealMessage
+  if (scrollIntoView(widget, kRoom)) {
+    qDebug().noquote() << QStringLiteral("Panel %1 input %2 scrolled into view").arg(m_def.name, key);
+  }
+  return true;
 }
 
 QStringList CommandPanel::layoutLines() const {
@@ -4527,6 +4679,16 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
     // inputs' places again once it settles, when they changed (mitcad#528).
     if (watched->isWidgetType()) {
       scheduleMovedCheck();
+    }
+    // The row of a value arrow the pointer is on keeps its band under it
+    // (mitcad#3833).
+    // Once the rows settle: a row made again deletes its widgets meanwhile.
+    if (!m_highlightedInput.isEmpty() && watched->isWidgetType() && !m_inputBandQueued) {
+      m_inputBandQueued = true;
+      QTimer::singleShot(0, this, [this] {
+        m_inputBandQueued = false;
+        placeInputBand();
+      });
     }
     if (event->type() == QEvent::Resize && qobject_cast<QLineEdit*>(watched) != nullptr) {
       // A value field's text ends in "…" and is whole in its tooltip while

@@ -538,6 +538,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                         letter: "A".to_owned(),
                         hatch: true,
                         bounded: false,
+                        path: None,
                     },
                 ));
             }
@@ -559,6 +560,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     label: None,
                     label_offset: None,
                     letter_offsets: [[0.0; 2]; 2],
+                    arrow_offsets: [0.0; 2],
                     subject: Some(subject.clone()),
                     breaks: Vec::new(),
                     local_sections: Vec::new(),

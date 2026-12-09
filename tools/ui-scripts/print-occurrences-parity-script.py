@@ -53,9 +53,11 @@ def send(number, selected, count, on_faces, answer=None):
                 "expect-native-text 'native.action.note|bed_assembled|0' '^Send as assembled$'",
                 "expect-native-visible commandMessage false")
         else:
-            # Asked for, the bed face takes the picks and says so (mitcad#3541).
-            add("expect-widget-property select_bed_face text 'Selecting…'",
+            # The narrow Qt button can use its short caption. Its check state
+            # and accessible description still identify the active selection.
+            add("expect-widget-property select_bed_face checked true",
                 "expect-widget-property select_bed_face selecting true",
+                "expect-widget-property select_bed_face accessibleDescription 'Taking the picks from the view'",
                 "expect-widget-property commandOk enabled false",
                 f"expect-log {shlex.quote('^Panel Send to Slicer note bed_question: ' + re.escape(question) + '$')}",
                 "expect-widget-property input_bed_question visible true",

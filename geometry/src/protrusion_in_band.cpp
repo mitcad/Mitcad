@@ -210,6 +210,9 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
     Ancestors edges_at;
     TopExp::MapShapesAndUniqueAncestors(solid, TopAbs_VERTEX, TopAbs_EDGE, edges_at);
     std::optional<ProtrusionInBand> found;
+    // (Whether any of the material in a band has a sharp foot or a rounded
+    // one that does not touch the edge, mitcad#3944.)
+    bool not_rolled_onto = false;
     for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
       if (owner[static_cast<std::size_t>(e)] < 0) {
         continue;
@@ -275,6 +278,7 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
             if (partial_only && along_whole_edge(wire, edge, leg - tolerance)) {
               continue;
             }
+            not_rolled_onto = not_rolled_onto || meeting == ChFiDS_Concave || *clear > kFootTouching;
             if (!found || *clear < found->clear) {
               ProtrusionInBand in_band;
               in_band.edge = e;
@@ -287,6 +291,9 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
           }
         }
       }
+    }
+    if (found) {
+      found->rounded_feet_at_edge_only = !not_rolled_onto;
     }
     return found;
   } catch (const Cancelled&) {

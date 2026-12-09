@@ -91,6 +91,23 @@ state, its note names the definition cut short after the longest time
 ("cut short after 20.0 s: definition 3 of 12 (extrude, join, 1 profile)
 (and 2 others)"; the trace has the whole definition).
 
+**A read definition is not overtaken** (mitcad#3853). Whether a
+definition ends within its share depends on the machine's load, so a
+definition whose inputs are all read from the file (`read_definition`:
+its provenance is `read`) that gave way could lose to an inferred one
+ranked after it that gave the state at once: the same design came in with
+a rounding's edges read on one run and inferred on another. Now an
+inferred definition that gives the state while a read one ranked before
+it waits for the second round is held (the trace: "held while a read
+definition before it is still evaluated"): the first round ends there,
+the read ones that wait are tried again first (on their workers, where
+they went on), and the one held is taken only when none of them gives
+the state within the item's time ("taken, as no read definition before
+it gave the state"; it is added again, its results usually from the
+document's cache, past the item's time if the read ones used it up). Which one is taken then
+depends only on whether the read definition ends within the item's time,
+not on its share.
+
 **Stop.** `Options::stop` is a `RecomputeMonitor` that another thread
 cancels. `mitcad-ffi` passes the document's job (`import_f3d` under
 `attach_job`); the application's import worker cancels it on Stop and Keep

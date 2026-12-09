@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3784 (port patch 3784, after 3782; a stress corpus item): the upper half of a torus of 3.6 across with a section of 1.2, a notch of 0.14 (0.3 high) centred on the flat face's outer rim with its near side 2e-5 clear of the torus' seam, both rims and the notch's edge chamfered 0.06 down the torus and 0.12 across the flat face. The chamfer failed ('the bevel stops part of the way'; with port patch 3782 an invalid solid: the stripe's end moved from the seam onto the notch's cut on the torus cut that edge the wrong way round). With port patch 3784 one closed body, the volume of the OCCT lab's build (the same as with the notch 1e-3 clear of the seam)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "torus", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 3.6, "section_diameter": 1.2, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, -1.6], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-3.4, -3.4], "length": 6.8, "width": 6.8, "height": 1.6, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [2.39897865569879, 0.07001006714484836], "diameter": 0.14, "height": 0.3, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F2:top}#1", "E{F1:side0|F2:top}#0", "E{F2:top|F3:side0}"], "size": {"type": "two_distances", "distance1": 0.06, "distance2": 0.12}, "reference_face": "F2:top", "flip": true}]}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F1.b0", "volume": 6.31196556, "tolerance": 1e-05}}
+]

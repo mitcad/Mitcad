@@ -314,7 +314,18 @@ std::optional<Linear> linearOf(const DimensionData& d, const SketchModel& model,
     const V2 centre = circle->curve.center;
     const V2 foot = line->curve.a + dir * dot(centre - line->curve.a, dir);
     const V2 towards = dist(foot, centre) > 1e-9 ? unit(foot - centre) : perp(dir);
-    const double toSide = isFar(d) ? -circle->curve.radius : circle->curve.radius;
+    double toSide = isFar(d) ? -circle->curve.radius : circle->curve.radius;
+    // Inside (mitcad#3901), a line that cuts the circle: from the side of
+    // the circle across the line, an arc's the side its middle is on (the
+    // centre's own side once a depth past the radius took the centre
+    // across), as the model measures it.
+    if (d.json.value(QStringLiteral("side")).toString() == QStringLiteral("inside") && circle->isArc()) {
+      const Curve2& arc = circle->curve;
+      const V2 middle = centre + polar(arc.start + sweep(arc.start, arc.end) / 2.0, arc.radius);
+      if (dot(middle - foot, towards) < 0.0) {
+        toSide = -circle->curve.radius;
+      }
+    }
     return Linear{centre + towards * toSide, foot, towards, lineOf(*line)};
   }
   if (t == QStringLiteral("tangent_point_distance")) {
@@ -1479,18 +1490,57 @@ std::vector<SketchOverlay::DimensionLayout> SketchOverlay::dimensions() const {
 
 namespace {
 
-// Where a Perpendicular with a circle or an arc shows its symbol
+// Where a Perpendicular with a circle, an arc or a spline shows its symbol
 // (mitcad#2114): where the curves meet, the meeting nearest the middle of
 // the two curves; else, for a line, at the foot of the center on the line,
-// and for two circles or arcs where their circles cross. None for two
-// lines (their symbols stay beside each line) and for other constraints.
+// and for two circles or arcs where their circles cross; a line and a
+// spline at their contact (mitcad#3902, below). None for two lines (their
+// symbols stay beside each line) and for other constraints.
 std::optional<V2> perpendicularAt(const SketchModel& model, const ConstraintData& k) {
   if (k.type != QStringLiteral("perpendicular") || k.refs.size() != 2) {
     return std::nullopt;
   }
   const CurveData* a = model.curve(k.refs[0]);
   const CurveData* b = model.curve(k.refs[1]);
-  if (a == nullptr || b == nullptr || (!a->isCircular() && !b->isCircular())) {
+  if (a == nullptr || b == nullptr) {
+    return std::nullopt;
+  }
+  // A line and a spline (mitcad#3902): at the line's end on the spline
+  // (where a Coincident holds it), else where the line, extended, crosses
+  // the spline at right angles (the crossing the relation keeps, also one
+  // chosen by where the spline was picked, mitcad#3946; of crossings as
+  // near a right angle, the one nearest the line's middle), else at the
+  // spline's point nearest to the line's nearer end.
+  if ((a->isLine() && b->isSpline()) || (a->isSpline() && b->isLine())) {
+    const Curve2& line = a->isLine() ? a->curve : b->curve;
+    const Curve2& spline = a->isLine() ? b->curve : a->curve;
+    const double toStart = spline.distanceTo(line.a);
+    const double toEnd = spline.distanceTo(line.b);
+    const V2 end = toStart <= toEnd ? line.a : line.b;
+    if (std::min(toStart, toEnd) <= 1e-4) {
+      return spline.nearest(end);
+    }
+    const std::vector<V2> crossings = lineCrossings(line, spline);
+    const V2 mid = line.middle();
+    const V2 u = unit(line.b - line.a);
+    // How far from a right angle the spline runs at a crossing.
+    const auto slant = [&spline, &u](const V2& p) {
+      double t = 0.0;
+      spline.nearest(p, &t);
+      return std::abs(dot(u, unit(spline.tangent(t))));
+    };
+    std::optional<V2> best;
+    double bestSlant = 0.0;
+    for (const V2& p : crossings) {
+      const double s = slant(p);
+      if (!best || s < bestSlant - 1e-6 || (s <= bestSlant + 1e-6 && dist(p, mid) < dist(*best, mid))) {
+        best = p;
+        bestSlant = s;
+      }
+    }
+    return best ? *best : spline.nearest(end);
+  }
+  if (!a->isCircular() && !b->isCircular()) {
     return std::nullopt;
   }
   const V2 middle = (a->curve.middle() + b->curve.middle()) / 2.0;
@@ -2565,13 +2615,15 @@ void SketchOverlay::paintCommandPicks(QPainter& painter) const {
   if (const auto shape = m_c.handleShape()) {
     // Each arrow from its start (the square's center, or a pattern's first
     // copy, mitcad#1640), with its head at the tip; the part dragged in the
-    // selection's color, a faint arrow (a hint only) thin and see-through.
-    const auto arrow = [&painter](const QPointF& from, const QPointF& tip, bool dragged, bool faint) {
-      QColor color = dragged ? selectedColor() : kSnapColor;
-      if (faint) {
-        color.setAlpha(90);
+    // selection's color. An arrow that drags nothing (a pattern's direction
+    // of Quantity 1) is not drawn (mitcad#3895: no handle is shown that
+    // cannot be dragged).
+    const auto arrow = [&painter](const QPointF& from, const QPointF& tip, bool dragged, bool hidden) {
+      if (hidden) {
+        return;
       }
-      painter.setPen(QPen(color, faint ? 1.0 : 2.0, faint ? Qt::DashLine : Qt::SolidLine, Qt::RoundCap));
+      const QColor color = dragged ? selectedColor() : kSnapColor;
+      painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap));
       painter.drawLine(from, tip);
       const QPointF back = from - tip;
       const double length = std::hypot(back.x(), back.y());
@@ -2581,15 +2633,12 @@ void SketchOverlay::paintCommandPicks(QPainter& painter) const {
       const QPointF unit = back / length;
       const QPointF across(-unit.y(), unit.x());
       constexpr double head = 9.0;
-      if (faint) {
-        painter.setPen(QPen(color, 1.0));
-      }
       painter.setBrush(color);
       painter.drawPolygon(QPolygonF{tip, tip + unit * head + across * (head * 0.45),
                                     tip + unit * head - across * (head * 0.45)});
     };
-    arrow(shape->xFrom, shape->xTip, shape->dragged == 'x' || shape->dragged == 'b', shape->faint[0]);
-    arrow(shape->yFrom, shape->yTip, shape->dragged == 'y' || shape->dragged == 'b', shape->faint[1]);
+    arrow(shape->xFrom, shape->xTip, shape->dragged == 'x' || shape->dragged == 'b', shape->hidden[0]);
+    arrow(shape->yFrom, shape->yTip, shape->dragged == 'y' || shape->dragged == 'b', shape->hidden[1]);
     if (shape->square) {
       const QColor square = shape->dragged == 'b' ? selectedColor() : kSnapColor;
       painter.setPen(QPen(square, 1.5));

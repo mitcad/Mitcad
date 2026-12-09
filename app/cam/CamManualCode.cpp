@@ -13,7 +13,9 @@ namespace mitcad::cam {
 [[maybe_unused]] static const char* const kManualPlaceNames[] = {QT_TRANSLATE_NOOP("Choice", "Program start")};
 
 QVector<QPair<QString, QString>> manualPlaces(const QJsonObject& setup) {
-  QVector<QPair<QString, QString>> places{{programStart(), QStringLiteral("Program start")}};
+  // In the interface language: the panel shows a list made here as it is
+  // (mitcad#3938); the operations under their names.
+  QVector<QPair<QString, QString>> places{{programStart(), QCoreApplication::translate("Choice", "Program start")}};
   for (const QJsonValue& value : setup.value(QStringLiteral("operations")).toArray()) {
     const QJsonObject op = value.toObject();
     places.append(qMakePair(QString::number(op.value(QStringLiteral("id")).toInt()),

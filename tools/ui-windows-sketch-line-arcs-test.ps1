@@ -6,7 +6,7 @@
 # is posted), as tools/ui-sketch-line-arcs-test.sh does on Linux, on a design
 # mitcad-cli makes: Sketch1 (F1) on XY with a line c1 from p2 (-40, -20) to
 # p3 (-10, -20), points p4 (-60, 40) and p5 (60, 40) that widen the fitted
-# view, p6 (20, 20) for a midpoint, p7 (30, -40) and p8 (50, -40) for a chain,
+# view, p6 (20, 8) for a midpoint, p7 (30, -40) and p8 (50, -40) for a chain,
 # p9 (-40, 10) and p10 (-20, 10) for another.
 #   1. The Line tool pressed on c1's end p3 and dragged along it draws a
 #      tangent arc from c1 (no chain before it).
@@ -49,7 +49,7 @@ Set-Content -Encoding ascii $modelScript @'
   {"cmd": "sketch.add_line", "sketch": "F1", "start": [-40, -20], "end": [-10, -20]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [-60, 40]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [60, 40]},
-  {"cmd": "sketch.add_point", "sketch": "F1", "at": [20, 20]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [20, 8]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [30, -40]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [50, -40]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [-40, 10]},
@@ -145,8 +145,9 @@ Write-Host '--- Midpoint Line'
 Ui-Mark
 Ui-Step 'midpoint line (F7)'             { Ui-Key 'F7' }
 Ui-ExpectNew 'Sketch tool Midpoint Line' 'Midpoint Line started'
-Ui-Step 'the midpoint on p6'             { Ui-SketchClick 20 20 }
-# Low in the view: a click at (40, 30) hit the orientation cube in the VM's window.
+# Low in the view: a click at (40, 30) hit the orientation cube in the VM's
+# window, and p6 at (20, 20) the cube's Pan and Zoom controls (0.85.0-rc2).
+Ui-Step 'the midpoint on p6'             { Ui-SketchClick 20 8 }
 Ui-Step 'an end'                         { Ui-SketchClick 5 10 }
 Ui-ExpectNew 'Added midpoint line c' 'the midpoint line is added'
 $pattern = 'Added midpoint line c\d+ from \(([^,]+), ([^)]+)\) to \(([^,]+), ([^)]+)\) about \(([^,]+), ([^)]+)\)'
@@ -155,10 +156,10 @@ if (-not $line -or $line -notmatch $pattern) { Ui-Fail 'no midpoint line logged'
 $n = 1..6 | ForEach-Object { [double]::Parse($Matches[$_], [Globalization.CultureInfo]::InvariantCulture) }
 $dx = [Math]::Abs(($n[0] + $n[2]) / 2 - $n[4])
 $dy = [Math]::Abs(($n[1] + $n[3]) / 2 - $n[5])
-if ($n[4] -ne 20 -or $n[5] -ne 20 -or $dx -gt 1e-5 -or $dy -gt 1e-5) {
-  Ui-Fail "the midpoint line runs from ($($n[0]), $($n[1])) to ($($n[2]), $($n[3])) about ($($n[4]), $($n[5])), not about (20, 20)"
+if ($n[4] -ne 20 -or $n[5] -ne 8 -or $dx -gt 1e-5 -or $dy -gt 1e-5) {
+  Ui-Fail "the midpoint line runs from ($($n[0]), $($n[1])) to ($($n[2]), $($n[3])) about ($($n[4]), $($n[5])), not about (20, 8)"
 }
-Write-Host 'ok   its middle is the first click, p6 at (20, 20)'
+Write-Host 'ok   its middle is the first click, p6 at (20, 8)'
 Ui-Step 'end the tool (Esc)'             { Ui-Key 'Escape' }
 if (@(Ui-LogLines | Where-Object { $_.Contains('Midpoint Line not added') }).Count -gt 0) {
   Ui-Fail 'the midpoint line was refused'

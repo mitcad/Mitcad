@@ -1701,6 +1701,11 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         if !attributes.visible {
             value["visible"] = json!(false);
         }
+        // Named by a text formula (mitcad#3861): the formula, and why the
+        // name is not its value now (null when it is).
+        if let Some(formula) = self.body_name_formula(uid) {
+            value["name_formula"] = json!({"formula": formula.formula, "problem": formula.problem});
+        }
         // Drawn see-through (mitcad#1093).
         if attributes.transparent {
             value["transparent"] = json!(true);

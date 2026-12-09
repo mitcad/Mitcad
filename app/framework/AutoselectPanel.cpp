@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "AutoselectPanel.hpp"
 
+#include <QDebug>
 #include <QEvent>
 #include <QHash>
 #include <QHideEvent>
 #include <QPushButton>
 #include <QSet>
+#include <QStringList>
 #include <QVBoxLayout>
 
 namespace mitcad {
@@ -99,7 +101,26 @@ void AutoselectPanel::setProfiles(const AutoselectProfiles& profiles) {
     m_buttons[i]->setText(tr("%1 (%2)").arg(labels[i]).arg(m_profiles.groups[i].size()));
     m_buttons[i]->setVisible(!m_profiles.groups[i].isEmpty());
   }
-  setVisible(available());
+  showIfAvailable();
+}
+
+void AutoselectPanel::showIfAvailable() {
+  const bool offered = available();
+  if (offered != m_offered) {
+    // Logged when it comes and goes (mitcad#3797: Show Autoselect after
+    // sketching), with the groups' counts in the model's names.
+    m_offered = offered;
+    QStringList groups;
+    const std::array<const char*, 4> names = {"projected", "drawn", "hybrid", "all"};
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      if (!m_profiles.groups[i].isEmpty()) {
+        groups << QStringLiteral("%1 %2").arg(QLatin1String(names[i])).arg(m_profiles.groups[i].size());
+      }
+    }
+    qDebug().noquote() << (offered ? QStringLiteral("Autoselect offered: %1").arg(groups.join(QStringLiteral(", ")))
+                                   : QStringLiteral("Autoselect hidden"));
+  }
+  setVisible(offered);
 }
 
 void AutoselectPanel::setSectionTitle(QWidget* title) {
@@ -126,7 +147,7 @@ void AutoselectPanel::setActive(bool active) {
   if (!available()) {
     clearPreview();
   }
-  setVisible(available());
+  showIfAvailable();
 }
 
 bool AutoselectPanel::eventFilter(QObject* watched, QEvent* event) {

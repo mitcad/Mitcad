@@ -159,6 +159,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A value of a model query's answer as text matches a regular
     // expression (mitcad#2695: a linked component's `link_options`).
     {"expect-model-text", 3, 3, TestDriver::kIdle},
+    // A read off the UI thread held, also through a cancel (true|false,
+    // mitcad#3826).
+    {"hold-model-query", 1, 1, TestDriver::kPlain},
 };
 
 } // namespace
@@ -543,6 +546,15 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
       return model == wanted && title == wanted;
     }, 6, wanted ? QStringLiteral("expected the design to have unsaved changes")
                  : QStringLiteral("expected the design to have no unsaved changes"));
+  } else if (name == QLatin1String("hold-model-query")) {
+    // The reads off the UI thread (DocumentSession::queryAsync: the
+    // sketch's body geometry) held before the model's work until `false`,
+    // also through a cancel: a read that gives way slowly (mitcad#3826).
+    auto* window = qobject_cast<MainWindow*>(mainWindow);
+    if (!window || (a.at(0) != QStringLiteral("true") && a.at(0) != QStringLiteral("false"))) {
+      fail(line, QStringLiteral("hold-model-query true|false requires a document window")); return;
+    }
+    window->documentSession().m_testHoldQuery->store(a.at(0) == QStringLiteral("true"));
   } else if (name == QLatin1String("hold-model-preview") || name == QLatin1String("hold-model-edit") ||
              name == QLatin1String("hold-model-display")) {
     auto* window = qobject_cast<MainWindow*>(mainWindow);

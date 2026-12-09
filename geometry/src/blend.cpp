@@ -68,6 +68,14 @@ constexpr double kFit = 1.0e-6;
 constexpr double kNear = 0.35;
 constexpr double kFar = 0.7;
 constexpr double kFarthest = 0.95;
+// The two-span G2 cross-section (mitcad#3878): the first inner pole's share
+// of the way to the corner is weight * turn / 8 (turn the angle the tangent
+// turns through, a quarter turn at a right angle edge), the second one's a
+// quarter more than 5/3 of the first's.
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kTwoSpanFirst = 1.0 / 8.0;
+constexpr double kTwoSpanBase = 0.25;
+constexpr double kTwoSpanSecond = 5.0 / 3.0;
 
 // A face's normal out of the material at the point nearest to `point`, and
 // the curvature of its normal section along `direction` (positive where the
@@ -142,9 +150,53 @@ occ::handle<Geom_BSplineCurve> bezier(const std::vector<gp_Pnt>& points, const s
   return new Geom_BSplineCurve(poles, w, knots, mults, n - 1);
 }
 
+// The G2 cross-section of the roundings stored in `.f3d` designs
+// (mitcad#3878): a B-spline of degree 4 with the knots 0, 0.5 and 1 (two
+// quartic spans, C3 where they meet) from the contact point `a` to `b`. At
+// each end its first two inner poles lie on the face's tangent towards the
+// corner the tangents meet in (`leg_a`, `leg_b` away), at the shares
+// `first` = weight * turn / 8 and 1/4 + 5/3 `first` of the way (at most
+// kFarthest); the second is moved along the face's normal so that the
+// curve takes on the face's curvature (its curvature at an end is 3/8 h /
+// d^2, h that offset and d the first pole's distance). Measured on the
+// stored roundings of a right angle edge between planes (turn a quarter
+// turn) at tangency weights 1 and 2: the stored poles to 1e-15.
+occ::handle<Geom_BSplineCurve> two_span_section(const gp_Pnt& a, const gp_Dir& tangent_a, const gp_Dir& normal_a,
+                                                double curvature_a, double leg_a, const gp_Pnt& b,
+                                                const gp_Dir& tangent_b, const gp_Dir& normal_b, double curvature_b,
+                                                double leg_b, double turn, double weight) {
+  const double first = weight * std::clamp(turn, 0.0, kPi) * kTwoSpanFirst;
+  const double second = std::min(kTwoSpanBase + kTwoSpanSecond * first, kFarthest);
+  const auto inner = [](const gp_Pnt& p, const gp_Dir& tangent, const gp_Dir& normal, double curvature, double leg,
+                        double share, double bend) {
+    gp_Pnt q = p.Translated(gp_Vec(tangent) * (share * leg));
+    if (bend > 0.0) {
+      q.Translate(gp_Vec(normal) * (8.0 / 3.0 * curvature * bend * bend));
+    }
+    return q;
+  };
+  NCollection_Array1<gp_Pnt> poles(1, 6);
+  poles(1) = a;
+  poles(2) = inner(a, tangent_a, normal_a, curvature_a, leg_a, first, 0.0);
+  poles(3) = inner(a, tangent_a, normal_a, curvature_a, leg_a, second, first * leg_a);
+  poles(4) = inner(b, tangent_b, normal_b, curvature_b, leg_b, second, first * leg_b);
+  poles(5) = inner(b, tangent_b, normal_b, curvature_b, leg_b, first, 0.0);
+  poles(6) = b;
+  NCollection_Array1<double> knots(1, 3);
+  knots(1) = 0.0;
+  knots(2) = 0.5;
+  knots(3) = 1.0;
+  NCollection_Array1<int> mults(1, 3);
+  mults(1) = 5;
+  mults(2) = 1;
+  mults(3) = 5;
+  return new Geom_BSplineCurve(poles, knots, mults, 4);
+}
+
 // The cross-section in a plane from the contact point `a` on face A to `b`
 // on face B: tangent there to the faces' traces in the plane, a conic or
-// (G2) a quintic that also takes the traces' curvature.
+// (G2) a quintic that also takes the traces' curvature (or with `two_span`
+// the two quartic spans above).
 occ::handle<Geom_BSplineCurve> section_curve(const gp_Dir& across, const gp_Pnt& a, const TopoDS_Face& face_a,
                                              const gp_Pnt& b, const TopoDS_Face& face_b,
                                              const BlendSection& kind) {
@@ -199,6 +251,11 @@ occ::handle<Geom_BSplineCurve> section_curve(const gp_Dir& across, const gp_Pnt&
     return bezier({a, corner, b}, {1.0, std::sin(phi / 2), 1.0});
   }
   const double weight = std::clamp(kind.weight, 0.1, 2.0);
+  if (kind.two_span) {
+    const double phi = gp_Vec(corner, a).Angle(gp_Vec(corner, b));
+    return two_span_section(a, ta.tangent, ta.normal, ta.curvature, s, b, tb.tangent, tb.normal, tb.curvature, u,
+                            kPi - phi, weight);
+  }
   const double first_pole = kNear * weight;
   const double second_pole = std::min(kFar * weight, kFarthest);
   // A quintic's curvature at its start is 4/5 h / d^2, h the second inner

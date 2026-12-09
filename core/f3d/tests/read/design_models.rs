@@ -20,6 +20,8 @@
 //!   (mitcad#96).
 //! - The settings of patterns and mirrors: symmetry, compute option,
 //!   distance type, suppressed elements and the join flag (mitcad#186).
+//! - The names of construction planes, axes and points, renamed ones the
+//!   items' own objects keep among them (mitcad#3976).
 
 use std::path::PathBuf;
 
@@ -1367,9 +1369,13 @@ fn selections_match_the_reference_dumps() {
                         let extent = |v: &serde_json::Value| {
                             v["extentDefinition"]["_type"].as_str().map(str::to_owned)
                         };
-                        // An extent up to an object is not decoded.
-                        if extent(&theirs).as_deref() != Some("OneSideToExtentDefinition") {
-                            same("extentDefinition", extent(&mine) == extent(&theirs));
+                        same("extentDefinition", extent(&mine) == extent(&theirs));
+                        // An extent up to an object, with its object
+                        // (mitcad#3960).
+                        if extent(&theirs).as_deref() == Some("OneSideToExtentDefinition") {
+                            let to =
+                                |v: &serde_json::Value| key(&v["extentDefinition"]["toEntity"]);
+                            same("toEntity", to(&mine) == to(&theirs));
                         }
                     }
                     _ => {
@@ -2164,6 +2170,65 @@ fn hole_directions_match_the_reference_dumps() {
         }
     }
     println!("hole directions: {agree} agree, {} differ", differ.len());
+    for d in &differ {
+        println!("  {d}");
+    }
+    assert!(differ.is_empty(), "{differ:#?}");
+    assert!(agree > 0 || models_dir().is_none());
+}
+
+/// The names of construction planes, axes and points (mitcad#3976): every
+/// one is the dump's, renamed ones too, whose names the file keeps in the
+/// item's own plane, axis or point object, not in the item's tail (an
+/// offset plane named `Plane5` was decoded as `Plane1`).
+#[test]
+fn construction_item_names_match_the_reference_dumps() {
+    let Some(dir) = models_dir() else {
+        eprintln!("reference models not found; skipped");
+        return;
+    };
+    let (mut agree, mut renamed, mut differ) = (0usize, 0usize, Vec::new());
+    for (id, f3d, json) in models(&dir) {
+        let text = std::fs::read_to_string(&json).unwrap();
+        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let designs = design::decode_path(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let Some(decoded) = designs.into_iter().find_map(|d| d.dump) else {
+            panic!("{id}: no design decoded");
+        };
+        for (kind, default) in [
+            ("ConstructionPlane", "Plane"),
+            ("ConstructionAxis", "Axis"),
+            ("ConstructionPoint", "Point"),
+        ] {
+            let twins = of_kind(&decoded, kind);
+            for (k, item) in of_kind(&reference, kind).into_iter().enumerate() {
+                let Some(expected) = item.name() else {
+                    continue;
+                };
+                // By timeline index; items of a timeline group have none in
+                // the dump, so by their order among the items of their type.
+                let twin = match item.index {
+                    Some(_) => twins.iter().find(|d| d.index == item.index),
+                    None => twins.get(k),
+                }
+                .copied();
+                match twin.and_then(ir::TimelineItem::name) {
+                    Some(name) if name == expected => {
+                        agree += 1;
+                        let shown = expected.strip_prefix(default).unwrap_or("x");
+                        if shown.is_empty() || !shown.bytes().all(|b| b.is_ascii_digit()) {
+                            renamed += 1;
+                        }
+                    }
+                    other => differ.push(format!("{id}: {kind} {expected}: decoded {other:?}")),
+                }
+            }
+        }
+    }
+    println!(
+        "construction item names: {agree} agree ({renamed} renamed), {} differ",
+        differ.len()
+    );
     for d in &differ {
         println!("  {d}");
     }

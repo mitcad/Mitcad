@@ -1,0 +1,46 @@
+{
+  "format": "solidcraft/80",
+  "name": "Format 80 unresolved forms",
+  "units": "mm",
+  "params": [],
+  "features": [
+    {
+      "id": 1, "name": "Path", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [0.0, 0.0]},
+          {"id": "p2", "pos": [10.0, 0.0]}
+        ],
+        "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}],
+        "constraints": []
+      }
+    },
+    {
+      "id": 2, "name": "Axis1", "type": "construction_axis",
+      "def": {"type": "two_points",
+        "a": {"type": "point", "p": [0.0, 0.0, 0.0]},
+        "b": {"type": "point", "p": [0.0, 0.0, 10.0]}}
+    },
+    {
+      "id": 3, "name": "SquareToAxis", "type": "construction_plane",
+      "plane": {"type": "square_to_line",
+        "line": {"type": "axis", "name": "Axis1"},
+        "point": {"type": "point", "p": [0.0, 0.0, 3.0]}}
+    },
+    {
+      "id": 4, "name": "Flat", "type": "construction_plane",
+      "param_names": ["d1"],
+      "plane": {"type": "along_path", "t": "0.5", "lie_along": true,
+        "path": {"type": "sketch_curve", "sketch": 1, "curve": "l1"}}
+    },
+    {
+      "id": 5, "name": "OnEdge", "type": "construction_plane",
+      "param_names": ["d2"],
+      "plane": {"type": "along_path", "t": "0.5", "lie_along": true,
+        "path": {"type": "edge", "at": [5.0, 0.0, 0.0]}}
+    }
+  ],
+  "next_id": 6
+}

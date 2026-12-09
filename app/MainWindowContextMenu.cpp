@@ -27,6 +27,7 @@
 #include "browser/ConvertToFeatures.hpp"
 #include "browser/SelectionSets.hpp"
 #include "build/BuildModel.hpp"
+#include "files/LinkedSource.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/Icons.hpp"
 #include "framework/MenuSort.hpp"
@@ -659,6 +660,20 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
           });
         }
         break;
+      }
+    }
+    // A component inside a design linked with its components, or a body of
+    // it (mitcad#3894): the linked design that owns it opened in a tab of
+    // its own, or edited here with this component active (mitcad#3657).
+    const QString owner = linkedSourceOwner(m_snapshot, component);
+    if (!owner.isEmpty() && owner != component) {
+      const LinkedSourceCommands commands = linkedSourceCommands(
+          m_snapshot, owner, windowReadOnly(), [this](const QString& link) { return linkWithoutAccess(link); });
+      if (commands.open) {
+        addCall(QStringLiteral("open"), tr("Open Linked Design"), [this, owner] { openLinkedDesign(owner); });
+      }
+      if (commands.editInPlace) {
+        addCall(QStringLiteral("edit"), tr("Edit in Place"), [this, component] { editInPlace(component); });
       }
     }
   }

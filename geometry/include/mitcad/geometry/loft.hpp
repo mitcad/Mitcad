@@ -110,6 +110,8 @@ struct LoftEnd {
 // they meet them (their pieces #k); every rail must meet every section and
 // run through them in order. End conditions and rails need an open, smooth
 // loft without a centre line; rails need sections that are not points.
+// Open chains take rails too (mitcad#3822): each rail meets every chain at
+// the same vertex (an end too), the chains turned round to match.
 struct LoftSpec {
   std::string feature;
   std::vector<LoftSection> sections;

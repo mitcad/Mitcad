@@ -463,6 +463,16 @@ public:
   void freezeProjection();
   bool selectionHasLinked() const;
   bool selectionHasAssemblyLinked() const;
+  // Projection Link (mitcad#3836, GitHub mitcad/Mitcad#1337): the selected
+  // Project results follow their sources again or keep their place, their
+  // sources remembered, as one undo step; the model refuses geometry
+  // without a recorded source or whose source is gone, in words. Whether
+  // the selection holds projected geometry it is offered for (not
+  // geometry linked to an assembly's file), and whether that follows its
+  // source now (the context menu's check).
+  void toggleProjectionLink();
+  bool selectionHasProjectionLink() const;
+  bool selectionProjectionLinked() const;
   // Projection Position (mitcad#3705): the indices in the `sketch` query's
   // `projections` of the selected geometry's projections that can be seen
   // in a saved Position (linked projections of another component's body
@@ -518,6 +528,15 @@ public:
   // its originals and copies stay where they are as plain sketch geometry,
   // one undo step. Logged "Freed pattern k5".
   void freePattern(const QString& id);
+  // Acknowledge Warning and Show Warning Again from the Sketch Palette
+  // (mitcad#3956): the sketch's own warnings acknowledged together
+  // (`acknowledge_warnings` with its uid), or shown again, one undo step
+  // that Finish Sketch merges into the edit and Cancel Sketch takes back.
+  // Refused with the model's reason (an error, no warning, a read-only
+  // window). Logged "Acknowledged warning of Sketch3 from the Sketch
+  // Palette", "Showing warning again of Sketch3 from the Sketch Palette" or
+  // "Acknowledge refused: <why>".
+  void acknowledgeWarnings(bool acknowledged);
   // Explode Text (mitcad#2163): the selected text or QR code, or the one a
   // selected region's contours bound, becomes plain lines and splines in
   // its place (`sketch.explode_text`), one undo step; what the model could
@@ -777,8 +796,8 @@ public:
   // mitcad#1563) as the view shows it: its square and the tips of its
   // arrows along the sketch's x and y axes (or along a pattern's two
   // directions from their own starts, without a square, mitcad#1640), the
-  // arrows shown faint, and the part dragged ('x', 'y', 'b' for the
-  // square, else 0).
+  // arrows not shown (SketchHandle::hidden, mitcad#3895), and the part
+  // dragged ('x', 'y', 'b' for the square, else 0).
   struct HandleShape {
     QPointF center;
     QPointF xFrom;
@@ -786,7 +805,7 @@ public:
     QPointF xTip;
     QPointF yTip;
     bool square = true;
-    std::array<bool, 2> faint{};
+    std::array<bool, 2> hidden{};
     char dragged = 0;
   };
   std::optional<HandleShape> handleShape() const;
@@ -1050,6 +1069,17 @@ public:
   // The ids selectUnconstrained selects: the curves first, then the
   // points, each in the sketch's order.
   QStringList unconstrainedEntities() const;
+  // Show Unconstrained Profile Curves (mitcad#3859, SketchReveal.cpp): of
+  // the curves Show Unconstrained would select, only the profile curves
+  // (not construction, not the axes; open curves too), from the same solve
+  // of the whole sketch, so that a profile curve a free construction curve
+  // moves is selected. The status bar says how many, that every profile
+  // curve is fully constrained, that there are none, or that a conflict
+  // or a failed solve leaves it unknown; returns how many it selected.
+  int selectUnconstrainedProfileCurves();
+  // The sketch's profile curves (curves that are not construction, the
+  // axes left out), in the sketch's order.
+  QStringList profileCurves() const;
   // The pattern a step of the step list made (mitcad#2089): a step of
   // kind `rectangular_pattern`, `circular_pattern` or `edit_pattern` holds
   // a pattern's copies (never its originals), and its pattern is the one

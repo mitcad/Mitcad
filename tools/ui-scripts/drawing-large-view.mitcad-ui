@@ -94,7 +94,8 @@ mark
 model-command '{"cmd":"set_parameter","name":"height","value":30}'
 wait-log '^Drawing sheet drawn in a job: D1 sheet 1$'
 wait-log '^Drawing note: Drawing the views…$'
-wait-log '^Drawing sheet drawn in [0-9]+ ms in a job$' 30
+# Both views must be projected after the model changes.
+wait-log '^Drawing sheet drawn in [0-9]+ ms in a job$' 75
 wait-log '^Drawing note: none$'
 expect-no-log '^Progress dialog shown: drawing sheet'
 wait-idle

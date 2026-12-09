@@ -27,8 +27,17 @@
 //! joined to it, each in one boolean whose tool holds all the copies
 //! ([`combine_copies`]: a compound of copies that stay apart, else their
 //! union; a boolean that fails is tried again with each half of the copies,
-//! down to single copies). New bodies are the made body's copies, given ids
-//! in the order the copy-by-copy build gives them.
+//! down to single copies). The added copies are glued onto the body first
+//! ([`glue_copies`], mitcad#3815): the added material is the features' own
+//! faces closed by the part of the body's face they stand on (the kernel's
+//! `feature_changes`), so each copy only touches the body there, and the
+//! glued join keeps a rounding that leaves the body's face tangentially as
+//! it is, where the exact join works that contact out again only to the
+//! kernel's tolerance (an emboss's rounded foot on a revolved vase came
+//! out 0.009 % smaller in area, and the result check refused it). Where
+//! the glued join is not the union of the body and the copies, they are
+//! joined as before. New bodies are the made body's copies, given ids in
+//! the order the copy-by-copy build gives them.
 //!
 //! The result is kept only when it is the body the copy-by-copy build
 //! gives, which holds where every copy has the same geometry relative to
@@ -40,10 +49,11 @@
 //! - every copy's faces are in the result, each face the features made
 //!   with its copy's name and the original's area;
 //! - the body has as many more faces, and as much more volume and area, as
-//!   the elements times what the features changed: a copy whose seam lies
-//!   on no face of the body, or partly off it, leaves faces of its own or
-//!   misses some (a kernel that does not measure volumes and areas keeps
-//!   the copy-by-copy build);
+//!   the elements times what the features changed (within a millionth of
+//!   all the bodies' measures that sum adds up, each a whole body's
+//!   integral): a copy whose seam lies on no face of the body, or partly
+//!   off it, leaves faces of its own or misses some (a kernel that does
+//!   not measure volumes and areas keeps the copy-by-copy build);
 //! - no body is split, made or reached besides the one the features
 //!   changed.
 //!
@@ -903,7 +913,10 @@ fn changed<K: Kernel>(
         return Err("the removed material's copies reach nothing".to_owned());
     }
     stages.mark("cut");
-    if !added.is_empty() && !combine_copies(ctx, set, Operation::Join, body, &added)? {
+    if !added.is_empty()
+        && !glue_copies(ctx, set, body, &added)
+        && !combine_copies(ctx, set, Operation::Join, body, &added)?
+    {
         return Err("the added material's copies reach nothing".to_owned());
     }
     stages.mark("join");
@@ -1003,21 +1016,37 @@ fn changed<K: Kernel>(
     };
     let volume = now.volume + n * (after.volume - before.volume);
     let area = now.area + n * (after.area - before.area);
-    let off = |got: f64, wanted: f64, scale: f64, change: f64| {
-        (got - wanted).abs() > 1e-6 * (scale.abs() + n * change.abs()) + 1e-6
+    // Each of the four measures is a whole body's integral, good to about
+    // its millionth: the result is compared with a sum of the body before
+    // the copies and n times a difference of the features' bodies, so the
+    // allowance is the millionth of all the measures that sum adds up
+    // (mitcad#3815: on a vase with a rounding tangent to its side, the
+    // copies built once and the copy-by-copy build measured within 0.004
+    // mm3 of each other, 0.9 mm3 under the sum, 2e-6 of the body).
+    let off = |got: f64, now: f64, before: f64, after: f64| {
+        let wanted = now + n * (after - before);
+        let measured = got.abs() + now.abs() + n * (after.abs() + before.abs());
+        (got - wanted).abs() > 1e-6 * measured + 1e-6
     };
-    if off(
-        result.volume,
-        volume,
-        now.volume,
-        after.volume - before.volume,
-    ) {
+    if off(result.volume, now.volume, before.volume, after.volume) {
+        // For the trace: what the body before the copies, the features'
+        // change and the material copied measure (the material's volume
+        // is the features' change where the copies are right).
+        let material = |solids: &mut dyn Iterator<Item = &K::Shape>| -> f64 {
+            solids
+                .filter_map(|solid| measure(kernel, solid))
+                .map(|m| m.volume)
+                .sum()
+        };
+        let gained = material(&mut found.added.iter().map(|a| &a.solid));
+        let lost = material(&mut found.removed.iter());
+        let (got, was) = (result.volume, now.volume);
+        let change = after.volume - before.volume;
         return Err(format!(
-            "a volume of {} where the copies make {volume}",
-            result.volume
+            "a volume of {got} where the copies make {volume} (the body {was} before the copies, the features changed it by {change}, their added material {gained} and removed {lost})"
         ));
     }
-    if off(result.area, area, now.area, after.area - before.area) {
+    if off(result.area, now.area, before.area, after.area) {
         return Err(format!(
             "an area of {} where the copies make {area}",
             result.area
@@ -1138,6 +1167,56 @@ fn combine_copies<K: Kernel>(
             Ok(first || second)
         }
         outcome => outcome,
+    }
+}
+
+/// The copies of added material glued onto `body` in one join
+/// ([`Kernel::glued_join`], mitcad#3815): each copy only touches the body,
+/// on the part of the body's face its seam lies on, so its faces are kept
+/// as they are (a rounding that leaves the body's face tangentially is not
+/// worked out again, as the exact join works it out only to the kernel's
+/// tolerance). False, with the body as it was, where the kernel does not
+/// glue or the glued join is not the union of the body and the copies (a
+/// copy that reaches into the body or misses it): the copies are then
+/// joined as [`combine_copies`] joins them.
+fn glue_copies<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    set: &mut BodySet<K::Shape>,
+    body: BodyUid,
+    copies: &[K::Shape],
+) -> bool {
+    let Some(shape) = set.get(body).cloned() else {
+        return false;
+    };
+    let tool = match tool_of(ctx.kernel, copies) {
+        Ok(tool) => tool,
+        Err(e) => {
+            trace(ctx, || format!("no tool of the copies to glue ({e})"));
+            return false;
+        }
+    };
+    match ctx.kernel.glued_join(&shape, &tool) {
+        Ok(Some(joined)) => {
+            trace(ctx, || {
+                format!("{} copies glued onto the body", copies.len())
+            });
+            set.set(body, joined);
+            true
+        }
+        Ok(None) => {
+            trace(ctx, || {
+                format!(
+                    "{} copies not glued: not the union of the body and the copies",
+                    copies.len()
+                )
+            });
+            false
+        }
+        Err(KernelError::Unsupported(_)) => false,
+        Err(e) => {
+            trace(ctx, || format!("{} copies not glued ({e})", copies.len()));
+            false
+        }
     }
 }
 

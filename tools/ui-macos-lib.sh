@@ -130,6 +130,13 @@ ui_cleanup() {
   [ -n "$UI_ROOT" ] && rm -rf "$UI_ROOT"
 }
 
+# Qt gets the macOS Documents location from Foundation, which does not
+# use HOME for that lookup. Keep file-dialog fixtures under the test root.
+ui_fixture_documents() {
+  export CFFIXED_USER_HOME=$UI_ROOT/home
+  mkdir -p "$CFFIXED_USER_HOME/Documents" || exit 2
+}
+
 # ui_init app out: checks the app, makes the output directory and the
 # private data root, and exports the environment of the tests.
 ui_init() {

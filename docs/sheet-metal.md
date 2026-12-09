@@ -1401,9 +1401,27 @@ sheets unfold, refold and have a Flat Pattern:
   front's radius on a bend's inside, less the thickness on its outside),
   which an own bend radius and the rules' bend (a crease table) must
   give. Each face across a bend is built by the flange construction from
-  its tangent line with setback 0 and must lie in the body's plane; both
-  faces must run the whole bend. The sheet's volume and centre of mass
-  must be the body's (`1e-6` relative), as a plate's. The development is
+  its tangent line with setback 0 and must lie in the body's plane. The
+  bend's strip runs along each tangent line as far as the face there does
+  (mitcad#3830): where the two faces' edges have other lengths or are
+  offset (a tray's corners, the walls running past the base), its ends
+  join the edges' ends, straight in the development and helices on the
+  bend, as a fold across oblique edges has them (mitcad#1424); a bend of
+  180 degrees (a return fold) is the open hem of a flange. A hole or
+  pocket inside a bend (an inner loop of its cylinders' faces) is cut
+  through the bend square to the material, developed at the neutral
+  radius, and faces beside the flat faces leaning at most 5 degrees off
+  square are cut square along the picked side's edges, each with a
+  warning (mitcad#3886). A sheet that is not the body otherwise names a
+  bend whose cylinder is not its strip (a cut-out reaching its edges) or
+  a face cut off square beside a flat face where it finds one. CLI
+  `sheet_convert_formed_trimmed` and `sheet_convert_formed_hem`, and
+  `cli.sheet_convert_formed_1329_reported` on GitHub #1329's four
+  parts. The sheet's volume and centre of mass
+  must be the body's (`1e-6` relative), as a plate's, or, for a body
+  whose faces are stored trimmed by approximated curves (edges with a
+  tolerance), within the slack those edges leave, as the `.ipt` import
+  measures a change (mitcad#235, mitcad#3830). The development is
   the rules' (K-factor or allowance) at that radius. Loops of formed
   bends and rips are refused. The plate refusal now calls the body's
   volume over the face's area what it is, an average and no wall

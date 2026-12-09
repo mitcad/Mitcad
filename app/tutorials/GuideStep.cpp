@@ -341,7 +341,7 @@ GuideStep GuideStep::parse(const QJsonObject& json, QString* error) {
   };
   static const QStringList known{QStringLiteral("id"),    QStringLiteral("text"),       QStringLiteral("target"),
                                  QStringLiteral("allow"), QStringLiteral("navigation"), QStringLiteral("done"),
-                                 QStringLiteral("hold")};
+                                 QStringLiteral("hold"),  QStringLiteral("holdCommit")};
   for (auto it = json.begin(); it != json.end(); ++it) {
     if (!known.contains(it.key())) {
       return fail(QStringLiteral("A step has no field \"%1\"; its fields are %2")
@@ -366,12 +366,21 @@ GuideStep GuideStep::parse(const QJsonObject& json, QString* error) {
       oneOf(targetJson,
             {QStringLiteral("command"), QStringLiteral("input"), QStringLiteral("browser"), QStringLiteral("view"),
              QStringLiteral("workspace_selector"), QStringLiteral("workspace"), QStringLiteral("tab"),
-             QStringLiteral("timeline"), QStringLiteral("plane"), QStringLiteral("field"), QStringLiteral("entity")},
+             QStringLiteral("timeline"), QStringLiteral("plane"), QStringLiteral("field"), QStringLiteral("entity"),
+             QStringLiteral("panel_button")},
             QStringLiteral("A step's target"), &reason);
   if (targetKey.isEmpty()) {
     return fail(reason);
   }
-  if (targetKey == QLatin1String("entity")) {
+  if (targetKey == QLatin1String("panel_button")) {
+    // A button of the open panel (mitcad#3862): its OK, where the layout
+    // shown has it.
+    step.target = Target::PanelButton;
+    step.targetName = targetJson.value(targetKey).toString().trimmed().toLower();
+    if (step.targetName != QLatin1String(kGuidePanelOk)) {
+      return fail(QStringLiteral("The target's panel_button is \"%1\"").arg(QLatin1String(kGuidePanelOk)));
+    }
+  } else if (targetKey == QLatin1String("entity")) {
     // An exact entity of the design (mitcad#3254), outlined where it is.
     step.target = Target::Entity;
     step.entity = GuideEntity::parse(targetJson.value(targetKey), &reason);
@@ -427,6 +436,12 @@ GuideStep GuideStep::parse(const QJsonObject& json, QString* error) {
     return fail(QStringLiteral("A step's hold is true or false"));
   }
   step.hold = holdJson.toBool(false);
+  // The panel's OK held back while the step is shown (mitcad#3862).
+  const QJsonValue holdCommitJson = json.value(QStringLiteral("holdCommit"));
+  if (!holdCommitJson.isUndefined() && !holdCommitJson.isBool()) {
+    return fail(QStringLiteral("A step's holdCommit is true or false"));
+  }
+  step.holdCommit = holdCommitJson.toBool(false);
 
   const QJsonValue doneValue = json.value(QStringLiteral("done"));
   if (doneValue.isUndefined()) {
@@ -575,6 +590,7 @@ QJsonObject GuideStep::toJson() const {
   case Target::Plane: aim.insert(QStringLiteral("plane"), targetName); break;
   case Target::Field: aim.insert(QStringLiteral("field"), targetName); break;
   case Target::Entity: aim.insert(QStringLiteral("entity"), entity.toJson()); break;
+  case Target::PanelButton: aim.insert(QStringLiteral("panel_button"), targetName); break;
   }
   QJsonObject finished;
   switch (done) {
@@ -635,6 +651,9 @@ QJsonObject GuideStep::toJson() const {
   }
   if (hold) {
     json.insert(QStringLiteral("hold"), true);
+  }
+  if (holdCommit) {
+    json.insert(QStringLiteral("holdCommit"), true);
   }
   return json;
 }

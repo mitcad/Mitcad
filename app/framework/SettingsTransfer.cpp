@@ -142,6 +142,7 @@ const SettingsRule kRules[] = {
     {"view/clickAddsToSelection", "preferences", PathKind::None},       // mitcad#3242
     {"view/cubePlace", "preferences", PathKind::None},                  // mitcad#3347
     {"view/darkShadedBrightness", "preferences", PathKind::None},       // mitcad#3285
+    {"view/sketchPenPointer", "preferences", PathKind::None},           // mitcad#3911
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},
@@ -198,6 +199,8 @@ const SettingsRule kRules[] = {
     {"sketch/showViewportSize", "preferences", PathKind::None},
     {"sketch/hidePlanesWhileSketching", "preferences", PathKind::None}, // mitcad#3315
     {"sketch/showSketchPoints", "preferences", PathKind::None},         // mitcad#3625
+    {"sketch/showAutoselectAfterSketching", "preferences", PathKind::None}, // mitcad#3797
+    {"sketch/linkProjectedGeometry", "preferences", PathKind::None},        // mitcad#3836
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},
@@ -222,6 +225,10 @@ const SettingsRule kRules[] = {
     // the old choice was migrated into them.
     {"quickAccess/items", "pins", PathKind::None},
     {"quickAccess/itemsMigrated", "pins", PathKind::None},
+    // Recent Commands' Pinned grid (mitcad#3803): its ordered command ids.
+    {"recentCommandPins", "pins", PathKind::None},
+    // Its Recent grid's order, newest first or Most used (mitcad#3803).
+    {"recentCommandOrder", "preferences", PathKind::None},
 
     // The ribbon's and panels' layout: the left column's split, the panels'
     // and cards' widths, the command panels' lists of picks (mitcad#2064),

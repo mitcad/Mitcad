@@ -468,9 +468,11 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
                     PathParameter::Fraction(value)
                 };
                 let on = ctx.path_point(path, at)?;
-                // Markers only: a path whose limits cannot be told still
-                // gives its plane.
-                limits = path_limits(ctx, path).ok();
+                // Markers and the drag handle only: a path whose limits
+                // cannot be told still gives its plane.
+                limits = path_limits(ctx, path)
+                    .ok()
+                    .map(|limits| limits.standing_at(value, *physical, on.tangent));
                 DatumPlane::from_normal(on.point, on.tangent, None)
             }
             D::NormalAtPoint { path, point } => {
@@ -547,12 +549,36 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
 /// `length`), in the coordinates the plane is made in, the path's length
 /// (mm) and whether it closes on itself, the two points one. The preview
 /// reports it (`path_limits`) for the panel's markers at the path's ends.
+///
+/// Where the plane stands on it too (mitcad#3895, GitHub mitcad/Mitcad#1195),
+/// for the Distance handle that drags the plane along the path: `at`, how
+/// far along the path the plane is, in mm from its start (the Distance times
+/// `length`, or the Length with Physical Distance), and `tangent`, the
+/// path's unit tangent there, the way the Distance grows (the plane's
+/// normal before Reverse Normal).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PathLimits {
     pub start: Vec3,
     pub end: Vec3,
     pub length: f64,
     pub closed: bool,
+    #[serde(default)]
+    pub at: f64,
+    #[serde(default)]
+    pub tangent: Vec3,
+}
+
+impl PathLimits {
+    /// The limits with where the plane stands: at `value` (a fraction of
+    /// the length, or a length in mm when `physical`), the path's tangent
+    /// there `tangent`.
+    fn standing_at(self, value: f64, physical: bool, tangent: Vec3) -> PathLimits {
+        PathLimits {
+            at: if physical { value } else { value * self.length },
+            tangent,
+            ..self
+        }
+    }
 }
 
 /// [`PathLimits`] of `path` through the same [`EvalContext::path_point`]
@@ -578,6 +604,8 @@ fn path_limits<K: Kernel>(
         end,
         length,
         closed,
+        at: 0.0,
+        tangent: [0.0; 3],
     })
 }
 

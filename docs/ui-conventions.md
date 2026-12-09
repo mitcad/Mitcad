@@ -208,9 +208,13 @@ not a level of its own, and MitCad has no separate assembly file.
 | **Offset** (of a center line's end) | How far a center mark's arm or a centerline's end runs on beyond where it would end (negative: stops short), mm on the paper (mitcad#3466). UI: *Start Offset*, *End Offset*; a cross's *Left Offset*, *Right Offset*, *Top Offset*, *Bottom Offset*; *Link Ends* moves the opposite end with it. Not *length*, which a center line has from its picks. | `CenterReach`, `ViewAnnotation::reach` |
 | **Drawing settings** | What every sheet of a drawing takes where its items have none of their own: decimals, text height, standard, center lines' pattern and reach, section letters' gap, new sections along their line, the dimension drag box (mitcad#3466). UI: the sheet panel's folding heading *Drawing settings*; an item's *Use Drawing Settings*. Not the app's Preferences. | `DrawingDefaults` |
 | **Half section** | A section view cut along its line from an outside edge to the symmetry axis, one half cut and the other as it is (Only Along the Line). UI: the Section View tool's *Half Section*. | `ViewKind::Section::bounded` |
-| **Local section** | An in-place cut of a base or projected view within a closed boundary drawn on it, to a depth from the front of what the view shows: the cut faces within the boundary hatched, the rest of the view as it is. Not a section view, which is a view of its own. Its boundary is drawn as a thin line, the cut along it (mitcad#3589): *Freehand* (a thin wavy line through the clicks, the default), *Spline*, *Straight*, or *Sketched* (a closed loop of lines and arcs drawn in the view). UI: the Section View tool's *Local Section*, *Local Section Depth (mm)* and *Local Section Boundary*; the view's *Remove Local Section(s)*. | `DrawingView::local_sections`, `LocalSection`, `BoundaryShape` |
+| **Local section** | An in-place cut of a base or projected view within a closed boundary drawn on it, to a depth from the front of what the view shows, or through an edge, axis or hole center picked on a view across it (mitcad#3854): the cut faces within the boundary hatched, the rest of the view as it is. Not a section view, which is a view of its own. Its boundary is drawn as a thin line, the cut along it (mitcad#3589): *Freehand* (a thin wavy line through the clicks, the default), *Spline*, *Straight*, or *Sketched* (a closed loop of lines and arcs drawn in the view). UI: the Section View tool's *Local Section*, *Local Section Depth (mm)*, *Local Section Depth From* (*Depth Value*, *Picked on a View*) and *Local Section Boundary*; the view's *Local Section Depth From*, *Pick Depth Again*, *Draw Boundary Again* and *Remove Local Section(s)*. | `DrawingView::local_sections`, `LocalSection`, `BoundaryShape`, `LocalDepthRef` |
+| **Offset section** | A section view cut along a line of parallel legs at different depths joined by steps across them, one view of every leg's cut along their common direction of sight, the steps drawing no line across the cut (mitcad#3954). UI: Section View's *Cut*: *Offset Section*. Not a broken-out section, which is a *Local section*. | `SectionPathKind::Offset`, `CutPath::Offset` |
+| **Angled section** | A section view cut along two legs meeting at a bend at an angle (an aligned section): the view looks square to the first leg, the second leg's cut turned about the bend into its plane, shown in its true shape (mitcad#3954). UI: Section View's *Cut*: *Angled Section*; *Straight* for one straight line. | `SectionPathKind::Angled`, `CutPath::Aligned` |
+| **Section arrow** | One of the two arrows at the ends of a section line on its parent, showing the direction of sight; dragged along its end leg, away from the view or closer, its letter following, the cut staying (mitcad#3954). *Look the Other Way* turns both. | `DrawingView::arrow_offsets` |
 | **Section letter** | One of the two letters beside a section line's arrows on its parent view, each dragged on its own; not the section view's caption (*SECTION A-A*, its label). UI: *Reset Label Position* in its menu. | `DrawingView::letter_offsets` |
 | **Surface finish symbol** | ISO 1302's symbol on a surface: any process, material removed or no material removed, with its requirement (`Ra 1.6`). UI: *Surface Finish*. | `AnnotationType::Finish`, `SurfaceFinish` |
+| **Edge break symbol** | ISO 13715's symbol on an edge or a corner of undefined shape (mitcad#3793): the type of the edge, a **passing** (`+`, material left beyond the ideal sharp edge: a burr, a rounding left in an internal corner), an **undercut** (`-`, material removed: a deburred or rounded edge, a relief) or either (`±`), with one limit or an upper over a lower limit, in the drawing's length unit; drawn by ISO 13715 whatever the drawing's standard. Not a fillet or a chamfer, which the design models. UI: *Edge Break Symbol*; its *Edge* (*Undercut (-)*, *Passing (+)*, *Passing or Undercut (±)*), *Size*, *Second Size*. | `AnnotationType::EdgeBreak`, `EdgeBreak` (`core/model/src/drawing/edge_break_def.rs`) |
 | **Text note** | Text on a sheet without a leader. UI: *Text*. Not a leader note (*Note*). | `SheetNote` |
 | **Hatch** (drawn in a view) | Hatch lines the user puts in a closed area of a view, the area its edges and the view's own lines and arcs close, its holes left out; found again around its point on every draw. UI: the *Hatch* tool (Geometry group), its *Angle* and *Spacing (mm)*. Not a section's **hatching** of its cut faces (*Edit Hatching…*, `hatches`). | `SketchItem::Hatch`, `drawing_view_sketch.rs` |
 | **Sketch dimensions** (of a view) | The dimensions of the sketches a view sees square on, drawn from the sketches (retrieved). | `DrawingView::retrieved_dimensions` |
@@ -851,6 +855,21 @@ Presentation rules:
   *Include View Warnings* is checked (the Export menu, off by default and
   at every start), for review copies.
 
+**An acknowledged warning where it is shown** (mitcad#1935, mitcad#3956):
+a feature's warning the user acknowledged stays readable but no longer
+claims attention. In a list or a menu it is dimmed (its icon grayed, the
+words marked "acknowledged"); in a panel that shows the warning's text
+(the Sketch Palette) the row keeps its place and its details: the words
+"Acknowledged warning:" before the text, in the secondary text
+(`InfoText`), the warning's triangle grayed, a link still a link, so the
+level is never told by colour alone. Where a warning can be acknowledged
+in a panel, a compact secondary button under the rows it covers, reached
+with Tab, says so in the existing words (**Acknowledge Warning**, then
+**Show Warning Again**), and each of those rows offers the same in its
+right-click menu; the button's tooltip says how many warnings it takes
+together. Warnings of the same panel that are not the feature's (a
+sketch's redundant constraints) and errors keep their level and look.
+
 ### Repairing older designs: Auto Fix
 
 The maintainers, 5.12.2026 (GitHub mitcad/Mitcad#1180). When a fix
@@ -1263,7 +1282,7 @@ dynamic value.
 | | `Handle` | #e07b1a | manipulators, the timeline marker's handle, snaps, drawing picks | |
 | | `Provisional`, `FeatureFaces` | orange, amber | a mesh being made; a selected Fillet's own faces | |
 | | `HandleActive` | #ffffff | an axis-colored handle (Free Move's arrows and rings) hovered or dragged, white over its dark halo: none of the axis colors, no status hue, not the selection's blue that the Z axis' is close to (mitcad#1707); other handles take `Select` | |
-| View | `Body`, `Edge`, `HiddenEdge`, `Thread`, `BuildVolume`, `PrintBed`, `SectionCap`, `DatumPlane`, `DatumAxis`, `ProfileFill` | | the view's own objects; Simulate's machine parts (a lathe's sub-spindle, mitcad#2405; its zones and its turret's body, mitcad#2412) as thin lines in `Edge`, apart from the tool's `Handle`; lines drawn on a body that are not its edges (cosmetic threads, a flat sheet's punched forms, mitcad#3265) in `Thread` | |
+| View | `Body`, `Edge`, `HiddenEdge`, `Thread`, `BuildVolume`, `PrintBed`, `SectionCap`, `DatumPlane`, `DatumAxis`, `ProfileFill` | | the view's own objects; Simulate's machine parts (a lathe's sub-spindle, mitcad#2405; its zones and its turret's body, mitcad#2412) as thin lines in `Edge`, apart from the tool's `Handle`; lines drawn on a body that are not its edges (cosmetic threads, a flat sheet's punched forms, mitcad#3265) in `Thread`. `Edge` is the default of Preferences › Display › Body edge color (mitcad#3839), which overrides it, with Body edge width, for the bodies' plain edges in the modeling view (the user's own color, not a role); under an edited sketch the bodies keep `Edge` and one device pixel | |
 | | `HiddenEdgeSolid` | #5f58a8 / #9f95ea | the edges behind faces drawn as a Solid Line (mitcad#3313, Preferences › Display › Hidden edge style): a muted indigo, a hint of the body's blue-grey `Edge` yet apart from it in hue and from the selection's blue; at least 3:1 on the body's faces and on every view background preset of its tone (`app.unit`'s color roles test). Its light value wherever Shaded with Hidden Edges draws it, over the body's light faces whatever the background; its dark value only on the dark paper of Wireframe with Hidden Edges. The dashed styles keep `HiddenEdge`, whose one grey-blue reads only 1.2:1 to 2:1 on the light backgrounds | |
 | Domain | `DesignTag0`–`DesignTag7` | #158993 / #19a4b0, #c16310 / #e77613, #7a33cc / #ad81df, #198d66 / #1ea97b, #d22da1 / #df6abc, #3939c6 / #8c8cde, #b56a4a / #c3866c, #b339c6 / #ca75d7 | the open designs' tag colors (mitcad#3634, GitHub mitcad/Mitcad#1232; `framework/DesignTags.hpp`): teal, orange, violet, sea green, magenta, indigo, brown, orchid, in the order designs take them; a dot on the design's document tab and on its floating panels beside the design's name, never alone. Off the status hues and the accent's blue, at least 3:1 on the chrome's surfaces (`app.unit`'s color roles test); on the chosen tab's accent block the dot has a ring in `AccentText`. Tab Color in the tab's menu chooses another by its name, or any color | |
 | Sketch | `SketchFree`, `SketchFixed`, `SketchCenterline`, `SketchConstruction`, `SketchProjected`, `SketchInactive`, `SketchDriven`, `SketchDimension`, `SketchAxis`, `SketchPicked`, `SketchPreview`, `SketchGuide`, `SketchTrim`, `SketchHalo` | one value for the view and the overlay, by the background | the sketch's states | |
@@ -1279,6 +1298,7 @@ dynamic value.
 | | `DeviationUnmeasured` | #cfcfcf / #6e6e6e | the points of the cloud a shown Point Cloud Deviation did not measure (mitcad#2265: outside its sample, or failed): a grey between `DeviationNeutral` and the view's background, so the whole cloud stays in sight without reading as within tolerance; the legend's entry says how many were measured | |
 | | `ZebraDark`, `ZebraLight`, `CurvatureConcave`, `CurvatureFlat`, `CurvatureConvex`, `Isocurve`, `EnvironmentSky`, `EnvironmentFloor`, `EnvironmentLight` | #1d2126, #f3f5f8, #3366b3, #b0b4ba, #c2408f, #1b2a4a, #c9d8ea, #3a3f46, #ffffff | the surface quality analyses (mitcad#2517): a Zebra's near black and near white stripes; a Curvature Map's diverging scale, blue where a face is hollow (or a saddle), grey where it is flat, magenta where it bulges (or is a dome), shading from the grey at zero to the full color at the scale's limit, the ends far apart in hue and none of the status hues; an Isocurve Analysis' curves in a dark blue over the faces; the Environment Map's studio picture (a pale sky, a dark floor, white lights). The same on either background: the colors are baked into the drawn vertices and the picture; with the legend | |
 | | `ThicknessLow`, `ThicknessMiddle`, `ThicknessHigh`, `ThicknessOver` | #74d3b0, #3f8fd2, #2e2a8c, #e8740c | Thickness Analysis (mitcad#2639): a sequential scale darkening from a light teal (the thinnest wall of the scale) through blue to indigo (the thickest), and orange for the walls over the maximum; the walls under the minimum keep `PrintThin`'s magenta (a wall too thin, as Print Analysis marks it), drawn over the scale. None of the status hues, the orange at least 60° in hue from the scale and from the magenta. The same on either background (baked into the drawn vertices); with the legend, whose scale entries give the walls in mm | |
+| | `SymmetrySymmetric`, `SymmetryAsymmetric`, `SymmetryUnique` | #128c7e / #4ccbbd, #7b4fd0 / #b398f2, #ad1457 / #f06292 | Symmetry Check's classes (mitcad#3867): teal where a face's mirror image lies on the same body everywhere (symmetric), violet where it does in part (asymmetric), raspberry where it does nowhere (unique, the face that needs attention); by the view's background, lighter on a dark one, with the legend that names the classes and the pointer's tooltip that names a face's class (the color is never the only cue). None of the status hues, the teal at least 30° in hue from the success's green, each class at least 60° in hue from the others (`app.unit`'s color roles test) | |
 | Chrome | `Support` | #d81b60 / #f06292 | the top bar's Boost development pill (mitcad#1990): its outline and rocket (an indicator, at least 3:1 on the windows), its label in the window's text (`Text`); it fills only under the pointer, with a translucent tint of the pink (20%, pressed 32%) that keeps the label's contrast. A quiet, warm call to support the project that does not draw the eye, apart from the error's red and the accent's blue | |
 | | `DiscordFill`, `DiscordMark` | #5865f2 (both themes), #ffffff | the top bar's Discord pill (mitcad#2159): Discord's blurple fill (a badge under its mark, 4.6:1; a shade darker under the pointer and pressed) and its logo mark and × in white, as Discord's brand guidelines give them | |
 | Formula | `FormulaName`, `FormulaFunction`, `FormulaKeyword`, `FormulaNumber`, `FormulaUnit`, `FormulaOperator`, `FormulaString` | #0a559f / #86bdff, #6238b5 / #c9b1ff, #961e74 / #f59ad9, #00636c / #4fd1d9, #87420e / #f2a96a, #505664 / #b0b6c0, #505d00 / #c8d46a | the Formula Editor's text by its tokens' kinds (mitcad#2179): names, functions, `LET` and the constants (bold), numbers, units, operators and brackets, quoted texts; texts at least 4.5:1 on the fields and on the two fills below, none of them a status hue. An unknown name is `ErrorText` with the `ErrorBorder` wavy underline (a word or mark beside the color) | |
@@ -1407,6 +1427,13 @@ and the pointer's white halo (85 %; opaque and wider with the
 preference). Its tip is the hot spot; it is drawn at the screen's device
 pixel ratio and follows the system's pointer size
 ([app/COMMANDS.md](../app/COMMANDS.md), "The sketch editor's idle pen").
+The pen is a preference of its own, *Sketch pen pointer* on the Display
+page of Tools › Preferences, beside High-contrast pointer and on by
+default (mitcad#3911): turned off, a sketch being edited keeps the idle
+arrow of the contrast High-contrast pointer chooses; the precision cross,
+the hand and the move cursor do not change with it. The two settings are
+independent: one chooses the contrast, the other whether sketching shows
+the pen ([app/COMMANDS.md](../app/COMMANDS.md), "Sketch pen pointer").
 
 **A mode at the pointer** (mitcad#3652): a mode that changes what the
 next pick makes is shown at the precision cross as a second badge beside
@@ -1586,6 +1613,20 @@ the radio button's place so that the eyes line up. The name is elided a
 gap before the column; the fx badge and the Make marker stay after the
 name. With the Rows background every row's box reaches the column at the
 card's right edge, and the card's width counts the column in.
+
+**Rename's fx** (mitcad#3861). The rename editor of a component's row (an
+occurrence's and the root's) and of a body's row has an fx button inside
+its right end, the field fx icon (`formulaFieldIcon`, *fx* bold italic
+in the text colour), as a value field's. Typing a name is the default and
+names the row literally, taking a formula off. fx ends the editing
+without a rename and opens the **Formula Editor** on the name's formula,
+or on the name quoted as a text for a row without one; OK names the row
+by it, and a formula the model refuses keeps the editor open with the
+reason in a sheet. Its tooltip is *Name by a formula (fx)*, or *Edit the
+name's formula (fx): …* with the formula. A row whose name is not its
+formula's value now (it cannot be) says why as its editor opens, in a
+tooltip under the editor that stays as the editor's own. No other row's
+rename editor has fx.
 
 **A linked component's row** (mitcad#3617). A linked component is never
 activated in the design that links it, so its row (a linked design's
@@ -2441,7 +2482,28 @@ shown last in it, at first on its first tab.
   control (chapter 3, "Space held over an overlay that can be moved").
   Any overlay the user can move gets the same: a handle in the Tab order
   after the overlay's own buttons, the arrow keys in steps of its snap
-  distance, Delete or Backspace back to its default place.
+  distance, Delete or Backspace back to its default place. A small window
+  the user can move over the design (Recent Commands, mitcad#3849) takes
+  the same handle at the left of a compact header, its check boxes at the
+  right, keeps its place for its design window's session, may go onto
+  another screen, and is fitted back onto the connected screens' work
+  areas as the design window's place is.
+  **Pan and Zoom** (mitcad#3794, GitHub mitcad/Mitcad#1307): the
+  orientation cube's own drag controls, two glass capsules of the house's
+  kind with MitCad's hand (`view-pan`) and magnifier (`view-zoom`), one
+  above the other in the corner's lower left (below the left arrow, left
+  of the down arrow), 22 px at 100 % and scaled with the cube, shown in
+  face and oblique views, inside the corner's square, so the corner's
+  footprint (its hover, clamping, the cards' clearance, Compact view's
+  nest) holds them with nothing added. A left drag from one pans or zooms
+  (up in, down out) in every mouse scheme; a click does nothing; the
+  press is never a pick, an orbit or, with Space held, a move of the
+  corner. Their tooltip and accessible name start with the Navigation
+  page's own word (Pan, Zoom); the user-facing name of the cube is
+  "orientation cube" (never another program's word for it). They take
+  no keyboard focus: the keys pan and zoom with the view's own shortcuts.
+  A drag control over the view follows this: a capsule in its overlay's
+  glass, drawn by MitCad, its hit area scaled with the overlay.
 - **The groups' row** under it: the shown tab's groups side by side,
   divided by a one-pixel line in the groups' spacing; each group
   its buttons with a short label under each icon (Preferences › Display ›
@@ -2602,6 +2664,19 @@ the left area: the Timeline dock is split under the Browser's dock
 (two fifths of the column at first), the separator between them dragged
 and kept with the docks' arrangement. Back to Strip, the Timeline card or
 dock returns to the bottom.
+
+**While the History list's marker is dragged** (mitcad#3799, Floating),
+the left column's cards keep the places and sizes they had at the press:
+the one exception to "as high as its content" below. The rollback adds
+rows to the Browser or takes them away at each step; a card that followed
+them would move the list under the pointer, and the next small move would
+pick another boundary. The design, the Browser's rows and the list keep
+updating (rows the Browser gains may lie below its card's edge until the
+release), the list still scrolls at its edges, and the cards outside the
+column are laid out as usual. When the drag ends (released inside or
+outside the list, or taken by a modal dialog), the column is laid out once
+for the contents as they are then. Docked, the docks keep their places
+anyway.
 
 - **One header per card**: its title (0.95, DemiBold) and at most a
   folding chevron and a small badge or button at its right. No second
@@ -3021,6 +3096,20 @@ shows it at the bottom again.
   `PreviewPiece`, so that two pieces side by side differ, and the parts
   that join them (pins) in `PreviewPart`. The tones tell things apart;
   they are no categories and need no legend.
+- **Handles in the view** (`Manipulator`, the sketch's `SketchHandle`;
+  mitcad#3895, GitHub mitcad/Mitcad#1195): a handle drawn in the 3D view or
+  in the sketch is one a drag works, in the handles' color (`Handle`):
+  an arrow drags its value, a ring turns its angle. A handle that cannot
+  be dragged now is not drawn, not drawn faint or grey: an arrow seen
+  end-on (Free Move's, until the view turns), a direction that moves no
+  copy (a sketch pattern's with Quantity 1). A value that the command can
+  drag in the view gets a working handle (Plane Along Path's Distance:
+  an arrow along the plane's normal that slides the plane along the
+  path), not a look-alike that takes no drag. A direction shown only so
+  that it can be seen (a construction plane's normal, which Reverse
+  Normal turns) is a marker, not a handle: a small arrow in ink, never in
+  the handles' color, with a caption beside it that says what it is
+  (**Plane normal**, a path's **Direction**), and it takes no press.
 
 ### A parameter form
 
@@ -3259,10 +3348,12 @@ preference link") has a settings button after it:
 | State | Look |
 |---|---|
 | Hover | on a button, tab or chip a translucent tint of the text color (about 8 %) of the control radius; on a row or a cell `HoverFill`; in the 3D view, the sketch and the drawings `Hover`. A button's hover ends when its menu closes with the pointer off the button (an entry chosen below it, mitcad#2061) |
+| Pointed from the view | a command panel's row whose value the handle under the pointer in the 3D view drags (mitcad#3833): the row hover's `HoverFill` of the control radius behind the row's label and field, Qt and AppKit alike, while the pointer is on the arrow with no button held; the arrow's tooltip is the field's label as the panel shows it, one line. It never moves the keyboard focus, a field's text or selection, a folded section, the scroll position or the panel's size; a row not shown keeps its state and only the tooltip shows. A press, the wheel, leaving the view, or the handles hidden or gone end it |
 | Pressed | the same tint, stronger (about 14 %) |
 | Disabled | the palette's disabled text color (further from `Text` than `TextSecondary`) and the icon's disabled form; no fill |
 | Checked / chosen | the accent: a filled rectangle (the shown tab: the toolbar panel's, and the active design's in the top bar, mitcad#2426), an outline (a toggle) |
 | Taking picks | a command panel's selection button whose input the next click in the view goes to: checked (the accent fill) and, in words, *Selecting…* (empty) or *Selecting… (2 selected)* (its own text in brackets; *Selecting… (2)* or *Selecting…* where the button's room is shorter: the state never moves a row or grows the panel); only one button at a time, the others their own text (*Select*, *None*, the count); its accessible description says it takes the picks. Qt and AppKit alike (mitcad#3541) |
+| Edited in the 3D View | a command panel's value whose value editor is open over the 3D View (a clicked arrow or ring, mitcad#3828): the field's label (with its parameter's name, *Distance (d4)*) in the accent and underlined, its weight and width as they are, so that no row moves; only one label at a time, plain again when the editor closes. The editor itself is a value field over the view (light, the selection's border, the error border while its text is no value), placed beside the handle's knob, out of the panels floating over the view and off the value boxes, inside the view, wide enough for an expression at the text size in use. Qt only: the AppKit frontend is not built (mitcad#3828) |
 | Selected row | a band of the accent (`Action`, translucent) across the row's whole width, of the control radius, inset 2 px; also in a popup's list (the parameter suggestions), where a hovered row takes `HoverFill`, so that hover and selection differ |
 | Highlighted row of a pop-up list | the selected row's band, the row's text in its usual colour: every drop-down's list (a combo box's, editable or not), a completer's and a list in a pop-up window (Command Search), in both themes and layouts; never the system's highlight colour as a square band (mitcad#2084) |
 | Selected text | the palette's `Highlight` and `HighlightedText` (the accent with `AccentText`) in every field, also a field over the view (the sketch's value fields, in their light values); never `HoverFill` |
@@ -3360,6 +3451,9 @@ changing the value or taking focus.
   one action.
 - A radius, a color, a space or a font size of a widget's own.
 - A status color as decoration, or a level told by its color alone.
+- A handle in the view that takes no drag: drawn faint, grey or dark as
+  if disabled, or an arrow without a caption that looks like one
+  (chapter 16, Handles in the view; GitHub mitcad/Mitcad#1195).
 - Words in capitals for styling, or ids and coordinates in a label.
 - A setting as a row of its own where a context menu or the toolbar
   says it in place.

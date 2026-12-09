@@ -23,6 +23,8 @@ const char* inputName(NavigationInput input) {
   case NavigationInput::MiddleRightButtons: return "middle+right";
   case NavigationInput::MiddleRightTap: return "middle+right-tap";
   case NavigationInput::ThreeFingerScroll: return "three-finger-scroll"; // mitcad#3398
+  // The left and the right button together (mitcad#3864).
+  case NavigationInput::LeftRightButtons: return "left+right";
   }
   return "left";
 }
@@ -30,11 +32,21 @@ const char* inputName(NavigationInput input) {
 // The rows of the view's gestures bound to `action`, without one that needs
 // more keys than another of the same input (the Custom table's rows: each
 // input with each set of Shift, Ctrl and Alt, and F4 + left, resolved as the
-// view resolves them), in the table's order.
-QVector<NavigationBinding> boundRows(const NavigationSettings& settings, NavigationAction action) {
+// view resolves them), in the table's order. `scrollAsWheel`: the first
+// form's `scroll` stands for the wheel too, so in a scheme whose scroll does
+// not follow its table it zooms whatever the table's scroll rows say (the
+// default mapping's recognized two-finger pan, mitcad#3794, is the
+// trackpad list's).
+QVector<NavigationBinding> boundRows(const NavigationSettings& settings, NavigationAction action,
+                                     bool scrollAsWheel = false) {
+  const bool wheel = scrollAsWheel && settings.scheme != NavigationScheme::Custom &&
+                     !navigationScrollFollowsTable(settings.scheme);
   QVector<NavigationBinding> bound;
   for (const NavigationBinding& row : navigationBindings(NavigationScheme::Custom)) {
-    if (navigationAction(settings, row.input, row.modifiers, row.f4) == action) {
+    const NavigationAction rowAction = wheel && row.input == NavigationInput::TrackpadScroll
+                                           ? NavigationAction::Zoom
+                                           : navigationAction(settings, row.input, row.modifiers, row.f4);
+    if (rowAction == action) {
       bound.push_back(row);
     }
   }
@@ -117,7 +129,8 @@ QJsonArray mouseGestures(const QVector<NavigationBinding>& rows, NavigationActio
 // The trackpad's gestures (mitcad#2439): the two-finger slide as the
 // table's scroll rows have it (OcctViewer::trackpadScroll in the trackpad
 // schemes and Custom; in the others every slide zooms, as their table
-// says), the pinch, which zooms in every scheme whatever keys are held
+// says, but the default mapping's plain slide on Windows and Linux pans
+// where the view recognizes the touchpad, mitcad#3794), the pinch, which zooms in every scheme whatever keys are held
 // (OcctViewer::nativeGesture), and the pad pressed and moved, which is the
 // left button's drag.
 QJsonArray trackpadGestures(const QVector<NavigationBinding>& rows, NavigationAction action) {
@@ -224,9 +237,11 @@ QJsonObject guideNavigationJson(const NavigationSettings& settings) {
   const QJsonObject trackpad{{QStringLiteral("orbit"), trackpadGestures(orbit, NavigationAction::Orbit)},
                              {QStringLiteral("pan"), trackpadGestures(pan, NavigationAction::Pan)},
                              {QStringLiteral("zoom"), trackpadGestures(zoom, NavigationAction::Zoom)}};
-  return {{QStringLiteral("orbit"), tableGestures(orbit)},
-          {QStringLiteral("pan"), tableGestures(pan)},
-          {QStringLiteral("zoom"), tableGestures(zoom)},
+  // The first form: its scroll is the wheel's where the scroll does not
+  // follow the table (mitcad#3794), as it was.
+  return {{QStringLiteral("orbit"), tableGestures(boundRows(settings, NavigationAction::Orbit, true))},
+          {QStringLiteral("pan"), tableGestures(boundRows(settings, NavigationAction::Pan, true))},
+          {QStringLiteral("zoom"), tableGestures(boundRows(settings, NavigationAction::Zoom, true))},
           {QStringLiteral("mouse"), mouse},
           {QStringLiteral("trackpad"), trackpad},
           {QStringLiteral("reverse_zoom"), settings.reverseZoom},

@@ -1,0 +1,654 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a short edge between two converging edges whose
+bevel the bevels beside it consume (mitcad#3939).
+
+The case: a prism over a triangle whose 60-degree apex is cut off by an
+edge 1 long (the tip), the top's whole loop chamfered d across the top and
+d/2 down. Once d > 0.866 (the tip's distance from the apex) the bevels of
+the two long edges R and L beside the tip T meet each other on the top
+before T's own bevel reaches it. The corner at T's first vertex
+(PerformTwoCornerbyInter) cut T's contact on the top at the point where it
+meets R's, which then lies at or past the point where L's meets it, and
+the corner at T's other vertex found no point where the traces met within
+T's contact (ChFi3d_IntTraces): d = 0.9, 1, 2 and 4 failed with OCCT's own
+chamf and with MitCad's calls alike. This is the case behind a stress
+corpus item (mitcad#3780: a notch's sides 0.54 long on the top against a
+bevel 12 wide).
+
+- ChFi3d_Builder::PerformTwoCornerbyInter: where the traces of the two
+  stripes on their common face meet nowhere within the contacts, not even
+  enlarged, and one of the stripes has one SurfData whose trace is a line,
+  that trace is taken on past its far end (as far again as the other trace
+  is long) for one more look (ChFi3d_TracesMeetPastFarEnd), its own range
+  left as it was. Where they meet past that far end, the corner is made
+  there and the stripe noted (myPastFarEnd).
+- ChFi3d_Builder::Compute, after the corners (ChFi3d_ConsumeStripes): a
+  stripe T of one SurfData whose two ends are corners with stripes R and L
+  on a face F all three share, where R's and L's contacts on F cross at a
+  point Q and T's two corner curves cross on T's surface at a point P (the
+  three bevels' point, below F), is consumed: the corner curves end at P,
+  T's contact on F becomes a degenerated edge at P (its curve nullified,
+  its p-curve on T's surface a point there), R's and L's contacts on F end
+  at Q (the corners' points on F moved there, L's end sharing R's point),
+  and the corner curves' end points are put in for ChFi3d_FilDS (which
+  would otherwise take R's or L's point on F for them). After the stripes
+  are in the DS (ChFi3d_ConsumedStripesCurves) R and L meet along their
+  intersection from Q down to P (ChFi3d_ComputeCurves), on both their
+  surfaces, each oriented as its face's loop runs past P (into P where
+  T's corner curve leaves it, and the reverse). T's face is then the
+  triangle of its contact on its other face and its corner curves, F's
+  loop goes from R's contact to L's at Q, and R and L share the new edge.
+- A stripe noted past its far end that is not consumed so makes its
+  corner fail, as before the patch (no shape built from corners that
+  overlap).
+
+The tip case at d = 0.5, 0.8, 0.86, 0.87, 0.9, 1, 2 and 4: one valid solid
+of 10 faces each, whose volume is that of the exact construction (the
+prism cut by the half-spaces of the four bevel planes) within 1e-10.
+Left as before: a tip whose neighbour's contact starts outside the top
+face (an asymmetric tip with the bevel half again as wide as the tip is
+long): that neighbour's own stripe is split into pieces, the first one
+degenerated at the vertex, before any corner (SplitKPart), and the corner
+there fails; and the curved case of the stress item. The code is not
+limited to chamfers, but no rounding changes: the same loop rounded with
+0.5, 1 and 2 comes out as before (invalid, with and without the patch).
+In the OCCT lab (case 3939-consumed-tip-prism-chamfer-exact-volume): the
+shared set's 197 cases, 3 differ: this one and
+3780-truncated-tip-prism-chamfer-consuming-the-tip (failed to valid), and
+3638-offset-arc-join-volume (its edge order varies from run to run).
+OCCT's blend and chamfer groups: 670 the same, 37 failing with and
+without the patch, 47 skipped, none changed.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 9ce304bc..7db0f2f8 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -45,6 +45,7 @@
+ #include <Geom_Surface.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <Geom_Line.hxx>
++#include <Geom2d_Line.hxx>
+ #include <Geom_BSplineCurve.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom2d_BSplineCurve.hxx>
+@@ -8046,6 +8047,335 @@ static void ChFi3d_ContinueGrownFaces(const TopoDS_Shape& S)
+   }
+ }
+ 
++// A stripe consumed between its neighbours (mitcad#3939): a stripe T of one
++// SurfData whose corners at both ends (PerformTwoCornerbyInter) were made
++// with stripes R and L on a face F all three share, where the contacts of R
++// and L on F cross each other: the two bevels beside T meet each other
++// before T's own bevel reaches F. The three bevels meet at one point P
++// below F, where T's two corner curves cross on T's surface. T's face is
++// the triangle its contact on its other face and its corner curves make
++// up to P, its contact on F gone (a degenerated edge at P); the corner
++// curves end at P; R's and L's contacts on F end where they cross (Q), and
++// R and L meet along their intersection from Q down to P, a curve added
++// once the stripes are in the DS (ChFi3d_ConsumedStripesCurves).
++struct ChFi3d_ConsumedStripe
++{
++  occ::handle<ChFiDS_Stripe> T, R, L;
++  bool                       eR = false, eL = false; // the ends of R and L at T
++  int                        iP = 0, iQ = 0;         // DS points: P and Q
++  int                        icRT = 0, icTL = 0;     // T's corner curves
++  bool                       pFirstRT = false, pFirstTL = false; // P at their first parameter
++  occ::handle<Geom_Curve>    C;                      // R and L from Q to P
++  occ::handle<Geom2d_Curve>  PcR, PcL;
++  double                     Tol = 0.;
++};
++
++// The one point where two curves cross within their ranges.
++static bool ChFi3d_OneCrossing(const occ::handle<Geom2d_Curve>& C1,
++                               const double                     a1,
++                               const double                     b1,
++                               const occ::handle<Geom2d_Curve>& C2,
++                               const double                     a2,
++                               const double                     b2,
++                               const double                     tol2d,
++                               double&                          w1,
++                               double&                          w2)
++{
++  if (C1.IsNull() || C2.IsNull())
++  {
++    return false;
++  }
++  Geom2dAdaptor_Curve A1(C1, std::min(a1, b1), std::max(a1, b1));
++  Geom2dAdaptor_Curve A2(C2, std::min(a2, b2), std::max(a2, b2));
++  Geom2dInt_GInter    anInter(A1, A2, tol2d, tol2d);
++  if (!anInter.IsDone() || anInter.NbSegments() != 0 || anInter.NbPoints() != 1)
++  {
++    return false;
++  }
++  w1 = anInter.Point(1).ParamOnFirst();
++  w2 = anInter.Point(1).ParamOnSecond();
++  return true;
++}
++
++static void ChFi3d_ConsumeStripes(TopOpeBRepDS_DataStructure&                         DStr,
++                                  const NCollection_List<occ::handle<ChFiDS_Stripe>>& theStripes,
++                                  const NCollection_List<occ::handle<ChFiDS_Stripe>>& theDropped,
++                                  const double                                        tol3d,
++                                  const double                                        tol2d,
++                                  NCollection_List<ChFi3d_ConsumedStripe>&            theDone)
++{
++  const auto isLive = [&](const occ::handle<ChFiDS_Stripe>& S) {
++    return !theDropped.Contains(S) && !S->SetOfSurfData().IsNull() && S->SetOfSurfData()->Length() > 0;
++  };
++  // The stripe other than T one of whose end curves is IC, and that end.
++  const auto neighbour = [&](const occ::handle<ChFiDS_Stripe>& T, const int IC, bool& theEnd) {
++    occ::handle<ChFiDS_Stripe> aFound;
++    int                        aNb = 0;
++    for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(theStripes); it.More(); it.Next())
++    {
++      const occ::handle<ChFiDS_Stripe>& S = it.Value();
++      if (S == T || !isLive(S))
++      {
++        continue;
++      }
++      for (const bool e : {true, false})
++      {
++        if (S->Curve(e) == IC)
++        {
++          aFound = S;
++          theEnd = e;
++          aNb++;
++        }
++      }
++    }
++    return aNb == 1 ? aFound : occ::handle<ChFiDS_Stripe>();
++  };
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itT(theStripes); itT.More(); itT.Next())
++  {
++    const occ::handle<ChFiDS_Stripe>& T = itT.Value();
++    if (!isLive(T) || T->SetOfSurfData()->Length() != 1)
++    {
++      continue;
++    }
++    const int icRT = T->Curve(true), icTL = T->Curve(false);
++    if (icRT <= 0 || icTL <= 0 || icRT == icTL)
++    {
++      continue;
++    }
++    bool                             eR = false, eL = false;
++    const occ::handle<ChFiDS_Stripe> R = neighbour(T, icRT, eR);
++    const occ::handle<ChFiDS_Stripe> L = neighbour(T, icTL, eL);
++    if (R.IsNull() || L.IsNull() || R == L)
++    {
++      continue;
++    }
++    const occ::handle<ChFiDS_SurfData>& FdT = T->SetOfSurfData()->Value(1);
++    const occ::handle<ChFiDS_SurfData>& FdR =
++      R->SetOfSurfData()->Value(eR ? 1 : R->SetOfSurfData()->Length());
++    const occ::handle<ChFiDS_SurfData>& FdL =
++      L->SetOfSurfData()->Value(eL ? 1 : L->SetOfSurfData()->Length());
++    for (int cT = 1; cT <= 2; cT++)
++    {
++      const int F = FdT->Index(cT);
++      if (F <= 0)
++      {
++        continue;
++      }
++      const int cR = FdR->Index(1) == F ? 1 : (FdR->Index(2) == F ? 2 : 0);
++      const int cL = FdL->Index(1) == F ? 1 : (FdL->Index(2) == F ? 2 : 0);
++      if (cR == 0 || cL == 0 || FdR->IsOnCurve(cR) || FdL->IsOnCurve(cL) || FdT->IsOnCurve(cT))
++      {
++        continue;
++      }
++      // (The corners' points on F, each shared with T.)
++      const int iQ = R->IndexPoint(eR, cR), iP = L->IndexPoint(eL, cL);
++      if (iQ <= 0 || iP <= 0 || iQ == iP || T->IndexPoint(true, cT) != iQ || T->IndexPoint(false, cT) != iP)
++      {
++        continue;
++      }
++      // Where R's and L's contacts on F cross.
++      const ChFiDS_FaceInterference& FiR = FdR->Interference(cR);
++      const ChFiDS_FaceInterference& FiL = FdL->Interference(cL);
++      double                         uR = 0., uL = 0.;
++      if (!ChFi3d_OneCrossing(FiR.PCurveOnFace(),
++                              FiR.FirstParameter(),
++                              FiR.LastParameter(),
++                              FiL.PCurveOnFace(),
++                              FiL.FirstParameter(),
++                              FiL.LastParameter(),
++                              tol2d,
++                              uR,
++                              uL))
++      {
++        continue;
++      }
++      // (Inside both, away from their ends at T.)
++      const double aPR = Precision::PConfusion();
++      if (std::abs(uR - FiR.Parameter(eR)) <= aPR || std::abs(uR - FiR.Parameter(!eR)) <= aPR
++          || std::abs(uL - FiL.Parameter(eL)) <= aPR || std::abs(uL - FiL.Parameter(!eL)) <= aPR)
++      {
++        continue;
++      }
++      // Where T's corner curves cross on T's surface.
++      double f1 = 0., l1 = 0., f2 = 0., l2 = 0., w1 = 0., w2 = 0.;
++      T->Parameters(true, f1, l1);
++      T->Parameters(false, f2, l2);
++      if (!ChFi3d_OneCrossing(T->PCurve(true), f1, l1, T->PCurve(false), f2, l2, tol2d, w1, w2))
++      {
++        continue;
++      }
++      const occ::handle<Geom_Curve>& GRT = DStr.Curve(icRT).Curve();
++      const occ::handle<Geom_Curve>& GTL = DStr.Curve(icTL).Curve();
++      if (GRT.IsNull() || GTL.IsNull())
++      {
++        continue;
++      }
++      const gp_Pnt P = GRT->Value(w1);
++      if (P.Distance(GTL->Value(w2)) > 10. * tol3d)
++      {
++        continue;
++      }
++      // The ends of the corner curves on F: those cut at P.
++      const gp_Pnt aOnF1     = FdT->Vertex(true, cT).Point();
++      const gp_Pnt aOnF2     = FdT->Vertex(false, cT).Point();
++      const bool   pFirstRT  = GRT->Value(f1).Distance(aOnF1) < GRT->Value(l1).Distance(aOnF1);
++      const bool   pFirstTL  = GTL->Value(f2).Distance(aOnF2) < GTL->Value(l2).Distance(aOnF2);
++      const double aArcEnd1  = pFirstRT ? l1 : f1;
++      const double aArcEnd2  = pFirstTL ? l2 : f2;
++      if (std::abs(w1 - aArcEnd1) <= aPR || std::abs(w2 - aArcEnd2) <= aPR)
++      {
++        continue;
++      }
++      // R and L meet from Q down to P.
++      occ::handle<GeomAdaptor_Surface> HSR = ChFi3d_BoundSurf(DStr, FdR, cR, 3 - cR);
++      occ::handle<GeomAdaptor_Surface> HSL = ChFi3d_BoundSurf(DStr, FdL, cL, 3 - cL);
++      if (HSR.IsNull() || HSL.IsNull() || FiR.PCurveOnSurf().IsNull() || FiL.PCurveOnSurf().IsNull()
++          || R->PCurve(eR).IsNull() || L->PCurve(eL).IsNull())
++      {
++        continue;
++      }
++      const gp_Pnt2d             aQR = FiR.PCurveOnSurf()->Value(uR), aQL = FiL.PCurveOnSurf()->Value(uL);
++      const gp_Pnt2d             aPRuv = R->PCurve(eR)->Value(w1), aPLuv = L->PCurve(eL)->Value(w2);
++      const gp_Pnt               Q     = HSR->Value(aQR.X(), aQR.Y());
++      NCollection_Array1<double> aDeb(1, 4), aFin(1, 4);
++      aDeb(1) = aQR.X();
++      aDeb(2) = aQR.Y();
++      aDeb(3) = aQL.X();
++      aDeb(4) = aQL.Y();
++      aFin(1) = aPRuv.X();
++      aFin(2) = aPRuv.Y();
++      aFin(3) = aPLuv.X();
++      aFin(4) = aPLuv.Y();
++      ChFi3d_ConsumedStripe aRec;
++      aRec.Tol           = tol3d;
++      const gp_Pnt2d aPTuv = T->PCurve(true)->Value(w1);
++      if (Q.Distance(HSL->Value(aQL.X(), aQL.Y())) > 10. * tol3d || P.Distance(Q) <= 10. * tol3d
++          || !ChFi3d_ComputeCurves(HSR, HSL, aDeb, aFin, aRec.C, aRec.PcR, aRec.PcL, tol3d, tol2d, aRec.Tol))
++      {
++        continue;
++      }
++      // The DS: Q on R's and L's ends on F, P on T's.
++      const double aTol = std::max(aRec.Tol, tol3d);
++      DStr.ChangePoint(iQ).ChangePoint() = Q;
++      DStr.ChangePoint(iQ).Tolerance(std::max(DStr.Point(iQ).Tolerance(), aTol));
++      DStr.ChangePoint(iP).ChangePoint() = P;
++      DStr.ChangePoint(iP).Tolerance(std::max(DStr.Point(iP).Tolerance(), aTol));
++      L->SetIndexPoint(iQ, eL, cL);
++      T->SetIndexPoint(iP, true, cT);
++      R->SetParameters(eR, pFirstRT ? w1 : f1, pFirstRT ? l1 : w1);
++      T->SetParameters(true, pFirstRT ? w1 : f1, pFirstRT ? l1 : w1);
++      L->SetParameters(eL, pFirstTL ? w2 : f2, pFirstTL ? l2 : w2);
++      T->SetParameters(false, pFirstTL ? w2 : f2, pFirstTL ? l2 : w2);
++      FdR->ChangeInterference(cR).SetParameter(uR, eR);
++      FdL->ChangeInterference(cL).SetParameter(uL, eL);
++      for (ChFiDS_CommonPoint* aCP : {&FdR->ChangeVertex(eR, cR), &FdL->ChangeVertex(eL, cL)})
++      {
++        aCP->Reset();
++        aCP->SetPoint(Q);
++        aCP->SetTolerance(aTol);
++      }
++      for (ChFiDS_CommonPoint* aCP : {&FdT->ChangeVertex(true, cT), &FdT->ChangeVertex(false, cT)})
++      {
++        aCP->Reset();
++        aCP->SetPoint(P);
++        aCP->SetTolerance(aTol);
++      }
++      // T's contact on F: a point, P on its surface.
++      ChFiDS_FaceInterference& FiT = FdT->ChangeInterference(cT);
++      FiT.ChangePCurveOnSurf()     = new Geom2d_Line(aPTuv, gp_Dir2d(1., 0.));
++      FiT.SetFirstParameter(0.);
++      FiT.SetLastParameter(0.);
++      if (FiT.LineIndex() > 0)
++      {
++        DStr.ChangeCurve(FiT.LineIndex()).ChangeCurve().Nullify();
++      }
++      // The corner curves' points: P and the point on the arc, put in here
++      // (ChFi3d_FilDS adds them for the first stripe it fills, which may
++      // be R or L, whose point on F is Q).
++      const auto endPoints = [&](const int IC, const bool theFirst, const bool thePFirst, const double w,
++                                 const double theArcPar) {
++        const int  iArc  = T->IndexPoint(theFirst, 3 - cT);
++        const bool isVtx = FdT->Vertex(theFirst, 3 - cT).IsVertex();
++        NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& Li = DStr.ChangeCurveInterferences(IC);
++        Li.Clear();
++        Li.Append(ChFi3d_FilPointInDS(TopAbs_FORWARD,
++                                      IC,
++                                      thePFirst ? iP : iArc,
++                                      thePFirst ? w : theArcPar,
++                                      thePFirst ? false : isVtx));
++        Li.Append(ChFi3d_FilPointInDS(TopAbs_REVERSED,
++                                      IC,
++                                      thePFirst ? iArc : iP,
++                                      thePFirst ? theArcPar : w,
++                                      thePFirst ? isVtx : false));
++      };
++      endPoints(icRT, true, pFirstRT, w1, aArcEnd1);
++      endPoints(icTL, false, pFirstTL, w2, aArcEnd2);
++      aRec.T        = T;
++      aRec.R        = R;
++      aRec.L        = L;
++      aRec.eR       = eR;
++      aRec.eL       = eL;
++      aRec.iP       = iP;
++      aRec.iQ       = iQ;
++      aRec.icRT     = icRT;
++      aRec.icTL     = icTL;
++      aRec.pFirstRT = pFirstRT;
++      aRec.pFirstTL = pFirstTL;
++      theDone.Append(aRec);
++      break;
++    }
++  }
++}
++
++// The curve where R and L of a consumed stripe meet, from Q down to P, on
++// both their surfaces, oriented as their faces' loops run past P: on each,
++// the curve comes into P where T's corner curve leaves it, or the reverse.
++static void ChFi3d_ConsumedStripesCurves(TopOpeBRepDS_DataStructure&                    DStr,
++                                         const NCollection_List<ChFi3d_ConsumedStripe>& theDone)
++{
++  for (NCollection_List<ChFi3d_ConsumedStripe>::Iterator it(theDone); it.More(); it.Next())
++  {
++    const ChFi3d_ConsumedStripe& aRec = it.Value();
++    const int                    IC   = DStr.AddCurve(TopOpeBRepDS_Curve(aRec.C, aRec.Tol));
++    const gp_Pnt                 aQ   = DStr.Point(aRec.iQ).Point();
++    const bool qFirst = aRec.C->Value(aRec.C->FirstParameter()).Distance(aQ)
++                        < aRec.C->Value(aRec.C->LastParameter()).Distance(aQ);
++    NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& Li = DStr.ChangeCurveInterferences(IC);
++    Li.Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, IC, qFirst ? aRec.iQ : aRec.iP, aRec.C->FirstParameter()));
++    Li.Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, IC, qFirst ? aRec.iP : aRec.iQ, aRec.C->LastParameter()));
++    for (int k = 0; k < 2; k++)
++    {
++      const occ::handle<ChFiDS_Stripe>& S   = k == 0 ? aRec.R : aRec.L;
++      const bool                        e   = k == 0 ? aRec.eR : aRec.eL;
++      const int                         ICo = k == 0 ? aRec.icRT : aRec.icTL;
++      const bool                        pF  = k == 0 ? aRec.pFirstRT : aRec.pFirstTL;
++      const int                         IS  = S->SetOfSurfData()->Value(e ? 1 : S->SetOfSurfData()->Length())->Surf();
++      TopAbs_Orientation                aOr = TopAbs_EXTERNAL;
++      for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.SurfaceInterferences(IS));
++           itI.More();
++           itI.Next())
++      {
++        if (itI.Value()->GeometryType() == TopOpeBRepDS_CURVE && itI.Value()->Geometry() == ICo)
++        {
++          aOr = itI.Value()->Transition().Orientation(TopAbs_IN);
++        }
++      }
++      if (aOr != TopAbs_FORWARD && aOr != TopAbs_REVERSED)
++      {
++        continue;
++      }
++      // (The corner curve leaves P on this face's loop where it runs
++      // forward from P at its first parameter, or reversed to it.)
++      const bool aLeaves = (aOr == TopAbs_FORWARD) == pF;
++      // (The new curve comes into P running forward when P is its last.)
++      const TopAbs_Orientation aNew = aLeaves == qFirst ? TopAbs_FORWARD : TopAbs_REVERSED;
++      DStr.ChangeSurfaceInterferences(IS).Append(
++        ChFi3d_FilCurveInDS(IC, IS, k == 0 ? aRec.PcR : aRec.PcL, aNew));
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::Compute()
+@@ -9255,6 +9585,8 @@ void ChFi3d_Builder::Compute()
+   // away by the other blend, the rest replaced by the rolling blend's side.)
+   NCollection_List<TopoDS_Shape> aWholeObstacles;
+   NCollection_List<int>          aWholePoints;
++  // (Stripes consumed between their neighbours, mitcad#3939.)
++  NCollection_List<ChFi3d_ConsumedStripe> aConsumed;
+   // Pairs whose contacts on a face cross once, inside both: the face
+   // narrower than the two roundings along a part of it, from the crossing to
+   // an end, where the smaller ball rolls tangent on the larger rounding's
+@@ -9736,6 +10068,35 @@ void ChFi3d_Builder::Compute()
+         }
+       }
+     }
++    // Stripes consumed between their neighbours (mitcad#3939): the corners
++    // at both ends cut at the point where the three bevels meet.
++    if (badvertices.IsEmpty())
++    {
++      try
++      {
++        OCC_CATCH_SIGNALS
++        ChFi3d_ConsumeStripes(DStr, myListStripe, myDroppedStripes, tolapp3d, tol2d, aConsumed);
++      }
++      catch (Standard_Failure const&)
++      {
++        // (The DS as the corners left it, where a look fails before the
++        // changes; the changes themselves raise nothing.)
++      }
++      // (A stripe whose corner met the other stripe past its far end that
++      // is not consumed so: the corner fails, as before mitcad#3939.)
++      for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itF(myPastFarEnd); itF.More(); itF.Next())
++      {
++        bool aHandled = false;
++        for (NCollection_List<ChFi3d_ConsumedStripe>::Iterator itC(aConsumed); itC.More(); itC.Next())
++        {
++          aHandled = aHandled || itC.Value().T == itF.Value();
++        }
++        if (!aHandled)
++        {
++          badvertices.Append(itF.Value()->Spine()->FirstVertex());
++        }
++      }
++    }
+     if (!hasresult)
+     {
+       done = badvertices.IsEmpty();
+@@ -9940,6 +10301,11 @@ void ChFi3d_Builder::Compute()
+         break;
+       }
+     }
++    // (Where stripes beside a consumed one meet, mitcad#3939.)
++    if (done)
++    {
++      ChFi3d_ConsumedStripesCurves(DStr, aConsumed);
++    }
+ 
+ #ifdef OCCT_DEBUG // perf
+     ChFi3d_ResultChron(cl_filds, t_filds);
+@@ -11461,6 +11827,7 @@ void ChFi3d_Builder::Reset()
+   myOverlapFaces.Clear();
+   myOverlapEdges.Clear();
+   myDroppedStripes.Clear();
++  myPastFarEnd.Clear();
+   myRideStripes.Clear();
+   myRideOn.Clear();
+   myRideFaces.Clear();
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 1c562246..4ed2e04d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -989,6 +989,10 @@ protected:
+   //! Stripes whose blend is another's (RemoveCoincidentStripes): they
+   //! stay contours, but give no faces.
+   NCollection_List<occ::handle<ChFiDS_Stripe>>                                      myDroppedStripes;
++  //! Stripes whose contact on a corner's common face met the other
++  //! stripe's past its far end (PerformTwoCornerbyInter): consumed between
++  //! their neighbours, mitcad#3939.
++  NCollection_List<occ::handle<ChFiDS_Stripe>>                                      myPastFarEnd;
+   //! Stripes that roll on the contact line of an earlier stripe's blend on
+   //! a face between their edges (RideOnOverlap): the stripe, the earlier
+   //! stripe, the face, the contact line as an edge and the earlier blend
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index d0f1d4a6..8f8cc646 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -1124,6 +1124,120 @@ static int ChFi3d_RunOnToPivot(TopOpeBRepDS_DataStructure&
+   return 0;
+ }
+ 
++// The traces of a corner's two stripes on their common face that meet only
++// past the far end of one of them, a stripe of one SurfData whose trace is
++// a line (mitcad#3939: a short edge between two converging edges, whose
++// bevel the bevels beside it consume; the corner at its other end may have
++// cut its trace already, short of this point or past this end): that trace
++// is taken on past its far end, as far again as the other trace is long,
++// for the look, and left as it was. The rank of the stripe taken on (1 or
++// 2), 0 where the traces do not meet so.
++static int ChFi3d_TracesMeetPastFarEnd(TopOpeBRepDS_DataStructure&       DStr,
++                                       const occ::handle<ChFiDS_Stripe>& Corner1,
++                                       const occ::handle<ChFiDS_Stripe>& Corner2,
++                                       const int                         IFd1,
++                                       const int                         IFd2,
++                                       const int                         Sens1,
++                                       const int                         Sens2,
++                                       double&                           UIntPC1,
++                                       double&                           UIntPC2,
++                                       TopoDS_Face&                      FaCo,
++                                       bool&                             SameSide,
++                                       int&                              IFaCo1,
++                                       int&                              IFaCo2,
++                                       bool&                             Okvisavis,
++                                       const TopoDS_Vertex&              Vtx)
++{
++  if (Corner1 == Corner2)
++  {
++    return 0;
++  }
++  for (int k = 1; k <= 2; k++)
++  {
++    const occ::handle<ChFiDS_Stripe>& Ck = k == 1 ? Corner1 : Corner2;
++    const occ::handle<ChFiDS_Stripe>& Co = k == 1 ? Corner2 : Corner1;
++    if (Ck->SetOfSurfData().IsNull() || Ck->SetOfSurfData()->Length() != 1)
++    {
++      continue;
++    }
++    const occ::handle<ChFiDS_SurfData>& Fdk      = Ck->SetOfSurfData()->Value(1);
++    const occ::handle<ChFiDS_SurfData>& Fdo      = Co->SetOfSurfData()->Value(k == 1 ? IFd2 : IFd1);
++    const bool                          isfirstk = (k == 1 ? Sens1 : Sens2) == 1;
++    int                                 a = 0, b = 0;
++    for (int i = 1; i <= 2 && a == 0; i++)
++    {
++      for (int j = 1; j <= 2 && a == 0; j++)
++      {
++        if (Fdk->Index(i) > 0 && Fdk->Index(i) == Fdo->Index(j))
++        {
++          a = i;
++          b = j;
++        }
++      }
++    }
++    if (a == 0)
++    {
++      continue;
++    }
++    ChFiDS_FaceInterference&       Fik = Fdk->ChangeInterference(a);
++    const ChFiDS_FaceInterference& Fio = Fdo->Interference(b);
++    if (Fik.PCurveOnFace().IsNull() || Fio.PCurveOnFace().IsNull()
++        || Geom2dAdaptor_Curve(Fik.PCurveOnFace()).GetType() != GeomAbs_Line)
++    {
++      continue;
++    }
++    // (A line's parameter runs at its length.)
++    const double aNear  = Fik.Parameter(isfirstk);
++    const double aFar   = Fik.Parameter(!isfirstk);
++    const double aOther = Fio.PCurveOnFace()->Value(Fio.FirstParameter()).Distance(
++      Fio.PCurveOnFace()->Value(Fio.LastParameter()));
++    const double aExt   = std::abs(aFar - aNear) + aOther;
++    const double aF0 = Fik.FirstParameter(), aL0 = Fik.LastParameter();
++    if (isfirstk)
++    {
++      Fik.SetLastParameter(aNear + aExt);
++    }
++    else
++    {
++      Fik.SetFirstParameter(aNear - aExt);
++    }
++    bool aOk = false;
++    try
++    {
++      OCC_CATCH_SIGNALS
++      aOk = ChFi3d_IsInFront(DStr,
++                             Corner1,
++                             Corner2,
++                             IFd1,
++                             IFd2,
++                             Sens1,
++                             Sens2,
++                             UIntPC1,
++                             UIntPC2,
++                             FaCo,
++                             SameSide,
++                             IFaCo1,
++                             IFaCo2,
++                             Okvisavis,
++                             Vtx,
++                             true,
++                             true);
++    }
++    catch (Standard_Failure const&)
++    {
++      aOk = false;
++    }
++    Fik.SetFirstParameter(aF0);
++    Fik.SetLastParameter(aL0);
++    const double aU = k == 1 ? UIntPC1 : UIntPC2;
++    if (aOk && Okvisavis && (isfirstk ? aU - aFar : aFar - aU) > Precision::PConfusion())
++    {
++      return k;
++    }
++  }
++  return 0;
++}
++
+ //=======================================================================
+ // function : PerformTwoCornerbyInter
+ // purpose  : Performs PerformTwoCorner by intersection.
+@@ -1240,6 +1354,37 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+                                  true,
+                                  true);
+   }
++  // (Traces that meet only past the far end of a stripe of one piece
++  // along a line: a short stripe the stripes beside it consume. Compute
++  // cuts the corners at its two ends at the point where the three meet,
++  // or reports the corner, mitcad#3939.)
++  if (!OkinterCC && Okvisavis)
++  {
++    const int aPast = ChFi3d_TracesMeetPastFarEnd(DStr,
++                                                  Corner1,
++                                                  Corner2,
++                                                  IFd1,
++                                                  IFd2,
++                                                  Sens1,
++                                                  Sens2,
++                                                  UIntPC1,
++                                                  UIntPC2,
++                                                  FaCo,
++                                                  SameSide,
++                                                  IFaCo1,
++                                                  IFaCo2,
++                                                  Okvisavis,
++                                                  Vtx);
++    if (aPast != 0)
++    {
++      OkinterCC = true;
++      const occ::handle<ChFiDS_Stripe>& aS = aPast == 1 ? Corner1 : Corner2;
++      if (!myPastFarEnd.Contains(aS))
++      {
++        myPastFarEnd.Append(aS);
++      }
++    }
++  }
+ 
+   if (!Okvisavis)
+   {

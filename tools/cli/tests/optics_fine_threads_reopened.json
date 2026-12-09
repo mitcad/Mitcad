@@ -1,0 +1,37 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of optics_fine_threads.json saved and reopened (mitcad#3869): the M42x1 rod (Thread1 F3) and the M50x0.75 tapped hole (Hole1 F6) keep their sizes and are modelled as before."},
+  {"expect": {"feature": "Thread1", "status": "ok", "body": "F2.b0", "volume": 13456.91383093486, "tolerance": 2e-4,
+    "has_face": "F3:thread(F2:side(c1))"}},
+  {"expect": {"feature": "Hole1", "status": "ok", "body": "F5.b0", "volume": 29721.35894796361, "tolerance": 2e-4,
+    "has_face": "F6:thread(F6:hole0.wall)"}},
+  {"expect": {"query": {"query": "threads"}, "result": [
+    {"feature": "F3", "face": "F2:side(c1)", "designation": "M42x1", "class": "6g", "modeled": true, "pitch": 1},
+    {"feature": "F6", "face": "F6:hole0.wall", "designation": "M50x0.75", "class": "6H", "modeled": true,
+     "pitch": 0.75}]}},
+
+  {"comment": "Edited: the rod to the T thread's M42x0.75 (the groove 29.892329 per millimetre), the hole to M42x1, bored at D1 = 40.917468 (the thread 30.746984 per millimetre)."},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "thread", "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
+    "thread": {"designation": "M42x0.75", "class": "6g"}, "modeled": true}},
+  {"expect": {"feature": "Thread1", "status": "ok", "body": "F2.b0", "volume": 13555.500314940138, "tolerance": 2e-4,
+    "has_face": "F3:thread(F2:side(c1))"}},
+  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "hole",
+    "placement": {"type": "face", "body": "F5.b0", "face": "F5:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})",
+                  "points": [[95, 0, 10]]},
+    "diameter": 40.9, "extent": {"type": "through_all"},
+    "thread": {"designation": "M42x1", "class": "6H", "modeled": true}}},
+  {"expect": {"feature": "Hole1", "status": "ok", "body": "F5.b0", "volume": 35543.086169065136, "tolerance": 2e-4,
+    "has_face": "F6:thread(F6:hole0.wall)"}},
+  {"expect": {"query": {"query": "threads"}, "result": [
+    {"feature": "F3", "designation": "M42x0.75", "pitch": 0.75, "modeled": true},
+    {"feature": "F6", "designation": "M42x1", "major_diameter": 42, "minor_diameter": 40.917468245269452,
+     "pitch": 1, "modeled": true}]}},
+
+  {"comment": "Cosmetic: the rod is whole again and the thread is listed with its designation for the views to draw."},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "thread", "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
+    "thread": {"designation": "M42x1", "class": "6g"}}},
+  {"expect": {"feature": "Thread1", "status": "ok", "body": "F2.b0", "volume": 13854.423602330988, "faces": 3}},
+  {"expect": {"query": {"query": "threads", "cosmetic": true}, "result": [
+    {"feature": "F3", "face": "F2:side(c1)", "designation": "M42x1", "class": "6g", "modeled": false,
+     "major_diameter": 42, "pitch": 1}]}}
+]

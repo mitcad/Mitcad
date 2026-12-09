@@ -65,6 +65,11 @@ mod centerline_axis_tests;
 // Parts nested on stock sheets for a CNC router and the job's PDF
 // (mitcad#3362).
 pub mod nesting;
+// Edge break symbols by ISO 13715 (mitcad#3793).
+pub mod edge_break;
+// A sheet template made from a DWG or DXF drawing of one, or a template
+// file holding such a drawing (mitcad#3855, Import Template…).
+pub mod template_import;
 
 use std::sync::Arc;
 

@@ -1,0 +1,481 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: the contours stop at the ends of the edges given, as the
+fillets' (StopChainsAtEndsOf), and a chamfer stopped so beside a face
+tangent to its common face meets the other bevel there (mitcad#3780,
+after mitcad#3756).
+
+The case: a cylinder whose top's rim is rounded, a square notch cut on
+the rim, the top's loop chamfered across the top and down (the stress
+corpus' item, rebuilt at a tenth of its size: radius 60, rim 6, notch 14
+wide with its back at y = 46). A notch side (top and wall) meets the rim's
+tangent edge (top and rounding) at a vertex V where the edge between the
+notch wall and the rounding continues the side smoothly. OCCT's contour
+ran on down that edge and the next, and its bevel crossed the rim's on
+the rounding (Failure_Intersecting); MitCad's chamfer has no way to stop
+it there. Stopped at V (StopChainsAtEndsOf), the corner of the side's and
+the rim's bevels at V failed: the side's piece at V either ended where
+its contact on the top left the top at the tangent edge, or was followed
+by a run-on piece with a contact on the wall alone (its top side a mere
+point); the rim's bevel ended where its contact on the top reached the
+notch side, its contact on the rounding short of the wall. The
+two-corner found no face the two last pieces share, or no end on an edge.
+
+- BRepFilletAPI_MakeChamfer::StopChainsAtEndsOf, as the fillet's (port
+  patch 2972), and DRAW's mitcadchamfsel and mitcadchamfends (the
+  contours stopped where their edges turn, and also at the given edges'
+  ends).
+- ChFi3d_Builder::PerformTwoCornerbyInter, at a vertex of two stripes
+  whose pieces share no face or neither of which ends on an edge there:
+  where one stripe's piece at the vertex (or the piece before a run-on
+  piece with a contact on one face only) is planar with a straight
+  contact on its own face (the wall), its other face is one of the other
+  stripe's, and the wall meets the other stripe's other face (the
+  rounding) along an edge at the vertex (the pivot), the straight contact
+  is run on along its line to the pivot, where it gets a point on that
+  edge (or on its vertex, where it ends there), the run-on piece taken
+  into the piece before it (ChFi3d_RunOnToPivot). The corner then runs
+  as two bevels meeting on a pivot at different points: the other
+  stripe's point on the rounding, not on an edge, placed on the pivot by
+  projection, the stripe run on the big; the rim's bevel is cut by the
+  side's plane from the crossing of their contacts on the top, and the
+  side's by the rounding up to the pivot.
+- The big's point on the pivot written to the data structure as a vertex
+  where it is one (ChFi3d_FilPointInDS with IsVertex), as elsewhere.
+
+A corner that built before is not changed: the contour is run on only
+where the two-corner failed for one of these reasons.
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3780.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_ChamferCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_ChamferCommands.cxx
+index 9a75c168..a02fc523 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_ChamferCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_ChamferCommands.cxx
+@@ -210,7 +210,31 @@ static int chamfer(Draw_Interpretor& di, int narg, const char** a)
+     int         i = 3;
+ 
+     BRepFilletAPI_MakeChamfer aMCh(S);
+-    aMCh.SetTangentEdges(!strcmp(a[0], "mitcadchamf"));
++    // mitcadchamfsel: as mitcadchamf, the contours stopping where their
++    // edges turn unless the next edge is given too (StopChainsAtTurns, as
++    // MitCad's chamfers); mitcadchamfends: also at the given edges' ends
++    // before an edge not given that continues them (StopChainsAtEndsOf,
++    // mitcad#3780).
++    const bool aSel  = !strcmp(a[0], "mitcadchamfsel") || !strcmp(a[0], "mitcadchamfends");
++    const bool aEnds = !strcmp(a[0], "mitcadchamfends");
++    aMCh.SetTangentEdges(!strcmp(a[0], "mitcadchamf") || aSel);
++    if (aSel)
++    {
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aGiven;
++      for (int k = 3; k < narg; ++k)
++      {
++        const TopoDS_Shape aShape = DBRep::Get(a[k], TopAbs_EDGE, false);
++        if (!aShape.IsNull())
++        {
++          aGiven.Add(aShape);
++        }
++      }
++      aMCh.StopChainsAtTurns(aGiven);
++      if (aEnds)
++      {
++        aMCh.StopChainsAtEndsOf(aGiven);
++      }
++    }
+ 
+     while (i + 1 < narg)
+     {
+@@ -320,6 +344,20 @@ void BRepTest::ChamferCommands(Draw_Interpretor& theCommands)
+                   chamfer,
+                   g);
+ 
++  theCommands.Add("mitcadchamfsel",
++                  "as mitcadchamf, the contours stopping where their edges turn unless the next "
++                  "edge is given too (StopChainsAtTurns)",
++                  __FILE__,
++                  chamfer,
++                  g);
++
++  theCommands.Add("mitcadchamfends",
++                  "as mitcadchamfsel, the contours also stopping at the given edges' ends before "
++                  "an edge not given that continues them (StopChainsAtEndsOf)",
++                  __FILE__,
++                  chamfer,
++                  g);
++
+   theCommands.Add("chamf_throat",
+                   "chamf_throat result shape edge throat",
+                   __FILE__,
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
+index ddcc523a..09a17ceb 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
+@@ -71,6 +71,15 @@ public:
+     return myBuilder.ChainTurnStops();
+   }
+ 
++  //! As BRepFilletAPI_MakeFillet::StopChainsAtEndsOf: with
++  //! StopChainsAtTurns, the contours added afterwards also stop at an end
++  //! of an edge of theEdges where the next edge, not one of theThrough,
++  //! continues it tangentially and bends round the material (mitcad#3780).
++  void StopChainsAtEndsOf(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++  {
++    myBuilder.StopChainsAtEndsOf(theEdges);
++  }
++
+   //! Whether the edges added afterwards may be edges whose faces meet
+   //! tangentially (the edge between a rounding and the face it runs into):
+   //! the chamfer joins a point on either face at its distance from the
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index cac7af29..3b0d3ca3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -77,6 +77,12 @@
+ #include <Geom_Circle.hxx>
+ #include <Geom_ElementarySurface.hxx>
+ #include <Geom_Line.hxx>
++#include <Geom_Plane.hxx>
++#include <ElCLib.hxx>
++#include <Extrema_ExtCC.hxx>
++#include <Extrema_POnCurv.hxx>
++#include <GCPnts_AbscissaPoint.hxx>
++#include <BRepAdaptor_Curve.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
+@@ -859,6 +865,233 @@ bool ChFi3d_Builder::PerformTwoCornerAcrossJoint(const int Index)
+          || ChFi3d_TwoCornerAcrossJoint(DStr, st2, Sens2, st1, I1, Sens1, Vtx, tolapp3d, tol2d, myRegul, &myEVIMap);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RunOnToPivot
++// purpose  : The corner of two stripes at a vertex where one of them, B,
++//            is a chamfer stopped at the end of its edge although the
++//            next edge continues it tangentially (StopChainsAtEndsOf),
++//            past a face tangent to the stripes' common face: a notch's
++//            edge on a top whose rim is rounded, at the vertex on the
++//            rounding's tangent edge, the other stripe, A, the rim's bevel
++//            on the top and the rounding. B's piece at the vertex is
++//            planar, its contact on its other face (the notch's wall)
++//            straight, and that contact ends short of the pivot, the edge
++//            where the wall meets A's other face (the rounding): where
++//            B's contact on the top left the top at the tangent edge, or
++//            past a run-on piece with a contact on the wall alone. A's
++//            contact on the rounding ends short of the pivot as well,
++//            where its contact on the top reached B's edge. So the two
++//            pieces at the vertex shared no face, or neither ended on an
++//            arc, and the corner failed.
++//            B's contact on the wall is run on along its line up to the
++//            pivot (a run-on piece taken into the piece before it), so
++//            that the corner cuts A with B's plane from the crossing of
++//            their contacts on the top, and B with the rounding from
++//            there up to the pivot, B being the big (mitcad#3780).
++//            Returns B's rank (1 or 2), or 0 where the case is another.
++//=======================================================================
++
++static int ChFi3d_RunOnToPivot(TopOpeBRepDS_DataStructure&                         DStr,
++                               const TopoDS_Vertex&                                Vtx,
++                               const NCollection_List<occ::handle<ChFiDS_Stripe>>& theStripes,
++                               const double                                        theTol)
++{
++  if (theStripes.Extent() != 2 || theStripes.First() == theStripes.Last())
++  {
++    return 0;
++  }
++  for (int k = 1; k <= 2; ++k)
++  {
++    const occ::handle<ChFiDS_Stripe>& aB = k == 1 ? theStripes.First() : theStripes.Last();
++    const occ::handle<ChFiDS_Stripe>& aA = k == 1 ? theStripes.Last() : theStripes.First();
++    if (aB->SetOfSurfData().IsNull() || aA->SetOfSurfData().IsNull())
++    {
++      return 0;
++    }
++    int       aSensB = 0, aSensA = 0;
++    const int iB = ChFi3d_IndexOfSurfData(Vtx, aB, aSensB);
++    const int iA = ChFi3d_IndexOfSurfData(Vtx, aA, aSensA);
++    NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq =
++      aB->ChangeSetOfSurfData()->ChangeSequence();
++    if (iB < 1 || iA < 1 || iB > aSeq.Length() || iA > aA->SetOfSurfData()->Length())
++    {
++      continue;
++    }
++    const bool                         isFirst = aSensB == 1;
++    const occ::handle<ChFiDS_SurfData> aD      = aA->SetOfSurfData()->Value(iA);
++    occ::handle<ChFiDS_SurfData>       aM      = aSeq.Value(iB);
++    occ::handle<ChFiDS_SurfData>       aR; // B's run-on piece, if any
++    if (aD->IndexOfS1() <= 0 || aD->IndexOfS2() <= 0)
++    {
++      continue;
++    }
++    if ((aM->IndexOfS1() == 0) != (aM->IndexOfS2() == 0))
++    {
++      const int iM = isFirst ? iB + 1 : iB - 1;
++      if (iM < 1 || iM > aSeq.Length())
++      {
++        continue;
++      }
++      aR = aM;
++      aM = aSeq.Value(iM);
++    }
++    // The wall: the face of B's piece that is not A's (side jF); the
++    // other (jC) the common face, one of A's; A's other face on side jA.
++    int jF = 0;
++    for (int j = 1; j <= 2; ++j)
++    {
++      const int f = aM->Index(j), g = aM->Index(3 - j);
++      if (f > 0 && g > 0 && f != aD->IndexOfS1() && f != aD->IndexOfS2()
++          && (g == aD->IndexOfS1() || g == aD->IndexOfS2()))
++      {
++        jF = j;
++      }
++    }
++    if (jF == 0 || (!aR.IsNull() && aR->Index(jF) != aM->Index(jF)))
++    {
++      continue;
++    }
++    const int jC = 3 - jF;
++    const int jA = aD->IndexOfS1() == aM->Index(jC) ? 2 : 1;
++    if (aD->Index(jA) == aM->Index(jC))
++    {
++      continue;
++    }
++    // (Without a run-on piece, only where neither ends on an arc there.)
++    if (aR.IsNull() && (aM->Vertex(isFirst, jF).IsOnArc() || aD->Vertex(aSensA == 1, jA).IsOnArc()))
++    {
++      continue;
++    }
++    // B's plane and its straight contact on the wall.
++    const occ::handle<Geom_Plane> aPl = occ::down_cast<Geom_Plane>(DStr.Surface(aM->Surf()).Surface());
++    ChFiDS_FaceInterference&      aFi = aM->ChangeInterference(jF);
++    if (aPl.IsNull() || aFi.LineIndex() <= 0 || aFi.PCurveOnSurf().IsNull() || aFi.PCurveOnFace().IsNull())
++    {
++      continue;
++    }
++    const occ::handle<Geom_Line> aLin = occ::down_cast<Geom_Line>(DStr.Curve(aFi.LineIndex()).Curve());
++    if (aLin.IsNull())
++    {
++      continue;
++    }
++    const TopoDS_Face               aW  = TopoDS::Face(DStr.Shape(aM->Index(jF)));
++    const TopoDS_Face               aO  = TopoDS::Face(DStr.Shape(aD->Index(jA)));
++    const occ::handle<Geom_Surface> aSW = BRep_Tool::Surface(aW);
++    // The pivot: the edge of the wall and of A's other face at the vertex.
++    TopoDS_Edge aPivot;
++    for (TopExp_Explorer exW(aW, TopAbs_EDGE); exW.More() && aPivot.IsNull(); exW.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(exW.Current());
++      TopoDS_Vertex      V1, V2;
++      TopExp::Vertices(E, V1, V2);
++      if (BRep_Tool::Degenerated(E) || (!V1.IsSame(Vtx) && !V2.IsSame(Vtx)))
++      {
++        continue;
++      }
++      for (TopExp_Explorer exO(aO, TopAbs_EDGE); exO.More(); exO.Next())
++      {
++        if (exO.Current().IsSame(E))
++        {
++          aPivot = TopoDS::Edge(E.Oriented(TopAbs_FORWARD));
++          break;
++        }
++      }
++    }
++    if (aPivot.IsNull())
++    {
++      continue;
++    }
++    // Where the contact's line, past B's end, crosses the pivot.
++    const double      aW0 = aFi.Parameter(isFirst);
++    BRepAdaptor_Curve aPC(aPivot);
++    const double      aLen =
++      4. * (aLin->Value(aW0).Distance(BRep_Tool::Pnt(Vtx)) + GCPnts_AbscissaPoint::Length(aPC));
++    GeomAdaptor_Curve aLC(aLin, isFirst ? aW0 - aLen : aW0, isFirst ? aW0 : aW0 + aLen);
++    Extrema_ExtCC     aExt(aLC, aPC);
++    if (!aExt.IsDone() || aExt.IsParallel())
++    {
++      continue;
++    }
++    double aBest = RealLast(), wL = 0., wE = 0.;
++    for (int i = 1; i <= aExt.NbExt(); ++i)
++    {
++      Extrema_POnCurv p1, p2;
++      aExt.Points(i, p1, p2);
++      const double d = std::sqrt(aExt.SquareDistance(i));
++      if (d < aBest && (isFirst ? p1.Parameter() < aW0 : p1.Parameter() > aW0))
++      {
++        aBest = d;
++        wL    = p1.Parameter();
++        wE    = p2.Parameter();
++      }
++    }
++    const double aTol = std::max(theTol, BRep_Tool::Tolerance(aPivot));
++    if (aBest > aTol)
++    {
++      continue;
++    }
++    // The contact's p-curves continue it there.
++    const gp_Pnt   aX   = aLin->Value(wL);
++    const gp_Pnt2d aUVs = aFi.PCurveOnSurf()->Value(wL);
++    const gp_Pnt2d aUVf = aFi.PCurveOnFace()->Value(wL);
++    if (aPl->Value(aUVs.X(), aUVs.Y()).Distance(aX) > aTol || aSW->Value(aUVf.X(), aUVf.Y()).Distance(aX) > aTol)
++    {
++      continue;
++    }
++    // The point on the pivot; the contact leaves the wall across it where
++    // it runs to the right of the pivot's direction about the wall's
++    // surface normal (reversed).
++    gp_Pnt aPE, aPS;
++    gp_Vec aTE, aDu, aDv;
++    aPC.D1(wE, aPE, aTE);
++    aSW->D1(aUVf.X(), aUVf.Y(), aPS, aDu, aDv);
++    const gp_Vec aDir(aLin->Lin().Direction());
++    const double aSide = (isFirst ? -1. : 1.) * aDir.Dot(aDu.Crossed(aDv).Crossed(aTE));
++    // (At an end of the pivot, within its tolerance: on that vertex, as a
++    // contact running onto a vertex of the shape.)
++    ChFiDS_CommonPoint aCP;
++    double             aTolCP = std::max(aTol, aBest);
++    aCP.SetPoint(aX);
++    {
++      TopoDS_Vertex V1, V2;
++      TopExp::Vertices(aPivot, V1, V2);
++      for (const TopoDS_Vertex& V : {V1, V2})
++      {
++        const double d = V.IsNull() ? RealLast() : BRep_Tool::Pnt(V).Distance(aX);
++        if (d <= std::max(aTol, BRep_Tool::Tolerance(V)) && !aCP.IsVertex())
++        {
++          aCP.SetVertex(V);
++          aCP.SetPoint(BRep_Tool::Pnt(V));
++          wE     = BRep_Tool::Parameter(V, aPivot);
++          aTolCP = std::max({aTolCP, d, BRep_Tool::Tolerance(V)});
++        }
++      }
++    }
++    aCP.SetArc(aTolCP, aPivot, wE, aSide < 0. ? TopAbs_REVERSED : TopAbs_FORWARD);
++    aCP.SetVector(aDir);
++    aCP.SetParameter(wL);
++    aCP.SetTolerance(aTolCP);
++    aFi.SetParameter(wL, isFirst);
++    aM->ChangeVertex(isFirst, jF) = aCP;
++    if (!aR.IsNull())
++    {
++      if (isFirst)
++      {
++        aM->FirstSpineParam(aR->FirstSpineParam());
++        aM->FirstExtensionValue(aR->FirstExtensionValue());
++      }
++      else
++      {
++        aM->LastSpineParam(aR->LastSpineParam());
++        aM->LastExtensionValue(aR->LastExtensionValue());
++      }
++      aSeq.Remove(iB);
++    }
++    return k;
++  }
++  return 0;
++}
++
+ //=======================================================================
+ // function : PerformTwoCornerbyInter
+ // purpose  : Performs PerformTwoCorner by intersection.
+@@ -873,6 +1106,11 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+   const TopoDS_Vertex&        Vtx  = myVDataMap.FindKey(Index);
+   TopOpeBRepDS_DataStructure& DStr = myDS->ChangeDS();
+ 
++  // (A chamfer stopped at the end of its edge beside a face tangent to
++  // the common face, its contact on its other face run on to the pivot:
++  // the rank of its stripe, mitcad#3780.)
++  const int aRunOn = ChFi3d_RunOnToPivot(DStr, Vtx, myVDataMap(Index), tolapp3d);
++
+   // Information on fillets is extracted
+   //------------------------------------------------------
+ 
+@@ -995,7 +1233,17 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+   ChFiDS_CommonPoint& CP1 = Fd1->ChangeVertex(isfirst1, IFaArc1);
+   ChFiDS_CommonPoint& CP2 = Fd2->ChangeVertex(isfirst2, IFaArc2);
+ 
+-  if (!CP1.IsOnArc() || !CP2.IsOnArc())
++  // (Where a contact was run on to the pivot, its stripe's point on the
++  // arc is on the pivot, the edge where its face meets the rounding; the
++  // other stripe's contact on the rounding ends short of that edge, where
++  // its contact on the common face reached the first stripe's edge: its
++  // point is placed on the pivot by projection, and the stripe run on is
++  // the big, its contact reaching the pivot farther from the vertex.
++  // mitcad#3780.)
++  ChFiDS_CommonPoint& CPF      = aRunOn == 1 ? CP1 : CP2;
++  ChFiDS_CommonPoint& CPO      = aRunOn == 1 ? CP2 : CP1;
++  const bool          aOffArc  = aRunOn != 0 && CPF.IsOnArc() && !CPO.IsOnArc();
++  if (!aOffArc && (!CP1.IsOnArc() || !CP2.IsOnArc()))
+   {
+ #ifdef OCCT_DEBUG
+     std::cout << "fail 1 of 2 fillets are not on arc" << std::endl;
+@@ -1003,7 +1251,7 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     done = false;
+     return done;
+   }
+-  if (!CP1.Arc().IsSame(CP2.Arc()))
++  if (!aOffArc && !CP1.Arc().IsSame(CP2.Arc()))
+   {
+     // look like OnSame + OnDiff case (eap, Arp 9 2002, occ266)
+ #ifdef OCCT_DEBUG
+@@ -1015,11 +1263,32 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+   }
+ 
+   TopoDS_Edge pivot;
+-  pivot                                 = CP1.Arc();
+-  double                         parCP1 = CP1.ParameterOnArc();
+-  double                         parCP2 = CP2.ParameterOnArc();
++  pivot                                 = aOffArc ? CPF.Arc() : CP1.Arc();
++  double                         parCP1 = aOffArc ? 0. : CP1.ParameterOnArc();
++  double                         parCP2 = aOffArc ? 0. : CP2.ParameterOnArc();
+   occ::handle<BRepAdaptor_Curve> Hpivot = new BRepAdaptor_Curve(pivot);
+-  if (!pivot.IsSame(CP2.Arc()))
++  if (aOffArc)
++  {
++    double&       aParF = aRunOn == 1 ? parCP1 : parCP2;
++    double&       aParO = aRunOn == 1 ? parCP2 : parCP1;
++    aParF               = CPF.ParameterOnArc();
++    Extrema_ExtPC aExt(CPO.Point(), *Hpivot, 1.e-4);
++    if (!aExt.IsDone() || aExt.NbExt() == 0)
++    {
++      done = false;
++      return done;
++    }
++    int aBest = 1;
++    for (int i = 2; i <= aExt.NbExt(); ++i)
++    {
++      if (aExt.SquareDistance(i) < aExt.SquareDistance(aBest))
++      {
++        aBest = i;
++      }
++    }
++    aParO = aExt.Point(aBest).Parameter();
++  }
++  else if (!pivot.IsSame(CP2.Arc()))
+   {
+     occ::handle<Geom_Curve> csau;
+     double                  ubid, vbid;
+@@ -1258,7 +1527,7 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     bool                             isfirstBig, isfirstSma;
+     double                           UIntPCBig, UIntPCSma;
+ 
+-    if ((parcrois && parCP2 > parCP1) || (!parcrois && parCP2 < parCP1))
++    if (aOffArc ? aRunOn == 2 : ((parcrois && parCP2 > parCP1) || (!parcrois && parCP2 < parCP1)))
+     {
+       UIntPCBig  = UIntPC2;
+       UIntPCSma  = UIntPC1;
+@@ -1583,12 +1852,12 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     {
+       Li7.Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv, IpointSeam, tC));
+       DStr.ChangeCurveInterferences(ICurv2).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, ICurv2, IpointSeam, tC));
+-      DStr.ChangeCurveInterferences(ICurv2).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv2, IpointArc, WLast));
++      DStr.ChangeCurveInterferences(ICurv2).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv2, IpointArc, WLast, cpend.IsVertex()));
+       DStr.ChangeSurfaceInterferences(ISurf).Append(ChFi3d_FilCurveInDS(ICurv2, ISurf, PGc2, tracurv));
+     }
+     else
+     {
+-      Interfp = ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv, IpointArc, WLast);
++      Interfp = ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv, IpointArc, WLast, cpend.IsVertex());
+       Li7.Append(Interfp);
+     }
+     Interfc = ChFi3d_FilCurveInDS(ICurv, ISurf, PGc2, tracurv);

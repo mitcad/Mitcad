@@ -17,19 +17,19 @@ CircularPattern1 (F8): Emboss1 and Fillet2 four times about the vase's axis
 over a full turn, with Adjust and with Identical. Each is run by mitcad-cli
 twice, with the boolean trace on (MITCAD_BOOLEAN_TRACE, lines on standard
 error): built once (the default), and copy by copy
-(MITCAD_NO_PATTERN_COPY_ONCE), the reference. Built once, the trace says
-"copies built once and combined" for the pattern, or that the result check
-refused the combined copies after naming them as the copy-by-copy build
-does (a copy's face missing at the original's area where the result has a
-face of exactly its names, or the volume or area off). That refusal is
-what this case gives now: the rounding at the emboss's foot meets the
-vase's side tangentially, and the boolean that takes the features'
-material out of the body finds that contact only to the kernel's
-tolerance, so the copies' rounding comes out a few hundredths of a square
-millimetre smaller. Any other reason fails, a naming one above all. Both
-runs give the body the same faces by name, each with the same area
-(relative 1e-6), the same volume and area, and the copies' faces include
-pieces of split faces (a name of the pattern's with `#k`).
+(MITCAD_NO_PATTERN_COPY_ONCE), the reference. Built once, the trace must
+say "copies built once and combined" for the pattern (mitcad#3815): the
+rounding at the emboss's foot meets the vase's side tangentially, and the
+boolean that took the features' material out of the body found that
+contact only to the kernel's tolerance, so the copies' rounding came out
+a few hundredths of a square millimetre smaller and the result check
+refused the combined copies. Now the material is the features' own faces
+closed by the part of the vase's side they stand on, and the copies are
+glued onto the side (the trace's "copies glued onto the body", printed);
+a refusal by the result check fails like any other reason. Both runs
+give the body the same faces by name, each with the same area (relative
+1e-6), the same volume and area, and the copies' faces include pieces of
+split faces (a name of the pattern's with `#k`).
 
   python3 circular-pattern-split-faces-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -162,52 +162,21 @@ def close(a, b, tolerance):
     return abs(a - b) <= tolerance * max(abs(a), abs(b), 1.0)
 
 
-def refused_by_measure(line):
-    """Whether a "built one by one" line is the build-once's result check
-    refusing the combined copies after it named them as the copy-by-copy
-    build does: a face of a copy missing at the original's area while the
-    result has a face of exactly those names (at another area), or the
-    volume or area off (checked after every face was found by name). The
-    difference of the measures is said; None for any other reason."""
-    reason = re.search(r"built one by one \([^)]*\): (.*)$", line)
-    if not reason:
-        return None
-    text = reason.group(1)
-    if re.match(r"(a volume of|an area of) ", text):
-        return text
-    missing = re.match(r"the copy at element \d+ has no face (.*?) of area (\S+) \(", text)
-    named = re.search(r"; the result's faces of these names: (.*)\)$", text)
-    if not missing or not named:
-        return None
-    wanted = sorted(missing.group(1).split(";"))
-    for face in named.group(1).split(" | "):
-        found = re.match(r"(.*) of area (\S+)$", face)
-        if found and sorted(found.group(1).split(";")) == wanted:
-            return f"{missing.group(1)}: area {found.group(2)}, the original's {missing.group(2)}"
-    return None
-
-
 def compare(compute, once, by_copy):
     (faces, measures, traced), (reference, reference_measures, _) = once, by_copy
     built_once = any(re.search(r"pattern F8 \d+ copies built once and combined", line) for line in traced)
-    refused = None
+    glued = any(re.search(r"pattern F8 \d+ copies glued onto the body", line) for line in traced)
     if not built_once:
-        # Not built once: only the result check may have refused it (the
-        # rounding at the emboss's foot meets the vase's side tangentially,
-        # and the material the features changed is cut out of the body only
-        # to the kernel's tolerance there, mitcad#3751), never the naming
-        # of the copies' pieces.
-        refused = next((r for r in map(refused_by_measure, traced) if r), None)
-    if not built_once and refused is None:
-        # The copy-by-copy build's faces of the pattern's roundings, to
-        # compare with the names the build-once looked for.
+        # Built once or failed (mitcad#3815): no refusal by the result
+        # check is accepted any more. The copy-by-copy build's faces of the
+        # pattern's roundings, to compare with the names and areas the
+        # build-once looked for.
         rounded = sorted((";".join(sorted(face["names"])), face["area"]) for face in reference
                          if any(name.startswith("F8:fillet(") for name in face["names"]))
         fail(f"{compute}: the pattern was not built once:\n" + "\n".join(traced)
+             + f"\nThe copy-by-copy build's volume {reference_measures[0]}, area {reference_measures[1]}"
              + "\nThe copy-by-copy build's roundings:\n"
              + "\n".join(f"{names} of area {area}" for names, area in rounded))
-    if refused is not None:
-        print(f"{compute}: named as copy by copy, the combined copies refused by the result check ({refused})")
     got, wanted = by_name(faces), by_name(reference)
     missing = sorted(set(wanted) - set(got))
     extra = sorted(set(got) - set(wanted))
@@ -224,7 +193,7 @@ def compare(compute, once, by_copy):
               if name.startswith("F8:") and re.search(r"\)#\d+$", name)]
     if not pieces:
         fail(f"{compute}: no copy's face is a piece of a split face; the case is gone")
-    print(f"{compute}: {'built once' if built_once else 'built copy by copy'}, {len(wanted)} faces as copy by copy, "
+    print(f"{compute}: built once{', the copies glued' if glued else ''}, {len(wanted)} faces as copy by copy, "
           f"{len(pieces)} pieces of the copies' split faces, volume {measures[0]}")
 
 

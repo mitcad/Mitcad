@@ -4,6 +4,7 @@
 // choosing and picking would.
 #include "CommandSession.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include <QJsonArray>
@@ -12,8 +13,30 @@
 #include <QSignalBlocker>
 #include <QStringList>
 
+#include "LengthUnits.hpp"
+
 namespace mitcad {
 namespace {
+
+// A value input's quantity as a tutorial page compares it (mitcad#3862):
+// "30 mm" (lengths in mm, whatever the design's unit), "45 deg", or a
+// plain number; null while it does not evaluate.
+QJsonValue tutorialQuantity(double value, ValueKind kind) {
+  if (!std::isfinite(value)) {
+    return QJsonValue();
+  }
+  constexpr int kDecimals = 6;
+  constexpr double kPi = 3.14159265358979323846;
+  switch (kind) {
+  case ValueKind::Length:
+    return plainDecimal(value, kDecimals) + QStringLiteral(" mm");
+  case ValueKind::Angle:
+    return plainDecimal(value * 180.0 / kPi, kDecimals) + QStringLiteral(" deg");
+  case ValueKind::Unitless:
+    break;
+  }
+  return value;
+}
 
 QString typeName(InputDef::Type type) {
   switch (type) {
@@ -254,6 +277,47 @@ QJsonObject CommandSession::scriptState() {
     answer.insert(QStringLiteral("panel"), m_presenter->shownState());
   }
   return answer;
+}
+
+QJsonObject CommandSession::tutorialState() const {
+  // The inputs scriptState lists, of what the panel shows now (Extrude's
+  // Distance not while its Extent is All), reduced to what a lesson
+  // compares: no typed text, expression, pick's name, file or path.
+  QJsonObject inputs;
+  for (const Slot& slot : slotsOf(true)) {
+    const InputDef& input = *slot.def;
+    switch (input.type) {
+    case InputDef::Type::Value:
+      inputs.insert(slot.key, tutorialQuantity(m_state.value(slot.key), input.valueKind));
+      break;
+    case InputDef::Type::Choice: {
+      // Only the command's own choices (Operation's cut, Extent's
+      // through_all); a list made from the design or from files (a
+      // parameter's, a component's, a material's name) is left out.
+      const QString chosen = m_state.choice(slot.key);
+      const bool own = std::any_of(input.choices.cbegin(), input.choices.cend(), [&chosen](const auto& option) {
+        return option.first == chosen && !isChoiceSeparator(option.first);
+      });
+      if (own && !chosen.isEmpty()) {
+        inputs.insert(slot.key, chosen);
+      }
+      break;
+    }
+    case InputDef::Type::Check:
+    case InputDef::Type::Flip:
+      inputs.insert(slot.key, m_state.checked(slot.key));
+      break;
+    case InputDef::Type::Selection:
+      inputs.insert(slot.key, static_cast<int>(m_state.items(slot.key).size()));
+      break;
+    case InputDef::Type::Text:
+    case InputDef::Type::CutTargets:
+    case InputDef::Type::List:
+    case InputDef::Type::Note:
+      break;
+    }
+  }
+  return {{QStringLiteral("command"), m_def.id}, {QStringLiteral("inputs"), inputs}};
 }
 
 bool CommandSession::restoreInputs(const QHash<QString, QString>& choices,

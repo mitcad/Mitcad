@@ -45,23 +45,23 @@ wait-idle
 #    stay near the sketch's x axis, clear of the cube (0 to 10), so that
 #    they are well inside the view at the view's scale.
 mark
-command sketch.project
-wait-log '^Command Project started' 10
-wait-log '^Panel Project input assembly_link at [0-9]+,[0-9]+ [(]hidden[)]$' 10
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
+wait-log '^Panel Project with Options… input assembly_link at [0-9]+,[0-9]+ [(]hidden[)]$' 10
 wait-idle
 sketch-click 25 5
-wait-log '^Project Geometry: 1 face' 10
-wait-log '^Panel Project input assembly_link at [0-9]+,[0-9]+$' 10
+wait-log '^Project with Options… Geometry: 1 face' 10
+wait-log '^Panel Project with Options… input assembly_link at [0-9]+,[0-9]+$' 10
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/assembly-projections-link.png'
 mark
-click-logged '^Panel Project input assembly_link at [0-9]+,[0-9]+$'
-wait-log '^Project: Link to Assembly = on$' 10
-wait-log '^Preview Project: ok' 30
+click-logged '^Panel Project with Options… input assembly_link at [0-9]+,[0-9]+$'
+wait-log '^Project with Options…: Link to Assembly = on$' 10
+wait-log '^Preview Project with Options…: ok' 30
 wait-idle
-expect-no-log '^Panel Project error: '
+expect-no-log '^Panel Project with Options… error: '
 mark
-click-logged '^Panel Project OK at '
+click-logged '^Panel Project with Options… OK at '
 wait-log '^Projected 1 item\(s\)' 30
 wait-idle
 expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'assembly_projections.0.assembly' '^holder[.]mitcad$'

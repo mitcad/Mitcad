@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: MIT
+# Project's picks applied at once in a sketch whose projection is seen in a
+# saved Position (mitcad#3928, follow-up of mitcad#3836, GitHub
+# mitcad/Mitcad#1337), on tools/ui-scripts/assembly-positions.json: a
+# carriage on a slider along a chassis at 0 (its top face over the
+# chassis's middle, around (100, 20)), the saved Positions Low (id 1, 40 mm)
+# and High (id 2, 120 mm), and the root's Sketch1 projecting the carriage's
+# top face in Low. Run in the Floating and the Docked layout by
+# tools/ui-sketch-project-picks-position-test.sh.
+#   1. Project: the carriage's top face picked where the design shows it
+#      is seen in Low, as Sketch1's projection is: Sketch1 has it there
+#      already, so nothing is added (As Shown it would be four new lines).
+#   2. The chassis's top face picked: added at once, seen in Low too,
+#      linked, as Project with Options… makes it with Low chosen.
+#   3. The chassis's face picked again: taken back; Sketch1's projection in
+#      Low stays.
+#   4. Esc ends Project.
+wait-idle
+expect-model-bodies 2 88000
+capture-model-text sketch '{"query":"timeline"}' 'features.name=Sketch1.uid'
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch ${sketch} ' 20
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.position' '^1$'
+
+# 1. The carriage's top face: in Low, where Sketch1 has it already.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 100 20
+wait-log '^Project Geometry: face .* not taken: nothing added$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.1' '^null$'
+expect-no-log '^Project Geometry: .* applied$'
+
+# 2. The chassis's top face (clear of the carriage and of the lines Low
+#    puts the carriage's face at): added at once, seen in Low.
+mark
+sketch-click 40 20
+wait-log '^Project Geometry: face .* applied$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.1.link.position' '^1$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.1.source' '^F1:'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'unlinked_projections.0' '^null$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.position' '^1$'
+screenshot '${MITCAD_TEST_WORK}/project-picks-position.png'
+
+# 3. Picked again: taken back; the projection in Low stays.
+mark
+sketch-click 40 20
+wait-log '^Project Geometry: face .* taken back$' 30
+wait-idle
+expect-no-log ' not taken back: '
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.1' '^null$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.position' '^1$'
+
+# 4. Esc ends Project: one add and one take-back.
+mark
+key Escape
+wait-log '^Closed Project after 2$' 10
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed'
+quit

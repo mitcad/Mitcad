@@ -1,0 +1,129 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers and fillets: a stripe ended on a seam and taken onto a notch's
+cut beside it cuts that edge on the right side (mitcad#3784, the stress
+corpus' items S1558, S7577, S4426 and S9537; after patch 3782).
+
+The case: the upper half of a torus (centre circle 3.6, tube 1.2) cut at
+z = 0, a notch of 0.14, 0.3 deep, centred on the flat face's outer rim
+with its near side 2e-5 clear of the torus' seam, the flat face's outer
+loop chamfered 0.12 across the flat face and 0.06 down the torus (the
+corpus' distances). On the chain up to patch 3782 an invalid solid (before
+3782 the walk failed). The rim's stripe stops where its contact on the
+torus crosses the torus face's seam, 1.75e-5 of the spine short of its end,
+and patch 3782 ends it there, its point taken onto the notch's cut on the
+torus 3.8e-5 away. That cut runs up from the notch's vertex, forwards in
+the torus' face; with the notch 1e-5 clear (3782's case) the notch's
+cylinder crosses the seam and the cut on the torus' big face runs the
+other way. The transition the point got on the cut was taken from the
+cut's tangent as it runs in the face, but the data structure reads it
+along the edge's own parameter: on the forward cut it came out REVERSED
+where the walk's own end on the same edge at the same parameter (the
+notch 1e-3 clear) is FORWARD, so the torus face kept the cut's stretch
+under the chamfer and lost the rest, and its wire and the notch wall's
+were left open.
+
+- ChFi3d_SeamEndOntoEdge (patch 3782): the transition on the edge is
+  FORWARD where the edge, as its parameter grows, goes away from the band
+  the blend takes off the face, REVERSED where it goes into it; the band
+  lies on the side of the contact (across it in the face: the face's
+  normal crossed with the spine's tangent) that the spine's point lies on.
+  Where the spine's point lies on the contact or the edge runs along it,
+  nothing is changed.
+
+Result in the OCCT lab (case 3784-half-torus-rim-chamfered-wide-across-
+beside-the-seam): the small torus with the notch 2e-5 clear, the loop and
+the loop with the inner rim, alone and after three holes in the flat face,
+one valid solid each of the same volume as with the notch 1e-3 clear; the
+big torus (60 by 16, a notch of 1.9 1e-5 over the seam, 1.6 across and 0.8
+down, also turned) one valid solid each already with patch 3782, unchanged.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3784.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 34b879e1..686c99f2 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -6165,10 +6165,12 @@ static bool ChFi3d_StoppedOnSeamOfFace(const occ::handle<ChFiDS_SurfData>& theSD
+ // spine's tangent there, pointing on past the end), and as on the seam
+ // too, its second arc (ChFiDS_CommonPoint::SetSeamArc), which
+ // ChFi3d_FilDS cuts at the same point. False, changing nothing, where no
+-// such edge is found (mitcad#3782).
++// such edge is found (mitcad#3782). thePs: the spine's point there, on the
++// side of the contact the blend's band takes away (mitcad#3784).
+ static bool ChFi3d_SeamEndOntoEdge(const occ::handle<ChFiDS_SurfData>& theSD,
+                                    const bool                          theFirst,
+                                    const occ::handle<ChFiDS_Spine>&    theSpine,
++                                   const gp_Pnt&                       thePs,
+                                    const gp_Vec&                       theTs,
+                                    const TopOpeBRepDS_DataStructure&   theDS,
+                                    const double                        theTol)
+@@ -6228,16 +6230,22 @@ static bool ChFi3d_SeamEndOntoEdge(const occ::handle<ChFiDS_SurfData>& theSD,
+   {
+     return false;
+   }
+-  // The transition: by the side of the edge in N the contact goes on to
+-  // (as for the piece before an edge its contact crossed, above).
++  // The transition on the edge, which the data structure reads along the
++  // edge's own parameter (not as the edge runs in N): FORWARD where the edge
++  // goes on past the point, as its parameter grows, away from the band the
++  // blend takes off N (the part of the edge kept), REVERSED where it goes
++  // into that band. The band lies between the contact and the spine: on the
++  // side of the contact, across it in N (N's normal crossed with the spine's
++  // tangent), that the spine's point lies on. (Taken from the edge's
++  // tangent as it runs in N, the transition came out the wrong way round on
++  // an edge running forwards in N: the half torus' notch 2e-5 clear of the
++  // seam, its cut on the torus running up from the notch's vertex, kept the
++  // stretch under the chamfer and lost the rest, mitcad#3784; with the notch
++  // 1e-5 clear, mitcad#3782's case, the cut runs the other way in its face.)
+   BRepAdaptor_Curve aCurve(aBest);
+   gp_Pnt            aPe;
+   gp_Vec            aTe;
+   aCurve.D1(aBestW, aPe, aTe);
+-  if (aBest.Orientation() == TopAbs_REVERSED)
+-  {
+-    aTe.Reverse();
+-  }
+   double                     u = 0., v = 0.;
+   GeomAPI_ProjectPointOnSurf aOnFace(aPe, BRep_Tool::Surface(aFace));
+   if (!aOnFace.IsDone() || aOnFace.NbPoints() == 0)
+@@ -6254,7 +6262,16 @@ static bool ChFi3d_SeamEndOntoEdge(const occ::handle<ChFiDS_SurfData>& theSD,
+   {
+     aN.Reverse();
+   }
+-  const TopAbs_Orientation aTr = aN.Crossed(aTe).Dot(theTs) < 0. ? TopAbs_REVERSED : TopAbs_FORWARD;
++  const gp_Vec aAcross = aN.Crossed(theTs);
++  const double aBandSide = aAcross.Dot(gp_Vec(aP, thePs));
++  const double aEdgeSide = aAcross.Dot(aTe);
++  if (std::abs(aBandSide) <= Precision::Confusion() * aAcross.Magnitude()
++      || std::abs(aEdgeSide) <= Precision::Angular() * aAcross.Magnitude() * aTe.Magnitude())
++  {
++    // (The spine on the contact, or the edge along it: no side to keep.)
++    return false;
++  }
++  const TopAbs_Orientation aTr = (aBandSide > 0.) == (aEdgeSide > 0.) ? TopAbs_REVERSED : TopAbs_FORWARD;
+   const bool               aHasVector = aCP.HasVector();
+   const gp_Vec             aVector    = aHasVector ? aCP.Vector() : gp_Vec();
+   const double             aParam     = aCP.Parameter();
+@@ -8330,7 +8347,7 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         gp_Pnt aPs;
+         gp_Vec aTs;
+         Spine->D1(lastedlastp, aPs, aTs);
+-        fini = ChFi3d_SeamEndOntoEdge(ref, false, Spine, aTs, DStr, tolapp3d);
++        fini = ChFi3d_SeamEndOntoEdge(ref, false, Spine, aPs, aTs, DStr, tolapp3d);
+       }
+       if (!fini && Guide.IsPeriodic() && ((wl - Last) < Guide.Period() * 1.e-3))
+       {
+@@ -8445,7 +8462,7 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+         gp_Pnt aPs;
+         gp_Vec aTs;
+         Spine->D1(Spine->FirstParameter(1), aPs, aTs);
+-        fini = ChFi3d_SeamEndOntoEdge(ref, true, Spine, -aTs, DStr, tolapp3d);
++        fini = ChFi3d_SeamEndOntoEdge(ref, true, Spine, aPs, -aTs, DStr, tolapp3d);
+       }
+       complete = false;
+       Last     = wf;

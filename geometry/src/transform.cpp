@@ -808,9 +808,11 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
     namer.carry_open_edges(*operation, shape, copy ? &*copy : nullptr, rename);
     namer.finish();
     // A similarity moves the geometry exactly and keeps the shape as valid
-    // as it was, so its result is not checked (the copies of a pattern
-    // need not be checked one by one: the check was four fifths of their
-    // time). A shape OCCT's checker finds invalid (an imported body whose
+    // as it was (a mirror too: the OCCT port's patch 3897 gives a face's
+    // turned-over copy its wires' edges in the reverse order, so the checker
+    // walks them as the original's, mitcad#3897), so its result is not
+    // checked (the copies of a pattern need not be checked one by one: the
+    // check was four fifths of their time). A shape OCCT's checker finds invalid (an imported body whose
     // shell is not connected) is moved as it is, not refused (mitcad#537:
     // Reorient Design's Move of such a body and its occurrences'
     // placements failed). Only a general affine map can break a shape.

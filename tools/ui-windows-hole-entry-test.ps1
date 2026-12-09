@@ -13,8 +13,11 @@
 #   2. Floating: the dimensions in the view take typed values. Distance
 #      2's value clicked, 25 typed and Esc: the box closes and 20 is back.
 #      Depth's value clicked, 12 and Enter: Depth is 12 and the preview
-#      follows. Depth's again, "abc": the box turns to the error colour,
+#      follows. Depth's again, "12 +": the box turns to the error colour,
 #      Enter is refused (the box stays, the command too), Esc puts 12 back.
+#      (A text that is no value and no name: since mitcad#3828 the box has
+#      the panel field's parameter list, where an unknown name and Enter
+#      add a user parameter, as in every value field, mitcad#1723.)
 #      Depth's again, 10 and Enter. OK makes the hole 15 and 20 from the
 #      edges, 10 across and 10 deep.
 #   3. Floating (mitcad#1285): Hole at the top face's center, 10 across;
@@ -121,15 +124,15 @@ if ((Logged-SinceMark 'Done Hole') -or (Logged-SinceMark 'Added 1 hole')) { Ui-F
 Ui-Mark
 Ui-Step "Depth's value again"            { Ui-ClickLogged 'Value box Hole depth' }
 Ui-ExpectNew 'Value box Hole depth opened: 12' 'the box opens with 12'
-Ui-Step 'type abc'                       { Ui-Type 'abc' }
+Ui-Step 'type 12 +'                      { Ui-Type '12 +' }
 Ui-ExpectNew 'Value box Hole depth invalid' 'the box shows the error' 30
 Ui-Mark
 Ui-Step 'Enter'                          { Ui-Key 'Return' }
-Ui-ExpectNew 'Value box Hole depth refused: abc' 'Enter refused'
+Ui-ExpectNew 'Value box Hole depth refused: 12 +' 'Enter refused'
 Ui-Sync
 if ((Logged-SinceMark 'Value box Hole depth closed') -or (Logged-SinceMark 'Done Hole') -or
     (Logged-SinceMark 'Added 1 hole')) {
-  Ui-Fail 'Enter closed the box or ended the command with abc'
+  Ui-Fail 'Enter closed the box or ended the command with 12 +'
 }
 Write-Host 'ok   the box stays open'
 Ui-Mark

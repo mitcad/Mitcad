@@ -1,0 +1,128 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepTools_Modifier: the new copy of each wire of a face the modification
+turns over (a mirror) takes its edges in the reverse order, so a mirrored
+copy's wires are walked as the original's are (mitcad#3897).
+
+A mirror turns each face over (BRepTools_TrsfModification sets RevFace for
+a transform with a negative determinant), so each of its wires is
+traversed the other way round; the copies kept the original's order of
+edges. The first edge of a wire is where BRepTools_WireExplorer and the
+checker's orientation walk (BRepCheck_Wire::Orientation) begin, from its
+start, which the turn moved to the edge's other end. A wire through a
+vertex more than once is loops touching there: at that vertex both take
+the sharpest turn, which closes the loop they are in, and go on to the
+next loop only where it touches the closed one. Where the loops touch at
+one vertex in the face's parameters and at another only across a periodic
+surface's seam, a walk that closes its first loop at the second finds only
+the seam's other side left, a whole period away: the original's walk got
+through, its mirror image's, beginning at the other end of the same edge,
+did not (BRepCheck_UnorientableShape on the face, BRepCheck_NotClosed on
+its wire, the explorer's order not closed in the parameters).
+
+Now Rebuild, for a face whose new boundary runs the other way round
+(RevFace and RevWires not both or neither), puts the edges of its wires'
+new copies in the reverse order before it adds them (a wire the
+modification left as it was, or one already added to another face, is
+kept): the same sub-shapes with their orientations and locations, the
+wire's location, orientation and flags kept. The copy's wire is then the
+original's traversed backwards from the same vertex.
+
+The case: a reported chain link's boss, a circle extruded from the link,
+notched by a plane whose ellipse meets the boss's rim at one point tangent
+to it: its side face is one wire through that point twice and up and down
+the seam. The link mirrored in any plane was not valid, and its join with
+its mirror image kept the faulty face; now both are valid.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3897.
+
+diff --git a/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx b/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx
+index dd95526e..9911882f 100644
+--- a/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx
++++ b/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx
+@@ -47,6 +47,7 @@
+ #include <Geom_Surface.hxx>
+ 
+ static void SetShapeFlags(const TopoDS_Shape& theInSh, TopoDS_Shape& theOutSh);
++static void ReverseOrderOfSubShapes(TopoDS_Shape& theShape);
+ 
+ //=================================================================================================
+ 
+@@ -240,6 +241,8 @@ bool BRepTools_Modifier::Rebuild(const TopoDS_Shape&                        S,
+     return !S.IsSame(result);
+   }
+   bool               rebuild = false, RevWires = false;
++  // A face whose new boundary runs the other way round (mitcad#3897).
++  bool isRevTraversal = false;
+   TopAbs_Orientation ResOr = TopAbs_FORWARD;
+   BRep_Builder       B;
+   double             tol;
+@@ -256,6 +259,7 @@ bool BRepTools_Modifier::Rebuild(const TopoDS_Shape&                        S,
+       {
+         const NewSurfaceInfo& aNSinfo = myNSInfo(TopoDS::Face(S));
+         RevWires                      = aNSinfo.myRevWires;
++        isRevTraversal                = aNSinfo.myRevFace != aNSinfo.myRevWires;
+         B.MakeFace(TopoDS::Face(result),
+                    aNSinfo.mySurface,
+                    aNSinfo.myLoc.Predivided(S.Location()),
+@@ -383,6 +387,22 @@ bool BRepTools_Modifier::Rebuild(const TopoDS_Shape&                        S,
+ 
+   if (rebuild)
+   {
++    if (isRevTraversal)
++    {
++      // The face's boundary is traversed the other way round (a mirror):
++      // its wires' new copies take their edges in the reverse order, so a
++      // copy is walked as the original is, from the same vertex backwards
++      // (mitcad#3897).
++      for (it.Initialize(S, false); it.More(); it.Next())
++      {
++        TopoDS_Shape& aNewWire = myMap(it.Value());
++        if (aNewWire.ShapeType() == TopAbs_WIRE && !aNewWire.IsSame(it.Value())
++            && aNewWire.Free())
++        {
++          ReverseOrderOfSubShapes(aNewWire);
++        }
++      }
++    }
+     TopAbs_Orientation orient;
+     for (it.Initialize(S, false); it.More(); it.Next())
+     {
+@@ -841,6 +861,35 @@ static void SetShapeFlags(const TopoDS_Shape& theInSh, TopoDS_Shape& theOutSh)
+   theOutSh.Convex(theInSh.Convex());
+ }
+ 
++//=======================================================================
++// function : ReverseOrderOfSubShapes
++// purpose  : (mitcad#3897) replaces theShape, a new shape of this
++//           modifier not yet added to another one, by the same shape with
++//           its sub-shapes in the reverse order: the same sub-shapes with
++//           the same orientations and locations, its own location,
++//           orientation and flags kept.
++//=======================================================================
++static void ReverseOrderOfSubShapes(TopoDS_Shape& theShape)
++{
++  NCollection_List<TopoDS_Shape> aSubShapes;
++  for (TopoDS_Iterator anIt(theShape, false, false); anIt.More(); anIt.Next())
++  {
++    aSubShapes.Prepend(anIt.Value());
++  }
++  TopoDS_Shape aReversed = theShape.EmptyCopied();
++  aReversed.Location(TopLoc_Location(), false);
++  aReversed.Orientation(TopAbs_FORWARD);
++  BRep_Builder aBuilder;
++  for (NCollection_List<TopoDS_Shape>::Iterator anIt(aSubShapes); anIt.More(); anIt.Next())
++  {
++    aBuilder.Add(aReversed, anIt.Value());
++  }
++  SetShapeFlags(theShape, aReversed);
++  aReversed.Location(theShape.Location(), false);
++  aReversed.Orientation(theShape.Orientation());
++  theShape = aReversed;
++}
++
+ bool BRepTools_Modifier::IsMutableInput() const
+ {
+   return myMutableInput;

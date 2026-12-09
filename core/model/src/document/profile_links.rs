@@ -208,6 +208,7 @@ impl<K: Kernel> Document<K> {
             .unwrap_or_else(|| stored.clone());
         frozen.projections.clear();
         frozen.assembly_projections.clear();
+        frozen.unlinked_projections.clear();
         frozen.plane = SketchPlane::Xy;
         frozen.plane_link = None;
         frozen.origin = None;

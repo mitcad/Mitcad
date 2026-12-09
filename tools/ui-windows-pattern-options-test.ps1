@@ -157,7 +157,7 @@ $solidCreate = 'Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web
   ' | - | Hole | Cell Grid | Thread' +
   ' | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe' +
   ' | - | Pattern > [Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points | Table Pattern] | Mirror | Thicken | Midsurface | Boundary Fill' +
-  ' | - | Curves > [Helix | Intersection Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve]' +
+  ' | - | Curves > [Helix | Intersection Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve]' +
   ' | - | Plastic Feature | Envelope | Form | Flex' +
   ' | - | Machine Elements > [Gear | Gear Pair | Pulley | Belt Drive | Bearing'
 Ui-Mark

@@ -119,7 +119,8 @@ int surfaceCurvesGroupTests() {
   }
   CHECK(solidCurves == (QStringList{QStringLiteral("solid.helix"), QStringLiteral("solid.intersection_curve"),
                                     QStringLiteral("solid.helix_curve"), QStringLiteral("solid.equation_curve"),
-                                    QStringLiteral("solid.isoparametric_curve"), QStringLiteral("solid.blend_curve")}));
+                                    QStringLiteral("solid.isoparametric_curve"), QStringLiteral("solid.blend_curve"),
+                                    QStringLiteral("solid.composite_curve")}));
   // The Surface tab's Create and Modify keep their commands.
   CHECK(idsOf(layout.entries(QStringLiteral("SURFACE/CREATE"))).first() == QStringLiteral("sketch.create"));
   CHECK(!idsOf(layout.entries(QStringLiteral("SURFACE/CREATE"))).contains(QStringLiteral("surface.curve_on_face")));

@@ -2730,3 +2730,36 @@ fn a_perpendicular_plane_without_angle_or_reference_is_saved_without_them() {
     loaded.recompute();
     assert_eq!(loaded.to_json(), saved);
 }
+
+/// Point at the Average of Points (mitcad#3969): the centroid of the
+/// points, whatever their order, following them; fewer than two points are
+/// refused.
+#[test]
+fn a_point_at_the_average_of_points_follows_them() {
+    let mut doc = block();
+    let corner_uid = construct(
+        &mut doc,
+        "construction_point",
+        json!({"type": "two_edges", "line1": edge(&top(), &side(FRONT)),
+               "line2": edge(&side(LEFT), &side(FRONT))}),
+    );
+    let corner = query(&doc, json!({"query": "datum", "uid": corner_uid}));
+    assert_near(&corner["point"], [0.0, 0.0, 20.0]);
+    let average = point(
+        &mut doc,
+        json!({"type": "average", "points": [
+            {"point": [6.0, 0.0, 0.0]}, "origin", corner_uid]}),
+    );
+    assert_near(&average["point"], [2.0, 0.0, 20.0 / 3.0]);
+    let saved = doc.to_json();
+    assert!(saved.contains("\"average\""), "{saved}");
+    let mut loaded = Document::from_json(&saved, GeoKernel::default()).unwrap();
+    loaded.recompute();
+    assert_eq!(loaded.to_json(), saved);
+    let error = command_error(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "construction_point",
+               "definition": {"type": "average", "points": ["origin"]}}}),
+    );
+    assert!(error.contains("two or more points"), "{error}");
+}

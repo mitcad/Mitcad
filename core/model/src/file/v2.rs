@@ -241,6 +241,10 @@ struct FileOut<'a> {
     // The assembly's saved Positions (mitcad#3395), when there are any.
     #[serde(skip_serializing_if = "<[crate::assembly_positions::AssemblyPosition]>::is_empty")]
     assembly_positions: &'a [crate::assembly_positions::AssemblyPosition],
+    // The text formulas of component and body names (mitcad#3861), when
+    // there are any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_formulas: Option<Value>,
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -797,6 +801,7 @@ pub(super) fn save_with_conversation(
         sketch_angle_decimals: state.sketch_angle_decimals,
         sketch_angle_trim: state.sketch_angle_trim,
         assembly_positions: &state.assembly_positions,
+        name_formulas: state.name_formulas.to_json(),
         statistics,
         preview,
         conversation,
@@ -1179,7 +1184,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 67] = [
+const TOP_FIELDS: [&str; 68] = [
     "format",
     "version",
     "units",
@@ -1290,6 +1295,8 @@ const TOP_FIELDS: [&str; 67] = [
     "sketch_angle_trim",
     // The assembly's saved Positions (mitcad#3395).
     "assembly_positions",
+    // The text formulas of component and body names (mitcad#3861).
+    "name_formulas",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -2291,6 +2298,18 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             ));
         }
     }
+    // The text formulas of component and body names (mitcad#3861): each
+    // one that parses; the names are as saved, the formulas only follow
+    // the next change of what they read.
+    let name_formulas = match top.remove("name_formulas") {
+        None | Some(Value::Null) => crate::document::NameFormulas::default(),
+        Some(value) => crate::document::NameFormulas::from_json(value).map_err(|e| {
+            damaged(
+                "the formulas of component and body names are damaged".to_owned(),
+                e,
+            )
+        })?,
+    };
     // Drawings (mitcad#707): definitions only; their views are projected
     // when they are asked for, so one whose subject is gone loads and says
     // why.
@@ -2879,6 +2898,14 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.sketch_angle_decimals = sketch_angle_decimals;
     state.sketch_angle_trim = sketch_angle_trim;
     state.assembly_positions = assembly_positions;
+    for uid in name_formulas.components.keys() {
+        if !uid.is_root() && state.assembly.component(*uid).is_none() {
+            return Err(invalid(format!(
+                "name_formulas: there is no component {uid}"
+            )));
+        }
+    }
+    state.name_formulas = name_formulas;
     state.prune_construction_sets();
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {
@@ -3004,6 +3031,10 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.bindings.occurrence_visible_when = occurrence_visible_when;
     if !renamed.is_empty() {
         state.edit_binding_texts(|text| *text = rename_names(text, &renamed));
+        // And the formulas of names (mitcad#3861).
+        state
+            .name_formulas
+            .edit_texts(|text| *text = rename_names(text, &renamed));
     }
     free_library_appearance_ids(&mut state, &mut warnings);
     state.settle_bindings();

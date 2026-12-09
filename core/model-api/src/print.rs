@@ -38,6 +38,11 @@ use mitcad_model::internal::document::check_min_radius_limit;
 use mitcad_model::{FaceName, MinRadiusAnalysis};
 // Thickness Analysis (mitcad#2639).
 use mitcad_model::{ThicknessAnalysis, ThicknessScale, check_thickness_limits};
+// Symmetry Check (mitcad#3867).
+use mitcad_model::kernel::{FaceSymmetry, SymmetryClass};
+use mitcad_model::{
+    DEFAULT_SYMMETRY_TOLERANCE, SymmetryAnalysis, SymmetryPlaneMode, check_symmetry_tolerance,
+};
 
 fn default_angle() -> f64 {
     print_analysis::DEFAULT_ANGLE
@@ -1479,6 +1484,232 @@ impl<K: Kernel> ThicknessOps<K> for Document<K> {
         });
         WallSpot::write(thinnest.as_ref(), "thinnest", &mut answer);
         WallSpot::write(thickest.as_ref(), "thickest", &mut answer);
+        Ok(answer)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Symmetry Check (mitcad#3867): `symmetry_check`, each face of solid bodies
+// by how its mirror image in a plane lies on the same body's faces, decided
+// on the exact faces (`Kernel::symmetry_faces`); the areas are the faces'
+// triangles as Print Analysis meshes them, the classes drawn with them.
+
+fn default_symmetry_tolerance() -> f64 {
+    DEFAULT_SYMMETRY_TOLERANCE
+}
+
+/// `symmetry_check`: the fields of a symmetry check's definition, and the
+/// mesh's deviation and whether the triangles are wanted.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SymmetryQuery {
+    /// Empty for every solid body at the marker.
+    #[serde(default)]
+    bodies: Vec<BodyUid>,
+    #[serde(default)]
+    mode: SymmetryPlaneMode,
+    references: Vec<GeomRef>,
+    #[serde(default)]
+    occurrences: Vec<Option<mitcad_model::features::OccurrencePath>>,
+    /// mm.
+    #[serde(default = "default_symmetry_tolerance")]
+    tolerance: f64,
+    #[serde(default)]
+    deviation: Option<f64>,
+    /// Each class' triangles per body; false answers the faces and areas
+    /// only.
+    #[serde(default = "default_triangles")]
+    triangles: bool,
+}
+
+/// The symmetry classes in the answers' words, in their order.
+const SYMMETRY_CLASSES: [SymmetryClass; 3] = [
+    SymmetryClass::Symmetric,
+    SymmetryClass::Asymmetric,
+    SymmetryClass::Unique,
+];
+
+/// The areas and shares of the classes, `<class>_area` and
+/// `<class>_share`, with `area`: the class areas add up to it.
+fn symmetry_areas(value: &mut Value, area: f64, areas: [f64; 3]) {
+    value["area"] = json!(area);
+    for (class, part) in SYMMETRY_CLASSES.iter().zip(areas) {
+        value[format!("{}_area", class.name())] = json!(part);
+        value[format!("{}_share", class.name())] =
+            json!(if area > 0.0 { part / area } else { 0.0 });
+    }
+}
+
+/// The area of a triangle of 9 numbers.
+fn triangle_area(t: &[f64; 9]) -> f64 {
+    let u = [t[3] - t[0], t[4] - t[1], t[5] - t[2]];
+    let v = [t[6] - t[0], t[7] - t[1], t[8] - t[2]];
+    0.5 * mitcad_vec3::norm(mitcad_vec3::cross(u, v))
+}
+
+/// One body's faces classed, their triangles (design coordinates) and the
+/// class areas.
+fn symmetry_of<K: Kernel>(
+    doc: &Document<K>,
+    body: &PrintBody<'_, K::Shape>,
+    classes: &[FaceSymmetry],
+    tolerance: &MeshTolerance,
+) -> Result<Value, String> {
+    let kernel = doc.kernel();
+    let mesh = kernel
+        .triangle_mesh_faces(body.shape, tolerance)
+        .map_err(|e| format!("{}: {e}", body.name))?;
+    let placed = print_analysis::placed(&mesh.mesh, &body.placement);
+    // Names by the faces' order; none known without them.
+    let infos = kernel.faces(body.shape).unwrap_or_default();
+    let class_of = |face: usize| classes.iter().find(|f| f.face == face).map(|f| f.class);
+    let slot = |class: SymmetryClass| {
+        SYMMETRY_CLASSES
+            .iter()
+            .position(|c| *c == class)
+            .unwrap_or(2)
+    };
+    let mut face_areas = vec![0.0; classes.iter().map(|f| f.face + 1).max().unwrap_or(0)];
+    let mut triangles: [Vec<[f64; 9]>; 3] = Default::default();
+    let mut areas = [0.0; 3];
+    for (t, face) in mesh.faces.iter().enumerate() {
+        let Ok(face) = usize::try_from(*face) else {
+            continue;
+        };
+        let Some(class) = class_of(face) else {
+            continue;
+        };
+        let flat = print_analysis::flat(&placed, t);
+        let area = triangle_area(&flat);
+        if let Some(sum) = face_areas.get_mut(face) {
+            *sum += area;
+        }
+        areas[slot(class)] += area;
+        triangles[slot(class)].push(flat);
+    }
+    let faces: Vec<Value> = classes
+        .iter()
+        .map(|f| {
+            json!({
+                "face": infos.get(f.face).and_then(|info| info.names.first()),
+                "class": f.class.name(),
+                "area": face_areas.get(f.face).copied().unwrap_or(0.0),
+            })
+        })
+        .collect();
+    let symmetric =
+        !classes.is_empty() && classes.iter().all(|f| f.class == SymmetryClass::Symmetric);
+    let [symmetric_t, asymmetric_t, unique_t] = triangles;
+    let mut value = json!({
+        "faces": faces,
+        "symmetric": symmetric,
+        "triangles": {
+            "symmetric": symmetric_t,
+            "asymmetric": asymmetric_t,
+            "unique": unique_t,
+        },
+    });
+    symmetry_areas(&mut value, areas.iter().sum(), areas);
+    Ok(value)
+}
+
+/// The document's method of Symmetry Check, as an extension trait
+/// (mitcad#777).
+pub(super) trait SymmetryOps<K: Kernel> {
+    /// `symmetry_check`: the plane (design coordinates) and the tolerance,
+    /// per body its faces' classes and areas, each class' area and share,
+    /// whether it is symmetric within the tolerance and each class'
+    /// triangles, and the same areas, shares and status over all the
+    /// bodies; or why it cannot be answered (`error`, in words).
+    fn symmetry_check_json(&self, query: &SymmetryQuery) -> Result<Value, ApiError>;
+}
+
+impl<K: Kernel> SymmetryOps<K> for Document<K> {
+    fn symmetry_check_json(&self, query: &SymmetryQuery) -> Result<Value, ApiError> {
+        check_symmetry_tolerance(query.tolerance).map_err(ApiError)?;
+        let tolerance = print_tolerance(query.deviation)?;
+        let uids: Vec<BodyUid> = if query.bodies.is_empty() {
+            self.bodies()
+                .iter()
+                .filter(|body| {
+                    !self
+                        .kernel()
+                        .body_kind(body.shape)
+                        .is_ok_and(|kind| kind != mitcad_model::exchange::BodyKind::Solid)
+                })
+                .map(|body| body.uid)
+                .collect()
+        } else {
+            query.bodies.clone()
+        };
+        if uids.is_empty() {
+            return Ok(json!({"error": "there is no solid body to check"}));
+        }
+        let bodies = match self.print_bodies(&uids) {
+            Ok(bodies) => bodies,
+            Err(error) => return Ok(json!({"error": error})),
+        };
+        let def = SymmetryAnalysis {
+            bodies: uids,
+            mode: query.mode,
+            references: query.references.clone(),
+            occurrences: query.occurrences.clone(),
+            tolerance: query.tolerance,
+        };
+        let plane = match self.symmetry_plane(&def) {
+            Ok(plane) => plane,
+            Err(error) => return Ok(json!({"error": error})),
+        };
+        let settings = json!({"plane": plane.json(), "tolerance": query.tolerance});
+        let mut results = Vec::with_capacity(bodies.len());
+        let (mut area, mut areas) = (0.0, [0.0; 3]);
+        let mut symmetric = true;
+        for body in &bodies {
+            self.print_stop()?;
+            let classes =
+                match self.symmetry_classes(body.uid, &body.placement, &plane, query.tolerance) {
+                    Ok(classes) => classes,
+                    Err(error) => {
+                        self.print_stop()?;
+                        return Ok(json!({"error": format!("{}: {error}", body.name)}));
+                    }
+                };
+            self.print_stop()?;
+            let key = result_key("symmetry-check-v1", body, &tolerance, &settings);
+            let value = match self.print_cache().result(key) {
+                Some(value) => value,
+                None => {
+                    let value = match symmetry_of(self, body, &classes, &tolerance) {
+                        Ok(value) => value,
+                        Err(error) => return Ok(json!({"error": error})),
+                    };
+                    let value = Arc::new(value);
+                    self.print_cache().keep_result(key, Arc::clone(&value));
+                    value
+                }
+            };
+            area += value["area"].as_f64().unwrap_or_default();
+            for (class, sum) in SYMMETRY_CLASSES.iter().zip(areas.iter_mut()) {
+                *sum += value[format!("{}_area", class.name())]
+                    .as_f64()
+                    .unwrap_or_default();
+            }
+            symmetric &= value["symmetric"].as_bool().unwrap_or(false);
+            let mut value = named(&value, body);
+            if !query.triangles
+                && let Some(fields) = value.as_object_mut()
+            {
+                fields.remove("triangles");
+            }
+            results.push(value);
+        }
+        let mut answer = json!({
+            "plane": plane.json(),
+            "tolerance": query.tolerance,
+            "bodies": results,
+            "symmetric": symmetric,
+        });
+        symmetry_areas(&mut answer, area, areas);
         Ok(answer)
     }
 }

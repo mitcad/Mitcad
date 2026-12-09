@@ -32,6 +32,36 @@
 //! curves and points the design no longer has in the same way. A file that
 //! cannot be read leaves everything as it was, with a line. No body is
 //! made for any of it.
+//!
+//! A design with bodies that shows sketches or construction geometry
+//! (mitcad#3800, GitHub #1313: a skeleton of named surfaces and the
+//! sketches and planes they are built on) is linked the same way when it
+//! comes in flat (its root's own features, or its one component's, with
+//! no components placed in it): its bodies come into the base feature
+//! with their names there (mitcad#3623), and its sketches and
+//! construction features after it as above, so that inserting it and
+//! reading a link made before it had bodies give the same linked
+//! features. "Shows" is the light bulb: one of them is shown in the
+//! design, by its light bulb or by default (a construction feature, a
+//! sketch no feature uses). A part whose sketches are all used by its
+//! features and hidden, a design with components and chosen parts link
+//! their bodies only, as before. Each linked feature keeps the light bulb
+//! it has in the design: a sketch the design hides because its features
+//! use it comes in hidden.
+//!
+//! A plain link of such a design, made while it showed none of them
+//! (mitcad#3874), takes them when the design is read again and shows one:
+//! Update Link, Update All Links, opening the design and Edit in Place read
+//! it as a fresh insert reads it, its bodies keeping their numbers, names
+//! and what was set on them here, so that it ends up as a fresh insert of
+//! the design. A link of one with bodies whose file cannot be read says
+//! that its bodies, sketches and construction geometry are kept.
+//!
+//! So does a plain link made before mitcad#3800 of a design that showed
+//! them already (mitcad#3920, GitHub #1313): opening the design, Update
+//! Link and Update All Links read its unchanged file for them. Choosing the
+//! whole design again instead of chosen parts (`set_link_parts`) links it
+//! with them at once, as a fresh insert does.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -42,8 +72,8 @@ use crate::assembly::{ExternalLink, LinkReferences, LinkTop, LinkedReference};
 use crate::datum::Datum;
 use crate::features::construction::{AxisDefinition, PlaneDefinition, PointDefinition};
 use crate::features::{
-    ConstructionAxisDef, ConstructionPlaneDef, ConstructionPointDef, FeatureDef, FeatureEntry,
-    FrameDef, SketchDef, SketchOutput, SketchPlane,
+    BaseBody, ConstructionAxisDef, ConstructionPlaneDef, ConstructionPointDef, FeatureDef,
+    FeatureEntry, FrameDef, SketchDef, SketchOutput, SketchPlane,
 };
 use crate::ids::{BodyUid, ComponentUid, EntityUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -112,6 +142,83 @@ fn bodyless(source: &DocState) -> bool {
             def => def.info().creates_bodies(),
         });
     !makes_bodies && active.iter().any(|f| !f.suppressed && is_reference(&f.def))
+}
+
+/// Whether a design shows a sketch or construction feature (mitcad#3800):
+/// one before the marker on, not suppressed, whose light bulb is on or
+/// which is shown by default.
+fn shows_references(source: &DocState) -> bool {
+    let used = source.used_sketches();
+    let active = &source.features[..source.marker.min(source.features.len())];
+    active
+        .iter()
+        .filter(|f| !f.suppressed && is_reference(&f.def))
+        .any(|f| source.feature_shown(f, &used) == Some(true))
+}
+
+/// Whether a design comes in flat (mitcad#3800): no component placed in
+/// its root, or, read as its one component `top` (mitcad#2429), none
+/// placed in that.
+fn flat(source: &DocState, top: Option<&LinkTop>) -> bool {
+    match top {
+        Some(top) => source.assembly.children(top.component).next().is_none(),
+        None => !super::link_tree::has_components(source),
+    }
+}
+
+/// How the plain link `link` (the whole design's bodies only) of the design
+/// `source` is read with its sketches and construction geometry
+/// (mitcad#3874): Some(None) with the design's root, Some(its one
+/// component) when the link was made as that (mitcad#2429) and the design
+/// keeps that shape; None for a link that is not plain (chosen parts, an
+/// envelope, a board, linked with its components or options, already with
+/// its sketches).
+fn plain_link_top(link: &ExternalLink, source: &DocState) -> Option<Option<LinkTop>> {
+    if link.references.is_some()
+        || link.parts.is_some()
+        || link.envelope.is_some()
+        || link.board.is_some()
+    {
+        return None;
+    }
+    match &link.tree {
+        None => Some(None),
+        // Its one component linked with nothing placed in it: no
+        // component, occurrence or joint of its own.
+        Some(tree)
+            if tree.top.is_some()
+                && tree.options.is_none()
+                && tree.components.is_empty()
+                && tree.occurrences.is_empty()
+                && tree.features.is_empty()
+                && tree.envelopes.is_empty() =>
+        {
+            super::link_tree::top_now(tree, source).map(Some)
+        }
+        Some(_) => None,
+    }
+}
+
+/// Whether the plain link `link` of the design `source` takes the design's
+/// sketches and construction geometry when it is read
+/// ([`Document::plain_link_mixed_read`]), by the design's features alone:
+/// it comes in flat and shows one. A file that has not changed since the
+/// link was made is read for it too (mitcad#3920: a link made before
+/// mitcad#3800 of a design that showed them already).
+pub(super) fn plain_link_switches(link: &ExternalLink, source: &DocState) -> bool {
+    plain_link_top(link, source)
+        .is_some_and(|top| flat(source, top.as_ref()) && shows_references(source))
+}
+
+/// The light bulb a feature of the design is linked with: its own when
+/// set, off when the design hides it by default (a sketch its features
+/// use, mitcad#3800), else none (shown).
+fn linked_bulb(source: &DocState, f: &FeatureEntry, used: &BTreeSet<FeatureUid>) -> Option<bool> {
+    source
+        .feature_visibility
+        .get(&f.uid)
+        .copied()
+        .or_else(|| (!DocState::shown_by_default(f, used)).then_some(false))
 }
 
 /// The transform of the design's root into the coordinates its sketches
@@ -191,6 +298,89 @@ impl<K: Kernel> Document<K> {
         self.reference_read(source, path, top, true)
     }
 
+    /// The design `source` (read from `path`, the images of its
+    /// appearances through `origin`) with bodies that shows sketches or
+    /// construction geometry, to link whole with them (mitcad#3800), read
+    /// as its one component `top` when given: its sketches and
+    /// construction geometry, its bodies and what the design gives them.
+    /// None when it does not come in flat, shows none or has none to link:
+    /// its bodies are linked as before.
+    pub(super) fn mixed_read(
+        &self,
+        source: &DocState,
+        path: &str,
+        top: Option<&LinkTop>,
+        origin: &super::copy::CopySource<'_>,
+    ) -> Result<Option<MixedRead>, ModelError> {
+        if !flat(source, top) || !shows_references(source) {
+            return Ok(None);
+        }
+        let read = self
+            .reference_read(source, path, top, false)?
+            .unwrap_or_default();
+        if read.items.is_empty() {
+            return Ok(None);
+        }
+        let (bodies, looks) = self.reference_bodies(source, path, top, origin)?;
+        Ok(Some(MixedRead {
+            read,
+            bodies,
+            looks,
+        }))
+    }
+
+    /// The plain link `link` (the whole design's bodies only) of a design
+    /// that now, read again as `source` (its appearances' images through
+    /// `origin`), shows sketches or construction geometry and comes in
+    /// flat (mitcad#3874): read whole with them as [`Self::mixed_read`]
+    /// reads a fresh insert, as its one component when the link was made
+    /// as that (mitcad#2429) and the design keeps that shape. None for a
+    /// link that is not plain (chosen parts, an envelope, a board, linked
+    /// with its components or options, already with its sketches) and for
+    /// a design that still shows none: it is read as before.
+    pub(super) fn plain_link_mixed_read(
+        &self,
+        link: &ExternalLink,
+        source: &DocState,
+        origin: &super::copy::CopySource<'_>,
+    ) -> Result<Option<MixedRead>, ModelError> {
+        let Some(top) = plain_link_top(link, source) else {
+            return Ok(None);
+        };
+        // A design that lost all its bodies comes with its sketches and
+        // construction geometry alone, as a fresh insert links it
+        // (mitcad#3537).
+        self.mixed_read(source, &link.path, top.as_ref(), origin)
+    }
+
+    /// The shown bodies of a design linked with its sketches and
+    /// construction geometry, in the coordinates they are read in (its one
+    /// component's when `top` is given), each recording where it comes
+    /// from (mitcad#3643), with what the design gives each.
+    fn reference_bodies(
+        &self,
+        source: &DocState,
+        path: &str,
+        top: Option<&LinkTop>,
+        origin: &super::copy::CopySource<'_>,
+    ) -> Result<(Vec<BaseBody>, Vec<super::linked_looks::SourceLook>), ModelError> {
+        let shapes = self.design_shapes_chosen(source, path, Some(origin), None)?;
+        let mut bodies = shapes.bodies;
+        // In the one component's coordinates, as the rest.
+        if let Some(top) = top {
+            let inverse = read_frame(Some(top));
+            for body in &mut bodies {
+                body.shape = self
+                    .kernel
+                    .transform_shape(&body.shape, &inverse, None)
+                    .map_err(|e| invalid(format!("{path}: {e}")))?;
+            }
+        }
+        let mut bodies = self.base_bodies(&bodies)?;
+        super::linked_faces::give_sources(&mut bodies, shapes.sources);
+        Ok((bodies, shapes.looks))
+    }
+
     /// The sketches and construction geometry of the design `source`, one
     /// evaluation (a cancel stops it). With `only_bodyless`, None when the
     /// evaluation leaves a body shown.
@@ -223,6 +413,7 @@ impl<K: Kernel> Document<K> {
         let mut places: HashMap<ComponentUid, Vec<(Vec<OccurrenceUid>, Transform)>> =
             HashMap::new();
         let mut items = Vec::new();
+        let used = source.used_sketches();
         let active = &source.features[..source.marker.min(source.features.len())];
         for f in active
             .iter()
@@ -268,7 +459,7 @@ impl<K: Kernel> Document<K> {
                     source: f.uid,
                     name: f.name.clone(),
                     def,
-                    visible: source.feature_visibility.get(&f.uid).copied(),
+                    visible: linked_bulb(source, f, &used),
                 });
             }
         }
@@ -310,25 +501,21 @@ impl<K: Kernel> Document<K> {
         let read = self
             .reference_read(source, &link.path, top.as_ref(), false)?
             .unwrap_or_default();
-        let shapes = self.design_shapes_chosen(source, &link.path, Some(origin), None)?;
-        let mut bodies = shapes.bodies;
-        // In the one component's coordinates, as the rest.
-        if let Some(top) = &top {
-            let inverse = read_frame(Some(top));
-            for body in &mut bodies {
-                body.shape = self
-                    .kernel
-                    .transform_shape(&body.shape, &inverse, None)
-                    .map_err(|e| invalid(format!("{}: {e}", link.path)))?;
-            }
-        }
+        let (bodies, looks) = self.reference_bodies(source, &link.path, top.as_ref(), origin)?;
         Ok(RereadLink {
-            bodies: self.base_bodies(&bodies)?,
-            looks: shapes.looks,
+            bodies,
+            looks,
             read,
             purchased: source.all_purchased_rows(),
         })
     }
+}
+
+/// [`Document::mixed_read`]'s answer.
+pub(super) struct MixedRead {
+    pub read: ReferenceRead,
+    pub bodies: Vec<BaseBody>,
+    pub looks: Vec<super::linked_looks::SourceLook>,
 }
 
 /// [`Document::reference_reread`]'s answer.
@@ -390,6 +577,16 @@ impl DocState {
             feature: uid,
             gone: false,
         })
+    }
+
+    /// Whether the base feature of the linked design `link` holds bodies
+    /// (mitcad#3874: one linked with its sketches and construction geometry
+    /// that has bodies too, whose lines name them).
+    pub(super) fn link_holds_bodies(&self, link: &ExternalLink) -> bool {
+        matches!(
+            self.entry(link.feature).map(|e| &e.def),
+            Some(FeatureDef::Base(base)) if !base.bodies.is_empty()
+        )
     }
 
     /// The features of this design outside `component` refer to.

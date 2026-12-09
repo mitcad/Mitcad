@@ -34,6 +34,9 @@ command view.right
 wait-idle
 command view.fit
 wait-idle
+# Leave the picks clear of the command card on a narrow view.
+wheel 50 50 -2
+wait-idle
 capture-model-number plate '{"query":"properties"}' total.volume
 expect-near ${plate} 2962.115008234622 1e-6 0.01
 expect-model-bodies 1 ${plate}

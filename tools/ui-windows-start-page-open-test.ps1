@@ -2,7 +2,7 @@
 # check-all sources: app/files/StartPage.cpp app/MainWindowStart.cpp app/WindowManager.cpp app/DocumentFrame.cpp
 # check-all sources: app/files/MainWindowFiles.cpp app/projects/MainWindowProjectsPanel.cpp app/framework/Ribbon.cpp
 # check-all sources: tools/ui-scripts/start-page-open.mitcad-ui tools/ui-scripts/start-page-open-card.mitcad-ui
-# check-all sources: tools/ui-scripts/start-page-open-fixture.mitcad-ui tools/cli
+# check-all sources: tools/ui-scripts/start-page-open-fixture.mitcad-ui tools/ui-scripts/start-page-open-two.mitcad-ui tools/cli
 # New Design and a recent design's card on the Start page show their design
 # (mitcad#3565, GitHub mitcad/Mitcad#1205: on Windows 11 in German the page
 # stayed and took no more clicks) in the build VM, as
@@ -14,6 +14,10 @@
 #   2. Floating, German: a card at launch, then New Design
 #      (start-page-open-card.mitcad-ui);
 #   3. Docked, English: as 1.
+#   4. Floating, German, and Docked, English: two recent designs
+#      double-clicked one after the other, each chosen again from Home, a
+#      tab closed and the last design closed (start-page-open-two.mitcad-ui,
+#      mitcad#3821, GitHub mitcad/Mitcad#1308).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-start-page-open-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -67,6 +71,12 @@ Ui-ExpectLog 'Paint check after the Start page was left: ' 'Floating, German: th
 Run-Script 'start-page-open-card' 'start-page-open-card.mitcad-ui' @('--chrome=floating', '--language', 'de')
 Ui-ExpectLog 'Start page chosen: open open-b.mitcad' 'Floating, German: a recent design at launch'
 
+# The reporter's sequence (mitcad#3821, GitHub mitcad/Mitcad#1308): two
+# designs from Recent designs, each chosen again, their tabs closed.
+Run-Script 'start-page-open-two' 'start-page-open-two.mitcad-ui' @('--chrome=floating', '--language', 'de')
+Ui-ExpectLog 'Start page left by an open of the design' 'Floating, German: a design chosen again shows its tab'
+Ui-ExpectLog 'Last design closed: Start page' 'Floating, German: the last design closed to the Start page'
+
 # The 3D view's attach that leaves the thread without a current OpenGL
 # context, as a failing wglMakeCurrent inside OCCT does on Intel graphics
 # (mitcad#3418, the reporter's graphics family): the Start page's
@@ -81,6 +91,8 @@ Remove-Item Env:LANG -ErrorAction SilentlyContinue
 Run-Script 'start-page-open-docked' 'start-page-open.mitcad-ui' @('--chrome=docked')
 Ui-ExpectLog 'Start page chosen: New Design' 'Docked: New Design chosen'
 Ui-ExpectLog 'Start page chosen: open open-b.mitcad' 'Docked: a recent design chosen in the new tab'
+Run-Script 'start-page-open-two-docked' 'start-page-open-two.mitcad-ui' @('--chrome=docked')
+Ui-ExpectLog 'Start page left by an open of the design' 'Docked: a design chosen again shows its tab'
 
 Remove-Item Env:MITCAD_START_PAGE -ErrorAction SilentlyContinue
 Remove-Item Env:MITCAD_TEST_INPUT -ErrorAction SilentlyContinue

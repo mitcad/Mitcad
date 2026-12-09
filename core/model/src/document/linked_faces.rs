@@ -280,9 +280,11 @@ impl<K: Kernel> Document<K> {
     /// Whether a linked design's bodies record no names of their faces in
     /// the design yet (mitcad#3643: a link saved before them): its next
     /// read of the unchanged file records them. A link shown by its
-    /// envelope, a board's and a design without bodies have none to record.
+    /// envelope and a board's have none to record; nor has a design without
+    /// bodies, while it has none (one linked with its sketches and
+    /// construction geometry records them since mitcad#3800).
     pub(super) fn link_lacks_face_names(&self, link: &ExternalLink) -> bool {
-        if link.envelope.is_some() || link.board.is_some() || link.references.is_some() {
+        if link.envelope.is_some() || link.board.is_some() {
             return false;
         }
         let features = std::iter::once(link.feature).chain(

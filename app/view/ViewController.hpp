@@ -16,6 +16,7 @@
 #include "../OcctViewer.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Selection.hpp"
+#include "TurntableAnimation.hpp"
 
 class QAction;
 class QActionGroup;
@@ -262,10 +263,16 @@ public:
   // for the file, the axis, the turn, the frames and the style
   // (TurntableDialog), then writes the frames through the turned camera
   // and the video by the FFmpeg program; logs "Turntable frame <i> of <n>:
-  // …" and "Turntable video saved <path>: <n> frames, <w> x <h> …".
+  // …" and "Turntable video saved <path>: <n> frames, <w> x <h> …". The
+  // frames can play an exploded view or a motion study too (mitcad#3840,
+  // turntableContent).
   void exportTurntable();
   // The window's selection (Export Turntable's selected axis).
   std::function<Selection()> currentSelection;
+  // The window's exploded views and motion studies, and their poses of the
+  // shown bodies, that Export Turntable plays in its frames (mitcad#3840,
+  // MainWindowTurntable.cpp).
+  TurntableContentHost turntableContent;
 
 signals:
   // Camera/background changed outside the non-modal Settings window.

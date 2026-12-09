@@ -38,6 +38,11 @@ public:
   QToolBar* attach(QMainWindow& window);
   // The windows that have a bar.
   int windowCount() const;
+  // A notice of a page, the Updates page of Preferences (mitcad#3838): it
+  // shows the row as the bars do for as long as it exists, shown and hidden
+  // with them, and its buttons act as a bar's. Not a window: windowCount()
+  // does not count it.
+  void attachNotice(UpdateNotice& notice);
 
   // The row's content, shown in every window (UpdateNotice says what each
   // one is).
@@ -78,8 +83,12 @@ private:
   void present(UpdateNotice& notice) const;
   void presentAll();
   void prune();
+  // A notice's buttons to the row's signals.
+  void connectNotice(UpdateNotice& notice);
 
   QList<Bar> m_bars;
+  // The pages' notices (attachNotice).
+  QList<QPointer<UpdateNotice>> m_pageNotices;
   Kind m_kind = Kind::Empty;
   bool m_shown = false;
   // The offer's rich text, or plain text.

@@ -1,0 +1,114 @@
+{
+  "format": "solidcraft/80",
+  "name": "Format 80 reference forms",
+  "units": "mm",
+  "params": [
+    {"name": "turn", "expr": "30 deg", "unit": "deg"}
+  ],
+  "features": [
+    {
+      "id": 1, "name": "Path", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [0.0, 0.0]},
+          {"id": "p2", "pos": [10.0, 0.0]},
+          {"id": "p3", "pos": [10.0, 5.0]},
+          {"id": "p4", "pos": [15.0, 5.0]},
+          {"id": "p5", "pos": [15.0, 15.0]},
+          {"id": "p6", "pos": [0.0, -10.0]},
+          {"id": "p7", "pos": [2.0, 9.0]}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2},
+          {"id": "a1", "type": "arc", "c": 3, "a": 2, "b": 4},
+          {"id": "l2", "type": "line", "a": 4, "b": 5},
+          {"id": "l3", "type": "line", "a": 1, "b": 6}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": 2, "name": "Across", "type": "construction_plane",
+      "plane": {"type": "square_to_line",
+        "line": {"type": "sketch_curve", "sketch": 1, "curve": "l1"},
+        "point": {"type": "point", "p": [4.0, 3.0, 2.0]}}
+    },
+    {
+      "id": 3, "name": "SquareX", "type": "construction_plane",
+      "plane": {"type": "square_to_line",
+        "line": {"type": "world", "axis": "X"},
+        "point": {"type": "point", "p": [7.0, 1.0, 1.0]}}
+    },
+    {
+      "id": 4, "name": "Middle", "type": "construction_point",
+      "def": {"type": "average", "points": [
+        {"type": "sketch_point", "sketch": 1, "point": "p1"},
+        {"type": "sketch_point", "sketch": 1, "point": "p2"},
+        {"type": "sketch_point", "sketch": 1, "point": "p7"}]}
+    },
+    {
+      "id": 5, "name": "Through", "type": "construction_plane",
+      "param_names": ["d1"],
+      "plane": {"type": "at_angle", "base": {"type": "origin", "name": "XY"},
+        "axis_origin": [0, 0, 5], "axis_dir": [1, 0, 0], "angle": "turn",
+        "through_axis": true}
+    },
+    {
+      "id": 6, "name": "FromLine", "type": "construction_plane",
+      "param_names": ["d2"],
+      "plane": {"type": "at_angle",
+        "base": {"type": "perpendicular",
+          "plane": {"type": "sketch_plane", "sketch": 1},
+          "line": {"type": "sketch_curve", "sketch": 1, "curve": "l1"}},
+        "axis_origin": [0, 0, 0], "axis_dir": [1, 0, 0], "angle": "20 deg",
+        "line": {"type": "sketch_curve", "sketch": 1, "curve": "l1"}}
+    },
+    {
+      "id": 7, "name": "Chained", "type": "construction_plane",
+      "param_names": ["d3"],
+      "plane": {"type": "along_path",
+        "path": {"type": "sketch_curve", "sketch": 1, "curve": "a1"},
+        "t": "0.5", "chain": true}
+    },
+    {
+      "id": 8, "name": "Lying", "type": "construction_plane",
+      "param_names": ["d4"],
+      "plane": {"type": "along_path",
+        "path": {"type": "sketch_curve", "sketch": 1, "curve": "a1"},
+        "t": "0.5", "lie_along": true}
+    },
+    {
+      "id": 9, "name": "ChainPoint", "type": "construction_point",
+      "param_names": ["d5"],
+      "def": {"type": "along_path",
+        "path": {"type": "sketch_curve", "sketch": 1, "curve": "l1"},
+        "t": "0.25", "chain": true}
+    },
+    {
+      "id": 10, "name": "Offsets", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [30.0, 0.0]},
+          {"id": "p2", "pos": [40.0, 0.0]},
+          {"id": "p3", "pos": [30.0, 2.0]},
+          {"id": "p4", "pos": [40.0, 2.0]}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2},
+          {"id": "l2", "type": "line", "a": 3, "b": 4}
+        ],
+        "offsets": [
+          {"id": "o1", "sources": ["l1"], "outputs": ["l2"], "distance": 2.0}
+        ],
+        "constraints": [
+          {"id": "k3", "type": "offset_distance", "output": "o1", "value": 2.0, "driven": true}
+        ]
+      }
+    }
+  ],
+  "next_id": 11
+}

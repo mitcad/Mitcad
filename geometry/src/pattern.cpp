@@ -49,6 +49,7 @@
 #include <TopoDS_Wire.hxx>
 #include <gp_Pln.hxx>
 
+#include "face_join.hpp"
 #include "history.hpp"
 #include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/cancel.hpp"
@@ -509,7 +510,9 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   // mitcad#2053), looked for in every union that is not empty or, without
   // `whole`, left pieces unused. Without `whole`, a union OCCT left pieces
   // of unused, an empty one, or one that misses a shape, is not named (it
-  // is not used).
+  // is not used). `kept`: the faces of the copies of the shapes the union
+  // was made of, which the union and its merge keep as they were where
+  // they change nothing on them (mitcad#3825, joined below).
   struct Fused {
     std::optional<detail::FaceNamer> merged;
     std::optional<detail::FaceNamer> plain;
@@ -519,6 +522,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     std::vector<Bnd_Box> unused;
     std::vector<std::size_t> missing;
     double tolerance = kTolerance; // of the checks of what it holds
+    ShapeMap kept;
   };
   const MaterialCheck material(shapes);
   const auto fused = [&](double fuzzy, bool whole) {
@@ -551,6 +555,9 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       throw std::runtime_error("the union failed");
     }
     Fused out;
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+      TopExp::MapShapes(copy.shape(i), TopAbs_FACE, out.kept);
+    }
     out.warned = fuse.HasWarnings();
     out.empty = material.empty(fuse.Shape());
     // Where the unused pieces are: the edges an alert lists beside its
@@ -629,9 +636,27 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     return candidate.empty || !candidate.missing.empty() ||
            (candidate.warned && candidate.plain && material.lost(candidate.plain->result()));
   };
+  // (mitcad#3825) The union taken of a candidate with its faces that lie
+  // on one surface and meet along an edge joined into one face, keeping
+  // all their names, as a boolean operation's are (boolean.cpp,
+  // detail::join_same_surfaces). OCCT's merge (SimplifyResult) is exact:
+  // planes whose normals differ by more than about 1e-12 rad, or lie more
+  // than 1e-7 mm apart, it leaves apart, and where its merge breaks the
+  // union the union is taken as OCCT left it, every face split where the
+  // shapes met: a Combine Join of a reported stand with the mirrored
+  // extrusion that extends it showed a line across its flat face where the
+  // two met. Only the groups of such faces that hold a face the
+  // union made or changed are joined: faces it kept as its shapes had them
+  // stay so (detail::join_same_surfaces_near), as after a local cut. A
+  // group whose joined face would not be valid stays apart, said in an
+  // information of the result. Real creases (normals more than 1e-9 rad
+  // apart), steps and gaps stay.
+  const auto finished = [](const Fused& candidate, const detail::FaceNamer& taken) {
+    return detail::join_same_surfaces_near(checked(taken.shape()), candidate.kept);
+  };
   Fused exact = fused(0.0, false);
   if (const detail::FaceNamer* taken = sound(exact)) {
-    return checked(taken->shape());
+    return finished(exact, *taken);
   }
   const bool wrong = exact.dropped || lost_in(exact);
   // (mitcad#1273) A union whose pieces OCCT left unused, or that lost
@@ -773,17 +798,20 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       // An exact union that is only invalid takes, as before, the first
       // valid one where no fuzzy value gives a sound one.
       ShapePtr valid;
+      ShapeMap valid_kept;
       for (const double step : steps) {
         try {
           const Fused fuzzy = fused(step, !wrong);
           if (const detail::FaceNamer* taken = sound(fuzzy)) {
-            return checked(taken->shape());
+            return finished(fuzzy, *taken);
           }
           if (!wrong && !valid && fuzzy.merged && fuzzy.missing.empty()) {
             if (detail::is_valid(fuzzy.merged->result()) && merged_holds(fuzzy)) {
               valid = checked(fuzzy.merged->shape());
+              valid_kept = fuzzy.kept;
             } else if (detail::is_valid(fuzzy.plain->result())) {
               valid = checked(fuzzy.plain->shape());
+              valid_kept = fuzzy.kept;
             }
           }
         } catch (const Cancelled&) {
@@ -793,7 +821,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         }
       }
       if (valid) {
-        return valid;
+        return detail::join_same_surfaces_near(valid, valid_kept);
       }
     }
     // A union OCCT left pieces of unused that no fuzzy value mends stands
@@ -813,7 +841,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     const detail::FaceNamer& taken =
         detail::is_valid(exact.merged->result()) && merged_holds(exact) ? *exact.merged : *exact.plain;
     detail::require_valid(taken.result(), "the union");
-    return checked(taken.shape());
+    return finished(exact, taken);
   } catch (const Cancelled&) {
     throw;
   } catch (...) {

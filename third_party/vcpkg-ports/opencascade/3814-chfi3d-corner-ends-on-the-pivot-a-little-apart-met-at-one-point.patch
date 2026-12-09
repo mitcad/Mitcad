@@ -1,0 +1,196 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the corner of two roundings whose ends on the pivot (the edge
+between their other faces at the corner) lie a little apart, their walls
+meeting a curved common face at different angles, meets them at one point
+of the pivot (mitcad#3814, after mitcad#3680 and mitcad#3749; MitCad Cloud
+report #1324).
+
+The case: the bundled font's t wrapped around a rod and raised 5 (text
+height 20), its top rim rounded whole. A ball touching the cap (radius
+R = 55 about the rod's axis) and a wall across the axis touches the wall at
+R - r from the axis; a ball touching the cap and a wall along the axis
+touches it at sqrt((R - r)^2 - r^2). At a corner between two such walls the
+two roundings' contacts on the walls reach the pivot about r^2 / 2(R - r)
+apart: 0.82e-3 at r = 0.3, 1.12e-3 at 0.35, over the ten tolerances (1e-3
+at the default 1e-4) within which the corners took them for one point.
+
+- ChFi3d_Builder::PerformTwoCornerbyInter, a mitre corner of two roundings
+  (both stripes on fillet spines, their ends AllSame; chamfers are left as
+  they were: a chamfered loop beside a torus' seam, the lab's case 3784,
+  came out not valid when they met at one point too) whose ends on the
+  pivot lie more than ten and at most a
+  hundred tolerances apart: where the two blends' intersection from their
+  contacts' crossing on the common face to their contacts' closest points on
+  the pivot is found, they meet there at one point of the pivot as within
+  ten tolerances, its tolerance covering both blends' ends (the gap, and
+  both ends in the point's box). Before, the small blend was cut by the big
+  one and an edge that short was added on the face at the end: from 0.35 the
+  t's three right-angled convex corners (the stem's top, the bar's right
+  end) came out unorientable (BRepCheck_UnorientableShape), the body not
+  valid. Corners whose stripes end OnSame (a kneecap after the intersection
+  fails) are unchanged. The mitre corners of a notch rounded over a small
+  torus' seam (the lab's cases 3304 and 3788, ends 5.6e-3 and 6.7e-3
+  apart) meet at one point too: valid as before, the volumes taken within
+  3e-7 of before.
+- ChFi3d_TwoCornerAcrossJoint (patch 3680), the foot rounding continued to
+  the pivot by its surface's extension: where the extension's contact
+  passes the hook rounding's end on the pivot farther than ten tolerances,
+  it is taken where it crosses the pivot (within ten tolerances), that
+  crossing within a hundred tolerances of the hook rounding's end; the
+  pivot point's tolerance covers the gap, as it covered the projection's
+  distance. Before, the extension's contact passed 1.03e-3 from that end at
+  0.35 and the corner was left to PerformMoreThreeCorner, which failed
+  ("Failed to get p-curve of edge").
+
+Upstream: new; corners whose ends on the pivot lie within ten tolerances,
+or more than a hundred apart, are unchanged.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index 3b0d3ca3..d0f1d4a6 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -35,6 +35,7 @@
+ #include <Geom2dAdaptor_Curve.hxx>
+ #include <Geom_BoundedCurve.hxx>
+ #include <Geom_Curve.hxx>
++#include <GeomAPI_ExtremaCurveCurve.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <Geom_Surface.hxx>
+ #include <GeomAdaptor_Curve.hxx>
+@@ -444,12 +445,43 @@ static bool ChFi3d_TwoCornerAcrossJoint(TopOpeBRepDS_DataStructure&       DStr,
+       }
+       const occ::handle<Geom_Curve> aIso = Ext->UIso(uv0.X());
+       GeomAPI_ProjectPointOnCurve   aProj(cpB.Point(), aIso);
+-      if (aProj.NbPoints() == 0 || aProj.LowerDistance() > 10. * tol3d
+-          || (extAtStart ? aProj.LowerDistanceParameter() >= uv0.Y() : aProj.LowerDistanceParameter() <= uv0.Y()))
++      double aGapP = aProj.NbPoints() > 0 ? aProj.LowerDistance() : Precision::Infinite();
++      double aUP   = aProj.NbPoints() > 0 ? aProj.LowerDistanceParameter() : 0.;
++      if (aGapP > 10. * tol3d)
++      {
++        // (The extension's contact crosses the pivot a little away from
++        // B's end there, mitcad#3814: the two balls touch walls that meet
++        // a curved common face at different angles, and their contacts
++        // reach the pivot apart; on a cap of radius R round an axis, a wall
++        // across the axis and a wall along it are touched at R - r and at
++        // sqrt((R - r)^2 - r^2) from the axis, 1.03e-3 apart for the t's
++        // foot at r = 0.35 on R = 55. The extension is taken where its
++        // contact crosses the pivot within ten tolerances, that crossing
++        // within a hundred tolerances of B's end; P's tolerance covers the
++        // gap, below.)
++        double                        aPf = 0., aPl = 0.;
++        const occ::handle<Geom_Curve> aPiv = BRep_Tool::Curve(cpB.Arc(), aPf, aPl);
++        if (!aPiv.IsNull())
++        {
++          GeomAPI_ExtremaCurveCurve anExtCC(aIso, aPiv, aIso->FirstParameter(), aIso->LastParameter(), aPf, aPl);
++          if (anExtCC.NbExtrema() > 0 && anExtCC.LowerDistance() <= 10. * tol3d)
++          {
++            double aUi = 0., aUp = 0.;
++            anExtCC.LowerDistanceParameters(aUi, aUp);
++            const double aGapI = aIso->Value(aUi).Distance(cpB.Point());
++            if (aGapI <= 100. * tol3d)
++            {
++              aGapP = aGapI;
++              aUP   = aUi;
++            }
++          }
++        }
++      }
++      if (aGapP > 100. * tol3d || (extAtStart ? aUP >= uv0.Y() : aUP <= uv0.Y()))
+       {
+         return false;
+       }
+-      UOR = aProj.LowerDistanceParameter();
++      UOR = aUP;
+       uvExt.SetCoord(uv0.X(), UOR);
+       ExtC = new Geom_TrimmedCurve(aIso, std::min(UOR, uv0.Y()), std::max(UOR, uv0.Y()));
+       ExtPS = new Geom2d_Line(gp_Pnt2d(uv0.X(), 0.), gp_Dir2d(0., 1.));
+@@ -464,7 +496,7 @@ static bool ChFi3d_TwoCornerAcrossJoint(TopOpeBRepDS_DataStructure&       DStr,
+       {
+         return false;
+       }
+-      tolExt = std::max(tolExt, aProj.LowerDistance());
++      tolExt = std::max(tolExt, aGapP);
+     }
+   }
+   // B's and O's ends on their other faces at one point of one arc, the pivot.
+@@ -1341,6 +1373,54 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+   occ::handle<Geom2d_Curve> PGc1, PGc2;
+   occ::handle<Geom_Curve>   Gc;
+ 
++  // (A mitre corner of two roundings whose ends on the pivot lie apart by
++  // more than ten tolerances but within a hundred, mitcad#3814: their
++  // walls meet a curved common face at different angles, and the balls'
++  // contacts reach the pivot apart; on a cap of radius R round an axis, a
++  // wall across the axis and a wall along it are touched at R - r and at
++  // sqrt((R - r)^2 - r^2) from the axis, 1.12e-3 apart at r = 0.35 on
++  // R = 55. Cut by the other blend below, the small's end would leave an
++  // edge that short on the face at the end, and the corner's faces came
++  // out unorientable. The blends meet at one point on the pivot instead,
++  // as within ten tolerances, its tolerance covering both ends, where
++  // their intersection is found. Roundings only: chamfers' ends on the
++  // pivot lie apart by their distances, not by a ball's contacts, and a
++  // chamfered loop beside a torus' seam came out not valid so, the lab's
++  // case 3784.)
++  const double aPivotGap = psp1.Distance(psp2);
++  bool         aOnePoint = false;
++  if (!sameparam && aPivotGap <= 100. * tolapp3d && Fd1->Surf() != Fd2->Surf()
++      && Corner1->Spine()->IsKind(STANDARD_TYPE(ChFiDS_FilSpine))
++      && Corner2->Spine()->IsKind(STANDARD_TYPE(ChFiDS_FilSpine))
++      && Corner1->Spine()->Status(isfirst1) == ChFiDS_AllSame
++      && Corner2->Spine()->Status(isfirst2) == ChFiDS_AllSame)
++  {
++    double u1 = UIntPC1, u2 = UIntPC2;
++    ChFi3d_ComputesIntPC(Fd1->Interference(IFaCo1), Fd2->Interference(IFaCo2), HS1, HS2, u1, u2);
++    NCollection_Array1<double> aDeb(1, 4), aFin(1, 4);
++    gp_Pnt2d                   aUV = Fd1->Interference(IFaCo1).PCurveOnSurf()->Value(u1);
++    aDeb(1)                        = aUV.X();
++    aDeb(2)                        = aUV.Y();
++    aUV                            = Fd2->Interference(IFaCo2).PCurveOnSurf()->Value(u2);
++    aDeb(3)                        = aUV.X();
++    aDeb(4)                        = aUV.Y();
++    double a1                      = Fd1->Interference(IFaArc1).Parameter(isfirst1);
++    double a2                      = Fd2->Interference(IFaArc2).Parameter(isfirst2);
++    ChFi3d_ComputesIntPC(Fd1->Interference(IFaArc1), Fd2->Interference(IFaArc2), HS1, HS2, a1, a2);
++    aUV     = Fd1->Interference(IFaArc1).PCurveOnSurf()->Value(a1);
++    aFin(1) = aUV.X();
++    aFin(2) = aUV.Y();
++    aUV     = Fd2->Interference(IFaArc2).PCurveOnSurf()->Value(a2);
++    aFin(3) = aUV.X();
++    aFin(4) = aUV.Y();
++    occ::handle<Geom_Curve>   aGc;
++    occ::handle<Geom2d_Curve> aPc1, aPc2;
++    double                    aTol = tolapp3d;
++    aOnePoint = IFaCo1 == 1 ? ChFi3d_ComputeCurves(HS1, HS2, aDeb, aFin, aGc, aPc1, aPc2, tolapp3d, tol2d, aTol)
++                            : ChFi3d_ComputeCurves(HS1, HS2, aFin, aDeb, aGc, aPc1, aPc2, tolapp3d, tol2d, aTol);
++    sameparam = aOnePoint;
++  }
++
+   if (sameparam)
+   {
+     // Side common face, calculation of Pardeb.
+@@ -1429,6 +1509,10 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     ChFiDS_CommonPoint& cparc1  = Fd1->ChangeVertex(isfirst1, IFaArc1);
+     ChFiDS_CommonPoint& cparc2  = Fd2->ChangeVertex(isfirst2, IFaArc2);
+     double              tolparc = std::max(cparc1.Tolerance(), cparc2.Tolerance());
++    if (aOnePoint)
++    {
++      tolparc = std::max(tolparc, aPivotGap);
++    }
+     int                 ICurv   = DStr.AddCurve(TopOpeBRepDS_Curve(Gc, tolreached));
+     // Corner1
+     Corner1->SetParameters(isfirst1, WFirst, WLast);
+@@ -1477,6 +1561,12 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     }
+     const ChFiDS_CommonPoint& cparc = Fd1->Vertex(isfirst1, IFaArc1);
+     ChFi3d_EnlargeBox(cparc.Arc(), myEFMap(cparc.Arc()), cparc.ParameterOnArc(), barc);
++    if (aOnePoint)
++    {
++      // (Both blends' ends on the pivot.)
++      barc.Add(psp1);
++      barc.Add(psp2);
++    }
+     // (The point on the pivot is a vertex of the shape where the blends
+     // meet at the pivot's end, their contacts running along the edges of
+     // the faces they take away: the vertex keeps its own tolerance, and its

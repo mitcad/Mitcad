@@ -30,6 +30,7 @@
 #include <memory>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QStringList>
@@ -331,7 +332,9 @@ CommandDef MainWindow::platesCommand() {
               options.append({text(plate, "id"), text(plate, "name")});
             }
             if (options.isEmpty()) {
-              options.append({QString(), QStringLiteral("No plates yet")});
+              // In the interface language: the panel shows this list as
+              // it is (mitcad#3938); the plates under their names.
+              options.append({QString(), QCoreApplication::translate("Choice", "No plates yet")});
             }
             return options;
           })

@@ -197,6 +197,9 @@ struct Rewritten {
     /// Curvature Combs (mitcad#3636) whose curves' occurrence paths follow
     /// it: the analysis and its definition with the new paths.
     curvature_combs: Vec<(usize, crate::document::CurvatureCombAnalysis)>,
+    /// Symmetry Checks (mitcad#3867) whose references' occurrence paths
+    /// follow it: the analysis and its definition with the new paths.
+    symmetries: Vec<(usize, crate::document::SymmetryAnalysis)>,
 }
 
 /// How occurrence paths through the moved occurrence follow it.
@@ -355,6 +358,13 @@ impl Rewrite<'_> {
                     .plane_link
                     .iter_mut()
                     .chain(s.projections.iter_mut().filter_map(|p| p.link.as_mut()))
+                    // Remembered sources of Projection Link off
+                    // (mitcad#3836).
+                    .chain(
+                        s.unlinked_projections
+                            .iter_mut()
+                            .filter_map(|p| p.link.as_mut()),
+                    )
                 {
                     changed |= self.link(link)?;
                 }
@@ -483,7 +493,8 @@ impl Rewrite<'_> {
             FeatureDef::AsBuiltJoint(j) => {
                 changed |= self.unit(&mut j.a.0)?;
                 changed |= self.unit(&mut j.b.0)?;
-                if let Some(origin) = &mut j.origin {
+                // With the slide's line (mitcad#3856).
+                for origin in j.origins_mut() {
                     changed |= self.unit(&mut origin.occurrence.0)?;
                 }
             }
@@ -749,6 +760,19 @@ fn rewrite_references(
                 }
                 if changed {
                     out.curvature_combs.push((i, moved));
+                    updates.push(analysis.name.clone());
+                }
+            }
+            // Each plane reference's occurrence path (mitcad#3867),
+            // rewritten whole.
+            AnalysisDef::Symmetry(symmetry) => {
+                let mut moved = symmetry.clone();
+                let mut changed = false;
+                for path in moved.occurrences.iter_mut().flatten() {
+                    changed |= absolute_all(rewrites, &mut path.0);
+                }
+                if changed {
+                    out.symmetries.push((i, moved));
                     updates.push(analysis.name.clone());
                 }
             }
@@ -1289,7 +1313,8 @@ impl Carry<'_> {
             FeatureDef::AsBuiltJoint(j) => {
                 let mut j = j.clone();
                 let mut paths = vec![&mut j.a.0, &mut j.b.0];
-                if let Some(origin) = &mut j.origin {
+                // With the slide's line (mitcad#3856): fields of their own.
+                for origin in j.origin.iter_mut().chain(j.slide_direction.iter_mut()) {
                     paths.push(&mut origin.occurrence.0);
                 }
                 self.sides(paths, index)?;
@@ -1540,6 +1565,8 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
             AnalysisDef::Thickness(_) => {}
             // Rewritten whole below (mitcad#3636).
             AnalysisDef::CurvatureComb(_) => {}
+            // Rewritten whole below (mitcad#3867).
+            AnalysisDef::Symmetry(_) => {}
         }
     }
     for (i, moved) in &changes.minimum_distances {
@@ -1560,6 +1587,11 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
     for (i, moved) in &changes.curvature_combs {
         if let AnalysisDef::CurvatureComb(comb) = &mut state.analyses[*i].def {
             comb.clone_from(moved);
+        }
+    }
+    for (i, moved) in &changes.symmetries {
+        if let AnalysisDef::Symmetry(symmetry) = &mut state.analyses[*i].def {
+            symmetry.clone_from(moved);
         }
     }
     for (i, text) in &changes.isolated {

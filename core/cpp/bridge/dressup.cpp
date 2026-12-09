@@ -82,6 +82,7 @@ std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape
     out.tangent_chain = set.tangent_chain;
     out.curvature = set.curvature;
     out.weight = set.weight;
+    out.two_span = set.two_span;
     switch (set.kind) {
     case FilletKind::Constant:
       out.size = geometry::FilletSize::Constant;

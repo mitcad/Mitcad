@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# A new design beside another keeps its floating panels (mitcad#3900,
+# GitHub mitcad/Mitcad#1351), Docked, no panel layout captured, first.mitcad
+# open, designs as tabs:
+#   1. The Browser and the Command panel floated beside the window; the
+#      Chat panel hidden.
+#   2. File › New Design: a tab beside first's. Its Browser and Command
+#      panel float at the same places, shown with their View › Panels
+#      entries checked (before: hidden and unchecked, docked when ticked
+#      again); its Chat panel hidden as first's; first's floating panels
+#      hidden with its tab.
+#   3. first's tab chosen: its panels shown at their places, the new
+#      design's hidden; the new design's tab again: its panels back.
+# What one Xvfb screen cannot show (the panels on a second monitor, that
+# monitor unplugged) is in docs/floating-panels-checklist.md.
+# Run by tools/ui-panel-layouts-test.sh (Linux).
+expect-ever '^Dock state: none saved, the default arrangement$' 20
+expect-ever 'View area' 30
+wait-idle
+window-resize 1000 800
+window-move 10 10
+sleep 300
+wait-idle
+
+# 1. The Browser and the Command panel floated.
+dock-float browserDock 1100 40 300 400
+dock-float commandDock 1100 500 320 300
+expect-dock-float browserDock 1100 40 300 400
+expect-dock-float commandDock 1100 500 320 300
+expect-dock browserDock shown
+expect-dock commandDock shown
+expect-dock chatDock hidden
+
+# 2. A new design with first's open: its panels where first's are.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+expect-log '^Dock state restored: .*browserDock floating' 10
+expect-log '^Dock state restored: .*commandDock floating' 10
+wait-log '^Floating panels hidden with their design: .*browserDock' 10
+wait-log '^Floating panels hidden with their design: .*commandDock' 10
+wait-idle
+expect-no-log '^Dock state restored: .*docked: (new window|screen gone)'
+expect-dock-area browserDock floating
+expect-dock-area commandDock floating
+expect-dock-float browserDock 1100 40 300 400
+expect-dock-float commandDock 1100 500 320 300
+expect-dock browserDock shown
+expect-dock commandDock shown
+expect-dock chatDock hidden
+
+# 3. Each tab shows its own design's floating panels at their places.
+mark
+document-tab-click 0
+wait-log '^Floating panels shown with their design: .*browserDock' 10
+wait-log '^Floating panels hidden with their design: .*browserDock' 10
+wait-idle
+expect-dock-float browserDock 1100 40 300 400
+expect-dock-float commandDock 1100 500 320 300
+expect-dock browserDock shown
+expect-dock commandDock shown
+mark
+document-tab-click 1
+wait-log '^Floating panels shown with their design: .*browserDock' 10
+wait-log '^Floating panels hidden with their design: .*browserDock' 10
+wait-idle
+expect-dock-float browserDock 1100 40 300 400
+expect-dock-float commandDock 1100 500 320 300
+expect-dock browserDock shown
+expect-dock commandDock shown
+expect-never 'TestDriver: FAIL'

@@ -7,7 +7,9 @@
 #include <QAction>
 #include <QJsonObject>
 #include <QSettings>
+#include <QStringList>
 #include <QWidget>
+#include <QtGlobal>
 #include <QtLogging>
 
 #include "CommandSearchRank.hpp"
@@ -41,6 +43,41 @@ QKeySequence storedKey(const QSettings& settings, const QString& key) {
   return QKeySequence(text, QKeySequence::PortableText);
 }
 
+// For UI tests of a handle whose field is disabled or folded away
+// (mitcad#3917), which no command has today:
+// MITCAD_TEST_INPUT_STATE="<command id>:<input>=disabled|folded[;...]"
+// disables that input's field (as InputDef::enabled saying no does) or
+// starts a section of the panel at it that is folded at the start.
+void applyTestInputStates(CommandDef& def) {
+  static const QString wanted = qEnvironmentVariable("MITCAD_TEST_INPUT_STATE");
+  if (wanted.isEmpty()) {
+    return;
+  }
+  for (const QString& entry : wanted.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+    const qsizetype colon = entry.indexOf(QLatin1Char(':'));
+    const qsizetype equals = entry.lastIndexOf(QLatin1Char('='));
+    if (colon <= 0 || equals <= colon || entry.left(colon).trimmed() != def.id) {
+      continue;
+    }
+    const QString key = entry.mid(colon + 1, equals - colon - 1).trimmed();
+    const QString state = entry.mid(equals + 1).trimmed();
+    for (InputDef& input : def.inputs) {
+      if (input.id != key) {
+        continue;
+      }
+      if (state == QLatin1String("disabled")) {
+        input.enabled = [](const CommandState&) { return false; };
+      } else if (state == QLatin1String("folded")) {
+        input.heading = QStringLiteral("Test section");
+        input.headingFolded = [](const CommandState&) { return true; };
+      } else {
+        continue;
+      }
+      qInfo().noquote() << QStringLiteral("Test input state: %1 %2 %3").arg(def.id, key, state);
+    }
+  }
+}
+
 } // namespace
 
 CommandRegistry::CommandRegistry(QObject* parent) : QObject(parent) {}
@@ -51,6 +88,7 @@ void CommandRegistry::add(const CommandDef& def) {
   auto added = std::make_unique<CommandDef>(def);
   // The names users know its function by elsewhere (mitcad#1983).
   added->keywords = search::withOtherNames(added->id, added->keywords);
+  applyTestInputStates(*added);
   m_commands.push_back(std::move(added));
 }
 
@@ -287,6 +325,11 @@ QList<ShortcutConflict> CommandRegistry::shortcutConflicts(const QHash<QString, 
   return mitcad::shortcutConflicts(all);
 }
 
+QList<ShortcutConflict> CommandRegistry::disabledShortcutConflicts(const QKeySequence& typed, bool* longer) const {
+  return mitcad::disabledShortcutConflicts(m_savedConflicts, m_disabledShortcuts, typed, m_context | m_overlay,
+                                           longer);
+}
+
 QList<ShortcutConflict> CommandRegistry::defaultShortcutConflicts() const {
   QHash<QString, ContextShortcuts> defaults;
   for (const auto& def : m_commands) {
@@ -375,6 +418,7 @@ void CommandRegistry::reloadShortcuts() {
 
 void CommandRegistry::refreshShortcuts() {
   const QList<ShortcutConflict> conflicts = shortcutConflicts();
+  m_savedConflicts = conflicts;
   m_disabledShortcuts = conflictingShortcutIds(conflicts);
   m_shortcutWarnings.clear();
   for (const auto& conflict : conflicts) {

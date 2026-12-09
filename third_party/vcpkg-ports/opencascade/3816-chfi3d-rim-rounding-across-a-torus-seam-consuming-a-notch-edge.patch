@@ -1,0 +1,284 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rim's two ends joined over a notch whose edge the rim's
+rounding consumes, where one end was walked across the seam of its face
+(mitcad#3816, after mitcad#3788, mitcad#3573 and mitcad#3304).
+
+The case: the upper half of a small torus (1.8 and 0.6), a notch of 0.07
+on its outer rim 1e-4 to 0.05 clear of the torus' seam, both rims and the
+notch's edge on the flat face rounded 0.084 (the stress corpus' S9202 and
+S9875). The rim's contact on the flat face runs inside the notch's reach,
+so the notch's edge lies wholly in the rim's rounded band. With the notch
+away from the seam JoinOverNarrowFaces joins the rim's two ends over the
+notch and drops the notch's stripe as lying under the joined blend. Beside
+the seam the rim's end was walked across the seam (patch 3304's
+WalkedAcrossSeamAtEnd), and patch 3433's check for an end carried across a
+seam refused the join because the notch's rounding's contact reaches past
+the rim's: the corners were made with the notch's rounding, 0.6 % too much
+taken.
+
+- ChFi3d_Builder::JoinOverNarrowFaces: the check of the stripes under the
+  joined blend by their contact (patch 3433, mitcad#3573) applies only
+  where an end piece was carried across the seam by
+  AnalyticAcrossSeamAtEnd (an analytic surface), as the same body with the
+  notch away gets its corners there, or where the stripe is a chamfer (the
+  notch's bevel standing past the rim's: corners and the mitre, the cone's
+  and the thin torus'; without the check the thin torus' join ran 300 s
+  before it failed); a walked rounding's end keeps the join.
+- ChFi3d_Builder::JoinOverNarrowFaceFrom: where an end piece carries the
+  crossing of the notched face's seam, each piece of the join's walk whose
+  contact on that face crosses the seam carries the crossing in turn
+  (ChFi3d_CarrySeamCrossing), each piece's contact in the face's period.
+  With the notch 1e-2 and closer the walk from four radii before the
+  carried end, beyond the seam, ran across it unsplit: an invalid solid.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3816.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index 11a59494..41a73efc 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -47,6 +47,7 @@
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
+ #include <GeomAdaptor_Curve.hxx>
++#include <GeomAdaptor_Surface.hxx>
+ #include <GeomConvert.hxx>
+ #include <GeomConvert_CompCurveToBSplineCurve.hxx>
+ #include <GeomInt_IntSS.hxx>
+@@ -1408,7 +1409,42 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+             // rim's, was dropped, though the same body with the notch away
+             // from the seam gets its corners and the mitre, mitcad#3573. Other
+             // ends keep the join as it was.)
+-            const bool aCarriedEnd = FdA->SeamCrossingSide() != 0 || FdB->SeamCrossingSide() != 0;
++            // (Only an analytic piece carried so: where the end was walked
++            // across the seam (WalkedAcrossSeamAtEnd, a walked surface), the
++            // stripe's walk is split at the seam wherever the notch lies, and
++            // with the notch away from the seam its two ends are joined over
++            // the notch, the notch's own blend dropped as lying under the
++            // joined one, contact or not. A small half torus' rims and a
++            // round notch's edge on its flat face rounded, the rim's contact
++            // on the flat face inside the notch's reach, the notch 1e-4 to
++            // 0.05 from the torus' seam: the join was refused, the notch's
++            // rounding built at the corners, and the result took 0.6 % more
++            // than with the notch away from the seam, mitcad#3816. A
++            // chamfer's end keeps the check either way: the notch's bevel
++            // stands past the rim's bevel and the bodies get their corners
++            // and the mitre, the cone's and the thin half torus' (500 and
++            // 0.5, a notch of 0.06 1e-5 from the seam, chamfered 0.05 and
++            // 0.1: without the check its join's walk ran 300 s before it
++            // failed, and the corners came out as before).)
++            const auto aAnalyticCarried = [&DStr](const occ::handle<ChFiDS_SurfData>& Fd) {
++              if (Fd->SeamCrossingSide() == 0 || Fd->Surf() <= 0)
++              {
++                return false;
++              }
++              const occ::handle<Geom_Surface>& S = DStr.Surface(Fd->Surf()).Surface();
++              if (S.IsNull())
++              {
++                return false;
++              }
++              // (The kinds AnalyticAcrossSeamAtEnd carries.)
++              const GeomAbs_SurfaceType aType = GeomAdaptor_Surface(S).GetType();
++              return aType == GeomAbs_Torus || aType == GeomAbs_Sphere || aType == GeomAbs_Cylinder
++                     || aType == GeomAbs_Cone || aType == GeomAbs_Plane;
++            };
++            const bool aChamferEnds = !occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull();
++            const bool aCarriedEnd =
++              aChamferEnds ? (FdA->SeamCrossingSide() != 0 || FdB->SeamCrossingSide() != 0)
++                           : (aAnalyticCarried(FdA) || aAnalyticCarried(FdB));
+             const auto contactUnder = [&](const occ::handle<ChFiDS_Stripe>& SU) {
+               if (SU->SetOfSurfData().IsNull())
+               {
+@@ -1711,6 +1747,164 @@ bool ChFi3d_Builder::JoinOverNarrowFace(const occ::handle<ChFiDS_Stripe>& SA,
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_CarrySeamCrossing
++// purpose  : The pieces aNew of a walk over N's surface unbounded, where an
++//            end piece Fs carries the crossing of N's seam by its contact
++//            on N (its side sFs; WalkedAcrossSeamAtEnd or
++//            AnalyticAcrossSeamAtEnd): each piece on N (side ons) whose
++//            contact on N crosses that seam gets the crossing, at the
++//            parameter where it crosses, with Fs's points on the seam moved
++//            there (their order as the contact crosses), and each part's
++//            move into N's own period; a piece within one period is moved
++//            into N's own. Returns false where a piece's contact crosses
++//            the seam more than once or the crossing cannot be placed.
++//=======================================================================
++
++static bool ChFi3d_CarrySeamCrossing(TopOpeBRepDS_DataStructure&                         DStr,
++                                     const TopoDS_Face&                                  N,
++                                     const int                                           ons,
++                                     const occ::handle<ChFiDS_SurfData>&                 Fs,
++                                     const int                                           sFs,
++                                     NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aNew,
++                                     const double                                        tol3d)
++{
++  const ChFiDS_CommonPoint& aB0 = Fs->SeamCrossingPoint(true);
++  const ChFiDS_CommonPoint& aA0 = Fs->SeamCrossingPoint(false);
++  const occ::handle<Geom_Surface> SN = BRep_Tool::Surface(N);
++  if (!aB0.IsOnArc() || !aA0.IsOnArc() || !aB0.Arc().IsSame(aA0.Arc()) || SN.IsNull()
++      || !BRepTools::IsReallyClosed(TopoDS::Edge(aB0.Arc()), N))
++  {
++    return false;
++  }
++  const TopoDS_Edge Es = TopoDS::Edge(aB0.Arc());
++  // Which way the seam runs: across it, its two p-curves lie a period apart.
++  bool isU = true;
++  {
++    TopoDS_Face NF0 = N;
++    NF0.Orientation(TopAbs_FORWARD);
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> c1 =
++      BRep_Tool::CurveOnSurface(TopoDS::Edge(Es.Oriented(TopAbs_FORWARD)), NF0, f, l);
++    const occ::handle<Geom2d_Curve> c2 =
++      BRep_Tool::CurveOnSurface(TopoDS::Edge(Es.Oriented(TopAbs_REVERSED)), NF0, f, l);
++    if (c1.IsNull() || c2.IsNull())
++    {
++      return false;
++    }
++    const double   t = aB0.ParameterOnArc();
++    const gp_Vec2d d(c2->Value(t), c1->Value(t));
++    isU = std::abs(d.X()) > std::abs(d.Y());
++  }
++  if (isU ? !SN->IsUPeriodic() : !SN->IsVPeriodic())
++  {
++    return false;
++  }
++  const double T = isU ? SN->UPeriod() : SN->VPeriod();
++  double       u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++  BRepTools::UVBounds(N, u1, u2, v1, v2);
++  const double lo   = isU ? u1 : v1;
++  const auto   cu   = [isU](const gp_Pnt2d& p) { return isU ? p.X() : p.Y(); };
++  const auto   kOf  = [&](const double c) { return std::floor((c - lo) / T); };
++  const auto   aMove = [&](const double k) { return isU ? gp_Vec2d(-k * T, 0.) : gp_Vec2d(0., -k * T); };
++  const double eps  = Precision::PConfusion();
++  // (The way Fs's contact crosses: increasing or decreasing along it.)
++  bool aFsUp = true;
++  {
++    const ChFiDS_FaceInterference&   FIs = Fs->Interference(sFs);
++    const occ::handle<Geom2d_Curve>& pcs = FIs.PCurveOnFace();
++    if (pcs.IsNull())
++    {
++      return false;
++    }
++    const double ws = Fs->SeamCrossingParameter();
++    const double dw = 1.e-3 * std::max(eps, std::abs(FIs.LastParameter() - FIs.FirstParameter()));
++    aFsUp           = cu(pcs->Value(ws + dw)) > cu(pcs->Value(ws - dw));
++  }
++  const int iN = DStr.AddShape(N);
++  for (int i = 1; i <= aNew.Length(); i++)
++  {
++    const occ::handle<ChFiDS_SurfData>& Q = aNew.Value(i);
++    if (Q->Index(ons) != iN)
++    {
++      continue;
++    }
++    ChFiDS_FaceInterference&        FI = Q->ChangeInterference(ons);
++    const occ::handle<Geom2d_Curve> pc = FI.PCurveOnFace();
++    if (pc.IsNull() || FI.LineIndex() <= 0 || DStr.Curve(FI.LineIndex()).Curve().IsNull())
++    {
++      return false;
++    }
++    const double t1 = std::min(FI.FirstParameter(), FI.LastParameter());
++    const double t2 = std::max(FI.FirstParameter(), FI.LastParameter());
++    const double c1 = cu(pc->Value(t1)), c2 = cu(pc->Value(t2));
++    // (The seam's levels strictly inside the contact's run.)
++    const double cLo = std::min(c1, c2) + eps, cHi = std::max(c1, c2) - eps;
++    const double kLo = std::ceil((cLo - lo) / T), kHi = std::floor((cHi - lo) / T);
++    if (kHi < kLo)
++    {
++      // Within one period: moved into N's own.
++      const double k = kOf(cu(pc->Value(0.5 * (t1 + t2))));
++      if (k != 0.)
++      {
++        FI.ChangePCurveOnFace() = occ::down_cast<Geom2d_Curve>(pc->Translated(aMove(k)));
++      }
++      continue;
++    }
++    if (kHi > kLo)
++    {
++      return false;
++    }
++    // The crossing: where the contact reaches the seam's level.
++    const double L    = lo + kLo * T;
++    const bool   isUp = c2 > c1;
++    double       wa = t1, wb = t2;
++    for (int it = 0; it < 80; it++)
++    {
++      const double m = 0.5 * (wa + wb);
++      ((cu(pc->Value(m)) < L) == isUp ? wa : wb) = m;
++    }
++    const double w = 0.5 * (wa + wb);
++    if (w <= t1 + eps || w >= t2 - eps)
++    {
++      return false;
++    }
++    const occ::handle<Geom_Curve>& CN = DStr.Curve(FI.LineIndex()).Curve();
++    gp_Pnt                         P;
++    gp_Vec                         V;
++    CN->D1(w, P, V);
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> aCs = BRep_Tool::Curve(Es, f, l);
++    if (aCs.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_ProjectPointOnCurve aPr(P, aCs, f, l);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > std::max(100. * tol3d, 1.e-4))
++    {
++      return false;
++    }
++    const double aTs = aPr.LowerDistanceParameter();
++    // Fs's points, in the order this contact crosses (the part before w
++    // on the side Fs's part before its crossing lies where they cross the
++    // same way).
++    ChFiDS_CommonPoint aBefore = isUp == aFsUp ? aB0 : aA0;
++    ChFiDS_CommonPoint aAfter  = isUp == aFsUp ? aA0 : aB0;
++    for (ChFiDS_CommonPoint* CP : {&aBefore, &aAfter})
++    {
++      const TopAbs_Orientation aTr = CP->TransitionOnArc();
++      CP->SetArc(std::max(tol3d, aPr.LowerDistance()), Es, aTs, aTr);
++      CP->SetPoint(P);
++      CP->SetVector(V);
++      CP->SetParameter(w);
++    }
++    const double kB = kOf(cu(pc->Value(0.5 * (t1 + w))));
++    const double kA = kOf(cu(pc->Value(0.5 * (w + t2))));
++    Q->SetSeamCrossing(ons, w, aBefore, aAfter, aMove(kB), aMove(kA));
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : JoinOverNarrowFaceFrom
+ // purpose  : JoinOverNarrowFace, the walk started at FdA's section through
+@@ -2562,6 +2756,24 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+     aNew.SetValue(2, Q2a);
+     aNew.InsertAfter(2, Q2b);
+   }
++  // Where an end piece carries the crossing of N's seam (carried across it
++  // onto the end, WalkedAcrossSeamAtEnd or AnalyticAcrossSeamAtEnd), the
++  // piece of the walk whose contact on N crosses that seam carries it in
++  // turn, each piece's contact on N in N's own period. The small half
++  // torus' rims and a round notch's edge on its flat face rounded, the
++  // notch 1e-4 to 1e-2 from the torus' seam: the walk from 4 radii before
++  // the end, beyond the seam, ran across it unsplit, and the solid was
++  // invalid (mitcad#3816).
++  {
++    const occ::handle<ChFiDS_SurfData> Fs  = FdA->SeamCrossingSide() == ons ? FdA
++                                             : FdB->SeamCrossingSide() == onsB ? FdB
++                                                                               : occ::handle<ChFiDS_SurfData>();
++    const int                          sFs = Fs == FdA ? ons : onsB;
++    if (!Fs.IsNull() && !ChFi3d_CarrySeamCrossing(DStr, N, ons, Fs, sFs, aNew, tolapp3d))
++    {
++      return false;
++    }
++  }
+   // Into A's stripe, for FdA or past FdA cut back to the start.
+   NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeqA = SA->ChangeSetOfSurfData()->ChangeSequence();
+   if (whole)

@@ -138,3 +138,5 @@ mod upright_tests;
 mod ipt_hole_tests;
 // Ribs and boundary patches of the `.ipt` decoder (mitcad#2790).
 mod rib_patch_tests;
+// Holes up to an object: `OneSideToExtentDefinition` (mitcad#3960).
+mod f3d_hole_extent_tests;

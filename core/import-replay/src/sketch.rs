@@ -28,8 +28,13 @@ use serde_json::{Value, json};
 use crate::geom::{add, cross, mm, scale, unit};
 use crate::params::ParamMap;
 
+#[cfg(test)]
+mod axis_distance_tests;
 pub mod edges;
 mod groups;
+mod text_box;
+// The letters of the file's texts from its history (mitcad#3875).
+pub(crate) mod own_glyphs;
 // Inactive constraints and dimensions (mitcad#721), and the references of
 // driven dimensions, shared with the FreeCAD import (`mitcad-import-base`).
 pub(crate) use mitcad_import_base::sketch::inactive;
@@ -203,9 +208,10 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
         })
         .collect();
     let mut extra_points = Vec::new();
+    let joined = smooth_joined_ends(detail.constraints.as_deref().unwrap_or(&[]), curves);
     for (c, n) in curves.iter().zip(curve_numbers) {
         let Some(n) = n else { continue };
-        match curve(c, n, &mut ids, &mut point_at, &mut extra_points) {
+        match curve(c, n, &joined, &mut ids, &mut point_at, &mut extra_points) {
             Ok(mut e) => {
                 let id = c.id.as_deref().unwrap_or("?");
                 if c.is_construction == Some(true) {
@@ -265,7 +271,20 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     };
     // Offset dimensions that their offsets stand for.
     let mut offset_dimensions = std::collections::HashSet::new();
+    // The lines of each text box (mitcad#3819), made a rectangle once the
+    // file's constraints are read.
+    let mut boxes: Vec<Vec<String>> = Vec::new();
     for c in detail.constraints.as_deref().unwrap_or(&[]) {
+        if c.constraint_type.as_deref() == Some("TextBoxConstraint") {
+            let lines: Vec<String> = resolve(&refs(c.refs.as_ref(), &[]), &ids)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(_, k)| *k == Kind::Curve)
+                .map(|(n, _)| n)
+                .collect();
+            boxes.push(lines);
+            continue;
+        }
         let group = match c.constraint_type.as_deref() {
             Some("PolygonConstraint") => Some(groups::polygon(c, &mut sk)),
             Some("CircularPatternConstraint") => Some(groups::circular_pattern(c, &mut sk)),
@@ -298,6 +317,10 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
         if let Err(reason) = result {
             dropped.push(format!("{}: {reason}", c.id.as_deref().unwrap_or("?")));
         }
+    }
+    for lines in &boxes {
+        let rectangle = text_box::rectangle(lines, &sk.entities, sk.at, &constraints);
+        constraints.extend(rectangle);
     }
     for d in dims {
         let result = match d.dimension_type.as_deref() {
@@ -412,6 +435,7 @@ fn point_ref(
 fn curve(
     c: &SketchCurve,
     n: u32,
+    joined: &HashSet<(String, String)>,
     ids: &mut Ids,
     point_at: &mut HashMap<u32, [f64; 2]>,
     extra: &mut Vec<Value>,
@@ -547,7 +571,7 @@ fn curve(
         | "SketchFixedSpline"
         | "SketchConicCurve" => {
             let nurbs = g.nurbs.as_ref().ok_or("no NURBS data")?;
-            spline(c, kind, nurbs, &id, ids, point_at, extra)
+            spline(c, kind, nurbs, &id, joined, ids, point_at, extra)
         }
         other => Err(format!("{other} is not supported")),
     }
@@ -600,11 +624,13 @@ fn counter_clockwise(
     if normal_z < 0.0 { (e, s) } else { (s, e) }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spline(
     c: &SketchCurve,
     kind: &str,
     nurbs: &Value,
     id: &str,
+    joined: &HashSet<(String, String)>,
     ids: &mut Ids,
     point_at: &mut HashMap<u32, [f64; 2]>,
     extra: &mut Vec<Value>,
@@ -657,11 +683,49 @@ fn spline(
     } else {
         Vec::new()
     };
+    // Where a smooth join holds the curve's end (mitcad#3932), that end is
+    // the file's sketch point, which the joined curve ends at too: the
+    // solver joins curves only at a shared point. A clamped curve starts
+    // at its first control point and ends at its last, so the stored
+    // curve stays as it is; the point must be where the curve ends.
+    let clamped = {
+        let k = degree as usize + 1;
+        knots.len() >= 2 * k
+            && knots[..k].iter().all(|&x| x == knots[0])
+            && knots[knots.len() - k..]
+                .iter()
+                .all(|&x| x == knots[knots.len() - 1])
+    };
+    let shared_end = |point: &Option<Option<String>>, at: [f64; 2]| -> Option<String> {
+        let point = opt(point)?;
+        let curve = c.id.clone()?;
+        let (n, _) = ids.get(&point).filter(|(_, k)| *k == Kind::Point)?;
+        let p = point_at.get(&n)?;
+        (clamped
+            && joined.contains(&(curve, point.clone()))
+            && (p[0] - at[0]).hypot(p[1] - at[1]) <= SHARED_END_TOLERANCE)
+            .then_some(point)
+    };
+    if poles.is_empty() {
+        return Err("no control points".to_owned());
+    }
+    let last = poles.len() - 1;
+    let ends = [
+        shared_end(&c.start_sketch_point, poles[0]),
+        shared_end(&c.end_sketch_point, poles[last]),
+    ];
     let mut control = Vec::new();
     for (i, at) in poles.iter().enumerate() {
+        let end = match i {
+            0 => ends[0].as_deref(),
+            i if i == last => ends[1].as_deref(),
+            _ => None,
+        };
         let stored = given.get(i).map(String::as_str);
-        let n = point_ref(stored, Some(*at), ids, point_at, extra)?;
+        let made = extra.len();
+        let n = point_ref(stored.or(end), Some(*at), ids, point_at, extra)?;
         if stored.is_none()
+            && extra.len() > made
             && let Some(e) = extra.last_mut()
         {
             e["fixed"] = json!(true);
@@ -732,10 +796,78 @@ fn resolve(refs: &[RefOf], ids: &Ids) -> Result<Vec<(String, Kind)>, String> {
         .collect()
 }
 
+/// How far (mm) the file's sketch point at a smooth-joined spline end may be
+/// from the stored curve's end for the curve to end at that point
+/// (mitcad#3932): the import's geometric tolerance (mitcad#224).
+const SHARED_END_TOLERANCE: f64 = 0.01;
+
+/// The ends of curves that a smooth constraint joins (mitcad#3932): `(curve,
+/// point)` for each sketch point of the file that both curves of a
+/// `SmoothConstraint` start or end at. A spline keeping the file's curve
+/// (`spline`) ends at these points rather than at points of its own.
+fn smooth_joined_ends(
+    constraints: &[SketchConstraint],
+    curves: &[SketchCurve],
+) -> HashSet<(String, String)> {
+    let ends = |id: &str| -> Vec<String> {
+        curves
+            .iter()
+            .find(|c| c.id.as_deref() == Some(id))
+            .map(|c| {
+                [opt(&c.start_sketch_point), opt(&c.end_sketch_point)]
+                    .into_iter()
+                    .flatten()
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut joined = HashSet::new();
+    for c in constraints
+        .iter()
+        .filter(|c| c.constraint_type.as_deref() == Some("SmoothConstraint"))
+    {
+        let pair = refs(c.refs.as_ref(), &["curveOne", "curveTwo"]);
+        let [RefOf::Local(a), RefOf::Local(b)] = &pair[..] else {
+            continue;
+        };
+        let (ea, eb) = (ends(a), ends(b));
+        for p in ea.iter().filter(|p| eb.contains(p)) {
+            joined.insert((a.clone(), p.clone()));
+            joined.insert((b.clone(), p.clone()));
+        }
+    }
+    joined
+}
+
+/// The end points of a translated curve: a line's or an arc's start and
+/// end, a spline's first and last control or fit points.
+fn curve_ends(e: &Value) -> Vec<&str> {
+    fn first_last(list: &Value) -> Vec<&str> {
+        let list = list.as_array().map(Vec::as_slice).unwrap_or_default();
+        [list.first(), list.last()]
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect()
+    }
+    match e["type"].as_str() {
+        Some("line" | "arc" | "elliptical_arc") => [&e["start"], &e["end"]]
+            .into_iter()
+            .filter_map(Value::as_str)
+            .collect(),
+        Some("spline") => first_last(&e["control"]),
+        Some("fitted_spline") => first_last(&e["points"]),
+        _ => Vec::new(),
+    }
+}
+
 /// Why a smooth constraint (mitcad#186) cannot be kept: one of its curves
-/// is a fixed spline (a fitted spline gets control points of its own here,
-/// which the other curve's end does not share), and the sketch would not
-/// take it, losing its other constraints with it.
+/// is a fixed spline (a fitted spline keeps the file's curve here) that
+/// does not end where the other curve ends, and the sketch would not take
+/// it, losing its other constraints with it. Where the file's curves share
+/// the end point, the spline ends at it (`smooth_joined_ends`, mitcad#3932)
+/// and the join is kept: the solver holds the other curve to the fixed
+/// spline's tangent and curvature there.
 fn fixed_smooth(
     c: &SketchConstraint,
     ids: &Ids,
@@ -745,18 +877,33 @@ fn fixed_smooth(
         return None;
     }
     let curves = resolve(&refs(c.refs.as_ref(), &["curveOne", "curveTwo"]), ids).ok()?;
-    curves
-        .iter()
-        .any(|(name, _)| {
-            entities
-                .get(name)
-                .is_some_and(|e| e["type"] == "spline" && e["fixed"] == true)
-        })
-        .then(|| {
-            "SmoothConstraint: a smooth join with a fixed spline is not supported (a fitted \
-             spline's control points are fixed)"
-                .to_owned()
-        })
+    let fixed_spline = curves.iter().any(|(name, _)| {
+        entities
+            .get(name)
+            .is_some_and(|e| e["type"] == "spline" && e["fixed"] == true)
+    });
+    if !fixed_spline {
+        return None;
+    }
+    let ends = |i: usize| -> Vec<&str> {
+        curves
+            .get(i)
+            .and_then(|(name, _)| entities.get(name))
+            .map(|e| curve_ends(e))
+            .unwrap_or_default()
+    };
+    let (ea, eb) = (ends(0), ends(1));
+    let shared = if curves.len() == 2 && curves[0].0 == curves[1].0 {
+        // A spline joined to itself: its ends meet.
+        ea.len() == 2 && ea[0] == ea[1]
+    } else {
+        ea.iter().any(|p| eb.contains(p))
+    };
+    (!shared).then(|| {
+        "SmoothConstraint: a smooth join with a fixed spline that does not end where the \
+         other curve ends is not supported"
+            .to_owned()
+    })
 }
 
 /// A midpoint constraint between a fit point of a fitted spline and a curve
@@ -781,9 +928,10 @@ fn constraint(
         return Err("constraint type not decoded".to_owned());
     };
     // What ties the construction lines of a control point spline's polygon
-    // or of a text's box to their spline or text constrains none of the
+    // or of a text's path to their spline or text constrains none of the
     // geometry: the lines share the control points' places and the text
-    // keeps its own frame (mitcad#186).
+    // keeps its own frame (mitcad#186). A text's box is read before this
+    // as the rectangle it keeps (`text_box`, mitcad#3819).
     if matches!(
         kind,
         "ControlPolygonConstraint" | "TextBoxConstraint" | "TextPathConstraint"
@@ -1044,14 +1192,11 @@ fn dimension(
         .unwrap_or("AlignedDimensionOrientation");
     let value = match kind {
         "SketchLinearDimension" => match (&points[..], &curves[..]) {
-            ([a, b], []) => {
-                let t = match orientation {
-                    "HorizontalDimensionOrientation" => "horizontal_distance",
-                    "VerticalDimensionOrientation" => "vertical_distance",
-                    _ => "distance",
-                };
-                json!({"type": t, "a": a, "b": b})
-            }
+            ([a, b], []) => match orientation {
+                "HorizontalDimensionOrientation" => axis_distance(d, 0, a, b, at),
+                "VerticalDimensionOrientation" => axis_distance(d, 1, a, b, at),
+                _ => json!({"type": "distance", "a": a, "b": b}),
+            },
             ([], [l]) => json!({"type": "length", "line": l}),
             ([p], [l]) => json!({"type": "point_line_distance", "point": p, "line": l}),
             _ => return Err("a linear dimension of unexpected entities".to_owned()),
@@ -1205,6 +1350,52 @@ fn angle_side(
         d.text_position.map(xy),
         1e-3,
     )
+}
+
+/// A horizontal (`axis` 0) or vertical (`axis` 1) distance between the
+/// points `a` and `b` (mitcad#3767). The file keeps such a dimension's
+/// sign: a negative value (`Overhang - WallThk - 0.25 mm`, -3.25 mm) puts
+/// the points the other way round, and a change of its parameters may move
+/// the point across. The model's plain form holds a distance that is never
+/// negative and refuses such a value, so a dimension with a negative value
+/// comes in signed (`b - a` is the value itself), its points ordered so
+/// that the file's points meet it: `b - a` has the value's sign where the
+/// points are apart along the axis, else the file's order is kept. A
+/// dimension whose value is not negative keeps the plain form.
+fn axis_distance(
+    d: &SketchDimension,
+    axis: usize,
+    a: &str,
+    b: &str,
+    at: &HashMap<u32, [f64; 2]>,
+) -> Value {
+    let t = if axis == 0 {
+        "horizontal_distance"
+    } else {
+        "vertical_distance"
+    };
+    let value = d
+        .parameter
+        .clone()
+        .flatten()
+        .as_ref()
+        .and_then(Reference::parameter)
+        .and_then(|p| p.value)
+        .or(d.value);
+    let Some(value) = value.filter(|v| *v < 0.0) else {
+        return json!({"type": t, "a": a, "b": b});
+    };
+    let place = |p: &str| {
+        let n = p.strip_prefix('p')?.parse::<u32>().ok()?;
+        at.get(&n).map(|xy| xy[axis])
+    };
+    // The file's points the other way round: `a - b` is the value.
+    let swapped = match (place(a), place(b)) {
+        (Some(pa), Some(pb)) => (pb - pa) * mm(value) < 0.0,
+        _ => false,
+    };
+    let (a, b) = if swapped { (b, a) } else { (a, b) };
+    json!({"type": t, "a": a, "b": b, "signed": true})
 }
 
 /// The value of a driving dimension: its parameter by its Mitcad name

@@ -19,6 +19,19 @@
 #   <kind>-iso-hole.png     isometric, zoomed in on the rounded end and hole
 #   <kind>-iso-wall.png     isometric, zoomed in on the broad front wall
 #   <kind>-iso-letters.png  isometric, zoomed in on the lettering's walls
+# The zoom points are in percent of the 3D view. The file's bounding box is
+# 50.9 x 16.6 mm; the hole (4 mm across) has its centre at about 8 % of the
+# length from the rounded end and 43 % of the width, the lettering spans
+# 13 to 96 % of the length. Fit centres the tag in the view's free area
+# (beside the floating browser), so the points are where the run's
+# <kind>-top.png and <kind>-iso.png show these places (the first run, at
+# 9976c34731, confirmed them).
+# Before each picture the pointer moves, with a wheel of no notches, to the
+# view's bottom left corner, empty in every picture: left over the model
+# by the zoom step, it hovered the mesh body (one face), and the whole
+# body was drawn in the hover color.
+# expect-never checks the log once, where it stands: it is repeated after
+# each insert.
 expect-never 'TestDriver: FAIL|Could not import|Could not insert|Insert Mesh did not convert'
 wait-idle
 
@@ -40,34 +53,56 @@ wait-log '^Insert Mesh: unit .*, convert to solid off$'
 wait-log '^Imported reported[.]stl as ' 120
 wait-log '^View mesh shading [^ ]+: [0-9]+ nodes drawn as [0-9]+ vertices' 120
 wait-log '^View mesh body [^ ]+ shaded from its copy$' 120
+expect-never 'TestDriver: FAIL|Could not import|Could not insert'
 wait-idle
 command view.top
 command view.fit
 wait-idle
+wheel 2 97 0
+sleep 300
+wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/mesh-top.png'
 wheel 50 50 6
+wait-idle
+wheel 2 97 0
+sleep 300
 wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/mesh-top-letters.png'
 command view.fit
 wait-idle
 wheel 14 52 8
 wait-idle
+wheel 2 97 0
+sleep 300
+wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/mesh-top-hole.png'
 command view.iso
 command view.fit
 wait-idle
+wheel 2 97 0
+sleep 300
+wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/mesh-iso.png'
 wheel 22 45 6
+wait-idle
+wheel 2 97 0
+sleep 300
 wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/mesh-iso-hole.png'
 command view.fit
 wait-idle
 wheel 50 62 5
 wait-idle
+wheel 2 97 0
+sleep 300
+wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/mesh-iso-wall.png'
 command view.fit
 wait-idle
 wheel 55 48 6
+wait-idle
+wheel 2 97 0
+sleep 300
 wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/mesh-iso-letters.png'
 
@@ -91,34 +126,58 @@ wait-log '^Insert Mesh convert to solid on$'
 dialog-click-logged '^Insert Mesh OK at '
 focus-main
 wait-log '^Insert Mesh: unit .*, convert to solid on, ' 30
-wait-log '^Insert Mesh converted reported [(][^)]+[)] to a solid by ConvertMesh' 900
+# Either line ends the wait: a refused conversion stops the run at once
+# with its reason in the log (the next step), not after the whole wait.
+wait-log '^Insert Mesh (converted reported [(][^)]+[)] to a solid by ConvertMesh|did not convert )' 900
+expect-never 'TestDriver: FAIL|Could not import|Could not insert|Insert Mesh did not convert'
 wait-idle 600
 command view.top
 command view.fit
 wait-idle
+wheel 2 97 0
+sleep 300
+wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/solid-top.png'
 wheel 50 50 6
+wait-idle
+wheel 2 97 0
+sleep 300
 wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/solid-top-letters.png'
 command view.fit
 wait-idle
 wheel 14 52 8
 wait-idle
+wheel 2 97 0
+sleep 300
+wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/solid-top-hole.png'
 command view.iso
 command view.fit
 wait-idle
+wheel 2 97 0
+sleep 300
+wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/solid-iso.png'
 wheel 22 45 6
+wait-idle
+wheel 2 97 0
+sleep 300
 wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/solid-iso-hole.png'
 command view.fit
 wait-idle
 wheel 50 62 5
 wait-idle
+wheel 2 97 0
+sleep 300
+wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/solid-iso-wall.png'
 command view.fit
 wait-idle
 wheel 55 48 6
+wait-idle
+wheel 2 97 0
+sleep 300
 wait-idle
 screenshot-view '${MITCAD_TEST_WORK}/solid-iso-letters.png'

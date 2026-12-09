@@ -66,6 +66,12 @@ void groupTests() {
   CHECK(settingsGroupOf(text("quickAccess/items")) == text("pins"));
   CHECK(settingsGroupOf(text("quickAccess/itemsMigrated")) == text("pins"));
   CHECK(settingsGroupOf(text("quickAccess/visible")) == text("preferences"));
+  // Recent Commands' pins and its Recent grid's order (mitcad#3803); its
+  // history and the starts counted stay on this computer.
+  CHECK(settingsGroupOf(text("recentCommandPins")) == text("pins"));
+  CHECK(settingsGroupOf(text("recentCommandOrder")) == text("preferences"));
+  CHECK(settingsGroupOf(text("recentCommands")).isEmpty());
+  CHECK(settingsGroupOf(text("recentCommandCounts/solid.extrude")).isEmpty());
   CHECK(settingsGroupOf(text("floating/leftSplit")) == text("layout"));
   CHECK(settingsGroupOf(text("libraries/sources")) == text("libraries"));
   CHECK(settingsGroupOf(text("recentFiles")) == text("recent"));
@@ -93,6 +99,11 @@ void roundTripTests(const QString& folder) {
   from.setValue(text("autosave/minutes"), 7);
   from.setValue(text("shortcuts/view.iso"), text("Shift+F8"));
   from.setValue(text("navigationBarPins"), text("solid.parameters,inspect.measure"));
+  // Recent Commands' pins in their order (mitcad#3803), not its history
+  // or its counts.
+  from.setValue(text("recentCommandPins"), text("solid.fillet,solid.extrude,solid.chamfer"));
+  from.setValue(text("recentCommands"), QStringList{text("solid.extrude"), text("solid.shell")});
+  from.setValue(text("recentCommandCounts/solid.extrude"), 3);
   from.setValue(text("textures/folders"), QStringList{text("/a"), text("/b")});
   from.setValue(text("recentFiles"), text("/designs/one.mitcad"));
   from.setValue(text("chat/always/test-agent"), text("edit"));
@@ -103,13 +114,15 @@ void roundTripTests(const QString& folder) {
   int count = 0;
   CHECK(writeSettingsFile(from, {text("preferences"), text("shortcuts"), text("pins")}, path, &error, &count));
   CHECK(error.isEmpty());
-  CHECK(count == 4);
+  CHECK(count == 5);
   const QByteArray bytes = readBytes(path);
   CHECK(!bytes.contains('\r'));
   CHECK(bytes.contains("[MitCadSettings]"));
   CHECK(!bytes.contains("recentFiles"));
   CHECK(!bytes.contains("always"));
   CHECK(!bytes.contains("textures"));
+  CHECK(!bytes.contains("solid.shell"));
+  CHECK(!bytes.contains("recentCommandCounts"));
 
   const SettingsFileContents read = readSettingsFile(path);
   CHECK(read.problem == SettingsFileContents::Problem::None);
@@ -120,8 +133,10 @@ void roundTripTests(const QString& folder) {
   CHECK(read.values.value(text("autosave/minutes")).toInt() == 7);
   CHECK(read.values.value(text("shortcuts/view.iso")).toString() == text("Shift+F8"));
   CHECK(read.values.value(text("navigationBarPins")).toString() == text("solid.parameters,inspect.measure"));
+  CHECK(read.values.value(text("recentCommandPins")).toString() == text("solid.fillet,solid.extrude,solid.chamfer"));
+  CHECK(!read.values.contains(text("recentCommands")));
   CHECK(read.count(text("preferences")) == 2);
-  CHECK(read.count(text("pins")) == 1);
+  CHECK(read.count(text("pins")) == 2);
 
   // Written again over the same file: replaced, not merged.
   CHECK(writeSettingsFile(from, {text("shortcuts")}, path, &error, &count));

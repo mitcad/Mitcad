@@ -35,6 +35,7 @@
 #include "../sketch/SketchChains.hpp"
 #include "../sketch/SketchController.hpp"
 #include "../sketch/SketchModel.hpp"
+#include "../sketch/SketchPreferences.hpp"
 #include "../sketch/SketchTool.hpp"
 #include "../sketch/TextCommands.hpp"
 #include "CommandSupport.hpp"
@@ -181,7 +182,8 @@ QString pointPositions(const sketch::SketchModel& model, const QStringList& enti
 
 // "Preview Offset made: p9 (-20.000, -3.000), …": the points of the curves a
 // preview of Offset or Edit Offset made, of both sides (mitcad#3215), for
-// the UI tests.
+// the UI tests; then "Preview Offset construction: c9" with those of them
+// that are construction curves, or none (mitcad#3835).
 std::function<void(const QJsonObject&)> offsetPreviewLog(SketchController& c, const QString& commandName) {
   return [&c, commandName](const QJsonObject& answer) {
     QStringList made;
@@ -190,6 +192,16 @@ std::function<void(const QJsonObject&)> offsetPreviewLog(SketchController& c, co
     }
     if (!made.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Preview %1 made: %2").arg(commandName, pointPositions(c.model(), made));
+      QStringList construction;
+      for (const QString& id : made) {
+        const sketch::CurveData* curve = c.model().curve(id);
+        if (curve != nullptr && curve->construction) {
+          construction << id;
+        }
+      }
+      qDebug().noquote() << QStringLiteral("Preview %1 construction: %2")
+                                .arg(commandName, construction.isEmpty() ? QStringLiteral("none")
+                                                                         : construction.join(QStringLiteral(", ")));
     }
   };
 }
@@ -202,6 +214,11 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
   def.tooltip = QObject::tr("A copy of a chain of curves at a distance, which stays at it");
   def.keywords = {QStringLiteral("parallel copy")};
   def.inputs = {
+      // Copies of construction curves as construction curves (mitcad#3835);
+      // off by default, kept from the last new offset's OK.
+      checkInput(QStringLiteral("keep_construction"), QObject::tr("Maintain Source Construction Mode"), false)
+          .withTooltip(QObject::tr("Copies of construction curves are construction curves too"))
+          .withRemembered(),
       selectionInput(QStringLiteral("curves"), QObject::tr("Curves"), SelectKind::SketchCurve, 1, 0)
           .withAccepts(ofSketch(c)),
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true),
@@ -234,6 +251,11 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
     cmd.insert(QStringLiteral("curves"), QJsonArray::fromStringList(curves));
     cmd.insert(QStringLiteral("distance"), distance);
     cmd.insert(QStringLiteral("corners"), s.choice(QStringLiteral("corners")));
+    // Preview and OK send the same request (mitcad#3835); left out when
+    // off, as before.
+    if (s.checked(QStringLiteral("keep_construction"))) {
+      cmd.insert(QStringLiteral("keep_construction"), true);
+    }
     // Both sides in one step (mitcad#3215).
     if (direction == kOffsetTwoSides) {
       if (const std::optional<Built> refused = offsetDistance2Refused(s)) {
@@ -513,7 +535,7 @@ QString acrossDirection() {
 // (or at right angles to Direction without it, mitcad#1969) at the first
 // copy of the second direction, which drags Spacing 2;
 // either against its direction while its Flip is on. An arrow whose
-// Quantity is 1 is faint, a hint of where those copies would go.
+// Quantity is 1 would move no copy: it is not drawn (mitcad#3895).
 std::optional<SketchHandle> patternHandle(const CommandState& s, SketchController& c) {
   QStringList originals;
   for (const SelectionItem& item : s.items(QStringLiteral("entities"))) {
@@ -547,7 +569,7 @@ std::optional<SketchHandle> patternHandle(const CommandState& s, SketchControlle
     handle.axes[k] = {way.x, way.y};
     starts[k] = {start.x, start.y};
     const double quantity = s.value(QStringLiteral("quantity") + n);
-    handle.faint[k] = !(std::isfinite(quantity) && std::lround(quantity) > 1);
+    handle.hidden[k] = !(std::isfinite(quantity) && std::lround(quantity) > 1);
   }
   handle.starts = starts;
   return handle;
@@ -837,30 +859,226 @@ void inPosition(QJsonObject& cmd, const CommandState& s, const SelectionItem& it
   cmd.insert(QStringLiteral("linked"), true);
 }
 
+// The saved Position the edited sketch's projections of other components'
+// body geometry are seen in (mitcad#3928), when every one of them is seen
+// in the same one and the design still has it; empty (As Shown) otherwise,
+// or when the sketch has none. A face's outline the sketch got when it was
+// made follows the sketch's plane and does not count.
+QString sketchProjectionPosition(SketchController& c) {
+  QString position;
+  for (const sketch::ProjectionData& p : c.model().projections) {
+    if (!p.linked || !p.topo || p.automatic) {
+      continue;
+    }
+    if (p.position.isEmpty() || (!position.isEmpty() && p.position != position)) {
+      return QString();
+    }
+    position = p.position;
+  }
+  if (position.isEmpty()) {
+    return QString();
+  }
+  const cmd::Choices saved = cmd::savedPositionChoices(c.host());
+  const bool kept = std::any_of(saved.begin(), saved.end(),
+                                [&position](const auto& choice) { return choice.first == position; });
+  return kept ? position : QString();
+}
+
+// Project's pick in the saved Position the sketch's projections are seen in
+// (mitcad#3928, sketchProjectionPosition): another component's edge, face
+// or vertex picked where its occurrence shows it is seen there too, linked,
+// as Project with Options… makes it with that Position chosen. The
+// sketch's own component's geometry stays As Shown.
+void inSketchPosition(QJsonObject& cmd, SketchController& c, const QString& position, const SelectionItem& item) {
+  if (position.isEmpty() || !seenInPosition(item) || item.kind == SelectKind::Body ||
+      cmd.contains(QStringLiteral("assembly_link")) || item.occurrence == c.host().sketchOccurrence(c.uid())) {
+    return;
+  }
+  cmd.insert(QStringLiteral("position"), position);
+  cmd.insert(QStringLiteral("linked"), true);
+  cmd.remove(QStringLiteral("keep_source"));
+}
+
 // "intersection curve F4" (logs), as other sketches' geometry is named.
 QString projectedName(const SelectionItem& item) {
   return isFeatureCurve(item) ? QStringLiteral("intersection curve %1").arg(item.owner) : item.logDescription();
 }
 
+// Project's source picks (mitcad#3238: construction axes and points too,
+// an axis giving a guide line, a point its place on the plane): what
+// Project and Project with Options… take alike.
+InputDef projectSourcesInput(SketchController& c) {
+  return selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
+                        SelectKind::Edge | SelectKind::Face | SelectKind::Vertex | SelectKind::SketchCurve |
+                            SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Axis |
+                            SelectKind::Point,
+                        1, 0)
+      .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); });
+}
+
+// One pick's `sketch.project`, linked as `linked` says; unlinked, its source
+// remembered (`keep_source`, mitcad#3836), so that Projection Link can link
+// it later. `assemblyLink`: Link to Assembly checked (mitcad#3496).
+QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, bool linked, bool assemblyLink) {
+  QJsonObject cmd = base(c, "sketch.project");
+  // Linked to the assembly's file (mitcad#3496): only a body's edge,
+  // face or vertex of the assembly around the design edited in place.
+  if (assemblyLink && fromAssembly(c, item)) {
+    cmd.insert(QStringLiteral("assembly_link"), true);
+  }
+  if (isFeatureCurve(item)) {
+    // An Intersection Curve's curve (mitcad#1417), its ends with it.
+    cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("feature"), item.owner}});
+  } else if (isDatumSource(item)) {
+    // A construction axis or point (mitcad#3238): {"datum": "F5"}, or
+    // an origin datum's id ("z", "origin").
+    cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("datum"), item.owner}});
+  } else if (projectsSketchGeometry(item)) {
+    // {"sketch": "F5", "curve": "c3"}, {"sketch": "F5", "point":
+    // "p2"} or a whole sketch, {"sketch": "F5"}.
+    cmd.insert(QStringLiteral("source"), item.reference());
+  } else {
+    cmd.insert(QStringLiteral("source"), item.name);
+    cmd.insert(QStringLiteral("body"), item.owner);
+  }
+  cmd.insert(QStringLiteral("linked"), linked);
+  if (!linked) {
+    cmd.insert(QStringLiteral("keep_source"), true);
+  }
+  // The Construction (X) mode for new geometry (mitcad#2786), not the
+  // palette box, which shows the selection's state when curves are
+  // selected: the new curves are guides that bound no profile.
+  if (c.construction()) {
+    cmd.insert(QStringLiteral("construction"), true);
+  }
+  // Where it was picked: another component's geometry comes through
+  // a link (mitcad#100).
+  cmd.insert(QStringLiteral("occurrence"), item.occurrence);
+  return cmd;
+}
+
+// Project's and Project with Options…'s log line.
+QString projectedDescription(SketchController& c, const Selection& items) {
+  // Other sketches' geometry and Intersection Curves by name (mitcad#904,
+  // mitcad#1417).
+  QStringList sketched;
+  for (const SelectionItem& item : items) {
+    if (projectsSketchGeometry(item) || isFeatureCurve(item) || isDatumSource(item)) {
+      sketched << projectedName(item);
+    }
+  }
+  return QStringLiteral("Projected %1 item(s)").arg(items.size()) +
+         (c.construction() ? QStringLiteral(" as construction geometry") : QString()) +
+         (sketched.isEmpty() ? QString() : QStringLiteral(": ") + sketched.join(QStringLiteral(", ")));
+}
+
+// What takes back one pick of Project (mitcad#3836): a `sketch.remove` of
+// the curves and loose points its `sketch.project` made, without those the
+// picks still applied reused (a face's outline picked after one of its
+// edges keeps that edge's line and its end points). Points a removed curve
+// ends on go with it when nothing else uses them.
+QJsonArray projectTakeBack(SketchController& c, const QJsonArray& answers, const QVector<QJsonArray>& kept) {
+  QSet<QString> reused;
+  for (const QJsonArray& other : kept) {
+    for (const QJsonValue& answer : other) {
+      for (const QJsonValue& id : answer.toObject().value(QStringLiteral("reused")).toArray()) {
+        reused.insert(id.toString());
+      }
+    }
+  }
+  QSet<QString> made;
+  for (const QJsonValue& answer : answers) {
+    for (const QJsonValue& id : answer.toObject().value(QStringLiteral("entities")).toArray()) {
+      made.insert(id.toString());
+    }
+  }
+  // The points the curves it made end on: they go with those curves.
+  QSet<QString> ends;
+  for (const QString& id : made) {
+    if (const sketch::CurveData* curve = c.model().curve(id)) {
+      for (const QString& point : curve->points) {
+        ends.insert(point);
+      }
+    }
+  }
+  QJsonArray items;
+  for (const QString& id : made) {
+    if (reused.contains(id) || (id.startsWith(QLatin1Char('p')) && ends.contains(id))) {
+      continue;
+    }
+    // Gone already (deleted by hand meanwhile): nothing to take back.
+    if (id.startsWith(QLatin1Char('c')) ? c.model().curve(id) == nullptr : c.model().point(id) == nullptr) {
+      continue;
+    }
+    items.append(id);
+  }
+  if (items.isEmpty()) {
+    return {};
+  }
+  QJsonObject cmd = base(c, "sketch.remove");
+  cmd.insert(QStringLiteral("items"), items);
+  return {cmd};
+}
+
+// Project (mitcad#3836, GitHub mitcad/Mitcad#1337): each valid source pick
+// goes into the sketch at once, its own undo step, and Project stays on for
+// the next; picked again in the same run, what that pick added goes again
+// (projectTakeBack). Projection Link as Preferences › Sketch's "Link
+// projected geometry by default" says; unlinked, the source is remembered
+// for the geometry's Projection Link. In a sketch whose projections of other
+// components are seen in a saved Position, another component's pick is seen
+// there too (mitcad#3928, inSketchPosition). Its card lists the picks, with Close;
+// Esc, a plain right-click and another sketch command end it, keeping what
+// was added. The same picks, filters and model command as Project with
+// Options… (addProjectWithOptions), which previews them as a batch.
 void addProject(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.project", QObject::tr("Project"), projectionicons::kProject,
                                  CommandDef::Kind::Feature);
   def.sketchCommand = true;
+  def.appliesEachPick = true;
+  def.closeOnly = true;
   def.shortcut = QKeySequence(Qt::Key_P);
-  def.tooltip = QObject::tr("Edges, faces, vertices, sketch curves, axes and points onto the plane");
+  def.tooltip = QObject::tr("Each picked edge, face, vertex, curve, axis or point is projected at once");
   def.keywords = {QStringLiteral("include"), QStringLiteral("reference"), QStringLiteral("construction"),
                   QStringLiteral("axis"), QStringLiteral("point")};
-  // Construction axes and points too (mitcad#3238): an axis gives a guide
-  // line, a point its place on the plane.
+  def.inputs = {projectSourcesInput(c)};
+  def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
+    QJsonArray commands;
+    const QString position = sketchProjectionPosition(c);
+    for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
+      QJsonObject cmd = projectPickCommand(c, item, sketch::linkProjectionsByDefault(), false);
+      inSketchPosition(cmd, c, position, item);
+      commands.append(cmd);
+    }
+    return Built::of(QJsonObject{{QStringLiteral("commands"), commands}});
+  };
+  def.takeBackPick = [&c](const QJsonArray& answers, const QVector<QJsonArray>& kept, const CommandContext&) {
+    return projectTakeBack(c, answers, kept);
+  };
+  def.describe = [&c](const CommandState& s, const CommandContext&) {
+    return projectedDescription(c, s.items(QStringLiteral("geometry")));
+  };
+  registry.add(def);
+}
+
+// Project with Options… (mitcad#3836; Project's panel before it): the picks
+// previewed as one batch, OK adding them as one undo step, with Projection
+// Link for this time (it starts as Preferences › Sketch says), Link to
+// Assembly and the saved Position.
+void addProjectWithOptions(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.project_with_options", QObject::tr("Project with Options…"),
+                                 projectionicons::kProject, CommandDef::Kind::Feature);
+  def.sketchCommand = true;
+  def.tooltip = QObject::tr("Projects the picks together, previewed, with Projection Link and other options");
+  def.keywords = {QStringLiteral("include"), QStringLiteral("reference"), QStringLiteral("construction"),
+                  QStringLiteral("axis"), QStringLiteral("point"), QStringLiteral("project"),
+                  QStringLiteral("link"), QStringLiteral("options")};
+  InputDef linked = checkInput(QStringLiteral("linked"), QObject::tr("Projection Link"), true)
+                        .withTooltip(QObject::tr("The projection follows its source when the design changes"));
+  linked.defaultCheckedNow = [] { return sketch::linkProjectionsByDefault(); };
   def.inputs = {
-      selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
-                     SelectKind::Edge | SelectKind::Face | SelectKind::Vertex | SelectKind::SketchCurve |
-                         SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Axis |
-                         SelectKind::Point,
-                     1, 0)
-          .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); }),
-      checkInput(QStringLiteral("linked"), QObject::tr("Projection Link"), true)
-          .withTooltip(QObject::tr("The projection follows its source when the design changes")),
+      projectSourcesInput(c),
+      linked,
       // While the design is edited in place (mitcad#3496): geometry picked
       // from the assembly is fixed where it is unless this is checked; then
       // it stays linked to the assembly's file.
@@ -877,59 +1095,22 @@ void addProject(CommandRegistry& registry, SketchController& c) {
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QJsonArray commands;
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
-      QJsonObject cmd = base(c, "sketch.project");
-      // Linked to the assembly's file (mitcad#3496): only a body's edge,
-      // face or vertex of the assembly around the design edited in place.
-      if (s.checked(QStringLiteral("assembly_link")) && fromAssembly(c, item)) {
-        cmd.insert(QStringLiteral("assembly_link"), true);
-      }
-      if (isFeatureCurve(item)) {
-        // An Intersection Curve's curve (mitcad#1417), its ends with it.
-        cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("feature"), item.owner}});
-      } else if (isDatumSource(item)) {
-        // A construction axis or point (mitcad#3238): {"datum": "F5"}, or
-        // an origin datum's id ("z", "origin").
-        cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("datum"), item.owner}});
-      } else if (projectsSketchGeometry(item)) {
-        // {"sketch": "F5", "curve": "c3"}, {"sketch": "F5", "point":
-        // "p2"} or a whole sketch, {"sketch": "F5"}.
-        cmd.insert(QStringLiteral("source"), item.reference());
-      } else {
-        cmd.insert(QStringLiteral("source"), item.name);
-        cmd.insert(QStringLiteral("body"), item.owner);
-      }
-      cmd.insert(QStringLiteral("linked"), s.checked(QStringLiteral("linked")));
-      // The Construction (X) mode for new geometry (mitcad#2786), not the
-      // palette box, which shows the selection's state when curves are
-      // selected: the new curves are guides that bound no profile.
-      if (c.construction()) {
-        cmd.insert(QStringLiteral("construction"), true);
-      }
-      // Where it was picked: another component's geometry comes through
-      // a link (mitcad#100).
-      cmd.insert(QStringLiteral("occurrence"), item.occurrence);
+      QJsonObject cmd = projectPickCommand(c, item, s.checked(QStringLiteral("linked")),
+                                           s.checked(QStringLiteral("assembly_link")));
       // In the saved Position chosen (mitcad#3395); not with Link to
-      // Assembly.
+      // Assembly. Seen there, it is linked.
       if (!cmd.contains(QStringLiteral("assembly_link")) && item.kind != SelectKind::Body) {
         inPosition(cmd, s, item);
+        if (cmd.value(QStringLiteral("linked")).toBool()) {
+          cmd.remove(QStringLiteral("keep_source"));
+        }
       }
       commands.append(cmd);
     }
     return Built::of(QJsonObject{{QStringLiteral("commands"), commands}});
   };
   def.describe = [&c](const CommandState& s, const CommandContext&) {
-    const Selection& items = s.items(QStringLiteral("geometry"));
-    // Other sketches' geometry and Intersection Curves by name (mitcad#904,
-    // mitcad#1417).
-    QStringList sketched;
-    for (const SelectionItem& item : items) {
-      if (projectsSketchGeometry(item) || isFeatureCurve(item) || isDatumSource(item)) {
-        sketched << projectedName(item);
-      }
-    }
-    return QStringLiteral("Projected %1 item(s)").arg(items.size()) +
-           (c.construction() ? QStringLiteral(" as construction geometry") : QString()) +
-           (sketched.isEmpty() ? QString() : QStringLiteral(": ") + sketched.join(QStringLiteral(", ")));
+    return projectedDescription(c, s.items(QStringLiteral("geometry")));
   };
   registry.add(def);
 }
@@ -1193,6 +1374,23 @@ void addConvertProjected(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
+// Projection Link (mitcad#3836, GitHub mitcad/Mitcad#1337): the selected
+// Project results follow their sources again, or keep their place with
+// their sources remembered, as one undo step
+// (SketchController::toggleProjectionLink). In the geometry's context menu
+// as a check that shows whether it follows its source now; enabled while
+// the selection holds projected geometry not linked to an assembly's file.
+void addProjectionLink(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.projection_link", QObject::tr("Projection Link"), projectionicons::kProject,
+                                 CommandDef::Kind::Action);
+  def.run = [&c] { c.toggleProjectionLink(); };
+  def.enabled = [&c] { return c.selectionHasProjectionLink(); };
+  def.tooltip = QObject::tr("Turns off, or on again, whether projected geometry follows its source");
+  def.keywords = {QStringLiteral("projected"), QStringLiteral("link"), QStringLiteral("unlink"),
+                  QStringLiteral("relink"), QStringLiteral("follow"), QStringLiteral("reference")};
+  registry.add(def);
+}
+
 // Freeze Projection (mitcad#3496): the selected projected geometry that
 // follows its source (a linked projection, or a projection of an assembly
 // linked to its file) keeps its current place, fixed, and no longer follows
@@ -1340,10 +1538,13 @@ bool filletCurve(const sketch::CurveData& curve) {
 // as a Trim made them): at the same place (within the model's join gap of
 // 0.01 mm) and held together by a point-to-point coincident, or by a
 // point-on-curve of one end on the other curve. The model merges them first.
-bool heldCorner(const sketch::SketchModel& model, const QString& point, const sketch::CurveData& own) {
+// The other curve, or none; only lines with `linesOnly` (Sketch Chamfer,
+// mitcad#3942).
+const sketch::CurveData* heldPartner(const sketch::SketchModel& model, const QString& point,
+                                     const sketch::CurveData& own, bool linesOnly) {
   const std::optional<sketch::V2> at = model.pointAt(point);
   if (!at) {
-    return false;
+    return nullptr;
   }
   const auto holds = [&model](const QString& a, const QString& b) {
     return std::any_of(model.constraints.cbegin(), model.constraints.cend(),
@@ -1353,7 +1554,8 @@ bool heldCorner(const sketch::SketchModel& model, const QString& point, const sk
                        });
   };
   for (const sketch::CurveData& other : model.curves) {
-    if (other.id == own.id || other.construction != own.construction || !filletCurve(other)) {
+    if (other.id == own.id || other.construction != own.construction || !filletCurve(other) ||
+        (linesOnly && !other.isLine())) {
       continue;
     }
     for (const QString& end : {other.start, other.end}) {
@@ -1362,11 +1564,15 @@ bool heldCorner(const sketch::SketchModel& model, const QString& point, const sk
         continue;
       }
       if (holds(point, end) || holds(end, point) || holds(point, other.id) || holds(end, own.id)) {
-        return true;
+        return &other;
       }
     }
   }
-  return false;
+  return nullptr;
+}
+
+bool heldCorner(const sketch::SketchModel& model, const QString& point, const sketch::CurveData& own) {
+  return heldPartner(model, point, own, false) != nullptr;
 }
 
 // A point of the sketch where exactly two lines, arcs or conics of one kind
@@ -1460,37 +1666,119 @@ void addFillet(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
+// The two lines of a corner Sketch Chamfer bevels at `point` (mitcad#3942;
+// the model's `sketch.chamfer` with `points`): exactly two lines of one kind
+// end there (the drawn curves, else the construction ones), or one line whose
+// end is held to another line's as a Trim leaves them (heldPartner). None
+// for any other point, also for a corner of a line and an arc.
+std::optional<std::pair<QString, QString>> chamferCornerLines(const sketch::SketchModel& model,
+                                                              const QString& point) {
+  for (const bool construction : {false, true}) {
+    QStringList lines;
+    int others = 0;
+    const sketch::CurveData* ending = nullptr;
+    for (const sketch::CurveData& curve : model.curves) {
+      if (curve.construction == construction && (curve.start == point || curve.end == point)) {
+        if (curve.isLine()) {
+          lines << curve.id;
+          ending = &curve;
+        } else {
+          ++others;
+        }
+      }
+    }
+    if (lines.isEmpty() && others == 0) {
+      continue;
+    }
+    if (others == 0 && lines.size() == 2) {
+      return std::make_pair(lines.at(0), lines.at(1));
+    }
+    if (others == 0 && lines.size() == 1 && ending != nullptr) {
+      if (const sketch::CurveData* other = heldPartner(model, point, *ending, true)) {
+        return std::make_pair(ending->id, other->id);
+      }
+    }
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+// Sketch Chamfer (mitcad#3942): Lines or Corners, as Sketch Fillet's Curves
+// or Corners takes them, lines only. Two lines bevel their corner (the first
+// picked takes Distance), more lines every corner where two of them end, a
+// point its corner; the first corner has the dimensions and the others
+// expressions of its parameters, one undo step. Elsewhere Distance goes on
+// the line from which a counter-clockwise turn of less than 180 degrees
+// reaches the other; Flip Corners swaps the lines of the corners picked by
+// their points.
 void addChamfer(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.chamfer", QObject::tr("Sketch Chamfer"), "sketch-chamfer",
                                  CommandDef::Kind::Feature);
   def.sketchCommand = true;
-  def.tooltip = QObject::tr("Bevels the corner of two lines");
+  def.tooltip = QObject::tr("Bevels corners of lines: two lines, a chain or corner points");
   const QVector<QPair<QString, QString>> types = {
       {QStringLiteral("equal_distance"), QStringLiteral("Equal Distance")},
       {QStringLiteral("two_distances"), QStringLiteral("Distance and Distance")},
       {QStringLiteral("distance_angle"), QStringLiteral("Distance and Angle")}};
+  const auto cornerPoint = [&c](const SelectionItem& item) {
+    return item.owner == c.uid() && c.model().pointAt(item.name).has_value() &&
+           chamferCornerLines(c.model(), item.name).has_value();
+  };
+  const auto sized = [](const CommandState& s) {
+    return s.choice(QStringLiteral("type")) != QStringLiteral("equal_distance");
+  };
   def.inputs = {
-      selectionInput(QStringLiteral("a"), QObject::tr("First Line"), SelectKind::SketchCurve, 1, 1)
-          .withAccepts(linesOf(c)),
-      selectionInput(QStringLiteral("b"), QObject::tr("Second Line"), SelectKind::SketchCurve, 1, 1)
-          .withAccepts(linesOf(c)),
+      selectionInput(QStringLiteral("corners"), QObject::tr("Lines or Corners"),
+                     SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
+          .withAccepts([&c, cornerPoint](const SelectionItem& item) {
+            return (item.owner == c.uid() && item.geometry == QStringLiteral("line")) || cornerPoint(item);
+          })
+          .withTooltip(QObject::tr("Two lines: their corner; more: each corner where two end; a point: its corner")),
       choiceInput(QStringLiteral("type"), QObject::tr("Chamfer Type"), types, QStringLiteral("equal_distance")),
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("2")).withStepMinimum(0.0, true),
       valueInput(QStringLiteral("distance2"), QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("2")).withStepMinimum(0.0, true)
           .withVisible([](const CommandState& s) { return s.choice(QStringLiteral("type")) == QStringLiteral("two_distances"); }),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("45 deg")).withStepMinimum(0.0, true)
           .withVisible([](const CommandState& s) { return s.choice(QStringLiteral("type")) == QStringLiteral("distance_angle"); }),
+      selectionInput(QStringLiteral("flip"), QObject::tr("Flip Corners"), SelectKind::SketchPoint, 0, 0)
+          .withAccepts(cornerPoint)
+          .withVisible(sized)
+          .withTooltip(QObject::tr("Corner points whose two lines swap their sizes")),
   };
-  def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
+  def.build = [&c, sized](const CommandState& s, const CommandContext&) -> Built {
+    QJsonArray curves;
+    QJsonArray points;
+    for (const SelectionItem& item : s.items(QStringLiteral("corners"))) {
+      (c.model().pointAt(item.name) ? points : curves).append(item.name);
+    }
+    if (points.isEmpty() && curves.size() < 2) {
+      return Built::failure(QObject::tr("Pick two lines, a chain of lines or corner points."),
+                            QStringLiteral("corners"));
+    }
     QJsonObject cmd = base(c, "sketch.chamfer");
-    cmd.insert(QStringLiteral("a"), s.items(QStringLiteral("a")).first().name);
-    cmd.insert(QStringLiteral("b"), s.items(QStringLiteral("b")).first().name);
+    if (!curves.isEmpty()) {
+      cmd.insert(QStringLiteral("curves"), curves);
+    }
+    if (!points.isEmpty()) {
+      cmd.insert(QStringLiteral("points"), points);
+    }
     cmd.insert(QStringLiteral("distance"), s.expression(QStringLiteral("distance")));
     const QString type = s.choice(QStringLiteral("type"));
     if (type == QStringLiteral("two_distances")) {
       cmd.insert(QStringLiteral("distance2"), s.expression(QStringLiteral("distance2")));
     } else if (type == QStringLiteral("distance_angle")) {
       cmd.insert(QStringLiteral("angle"), s.expression(QStringLiteral("angle")));
+    }
+    if (sized(s)) {
+      QJsonArray flip;
+      for (const SelectionItem& item : s.items(QStringLiteral("flip"))) {
+        if (const auto lines = chamferCornerLines(c.model(), item.name)) {
+          flip.append(QJsonArray{lines->first, lines->second});
+        }
+      }
+      if (!flip.isEmpty()) {
+        cmd.insert(QStringLiteral("flip"), flip);
+      }
     }
     return Built::of(cmd);
   };
@@ -3249,6 +3537,11 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
        draw(sketch::circleTool, "two_tangent"), none, QObject::tr("A circle tangent to two lines")});
   add({"sketch.circle_3tangent", QObject::tr("3-Tangent Circle"), "circle-tangent",
        draw(sketch::circleTool, "three_tangent"), none, QObject::tr("A circle tangent to three lines")});
+  // Printable Circle (mitcad#3791): last in Circles, Center Diameter Circle
+  // stays the default. No shortcut.
+  add({"sketch.circle_printable", QObject::tr("Printable Circle"), "circle-printable",
+       [&c] { c.startTool(sketch::printableCircleTool(c)); }, none,
+       QObject::tr("A circle with a pointed cap for holes printed lying down")});
   add({"sketch.arc", QObject::tr("3-Point Arc"), "arc-3pt", draw(sketch::arcTool, "three_point"),
        none, QObject::tr("An arc from its start and end through a third point")});
   add({"sketch.arc_center", QObject::tr("Center Point Arc"), "arc-center",
@@ -3460,6 +3753,14 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   add({"sketch.show_unconstrained", QObject::tr("Show Unconstrained"), "show-unconstrained", [&c] { c.selectUnconstrained(); },
        QKeySequence(), QObject::tr("Selects the curves and points that are not fully constrained")},
       CommandDef::Kind::Action);
+  // Show Unconstrained Profile Curves (mitcad#3859): only the profile
+  // curves (not construction) that are not fully constrained, from the
+  // same solve of the whole sketch; beside Show Unconstrained in the
+  // Constraints menu and the sketch's context menu.
+  add({"sketch.show_unconstrained_profile", QObject::tr("Show Unconstrained Profile Curves"),
+       "show-unconstrained-profile", [&c] { c.selectUnconstrainedProfileCurves(); }, QKeySequence(),
+       QObject::tr("Selects the non-construction curves that are not fully constrained")},
+      CommandDef::Kind::Action);
   // Hide/Show Bodies and Fade Bodies (mitcad#3236, GitHub mitcad/Mitcad#970):
   // the bodies' look while this 2D sketch is edited, whatever is selected,
   // also while a drawing tool runs and over a sketch command's panel
@@ -3499,6 +3800,10 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
       CommandDef::Kind::Action);
   // Trace Image (mitcad#2674).
   registerTraceImageCommands(registry, c);
+  // Project with Options… beside Project, and Projection Link of projected
+  // geometry (mitcad#3836).
+  addProjectWithOptions(registry, c);
+  addProjectionLink(registry, c);
 }
 
 } // namespace mitcad

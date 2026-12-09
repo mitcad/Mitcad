@@ -300,6 +300,56 @@ void offerAndBindingTests() {
         mitcad::NavigationAction::Pan);
 }
 
+// The default mapping's two-finger pan on Windows (mitcad#3794, GitHub
+// mitcad/Mitcad#1312): the wheel messages while two fingers are on the
+// pad, just after they lift and while the scroll coasts on are the
+// touchpad's; a wheel message with no finger, one, three, or long after the
+// fingers lifted is a mouse wheel's; off Windows nothing is.
+void twoFingerScrollTests() {
+  using mitcad::TwoFingerScrollWatch;
+  const auto contact = [](int id, bool tip) { return TouchpadContact{id, tip, 10.0, 10.0}; };
+  CHECK(mitcad::touchpadFingersDown({}) == 0);
+  CHECK(mitcad::touchpadFingersDown({contact(1, true), contact(2, false), contact(3, true)}) == 2);
+  {
+    // A mouse wheel with nothing on the pad, and with one finger resting.
+    TwoFingerScrollWatch watch;
+    CHECK(!watch.wheel(0));
+    watch.frame(1, 10);
+    CHECK(!watch.wheel(20));
+    // Three fingers are the three-finger slide's, not a scroll.
+    watch.frame(3, 30);
+    CHECK(!watch.wheel(40));
+  }
+  {
+    // Two fingers down: their scroll's messages are the touchpad's.
+    TwoFingerScrollWatch watch;
+    watch.frame(2, 0);
+    CHECK(watch.wheel(5));
+    CHECK(watch.wheel(400)); // however long they stay down
+    // Lifted: the last messages still are, a while after.
+    watch.frame(0, 500);
+    CHECK(watch.wheel(500 + mitcad::kTwoFingerLiftMilliseconds));
+    // Coasting on, each message soon after the last.
+    CHECK(watch.wheel(500 + mitcad::kTwoFingerLiftMilliseconds + mitcad::kTwoFingerGapMilliseconds));
+    // A pause, then a wheel: the mouse's.
+    CHECK(!watch.wheel(500 + mitcad::kTwoFingerLiftMilliseconds + 3 * mitcad::kTwoFingerGapMilliseconds));
+    // And it stays the mouse's while the mouse goes on.
+    CHECK(!watch.wheel(500 + mitcad::kTwoFingerLiftMilliseconds + 3 * mitcad::kTwoFingerGapMilliseconds + 10));
+  }
+  {
+    // A machine with both: the touchpad's scroll ends, the mouse wheel
+    // turns a second later and zooms.
+    TwoFingerScrollWatch watch;
+    watch.frame(2, 0);
+    CHECK(watch.wheel(10));
+    watch.frame(0, 20);
+    CHECK(!watch.wheel(1020));
+  }
+#ifndef Q_OS_WIN
+  CHECK(!mitcad::precisionTouchpadTwoFingerScroll()); // no touchpad read off Windows
+#endif
+}
+
 } // namespace
 
 int precisionTouchpadTests() {
@@ -308,6 +358,7 @@ int precisionTouchpadTests() {
   slideTests();
   deliveryTests();
   offerAndBindingTests();
+  twoFingerScrollTests();
   return failures;
 }
 MITCAD_UNIT_TEST(precisionTouchpadTests);

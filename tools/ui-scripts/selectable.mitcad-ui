@@ -109,18 +109,18 @@ key Escape
 wait-log '^Selected: nothing$'
 wait-idle
 mark
-command sketch.project
-wait-log '^Command Project started' 10
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
 wait-idle
 sketch-click 0 70
 wait-idle
 sleep 300
-expect-no-log '^Project Geometry: [1-9]'
+expect-no-log '^Project with Options… Geometry: [1-9]'
 sketch-click 0 -70
-wait-log '^Project Geometry: 1 ' 10
+wait-log '^Project with Options… Geometry: 1 ' 10
 wait-idle
 key Escape
-wait-log '^Command Project cancelled'
+wait-log '^Command Project with Options… cancelled'
 wait-idle
 mark
 command sketch.intersect
@@ -149,14 +149,14 @@ key Escape
 wait-log '^Selected: nothing$'
 wait-idle
 mark
-command sketch.project
-wait-log '^Command Project started' 10
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
 wait-idle
 sketch-click 0 70
-wait-log '^Project Geometry: 1 ' 10
+wait-log '^Project with Options… Geometry: 1 ' 10
 wait-idle
 key Escape
-wait-log '^Command Project cancelled'
+wait-log '^Command Project with Options… cancelled'
 wait-idle
 mark
 context-menu-logged '^Browser Root/Bodies/Tower at ' 'Selectable'

@@ -38,6 +38,67 @@ pub struct CutBound {
     pub to: f64,
 }
 
+/// A section whose cutting line on its parent view has more than one leg
+/// (mitcad#3954), with [`ViewSpec::section`] its first leg's plane (whose
+/// `bound` is then None: the path has its own ends). The view looks along
+/// the first leg's plane's normal at every leg's cut.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CutPath {
+    /// An offset section: cutting legs parallel to the first, joined by
+    /// jogs across them. Each leg takes away what lies on the normal side
+    /// of its plane within its stretch of the line, as [`CutBound`] does,
+    /// and cuts its stretch of its plane; the stretches follow one another
+    /// along `along`. The jogs are transitions: the faces they leave, seen
+    /// edge on, draw no line across the cut.
+    Offset {
+        /// A unit vector in every leg's plane: the line's direction.
+        along: Vec3,
+        /// The cutting legs in turn along `along`.
+        legs: Vec<OffsetLeg>,
+    },
+    /// An aligned section (Angled Section): a first leg and a second one
+    /// meeting it at a bend at an angle. What lies on the first leg's side
+    /// of the plane between the legs (through the bend axis, halving their
+    /// angle) is cut by the first leg's plane; what lies on the second
+    /// leg's side by the second leg's plane, and is then turned about the
+    /// bend axis into the first leg's plane, so that the view shows the
+    /// second leg's cut in its true shape.
+    Aligned(AlignedCut),
+}
+
+/// A cutting leg of an offset section (mitcad#3954).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OffsetLeg {
+    /// How far its plane lies from the section's plane along its normal,
+    /// mm.
+    pub depth: f64,
+    /// Its stretch along the line, mm from the section's origin, `from <
+    /// to`; the first leg's start and the last leg's end are infinite
+    /// unless the section is limited to its line.
+    pub from: f64,
+    pub to: f64,
+}
+
+/// The second leg of an aligned section and its bend (mitcad#3954).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AlignedCut {
+    /// A point of the bend axis, where the legs' planes meet.
+    pub bend: Vec3,
+    /// The bend axis' direction: the parent view's direction of sight, a
+    /// unit vector.
+    pub axis: Vec3,
+    /// The first leg's direction towards the bend and the second's from
+    /// it, unit vectors at right angles to `axis`, not opposite.
+    pub first: Vec3,
+    pub second: Vec3,
+    /// The second leg's plane's unit normal: what lies on its side goes.
+    pub normal: Vec3,
+    /// How far the first leg runs to the bend and the second from it, mm;
+    /// infinite unless the section is limited to its line.
+    pub before: f64,
+    pub after: f64,
+}
+
 /// A local section of a view (mitcad#3519): an in-place cut within a
 /// closed boundary drawn on the view. What lies inside the boundary (seen
 /// along the view) and less than `depth` behind the front of the shapes
@@ -60,12 +121,26 @@ pub struct LocalCut {
     /// the one before it ends; the kernel cuts along them exactly. Empty:
     /// the straight sides of `boundary`.
     pub sides: Vec<BoundarySide>,
+    /// Where its plane lies when a model reference sets its depth
+    /// (mitcad#3854: an edge, an axis or a hole's centre picked on a view
+    /// looking across this one): millimetres along `toward_eye` from the
+    /// plane through the origin square to it, in the coordinates the
+    /// shapes are given in. The cut is then made there, whatever `depth`
+    /// says; None: `depth` behind the front.
+    pub level: Option<f64>,
 }
 
 impl LocalCut {
     /// Whether a point of the view lies inside the boundary (even-odd).
     pub fn contains(&self, p: P2) -> bool {
         polygon_contains(&self.boundary, p)
+    }
+
+    /// Where its plane lies along the view's `toward_eye` when the shapes'
+    /// front lies at `front` (mitcad#3854): its reference's level, else
+    /// `depth` behind the front.
+    pub fn plane_at(&self, front: f64) -> f64 {
+        self.level.unwrap_or(front - self.depth)
     }
 }
 
@@ -267,6 +342,10 @@ pub struct ViewSpec {
     /// The view's local sections (mitcad#3519), in the order they cut; a
     /// view without `section` only. Their boundaries do not overlap.
     pub local: Vec<LocalCut>,
+    /// With `section`: its cutting line's legs when it has more than one
+    /// (mitcad#3954, an offset or an angled section); None for a straight
+    /// one.
+    pub section_path: Option<CutPath>,
 }
 
 /// How far a line the quick path draws may lie from the edge it stands for
@@ -465,6 +544,7 @@ mod tests {
             scale,
             uncut: Vec::new(),
             local: Vec::new(),
+            section_path: None,
         }
         .quick_chord_angle()
     }

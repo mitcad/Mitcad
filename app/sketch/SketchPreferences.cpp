@@ -296,3 +296,37 @@ bool sessionShowPoints() { return sessionPoints().value_or(showSketchPoints()); 
 void setSessionShowPoints(bool on) { sessionPoints() = on; }
 
 } // namespace mitcad::sketch
+
+// Show Autoselect after sketching (mitcad#3797).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kShowAutoselectSetting = "sketch/showAutoselectAfterSketching";
+
+} // namespace
+
+bool showAutoselectAfterSketching() {
+  return QSettings().value(QLatin1String(kShowAutoselectSetting), true).toBool();
+}
+
+void saveShowAutoselectAfterSketching(bool on) {
+  const bool before = showAutoselectAfterSketching();
+  QSettings().setValue(QLatin1String(kShowAutoselectSetting), on);
+  if (on != before) {
+    emit SketchPreferenceNotifier::instance().autoselectChanged(on);
+  }
+}
+
+// Link projected geometry by default (mitcad#3836).
+namespace {
+
+const char* const kLinkProjectedSetting = "sketch/linkProjectedGeometry";
+
+} // namespace
+
+bool linkProjectionsByDefault() { return QSettings().value(QLatin1String(kLinkProjectedSetting), true).toBool(); }
+
+void saveLinkProjectionsByDefault(bool on) { QSettings().setValue(QLatin1String(kLinkProjectedSetting), on); }
+
+} // namespace mitcad::sketch

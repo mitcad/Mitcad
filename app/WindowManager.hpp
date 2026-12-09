@@ -5,7 +5,9 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
+#include <utility>
 
 namespace mitcad {
 class MainWindow;
@@ -26,7 +28,12 @@ public:
   MainWindow* newDocument(MainWindow* source, const QString& preset);
   // replaceAsked: the source asked its save question already, to replace
   // its design (Open in the current window); its own file is then read
-  // again instead of only being brought forward.
+  // again instead of only being brought forward. A design open already is
+  // brought forward with its Start page left (mitcad#3821); one being
+  // opened is not opened again; a source with no design or an empty
+  // untitled one that is busy is reused once free (null meanwhile, error
+  // empty). A failed or cancelled open in a new window closes that window
+  // and presents the source again.
   MainWindow* openFile(MainWindow* source, const QString& path, QString& error, bool replaceAsked = false);
   MainWindow* findByPath(const QString& path) const;
   // Opens `path` in a window of its own beside `source` (a new tab), or
@@ -46,7 +53,9 @@ public:
   bool closeWindow(MainWindow* window);
   // Closes the design, not its window (mitcad#2142): its tab's ×, the tab's
   // Close, File › Close and Ctrl+W. While another window holds
-  // a design this is closeWindow. The last design closes to the Start page
+  // a design this is closeWindow, and so it is while another window shows
+  // the Start page with no design (mitcad#3821: no second Start page in a
+  // tab its × cannot close). The last design closes to the Start page
   // (MainWindow::closeToStartPage), the window staying open, or with
   // Preferences › General › Quit MitCad when the last design is closed
   // (quitsOnLastClose) quits MitCad as its window's close button does, with
@@ -95,6 +104,20 @@ private:
   // The active window's place, and its docks' arrangement (mitcad#2070),
   // kept for the next start.
   void saveActiveWindowPlace() const;
+  // A design asked for while it is open (openFile, openFileBeside): its
+  // window presented and its Start page left (mitcad#3821).
+  void showOpenDesign(MainWindow* existing);
+  // The designs being opened and the windows that open them (mitcad#3821):
+  // the same design asked for again meanwhile is not opened a second time
+  // (openingAlready, logged), and an open that waits for such a window runs
+  // once that open is over (whenFree; else once its job is done).
+  bool openingAlready(const QString& path) const;
+  void whenFree(MainWindow* target, std::function<void()> call);
+  void beginOpening(const QString& path, MainWindow* target);
+  void endOpening(const QString& path, const QPointer<MainWindow>& target);
+  QSet<QString> m_openingPaths;
+  QList<QPointer<MainWindow>> m_openingWindows;
+  QList<std::pair<QPointer<MainWindow>, std::function<void()>>> m_afterOpening;
   QList<QPointer<MainWindow>> m_windows;
   QPointer<MainWindow> m_active;
   std::function<void(MainWindow*)> m_presenter;

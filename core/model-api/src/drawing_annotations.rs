@@ -65,6 +65,8 @@ use mitcad_model_drawing::annotate::{
     SketchItem, SketchPen, SketchPenName, SurfaceFinish, Terminator, TorusFace, ViewAnnotation,
     ViewPick, Want, WeldKind, WeldSide, WeldSymbol,
 };
+// Edge break symbols (mitcad#3793).
+use mitcad_model_drawing::annotate::{EdgeBreak, EdgeDeviation};
 use mitcad_model_drawing::clip::ViewMap;
 use mitcad_model_drawing::compose::{
     Bounds, EdgeSeen, PlacedView, SketchDimension, ViewRole, view_bounds,
@@ -247,6 +249,10 @@ pub(super) struct AddAnnotationCommand {
     angle: Option<mitcad_model::drawing::hatch_def::HatchAngle>,
     #[serde(default)]
     spacing: Option<f64>,
+    /// An edge break symbol's type of edge and limits (ISO 13715,
+    /// mitcad#3793); an undercut's sign alone when left out.
+    #[serde(default)]
+    edge_break: Option<EdgeBreak>,
 }
 
 impl AddAnnotationCommand {
@@ -352,6 +358,10 @@ pub(super) struct EditAnnotationCommand {
     /// each of its rows that no balloon of its view shows, given alone.
     #[serde(default)]
     add_missing_balloons: bool,
+    /// An edge break symbol's type of edge and limits as a whole
+    /// (mitcad#3793).
+    #[serde(default)]
+    edge_break: Option<EdgeBreak>,
 }
 
 impl EditAnnotationCommand {
@@ -393,6 +403,7 @@ impl EditAnnotationCommand {
             && self.terminator.is_none()
             && !self.has_drawn_fields()
             && !self.add_missing_balloons
+            && self.edge_break.is_none()
     }
 
     /// Whether it asks for a parts list's missing balloons (mitcad#3646)
@@ -422,6 +433,7 @@ impl EditAnnotationCommand {
             && self.hidden.is_none()
             && self.color.is_none()
             && !self.has_drawn_fields()
+            && self.edge_break.is_none()
     }
 }
 
@@ -2293,6 +2305,7 @@ fn noun(kind: AnnotationType) -> &'static str {
         AnnotationType::HoleCallout => "hole callout",
         AnnotationType::Weld => "weld symbol",
         AnnotationType::BendTable => "bend table",
+        AnnotationType::EdgeBreak => "edge break symbol",
         _ => "dimension",
     }
 }
@@ -3027,6 +3040,16 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             ),
             _ => c.weld.clone(),
         };
+        // An edge break symbol: an undercut's sign alone unless given
+        // (mitcad#3793); its check refuses one on another type.
+        template.edge_break = match kind {
+            AnnotationType::EdgeBreak => Some(
+                c.edge_break
+                    .clone()
+                    .unwrap_or_else(|| EdgeBreak::sign_only(EdgeDeviation::Undercut)),
+            ),
+            _ => c.edge_break.clone(),
+        };
         template.at = clicked.filter(|_| {
             matches!(
                 kind,
@@ -3037,6 +3060,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     | AnnotationType::Balloon
                     | AnnotationType::HoleCallout
                     | AnnotationType::Weld
+                    | AnnotationType::EdgeBreak
             )
         });
         // A table: its place on the sheet and its settings.
@@ -3330,7 +3354,8 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             && c.table.is_none()
             && c.terminator.is_none()
             && c.hidden.is_none()
-            && c.color.is_none();
+            && c.color.is_none()
+            && c.edge_break.is_none();
         let Some(view_id) = view_id else {
             // A text note.
             let note = changed.sheets[si]
@@ -3352,6 +3377,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 || c.slide.is_some()
                 || c.terminator.is_some()
                 || c.hidden.is_some()
+                || c.edge_break.is_some()
             {
                 return Err(ApiError(
                     "a text note has a text, a place and a height only".to_owned(),
@@ -3475,6 +3501,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             // Its welds as a whole (mitcad#2350); another type's check
             // refuses them.
             annotation.weld = Some(weld.clone());
+        }
+        if let Some(edge) = &c.edge_break {
+            // Its type of edge and limits as a whole (mitcad#3793); another
+            // type's check refuses them.
+            annotation.edge_break = Some(edge.clone());
         }
         if let Some(offset) = c.line_offset {
             // An angle's arc keeps a radius, as a drag and a place keep it
@@ -7051,6 +7082,7 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             || c.frame.is_some()
             || c.finish.is_some()
             || c.weld.is_some()
+            || c.edge_break.is_some()
             || c.series.is_some()
             || c.table.is_some()
             || c.balloons
@@ -7171,6 +7203,7 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             || c.frame.is_some()
             || c.finish.is_some()
             || c.weld.is_some()
+            || c.edge_break.is_some()
             || c.line_offset.is_some()
             || c.text_offset.is_some()
             || c.table.is_some()
@@ -8401,6 +8434,12 @@ fn written(
                     .weld
                     .as_ref()
                     .map(WeldSymbol::label)
+                    .unwrap_or_default(),
+                // Its type of edge and limits in words (mitcad#3793).
+                AnnotationType::EdgeBreak => annotation
+                    .edge_break
+                    .as_ref()
+                    .map(EdgeBreak::label)
                     .unwrap_or_default(),
                 // A dimension's lines on one (mitcad#3664), as a hole
                 // callout's.

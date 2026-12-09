@@ -1163,3 +1163,317 @@ fn a_face_s_plane_lies_midway_between_its_corners() {
     }
     assert_eq!(tops, 1, "the top is one face");
 }
+
+/// Every face of a boundary as the geometry kernel's checker takes it
+/// (mitcad#3845): in the face's plane no two of its edges cross or touch
+/// other than at a corner they share, its first loop goes round
+/// counter-clockwise seen from outside and every other loop clockwise.
+fn assert_faces_unfolded(b: &crate::boundary::BoundaryBody) {
+    use super::faceted::segments_cross;
+    for (f, face) in b.faces.iter().enumerate() {
+        let crate::boundary::BoundarySurface::Plane {
+            origin,
+            normal: n,
+            u_dir: u,
+        } = &b.surfaces[face.surface]
+        else {
+            panic!("face {f} is not planar");
+        };
+        let v = [
+            n[1] * u[2] - n[2] * u[1],
+            n[2] * u[0] - n[0] * u[2],
+            n[0] * u[1] - n[1] * u[0],
+        ];
+        let flat = |corner: usize| -> [f64; 2] {
+            let p = b.vertices[corner];
+            let d = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
+            [
+                d[0] * u[0] + d[1] * u[1] + d[2] * u[2],
+                d[0] * v[0] + d[1] * v[1] + d[2] * v[2],
+            ]
+        };
+        let mut segments: Vec<[usize; 2]> = Vec::new();
+        for (l, coedges) in face.loops.iter().enumerate() {
+            let mut twice = 0.0;
+            for &(e, forward) in coedges {
+                let [s, t] = b.edges[e].vertices;
+                let (s, t) = if forward { (s, t) } else { (t, s) };
+                let (p, q) = (flat(s), flat(t));
+                twice += p[0] * q[1] - q[0] * p[1];
+                segments.push([s, t]);
+            }
+            if l == 0 {
+                assert!(twice > 0.0, "face {f}: its outer loop goes round clockwise");
+            } else {
+                assert!(
+                    twice < 0.0,
+                    "face {f}: its loop {l} goes round counter-clockwise"
+                );
+            }
+        }
+        for (i, s) in segments.iter().enumerate() {
+            for t in &segments[i + 1..] {
+                if s.iter().any(|c| t.contains(c)) {
+                    continue;
+                }
+                assert!(
+                    !segments_cross([flat(s[0]), flat(s[1])], [flat(t[0]), flat(t[1])]),
+                    "face {f}: edges {s:?} and {t:?} cross"
+                );
+            }
+        }
+    }
+}
+
+/// The cube from 0 to 10 whose top is triangulated around a triangle a-b-c
+/// in its middle (vertices 8 to 10): a at (2, 5) and b at (8, 5), c at x
+/// = 5 `off` mm below the line between them. Above it (`off` negative),
+/// every triangle of the top faces up; below it, the triangle a-b-c faces
+/// down, turned over against its three neighbours, which cover it in the
+/// top's plane: as rounded coordinates (a 3MF file's six decimals, an STL
+/// file's single precision) or a weld turn a sliver over.
+fn cube_with_turned_triangle(off: f64) -> TriangleMesh {
+    cube_with_cluster(
+        &[[2.0, 5.0], [8.0, 5.0], [5.0, 5.0 - off]],
+        &[
+            [4, 5, 9],
+            [4, 9, 8],
+            [8, 9, 10],
+            [4, 8, 6],
+            [8, 10, 6],
+            [10, 7, 6],
+            [10, 9, 7],
+            [9, 5, 7],
+        ],
+    )
+}
+
+/// A sliver turned over by a rounding of its corner (mitcad#3845: c
+/// 0.000001 mm beyond a-b, as a mesh's coordinates rounded to six decimals
+/// leave one) is left out at 0.01 mm like any other sliver: its neighbour
+/// across a-b is split at c, and the top is one face again.
+#[test]
+fn a_sliver_turned_over_by_rounding_leaves() {
+    let faceted = faceted_solid(&cube_with_turned_triangle(0.000001), 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.slivers, 1);
+    assert_eq!(faceted.unfolded, 0);
+    assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    let b = &faceted.boundary;
+    b.check().unwrap();
+    assert_eq!(b.faces.len(), 6);
+    assert_eq!(b.edges.len(), 12);
+    assert_eq!(b.vertices.len(), 8);
+    assert_faces_unfolded(b);
+}
+
+/// A triangle turned over against the top around it that the sliver step
+/// leaves (mitcad#3845; here 0.002 mm across at a weld of 0.001 mm): it is
+/// a face of its own, and the top, whose triangles around it covered it
+/// twice in the top's plane, went round it with a second loop
+/// counter-clockwise like its outer one, which the geometry kernel finds
+/// invalid. The three triangles on that loop become faces of their own,
+/// and the rest of the top one face per part joined across edges (three):
+/// a boundary of 12 faces, each of whose loops is as the kernel takes
+/// them, with the cube's volume. Not turned over, the same triangle is in
+/// the top, one face.
+#[test]
+fn a_face_folded_over_a_turned_triangle_is_unfolded() {
+    let faceted = faceted_solid(&cube_with_turned_triangle(0.002), 0.001, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.slivers, 0);
+    assert_eq!(faceted.welded, 0);
+    assert_eq!(faceted.unfolded, 3);
+    assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    let b = &faceted.boundary;
+    b.check().unwrap();
+    assert_eq!(b.faces.len(), 12);
+    assert_eq!(b.shells.len(), 1);
+    assert_faces_unfolded(b);
+
+    let flat = faceted_solid(&cube_with_turned_triangle(-0.002), 0.001, DEFAULT_ANGLE).unwrap();
+    assert_eq!(flat.unfolded, 0);
+    assert!((flat.volume - 1000.0).abs() < 1e-9, "{}", flat.volume);
+    flat.boundary.check().unwrap();
+    assert_eq!(flat.boundary.faces.len(), 6);
+    assert_faces_unfolded(&flat.boundary);
+}
+
+/// The folded face's triangles are found from its loops (mitcad#3845): the
+/// top of the turned triangle's cube as one face of the seven triangles
+/// around the turned one, its outer loop and the loop round the turned
+/// triangle, both counter-clockwise: the three triangles on the inner loop.
+/// The top of the flat cube, one loop, has none.
+#[test]
+fn a_folded_face_s_triangles_are_found_from_its_loops() {
+    use super::faceted::folded_triangles;
+    let cube = cube_with_turned_triangle(0.002);
+    // The top's triangles are 10 to 17 (a-b-c is 12); every edge's twin.
+    let points = &cube.vertices;
+    let triangles = &cube.triangles;
+    let mut half = std::collections::HashMap::new();
+    for (t, tri) in triangles.iter().enumerate() {
+        for k in 0..3 {
+            half.insert((tri[k], tri[(k + 1) % 3]), t * 3 + k);
+        }
+    }
+    let across = |h: usize| {
+        let tri = triangles[h / 3];
+        half[&(tri[(h % 3 + 1) % 3], tri[h % 3])]
+    };
+    let top: Vec<usize> = (10..18).filter(|&t| t != 12).collect();
+    // Its boundary half-edges in loops.
+    let in_top = |h: usize| top.contains(&(h / 3));
+    let mut rings: Vec<Vec<usize>> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for &t in &top {
+        for k in 0..3 {
+            let h = t * 3 + k;
+            if in_top(across(h)) || !seen.insert(h) {
+                continue;
+            }
+            let mut ring = vec![h];
+            let mut c = h;
+            loop {
+                // Around the end of c to the next half-edge on the boundary.
+                let mut next = (c / 3) * 3 + (c % 3 + 1) % 3;
+                while in_top(across(next)) {
+                    let twin = across(next);
+                    next = (twin / 3) * 3 + (twin % 3 + 1) % 3;
+                }
+                if next == h {
+                    break;
+                }
+                seen.insert(next);
+                ring.push(next);
+                c = next;
+            }
+            rings.push(ring);
+        }
+    }
+    assert_eq!(rings.len(), 2);
+    let plane = [[0.0, 0.0, 1.0], [0.0, 0.0, 10.0], [1.0, 0.0, 0.0]];
+    let found = folded_triangles(points, triangles, &rings, plane);
+    // The triangles across a-b, a-c and c-b.
+    assert_eq!(found, [11, 14, 16]);
+
+    let flat = cube_with_turned_triangle(-0.002);
+    let outer: Vec<usize> = rings
+        .iter()
+        .find(|r| r.len() == 4)
+        .expect("the top's outer loop")
+        .clone();
+    assert!(folded_triangles(&flat.vertices, &flat.triangles, &[outer], plane).is_empty());
+}
+
+/// A straight edge that would turn its loop the other way round is found
+/// (mitcad#3845, a narrow face): a face of z = 0 whose loop runs from a (0,
+/// 0) through (1, -0.004) to b (2, 0), then to c (1, -0.002) and back to a,
+/// counter-clockwise, all within 0.01 mm of the lines between a, b and c.
+/// With a to b one straight edge the loop a-b-c goes round clockwise; as
+/// its mesh edges it does not.
+#[test]
+fn a_straight_edge_that_would_turn_its_loop_round_is_found() {
+    use super::faceted::{crossing_pieces, half_key};
+    let points = [
+        [0.0, 0.0, 0.0],
+        [1.0, -0.004, 0.0],
+        [2.0, 0.0, 0.0],
+        [1.0, -0.002, 0.0],
+    ];
+    let loop_edges: Vec<(u32, u32)> = vec![(0, 1), (1, 2), (2, 3), (3, 0)];
+    let runs: Vec<(Vec<u32>, bool)> = vec![
+        (vec![0, 1, 2], false),
+        (vec![2, 3], false),
+        (vec![3, 0], false),
+    ];
+    let mut along = std::collections::HashMap::new();
+    for (r, (run, _)) in runs.iter().enumerate() {
+        for k in 0..run.len() - 1 {
+            along.insert(half_key(run[k], run[k + 1]), (r, k));
+            along.insert(half_key(run[k + 1], run[k]), (r, k));
+        }
+    }
+    let face_loops = vec![vec![vec![0, 1, 2, 3]]];
+    let planes = [[[0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]];
+    let straight = vec![vec![(0, 2)], vec![(0, 1)], vec![(0, 1)]];
+    let found = crossing_pieces(
+        &points,
+        &runs,
+        &straight,
+        &along,
+        &face_loops,
+        &planes,
+        |h| loop_edges[h],
+    );
+    assert_eq!(found.into_iter().collect::<Vec<_>>(), [(0, 0)]);
+    let apart = vec![vec![(0, 1), (1, 2)], vec![(0, 1)], vec![(0, 1)]];
+    let found = crossing_pieces(&points, &runs, &apart, &along, &face_loops, &planes, |h| {
+        loop_edges[h]
+    });
+    assert!(found.is_empty(), "{found:?}");
+
+    // The same with the runs the other way round, as they are on one of
+    // their two faces: the loop's turn follows the loop, not the runs.
+    let runs: Vec<(Vec<u32>, bool)> = vec![
+        (vec![2, 1, 0], false),
+        (vec![3, 2], false),
+        (vec![0, 3], false),
+    ];
+    let mut along = std::collections::HashMap::new();
+    for (r, (run, _)) in runs.iter().enumerate() {
+        for k in 0..run.len() - 1 {
+            along.insert(half_key(run[k], run[k + 1]), (r, k));
+            along.insert(half_key(run[k + 1], run[k]), (r, k));
+        }
+    }
+    let found = crossing_pieces(
+        &points,
+        &runs,
+        &straight,
+        &along,
+        &face_loops,
+        &planes,
+        |h| loop_edges[h],
+    );
+    assert_eq!(found.into_iter().collect::<Vec<_>>(), [(0, 0)]);
+    let found = crossing_pieces(&points, &runs, &apart, &along, &face_loops, &planes, |h| {
+        loop_edges[h]
+    });
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// Straight edges of an ordinary face keep its loop's turn whichever way
+/// their runs go: a square whose two sides are runs of two mesh edges each,
+/// one along the loop and one against it, keeps both straight.
+#[test]
+fn straight_edges_against_their_run_keep_the_loop_s_turn() {
+    use super::faceted::{crossing_pieces, half_key};
+    let points = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [2.0, 0.0, 0.0],
+        [2.0, 2.0, 0.0],
+        [1.0, 2.0, 0.0],
+        [0.0, 2.0, 0.0],
+    ];
+    let loop_edges: Vec<(u32, u32)> = vec![(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)];
+    let runs: Vec<(Vec<u32>, bool)> = vec![
+        (vec![0, 1, 2], false),
+        (vec![2, 3], false),
+        (vec![5, 4, 3], false),
+        (vec![5, 0], false),
+    ];
+    let mut along = std::collections::HashMap::new();
+    for (r, (run, _)) in runs.iter().enumerate() {
+        for k in 0..run.len() - 1 {
+            along.insert(half_key(run[k], run[k + 1]), (r, k));
+            along.insert(half_key(run[k + 1], run[k]), (r, k));
+        }
+    }
+    let face_loops = vec![vec![(0..6).collect::<Vec<usize>>()]];
+    let planes = [[[0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]];
+    let pieces = vec![vec![(0, 2)], vec![(0, 1)], vec![(0, 2)], vec![(0, 1)]];
+    let found = crossing_pieces(&points, &runs, &pieces, &along, &face_loops, &planes, |h| {
+        loop_edges[h]
+    });
+    assert!(found.is_empty(), "{found:?}");
+}

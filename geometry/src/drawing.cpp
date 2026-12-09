@@ -84,6 +84,7 @@
 
 #include "mitcad/analysis/section.hpp"
 #include "drawing_outline.hpp"
+#include "drawing_section_path.hpp"
 #include "mitcad/geometry/trimmed_box.hpp"
 #include "mitcad/geometry/smooth_seams.hpp"
 #include "util.hpp"
@@ -2614,7 +2615,8 @@ double view_front(const std::vector<ShapePtr>& shapes, const gp_Ax2& axes) {
 std::pair<analysis::Plane, analysis::Region> local_cut(const DrawingLocalCut& local, const gp_Ax2& axes,
                                                        double front) {
   const gp_Dir& eye = axes.Direction();
-  const double at = front - local.depth;
+  // Through a model reference's level when one sets it (mitcad#3854).
+  const double at = local.level ? *local.level : front - local.depth;
   analysis::Plane plane;
   plane.origin = {eye.X() * at, eye.Y() * at, eye.Z() * at};
   plane.normal = {eye.X(), eye.Y(), eye.Z()};
@@ -2890,7 +2892,7 @@ Side side_of(const Axis& axis, const Wall& drill, bool high, const std::vector<b
 } // namespace
 
 DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpec& spec) {
-  return detail::run("drawing view", [&] {
+  DrawnView drawn = detail::run("drawing view", [&] {
     if (std::abs(spec.toward_eye.Dot(spec.x_axis)) > 1e-9) {
       throw std::invalid_argument("a view's x axis must be at right angles to its direction");
     }
@@ -2937,7 +2939,21 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
       // (mitcad#3135), unless it lies wholly on the side the section takes
       // away, where a cut one would be gone too (mitcad#3228).
       const bool uncut = std::find(spec.uncut.begin(), spec.uncut.end(), i) != spec.uncut.end();
-      if (spec.section && !uncut) {
+      if (spec.section && spec.section_path && !uncut) {
+        // A cutting line of more than one leg (mitcad#3954): each leg's
+        // cut, an aligned section's second turned into the first's plane.
+        section_path::PathCut cut = section_path::cut(part, *spec.section, *spec.section_path, true);
+        part = cut.kept;
+        for (const analysis::Section& faces : cut.cuts) {
+          add_cut_faces(faces, frame, spec.deflection, static_cast<int>(i), view);
+        }
+      } else if (spec.section && spec.section_path) {
+        // Left whole, unless nothing of it is left where the path cuts.
+        const TopoDS_Shape left = section_path::cut(part, *spec.section, *spec.section_path, false).kept;
+        if (left.IsNull() || !TopExp_Explorer(left, TopAbs_EDGE).More()) {
+          continue;
+        }
+      } else if (spec.section && !uncut) {
         part = section_clip(part, *spec.section, spec.section_bound);
         add_cuts(shape->occt(), *spec.section, spec.section_bound, frame, spec.deflection, static_cast<int>(i),
                  view);
@@ -3058,6 +3074,9 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
     }
     return view;
   });
+  // A path's transitions draw no line across the cut (mitcad#3954).
+  section_path::drop_transition_lines(drawn, spec);
+  return drawn;
 }
 
 std::vector<DrawnCurve> fit_segments(const std::vector<std::array<Point2, 2>>& segments, double tolerance) {

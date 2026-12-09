@@ -178,6 +178,37 @@ enum TanPlan {
     },
 }
 
+// Perpendicular to a spline or to the offset of a curve (mitcad#3902).
+/// A spline parameter by a global unknown or a constant.
+#[derive(Clone, Copy, Debug)]
+enum SplineT {
+    Const(f64),
+    Var(usize),
+}
+
+/// Where a line holds its right angle to a spline or to the offset of a
+/// curve. With `shared` the contact is a place the line meets already (a
+/// spline end or fit point the line meets, a point of the line held on
+/// the spline or on the offset): only the direction is added. Else the
+/// contact is the constraint's own parameter, its point on the line too.
+#[derive(Clone, Copy, Debug)]
+enum PerpPlan {
+    Spline {
+        line: usize,
+        spline: usize,
+        t: SplineT,
+        shared: bool,
+    },
+    Offset {
+        line: usize,
+        curve: usize,
+        left: f64,
+        at: OffsetAt,
+        param: Option<usize>,
+        shared: bool,
+    },
+}
+
 struct Builder<'a> {
     sys: &'a System,
     eqs: Vec<Equation>,
@@ -401,10 +432,23 @@ pub(crate) fn compile(sys: &System) -> (Vec<Equation>, HashSet<(usize, usize)>) 
         b.n = 0;
         entity_equations(&mut b, &r.data, i, &controlled, &smooth);
     }
+    // Perpendicular to a spline or to the offset of a curve (mitcad#3902).
+    let perp_plans: Vec<Option<PerpPlan>> = sys
+        .constraints
+        .iter()
+        .map(|c| {
+            c.as_ref()
+                .and_then(|r| perpendicular_plan(sys, &classes, &on, r))
+        })
+        .collect();
     for (i, r) in sys.live_constraints() {
         b.owner = Owner::Constraint(i);
         b.key = (1, r.seq);
         b.n = 0;
+        if let Some(plan) = &perp_plans[i] {
+            perpendicular_equations(&mut b, plan);
+            continue;
+        }
         constraint_equations(&mut b, r, i, &classes, tangent_plans[i].as_ref());
     }
     let mut eqs = b.eqs;
@@ -906,6 +950,177 @@ fn spline_leg(data: &EntityData, end: usize) -> (usize, usize) {
         (ctrl[0], ctrl[1])
     } else {
         (ctrl[n], ctrl[n - 1])
+    }
+}
+
+// Perpendicular to a spline or to the offset of a curve (mitcad#3902).
+/// Where a Perpendicular of a line and a spline, or a line at right angles
+/// to the offset of a curve, holds: at a place the line meets already
+/// when there is one (a spline end with clamped knots, a fitted spline's
+/// fit point, a point of the line held on the spline by point on curve or
+/// on the same offset), else at the constraint's own contact. None for
+/// every other constraint.
+fn perpendicular_plan(
+    sys: &System,
+    classes: &[usize],
+    on: &[Vec<(usize, usize)>],
+    rec: &ConstraintRec,
+) -> Option<PerpPlan> {
+    let data = |e: usize| sys.entities[e].as_ref().map(|r| &r.data);
+    // A point the line meets: one of its ends, or a point held on it.
+    let meets = |line: usize, p: usize| on[line].iter().any(|&(c, _)| c == classes[p]);
+    match rec.def {
+        Constraint::Perpendicular(a, b) => {
+            let (line, spline) = [(a, b), (b, a)]
+                .into_iter()
+                .map(|(l, s)| (l.index(), s.index()))
+                .find(|&(l, s)| {
+                    matches!(data(l), Some(EntityData::Line { .. }))
+                        && data(s).is_some_and(|d| d.spline().is_some())
+                })?;
+            let d = data(spline)?;
+            let (basis, _) = d.spline()?;
+            let shared = |t: SplineT| PerpPlan::Spline {
+                line,
+                spline,
+                t,
+                shared: true,
+            };
+            let (lo, hi) = basis.domain();
+            if basis.is_clamped()
+                && let Some(ends) = d.ends()
+            {
+                for (p, t) in [(ends[0], lo), (ends[1], hi)] {
+                    if meets(line, p) {
+                        return Some(shared(SplineT::Const(t)));
+                    }
+                }
+            }
+            if let EntityData::Fitted { fit, params, .. } = d {
+                for (&p, &t) in fit.iter().zip(params) {
+                    if meets(line, p) {
+                        return Some(shared(SplineT::Const(t)));
+                    }
+                }
+            }
+            for (_, r) in sys.live_constraints() {
+                if let Constraint::PointOnCurve(p, e) = r.def
+                    && e.index() == spline
+                    && meets(line, p.index())
+                    && let Some(&g) = r.params.first()
+                {
+                    return Some(shared(SplineT::Var(g)));
+                }
+            }
+            Some(PerpPlan::Spline {
+                line,
+                spline,
+                t: SplineT::Var(*rec.params.first()?),
+                shared: false,
+            })
+        }
+        Constraint::OffsetPerpendicular {
+            line,
+            curve,
+            left,
+            at,
+        } => {
+            let line = line.index();
+            let same_side = |l: f64| (l - left).abs() <= 1e-9 * left.abs().max(1.0);
+            for (_, r) in sys.live_constraints() {
+                if let Constraint::PointOnOffset {
+                    point,
+                    curve: c,
+                    left: l,
+                    at: held,
+                } = r.def
+                    && c == curve
+                    && same_side(l)
+                    && meets(line, point.index())
+                {
+                    return Some(PerpPlan::Offset {
+                        line,
+                        curve: curve.index(),
+                        left,
+                        at: held,
+                        param: r.params.first().copied(),
+                        shared: true,
+                    });
+                }
+            }
+            Some(PerpPlan::Offset {
+                line,
+                curve: curve.index(),
+                left,
+                at,
+                param: rec.params.first().copied(),
+                shared: false,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The rows of a [`PerpPlan`]: the line across the curve's tangent at the
+/// contact, and with a contact of its own the contact on the line.
+fn perpendicular_equations(b: &mut Builder, plan: &PerpPlan) {
+    let z = ValueSrc::Zero;
+    match *plan {
+        PerpPlan::Spline {
+            line,
+            spline,
+            t,
+            shared,
+        } => {
+            let rows: &[bool] = if shared { &[true] } else { &[false, true] };
+            for &across in rows {
+                b.push(z, |v, x| {
+                    let (basis, ctrl) = x.ent(spline).spline().expect("spline");
+                    let (p1, p2) = x.line(line);
+                    let (a, bb) = (x.p(v, p1), x.p(v, p2));
+                    let ctrl: Vec<P> = ctrl.iter().map(|&p| x.p(v, p)).collect();
+                    let t = match t {
+                        SplineT::Const(c) => TParam::Const(c),
+                        SplineT::Var(g) => TParam::Var(v.v(g)),
+                    };
+                    EqKind::Spline {
+                        basis: basis.clone(),
+                        first: 0,
+                        ctrl,
+                        t,
+                        what: if across {
+                            SplineEq::PerpLine { a, b: bb }
+                        } else {
+                            SplineEq::OnLine { a, b: bb }
+                        },
+                    }
+                });
+            }
+        }
+        PerpPlan::Offset {
+            line,
+            curve,
+            left,
+            at,
+            param,
+            shared,
+        } => {
+            let rows: &[bool] = if shared { &[true] } else { &[false, true] };
+            for &normal in rows {
+                b.push(z, |v, x| {
+                    let (src, t) = x.offset_src(v, curve, at, param);
+                    let (p1, p2) = x.line(line);
+                    EqKind::OffsetLine {
+                        a: x.p(v, p1),
+                        b: x.p(v, p2),
+                        src,
+                        t,
+                        left,
+                        normal,
+                    }
+                });
+            }
+        }
     }
 }
 
@@ -1573,16 +1788,22 @@ fn constraint_equations(
             }
         }),
         TangentDistance {
-            circle, line, far, ..
+            circle,
+            line,
+            far,
+            inside,
+            ..
         } => b.push(dim, |v, x| {
             let (a1, a2) = x.line(line.index());
+            // Inside (mitcad#3901): `r - side * dist = value`, the far form
+            // seen from the line's other side.
             EqKind::CircleLine {
                 c: x.p(v, x.centre(circle.index())),
                 r: x.rad(v, circle.index()),
                 a: x.p(v, a1),
                 b: x.p(v, a2),
-                side: rec.side,
-                near: if far { -1.0 } else { 1.0 },
+                side: if inside { -rec.side } else { rec.side },
+                near: if far || inside { -1.0 } else { 1.0 },
             }
         }),
         RadiusGap { a, b: q, .. } => b.push(dim, |v, x| EqKind::RadGap {
@@ -2007,6 +2228,35 @@ fn constraint_equations(
             b: x.rad(v, q.index()),
             by,
         }),
+        // Circles tangent to offsets of curves (mitcad#3847).
+        TangentToOffset {
+            circle,
+            curve,
+            left,
+            side,
+            at,
+        } => {
+            let param = rec.params.first().copied();
+            for axis in 0..2 {
+                b.push(z, |v, x| {
+                    let c = x.p(v, x.centre(circle.index()));
+                    let r = x.rad(v, circle.index());
+                    let (src, t) = x.offset_src(v, curve.index(), at, param);
+                    EqKind::TangentOffset {
+                        c,
+                        r,
+                        src,
+                        t,
+                        left,
+                        side,
+                        axis,
+                    }
+                });
+            }
+        }
+        // Perpendicular to the offset of a curve (mitcad#3902): its rows
+        // come from its plan (`perpendicular_equations`).
+        OffsetPerpendicular { .. } => {}
     }
 }
 

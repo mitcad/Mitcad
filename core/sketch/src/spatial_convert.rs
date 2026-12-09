@@ -666,6 +666,17 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
         // A point held on a derived offset (mitcad#2278): the 3D sketch
         // keeps the offset's curves planar, computed only.
         if let Some(r) = c.kind.refs().iter().find(|r| derived.contains(&r.uid())) {
+            // A circle held tangent to one (mitcad#3847).
+            if matches!(c.kind, ConstraintKind::Tangent { .. }) {
+                return Err(crate::said(
+                    "a circle is held tangent to an offset of a spline or an ellipse, whose \
+                     curves a 3D sketch only computes: remove that Tangent before the conversion",
+                    format!(
+                        "{} holds a circle tangent to {r}, which a derived offset computes",
+                        c.id
+                    ),
+                ));
+            }
             return Err(crate::said(
                 "a point is held on an offset of a spline or an ellipse, whose curves a 3D sketch \
                  only computes: remove that Coincident before the conversion",

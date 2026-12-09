@@ -43,3 +43,6 @@ mod far_curve_loops_3581_tests;
 mod extend_setback_to_3666_tests;
 // Thicken hides the surface bodies it thickens (mitcad#3730).
 mod thicken_hides_surface_3730_tests;
+// Split Body by a single plane keeps its pieces' ids across large size
+// edits (mitcad#3846).
+mod split_body_sides_3846_tests;

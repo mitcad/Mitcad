@@ -1,8 +1,10 @@
-# A rounding along a knife edge: 1770
+# A rounding along a knife edge: 1770, 3887
 
 mitcad#1984 (GitHub mitcad/Mitcad#415): a fillet on an edge where two
 faces meet tangentially, at 0 degrees, the material between them a wedge
-that thins to nothing. Back to the [port's README](../README.md).
+that thins to nothing; mitcad#3887: the side of such an edge the analytic
+plane/cylinder rounding puts the ball on. Back to the
+[port's README](../README.md).
 
 ## Overview
 
@@ -12,6 +14,10 @@ that thins to nothing. Back to the [port's README](../README.md).
   point, from which it found no ball; and the side of its section is taken
   with both normals turned towards the centre, so that the section goes
   round the ball's side facing the tip.
+- **3887** puts the ball of OCCT's analytic plane/cylinder rounding along a
+  knife edge on the side of the edge where the faces are: its two lines of
+  centres lie as far from the edge as each other, and the nearer one by
+  the coordinates' noise was taken.
 
 ## The case
 
@@ -75,6 +81,37 @@ whose faces are not a plane and a parallel cylinder.
   with no start ("no ball of the radius touches both faces there").
 - Anywhere else (the centre sides not opposite) nothing changes.
 
+## 3887: the ball on the faces' side of a plane and a cylinder
+
+mitcad#3887: a reported chain link's top, a plane, meets the concave
+cylinder of the pocket the next link's pin turns in tangentially, along a
+line of the cylinder: a knife edge of 0 degrees between a plane and a
+cylinder whose axis lies parallel to the plane, which OCCT rounds
+analytically. The link, built by joins of extrusions stacked along that
+line, has the cylinder's axis 9.5e-13 mm off the edge's line; the file's
+own state before the rounding has it on the line. The same rounding of 0.5
+gave the file's state a valid body (1.187 mm3 taken away over the edge's
+1.7 mm) and the link's own body an invalid shape larger than the body
+(459.08 mm3 for 432.50).
+
+### 3887-chfi3d-knife-edge-plane-cylinder-ball-on-the-faces-side
+
+- `ChFiKPart_MakeFillet` (plane and cylinder) intersects the plane and the
+  cylinder each offset by the radius towards the centre: two lines of
+  centres where both are cut, one on either side of the edge. It took the
+  line nearer to the spine's first point. At an edge where the faces cross
+  at an angle that is the ball in the corner, the other line far away; at
+  a knife edge the two lie as far from the edge as each other (3.08 to
+  either side for a pocket of 4.75 and a ball of 0.5), and the nearer one
+  is whichever the coordinates' noise favours. The one beside the
+  cylinder's face puts the ball where neither face is.
+- Where the two lines lie within the confusion tolerance of the same
+  distance from the spine, the one whose contact with the cylinder lies on
+  the cylinder's face (its angle within the face's range, in the period)
+  is taken, when only one of them does; otherwise the nearer one, as
+  before. A rounding whose two lines are not equally far from the edge is
+  unchanged.
+
 ## What is left
 
 - A tangent chain that runs from a knife edge into an ordinary edge on the
@@ -104,3 +141,10 @@ whose faces are not a plane and a parallel cylinder.
   mitcad#107), now rounds with the defaults.
 - OCCT's own blend and chamfer groups (DRAW, 754 cases, against the port
   with 1727): no case changed.
+- 3887: `geometry.port.3887` (a block with a quarter-round pocket whose arc
+  meets its top tangentially, 20 variants: the pocket on either side, its
+  centre up to 1e-9 off the edge's line, mirrored; each knife edge rounded
+  with the analytic fillet's exact cylinder, 0.698 mm2 per mm taken away)
+  and `cli.f3d_reported_start_face_joins` (the reported link's rounding
+  parametric); the section in
+  [opencascade-patch-tests.md](opencascade-patch-tests.md#3887).

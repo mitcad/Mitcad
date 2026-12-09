@@ -1,0 +1,108 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Draft: a vertex at the end of an edge between two tangent faces is placed
+where that edge meets the third face, also where the body's regularities
+were never encoded (mitcad#3843).
+
+Draft_Modification::Perform places each vertex of the drafted faces where
+the new curve of one of its edges meets the new surface of a face (Choose
+picks the pair). Choose takes first an edge whose two faces meet smoothly
+(G1 or better): that edge's curve crosses the third face's surface
+squarely. It read the faces' continuity only from the edge's coded
+regularity (BRep_Tool::Continuity), which is C0 where nobody coded it:
+an extrusion codes the edges it sweeps from tangent vertices, but an edge
+a boolean makes between tangent faces carries none. Then it took the first
+edge at the vertex, always one of the drafted face's own (the edge from
+the drafted face to one of the two tangent faces), and cut its new curve
+with the other tangent face, which that curve only grazes: the vertex came
+out off its edges and the drafted face's wire crossed itself.
+
+Now Choose judges the continuity of two faces along an edge, where no
+regularity above C0 is coded, from the faces themselves
+(BRepLib::ContinuityOfFaces, with the angular tolerance 1e-10 that
+BRepLib::EncodeRegularity codes it with), in both its loops: so the edge
+between tangent faces is taken first, as on an encoded body. A seam (the
+same face on both sides) keeps its coded regularity.
+
+The case: a tooth on a plate, a trapezoid (a flat bottom on the plate,
+two sides at 30 degrees, a flat top) extruded along x and fused with the
+plate and with a cylinder of radius 1 whose arc above the flat top is
+tangent to both sides; its end face drafted 45 degrees about the plate's
+top plane, pulled up. The plane's new ellipse on the arc's cylinder was cut
+with the side's plane, tangent to that cylinder (no intersection; the
+nearest points 1.1e-5 off): the corner vertex came out off the straight
+edge between the arc and the side (BRepCheck_InvalidPointOnCurve) and the
+drafted end face's wire crossed itself. With the regularities encoded
+first it drafted valid; now it does without.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3843.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+index c1afc3e0..8a7d6294 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -20,6 +20,7 @@
+ #include <BRep_Builder.hxx>
+ #include <BRep_Tool.hxx>
+ #include <BRepExtrema_ExtCF.hxx>
++#include <BRepLib.hxx>
+ #include <BRepTools.hxx>
+ #include <Draft_Modification.hxx>
+ #include <Draft_VertexInfo.hxx>
+@@ -102,6 +103,36 @@ static bool Choose(
+ 
+ static double Parameter(const occ::handle<Geom_Curve>&, const gp_Pnt&, int&);
+ 
++// mitcad#3843: the continuity of two faces along an edge as Choose needs
++// it. The edge's coded regularity, and where none above C0 is coded (a
++// body whose regularities were never encoded), the faces' own continuity
++// along the edge, with the angular tolerance BRepLib::EncodeRegularity
++// codes it with. A vertex at the end of an edge between tangent faces is
++// placed where that edge's curve meets the third face; with the faces
++// taken for C0 it went where the third face's new curve meets one of the
++// tangent faces, which it only grazes (a drafted plane's ellipse on a
++// cylinder and the plane tangent to the cylinder: 6.5e-6 off the edge, and
++// the drafted face's wire crossed itself). The faces' own continuity is
++// looked at only between two faces (a seam keeps its coded regularity).
++static GeomAbs_Shape FacesContinuity(const TopoDS_Edge& theEdge,
++                                     const TopoDS_Face& theFace1,
++                                     const TopoDS_Face& theFace2)
++{
++  const GeomAbs_Shape aCoded = BRep_Tool::Continuity(theEdge, theFace1, theFace2);
++  if (aCoded > GeomAbs_C0 || theFace1.IsSame(theFace2))
++  {
++    return aCoded;
++  }
++  try
++  {
++    return BRepLib::ContinuityOfFaces(theEdge, theFace1, theFace2, 1.0e-10);
++  }
++  catch (const Standard_Failure&)
++  {
++    return aCoded;
++  }
++}
++
+ static double SmartParameter(Draft_EdgeInfo&,
+                              const double EdgeTol,
+                              const gp_Pnt&,
+@@ -2565,7 +2596,7 @@ static bool Choose(
+     }
+     else
+     {
+-      GeomAbs_Shape te = BRep_Tool::Continuity(E1, Einf1.FirstFace(), Einf1.SecondFace());
++      GeomAbs_Shape te = FacesContinuity(E1, Einf1.FirstFace(), Einf1.SecondFace());
+       if (te >= GeomAbs_G1)
+       {
+         break;
+@@ -2626,7 +2657,7 @@ static bool Choose(
+                                || (Einfo.FirstFace().IsSame(Einf.SecondFace())
+                                    && Einfo.SecondFace().IsSame(Einf.FirstFace())));
+       if (!isPiece && !Einfo.SecondFace().IsNull()
+-          && BRep_Tool::Continuity(Edg, Einfo.FirstFace(), Einfo.SecondFace()) <= GeomAbs_C0)
++          && FacesContinuity(Edg, Einfo.FirstFace(), Einfo.SecondFace()) <= GeomAbs_C0)
+       {
+         C = BRep_Tool::Curve(Edg, Loc, f, l);
+         C = occ::down_cast<Geom_Curve>(C->Transformed(Loc.Transformation()));

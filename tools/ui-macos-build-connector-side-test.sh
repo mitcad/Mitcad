@@ -44,12 +44,12 @@ setup "$1" "$2" > "$UI_OUT/setup.log" 2>&1 || {
 }
 MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/build-connector-side.mitcad-ui \
   ui_run_app build-connector-side --ui=qt --no-recovery --no-mcp --open "$files/build-connector-side.mitcad"
-ui_expect_log ', slot 1 of 2 slot_x+_1, flip off, leans 0,1,0' 'the default: slot 1, the wall towards the middle'
-ui_expect_log ', slot 1 of 2 slot_x+_1, flip on, leans 0,-1,0' 'Flip: the wall on the other edge'
+ui_expect_log ', slot 1 of 2 slot_x[+]_1, flip off, leans 0,1,0' 'the default: slot 1, the wall towards the middle'
+ui_expect_log ', slot 1 of 2 slot_x[+]_1, flip on, leans 0,-1,0' 'Flip: the wall on the other edge'
 ui_expect_log 'Connector: F reverses Flip' 'F over the view reverses Flip'
 ui_expect_log 'Connector: Tab steps Slot' 'Tab steps Slot'
 ui_expect_log ', flipped, slot 2' 'connected on slot 2, flipped'
-ui_expect_log ', flipped, each slot (2)' 'one connected on each slot'
+ui_expect_log ', flipped, each slot [(]2[)]' 'one connected on each slot'
 ui_expect_log 'TestDriver: done' 'Flip and Slot through the Connector panel'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

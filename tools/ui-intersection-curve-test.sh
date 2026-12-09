@@ -252,18 +252,20 @@ ui_expect_new "other-sketch-geometry=cross" "Project's filter has the row for ot
 ui_expect_log "Browser Root/Construction/IntersectionCurve1 at" "the curve's row in the Browser"
 ui_step "pick IntersectionCurve1's row"    ui_click_logged "Browser Root/Construction/IntersectionCurve1"
 ui_expect_new "Project Geometry: 1 feature [feature F4]" "the curve went to Project"
+# Each pick goes into the sketch at once (mitcad#3836).
+ui_expect_new "Projected 1 item(s): intersection curve F4" "the curve projected at once"
 # In sketch mode the timeline's place shows the sketch's items (mitcad#1492):
 # other sketches and features are picked in the Browser.
 ui_expect_log "Browser Root/Sketches/Sketch1 at" "Sketch1 in the browser"
 ui_step "pick Sketch1 in the browser"      ui_click_logged "Browser Root/Sketches/Sketch1"
 ui_expect_new "Project Geometry: 1 sketch, 1 feature [feature F4; sketch F1]" \
   "a sketch picked in the browser goes in whole, as before"
-ui_expect_new "Preview Project: ok" "the projection previewed"
+ui_expect_new "Projected 1 item(s): sketch F1" "the sketch projected at once"
 ui_wait_idle
 ui_focus_main
 ui_mark
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Projected 2 item(s): intersection curve F4, sketch F1" "the log names the curve and the sketch"
+ui_step "close Project (Enter)"            ui_key Return
+ui_expect_new "Closed Project after 2" "Project closed, both projections kept"
 ui_step "fit (F6)"                         ui_key F6
 ui_sync
 fixed_at 20 10 "the curve's end"

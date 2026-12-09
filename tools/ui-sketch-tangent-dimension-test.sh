@@ -21,7 +21,9 @@
 # dimension's context menu has Make Driven and Make Driving, each one undo
 # step (mitcad#2055). Tangent Far on the second circle and a line below
 # both preview 30 from the line to the circle's far side, and 32 typed adds
-# a far tangent_distance (mitcad#2451).
+# a far tangent_distance (mitcad#2451). Tangent Near on the first circle and a
+# short line whose extension cuts it preview the depth 10 - 7 = 3 across the
+# line, and 4 typed adds a driving tangent_distance inside (mitcad#3901).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-tangent-dimension-test.sh
@@ -60,5 +62,9 @@ ui_expect_log 'Sketch Dimension preview: tangent_distance far 30.00' 'the previe
 grep -Eq 'Added dimension k[0-9]+ tangent_distance far d[0-9]+ = 32 mm$' "$UI_LOG" ||
   { ui_fail 'no far tangent_distance added with the value 32'; exit 1; }
 echo 'ok   Tangent Far: a dimension from a line to the far side added with the value 32'
+ui_expect_log 'Sketch Dimension preview: tangent_distance inside 3.00' 'the preview of the depth across a line that cuts the circle'
+grep -Eq 'Added dimension k[0-9]+ tangent_distance inside d[0-9]+ = 4 mm$' "$UI_LOG" ||
+  { ui_fail 'no driving tangent_distance inside added with the value 4'; exit 1; }
+echo 'ok   Tangent Near across a line that cuts the circle: a driving depth added with the value 4'
 ui_expect_log 'TestDriver: done' 'tangent and center picks from the right-click menu'
 ui_finish 'UI sketch dimension tangent and center picks'

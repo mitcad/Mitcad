@@ -589,10 +589,11 @@ bool spacedType(const QString& type) {
 // The annotations whose drag snaps their leader to multiples of 45 degrees
 // (mitcad#1294): a note's text, a datum's square, a frame, a hole
 // callout's text (mitcad#2054), a weld symbol's reference line
-// (mitcad#2350).
+// (mitcad#2350), an edge break symbol's (mitcad#3793).
 bool leaderType(const QString& type) {
   return type == QStringLiteral("note") || type == QStringLiteral("datum") || type == QStringLiteral("frame") ||
-         type == QStringLiteral("hole_callout") || type == QStringLiteral("weld");
+         type == QStringLiteral("hole_callout") || type == QStringLiteral("weld") ||
+         type == QStringLiteral("edge_break");
 }
 
 // A tool whose clicks snap to a view's points (mitcad#1272): a line or an
@@ -803,6 +804,15 @@ bool sketchedBoundary(const QHash<QString, QString>& options) {
 // or the corners of a boundary.
 SheetPick localSectionPick(const QHash<QString, QString>& options) {
   return sketchedBoundary(options) ? SheetPick::Point : SheetPick::Polygon;
+}
+
+// How many clicks Section View's line takes (mitcad#3954,
+// DrawingSheetView::setLineCorners): an angled section's start, bend and
+// end, an offset section's corners until the last is clicked again, else
+// a straight line's two ends.
+int sectionLineCorners(const QHash<QString, QString>& options) {
+  const QString cut = options.value(QStringLiteral("cut"));
+  return cut == QStringLiteral("angled") ? 3 : cut == QStringLiteral("offset") ? 0 : 2;
 }
 
 } // namespace
@@ -1161,6 +1171,38 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
          {QStringLiteral("view"), view},
          {QStringLiteral("letter_move"),
           QJsonObject{{QStringLiteral("end"), end}, {QStringLiteral("by"), QJsonArray{delta.x(), delta.y()}}}}});
+  });
+  // A selected section's line dragged on its parent (mitcad#3954): the same
+  // view's line drawn again, a straight one by its two ends, one of more
+  // legs by its corners.
+  connect(m_sheetView, &DrawingSheetView::sectionLineEdited, this, [this](int view, QVector<QPointF> corners) {
+    QString kind;
+    for (const SheetView& v : m_sheetView->views()) {
+      if (v.id == view) {
+        kind = v.cutKind;
+      }
+    }
+    QJsonArray points;
+    for (const QPointF& p : corners) {
+      points.append(QJsonArray{p.x(), p.y()});
+    }
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+                        {QStringLiteral("drawing"), m_drawing},
+                        {QStringLiteral("view"), view}};
+    if (kind == QStringLiteral("straight") && corners.size() == 2) {
+      command.insert(QStringLiteral("line"), points);
+    } else {
+      command.insert(QStringLiteral("path"), points);
+    }
+    run(command);
+  });
+  // A selected section's arrow dragged along its end leg (mitcad#3954), its
+  // letter following, the cut staying.
+  connect(m_sheetView, &DrawingSheetView::sectionArrowMoved, this, [this](int view, int end, double by) {
+    run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+         {QStringLiteral("drawing"), m_drawing},
+         {QStringLiteral("view"), view},
+         {QStringLiteral("arrow_move"), QJsonObject{{QStringLiteral("end"), end}, {QStringLiteral("by"), by}}}});
   });
   connect(m_sheetView, &DrawingSheetView::toolCancelled, this, [this] { escape(); });
   connect(m_sheetView, &DrawingSheetView::placing, this, [this] {
@@ -1791,6 +1833,13 @@ void DrawingWorkspace::setTool(const DrawingToolDef* tool) {
   m_reattachIndex = -1;
   m_reattachView = 0;
   m_reattachType.clear();
+  // And a local section's depth or boundary still to be clicked
+  // (mitcad#3854).
+  m_localBoundary = ToolPicks();
+  m_localDepthPending = false;
+  m_localView = 0;
+  m_localIndex = -1;
+  m_localDepthOnly = false;
   clearToolPicks();
   m_hoverTimer->stop();
   m_hoverView = -1;
@@ -1817,6 +1866,10 @@ void DrawingWorkspace::setTool(const DrawingToolDef* tool) {
                        : tool != nullptr ? tool->pick
                                          : SheetPick::None,
                        !local && tool != nullptr && tool->place);
+  // An offset or an angled section's corners (mitcad#3954).
+  if (tool != nullptr && tool->id == QStringLiteral("drawing.section_view") && !local) {
+    m_sheetView->setLineCorners(sectionLineCorners(m_options.value(tool->id)));
+  }
   // A projected view comes from the view selected before, when there is one.
   if (tool != nullptr && tool->pick == SheetPick::OutOfView && m_sheetView->selectedView() != 0) {
     m_sheetView->setParentView(m_sheetView->selectedView());
@@ -1852,6 +1905,19 @@ void DrawingWorkspace::showHint() {
   // Local Section (mitcad#3519): the corners of its boundary on a view.
   if (m_tool != nullptr && m_tool->id == QStringLiteral("drawing.section_view") &&
       localSectionOn(m_options.value(m_tool->id))) {
+    // Its depth clicked on a view across it, or its boundary drawn again
+    // from the view's panel (mitcad#3854).
+    if (m_localDepthPending || (m_localIndex >= 0 && m_localDepthOnly)) {
+      m_sheetView->setHint(tr("Local section depth: click an edge, axis or hole center on a view across it"));
+      return;
+    }
+    if (m_localIndex >= 0) {
+      m_sheetView->setHint(sketchedBoundary(m_options.value(m_tool->id))
+                               ? tr("Local section: click a line or arc drawn in its view that closes its new boundary")
+                               : tr("Local section: click the corners of its new boundary on its view, then the "
+                                    "first corner again"));
+      return;
+    }
     // Or a loop of lines and arcs drawn in the view (mitcad#3589).
     if (sketchedBoundary(m_options.value(m_tool->id))) {
       m_sheetView->setHint(tr("Local section: click a line or arc drawn in a view that closes a boundary"));
@@ -1860,6 +1926,20 @@ void DrawingWorkspace::showHint() {
           tr("Local section: click the corners of its boundary on a view, then the first corner again"));
     }
     return;
+  }
+  // Offset Section and Angled Section (mitcad#3954): their corners.
+  if (m_tool != nullptr && m_tool->id == QStringLiteral("drawing.section_view")) {
+    const QString cut = m_options.value(m_tool->id).value(QStringLiteral("cut"));
+    if (cut == QStringLiteral("offset")) {
+      m_sheetView->setHint(tr("Offset section: click the corners of its line on a view, then the last corner "
+                              "again (Shift: no snap)"));
+      return;
+    }
+    if (cut == QStringLiteral("angled")) {
+      m_sheetView->setHint(
+          tr("Angled section: click the start of its line on a view, its bend and its end (Shift: no snap)"));
+      return;
+    }
   }
   // Half Section (mitcad#3466): its line from an outside edge to the
   // symmetry axis.
@@ -2208,9 +2288,23 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
         // A local section's boundary (mitcad#3589): a sketched one is one
         // click on a drawn line or arc, the others corners; the clicks so
         // far dropped.
-        if (id == QStringLiteral("local_boundary") && m_tool != nullptr && m_tool->id == toolId &&
-            localSectionOn(m_options.value(toolId))) {
-          m_sheetView->setPick(localSectionPick(m_options.value(toolId)), false);
+        // Where its depth comes from (mitcad#3854): a boundary waiting for
+        // its depth's click is dropped too.
+        // Section View's Cut (mitcad#3954): a straight line's two clicks,
+        // an angled one's three, an offset one's until its last corner is
+        // clicked again; the clicks so far dropped.
+        if (id == QStringLiteral("cut") && m_tool != nullptr && m_tool->id == toolId &&
+            !localSectionOn(m_options.value(toolId))) {
+          m_sheetView->setLineCorners(sectionLineCorners(m_options.value(toolId)));
+          showHint();
+        }
+        if ((id == QStringLiteral("local_boundary") || id == QStringLiteral("local_depth_from")) &&
+            m_tool != nullptr && m_tool->id == toolId && localSectionOn(m_options.value(toolId))) {
+          m_localBoundary = ToolPicks();
+          m_localDepthPending = false;
+          if (!(m_localIndex >= 0 && m_localDepthOnly)) {
+            m_sheetView->setPick(localSectionPick(m_options.value(toolId)), false);
+          }
           showHint();
         }
       });
@@ -2231,7 +2325,17 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
         // Local Section (mitcad#3519): the corners of a boundary instead
         // of a line, or the line again; the clicks so far dropped.
         if (id == QStringLiteral("local") && m_tool != nullptr && m_tool->id == toolId) {
+          // A boundary waiting for its depth's click, or a local section
+          // changed from its view's panel, dropped (mitcad#3854).
+          m_localBoundary = ToolPicks();
+          m_localDepthPending = false;
+          m_localView = 0;
+          m_localIndex = -1;
+          m_localDepthOnly = false;
           m_sheetView->setPick(on ? localSectionPick(m_options.value(toolId)) : m_tool->pick, !on && m_tool->place);
+          if (!on) {
+            m_sheetView->setLineCorners(sectionLineCorners(m_options.value(toolId)));
+          }
           showHint();
         }
       });
@@ -3037,7 +3141,46 @@ void DrawingWorkspace::fillViewPanel(int id) {
     });
     const QString depthLabel =
         locals.size() == 1 ? tr("Local Section Depth (mm)") : tr("Local Section %1 Depth (mm)").arg(index + 1);
+    // Where its depth comes from (mitcad#3854): the value above, or an edge,
+    // an axis or a hole's center picked on a view across it; the value
+    // waits while a pick sets the depth.
+    const bool picked = locals.at(k).toObject().value(QStringLiteral("depth_from")).isObject();
+    depth->setEnabled(!picked);
     m_form->addRow(depthLabel, named(depth, "drawingViewLocalSectionDepth"));
+    auto* from = new QComboBox;
+    from->addItem(tr("Depth Value"), QStringLiteral("value"));
+    from->addItem(tr("Picked on a View"), QStringLiteral("picked"));
+    from->setCurrentIndex(picked ? 1 : 0);
+    from->setToolTip(tr("The depth value, or the depth to an edge, axis or hole center picked on a view across it"));
+    connect(from, &QComboBox::currentIndexChanged, this, [this, id, index, from] {
+      if (from->currentData().toString() == QStringLiteral("picked")) {
+        QTimer::singleShot(0, this, [this, id, index] { startLocalEdit(id, index, true); });
+        return;
+      }
+      const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+                                {QStringLiteral("drawing"), m_drawing},
+                                {QStringLiteral("view"), id},
+                                {QStringLiteral("edit_local_section"),
+                                 QJsonObject{{QStringLiteral("index"), index},
+                                             {QStringLiteral("depth_from"), QJsonValue::Null}}}};
+      QTimer::singleShot(0, this, [this, command] { run(command); });
+    });
+    const QString fromLabel =
+        locals.size() == 1 ? tr("Local Section Depth From") : tr("Local Section %1 Depth From").arg(index + 1);
+    m_form->addRow(fromLabel, named(from, "drawingViewLocalSectionDepthFrom"));
+    if (picked) {
+      auto* again = new QPushButton(tr("Pick Depth Again"));
+      again->setToolTip(tr("Click another edge, axis or hole center on a view across this one"));
+      connect(again, &QPushButton::clicked, this,
+              [this, id, index] { QTimer::singleShot(0, this, [this, id, index] { startLocalEdit(id, index, true); }); });
+      m_form->addRow(QString(), named(again, "drawingViewLocalSectionPickDepth"));
+    }
+    // Its boundary drawn again, its depth kept.
+    auto* redraw = new QPushButton(tr("Draw Boundary Again"));
+    redraw->setToolTip(tr("Draw the local section's boundary anew on this view, keeping its depth"));
+    connect(redraw, &QPushButton::clicked, this,
+            [this, id, index] { QTimer::singleShot(0, this, [this, id, index] { startLocalEdit(id, index, false); }); });
+    m_form->addRow(QString(), named(redraw, "drawingViewLocalSectionRedraw"));
   }
   if (!locals.isEmpty()) {
     auto* uncut = new QPushButton(locals.size() == 1 ? tr("Remove Local Section") : tr("Remove Local Sections"));
@@ -3417,6 +3560,45 @@ void DrawingWorkspace::picked(ToolPicks picks) {
     showHint();
     return;
   }
+  // Section View's Local Section (mitcad#3854): its depth clicked on a
+  // view across it, after its boundary or alone; or its boundary drawn
+  // again from the view's panel.
+  int localHost = 0;
+  if (m_tool->id == QStringLiteral("drawing.section_view") && localSectionOn(options)) {
+    const auto depthClick = [&options](const ToolPicks& click) {
+      options.insert(QStringLiteral("local_depth_view"), QString::number(click.view));
+      const QPointF at = click.points.isEmpty() ? QPointF() : click.points.last();
+      options.insert(QStringLiteral("local_depth_at"),
+                     QStringLiteral("%1,%2").arg(at.x(), 0, 'g', 17).arg(at.y(), 0, 'g', 17));
+    };
+    if (m_localIndex >= 0) {
+      options.insert(QStringLiteral("local_index"), QString::number(m_localIndex));
+      options.insert(QStringLiteral("local_view"), QString::number(m_localView));
+      localHost = m_localView;
+      if (m_localDepthOnly) {
+        options.insert(QStringLiteral("local_depth_only"), QStringLiteral("true"));
+        depthClick(picks);
+      } else if (picks.view != m_localView) {
+        setStatus(tr("Draw the boundary again on the view whose local section it is."), true);
+        m_sheetView->setPick(localSectionPick(options), false);
+        return;
+      }
+    } else if (optionValue(*m_tool, options, QStringLiteral("local_depth_from")) == QStringLiteral("picked")) {
+      if (!m_localDepthPending) {
+        // The boundary drawn: its depth is clicked next.
+        m_localBoundary = picks;
+        m_localDepthPending = true;
+        m_sheetView->setPick(SheetPick::Point, false);
+        showHint();
+        return;
+      }
+      // Kept until the local section is cut: a click the model refuses
+      // leaves the boundary waiting for another (setTool ends the wait).
+      depthClick(picks);
+      localHost = m_localBoundary.view;
+      picks = m_localBoundary;
+    }
+  }
   QJsonObject command = m_tool->command(m_drawing, m_sheet, picks, options);
   // A Line's or an Arc's points in a view refer to the points of the model
   // they snapped to (mitcad#3323).
@@ -3475,7 +3657,9 @@ void DrawingWorkspace::picked(ToolPicks picks) {
     if (table != 0) {
       m_sheetView->selectAnnotation(table);
     } else {
-      m_sheetView->selectView(added != 0 ? added : picks.view);
+      // A local section changed or cut through a view across it: its own
+      // view (mitcad#3854).
+      m_sheetView->selectView(added != 0 ? added : localHost != 0 ? localHost : picks.view);
     }
   }
 }
@@ -3891,7 +4075,10 @@ bool DrawingWorkspace::secondPick(QPointF at) {
 
 std::optional<QPointF> DrawingWorkspace::snapPoint(int view, const QPointF& at) {
   // Not while a job computes the model (mitcad#753): as clicked.
-  if (!snapsToPoints(m_tool) || view <= 0 || !isOpen() || m_host.modelBusy()) {
+  // A selected section's corner or leg dragged snaps as Section View's
+  // clicks do (mitcad#3954).
+  if ((!snapsToPoints(m_tool) && !m_sheetView->draggingCutLine()) || view <= 0 || !isOpen() ||
+      m_host.modelBusy()) {
     return std::nullopt;
   }
   const std::optional<QJsonObject> answer = askPick(view, at);
@@ -4610,6 +4797,52 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
       }
     }
   }
+  if (type == QStringLiteral("edge_break")) {
+    // Its type of edge and sizes by the Edge Break Symbol tool's fields
+    // (mitcad#3793); each change sent as the whole requirement.
+    const QJsonObject edge = json.value(QStringLiteral("edge_break")).toObject();
+    const QHash<QString, QString> shownFields = edgeBreakFields(edge);
+    qDebug().noquote() << QStringLiteral("Drawing panel edge break symbol: %1, size %2, second size %3")
+                              .arg(shownFields.value(QStringLiteral("deviation")),
+                                   shownFields.value(QStringLiteral("size")),
+                                   shownFields.value(QStringLiteral("second_size")));
+    const auto send = [this, id, edge](const QString& name, const QString& value) {
+      const QJsonObject changed = edgeBreakEdit(edge, name, value);
+      if (changed.isEmpty()) {
+        setStatus(tr("An edge break symbol's size is a number more than 0."), true);
+        return;
+      }
+      if (changed != edge) {
+        editAnnotation({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+                        {QStringLiteral("drawing"), m_drawing},
+                        {QStringLiteral("annotation"), id},
+                        {QStringLiteral("edge_break"), changed}});
+      }
+    };
+    if (const DrawingToolDef* tool = drawingTool(QStringLiteral("drawing.edge_break"))) {
+      for (const ToolOption& option : tool->options) {
+        const QString optionId = option.id;
+        const QString value = shownFields.value(optionId);
+        QWidget* widget = nullptr;
+        if (option.kind == ToolOption::Kind::Choice) {
+          QComboBox* combo = comboOf(option.choices, value);
+          connect(combo, &QComboBox::currentIndexChanged, this,
+                  [send, combo, optionId] { send(optionId, combo->currentData().toString()); });
+          widget = combo;
+        } else {
+          auto* edit = new QLineEdit(value);
+          connect(edit, &QLineEdit::editingFinished, this, [send, edit, optionId, value] {
+            if (edit->text() != value) {
+              send(optionId, edit->text());
+            }
+          });
+          widget = edit;
+        }
+        widget->setObjectName(QStringLiteral("drawingAnnotationEdgeBreak_") + optionId);
+        m_form->addRow(option.label, widget);
+      }
+    }
+  }
   if (type == QStringLiteral("hole_table") || type == QStringLiteral("parts_list") ||
       type == QStringLiteral("bend_table")) {
     fillTablePanel(id, json);
@@ -4976,6 +5209,26 @@ void DrawingWorkspace::deleteView(int view) {
           &result)) {
     m_sheetView->selectView(0);
   }
+}
+
+void DrawingWorkspace::startLocalEdit(int view, int index, bool depthOnly) {
+  const DrawingToolDef* section = drawingTool(QStringLiteral("drawing.section_view"));
+  if (section == nullptr) {
+    return;
+  }
+  setTool(section);
+  // Section View's Local Section on, for this local section only.
+  m_options[section->id].insert(QStringLiteral("local"), QStringLiteral("true"));
+  m_localView = view;
+  m_localIndex = index;
+  m_localDepthOnly = depthOnly;
+  m_sheetView->setPick(depthOnly ? SheetPick::Point : localSectionPick(m_options.value(section->id)), false);
+  qDebug().noquote() << QStringLiteral("Drawing local section %1 of view %2: %3")
+                            .arg(index + 1)
+                            .arg(view)
+                            .arg(depthOnly ? QStringLiteral("depth picked") : QStringLiteral("boundary drawn again"));
+  fillPanel();
+  showHint();
 }
 
 void DrawingWorkspace::editNoteText(int id) {
@@ -6018,6 +6271,10 @@ QStringList DrawingWorkspace::addSheetActions(QMenu& menu, const QString& drawin
   QAction* save = menu.addAction(tr("Save as Template…"), this, [this, drawing, index] { saveTemplate(drawing, index); });
   save->setEnabled(hasTemplate);
   listed(save);
+  // Beside it (mitcad#3855): a template made from a template file or a
+  // drawing of one.
+  listed(menu.addAction(tr("Import Template…"), this,
+                        [this, drawing, index] { importTemplate(drawing, index); }));
   return entries;
 }
 
@@ -6199,22 +6456,25 @@ void DrawingWorkspace::pasteItems(std::optional<QPointF> at) {
     return;
   }
   const QJsonObject clip = QJsonDocument::fromJson(data->data(kDrawingItemsMime)).object();
-  // The copies refer to the views and the model of the drawing they were
-  // copied from.
-  if (clip.value(QStringLiteral("design")).toString() != m_host.designId() ||
-      clip.value(QStringLiteral("drawing")).toString() != m_drawing) {
-    setStatus(tr("The items were copied from another drawing: paste them into the drawing they come from"), true);
-    return;
-  }
+  // The copies refer to the views of the drawing and the model of the
+  // design they were copied from (mitcad#3893): the model says what of
+  // them goes into another drawing or another design's drawing, and
+  // refuses the rest in words.
+  const QString from = clip.value(QStringLiteral("drawing")).toString();
+  const bool otherDesign = clip.value(QStringLiteral("design")).toString() != m_host.designId();
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("paste_drawing_items")},
                       {QStringLiteral("drawing"), m_drawing},
                       {QStringLiteral("sheet"), m_sheet},
-                      {QStringLiteral("items"), clip.value(QStringLiteral("items"))}};
+                      {QStringLiteral("items"), clip.value(QStringLiteral("items"))},
+                      {QStringLiteral("from"), from}};
+  if (otherDesign) {
+    command.insert(QStringLiteral("other_design"), true);
+  }
   if (at) {
     command.insert(QStringLiteral("at"), QJsonArray{at->x(), at->y()});
   } else {
     // Beside the originals on their sheet, in their place on another.
-    const bool same = clip.value(QStringLiteral("sheet")).toInt(-1) == m_sheet;
+    const bool same = !otherDesign && from == m_drawing && clip.value(QStringLiteral("sheet")).toInt(-1) == m_sheet;
     command.insert(QStringLiteral("offset"), same ? QJsonArray{10.0, -10.0} : QJsonArray{0.0, 0.0});
   }
   QJsonObject result;
@@ -6280,6 +6540,113 @@ void DrawingWorkspace::saveTemplate(const QString& drawing, int sheet) {
     qInfo().noquote() << QStringLiteral("Drawing template saved: %1 %2")
                              .arg(result.value(QStringLiteral("choice")).toString(), path);
     setStatus(tr("Template saved to %1.").arg(QDir::toNativeSeparators(path)), false);
+  }
+}
+
+void DrawingWorkspace::importTemplate(const QString& drawing, int sheet) {
+  const QString path = dialogOpenFileName(this, tr("Import Template"),
+                                          dialogStartFolder(DialogGroup::Import, QDir::homePath()),
+                                          tr("Drawing templates (*.f2t *.dwg *.dxf);;All files (*)"));
+  if (path.isEmpty()) {
+    return;
+  }
+  rememberDialogFolder(DialogGroup::Import, path);
+  // Checked first, nothing written: the user sees what the template cannot
+  // keep before it is saved. A file the model refuses leaves every
+  // library as it is.
+  const QString project = m_host.projectFolder();
+  QJsonObject checked;
+  if (!m_host.runModelCommand({{QStringLiteral("cmd"), QStringLiteral("import_drawing_template")},
+                               {QStringLiteral("path"), path},
+                               {QStringLiteral("save"), false}},
+                              &checked)) {
+    if (!m_host.lastCancelled()) {
+      qDebug().noquote() << QStringLiteral("Drawing template not imported: %1").arg(m_host.lastError());
+      sheetCritical(this, tr("Import Template"),
+                    tr("%1 cannot be made into a template.\n\n%2")
+                        .arg(QFileInfo(path).fileName(), mitcad::modelMessage(m_host.lastError())));
+    }
+    return;
+  }
+  const QJsonObject made = checked.value(QStringLiteral("template")).toObject();
+  const QJsonArray notes = checked.value(QStringLiteral("notes")).toArray();
+  qDebug().noquote() << QStringLiteral("Drawing template import checked: %1, %2 notes")
+                            .arg(QFileInfo(path).fileName())
+                            .arg(notes.size());
+  QDialog dialog(this);
+  dialog.setWindowTitle(tr("Import Template"));
+  auto* form = new QFormLayout(&dialog);
+  auto* name = new QLineEdit(made.value(QStringLiteral("name")).toString());
+  name->setObjectName(QStringLiteral("drawingTemplateImportName"));
+  form->addRow(tr("&Name"), name);
+  auto* library = new QComboBox;
+  library->setObjectName(QStringLiteral("drawingTemplateImportLibrary"));
+  library->addItem(tr("User"), QStringLiteral("user"));
+  if (!project.isEmpty()) {
+    library->addItem(tr("Project"), QStringLiteral("project"));
+  }
+  form->addRow(tr("&Library"), library);
+  QStringList lines;
+  for (const QJsonValue& note : notes) {
+    lines << QStringLiteral("• %1").arg(mitcad::modelMessage(note.toString()));
+  }
+  auto* kept = new QLabel(lines.isEmpty() ? tr("Everything in the file is kept.") : lines.join(QLatin1Char('\n')));
+  kept->setObjectName(QStringLiteral("drawingTemplateImportNotes"));
+  kept->setWordWrap(true);
+  kept->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  form->addRow(tr("Not kept"), kept);
+  // On the open drawing's sheet: used at once, and its title block opened
+  // in the editor to finish it.
+  QCheckBox* use = nullptr;
+  if (drawing == m_drawing && !m_cutSheet) {
+    use = new QCheckBox(tr("Use it on this sheet and edit its title block"));
+    use->setObjectName(QStringLiteral("drawingTemplateImportUse"));
+    use->setChecked(true);
+    form->addRow(QString(), use);
+  }
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  QPushButton* ok = buttons->button(QDialogButtonBox::Ok);
+  ok->setText(tr("Import"));
+  ok->setEnabled(!name->text().trimmed().isEmpty());
+  connect(name, &QLineEdit::textChanged, ok, [ok](const QString& text) { ok->setEnabled(!text.trimmed().isEmpty()); });
+  form->addRow(buttons);
+  qDebug().noquote() << QStringLiteral("Drawing template import dialog opened: sheet %1").arg(sheet + 1);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    return;
+  }
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("import_drawing_template")},
+                      {QStringLiteral("path"), path},
+                      {QStringLiteral("library"), library->currentData().toString()},
+                      {QStringLiteral("name"), name->text().trimmed()}};
+  if (!project.isEmpty()) {
+    command.insert(QStringLiteral("project"), project);
+  }
+  QJsonObject result;
+  if (!run(command, &result)) {
+    return;
+  }
+  const QString saved = result.value(QStringLiteral("path")).toString();
+  qInfo().noquote() << QStringLiteral("Drawing template imported: %1 %2")
+                           .arg(result.value(QStringLiteral("choice")).toString(), saved);
+  setStatus(tr("Template saved to %1.").arg(QDir::toNativeSeparators(saved)), false);
+  if (!use || !use->isChecked() || drawing != m_drawing) {
+    return;
+  }
+  // The sheet takes it with its size, as Sheet… gives a template.
+  QJsonObject data = result.value(QStringLiteral("template")).toObject();
+  data.remove(QStringLiteral("choice"));
+  QJsonObject edit{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_sheet")},
+                   {QStringLiteral("drawing"), drawing},
+                   {QStringLiteral("sheet"), sheet},
+                   {QStringLiteral("template"), data}};
+  if (data.contains(QStringLiteral("size"))) {
+    edit.insert(QStringLiteral("size"), data.value(QStringLiteral("size")));
+  }
+  if (run(edit)) {
+    refresh();
+    editTitleBlock(sheet);
   }
 }
 

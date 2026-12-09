@@ -430,7 +430,7 @@ QCursor viewCursor(const ViewCursorState& state, qreal dpr) {
   if (state.drag) {
     return QCursor(Qt::SizeAllCursor);
   }
-  if (state.sketchEditing) {
+  if (state.sketchEditing && state.sketchPen) {
     return sketchPenCursor(dpr, state.highContrast);
   }
   return state.highContrast ? pointerArrowCursor(dpr) : QCursor(Qt::ArrowCursor);

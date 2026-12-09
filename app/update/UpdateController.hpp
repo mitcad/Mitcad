@@ -21,6 +21,7 @@
 // "Update question: ...".
 
 #include <functional>
+#include <optional>
 
 #include <QObject>
 #include <QString>
@@ -62,8 +63,11 @@ public:
   // it is. The first window's also starts the updates: what an update just
   // installed did, and the automatic check when it is due.
   void attach(QMainWindow& window);
-  // Help > Check for Updates.
-  void checkNow();
+  // Help > Check for Updates, and the button of Preferences › Updates
+  // (mitcad#3838), which gives the channel the page shows: that check alone
+  // asks on it, whatever channel is saved, and nothing is saved by it.
+  // A check or a download under way is shown instead of a new check.
+  void checkNow(std::optional<UpdateSettings::Channel> channel = std::nullopt);
   // The last design's window asks before it closes (Quit or Close): a
   // download under way is not dropped silently. MitCad says it is still
   // downloading and offers to keep going (the window stays open, false) or
@@ -86,7 +90,8 @@ private:
   explicit UpdateController(QObject* parent = nullptr);
 
   void startUp();
-  void check(bool manual);
+  // `channel`: a manual check's own channel (checkNow), else the saved one.
+  void check(bool manual, std::optional<UpdateSettings::Channel> channel = std::nullopt);
   void onChecked(const UpdateOffer& offer);
   void onFailed(const QString& message);
   void offer(const UpdateOffer& offer);

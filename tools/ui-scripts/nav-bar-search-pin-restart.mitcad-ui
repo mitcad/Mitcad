@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Turntable pinned from the command search (mitcad#3858), after a restart
+# with the settings tools/ui-scripts/nav-bar-search-pin.mitcad-ui left
+# (navigationBarPins "inspect.measure, solid.parameters, view.turntable"),
+# in the layout the runner chose:
+#   1. The bar has the three pins in that order; its Turntable button turns
+#      the view on and off, as View › Turntable.
+#   2. The result's right-click in the command search has Add to Quick
+#      Access (Quick Access unchanged) and Unpin from Navigation Bar, which
+#      takes Turntable off the bar and leaves the other pins as they were.
+# The runner then checks the saved pins.
+# Run by tools/ui-nav-bar-search-pin-test.sh (Linux) and
+# tools/ui-windows-nav-bar-search-pin-test.ps1 (Windows).
+expect-ever 'View area' 30
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Pinned after the restart; the button still runs the toggle.
+expect-ever '^Navigation bar pinned: inspect[.]measure, solid[.]parameters, view[.]turntable$'
+expect-ever '^Navigation bar Turntable at '
+expect-ever '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^Navigation bar: Turntable$'
+wait-log '^View turntable on: '
+wait-log '^Navigation bar states: .*, Turntable on [(]View menu on[)]$'
+expect-command-checked view.turntable true
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^Navigation bar: Turntable$'
+wait-log '^View turntable off '
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+expect-command-checked view.turntable false
+wait-idle
+
+# 2. Unpinned from the command search's result.
+mark
+command tools.search
+focus-widget commandSearchInput
+type turntable
+expect-widget-property commandSearchResults visible true
+invoke-widget commandSearch openResultMenu view.turntable
+popup 'Unpin from Navigation Bar'
+wait-log '^Command search menu view[.]turntable: Add to Quick Access$'
+wait-log '^Command search menu view[.]turntable: Unpin from Navigation Bar$'
+wait-log '^Unpinned from navigation bar: Turntable$'
+wait-log '^Navigation bar pinned: inspect[.]measure, solid[.]parameters$'
+expect-no-log '^Command search chose'
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+expect-command-checked view.turntable false

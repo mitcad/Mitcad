@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# Invert Visibility and the quick selection filters (mitcad#3857, GitHub
+# mitcad/Mitcad#1292) on invert-visibility.json: Component1:1 (O1, its body
+# F2.b0) and the root's F3.b0 shown, the root's F4.b0 hidden; the root
+# active.
+#   0. Keyboard Shortcuts: Invert Visibility has no key; F7 given to it.
+#   1. F7 shows the hidden body and hides the shown body and component; F7
+#      again restores them exactly.
+#   2. The inversion undone: the next use inverts again, and the one after
+#      it restores.
+#   3. An isolation ends with the inversion and comes back with the
+#      restore.
+#   4. Select Only Bodies: a click picks a whole body. Unrestricted Selection
+#      (every filter on): a click on a body still picks its face. Select
+#      Only Faces: a face.
+# Run by tools/ui-invert-visibility-test.sh (Linux).
+wait-idle 30
+command view.iso
+command view.fit
+wait-idle
+wait-log '^Bodies shown: (F3\.b0, F2\.b0 in O1|F2\.b0 in O1, F3\.b0)$'
+expect-command-enabled view.invert_visibility true
+expect-command-enabled view.selection_filter_unrestricted true
+
+# 0. Keyboard Shortcuts: F7 for Invert Visibility.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+focus-widget shortcutSearch
+type 'Invert Visibility'
+key Down
+wait-log '^Keyboard Shortcuts row: Invert Visibility \| [^|]+ \| \(none\)$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Invert Visibility \| '
+key F7
+wait-log '^Keyboard Shortcuts key: Invert Visibility \| [^|]+ = F7$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+expect-no-log '^Keyboard Shortcuts conflict'
+
+# 1. F7 inverts, F7 again restores.
+mark
+focus-widget modelView
+key F7
+wait-log '^Visibility inverted: shown [^;]+; hidden [^;]*Component1:1'
+wait-log '^Bodies shown: F4\.b0$'
+mark
+focus-widget modelView
+key F7
+wait-log '^Visibility restored: shown [^;]*Component1:1[^;]*; hidden [^;]+$'
+wait-log '^Bodies shown: (F3\.b0, F2\.b0 in O1|F2\.b0 in O1, F3\.b0)$'
+
+# 2. Undone: the next use inverts again.
+mark
+command view.invert_visibility
+wait-log '^Visibility inverted: '
+wait-log '^Bodies shown: F4\.b0$'
+mark
+command edit.undo
+wait-log '^Undo: Invert Visibility$'
+wait-log '^Bodies shown: (F3\.b0, F2\.b0 in O1|F2\.b0 in O1, F3\.b0)$'
+mark
+focus-widget modelView
+key F7
+wait-log '^Visibility inverted: '
+wait-log '^Bodies shown: F4\.b0$'
+expect-no-log '^Visibility restored'
+mark
+focus-widget modelView
+key F7
+wait-log '^Visibility restored: '
+wait-log '^Bodies shown: (F3\.b0, F2\.b0 in O1|F2\.b0 in O1, F3\.b0)$'
+
+# 3. An isolation: ended by the inversion, back with the restore.
+mark
+model-command '{"cmd":"set_isolation","items":[{"body":"F3.b0"}]}'
+wait-log '^Bodies shown: F3\.b0$'
+mark
+focus-widget modelView
+key F7
+wait-log '^Visibility inverted: '
+wait-log '^Bodies shown: F4\.b0$'
+mark
+focus-widget modelView
+key F7
+wait-log '^Visibility restored: '
+wait-log '^Bodies shown: F3\.b0$'
+mark
+command view.unisolate
+wait-log '^Unisolated'
+wait-log '^Bodies shown: (F3\.b0, F2\.b0 in O1|F2\.b0 in O1, F3\.b0)$'
+
+# 4. Quick selection filters.
+mark
+command view.selection_filter_only_bodies
+wait-log '^Selection filters: only Bodies$'
+click-visible-item body
+wait-log '^Selected: 1 body \[body F'
+focus-widget modelView
+key Escape
+wait-idle
+expect-selection 0 0
+mark
+command view.selection_filter_unrestricted
+wait-log '^Selection filters: unrestricted$'
+click-visible-face
+wait-log '^Selected: 1 face \[face F'
+focus-widget modelView
+key Escape
+wait-idle
+expect-selection 0 0
+mark
+command view.selection_filter_only_faces
+wait-log '^Selection filters: only Faces$'
+click-visible-face
+wait-log '^Selected: 1 face \[face F'
+focus-widget modelView
+key Escape
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

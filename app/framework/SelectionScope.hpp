@@ -159,7 +159,8 @@ bool scopeAccepts(const SelectionScope& scope, const SelectionItem& item, const 
                   const QString& activeSketch, const SketchRowOf& sketchRow);
 
 // The selection filter context a command's selections pick through in
-// sketch mode, by its id: Project's ("sketch.project") and Intersect's
+// sketch mode, by its id: Project's ("sketch.project", and Project with
+// Options…'s "sketch.project_with_options", mitcad#3836) and Intersect's
 // ("sketch.intersect"); none for others,
 // whose inputs' own filters decide.
 std::optional<SelectionScope> commandSelectionScope(const QString& commandId);

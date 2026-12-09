@@ -260,6 +260,26 @@ pub(crate) fn path_text(path: &[OccurrenceUid]) -> String {
         .join("/")
 }
 
+/// An `occurrence` reference whose path goes inside a component of another
+/// document cut to its levels in this design (mitcad#3923): the path down
+/// to the occurrence of that component. None when the path has no level
+/// inside another document or none in this design.
+pub(crate) fn outer_levels(side: &Value) -> Option<Value> {
+    let path = side.pointer("/_f3d/path")?.as_array()?;
+    let k = path.iter().position(|l| l.as_u64().is_none())?;
+    if k == 0 {
+        return None;
+    }
+    let mut outer = side.clone();
+    let f3d = outer.get_mut("_f3d")?.as_object_mut()?;
+    f3d.insert("path".into(), json!(path[..k]));
+    if let Some(guids) = f3d.get_mut("path_guids").and_then(Value::as_array_mut) {
+        guids.truncate(k);
+    }
+    f3d.remove("unknown_levels");
+    Some(outer)
+}
+
 /// Mitcad's joint kind of a motion (`RevoluteJointMotion`,
 /// `RevoluteJointType`).
 fn joint_kind(motion: &Value) -> Option<&'static str> {
@@ -1790,6 +1810,21 @@ impl<K: ImportKernel> Joints<K> for Importer<'_, K> {
                 Ok(found) => found,
                 Err(e) if e.contains("inside a component of another document") => {
                     inserted += 1;
+                    // It moves with the occurrence of this design it is
+                    // inside, which the group holds (mitcad#3923).
+                    let outer = outer_levels(m)
+                        .map(|o| self.occurrence_path(item, &o, &format!("member {}", k + 1)));
+                    if let Some(Ok((c, path))) = outer
+                        && let Some(top) = path.first()
+                    {
+                        if component.is_some_and(|x| x != c) {
+                            return Err("its members start in different components".to_owned());
+                        }
+                        component = Some(c);
+                        if !tops.contains(top) {
+                            tops.push(*top);
+                        }
+                    }
                     continue;
                 }
                 // The file's group still lists it, but it holds nothing

@@ -7,6 +7,7 @@
 #include <exception>
 #include <limits>
 
+#include <QCoreApplication>
 #include <QJsonDocument>
 #include <QObject>
 #include <QRegularExpression>
@@ -708,7 +709,9 @@ Choices partChoices(const QVector<Part>& parts, const QString& words, const QStr
 }
 
 Choices systemChoices(const QVector<Part>& parts) {
-  Choices choices{{QString(), QStringLiteral("All systems")}};
+  // All in the interface language (the panel shows this list as it is,
+  // mitcad#3938), the systems as the catalogue names them.
+  Choices choices{{QString(), QCoreApplication::translate("Choice", "All systems")}};
   QStringList seen;
   for (const Part& part : parts) {
     const QString system = part.systemText();

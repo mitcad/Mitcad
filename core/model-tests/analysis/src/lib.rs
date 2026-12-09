@@ -81,3 +81,5 @@ mod measure_click_3551_tests;
 // Measure's Smallest radius of curvature: a curve that stands still has
 // undefined curvature (mitcad#3702).
 mod curvature_comb_3702_tests;
+// Symmetry Check kept in the document and its query (mitcad#3867).
+mod symmetry_check_tests;

@@ -126,6 +126,10 @@ dblclick-logged '^Timeline Hole1 at '
 wait-log '^Editing F6 with Hole' 30
 wait-log '^Cut target C1@O1: eligible, checked, intersects, machined here$' 30
 wait-log '^Preview Hole: ok' 30
+# The list scrolled into the panel's view: in session 0's 1024 x 768 window
+# on Windows the Hole panel is taller than its view, and a check box out of
+# sight logs no place.
+reveal-widget cut_targets_list
 wait-log '^Cut target check C1@O1 at '
 wait-idle
 mark

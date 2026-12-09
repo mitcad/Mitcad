@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: MIT
+# Heat-set insert holes and user presets of the Hole panel (mitcad#3865),
+# the first run (Floating layout) on hole-presets-a.json: a box (F1).
+#   1. Hole on F1's top face, Hole Tap Type Heat-Set Insert: M6 fills
+#      8 mm, 13.7 deep; every size of the series is previewed with its
+#      values (M2 to M10, the inch 1/4 and 3/8), M3 with its three fits
+#      (3.9, 4, 4.1 mm) and 3/8 Loose.
+#   2. M3 Coarse saved as the preset Printed M3, a Clearance M6 as
+#      Clearance M6 (Save Preset… shows the new preset without applying
+#      it); choosing Printed M3 fills the panel again (Diameter 4.1 mm,
+#      6.7 deep) and keeps the face picked: OK adds the hole.
+#   3. Edit Feature opens it as Heat-Set Insert, M3, Coarse, 4.1 mm,
+#      6.7 deep.
+#   4. A narrow window: the User Preset row and its buttons are usable;
+#      Clearance M6 applied and renamed Screw M6.
+# The second run (tools/ui-scripts/hole-presets-b.mitcad-ui, Docked, after
+# a restart in another design) reads the presets back.
+# Run by tools/ui-hole-presets-test.sh (Linux).
+expect-ever 'View area'
+window-resize 1280 860
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Heat-Set Insert at every size.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle
+click-pick 'face F1.b0/F1:top'
+wait-log '^Hole Place On: 1 face'
+wait-idle 30
+mark
+qt-choice input_tap 'Heat-Set Insert'
+wait-log '^Hole: Hole Tap Type = Heat-Set Insert'
+wait-log '^Hole sizes for insert M6 normal: diameter 8 mm, depth 13[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-input-text diameter '^8 mm$'
+expect-input-text depth '^13[.]7 mm$'
+mark
+qt-choice input_clearance_size 'M2'
+wait-log '^Hole sizes for insert M2 normal: diameter 3[.]2 mm, depth 5 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_size 'M2.5'
+wait-log '^Hole sizes for insert M2[.]5 normal: diameter 4 mm, depth 6[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_size 'M4'
+wait-log '^Hole sizes for insert M4 normal: diameter 5[.]6 mm, depth 9[.]1 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_size 'M5'
+wait-log '^Hole sizes for insert M5 normal: diameter 6[.]4 mm, depth 10[.]5 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_size 'M8'
+wait-log '^Hole sizes for insert M8 normal: diameter 9[.]6 mm, depth 13[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_size 'M10'
+wait-log '^Hole sizes for insert M10 normal: diameter 12 mm, depth 13[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_family 'Inch'
+wait-log '^Hole sizes for insert 1/4 normal: diameter 8 mm, depth 13[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_size '3/8'
+wait-log '^Hole sizes for insert 3/8 normal: diameter 11[.]9 mm, depth 13[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_fit 'Loose'
+wait-log '^Hole sizes for insert 3/8 coarse: diameter 12 mm, depth 13[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_clearance_family 'Metric'
+wait-log '^Hole sizes for insert M6 coarse: diameter 8[.]1 mm, depth 13[.]7 mm' 30
+wait-idle 30
+mark
+qt-choice input_clearance_size 'M3'
+wait-log '^Hole sizes for insert M3 coarse: diameter 4[.]1 mm, depth 6[.]7 mm' 30
+wait-idle 30
+mark
+qt-choice input_clearance_fit 'Fine'
+wait-log '^Hole sizes for insert M3 fine: diameter 3[.]9 mm, depth 6[.]7 mm' 30
+wait-idle 30
+mark
+qt-choice input_clearance_fit 'Normal'
+wait-log '^Hole sizes for insert M3 normal: diameter 4 mm, depth 6[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-input-text diameter '^4 mm$'
+expect-input-text depth '^6[.]7 mm$'
+mark
+qt-choice input_clearance_fit 'Coarse'
+wait-log '^Hole sizes for insert M3 coarse: diameter 4[.]1 mm, depth 6[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+
+# 2. Two presets saved.
+mark
+click-logged '^Panel Hole action hole_preset_actions[.]0 at '
+focus-dialog '^Save Preset$'
+key Ctrl+a
+type Printed M3
+key Return
+focus-main
+wait-log '^Hole preset saved: Printed M3 [(]' 30
+wait-idle 30
+expect-choice-text hole_preset '^Printed M3$'
+expect-no-log '^Hole preset Printed M3 applied'
+mark
+qt-choice input_tap 'Clearance'
+wait-log '^Hole sizes for M3 coarse: diameter 3[.]6 mm' 30
+wait-idle 30
+mark
+qt-choice input_clearance_size 'M6'
+wait-log '^Hole sizes for M6 coarse: diameter 7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Hole action hole_preset_actions[.]0 at '
+focus-dialog '^Save Preset$'
+key Ctrl+a
+type Clearance M6
+key Return
+focus-main
+wait-log '^Hole preset saved: Clearance M6 [(]' 30
+wait-idle 30
+expect-choice-text hole_preset '^Clearance M6$'
+# Printed M3 fills the panel again; the face stays picked.
+mark
+qt-choice input_hole_preset 'Printed M3'
+wait-log '^Hole preset Printed M3 applied: .*tap=insert.*diameter=4[.]1 mm.*depth=6[.]7 mm' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-choice-text tap '^Heat-Set Insert$'
+expect-choice-text clearance_size '^M3$'
+expect-choice-text clearance_fit '^Coarse$'
+expect-input-text diameter '^4[.]1 mm$'
+expect-input-text depth '^6[.]7 mm$'
+expect-no-log '^Hole Place On: 0'
+mark
+key Return
+wait-log '^Added 1 hole[(]s[)] [(]simple[)], diameter 4[.]1 [(]insert M3 coarse, depth 6[.]7[)]' 60
+wait-idle 60
+
+# 3. Opened again for editing: as it was made.
+mark
+dblclick-logged '^Timeline Hole1 at '
+wait-log '^Editing F[0-9]* with Hole$' 30
+wait-idle 30
+expect-choice-text tap '^Heat-Set Insert$'
+expect-choice-text clearance_size '^M3$'
+expect-choice-text clearance_fit '^Coarse$'
+expect-input-text diameter '^4[.]1 mm$'
+expect-input-text depth '^6[.]7 mm$'
+key Escape
+wait-idle 30
+
+# 4. A narrow window: the row and its buttons still usable.
+window-resize 900 700
+wait-idle 30
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+qt-choice input_hole_preset 'Clearance M6'
+wait-log '^Hole preset Clearance M6 applied: .*tap=clearance' 30
+wait-idle 30
+expect-choice-text tap '^Clearance$'
+expect-choice-text clearance_size '^M6$'
+screenshot '${MITCAD_TEST_WORK}/hole-presets-floating-narrow.png'
+mark
+click-logged '^Panel Hole action hole_preset_actions[.]1 at '
+focus-dialog '^Rename Preset$'
+key Ctrl+a
+type Screw M6
+key Return
+focus-main
+wait-log '^Hole preset renamed: Clearance M6 to Screw M6$' 30
+wait-idle 30
+expect-choice-text hole_preset '^Screw M6$'
+key Escape
+wait-idle 30

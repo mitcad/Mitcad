@@ -336,7 +336,10 @@ copies find them as they find those of any other component:
   where it does not), else on the copy's origin (a joint) or fixed
   geometry (a relationship) as before, counted as sides on a component of
   another document. A rigid group whose members are all inside one
-  occurrence has nothing to join (it says so).
+  occurrence has nothing to join (it says so); without the document, a
+  member inside it counts as in the occurrence of its component in this
+  design (mitcad#3923), so a group of members all inside one such
+  occurrence says that too, and one inside several joins those.
 - **Bodies, faces and edges of another document named by an item**
   (decoder: *Entities of other documents* in SCHEMA.md). A body is the
   body of the copy that matches the stored body the decoder found in the
@@ -1151,6 +1154,13 @@ uses them (`linked.rs`):
   (mitcad#389), with the same preference: where several edges start a
   piece of it, the edges in the sketch's plane, then of coincident copies
   in place the copy in the body the sketch lies on (mitcad#2712).
+- **Curves of earlier sketches** (mitcad#3767, mitcad#3768). A linked
+  curve no edge takes that lies where one curve of an earlier sketch of its
+  component projects becomes MitCad's projection of that sketch's curve
+  ([*Signed horizontal and vertical distances; linked curves on an earlier
+  sketch's curves*](f3d.md#signed-horizontal-and-vertical-distances-linked-curves-on-an-earlier-sketchs-curves-mitcad3767)):
+  also a shaft's outline drawn in the first sketch and projected into the
+  second before any body exists, which then follows the shaft's size.
 - **Kept fixed.** A linked curve no edge or several edges project onto
   (a wall's top and bottom edges seen along it), a spline, or one whose
   point the snap could not move (shared with a curve put elsewhere) stays
@@ -1159,6 +1169,16 @@ uses them (`linked.rs`):
   fixed reference geometry (no single edge of the replay they follow)".
   A copy of a sketch in another component (*Components*) keeps its linked
   curves fixed.
+- **Fixed copies of linked curves** (mitcad#3771). A curve the file keeps
+  fixed but not linked that lies exactly where a linked curve made a
+  projection lies, on the projection of the same one edge, follows that
+  edge too: it is the file's copy of an earlier projection whose link was
+  lost (a sketch placed on its face anew projects the face's outline
+  again; the earlier projections stay as fixed curves, and what was drawn
+  on them still hangs on them). The note counts them apart: "n fixed
+  curves lying on linked curves follow the same edges (copies of earlier
+  projections whose link the file lost)". A fixed curve with no such
+  linked twin, or on edges of several, stays fixed (`linked::lost_links`).
 
 A linked circle keeps where the file starts it (its `start_angle`, the
 seam of what is made from it) when it follows its edge (`commands.md`).
@@ -1671,10 +1691,25 @@ about z, circular edges centred on it, spheres centred on it; the one
 nearest the point picked on it first), else on fixed geometry with the
 frame (the item `partial`). A side on a component of another document
 (an empty component here) is fixed geometry of it with the file's frame;
-a circle there has no edge to go on and the row is left out, as is a
-side inside a component of another document. `flip` and the sign of the
+a circle there has no edge to go on and the row is left out. A side
+inside a component of another document whose occurrences are not here
+(its document not linked, mitcad#3923) goes on the occurrence of that
+component in this design: the placement the file keeps with the side's
+faces and edges (SCHEMA.md, `_f3d.context`: where the occurrence they
+were picked in is, before the item) gives where the side's own
+occurrence is inside it, and the frame and the picked point are taken
+there; the side is then fixed geometry of that component, or its geometry
+where the document is linked; a side with no such placement is left out.
+`flip` and the sign of the
 offset come from the references as MitCad resolves them where the file
-places the occurrences (the `constraint_row` query's measures): planes,
+places the occurrences right after the item (the `constraint_row` query's
+frames, moved from where the replay has their paths' occurrences before
+the item to where the file places them after it, then measured;
+mitcad#3937: before the item an occurrence an earlier captured position
+holds is where that position puts it and the others where the file places
+them at its end, so the two sides of a row could be measured in different
+states, every row between a rail held by a captured position and a part
+inside a sub-assembly 254 mm off): planes,
 circles and axes must be parallel there (within 1e-5 rad) and the offset
 the parameter or its negative (within 1e-4 mm); the offset stays the
 file's parameter. Where the file places the occurrences is read from
@@ -2991,3 +3026,69 @@ and Fillet4; As-built1 no longer among the failures),
 `an_edge_whose_faces_no_longer_meet_is_refused_as_gone` with
 `an_edge_between_faces_that_never_met_keeps_the_general_refusal`
 (`core/model-tests/features-patterns/src/edge_faces_apart_3673_tests.rs`).
+
+### The vise's base length, width and jaw thickness rebuild (mitcad#3771)
+
+Retested with each named size +20 %: base_l 120 -> 144 mm and jaw_t
+12 -> 14.4 mm failed Fillet3 and Fillet4 of the jaw (jaw_t also As-built1
+on the 0.83.0 release), and base_w 60 -> 72 mm failed Chamfer1 and
+Fillet3 of the base. Two causes:
+
+- **The jaw's outline on fixed copies of the face's outline.** The Jaw
+  sketch lies on the top of the jaw's slider (the groove extruded
+  `base_l - jaw_t - 15 mm`). It holds the face's outline twice: four
+  linked lines, which come in as projections of the face's edges and
+  follow them, and four lines the file keeps fixed and not linked at
+  exactly the same places, created before the sketch's own curves (the
+  linked ones after them). The jaw's outline hangs on the fixed ones: its
+  anchor point is the middle of the one at the slider's end, its width
+  `base_w` about it. So the earlier rounds read the fixed copies as the
+  file's own geometry, and the jaw stayed where they were while the
+  slider's end moved (base_l, jaw_t) or the slider moved sideways
+  (base_w: the jaw then stood 6 mm off the base's middle, which failed
+  nothing but was wrong). The copies are earlier projections of the same
+  edges whose link was lost when the face's outline was projected again.
+  They now follow the edges their linked twins follow (`linked::lost_links`,
+  *Fixed copies of linked curves* above). Tried first and ruled out: the
+  sketch's frame following the face. The file's frame on the face has its
+  origin at the component origin's projection, as the import's own face
+  frame does, so the frame does not carry the fixed lines along.
+- **A renumbered piece of the base's end face.** The text cut into the
+  base's end face leaves the island inside a letter as a second piece of
+  that face. Pieces are numbered by their centres. With the base 12 mm
+  wider, the main piece's centre moved past the island's, the two swapped
+  `#0` and `#1`, and the bottom edges Chamfer1 and Fillet3 saved on `#0`
+  were no longer edges of `#0`. An edge between a piece and another face
+  that finds no edge finds the one edge between another piece of the
+  same split and that face, where only one piece meets it (`piece_edge`,
+  `core/model/src/features/renamed.rs`; the same rule mitcad#3768 added
+  for a hole's wall, which this branch's own version of it was merged
+  into, keeping its check that the named piece is still on the body).
+  Both features warn that they found the edge under the other number.
+
+| the vise's parameter changes (`--set`, each +20 % where named) | rebuilds without a failed feature |
+|---|---|
+| base_w 60 -> 72 (the jaw 12 mm wider and centred on the base: its box's y the base's, -5 to 72 mm) | 1 / 1 (before: Chamfer1, Fillet3) |
+| base_l 120 -> 144 (the jaw at the slider's end: its centre 13.947 -> 31.088 mm along x) | 1 / 1 (before: Fillet3, Fillet4) |
+| jaw_t 12 -> 14.4 (the jaw ends where the 2.4 mm shorter slider ends: 33.705 -> 31.305 mm) | 1 / 1 (before: Fillet3, Fillet4, on 0.83.0 also As-built1) |
+| jaw_h 25 -> 30, clr 0.3 -> 0.5, base_t 8 -> 10 | 3 / 3 (unchanged) |
+| screw_d 12 -> 14 | decided as before: the two M12 threads fail with the misfit in words |
+
+| the vise | achieved / target |
+|---|---|
+| features parametric (of the items with geometry) | 53 / 53 (unchanged) |
+| linked curves as projections | Jaw 4 / 4, and its 4 fixed copies follow the same edges |
+| final bodies against the file's volume | 3 / 3 within 6e-8 (unchanged) |
+
+Left as warnings (no failure, already there before): with base_t 10 mm,
+clr 0.5 mm or jaw_t 14.4 mm, Sketch5 (and Sketch1 for the last two) keep the last geometry of a projected
+edge of a thread's end piece whose curves no longer match the source's.
+
+Tests: `cli.f3d_reported_context_texts` (the Jaw sketch's note, base_l,
+jaw_t and base_w with no failed feature and the jaw at the slider's end
+and as wide as the base),
+`a_fixed_copy_of_a_projected_linked_curve_follows_its_edge`
+(`core/import-replay/src/linked.rs`),
+`an_edge_of_a_renumbered_piece_is_found_on_the_piece_that_meets_the_face`
+and `a_renumbered_piece_finds_no_edge_where_it_could_be_several`
+(`core/model/src/features/renamed.rs`).

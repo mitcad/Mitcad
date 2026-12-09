@@ -1304,6 +1304,8 @@ void TimelineWidget::setPresentation(Presentation presentation) {
   emit listHeightChanged();
 }
 
+bool TimelineWidget::listMarkerDragging() const { return m_list != nullptr && m_list->markerDragging(); }
+
 int TimelineWidget::listContentHeight() const {
   if (m_presentation != Presentation::List) {
     return sizeHint().height();

@@ -659,3 +659,61 @@ fn the_fields_of_formats_58_to_63_read() {
     let step: Import = serde_json::from_value(json!({"file": "part.step", "step": "ISO"})).unwrap();
     assert!(!step.has_records());
 }
+
+/// The reference forms of formats 64 to 80 (mitcad#3969) read as typed
+/// definitions: a plane square to a line (64), a point at the average of
+/// points (67), a plane at an angle through its axis (74), a sketch's plane
+/// (78), Tangent chain and lying along on a path (80); without the newer
+/// fields the older reading holds.
+#[test]
+fn reference_forms_of_formats_64_to_80_read() {
+    use crate::kinds::{GeoRef, PlaneRef, PointDef};
+    let square: PlaneRef = serde_json::from_value(json!({"type": "square_to_line",
+        "line": {"type": "world", "axis": "X"}, "point": {"type": "point", "p": [1, 2, 3]}}))
+    .unwrap();
+    assert!(matches!(square, PlaneRef::SquareToLine { .. }));
+    let average: PointDef = serde_json::from_value(json!({"type": "average", "points": [
+        {"type": "origin"}, {"type": "point", "p": [2, 0, 0]}]}))
+    .unwrap();
+    assert!(matches!(&average, PointDef::Average { points } if points.len() == 2));
+    let through: PlaneRef = serde_json::from_value(json!({"type": "at_angle",
+        "base": {"type": "origin", "name": "XY"}, "axis_origin": [0, 0, 5], "axis_dir": [1, 0, 0],
+        "angle": "30 deg", "through_axis": true}))
+    .unwrap();
+    assert!(matches!(
+        through,
+        PlaneRef::AtAngle {
+            through_axis: true,
+            ..
+        }
+    ));
+    let sketch_plane: GeoRef =
+        serde_json::from_value(json!({"type": "sketch_plane", "sketch": 4})).unwrap();
+    assert_eq!(sketch_plane, GeoRef::SketchPlane { sketch: 4 });
+    let along: PlaneRef = serde_json::from_value(json!({"type": "along_path",
+        "path": {"type": "edge", "at": [0, 0, 0]}, "t": 0.5, "chain": true, "lie_along": true}))
+    .unwrap();
+    assert!(matches!(
+        along,
+        PlaneRef::AlongPath {
+            chain: true,
+            lie_along: true,
+            ..
+        }
+    ));
+    let older: PlaneRef = serde_json::from_value(json!({"type": "along_path",
+        "path": {"type": "edge", "at": [0, 0, 0]}, "t": 0.5}))
+    .unwrap();
+    assert!(matches!(
+        older,
+        PlaneRef::AlongPath {
+            chain: false,
+            lie_along: false,
+            ..
+        }
+    ));
+    let point: PointDef = serde_json::from_value(json!({"type": "along_path",
+        "path": {"type": "edge", "at": [0, 0, 0]}, "t": 0.5, "chain": true}))
+    .unwrap();
+    assert!(matches!(point, PointDef::AlongPath { chain: true, .. }));
+}

@@ -179,7 +179,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
 }
 
 /// The ends of an edge's curve.
-fn curve_ends(g: mitcad_model::datum::CurveGeometry) -> ([f64; 3], [f64; 3]) {
+pub(crate) fn curve_ends(g: mitcad_model::datum::CurveGeometry) -> ([f64; 3], [f64; 3]) {
     match g {
         mitcad_model::datum::CurveGeometry::Line { start, end }
         | mitcad_model::datum::CurveGeometry::Circle { start, end, .. }

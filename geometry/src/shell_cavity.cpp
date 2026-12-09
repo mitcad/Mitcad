@@ -2280,6 +2280,117 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
   return result;
 }
 
+namespace {
+
+// How far a face's wall may differ from the body's depth down to an opening
+// and still be the body itself there (mitcad#3891): a micrometre.
+constexpr double kExactWall = 1.0e-3;
+
+// Samples along each parameter for the faces whose wall reaches an opening:
+// as many as wall_through_opening takes, so that a narrow face has some (a
+// ring 5 wide round a vase 116 across gets none of a 5 by 5 grid over its
+// bounds).
+constexpr int kExactWallSamples = 15;
+
+// The samples of a face for walls_to_openings: the usual ones, or the denser
+// grid where the usual one misses the face.
+std::vector<Sample> wall_samples(const TopoDS_Face& face, bool dense) {
+  std::vector<Sample> points = dense ? std::vector<Sample>() : samples(face);
+  return points.empty() ? samples(face, kExactWallSamples) : points;
+}
+
+// (mitcad#3891) The missing faces (index into `body`, without an inside of
+// the wall) whose part is no more than the walls the shell asks for, ending
+// on an opening: no wall is missing there, and nothing is left solid beyond
+// them.
+//   - A kept face whose wall reaches exactly to an opening: under every
+//     sample of it, along its normal into the material, the body ends first
+//     on a removed face, as deep as the face's wall. Its inside lies on the
+//     opening (where it has none, the body under it is that wall).
+//   - A missing face whose inside would lie within the wall of such a face:
+//     the point its wall deep under every sample of it is in the body and no
+//     further from one of those faces than that face's wall (a plate's side
+//     under a step whose wall is the plate).
+// A part thinner than two walls with both its faces kept, or a face whose
+// inside runs past it, is not among them.
+template <typename WallOf>
+std::set<int> walls_to_openings(const Shape& body, const std::set<int>& removed, const std::vector<int>& missing,
+                                const WallOf& wall_of) {
+  std::set<int> out;
+  if (removed.empty() || missing.empty()) {
+    return out;
+  }
+  Rays rays(body);
+  std::vector<int> exact;
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (removed.count(f) > 0) {
+      continue;
+    }
+    throw_if_cancelled();
+    const double wall = wall_of(f);
+    const std::vector<Sample> points = wall_samples(body.face(f), true);
+    bool all = !points.empty();
+    for (const Sample& sample : points) {
+      const auto hit = rays.first(sample, wall + 2 * kExactWall);
+      if (!hit || removed.count(hit->first) == 0 || std::abs(hit->second - wall) > kExactWall) {
+        all = false;
+        break;
+      }
+    }
+    if (all) {
+      exact.push_back(f);
+    }
+  }
+  if (exact.empty()) {
+    return out;
+  }
+  for (int f : missing) {
+    if (std::find(exact.begin(), exact.end(), f) != exact.end()) {
+      out.insert(f);
+    }
+  }
+  BRepClass3d_SolidClassifier classifier(body.occt());
+  for (int f : missing) {
+    if (out.count(f) > 0) {
+      continue;
+    }
+    throw_if_cancelled();
+    const double wall = wall_of(f);
+    const std::vector<Sample> points = wall_samples(body.face(f), false);
+    bool covered = !points.empty();
+    for (const Sample& sample : points) {
+      const gp_Pnt inside = sample.point.Translated(gp_Vec(sample.normal) * -wall);
+      classifier.Perform(inside, kTolerance);
+      if (classifier.State() == TopAbs_OUT) {
+        covered = false;
+        break;
+      }
+      const TopoDS_Vertex vertex = BRepBuilderAPI_MakeVertex(inside).Vertex();
+      bool within = false;
+      for (int e : exact) {
+        if (e == f) {
+          continue;
+        }
+        BRepExtrema_DistShapeShape distance(vertex, body.face(e));
+        if (distance.IsDone() && distance.NbSolution() > 0 && distance.Value() <= wall_of(e) + kExactWall) {
+          within = true;
+          break;
+        }
+      }
+      if (!within) {
+        covered = false;
+        break;
+      }
+    }
+    if (covered) {
+      out.insert(f);
+    }
+  }
+  return out;
+}
+
+} // namespace
+
 void note_missing_walls(const std::string& feature, const Shape& body, const std::set<int>& removed,
                         double thickness, Shape& result, const std::map<int, double>& own) {
   // The wall of each face: its own thickness or the shell's.
@@ -2303,6 +2414,9 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
   if (missing.empty()) {
     return;
   }
+  // (mitcad#3891) Faces whose part is the walls asked for, down to an
+  // opening: neither left solid nor run past.
+  const std::set<int> whole_walls = walls_to_openings(body, removed, missing, wall_of);
   // The inside of the wall.
   const std::string inner_prefix = feature + ":offset(";
   BRep_Builder builder;
@@ -2335,7 +2449,9 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
         break;
       }
     }
-    (far ? solid : past).push_back(primary_name(body, f));
+    if (whole_walls.count(f) == 0) {
+      (far ? solid : past).push_back(primary_name(body, f));
+    }
     if (hollowed) {
       const double distance = nearest_faces(body.face(f), inner).first;
       if (wall_thinner(distance, wall)) {

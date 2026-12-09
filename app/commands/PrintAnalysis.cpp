@@ -798,7 +798,16 @@ QString printOverlayLog(const PrintOverlay& overlay) {
   }
   // Accessibility Analysis' faces (mitcad#2638), in the draft classes'
   // places.
-  if (overlay.accessibility) {
+  if (overlay.symmetry) {
+    // Symmetry Check's classes (mitcad#3867), in the draft classes' places.
+    marker += QStringLiteral(", symmetry %1 symmetric %2, %3 asymmetric %4, %5 unique %6")
+                  .arg(static_cast<qulonglong>(overlay.draft[0].size() / 9))
+                  .arg(overlay.draftColors[0].name())
+                  .arg(static_cast<qulonglong>(overlay.draft[1].size() / 9))
+                  .arg(overlay.draftColors[1].name())
+                  .arg(static_cast<qulonglong>(overlay.draft[2].size() / 9))
+                  .arg(overlay.draftColors[2].name());
+  } else if (overlay.accessibility) {
     marker += QStringLiteral(", accessibility %1 accessible %2, %3 partly %4, %5 not %6")
                   .arg(static_cast<qulonglong>(overlay.draft[0].size() / 9))
                   .arg(overlay.draftColors[0].name())

@@ -1078,14 +1078,20 @@ fn attributes_end(d: &[u8], p: usize) -> Option<usize> {
 
 /// A circular pattern constraint's part (class `8269E861`, mitcad#36):
 /// `ref angle holder | ref quantity holder | f64 angle | u32 quantity`,
-/// then bytes not decoded (zero in every file seen).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// then `u32` (not decoded, zero in every file seen) `| u32 n | n × u32`:
+/// the instances left out (suppressed), by their number, the originals 0
+/// (mitcad#3768: a dial's six instances over a full turn, three of them
+/// suppressed, `3 | 2 3 4`; zero in the other files seen).
+#[derive(Clone, Debug, PartialEq)]
 pub struct CircularPatternRaw {
     /// Total angle, radians.
     pub angle: f64,
     pub angle_holder: u64,
     pub quantity: u32,
     pub quantity_holder: u64,
+    /// The suppressed instances, sorted; empty where the list does not
+    /// read as one (each between 1 and the quantity less one, once).
+    pub suppressed: Vec<u32>,
 }
 
 pub fn circular_pattern(
@@ -1098,12 +1104,35 @@ pub fn circular_pattern(
     if seg.guid_of(a.id) != Some(PARAMETER_HOLDER) || seg.guid_of(q.id) != Some(INT_HOLDER) {
         return None;
     }
+    let quantity = u32_at(d, q.end + 8)?;
     Some(CircularPatternRaw {
         angle: f64_at(d, q.end)?,
         angle_holder: a.id,
-        quantity: u32_at(d, q.end + 8)?,
+        quantity,
         quantity_holder: q.id,
+        suppressed: suppressed_instances(d, q.end + 16, tail.1, quantity),
     })
+}
+
+/// A pattern's suppressed instances: `u32 n | n × u32` from `at`, ending
+/// before `end`; each between 1 and `quantity - 1`, once, and fewer than
+/// the copies; else none.
+fn suppressed_instances(d: &[u8], at: usize, end: usize, quantity: u32) -> Vec<u32> {
+    let Some(n) = u32_at(d, at) else {
+        return Vec::new();
+    };
+    if n == 0 || n >= quantity.saturating_sub(1) || at + 4 + 4 * n as usize > end {
+        return Vec::new();
+    }
+    let mut list: Vec<u32> = (0..n as usize)
+        .map_while(|k| u32_at(d, at + 4 + 4 * k))
+        .collect();
+    list.sort_unstable();
+    list.dedup();
+    if list.len() != n as usize || list.iter().any(|k| *k == 0 || *k >= quantity) {
+        return Vec::new();
+    }
+    list
 }
 
 /// One direction of a rectangular pattern: `u32 quantity | ref quantity
@@ -1637,8 +1666,8 @@ pub fn constraint_type(mask: u64) -> Option<&'static str> {
         // The frame of a sketch text in a box (the reference model
         // `sk_text`: the four construction lines of its rectangle, which
         // the API gives as the definition's `rectangleLines`, with the
-        // box's corner point in some files). Not a constraint of the
-        // geometry.
+        // box's corner point in some files). It keeps the four lines a
+        // rectangle (mitcad#3819: the import reads it so).
         0x100_0000_0000 => "TextBoxConstraint",
         // A text along a path: its record (class `9D30FCDC`, mitcad#1177)
         // names the text and the curve and keeps each character's
@@ -2186,7 +2215,8 @@ pub fn sketch_details(seg: &Segment) -> (Vec<SketchInfo>, HashMap<u64, (u64, Str
 /// property names: an offset's `distance` (cm, signed), `dimension`,
 /// `parentCurves` and `childCurves`; a pattern's `createdEntities` (the
 /// copies, after the originals in the entity list), a circular pattern's
-/// `centerPoint` (its last entity), `quantity` and `totalAngle`, a
+/// `centerPoint` (its last entity), `quantity`, `totalAngle` and its
+/// `suppressedInstances` (mitcad#3768; left out where there are none), a
 /// rectangular one's `quantityOne`/`Two`, `distanceOne`/`Two`,
 /// `directionOne`/`Two`, `directionOneEntity` and its undecoded `flags`.
 /// Parameter values are references, completed by the builder (`holders`).
@@ -2249,7 +2279,10 @@ fn constraint_props(
                 if let Some(center) = local(center) {
                     v.insert("centerPoint".into(), json!(center));
                 }
-                if let Some(made) = created(rest, p.quantity) {
+                // The copies of the instances present (mitcad#3768: the
+                // suppressed ones have none).
+                let present = p.quantity - p.suppressed.len() as u32;
+                if let Some(made) = created(rest, present) {
                     v.insert("createdEntities".into(), made);
                 }
             }
@@ -2257,6 +2290,9 @@ fn constraint_props(
             v.insert("totalAngle".into(), value_ref(p.angle, "rad"));
             out.holders.push(("quantity", p.quantity_holder));
             out.holders.push(("totalAngle", p.angle_holder));
+            if !p.suppressed.is_empty() {
+                v.insert("suppressedInstances".into(), json!(p.suppressed));
+            }
         }
         0x2000_0000 => {
             let Some(p) = c.tail.and_then(|t| rectangular_pattern(seg, d, t)) else {
@@ -2319,6 +2355,39 @@ mod tests {
         assert_eq!(constraint_type(0x40), Some("HorizontalConstraint"));
         // Two bits at once are no type.
         assert_eq!(constraint_type(0x200 | 0x40), None);
+    }
+
+    /// A circular pattern's suppressed instances (mitcad#3768): `u32 n |
+    /// n × u32` after the undecoded `u32`; none where they do not read as
+    /// such a list.
+    #[test]
+    fn circular_pattern_suppressed_instances() {
+        let bytes =
+            |words: &[u32]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
+        // The dial's: six instances, 2 to 4 suppressed (stored 2 3 4).
+        let d = bytes(&[0, 3, 2, 3, 4, 7]);
+        assert_eq!(suppressed_instances(&d, 4, d.len(), 6), vec![2, 3, 4]);
+        // Out of order, sorted.
+        let d = bytes(&[0, 2, 4, 1]);
+        assert_eq!(suppressed_instances(&d, 4, d.len(), 6), vec![1, 4]);
+        // None suppressed (every other file seen).
+        let d = bytes(&[0, 0, 0, 0]);
+        assert!(suppressed_instances(&d, 4, d.len(), 6).is_empty());
+        // The originals, an instance past the count, one twice, every copy,
+        // or a list past the end: no list.
+        for words in [
+            &[0, 1, 0][..],
+            &[0, 1, 6],
+            &[0, 2, 3, 3],
+            &[0, 5, 1, 2, 3, 4, 5],
+            &[0, 3, 2, 3],
+        ] {
+            let d = bytes(words);
+            assert!(
+                suppressed_instances(&d, 4, d.len(), 6).is_empty(),
+                "{words:?}"
+            );
+        }
     }
 
     fn counted(out: &mut Vec<u8>, values: &[f64], count: usize) {

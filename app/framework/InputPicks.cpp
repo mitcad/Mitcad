@@ -122,6 +122,25 @@ QStringList pickWords(const Selection& items, const std::function<QString(const 
   return words;
 }
 
+QStringList pickRowWords(const Selection& items, const QStringList& words) {
+  QStringList rows;
+  rows.reserve(items.size());
+  for (int i = 0; i < items.size(); ++i) {
+    // The user's own name keeps its case (mitcad#3823); itemText gives the
+    // kinds and "Edge of …" their capital already.
+    if (i < words.size() && !words.at(i).isEmpty()) {
+      rows << words.at(i);
+      continue;
+    }
+    QString kind = SelectionItem::kindText(items[i].kind);
+    if (!kind.isEmpty()) {
+      kind[0] = kind[0].toUpper();
+    }
+    rows << kind;
+  }
+  return rows;
+}
+
 QString inputPicksTooltip(const QStringList& words, const QString& hint) {
   if (words.isEmpty()) {
     return hint;

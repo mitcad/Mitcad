@@ -56,6 +56,48 @@ struct DrawingSectionBound {
   double to = 0.0;
 };
 
+// A section whose cutting line on its parent view has more than one leg
+// (mitcad#3954), with DrawingViewSpec::section its first leg's plane. The
+// view looks along that plane's normal at every leg's cut.
+//
+// Offset: cutting legs parallel to the first, joined by jogs across them.
+// Each leg takes away what lies on the normal side of its plane (`depth`
+// along the normal from the section's origin) within its stretch of the
+// line (from `from` to `to` along `along`, measured from the section's
+// origin; the first leg's start and the last leg's end may be infinite:
+// across the whole shape), as DrawingSectionBound does, and its stretch of
+// its plane is cut. The jogs are transitions: the lines their faces leave
+// across the cut, seen edge on, are not drawn.
+//
+// Aligned (an angled section): a first leg (the section's plane, running
+// along `first` to the bend) and a second leg (from the bend along
+// `second`, its plane's normal `normal`) meeting at the bend axis (through
+// `bend` along `axis`). What lies on the first leg's side of the plane
+// between them (through the axis, halving their angle) is cut by the
+// first leg's plane; what lies on the second leg's side by the second
+// leg's plane, then turned about the axis into the first leg's plane, so
+// that its cut shows in its true shape. `before` and `after`: how far the
+// legs run to and from the bend when the section is limited to its line,
+// infinite otherwise. The bend's line across the cut is not drawn.
+struct DrawingSectionPath {
+  enum class Kind { Offset, Aligned };
+  Kind kind = Kind::Offset;
+  struct Leg {
+    double depth = 0.0;
+    double from = 0.0;
+    double to = 0.0;
+  };
+  gp_Dir along;
+  std::vector<Leg> legs;
+  gp_Pnt bend;
+  gp_Dir axis;
+  gp_Dir first;
+  gp_Dir second;
+  gp_Dir normal;
+  double before = 0.0;
+  double after = 0.0;
+};
+
 // A local section of a view (mitcad#3519): an in-place cut within a closed
 // boundary drawn on the view. What lies inside the boundary seen along the
 // view and less than `depth` behind the front of the shapes projected
@@ -85,6 +127,12 @@ struct DrawingLocalCut {
   // to end; the cut follows them exactly. Empty: `boundary`'s straight
   // sides.
   std::vector<DrawingBoundarySide> sides;
+  // Where its plane lies when a model reference sets its depth
+  // (mitcad#3854: an edge, an axis or a hole's centre picked on a view
+  // looking across this one): millimetres along the view's direction to the
+  // eye from the plane through the origin square to it. The cut is made
+  // there in place of `depth` behind the front.
+  std::optional<double> level;
 };
 
 struct DrawingViewSpec {
@@ -118,6 +166,9 @@ struct DrawingViewSpec {
   // With `section`: the part of the plane the section is limited to; the
   // whole plane without it.
   std::optional<DrawingSectionBound> section_bound;
+  // With `section`: its cutting line's legs when it has more than one
+  // (mitcad#3954); `section_bound` is then not used.
+  std::optional<DrawingSectionPath> section_path;
   // With `section`: the shapes, by their index among those project_view is
   // given, that the plane leaves whole (mitcad#3135, ISO 128-44: a ball, a
   // pin or a screw cut along its axis is drawn in its outline). They are

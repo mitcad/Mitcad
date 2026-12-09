@@ -196,3 +196,16 @@ mod comment_edit_3549_tests;
 // A script's preview that is to fail, with the text it fails with
 // (mitcad#2697).
 mod script_preview_refused_2697_tests;
+
+// Projection Link of projected geometry turned off and on, Project with
+// Projection Link off that remembers its source, and the entities a
+// projection reused (mitcad#3836).
+mod projection_link_3836_tests;
+
+// A preview of a feature on each of several bodies at once, the one that
+// fails named by its index (mitcad#3829).
+mod batch_preview_3829_tests;
+
+// Where Plane Along Path's plane stands on its path, for its Distance
+// handle (mitcad#3895).
+mod plane_along_path_handle_3895_tests;

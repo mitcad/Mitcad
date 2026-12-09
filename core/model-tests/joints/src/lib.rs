@@ -103,3 +103,9 @@ mod constraint_moved_off_3727_tests;
 // Positions of an assembly that keep the joint values inside flexible
 // occurrences (mitcad#3705).
 mod assembly_positions_flexible_3705_tests;
+// An as-built slider along a picked straight edge or axis (mitcad#3856).
+mod slide_direction_3856_tests;
+// Constraint rows a later Move moves off, on linked occurrences: rows of the
+// root on a component inside a linked design placed twice, and on a linked
+// block (mitcad#3763).
+mod constraint_moved_off_linked_3763_tests;

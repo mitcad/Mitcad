@@ -58,9 +58,11 @@ wait-log '^Selected: 1 sketch curve \[sketch curve (?!${left:re} )c[0-9]+ of ${s
 capture top '^Selected: 1 sketch curve \[sketch curve (c[0-9]+) of F[0-9]+( in [^\]]+)?\]$'
 wait-idle
 
-# 1. Kind-only: any new pick of a sketch curve, as before.
+# 1. Kind-only: any new pick of a sketch curve, as before. The empty click
+# lies below the rectangle: above it, at (30, 50), it met the orientation
+# cube's Pan control in session 0's window on Windows.
 mark
-sketch-click 30 50
+sketch-click 30 -10
 wait-log '^Selected: nothing'
 wait-idle
 mark

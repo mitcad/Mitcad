@@ -413,6 +413,10 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     Component component;
     component.uid = text(c, "uid");
     component.name = text(c, "name");
+    // Named by a text formula (mitcad#3861).
+    const QJsonObject componentFormula = c.value(QStringLiteral("name_formula")).toObject();
+    component.nameFormula = componentFormula.value(QStringLiteral("formula")).toString();
+    component.nameProblem = modelMessage(componentFormula.value(QStringLiteral("problem")).toString());
     component.linked = c.value(QStringLiteral("link")).isString();
     component.link = c.value(QStringLiteral("link")).toString();
     component.library = c.value(QStringLiteral("library")).isObject();
@@ -458,6 +462,10 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     Body body;
     body.uid = text(b, "uid");
     body.name = text(b, "name");
+    // Named by a text formula (mitcad#3861).
+    const QJsonObject bodyFormula = b.value(QStringLiteral("name_formula")).toObject();
+    body.nameFormula = bodyFormula.value(QStringLiteral("formula")).toString();
+    body.nameProblem = modelMessage(bodyFormula.value(QStringLiteral("problem")).toString());
     body.component = b.value(QStringLiteral("component")).toString(kRoot);
     body.visible = b.value(QStringLiteral("visible")).toBool(true);
     body.transparent = b.value(QStringLiteral("transparent")).toBool();
@@ -994,6 +1002,8 @@ QString featureIcon(const QString& type) {
       // Curve on Face and Offset Curve (mitcad#3532).
       {QStringLiteral("curve_on_face"), QStringLiteral("curve-on-face")},
       {QStringLiteral("offset_curve"), QStringLiteral("offset-curve")},
+      // Composite Curve (mitcad#3866).
+      {QStringLiteral("composite_curve"), QStringLiteral("composite-curve")},
       {QStringLiteral("reference_faces"), QStringLiteral("link")},
       {QStringLiteral("reference_edges"), QStringLiteral("link")},
       {QStringLiteral("base"), QStringLiteral("base-feature")},

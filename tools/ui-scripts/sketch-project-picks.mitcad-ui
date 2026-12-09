@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: MIT
+# Project applies each pick at once, and Projection Link of projected
+# geometry (mitcad#3836, GitHub mitcad/Mitcad#1337), on
+# sketch-project-picks.json's Sketch2 (F2) beside Sketch1's 40 x 20
+# rectangle (F1: c5 bottom, c6 right, c7 top):
+#   1. Project: the bottom line, then the right line, each in the sketch at
+#      once (linked, Preferences › Sketch's default), Project still on.
+#   2. The bottom line picked again: its line goes; the right line and the
+#      corner point both used stay.
+#   3. Esc ends Project; what it added stays. Undo and Redo take the
+#      take-back back and make it again, one step each.
+#   4. The right line's context menu: Projection Link checked; chosen, it
+#      no longer follows its source, which is remembered; chosen again, it
+#      follows again.
+#   5. Preferences › Sketch's Link projected geometry by default off:
+#      Project's pick of the top line keeps its place, its source
+#      remembered; a plain right-click ends Project.
+#   6. The top line's Projection Link (unchecked) turned on: it follows.
+#   7. Another sketch tool (Line) ends Project and starts.
+#   8. The preference on again, as the next layout's run starts.
+# Preferences is a dialog on Windows and Linux (applied with OK). Return
+# (OK) is pressed in the empty search field (mitcad#2187). Run by
+# tools/ui-sketch-project-picks-test.sh in the Floating and the Docked
+# layout.
+wait-idle
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 ' 20
+key F6
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/project-picks-start.png'
+
+# 1. Two picks, each added at once; Project stays on.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 0 -10
+wait-log '^Project Geometry: .* applied$' 30
+expect-log '^Projected 1 item\(s\): '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0.source.curve' '^c5$'
+mark
+sketch-click 20 0
+wait-log '^Project Geometry: .* applied$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.1.source.curve' '^c6$'
+expect-no-log '^Command Project cancelled'
+expect-no-log '^Closed Project after '
+screenshot '${MITCAD_TEST_WORK}/project-picks-two.png'
+
+# 2. The bottom line picked again: what it added goes; the right line stays.
+mark
+sketch-click 0 -10
+wait-log '^Project Geometry: .* taken back$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0.source.curve' '^c6$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.1' '^null$'
+expect-no-log ' not taken back: '
+
+# 3. Esc ends Project, its picks kept; Undo and Redo, a step each.
+mark
+key Escape
+wait-log '^Closed Project after 3$' 10
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0.source.curve' '^c6$'
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0.source.curve' '^c5$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.1.source.curve' '^c6$'
+command edit.redo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0.source.curve' '^c6$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.1' '^null$'
+
+# 4. Projection Link from the right line's context menu: off, then on.
+mark
+sketch-click 20 0 right
+wait-log '^Context menu Projection Link: on$' 10
+popup 'Projection Link'
+wait-log '^Projection Link off: ' 10
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'unlinked_projections.0.source.curve' '^c6$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0' '^null$'
+mark
+sketch-click 20 0 right
+wait-log '^Context menu Projection Link: off$' 10
+popup 'Projection Link'
+wait-log '^Projection Link on: ' 10
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0.source.curve' '^c6$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'unlinked_projections.0' '^null$'
+focus-widget modelView
+key Escape
+wait-idle
+
+# 5. The preference off: Project's pick keeps its place, its source
+#    remembered; a plain right-click ends Project.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget linkProjectedGeometry
+expect-widget-property linkProjectedGeometry checked true
+key space
+expect-widget-property linkProjectedGeometry checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: link projected geometry by default off$'
+expect-setting sketch/linkProjectedGeometry false
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 0 10
+wait-log '^Project Geometry: .* applied$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'unlinked_projections.0.source.curve' '^c7$'
+mark
+sketch-click 0 30 right
+wait-log '^Sketch right-click: Esc of Project$' 10
+wait-log '^Closed Project after 1$' 10
+wait-idle
+expect-no-log '^Context menu: '
+
+# 6. The top line's Projection Link, unchecked, turned on: it follows.
+mark
+sketch-click 0 10 right
+wait-log '^Context menu Projection Link: off$' 10
+popup 'Projection Link'
+wait-log '^Projection Link on: ' 10
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'unlinked_projections.0' '^null$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.1.source.curve' '^c7$'
+focus-widget modelView
+key Escape
+wait-idle
+
+# 7. Another sketch tool ends Project and starts.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+command sketch.line
+wait-log '^.* ends Project$' 10
+wait-log '^Command Project cancelled' 10
+wait-log '^Sketch tool Line' 10
+wait-idle
+key Escape
+wait-idle
+
+# 8. The preference on again.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget linkProjectedGeometry
+key space
+expect-widget-property linkProjectedGeometry checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: link projected geometry by default on$'
+expect-setting sketch/linkProjectedGeometry true
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/project-picks-end.png'
+expect-never 'OCCT view event failed|Recompute failed'

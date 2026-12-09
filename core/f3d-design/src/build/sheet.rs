@@ -20,15 +20,23 @@
 //!   found in the history by its names as fillet edges are. Width owners
 //!   (`EdgeWidth` both ways, `EdgeWidth_1` and `EdgeWidth_2` towards the
 //!   edge's start and end) are distances from the edge's midpoint
-//!   (mitcad#242).
+//!   (mitcad#242). Before the bend position, a byte for the miter option
+//!   and the list header `u32 1`, `u32 1`, `u32` edge count, `u32 3`
+//!   ([`flange_miter`], mitcad#3807).
 //! - The **rule** (`B42ED662…`, one a design *(seen)*): expressions, each
-//!   a `str16` and its value (f64, cm), in this order: bend radius, bend
-//!   relief width, bend relief depth, two more; five GUID texts; `u32 0`,
-//!   `u32 3`; the corner relief size; `u32 0`; the K-factor (f64); the
+//!   a `str16` and its value (f64, cm), in this order: bend radius, gap
+//!   (both the thickness in every rule seen, so these two are not told
+//!   apart), bend relief depth, relief remnant, then a `u32` bend relief
+//!   shape (0 straight, 1 tear, 2 round) and the bend relief width
+//!   (mitcad#3848 *(verified: the relief variants of the reference models,
+//!   the width and depth of the one made with 2 and 1.5 thicknesses)*);
+//!   then GUID texts; `u32 0`,
+//!   the corner relief shape (`u32`: 0 round, 1 square, 2 tear, 3 trim
+//!   to bend, mitcad#3807 *(verified: the four corner variants of the
+//!   reference models)*); the corner relief size; `u32 0`; the K-factor (f64); the
 //!   material's name; another expression; the thickness as a `str16` and
 //!   its value, then a reference to the thickness parameter *(seen: the
-//!   corpus's designs of one rule; the order of the relief fields is
-//!   taken from their default expressions, not from variants)*. A later
+//!   corpus's designs of one rule)*. A later
 //!   writer keeps the K-factor in an unfold rule the rule refers to
 //!   ([`UNFOLD_RULE`]): the f64 after its root part (mitcad#2117); the
 //!   rule then has the material's name where the K-factor was.
@@ -150,6 +158,93 @@ pub struct Rule {
     pub expressions: Vec<(String, f64)>,
     pub k_factor: Option<f64>,
     pub thickness: Option<u64>,
+    /// The corner relief's shape where two bends meet (mitcad#3807): 0
+    /// round, 1 square, 2 tear, 3 trim to bend; the `u32` right before the
+    /// corner relief size's text, after a `u32 0`.
+    pub corner_shape: Option<u32>,
+    /// The bend relief's shape (mitcad#3848): 0 straight, 1 tear, 2 round;
+    /// the `u32` right after the fourth expression's value (the relief
+    /// remnant), before the relief width's text.
+    pub bend_shape: Option<u32>,
+    /// The bend relief width's index in [`Rule::expressions`]: the
+    /// expression right after [`Rule::bend_shape`].
+    pub relief_width: Option<usize>,
+}
+
+/// A rule's expressions by their index in [`Rule::expressions`] (the
+/// order of every rule of the test sets, mitcad#3848): the bend radius (or
+/// the gap: both are the thickness in every rule seen), the gap, the bend
+/// relief depth and the relief remnant; the relief width follows the bend
+/// relief shape ([`Rule::relief_width`]).
+const RULE_BEND_RADIUS: usize = 0;
+const RULE_RELIEF_DEPTH: usize = 2;
+const RULE_RELIEF_REMNANT: usize = 3;
+
+/// The MitCad bend relief type of a rule's bend relief shape
+/// ([`Rule::bend_shape`]): straight is `rectangular`, the relief width
+/// across the bend line and the depth past the setback line *(verified:
+/// the variant of width 2 and depth 1.5 thicknesses, its stored body)*;
+/// tear and round are not taken over.
+pub fn bend_relief_type(shape: u32) -> Option<&'static str> {
+    match shape {
+        0 => Some("rectangular"),
+        _ => None,
+    }
+}
+
+/// A rule's bend relief shape by its name.
+fn bend_shape_name(shape: u32) -> &'static str {
+    match shape {
+        0 => "straight",
+        1 => "tear",
+        _ => "round",
+    }
+}
+
+/// The MitCad corner relief type of a rule's corner relief shape
+/// ([`Rule::corner_shape`]): the square is a square of the size centred
+/// where the bends' centre lines cross in the flat pattern, as
+/// `sheet_corner_relief`'s `rectangular` is *(verified: the square's
+/// stored body, its square of 4 thicknesses centred there)*; the round one
+/// is named `round` (in the face the same disc; the import cuts no Corner
+/// Relief for it, as its bends are cut otherwise); tear and trim to bend
+/// have none.
+pub fn corner_relief_type(shape: u32) -> Option<&'static str> {
+    match shape {
+        0 => Some("round"),
+        1 => Some("rectangular"),
+        _ => None,
+    }
+}
+
+/// An edge flange's miter option (mitcad#3807): the byte (1 on, 0 off)
+/// before the list header `u32 1`, `u32 1`, `u32` edge count, `u32 3`
+/// that comes before the bend position's `u32` (at `q`) *(seen: 64 bytes
+/// before it with one edge, 80 with two; 1 in every flange of the test
+/// sets but the variant made without the option, 0 there)*. None where
+/// the header is not found.
+fn flange_miter(d: &[u8], q: usize, edges: u32) -> Option<bool> {
+    (q.saturating_sub(400)..q)
+        .rev()
+        .find(|&b| {
+            matches!(d.get(b), Some(0 | 1))
+                && u32_at(d, b + 1) == Some(1)
+                && u32_at(d, b + 5) == Some(1)
+                && u32_at(d, b + 9) == Some(edges)
+                && u32_at(d, b + 13) == Some(3)
+        })
+        .map(|b| d[b] == 1)
+}
+
+/// A rule's corner relief shape by its name in the IR (`corner_shape` of
+/// an edge flange, `core/import/SCHEMA.md`).
+pub fn corner_shape_name(shape: u32) -> &'static str {
+    match shape {
+        0 => "round",
+        1 => "square",
+        2 => "tear",
+        _ => "trim_to_bend",
+    }
 }
 
 /// The expressions of a rule: `str16` texts followed by an f64, read
@@ -169,23 +264,47 @@ fn rule(d: &[u8]) -> Rule {
             _ => p += 1,
         }
     }
-    for (s, _, end) in &texts {
+    // Each expression's text start and end.
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for (s, start, end) in &texts {
         let is_guid = s.len() == 36 && s.chars().filter(|&c| c == '-').count() == 4;
         if is_guid {
             continue;
         }
         if let Some(v) = f64_at(d, *end).filter(|v| v.is_finite() && *v > 1e-9 && *v < 1e4) {
             r.expressions.push((s.clone(), v));
+            spans.push((*start, *end));
+        }
+    }
+    // The bend relief's shape and width (mitcad#3848): the `u32` right
+    // after the relief remnant's value, then the width's text *(verified:
+    // 0, 1 and 2 in the straight, tear and round variants of the reference
+    // models; the width "Thickness * 2" there in the variant made so)*.
+    if let Some(&(_, end)) = spans.get(RULE_RELIEF_REMNANT) {
+        let at = end + 8;
+        let width = spans.iter().position(|&(start, _)| start == at + 4);
+        let shape = u32_at(d, at).filter(|s| *s <= 2);
+        if let (Some(k), Some(s)) = (width, shape) {
+            r.bend_shape = Some(s);
+            r.relief_width = Some(k);
         }
     }
     // The K-factor: the f64 four bytes after the corner relief size's
     // value, the material's name right after it. A writer that keeps the
     // K-factor in an unfold rule of its own (`UNFOLD_RULE`, mitcad#2117) has
     // the material's name there instead: no K-factor here.
-    if let Some((_, _, end)) = texts.iter().find(|(s, _, _)| s.contains("* 4")) {
+    if let Some((_, start, end)) = texts.iter().find(|(s, _, _)| s.contains("* 4")) {
         let at = end + 8 + 4;
         let named_after = texts.iter().any(|(_, p, _)| *p == at + 8);
         r.k_factor = f64_at(d, at).filter(|k| named_after && plausible_k(*k));
+        // The corner relief's shape: the `u32` before the size's text,
+        // after a `u32 0` *(seen: 0 to 3 in the four corner variants of
+        // the reference models, 3 in every other rule)*.
+        r.corner_shape = start
+            .checked_sub(8)
+            .filter(|&q| u32_at(d, q) == Some(0))
+            .and_then(|q| u32_at(d, q + 4))
+            .filter(|s| *s <= 3);
     }
     r.name = texts
         .iter()
@@ -345,11 +464,31 @@ impl Builder<'_> {
         let thickness = rule
             .thickness
             .and_then(|id| self.dec.parameters.iter().find(|p| p.id == id));
-        let mut inferred = vec![
-            "bend_relief.type, corner_relief.type: the rule's relief shapes are not decoded"
-                .to_owned(),
-            "corner_relief.depth: the rule has none (MitCad does not use it)".to_owned(),
-        ];
+        let mut inferred =
+            vec!["corner_relief.depth: the rule has none (MitCad does not use it)".to_owned()];
+        // The bend relief's shape (mitcad#3848): straight is MitCad's
+        // rectangular relief; tear and round are cut as rectangular ones.
+        match rule.bend_shape {
+            None => inferred
+                .push("bend_relief.type: the rule's bend relief shape is not decoded".to_owned()),
+            Some(s) if bend_relief_type(s).is_none() => inferred.push(format!(
+                "bend_relief.type: the rule's {} bend relief is cut as a rectangular one",
+                bend_shape_name(s)
+            )),
+            Some(_) => {}
+        }
+        // The corner relief's shape (mitcad#3807): round and square have
+        // MitCad types; tear and trim to bend have none, so the type stays
+        // round there, unused.
+        let corner_type = rule.corner_shape.and_then(corner_relief_type);
+        match rule.corner_shape {
+            None => inferred.push("corner_relief.type: the rule's shape is not decoded".to_owned()),
+            Some(s) if corner_type.is_none() => inferred.push(format!(
+                "corner_relief.type: the rule's {} corner has no MitCad relief type",
+                corner_shape_name(s).replace('_', " ")
+            )),
+            Some(_) => {}
+        }
         // An expression of the rule in the thickness parameter's name.
         let expr = |k: usize, what: &str, inferred: &mut Vec<String>| -> Value {
             match (rule.expressions.get(k), thickness) {
@@ -364,9 +503,20 @@ impl Builder<'_> {
                 }
             }
         };
-        let bend_radius = expr(0, "bend_radius", &mut inferred);
-        let relief_width = expr(1, "bend_relief.width", &mut inferred);
-        let relief_depth = expr(2, "bend_relief.depth", &mut inferred);
+        let bend_radius = expr(RULE_BEND_RADIUS, "bend_radius", &mut inferred);
+        // The relief width after the bend relief's shape (mitcad#3848); a
+        // rule of another layout keeps the thickness, the width of every
+        // rule's default, as an inferred value.
+        let relief_width = match rule.relief_width {
+            Some(k) => expr(k, "bend_relief.width", &mut inferred),
+            None => {
+                inferred.push(
+                    "bend_relief.width: not found in the rule; the thickness is taken".to_owned(),
+                );
+                json!(thickness.map(paramref))
+            }
+        };
+        let relief_depth = expr(RULE_RELIEF_DEPTH, "bend_relief.depth", &mut inferred);
         let corner = rule
             .expressions
             .iter()
@@ -378,8 +528,12 @@ impl Builder<'_> {
             "name": rule.name,
             "thickness": thickness.map(paramref),
             "bend_radius": bend_radius,
-            "bend_relief": {"type": "rectangular", "width": relief_width, "depth": relief_depth},
-            "corner_relief": {"type": "round", "width": corner, "depth": corner},
+            "bend_relief": {
+                "type": rule.bend_shape.and_then(bend_relief_type).unwrap_or("rectangular"),
+                "width": relief_width,
+                "depth": relief_depth,
+            },
+            "corner_relief": {"type": corner_type.unwrap_or("round"), "width": corner, "depth": corner},
         });
         match rule.k_factor {
             Some(k) => out["k_factor"] = json!({"value": k}),
@@ -478,8 +632,11 @@ impl Builder<'_> {
                     && (0..e).all(|k| at(wrappers(e).unwrap_or(0) + 4 + 11 * k).is_some())
             })
             .ok_or("its edge count was not found")?;
-        let position =
-            u32_at(d, wrappers(edges).ok_or("no position")? - 4).ok_or("no bend position")?;
+        let q = wrappers(edges)
+            .and_then(|w| w.checked_sub(4))
+            .ok_or("no position")?;
+        let position = u32_at(d, q).ok_or("no bend position")?;
+        let miter = flange_miter(d, q, edges as u32);
         let edges = edges as u32;
         // The byte four after the u32 after the owners: 1 when the flange
         // turns to the other side *(seen: 0 or 1)*.
@@ -517,6 +674,12 @@ impl Builder<'_> {
             Some(p) => serde_json::to_value(paramref(p)).expect("serializes"),
             None => json!({"value": radius, "from_rule": true}),
         };
+        // The rule's corner relief shape, for the corners its walls make
+        // (mitcad#3807).
+        let corner_shape = self
+            .sheet_rule()
+            .and_then(|r| r.corner_shape)
+            .map(corner_shape_name);
         Ok(json!({
             "kind": "flange",
             "operation": "JoinFeatureOperation",
@@ -532,6 +695,8 @@ impl Builder<'_> {
             "length": paramref(height),
             "radius": radius,
             "widths": widths,
+            "miter": miter,
+            "corner_shape": corner_shape,
         }))
     }
 
@@ -716,6 +881,138 @@ mod tests {
         assert_eq!(r.expressions[2], ("Thickness * 0.5".to_owned(), 0.125));
         assert_eq!(r.k_factor, Some(0.44));
         assert_eq!(r.name.as_deref(), Some("Steel (mm)"));
+        // The corner relief's shape before its size: trim to bend.
+        assert_eq!(r.corner_shape, Some(3));
+    }
+
+    /// The bend relief's shape and width (mitcad#3848): the rule's layout
+    /// in every design of the test sets: bend radius, gap, relief depth and
+    /// remnant back to back, then the `u32` shape (0 straight, 1 tear, 2
+    /// round) and the width, here the reference variant's 2 and 1.5
+    /// thicknesses; straight is MitCad's rectangular relief. Without the
+    /// shape there (another layout), neither is read.
+    #[test]
+    fn a_rule_gives_its_bend_relief_shape_and_width() {
+        let with = |shape: u32| {
+            let mut d = vec![0u8; 20];
+            for (e, v) in [
+                ("Thickness", 0.25),
+                ("Thickness", 0.25),
+                ("Thickness * 1.5", 0.375),
+                ("Thickness * 2.0", 0.5),
+            ] {
+                d.extend(str16(e));
+                d.extend(f64::to_le_bytes(v));
+            }
+            d.extend(shape.to_le_bytes());
+            d.extend(str16("Thickness * 2"));
+            d.extend(f64::to_le_bytes(0.5));
+            d.extend(str16("00000000-0000-0000-0000-000000000000"));
+            d.extend([0, 0, 0, 0, 3, 0, 0, 0]);
+            d.extend(str16("Thickness * 4.0"));
+            d.extend(f64::to_le_bytes(1.0));
+            d.extend([0; 4]);
+            d.extend(f64::to_le_bytes(0.44));
+            d.extend(str16("Steel"));
+            rule(&d)
+        };
+        let r = with(0);
+        assert_eq!(r.bend_shape, Some(0));
+        let k = r.relief_width.expect("the width is read");
+        assert_eq!(r.expressions[k], ("Thickness * 2".to_owned(), 0.5));
+        assert_eq!(
+            r.expressions[RULE_RELIEF_DEPTH],
+            ("Thickness * 1.5".to_owned(), 0.375)
+        );
+        assert_eq!(r.corner_shape, Some(3));
+        assert_eq!(r.k_factor, Some(0.44));
+        assert_eq!(with(1).bend_shape, Some(1));
+        assert_eq!(with(2).bend_shape, Some(2));
+        let other = with(9);
+        assert_eq!((other.bend_shape, other.relief_width), (None, None));
+        assert_eq!(bend_relief_type(0), Some("rectangular"));
+        assert_eq!(bend_relief_type(1), None);
+        assert_eq!(bend_relief_type(2), None);
+        assert_eq!(bend_shape_name(1), "tear");
+        assert_eq!(bend_shape_name(2), "round");
+        // The older test layout (a GUID text after the fourth expression)
+        // has no width there.
+        let mut d = vec![0u8; 20];
+        for (e, v) in [
+            ("Thickness", 0.25),
+            ("Thickness", 0.25),
+            ("Thickness * 0.5", 0.125),
+            ("Thickness * 2.0", 0.5),
+        ] {
+            d.extend(str16(e));
+            d.extend(f64::to_le_bytes(v));
+        }
+        d.extend(str16("00000000-0000-0000-0000-000000000000"));
+        d.extend([0, 0, 0, 0, 3, 0, 0, 0]);
+        d.extend(str16("Thickness * 4.0"));
+        d.extend(f64::to_le_bytes(1.0));
+        assert_eq!(rule(&d).relief_width, None);
+    }
+
+    /// The rule's corner relief shape (mitcad#3807), the `u32` after a
+    /// `u32 0` before the size's text: round 0, square 1, tear 2, trim to
+    /// bend 3 (the four corner variants of the reference models); round
+    /// and square are MitCad's Corner Relief types. Other bytes there (a
+    /// value's) give none.
+    #[test]
+    fn a_rule_gives_its_corner_relief_shape() {
+        let with = |before: [u8; 8]| {
+            let mut d = vec![0u8; 20];
+            d.extend(str16("Thickness"));
+            d.extend(f64::to_le_bytes(0.25));
+            d.extend(before);
+            d.extend(str16("Thickness * 4.0"));
+            d.extend(f64::to_le_bytes(1.0));
+            d.extend([0; 4]);
+            d.extend(f64::to_le_bytes(0.44));
+            d.extend(str16("Steel"));
+            rule(&d).corner_shape
+        };
+        for shape in 0..4u8 {
+            assert_eq!(with([0, 0, 0, 0, shape, 0, 0, 0]), Some(u32::from(shape)));
+        }
+        assert_eq!(with([0, 0, 0, 0, 7, 0, 0, 0]), None);
+        assert_eq!(with(f64::to_le_bytes(0.2)), None);
+        assert_eq!(corner_relief_type(0), Some("round"));
+        assert_eq!(corner_relief_type(1), Some("rectangular"));
+        assert_eq!(corner_relief_type(2), None);
+        assert_eq!(corner_relief_type(3), None);
+        assert_eq!(corner_shape_name(1), "square");
+        assert_eq!(corner_shape_name(3), "trim_to_bend");
+    }
+
+    /// An edge flange's miter option (mitcad#3807): the byte before the
+    /// list header `1, 1, edges, 3`, 80 bytes before the bend position
+    /// with two edges (the reference models' layout); 0 without the
+    /// option; none without the header.
+    #[test]
+    fn an_edge_flange_gives_its_miter_option() {
+        let section = |miter: u8, edges: u32| {
+            let mut d = vec![0u8; 30];
+            d.push(miter);
+            for v in [1u32, 1, edges, 3, 0] {
+                d.extend(v.to_le_bytes());
+            }
+            d.extend(0x131u64.to_le_bytes());
+            d.extend(6u64.to_le_bytes());
+            d.extend(0x132u64.to_le_bytes());
+            d.resize(30 + 80, 0);
+            let q = d.len();
+            d.extend(2u32.to_le_bytes());
+            (d, q)
+        };
+        let (d, q) = section(1, 2);
+        assert_eq!(q - 30, 80);
+        assert_eq!(flange_miter(&d, q, 2), Some(true));
+        let (d, q) = section(0, 2);
+        assert_eq!(flange_miter(&d, q, 2), Some(false));
+        // Another edge count's header is not this flange's.
+        assert_eq!(flange_miter(&d, q, 1), None);
     }
 
     /// A rule whose writer keeps the K-factor in an unfold rule of its own

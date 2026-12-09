@@ -54,6 +54,10 @@ pub(crate) enum SplineEq {
     Speed { value: f64 },
     /// `C'(t)[axis] - x[d]`: a fit point's free tangent (mitcad#3619).
     FirstVar { axis: usize, d: usize },
+    // Perpendicular to a spline (mitcad#3902).
+    /// `unit(b - a) . unit(C'(t)) * scale`: the line `a b` across the
+    /// spline's tangent at `t`.
+    PerpLine { a: P, b: P },
 }
 
 // Tangent handles of fitted splines (mitcad#3619).
@@ -464,6 +468,32 @@ pub(crate) enum EqKind {
     },
     /// `r_b - r_a - by`: the radius of `b` is that of `a` plus `by`.
     RadStep { a: Rad, b: Rad, by: f64 },
+    // Circles tangent to offsets of curves (mitcad#3847).
+    /// `(c - S(t) - (left + side r) n(t))[axis]`: the centre `c` of a
+    /// circle of radius `r` on the offset of the curve `src` by `left +
+    /// side r`, so that the circle touches the offset by `left`.
+    TangentOffset {
+        c: P,
+        r: Rad,
+        src: OffsetSrc,
+        t: OffsetT,
+        left: f64,
+        side: f64,
+        axis: usize,
+    },
+    // Perpendicular to the offset of a curve (mitcad#3902).
+    /// With `normal`: `unit(b - a) x n(t) * scale`, the line `a b` along
+    /// the unit left normal `n` of `src` at `t`, so across the tangent of
+    /// the curve and of each of its offsets there; else the signed
+    /// distance of the offset point `S(t) + left n(t)` from the line.
+    OffsetLine {
+        a: P,
+        b: P,
+        src: OffsetSrc,
+        t: OffsetT,
+        left: f64,
+        normal: bool,
+    },
 }
 
 // Points on offsets of curves (mitcad#2278).
@@ -843,6 +873,7 @@ impl EqKind {
                     | SplineEq::OnLine { .. }
                     | SplineEq::OnCircle { .. } => 0,
                     SplineEq::TanLine { .. }
+                    | SplineEq::PerpLine { .. }
                     | SplineEq::TanCircle { .. }
                     | SplineEq::First { .. }
                     | SplineEq::FirstVar { .. }
@@ -861,6 +892,11 @@ impl EqKind {
                     SplineEq::TanLine { a, b } => {
                         let u = pt(x, *b).sub(pt(x, *a)).unit();
                         u.cross(ev.d1.unit()).mulf(scale)
+                    }
+                    // Perpendicular to a spline (mitcad#3902).
+                    SplineEq::PerpLine { a, b } => {
+                        let u = pt(x, *b).sub(pt(x, *a)).unit();
+                        u.dot(ev.d1.unit()).mulf(scale)
                     }
                     SplineEq::OnCircle { c, r } => ev.p.sub(pt(x, *c)).norm() - rad(x, r),
                     SplineEq::TanCircle { c } => {
@@ -1016,6 +1052,37 @@ impl EqKind {
                 (d.x - T::cst(by[0])).mulf(dir[1]) - (d.y - T::cst(by[1])).mulf(dir[0])
             }
             RadStep { a, b, by } => rad(x, b) - rad(x, a) - T::cst(*by),
+            // Circles tangent to offsets of curves (mitcad#3847).
+            TangentOffset {
+                c,
+                r,
+                src,
+                t,
+                left,
+                side,
+                axis,
+            } => {
+                let (at, n) = offset_frame(x, src, *t);
+                let reach = T::cst(*left) + rad(x, r).mulf(*side);
+                pt(x, *c).sub(at.add(n.mul(reach))).get(*axis)
+            }
+            // Perpendicular to the offset of a curve (mitcad#3902).
+            OffsetLine {
+                a,
+                b,
+                src,
+                t,
+                left,
+                normal,
+            } => {
+                let (at, n) = offset_frame(x, src, *t);
+                let (a, b) = (pt(x, *a), pt(x, *b));
+                if *normal {
+                    b.sub(a).unit().cross(n).mulf(scale)
+                } else {
+                    sdist(at.add(n.mulf(*left)), a, b)
+                }
+            }
         }
     }
 }
@@ -1486,7 +1553,7 @@ mod tests {
             EqKind::OnOffset {
                 p: [10, 11],
                 src: OffsetSrc::Spline {
-                    basis,
+                    basis: basis.clone(),
                     ctrl: vec![[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]],
                 },
                 t: OffsetT::Var(12),
@@ -1555,6 +1622,88 @@ mod tests {
                 a: Rad::Param(12),
                 b: Rad::Dist([4, 5], [6, 7]),
                 by: -0.4,
+            },
+            // Circles tangent to offsets of curves (mitcad#3847).
+            EqKind::TangentOffset {
+                c: [10, 11],
+                r: Rad::Param(13),
+                src: OffsetSrc::Spline {
+                    basis: basis.clone(),
+                    ctrl: vec![[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]],
+                },
+                t: OffsetT::Var(12),
+                left: -0.5,
+                side: 1.0,
+                axis: 0,
+            },
+            EqKind::TangentOffset {
+                c: [12, 13],
+                r: Rad::Dist([6, 7], [8, 9]),
+                src: OffsetSrc::Ellipse {
+                    c: [0, 1],
+                    a: [2, 3],
+                    b: 9,
+                },
+                t: OffsetT::Var(11),
+                left: 0.3,
+                side: -1.0,
+                axis: 1,
+            },
+            EqKind::TangentOffset {
+                c: [10, 11],
+                r: Rad::Param(8),
+                src: OffsetSrc::Line {
+                    a: [2, 3],
+                    b: [4, 5],
+                },
+                t: OffsetT::Var(12),
+                left: 0.6,
+                side: -1.0,
+                axis: 1,
+            },
+            // Perpendicular to a spline and to an offset (mitcad#3902).
+            EqKind::Spline {
+                basis: basis.clone(),
+                first: 0,
+                ctrl: vec![[0, 1], [2, 3], [4, 5], [6, 7], [10, 11]],
+                t: TParam::Var(12),
+                what: SplineEq::PerpLine {
+                    a: [8, 9],
+                    b: [2, 3],
+                },
+            },
+            EqKind::OffsetLine {
+                a: [10, 11],
+                b: [12, 13],
+                src: OffsetSrc::Spline {
+                    basis: basis.clone(),
+                    ctrl: vec![[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]],
+                },
+                t: OffsetT::Var(12),
+                left: -0.5,
+                normal: true,
+            },
+            EqKind::OffsetLine {
+                a: [10, 11],
+                b: [12, 13],
+                src: OffsetSrc::Spline {
+                    basis,
+                    ctrl: vec![[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]],
+                },
+                t: OffsetT::Var(12),
+                left: 0.4,
+                normal: false,
+            },
+            EqKind::OffsetLine {
+                a: [8, 9],
+                b: [10, 11],
+                src: OffsetSrc::Round {
+                    c: [0, 1],
+                    r: Rad::Param(12),
+                },
+                t: OffsetT::Var(13),
+                left: 0.3,
+                normal: true,
             },
         ];
         let n = x0.len();

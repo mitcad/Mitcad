@@ -24,13 +24,7 @@ QToolBar* UpdateRow::attach(QMainWindow& window) {
   window.addToolBarBreak(Qt::TopToolBarArea);
   window.addToolBar(Qt::TopToolBarArea, bar);
   bar->hide();
-  connect(notice, &UpdateNotice::releaseNotesClicked, this, &UpdateRow::releaseNotesClicked);
-  connect(notice, &UpdateNotice::installClicked, this, &UpdateRow::installClicked);
-  connect(notice, &UpdateNotice::skipClicked, this, &UpdateRow::skipClicked);
-  connect(notice, &UpdateNotice::laterClicked, this, &UpdateRow::laterClicked);
-  connect(notice, &UpdateNotice::cancelClicked, this, &UpdateRow::cancelClicked);
-  connect(notice, &UpdateNotice::retryClicked, this, &UpdateRow::retryClicked);
-  connect(notice, &UpdateNotice::closed, this, &UpdateRow::closed);
+  connectNotice(*notice);
   // The window closes: its bar goes, the row stays with the others.
   connect(bar, &QObject::destroyed, this, [this](QObject* gone) {
     m_bars.removeIf([gone](const Bar& entry) { return entry.bar.isNull() || entry.bar.data() == gone; });
@@ -47,6 +41,26 @@ QToolBar* UpdateRow::attach(QMainWindow& window) {
   return bar;
 }
 
+void UpdateRow::connectNotice(UpdateNotice& notice) {
+  connect(&notice, &UpdateNotice::releaseNotesClicked, this, &UpdateRow::releaseNotesClicked);
+  connect(&notice, &UpdateNotice::installClicked, this, &UpdateRow::installClicked);
+  connect(&notice, &UpdateNotice::skipClicked, this, &UpdateRow::skipClicked);
+  connect(&notice, &UpdateNotice::laterClicked, this, &UpdateRow::laterClicked);
+  connect(&notice, &UpdateNotice::cancelClicked, this, &UpdateRow::cancelClicked);
+  connect(&notice, &UpdateNotice::retryClicked, this, &UpdateRow::retryClicked);
+  connect(&notice, &UpdateNotice::closed, this, &UpdateRow::closed);
+}
+
+void UpdateRow::attachNotice(UpdateNotice& notice) {
+  connectNotice(notice);
+  prune();
+  m_pageNotices.append(&notice);
+  if (m_kind != Kind::Empty) {
+    present(notice);
+  }
+  notice.setVisible(m_shown && m_kind != Kind::Empty);
+}
+
 int UpdateRow::windowCount() const {
   int count = 0;
   for (const Bar& entry : m_bars) {
@@ -59,6 +73,7 @@ int UpdateRow::windowCount() const {
 
 void UpdateRow::prune() {
   m_bars.removeIf([](const Bar& entry) { return entry.bar.isNull() || entry.notice.isNull(); });
+  m_pageNotices.removeIf([](const QPointer<UpdateNotice>& notice) { return notice.isNull(); });
 }
 
 void UpdateRow::present(UpdateNotice& notice) const {
@@ -81,6 +96,9 @@ void UpdateRow::presentAll() {
   prune();
   for (const Bar& entry : m_bars) {
     present(*entry.notice);
+  }
+  for (const QPointer<UpdateNotice>& notice : m_pageNotices) {
+    present(*notice);
   }
   show();
 }
@@ -115,6 +133,9 @@ void UpdateRow::show() {
   for (const Bar& entry : m_bars) {
     entry.bar->show();
   }
+  for (const QPointer<UpdateNotice>& notice : m_pageNotices) {
+    notice->setVisible(m_kind != Kind::Empty);
+  }
 }
 
 void UpdateRow::hide() {
@@ -125,6 +146,9 @@ void UpdateRow::hide() {
   prune();
   for (const Bar& entry : m_bars) {
     entry.bar->hide();
+  }
+  for (const QPointer<UpdateNotice>& notice : m_pageNotices) {
+    notice->hide();
   }
 }
 

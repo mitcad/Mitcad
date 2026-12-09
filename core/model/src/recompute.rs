@@ -421,6 +421,10 @@ pub struct Output<S> {
     /// Where Plane Along Path's path begins and ends (mitcad#3529). Not
     /// kept in the result store (construction features are not storable).
     pub path_limits: Option<crate::features::construction::PathLimits>,
+    /// The 3D Equation Curve each piece of `curve` is made from
+    /// (mitcad#3866, [`crate::features::FeatureOutput::curve_equations`]).
+    /// Not kept in the result store (curve features are not storable).
+    pub(crate) curve_equations: Option<Vec<Option<crate::features::path::EquationSource>>>,
 }
 
 /// The edges each feature has found by their names ([`Cache::found_edges`],
@@ -2988,6 +2992,7 @@ fn evaluate<K: Kernel>(
             found_edges,
             gone_edges: Vec::new(),
             path_limits: produced.path_limits,
+            curve_equations: produced.curve_equations,
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -3049,6 +3054,7 @@ fn evaluate<K: Kernel>(
             found_edges,
             gone_edges: ctx.gone_edges,
             path_limits: None,
+            curve_equations: None,
         },
     };
     Arc::new(output)

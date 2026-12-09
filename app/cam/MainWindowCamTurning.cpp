@@ -24,6 +24,7 @@
 #include <tuple>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -214,7 +215,9 @@ QJsonArray profilesOf(const QJsonObject& data, int setup) {
 // Where a roughing or finishing takes its contour: the model, or one of
 // the setup's points profiles (by id).
 Choices geometryChoices(const QJsonObject& data, int setup) {
-  Choices choices{{QStringLiteral("model"), QStringLiteral("From model")}};
+  // In the interface language: the panel shows this list as it is
+  // (mitcad#3938).
+  Choices choices{{QStringLiteral("model"), QCoreApplication::translate("Choice", "From model")}};
   for (const QJsonValue& value : profilesOf(data, setup)) {
     const QJsonObject profile = value.toObject();
     choices.append(qMakePair(QString::number(idOf(profile)),
@@ -457,7 +460,7 @@ const QJsonObject& threadSizes(const CommandContext& context) {
 }
 
 Choices threadStandards(const QJsonObject& sizes) {
-  Choices choices{qMakePair(QStringLiteral("none"), QStringLiteral("None"))};
+  Choices choices{qMakePair(QStringLiteral("none"), QCoreApplication::translate("Choice", "None"))};
   for (const QJsonValue& value : sizes.value(QStringLiteral("standards")).toArray()) {
     const QJsonObject standard = value.toObject();
     if (str(standard, "standard") == QStringLiteral("custom")) {
@@ -747,7 +750,9 @@ QString pointKey(int row, const char* id) {
 
 // The profile choices of the panel: a new one, or one of the setup's.
 Choices profileChoices(const QJsonObject& data, int setup) {
-  Choices choices{{QStringLiteral("new"), QStringLiteral("New profile")}};
+  // A new one in the interface language (mitcad#3938), the setup's under
+  // their names.
+  Choices choices{{QStringLiteral("new"), QCoreApplication::translate("Choice", "New profile")}};
   for (const QJsonValue& value : profilesOf(data, setup)) {
     const QJsonObject profile = value.toObject();
     choices.append(qMakePair(QString::number(idOf(profile)), str(profile, "name")));

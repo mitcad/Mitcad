@@ -143,6 +143,10 @@ pub mod edge_copies;
 pub mod free_curves;
 // The order of a split face's pieces: patterns built once (mitcad#3751).
 pub mod piece_order;
+// Copies glued onto a body: patterns built once (mitcad#3815).
+pub mod glued_join;
+// Symmetry Check: faces by their mirror images in a plane (mitcad#3867).
+pub mod symmetry_check;
 
 use std::sync::Arc;
 
@@ -382,6 +386,7 @@ impl Kernel for OcctKernel {
                     flip: false,
                     curvature: set.curvature,
                     weight: set.weight,
+                    two_span: set.two_span,
                     tangent_chain: set.tangent_chain,
                     knots: Vec::new(),
                     radii: Vec::new(),
@@ -4282,6 +4287,53 @@ impl Kernel for OcctKernel {
         let order = piece_order::ffi::face_piece_order(occt(shape)?, &item_indices(faces)?)
             .map_err(failed)?;
         Ok(order.into_iter().map(|k| k as usize).collect())
+    }
+
+    // Copies glued onto a body: patterns built once (mitcad#3815;
+    // glued_join.rs).
+    fn glued_join(
+        &self,
+        body: &Self::Shape,
+        tool: &Self::Shape,
+    ) -> Result<Option<Self::Shape>, KernelError> {
+        let joined = glued_join::ffi::glued_join(occt(body)?, occt(tool)?).map_err(failed)?;
+        Ok((!joined.is_null()).then_some(joined))
+    }
+
+    // Symmetry Check: faces by their mirror images in a plane (mitcad#3867;
+    // symmetry_check.rs).
+    fn symmetry_faces(
+        &self,
+        shape: &Self::Shape,
+        origin: [f64; 3],
+        normal: [f64; 3],
+        tolerance: f64,
+    ) -> Result<Vec<mitcad_model::kernel::FaceSymmetry>, KernelError> {
+        use mitcad_model::kernel::{FaceSymmetry, SymmetryClass};
+        let found = symmetry_check::ffi::symmetry_faces(occt(shape)?, origin, normal, tolerance)
+            .map_err(failed)?;
+        Ok(found
+            .into_iter()
+            .map(|f| FaceSymmetry {
+                face: f.face,
+                class: match f.symmetry {
+                    0 => SymmetryClass::Symmetric,
+                    1 => SymmetryClass::Asymmetric,
+                    _ => SymmetryClass::Unique,
+                },
+            })
+            .collect())
+    }
+
+    fn face_centroid(&self, shape: &Self::Shape, face: &FaceName) -> Result<[f64; 3], KernelError> {
+        let xyz =
+            symmetry_check::ffi::faces_centroid(occt(shape)?, &face.to_string()).map_err(failed)?;
+        match xyz.as_slice() {
+            [x, y, z] => Ok([*x, *y, *z]),
+            _ => Err(KernelError::failed(
+                "the face's centroid could not be measured",
+            )),
+        }
     }
 }
 

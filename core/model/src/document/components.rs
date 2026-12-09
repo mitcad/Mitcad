@@ -903,7 +903,11 @@ impl<K: Kernel> Document<K> {
         name: &str,
     ) -> Result<Option<BodyUid>, ModelError> {
         self.state.require_component(uid)?;
-        if self.state.assembly.name(uid) == name {
+        // The same name typed over a formula's keeps it literal from then on
+        // (mitcad#3861).
+        if self.state.assembly.name(uid) == name
+            && !self.state.name_formulas.components.contains_key(&uid)
+        {
             return Ok(None);
         }
         let body = self.body_renamed_with(uid, name);
@@ -915,8 +919,11 @@ impl<K: Kernel> Document<K> {
             } else if let Some(c) = state.assembly.component_mut(uid) {
                 c.name = name.to_owned();
             }
+            // A literal name takes a formula's place (mitcad#3861).
+            state.name_formulas.components.remove(&uid);
             if let Some(body) = body {
                 state.body_names.insert(body, name.to_owned());
+                state.name_formulas.bodies.remove(&body);
             }
             Ok((label, body, false))
         })
@@ -1660,8 +1667,21 @@ impl<K: Kernel> Document<K> {
         let mut tree = None;
         // A design without bodies linked whole: its sketches and
         // construction geometry (mitcad#3537, `link_references.rs`).
+        // A design with bodies that shows sketches or construction
+        // geometry, flat, likewise with its bodies (mitcad#3800).
+        let mut mixed = None;
         let mut references = if options.link && options.parts.is_none() {
-            self.bodyless_read(&source, path, single.as_ref())?
+            match self.bodyless_read(&source, path, single.as_ref())? {
+                Some(read) => Some(read),
+                None => {
+                    let origin = CopySource::Document(resolved.parent());
+                    self.mixed_read(&source, path, single.as_ref(), &origin)?
+                        .map(|read| {
+                            mixed = Some((read.bodies, read.looks));
+                            read.read
+                        })
+                }
+            }
         } else {
             None
         };
@@ -1669,7 +1689,7 @@ impl<K: Kernel> Document<K> {
         // of its own where the design has them; a copy has the design's.
         let (bodies, mounts) = if let Some(read) = &mut references {
             (
-                Some((Vec::new(), Vec::new())),
+                Some(mixed.take().unwrap_or_default()),
                 std::mem::take(&mut read.mounts),
             )
         } else if let (true, Some(input)) = (options.link, &options.parts) {

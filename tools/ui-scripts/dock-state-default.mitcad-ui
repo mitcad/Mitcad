@@ -2,8 +2,9 @@
 # The Docked layout's docks kept between starts (mitcad#2070, GitHub
 # mitcad/Mitcad#451), the start after dock-state-screen-gone.mitcad-ui:
 #   1. The Timeline floated again; Window › New Window opens with the
-#      Browser at the right and the Timeline docked ("timelineDock docked:
-#      new window"): two windows' floating panels never lie on each other.
+#      Browser at the right and the Timeline floating and shown at the same
+#      place (mitcad#3900, before: docked); the first window's, under it,
+#      waits for its window (Panel layouts and design tags, mitcad#3634).
 #   2. Preferences › Display › Restore Default Layout: in both windows at
 #      once the Browser back at the left and the Timeline docked at the
 #      bottom ("Dock state: the default arrangement restored: ...").
@@ -17,15 +18,17 @@ expect-ever 'View area' 30
 wait-idle
 capture-document-window first
 
-# 1. A new window: the arrangement, nothing floating.
+# 1. A new window: the arrangement, the Timeline floating where it floats.
 dock-float timelineDock 300 420 400 160
 expect-dock-float timelineDock 300 420 400 160
 mark
 command window.new
-expect-log '^Dock state restored: .*, timelineDock docked: new window' 10
+expect-log '^Dock state restored: .*timelineDock floating' 10
 wait-idle
+expect-no-log '^Dock state restored: .*docked: new window'
 expect-dock-area browserDock right
-expect-dock-area timelineDock bottom
+expect-dock-area timelineDock floating
+expect-dock-float timelineDock 300 420 400 160
 expect-dock timelineDock shown
 
 # 2. Restore Default Layout, in every window at once.

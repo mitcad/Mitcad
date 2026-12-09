@@ -882,7 +882,11 @@ int runApplication(int argc, char* argv[]) {
         {"view.cycle_bodies", "N"},                           {"view.end_body_cycle", ""},
         // Command Search and Recent Commands (mitcad#3492), R outside
         // sketches only (2-Point Rectangle's there).
-        {"tools.search", "S"},                                {"tools.recent", "R"}};
+        {"tools.search", "S"},                                {"tools.recent", "R"},
+        // Invert Visibility and the quick selection filters (mitcad#3857):
+        // no key; the user binds them.
+        {"view.invert_visibility", ""},                       {"view.selection_filter_unrestricted", ""},
+        {"view.selection_filter_only_faces", ""},             {"view.selection_filter_only_bodies", ""}};
     bool expectedKeys = true;
     for (const auto& entry : expected) {
       const QString id = QString::fromLatin1(entry[0]);

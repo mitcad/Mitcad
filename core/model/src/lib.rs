@@ -620,3 +620,10 @@ pub use document::{SketchDisplay, SketchDisplayChange};
 pub mod assembly_positions;
 // Discard History, with Flatten (mitcad#3720).
 pub use document::{DiscardHistoryOptions, DiscardHistoryPlan};
+// Component and body names given by text formulas (mitcad#3861).
+pub use document::{NameFormula, NameFormulas};
+// Symmetry Check kept in the document (mitcad#3867).
+pub use document::{
+    DEFAULT_SYMMETRY_TOLERANCE, MIN_SYMMETRY_TOLERANCE, SymmetryAnalysis, SymmetryPlane,
+    SymmetryPlaneMode, check_symmetry_tolerance,
+};

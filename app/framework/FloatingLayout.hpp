@@ -225,6 +225,19 @@ public:
   // split: automatic").
   void setSplitKey(const QString& key);
 
+  // The left column's cards held where and as large as they are
+  // (mitcad#3799, GitHub mitcad/Mitcad#1310): from the press on the
+  // History list's marker until the drag ends, so that the rows the drag
+  // adds to or takes from the Browser do not move the list under the
+  // pointer. Layouts asked for meanwhile still place the other cards; the
+  // left column's cards keep their slots (their contents scroll), unless
+  // the view itself changes size. A hold while held and a release while
+  // not held do nothing; the release lays the column out once for the
+  // latest contents.
+  // Logs "Floating left column held" and "Floating left column released",
+  // and the next layout "Floating left column laid out after the hold".
+  void holdLeftColumn(bool hold);
+
   OcctViewer* viewer() const { return m_viewer; }
 
 protected:
@@ -325,6 +338,14 @@ private:
   MessageBand* m_bandContent = nullptr;
   QRect m_bandRow; // the row it keeps, from the last layout
   QString m_loggedBand;
+  // holdLeftColumn: whether the column is held, the left cards' slots and
+  // the view's geometry at the hold.
+  bool m_leftHeld = false;
+  std::vector<std::pair<QPointer<GlassCard>, QRect>> m_heldLeft;
+  QRect m_heldView;
+  // Let go and not yet laid out: the next layout logs "Floating left
+  // column laid out after the hold" (mitcad#3842).
+  bool m_leftLetGo = false;
 };
 
 } // namespace mitcad

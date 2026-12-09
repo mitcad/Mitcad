@@ -38,7 +38,10 @@ cmake_minimum_required(VERSION 3.24)
 # Sharp. It failed ("the faces that meet at a corner have inside walls that
 # do not meet there"): four faces meet at each end of those edges, and the
 # cavity's offset now intersects every planar face's offset with every
-# other.
+# other. The case as the reporter showed it later (mitcad#3891): built in the
+# panel, opened for editing and rebuilt, with no warning: the plate under
+# each step is the step's 3 mm wall down to the open bottom, and the
+# corner's short side lies within it, so nothing is left solid.
 # Each report's archive is found in its folder under MITCAD_MITCAD_REPORTED
 # by its content id (the first 8 hex digits of the SHA-256), the design in it
 # by its own, unpacked into WORK so that nothing is written beside the
@@ -64,7 +67,8 @@ set(cases
   "github-645:4b355bd0:18e67ffd:shell_sharp_reported645_unfilleted.json"  # top rounding suppressed, top open, 1 to 3 mm (mitcad#2494)
   "github-591:f3dcbe88:3652c89c:shell_sharp_reported591.json"  # GitHub #720: ball-ended grooves, round ends open, 2 and 3 mm (mitcad#2542)
   "github-710:cdb939f6:418f2c13:shell_own_thickness_reported710.json"  # GitHub #800: the flange top's wall at 7.99 and exactly 8 mm (mitcad#2698)
-  "github-974:aa0537c8:562eec59:shell_sharp_reported974.json")  # GitHub #974: stepped tapered body, top and bottom open, 3 mm (mitcad#2952)
+  "github-974:aa0537c8:562eec59:shell_sharp_reported974.json"  # GitHub #974: stepped tapered body, top and bottom open, 3 mm (mitcad#2952)
+  "github-974:aa0537c8:562eec59:shell_sharp_reported974_edit.json")  # GitHub #974: the same in the panel, edited, no warning (mitcad#3891)
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")

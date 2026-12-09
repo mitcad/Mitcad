@@ -180,6 +180,46 @@ impl Builder<'_> {
         let (src, list) = inputs_of(seg, fid, PROFILE_SOURCE)
             .into_iter()
             .find_map(|s| Some((s, *inputs_of(seg, s, PROFILE_LOOPS).first()?)))?;
+        self.source_loops(src, list)
+    }
+
+    /// The loops of each profile source of an item whose profiles come
+    /// from more than one sketch (`_f3d_profile_sources`, mitcad#3770: a
+    /// cut of the regions of two sketches on one face): per source its
+    /// sketch's `sketch` name and `sketch_timeline_index`, and its `loops`
+    /// as [`Self::profile_loops`] gives them. None when the sources name
+    /// one sketch or fewer, or a source's sketch or loops do not read (a
+    /// part of them would leave the others' regions out).
+    pub(super) fn profile_sources(&self, fid: u64) -> Option<Value> {
+        let seg = self.seg;
+        let mut out: Vec<(u64, Value)> = Vec::new();
+        for src in inputs_of(seg, fid, PROFILE_SOURCE) {
+            let sketch = source_sketch(seg, src)?;
+            let list = *inputs_of(seg, src, PROFILE_LOOPS).first()?;
+            let loops = self.source_loops(src, list)?;
+            match out.iter_mut().find(|(s, _)| *s == sketch) {
+                // Two sources of one sketch: their profiles together.
+                Some((_, v)) => {
+                    let all = v["loops"].as_array_mut()?;
+                    all.extend(loops.as_array()?.iter().cloned());
+                }
+                None => {
+                    let f = self.feat_of_sk.get(&sketch).copied();
+                    out.push((
+                        sketch,
+                        json!({"sketch": self.name(f), "sketch_timeline_index": self.pos(f),
+                               "loops": loops}),
+                    ));
+                }
+            }
+        }
+        (out.len() > 1).then(|| Value::Array(out.into_iter().map(|(_, v)| v).collect()))
+    }
+
+    /// The loops of the loop list `list` of the profile source `src`, as
+    /// [`Self::profile_loops`] gives them.
+    fn source_loops(&self, src: u64, list: u64) -> Option<Value> {
+        let seg = self.seg;
         let sketch = source_sketch(seg, src);
         let o = seg.object(list)?;
         let d = seg.data(o);

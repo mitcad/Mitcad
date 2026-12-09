@@ -91,3 +91,7 @@ mod far_projection_3422_tests;
 // outline, Project Again, snaps' and dimensions' body references and an
 // earlier sketch's curves (mitcad#3555).
 mod far_projection_paths_3555_tests;
+// A drawn line held by a Coincident at a linked projection's end offsets
+// with the projected curve as one chain (mitcad#3832, GitHub
+// mitcad/Mitcad#1336).
+mod offset_coincident_3832_tests;

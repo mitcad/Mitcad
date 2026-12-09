@@ -805,6 +805,15 @@ mark
 button '^✕$' clear_profiles
 wait-log '^Emboss Profiles: nothing' 30
 wait-idle
+# The curves' places logged when ✕ was clicked kept clear of that ring,
+# which went with the profile only after them: the equation curve's place
+# moved off its middle onto Sketch12's circle, whose profile the click
+# then took (0.85.0-rc6 on Windows). The Profiles input clicked again logs
+# the places with nothing over the view.
+mark
+click-logged '^Panel Emboss input profiles at '
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
 mark
 click-logged '^Sketch entity F1/c1 at '
 wait-log '^Emboss Profiles: sketch curve c1 of F1 not taken: Emboss raises the areas that closed curves bound' 30

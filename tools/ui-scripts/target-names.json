@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/target-names.mitcad-ui (mitcad#3823, GitHub mitcad/Mitcad#1323): the component master placed once (master:1, C1, O1) with two blocks named in lower case, master (F1.b0, x and y from -20 to 20, z from -20 to 0: its top lies in XY) and lid (F2.b0, the same 40 x 40 mm 10 mm above it, z from 10 to 20), and Sketch1 (F3) on XY with a circle 10 mm across at the origin on master's top. The root is active when the design opens."},
+  {"cmd": "create_component", "name": "master"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, -20], "normal": [0, 0, 1]},
+    "corner": [-20, -20], "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F1.b0", "name": "master"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, 10], "normal": [0, 0, 1]},
+    "corner": [-20, -20], "length": 40, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F2.b0", "name": "lid"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [0, 0], "diameter": 10},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"instances": 2, "world_volume": 48000}}
+]

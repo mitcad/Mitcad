@@ -94,22 +94,22 @@ expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0.link.pos
 #    middle) picked and Top chosen: a curve of its own beside the one in
 #    Low, as the same edge in another Position is.
 mark
-command sketch.project
-wait-log '^Command Project started' 10
-wait-log '^Panel Project input position at [0-9]+,[0-9]+ [(]hidden[)]$' 10
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
+wait-log '^Panel Project with Options… input position at [0-9]+,[0-9]+ [(]hidden[)]$' 10
 wait-idle
 sketch-click 100 20
-wait-log '^Project Geometry: 1 face' 10
-wait-log '^Panel Project input position at [0-9]+,[0-9]+$' 10
+wait-log '^Project with Options… Geometry: 1 face' 10
+wait-log '^Panel Project with Options… input position at [0-9]+,[0-9]+$' 10
 wait-idle
 mark
 qt-choice input_position 'Top'
-wait-log '^Preview Project: ok' 30
+wait-log '^Preview Project with Options…: ok' 30
 wait-idle
-expect-no-log '^Panel Project error: '
-expect-no-log '^Preview Project: ok, warning: a curve is in the sketch already'
+expect-no-log '^Panel Project with Options… error: '
+expect-no-log '^Preview Project with Options…: ok, warning: a curve is in the sketch already'
 mark
-click-logged '^Panel Project OK at '
+click-logged '^Panel Project with Options… OK at '
 wait-log '^Projected 1 item\(s\)' 30
 wait-idle
 expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.1.link.position' '^2$'

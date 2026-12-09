@@ -740,6 +740,113 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
     }
 }
 
+/// `import_drawing_template` (mitcad#3855, Import Template…): a template
+/// made from a DWG or DXF drawing of one, or from a template file holding
+/// such a drawing; checked only (`save` false) or saved to the user's or
+/// the project's library under an id no template of that library has.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ImportTemplateCommand {
+    /// The file read.
+    path: String,
+    /// Its name; the file's name without its extension when left out.
+    #[serde(default)]
+    name: Option<String>,
+    /// `user` or `project`; needed to save.
+    #[serde(default)]
+    library: Option<String>,
+    /// The project's folder, when the design is in one.
+    #[serde(default)]
+    project: Option<String>,
+    /// False: the template and its notes only, nothing written.
+    #[serde(default = "yes")]
+    save: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// An id from `name` that no template file of `folder` has: its slug, else
+/// the slug with `-2`, `-3`, … (an import never replaces a template).
+fn free_id(name: &str, folder: Option<&Path>) -> String {
+    let base = slug(name);
+    let taken = |id: &str| {
+        folder.is_some_and(|f| f.join(format!("{id}.json")).exists())
+            || template::built_in().iter().any(|t| t.id == id)
+    };
+    if !taken(&base) {
+        return base;
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|id| !taken(id))
+        .unwrap_or(base)
+}
+
+/// `import_drawing_template`: `{template, notes, properties, id}` and,
+/// when saved, `path` and `choice`. Nothing is written when the file is
+/// refused, so the library's templates stay as they are.
+pub(super) fn import_drawing_template(c: ImportTemplateCommand) -> Result<Value, ApiError> {
+    use mitcad_model_drawing::template_import::{self, MAX_IMPORT};
+    let path = Path::new(&c.path);
+    let size = std::fs::metadata(path)
+        .map_err(|_| ApiError("The template file could not be opened.".to_owned()))?
+        .len();
+    if size > MAX_IMPORT {
+        return Err(ApiError(
+            "This file is too large to be a drawing template.".to_owned(),
+        ));
+    }
+    let bytes = std::fs::read(path)
+        .map_err(|_| ApiError("The template file could not be read.".to_owned()))?;
+    let name = c
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            path.file_stem()
+                .map(|s| s.to_string_lossy().trim().to_owned())
+        })
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| ApiError("a template needs a name".to_owned()))?;
+    let project = c.project.as_deref().map(Path::new);
+    let library = c.library.as_deref().map(str::trim);
+    let folder = match library {
+        Some(library) => Some(template::library_folder(library, project).map_err(ApiError)?),
+        None if c.save => {
+            return Err(ApiError(
+                "a template is saved to the 'user' or the 'project' library".to_owned(),
+            ));
+        }
+        None => None,
+    };
+    let id = free_id(&name, folder.as_deref());
+    let imported = template_import::import(&bytes, &name, &id).map_err(ApiError)?;
+    let mut t = imported.template;
+    let mut out = json!({
+        "id": t.id,
+        "notes": imported.notes,
+        "properties": imported.properties,
+    });
+    if c.save
+        && let Some(library) = library
+    {
+        let written = template::save(&t, library, project).map_err(ApiError)?;
+        t.library = Some(library.to_owned());
+        out["path"] = json!(written.to_string_lossy());
+        out["choice"] = json!(t.choice());
+    }
+    let mut value = serde_json::to_value(&t).unwrap_or(Value::Null);
+    if t.library.is_some() {
+        value["choice"] = json!(t.choice());
+    }
+    out["template"] = value;
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::slug;

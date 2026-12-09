@@ -16,10 +16,13 @@
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QList>
 #include <QMainWindow>
+#include <QPixmap>
 #include <QPoint>
 #include <QPointF>
 #include <QPointer>
@@ -273,7 +276,9 @@ public:
   // start (`first`) takes the arrangement kept at the last quit, its
   // floating docks at their kept frames where these are wholly on their
   // connected screens; another window the arrangement of the window it
-  // opens from (`from`), its floating docks docked. Logs "Dock state
+  // opens from (`from`) as it shows it (docksShownOutside: also the
+  // floating docks its tab hid), its floating docks at the same frames
+  // where these are wholly on their connected screens (mitcad#3900). Logs "Dock state
   // restored: ..." (", <dock> docked: screen gone"), "Dock state ignored:
   // ..." or "Dock state: none saved, ...". After Import Settings brought
   // the Docked panels' arrangement (mitcad#3258), the first window takes
@@ -475,8 +480,10 @@ public:
   // top bar's title row, mitcad#1990, both layouts on Windows and Linux,
   // mitcad#2082, or in the macOS Docked designs' tab row): Design's tab
   // shown last; nothing while the page is not shown. Logs "Start page left
-  // by the design's tab".
-  void leaveStartPageForDesign();
+  // by <by>": "the design's tab", or "an open of the design" when a Recent
+  // designs card, File › Open Recent or Open… asks for a design this window
+  // has open already (WindowManager::openFile, mitcad#3821).
+  void leaveStartPageForDesign(const QString& by = QStringLiteral("the design's tab"));
   // The Docked toolbar as the Start page has it (mitcad#2082). With the top
   // bar of Windows and Linux (createDockedTopBar) the title row stays and
   // the toolbar panel under it is hidden over the page, as the Floating
@@ -934,6 +941,15 @@ private:
   // ui_screenshot's size of an offscreen render (width, height, aspect;
   // mitcad#689), none for the view as it is.
   std::optional<QSize> mcpScreenshotSize(const QJsonObject& arguments, int maxSize) const;
+  // The 3D view's frame with the widgets over it (the sketch overlay, the
+  // orientation cube's buttons, the rendered view's picture), as the user
+  // sees it; the version watermark (mitcad#1209) only with `watermark`.
+  QImage viewPicture(bool watermark);
+  // The window's own picture with the view's frame in it (the window's
+  // grab lacks what the view draws with OpenGL) and the cards over the
+  // view; ui_screenshot's window and Send Feedback on a Region's picture
+  // when the screen's is blank (mitcad#3961).
+  QPixmap windowPictureWithView(bool watermark);
   QJsonObject mcpSelect(const QJsonObject& arguments);
   QJsonObject mcpUiCommand(const QJsonObject& arguments);
   // Open into the window from an allowed folder, and the view's camera
@@ -1035,6 +1051,12 @@ private:
   // coordinates), opened by `opener`; closed again when it is open.
   void toggleMessageHistory(const QRect& anchor, QWidget* opener);
   bool isAvailable(const CommandDef& def) const;
+  // Whether `def` is a sketch command that ends the running command whose
+  // picks apply at once (mitcad#3836: Project), as it ends a sketch tool:
+  // trigger ends that command, keeping what it applied, then starts `def`.
+  bool endsPickApplyingCommand(const CommandDef& def) const;
+  // Whether such a command runs, started in a 2D sketch.
+  bool pickApplyingInSketch() const;
   // Why isAvailable says no, for a disabled button's tooltip (the
   // quick-access group, mitcad#1090); empty when it is available.
   QString unavailableReason(const CommandDef& def) const;
@@ -1611,6 +1633,10 @@ private:
   // Tools > Keyboard Shortcuts; at a command's row when `id` is given (a
   // group menu row's Change Keyboard Shortcut…, mitcad#1001).
   void editShortcuts(const QString& id = QString());
+  // Tools > Keyboard Shortcuts on a key's conflicts (mitcad#3804: the
+  // message band's Open Keyboard Shortcuts after a disabled shortcut was
+  // pressed; ShortcutDialog::showConflicts).
+  void editShortcutConflicts(const QKeySequence& key, unsigned context);
   // Look At (U5): the sketch plane in sketch mode, else the selected plane,
   // planar face, profile or sketch.
   void lookAtSelection();
@@ -1805,6 +1831,12 @@ private:
   // features and no bodies, and no job computing (WindowManager::reusable,
   // mitcad#2168).
   bool emptyUntitledDesign() const;
+  // What emptyUntitledDesign asks that a job does not change: no design
+  // (the Start page after the last one closed), or an untitled one with no
+  // file, no name of its own and no changes. Read while a job computes too
+  // (mitcad#3821): such a window is reused for an open once its job is
+  // done (WindowManager::openFile), instead of a new tab beside it.
+  bool untitledAndUnchanged() const;
   bool deferForNativeCommand(std::function<void()> action);
   void clearNativeCommandContinuation();
   QMetaObject::Connection m_nativeCommandContinuation;
@@ -2586,6 +2618,11 @@ private:
   void leaveTutorial();
   // The step's target in this window's coordinates; null when not shown.
   QRect guideTargetRect(const GuideStep& step) const;
+  // Whether a press at `global` (on the screen) on `widget` is on the Show
+  // eye of the Browser row the step's Browser target names (mitcad#3802,
+  // GuideHost::browserTargetEye): `widget` the Browser's rows, the row the
+  // one guideTargetRect outlines, the eye where the Browser's click finds it.
+  bool guideBrowserEyeAt(const GuideStep& step, const QWidget* widget, const QPoint& global) const;
   // The names a guide step may give the plane or face `item` a sketch goes
   // on (mitcad#2440, GuideStep::planeMatches): "xy" (an origin plane), a
   // construction plane's uid and name, "face" and the face's reference;
@@ -2684,6 +2721,13 @@ private:
   // A call of window.mitcad (docs/tutorials.md "The bridge"): the answer's
   // JSON, or false with the reason.
   bool tutorialBridgeCall(const QString& request, QString* answer, QString* error);
+  // The open panel's inputs as a tutorial page reads them (mitcad#3862,
+  // CommandSession::tutorialState): null with no panel open or while the
+  // window does not hold the tutorial's own design (mitcad#2615).
+  QJsonValue tutorialPanel() const;
+  // A guide step with holdCommit holds the panel's OK (mitcad#3862,
+  // CommandHost::commitHeld): the attempt goes to the step.
+  bool commitHeld(const CommandSession& session) override;
   QPointer<QWidget> m_tutorialContainer; // its dock or card, made once
   QWidget* m_tutorialPane = nullptr;      // the dock's or card's content
   QLabel* m_tutorialTitle = nullptr;
@@ -3226,6 +3270,8 @@ private:
   QWidget* m_dockedPanel = nullptr;
   QString m_loggedDockedTopBar;
   CommandSearch* m_search = nullptr;
+  // Recent Commands' own window (R, mitcad#3849).
+  CommandSearch* m_recentSearch = nullptr;
   ViewController* m_viewController = nullptr;
   SpaceMouseController* m_spaceMouse = nullptr; // 3D mice (mitcad#951)
   UpdateController* m_updates = nullptr; // automatic updates (mitcad#9), the application's (mitcad#1890)
@@ -3258,6 +3304,11 @@ private:
   QMetaObject::Connection m_focusRepeat; // focus changes update Enter's state (mitcad#1620)
   RepeatKeyFilter* m_repeatKeys = nullptr; // the command Repeat's own key (mitcad#2052)
   QHash<int, QAction*> m_filterActions; // SELECT group, by SelectFilter
+  // Their quick choices (mitcad#3857, MainWindowSelection.cpp): the rows'
+  // keys in the menu's order, Unrestricted and the Only submenu's rows.
+  QList<int> m_filterOrder;
+  QAction* m_filterUnrestricted = nullptr;
+  QHash<int, QAction*> m_filterOnlyActions;
 
   BrowserController* m_controller = nullptr;
   // The document's structure as last read (refreshScene).
@@ -3448,8 +3499,13 @@ private:
   // editor's), else the refusal resolved against the snapshot
   // (linkedRefusalOwner). With Edit in Place before Open Linked Design
   // where Edit in Place is available for that owner (mitcad#3617), else
-  // Open Linked Design alone.
-  void showLinkedNotice(const QString& component, const QString& path, const QString& owner = QString());
+  // Open Linked Design alone. For a component inside a design linked with
+  // its components (mitcad#3894): `part`, its name ("<part> is part of
+  // <component>, which is linked from <file>"), and `target`, its uid when
+  // known, the component Edit in Place makes active in the linked design
+  // (empty: the linked design is edited as a whole).
+  void showLinkedNotice(const QString& component, const QString& path, const QString& owner = QString(),
+                        const QString& part = QString(), const QString& target = QString());
   // Opens the file a link's path names (relative to this design's folder)
   // in a tab of its own, or brings its tab forward.
   void openLinkedFile(const QString& path);
@@ -4241,6 +4297,18 @@ private:
   // not selected, in a command's active input what it takes.
   void registerInvertSelection();
   void invertSelection();
+  // Quick selection filters (mitcad#3857, GitHub mitcad/Mitcad#1292;
+  // MainWindowSelection.cpp): the SOLID tab's Selection Filters set to
+  // every kind (`only` 0: Unrestricted; faces still win over the bodies
+  // they lie on) or to the one kind whose row key `only` is, as one
+  // change logged "Selection filters: unrestricted" / "Selection filters:
+  // only Faces"; a command's own pick filter is not touched. The commands
+  // view.selection_filter_unrestricted and view.selection_filter_only_<kind> run it, for
+  // keys of the user's own. syncFilterChoices checks Unrestricted and the
+  // Only row that match the rows.
+  void registerSelectionFilterCommands();
+  void chooseIdleFilter(int only);
+  void syncFilterChoices();
   // View › Full Screen (mitcad#3100, GitHub mitcad/Mitcad#937;
   // MainWindowFullScreen.cpp): view.full_screen puts the design's window
   // into the system's full screen and back (F11 on Windows and Linux,
@@ -5108,6 +5176,18 @@ private:
   void dropBodyCycle();
   BodyCycle m_bodyCycle;
   QStringList m_cycleOpened; // the Browser rows the cycle opened, by key
+
+  // Export Turntable's exploded views and motion studies (mitcad#3840,
+  // MainWindowTurntable.cpp; view/TurntableAnimation.hpp): the views and
+  // studies for its dialog, the shown bodies posed at a frame's time (an
+  // exploded view's placements as its playback shows them, a study's
+  // preview as its playback makes it) and the design shown as it was after.
+  void connectTurntableContent();
+  bool poseTurntableExplode(const QString& name, double time, QString* error);
+  bool poseTurntableStudy(const QString& name, double step, double previous, QString* error);
+  // The bodies at an `explode_view` answer's places (with `placements`);
+  // `lines` its trail lines in the design. The bodies moved.
+  static int placeExploded(const QJsonObject& explode, std::vector<BodyDisplay>& bodies, std::vector<float>& lines);
 };
 
 } // namespace mitcad

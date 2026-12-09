@@ -88,7 +88,10 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
 // inside thickness, mitcad#2443) is measured against that thickness, every
 // other face against `thickness` (mitcad#2698: a flange's side whose
 // inside a thicker wall of the flange's top fills is not thinner than that
-// wall, but left solid).
+// wall). Faces whose part is no more than the walls asked for, ending on an
+// opening, are not named (mitcad#3891): a face whose wall reaches exactly to
+// a removed face, and a face whose inside would lie within such a wall (the
+// flange's side under a flange top whose wall is the flange's height).
 void note_missing_walls(const std::string& feature, const Shape& body, const std::set<int>& removed,
                         double thickness, Shape& result, const std::map<int, double>& own = {});
 

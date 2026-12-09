@@ -91,6 +91,69 @@ pub fn sketch_item_name(own: &str, tail: &ItemTail) -> String {
     }
 }
 
+/// The name a construction plane, axis or point keeps in its own geometry
+/// object (mitcad#3976): the plane (`8D424E29`), axis (`19031004`) or point
+/// (`0E18EEF2`) object the feature refers to has, after its reference back
+/// to the feature, `u8 0 | u8 1 | str16 name | u32 0 | u8 light bulb`; a
+/// plane object of class version 0 has no `u8 1` (the layout the dump
+/// builder's `plane_light_bulb` reads, mitcad#6). The item's tail keeps
+/// the default name base and index and no name the user gave. *(Every
+/// construction plane, axis and point name of the reference models' API
+/// dumps, 162 in 448 dumps, renamed or not, is kept there, and no name kept
+/// there differs from its dump; axis and point objects are of class version
+/// 0 with the `u8 1` in every file of the reference models and the
+/// corpora.)* `None` for other items, when the name is empty (most planes
+/// of older files) or not printable, or when the objects keep more than
+/// one name.
+pub fn construction_own_name(seg: &Segment, feature: u64) -> Option<String> {
+    let geometry = match seg.guid_of(feature)? {
+        CONSTRUCTION_PLANE => ORIGIN_PLANE,
+        CONSTRUCTION_AXIS => ORIGIN_AXIS,
+        CONSTRUCTION_POINT => ORIGIN_POINT,
+        _ => return None,
+    };
+    let mut seen = Vec::new();
+    let mut found: Option<String> = None;
+    for g in seg.ref_ids(seg.data_of(feature)) {
+        if seg.guid_of(g) != Some(geometry) || seen.contains(&g) {
+            continue;
+        }
+        seen.push(g);
+        let Some(object) = seg.object(g) else {
+            continue;
+        };
+        let before_name: &[u8] = if geometry == ORIGIN_PLANE && seg.version(object) == Some(0) {
+            &[0]
+        } else {
+            &[0, 1]
+        };
+        let d = seg.data(object);
+        let Some(start) = super::stream::header_end(d) else {
+            continue;
+        };
+        for (_, r) in seg.refs_in(d, start, d.len()) {
+            let name_at = r.end + before_name.len();
+            if r.id != feature || d.get(r.end..name_at) != Some(before_name) {
+                continue;
+            }
+            let Some((name, e)) = str16_at(d, name_at) else {
+                continue;
+            };
+            if u32_at(d, e) != Some(0) || d.get(e + 4).is_none_or(|&b| b > 1) {
+                continue;
+            }
+            if name.is_empty() || !unicode::is_printable(&name) {
+                continue;
+            }
+            match &found {
+                Some(other) if *other != name => return None,
+                _ => found = Some(name),
+            }
+        }
+    }
+    found
+}
+
 /// The default name base the application shows for a base name the file
 /// keeps: construction planes and axes and joint origins are stored under
 /// internal names (`WorkPlane` ...) and shown as `Plane1`, `Axis1` and
@@ -174,9 +237,11 @@ pub struct ExtrudeFields {
     /// two | u32 1 | ref BODY_INPUT`.
     pub thin_two: Option<(u8, u64)>,
     /// The selection of the face an extrusion starts on ([`Self::start`]
-    /// 2): in class versions 7 and later, a reference right after the root
+    /// 2): in class versions 6 and later, a reference right after the root
     /// part, where an extrusion that starts elsewhere has one zero byte
-    /// (mitcad#641: the fields after it were read 10 bytes early).
+    /// (mitcad#641: the fields after it were read 10 bytes early;
+    /// mitcad#3766: version 6, one byte before the operation's code where
+    /// later versions have two).
     pub start_entity: Option<u64>,
 }
 
@@ -384,9 +449,12 @@ pub fn decode(seg: &Segment) -> Decoded {
         } else {
             None
         };
+        // (A construction plane's, axis's or point's name is in its own
+        // geometry object, mitcad#3976.)
         let name = match (sketch_names.get(&fid), &tail) {
             (Some(own), Some(t)) if class == SKETCH_FEATURE => Some(sketch_item_name(own, t)),
-            _ => tail.as_ref().map(ItemTail::display_name),
+            _ => construction_own_name(seg, fid)
+                .or_else(|| tail.as_ref().map(ItemTail::display_name)),
         };
         timeline.push(TimelineEntry {
             pos,
@@ -607,18 +675,27 @@ pub fn extrude_fields(seg: &Segment, o: &Object) -> Option<ExtrudeFields> {
         _ => 3,
     };
     // The start face's selection takes the place of the first byte
-    // (mitcad#641). The two bytes after it are 0 and 0 or 1, as the two
-    // bytes after an extrusion's first zero byte (a start on a
-    // construction plane has 0 and 0, mitcad#1904); the operation's code
-    // follows them.
-    let start_ref = (skip == 3)
+    // (mitcad#641). In class versions 7 and later the two bytes after it
+    // are 0 and 0 or 1, as the two bytes after an extrusion's first zero
+    // byte (a start on a construction plane has 0 and 0, mitcad#1904); in
+    // class version 6 the one zero byte that follows the first one there
+    // (mitcad#3766: the joins of a design that start on a face, which read
+    // the reference's id as their operation). The operation's code follows
+    // them.
+    let start_ref = (skip >= 2)
         .then(|| seg.ref_at(d, root.end))
         .flatten()
         .filter(|r| {
-            matches!(d.get(r.end..r.end + 2), Some([0, 0 | 1]))
-                && u32_at(d, r.end + 2).is_some_and(|c| (1..=4).contains(&c))
+            let gap = if skip == 3 {
+                matches!(d.get(r.end..r.end + 2), Some([0, 0 | 1]))
+            } else {
+                d.get(r.end) == Some(&0)
+            };
+            gap && u32_at(d, r.end + skip - 1).is_some_and(|c| (1..=4).contains(&c))
         });
-    let p = start_ref.as_ref().map_or(root.end + skip, |r| r.end + 2);
+    let p = start_ref
+        .as_ref()
+        .map_or(root.end + skip, |r| r.end + skip - 1);
     let operation_code = u32_at(d, p)?;
     let extent_a = u32_at(d, p + 4)?;
     let extent_b = u32_at(d, p + 8)?;
@@ -887,12 +964,19 @@ pub const PARTICIPANT_ROLE_2: u32 = 4;
 ///   the bodies); in the reference models' newer writer also a side up to a
 ///   plane (its input the plane's [`ENTITY_REF`]);
 /// - 17, 18: one side extends up to an object, the slot's one input
-///   ([`FACE_REF`]); 18 where the extent codes still say a distance.
+///   ([`FACE_REF`]); 18 where the extent codes still say a distance. The
+///   face an extrusion starts on ([`ExtrudeFields::start_entity`]) has a
+///   slot of role 17 too, the first of the item's (mitcad#3766).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtentSlot {
     pub role: u32,
     /// The slot's inputs (the `n` references), in order.
     pub inputs: Vec<u64>,
+    /// The slot's own object (mitcad#3769): an extrusion that starts on a
+    /// selected face refers to the slot of that face as its
+    /// [`ExtrudeFields::start_entity`], and that slot has the role of a
+    /// side up to an object too.
+    pub id: u64,
 }
 
 impl ExtentSlot {
@@ -939,7 +1023,7 @@ pub fn extent_slots(seg: &Segment, item: u64) -> Vec<ExtentSlot> {
             .into_iter()
             .find(|(_, r)| seg.guid_of(r.id) == Some(SLOT_KEY));
         if let Some(role) = key.and_then(|(_, r)| u32_at(d, r.end + 4)) {
-            out.push(ExtentSlot { role, inputs });
+            out.push(ExtentSlot { role, inputs, id });
         }
     }
     out

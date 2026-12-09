@@ -76,6 +76,8 @@ inline QString navigationInputText(const NavigationBinding& binding) {
   case NavigationInput::MiddleRightTap: keys << QObject::tr("Middle drag after a right tap"); break;
   // Three fingers slid on a trackpad (mitcad#3398).
   case NavigationInput::ThreeFingerScroll: keys << QObject::tr("Three-finger scroll"); break;
+  // The left and the right button together (mitcad#3864).
+  case NavigationInput::LeftRightButtons: keys << QObject::tr("Left + right drag"); break;
   }
   return keys.join(QStringLiteral(" + "));
 }
@@ -148,8 +150,11 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
   const bool threeFingers = currentThreeFingerScrollOffer() == ThreeFingerOffer::Offered;
   // A primary mapping for each physical input fits the drawing at every
   // scale. The scrollable table below always lists every modifier binding.
+  // The left and the right button together (mitcad#3864) come after the
+  // single buttons, unassigned unless a Custom table sets them.
   for (const auto input : {NavigationInput::LeftButton, NavigationInput::MiddleButton,
-                           NavigationInput::RightButton, NavigationInput::MiddleRightButtons,
+                           NavigationInput::RightButton, NavigationInput::LeftRightButtons,
+                           NavigationInput::MiddleRightButtons,
                            NavigationInput::MiddleRightTap, NavigationInput::TrackpadScroll,
                            NavigationInput::ThreeFingerScroll, NavigationInput::PointerMove}) {
     if (input == NavigationInput::ThreeFingerScroll && !threeFingers) continue;
@@ -817,6 +822,10 @@ private:
       } else if (binding.input == NavigationInput::ThreeFingerScroll) {
         // Shown only where the slide reaches the view (mitcad#3398).
         action->setToolTip(tr("What three fingers slid on the trackpad do in the view"));
+      } else if (binding.input == NavigationInput::LeftRightButtons) {
+        // Both buttons held together (mitcad#3864): a left drag alone keeps
+        // selecting.
+        action->setToolTip(tr("Hold both buttons and drag; a left drag alone still selects"));
       }
       m_table->setCellWidget(row, 1, action);
       m_table->setRowHidden(row, binding.input == NavigationInput::ThreeFingerScroll &&

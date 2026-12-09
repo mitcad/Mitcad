@@ -449,6 +449,10 @@ BooleanResult removed_material(const Shape& before, const Shape& after, double s
   });
 }
 
+std::vector<int> faces_apart(const Shape& of, const Shape& from, double slack) {
+  return far_faces(of, from, slack, false);
+}
+
 std::optional<BooleanResult> join_near_copy(const Shape& body, const Shape& copy, double slack) {
   static const bool off = near_copies_off();
   if (off) {

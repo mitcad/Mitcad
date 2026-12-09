@@ -295,6 +295,8 @@ void reservedHueTests() {
       ColorRole::PreviewPiece, ColorRole::PreviewPart,
       // mitcad#2639
       ColorRole::ThicknessLow, ColorRole::ThicknessMiddle, ColorRole::ThicknessHigh, ColorRole::ThicknessOver,
+      // mitcad#3867
+      ColorRole::SymmetrySymmetric, ColorRole::SymmetryAsymmetric, ColorRole::SymmetryUnique,
   };
   for (const ColorRole role : domain) {
     for (const bool dark : {false, true}) {
@@ -396,6 +398,20 @@ void reservedHueTests() {
   for (const ColorRole role : {ColorRole::ThicknessLow, ColorRole::ThicknessMiddle, ColorRole::ThicknessHigh,
                                ColorRole::PrintThin}) {
     CHECK_ROLE(hueDistance(themeColor(ColorRole::ThicknessOver, false), themeColor(role, false)) >= 60.0, role);
+  }
+  // Symmetry Check's classes (mitcad#3867) tell apart at a glance on either
+  // background, the symmetric one apart from the success's green, and each
+  // lighter on the dark view background than on the light one.
+  for (const bool dark : {false, true}) {
+    const ColorRole classes[] = {ColorRole::SymmetrySymmetric, ColorRole::SymmetryAsymmetric,
+                                 ColorRole::SymmetryUnique};
+    for (std::size_t i = 0; i < 3; ++i) {
+      for (std::size_t j = i + 1; j < 3; ++j) {
+        CHECK_ROLE(hueDistance(themeColor(classes[i], dark), themeColor(classes[j], dark)) >= 60.0, classes[j]);
+      }
+      CHECK_ROLE(hueDistance(themeColor(classes[i], dark), green) >= 30.0, classes[i]);
+      CHECK_ROLE(themeColor(classes[i], true).lightnessF() > themeColor(classes[i], false).lightnessF(), classes[i]);
+    }
   }
 }
 

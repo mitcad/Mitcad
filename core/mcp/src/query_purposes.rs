@@ -1005,6 +1005,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "discard_history",
         "Tells what discard_history of a component or the design would remove, how much of that is suppressed or after the timeline marker, which bodies become base-feature bodies, what it leaves alone, and why it cannot run when that is so. Nothing changes.",
     ),
+    // Symmetry Check (mitcad#3867).
+    (
+        "symmetry_check",
+        "Checks whether solid bodies are symmetric about a plane given by one plane, two parallel planar faces or two points: each face is symmetric, asymmetric or unique within a tolerance, with the class areas and shares per body and in total. Nothing changes.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

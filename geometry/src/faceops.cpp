@@ -4011,6 +4011,62 @@ void require_reach_of_neighbours(const Shape& body, const std::vector<int>& chos
   }
 }
 
+// Offset Face of planar faces between walls (mitcad#3852, GitHub
+// mitcad/Mitcad#1342): true when every face beside the chosen faces across
+// an edge is a wall along their normal, a plane the normal lies in, or a
+// cylinder or an extruded surface whose axis or direction is the normal.
+// Moved along the normal, the faces then leave each wall on its own
+// surface, only shorter or longer, and change nothing else: the offset of
+// the whole body gives the body with the region the faces sweep removed
+// (into the material) or added (out of it), the region those walls bound.
+// Where that region lies wholly inside the body and passes over no wall,
+// the region alone is removed (move_planar_faces with its whole region),
+// which builds only where the faces are and is quick on a body of many
+// faces elsewhere (a shelled cylinder's rim lowered above patterned detail
+// on its side, whose preview through the offset of the whole body, which
+// rebuilds every face, reached the time limit).
+bool between_walls_along(const Shape& body, const std::vector<int>& chosen, const gp_Dir& normal) {
+  constexpr double kAlong = 1.0e-9;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  const std::set<int> moved(chosen.begin(), chosen.end());
+  bool any = false;
+  for (const int f : chosen) {
+    for (TopExp_Explorer it(body.face(f), TopAbs_EDGE); it.More(); it.Next()) {
+      const int e = faces_of.FindIndex(it.Current());
+      if (e == 0 || BRep_Tool::Degenerated(TopoDS::Edge(it.Current()))) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : faces_of(e)) {
+        const int g = body.face_index(other);
+        if (g < 0 || moved.count(g) > 0) {
+          continue;
+        }
+        const BRepAdaptor_Surface surface(body.face(g), false);
+        bool along = false;
+        switch (surface.GetType()) {
+        case GeomAbs_Plane:
+          along = std::abs(surface.Plane().Axis().Direction().Dot(normal)) <= kAlong;
+          break;
+        case GeomAbs_Cylinder:
+          along = surface.Cylinder().Axis().Direction().IsParallel(normal, kAlong);
+          break;
+        case GeomAbs_SurfaceOfExtrusion:
+          along = surface.Direction().IsParallel(normal, kAlong);
+          break;
+        default:
+          break;
+        }
+        if (!along) {
+          return false;
+        }
+        any = true;
+      }
+    }
+  }
+  return any;
+}
+
 } // namespace
 
 ShapePtr offset_faces(const std::string& feature, const Shape& body,
@@ -4109,7 +4165,31 @@ ShapePtr offset_faces(const std::string& feature, const Shape& body,
     // the region the wall sweeps cannot take as the notch's faces bound
     // it), the reason of the offset of the body where nothing works.
     const auto across_or_region = [&] { return detail::first_of(across, region, 0); };
-    return lands ? detail::first_of(across, own_or_region, 1) : detail::first_of(own, across_or_region, 0);
+    if (lands) {
+      return detail::first_of(across, own_or_region, 1);
+    }
+    const auto own_first = [&] { return detail::first_of(own, across_or_region, 0); };
+    // Lowered between walls along the normal (mitcad#3852,
+    // between_walls_along): the region the faces sweep removed first, where
+    // it lies wholly inside the body, which gives what the offset of the
+    // whole body gives without rebuilding the faces far from them; else as
+    // before, with the reason of the offset of the body.
+    std::vector<std::pair<int, double>> moves;
+    for (const int f : chosen) {
+      moves.emplace_back(f, exact);
+    }
+    if (exact < 0.0 && between_walls_along(body, chosen, plane->Axis().Direction()) &&
+        !passes_over_neighbour(body, moves)) {
+      const auto removed = [&] {
+        ShapePtr result = detail::move_planar_faces(body, chosen, *plane,
+                                                    gp_Vec(plane->Axis().Direction()) * exact, feature, true);
+        check_result(result, "the offset");
+        require_moved_faces_at(body, chosen, *moved_from, exact, *result);
+        return result;
+      };
+      return detail::first_of(removed, own_first, 1);
+    }
+    return own_first();
   });
 }
 

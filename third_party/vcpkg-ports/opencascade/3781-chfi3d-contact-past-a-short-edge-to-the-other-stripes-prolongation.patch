@@ -1,0 +1,255 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers and fillets: a straight edge a corner cut at a point on its line
+past one of its vertices meets the prolongation another corner made from
+that vertex (mitcad#3781).
+
+The case: a closed fitted-spline outline extruded, the top's rim rounded,
+a square notch centred on the rim, the rim's two pieces and the notch's
+back chamfered across the top and half that down, the notch's sides not
+(the stress corpus' items: the sides on the top 0.32 long against a bevel
+3.2 wide; 0.027 against 0.24). The rim's bevel ends at a side's outer
+vertex V (16.42) cut by the notch's wall (PerformIntersectionAtEnd): its
+section on the wall reaches the top at y = 13.22, on the side's line past
+the side's inner vertex V2 (16.10), and the side was cut there, outside
+its own range. The back's bevel ends at V2 (OnSame) and prolongs the side
+past V2 to its contact (12.90), over that point. The builder kept the
+side, the prolongation from V2 and a piece of the top between them:
+self-intersecting wires on the notch walls and the top, an invalid shape,
+at every size from 0.5 and 0.25 up.
+
+- ChFi3d_Builder::Compute, after the corners: a straight edge cut at a
+  point on its line past its vertex Vb (farther than 10 times the
+  approximation tolerance), where a prolongation runs from Vb over that
+  point, is cut at Vb instead, so that the builder drops it whole, and
+  the prolongation starts at the point: the top's edge on the wall's
+  plane runs from the back's contact to the rim's (12.90 to 13.22) and
+  the wall grows over the step between the two bevels. Only that
+  configuration: the edge between two distinct planar faces, the cut's
+  point (as stored) on the edge's line, the prolongation a straight
+  curve along that line from Vb ending at a stripe's point (an OnSame
+  corner's prolongation); the interferences replaced by new ones, not
+  changed in place (other lists may hold them); the pass guarded
+  against exceptions (the DS as the corners left it). Where no such prolongation holds the
+  point, nothing changes (a cut a little past an edge's end in OCCT's
+  own blend cases builds; the rim's bevel alone, whose end would need a
+  new face on the wall's plane, stays invalid). At the small items' size
+  the rim's end section on one side ends 0.0085 off the wall's plane, so
+  its point is not on the side's line: not met, still invalid (a first,
+  looser version met it and glued the point on with a tolerance of 0.05).
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 1087d751..9ce304bc 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -44,6 +44,7 @@
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <Geom_Surface.hxx>
+ #include <Geom_TrimmedCurve.hxx>
++#include <Geom_Line.hxx>
+ #include <Geom_BSplineCurve.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom2d_BSplineCurve.hxx>
+@@ -9453,6 +9454,201 @@ void ChFi3d_Builder::Compute()
+       }
+       done = true;
+     }
++    // A straight edge a corner cut at a point on its line past one of its
++    // vertices Vb (mitcad#3781: the end of a rim's bevel cut by a notch's
++    // wall, its contact on the top past the whole of the notch's short side,
++    // PerformIntersectionAtEnd), where another corner prolonged the edge
++    // from Vb over that point (the notch back's bevel, its contact past Vb):
++    // the edge lies wholly under the first blend and is cut at Vb, so that
++    // the builder drops it, and the prolongation starts at the cut's point,
++    // its part from Vb lying under the first blend. (Where no prolongation
++    // holds the point, nothing changes: the rim's bevel alone, whose end
++    // would need a new face on the wall's plane, stays invalid.)
++    // Only that configuration: a straight edge between two distinct planar
++    // faces, the cut's point on its line, the prolongation a straight curve
++    // along that line from the vertex.
++    // The prolongation ends at a stripe's point (an OnSame corner's: from the
++    // vertex to its opposite contact's end); the interferences are replaced,
++    // not changed, as other lists may hold them.
++    try
++    {
++      OCC_CATCH_SIGNALS
++      const double aOut = 10. * tolapp3d;
++      NCollection_Map<int> aStripePoints;
++      for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(myListStripe); itS.More(); itS.Next())
++      {
++        const occ::handle<ChFiDS_Stripe>& aSt = itS.Value();
++        if (aSt.IsNull() || myDroppedStripes.Contains(aSt))
++        {
++          continue;
++        }
++        for (int k = 1; k <= 2; k++)
++        {
++          for (const bool aFirst : {true, false})
++          {
++            if (aSt->IndexPoint(aFirst, k) > 0)
++            {
++              aStripePoints.Add(aSt->IndexPoint(aFirst, k));
++            }
++          }
++        }
++      }
++      for (int is = 1; is <= DStr.NbShapes(); is++)
++      {
++        // (A shape the DS no longer keeps comes back null.)
++        const TopoDS_Shape& aS = DStr.Shape(is);
++        if (aS.IsNull() || aS.ShapeType() != TopAbs_EDGE || BRep_Tool::Degenerated(TopoDS::Edge(aS))
++            || DStr.ShapeInterferences(is).IsEmpty() || !myEFMap.Contains(aS))
++        {
++          continue;
++        }
++        const TopoDS_Edge       aE = TopoDS::Edge(aS);
++        const BRepAdaptor_Curve aEc(aE);
++        if (aEc.GetType() != GeomAbs_Line)
++        {
++          continue;
++        }
++        {
++          TopoDS_Face aFa, aFb;
++          int         aNbPlanes = 0, aNbFaces = 0;
++          for (NCollection_List<TopoDS_Shape>::Iterator itF(myEFMap(aS)); itF.More(); itF.Next())
++          {
++            const TopoDS_Face& aFace = TopoDS::Face(itF.Value());
++            if (!aFa.IsNull() && aFace.IsSame(aFa))
++            {
++              continue;
++            }
++            (aFa.IsNull() ? aFa : aFb) = aFace;
++            aNbFaces++;
++            aNbPlanes += BRepAdaptor_Surface(aFace, false).GetType() == GeomAbs_Plane ? 1 : 0;
++          }
++          if (aNbFaces != 2 || aNbPlanes != 2)
++          {
++            continue;
++          }
++        }
++        const gp_Lin aLin = aEc.Line();
++        const double aF = aEc.FirstParameter(), aL = aEc.LastParameter();
++        for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itE(
++               DStr.ChangeShapeInterferences(is));
++             itE.More();
++             itE.Next())
++        {
++          const occ::handle<TopOpeBRepDS_CurvePointInterference> aCut =
++            occ::down_cast<TopOpeBRepDS_CurvePointInterference>(itE.Value());
++          if (aCut.IsNull() || aCut->GeometryType() != TopOpeBRepDS_POINT
++              || (aCut->Parameter() >= aF - aOut && aCut->Parameter() <= aL + aOut))
++          {
++            continue;
++          }
++          // The vertex the cut lies past, and the prolongation from it.
++          TopoDS_Vertex aV1, aV2;
++          TopExp::Vertices(aE, aV1, aV2);
++          const bool          aBefore = aCut->Parameter() < aF;
++          const TopoDS_Vertex aVb     = aBefore ? aV1 : aV2;
++          const int           IVb     = aVb.IsNull() || !DStr.HasShape(aVb) ? 0 : DStr.Shape(aVb);
++          const gp_Pnt        aP      = aEc.Value(aCut->Parameter());
++          if (aVb.IsNull() || DStr.Point(aCut->Geometry()).Point().Distance(aP) > aOut)
++          {
++            continue;
++          }
++          const gp_Pnt aPb = BRep_Tool::Pnt(aVb);
++          // (Only where such a prolongation holds the point: a cut a little
++          // past an edge's end elsewhere, with none to meet, stays as it is.)
++          bool aMet = false;
++          for (int ic = 1; ic <= DStr.NbCurves() && IVb > 0 && !aMet; ic++)
++          {
++            const occ::handle<Geom_Curve>& aC = DStr.Curve(ic).Curve();
++            NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& LIc = DStr.ChangeCurveInterferences(ic);
++            if (aC.IsNull() || LIc.Extent() != 2)
++            {
++              continue;
++            }
++            occ::handle<TopOpeBRepDS_CurvePointInterference> aStart, aEnd;
++            for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(LIc); itI.More();
++                 itI.Next())
++            {
++              const occ::handle<TopOpeBRepDS_CurvePointInterference> aI =
++                occ::down_cast<TopOpeBRepDS_CurvePointInterference>(itI.Value());
++              if (aI.IsNull())
++              {
++                continue;
++              }
++              if (aI->GeometryType() == TopOpeBRepDS_VERTEX && aI->Geometry() == IVb)
++              {
++                aStart = aI;
++              }
++              else
++              {
++                aEnd = aI;
++              }
++            }
++            if (aStart.IsNull() || aEnd.IsNull() || aEnd->GeometryType() != TopOpeBRepDS_POINT
++                || !aStripePoints.Contains(aEnd->Geometry()))
++            {
++              continue;
++            }
++            // (A straight curve along the edge's line, starting at Vb.)
++            {
++              occ::handle<Geom_Curve> aBasis = aC;
++              while (aBasis->IsKind(STANDARD_TYPE(Geom_TrimmedCurve)))
++              {
++                aBasis = occ::down_cast<Geom_TrimmedCurve>(aBasis)->BasisCurve();
++              }
++              const occ::handle<Geom_Line> aCl = occ::down_cast<Geom_Line>(aBasis);
++              if (aCl.IsNull() || !aCl->Lin().Direction().IsParallel(aLin.Direction(), Precision::Angular() * 10.)
++                  || aLin.Distance(aCl->Lin().Location()) > aOut
++                  || aC->Value(aStart->Parameter()).Distance(aPb) > aOut)
++              {
++                continue;
++              }
++            }
++            const double                aW0 = std::min(aStart->Parameter(), aEnd->Parameter());
++            const double                aW1 = std::max(aStart->Parameter(), aEnd->Parameter());
++            GeomAPI_ProjectPointOnCurve aProj(aP, aC, aW0, aW1);
++            if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aOut)
++            {
++              continue;
++            }
++            const double aW = aProj.LowerDistanceParameter();
++            if (aW <= aW0 + Precision::PConfusion() || aW >= aW1 - Precision::PConfusion())
++            {
++              continue;
++            }
++            // The prolongation from the cut's point on (its start keeps its
++            // transition), the edge cut at the vertex: dropped whole.
++            const occ::handle<TopOpeBRepDS_Interference> aNewStart =
++              new TopOpeBRepDS_CurvePointInterference(aStart->Transition(),
++                                                      aStart->SupportType(),
++                                                      aStart->Support(),
++                                                      TopOpeBRepDS_POINT,
++                                                      aCut->Geometry(),
++                                                      aW);
++            const occ::handle<TopOpeBRepDS_Interference> aNewCut =
++              new TopOpeBRepDS_CurvePointInterference(aCut->Transition(),
++                                                      aCut->SupportType(),
++                                                      aCut->Support(),
++                                                      TopOpeBRepDS_VERTEX,
++                                                      IVb,
++                                                      BRep_Tool::Parameter(aVb, aE));
++            for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(LIc); itI.More();
++                 itI.Next())
++            {
++              if (itI.Value().get() == aStart.get())
++              {
++                itI.ChangeValue() = aNewStart;
++              }
++            }
++            itE.ChangeValue() = aNewCut;
++            aMet = true;
++          }
++        }
++      }
++    }
++    catch (Standard_Failure const&)
++    {
++      // (The DS as the corners left it where a look fails.)
++    }
+     // A blend whose contact on a face the corner at one end cut down to its
+     // point at the other end on an edge (the face consumed by a blend
+     // rolling on that edge, ChFi3d_IsInFront): the corner's point is that

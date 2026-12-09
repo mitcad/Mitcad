@@ -265,6 +265,48 @@ fn a_join_may_change_the_volume_by_the_bodies_it_merges() {
 }
 
 #[test]
+fn a_join_whose_step_the_history_keeps_may_change_the_volume_by_it() {
+    // mitcad#3766: a thin join of three bodies (848, 289 and 63.7 mm³,
+    // beside one of 424 it does not touch) whose prism holds 0.007 mm³.
+    // The history's state keeps the step that joined the first and the
+    // third (911.7) beside the result (1200.7), and the third as it was:
+    // a change of 975.4 mm³, which the bodies the state kept alone (487.7)
+    // could not make.
+    let sig = |volume: f64, x: f64| Sig {
+        volume,
+        area: volume,
+        center: [x, 0.0, 0.0],
+        faces: 6,
+    };
+    let now = [
+        sig(848.0, 1.0),
+        sig(289.0, 2.0),
+        sig(424.0, 3.0),
+        sig(63.7, 4.0),
+    ];
+    let target = [
+        sig(911.707, 5.0),
+        sig(1200.707, 6.0),
+        sig(424.0, 3.0),
+        sig(63.7, 4.0),
+    ];
+    let (change, mergeable) = state_change(&target, &now);
+    assert!((change - 975.414).abs() < 1e-6, "{change}");
+    assert!((mergeable - 1624.7).abs() < 1e-6, "{mergeable}");
+    let mut join = Candidate::new(json!({"type": "extrude", "operation": "join",
+        "extent": {"type": "distance", "distance": -0.1}}));
+    join.predicted = Some(0.007);
+    assert_eq!(
+        feasible_any("Extrude13", vec![join.clone()], &[(change, mergeable)]).len(),
+        1
+    );
+    // One new body (the join's result alone): only the kept bodies count.
+    let target = [sig(1200.707, 6.0), sig(424.0, 3.0), sig(63.7, 4.0)];
+    let (_, mergeable) = state_change(&target, &now);
+    assert!((mergeable - 487.7).abs() < 1e-6, "{mergeable}");
+}
+
+#[test]
 fn an_extrusion_stays_that_can_make_the_files_change_or_the_replays() {
     // mitcad#2966: a cut whose prism holds 44.2 mm³. The file's state
     // before it holds 5.2 mm³ that the replay's earlier items took away,

@@ -3,13 +3,17 @@
 // either direction and clipped to the screens, a click without a drag that
 // cancels, and the overlay's input: the mouse's release takes the region,
 // the command's key held through the drag takes it on its release, Esc and
-// another button cancel, and every key is the overlay's while it is up. On
+// another button cancel, and every key is the overlay's while it is up.
+// mitcad#3961: a blank screen grab (all black) gives the window's own
+// picture of the region, and a blank one of that too is marked empty. On
 // Qt's offscreen platform.
 #include "UnitTests.hpp"
 #include "report/FeedbackRegion.hpp"
 #include "report/RegionPicker.hpp"
 
+#include <QColor>
 #include <QCoreApplication>
+#include <QImage>
 #include <QKeyEvent>
 #include <QList>
 #include <QMouseEvent>
@@ -183,6 +187,82 @@ int feedbackRegionTests() {
     // An area on no screen shows nothing.
     RegionPicker picker(QRect(5000, 5000, 100, 100), screens, Qt::Key_F9, nullptr);
     check(!picker.start() && picker.windows().isEmpty(), "no overlay off the screens");
+  }
+
+  // mitcad#3961: a blank screen grab (all black, as a compositor or the 3D
+  // view drawn by the graphics card gives it) is not the region's picture.
+  {
+    QImage black(1196, 928, QImage::Format_RGB32);
+    black.fill(Qt::black);
+    QImage gray(40, 30, QImage::Format_ARGB32);
+    gray.fill(QColor(128, 128, 128));
+    QImage marked = black.copy();
+    marked.setPixel(600, 500, qRgb(1, 0, 0));
+    QImage indexed(16, 16, QImage::Format_Grayscale8);
+    indexed.fill(0);
+    check(isBlankPicture(QImage()), "no picture is blank");
+    check(isBlankPicture(black), "an all-black picture is blank");
+    check(isBlankPicture(gray), "a picture of one color is blank");
+    check(isBlankPicture(indexed), "a blank picture in another format is blank");
+    check(!isBlankPicture(marked), "one pixel of another color is a picture");
+  }
+  {
+    // The window's own picture at device pixel ratio 2, its corner at
+    // (100, 50) on the screen: the region's part of it, in device pixels.
+    QImage window(400, 300, QImage::Format_RGB32);
+    window.fill(Qt::white);
+    for (int y = 40; y < 80; ++y) {
+      for (int x = 60; x < 120; ++x) {
+        window.setPixel(x, y, qRgb(200, 0, 0));
+      }
+    }
+    window.setDevicePixelRatio(2.0);
+    const QImage part = cropWindowPicture(window, QPoint(100, 50), QRect(130, 70, 30, 20));
+    check(part.size() == QSize(60, 40) && part.devicePixelRatio() == 1.0, "the region's part in device pixels");
+    check(part.pixel(0, 0) == qRgb(200, 0, 0) && part.pixel(59, 39) == qRgb(200, 0, 0),
+          "the region's part is the window's pixels under it");
+    const QImage clipped = cropWindowPicture(window, QPoint(100, 50), QRect(280, 180, 100, 100));
+    check(clipped.size() == QSize(40, 40), "a region over the window's edge is clipped to the window");
+    check(cropWindowPicture(window, QPoint(100, 50), QRect(0, 0, 50, 40)).isNull(),
+          "a region off the window has no part of it");
+  }
+  {
+    // regionPicked's choice: an all-black grab gives the window's own
+    // picture (the view's frame in it); a good grab stays as it is.
+    QImage black(1196, 928, QImage::Format_RGB32);
+    black.fill(Qt::black);
+    QImage own(1196, 928, QImage::Format_RGB32);
+    own.fill(QColor(230, 230, 230));
+    for (int y = 300; y < 600; ++y) {
+      for (int x = 400; x < 800; ++x) {
+        own.setPixel(x, y, qRgb(90, 120, 160)); // the model in the view's frame
+      }
+    }
+    int asked = 0;
+    const auto window = [&asked, &own] {
+      ++asked;
+      return own;
+    };
+    const RegionPicture fromBlack = chooseRegionPicture(black, window);
+    check(asked == 1 && fromBlack.image == own && !fromBlack.blank, "an all-black grab gives the fallback picture");
+    check(fromBlack.source == QLatin1String("the window (the screen's picture was blank)"),
+          "the log says the screen's picture was blank");
+    const RegionPicture fromNothing = chooseRegionPicture(QImage(), window);
+    check(asked == 2 && fromNothing.image == own && !fromNothing.blank, "an unread screen gives the fallback picture");
+    check(fromNothing.source == QLatin1String("the window (the screen could not be read)"),
+          "the log says the screen could not be read");
+    const RegionPicture fromScreen = chooseRegionPicture(own, [&asked] {
+      ++asked;
+      return QImage();
+    });
+    check(asked == 2 && fromScreen.image == own && !fromScreen.blank &&
+              fromScreen.source == QLatin1String("the screen"),
+          "a good grab is kept, the window not asked");
+    // The fallback blank too: the form is told, nothing attached silently.
+    const RegionPicture bothBlank = chooseRegionPicture(black, [&black] { return black; });
+    check(bothBlank.blank && bothBlank.image == black, "a blank fallback is marked empty");
+    const RegionPicture none = chooseRegionPicture(black, [] { return QImage(); });
+    check(none.blank, "no fallback picture is marked empty");
   }
   return failures;
 }

@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: MIT
+# Selecting several drawing sheet items, deleting them, and copying and
+# pasting them to another sheet and another drawing (mitcad#3893, GitHub
+# mitcad/Mitcad#1251) on drawing-sheet-selection.json: Drawing1 with the
+# front view 1, the right view 2 projected from it, the note ALPHA and a
+# line on Sheet1 (annotations 1 and 2) and an empty Sheet2; Drawing2 with
+# its top view 1, not opened. Run in the Docked layout and in the Floating
+# one.
+#   1. A window from left to right on the blank sheet takes view 1, the
+#      note and the line, not view 2.
+#   2. Shift+click on view 2 adds it, again takes it out, a third time adds
+#      it again.
+#   3. Delete deletes all four in one step; one Undo brings them all back.
+#   4. A crossing window takes all four again; Ctrl+C copies them.
+#   5. On Sheet2, Ctrl+V at the pointer pastes copies there (views 3 and 4,
+#      the projected one from its copy), selected; Undo.
+#   6. Drawing2 opened from its sheet row: Ctrl+V pastes the copies into it
+#      with its own view ids (2 and 3); Undo.
+# Run by tools/ui-drawing-sheet-selection-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 1 Sheet1; canvas Sheet1, views 1, 2$'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing view 2 at '
+wait-log '^Drawing Sheet tab 2 at '
+wait-idle
+
+# 1. A window from left to right: view 1, the note and the line inside it.
+mark
+drawing-sheet-drag 30 175 130 30
+wait-log '^Drawing box selection: window, 3 items$'
+wait-log '^Drawing selection: view 1, annotation [12], annotation [12]$'
+wait-idle
+
+# 2. Shift+click on view 2: in, out, in.
+mark
+drawing-sheet-click 200 150 shift
+wait-log '^Drawing selection: view 1, view 2, annotation [12], annotation [12]$'
+wait-idle
+mark
+drawing-sheet-click 200 150 shift
+wait-log '^Drawing selection: view 1, annotation [12], annotation [12]$'
+wait-idle
+mark
+drawing-sheet-click 200 150 shift
+wait-log '^Drawing selection: view 1, view 2, annotation [12], annotation [12]$'
+wait-idle
+expect-no-log '^Drawing view 2 dragged'
+
+# 3. Delete: the four in one step (view 2 goes with view 1); one Undo.
+mark
+key Delete
+wait-log '^Drawing command: \[(?=.*"cmd":"delete_drawing_annotation")(?=.*"cmd":"delete_drawing_view")(?=.*"view":1)'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 1 Sheet1; canvas Sheet1, views none$'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 1 Sheet1; canvas Sheet1, views 1, 2$'
+wait-log '^Drawing view 2 at '
+wait-idle
+
+# 4. A crossing window from right to left: all four are back; Ctrl+C.
+mark
+drawing-sheet-drag 230 175 35 35
+wait-log '^Drawing box selection: crossing, 4 items$'
+wait-log '^Drawing selection: view 1, view 2, annotation [12], annotation [12]$'
+wait-idle
+mark
+key ctrl+c
+wait-log '^Drawing items copied: 2 views, 2 annotations$'
+wait-idle
+
+# 5. Sheet2: Ctrl+V at the pointer; Undo.
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views none$'
+wait-idle
+# A click on the blank sheet gives it the keys.
+drawing-sheet-click 300 230
+wait-idle
+mark
+drawing-sheet-pointer move 210 150
+key ctrl+v
+wait-log '^Drawing command: (?=.*"cmd":"paste_drawing_items")(?=.*"sheet":1)(?=.*"from":"D1")(?=.*"at":\[)'
+wait-log '^Drawing items pasted: 2 views, 2 annotations$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views 3, 4$'
+wait-log '^Drawing selection: view 3, view 4, annotation [34], annotation [34]$'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views none$'
+wait-log '^Drawings card Drawing2/Sheet1 at '
+wait-idle
+
+# 6. Drawing2: Ctrl+V pastes the copies with its own view ids; Undo.
+mark
+click-logged '^Drawings card Drawing2/Sheet1 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 1'
+wait-log '^Drawing sheet tabs: Sheet1; current 1 Sheet1; canvas Sheet1, views 1$'
+wait-idle
+drawing-sheet-click 300 230
+wait-idle
+mark
+drawing-sheet-pointer move 250 180
+key ctrl+v
+wait-log '^Drawing command: (?=.*"cmd":"paste_drawing_items")(?=.*"drawing":"D2")(?=.*"from":"D1")'
+wait-log '^Drawing items pasted: 2 views, 2 annotations$'
+wait-log '^Drawing sheet tabs: Sheet1; current 1 Sheet1; canvas Sheet1, views 1, 2, 3$'
+wait-log '^Drawing selection: view 2, view 3, annotation [0-9]+, annotation [0-9]+$'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet1; current 1 Sheet1; canvas Sheet1, views 1$'
+wait-idle
+key Escape
+expect-never 'TestDriver: FAIL'

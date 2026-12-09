@@ -1127,6 +1127,101 @@ fn a_combine_with_lost_references_retires_its_consumed_history_tools() {
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
 }
 
+/// A combine whose target and tools the decoder did not read is found with
+/// the history (mitcad#3925): its state keeps the consumed tool as it was,
+/// so a join that keeps its tool matches it as well as one that consumes
+/// it. The decoded keep flag (false) goes first: the join consumes the
+/// tool, which leaves the checked states, and the import ends with the
+/// file's one body, without a stored-bodies step that takes the kept tool
+/// out.
+#[test]
+fn a_combine_found_with_the_history_follows_the_decoded_keep_flag() {
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(vec![
+            two_rectangles(0),
+            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        ]),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let before_tool = shapes(&reference);
+    let small = "r{c13[c16,c14],c14[c13,c15],c15[c14,c16],c16[c15,c13]}";
+    add(
+        &mut reference,
+        json!({"type": "extrude", "profiles": [{"sketch": "F1", "region": small}],
+               "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}),
+    );
+    let before_combine = shapes(&reference);
+    let tool = reference
+        .body_shape("F3.b0".parse().unwrap())
+        .unwrap()
+        .clone();
+    add(
+        &mut reference,
+        json!({"type": "combine", "target": "F2.b0", "tools": ["F3.b0"], "operation": "join"}),
+    );
+    let combined = shapes(&reference);
+    let mut cached_after = combined.clone();
+    cached_after.push(tool);
+    for (keep, bodies) in [(Some(false), 1), (None, 2)] {
+        let mut detail = json!({"operation": "JoinFeatureOperation"});
+        if let Some(keep) = keep {
+            detail["isKeepToolBodies"] = json!(keep);
+        }
+        let items = vec![
+            two_rectangles(0),
+            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+            extrude(2, 0, "NewBodyFeatureOperation", "d2"),
+            json!({"index": 3, "name": "Combine1", "objectType": "CombineFeature",
+                   "detail": detail}),
+        ];
+        let mut geometry = TestGeometry {
+            states: vec![
+                before_tool.clone(),
+                before_combine.clone(),
+                cached_after.clone(),
+            ],
+            items: HashMap::from([(1, 0), (2, 1), (3, 2)]),
+            ids: true,
+            ..TestGeometry::default()
+        };
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut geometry,
+            &Options::default(),
+        );
+        let item = &report.items[3];
+        assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+        assert_eq!(item.verified, Some(true), "{}", report.text());
+        assert_eq!(item.input_provenance, Some(InputProvenance::Inferred));
+        let def: Value = serde_json::from_str(
+            &doc.query(&json!({"query": "feature", "uid": item.features[0]}).to_string())
+                .unwrap(),
+        )
+        .unwrap();
+        // Without a decoded flag the history's first match stands: the
+        // join that keeps its tool, as before.
+        assert_eq!(
+            def["def"]["keep_tools"].as_bool().unwrap_or(false),
+            keep.is_none(),
+            "{keep:?}: {}",
+            def["def"]
+        );
+        assert_eq!(def["def"]["operation"], "join");
+        assert_eq!(doc.bodies().len(), bodies, "{keep:?}: {}", report.text());
+        if keep == Some(false) {
+            assert_eq!(shapes(&doc), combined);
+            assert_eq!(report.bodies.len(), 1, "{}", report.text());
+            assert!(report.replaced.is_none(), "{}", report.text());
+            assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+        }
+    }
+}
+
 /// Stale decoder metadata is not enough to discard a tool that its
 /// fingerprint still resolves: the replayed body remains an input.
 #[test]
@@ -1457,4 +1552,129 @@ fn a_cut_whose_body_the_design_no_longer_holds_takes_the_body_out() {
     );
     assert_eq!(report.replay_result, ReplayResult::Matching, "{text}");
     assert_eq!(report.replaced, None, "{text}");
+}
+
+/// A scale of bodies (mitcad#3935): about the origin by its factor, about
+/// a construction point by one factor along each axis, each input read;
+/// about a point the file keeps only the place of, that place (inferred).
+#[test]
+fn a_scale_of_bodies_is_a_scale_feature() {
+    let first = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        json!({"index": 2, "name": "WorkPoint1", "objectType": "ConstructionPoint",
+               "detail": {"geometry": [4.0, 2.0, 1.0]}}),
+    ];
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(first.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let uid = reference.bodies()[0].uid.to_string();
+    let body = body_fingerprint(&reference, &uid);
+    let replay = |detail: Value| {
+        let mut items = first.clone();
+        items.push(
+            json!({"index": 3, "name": "Scale1", "objectType": "ScaleFeature",
+                          "detail": detail}),
+        );
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &dump(json!({
+                "schema": "mitcad-f3d-dump", "schema_version": 2,
+                "source": {"mode": "f3d_stream", "file": "test.f3d"},
+                "parameters": {"model": [
+                    {"name": "d2", "expression": "10 mm", "value": 1.0, "unit": "mm"},
+                    {"name": "d7", "expression": "2", "value": 2.0, "unit": ""},
+                    {"name": "d8", "expression": "1", "value": 1.0, "unit": ""},
+                    {"name": "d9", "expression": "0.5", "value": 0.5, "unit": ""}
+                ]},
+                "timeline": {"items": items}
+            })),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        let def = report.items[3].features.first().map(|uid| {
+            serde_json::from_str::<Value>(
+                &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+                    .unwrap(),
+            )
+            .unwrap()["def"]
+                .clone()
+        });
+        let point = report.items[2].features.first().map(ToString::to_string);
+        (report, def, point)
+    };
+    // Uniform, about the origin.
+    let (report, def, _) = replay(json!({
+        "inputEntities": [body.clone()],
+        "point": {"kind": "construction_point", "name": "O", "origin": "Origin",
+                  "timeline_index": null},
+        "scaleFactor": param("d7", "2", 2.0, ""), "isUniform": true}));
+    let text = report.text();
+    assert_eq!(report.items[3].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(
+        report.items[3].input_provenance,
+        Some(InputProvenance::Read),
+        "{text}"
+    );
+    let def = def.unwrap();
+    assert_eq!(def["type"], "scale", "{def}");
+    assert_eq!(def["bodies"], json!([uid]), "{def}");
+    assert_eq!(def["point"], "origin", "{def}");
+    assert_eq!(
+        def["scale"],
+        json!({"type": "uniform", "factor": "d7"}),
+        "{def}"
+    );
+    // Along the axes, about the construction point before it.
+    let (report, def, point) = replay(json!({
+        "inputEntities": [body.clone()],
+        "point": {"kind": "construction_point", "name": "Corner", "origin": null,
+                  "timeline_index": 2},
+        "isUniform": false,
+        "xScale": param("d7", "2", 2.0, ""), "yScale": param("d8", "1", 1.0, ""),
+        "zScale": param("d9", "0.5", 0.5, "")}));
+    let text = report.text();
+    assert_eq!(report.items[3].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(
+        report.items[3].input_provenance,
+        Some(InputProvenance::Read),
+        "{text}"
+    );
+    let def = def.unwrap();
+    assert_eq!(def["point"], json!(point.unwrap()), "{def}");
+    assert_eq!(
+        def["scale"],
+        json!({"type": "non_uniform", "x": "d7", "y": "d8", "z": "d9"}),
+        "{def}"
+    );
+    // About the place the file keeps (cm): that place, inferred.
+    let (report, def, _) = replay(json!({
+        "inputEntities": [body.clone()],
+        "point": {"kind": "construction_point",
+                  "geometry": {"type": "Point3D", "origin": [1.0, 2.0, 0.5]}},
+        "scaleFactor": param("d7", "2", 2.0, ""), "isUniform": true}));
+    let text = report.text();
+    assert_eq!(report.items[3].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(
+        report.items[3].input_provenance,
+        Some(InputProvenance::Inferred),
+        "{text}"
+    );
+    assert_eq!(def.unwrap()["point"], json!({"point": [10.0, 20.0, 5.0]}));
+    // Without its kind decoded, or without its bodies: not a scale.
+    let (report, _, _) = replay(json!({
+        "inputEntities": [body],
+        "point": {"kind": "construction_point", "name": "O", "origin": "Origin",
+                  "timeline_index": null}}));
+    assert_ne!(report.items[3].outcome, Outcome::Parametric);
+    let (report, _, _) = replay(json!({
+        "point": {"kind": "construction_point", "name": "O", "origin": "Origin",
+                  "timeline_index": null},
+        "scaleFactor": param("d7", "2", 2.0, ""), "isUniform": true}));
+    assert_ne!(report.items[3].outcome, Outcome::Parametric);
 }

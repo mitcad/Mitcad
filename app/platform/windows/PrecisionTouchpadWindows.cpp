@@ -57,6 +57,21 @@ constexpr wchar_t kWindowClass[] = L"MitcadPrecisionTouchpad";
 constexpr double kAssumedWidthMillimeters = 100.0;
 constexpr qint64 kStateMilliseconds = 2000;
 
+// The default mapping's two-finger pan (mitcad#3794): the frames' finger
+// counts and the wheel messages' questions on one steady clock.
+TwoFingerScrollWatch& twoFingerWatch() {
+  static TwoFingerScrollWatch watch;
+  return watch;
+}
+
+long long touchpadClock() {
+  static QElapsedTimer clock;
+  if (!clock.isValid()) {
+    clock.start();
+  }
+  return static_cast<long long>(clock.elapsed());
+}
+
 bool isTouchpad(HANDLE device) {
   RID_DEVICE_INFO info{};
   info.cbSize = sizeof(info);
@@ -362,6 +377,9 @@ private:
 
   // A frame of one touchpad: the slide follows the touchpad it began on.
   void feed(HANDLE source, const std::vector<TouchpadContact>& frame) {
+    // Two fingers down tell the wheel messages of their scroll from a mouse
+    // wheel's (mitcad#3794), whichever touchpad they are on.
+    twoFingerWatch().frame(touchpadFingersDown(frame), touchpadClock());
     if (m_tracker.sliding() && source != m_slidingOn) {
       return;
     }
@@ -430,5 +448,7 @@ void startPrecisionTouchpadInput(std::function<void(const ThreeFingerStep&)> ste
     qDebug().noquote() << QStringLiteral("Touchpad: three-finger scroll not available (Raw Input not started)");
   }
 }
+
+bool precisionTouchpadTwoFingerScroll() { return twoFingerWatch().wheel(touchpadClock()); }
 
 } // namespace mitcad

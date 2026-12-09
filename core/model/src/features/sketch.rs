@@ -510,18 +510,35 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
                 ctx.inform(info);
             }
         }
-        let offset_point_aliases = Arc::new(if development.is_none() {
+        let linked_joins = if development.is_none() {
             linked_offset_joins(followed.as_ref().unwrap_or(self), &follow, &frame, ctx)
         } else {
             OffsetPointAliases::new()
-        });
+        };
+        let linked = !linked_joins.is_empty();
+        // Curve ends an active Coincident holds while they keep a point
+        // each (a drawn line held at a linked projection's end) are one end
+        // for Offset too (mitcad#3832).
+        let offset_point_aliases = Arc::new(crate::sketch::offset_joins::with_coincident_joins(
+            followed.as_ref().unwrap_or(self),
+            linked_joins,
+        ));
+        // A sketch whose joins are all its own solves as it is, with them
+        // on its offsets; linked joins go with the followed definition.
+        let mut joined_def = None;
         if !offset_point_aliases.is_empty() && !self.offsets.is_empty() {
-            let current = followed.get_or_insert_with(|| self.clone());
+            if linked && followed.is_none() {
+                followed = Some(self.clone());
+            }
+            let current = match followed.as_mut() {
+                Some(current) => current,
+                None => joined_def.insert(self.clone()),
+            };
             for offset in &mut current.offsets {
                 offset.point_aliases = offset_point_aliases.clone();
             }
         }
-        let def = followed.as_ref().unwrap_or(self);
+        let def = followed.as_ref().or(joined_def.as_ref()).unwrap_or(self);
         // Every parameter's own name for the errors (mitcad#1314: a driven
         // dimension's reference and an offset's distance too, not only the
         // driving dimensions' values).

@@ -44,3 +44,11 @@ mod sketch_offset_switch_sides_3374_tests;
 // One sketch dimension label per exact-offset distance: the `sketch`
 // query's `offset_label`, a value set on it edits the offset (mitcad#3468).
 mod sketch_offset_labels_3468_tests;
+// Circles tangent to derived offsets of splines: kept through source and
+// distance changes, undo, redo and reopening; round corners and lines
+// refused in words, a contact out of reach refuses the change (mitcad#3847).
+mod sketch_offset_tangent_3847_tests;
+// Offset's Maintain Source Construction Mode: construction copies of
+// construction curves through every direction, rebuild, Undo and reopen
+// (mitcad#3835).
+mod sketch_offset_construction_3835_tests;

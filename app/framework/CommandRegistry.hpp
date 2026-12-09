@@ -86,6 +86,10 @@ public:
   // Registered defaults, independent of any saved user overrides.
   QList<ShortcutConflict> defaultShortcutConflicts() const;
   const QStringList& shortcutWarnings() const { return m_shortcutWarnings; }
+  // The saved conflicts that disable a command's key `typed` where it
+  // would work now (the current context and overlay; mitcad#3804,
+  // disabledShortcutConflicts); `longer`: a disabled key starts with it.
+  QList<ShortcutConflict> disabledShortcutConflicts(const QKeySequence& typed, bool* longer = nullptr) const;
   QString shortcutHint(const QString& id) const;
   // Applies one complete proposal so swaps do not create intermediate
   // conflicts. A command's contexts left out keep their keys; one key in
@@ -141,6 +145,7 @@ private:
   QHash<QString, QAction*> m_actions;
   QHash<QString, QString> m_aliases; // former id -> id
   QSet<QString> m_disabledShortcuts;
+  QList<ShortcutConflict> m_savedConflicts; // the saved keys' conflicts (refreshShortcuts)
   // Each action's tooltip as applyShortcut wrote it (its name, description
   // and key), which updateEnabled puts back when a reason goes.
   QHash<QString, QString> m_tips;

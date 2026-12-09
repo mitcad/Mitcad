@@ -354,6 +354,9 @@ void projectTests() {
   // Project's and Intersect's (below) are the commands that have one.
   CHECK(commandSelectionScope(QStringLiteral("sketch.project")).has_value());
   CHECK(commandSelectionScope(QStringLiteral("sketch.project"))->name() == QStringLiteral("project"));
+  // Project with Options… picks as Project (mitcad#3836).
+  CHECK(commandSelectionScope(QStringLiteral("sketch.project_with_options")).has_value());
+  CHECK(commandSelectionScope(QStringLiteral("sketch.project_with_options"))->name() == QStringLiteral("project"));
   CHECK(!commandSelectionScope(QStringLiteral("sketch.offset")).has_value());
   CHECK(!commandSelectionScope(QStringLiteral("solid.fillet")).has_value());
 }

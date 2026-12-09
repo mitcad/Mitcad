@@ -291,6 +291,15 @@ pub struct SketchOffset<P> {
     /// With `pair`: Symmetric, the two use one parameter as their distance.
     #[serde(default, skip_serializing_if = "is_false")]
     pub symmetric: bool,
+    /// Maintain Source Construction Mode (mitcad#3835): each result made
+    /// is a construction curve when its source curve is (with those whose
+    /// offset runs on along it, `merged`), a corner arc when the sources
+    /// of both results it joins are; a result kept when the offset is made
+    /// again keeps its flag, also one set by hand (the module
+    /// `offset_construction`). False (left out): every result is
+    /// an ordinary curve when made, as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_construction: bool,
     /// Evaluated source joins, rebuilt from the projection links.
     #[serde(skip)]
     pub point_aliases: std::sync::Arc<crate::OffsetPointAliases>,
@@ -345,6 +354,7 @@ impl<P> SketchOffset<P> {
             shifts: self.shifts.clone(),
             pair: self.pair,
             symmetric: self.symmetric,
+            keep_construction: self.keep_construction,
             point_aliases: Default::default(),
         })
     }
@@ -4365,14 +4375,16 @@ fn stored_joins(
 /// An offset taken out of the sketch to be made again
 /// ([`SketchEdit::remake_offset`]): its record, each source curve with
 /// whether it ran from its start to its end along the chain, the points of
-/// each curve it made in their order, and the user's constraints and
-/// dimensions on those.
+/// each curve it made in their order, the user's constraints and
+/// dimensions on those, and the construction flags of its results and
+/// corner arcs (mitcad#3835).
 struct TornDown {
     offset: SketchOffset<ParamId>,
     forward: Vec<(EntityUid, bool)>,
     points: Vec<(EntityUid, Vec<EntityUid>)>,
     constraints: Vec<super::Constraint>,
     dimensions: Vec<super::Dimension<ParamId>>,
+    flags: super::offset_construction::MadeFlags,
 }
 
 /// An offset made again: its record before and after.
@@ -4612,6 +4624,7 @@ impl SketchEdit<'_> {
             shifts: Vec::new(),
             pair: None,
             symmetric: false,
+            keep_construction: false,
             point_aliases: self.offset_point_aliases.clone(),
         });
         self.report.constraints.push(id);
@@ -5422,6 +5435,7 @@ impl SketchEdit<'_> {
             self.def.dimensions = rest;
             dimensions = taken;
         }
+        let flags = self.made_flags(&offset);
         self.drop_offset_curves(&made);
         self.def.offsets.retain(|o| o.id != id);
         Ok(TornDown {
@@ -5430,6 +5444,7 @@ impl SketchEdit<'_> {
             points,
             constraints,
             dimensions,
+            flags,
         })
     }
 
@@ -5466,11 +5481,14 @@ impl SketchEdit<'_> {
         };
         self.reuse_results.clear();
         self.renumber_offset(remade?.0, offset.id);
-        // Still the other side's pair (mitcad#3215).
+        // Still the other side's pair (mitcad#3215), and its construction
+        // flags as they were (mitcad#3835).
         if let Some(o) = self.def.offsets.iter_mut().find(|o| o.id == offset.id) {
             o.pair = offset.pair;
             o.symmetric = offset.symmetric;
+            o.keep_construction = offset.keep_construction;
         }
+        self.mark_offset_construction(offset.id, &t.flags);
         let mut made = self
             .def
             .offsets

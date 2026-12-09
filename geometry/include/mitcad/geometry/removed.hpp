@@ -55,4 +55,10 @@ BooleanResult removed_material(const Shape& before, const Shape& after, double s
 // shapes. The result is a join's (boolean.hpp) of the one target `body`.
 std::optional<BooleanResult> join_near_copy(const Shape& body, const Shape& copy, double slack);
 
+// The faces of `of` (indices of its face order) with a point farther than
+// `slack` from every face of `from`, at points spread over each face: the
+// faces `removed_material` works around (mitcad#3815: the faces features
+// made, face_copy.cpp).
+std::vector<int> faces_apart(const Shape& of, const Shape& from, double slack);
+
 } // namespace mitcad::geometry

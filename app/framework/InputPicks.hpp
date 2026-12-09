@@ -71,6 +71,13 @@ signals:
 // mount frame's words come from its name).
 QStringList pickWords(const Selection& items, const std::function<QString(const SelectionItem&)>& text);
 
+// The words a panel shows for each pick (its list's rows and its chip's
+// tooltip, mitcad#3823): the session's words (pickWords) as they are, so a
+// body named "master" in the Browser is "master" here too, and the pick's
+// kind with a capital ("Body") only for a pick the session has not named
+// yet. One for each pick, in order.
+QStringList pickRowWords(const Selection& items, const QStringList& words);
+
 // How many picks the chip's tooltip names before "and N more".
 constexpr int kInputPicksTipItems = 10;
 

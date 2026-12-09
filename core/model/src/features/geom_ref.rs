@@ -1668,6 +1668,23 @@ pub(crate) fn resolve_point(r: &mut impl Resolver, reference: &GeomRef) -> Resul
     }
 }
 
+/// The centroid of a face reference's area in its body's coordinates
+/// (mitcad#3867: the plane of symmetry between two faces), the face found
+/// by its name as [`resolve_surface`] finds it.
+pub(crate) fn resolve_face_centroid(
+    r: &mut impl Resolver,
+    reference: &GeomRef,
+) -> Result<Vec3, String> {
+    let GeomRef::Face { body, face } = reference else {
+        return Err(reference.error(|what| format!("{what} is not a face")));
+    };
+    let shape = r.shape(*body)?;
+    let found = super::renamed::face_for(r, &shape, face)?;
+    r.kernel()
+        .face_centroid(&shape, &found)
+        .map_err(|e| about(NoticePlace::face(face.to_string()), *body, &e))
+}
+
 pub(crate) fn resolve_surface(
     r: &mut impl Resolver,
     reference: &GeomRef,

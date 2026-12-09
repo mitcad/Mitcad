@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# Composite Curve (mitcad#3866, GitHub mitcad/Mitcad#1327) on
+# composite-curve.json: Box1 from x 0 to 20 and Box2 from x 20 to 50, both
+# 10 deep and 10 high, side by side, their top front edges meeting at
+# (20, 0, 10):
+#   1. Composite Curve started; Box1's top front edge picked: the preview,
+#      the result line "Length 20 mm · open".
+#   2. Box2's top front edge picked too: one chain of the two bodies'
+#      edges, "Length 50 mm · open".
+#   3. OK adds it.
+# Run by tools/ui-composite-curve-test.sh in the Floating and the Docked
+# layout.
+wait-idle
+
+# 1. The first edge.
+mark
+command solid.composite_curve
+wait-log '^Command Composite Curve started'
+wait-log '^Pick places:' 20
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at'
+wait-log '^Preview Composite Curve: ok' 30
+wait-log '^Panel Composite Curve note: Length 20 mm . open$' 30
+wait-idle
+
+# 2. The second body's edge, which goes on from the first's end.
+mark
+click-pick 'edge F2[.]b0/E[{]F2:side0[|]F2:top[}] at'
+wait-log '^Preview Composite Curve: ok' 30
+wait-log '^Panel Composite Curve note: Length 50 mm . open$' 30
+wait-idle
+
+# 3. OK.
+mark
+key Return
+wait-log 'Added composite curve of 2 pick[(]s[)]' 30
+wait-idle

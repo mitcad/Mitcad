@@ -39,6 +39,12 @@ pub mod sheet_names;
 // A sheet duplicated, and a group of a sheet's items copied and pasted
 // (mitcad#3651).
 pub mod sheet_copy;
+// Edge break symbols, ISO 13715 (mitcad#3793).
+pub mod edge_break_def;
+// Offset and angled sections: cutting lines of more than one leg
+// (mitcad#3954).
+pub mod section_path;
+pub use mitcad_model_base::drawing_view::{AlignedCut, CutPath, OffsetLeg};
 
 use serde::{Deserialize, Serialize};
 

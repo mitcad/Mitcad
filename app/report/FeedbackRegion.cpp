@@ -104,4 +104,68 @@ QImage grabScreenRegion(const QRect& region) {
   return grabbed ? picture : QImage();
 }
 
+bool isBlankPicture(const QImage& image) {
+  if (image.isNull()) {
+    return true;
+  }
+  const QImage::Format format = image.format();
+  const QImage pixels = format == QImage::Format_RGB32 || format == QImage::Format_ARGB32 ||
+                                format == QImage::Format_ARGB32_Premultiplied
+                            ? image
+                            : image.convertToFormat(QImage::Format_ARGB32);
+  const QRgb first = reinterpret_cast<const QRgb*>(pixels.constScanLine(0))[0];
+  for (int y = 0; y < pixels.height(); ++y) {
+    const auto* line = reinterpret_cast<const QRgb*>(pixels.constScanLine(y));
+    for (int x = 0; x < pixels.width(); ++x) {
+      if (line[x] != first) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+QImage cropWindowPicture(const QImage& window, const QPoint& windowAt, const QRect& region) {
+  if (window.isNull() || region.isEmpty()) {
+    return {};
+  }
+  const qreal ratio = window.devicePixelRatio() > 0.0 ? window.devicePixelRatio() : 1.0;
+  const QRect logical(QPoint(0, 0), (QSizeF(window.size()) / ratio).toSize());
+  const QRect inWindow = QRect(region.topLeft() - windowAt, region.size()).intersected(logical);
+  if (inWindow.isEmpty()) {
+    return {};
+  }
+  const QRect pixels = QRect(qRound(inWindow.x() * ratio), qRound(inWindow.y() * ratio),
+                             qRound(inWindow.width() * ratio), qRound(inWindow.height() * ratio))
+                           .intersected(window.rect());
+  if (pixels.isEmpty()) {
+    return {};
+  }
+  QImage part = window.copy(pixels);
+  part.setDevicePixelRatio(1.0);
+  return part;
+}
+
+RegionPicture chooseRegionPicture(const QImage& screen, const std::function<QImage()>& own) {
+  RegionPicture picture;
+  if (!isBlankPicture(screen)) {
+    picture.image = screen;
+    picture.source = QStringLiteral("the screen");
+    return picture;
+  }
+  // The screen was not read (macOS without the Screen Recording permission,
+  // a Wayland session) or gave a blank picture (a compositor, the 3D view
+  // drawn by the graphics card): the window's own rendering.
+  const QImage window = own ? own() : QImage();
+  picture.source = screen.isNull() ? QStringLiteral("the window (the screen could not be read)")
+                                   : QStringLiteral("the window (the screen's picture was blank)");
+  if (!window.isNull()) {
+    picture.image = window;
+  } else {
+    picture.image = screen;
+  }
+  picture.blank = isBlankPicture(picture.image);
+  return picture;
+}
+
 } // namespace mitcad::report

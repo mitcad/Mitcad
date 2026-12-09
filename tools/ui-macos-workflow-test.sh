@@ -44,6 +44,7 @@ if [ $# -lt 1 ] || [ $# -gt 2 ]; then
   exit 2
 fi
 ui_init "$1" "${2:-ui-macos-workflow}"
+ui_fixture_documents
 UI_TIMEOUT=${UI_WORKFLOW_TIMEOUT:-180}
 
 # A daemon's session (launchd's System domain) has no window server at all.

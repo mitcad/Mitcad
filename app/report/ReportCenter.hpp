@@ -80,6 +80,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QPixmap>
 #include <QPointer>
 #include <QRect>
 #include <QSet>
@@ -130,6 +131,11 @@ public:
     // The timeline marker the design's zip keeps (mitcad#2853): the one an
     // open edit restores (as the autosave writes it), -1 for the open one.
     std::function<int()> designMarker;
+    // The window's own picture with the 3D view's frame in it and the
+    // widgets over the view (mitcad#3961): Send Feedback on a Region's
+    // picture when the screen's grab is blank or cannot be read; unset, the
+    // window's grab.
+    std::function<QPixmap()> windowPicture;
   };
 
   ReportCenter(QMainWindow& window, Host host, QObject* parent = nullptr);
@@ -199,12 +205,17 @@ public:
   // Help > Send Feedback on a Region (help.send_feedback_region, F9;
   // mitcad#2616): the overlay to drag the region on (RegionPicker.hpp),
   // then the picture of that region from the screens (FeedbackRegion.hpp;
-  // on macOS without the Screen Recording permission, or where the screen
-  // cannot be read, the window's picture cropped to it) and the form for a
-  // region (FeedbackStart::Region). Nothing while a modal dialog is open or
-  // a drag is under way. Logs "Feedback region: picking", "Feedback region:
-  // WxH at the window's (x, y)", "Feedback region image: WxH from <source>"
-  // and "Feedback region: canceled (<why>)".
+  // on macOS without the Screen Recording permission, where the screen
+  // cannot be read, or where it gives a blank picture (mitcad#3961: a
+  // compositor, the 3D view drawn by the graphics card), the window's own
+  // picture with the 3D view's frame, cropped to it) and the form for a
+  // region (FeedbackStart::Region). A picture that is blank even then is
+  // not attached: the form says the screenshot came out empty and offers
+  // Try Again. Nothing while a modal dialog is open or a drag is under
+  // way. Logs "Feedback region: picking", "Feedback region: WxH at the
+  // window's (x, y)", "Feedback region image: WxH from <source>",
+  // "Feedback region: the picture came out empty" and "Feedback region:
+  // canceled (<why>)".
   void sendFeedbackOnRegion();
 
   // Refine with AI in Send Feedback (mitcad#2626), set once the window's
@@ -271,8 +282,10 @@ private:
     QStringList files; // crash files the offer answers
   };
 
-  // Send Feedback's form with `screenshot`, as `start` says.
-  void showFeedbackForm(const QImage& screenshot, report::FeedbackStart start);
+  // Send Feedback's form with `screenshot`, as `start` says;
+  // `screenshotEmpty`: a region's picture that shows nothing (mitcad#3961),
+  // not attached, with Try Again.
+  void showFeedbackForm(const QImage& screenshot, report::FeedbackStart start, bool screenshotEmpty = false);
   // Where Send Feedback's form sends now and what MitCad Cloud offers it.
   report::FeedbackCloud feedbackCloud();
   // The open form follows the route as it is now when the account changed
@@ -282,6 +295,12 @@ private:
   void refreshFeedbackForm();
   // A region picked (global logical coordinates): its picture, then the form.
   void regionPicked(const QRect& region);
+  // The form's Try Again on an empty region picture (mitcad#3961): the form
+  // hidden with its draft while a region is picked again, then shown with
+  // the new picture; shown again as it was when the pick is cancelled or
+  // refused (restoreRegionForm).
+  void pickRegionAgain(report::FeedbackDialog* form);
+  void restoreRegionForm();
   void scanCrashes(bool atStart);
   // The last session ended unexpectedly (SessionLog::endedUnexpectedly, no
   // crash report of it): the notice, once per run (mitcad#1896).
@@ -382,6 +401,8 @@ private:
   AiHooks m_ai;
   CommandRegistry* m_registry = nullptr; // the command's key (registerCommands)
   QPointer<report::RegionPicker> m_regionPicker; // while a region is picked
+  // The form hidden while its region is picked again (mitcad#3961).
+  QPointer<report::FeedbackDialog> m_regionRetry;
 };
 
 // Opens `url` in the browser; with MITCAD_TEST_LOG_URLS=1 (UI tests) only

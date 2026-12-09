@@ -112,13 +112,42 @@ void refusalOwnerTests() {
     CHECK(inner->owner == QStringLiteral("frame"));
     CHECK(inner->path == QStringLiteral("../frame.mitcad"));
     CHECK(linkedRefusalOwner(s, inner->owner, inner->path) == QStringLiteral("C3"));
+    // And the component inside it (mitcad#3894), which Edit in Place makes
+    // active.
+    CHECK(inner->part == QStringLiteral("pin"));
+    CHECK(linkedRefusalPart(s, QStringLiteral("C3"), inner->part) == QStringLiteral("C4"));
   }
   const auto own = linkedRefusal(QStringLiteral("part is linked from part.mitcad; it changes only with that file"));
   CHECK(own.has_value());
   if (own) {
     CHECK(own->owner == QStringLiteral("part"));
+    CHECK(own->part.isEmpty());
     CHECK(linkedRefusalOwner(s, own->owner, own->path) == QStringLiteral("C1"));
   }
+  // After a command's own words, a design name with a comma in it.
+  const auto worded = linkedRefusal(QStringLiteral(
+      "Extrude1: lug is part of frame, rev B, which is linked from frame.mitcad; it changes only with that file"));
+  CHECK(worded.has_value());
+  if (worded) {
+    CHECK(worded->part == QStringLiteral("lug"));
+    CHECK(worded->owner == QStringLiteral("frame, rev B"));
+  }
+}
+
+// The component inside a linked design a refusal names (mitcad#3894): the
+// one of that name whose design is the owner; none for another owner's,
+// an unknown name, nothing given, or two components named alike.
+void refusalPartTests() {
+  DocumentSnapshot s = snapshot();
+  CHECK(linkedRefusalPart(s, QStringLiteral("C3"), QStringLiteral("pin")) == QStringLiteral("C4"));
+  CHECK(linkedRefusalPart(s, QStringLiteral("C1"), QStringLiteral("pin")).isEmpty());
+  CHECK(linkedRefusalPart(s, QStringLiteral("C3"), QStringLiteral("Pin")).isEmpty());
+  CHECK(linkedRefusalPart(s, QStringLiteral("C3"), QString()).isEmpty());
+  CHECK(linkedRefusalPart(s, QString(), QStringLiteral("pin")).isEmpty());
+  // The design's own name is not one of its components.
+  CHECK(linkedRefusalPart(s, QStringLiteral("C3"), QStringLiteral("frame")).isEmpty());
+  s.components.append(component(QStringLiteral("C10"), QStringLiteral("pin"), QString(), false, QStringLiteral("C3")));
+  CHECK(linkedRefusalPart(s, QStringLiteral("C3"), QStringLiteral("pin")).isEmpty());
 }
 
 void commandTests() {
@@ -172,6 +201,7 @@ void preferenceTests() {
 int linkedSource3617Tests() {
   ownerTests();
   refusalOwnerTests();
+  refusalPartTests();
   commandTests();
 
   const QSettings::Format format = QSettings::defaultFormat();

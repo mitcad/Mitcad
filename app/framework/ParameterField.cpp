@@ -659,6 +659,8 @@ public:
 
 } // namespace
 
+QIcon formulaFieldIcon(const QWidget& field) { return fxIcon(field); }
+
 void setParameterSource(QWidget* window, ParameterSource source) {
   if (window == nullptr) {
     return;

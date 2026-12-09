@@ -5,7 +5,8 @@
 //! `perpendicular` row that saves and loads as it is; two arcs made
 //! perpendicular cross at right angles, `|c1 c2|^2 = r1^2 + r2^2`, also
 //! after a radius changes, and a Concentric of the same two conflicts.
-//! Ellipses and splines are refused in words.
+//! Ellipses, and a spline with anything but a line (mitcad#3902), are
+//! refused in words.
 
 use serde_json::{Value, json};
 
@@ -238,7 +239,7 @@ fn two_perpendicular_arcs_cross_at_right_angles() {
 }
 
 #[test]
-fn perpendicular_refuses_splines_and_ellipses_in_words() {
+fn perpendicular_refuses_ellipses_and_a_spline_without_a_line_in_words() {
     let mut d = with_sketch();
     let l = line(&mut d, [1.0, 1.0], [11.0, 1.0]);
     // Without a degree, a spline through its fit points.
@@ -256,21 +257,21 @@ fn perpendicular_refuses_splines_and_ellipses_in_words() {
         json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": [30, 10], "major": [36, 10],
                "minor_radius": 3}),
     ));
-    for (other, kind) in [
-        (&fitted, "a fitted spline"),
-        (&spline, "a spline"),
-        (&ellipse, "an ellipse"),
-    ] {
-        let error = rejected(&mut d, constraint(&l, other, "perpendicular"));
-        let message = FeatureError::from_text(&error).message;
-        assert!(
-            message.ends_with(&format!(
-                "Perpendicular takes lines, circles and arcs, not {kind}"
-            )),
-            "{error}"
-        );
-        assert!(!names_an_id(&message), "{error}");
-    }
+    let error = rejected(&mut d, constraint(&l, &ellipse, "perpendicular"));
+    let message = FeatureError::from_text(&error).message;
+    assert!(
+        message.ends_with("Perpendicular takes lines, circles, arcs and splines, not an ellipse"),
+        "{error}"
+    );
+    assert!(!names_an_id(&message), "{error}");
+    // A spline goes with a line (mitcad#3902), not with another spline.
+    let error = rejected(&mut d, constraint(&fitted, &spline, "perpendicular"));
+    let message = FeatureError::from_text(&error).message;
+    assert!(
+        message.ends_with("Perpendicular takes a spline only with a line"),
+        "{error}"
+    );
+    assert!(!names_an_id(&message), "{error}");
     // Two lines as before.
     let other = line(&mut d, [1.0, 3.0], [4.0, 13.0]);
     command(&mut d, constraint(&l, &other, "perpendicular"));

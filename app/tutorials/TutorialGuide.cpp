@@ -179,6 +179,7 @@ QString targetText(const GuideStep& step) {
   case GuideStep::Target::Plane: return QStringLiteral("the plane %1").arg(step.targetName);
   case GuideStep::Target::Field: return QStringLiteral("value box %1").arg(step.targetName);
   case GuideStep::Target::Entity: return step.entity.text();
+  case GuideStep::Target::PanelButton: return QStringLiteral("the panel's %1").arg(step.targetName.toUpper());
   }
   return QString();
 }
@@ -290,6 +291,7 @@ void TutorialGuide::start(const GuideStep& step) {
   m_callout->adjustSize();
   m_target = QRect();
   m_targetLogged = false;
+  m_targetRevealed = false;
   m_calloutLogged.clear();
   // A step's own place: beside its target again (mitcad#3133).
   m_calloutPlace.reset();
@@ -312,6 +314,13 @@ void TutorialGuide::start(const GuideStep& step) {
   m_toolEntered = false;
   m_toolLeft = false;
   m_toolOutcome.clear();
+  // A step with holdCommit holds the panel's OK from its start, the panel
+  // open now too (mitcad#3862).
+  m_commitReleased = false;
+  m_commitHeld = false;
+  m_commitAttempts = 0;
+  m_commitCommand.clear();
+  m_commitEventPending = false;
   m_highlight->setGeometry(window->rect());
   m_highlight->setTarget(QRect());
   m_highlight->show();
@@ -339,6 +348,8 @@ void TutorialGuide::end(const QString& reason) {
   }
   stopDemonstration(QStringLiteral("step"));
   m_active = false;
+  // The panel's OK is free with the step's end (mitcad#3862).
+  m_commitEventPending = false;
   m_tick.stop();
   updateEventFilter();
   if (m_highlight) {
@@ -373,6 +384,68 @@ void TutorialGuide::refuseCommand(const QString& id, const QString& name) {
   qInfo().noquote() << QStringLiteral("Guide: command %1 refused during step %2").arg(id, m_step.id);
   showNote(tr("%1 is not part of this step.").arg(name));
   emitEvent({{QStringLiteral("event"), QStringLiteral("refused")}, {QStringLiteral("command"), id}});
+}
+
+void TutorialGuide::commitHeld(const QString& command) {
+  if (!holdsCommit()) {
+    return;
+  }
+  ++m_commitAttempts;
+  m_commitHeld = true;
+  m_commitCommand = command;
+  qInfo().noquote() << QStringLiteral("Guide: step %1 OK of %2 held (attempt %3)")
+                           .arg(m_step.id, command)
+                           .arg(m_commitAttempts);
+  showNote(tr("OK waits while the tutorial checks the panel. Set it up as the step says."));
+  // The event with the panel's inputs once a value typed just before OK
+  // has been taken (tick), else at once.
+  const bool waiting = (m_host.busy && m_host.busy()) || (m_host.panelBusy && m_host.panelBusy());
+  m_commitEventPending = waiting;
+  if (!waiting) {
+    emitCommitHeld();
+  }
+  emit changed();
+}
+
+void TutorialGuide::emitCommitHeld() {
+  QJsonObject event{{QStringLiteral("event"), QStringLiteral("commit_held")},
+                    {QStringLiteral("command"), m_commitCommand},
+                    {QStringLiteral("attempt"), m_commitAttempts}};
+  if (m_host.panelState) {
+    event.insert(QStringLiteral("panel"), m_host.panelState());
+  }
+  emitEvent(event);
+}
+
+void TutorialGuide::releaseCommit(const QString& reason) {
+  if (!holdsCommit()) {
+    return;
+  }
+  m_commitReleased = true;
+  m_commitHeld = false;
+  m_commitEventPending = false;
+  if (m_note != nullptr) {
+    m_noteTimer.stop();
+    m_note->hide();
+    m_callout->adjustSize();
+    placeCallout(m_target);
+  }
+  qInfo().noquote() << QStringLiteral("Guide: step %1 OK released (%2)").arg(m_step.id, reason);
+  emit changed();
+}
+
+void TutorialGuide::panelClosed(const QString& command, bool committed) {
+  if (!m_active || !m_step.holdCommit || (!m_commitHeld && !m_commitReleased)) {
+    return;
+  }
+  m_commitReleased = false;
+  m_commitHeld = false;
+  m_commitEventPending = false;
+  const QString how = committed ? QStringLiteral("ok") : QStringLiteral("cancel");
+  qInfo().noquote() << QStringLiteral("Guide: step %1 OK hold cleared (%2)").arg(m_step.id, how);
+  emitEvent({{QStringLiteral("event"), QStringLiteral("commit_hold_cleared")},
+             {QStringLiteral("command"), command},
+             {QStringLiteral("reason"), how}});
 }
 
 void TutorialGuide::commandFinished(const QString& id, bool committed) {
@@ -585,6 +658,14 @@ QJsonObject TutorialGuide::state() const {
                                                          {QStringLiteral("height"), m_target.height()}});
     }
     state.insert(QStringLiteral("demonstrating"), m_demonstrating);
+    if (m_step.holdCommit) {
+      // mitcad#3862: "holding" (OK held, no attempt yet), "held" (an
+      // attempt held since), "released" (the page let the next OK through).
+      state.insert(QStringLiteral("commit_hold"), m_commitReleased ? QStringLiteral("released")
+                                                  : m_commitHeld   ? QStringLiteral("held")
+                                                                   : QStringLiteral("holding"));
+      state.insert(QStringLiteral("commit_attempts"), m_commitAttempts);
+    }
     if (m_step.entity.isValid()) {
       // mitcad#3254: whether the design no longer has the step's entity.
       state.insert(QStringLiteral("target_missing"), m_entityChecked && !m_entityFound);
@@ -727,6 +808,7 @@ void TutorialGuide::emitEvent(QJsonObject event) {
 void TutorialGuide::finish(const QJsonObject& done, const QString& what) {
   stopDemonstration(QStringLiteral("step"));
   m_active = false;
+  m_commitEventPending = false; // the panel's OK free (mitcad#3862)
   m_tick.stop();
   // A step with "hold" (mitcad#2368): the filter stays and holds the input
   // until releaseHold; the callout goes as after any step.
@@ -829,6 +911,13 @@ void TutorialGuide::tick() {
       return; // a listener of its event ended the step
     }
   }
+  // A target shown but scrolled out of view (mitcad#3801: a panel's input
+  // below its page's view) is brought into view once, the first tick that
+  // finds it shown; after that the learner's scrolling stands, and the
+  // outline and a demonstration wait while it is out of view.
+  if (!m_targetRevealed && !entityTarget() && m_host.revealTarget) {
+    m_targetRevealed = m_host.revealTarget(m_step);
+  }
   QRect target;
   if (entityTarget()) {
     target = busy ? m_target : m_entityPlace;
@@ -892,6 +981,15 @@ void TutorialGuide::tick() {
   }
   if (busy) {
     return;
+  }
+  // A held OK's event (mitcad#3862) once the value typed just before it is
+  // in the panel's state.
+  if (m_commitEventPending && !(m_host.panelBusy && m_host.panelBusy())) {
+    m_commitEventPending = false;
+    emitCommitHeld();
+    if (!m_active) {
+      return; // a listener of its event ended the step
+    }
   }
   switch (m_step.done) {
   case GuideStep::Done::Finished: break; // commandFinished
@@ -1036,17 +1134,29 @@ void TutorialGuide::placeCallout(const QRect& target) {
     // room right or below, and the left one clamped back over its icons).
     // Each is kept in the window; the first that then stays clear of the
     // target is taken, else the one that covers the least of it.
+    // A panel's OK (mitcad#3862): beside the whole panel, so that the
+    // callout covers neither OK nor the inputs and Cancel the learner
+    // still uses; covering a part of the panel counts less than covering
+    // OK itself.
+    const QRect clear = m_host.calloutClear ? m_host.calloutClear(m_step, target).united(target) : target;
     const QPoint candidates[] = {
-        QPoint(target.right() + kGap, target.top()),
-        QPoint(target.left(), target.bottom() + kGap),
-        QPoint(target.left(), target.top() - kGap - size.height()),
-        QPoint(target.left() - kGap - size.width(), target.top()),
+        QPoint(clear.right() + kGap, target.top()),
+        QPoint(target.left(), clear.bottom() + kGap),
+        QPoint(target.left(), clear.top() - kGap - size.height()),
+        QPoint(clear.left() - kGap - size.width(), target.top()),
+    };
+    const auto coveredArea = [&size](const QPoint& placed, const QRect& area) {
+      const QRect covered = QRect(placed, size).intersected(area);
+      return covered.isEmpty() ? qint64(0) : qint64(covered.width()) * covered.height();
     };
     qint64 leastCovered = -1;
     for (const QPoint& candidate : candidates) {
       const QPoint placed = guideKeptIn(candidate, size, window->size());
-      const QRect covered = QRect(placed, size).intersected(target);
-      const qint64 area = covered.isEmpty() ? 0 : qint64(covered.width()) * covered.height();
+      const qint64 onTarget = coveredArea(placed, target);
+      // The target's own pixels first; the rest of the clear area after.
+      const qint64 area = clear == target ? onTarget
+                                          : onTarget * (qint64(clear.width()) * clear.height() + 1) +
+                                                coveredArea(placed, clear);
       if (leastCovered < 0 || area < leastCovered) {
         leastCovered = area;
         at = placed;
@@ -1217,6 +1327,12 @@ bool TutorialGuide::holdsBack(QWidget* widget, const QMouseEvent& mouse, QString
     }
     return !m_step.navigation;
   }
+  // The Show eye of the row a selection step asks for (mitcad#3802): held
+  // back, panels open or not; the row's name and the other rows stay free.
+  if (!m_holding && onTargetEye(widget, mouse)) {
+    *place = QStringLiteral("browserDock");
+    return true;
+  }
   for (const QWidget* w = widget; w != nullptr && w != window; w = w->parentWidget()) {
     const QString name = w->objectName();
     if (name == QLatin1String("browserDock")) {
@@ -1230,6 +1346,12 @@ bool TutorialGuide::holdsBack(QWidget* widget, const QMouseEvent& mouse, QString
     }
   }
   return false;
+}
+
+bool TutorialGuide::onTargetEye(QWidget* widget, const QMouseEvent& mouse) const {
+  return m_active && mouse.button() == Qt::LeftButton && m_step.target == GuideStep::Target::Browser &&
+         m_step.done == GuideStep::Done::Pick && m_host.browserTargetEye &&
+         m_host.browserTargetEye(m_step, widget, mouse.globalPosition().toPoint());
 }
 
 bool TutorialGuide::eventFilter(QObject* watched, QEvent* event) {
@@ -1288,6 +1410,14 @@ bool TutorialGuide::eventFilter(QObject* watched, QEvent* event) {
       qInfo().noquote() << (m_holding ? QStringLiteral("Guide: input held back on %1 during the hold after step %2")
                                       : QStringLiteral("Guide: input held back on %1 during step %2"))
                                          .arg(place, m_step.id);
+    }
+    if (!m_holding && onTargetEye(widget, *mouse)) {
+      // The target row's eye (mitcad#3802): each press and double-click,
+      // its visibility and the selection left as they were.
+      qInfo().noquote() << QStringLiteral("Guide: step %1 Show eye of its target row held back (%2)")
+                               .arg(m_step.id, event->type() == QEvent::MouseButtonDblClick
+                                                   ? QStringLiteral("double-click")
+                                                   : QStringLiteral("press"));
     }
     showNote(tr("Held back during this tutorial step."));
     emitHeld(place,

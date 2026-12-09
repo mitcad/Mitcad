@@ -1,0 +1,38 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The fine pitches of optics in the ISO metric thread table (mitcad#3869), modelled: a rod of Ø42 10 long (Sketch1 F1, Extrude1 F2) with M42x1 6g over its round face (Thread1 F3), and a 70 x 70 x 10 block (Sketch2 F4, Extrude2 F5) with an M50x0.75 6H tapped hole through it at (95, 0) (Hole1 F6). The design is saved here; optics_fine_threads_reopened.json drives it."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 42},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"body": "F2.b0", "volume": 13854.423602330988}},
+
+  {"comment": "The groove of the basic profile comes off the rod: per millimetre 2 pi rc A / P, A = 9/16 x 5H/8 x P the groove's section and rc = d/2 - 5H/8 + 0.320750 P its centroid's radius (the same formula gives f1_thread.json's M10x1.5 volume): 39.750977 per millimetre for P 1."},
+  {"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
+    "thread": {"designation": "M42x1", "class": "6g"}, "modeled": true}},
+  {"expect": {"feature": "Thread1", "status": "ok", "body": "F2.b0", "volume": 13456.91383093486, "tolerance": 2e-4,
+    "has_face": "F3:thread(F2:side(c1))"}},
+
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [60, -35], "width": 70, "height": 70},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F4", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"body": "F5.b0", "volume": 49000}},
+
+  {"comment": "The tapped hole is bored at the minor diameter D1 = 50 - 5H/4 = 49.188101 and the thread takes the teeth's spaces up to the major diameter: per millimetre 2 pi rc A / P with A = 7/16 x 5H/8 x P the external tooth's section and rc = D/2 - 5H/8 + 0.206197 P: 27.617362 per millimetre for P 0.75 (geometry/tests/test_thread.cpp's nut_hole_per_mm)."},
+  {"cmd": "add_feature", "def": {"type": "hole",
+    "placement": {"type": "face", "body": "F5.b0", "face": "F5:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})",
+                  "points": [[95, 0, 10]]},
+    "diameter": 49.2, "extent": {"type": "through_all"},
+    "thread": {"designation": "M50x0.75", "class": "6H", "modeled": true}}},
+  {"expect": {"feature": "Hole1", "status": "ok", "body": "F5.b0", "volume": 29721.35894796361, "tolerance": 2e-4,
+    "has_face": "F6:thread(F6:hole0.wall)"}},
+
+  {"comment": "The threads query gives each with the table's designation, diameters and pitch."},
+  {"expect": {"query": {"query": "threads"}, "result": [
+    {"feature": "F3", "face": "F2:side(c1)", "designation": "M42x1", "class": "6g", "modeled": true, "internal": false,
+     "major_diameter": 42, "pitch": 1},
+    {"feature": "F6", "face": "F6:hole0.wall", "designation": "M50x0.75", "class": "6H", "modeled": true,
+     "internal": true, "major_diameter": 50, "minor_diameter": 49.18810118395209, "pitch": 0.75}]}}
+]

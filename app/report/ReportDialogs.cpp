@@ -41,6 +41,7 @@
 
 #include "framework/GlassCard.hpp"
 #include "framework/Icons.hpp"
+#include "framework/NoticeLevel.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
 #include "framework/UiSizes.hpp"
@@ -731,6 +732,34 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   tiles->setColumnStretch(0, 1);
   tiles->setColumnStretch(1, 1);
   attach->addLayout(tiles);
+  // A region's screenshot that came out empty (mitcad#3961): said in the
+  // warning's box under the tiles, with Try Again, instead of attaching it.
+  m_emptyRow = new QWidget(this);
+  m_emptyRow->setObjectName(QStringLiteral("feedbackScreenshotEmpty"));
+  auto* emptyLayout = new QHBoxLayout(m_emptyRow);
+  emptyLayout->setContentsMargins(0, 0, 0, 0);
+  emptyLayout->setSpacing(8);
+  const QString emptyMessage =
+      tr("The screenshot came out empty, so it is not attached. Try again, or send the report without it.");
+  auto* emptyText = new QLabel(noticeHtml(NoticeLevel::Warning, emptyMessage, palette()), m_emptyRow);
+  emptyText->setObjectName(QStringLiteral("feedbackScreenshotEmptyText"));
+  emptyText->setTextFormat(Qt::RichText);
+  emptyText->setWordWrap(true);
+  emptyText->setAccessibleName(noticeLevelText(NoticeLevel::Warning, emptyMessage));
+  setWarningStyleSheet(emptyText, QStringLiteral("color: %1; background: %2; padding: 4px; border-radius: 3px;"),
+                       ColorRole::WarningFill);
+  emptyLayout->addWidget(emptyText, 1);
+  auto* again = new QPushButton(tr("Tr&y Again"), m_emptyRow);
+  again->setObjectName(QStringLiteral("feedbackRegionAgain"));
+  again->setToolTip(tr("Drag over the region again; the form keeps what you wrote"));
+  again->setAutoDefault(false);
+  emptyLayout->addWidget(again, 0, Qt::AlignTop);
+  connect(again, &QPushButton::clicked, this, [this] {
+    qInfo().noquote() << QStringLiteral("Feedback: Try Again for the region's screenshot");
+    emit regionAgain();
+  });
+  m_emptyRow->setVisible(false);
+  attach->addWidget(m_emptyRow);
   // The screenshot's crop view under the tiles while Screenshot is on.
   m_viewRow = new QWidget(this);
   auto* viewLayout = new QHBoxLayout(m_viewRow);
@@ -1222,6 +1251,19 @@ void FeedbackDialog::showRoute() {
       logPlace(QStringLiteral("Feedback Send Without an Account"), without, without->rect());
     }
   });
+}
+
+void FeedbackDialog::setScreenshot(const QImage& screenshot, bool empty) {
+  m_view->setImage(screenshot);
+  m_screenshot->setEnabled(!screenshot.isNull());
+  m_screenshot->setChecked(!screenshot.isNull() && !empty);
+  m_emptyRow->setVisible(empty && m_start == FeedbackStart::Region);
+  fitHeight(this);
+  if (empty) {
+    qInfo().noquote() << QStringLiteral("Feedback screenshot came out empty: not attached, Try Again offered");
+  } else {
+    qInfo().noquote() << QStringLiteral("Feedback screenshot %1x%2").arg(screenshot.width()).arg(screenshot.height());
+  }
 }
 
 Feedback FeedbackDialog::feedback() const {

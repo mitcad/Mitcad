@@ -73,6 +73,8 @@ public:
   // The History list's height for its buttons and all its rows (a Floating
   // card's content height); the strip's height otherwise.
   int listContentHeight() const;
+  // The History list's marker is pressed and dragged (mitcad#3799).
+  bool listMarkerDragging() const;
 
   void rebuild(const DocumentSnapshot& snapshot);
   // The components' bands, the History list's bars and the search results'
@@ -225,6 +227,11 @@ signals:
   // The History list's rows changed in number or folding: its height for
   // them changed (listContentHeight).
   void listHeightChanged();
+  // The History list's marker pressed (`held` true) and its drag ended,
+  // released or taken by a modal dialog (false, after markerDragFinished):
+  // the window holds the list's place meanwhile (mitcad#3799,
+  // FloatingLayout::holdLeftColumn). Not for the strip's marker.
+  void listMarkerHeld(bool held);
 
 protected:
   void changeEvent(QEvent* event) override;

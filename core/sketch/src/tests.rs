@@ -988,6 +988,7 @@ fn a_seeded_offset_corner_of_a_line_and_an_arc_lies_on_both() {
         shifts: Vec::new(),
         pair: None,
         symmetric: false,
+        keep_construction: false,
         point_aliases: Default::default(),
     }];
     let at = |entities: &[Entity], id: EntityUid| match entities
@@ -1073,6 +1074,7 @@ fn a_seeded_tangent_offset_corner_lies_where_the_line_touches_the_arc() {
         shifts: Vec::new(),
         pair: None,
         symmetric: false,
+        keep_construction: false,
         point_aliases: Default::default(),
     }];
     let point = |entities: &[Entity], id: EntityUid| match entities
@@ -1171,6 +1173,7 @@ fn a_seeded_corner_of_two_arcs_of_one_circle_stays_on_the_circle() {
         shifts: Vec::new(),
         pair: None,
         symmetric: false,
+        keep_construction: false,
         point_aliases: Default::default(),
     }];
     let point = |entities: &[Entity], id: EntityUid| match entities
@@ -1253,6 +1256,7 @@ fn tangent_corners_of_offsets_are_those_whose_sources_touch_by_definition() {
         shifts: Vec::new(),
         pair: None,
         symmetric: false,
+        keep_construction: false,
         point_aliases: Default::default(),
     };
     let held = |b: &[Binding]| -> Vec<(u32, u32, u32, u32)> {

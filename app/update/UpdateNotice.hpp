@@ -6,6 +6,11 @@
 // Later), a download's progress (Cancel) or a message (Close; Try Again
 // after an update that was not installed, mitcad#1454). Each state
 // is logged ("Update notice: ..."), the UI tests read it.
+//
+// The same notice also sits on the Updates page of Tools › Preferences
+// (mitcad#3838, Placement::Page): its text over its buttons, so that it
+// fits the page, and logged as "Update notice in Preferences (<state>):
+// ...", so that the bars' lines stay as they were.
 
 #include <QString>
 #include <QWidget>
@@ -22,7 +27,11 @@ class UpdateNotice : public QWidget {
   Q_OBJECT
 
 public:
-  explicit UpdateNotice(QWidget* parent = nullptr);
+  // Where the notice is: a window's bar under the toolbar (one row), or the
+  // Updates page of Preferences (the text over the buttons).
+  enum class Placement { Bar, Page };
+
+  explicit UpdateNotice(QWidget* parent = nullptr, Placement placement = Placement::Bar);
 
   // A newer release; `installable`: Install, else the release page only;
   // `skippable`: Skip This Version (not for a release without a download
@@ -54,6 +63,8 @@ signals:
 private:
   void present(const QString& state, const QString& html);
 
+  // "Update notice" in a bar, "Update notice in Preferences" on the page.
+  QString m_logName;
   QLabel* m_icon = nullptr; // the update icon, or the message's level's (mitcad#1040)
   QLabel* m_text = nullptr;
   QProgressBar* m_progress = nullptr;

@@ -31,10 +31,11 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::annotate_def::{PenPattern, PenWidth, SheetNote, SketchItem, ViewAnnotation};
+use super::annotate_def::{PenPattern, PenWidth, SheetNote, SketchItem, ViewAnnotation, ViewPick};
 pub use super::local_boundary::BoundaryShape;
 use super::local_boundary::{self, BOUNDARY_JOIN};
 pub use super::review_def::SubjectScope;
+pub use super::section_path::{SectionPath, SectionPathKind};
 use super::template_def::{Revision, SheetTemplate};
 use super::{
     BoundarySide, LocalCut, Orientation, P2, Projection, SheetSize, ViewSpec, boundary_outline,
@@ -180,6 +181,10 @@ pub struct DrawingDefaults {
 /// How far a section's letter stands behind its arrow by default, paper
 /// mm (mitcad#3466: [`DrawingDefaults::letter_gap`]).
 pub const LETTER_GAP: f64 = 1.5;
+/// How far a section line runs on past the cut at each end to its arrow
+/// by default, paper mm: where [`DrawingView::arrow_offsets`] are measured
+/// from (mitcad#3954).
+pub const ARROW_REACH: f64 = 6.0;
 /// The most a drawing's center reach and letter gap take, paper mm
 /// (mitcad#3466).
 pub const MAX_DEFAULT_REACH: f64 = 100.0;
@@ -368,6 +373,13 @@ pub struct DrawingView {
     /// zero.
     #[serde(default, skip_serializing_if = "no_letter_offsets")]
     pub letter_offsets: [P2; 2],
+    /// A section view's two arrows on its parent's cutting line moved by
+    /// hand (mitcad#3954): how far each stands from its place
+    /// ([`ARROW_REACH`] past the cut) along its own end leg, sheet mm, away
+    /// from the view positive, the first at the line's start; its letter
+    /// follows it. Not a section's: both zero. The cut stays as it is.
+    #[serde(default, skip_serializing_if = "no_arrow_offsets")]
+    pub arrow_offsets: [f64; 2],
     /// What a base view (or a section without a parent) shows; the whole
     /// design (or component) when left out, which only a design file
     /// written before mitcad#1293 has: such a view is pinned to the bodies
@@ -595,6 +607,10 @@ fn no_letter_offsets(offsets: &[P2; 2]) -> bool {
     *offsets == [[0.0; 2]; 2]
 }
 
+fn no_arrow_offsets(offsets: &[f64; 2]) -> bool {
+    *offsets == [0.0; 2]
+}
+
 /// What a view is and where it looks from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -633,6 +649,12 @@ pub enum ViewKind {
         /// the whole plane, marked across the whole parent.
         #[serde(default, skip_serializing_if = "is_false")]
         bounded: bool,
+        /// Its cutting line's legs when it has more than one (mitcad#3954:
+        /// an offset or an angled section); `origin` is then its first
+        /// corner, `normal` its first leg's and `span` its corners' run
+        /// along the line. None: a straight line, as always.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<SectionPath>,
     },
     Detail {
         parent: u32,
@@ -1090,6 +1112,28 @@ pub struct LocalSection {
     /// (its `sides` a copy).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sketch: Vec<u32>,
+    /// What its depth is measured to, when the model sets it (mitcad#3854):
+    /// an edge, an axis or a hole's centre picked on another view. Its
+    /// plane then lies through that, square to the view, and follows the
+    /// model; `depth` is kept for when the reference is given up, and cuts
+    /// while the reference is lost. None: `depth` from the front.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_from: Option<LocalDepthRef>,
+}
+
+/// What a local section's depth is measured to (mitcad#3854): model
+/// topology (`pick`: an edge whose points all lie at one depth in the
+/// local section's view, a circle's or an arc's centre, a point of an
+/// edge, or a round face's axis lying across the view) picked on the view
+/// `view` of the same sheet. That view shows what the local section's view
+/// shows (both come from the same base view) and looks across its
+/// direction, so the depth is seen there; the reference is kept by its
+/// topological names, so it follows the model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalDepthRef {
+    pub view: u32,
+    pub pick: ViewPick,
 }
 
 /// The fewest corners of a local section's boundary.
@@ -1236,10 +1280,13 @@ impl LocalSection {
             BoundaryShape::Straight => Vec::new(),
             _ => self.boundary_sides(),
         };
+        // A reference's level is worked out where the model is known
+        // (mitcad#3854, the API's evaluation of the views).
         LocalCut {
             boundary: self.outline(),
             depth: self.depth,
             sides,
+            level: None,
         }
     }
 }
@@ -1916,6 +1963,8 @@ impl DrawingSheet {
             .into_iter()
             .find(|v| !matches!(v.kind, ViewKind::Detail { .. }))
             .ok_or_else(|| format!("view {id} enlarges no view"))?;
+        // A cutting line of more than one leg (mitcad#3954): its legs.
+        let mut section_path = None;
         let section = match &seen.kind {
             ViewKind::Section {
                 parent,
@@ -1923,12 +1972,19 @@ impl DrawingSheet {
                 normal,
                 span,
                 bounded,
+                path,
                 ..
             } => {
+                if let (Some(path), Some(parent)) = (path, parent) {
+                    let (parent_eye, _) = self.axes(*parent)?;
+                    section_path = Some(path.cut(*origin, *normal, parent_eye, *bounded)?);
+                }
                 // A section limited to its line: the strip of the plane
                 // along the line on its parent (mitcad#2479), the line
-                // running as `section_plane` measures `span`.
+                // running as `section_plane` measures `span`. A path has
+                // its own ends.
                 let bound = match (*bounded, parent, span) {
+                    _ if section_path.is_some() => None,
                     (true, Some(parent), Some([from, to])) => {
                         let (parent_eye, _) = self.axes(*parent)?;
                         unit(cross(*normal, parent_eye)).map(|along| super::CutBound {
@@ -1970,6 +2026,7 @@ impl DrawingSheet {
             // shows are known (mitcad#3135).
             uncut: Vec::new(),
             local,
+            section_path,
         })
     }
 
@@ -2042,6 +2099,23 @@ impl DrawingSheet {
                     return Err(format!("{at}: a letter's place is two numbers"));
                 }
             }
+            // A section's arrows moved along their end legs (mitcad#3954).
+            if view.arrow_offsets != [0.0; 2] {
+                if !matches!(view.kind, ViewKind::Section { .. }) {
+                    return Err(format!(
+                        "{at}: only a section view has arrows on a cutting line"
+                    ));
+                }
+                if !view
+                    .arrow_offsets
+                    .iter()
+                    .all(|v| v.is_finite() && *v >= -ARROW_REACH - 1e-9)
+                {
+                    return Err(format!(
+                        "{at}: a section's arrow stands at the end of its cut or beyond it"
+                    ));
+                }
+            }
             if let Some(explode) = &view.explode {
                 if !matches!(
                     view.kind,
@@ -2091,12 +2165,25 @@ impl DrawingSheet {
                     span,
                     letter,
                     bounded,
+                    path,
                     ..
                 } => {
                     if *bounded && (parent.is_none() || span.is_none()) {
                         return Err(format!(
                             "{at}: a section limited to its line has its line on a parent view"
                         ));
+                    }
+                    // A cutting line of more than one leg (mitcad#3954) is
+                    // drawn on its parent.
+                    if let Some(path) = path {
+                        let Some(parent) = parent else {
+                            return Err(format!(
+                                "{at}: a section line of more than one leg is drawn on a parent view"
+                            ));
+                        };
+                        let (eye, _) = self.axes(*parent)?;
+                        path.cut(*origin, *normal, eye, *bounded)
+                            .map_err(|e| format!("{at}: {e}"))?;
                     }
                     let length = dot(*normal, *normal).sqrt();
                     if !(origin.iter().all(|v| v.is_finite()) && (length - 1.0).abs() < 1e-6) {
@@ -2183,6 +2270,13 @@ impl DrawingSheet {
             }
             for (k, local) in view.local_sections.iter().enumerate() {
                 local.check().map_err(|e| format!("{at}: {e}"))?;
+                // Its depth's reference (mitcad#3854) on another view.
+                if local.depth_from.as_ref().is_some_and(|r| r.view == view.id) {
+                    return Err(format!(
+                        "{at}: a local section's depth is picked on another view, one that \
+                         looks across it"
+                    ));
+                }
                 if view.local_sections[..k].iter().any(|l| l.overlaps(local)) {
                     return Err(format!("{at}: its local sections overlap"));
                 }

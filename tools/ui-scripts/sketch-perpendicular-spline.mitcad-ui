@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Perpendicular of a line and a spline (mitcad#3902) on
+# sketch-perpendicular-spline.json's Sketch1: the spline c5 on fixed control
+# points, (0, 10) at its middle and (-10.9375, 6.25) a quarter along, and
+# the line c8 from p6, held on the spline near (6, 8.9), to the fixed p7
+# (0, -15); 1 degree of freedom.
+#   1. Perpendicular (Shift+R), the line, then the spline: one
+#      perpendicular, no degree of freedom left.
+#   2. The line turns about p7 until it is at right angles to the spline at
+#      p6: p6 at the spline's top (0, 10).
+#   3. The constraint's symbol shows; one undo step takes it away.
+# The clicks stay within x -30..30 mm, y -25..25 mm: the free part of the
+# view after the fit. Run by tools/ui-sketch-perpendicular-spline-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-log '^Sketch Sketch1: 1 DOF$'
+key F6
+wait-idle
+capture-undo-depth baseline
+
+# 1. The tool, the line's middle, then the spline a quarter along.
+mark
+key shift+r
+wait-log '^Sketch tool Perpendicular$'
+sketch-click 3 -3
+sketch-click -10.9375 6.25
+wait-log '^Added constraint perpendicular k[0-9]+ on c8, c5$'
+wait-log '^Sketch Sketch1: 0 DOF, fully constrained$'
+expect-no-log 'Perpendicular not added|does not take|pick a line'
+key Escape
+wait-idle
+
+# 2. At right angles at the spline's top.
+capture-model-number startX '{"query":"sketch","uid":"F1"}' entities.5.at.0
+expect-near ${startX} 0 0 0.000001
+capture-model-number startY '{"query":"sketch","uid":"F1"}' entities.5.at.1
+expect-near ${startY} 10 0 0.000001
+
+# 3. Its symbol, and one undo step.
+wait-log '^Constraint k[0-9]+ glyph at [0-9]+,[0-9]+ \(perpendicular by c8\)$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-perpendicular-spline.png'
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-log '^Sketch Sketch1: 1 DOF$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

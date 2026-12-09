@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# Show Autoselect after sketching (mitcad#3797; Preferences › Sketch,
+# settings sketch/showAutoselectAfterSketching, on by default), on
+# autoselect-after-sketching.json (Sketch1 F1 with a rectangle left of the
+# origin, Sketch2 F2 with one right of it, both unused):
+#   1. On (the default): the design opens with Autoselect offering
+#      Sketch2's groups and nothing selected; Sketch2 edited and finished:
+#      offered again, still nothing selected.
+#   2. Turned off in Preferences: Autoselect goes at once; Sketch2 edited
+#      and finished: no Autoselect, nothing selected.
+#   3. Extrude starts as before (Manual Profile Selection off, its
+#      default: Sketch2's outline taken by Extrude itself); Manual Profile
+#      Selection turned on empties Profiles; Sketch2's area clicked, 10 mm,
+#      OK.
+#   4. The next new Extrude starts with Manual Profile Selection on, as the
+#      OK before remembered it: Sketch1 held, none of its areas taken; its
+#      area clicked, 10 mm, OK.
+#   5. Both undone: still no Autoselect; Sketch2's area clicked with no
+#      command is selected. Turned on again in Preferences: Autoselect
+#      offers Sketch2's groups at once and the area clicked stays the
+#      selection.
+# Preferences is a dialog on Windows and Linux (applied with OK). Return
+# (OK) is pressed in the empty search field (mitcad#2187). A window high
+# enough that Extrude's panel does not scroll (mitcad#3642).
+# Run by tools/ui-autoselect-after-sketching-test.sh in the Floating and the
+# Docked layout.
+window-resize 1280 1060
+expect-ever 'View area'
+# Extrude's remembered Manual Profile Selection off, as a new user has it
+# (the run in the other layout left it on).
+set-setting commands/solid.extrude/manual_profiles off
+wait-idle
+command view.fit
+wait-idle
+
+# 1. On: offered, nothing selected.
+expect-ever '^Autoselect offered: drawn 1, all 1$' 20
+expect-selection 0 0
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 ' 20
+wait-log '^Autoselect hidden$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-log '^Autoselect offered: drawn 1, all 1$' 20
+wait-idle
+expect-selection 0 0
+
+# 2. Off: Autoselect goes at once and does not come back after a sketch.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget showAutoselectAfterSketching
+expect-widget-property showAutoselectAfterSketching checked true
+key space
+expect-widget-property showAutoselectAfterSketching checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: show Autoselect after sketching off$'
+wait-log '^Show Autoselect after sketching off: Autoselect hidden$'
+wait-log '^Autoselect hidden$'
+expect-setting sketch/showAutoselectAfterSketching false
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 ' 20
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-selection 0 0
+expect-no-log '^Autoselect offered'
+
+# 3. Extrude as before; Manual Profile Selection turned on, an area clicked.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+mark
+click-logged '^Panel Extrude input manual_profiles at '
+wait-log '^Extrude Manual Profile Selection on: Profiles hold 0 of F2$'
+wait-idle
+mark
+click-pick 'profile F2/'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added extrude [(]New Body[)]' 30
+wait-idle
+expect-model-bodies 1 2000
+expect-no-log '^Autoselect offered'
+
+# 4. The next new Extrude: Manual Profile Selection remembered on.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Panel Extrude manual_profiles: remembered on$'
+wait-log '^Extrude Sketch: F1, its areas left for clicks$'
+wait-idle
+expect-no-log '^Extrude Profiles: 1 profile'
+mark
+click-pick 'profile F1/'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added extrude [(]New Body[)]' 30
+wait-idle
+expect-model-bodies 2 4000
+expect-no-log '^Autoselect offered'
+
+# 5. Both undone: no Autoselect while off; a clicked area is selected; on
+#    again, offered at once with the selection kept.
+mark
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-model-bodies 0 0
+expect-no-log '^Autoselect offered'
+idle-pick-places
+click-pick 'profile F2/'
+expect-selection 1 1
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget showAutoselectAfterSketching
+expect-widget-property showAutoselectAfterSketching checked false
+key space
+expect-widget-property showAutoselectAfterSketching checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: show Autoselect after sketching on$'
+wait-log '^Autoselect offered: drawn 1, all 1$'
+wait-log '^Show Autoselect after sketching on: Autoselect shown$'
+expect-setting sketch/showAutoselectAfterSketching true
+wait-idle
+expect-selection 1 1
+expect-never 'OCCT view event failed|Recompute failed'

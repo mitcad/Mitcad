@@ -127,12 +127,23 @@ Selection CommandSession::suggestedObjects(const QJsonObject& choice) const {
 void CommandSession::setOperation(const QString& operation, const Selection& objects, bool react) {
   const bool changedOperation = m_state.choice(kOperation) != operation;
   m_state.setChoice(kOperation, operation);
-  if (slotOf(kObjects).has_value()) {
+  const bool hasObjects = slotOf(kObjects).has_value();
+  if (hasObjects) {
     m_state.setItems(kObjects, objects);
+    // The words of the bodies there before go with them (mitcad#3823): a
+    // body taken in place of another is never shown by the other's name,
+    // also when the count stays the same.
+    m_state.setItemWords(kObjects, {});
     logSelection(kObjects);
   }
   if (react && changedOperation && m_def.autoOperationApplied) {
     m_def.autoOperationApplied(m_state, m_host);
+  }
+  if (hasObjects) {
+    // The bodies the model chose (added, replaced, cleared, or the user's
+    // brought back by a flip's retry) named as picks are (mitcad#3823): by
+    // their Browser names, the kind only while a name is not known yet.
+    listItems();
   }
   if (m_presenter) {
     m_presenter->refresh(m_state);

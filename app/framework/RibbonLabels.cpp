@@ -73,6 +73,8 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     // Weld symbols (mitcad#2350).
     {"drawing.weld", QT_TRANSLATE_NOOP("RibbonLabel", "Weld")},
     {"drawing.propose_welds", QT_TRANSLATE_NOOP("RibbonLabel", "Propose")},
+    // Edge break symbols (mitcad#3793).
+    {"drawing.edge_break", QT_TRANSLATE_NOOP("RibbonLabel", "Edge Break")},
     // Nesting and the cutting program (mitcad#2553).
     {"make.nest_flat_patterns", QT_TRANSLATE_NOOP("RibbonLabel", "Nest")},
     {"cut_sheet.nest", QT_TRANSLATE_NOOP("RibbonLabel", "Nest")},

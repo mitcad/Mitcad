@@ -113,6 +113,13 @@ QString label(const Choices& choices, const QString& value) {
 
 QString shownLabel(const Choices& choices, const QString& value) { return choiceText(label(choices, value)); }
 
+Choices shownChoices(Choices choices) {
+  for (auto& choice : choices) {
+    choice.second = choiceText(choice.second);
+  }
+  return choices;
+}
+
 QString number(double value) { return QString::number(value, 'g', 10); }
 
 QString degrees(double radians) { return number(std::round(radians * kDegreesPerRadian * 1e6) / 1e6); }

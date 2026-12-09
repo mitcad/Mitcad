@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Screw thread sizes from `core/model/data/threads.json`: designations
-//! such as `M10x1.5`, `M10` (the coarse pitch), `1/4-20 UNC`, `1/4-20 BSW`,
+//! such as `M10x1.5`, `M10` (the coarse pitch; ISO 261's pitches, and after
+//! them the fine pitches of optics `M42x1`, `M50x0.75`, …, mitcad#3869,
+//! and `M36x1`, mitcad#3908),
+//! `1/4-20 UNC`, `1/4-20 BSW`,
 //! `G 1/4` and `1/4-18 NPT`, with the basic dimensions of the standard's
 //! profile, in millimetres: the 60-degree profile of ISO 68-1 (ISO metric
 //! and Unified), the 55-degree Whitworth profile (BSW, BSF and the parallel
@@ -996,6 +999,128 @@ mod tests {
         assert!(lookup(ThreadStandard::IsoMetric, "M160x2").is_err());
         let sizes = sizes(ThreadStandard::IsoMetric);
         assert!(sizes.windows(2).all(|w| w[0].major < w[1].major));
+    }
+
+    #[test]
+    fn iso_metric_sizes_take_the_fine_pitches_of_optics() {
+        // mitcad#3869: M30x1 as before, and the fine pitches of lens
+        // mounts and filter threads on ISO 261's own nominal diameters,
+        // on the basic profile.
+        for (designation, d, p) in [
+            ("M30x1", 30.0, 1.0),
+            ("M42x1", 42.0, 1.0),
+            ("M42x0.75", 42.0, 0.75),
+            ("M48x0.75", 48.0, 0.75),
+            ("M50x0.75", 50.0, 0.75),
+            ("M52x0.75", 52.0, 0.75),
+            ("M55x0.75", 55.0, 0.75),
+        ] {
+            let data = lookup(ThreadStandard::IsoMetric, designation).unwrap();
+            assert_eq!(data.designation, designation);
+            assert!(
+                close(data.major, d) && close(data.pitch, p),
+                "{designation}"
+            );
+            assert!(close(data.minor, d - 1.082532 * p), "{designation}");
+            assert!(
+                close(data.pitch_diameter, d - 0.649519 * p),
+                "{designation}"
+            );
+        }
+        // Written as people write them.
+        assert_eq!(
+            lookup(ThreadStandard::IsoMetric, " m50 X 0.75 ")
+                .unwrap()
+                .designation,
+            "M50x0.75"
+        );
+        assert_eq!(
+            lookup(ThreadStandard::IsoMetric, "M42×1.0")
+                .unwrap()
+                .designation,
+            "M42x1"
+        );
+        // No other pitch and no new nominal diameter came with them.
+        for bad in [
+            "M42x0.5", "M50x1", "M45x0.75", "M49x0.75", "M58x0.75", "M62x0.75",
+        ] {
+            assert!(lookup(ThreadStandard::IsoMetric, bad).is_err(), "{bad}");
+        }
+        // The size alone is still the coarse (or first) pitch, listed
+        // first; the added pitches come last, finest last.
+        let sizes = sizes(ThreadStandard::IsoMetric);
+        for (size, first, last) in [
+            ("30", "M30x3.5", "M30x1"),
+            ("42", "M42x4.5", "M42x0.75"),
+            ("48", "M48x5", "M48x0.75"),
+            ("50", "M50x3", "M50x0.75"),
+            ("52", "M52x5", "M52x0.75"),
+            ("55", "M55x4", "M55x0.75"),
+        ] {
+            let entry = sizes.iter().find(|s| s.size == size).unwrap();
+            assert_eq!(entry.designations.first().unwrap(), first);
+            assert_eq!(entry.designations.last().unwrap(), last);
+            assert_eq!(
+                lookup(ThreadStandard::IsoMetric, &format!("M{size}"))
+                    .unwrap()
+                    .designation,
+                first
+            );
+        }
+        let m42 = sizes.iter().find(|s| s.size == "42").unwrap();
+        assert_eq!(
+            m42.designations,
+            [
+                "M42x4.5", "M42x4", "M42x3", "M42x2", "M42x1.5", "M42x1", "M42x0.75"
+            ]
+        );
+        let m50 = sizes.iter().find(|s| s.size == "50").unwrap();
+        assert_eq!(m50.designations, ["M50x3", "M50x2", "M50x1.5", "M50x0.75"]);
+    }
+
+    #[test]
+    fn iso_metric_size_36_takes_the_fine_pitch_of_1_mm() {
+        // mitcad#3908: M36x1, a large diameter at a very fine pitch, after
+        // ISO 261's pitches of size 36, on the basic profile.
+        let data = lookup(ThreadStandard::IsoMetric, "M36x1").unwrap();
+        assert_eq!(data.designation, "M36x1");
+        assert!(close(data.major, 36.0) && close(data.pitch, 1.0));
+        assert!(close(data.minor, 36.0 - 1.082532));
+        assert!(close(data.pitch_diameter, 36.0 - 0.649519));
+        assert_eq!(
+            lookup(ThreadStandard::IsoMetric, " m36 X 1.0 ")
+                .unwrap()
+                .designation,
+            "M36x1"
+        );
+        // The size alone is still the coarse pitch, listed first; the
+        // added pitch comes last. M30x1 is as it was.
+        let sizes = sizes(ThreadStandard::IsoMetric);
+        let m36 = sizes.iter().find(|s| s.size == "36").unwrap();
+        assert_eq!(
+            m36.designations,
+            ["M36x4", "M36x3", "M36x2", "M36x1.5", "M36x1"]
+        );
+        assert_eq!(
+            lookup(ThreadStandard::IsoMetric, "M36")
+                .unwrap()
+                .designation,
+            "M36x4"
+        );
+        let m30 = sizes.iter().find(|s| s.size == "30").unwrap();
+        assert_eq!(
+            m30.designations,
+            ["M30x3.5", "M30x3", "M30x2", "M30x1.5", "M30x1"]
+        );
+        // No other pitch of 36 and no new nominal diameter came with it.
+        for bad in ["M36x0.75", "M36x1.25", "M35x1", "M37x1", "M38x1"] {
+            assert!(lookup(ThreadStandard::IsoMetric, bad).is_err(), "{bad}");
+        }
+        // The custom size of the same pair is the same thread.
+        let custom = ThreadData::custom(36.0, 1.0).unwrap();
+        assert!(
+            close(custom.minor, data.minor) && close(custom.pitch_diameter, data.pitch_diameter)
+        );
     }
 
     #[test]

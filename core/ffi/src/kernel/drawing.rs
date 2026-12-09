@@ -31,6 +31,21 @@ pub mod ffi {
         uncut: Vec<usize>,
         /// `ViewSpec::local` (mitcad#3519): the view's local sections.
         local_cuts: Vec<DrawingLocalCut>,
+        /// `ViewSpec::section_path` (mitcad#3954): 0 none, 1 an offset
+        /// section (`path_along`, and its legs in `path_legs` as depth,
+        /// from and to in turn), 2 an aligned one (`path_bend`,
+        /// `path_axis`, `path_first`, `path_second`, `path_normal`,
+        /// `path_before`, `path_after`). Open ends are infinite.
+        path_kind: u8,
+        path_along: [f64; 3],
+        path_legs: Vec<f64>,
+        path_bend: [f64; 3],
+        path_axis: [f64; 3],
+        path_first: [f64; 3],
+        path_second: [f64; 3],
+        path_normal: [f64; 3],
+        path_before: f64,
+        path_after: f64,
     }
 
     /// [`mitcad_model::drawing::LocalCut`]: the boundary's corners as x, y
@@ -38,12 +53,16 @@ pub mod ffi {
     /// `side_kinds` and `side_values` (mitcad#3589): the boundary's own
     /// sides in turn, none when straight; each kind 0 a line (`from`,
     /// `to`: four values), 1 an arc (centre, radius, start, sweep: five),
-    /// 2 a cubic Bézier curve (four points: eight).
+    /// 2 a cubic Bézier curve (four points: eight). `has_level` and
+    /// `level` (mitcad#3854): its plane's place along the view's direction
+    /// set by a model reference, in place of the depth from the front.
     struct DrawingLocalCut {
         boundary: Vec<f64>,
         depth: f64,
         side_kinds: Vec<u8>,
         side_values: Vec<f64>,
+        has_level: bool,
+        level: f64,
     }
 
     /// One projected edge. `kind`: 0 sharp, 1 smooth, 2 outline; `shape`:
@@ -113,7 +132,8 @@ pub mod ffi {
 }
 
 use mitcad_model::drawing::{
-    CutFace, RoundHole, ViewCurve, ViewEdge, ViewEdgeKind, ViewProjection, ViewSpec, ViewSpline,
+    CutFace, CutPath, RoundHole, ViewCurve, ViewEdge, ViewEdgeKind, ViewProjection, ViewSpec,
+    ViewSpline,
 };
 
 pub fn view(spec: &ViewSpec) -> ffi::DrawingView {
@@ -145,7 +165,62 @@ pub fn view(spec: &ViewSpec) -> ffi::DrawingView {
         quick_chord_angle: spec.quick_chord_angle(),
         uncut: spec.uncut.clone(),
         local_cuts: spec.local.iter().map(local_cut).collect(),
+        ..section_path(spec.section_path.as_ref())
     }
+}
+
+/// A section's cutting line of more than one leg (mitcad#3954) as the
+/// bridge takes it; the rest of the view as for a straight one.
+fn section_path(path: Option<&CutPath>) -> ffi::DrawingView {
+    let mut out = ffi::DrawingView {
+        toward_eye: [0.0, 0.0, 1.0],
+        x_axis: [1.0, 0.0, 0.0],
+        hidden: false,
+        smooth: false,
+        exact: true,
+        quick: false,
+        has_section: false,
+        section_origin: [0.0; 3],
+        section_normal: [0.0, 0.0, 1.0],
+        has_section_bound: false,
+        section_along: [1.0, 0.0, 0.0],
+        section_from: 0.0,
+        section_to: 0.0,
+        deflection: 0.01,
+        quick_deviation: 0.0,
+        quick_chord_angle: 0.0,
+        uncut: Vec::new(),
+        local_cuts: Vec::new(),
+        path_kind: 0,
+        path_along: [1.0, 0.0, 0.0],
+        path_legs: Vec::new(),
+        path_bend: [0.0; 3],
+        path_axis: [0.0, 0.0, 1.0],
+        path_first: [1.0, 0.0, 0.0],
+        path_second: [1.0, 0.0, 0.0],
+        path_normal: [0.0, 0.0, 1.0],
+        path_before: 0.0,
+        path_after: 0.0,
+    };
+    match path {
+        Some(CutPath::Offset { along, legs }) => {
+            out.path_kind = 1;
+            out.path_along = *along;
+            out.path_legs = legs.iter().flat_map(|l| [l.depth, l.from, l.to]).collect();
+        }
+        Some(CutPath::Aligned(a)) => {
+            out.path_kind = 2;
+            out.path_bend = a.bend;
+            out.path_axis = a.axis;
+            out.path_first = a.first;
+            out.path_second = a.second;
+            out.path_normal = a.normal;
+            out.path_before = a.before;
+            out.path_after = a.after;
+        }
+        None => {}
+    }
+    out
 }
 
 /// A local section with its boundary's own sides (mitcad#3589).
@@ -179,6 +254,8 @@ fn local_cut(l: &mitcad_model::drawing::LocalCut) -> ffi::DrawingLocalCut {
         depth: l.depth,
         side_kinds,
         side_values,
+        has_level: l.level.is_some(),
+        level: l.level.unwrap_or(0.0),
     }
 }
 

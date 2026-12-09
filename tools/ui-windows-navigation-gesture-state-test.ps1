@@ -51,6 +51,8 @@ foreach ($chrome in @('floating', 'docked')) {
     "${chrome}: a three-finger slide orbits only where its row says so (mitcad#3398)"
   Ui-ExpectLog 'Touchpad three-finger navigation: decoded reports orbited with Orbit bound' `
     "${chrome}: a touchpad's decoded three-finger slide orbits only where its row says so (mitcad#3624)"
+  Ui-ExpectLog 'Left and right navigation: either press and release order orbited without a pick or a menu' `
+    "${chrome}: the left and the right button together orbit, pan and zoom where their row says so (mitcad#3864)"
   Ui-ExpectLog 'TestDriver: done' "${chrome}: Ctrl released before a moved click, and F4 released elsewhere"
   Ui-StopApp
 }

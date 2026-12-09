@@ -51,7 +51,8 @@ pub struct TextOutline {
     pub family: String,
     pub fallback: bool,
     /// The outlines are the ones stored with the text (its `glyphs`,
-    /// mitcad#416), its font not being installed.
+    /// mitcad#416), its font not being installed, or the design's own
+    /// outlines (mitcad#3875).
     pub stored: bool,
     pub contours: Vec<PlacedContour>,
     /// The glyph contours that could not become profile curves (their
@@ -128,11 +129,15 @@ pub fn request(text: &SketchText) -> FontRequest<'_> {
 /// height with `cap_height`: a file stores none, and they place only what
 /// the stored layout leaves to the font (the font's line spacing, an
 /// ascender or descender alignment, a text above a path). None otherwise.
+///
+/// Outlines that are the design's own ([`StoredGlyphs::own`], mitcad#3875:
+/// a `.f3d` file's letters drawn by another version of the installed
+/// font) are used whether the font is installed or not.
 pub fn stored_glyphs(text: &SketchText, font: &FontGlyphs) -> Option<FontGlyphs> {
     let stored = text
         .glyphs
         .as_ref()
-        .filter(|g| font.fallback && g.fit(text))?;
+        .filter(|g| (font.fallback || g.own) && g.fit(text))?;
     let unit = if text.cap_height && font.cap_height > 0.0 {
         1.0 / font.cap_height
     } else {
@@ -147,9 +152,101 @@ pub fn stored_glyphs(text: &SketchText, font: &FontGlyphs) -> Option<FontGlyphs>
     Some(glyphs)
 }
 
+/// A text laid out from its stored outlines with the pieces of each of
+/// their runs ([`crate::StoredGlyph::runs`], mitcad#3875) joined into one
+/// curve: a cubic B-spline through the pieces, each raised to a cubic
+/// exactly, a knot of multiplicity three where two meet. The same shape,
+/// one curve where the file has one edge. A contour whose runs do not add
+/// up to its pieces keeps them as they are.
+pub fn join_runs(outline: &mut TextOutline, stored: &StoredGlyphs) {
+    let join = |contours: &mut Vec<PlacedContour>| {
+        for c in contours {
+            let CurveId::Glyph { glyph, contour, .. } = c.id else {
+                continue;
+            };
+            let Some(runs) = stored
+                .glyphs
+                .get(glyph as usize)
+                .and_then(|g| g.runs.get(contour as usize))
+            else {
+                continue;
+            };
+            if runs.iter().map(|r| *r as usize).sum::<usize>() != c.parts.len()
+                || runs.iter().all(|r| *r == 1)
+            {
+                continue;
+            }
+            let mut parts = Vec::with_capacity(runs.len());
+            let mut at = 0;
+            for &r in runs {
+                let run = &c.parts[at..at + r as usize];
+                at += r as usize;
+                match (run, joined(run)) {
+                    ([one], _) => parts.push(one.clone()),
+                    (_, Some(curve)) => parts.push(curve),
+                    (_, None) => parts.extend(run.iter().cloned()),
+                }
+            }
+            c.parts = parts;
+        }
+    };
+    join(&mut outline.contours);
+    if let Some(unmerged) = outline.unmerged.as_mut() {
+        join(unmerged);
+    }
+}
+
+/// Lines and Bézier curves end to end as one cubic B-spline (see
+/// [`join_runs`]); None for another kind of piece.
+fn joined(run: &[Curve2]) -> Option<Curve2> {
+    let mut control: Vec<P2> = Vec::new();
+    for part in run {
+        let cubic: [P2; 4] = match part {
+            Curve2::Line { a, b } => {
+                let d = sub(*b, *a);
+                [
+                    *a,
+                    add(*a, scale(d, 1.0 / 3.0)),
+                    add(*a, scale(d, 2.0 / 3.0)),
+                    *b,
+                ]
+            }
+            Curve2::Nurbs(n) if n.weights.is_empty() && n.control.len() == n.degree + 1 => {
+                match (n.degree, &n.control[..]) {
+                    (2, [p0, p1, p2]) => [
+                        *p0,
+                        add(*p0, scale(sub(*p1, *p0), 2.0 / 3.0)),
+                        add(*p2, scale(sub(*p1, *p2), 2.0 / 3.0)),
+                        *p2,
+                    ],
+                    (3, [p0, p1, p2, p3]) => [*p0, *p1, *p2, *p3],
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        if control.is_empty() {
+            control.push(cubic[0]);
+        }
+        control.extend_from_slice(&cubic[1..]);
+    }
+    let spans = run.len();
+    let mut knots = vec![0.0; 4];
+    for k in 1..spans {
+        knots.extend([k as f64; 3]);
+    }
+    knots.extend([spans as f64; 4]);
+    Some(Curve2::Nurbs(Nurbs {
+        degree: 3,
+        control,
+        weights: Vec::new(),
+        knots,
+    }))
+}
+
 /// Stored outlines as a font whose em is the text's height (see
 /// [`stored_glyphs`]), with the vertical metrics stored with them.
-fn stored_font(stored: &StoredGlyphs) -> FontGlyphs {
+pub fn stored_font(stored: &StoredGlyphs) -> FontGlyphs {
     FontGlyphs {
         family: stored.font.clone(),
         fallback: false,
@@ -196,11 +293,13 @@ pub fn to_stored(text: &SketchText, font: &FontGlyphs) -> StoredGlyphs {
                             .collect()
                     })
                     .collect(),
+                runs: Vec::new(),
             })
             .collect(),
         ascender: font.ascender * unit,
         descender: font.descender * unit,
         line_spacing: font.line_spacing * unit,
+        own: false,
     }
 }
 
@@ -663,6 +762,53 @@ pub fn layout(
     points: &BTreeMap<EntityUid, P2>,
     curves: &BTreeMap<EntityUid, Curve2>,
 ) -> Result<TextOutline, String> {
+    let chars: Vec<char> = text.text.chars().collect();
+    let (placements, line_count) = placements(text, glyphs, points, curves)?;
+    placed_outline(text, glyphs, &chars, placements, line_count)
+}
+
+/// How each character's glyph of a laid out text maps into the sketch
+/// (mitcad#3875): per character with an outline or an advance, its index
+/// in the text and the affine map `[a, b, c, d, e, f]` that takes a point
+/// `(x, y)` of the glyph (in the units of `glyphs`) to `(a x + b y + c,
+/// d x + e y + f)` in the sketch. The same placement [`layout`] gives the
+/// contours.
+pub fn glyph_frames(
+    text: &SketchText,
+    glyphs: &FontGlyphs,
+    points: &BTreeMap<EntityUid, P2>,
+    curves: &BTreeMap<EntityUid, Curve2>,
+) -> Result<Vec<(usize, [f64; 6])>, String> {
+    let (placements, _) = placements(text, glyphs, points, curves)?;
+    Ok(placements
+        .into_iter()
+        .map(|(k, place)| {
+            let o = place([0.0, 0.0]);
+            let x = place([1.0, 0.0]);
+            let y = place([0.0, 1.0]);
+            (
+                k,
+                [
+                    x[0] - o[0],
+                    y[0] - o[0],
+                    o[0],
+                    x[1] - o[1],
+                    y[1] - o[1],
+                    o[1],
+                ],
+            )
+        })
+        .collect())
+}
+
+/// Where each character of a text goes ([`layout`]): its placement, and
+/// the number of lines the text was laid out in.
+fn placements(
+    text: &SketchText,
+    glyphs: &FontGlyphs,
+    points: &BTreeMap<EntityUid, P2>,
+    curves: &BTreeMap<EntityUid, Curve2>,
+) -> Result<(Vec<(usize, Placement)>, usize), String> {
     let what = format!("t{}", text.id.0);
     let chars: Vec<char> = text.text.chars().collect();
     if glyphs.glyphs.len() != chars.len() {
@@ -937,6 +1083,17 @@ pub fn layout(
             }
         }
     }
+    Ok((placements, line_count))
+}
+
+/// The contours of a text's characters where [`placements`] put them.
+fn placed_outline(
+    text: &SketchText,
+    glyphs: &FontGlyphs,
+    chars: &[char],
+    placements: Vec<(usize, Placement)>,
+    line_count: usize,
+) -> Result<TextOutline, String> {
     let mut contours = Vec::new();
     let mut dropped = Vec::new();
     // The contours as the font gives them, kept when a glyph's strokes

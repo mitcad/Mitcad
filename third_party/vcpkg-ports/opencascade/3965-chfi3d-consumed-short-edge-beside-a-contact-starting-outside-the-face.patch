@@ -1,0 +1,89 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a short edge consumed between converging edges where a
+neighbour's contact starts outside the face (mitcad#3965).
+
+The case: patch 3939's tip made asymmetric, a prism 20 high over the
+outline -40,0 / 50,0 / 1.2,90 / 0.1,90.6 (the tip T from 1.2,90 to
+0.1,90.6 between the right side R and the left side L), the top's loop
+chamfered d across the top and d/2 down. From d = 1.5 L's contact on the
+top, at L's first vertex (T's second), lies past R's edge, outside the top:
+SplitKPart hatches it into one piece whose contact on the top starts on
+R's edge, a little along L, and whose contact on L's side starts at the
+vertex. ChFi3d_KPartCutChainToEnd took that for a contact leaving its face
+into faces that do not reach the end (a thread's groove under a chamfer)
+and cut L's bevel by R's side and T's side up to a point at the vertex:
+three pieces, the first degenerated there, so PerformFilletOnVertex took
+the corner as degenerated and threw (gp_VectorWithNullMagnitude) before
+any corner was made. d = 1.5, 2 and 3 failed with OCCT's own chamf and
+with MitCad's calls alike.
+
+- ChFi3d_KPartCutChainToEnd: not where the edge E its contact leaves its
+  face across is blended by another stripe (any stripe of the builder
+  whose spine holds E). The face beyond E is cut back there by that
+  stripe's own blend, and the corners close the end: here the piece stays
+  one, its contact on the top starting on R's edge, and patch 3939's
+  corners and consumed-stripe pass make the tip.
+
+The asymmetric tip at d = 0.5 to 3 (0.5, 0.87, 1.2, 1.3, 1.5, 2, 3), with
+chamf and mitcadchamfends, and the outline mirrored at 1.5 and 3: one
+valid solid of 10 faces each, whose volume is that of the exact
+construction (the prism cut by the half-spaces of the four bevel planes)
+within 1e-6 (before, 1.3 to 3 failed). Left as before: d = 4 and 6 fail
+at the two-bevel corner at T's first vertex (R's and T's traces on the
+top meet only outside it, past L's edge); and the curved case of the
+stress item (mitcad#3780's S4926), retried: the two-bevel corners at the
+notch's short sides fail as before (the side's contact on the top lies
+wholly past the rim's tangent edge, and the rim's and the back's traces
+cross past the back's ends).
+In the OCCT lab (case
+3965-consumed-tip-beside-a-contact-starting-outside-the-face): the shared
+set's 200 cases, 3 differ: this one,
+3939-consumed-tip-prism-chamfer-exact-volume (its asymmetric tip at 1.5,
+failed to valid) and 3638-offset-arc-join-volume (its edge order varies
+from run to run). OCCT's blend and chamfer groups: 670 the same, 37
+failing with and without the patch, 47 skipped, none changed.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 136810a6..945f8f20 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -14252,7 +14252,8 @@ static bool ChFi3d_KPartCutChainToEnd(
+   const ChFiDS_Map&                                                       EFMap,
+   const ChFiDS_Map&                                                       VFMap,
+   const double                                                            tol3d,
+-  const bool                                                              isFirst)
++  const bool                                                              isFirst,
++  const NCollection_List<occ::handle<ChFiDS_Stripe>>&                     Stripes)
+ {
+   // (Chamfers: a rounding's ends are made by the walks and corners of their
+   // own.)
+@@ -14334,6 +14335,18 @@ static bool ChFi3d_KPartCutChainToEnd(
+   const TopoDS_Face              Fo  = TopoDS::Face(DStr.Shape(P->Index(opp)));
+   const TopoDS_Face              B0  = otherFace(EFMap, E, N);
+   double                         tP = 0., tEnd = 0.;
++  // (Not where E is blended by another stripe: B0 is cut back there by that
++  // stripe's own blend, and the corners of the stripes close the end. A
++  // short edge between converging edges, all of a face's loop chamfered,
++  // the contact of one long edge's chamfer starting past the other's,
++  // mitcad#3965.)
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(Stripes); itS.More(); itS.Next())
++  {
++    if (itS.Value()->Spine() != Spine && itS.Value()->Spine()->Index(E) > 0)
++    {
++      return false;
++    }
++  }
+   // (Faces of the spine's edge only: not while a narrow face is taken with
+   // its surface unbounded, ChamferOverNarrowFace, which cuts the chamfer by
+   // the faces beyond it itself.)
+@@ -25617,7 +25630,7 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+         {
+           // (Where the contact leaves into faces beyond that do not reach
+           // the end, cut on by a chain of them.)
+-          ChFi3d_KPartCutChainToEnd(DStr, Spine, aLSD, aFull, aState, aIntf, aIntl, myEFMap, myVFMap, tolapp3d, isFirst);
++          ChFi3d_KPartCutChainToEnd(DStr, Spine, aLSD, aFull, aState, aIntf, aIntl, myEFMap, myVFMap, tolapp3d, isFirst, myListStripe);
+         }
+       }
+     }

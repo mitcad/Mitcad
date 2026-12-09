@@ -837,7 +837,8 @@ fn joint_origins(def: &FeatureDef) -> Vec<JointOrigin> {
 fn joint_origins_mut(def: &mut FeatureDef) -> Vec<&mut JointOrigin> {
     match def {
         FeatureDef::Joint(joint) => vec![&mut joint.a, &mut joint.b],
-        FeatureDef::AsBuiltJoint(joint) => joint.origin.iter_mut().collect(),
+        // With the slide's line (mitcad#3856).
+        FeatureDef::AsBuiltJoint(joint) => joint.origins_mut().collect(),
         FeatureDef::ConstraintSet(set) => set
             .rows
             .iter_mut()
@@ -988,6 +989,23 @@ pub(crate) fn turn_analysis(def: &mut AnalysisDef, ctx: &Turned<'_>) -> bool {
         // Sketch curves and edges by their ids and names (mitcad#3636): a
         // turn keeps them.
         AnalysisDef::CurvatureComb(_) => false,
+        // A Symmetry Check's plane references (mitcad#3867) turn as Draft
+        // Analysis' pull, each in its occurrence's component.
+        AnalysisDef::Symmetry(symmetry) => {
+            let mut changed = false;
+            for (i, reference) in symmetry.references.iter_mut().enumerate() {
+                let component = match symmetry.occurrences.get(i).and_then(Option::as_ref) {
+                    Some(path) => ctx
+                        .end(ComponentUid::ROOT, path)
+                        .unwrap_or(ComponentUid::ROOT),
+                    None => ComponentUid::ROOT,
+                };
+                let turned = ctx.of(component).reference(reference);
+                changed |= turned != *reference;
+                *reference = turned;
+            }
+            changed
+        }
     }
 }
 

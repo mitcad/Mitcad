@@ -812,6 +812,62 @@ void test_delete_faces() {
   // Two opposite sides leave a gap nothing closes.
   CHECK(throws_with([&] { delete_faces("F5", *block(), {side("F2", 1, 0), side("F2", 1, 2)}); },
                     "cannot be deleted"));
+
+  // mitcad#3795 (cloud report #1384): a region of a face split out by a
+  // sketch's curve, deleted. The face around lies on the same plane and
+  // closes over it: the block as it was before the split, one top face
+  // with no edge left of the curve, a valid solid; the region is no face
+  // of its own any more, and the point where it was lies on the top.
+  const std::string top = end_cap("F2", 1);
+  Tool curves;
+  curves.kind = Tool::Kind::Curves;
+  curves.regions = {circle(9, 30, 20, 5)};
+  curves.curves = {"c9"};
+  const ShapePtr ringed = split_faces("F7", *block(), {top}, curves);
+  CHECK(ringed->face_count() == 7);
+  std::string disc;
+  std::string ring;
+  for (const FaceInfo& info : face_infos(*ringed)) {
+    for (const std::string& name : info.names) {
+      if (name == top + "#0" || name == top + "#1") {
+        (near(info.area, kPi * 25.0) ? disc : ring) = name;
+      }
+    }
+  }
+  CHECK(!disc.empty() && !ring.empty());
+  if (!disc.empty() && !ring.empty()) {
+    const ShapePtr closed = delete_faces("F8", *ringed, {disc});
+    CHECK(BRepCheck_Analyzer(closed->occt()).IsValid());
+    CHECK_NEAR(volume(*closed), kBlock);
+    CHECK(closed->face_count() == 6);
+    CHECK(faces_named(*closed, disc) == 0);
+    const std::string middle = face_at(*closed, gp_Pnt(30, 20, 20));
+    CHECK(!middle.empty() && middle != disc);
+    int tops = 0;
+    for (const FaceInfo& info : face_infos(*closed)) {
+      if (has_name(info.names, middle)) {
+        ++tops;
+        CHECK(near(info.area, 60.0 * 40.0));
+        CHECK(info.surface == "plane");
+      }
+    }
+    CHECK(tops == 1);
+    // The input keeps its pieces.
+    CHECK(ringed->face_count() == 7);
+    CHECK(faces_named(*ringed, disc) == 1);
+  }
+
+  // A piece of the top split by a line across it: the other piece and the
+  // sides beside it close over it, the top one face again.
+  const ShapePtr halves =
+      split_faces("F7", *block(), {top}, Tool::of_plane(gp_Pln(gp_Pnt(20, 0, 0), gp_Dir(1, 0, 0))));
+  const ShapePtr whole = delete_faces("F8", *halves, {top + "#0"});
+  CHECK(BRepCheck_Analyzer(whole->occt()).IsValid());
+  CHECK_NEAR(volume(*whole), kBlock);
+  CHECK(whole->face_count() == 6);
+  CHECK(faces_named(*whole, top + "#0") == 0);
+  const std::string over = face_at(*whole, gp_Pnt(10, 20, 20));
+  CHECK(!over.empty() && over == face_at(*whole, gp_Pnt(50, 20, 20)));
 }
 
 void test_replace_faces() {

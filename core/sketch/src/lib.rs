@@ -170,6 +170,10 @@ pub mod datum_project;
 // Projections of the assembly around a design edited in place, linked to
 // the assembly's file, and Freeze Projection (mitcad#3496).
 pub mod assembly_projection;
+// Projection Link of projected geometry turned off and on (mitcad#3836).
+pub mod projection_link;
+#[cfg(test)]
+mod projection_link_3836_tests;
 
 /// A refusal or note of a sketch edit that names the sketch's ids
 /// (mitcad#1612, `docs/ui-conventions.md` "What a message says"): `said`
@@ -313,6 +317,10 @@ mod project_far_3422_tests;
 // (mitcad#3554).
 #[cfg(test)]
 mod text_wrap_ink_3554_tests;
+// A text drawn with the design's own outlines in place of the installed
+// font's (mitcad#3875).
+#[cfg(test)]
+mod text_own_3875_tests;
 // Geometry hanging on an offset's corner moves with it in the seed
 // (mitcad#3554).
 #[cfg(test)]
@@ -340,6 +348,33 @@ mod trim_pieces_3681_tests;
 // (mitcad#3714, GitHub mitcad/Mitcad#1288).
 #[cfg(test)]
 mod profile_area_3714_tests;
+// Printable Circle: a circle with a pointed cap for holes printed lying
+// down, its Diameter and Cap Angle driving (mitcad#3791, GitHub
+// mitcad/Mitcad#1305).
+pub mod printable_circle;
+// Offset joins a curve end to another one an active Coincident holds when
+// the two keep a point each, as at a linked projection's end (mitcad#3832,
+// GitHub mitcad/Mitcad#1336).
+pub mod offset_joins;
+#[cfg(test)]
+mod offset_joins_3832_tests;
+// A point held at a distance from a projected line's end keeps its side
+// when the line moves far (mitcad#3766).
+#[cfg(test)]
+mod followed_point_distance_3766_tests;
+// Circles and arcs tangent to derived offsets of splines and ellipses
+// (mitcad#3847, GitHub mitcad/Mitcad#1339).
+#[cfg(test)]
+mod offset_tangent_3847_tests;
+// Offset's Maintain Source Construction Mode: construction curves offset
+// as construction curves (mitcad#3835, GitHub mitcad/Mitcad#1335).
+pub(crate) mod offset_construction;
+#[cfg(test)]
+mod offset_construction_3835_tests;
+// A full circle's inside tangent distance stores the side of the line its
+// cap is on (mitcad#3971).
+#[cfg(test)]
+mod tangent_circle_cap_3971_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -1017,11 +1052,22 @@ pub enum ConstraintKind {
         #[serde(with = "curve_serde")]
         b: EntityUid,
     },
+    /// `at` (mitcad#3946): with a spline or a curve a derived offset
+    /// computes, the parameter on that curve of the place where it was
+    /// picked. Where the line and the curve share no point (an end, a fit
+    /// point, a point held on both), the right angle is kept where the line
+    /// crosses the curve nearest the curve's point at `at`, or at that point
+    /// when the line crosses the curve nowhere. Without it (older designs
+    /// and a pick from the selection) where the curve comes nearest to
+    /// crossing the line at right angles (mitcad#3902). Ignored for other
+    /// curves.
     Perpendicular {
         #[serde(with = "curve_serde")]
         a: EntityUid,
         #[serde(with = "curve_serde")]
         b: EntityUid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<f64>,
     },
     Collinear {
         #[serde(with = "curve_serde")]
@@ -1229,6 +1275,11 @@ impl ConstraintKind {
         Self::Tangent { a, b, at: None }
     }
 
+    /// A Perpendicular without a picked place (mitcad#3946).
+    pub fn perpendicular(a: EntityUid, b: EntityUid) -> Self {
+        Self::Perpendicular { a, b, at: None }
+    }
+
     /// A point at another point or on a curve.
     pub fn coincident(point: EntityUid, entity: Ref) -> Self {
         Self::Coincident {
@@ -1278,7 +1329,7 @@ impl ConstraintKind {
             Horizontal { line } | Vertical { line } => vec![c(*line)],
             HorizontalPoints { a, b } | VerticalPoints { a, b } => vec![*a, *b],
             Parallel { a, b }
-            | Perpendicular { a, b }
+            | Perpendicular { a, b, .. }
             | Collinear { a, b }
             | Equal { a, b }
             | Concentric { a, b } => vec![c(*a), c(*b)],
@@ -1482,7 +1533,9 @@ pub enum DimensionKind {
     /// The gap between a circle or arc and a line it does not cross: the
     /// distance of its centre from the line (its infinite extension) minus
     /// its radius; with `side` far (mitcad#2451), to the circle's far side:
-    /// that distance plus the radius.
+    /// that distance plus the radius; with `side` inside (mitcad#3901), for
+    /// a line that cuts the circle: the radius minus that distance, the
+    /// depth of the circle's near side across the line from its centre.
     TangentDistance {
         #[serde(with = "curve_serde")]
         circle: EntityUid,
@@ -1490,6 +1543,14 @@ pub enum DimensionKind {
         line: EntityUid,
         #[serde(default, skip_serializing_if = "TangentSide::is_outside")]
         side: TangentSide,
+        /// With `side` inside on a full circle (mitcad#3971): the side of
+        /// the line its cap is on, kept when a depth past the radius takes
+        /// the centre across the line too. Written when the dimension is
+        /// placed or its value is set; None for an arc (its middle tells)
+        /// and in a sketch stored without it (the cap away from the
+        /// centre, as before).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cap: Option<LineSide>,
     },
     /// The gap between two concentric circles or arcs (mitcad#445): the
     /// difference of their radii, on the side `b` is when it is added.
@@ -1653,6 +1714,37 @@ impl TangentSide {
             Self::Far => (true, true),
             Self::NearFar => (false, true),
             Self::Outside | Self::Inside => (false, false),
+        }
+    }
+}
+
+/// A side of a line, looking along it from its start to its end
+/// (mitcad#3971): where the cap of an inside tangent distance on a full
+/// circle is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineSide {
+    Left,
+    Right,
+}
+
+impl LineSide {
+    /// The side `q` is on of the line from `a` to `b`; None on the line.
+    pub fn of(q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<Self> {
+        let across = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+        if across > 0.0 {
+            Some(Self::Left)
+        } else if across < 0.0 {
+            Some(Self::Right)
+        } else {
+            None
+        }
+    }
+
+    pub fn other(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
         }
     }
 }
@@ -2573,6 +2665,14 @@ pub struct StoredGlyphs {
     pub descender: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub line_spacing: f64,
+    /// The design's own outlines (mitcad#3875): the letters the design
+    /// file was made with, which the installed version of the font draws
+    /// otherwise (a `.f3d` file's text, its outlines read from the file's
+    /// bodies). Used whether the font is installed or not, while they fit
+    /// the text; otherwise stored outlines stand in only for a font that is
+    /// not installed.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub own: bool,
 }
 
 /// One character's stored outline (see [`StoredGlyphs`]).
@@ -2587,6 +2687,13 @@ pub struct StoredGlyph {
     /// where the one before it ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contours: Vec<Vec<Vec<[f64; 2]>>>,
+    /// Per contour, how many of its pieces in a row make one curve
+    /// (mitcad#3875): a design's own outlines keep each of the file's
+    /// edges, a B-spline of several spans, as one curve of the text (one
+    /// face where it is extruded), its pieces joined. Empty, or a contour's
+    /// runs that do not add up to its pieces: each piece a curve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<Vec<u32>>,
 }
 
 impl StoredGlyphs {

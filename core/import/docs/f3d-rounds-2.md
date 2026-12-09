@@ -26,6 +26,7 @@ contour it stopped at:
 | the check that two contours' roundings do not intersect | the rounding along *edge* and the rounding of another edge intersect each other |
 | a corner | the geometry kernel cannot end or join the rounding at a vertex: *which corner and why* (mitcad#323, *Fillets that cannot end or join at a vertex* below) |
 | a corner built in part | the geometry kernel builds the corner at a vertex where the roundings meet only in part |
+| any failure along a chain with an edge where no ball of the radius touches both faces anywhere (the faces' surfaces offset by the radius towards the ball, planes, cylinders or spheres, do not meet; mitcad#3796, `no_ball_fits`) | the rounding along *edge* is too large: on *that edge* no ball of radius *r* touches both *face* and *face*, which lie too close together there for it (that edge the first place) |
 
 *Edge* is "edge E{…} (and N more edges of its chain)". The texts of the
 failures along edges name no vertex, as before (the import retries those

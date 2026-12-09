@@ -207,4 +207,57 @@ private:
   bool m_sliding = false;
 };
 
+// The fingers on the pad in a frame: its contacts with the tip switch on.
+inline int touchpadFingersDown(const std::vector<TouchpadContact>& contacts) {
+  return static_cast<int>(
+      std::count_if(contacts.begin(), contacts.end(), [](const TouchpadContact& contact) { return contact.tip; }));
+}
+
+// After two fingers lift, the scroll's last wheel messages may still come
+// this long (milliseconds), and the messages of the scroll's coasting no
+// further apart than kTwoFingerGapMilliseconds.
+constexpr long long kTwoFingerLiftMilliseconds = 150;
+constexpr long long kTwoFingerGapMilliseconds = 100;
+
+// The default mapping's two-finger pan on Windows (mitcad#3794, GitHub
+// mitcad/Mitcad#1312): Windows gives a precision touchpad's two-finger
+// scroll as wheel messages that a mouse wheel could send, so the touchpad's
+// own frames tell them apart. A wheel message is the two-finger scroll's
+// while exactly two fingers are down, within kTwoFingerLiftMilliseconds of
+// their lifting, or within kTwoFingerGapMilliseconds of the last message
+// taken for it (the scroll coasting on); any other one, a mouse wheel's on
+// a machine with both, is the wheel's. Times in milliseconds of one steady
+// clock.
+class TwoFingerScrollWatch {
+public:
+  // A frame of the pad: how many fingers are down.
+  void frame(int fingersDown, long long milliseconds) {
+    if (fingersDown == 2) {
+      m_two = true;
+    } else if (m_two) {
+      m_two = false;
+      m_liftedAt = milliseconds;
+      m_lifted = true;
+    }
+  }
+
+  // A wheel message now: true when it is the two-finger scroll's.
+  bool wheel(long long milliseconds) {
+    const bool afterLift = m_lifted && milliseconds - m_liftedAt <= kTwoFingerLiftMilliseconds;
+    const bool coasting = m_scrolling && milliseconds - m_lastScroll <= kTwoFingerGapMilliseconds;
+    m_scrolling = m_two || afterLift || coasting;
+    if (m_scrolling) {
+      m_lastScroll = milliseconds;
+    }
+    return m_scrolling;
+  }
+
+private:
+  bool m_two = false;
+  bool m_lifted = false;
+  long long m_liftedAt = 0;
+  bool m_scrolling = false;
+  long long m_lastScroll = 0;
+};
+
 } // namespace mitcad

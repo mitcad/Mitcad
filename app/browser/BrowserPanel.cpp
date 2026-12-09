@@ -18,7 +18,9 @@
 #include <QFontMetrics>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QAction>
 #include <QContextMenuEvent>
+#include <QLineEdit>
 #include <QHelpEvent>
 #include <QIconEngine>
 #include <QItemSelectionModel>
@@ -45,6 +47,7 @@
 #include "../framework/LengthUnits.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/PanelTree.hpp"
+#include "../framework/ParameterField.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -166,6 +169,11 @@ constexpr int kAssemblyPoseRole = Qt::UserRole + 25;
 // button), and that control's tooltip; none on other rows.
 constexpr int kLinkedControlRole = Qt::UserRole + 26;
 constexpr int kLinkedTipRole = Qt::UserRole + 27;
+// A component's or a body's row whose name may be given by a text formula
+// (mitcad#3861): its formula (empty: a literal name) and why its name is
+// not the formula's value now (empty: it is), for Rename's fx; none on
+// other rows.
+constexpr int kNameFormulaRole = Qt::UserRole + 28;
 // Every item data role of the rows, each a number of its own: two features
 // that once shared one (mitcad#1143) misread each other's values, a
 // transparent row's name painted red. A new role goes in this block and in
@@ -175,7 +183,7 @@ constexpr int kRowRoles[] = {kEyeRole,      kRadioRole, kLinkedRole,         kBi
                              kEyeIsolatedRole, kOwnerMarkRole, kComponentColorRole, kEyeParentRole,
                              kEditNameRole, kValuesRole, kOptionsRole, kIsolatedTargetRole, kSketchButtonsRole,
                              kUnselectableRole, kGeometryLinksRole, kAssemblyPoseRole, kLinkedControlRole,
-                             kLinkedTipRole};
+                             kLinkedTipRole, kNameFormulaRole};
 constexpr bool rowRolesDistinct() {
   for (std::size_t i = 0; i < std::size(kRowRoles); ++i) {
     for (std::size_t j = i + 1; j < std::size(kRowRoles); ++j) {
@@ -818,6 +826,46 @@ public:
     TreeItemDelegate::setModelData(editor, model, index);
   }
 
+  // Rename's fx (mitcad#3861): a component's or a body's rename editor has
+  // the fx button at its end, which ends the editing and opens the Formula
+  // Editor on the name's formula (`nameFormula`). Typing a name stays the
+  // default and takes a formula off. While the name is not the formula's
+  // value (it cannot be one now), the editor says why as it opens.
+  QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    QWidget* editor = TreeItemDelegate::createEditor(parent, option, index);
+    auto* line = qobject_cast<QLineEdit*>(editor);
+    const QStringList formula = index.data(kNameFormulaRole).toStringList();
+    if (line == nullptr || formula.size() != 2 || !m_nameFormula) {
+      return editor;
+    }
+    QAction* fx = line->addAction(formulaFieldIcon(*line), QLineEdit::TrailingPosition);
+    fx->setObjectName(QStringLiteral("browserNameFormula"));
+    const QString& saved = formula.at(0);
+    const QString& problem = formula.at(1);
+    fx->setToolTip(saved.isEmpty() ? BrowserPanel::tr("Name by a formula (fx)")
+                                   : BrowserPanel::tr("Edit the name's formula (fx): %1").arg(saved));
+    const QPersistentModelIndex row(index);
+    QObject::connect(fx, &QAction::triggered, line, [this, row] {
+      if (row.isValid() && m_nameFormula) {
+        m_nameFormula(row);
+      }
+    });
+    if (!problem.isEmpty()) {
+      const QString shown = BrowserPanel::tr("The name keeps its last value: %1").arg(problem);
+      line->setToolTip(shown);
+      QTimer::singleShot(0, line, [line, shown] {
+        if (line->isVisible()) {
+          QToolTip::showText(line->mapToGlobal(QPoint(0, line->height())), shown, line);
+        }
+      });
+      qDebug().noquote() << QStringLiteral("Browser rename: %1").arg(shown);
+    }
+    return editor;
+  }
+
+  // What Rename's fx calls with the row's index (BrowserTree).
+  void setNameFormula(std::function<void(const QModelIndex&)> call) { m_nameFormula = std::move(call); }
+
   QRect nameTextRect(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
     QStyleOptionViewItem opt = option;
     initStyleOption(&opt, index);
@@ -1309,6 +1357,7 @@ private:
   bool m_sketchButtons = false;                              // mitcad#3199
   QPersistentModelIndex m_sketchHover;
   int m_sketchHoverAt = -1;
+  std::function<void(const QModelIndex&)> m_nameFormula; // mitcad#3861
 };
 
 // The rows of the tree in a floating card: like a macOS sidebar, a selected
@@ -1593,6 +1642,8 @@ QString analysisIcon(const QString& type) {
          : type == QStringLiteral("thickness") ? QStringLiteral("thickness-analysis")
          // Curvature Comb (mitcad#3636).
          : type == QStringLiteral("curvature_comb") ? QStringLiteral("curvature-comb")
+         // Symmetry Check (mitcad#3867).
+         : type == QStringLiteral("symmetry") ? QStringLiteral("symmetry-check")
                                                   : QStringLiteral("section-analysis");
 }
 
@@ -1666,6 +1717,14 @@ public:
     if (chromeStyle() == ChromeStyle::Floating) {
       m_sidebar = static_cast<SidebarDelegate*>(m_delegate);
     }
+    // Rename's fx (mitcad#3861): the editor ends and the panel asks for the
+    // row's name formula.
+    m_delegate->setNameFormula([this](const QModelIndex& index) {
+      QTreeWidgetItem* item = itemFromIndex(index);
+      if (item != nullptr) {
+        m_panel.nameFormulaClicked(item);
+      }
+    });
     m_renameTimer.setSingleShot(true);
     QObject::connect(&m_renameTimer, &QTimer::timeout, this, [this] { emit m_panel.renameClicked(m_renameNode); });
     TestSync::watch(&m_renameTimer); // UI tests wait for the rename to start
@@ -3158,6 +3217,13 @@ BrowserPanel::RowPlaces BrowserPanel::rowPlaces(const QString& path) const {
   return found;
 }
 
+bool BrowserPanel::eyeAt(QTreeWidgetItem* row, const QPoint& at) const {
+  if (row == nullptr || m_tree->visualItemRect(row).isEmpty() || m_tree->itemAt(at) != row) {
+    return false;
+  }
+  return nodeOf(row).hasEye && m_tree->partsOf(row).eye.contains(at);
+}
+
 QRegion BrowserPanel::rowsRegion() const {
   QRegion region;
   const QWidget* viewport = m_tree->viewport();
@@ -4019,6 +4085,14 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
     // What the rename editor starts with (mitcad#2692, BrowserDelegate::setEditorData).
     if (!node.editName.isEmpty()) {
       item->setData(kName, kEditNameRole, node.editName);
+    }
+    // Rename's fx on a component's or a body's row (mitcad#3861): the
+    // row's name formula, if it has one.
+    const QString formulaKey = node.type == BrowserNode::Type::Component ? QStringLiteral("component:") + node.uid
+                               : node.type == BrowserNode::Type::Body    ? QStringLiteral("body:") + node.uid
+                                                                         : QString();
+    if (const auto found = m_nameFormulas.constFind(formulaKey); found != m_nameFormulas.cend()) {
+      item->setData(kName, kNameFormulaRole, found.value());
     }
   }
   m_nodes.insert(item, stored);
@@ -4938,6 +5012,15 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   const int scroll = m_tree->verticalScrollBar()->value();
 
   m_building = true;
+  // The name formulas Rename's fx offers (mitcad#3861).
+  m_nameFormulas.clear();
+  for (const DocumentSnapshot::Component& component : snapshot.components) {
+    m_nameFormulas.insert(QStringLiteral("component:") + component.uid,
+                          {component.nameFormula, component.nameProblem});
+  }
+  for (const DocumentSnapshot::Body& body : snapshot.bodies) {
+    m_nameFormulas.insert(QStringLiteral("body:") + body.uid, {body.nameFormula, body.nameProblem});
+  }
   // Occurrences moved to another parent since the last rebuild (Move to
   // Component…, a drag, their Undo and Redo) keep their rows' fold states
   // and their rows' rows' (mitcad#3632): the states move to their new paths
@@ -6106,6 +6189,7 @@ void BrowserPanel::styleAnalysisRow(QTreeWidgetItem* item, const QJsonObject& an
                        : type == QStringLiteral("interference")          ? tr("Interference")          // mitcad#2664
                        : type == QStringLiteral("thickness")             ? tr("Thickness Analysis")    // mitcad#2639
                        : type == QStringLiteral("curvature_comb")        ? tr("Curvature Comb")        // mitcad#3636
+                       : type == QStringLiteral("symmetry")              ? tr("Symmetry Check")        // mitcad#3867
                                                                          : tr("Section Analysis");
   const QIcon icon = themeIcon(analysisIcon(type));
   // A plane that cannot be found stays the error it is (mitcad#1230).
@@ -7477,6 +7561,17 @@ void BrowserPanel::startRename(const BrowserNode& node) {
 }
 
 bool BrowserPanel::cancelEditing() { return m_tree->cancelEdit(); }
+
+void BrowserPanel::nameFormulaClicked(QTreeWidgetItem* item) {
+  const BrowserNode node = nodeOf(item);
+  if (!node.isValid()) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Browser rename fx %1").arg(node.path.isEmpty() ? node.name : node.path);
+  // The editor goes without renaming; the Formula Editor opens after it.
+  m_tree->cancelEdit();
+  emit nameFormulaRequested(node);
+}
 
 QVector<BrowserNode> BrowserPanel::selectedNodes() const {
   QVector<BrowserNode> nodes;

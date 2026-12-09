@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# A Sketch Dimension committed while the sketch's read of the body geometry
+# out of the plane runs and is slow to give way (mitcad#3826), on
+# sketch-read-gives-way.json (a 60 x 40 x 20 block, Sketch2 on its top
+# face with one line from (15, 10) to (45, 10)). The test's worker gate
+# (hold-model-query) holds the read through its cancel, as a worker inside
+# one long kernel step is:
+#   1. Sketch Dimension's first look at the line starts the read (the tool
+#      picks body edges out of the plane too), held: the model is busy.
+#   2. The line picked, the value placed, Return in the value field
+#      commits the dimension: the read is asked to give way and the window
+#      waits for it with its events running, so the driver's next steps
+#      run meanwhile (before, the window stood still until the worker
+#      stopped, here never).
+#   3. The read let go: it ends cancelled, the dimension is added once, in
+#      one undo step. The wrapper checks that no item of the cancelled read
+#      was taken.
+# Run by tools/ui-sketch-read-gives-way-test.sh.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)'
+key F6
+wait-idle
+capture-undo-depth baseline
+
+# 1. The read started by the tool's first look, held.
+mark
+hold-model-query true
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click-now 30 10
+wait-log '^Computing body geometry started$' 20
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+expect-model-busy true
+
+# 2. The value placed and accepted: the read gives way, the window runs on.
+sketch-click-now 30 4
+wait-log '^Sketch value editor at ' 10
+key-now Return
+wait-log '^Computing body geometry: gives way after [0-9]+ ms$' 20
+wait-log '^Computing body geometry: waits to give way$' 10
+expect-model-busy true
+
+# 3. The read let go: cancelled, the dimension added once.
+hold-model-query false
+wait-log '^Computing body geometry cancelled after ' 20
+wait-log '^Added dimension ' 20
+wait-idle 30
+expect-undo-depth ${baseline} 1
+mark
+key Escape
+wait-idle

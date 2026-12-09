@@ -413,7 +413,7 @@ void ReportCenter::refreshFeedbackForm() {
   m_feedbackForm->setCloud(feedbackCloud());
 }
 
-void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackStart start) {
+void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackStart start, bool screenshotEmpty) {
   // A region's form (mitcad#2616) replaces a form left open: the form does
   // not block the window (mitcad#2626), so F9 can come while it shows.
   if (!m_feedbackForm.isNull()) {
@@ -470,6 +470,12 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setModal(false);
   m_feedbackForm = dialog;
+  if (screenshotEmpty) {
+    // A region's picture that shows nothing (mitcad#3961): not attached;
+    // the form says so and offers Try Again.
+    dialog->setScreenshot(screenshot, true);
+  }
+  connect(dialog, &report::FeedbackDialog::regionAgain, this, [this, dialog] { pickRegionAgain(dialog); });
   connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
     // Deleted later (WA_DeleteOnClose); done now.
     if (m_feedbackForm == dialog) {
@@ -615,10 +621,12 @@ void ReportCenter::sendFeedbackOnRegion() {
   }
   if (QApplication::activeModalWidget() != nullptr) {
     qInfo().noquote() << QStringLiteral("Feedback region: not while a dialog is open");
+    restoreRegionForm();
     return;
   }
   if (QGuiApplication::mouseButtons() != Qt::NoButton || QWidget::mouseGrabber() != nullptr) {
     qInfo().noquote() << QStringLiteral("Feedback region: not during a drag");
+    restoreRegionForm();
     return;
   }
   QWidget* host = m_window.window();
@@ -653,10 +661,14 @@ void ReportCenter::sendFeedbackOnRegion() {
     picker->deleteLater();
     regionPicked(region);
   });
-  connect(picker, &report::RegionPicker::canceled, this, [picker] { picker->deleteLater(); });
+  connect(picker, &report::RegionPicker::canceled, this, [this, picker] {
+    picker->deleteLater();
+    restoreRegionForm();
+  });
   if (!picker->start()) {
     qInfo().noquote() << QStringLiteral("Feedback region: canceled (MitCad's windows are on no screen)");
     picker->deleteLater();
+    restoreRegionForm();
     return;
   }
   qInfo().noquote() << QStringLiteral("Feedback region: picking");
@@ -672,33 +684,62 @@ void ReportCenter::regionPicked(const QRect& region) {
   // The overlay is hidden: the picture once the system has drawn what it
   // covered again, without the dimming and the rectangle.
   TestSync::singleShot(kRegionSettleMs, this, [this, region] {
-    QImage image;
-    QString source;
+    QImage screen;
     if (mac::screenCaptureAllowed()) {
-      image = report::grabScreenRegion(region);
-      source = QStringLiteral("the screen");
+      screen = report::grabScreenRegion(region);
     }
-    if (image.isNull()) {
-      // macOS without the Screen Recording permission, a session that does
-      // not give the screen (Wayland): the window's own picture, cropped to
-      // the region (the window's separate panels are not in it).
-      const QPixmap window = m_window.grab();
-      const qreal ratio = window.devicePixelRatio();
-      const QRect inWindow = QRect(m_window.mapFromGlobal(region.topLeft()), region.size()).intersected(m_window.rect());
-      if (!inWindow.isEmpty()) {
-        const QRect pixels(qRound(inWindow.x() * ratio), qRound(inWindow.y() * ratio),
-                           qRound(inWindow.width() * ratio), qRound(inWindow.height() * ratio));
-        image = window.toImage().copy(pixels);
-        image.setDevicePixelRatio(1.0);
-      }
-      source = QStringLiteral("the window (the screen could not be read)");
-    }
+    // macOS without the Screen Recording permission, a session that does
+    // not give the screen (Wayland), or a blank grab (mitcad#3961: a
+    // compositor, the 3D view drawn by the graphics card): the window's own
+    // picture with the 3D view's frame, cropped to the region (the window's
+    // separate panels are not in it).
+    const report::RegionPicture picture = report::chooseRegionPicture(screen, [this, region] {
+      const QPixmap window = m_host.windowPicture ? m_host.windowPicture() : m_window.grab();
+      return report::cropWindowPicture(window.toImage(), m_window.mapToGlobal(QPoint(0, 0)), region);
+    });
     qInfo().noquote() << QStringLiteral("Feedback region image: %1x%2 from %3")
-                             .arg(image.width())
-                             .arg(image.height())
-                             .arg(source);
-    showFeedbackForm(image, report::FeedbackStart::Region);
+                             .arg(picture.image.width())
+                             .arg(picture.image.height())
+                             .arg(picture.source);
+    if (picture.blank) {
+      qInfo().noquote() << QStringLiteral("Feedback region: the picture came out empty");
+    }
+    if (!m_regionRetry.isNull()) {
+      // Try Again in the open form: the new picture in it, its draft kept.
+      report::FeedbackDialog* form = m_regionRetry.data();
+      m_regionRetry.clear();
+      form->setScreenshot(picture.image, picture.blank);
+      form->show();
+      form->raise();
+      form->activateWindow();
+      qInfo().noquote() << QStringLiteral("Feedback region: the open form takes the new picture");
+      return;
+    }
+    showFeedbackForm(picture.image, report::FeedbackStart::Region, picture.blank);
   });
+}
+
+void ReportCenter::pickRegionAgain(report::FeedbackDialog* form) {
+  if (form == nullptr || m_regionPicker) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Feedback region: picking again for the open form");
+  // Hidden, not closed: its draft stays, and it is not in the new picture.
+  m_regionRetry = form;
+  form->hide();
+  sendFeedbackOnRegion();
+}
+
+void ReportCenter::restoreRegionForm() {
+  if (m_regionRetry.isNull()) {
+    return;
+  }
+  report::FeedbackDialog* form = m_regionRetry.data();
+  m_regionRetry.clear();
+  form->show();
+  form->raise();
+  form->activateWindow();
+  qInfo().noquote() << QStringLiteral("Feedback region: the open form shows again as it was");
 }
 
 // ---------------------------------------------------------------------------

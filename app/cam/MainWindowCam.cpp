@@ -423,7 +423,7 @@ Choices biggerToolChoices(const CommandState& state) {
   Choices choices;
   if (cam::toolOf(tools, current).isEmpty()) {
     // The state's value, so that the field shows this row.
-    choices.append(qMakePair(chosen, QStringLiteral("None chosen")));
+    choices.append(qMakePair(chosen, QCoreApplication::translate("Choice", "None chosen")));
   }
   for (const QJsonValue& value : cam::biggerTools(tools, chosenNumber(state, QStringLiteral("tool")), current)) {
     choices.append(qMakePair(QString::number(value.toObject().value(QStringLiteral("number")).toInt()),
@@ -463,7 +463,9 @@ void recheckBiggerTool(CommandState& state) {
 }
 
 Choices machineChoices(const QJsonObject& data) {
-  Choices choices{{kNoMachine, QStringLiteral("None")}};
+  // The words of the list in the interface language, the machines under
+  // their names (mitcad#3938).
+  Choices choices{{kNoMachine, QCoreApplication::translate("Choice", "None")}};
   for (const QJsonValue& value : data.value(QStringLiteral("machines")).toArray()) {
     const QJsonObject machine = value.toObject();
     const QJsonObject body = machine.value(QStringLiteral("machine")).toObject();
@@ -473,7 +475,7 @@ Choices machineChoices(const QJsonObject& data) {
 }
 
 Choices dialectChoices(const QJsonObject& data) {
-  Choices choices{{kMachineDialect, QStringLiteral("The machine's controller")}};
+  Choices choices{{kMachineDialect, QCoreApplication::translate("Choice", "The machine's controller")}};
   for (const QJsonValue& value : data.value(QStringLiteral("dialects")).toArray()) {
     choices.append(qMakePair(str(value.toObject(), "id"), str(value.toObject(), "label")));
   }
@@ -3270,10 +3272,15 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                                   QStringLiteral("face"))
                           // On a plane with a Y axis (mitcad#2319).
                           .withChoices([](const CommandState& state) {
-                            Choices choices{{QStringLiteral("face"), QStringLiteral("On the Face")},
-                                            {QStringLiteral("diameter"), QStringLiteral("On the Diameter")}};
+                            // The labels in the interface language: the
+                            // panel shows a list made here as it is
+                            // (mitcad#3938).
+                            Choices choices{
+                                {QStringLiteral("face"), QCoreApplication::translate("Choice", "On the Face")},
+                                {QStringLiteral("diameter"), QCoreApplication::translate("Choice", "On the Diameter")}};
                             if (setupHasY(state)) {
-                              choices.append(qMakePair(QStringLiteral("plane"), QStringLiteral("On a Plane")));
+                              choices.append(qMakePair(QStringLiteral("plane"),
+                                                       QCoreApplication::translate("Choice", "On a Plane")));
                             }
                             return choices;
                           })

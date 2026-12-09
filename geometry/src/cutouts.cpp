@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -2104,7 +2105,9 @@ std::string overflow_failure(const Shape& body, const std::vector<int>& owner, d
           places.push_back(face_place(beyond[k]));
         }
         first += " beyond it";
-        // The corner where it meets other bevels, if any.
+        // The corner where it meets other bevels (a fillet's: roundings,
+        // mitcad#3776), if any.
+        const bool rounding = std::strcmp(role, "fillet") == 0;
         for (ShapeSet::Iterator it(ends); it.More(); it.Next()) {
           if (!edges_at.Contains(it.Value())) {
             continue;
@@ -2115,8 +2118,10 @@ std::string overflow_failure(const Shape& body, const std::vector<int>& owner, d
           }
           const std::optional<std::string> vertex = body.name_of_vertex(it.Value());
           if (others >= 1 && vertex) {
-            const std::string bevels = others == 1 ? std::string("bevel of 1 more edge")
-                                                   : "bevels of " + std::to_string(others) + " more edges";
+            const std::string bevels =
+                others == 1 ? std::string(rounding ? "rounding" : "bevel") + " of 1 more edge"
+                            : std::string(rounding ? "roundings" : "bevels") + " of " + std::to_string(others) +
+                                  " more edges";
             first += ", at its corner with the " + bevels + " at vertex " + *vertex;
             message += ", at its corner with the " + bevels;
             places.push_back(vertex_place(*vertex));

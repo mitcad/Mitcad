@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Link projected geometry by default across a real restart (mitcad#3928,
+# follow-up of mitcad#3836, GitHub mitcad/Mitcad#1337), the first run: on
+# a new setting, Preferences › Sketch's Link projected geometry by default
+# is on; turned off and applied with OK, then MitCad quits by File › Exit
+# (nothing in the design changed, so it asks nothing). The next run,
+# sketch-project-picks-restart-unlinked.mitcad-ui, starts a new MitCad.
+# Run by tools/ui-sketch-project-picks-restart-test.sh in the Floating and
+# the Docked layout. Preferences is a dialog on Windows and Linux (applied
+# with OK); Return (OK) is pressed in the empty search field (mitcad#2187).
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget linkProjectedGeometry
+expect-widget-property linkProjectedGeometry checked true
+key space
+expect-widget-property linkProjectedGeometry checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: link projected geometry by default off$'
+wait-idle
+mark
+command file.exit
+wait-log '^Document windows closed: empty process registry$' 30
+sleep 10000

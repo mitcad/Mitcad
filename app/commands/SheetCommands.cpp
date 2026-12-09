@@ -84,7 +84,7 @@ InputDef bendReliefInput(const QString& id, const QString& label) {
         }
         // Keep the saved value until the user chooses a supported relief.
         if (state.choice(id) == QStringLiteral("tear")) {
-          choices.append({QStringLiteral("tear"), QStringLiteral("Legacy Tear Slot")});
+          choices.append({QStringLiteral("tear"), QCoreApplication::translate("Choice", "Legacy Tear Slot")});
         }
         return choices;
       });
@@ -728,18 +728,23 @@ const QString kBendTableFile = QStringLiteral("file");
 // (`file`).
 const QString kBendTableRows = QStringLiteral("bend_table_rows");
 
+// The labels in the interface language: the panel shows this list as it
+// is (mitcad#3938); a file under its name.
 Choices bendTableChoices(const CommandState& state) {
   Choices choices = kBendTables;
+  for (auto& choice : choices) {
+    choice.second = QCoreApplication::translate("Choice", choice.second.toUtf8().constData());
+  }
   const QJsonObject own = state.object(kBendTableRows);
   if (!own.isEmpty()) {
     const QString file = own.value(QStringLiteral("file")).toString();
     if (file.isEmpty()) {
-      choices.append({kBendTableOwn, QStringLiteral("Rows of These Rules")});
+      choices.append({kBendTableOwn, QCoreApplication::translate("Choice", "Rows of These Rules")});
     } else {
       choices.append({kBendTableOwn, QObject::tr("From %1").arg(file)});
     }
   }
-  choices.append({kBendTableFile, QStringLiteral("CSV File…")});
+  choices.append({kBendTableFile, QCoreApplication::translate("Choice", "CSV File…")});
   return choices;
 }
 
@@ -1209,7 +1214,7 @@ CommandDef sheetFaceCommand(const CommandContext& context) {
           .withChoices([&context](const CommandState& state) {
             Choices choices = rulesFeatures(context);
             if (!state.checked(QStringLiteral("editing"))) {
-              choices.prepend({QStringLiteral("new"), QStringLiteral("New Rules")});
+              choices.prepend({QStringLiteral("new"), QCoreApplication::translate("Choice", "New Rules")});
             }
             return choices;
           })
@@ -2284,7 +2289,7 @@ CommandDef sheetConvertCommand(const CommandContext& context) {
           .withChoices([&context](const CommandState& state) {
             Choices choices = rulesFeatures(context);
             if (!state.checked(QStringLiteral("editing"))) {
-              choices.prepend({QStringLiteral("new"), QStringLiteral("New Rules")});
+              choices.prepend({QStringLiteral("new"), QCoreApplication::translate("Choice", "New Rules")});
             }
             return choices;
           }),
@@ -3997,7 +4002,7 @@ CommandDef sheetLoftedFlangeCommand(const CommandContext& context) {
           .withChoices([&context](const CommandState& state) {
             Choices choices = rulesFeatures(context);
             if (!state.checked(QStringLiteral("editing"))) {
-              choices.prepend({QStringLiteral("new"), QStringLiteral("New Rules")});
+              choices.prepend({QStringLiteral("new"), QCoreApplication::translate("Choice", "New Rules")});
             }
             return choices;
           }),
@@ -4389,7 +4394,7 @@ CommandDef sheetContourRollCommand(const CommandContext& context) {
           .withChoices([&context](const CommandState& state) {
             Choices choices = rulesFeatures(context);
             if (!state.checked(QStringLiteral("editing"))) {
-              choices.prepend({QStringLiteral("new"), QStringLiteral("New Rules")});
+              choices.prepend({QStringLiteral("new"), QCoreApplication::translate("Choice", "New Rules")});
             }
             return choices;
           })
@@ -5184,7 +5189,7 @@ CommandDef sheetContourFlangeCommand(const CommandContext& context) {
           .withChoices([&context](const CommandState& state) {
             Choices choices = rulesFeatures(context);
             if (!state.checked(QStringLiteral("editing"))) {
-              choices.prepend({QStringLiteral("new"), QStringLiteral("New Rules")});
+              choices.prepend({QStringLiteral("new"), QCoreApplication::translate("Choice", "New Rules")});
             }
             return choices;
           })

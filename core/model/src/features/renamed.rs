@@ -33,6 +33,13 @@
 //! that face ([`thread_edge`]); names in keys take another piece of the
 //! same thread as like it ([`nested_likeness`]).
 //!
+//! A boolean's pieces of a split face are numbered in geometric order
+//! (`#k`, `piece_order`); an upstream change that moves them may number
+//! them otherwise. An edge name between a piece and another face, both on
+//! the body but meeting nowhere, finds the edge between another piece of
+//! the same split and that face where exactly one such edge exists
+//! ([`piece_edge`], mitcad#3768, mitcad#3771).
+//!
 //! An edge name that finds nothing by these rules still fails; its error
 //! lists a few existing edges that share one of its faces as suggestions
 //! (mitcad#1187, [`with_edge_suggestions`]), never taken in its place.
@@ -399,6 +406,33 @@ impl<'a, K: Kernel> Faces<'a, K> {
         (self.kernel.count_edges(self.shape, &edge) > 0).then_some(edge)
     }
 
+    /// The other pieces on the shape of the split `piece` is one of
+    /// (mitcad#3768): the names with the same feature, role, key and
+    /// outer piece numbers and another last one, each once, in text order.
+    fn split_siblings(&mut self, piece: &FaceName) -> Vec<FaceName> {
+        let (kernel, shape) = (self.kernel, self.shape);
+        let listed = self.listed.get_or_insert_with(|| face_names(kernel, shape));
+        let Some((last, outer)) = piece.split.split_last() else {
+            return Vec::new();
+        };
+        let mut siblings: Vec<FaceName> = listed
+            .iter()
+            .flatten()
+            .filter(|n| {
+                n.feature == piece.feature
+                    && n.role == piece.role
+                    && n.key == piece.key
+                    && n.split
+                        .split_last()
+                        .is_some_and(|(l, o)| o == outer && l != last)
+            })
+            .cloned()
+            .collect();
+        siblings.sort();
+        siblings.dedup();
+        siblings
+    }
+
     /// The pieces on the shape of the modelled thread `piece` is a piece
     /// of (mitcad#1231), each face once.
     fn thread_pieces(&mut self, piece: &FaceName) -> Vec<ThreadPiece> {
@@ -512,6 +546,45 @@ fn thread_edge<K: Kernel>(
     None
 }
 
+/// An edge name between a piece of a split face (`…#k`) and another face
+/// that finds no edge, both faces on the shape (mitcad#3768: a larger
+/// shaft moved the pieces a cut left of a hole's wall, and their numbers,
+/// given in geometric order, changed; mitcad#3771: a vise's base made
+/// wider moved its end face's main piece past the island left inside a
+/// letter of the text cut into it, `#0` became `#1`, and the chamfer and
+/// the rounding along the end face's bottom edge lost it): the edge
+/// between another piece of the same split (the name with another last
+/// number) and the face the name keeps, with the same `#k`, as rules 1
+/// and 2 find them. Only where that gives exactly one edge, either face
+/// taken as the piece; None otherwise. A piece no longer on the shape
+/// keeps its edges lost (mitcad#1794); a modelled thread's pieces have
+/// [`thread_edge`].
+fn piece_edge<K: Kernel>(
+    faces: &mut Faces<'_, K>,
+    edge: &EdgeName,
+    found: [&Candidates; 2],
+) -> Option<EdgeName> {
+    let mut meeting: Vec<EdgeName> = Vec::new();
+    for (i, piece) in edge.faces().iter().enumerate() {
+        if piece.split.is_empty() || thread_piece(piece) || !found[i].exact {
+            continue;
+        }
+        for sibling in faces.split_siblings(piece) {
+            for other in &found[1 - i].faces {
+                if let Some(between) = faces.has_edge(&sibling, other, edge.index)
+                    && !meeting.contains(&between)
+                {
+                    meeting.push(between);
+                }
+            }
+        }
+    }
+    match meeting.as_slice() {
+        [one] => Some(one.clone()),
+        _ => None,
+    }
+}
+
 fn texts<T: ToString>(names: &[T]) -> Vec<String> {
     names.iter().map(ToString::to_string).collect()
 }
@@ -570,8 +643,10 @@ pub(crate) fn find_edge<K: Kernel>(
     found.sort();
     match found.as_slice() {
         // An edge of a modelled thread's piece the thread renumbered
-        // (mitcad#1231).
+        // (mitcad#1231), or of a split face's piece an upstream change
+        // renumbered (mitcad#3768, mitcad#3771).
         [] => thread_edge(&mut faces, edge, [&a, &b])
+            .or_else(|| piece_edge(&mut faces, edge, [&a, &b]))
             .map(Some)
             .ok_or(Lost::Gone),
         [one] => Ok(Some(one.clone())),
@@ -1334,5 +1409,119 @@ mod tests {
     fn an_edge_that_exists_gets_no_suggestions() {
         let shape = body(&["F2:a", "F2:c"], &[("F2:a", "F2:c")]);
         assert_eq!(suggested(&shape, "E{F2:a|F2:c}"), "lost");
+    }
+
+    /// The edge `name` finds on `shape` by the rules (rule 1: None).
+    fn found_edge(shape: &MockShape, name: &str) -> Result<Option<String>, ()> {
+        let edge: EdgeName = name.parse().unwrap();
+        find_edge(&MockKernel::default(), shape, &edge)
+            .map(|found| found.map(|e| e.to_string()))
+            .map_err(|_| ())
+    }
+
+    /// The reported case (mitcad#3771): a base's end face, with a text cut
+    /// into it, is in pieces, the main one and the island inside a
+    /// letter. Made wider, the main piece's centre moved past the island's
+    /// and the two swapped numbers: the bottom edge, saved on `#0`, is now
+    /// the one edge between `#1` and the bottom face, and is found there.
+    #[test]
+    fn an_edge_of_a_renumbered_piece_is_found_on_the_piece_that_meets_the_face() {
+        let end = "F2:side(c7[c6,c8])";
+        let (main, island) = (format!("{end}#1"), format!("{end}#0"));
+        let bottom = "F2:start(r{c6[c9,c7],c7[c6,c8],c8[c7,c9],c9[c8,c6]})";
+        let letter = "F49:side(t56.g13.c1)";
+        let shape = body(
+            &[&main, &island, bottom, letter],
+            &[(&main, bottom), (&main, letter), (&island, letter)],
+        );
+        assert_eq!(
+            found_edge(&shape, &between(&island, bottom)),
+            Ok(Some(between(&main, bottom)))
+        );
+        // The edges the pieces have do not move.
+        assert_eq!(found_edge(&shape, &between(&island, letter)), Ok(None));
+    }
+
+    /// Where several pieces of the face meet the other face, the piece
+    /// number does not say which edge was meant: nothing is taken. A piece
+    /// no longer on the body keeps its edges lost (mitcad#1794), and a
+    /// thread's pieces are left to the thread's rule.
+    #[test]
+    fn a_renumbered_piece_finds_no_edge_where_it_could_be_several() {
+        let face_of = |n: u32| format!("F2:side(c7[c6,c8])#{n}");
+        let (p0, p1, p2) = (face_of(0), face_of(1), face_of(2));
+        let bottom = "F2:start(r{c1})";
+        let both = body(&[&p0, &p1, &p2, bottom], &[(&p1, bottom), (&p2, bottom)]);
+        assert_eq!(found_edge(&both, &between(&p0, bottom)), Err(()));
+        let gone = body(&[&p1, bottom], &[(&p1, bottom)]);
+        assert_eq!(found_edge(&gone, &between(&p0, bottom)), Err(()));
+        let bore = "F3:side(c51[c57,c61])";
+        let thread = |n: u32| format!("F26:thread({bore})#{n}");
+        let (t20, t22) = (thread(20), thread(22));
+        let end = "F3:end(r{c51})";
+        let threaded = body(&[&t20, &t22, end], &[(&t20, end)]);
+        // The thread's rule: a number along the thread that tells no end
+        // takes nothing; the piece rule does not take it either.
+        let piece_rule = {
+            let edge: EdgeName = between(&t22, end).parse().unwrap();
+            let kernel = MockKernel::default();
+            let mut faces = Faces::new(&kernel, &threaded);
+            let [a, b] = edge.faces();
+            let a = faces.candidates(a).ok().unwrap();
+            let b = faces.candidates(b).ok().unwrap();
+            piece_edge(&mut faces, &edge, [&a, &b])
+        };
+        assert_eq!(piece_rule, None);
+    }
+
+    /// mitcad#3768: a cut split a hole's wall into pieces, a wall face meets
+    /// one of them; a larger shaft moved the pieces and their numbers, and
+    /// the wall now meets piece #1#2 where the name says #1#1. The edge is
+    /// found between the wall and the one piece of the same split that meets
+    /// it; where two pieces meet it, or none, it is not.
+    #[test]
+    fn an_edge_on_a_renumbered_piece_of_a_split_face_is_found_again() {
+        let wall = |k: u32| format!("F11:side(c34[c33,c35])#{k}");
+        let hole = |k: u32| format!("F7:side(c32[c31,c23])#1#{k}");
+        let names = [
+            wall(0),
+            wall(1),
+            hole(0),
+            hole(1),
+            hole(2),
+            "F7:end".to_owned(),
+        ];
+        let faces: Vec<&str> = names.iter().map(String::as_str).collect();
+        let kernel = MockKernel::default();
+        let saved: EdgeName = between(&wall(1), &hole(1)).parse().unwrap();
+        let shape = body(
+            &faces,
+            &[
+                (&wall(0), &hole(0)),
+                (&wall(1), &hole(2)),
+                (&hole(1), "F7:end"),
+            ],
+        );
+        let found = find_edge(&kernel, &shape, &saved).ok().flatten();
+        assert_eq!(
+            found.map(|e| e.to_string()),
+            Some(between(&wall(1), &hole(2)))
+        );
+        // The edge that still exists is left as it is.
+        let kept: EdgeName = between(&wall(0), &hole(0)).parse().unwrap();
+        assert!(matches!(find_edge(&kernel, &shape, &kept), Ok(None)));
+        // Two pieces meet the wall: nothing tells which one it was.
+        let two = body(
+            &faces,
+            &[
+                (&wall(0), &hole(0)),
+                (&wall(1), &hole(0)),
+                (&wall(1), &hole(2)),
+            ],
+        );
+        assert!(find_edge(&kernel, &two, &saved).is_err());
+        // No piece meets it: gone.
+        let none = body(&faces, &[(&wall(0), &hole(0))]);
+        assert!(find_edge(&kernel, &none, &saved).is_err());
     }
 }

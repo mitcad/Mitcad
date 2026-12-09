@@ -216,6 +216,69 @@ fn sides_on_components_of_other_documents_and_inside_them() {
     );
 }
 
+/// A side inside a component of another document whose document is not
+/// linked (mitcad#3923): the placement the file keeps with the side's face
+/// (`_f3d.context`, where the occurrence the face was picked in is) puts
+/// its frame in the occurrence of that component, and the row comes in on
+/// fixed geometry there, counted as a side on a component of another
+/// document (not as a fixed side).
+#[test]
+fn a_side_inside_another_document_goes_on_its_occurrence_by_the_files_placement() {
+    // Occurrence 900 at z = 2 mm; inside it, an occurrence of the other
+    // document 5 mm along x, whose bottom (its z = 0, facing down) is the
+    // face picked: in the root at z = 2 mm, 2 mm above Base's top.
+    let arm = Transform::translation([0.0, 0.0, 2.0]);
+    let inner = Transform::translation([5.0, 0.0, 0.0]);
+    let context = arm.after(&inner);
+    let one = occurrence(json!([900, null]));
+    let sides = (one, occurrence(json!([100])));
+    let (mut item, params) = relationship(0, sides, bottom_and_top(), ["plane", "plane"], 0.2);
+    item["detail"]["rows"][0]["entitiesOne"] =
+        json!([{"kind": "face", "objectType": "BRepFace", "_f3d": {"context": cm(&context)}}]);
+    let dump = assembly(&arm, vec![item.clone()], params.clone());
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    let r = &report.relationships;
+    assert_eq!(
+        (r.sets, r.translated, r.fixed_sides, r.inserted_sides),
+        (1, 1, 1, 1),
+        "{}",
+        report.text()
+    );
+    let rows = set_of(&doc, &report);
+    let row = &rows[0];
+    // Side one (inside 900) is b, on 900's occurrence, its plane where the
+    // inner occurrence's bottom is in 900's component.
+    let a = doc.assembly();
+    let o900 = a
+        .occurrences
+        .iter()
+        .find(|o| o.uid != row.a.occurrence.0[0] && a.occurrence_name(o.uid) != "Arm:1")
+        .map(|o| o.uid)
+        .expect("the occurrence of the other document");
+    assert_eq!(row.b.occurrence.0, vec![o900]);
+    let GeomRef::FixedPlane { origin, normal, .. } = &row.b.geometry else {
+        panic!("a fixed plane: {:?}", row.b.geometry);
+    };
+    assert!(
+        (origin[0] - 5.0).abs() < 1e-9 && origin[1].abs() < 1e-9 && origin[2].abs() < 1e-9,
+        "{origin:?}"
+    );
+    assert!((normal[2] + 1.0).abs() < 1e-9, "{normal:?}");
+    assert!(arm_moved(&doc) < 1e-9);
+    // Without the placement the side is left out, as before.
+    item["detail"]["rows"][0]["entitiesOne"] = json!([{"kind": "face"}]);
+    let dump = assembly(&arm, vec![item], params);
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_eq!(report.relationships.translated, 0, "{}", report.text());
+    let note = report.items[0].note.clone().unwrap_or_default();
+    assert!(
+        note.contains("inside a component of another document"),
+        "{note}"
+    );
+}
+
 /// A point on a plane whose plane is side one's (mitcad#3674: the file
 /// lists side one's face, then side two's point): the point is `a`, the
 /// plane `b`, the offset measured from the plane, no angle between them.
@@ -240,6 +303,45 @@ fn a_point_on_side_ones_plane_comes_in_where_it_holds() {
     assert!(matches!(row.b.geometry, GeomRef::FixedPlane { .. }));
     assert_eq!(doc.parameters().name(row.offset.unwrap()), "d20");
     assert!(arm_moved(&doc) < 1e-9);
+}
+
+/// An occurrence the relationship itself moves (mitcad#3937): a captured
+/// position before the item leaves Arm 5 mm higher than the item puts it,
+/// so where the replay has Arm before the item the file's offset does not
+/// hold. The row is measured where the file places Arm right after the
+/// item (its placements), holds there, and the set moves Arm there.
+#[test]
+fn a_row_is_measured_where_the_file_places_the_occurrences_after_the_item() {
+    let up = |mm: f64| Transform::translation([0.0, 0.0, mm]);
+    let position = json!({"index": 0, "name": "Position1", "objectType": "Snapshot",
+        "_f3d": {"component": 3},
+        "detail": {"positions": [{"occurrence": occurrence(json!([200])),
+                                  "transform": cm(&up(7.0))}]}});
+    let sides = (occurrence(json!([200])), occurrence(json!([100])));
+    let (item, params) = relationship(1, sides, bottom_and_top(), ["plane", "plane"], 0.2);
+    let dump = assembly(&up(2.0), vec![position, item], params);
+    // Arm's placements: where the captured position and the relationship
+    // put it.
+    let mut value = serde_json::to_value(&dump).unwrap();
+    value["occurrences"][1]["_f3d"]["placements"] = json!([
+        {"index": 0, "object_id": 1, "transform": cm(&up(7.0))},
+        {"index": 1, "object_id": 2, "transform": cm(&up(2.0))}]);
+    let dump = Dump::from_json(&value.to_string()).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    let r = &report.relationships;
+    assert_eq!((r.sets, r.translated), (1, 1), "{}", report.text());
+    let note = report.items[1].note.clone().unwrap_or_default();
+    assert!(!note.contains("does not hold"), "{note}");
+    let uid: FeatureUid = report.items[1].features[0].parse().unwrap();
+    let FeatureDef::ConstraintSet(set) = &doc.feature(uid).unwrap().def else {
+        panic!("a constraint set");
+    };
+    assert_eq!(set.rows[0].kind, ConstraintType::Align);
+    assert!(!set.rows[0].flip);
+    assert_eq!(doc.parameters().name(set.rows[0].offset.unwrap()), "d20");
+    // Arm ends where the file places it after the item: 2 mm up.
+    assert!(arm_moved(&doc) < 1e-6, "{}", arm_moved(&doc));
 }
 
 #[test]

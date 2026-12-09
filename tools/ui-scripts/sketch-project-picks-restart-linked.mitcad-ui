@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# Link projected geometry by default across a real restart (mitcad#3928),
+# the third run, a new MitCad after sketch-project-picks-restart-unlinked.mitcad-ui
+# turned the setting on again and quit, on a new copy of
+# sketch-project-picks.json's design (Sketch2, F2, beside Sketch1's
+# rectangle: c5 its bottom line):
+#   1. Preferences › Sketch shows the setting on.
+#   2. Project's pick of the bottom line follows its source; Esc ends
+#      Project.
+# Run by tools/ui-sketch-project-picks-restart-test.sh in the Floating and
+# the Docked layout.
+wait-idle
+
+# 1. The setting as the last run left it.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget linkProjectedGeometry
+expect-widget-property linkProjectedGeometry checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-idle
+expect-setting sketch/linkProjectedGeometry true
+
+# 2. Project's pick linked.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 ' 20
+key F6
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 0 -10
+wait-log '^Project Geometry: .* applied$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F2"}' 'projections.0.source.curve' '^c5$'
+expect-model-text '{"query":"sketch","uid":"F2"}' 'unlinked_projections.0' '^null$'
+mark
+key Escape
+wait-log '^Closed Project after 1$' 10
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed'

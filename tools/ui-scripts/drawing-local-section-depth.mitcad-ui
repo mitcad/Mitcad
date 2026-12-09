@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+# A local section's depth picked on a view across it, and its view panel's
+# edits (mitcad#3930, follow-up of mitcad#3854), on
+# drawing-local-section-depth.json: a stepped block with two holes along X,
+# its front view (view 1) and the view projected to its right (view 2).
+# tools/ui-drawing-local-section-depth-test.sh gives the sheet points (mm)
+# from the drawing query: the corners C1..C4 of a rectangle on the front
+# view (x 10 to 50, z 1 to 19), the corners N1..N3 of a triangle inside it,
+# H1 (the hole at y 10, z 6 seen end on in the side view: its centre) and
+# RISER (the middle of the step's riser in the side view, y 20, z 25).
+#   1. Section View: Local Section on, Local Section Depth From Picked on a
+#      View, the rectangle's corners on the front view and the first again:
+#      the sheet waits for the depth's click; the click at H1's centre on
+#      the side view cuts the local section, its depth from that pick (the
+#      hole's centre), its depth value kept; the front view selected, its
+#      panel with Pick Depth Again and Draw Boundary Again.
+#   2. Pick Depth Again, a click on the riser: the riser's edge sets the
+#      depth now; undone: H1's centre again.
+#   3. Draw Boundary Again, the triangle on the front view: three corners,
+#      the depth's pick and value kept; undone: the rectangle again.
+#   4. Undone once more: the local section is gone.
+# Run by tools/ui-drawing-local-section-depth-test.sh in the Docked and the
+# Floating layout.
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+set L 'sheets.0.views.0.local_sections.0'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 2 at '
+wait-idle
+
+# 1. Section View's Local Section, its depth picked on the side view.
+mark
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-log '^Drawing panel drawingOption_local at '
+wait-idle
+click-logged '^Drawing panel drawingOption_local at '
+wait-log '^Drawing option local: on$'
+wait-log '^Drawing hint: Local section: click the corners of its boundary on a view, then the first corner again'
+wait-idle
+qt-choice drawingOption_local_depth_from 'Picked on a View'
+wait-log '^Drawing option local_depth_from: picked$'
+wait-idle
+mark
+drawing-sheet-click ${C1_X} ${C1_Y}
+wait-log '^Drawing corner 1 at '
+drawing-sheet-click ${C2_X} ${C2_Y}
+wait-log '^Drawing corner 2 at '
+drawing-sheet-click ${C3_X} ${C3_Y}
+wait-log '^Drawing corner 3 at '
+drawing-sheet-click ${C4_X} ${C4_Y}
+wait-log '^Drawing corner 4 at '
+drawing-sheet-click ${C1_X} ${C1_Y}
+wait-log '^Drawing boundary closed: 4 corners on view 1$'
+wait-log '^Drawing hint: Local section depth: click an edge, axis or hole center on a view across it$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click ${H1_X} ${H1_Y}
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"add_local_section":)(?=.*"depth_from":\{"at":\[[^\]]*\],"view":2\})(?=.*"view":1)'
+wait-log '^Drawing sheet drawn: '
+expect-no-log '^Drawing command refused'
+wait-log '^Drawing panel drawingViewLocalSectionPickDepth at '
+wait-log '^Drawing panel drawingViewLocalSectionRedraw at '
+wait-idle
+expect-model-text ${Q} ${L}.depth_from.view '^2$'
+expect-model-text ${Q} ${L}.depth_from.pick '"point":"center"'
+expect-model-text ${Q} ${L}.depth '^10$'
+expect-model-text ${Q} ${L}.boundary '^\[\[[^\]]*\](,\[[^\]]*\]){3}\]$'
+
+# 2. Pick Depth Again: the riser's edge; undone: H1's centre again.
+mark
+click-logged '^Drawing panel drawingViewLocalSectionPickDepth at '
+wait-log '^Drawing local section 1 of view 1: depth picked$'
+wait-log '^Drawing hint: Local section depth: click an edge, axis or hole center on a view across it$'
+wait-idle
+drawing-sheet-click ${RISER_X} ${RISER_Y}
+wait-log '^Drawing command: (?=.*"edit_local_section":\{"depth_from":\{"at":\[[^\]]*\],"view":2\},"index":0\})(?=.*"view":1)'
+wait-log '^Drawing sheet drawn: '
+expect-no-log '^Drawing command refused'
+wait-log '^Drawing panel drawingViewLocalSectionPickDepth at '
+wait-idle
+expect-model-text ${Q} ${L}.depth_from.view '^2$'
+expect-model-text ${Q} ${L}.depth_from.pick '^(?!.*"point").*"edge":"'
+capture-model-text riser ${Q} ${L}.depth_from.pick.edge
+expect-model-text ${Q} ${L}.boundary '^\[\[[^\]]*\](,\[[^\]]*\]){3}\]$'
+mark
+command edit.undo
+wait-log '^Drawing sheet drawn: '
+wait-idle
+expect-model-text ${Q} ${L}.depth_from.pick '"point":"center"'
+expect-model-text ${Q} ${L}.depth_from.pick.edge '^(?!${riser:re}$)'
+
+# 3. Draw Boundary Again: a triangle, the depth's pick kept; undone: the
+#    rectangle again. The front view selected first (the undo keeps its
+#    selection; a click on it again changes nothing then).
+mark
+click-logged '^Drawing view 1 at '
+wait-idle
+click-logged '^Drawing panel drawingViewLocalSectionRedraw at '
+wait-log '^Drawing local section 1 of view 1: boundary drawn again$'
+wait-log '^Drawing hint: Local section: click the corners of its new boundary on its view, then the first corner again$'
+wait-idle
+drawing-sheet-click ${N1_X} ${N1_Y}
+wait-log '^Drawing corner 1 at '
+drawing-sheet-click ${N2_X} ${N2_Y}
+wait-log '^Drawing corner 2 at '
+drawing-sheet-click ${N3_X} ${N3_Y}
+wait-log '^Drawing corner 3 at '
+drawing-sheet-click ${N1_X} ${N1_Y}
+wait-log '^Drawing boundary closed: 3 corners on view 1$'
+wait-log '^Drawing command: (?=.*"edit_local_section":\{"boundary":)(?=.*"index":0)(?!.*"depth)(?=.*"view":1)'
+wait-log '^Drawing sheet drawn: '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text ${Q} ${L}.boundary '^\[\[[^\]]*\](,\[[^\]]*\]){2}\]$'
+expect-model-text ${Q} ${L}.depth_from.pick '"point":"center"'
+expect-model-text ${Q} ${L}.depth '^10$'
+mark
+command edit.undo
+wait-log '^Drawing sheet drawn: '
+wait-idle
+expect-model-text ${Q} ${L}.boundary '^\[\[[^\]]*\](,\[[^\]]*\]){3}\]$'
+expect-model-text ${Q} ${L}.depth_from.pick '"point":"center"'
+
+# 4. The local section itself undone.
+mark
+command edit.undo
+wait-log '^Drawing sheet drawn: '
+wait-idle
+expect-model-text ${Q} sheets.0.views.0.local_sections '^(null|\[\])$'
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

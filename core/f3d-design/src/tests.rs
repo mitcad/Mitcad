@@ -3917,6 +3917,166 @@ fn extrusion_up_to_a_face() {
     assert!(one.get("entity").is_none());
 }
 
+/// A join of class version 6 that starts on a face (mitcad#3766): the start
+/// face's selection takes the place of the first of the two bytes after the
+/// root part, one zero byte follows it, then the operation's code. Read two
+/// bytes after the root part, the reference's id was taken as the
+/// operation, and the join came in as an extrusion of no known operation.
+#[test]
+fn extrusion_of_class_version_6_starting_on_a_face() {
+    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
+    const SLOT_KEY: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
+    let mut d = sample();
+    for c in d.classes.iter_mut().filter(|c| c.0 == EXTRUDE) {
+        c.2 = 6;
+    }
+    for g in [BODY_INPUT, FACE_REF, RECIPE, SLOT_KEY] {
+        d.class(g, ROOT, 1);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(
+        3,
+        TIMELINE,
+        cat(&[&[0, 0], &r(1), &u32b(4), &r(10), &r(20), &r(700), &r(720)]),
+    );
+    d.obj(
+        700,
+        EXTRUDE,
+        cat(&[
+            &[0, 0],
+            &r(740),
+            &[0],
+            &u32b(1),
+            &u32b(1),
+            &u32b(2),
+            &[0, 1],
+            &u32b(2),
+            &f64s(&[0.0, 1.0, 0.0]),
+            &[0; 7],
+            &u32b(1),
+            &[0; 9],
+            &u32b(0),
+            &[0; 6],
+            &u32b(1),
+            &r(741),
+            &tail(7, "Extrude", 2, "", [0, 0, 0], 701),
+        ]),
+    );
+    // The same join starting on the profile's plane: two zero bytes.
+    d.obj(
+        710,
+        EXTRUDE,
+        cat(&[
+            &[0, 0],
+            &[0, 0],
+            &u32b(1),
+            &u32b(1),
+            &u32b(2),
+            &[0, 1],
+            &u32b(0),
+            &f64s(&[0.0, 1.0, 0.0]),
+            &[0; 7],
+            &u32b(1),
+            &[0; 9],
+            &u32b(0),
+            &[0; 6],
+            &u32b(1),
+            &r(741),
+            &tail(7, "Extrude", 3, "", [0, 0, 0], 701),
+        ]),
+    );
+    // A join that starts on one face and goes up to another: the start
+    // face's slot (role 17, the item's first) is not the side's, whose slot
+    // of role 17 follows it.
+    d.obj(
+        720,
+        EXTRUDE,
+        cat(&[
+            &[0, 0],
+            &r(740),
+            &[0],
+            &u32b(1),
+            &u32b(1),
+            &u32b(1),
+            &[0, 1],
+            &u32b(2),
+            &f64s(&[0.0, 1.0, 0.0]),
+            &r(742),
+            &[0; 6],
+            &u32b(2),
+            &[0; 6],
+            &u32b(1),
+            &r(741),
+            &tail(7, "Extrude", 4, "", [0, 0, 0], 701),
+        ]),
+    );
+    d.obj(701, HEALTH, vec![0, 0]);
+    for (slot, input, key, role) in [(740, 750, 760, 17), (741, 70, 761, 65), (742, 752, 762, 17)] {
+        d.obj(
+            slot,
+            BODY_INPUT,
+            cat(&[
+                &[0, 0],
+                &u32b(1),
+                &r(input),
+                &[0; 6],
+                &r(key),
+                &u32b(0),
+                &u32b(role),
+                &[0; 4],
+            ]),
+        );
+        d.obj(key, SLOT_KEY, vec![0, 0]);
+    }
+    d.obj(750, FACE_REF, cat(&[&[0, 0], &r(751)]));
+    d.obj(751, RECIPE, face_recipe("9", &[5]));
+    d.obj(752, FACE_REF, cat(&[&[0, 0], &r(753)]));
+    d.obj(753, RECIPE, face_recipe("4", &[5]));
+
+    let seg = d.segment();
+    let fields = |id| {
+        let f = decode::extrude_fields(&seg, seg.object(id).unwrap()).unwrap();
+        (
+            f.operation_code,
+            f.extent_a,
+            f.extent_b,
+            f.start,
+            f.start_entity,
+            f.vector,
+        )
+    };
+    assert_eq!(
+        fields(700),
+        (1, 1, 2, Some(2), Some(740), Some([0.0, 1.0, 0.0]))
+    );
+    assert_eq!(fields(710), (1, 1, 2, Some(0), None, Some([0.0, 1.0, 0.0])));
+
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let detail = &v["timeline"]["items"][2]["detail"];
+    assert_eq!(detail["operation"], "JoinFeatureOperation", "{detail}");
+    let start = &detail["startExtent"];
+    assert_eq!(start["_type"], "FromEntityStartDefinition", "{start}");
+    assert_eq!(start["entity"]["kind"], "face");
+    assert_eq!(start["entity"]["_f3d"]["object_id"], 750);
+    // The join up to a face goes to the second face, not to the one it
+    // starts on.
+    let slots = decode::extent_slots(&seg, 720);
+    assert_eq!(
+        slots.iter().map(|s| (s.id, s.role)).collect::<Vec<_>>(),
+        vec![(740, 17), (742, 17), (741, 65)]
+    );
+    let detail = &v["timeline"]["items"][3]["detail"];
+    assert_eq!(
+        detail["startExtent"]["entity"]["_f3d"]["object_id"], 750,
+        "{detail}"
+    );
+    let one = &detail["extentOne"];
+    assert_eq!(one["_type"], "ToEntityExtentDefinition", "{detail}");
+    assert_eq!(one["entity"]["kind"], "face");
+    assert_eq!(one["entity"]["_f3d"]["object_id"], 752);
+}
+
 /// A recipe naming entities by `(tag, ops)` names, one name each.
 fn recipe(kind: &str, entities: &[(&str, i32)], second: &[(&str, i32)]) -> Vec<u8> {
     let list = |es: &[(&str, i32)]| {
@@ -6981,4 +7141,390 @@ fn a_component_mirror_reads_its_plane_occurrences_and_new_component() {
     // Each occurrence once, in the record's order.
     assert_eq!(det["mirroredOccurrences"], json!([720, 721]));
     assert_eq!(det["createdComponent"], 5);
+}
+
+/// An extrusion that starts on a selected face and goes up to another face
+/// (mitcad#3769: a text joined from the top of one body up to the top of
+/// another's text): the start face's slot has the role of a side up to an
+/// object too and comes first among the item's slots, so the side's object
+/// is the second slot's face, not the face it starts on.
+#[test]
+fn an_extrusion_from_a_face_up_to_another_face_keeps_them_apart() {
+    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
+    const SLOT_KEY: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
+    let mut d = sample();
+    for g in [BODY_INPUT, FACE_REF, RECIPE, SLOT_KEY] {
+        d.class(g, ROOT, 1);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(
+        3,
+        TIMELINE,
+        cat(&[&[0, 0], &r(1), &u32b(3), &r(10), &r(20), &r(700)]),
+    );
+    // Join (code 1), one side up to an object, start byte 2 after the
+    // start face's selection (742), as the reported design's record.
+    d.obj(
+        700,
+        EXTRUDE,
+        cat(&[
+            &[0, 0],
+            &r(742),
+            &[0, 1],
+            &u32b(1),
+            &u32b(1),
+            &u32b(1),
+            &[0, 1],
+            &u32b(2),
+            &f64s(&[0.0, 0.0, 1.0]),
+            &[0, 0],
+            &r(70),
+            &r(730),
+            &r(740),
+            &r(741),
+            &tail(7, "Extrude", 2, "", [0, 0, 0], 701),
+        ]),
+    );
+    d.obj(701, HEALTH, vec![0, 0]);
+    d.obj(730, PARAMETER_HOLDER, cat(&[&[1], &u32b(1), &r(700), &[0]]));
+    let p = parameter(5, Some(730), "0 mm", "Side1Offset", "", "mm", "d5", 0.0);
+    d.obj(731, PARAMETER, p);
+    // The start face's slot (742, face 752), the side's object's (740,
+    // face 750) and the profile's (741): the first two both of role 17.
+    for (slot, input, key, role) in [(742, 752, 762, 17), (740, 750, 760, 17), (741, 70, 761, 65)] {
+        d.obj(
+            slot,
+            BODY_INPUT,
+            cat(&[
+                &[0, 0],
+                &u32b(1),
+                &r(input),
+                &[0; 6],
+                &r(key),
+                &u32b(0),
+                &u32b(role),
+                &[0; 4],
+            ]),
+        );
+        d.obj(key, SLOT_KEY, vec![0, 0]);
+    }
+    d.obj(750, FACE_REF, cat(&[&[0, 0], &r(751)]));
+    d.obj(751, RECIPE, face_recipe("9", &[5]));
+    d.obj(752, FACE_REF, cat(&[&[0, 0], &r(753)]));
+    d.obj(753, RECIPE, face_recipe("4", &[6]));
+
+    let seg = d.segment();
+    let fields = decode::extrude_fields(&seg, seg.object(700).unwrap()).unwrap();
+    assert_eq!(
+        (fields.operation_code, fields.start, fields.start_entity),
+        (1, Some(2), Some(742))
+    );
+    let slots = decode::extent_slots(&seg, 700);
+    assert_eq!(
+        slots
+            .iter()
+            .map(|s| (s.id, s.role, s.inputs.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (742, 17, vec![752]),
+            (740, 17, vec![750]),
+            (741, 65, vec![70])
+        ]
+    );
+
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let det = &v["timeline"]["items"][2]["detail"];
+    let start = &det["startExtent"];
+    assert_eq!(start["_type"], "FromEntityStartDefinition", "{det}");
+    assert_eq!(start["entity"]["_f3d"]["object_id"], 752, "{start}");
+    let one = &det["extentOne"];
+    assert_eq!(one["_type"], "ToEntityExtentDefinition", "{det}");
+    assert_eq!(one["offset"]["name"], "d5");
+    assert_eq!(one["entity"]["kind"], "face");
+    assert_eq!(one["entity"]["_f3d"]["object_id"], 750, "{one}");
+    assert_eq!(one["entity"]["_f3d"]["entities"][0][0]["tag"], "9");
+}
+
+/// Scales of bodies (mitcad#3935): the kind by the parameters' roles (a
+/// `ScaleFactor`, or `ScaleX`, `ScaleY` and `ScaleZ`), the point by the
+/// entity reference among the inputs (a construction point's own point,
+/// the origin), else the key point's place (cm).
+#[test]
+fn scales_by_their_parameters_and_point() {
+    let mut d = sample();
+    for (g, v) in [
+        (SCALE, 3),
+        (CONSTRUCTION_POINT, 1),
+        (ORIGIN_POINT, 0),
+        (KEY_POINT, 3),
+    ] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    let ids = [10, 20, 100, 200, 300, 400];
+    let mut timeline = cat(&[&[0, 0], &r(1), &u32b(ids.len() as u32)]);
+    for id in ids {
+        timeline.extend(r(id));
+    }
+    d.obj(3, TIMELINE, timeline);
+    let key_point = |d: &mut Doc, id: u64, at: [f64; 3]| {
+        d.obj(
+            id,
+            KEY_POINT,
+            cat(&[&[0, 0], &[0; 21], &f64s(&at), &u32b(9)]),
+        );
+    };
+    let holder = |d: &mut Doc, id: u64, item: u64, number: u32, role: &str, value: f64| {
+        d.obj(id, PARAMETER_HOLDER, cat(&[&[1], &u32b(1), &r(item), &[0]]));
+        let name = format!("d{number}");
+        let p = parameter(
+            number,
+            Some(id),
+            &value.to_string(),
+            role,
+            "",
+            "",
+            &name,
+            value,
+        );
+        d.obj(id + 50, PARAMETER, p);
+    };
+    let entity = |d: &mut Doc, id: u64, target: u64| {
+        d.obj(id + 1, REF_TARGET, cat(&[&[0, 0], &target.to_le_bytes()]));
+        d.obj(id, ENTITY_REF, cat(&[&[0, 0], &r(id + 1)]));
+    };
+    // A construction point with its own point object 101.
+    d.obj(101, ORIGIN_POINT, vec![0, 0]);
+    d.obj(
+        100,
+        CONSTRUCTION_POINT,
+        cat(&[
+            &[0, 0],
+            &r(101),
+            &u32b(1),
+            &r(110),
+            &tail(-1, "WorkPoint", 1, "", [0, 0, 0], 102),
+        ]),
+    );
+    d.obj(102, HEALTH, vec![0, 0]);
+    key_point(&mut d, 110, [1.0, 1.0, 1.0]);
+    // Scaled by 2 about that point.
+    d.obj(
+        200,
+        SCALE,
+        cat(&[
+            &[0, 0],
+            &f64s(&[2.0]),
+            &r(210),
+            &r(205),
+            &u32b(3),
+            &r(205),
+            &r(211),
+            &r(210),
+            &tail(5, "Scale", 1, "Scale1", [0, 0, 0], 201),
+        ]),
+    );
+    d.obj(201, HEALTH, vec![0, 0]);
+    holder(&mut d, 205, 200, 7, "ScaleFactor", 2.0);
+    key_point(&mut d, 210, [1.0, 1.0, 1.0]);
+    entity(&mut d, 211, 101);
+    // By 2, 1 and 0.5 along the axes about the origin (no construction
+    // point's).
+    d.obj(313, ORIGIN_POINT, vec![0, 0]);
+    d.obj(
+        300,
+        SCALE,
+        cat(&[
+            &[0, 0],
+            &f64s(&[0.0]),
+            &r(310),
+            &[0],
+            &r(305),
+            &r(306),
+            &r(307),
+            &u32b(5),
+            &r(305),
+            &r(306),
+            &r(307),
+            &r(311),
+            &r(310),
+            &tail(6, "Scale", 2, "", [0, 0, 0], 301),
+        ]),
+    );
+    d.obj(301, HEALTH, vec![0, 0]);
+    holder(&mut d, 305, 300, 8, "ScaleX", 2.0);
+    holder(&mut d, 306, 300, 9, "ScaleY", 1.0);
+    holder(&mut d, 307, 300, 10, "ScaleZ", 0.5);
+    key_point(&mut d, 310, [0.0, 0.0, 0.0]);
+    entity(&mut d, 311, 313);
+    // By 3 about a key point without an entity reference.
+    d.obj(
+        400,
+        SCALE,
+        cat(&[
+            &[0, 0],
+            &f64s(&[3.0]),
+            &r(410),
+            &r(405),
+            &u32b(2),
+            &r(405),
+            &r(410),
+            &tail(7, "Scale", 3, "", [0, 0, 0], 401),
+        ]),
+    );
+    d.obj(401, HEALTH, vec![0, 0]);
+    holder(&mut d, 405, 400, 11, "ScaleFactor", 3.0);
+    key_point(&mut d, 410, [1.0, 2.0, 0.5]);
+
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let items = v["timeline"]["items"].as_array().unwrap();
+    for item in &items[3..6] {
+        assert_eq!(item["objectType"], "ScaleFeature", "{item}");
+    }
+    let uniform = &items[3]["detail"];
+    assert_eq!(uniform["isUniform"], true, "{uniform}");
+    assert_eq!(uniform["scaleFactor"]["name"], "d7", "{uniform}");
+    assert_eq!(uniform["point"]["kind"], "construction_point", "{uniform}");
+    assert_eq!(uniform["point"]["timeline_index"], 2, "{uniform}");
+    assert!(uniform.get("xScale").is_none(), "{uniform}");
+    let along = &items[4]["detail"];
+    assert_eq!(along["isUniform"], false, "{along}");
+    for (key, name) in [("xScale", "d8"), ("yScale", "d9"), ("zScale", "d10")] {
+        assert_eq!(along[key]["name"], name, "{along}");
+    }
+    assert!(along.get("scaleFactor").is_none(), "{along}");
+    assert_eq!(along["point"]["origin"], "Origin", "{along}");
+    let placed = &items[5]["detail"];
+    assert_eq!(placed["scaleFactor"]["name"], "d11", "{placed}");
+    assert_eq!(
+        placed["point"]["geometry"]["origin"],
+        json!([1.0, 2.0, 0.5]),
+        "{placed}"
+    );
+    assert!(placed["point"].get("timeline_index").is_none(), "{placed}");
+}
+
+/// A design of construction planes, an axis and a point whose names are
+/// kept in their own geometry objects (mitcad#3976): after the geometry
+/// object's reference back to its feature, `before` (`u8 0 | u8 1`, or
+/// `u8 0` on a plane object of class version 0), `str16 name | u32 0 | u8
+/// light bulb`. The items' tails keep only the default base names and
+/// indices. Feature 50's plane object 51 comes after a reference to plane
+/// 10's object (its input), which names plane 10, not 50.
+fn construction_names_design(plane_version: u32, plane_before: &[u8]) -> Doc {
+    let mut d = Doc::default();
+    for (g, p, v) in [
+        (ROOT, "", 0),
+        (TIMELINE, ROOT, 3),
+        (FEATURE_MANAGER, ROOT, 1),
+        (HEALTH, ROOT, 1),
+        (CONSTRUCTION_PLANE, ROOT, 3),
+        (CONSTRUCTION_AXIS, ROOT, 0),
+        (CONSTRUCTION_POINT, ROOT, 1),
+        (ORIGIN_PLANE, ROOT, plane_version),
+        (ORIGIN_AXIS, ROOT, 0),
+        (ORIGIN_POINT, ROOT, 0),
+    ] {
+        d.class(g, p, v);
+    }
+    d.obj(1, FEATURE_MANAGER, vec![0, 0]);
+    let ids = [10, 20, 30, 40, 50];
+    let mut timeline = cat(&[&[0, 0], &r(1), &u32b(ids.len() as u32)]);
+    for id in ids {
+        timeline.extend(r(id));
+    }
+    d.obj(3, TIMELINE, timeline);
+    let geometry = |d: &mut Doc, id: u64, class: &str, feature: u64, before: &[u8], name: &str| {
+        d.obj(
+            id,
+            class,
+            cat(&[
+                &[0, 0, 0],
+                &f64s(&[0.0, 0.0, 0.5, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+                &r(feature),
+                before,
+                &s16(name),
+                &u32b(0),
+                &[1],
+                &[0; 8],
+            ]),
+        );
+    };
+    let axis_before: &[u8] = &[0, 1];
+    for (feature, class, refs, base, index) in [
+        (10, CONSTRUCTION_PLANE, vec![11], "WorkPlane", 1),
+        (20, CONSTRUCTION_AXIS, vec![21], "WorkAxis", 1),
+        (30, CONSTRUCTION_POINT, vec![31], "WorkPoint", 1),
+        (40, CONSTRUCTION_PLANE, vec![41], "WorkPlane", 2),
+        (50, CONSTRUCTION_PLANE, vec![11, 51], "WorkPlane", 3),
+    ] {
+        let mut body = vec![0, 0];
+        for g in refs {
+            body.extend(r(g));
+        }
+        body.extend(tail(-1, base, index, "", [0, 0, 0], feature + 9));
+        d.obj(feature, class, body);
+        d.obj(feature + 9, HEALTH, vec![0, 0]);
+    }
+    geometry(&mut d, 11, ORIGIN_PLANE, 10, plane_before, "Plane5");
+    geometry(&mut d, 21, ORIGIN_AXIS, 20, axis_before, "Edge");
+    geometry(&mut d, 31, ORIGIN_POINT, 30, axis_before, "P0");
+    // Not renamed: the plane object keeps an empty name.
+    geometry(&mut d, 41, ORIGIN_PLANE, 40, plane_before, "");
+    geometry(&mut d, 51, ORIGIN_PLANE, 50, plane_before, "Offset");
+    d
+}
+
+/// A renamed construction plane, axis and point come in with the names
+/// their geometry objects keep, not the tails' default names (mitcad#3976:
+/// a reference model's offset plane named `Plane5` came in as `Plane1`),
+/// in both layouts of the plane object; a plane whose object keeps no name
+/// keeps its default one; another item's reference to a plane carries the
+/// plane's name.
+#[test]
+fn construction_items_take_the_names_their_objects_keep() {
+    for (version, before) in [(1, &[0u8, 1][..]), (0, &[0u8][..])] {
+        let d = construction_names_design(version, before);
+        let seg = d.segment();
+        let dec = decode::decode(&seg);
+        let names: Vec<Option<&str>> = dec.timeline.iter().map(|t| t.name.as_deref()).collect();
+        assert_eq!(
+            names,
+            [
+                Some("Plane5"),
+                Some("Edge"),
+                Some("P0"),
+                Some("Plane2"),
+                Some("Offset")
+            ],
+            "plane objects of class version {version}"
+        );
+        assert_eq!(
+            decode::construction_own_name(&seg, 10).as_deref(),
+            Some("Plane5")
+        );
+        assert_eq!(decode::construction_own_name(&seg, 40), None);
+        // Only construction items: not the geometry object itself.
+        assert_eq!(decode::construction_own_name(&seg, 11), None);
+
+        let (m, b) = d.streams();
+        let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+        let items = v["timeline"]["items"].as_array().unwrap();
+        let names: Vec<&str> = items.iter().filter_map(|i| i["name"].as_str()).collect();
+        assert_eq!(names, ["Plane5", "Edge", "P0", "Plane2", "Offset"]);
+        // The tail's default name and index stay in the item's file data.
+        assert_eq!(items[0]["_f3d"]["base_name"], "WorkPlane");
+        assert_eq!(items[0]["_f3d"]["index"], 1);
+    }
+    // A plane object of class version 0 has no `u8 1` before its name:
+    // read in the later layout, the name is not taken.
+    let d = construction_names_design(0, &[0, 1]);
+    let seg = d.segment();
+    assert_eq!(decode::construction_own_name(&seg, 10), None);
+    assert_eq!(
+        decode::decode(&seg).timeline[0].name.as_deref(),
+        Some("Plane1")
+    );
 }

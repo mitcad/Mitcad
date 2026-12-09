@@ -19,16 +19,60 @@
 //!   it;
 //! - the face after it is built where the bend puts it (a flange's
 //!   construction from the tangent line, setback 0), so it must lie in
-//!   the plane of the body's face, and both faces must run the whole bend.
+//!   the plane of the body's face;
+//! - it turns by more than 0 and at most 180 degrees: a bend whose face
+//!   after it runs straight back along the face before it is a return
+//!   fold, the open hem of a flange ([`super::super::bends::hem_steps`]:
+//!   one bend of 180 degrees whose inside radius is half the gap between
+//!   the two walls), developed as that hem is (mitcad#3830);
+//! - its strip runs along each tangent line as far as the flat face there
+//!   does (mitcad#3830): where the two faces' edges along it have other
+//!   lengths or are offset along the axis (a bend whose ends are cut
+//!   obliquely across it, as at the corners of a tray whose walls run
+//!   past its base), the strip's ends join the ends of the two edges, as a
+//!   fold across edges oblique to its line has them (mitcad#1424). Such an
+//!   end is straight in the development, a helix on the bend's surfaces.
 //!
 //! The bends are developed at the rules' neutral surface (their K-factor
 //! or allowance), with the holes and cut-outs of the faces' outlines. The
 //! sheet must then be the body: its volume and centre of mass, as a plate
-//! is checked.
+//! is checked, or, for a body whose faces are stored trimmed by
+//! approximated curves (edges with a tolerance, which its faces'
+//! integrals do not close exactly), within the slack those edges leave
+//! (mitcad#3830, the `.ipt` import's measure of a change, mitcad#235).
+//!
+//! Two things a sheet does not have are made square to it (mitcad#3886),
+//! each with a warning, where they are all that keeps the sheet from being
+//! the body:
+//!
+//! - a hole or pocket inside a bend (an inner loop of a bend's cylindrical
+//!   face, front or back: a hole drilled into the bend, through it or
+//!   blind) is cut through the bend's thickness square to the material, as
+//!   an ordinary cut across a bend with square walls is
+//!   ([`crate::sheet::rederive`]): what either cylinder lost, in the bend's
+//!   developed coordinates, so the Flat Pattern has it developed at the
+//!   neutral radius. The bend's cylinders with their holes must cover the
+//!   strip, and the sheet may differ from the body by the cuts' material;
+//! - faces beside the flat faces leaning off square to them by at most
+//!   [`LEAN_DEGREES`] (ends cut a few degrees off square across a bent
+//!   part) are cut square along the picked side's edges: straight in the
+//!   flat at their true angle, helices on the bends, as the faces' outlines
+//!   and the strips between their tangent lines have them. The sheet may
+//!   differ from the body by the wedges between those faces and the square
+//!   cut.
+//!
+//! Otherwise the refusal says why where it can find it: a bend's
+//! cylindrical face that is not the strip between its flat faces' edges
+//! (a cut-out reaching the bend's edges, ends not cut square across the
+//! sheet), or a face beside a flat face that is not square to it (an edge
+//! cut at a slant of more than [`LEAN_DEGREES`], a hole drilled at an
+//! angle, a countersink).
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;
 use crate::sheet::folded::bends::coverage;
+use crate::sheet::folded::polygon;
+use crate::sheet::rederive::{BendHoles, holes_in_bends};
 
 /// Lengths (mm) within this agree: the body's faces are read exactly.
 const NEAR: f64 = 1e-5;
@@ -212,6 +256,25 @@ pub(super) fn reach<K: Kernel>(
     Ok(Some(Reached { faces, bends }))
 }
 
+/// Whether the cylinder `surface` lies about the axis through `point`
+/// along the unit `axis`, with the radius `radius`.
+fn coaxial(surface: &SurfaceGeometry, point: V3, axis: V3, radius: f64) -> bool {
+    let SurfaceGeometry::Cylinder {
+        origin,
+        axis: other,
+        radius: r,
+    } = surface
+    else {
+        return false;
+    };
+    let Ok(other) = unit(*other) else {
+        return false;
+    };
+    norm(cross(other, axis)) <= PARALLEL
+        && off_axis(*origin, point, axis) <= NEAR
+        && (r - radius).abs() <= NEAR
+}
+
 /// The wall of a formed bend: the distance from its front cylinder to the
 /// nearest cylinder about the same axis on the material's side, or none.
 fn wall<K: Kernel>(
@@ -257,6 +320,23 @@ struct Placed {
     port: PortFrame,
     metrics: BendMetrics,
     cylinder: CylinderEmbedding,
+    /// The radius of the cylinder on the front's other side.
+    back: f64,
+}
+
+/// What a formed bend's strip was developed from (mitcad#3830): its two
+/// cylinders' radii, its sweep (radians) and the mean of its two tangent
+/// lines' lengths, so that each cylinder's area is `radius sweep length`
+/// when the bend is the strip between its flat faces' edges.
+struct Developed {
+    /// The bend this formed bend became.
+    id: BendId,
+    face: FaceName,
+    axis_point: V3,
+    axis: V3,
+    radii: [f64; 2],
+    sweep: f64,
+    length: f64,
 }
 
 /// The piece of the panel's boundary along the line `a`..`b`.
@@ -388,18 +468,27 @@ pub(super) fn convert<K: Kernel>(
                 ),
             )
         })?;
-        let angle = dot(away, port.n).atan2(dot(away, port.m));
-        if angle.abs() <= 1e-6
-            || angle.abs() >= std::f64::consts::PI - 1e-6
-            || (angle > 0.0) != outside
-        {
+        let mut angle = dot(away, port.n).atan2(dot(away, port.m));
+        // A return fold (mitcad#3830): the face after the bend runs straight
+        // back along the one before it, the open hem of a flange: one bend
+        // of 180 degrees to the side of its axis, whose inside radius is
+        // half the gap between the two walls (`hem_steps`). Which way
+        // `atan2` names the half turn says nothing: the axis's side does.
+        if std::f64::consts::PI - angle.abs() <= 1e-6 {
+            angle = if outside {
+                std::f64::consts::PI
+            } else {
+                -std::f64::consts::PI
+            };
+        }
+        if angle.abs() <= 1e-6 || (angle > 0.0) != outside {
             return Err(placed_at(
                 places,
-                "a formed bend does not turn between its flat faces by an angle between 0 and \
-                 180 degrees",
+                "a formed bend does not turn between its flat faces by an angle of more than 0 \
+                 and at most 180 degrees about its axis",
                 format!(
-                    "formed bend {} does not turn between its flat faces by an angle between 0 \
-                     and 180 degrees",
+                    "formed bend {} does not turn between its flat faces by an angle of more \
+                     than 0 and at most 180 degrees about its axis",
                     bend.face
                 ),
             ));
@@ -449,29 +538,70 @@ pub(super) fn convert<K: Kernel>(
             port,
             metrics,
             cylinder: constructed.cylinder,
+            back: if outside {
+                bend.radius - depth
+            } else {
+                bend.radius + depth
+            },
         });
     }
-    // The bends between the panels, each the whole length of its faces'
-    // tangent lines.
+    // The bends between the panels, each along its faces' tangent lines as
+    // far as each face runs there (mitcad#3830).
+    let mut developed: Vec<Developed> = Vec::new();
     for (n, (bend, p)) in bends.iter().zip(placed).enumerate() {
         let places = vec![NoticePlace::face(bend.face.to_string())];
         let width = p.port.width;
         let stationary = side(chart(&state, p.from)?, &p.from_piece, p.port.to_operation)?;
         let to_piece = piece_along(&state, p.to, (bend.to_edge.1, bend.to_edge.2), bend)?;
         let moving = side(chart(&state, p.to)?, &to_piece, Isometry2::IDENTITY)?;
-        let whole = |c: [f64; 2]| c[0].abs() <= NEAR && (c[1] - width).abs() <= NEAR;
-        if !whole(coverage(&stationary)) || !whole(coverage(&moving)) {
+        // Each side's interval along the axis, from the stationary tangent
+        // line's start (the moving panel's chart runs along the axis from
+        // the same point).
+        let (s, m) = (coverage(&stationary), coverage(&moving));
+        if s[1] - s[0] <= NEAR || m[1] - m[0] <= NEAR {
             return Err(placed_at(
                 places,
-                "the flat faces on the two sides of a formed bend do not both run its whole \
-                 length",
+                "a flat face beside a formed bend touches it along no length",
                 format!(
-                    "the flat faces on the two sides of formed bend {} do not both run its whole \
-                     length",
+                    "a flat face beside formed bend {} touches it along no length",
                     bend.face
                 ),
             ));
         }
+        // Within the tolerance the seams are paired by, as the rectangle's
+        // sides must meet the faces' edges.
+        let whole = |c: [f64; 2]| {
+            c[0].abs() <= crate::sheet::TOLERANCE && (c[1] - width).abs() <= crate::sheet::TOLERANCE
+        };
+        // The strip between the two edges: the rectangle the bend has
+        // always had where both run its whole length; otherwise its ends
+        // join the ends of the two edges, straight in the development (a
+        // helix on the bend's surfaces), as a fold's strip ending on edges
+        // oblique to its line (mitcad#1424). Its left side (curve
+        // `43 + 100 n`) is the stationary tangent line, its right (`41 +
+        // 100 n`) the moving one, as the rectangle's.
+        let strip = if whole(s) && whole(m) {
+            None
+        } else {
+            let a = p.metrics.allowance;
+            Some(vec![polygon(
+                ctx.uid,
+                40 + 100 * n as u32,
+                &[[0.0, s[0]], [a, m[0]], [a, m[1]], [0.0, s[1]]],
+            )?])
+        };
+        developed.push(Developed {
+            id: BendId {
+                feature: ctx.uid,
+                slot: n as u32,
+            },
+            face: bend.face.clone(),
+            axis_point: bend.axis_point,
+            axis: bend.axis,
+            radii: [bend.radius, p.back],
+            sweep: p.metrics.angle.abs(),
+            length: (s[1] - s[0] + m[1] - m[0]) / 2.0,
+        });
         add_bend_strip(
             ctx,
             &mut state,
@@ -480,36 +610,365 @@ pub(super) fn convert<K: Kernel>(
             vec![stationary],
             vec![moving],
             width,
-            None,
+            strip,
             n as u32,
         )?;
     }
     let body = ctx.kernel.mass_properties(shape).map_err(kernel_error)?;
+    let plain = state.clone();
+    let (output, rebuilt) = published(ctx, state, rules)?;
+    if same_solid(&body, &rebuilt) {
+        return Ok(output);
+    }
+    // Where the body is no such sheet, when that can be found. A bend's
+    // cylinder that does not cover its strip may have holes or pockets
+    // inside it (mitcad#3886): they are cut through the sheet, normal to
+    // it, when they are all its faces there lack.
+    let mut holes: Option<BendHoles> = None;
+    if let Some(why) = not_the_strip(ctx, shape, &developed, &[]) {
+        match holes_in_bends(ctx, &plain, rules.thickness, shape) {
+            Ok(Some(found)) if not_the_strip(ctx, shape, &developed, &found.areas).is_none() => {
+                holes = Some(found);
+            }
+            _ => return Err(why),
+        }
+    }
+    let (output, rebuilt) = match &holes {
+        Some(found) => {
+            let (output, rebuilt) = published(ctx, found.state.clone(), rules)?;
+            // Holes through the bend, normal to it: the sheet exactly.
+            if same_solid(&body, &rebuilt) {
+                return Ok(output);
+            }
+            (output, rebuilt)
+        }
+        None => (output, rebuilt),
+    };
+    // Faces beside the flat faces a few degrees off square (mitcad#3886).
+    let lean = leaning(ctx, shape, &faces, &bends, rules.thickness)?;
+    let Some(crate::features::BodyChange::Set(_, sheet)) = output.changes.first() else {
+        return Err("the converted sheet has no shape".into());
+    };
+    let extra = holes.as_ref().map_or(0.0, |h| h.volume) + lean.wedge;
+    if within_edge_tolerance(ctx, shape, sheet, &body, &rebuilt, extra) {
+        // In words only: the faces the warnings are about are the body's
+        // before the conversion, which the sheet replaces.
+        if holes.is_some() {
+            ctx.warn(
+                "a hole or pocket inside a bend does not go through the sheet square to it: the \
+                 sheet cuts it through the bend's thickness, square to the material, and the Flat \
+                 Pattern develops it at the bend's neutral layer",
+            );
+        }
+        if lean.faces > 0 {
+            let degrees = lean.degrees;
+            ctx.warn(format!(
+                "faces at the edges of the sheet lean up to {degrees:.2} degrees off square to it: \
+                 the sheet is cut square to its faces there, along the edges of the picked face's \
+                 side"
+            ));
+        }
+        return Ok(output);
+    }
+    if let Some(why) = lean.refusal {
+        return Err(why);
+    }
+    let (sheet, body) = (rebuilt.volume, body.volume);
+    Err(placed_at(
+        vec![NoticePlace::face(d.face.to_string())],
+        format!(
+            "the body is not a sheet of even thickness across its formed bends: the sheet of its \
+             flat faces and bends has a volume of {sheet:.3} mm³, the body {body:.3} mm³ (or \
+             their centres of mass differ); faces or walls that are not normal to the sheet keep \
+             it from converting"
+        ),
+        format!(
+            "the body is not a sheet of even thickness behind face {} across its formed bends: \
+             the sheet of its flat faces and bends has a volume of {sheet:.3} mm³, the body \
+             {body:.3} mm³ (or their centres of mass differ)",
+            d.face
+        ),
+    ))
+}
+
+/// The sheet of `state` published, and its mass properties.
+fn published<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    state: SheetState,
+    rules: &SheetRulesDef<f64>,
+) -> Result<(FeatureOutput<K::Shape>, crate::kernel::MassProperties), String> {
     let output = publish(ctx, state, rules, None)?;
     let Some(crate::features::BodyChange::Set(_, sheet)) = output.changes.first() else {
         return Err("the converted sheet has no shape".into());
     };
     let rebuilt = ctx.kernel.mass_properties(sheet).map_err(kernel_error)?;
-    let size = body.volume.abs().cbrt().max(1.0);
-    if (rebuilt.volume - body.volume).abs() > 1e-6 * body.volume.abs().max(1.0)
-        || (0..3).any(|i| (rebuilt.center[i] - body.center[i]).abs() > 1e-6 * size)
-    {
-        let (sheet, body) = (rebuilt.volume, body.volume);
-        return Err(placed_at(
-            vec![NoticePlace::face(d.face.to_string())],
-            format!(
-                "the body is not a sheet of even thickness across its formed bends: the sheet of \
-                 its flat faces and bends has a volume of {sheet:.3} mm³, the body {body:.3} mm³ \
-                 (or their centres of mass differ); faces or walls that are not normal to the \
-                 sheet keep it from converting"
-            ),
-            format!(
-                "the body is not a sheet of even thickness behind face {} across its formed \
-                 bends: the sheet of its flat faces and bends has a volume of {sheet:.3} mm³, the \
-                 body {body:.3} mm³ (or their centres of mass differ)",
-                d.face
-            ),
-        ));
+    Ok((output, rebuilt))
+}
+
+/// Whether the rebuilt `sheet` is the body `shape` within the tolerance of
+/// the body's edges, where their volumes or centres of mass do not agree
+/// exactly (mitcad#3830). A body whose faces are stored trimmed by
+/// approximated curves does not close exactly: an imported bend's end cut
+/// obliquely across it is stored as a cubic patch whose rails approximate
+/// the bend's arcs, up to 0.05 mm inside its cylinders, and its edges
+/// carry that tolerance. The faces' integrals then miss the strips along
+/// those edges, by an amount that grows with their distance from the point
+/// they are integrated about (a cover's four such ends measured 5.9 mm³,
+/// 0.014 %, less than its mesh and the sheet). The two are compared as the
+/// `.ipt` import compares an item's change with the file's
+/// ([`Kernel::changed_volume`], mitcad#235): the faces that differ
+/// integrated about one point, within the slack their edges' tolerances
+/// leave; and the centres within that slack's share of the moments (at
+/// most twice the slack times the body's size over its volume). A body
+/// whose edges are exact has no slack and is compared as before; a kernel
+/// that cannot tell refuses. `extra` (mm³) is what the sheet may differ by
+/// besides (mitcad#3886): the material of the cuts through the bends that
+/// stand for holes or pockets inside them, and the wedges between faces
+/// leaning a few degrees off square and the square cut that replaces them.
+fn within_edge_tolerance<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: &K::Shape,
+    sheet: &K::Shape,
+    body: &crate::kernel::MassProperties,
+    rebuilt: &crate::kernel::MassProperties,
+    extra: f64,
+) -> bool {
+    let Ok((difference, slack)) = ctx.kernel.changed_volume(&[shape], &[sheet]) else {
+        return false;
+    };
+    let volume = body.volume.abs().max(1.0);
+    let allowed = slack.max(0.0) + 1e-6 * volume + extra.max(0.0);
+    if !difference.is_finite() || difference.abs() > allowed {
+        return false;
     }
-    Ok(output)
+    let Ok(Some(boxed)) = ctx.kernel.bounding_box(shape) else {
+        return false;
+    };
+    let reach = norm(sub(boxed.max, boxed.min));
+    let shift = 2.0 * allowed * reach / volume + 1e-6 * volume.cbrt().max(1.0);
+    (0..3).all(|i| (rebuilt.center[i] - body.center[i]).abs() <= shift)
+}
+
+/// A formed bend whose cylindrical faces are not the strip between its flat
+/// faces' edges (mitcad#3830): a hole or a cut-out in the bend, or ends not
+/// cut square across the sheet. Its front face, and the faces of the
+/// cylinder on its other side together, must each cover `radius sweep
+/// length`, the strip's area at that radius, less what the `holes` inside
+/// the bend take from each (mitcad#3886: per bend, from its front and its
+/// back cylinder). None where every bend does, or where the kernel cannot
+/// measure the faces.
+fn not_the_strip<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: &K::Shape,
+    developed: &[Developed],
+    holes: &[(BendId, [f64; 2])],
+) -> Option<String> {
+    let areas = ctx.kernel.faces(shape).ok()?;
+    let surfaces = ctx.kernel.face_geometries(shape).ok()?;
+    for d in developed {
+        let front = d.face.to_string();
+        let taken = holes
+            .iter()
+            .find(|(id, _)| *id == d.id)
+            .map_or([0.0; 2], |(_, taken)| *taken);
+        for (k, radius) in d.radii.into_iter().enumerate() {
+            let strip = radius * d.sweep * d.length - taken[k];
+            let mut area = 0.0;
+            let mut first: Option<String> = None;
+            for (names, surface) in &surfaces {
+                let mine = if k == 0 {
+                    names.contains(&front)
+                } else {
+                    coaxial(surface, d.axis_point, d.axis, radius)
+                };
+                if !mine {
+                    continue;
+                }
+                if let Some(info) = areas.iter().find(|f| f.names == *names) {
+                    area += info.area;
+                }
+                if first.is_none() {
+                    first = names.first().cloned();
+                }
+            }
+            let Some(name) = first else { continue };
+            if (area - strip).abs() > 1e-4 * strip.max(1.0) {
+                return Some(placed_at(
+                    vec![NoticePlace::face(name.clone())],
+                    format!(
+                        "a formed bend is not the strip between the edges of its flat faces: a \
+                         cylindrical face of it covers {area:.3} mm², the strip {strip:.3} mm²; \
+                         a hole or a cut-out in the bend, or ends not cut square across the \
+                         sheet, keep it from developing exactly"
+                    ),
+                    format!(
+                        "formed bend {}: cylindrical face {name} covers {area:.3} mm², the strip \
+                         between the edges of its flat faces {strip:.3} mm²: a hole or a cut-out \
+                         in the bend, or ends not cut square across the sheet",
+                        d.face
+                    ),
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// Faces beside the sheet's flat faces may lean off square by at most this
+/// much (degrees, mitcad#3886): ends cut a few degrees off square across a
+/// bent part (a cut sketched on a wall and made through the whole part) are
+/// cut square to the sheet; a face leaning further (a bevelled or
+/// chamfered edge) keeps the body from converting.
+const LEAN_DEGREES: f64 = 5.0;
+
+/// The faces beside the sheet's flat faces that lean off square to them by
+/// at most [`LEAN_DEGREES`] (mitcad#3886).
+#[derive(Default)]
+struct Lean {
+    /// The largest lean, degrees.
+    degrees: f64,
+    /// What the sheet may differ from the body by there (mm³): for each
+    /// such face the wedge between it and the square cut through the flat
+    /// face's edge, half the thickness times its area times the sine of its
+    /// lean.
+    wedge: f64,
+    /// How many faces lean.
+    faces: usize,
+    /// The refusal of the face that leans most, where the sheet is not the
+    /// body within those wedges.
+    refusal: Option<String>,
+}
+
+/// The faces beside the sheet's flat faces that are not square to them,
+/// which no sheet has (mitcad#3830): a plane leaning from the flat face's
+/// normal (an edge cut at a slant), a cylinder whose axis is oblique to it
+/// (a hole drilled or a corner rounded at a slant; cylinders lying along
+/// the face, bends and rounds, are left alone), or a cone (a countersink).
+/// A cone or a face leaning more than [`LEAN_DEGREES`] is refused at once;
+/// faces leaning less are gathered (mitcad#3886): the sheet is cut square
+/// along the flat faces' edges there.
+fn leaning<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: &K::Shape,
+    faces: &[Face],
+    bends: &[Formed],
+    thickness: f64,
+) -> Result<Lean, String> {
+    let mut lean = Lean::default();
+    let Ok(edges) = ctx.kernel.edges(shape) else {
+        return Ok(lean);
+    };
+    let areas = ctx.kernel.faces(shape).unwrap_or_default();
+    let limit = LEAN_DEGREES.to_radians().sin();
+    // Each leaning face once, at its largest lean, with the flat face beside
+    // it.
+    let mut found: Vec<(FaceName, FaceName, f64)> = Vec::new();
+    for flat in faces {
+        for info in &edges {
+            let Some(name) = &info.name else { continue };
+            let Ok(TopoName::Edge(edge)) = name.parse::<TopoName>() else {
+                continue;
+            };
+            let [a, b] = edge.faces();
+            let other = if *a == flat.name {
+                b
+            } else if *b == flat.name {
+                a
+            } else {
+                continue;
+            };
+            if faces.iter().any(|f| f.name == *other) || bends.iter().any(|b| b.face == *other) {
+                continue;
+            }
+            let Ok(surface) = ctx.kernel.face_geometry(shape, other) else {
+                continue;
+            };
+            // The sine of the angle the face is cut off square; none for a
+            // cone.
+            let off = match surface {
+                SurfaceGeometry::Plane { normal, .. } => match unit(normal) {
+                    Ok(n) => Some(dot(n, flat.normal).abs()),
+                    Err(_) => continue,
+                },
+                SurfaceGeometry::Cylinder { axis, .. } => match unit(axis) {
+                    Ok(axis) if dot(axis, flat.normal).abs() > PARALLEL => {
+                        Some(norm(cross(axis, flat.normal)))
+                    }
+                    _ => continue,
+                },
+                SurfaceGeometry::Cone { .. } => None,
+                _ => continue,
+            };
+            let places = vec![
+                NoticePlace::face(other.to_string()),
+                NoticePlace::face(flat.name.to_string()),
+            ];
+            match off {
+                Some(sine) if sine > limit => {
+                    return Err(off_square(other, &flat.name, sine));
+                }
+                Some(sine) if sine > 1e-6 => {
+                    match found.iter_mut().find(|(f, _, _)| *f == *other) {
+                        Some(known) if known.2 < sine => {
+                            known.1 = flat.name.clone();
+                            known.2 = sine;
+                        }
+                        Some(_) => {}
+                        None => found.push((other.clone(), flat.name.clone(), sine)),
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    return Err(placed_at(
+                        places,
+                        "a face of the body beside one of its flat faces is cone-shaped (a \
+                         countersink): a sheet's edges and holes are cut square to its faces, so \
+                         the body is no such sheet there",
+                        format!(
+                            "face {other} beside face {} is cone-shaped (a countersink): a \
+                             sheet's edges and holes are cut square to its faces",
+                            flat.name
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    let mut most = 0.0;
+    for (face, flat, sine) in found {
+        let name = face.to_string();
+        let area = areas
+            .iter()
+            .find(|f| f.names.contains(&name))
+            .map_or(0.0, |f| f.area);
+        lean.wedge += 0.5 * thickness * area * sine;
+        lean.degrees = lean.degrees.max(sine.min(1.0).asin().to_degrees());
+        if sine > most {
+            most = sine;
+            lean.refusal = Some(off_square(&face, &flat, sine));
+        }
+        lean.faces += 1;
+    }
+    Ok(lean)
+}
+
+/// The refusal of face `other` beside the flat face `flat`, cut off square
+/// to it by the angle whose sine is `sine`.
+fn off_square(other: &FaceName, flat: &FaceName, sine: f64) -> String {
+    let degrees = sine.min(1.0).asin().to_degrees();
+    placed_at(
+        vec![
+            NoticePlace::face(other.to_string()),
+            NoticePlace::face(flat.to_string()),
+        ],
+        format!(
+            "a face of the body beside one of its flat faces is cut {degrees:.2} degrees off \
+             square to it: a sheet's edges, holes and rounded corners are cut square to its \
+             faces, so the body is no such sheet there"
+        ),
+        format!(
+            "face {other} beside face {flat} is cut {degrees:.2} degrees off square to it: a \
+             sheet's edges, holes and rounded corners are cut square to its faces"
+        ),
+    )
 }

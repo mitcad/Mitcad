@@ -1,0 +1,220 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose end lies past two faces that meet tangentially at
+its vertex, one of them a B-spline surface or an offset of one, grows them
+up to the rounding continuous in curvature, so that the edges they share
+there stay on both faces (mitcad#3711, GitHub #1283).
+
+The case: an arc surface (radius 35.36) extruded 11, a piece of the same
+circle swept along a spline leaving the extrusion's line tangentially, the
+two sewn and thickened 4 (the skin offset with the intersection join); the
+edge where the wall on the arc's free edge meets the wall on the sweep's
+side, 4 long, rounded with 6. At each vertex of that edge the rounding ends
+past the two skins there, the cylinder and the sweep (or their offsets on
+the far side), which meet tangentially along the sewn seam: the rounding
+does not cross the seam, and the intersection at the end grows both faces
+and intersects their surfaces for the boundary the rounding crosses.
+
+- PerformIntersectionAtEnd grows the face at either end of its walk round
+  the vertex (ChFi3d_ExtendSurface) where the blend's contact point lies on
+  an arc of another face, past the face's bounds. Where the face goes on
+  tangentially into the face of that arc along an edge from the vertex
+  (ChFi3d_TangentAtVertexToFaceOf: the sweep's skin and the cylinder, sewn
+  at the vertex), a B-spline or Bezier surface is now extended continuous
+  in curvature and the derivative after it (continuity 3) instead of in its
+  tangent only, and twice as far as the face is across; an offset of such a
+  surface (the far side) as the offset of its extended basis, where it was
+  not extended at all. A C1 extension runs on along the tangents of the
+  boundary curves: the cylinder's arc the corner takes as the two faces'
+  common edge lay off it by the square of its length over twice its radius
+  (0.46 mm over 5.7 mm, the edge's tolerance raised to 0.69), and on the far
+  side the corner was closed by a plate up to 2.6 mm off its edges
+  (tolerance 6.04). The C3 extension bends from the boundary towards a point
+  straight along the boundary's tangent as far as it runs, and its drift
+  from the boundary curve's own course falls with the square of that length
+  (0.0105 mm at the length across, 0.003 to 0.006 mm at twice it). Other
+  faces keep the C1 extension: applied to every growth, the C3 one made a
+  fin's end strips (the lab's case fin-end-strips) an invalid body.
+- ChFi3d_ExtendSurface extends a copy of the face's surface: the degree it
+  raised for the extension was raised on the input face's own surface.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3711.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index fb8ae963..0fec1196 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -73,6 +73,7 @@
+ #include <Geom2dConvert.hxx>
+ #include <GeomConvert.hxx>
+ #include <Geom2dInt_GInter.hxx>
++#include <Geom_OffsetSurface.hxx>
+ #include <Geom_BezierSurface.hxx>
+ #include <Geom_BoundedCurve.hxx>
+ #include <Geom_BSplineCurve.hxx>
+@@ -632,16 +633,42 @@ static bool Update(const occ::handle<Adaptor3d_Surface>& face,
+ 
+ //=================================================================================================
+ 
+-static void ChFi3d_ExtendSurface(occ::handle<Geom_Surface>& S, int& prol)
++// The surface of a face at a blend's end grown past the face's bounds: a
++// B-spline or Bezier surface extended (GeomLib::ExtendSurfByLength), as far
++// as the face is across and continuous in its tangent; the face's own
++// surface is not changed, the extension is made on a copy (before, the
++// degree raised for it was raised on the face's surface itself).
++// (mitcad#3711) With theSmooth, for a face grown at a blend's end up to the
++// blend's point on an arc of a face it goes on into tangentially
++// (ChFi3d_TangentAtVertexToFaceOf): continuous in its curvature and the
++// derivative after it (C3), twice as far, and an offset of such a surface
++// (the far side of a thickened sweep) as the offset of its extended basis.
++// A C1 extension runs on along the tangents of the face's boundary curves;
++// where the face beside it goes on from it tangentially (an arc of a swept
++// circle on the cylinder beyond, past the end of the sweep), the common
++// boundary the corner takes from that face lay off the extension by the
++// square of its length over twice its radius (0.46 mm over 5.7 mm at a
++// radius of 35).
++// The C3 extension bends from the boundary towards a point straight along
++// the boundary's tangent as far as it runs, and its drift from the boundary
++// curve's own course falls with the square of that length (0.01 mm at the
++// length across, 0.003 to 0.006 at twice it). The offset was not grown at
++// all, and the corner was closed by a plate up to 2.6 mm off its edges.
++// (Elsewhere the C3 extension of a fin's strips at their end bulged into an
++// invalid body: the faces not tangent keep the C1 extension.)
++static void ChFi3d_ExtendSurface(occ::handle<Geom_Surface>& S, int& prol, const bool theSmooth = false)
+ {
+   if (prol)
+   {
+     return;
+   }
+ 
+-  prol = (S->IsKind(STANDARD_TYPE(Geom_BSplineSurface))  ? 1
+-          : S->IsKind(STANDARD_TYPE(Geom_BezierSurface)) ? 2
+-                                                         : 0);
++  const occ::handle<Geom_OffsetSurface> anOffset =
++    theSmooth ? occ::down_cast<Geom_OffsetSurface>(S) : occ::handle<Geom_OffsetSurface>();
++  const occ::handle<Geom_Surface> aBasis = anOffset.IsNull() ? S : anOffset->BasisSurface();
++  prol = (aBasis->IsKind(STANDARD_TYPE(Geom_BSplineSurface))  ? 1
++          : aBasis->IsKind(STANDARD_TYPE(Geom_BezierSurface)) ? 2
++                                                              : 0);
+   if (!prol)
+   {
+     return;
+@@ -649,17 +676,80 @@ static void ChFi3d_ExtendSurface(occ::handle<Geom_Surface>& S, int& prol)
+ 
+   double length, umin, umax, vmin, vmax;
+   gp_Pnt P1, P2;
+-  S->Bounds(umin, umax, vmin, vmax);
+-  S->D0(umin, vmin, P1);
+-  S->D0(umax, vmax, P2);
+-  length = P1.Distance(P2);
+-
+-  occ::handle<Geom_BoundedSurface> aBS = occ::down_cast<Geom_BoundedSurface>(S);
+-  GeomLib::ExtendSurfByLength(aBS, length, 1, false, true);
+-  GeomLib::ExtendSurfByLength(aBS, length, 1, true, true);
+-  GeomLib::ExtendSurfByLength(aBS, length, 1, false, false);
+-  GeomLib::ExtendSurfByLength(aBS, length, 1, true, false);
+-  S = aBS;
++  aBasis->Bounds(umin, umax, vmin, vmax);
++  aBasis->D0(umin, vmin, P1);
++  aBasis->D0(umax, vmax, P2);
++  length = (theSmooth ? 2. : 1.) * P1.Distance(P2);
++  const int aCont = theSmooth ? 3 : 1;
++
++  occ::handle<Geom_BoundedSurface> aBS = occ::down_cast<Geom_BoundedSurface>(aBasis->Copy());
++  GeomLib::ExtendSurfByLength(aBS, length, aCont, false, true);
++  GeomLib::ExtendSurfByLength(aBS, length, aCont, true, true);
++  GeomLib::ExtendSurfByLength(aBS, length, aCont, false, false);
++  GeomLib::ExtendSurfByLength(aBS, length, aCont, true, false);
++  if (anOffset.IsNull())
++  {
++    S = aBS;
++    return;
++  }
++  try
++  {
++    OCC_CATCH_SIGNALS
++    S = new Geom_OffsetSurface(aBS, anOffset->Offset());
++  }
++  catch (Standard_Failure const&)
++  {
++    // (An extended basis the offset cannot take: the face is not grown.)
++    prol = 0;
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_TangentAtVertexToFaceOf
++// purpose  : (mitcad#3711) Whether face Fg meets a face of edge E (other
++//            than Fg) tangentially along an edge of both from vertex V: Fg
++//            is grown at a blend's end to reach the blend's point on E,
++//            which lies on a face going on from Fg smoothly (a sweep's
++//            skin and the cylinder it continues, stitched at the vertex).
++//=======================================================================
++
++static bool ChFi3d_TangentAtVertexToFaceOf(const TopoDS_Face&   Fg,
++                                           const TopoDS_Edge&   E,
++                                           const TopoDS_Vertex& V,
++                                           const ChFiDS_Map&    EFMap)
++{
++  if (Fg.IsNull() || E.IsNull() || !EFMap.Contains(E))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itF(EFMap(E)); itF.More(); itF.Next())
++  {
++    const TopoDS_Face& Fe = TopoDS::Face(itF.Value());
++    if (Fe.IsSame(Fg))
++    {
++      continue;
++    }
++    for (TopExp_Explorer ex(Fg, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      const TopoDS_Edge& Ec = TopoDS::Edge(ex.Current());
++      TopoDS_Vertex      V1, V2;
++      TopExp::Vertices(Ec, V1, V2);
++      if (BRep_Tool::Degenerated(Ec) || !(V.IsSame(V1) || V.IsSame(V2)) || !EFMap.Contains(Ec))
++      {
++        continue;
++      }
++      bool isOfFe = false;
++      for (NCollection_List<TopoDS_Shape>::Iterator itE(EFMap(Ec)); itE.More() && !isOfFe; itE.Next())
++      {
++        isOfFe = itE.Value().IsSame(Fe);
++      }
++      if (isOfFe && ChFi3d::IsTangentFaces(Ec, Fg, Fe, GeomAbs_G1))
++      {
++        return true;
++      }
++    }
++  }
++  return false;
+ }
+ 
+ //=======================================================================
+@@ -14095,8 +14185,11 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+         if (Hc1.IsNull())
+         {
+           // curve 2d not found. Sfacemoins1 is extended and projection is done there
+-          // CV1.Point ()
+-          ChFi3d_ExtendSurface(Sfacemoins1, prolface[0]);
++          // CV1.Point () (mitcad#3711: continuous in curvature where the face
++          // goes on tangentially into the face of CV1's arc)
++          ChFi3d_ExtendSurface(Sfacemoins1,
++                               prolface[0],
++                               ChFi3d_TangentAtVertexToFaceOf(F, Edge[0], Vtx, myEFMap));
+           if (prolface[0])
+           {
+             extend = true;
+@@ -14591,8 +14684,9 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+       if (Hc2.IsNull())
+       {
+         // curve 2d is not found,  Sfacemoins1 is extended CV2.Point() is projected there
+-
+-        ChFi3d_ExtendSurface(Sfacemoins1, prolface[0]);
++        // (mitcad#3711: continuous in curvature where the face goes on
++        // tangentially into the face of CV2's arc)
++        ChFi3d_ExtendSurface(Sfacemoins1, prolface[0], ChFi3d_TangentAtVertexToFaceOf(F, E2, Vtx, myEFMap));
+         if (prolface[0])
+         {
+           BRep_Builder BRE;

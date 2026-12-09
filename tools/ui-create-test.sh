@@ -490,7 +490,7 @@ ui_start_app --open "$WORK/drilled.mitcad"
 ui_step "fit (F6)"                         ui_key F6
 ui_step "double-click Hole1"               ui_double_click_logged "Timeline Hole1"
 ui_expect_log "Editing F5 with Hole" "the hole opens for editing"
-ui_expect_log "Panel Hole choices: placement=sketch, extent=through_all" "at sketch points, through all"
+ui_expect_log "Panel Hole choices: hole_preset=__none, placement=sketch, extent=through_all" "at sketch points, through all"
 ui_expect_log "type=counterdrill, tap=simple, drill=flat" "a counterdrill with a flat bottom"
 ui_expect_log "Hole Counterdrill Diameter: 11 mm" "its counterdrill's diameter"
 ui_expect_log "Hole Counterdrill Angle: 90 deg" "its counterdrill's angle"

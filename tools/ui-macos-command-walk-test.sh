@@ -20,6 +20,7 @@ if [ "$#" -ne 2 ]; then
 fi
 . "$here/ui-macos-lib.sh"
 ui_init "$1" "$2"
+ui_fixture_documents
 
 export MITCAD_TEST_STEP_MS=100
 UI_TIMEOUT=1800

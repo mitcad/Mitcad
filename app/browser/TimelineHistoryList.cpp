@@ -632,6 +632,15 @@ QStringList TimelineHistoryList::layoutLines() const {
   if (shown.contains(QPoint(shown.center().x(), handle.center().y()))) {
     line(QStringLiteral("History marker"), handle.center());
   }
+  // Where the rows are scrolled to, and a place just inside each edge,
+  // where a drag scrolls them (mitcad#3842: the edges still scroll while
+  // the Floating left column is held).
+  const QScrollBar* bar = verticalScrollBar();
+  lines << QStringLiteral("History list scroll %1 of %2").arg(bar->value()).arg(bar->maximum());
+  if (shown.height() > 8) {
+    line(QStringLiteral("History list top edge"), QPoint(shown.center().x(), shown.top() + 2));
+    line(QStringLiteral("History list bottom edge"), QPoint(shown.center().x(), shown.bottom() - 2));
+  }
   return lines;
 }
 
@@ -736,8 +745,15 @@ void TimelineHistoryList::mousePressEvent(QMouseEvent* event) {
   if (onMarker(at)) {
     m_dragMarker = true;
     m_dragPosition = m_owner.markerPosition();
+    m_dragMoves = 0;
+    m_dragTurns = 0;
+    m_dragDirection = 0;
     setCursor(Qt::SizeVerCursor);
     emit m_owner.markerDragStarted();
+    // The list's place held until the drag ends (mitcad#3799): the rows
+    // the rollback adds to or takes from the Browser do not move the list
+    // under the pointer.
+    emit m_owner.listMarkerHeld(true);
     return;
   }
   QTreeWidgetItem* row = itemAt(at);
@@ -786,8 +802,17 @@ void TimelineHistoryList::mouseMoveEvent(QMouseEvent* event) {
   if (m_dragMarker) {
     const int position = nearestBoundary(at.y());
     if (position >= 0 && position != m_dragPosition) {
+      // A boundary against the drag's direction so far: the list moved
+      // under a pointer that went on (mitcad#3842, GitHub mitcad/Mitcad#1310).
+      const int direction = position > m_dragPosition ? 1 : -1;
+      if (m_dragDirection != 0 && direction != m_dragDirection) {
+        ++m_dragTurns;
+      }
+      m_dragDirection = direction;
+      ++m_dragMoves;
       m_dragPosition = position;
       viewport()->update();
+      qDebug().noquote() << QStringLiteral("History marker dragged to %1").arg(position);
       emit m_owner.markerDragged(position);
     }
     return;
@@ -833,7 +858,9 @@ void TimelineHistoryList::mouseReleaseEvent(QMouseEvent* event) {
   if (m_dragMarker) {
     m_dragMarker = false;
     viewport()->update();
+    logMarkerDragEnd(QStringLiteral("released"));
     emit m_owner.markerDragFinished(m_dragPosition);
+    emit m_owner.listMarkerHeld(false);
     return;
   }
   const int pressed = m_press;
@@ -996,8 +1023,18 @@ void TimelineHistoryList::endGestures() {
   endItemGesture();
   if (m_dragMarker) {
     m_dragMarker = false;
+    logMarkerDragEnd(QStringLiteral("interrupted"));
     emit m_owner.markerDragFinished(m_dragPosition);
+    emit m_owner.listMarkerHeld(false);
   }
+}
+
+void TimelineHistoryList::logMarkerDragEnd(const QString& how) const {
+  qDebug().noquote() << QStringLiteral("History marker drag %1 at %2: %3 boundaries, %4 back")
+                            .arg(how)
+                            .arg(m_dragPosition)
+                            .arg(m_dragMoves)
+                            .arg(m_dragTurns);
 }
 
 bool TimelineHistoryList::event(QEvent* event) {
@@ -1010,6 +1047,14 @@ bool TimelineHistoryList::event(QEvent* event) {
   // it the release: the marker stays where it was dragged to, as the
   // strip's.
   if (event->type() == QEvent::WindowBlocked) {
+    endGestures();
+  }
+  // Hidden while the marker is dragged (its place taken by a sketch's items
+  // that a command opened): the release will not come to it. The drag ends
+  // there as by a modal dialog, and the window's held column with it
+  // (mitcad#3799).
+  if (event->type() == QEvent::Hide && m_dragMarker) {
+    unsetCursor();
     endGestures();
   }
   return QTreeWidget::event(event);

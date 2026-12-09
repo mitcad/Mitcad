@@ -22,6 +22,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QFontMetrics>
@@ -61,6 +62,9 @@ bool toInt(const QString& text, int& value) {
 // A shown Qt window within its screen's available area (frame included) and
 // at most `most` (when valid); its dialog buttons visible and outside any
 // scroll area; its scroll areas able to scroll to the end of their contents.
+// A window that is not a dialog (the macOS Settings window, mitcad#3890,
+// which applies a change as it is made and has no OK or Cancel) needs no
+// dialog buttons; any it has are checked as a dialog's.
 bool dialogFits(QWidget* window, const QSize& most, QString& detail) {
   if (window == nullptr || !window->isVisible() || window->screen() == nullptr) {
     detail = QStringLiteral("no visible dialog");
@@ -101,7 +105,7 @@ bool dialogFits(QWidget* window, const QSize& most, QString& detail) {
       ++buttons;
     }
   }
-  if (buttons == 0) {
+  if (buttons == 0 && qobject_cast<QDialog*>(window) != nullptr) {
     detail += QStringLiteral(", no visible dialog buttons");
     return false;
   }

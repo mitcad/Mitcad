@@ -37,12 +37,19 @@
 #     bound to Orbit it orbits and a lifted finger lets the drag up; two
 #     fingers, resting fingers' jitter and the unassigned row leave the
 #     camera.
+#   - mitcad#3864: the left and the right button held together and dragged,
+#     with a Custom table's Left + right drag row set: either press order
+#     and either release order orbit without a pick or a menu request, the
+#     button still held goes up without a click, a lost or cut-off release
+#     ends the drag and the next click picks, a left drag already begun
+#     stays the left drag's, Pan and Zoom move the view, None leaves it.
 wait-idle
 expect-viewport
 expect-navigation-gesture-state
 expect-pointer-move-navigation
 expect-three-finger-navigation
 expect-touchpad-three-finger-navigation
+expect-left-right-navigation
 key Escape
 expect-selection 0 0
 capture-view-orientation picks

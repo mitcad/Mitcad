@@ -25,6 +25,9 @@ expect-ever 'View area'
 wait-idle
 key F6
 wait-idle
+# Leave the picks clear of the command card on a narrow view.
+wheel 50 50 -2
+wait-idle
 expect-model-bodies 6 417600
 
 # 1. A tongue along the rail's end, its groove in the post.

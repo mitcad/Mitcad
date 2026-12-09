@@ -85,6 +85,7 @@ fn fillet_on_stored_edges(
         tangent_chain: true,
         curvature: false,
         weight: 0.0,
+        two_span: false,
     };
     let filleted = exact()
         .fillet(FeatureUid(10), &stored, &[set], true)
@@ -510,6 +511,7 @@ fn noisy_rounding(noise: f64, slack: Option<f64>) -> DesignReport {
         tangent_chain: true,
         curvature: false,
         weight: 0.0,
+        two_span: false,
     };
     let stored = TestKernel {
         noisy_fillets: true,

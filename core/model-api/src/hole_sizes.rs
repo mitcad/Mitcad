@@ -7,7 +7,8 @@
 //! counterbore and counterdrill come from (mitcad#980). For printed parts
 //! (mitcad#1518) each size also has its ISO 4032 nut and the nut's hex
 //! pocket (with the table's clearance or `nut_clearance`), and the sizes of
-//! the heat-set insert series their insert's hole.
+//! the heat-set insert series their insert's hole (M2 to M10 and the inch
+//! 1/4 and 3/8, with each Fit's hole, mitcad#3865).
 //!
 //! Inch screws (mitcad#3034): `family` `inch` lists their sizes (ASME
 //! B18.2.8's clearance holes, ASME B18.3's socket head counterbores and
@@ -22,7 +23,8 @@ use serde_json::{Value, json};
 use super::ApiError;
 use mitcad_model::features::ThreadStandard;
 use mitcad_model::features::hole_sizes::{
-    self, COUNTERSINK_ANGLE_DEGREES, ClearanceFit, ClearanceSize, InchSize, ScrewFamily, ScrewSize,
+    self, COUNTERSINK_ANGLE_DEGREES, ClearanceFit, ClearanceSize, InchSize, InsertHole,
+    ScrewFamily, ScrewSize,
 };
 
 /// Which screw standard's sizes the answer lists (mitcad#3034).
@@ -110,15 +112,30 @@ fn size_json(size: &ScrewSize, nut_clearance: f64) -> Value {
         entry["thin_nut_pocket"] = json!({"across_flats": across_flats, "depth": depth});
     }
     if let Some(insert) = size.insert {
-        entry["insert"] = json!({"diameter": insert.diameter, "depth": insert.depth,
-                                 "length": insert.length});
+        entry["insert"] = insert_json(&insert);
     }
     entry
 }
 
+/// A heat-set insert's hole (mitcad#1518): the published diameter, the
+/// depth and the insert's length, and the hole of each Fit (mitcad#3865).
+fn insert_json(insert: &InsertHole) -> Value {
+    json!({
+        "diameter": insert.diameter,
+        "depth": insert.depth,
+        "length": insert.length,
+        "fits": {
+            "fine": insert.hole(ClearanceFit::Fine),
+            "normal": insert.hole(ClearanceFit::Normal),
+            "coarse": insert.hole(ClearanceFit::Coarse),
+        },
+    })
+}
+
 /// An inch size's entry (mitcad#3034), as a metric size's, in mm: its
 /// countersink at 82 degrees, its counterdrill's cone at 90 as a metric
-/// one's; no nut or insert. Over 1 in (mitcad#3078) a size has only the
+/// one's; no nut, and an insert for 1/4 and 3/8 only (mitcad#3865). Over 1
+/// in (mitcad#3078) a size has only the
 /// recesses its tables give (1 1/8 no counterbore), and a socket head size
 /// past the clearance holes' end (a tapped hole's `thread_size`: 1 3/4, 2)
 /// no `clearance`.
@@ -139,6 +156,9 @@ fn inch_json(size: &InchSize) -> Value {
     if let Some(diameter) = size.countersink {
         entry["countersink"] = json!({"diameter": diameter,
                                       "angle": ScrewFamily::Inch.countersink_angle()});
+    }
+    if let Some(insert) = size.insert {
+        entry["insert"] = insert_json(&insert);
     }
     entry
 }

@@ -121,7 +121,8 @@
 //                           default place, no card over it
 //   expect-widget-property <object-name> <property> <value>
 //                           a Qt target widget's property as text (a
-//                           size as WxH)
+//                           size as WxH); the target window itself (a
+//                           popup focused by focus-widget) by its name too
 //   expect-command-enabled <id> true|false  the registered QAction's enabled
 //                           state, independent of its toolbar button; a
 //                           missing or ambiguous action fails the assertion
@@ -227,6 +228,10 @@
 //   hover-logged-now <regex>   the same without waiting for the model: a
 //                              Timeline item while a command's preview
 //                              computes (mitcad#1600)
+//   tooltip-logged <regex>     move to a logged place, then the tooltip
+//                              request Qt sends after the hover delay,
+//                              which a posted move does not start (a
+//                              value arrow's tooltip, mitcad#3833)
 //   timeline-leave             leave the timeline and clear its preview
 //   leave-widget <objectName>  the pointer leaves that widget (its viewport
 //                              too): a notice's hover ends (mitcad#1327)
@@ -465,6 +470,12 @@
 //   hold-logged <regex>     the same press held at the place the last line
 //                           matching <regex> logs ("... at x,y": a datum's
 //                           "Datum xy at"; mitcad#3340)
+//   capture-pick-place <name> <regex>   where a click picks the item now
+//                           (probed as expect-pick-offset), into ${<name>_x}
+//                           and ${<name>_y} (mitcad#3827)
+//   click-at-now <x> <y> [button] [modifiers]   a click there (logical pixels
+//                           of the window) without waiting for the model: a
+//                           click while a job holds picking (mitcad#3827)
 //   click-edge-release <index> modifier-first|button-first|key-up-moved|f4-elsewhere
 //                           Cmd/Ctrl-click a fresh visible edge, releasing the
 //                           modifier before or after the button, or before a
@@ -482,6 +493,14 @@
 //                           below it
 //   drag-from <regex> <dx> <dy>         left drag from a logged place by
 //                           dx, dy pixels (a manipulator's handle)
+//   drag-logged-modal <from regex> <to regex> [dx] [dy]   drag-logged's
+//                           press and moves; then, the button held, an
+//                           application-modal dialog opens ("Test modal
+//                           dialog opened while the button was held"),
+//                           takes the release and closes ("Test modal
+//                           dialog closed"; not "TestDriver: " lines, which
+//                           wait-log does not read): a drag a long
+//                           computation's progress ends (mitcad#3842)
 //   dialog-drag-logged <regex> <dx1> <dy1> <dx2> <dy2>   left drag in the
 //                           focused dialog from the logged place moved by
 //                           dx1, dy1 to it moved by dx2, dy2 (Capture and
@@ -489,6 +508,9 @@
 //   sketch-click <x> <y> [button] [mods]   a sketch point in mm, from the
 //                           logged "Sketch view" (the origin, (100, 0) and
 //                           (0, 100) in window coordinates)
+//   sketch-click-now <x> <y> [button] [mods]  the same without waiting for
+//                           the model: a click while a read off the UI
+//                           thread runs (mitcad#3826)
 //   sketch-dblclick <x> <y> [button] [mods]  double-click through the same
 //                           viewport pointer path at a sketch coordinate
 //   capture-sketch <uid> <path>   save an idle sketch's real JSON query,
@@ -647,6 +669,9 @@
 //   button <regex> [objectName] click a visible button whose text (without
 //                           '&') matches; optional Qt objectName selects an
 //                           exact control in the target window
+//   button-now <regex> [objectName] the same without waiting for the model
+//                           to be idle (a panel's Cancel while its preview
+//                           computes, mitcad#3813)
 //   native-action <id>      dispatch the native AppKit menu command
 //   native-click <id>       click a native control by accessibilityIdentifier
 //   native-focus <id>       focus a native control without invoking/selecting it;
@@ -906,6 +931,11 @@
 //                           a menu entry, a key or a queued call then
 //                           meets a busy model, with nothing to give way
 //                           (mitcad#2500)
+//   hold-model-query true|false hold the reads off the UI thread (the
+//                           sketch's body geometry, DocumentSession::
+//                           queryAsync) before the model's work until
+//                           released, also through a cancel: a read that
+//                           gives way slowly (mitcad#3826)
 //   queue-cloud-action-refresh queue the real Cloud signals during a held
 //                           job, leaving a stale Revolve action to check
 //                           after the job.
@@ -994,7 +1024,9 @@
 //   expect-dialog-fits [<w> <h>] the focused Qt dialog's frame within its
 //                           screen's available area (at most w x h), its
 //                           dialog buttons visible outside any scroll area
-//                           and its scroll areas reaching their ends
+//                           and its scroll areas reaching their ends (a
+//                           window that is not a dialog, the macOS Settings
+//                           window, may have no dialog buttons)
 //   fit-main-frame <w> <h> [least] resize the Qt main window into an
 //                           available frame using its actual titlebar/border
 //                           margins; `least` raises <h> to the window's own
@@ -1341,6 +1373,9 @@ private:
   void testMouseGestures(); // mitcad#3225
   void testThreeFingerNavigation(); // mitcad#3398
   void testTouchpadThreeFingerNavigation(); // mitcad#3624
+  void testLeftRightNavigation(); // mitcad#3864
+  void testCubeNavigateControls(); // mitcad#3794
+  void testDefaultTouchpadPan(); // mitcad#3794
   void testAssistantSetup(const QString& mode);
   void agentMenuChoice(const QString& row, const QString& state);
   void testFormulaBuilder();

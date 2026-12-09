@@ -1,0 +1,14 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Invert Visibility and the quick selection filters (mitcad#3857, tools/ui-invert-visibility-test.sh): a 60 x 40 x 20 block made as a new component (Component1:1, O1, F2.b0), and in the root two boxes 30 x 40 x 20 beside it, F3.b0 at x 50 shown and F4.b0 at x 100 hidden."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[-30,-20],"width":60,"height":40},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent":{"type":"distance","distance":20},"operation":"new_component"}},
+  {"expect":{"feature":"F2","status":"ok"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"origin":[0,0,0],"normal":[0,0,1]},"corner":[50,-20],"length":30,"width":40,"height":20,"operation":"new_body"}},
+  {"expect":{"feature":"F3","status":"ok"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"origin":[0,0,0],"normal":[0,0,1]},"corner":[100,-20],"length":30,"width":40,"height":20,"operation":"new_body"}},
+  {"expect":{"feature":"F4","status":"ok"}},
+  {"cmd":"set_body_visible","uid":"F4.b0","visible":false}
+]

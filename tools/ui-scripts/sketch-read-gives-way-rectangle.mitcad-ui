@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# A 2-Point Rectangle committed while the sketch's read of the body
+# geometry out of the plane runs and is slow to give way (mitcad#3826), on
+# sketch-read-gives-way.json (a 60 x 40 x 20 block, Sketch2 on its top
+# face with one line). The test's worker gate (hold-model-query) holds the
+# read through its cancel, as a worker inside one long kernel step is:
+#   1. The rectangle's first corner starts the read (its snaps look at the
+#      bodies), held: the model is busy.
+#   2. The second corner commits the rectangle: the read is asked to give
+#      way and the window waits for it with its events running, so the
+#      driver's next steps run meanwhile (before, the window stood still
+#      until the worker stopped, here never).
+#   3. The read let go: it ends cancelled, the rectangle is added once, in
+#      one undo step. The wrapper checks that no item of the cancelled read
+#      was taken.
+# Run by tools/ui-sketch-read-gives-way-test.sh.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)'
+key F6
+wait-idle
+capture-undo-depth baseline
+
+# 1. The read started by the first corner, held.
+mark
+hold-model-query true
+command sketch.rectangle
+wait-log '^Sketch tool 2-Point Rectangle'
+sketch-click-now 20 15
+wait-log '^Computing body geometry started$' 20
+expect-model-busy true
+
+# 2. The second corner commits: the read gives way, the window runs on.
+sketch-click-now 35 30
+wait-log '^Computing body geometry: gives way after [0-9]+ ms$' 20
+wait-log '^Computing body geometry: waits to give way$' 10
+expect-model-busy true
+
+# 3. The read let go: cancelled, the rectangle added once.
+hold-model-query false
+wait-log '^Computing body geometry cancelled after ' 20
+wait-log '^Added rectangle ' 20
+wait-idle 30
+expect-undo-depth ${baseline} 1
+mark
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle

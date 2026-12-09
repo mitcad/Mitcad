@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# The value editor of a numeric handle in a small window at a large text
+# size (mitcad#3917, follow-up of mitcad#3828), on the design
+# handle-field-focus-cases.json makes. Run by
+# tools/ui-handle-field-focus-cases-test.sh in the Floating and the Docked
+# layout at Preferences › Display › Text size 150 %, the window made 1100 x
+# 760 here:
+#   1. Extrude's Distance arrow clicked: the editor, as wide as an
+#      expression at that text size, lies inside the 3D View and clear of
+#      the panels over it.
+#   2. Box on the box's top: its Height arrow clicked: the editor lies
+#      inside the view, clear of the panels and of the placement's
+#      Distance 1 and Distance 2 readouts.
+#   3. Hole on the box's top: its Depth readout clicked still opens the
+#      editor over it, inside the view and clear of the panels (Pocket
+#      Insert's Angle readout: tools/ui-scripts/pocket-insert.mitcad-ui).
+expect-ever 'View area' 30
+wait-idle 30
+window-resize 1100 760
+wait-idle 30
+command view.iso
+command view.fit
+wait-idle 30
+
+# --- 1. Extrude.
+mark
+command solid.extrude
+wait-log '^Command Extrude started' 30
+wait-log '^Extrude Profiles: 1 profile' 30
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 60
+wait-log '^Manipulator Extrude distance at ' 30
+wait-idle 30
+mark
+click-logged '^Manipulator Extrude distance at '
+wait-log '^Manipulator Extrude distance clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Extrude distance opened: 10 mm at ' 10
+wait-log '^Value box Extrude distance placed .*: inside the 3D View, clear of the panels over it, clear of the value boxes$' 10
+key Escape
+wait-log '^Value box Extrude distance closed: 10 mm$' 10
+wait-idle 30
+mark
+click-logged '^Panel Extrude Cancel at '
+wait-log '^Command Extrude cancelled' 30
+wait-idle 30
+
+# --- 2. Box: the Height arrow among the placement's readouts.
+mark
+command solid.box
+wait-log '^Command Box started' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Box Place On: 1 face' 20
+wait-log '^Value box Box at_offset1 at ' 30
+wait-log '^Manipulator Box height at ' 30
+wait-log '^Preview Box: ok' 60
+wait-idle 30
+mark
+click-logged '^Manipulator Box height at '
+wait-log '^Manipulator Box height clicked without a drag: kept by the handle$' 10
+wait-log '^Value box Box height opened: 10 mm at ' 10
+wait-log '^Value box Box height placed .*: inside the 3D View, clear of the panels over it, clear of the value boxes$' 10
+key Escape
+wait-log '^Value box Box height closed: 10 mm$' 10
+wait-idle 30
+mark
+click-logged '^Panel Box Cancel at '
+wait-log '^Command Box cancelled' 30
+wait-idle 30
+
+# --- 3. Hole: the Depth readout.
+mark
+command solid.hole
+wait-log '^Command Hole started' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Value box Hole depth at ' 30
+wait-idle 30
+mark
+click-logged '^Value box Hole depth at '
+wait-log '^Value box Hole depth opened: 10' 10
+wait-log '^Value box Hole depth placed .*: inside the 3D View, clear of the panels over it, ' 10
+key Escape
+wait-log '^Value box Hole depth closed: 10' 10
+wait-idle 30
+mark
+click-logged '^Panel Hole Cancel at '
+wait-log '^Command Hole cancelled' 30
+wait-idle 30
+expect-never 'Recompute failed'

@@ -16,6 +16,8 @@
 #include <BRep_Tool.hxx>
 #include <ElSLib.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <GeomConvert_ConvType.hxx>
 #include <GeomConvert_CurveToAnaCurve.hxx>
 #include <GeomConvert_SurfToAnaSurf.hxx>
 #include <GeomProjLib.hxx>
@@ -23,7 +25,9 @@
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <Geom_BezierSurface.hxx>
+#include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
+#include <Geom_Ellipse.hxx>
 #include <Geom_ElementarySurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
@@ -377,7 +381,8 @@ std::optional<Canonical::Face> analytic_face(const TopoDS_Face& face, double exa
   return placed(face, surface, analytic, exact, seam_away);
 }
 
-// The line or circle of a B-spline edge, or none.
+// The line or circle of a B-spline edge (an ellipse only where no circle
+// lies within the edge's tolerance), or none.
 std::optional<Canonical::Edge> analytic_edge(const TopoDS_Edge& edge, double exact) {
   if (BRep_Tool::Degenerated(edge)) {
     return std::nullopt;
@@ -393,8 +398,36 @@ std::optional<Canonical::Edge> analytic_edge(const TopoDS_Edge& edge, double exa
   GeomConvert_CurveToAnaCurve convert(curve);
   occ::handle<Geom_Curve> analytic;
   Canonical::Edge out;
-  if (!convert.ConvertToAnalytical(exact, analytic, first, last, out.first, out.last) || analytic.IsNull() ||
-      convert.Gap() > exact || spline_curve(analytic) || !(out.first < out.last)) {
+  const bool done = convert.ConvertToAnalytical(exact, analytic, first, last, out.first, out.last);
+  double gap = convert.Gap();
+  // OCCT takes the line, circle or ellipse that lies nearest the curve.
+  // Along a short arc an ellipse touching the arc's circle can lie a little
+  // nearer, well within the tolerance, though the edge is an arc of that
+  // circle (mitcad#3885: a letter's notch flat 0.048 mm long on a radius of
+  // 55 became an ellipse whose centre lay 1.06 mm off the axis, radii 56.06
+  // and 55.53, and the rounding along that edge failed in OCCT's walk; with
+  // its circle it builds). So an ellipse is taken only where no circle lies
+  // within the edge's own tolerance: where one lies within `exact`, the
+  // edge takes that circle; where one lies only within the edge's
+  // tolerance, the edge keeps its B-spline.
+  if (done && !analytic.IsNull() && analytic->IsKind(STANDARD_TYPE(Geom_Ellipse))) {
+    const double own = std::max(exact, BRep_Tool::Tolerance(edge));
+    GeomConvert_CurveToAnaCurve to_circle(curve);
+    to_circle.SetConvType(GeomConvert_Target);
+    to_circle.SetTarget(GeomAbs_Circle);
+    occ::handle<Geom_Curve> circle;
+    Canonical::Edge on_circle;
+    if (to_circle.ConvertToAnalytical(own, circle, first, last, on_circle.first, on_circle.last) &&
+        !circle.IsNull() && circle->IsKind(STANDARD_TYPE(Geom_Circle)) && to_circle.Gap() <= own) {
+      if (to_circle.Gap() > exact) {
+        return std::nullopt;
+      }
+      analytic = circle;
+      out = on_circle;
+      gap = to_circle.Gap();
+    }
+  }
+  if (!done || analytic.IsNull() || gap > exact || spline_curve(analytic) || !(out.first < out.last)) {
     return std::nullopt;
   }
   // The ends where the vertices are.

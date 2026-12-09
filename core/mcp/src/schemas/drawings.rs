@@ -89,6 +89,8 @@ const ANNOTATIONS: &[&str] = &[
     "weld",
     // The bends of a Flat Pattern view in their order (mitcad#3124).
     "bend_table",
+    // An edge break symbol, ISO 13715 (mitcad#3793).
+    "edge_break",
 ];
 
 const PEN_WIDTHS: &[&str] = &["thin", "thick", "extra_thick"];
@@ -115,6 +117,60 @@ fn view() -> Value {
 fn p2(description: &str) -> Value {
     json!({"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"},
            "description": format!("{description}: [x, y] in sheet mm")})
+}
+
+/// A section's cutting line of more than one leg (mitcad#3954): its corners.
+fn section_path() -> Value {
+    json!({"type": "array", "minItems": 3, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+           "description": "A section's cutting line of more than one leg on its parent, in place of line: its corners, sheet points [[x, y], [x, y], ...]; an offset section's are squared into legs along the line and jogs across it, an angled section's are three (start, bend, end)"})
+}
+
+/// What a section's `path` makes (mitcad#3954).
+fn section_cut(description: &str) -> Value {
+    choice(&["offset", "angled"], description)
+}
+
+/// A section's straight cutting line: its two ends on the sheet.
+fn section_line(description: &str) -> Value {
+    json!({"type": "array", "minItems": 2, "maxItems": 2,
+           "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+           "description": description})
+}
+
+/// A section's arrow moved along its end leg (mitcad#3954).
+fn arrow_move() -> Value {
+    json!({"type": "object",
+           "properties": {"end": {"type": "integer", "enum": [0, 1]}, "by": {"type": "number"}},
+           "required": ["end", "by"], "additionalProperties": false,
+           "description": "A section's arrow moved along its end leg by `by` (sheet mm, away from the view positive), its letter following; the cut stays. End 0 the one at the line's start, 1 at its end; an arrow comes no nearer than the cut's end"})
+}
+
+/// A section's arrow put back to its place (mitcad#3954).
+fn arrow_reset() -> Value {
+    json!({"type": "integer", "enum": [0, 1],
+           "description": "A section's arrow put back to its place: 0 the one at the line's start, 1 at its end"})
+}
+
+/// `edit_drawing_view`'s fields of a section's cutting line and arrows
+/// (mitcad#3954), added after its schema is written: one more property in
+/// its `json!` would pass the macro's recursion limit.
+fn with_section_line_edits(mut schema: Value) -> Value {
+    if let Some(properties) = schema["properties"].as_object_mut() {
+        properties.insert("arrow_move".into(), arrow_move());
+        properties.insert("arrow_reset".into(), arrow_reset());
+        properties.insert(
+            "line".into(),
+            section_line(
+                "A section's cutting line drawn again on its parent: two sheet points [[x, y], [x, y]]; the section is then straight and keeps looking the way it looked",
+            ),
+        );
+        properties.insert("path".into(), section_path());
+        properties.insert(
+            "cut".into(),
+            section_cut("What path makes (the section's own kind when left out, else offset)"),
+        );
+    }
+    schema
 }
 
 fn size() -> Value {
@@ -272,9 +328,44 @@ fn local_section_input() -> Value {
             "depth": {"type": "number", "exclusiveMinimum": 0, "description": "Model mm from the front of what the view shows"},
             "shape": {"type": "string", "enum": ["straight", "freehand", "spline", "sketched"], "description": "How the boundary runs between its corners: straight (the default), a thin freehand line in gentle waves, a smooth spline through them; sketched with sketch_at or sketch"},
             "sketch_at": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A sheet point on a line or arc drawn in the view: the boundary is the closed loop of the lines and arcs drawn there, linked to them (their later edits move it)"},
-            "sketch": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}, "description": "The ids of the lines and arcs drawn in the view that the boundary runs along (a linked sketched boundary's sketch, as the drawing query lists it), in place of sketch_at: the closed loop of those"}
+            "sketch": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}, "description": "The ids of the lines and arcs drawn in the view that the boundary runs along (a linked sketched boundary's sketch, as the drawing query lists it), in place of sketch_at: the closed loop of those"},
+            "depth_from": local_depth_from()
         },
         "required": ["depth"],
+        "additionalProperties": false
+    })
+}
+
+/// A local section's depth picked on a view across it (mitcad#3854).
+fn local_depth_from() -> Value {
+    json!({
+        "type": "object",
+        "description": "The depth picked on another view of the sheet that comes from the same base view and looks square across this one: the cut goes through the picked edge across the view, edge point, hole center or axis, square to this view's direction, and follows model changes; depth is used when the pick is lost",
+        "properties": {
+            "view": {"type": "integer", "minimum": 1, "description": "The view the depth is picked on"},
+            "pick": {"type": "object", "description": "A pick of model topology seen in that view ({\"body\", \"occurrence\", \"edge\" or \"face\", \"point\": start|end|center}, as the drawing_pick query answers)"},
+            "at": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "In place of pick: a sheet point on that view where the nearest pick is found"}
+        },
+        "required": ["view"],
+        "additionalProperties": false
+    })
+}
+
+/// A local section changed in place (mitcad#3854).
+fn local_section_edit() -> Value {
+    json!({
+        "type": "object",
+        "description": "A local section changed in place, by its index among the view's: its boundary drawn again (boundary with shape, sketch_at or sketch; its depth and pick kept), only its boundary's shape, its depth value, or its depth pick (null: back to the depth value)",
+        "properties": {
+            "index": {"type": "integer", "minimum": 0},
+            "boundary": {"type": "array", "minItems": 3, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "The new boundary's corners as sheet points (mm)"},
+            "shape": {"type": "string", "enum": ["straight", "freehand", "spline", "sketched"], "description": "How the boundary runs between its corners; alone it changes only that (not to or from sketched)"},
+            "sketch_at": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A sheet point on a line or arc drawn in the view: the new boundary the closed loop drawn there"},
+            "sketch": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}, "description": "The ids of the drawn lines and arcs the new boundary runs along"},
+            "depth": {"type": "number", "exclusiveMinimum": 0, "description": "The new depth value, model mm from the front"},
+            "depth_from": {"oneOf": [local_depth_from(), {"type": "null"}], "description": "The depth picked on a view across it, or null to cut at the depth value again"}
+        },
+        "required": ["index"],
         "additionalProperties": false
     })
 }
@@ -416,6 +507,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "side": choice(SIDES, "A projected view's side of its parent; from at when left out"),
                 "at": p2("Where the view's middle goes (a detail's centre); beside its parent or in the sheet's middle when left out"),
                 "line": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A section's line on its parent: two sheet points [[x, y], [x, y]]"},
+                "path": section_path(),
+                "cut": section_cut("What path makes (offset when left out)"),
                 "flip": flag(false, "A section seen the other way"),
                 "bounded": json!({"type": "boolean", "description": "A section limited to its line: only that stretch is cut and hatched, and its mark runs along it (a half section: from an outside edge to the symmetry axis); the whole plane, marked across the whole parent, when false; the drawing's sections_along_line when left out"}),
                 "letter": text("A section's or a detail's letter; the next free one when left out"),
@@ -437,10 +530,11 @@ fn drawings(name: &str) -> Option<Value> {
                 {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [120, 150], "scale": "1:2"},
                 {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "right"},
                 {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1, "line": [[100, 150], [140, 150]]},
+                {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1, "path": [[90, 140], [110, 140], [110, 155], [130, 155]], "cut": "offset"},
                 {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "subject": {"type": "occurrence", "occurrence": "O2"}, "frame": "component", "direction": "right"}
             ]
         }),
-        "edit_drawing_view" => json!({
+        "edit_drawing_view" => with_section_line_edits(json!({
             "description": "Changes a view; what is given changes. On a cut sheet a part is moved and turned only (place, move, rotation); a view of a linked design's drawing is moved, scaled and hidden only (place, move, scale, hidden).",
             "properties": {
                 "drawing": drawing(),
@@ -467,8 +561,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "add_break": break_input(),
                 "local_sections": {"type": "array", "items": local_section_input(), "description": "A base or projected view's local sections, all of them (an empty list removes them)"},
                 "add_local_section": local_section_input(),
-                "local_section_depth": json!({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "depth": {"type": "number", "exclusiveMinimum": 0}}, "required": ["index", "depth"], "additionalProperties": false, "description": "A local section's new depth (model mm), by its index among the view's"}),
+                "local_section_depth": json!({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "depth": {"type": "number", "exclusiveMinimum": 0}}, "required": ["index", "depth"], "additionalProperties": false, "description": "A local section's new depth (model mm), by its index among the view's; a depth pick it had is dropped"}),
                 "remove_local_section": json!({"type": "integer", "minimum": 0, "description": "A local section taken out, by its index among the view's"}),
+                "edit_local_section": local_section_edit(),
                 "aligned": json!({"type": "boolean", "description": "Kept in line with its parent"}),
                 "center_marks": json!({"type": "boolean", "description": "Centre marks and centre lines worked out from the model"}),
                 "retrieved_dimensions": json!({"type": "boolean", "description": "The sketch dimensions it sees square on"}),
@@ -487,7 +582,7 @@ fn drawings(name: &str) -> Option<Value> {
                 {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "move": [10, 0]},
                 {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "frame": "assembly"}
             ]
-        }),
+        })),
         "delete_drawing_view" => json!({
             "description": "Deletes a view with the views that come from it (on a cut sheet: a part; a view of a linked design's drawing alone, its design untouched). Result: drawing, deleted (the views' ids).",
             "properties": {
@@ -525,7 +620,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "terminator": choice(&["triangle", "dot"], "A datum label's terminator; by its pick when left out"),
                 "refs": {"type": "array", "items": {"type": ["object", "null"]}, "description": "A line's or an arc's points in a view: one per point, the pick its click snapped to (drawing_pick with want snap: an edge's end, a straight edge's middle, a circle's center) or null; the point follows it"},
                 "angle": {"type": "integer", "enum": [45, 135], "description": "A hatch's angle, degrees (45 when left out)"},
-                "spacing": number("A hatch's spacing, paper mm, 0.5 to 20 (2.5 when left out)")
+                "spacing": number("A hatch's spacing, paper mm, 0.5 to 20 (2.5 when left out)"),
+                "edge_break": described("An edge break symbol's type of edge (passing, undercut, either) and signed limits in the drawing's length unit (ISO 13715); an undercut's sign alone when left out", "Edge break symbols on drawing views")
             },
             "required": ["drawing", "type"],
             "examples": [
@@ -566,7 +662,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "refs": {"type": "array", "items": {"type": ["object", "null"]}, "description": "With points: what a line's or an arc's points refer to, one per point (a pick or null); without it a point left where it was keeps its reference and one moved drops it"},
                 "angle": {"type": "integer", "enum": [45, 135], "description": "A hatch's angle, degrees"},
                 "spacing": number("A hatch's spacing, paper mm, 0.5 to 20"),
-                "add_missing_balloons": flag(false, "Given alone on a parts list: a balloon on each of its rows that no balloon of its view shows (hidden ones count), placed as its balloons are and clear of every balloon's circle, in one undo step; the result lists their ids (balloons) and the rows left without one (unfilled: item and reason, no_edge, other_list or no_room)")
+                "add_missing_balloons": flag(false, "Given alone on a parts list: a balloon on each of its rows that no balloon of its view shows (hidden ones count), placed as its balloons are and clear of every balloon's circle, in one undo step; the result lists their ids (balloons) and the rows left without one (unfilled: item and reason, no_edge, other_list or no_room)"),
+                "edge_break": described("An edge break symbol's type of edge and signed limits as a whole", "Edge break symbols on drawing views")
             },
             "required": ["drawing", "annotation"],
             "examples": [
@@ -746,13 +843,15 @@ fn drawings(name: &str) -> Option<Value> {
             "examples": [{"cmd": "duplicate_drawing_sheet", "drawing": "D1", "sheet": 0}]
         }),
         "paste_drawing_items" => json!({
-            "description": "Pastes the items a copy_drawing_items query gave onto a sheet of the same drawing, each with a fresh id: moved by offset, or with their anchor at at; in place when neither is given. A view needs its parent view and an annotation its view, copied with it or on that sheet. Not on a cut sheet. One undo step. Result: drawing, sheet, views and annotations (the new ids).",
+            "description": "Pastes the items a copy_drawing_items query gave onto a sheet of a drawing, each with a fresh id: moved by offset, or with their anchor at at; in place when neither is given. A view needs its parent view and an annotation its view, copied with it or (in the drawing copied from) on that sheet. From another design only text notes and lines not attached to the model. Not on a cut sheet. One undo step. Result: drawing, sheet, views and annotations (the new ids).",
             "properties": {
                 "drawing": drawing(),
                 "sheet": sheet("The sheet pasted onto, from 0"),
-                "items": object("The items as copy_drawing_items gave them: views, view_items, notes, sketch and anchor"),
+                "items": object("The items as copy_drawing_items gave them: views, linked, view_items, notes, sketch and anchor"),
                 "at": p2("Where the group's anchor goes"),
-                "offset": p2("Instead of at: how far the group moves from where it was")
+                "offset": p2("Instead of at: how far the group moves from where it was"),
+                "from": text("The drawing copied from, as the copy's drawing; default this drawing"),
+                "other_design": flag(false, "The items were copied from another design")
             },
             "required": ["drawing", "sheet", "items"],
             "examples": [{"cmd": "paste_drawing_items", "drawing": "D1", "sheet": 1,

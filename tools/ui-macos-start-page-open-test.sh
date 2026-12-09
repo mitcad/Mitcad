@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/StartPage.cpp app/MainWindowStart.cpp app/WindowManager.cpp app/DocumentFrame.cpp
 # check-all sources: tools/ui-scripts/start-page-open.mitcad-ui tools/ui-scripts/start-page-open-card.mitcad-ui
-# check-all sources: tools/ui-scripts/start-page-open-fixture.mitcad-ui tools/cli
+# check-all sources: tools/ui-scripts/start-page-open-fixture.mitcad-ui tools/ui-scripts/start-page-open-two.mitcad-ui tools/cli
 # New Design and a recent design's card on the Start page show their design
 # (mitcad#3565, GitHub mitcad/Mitcad#1205) on macOS, through the shared
 # scripts of tools/ui-start-page-open-test.sh (Linux) and
@@ -49,5 +49,9 @@ run start-page-open-card start-page-open-card.mitcad-ui --chrome=floating --lang
 ui_expect_log '^Start page chosen: open open-b\.mitcad$' 'Floating, German: a recent design at launch'
 run start-page-open-docked start-page-open.mitcad-ui --chrome=docked
 ui_expect_log '^Start page chosen: New Design$' 'Docked: New Design chosen'
+# The reporter's sequence (mitcad#3821, GitHub mitcad/Mitcad#1308): two
+# designs from Recent designs, each chosen again, their tabs closed.
+run start-page-open-two start-page-open-two.mitcad-ui --chrome=floating --language de
+ui_expect_log '^Start page left by an open of the design$' 'Floating, German: a design chosen again shows its tab'
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: the Start page: New Design and a recent design show their design, Floating (German) and Docked'

@@ -69,5 +69,7 @@ MITCAD_TEST_INPUT=$reading_work/reading.mitcad-ui MITCAD_TEST_STEP_MS=100 \
 ui_expect_log '^TestDriver: quit' 'the reading tutorial read the design and was refused the rest'
 ui_expect_no_log 'TestDriver: FAIL' 'all the reading tutorial'"'"'s assertions passed'
 [ "$UI_FAILURES" = 0 ] || exit 1
+# Its page's theme (mitcad#3792) as the log says the theme settled.
+python3 "$here/ui-tutorials-test.py" reading-themes "$UI_LOG_FILE" || exit 1
 python3 "$here/ui-tutorials-test.py" verify "$MITCAD_TEST_WORK" || exit 1
 echo 'PASS: Tutorials: listed and opened, the bridge'"'"'s steps, a command refused, no bridge outside, Leave Tutorial; the example tutorial done; the design read through the bridge'

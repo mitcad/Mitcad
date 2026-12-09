@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Numeric handles and their fields, the remaining cases (mitcad#3917, follow-up of mitcad#3828): a 40 x 40 x 20 mm box (F1, body F1.b0), beside it a sketch on XY (F2) with a 20 x 10 mm rectangle from (50, 10), and the user parameter plate = 8 mm. Read by tools/ui-handle-field-focus-cases-test.sh."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [50, 10], "width": 20, "height": 10},
+  {"cmd": "add_parameter", "name": "plate", "expression": "8 mm"},
+  {"expect": {"bodies": 1}}
+]

@@ -645,6 +645,20 @@
             <numerusform>1 face, %n points</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>OK adds a fillet to each of the %n bodies, a Timeline feature each.</source>
+        <translation>
+            <numerusform>OK adds a fillet to the %n body, a Timeline feature.</numerusform>
+            <numerusform>OK adds a fillet to each of the %n bodies, a Timeline feature each.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>OK adds a chamfer to each of the %n bodies, a Timeline feature each.</source>
+        <translation>
+            <numerusform>OK adds a chamfer to the %n body, a Timeline feature.</numerusform>
+            <numerusform>OK adds a chamfer to each of the %n bodies, a Timeline feature each.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -2456,6 +2470,23 @@ What is not sent within %n seconds is sent the next time the project opens.</num
     </message>
 </context>
 <context>
+    <name>mitcad::sketch::PaletteWarnings</name>
+    <message numerus="yes">
+        <source>Shows this sketch&apos;s %n warning(s) as a warning again</source>
+        <translation>
+            <numerusform>Shows this sketch&apos;s %n warning as a warning again</numerusform>
+            <numerusform>Shows this sketch&apos;s %n warnings as a warning again</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Marks this sketch&apos;s %n warning(s) as seen until they change</source>
+        <translation>
+            <numerusform>Marks this sketch&apos;s %n warning as seen until it changes</numerusform>
+            <numerusform>Marks this sketch&apos;s %n warnings as seen until they change</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::sketch::Sketch3dController</name>
     <message numerus="yes">
         <source>Cut %n item(s)</source>
@@ -2514,6 +2545,27 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n point</numerusform>
             <numerusform>%n points</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Selected %n profile curve(s) that are not fully constrained; the sketch&apos;s constraints conflict, so others may not be fully constrained either.</source>
+        <translation>
+            <numerusform>Selected %n profile curve that is not fully constrained; the sketch&apos;s constraints conflict, so others may not be fully constrained either.</numerusform>
+            <numerusform>Selected %n profile curves that are not fully constrained; the sketch&apos;s constraints conflict, so others may not be fully constrained either.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Selected %n profile curve(s) that are not fully constrained; the sketch did not solve, so others may not be fully constrained either.</source>
+        <translation>
+            <numerusform>Selected %n profile curve that is not fully constrained; the sketch did not solve, so others may not be fully constrained either.</numerusform>
+            <numerusform>Selected %n profile curves that are not fully constrained; the sketch did not solve, so others may not be fully constrained either.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Selected %n profile curve(s) that are not fully constrained.</source>
+        <translation>
+            <numerusform>Selected %n profile curve that is not fully constrained.</numerusform>
+            <numerusform>Selected %n profile curves that are not fully constrained.</numerusform>
         </translation>
     </message>
 </context>

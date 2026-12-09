@@ -4484,3 +4484,49 @@ ticket can be handed over.
 | the end's cut on the cylinder | 1 / 1 | (in the lab, not kept: the blend prolonged across its section) |
 | the second rounding's ends at the tips built valid (radius 2) | 0 / 2 | the end face's wedge would have to give way to the cylinder and the concave rounding meeting along a new edge |
 | C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the above |
+
+## A rounding over a boss's rounded foot that touches its edge (mitcad#3944)
+
+`3a5fe9db` (25 items, the fifth link of the fillet and chamfer fallback
+chain of 8.12.2026) is a plate 2 thick whose bottom outline is a hexagon
+with a chamfered and rounded front; a boss of radius 10 stands 2 below the
+bottom, its foot rounded with 2 (Fillet3), so that the foot's rounding
+touches the bottom 12 from the boss's axis: exactly on the outline's back
+edge, which the touching point splits in two (`…|F7:side(c28…)}#0` and
+`#1`). Fillet10 (item 21) rounds the bottom outline's ten edges with 0.5.
+It fell back with `the rounding of edge … reaches 0.500 mm along face
+F7:end(…), where face F11:side(c19) rises from it 0.000 mm from the edge;
+the rounding would cut that material away`.
+
+The first deviation is item 21 itself: the replay's body before it is the
+file's state 16 (Fillet9 verified at 4.4e-10). Since mitcad#3267 the
+fillet looks for material standing in a rounding's band before the
+geometry kernel tries it; the foot's rounding, whose loop on the bottom
+touches the edge, is such material at 0 from the edge. The way over it
+(the bottom rounded as if the boss were not there, the boss joined again
+whole) gave the corner back beside the boss and was refused. Release
+0.81.0, before mitcad#3267, built the item with the kernel (verified at
+6.3e-5). Near the touching point the ball rolls on from the bottom onto
+the foot's rounding, which goes on from the bottom tangentially, and takes
+away the little of the foot beside the edge: the kernel's own rolling
+ball. Fixed in the fillet (`geometry/src/dressup.cpp`, `fillet`;
+`ProtrusionInBand::rounded_feet_at_edge_only`): where all the material
+found in the band has rounded feet touching the edge (within 0.001 mm),
+one plain try of the kernel at the exact size runs first (none of the
+retries of a failed rounding: a design whose fillet has several candidate
+definitions met the new try on each and ran out of the item's time with
+them); a sharp foot, or a rounded one farther in, anywhere in a band
+still goes the mitcad#3267 way, and chamfers are refused as before. The import lab: 25 of 25 items parametric
+and verified, the modelling inputs 19 read, 0 inferred; the body 7983.956
+mm³, +0.0003 % of the stored one. The design's line in
+`f3d.corpus_designs` checks it; `cli.fillet_over_rounded_foot_at_edge`
+is the case on a block.
+
+| Group (the design, 25 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 25 / 25 | |
+| feature inputs read | 19 / 19 (0 inferred, 0 fallback) | |
+| sketches imported, on the right plane | 6 / 6, 6 / 6 | |
+| linked curves as projections | 35 / 35 (5 sketches on faces) | |
+| placements correct, visibility | 1 / 1, 1 / 1 (one component, one body; 6 sketches hidden as in the file) | |
+| features verified at the file's state within 1e-6 | 16 / 19 | Fillet10 at 6.3e-5 and the two items after it carrying it on: the kernel's rounding has 0.014 mm³ more volume, 0.28 mm² more area and 67 faces against the state's 65 (the final body 79 against 76); where on the body was not measured |

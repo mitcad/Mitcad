@@ -48,11 +48,18 @@ bool systemThreeFingerSwipesOff();
 // way when MitCad leaves the foreground ends.
 void startPrecisionTouchpadInput(std::function<void(const ThreeFingerStep&)> step);
 
+// Whether the wheel message the view handles now is a precision touchpad's
+// two-finger scroll (mitcad#3794): asked once per wheel message, from the
+// frames the reading above has seen (TwoFingerScrollWatch); false before
+// it started or without a touchpad.
+bool precisionTouchpadTwoFingerScroll();
+
 #else
 
 inline bool precisionTouchpadPresent() { return false; }
 inline bool systemThreeFingerSwipesOff() { return false; }
 inline void startPrecisionTouchpadInput(std::function<void(const ThreeFingerStep&)>) {}
+inline bool precisionTouchpadTwoFingerScroll() { return false; }
 
 #endif
 

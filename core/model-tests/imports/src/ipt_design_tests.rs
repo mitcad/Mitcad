@@ -439,8 +439,7 @@ fn sketches_and_work_planes_come_in_with_the_files_light_bulbs() {
             .filter_map(|f| Some((f.name.clone(), doc.feature_shown(f.uid)?)))
             .collect()
     };
-    // Every feature with a light bulb, by kind in timeline order: a copy
-    // names its features anew (`Plane1` for `Work Plane1`).
+    // Every feature with a light bulb, by kind in timeline order.
     let bulbs = |doc: &Document<MockKernel>, component: ComponentUid| -> Vec<(&str, bool)> {
         doc.features()
             .filter(|f| f.component == component)

@@ -468,4 +468,44 @@ mod tests {
                 .contains("size of its own")
         );
     }
+
+    #[test]
+    fn the_fine_pitches_of_optics_are_cut_at_their_pitch() {
+        // mitcad#3869: the shared thread table's M30x1, M42x1 and
+        // M50x0.75 outside and inside, ISO depths of their pitch.
+        for (designation, d, p) in [
+            ("M30x1", 30.0, 1.0),
+            ("M42x1", 42.0, 1.0),
+            ("M50x0.75", 50.0, 0.75),
+        ] {
+            let shaft = ThreadCut::lookup(ThreadStandard::IsoMetric, designation, false, None)
+                .unwrap_or_else(|e| panic!("{designation}: {e}"));
+            assert!(near(shaft.pitch, p) && near(shaft.diameter, d), "{shaft:?}");
+            assert!(near(shaft.depth, Form::Iso.depth(p, false)), "{shaft:?}");
+            assert_eq!(shaft.taper, 0.0);
+            let nut =
+                ThreadCut::lookup(ThreadStandard::IsoMetric, designation, true, None).unwrap();
+            assert!(near(nut.pitch, p), "{nut:?}");
+            assert!(near(nut.diameter, d - 1.0825 * p), "{nut:?}");
+        }
+    }
+
+    #[test]
+    fn m36x1_is_cut_at_its_fine_pitch() {
+        // mitcad#3908: the shared thread table's M36x1 outside and inside,
+        // ISO depths of 1 mm; M36 alone is still the coarse 4 mm.
+        let shaft = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36x1", false, None).unwrap();
+        assert!(
+            near(shaft.pitch, 1.0) && near(shaft.diameter, 36.0),
+            "{shaft:?}"
+        );
+        assert!(near(shaft.depth, Form::Iso.depth(1.0, false)), "{shaft:?}");
+        assert_eq!(shaft.taper, 0.0);
+        let nut = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36x1", true, None).unwrap();
+        assert!(near(nut.pitch, 1.0), "{nut:?}");
+        assert!(near(nut.diameter, 36.0 - 1.0825), "{nut:?}");
+        assert!(near(nut.depth, Form::Iso.depth(1.0, true)), "{nut:?}");
+        let coarse = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36", false, None).unwrap();
+        assert!(near(coarse.pitch, 4.0), "{coarse:?}");
+    }
 }

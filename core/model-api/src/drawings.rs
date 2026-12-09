@@ -31,6 +31,7 @@ use super::drawing_annotations::{
     AddAnnotationCommand, EditAnnotationCommand, KeepModelItemsCommand, ModelItemsCommand,
 };
 use super::drawing_linked::{self, AddLinkedViewCommand};
+use super::drawing_local_depth::{self, LocalDepthInput};
 use super::drawing_review;
 use super::drawing_templates::{RevisionCommand, SaveTemplateCommand, TitleBlockCommand};
 use super::prelude::*;
@@ -52,9 +53,9 @@ use mitcad_model_drawing::compose::{
     SheetSetup, TitleInfo, ViewRole, view_bounds,
 };
 use mitcad_model_drawing::def::{
-    Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView, LocalSection,
-    Side, StandardView, Subject, ViewBreak, ViewDirection, ViewFrame, ViewKind, ViewStyle,
-    section_plane,
+    ARROW_REACH, Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView,
+    LocalSection, SectionPath, SectionPathKind, Side, StandardView, Subject, ViewBreak,
+    ViewDirection, ViewFrame, ViewKind, ViewStyle, section_plane,
 };
 use mitcad_model_drawing::internal::{LinkedDrawn, Shading};
 use mitcad_model_drawing::local_boundary::{
@@ -62,10 +63,10 @@ use mitcad_model_drawing::local_boundary::{
 };
 use mitcad_model_drawing::shade::{self, Gradient};
 use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet};
-use mitcad_model_drawing::sheet_copy::SheetItems;
+use mitcad_model_drawing::sheet_copy::{PasteSource, SheetItems};
 use mitcad_model_drawing::template::SheetTemplate;
 use mitcad_model_drawing::{
-    CutPlane, DrawingOptions, Orientation, P2, Projection, SheetSize, Standard, Units,
+    CutPath, CutPlane, DrawingOptions, Orientation, P2, Projection, SheetSize, Standard, Units,
     ViewProjection, ViewSpec, parse_scale, scale_text, today,
 };
 use mitcad_vec3::{cross, dot};
@@ -239,6 +240,15 @@ pub(super) struct AddViewCommand {
     /// A section's line on its parent, two sheet points.
     #[serde(default)]
     line: Option<[P2; 2]>,
+    /// A section's cutting line of more than one leg on its parent
+    /// (mitcad#3954), in place of `line`: its corners, sheet points, of
+    /// the kind `cut` says.
+    #[serde(default)]
+    path: Option<Vec<P2>>,
+    /// What `path` makes: `offset` (Offset Section, when left out) or
+    /// `angled` (Angled Section).
+    #[serde(default)]
+    cut: Option<SectionPathKind>,
     /// A section seen the other way.
     #[serde(default)]
     flip: bool,
@@ -337,6 +347,11 @@ pub(super) struct LocalSectionInput {
     /// in place of corners or `sketch_at`.
     #[serde(default)]
     sketch: Option<Vec<u32>>,
+    /// What its depth is measured to (mitcad#3854): an edge, an axis or a
+    /// hole's centre picked on a view across it; `depth` then cuts only
+    /// while the pick is lost.
+    #[serde(default)]
+    depth_from: Option<LocalDepthInput>,
 }
 
 /// How near a line or an arc drawn in a view `sketch_at` finds it, paper
@@ -344,12 +359,45 @@ pub(super) struct LocalSectionInput {
 const SKETCH_PICK: f64 = 3.0;
 
 /// A local section's new depth (mitcad#3519): which (`index` among the
-/// view's) and the depth, model mm.
+/// view's) and the depth, model mm. Since mitcad#3854 a depth reference it
+/// had is given up: the value sets its depth again.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct LocalSectionDepth {
     index: usize,
     depth: f64,
+}
+
+/// A local section changed in place (mitcad#3854): which (`index` among
+/// the view's), and what is given of it. Its boundary drawn again
+/// (`boundary` with `shape`, `sketch_at` or `sketch`, as
+/// `add_local_section` takes them; `shape` alone runs its corners another
+/// way); its depth value (`depth`); its depth reference (`depth_from`, a
+/// pick on a view across it; `null` gives the reference up, the depth value
+/// cutting again). What is left out stays as it was.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LocalSectionEdit {
+    index: usize,
+    #[serde(default)]
+    boundary: Option<Vec<P2>>,
+    #[serde(default)]
+    shape: Option<BoundaryShape>,
+    #[serde(default)]
+    sketch_at: Option<P2>,
+    #[serde(default)]
+    sketch: Option<Vec<u32>>,
+    #[serde(default)]
+    depth: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    depth_from: Option<Option<LocalDepthInput>>,
+}
+
+impl LocalSectionEdit {
+    /// Whether it draws the boundary again.
+    fn redraws(&self) -> bool {
+        self.boundary.is_some() || self.sketch_at.is_some() || self.sketch.is_some()
+    }
 }
 
 /// A section's letter dragged on its parent's cutting line (mitcad#3466):
@@ -360,6 +408,16 @@ pub(super) struct LocalSectionDepth {
 pub(super) struct LetterMove {
     end: usize,
     by: P2,
+}
+
+/// A section's arrow moved along its end leg (mitcad#3954): which (`end`:
+/// 0 the one at the line's start, 1 at its end) and how far (`by`, sheet
+/// mm, away from the view positive).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ArrowMove {
+    end: usize,
+    by: f64,
 }
 
 /// `edit_drawing_view`: what is given changes.
@@ -398,6 +456,25 @@ pub(super) struct EditViewCommand {
     /// Position, mitcad#3466): 0 the one at the line's start, 1 at its end.
     #[serde(default)]
     letter_reset: Option<usize>,
+    /// A section's arrow moved along its end leg, its letter following
+    /// (mitcad#3954); the cut stays as it is.
+    #[serde(default)]
+    arrow_move: Option<ArrowMove>,
+    /// A section's arrow put back to its place (mitcad#3954): 0 the one at
+    /// the line's start, 1 at its end.
+    #[serde(default)]
+    arrow_reset: Option<usize>,
+    /// A section's cutting line drawn again on its parent (mitcad#3954):
+    /// its two ends, sheet points; the section is then straight. It keeps
+    /// looking the way it looked, its letters and arrows as they were.
+    #[serde(default)]
+    line: Option<[P2; 2]>,
+    /// Or its corners, sheet points, of the kind `cut` says (the section's
+    /// own when left out, else `offset`).
+    #[serde(default)]
+    path: Option<Vec<P2>>,
+    #[serde(default)]
+    cut: Option<SectionPathKind>,
     #[serde(default)]
     direction: Option<Value>,
     #[serde(default)]
@@ -437,6 +514,10 @@ pub(super) struct EditViewCommand {
     /// A local section taken out, by its index among the view's.
     #[serde(default)]
     remove_local_section: Option<usize>,
+    /// A local section changed in place (mitcad#3854): its boundary drawn
+    /// again, its depth value or its depth reference.
+    #[serde(default)]
+    edit_local_section: Option<LocalSectionEdit>,
     #[serde(default)]
     aligned: Option<bool>,
     #[serde(default)]
@@ -551,11 +632,16 @@ named_enum! {
         // A view of a linked design's drawing placed on a sheet
         // (mitcad#3661, `drawing_linked.rs`).
         "add_linked_drawing_view" => AddLinkedView(Box<AddLinkedViewCommand>),
+        // A template made from a drawing of one, checked or saved to a
+        // library (mitcad#3855, `drawing_templates.rs`).
+        "import_drawing_template" => ImportTemplate(Box<super::drawing_templates::ImportTemplateCommand>),
     }
 }
 
 /// `paste_drawing_items` (mitcad#3651): the `items` of a
-/// `copy_drawing_items` answer pasted onto a sheet of the same drawing.
+/// `copy_drawing_items` answer pasted onto a sheet of the same drawing,
+/// another drawing or another design's drawing (mitcad#3893, `from` and
+/// `other_design`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PasteItemsCommand {
@@ -568,6 +654,14 @@ pub(super) struct PasteItemsCommand {
     /// Instead of `at`: how far the group moves from where it was (mm).
     #[serde(default)]
     offset: Option<P2>,
+    /// The drawing the items were copied from (mitcad#3893), as the copy
+    /// answer's `drawing`; left out, this one.
+    #[serde(default)]
+    from: Option<String>,
+    /// Whether they were copied from another design (mitcad#3893): then
+    /// only what does not refer to the model is pasted.
+    #[serde(default)]
+    other_design: bool,
 }
 
 /// The `copy_drawing_items` query (mitcad#3651): a sheet's views (whole)
@@ -712,6 +806,9 @@ pub(super) struct SheetDrawn {
     /// (mitcad#3466): their anchors on the sheet, the line's start's
     /// first.
     pub(super) letters: BTreeMap<u32, [P2; 2]>,
+    /// Each section view's line on its parent as a drag edits it
+    /// (mitcad#3954): its cut's corners and its arrows' ends on the sheet.
+    pub(super) handles: BTreeMap<u32, compose::SectionHandles>,
     /// Each linked drawing view shown (mitcad#3661) drawn in its design,
     /// or why it cannot be.
     pub(super) linked: BTreeMap<u32, Result<Arc<LinkedDrawn>, String>>,
@@ -1035,6 +1132,35 @@ pub(super) fn view_key(tag: &str, shown: &[(BodyUid, u128, Transform)], spec: &V
             }
         }
     });
+    // A cutting line of more than one leg (mitcad#3954); nothing for a
+    // straight one, whose key stays as it was.
+    match &spec.section_path {
+        Some(CutPath::Offset { along, legs }) => {
+            fp.str("offset");
+            for v in along {
+                fp.f64(*v);
+            }
+            for leg in legs {
+                fp.f64(leg.depth).f64(leg.from).f64(leg.to);
+            }
+        }
+        Some(CutPath::Aligned(a)) => {
+            fp.str("aligned");
+            for v in a
+                .bend
+                .iter()
+                .chain(&a.axis)
+                .chain(&a.first)
+                .chain(&a.second)
+            {
+                fp.f64(*v);
+            }
+            for v in a.normal.iter().chain(&[a.before, a.after]) {
+                fp.f64(*v);
+            }
+        }
+        None => {}
+    }
     // The bodies a section leaves whole (mitcad#3135); nothing when it
     // cuts them all, whose key stays as it was.
     if !spec.uncut.is_empty() {
@@ -1056,6 +1182,11 @@ pub(super) fn view_key(tag: &str, shown: &[(BodyUid, u128, Transform)], spec: &V
             if !local.sides.is_empty() {
                 fp.str("sides")
                     .str(&serde_json::to_string(&local.sides).unwrap_or_default());
+            }
+            // Its plane set by a model reference (mitcad#3854); a key
+            // without one as before.
+            if let Some(level) = local.level {
+                fp.str("level").f64(level);
             }
         }
     }
@@ -1100,6 +1231,30 @@ pub(super) fn view_area(sheet: &DrawingSheet) -> (P2, P2) {
         [min[0] + gap, bottom + bottom_gap],
         [max[0] - gap, max[1] - gap],
     )
+}
+
+/// A section's plane's origin and normal, its span along its line and its
+/// path when it has more than one leg.
+type SectionLine = (Vec3, Vec3, [f64; 2], Option<SectionPath>);
+
+/// A section along a cutting line of more than one leg clicked on its
+/// parent (mitcad#3954): the sheet points `points` in the parent's view
+/// (`spec`, `map`) squared to `kind` (an offset path along `along`, a
+/// direction of the parent's view, when given), and its line.
+fn section_path_of(
+    spec: &ViewSpec,
+    map: &ViewMap,
+    kind: SectionPathKind,
+    points: &[P2],
+    along: Option<P2>,
+    flip: bool,
+) -> Result<SectionLine, ApiError> {
+    use mitcad_model_drawing::section_path;
+    let points: Vec<P2> = points.iter().map(|p| map.view_point(*p)).collect();
+    let points = section_path::squared(kind, &points, along).map_err(ApiError)?;
+    let (origin, normal, span, path) =
+        section_path::plane_of(spec, kind, &points, flip).map_err(ApiError)?;
+    Ok((origin, normal, span, Some(path)))
 }
 
 /// A view's map onto its sheet from its definition alone.
@@ -1191,6 +1346,7 @@ fn local_section_of(
                 shape,
                 sides: found.sides,
                 sketch: found.items,
+                depth_from: None,
             }
         }
         (BoundaryShape::Sketched, None, Some(ids)) => {
@@ -1224,6 +1380,7 @@ fn local_section_of(
                 shape,
                 sides: found.sides,
                 sketch: found.items,
+                depth_from: None,
             }
         }
         (BoundaryShape::Sketched, None, None) => {
@@ -1237,6 +1394,7 @@ fn local_section_of(
             shape,
             sides: Vec::new(),
             sketch: Vec::new(),
+            depth_from: None,
         },
     };
     local.check().map_err(ApiError)?;
@@ -1321,9 +1479,21 @@ fn follow_turns(before: &DrawingSheet, after: &mut DrawingSheet) -> Result<(), A
                 let c = [dot(v, from[0]), dot(v, from[1]), dot(v, from[2])];
                 std::array::from_fn(|k| c[0] * to[0][k] + c[1] * to[1][k] + c[2] * to[2][k])
             };
-            if let ViewKind::Section { origin, normal, .. } = &mut after.views[i].kind {
+            if let ViewKind::Section {
+                origin,
+                normal,
+                path,
+                ..
+            } = &mut after.views[i].kind
+            {
                 *origin = carry(*origin);
                 *normal = carry(*normal);
+                // Its path's corners with it (mitcad#3954).
+                if let Some(path) = path {
+                    for corner in &mut path.corners {
+                        *corner = carry(*corner);
+                    }
+                }
             }
         }
         let Ok(new) = after.axes(id) else {
@@ -1855,6 +2025,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         || c.label_move.is_some()
                         || c.letter_move.is_some()
                         || c.letter_reset.is_some()
+                        || c.arrow_move.is_some()
+                        || c.arrow_reset.is_some()
+                        || c.line.is_some()
+                        || c.path.is_some()
+                        || c.cut.is_some()
                         || c.direction.is_some()
                         || c.subject.is_some()
                         || c.side.is_some()
@@ -1870,6 +2045,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         || c.add_local_section.is_some()
                         || c.local_section_depth.is_some()
                         || c.remove_local_section.is_some()
+                        || c.edit_local_section.is_some()
                         || c.aligned.is_some()
                         || c.center_marks.is_some()
                         || c.retrieved_dimensions.is_some()
@@ -1901,6 +2077,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.label_move.is_some()
                     || c.letter_move.is_some()
                     || c.letter_reset.is_some()
+                    || c.arrow_move.is_some()
+                    || c.arrow_reset.is_some()
+                    || c.line.is_some()
+                    || c.path.is_some()
+                    || c.cut.is_some()
                     || c.direction.is_some()
                     || c.subject.is_some()
                     || c.side.is_some()
@@ -1916,6 +2097,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.add_local_section.is_some()
                     || c.local_section_depth.is_some()
                     || c.remove_local_section.is_some()
+                    || c.edit_local_section.is_some()
                     || c.aligned.is_some()
                     || c.center_marks.is_some()
                     || c.retrieved_dimensions.is_some()
@@ -2048,18 +2230,36 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if !offset.iter().all(|v| v.is_finite()) {
                     return Err(ApiError("the place to paste at is not a point".to_owned()));
                 }
+                // Another drawing's view ids are not this one's, another
+                // design's model not this one's (mitcad#3893); a drawing
+                // copied from and since deleted is another drawing.
+                let source = if c.other_design {
+                    PasteSource::OtherDesign
+                } else {
+                    match &c.from {
+                        Some(from) => match self.find_drawing(from) {
+                            Ok(found) if found.uid == old.uid => PasteSource::SameDrawing,
+                            _ => PasteSource::OtherDrawing,
+                        },
+                        None => PasteSource::SameDrawing,
+                    }
+                };
                 let mut changed = old.clone();
                 let pasted = changed
-                    .paste_items(c.sheet, &c.items, offset, &mut |also: &[String]| {
-                        self.next_datum_letter_besides(also)
-                    })
+                    .paste_items_from(
+                        c.sheet,
+                        &c.items,
+                        offset,
+                        source,
+                        &mut |also: &[String]| self.next_datum_letter_besides(also),
+                    )
                     .map_err(ApiError)?;
                 let count = pasted.views.len() + pasted.annotations.len();
                 if count == 0 {
                     return Err(ApiError("nothing was copied to paste".to_owned()));
                 }
                 align(&mut changed.sheets[c.sheet]);
-                if !pasted.views.is_empty() {
+                if !c.items.views.is_empty() {
                     self.project_sheet(&changed, c.sheet)?;
                 }
                 let label = format!("Paste {count} items into {}", old.name);
@@ -2072,6 +2272,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 }))
             }
             DrawingCommand::AddLinkedView(c) => drawing_linked::add_linked_view(self, *c),
+            DrawingCommand::ImportTemplate(c) => {
+                super::drawing_templates::import_drawing_template(*c)
+            }
         }
     }
 
@@ -2481,6 +2684,27 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         *to = back.apply_point(*to);
                     }
                 }
+                // Local sections whose depth an edge, an axis or a hole's
+                // centre sets (mitcad#3854): their planes through it as the
+                // model is now; one that is lost said, cut at its depth.
+                if !spec.local.is_empty() {
+                    let lost = drawing_local_depth::set_levels(
+                        self,
+                        sheet,
+                        view.id,
+                        &shown,
+                        &mut spec.local,
+                    );
+                    if !lost.is_empty() {
+                        let missing = out.missing.entry(view.id).or_default();
+                        for words in lost {
+                            let text = notice::FeatureError::new(words).text();
+                            if !missing.contains(&text) {
+                                missing.push(text);
+                            }
+                        }
+                    }
+                }
                 // A section (and its details and broken views) leaves
                 // whole the bodies not sectioned (mitcad#3135), as a local
                 // section does (mitcad#3519).
@@ -2785,12 +3009,23 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     span,
                     letter,
                     bounded,
+                    path,
                     ..
                 } => {
                     let plane = CutPlane {
                         origin: *origin,
                         normal: *normal,
                         bound: None,
+                    };
+                    // A line of more than one leg (mitcad#3954): through its
+                    // corners, an angled one's arrow at its end square to
+                    // its second leg.
+                    let end_normal = match (path, parent) {
+                        (Some(path), Some(p)) => sheet
+                            .axes(*p)
+                            .ok()
+                            .and_then(|(eye, _)| path.end_normal(*origin, *normal, eye)),
+                        _ => None,
                     };
                     let on = match parent {
                         Some(p) => evaluated.index_of.get(p).and_then(|i| drawn_at[*i]),
@@ -2818,6 +3053,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                             // (mitcad#3466).
                             letter_offsets: view.letter_offsets,
                             letter_gap: drawing.defaults.letter_gap(),
+                            line: parent.and(*span),
+                            corners: path.as_ref().map(|p| p.corners.clone()).unwrap_or_default(),
+                            end_normal,
+                            // Its arrows where they were moved (mitcad#3954).
+                            arrow_offsets: view.arrow_offsets,
                         });
                         section_views.push(view.id);
                     }
@@ -2969,6 +3209,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 compose::section_letters(&content.views, mark).map(|at| (*id, at))
             })
             .collect();
+        // And its line's corners and arrows, which a drag moves
+        // (mitcad#3954).
+        let handles: BTreeMap<u32, compose::SectionHandles> = content
+            .sections
+            .iter()
+            .zip(&section_views)
+            .filter_map(|(mark, id)| {
+                compose::section_handles(&content.views, mark).map(|h| (*id, h))
+            })
+            .collect();
         let setup = SheetSetup {
             size: sheet.size,
             orientation: sheet.orientation,
@@ -3014,6 +3264,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             title_fields,
             model_items: annotated.model_items,
             letters,
+            handles,
             linked,
         })
     }
@@ -3217,6 +3468,24 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                     view["letter_boxes"] = json!(
                                         at.map(|p| compose::section_letter_box(letter, p))
                                     );
+                                }
+                                // Its line on its parent as a drag edits it
+                                // (mitcad#3954): the corners of its cut, and
+                                // each arrow's end with the way along its
+                                // end leg away from the view.
+                                if let Some(h) = drawn.handles.get(&id) {
+                                    let kind = match sheet.view(id).map(|v| &v.kind) {
+                                        Some(ViewKind::Section {
+                                            path: Some(path), ..
+                                        }) => path.kind.key(),
+                                        _ => "straight",
+                                    };
+                                    view["cut_line"] = json!({
+                                        "kind": kind,
+                                        "corners": h.corners,
+                                        "ends": h.ends,
+                                        "outward": h.outward,
+                                    });
                                 }
                                 // A Flat Pattern view's blank, bends and
                                 // bend lines (mitcad#2280).
@@ -3629,14 +3898,37 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             }
             ViewType::Section => {
                 let parent = parent_of(c.parent)?;
-                let [a, b] = c.line.ok_or_else(|| {
-                    ApiError("a section view needs its line on the parent".to_owned())
-                })?;
                 let map = view_map(sheet, parent);
                 let spec = sheet.spec(parent.id).map_err(ApiError)?;
-                let (origin, normal, span) =
-                    section_plane(&spec, map.view_point(a), map.view_point(b), c.flip)
-                        .ok_or_else(|| ApiError("a section line has a length".to_owned()))?;
+                let (origin, normal, span, path) = match (&c.line, &c.path) {
+                    (Some(_), Some(_)) => {
+                        return Err(ApiError(
+                            "a section's line is two points or a path, not both".to_owned(),
+                        ));
+                    }
+                    // An offset or an angled section (mitcad#3954).
+                    (None, Some(points)) => section_path_of(
+                        &spec,
+                        &map,
+                        c.cut.unwrap_or(SectionPathKind::Offset),
+                        points,
+                        None,
+                        c.flip,
+                    )?,
+                    (Some([a, b]), None) => {
+                        let (origin, normal, span) =
+                            section_plane(&spec, map.view_point(*a), map.view_point(*b), c.flip)
+                                .ok_or_else(|| {
+                                    ApiError("a section line has a length".to_owned())
+                                })?;
+                        (origin, normal, span, None)
+                    }
+                    (None, None) => {
+                        return Err(ApiError(
+                            "a section view needs its line on the parent".to_owned(),
+                        ));
+                    }
+                };
                 (
                     ViewKind::Section {
                         parent: Some(parent.id),
@@ -3646,6 +3938,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         letter: c.letter.clone().unwrap_or_else(|| old.next_letter()),
                         hatch: c.hatch.unwrap_or(true),
                         bounded: c.bounded.unwrap_or(old.defaults.sections_along_line),
+                        path,
                     },
                     None,
                 )
@@ -3683,6 +3976,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             label: c.label.clone().filter(|l| !l.trim().is_empty()),
             label_offset: None,
             letter_offsets: [[0.0; 2]; 2],
+            arrow_offsets: [0.0; 2],
             subject,
             breaks: Vec::new(),
             local_sections: Vec::new(),
@@ -3894,6 +4188,14 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 .and_then(|p| sheet.view(p))
                 .map(|p| view_map(sheet, p));
             let own_map = view_map(sheet, sheet.view(id).expect("found"));
+            // The parent's view, which a section's line drawn again lies
+            // in (mitcad#3954).
+            let parent_spec = match sheet.view(id).and_then(|v| v.kind.parent()) {
+                Some(p) if c.line.is_some() || c.path.is_some() => {
+                    Some(sheet.spec(p).map_err(ApiError)?)
+                }
+                _ => None,
+            };
             let i = sheet.view_index(id).expect("found");
             let view = &mut sheet.views[i];
             // Where it was: a turn and a move take the views from it along.
@@ -3981,6 +4283,31 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         ));
                     }
                     *offset = moved;
+                }
+            }
+            // A section's arrow moved along its end leg or put back
+            // (mitcad#3954): kept as its distance from its place, so that
+            // it follows the line; its letter follows it, the cut stays.
+            if c.arrow_move.is_some() || c.arrow_reset.is_some() {
+                if !matches!(view.kind, ViewKind::Section { .. }) {
+                    return Err(ApiError(
+                        "only a section view has arrows on a cutting line".to_owned(),
+                    ));
+                }
+                let ends =
+                    || ApiError("a section's arrows are its line's start's and end's".to_owned());
+                if let Some(end) = c.arrow_reset {
+                    *view.arrow_offsets.get_mut(end).ok_or_else(ends)? = 0.0;
+                }
+                if let Some(ArrowMove { end, by }) = c.arrow_move {
+                    let offset = view.arrow_offsets.get_mut(end).ok_or_else(ends)?;
+                    if !by.is_finite() {
+                        return Err(ApiError(
+                            "an arrow's move is a number of millimetres".to_owned(),
+                        ));
+                    }
+                    // Not into the cut: at its end at the nearest.
+                    *offset = (*offset + by).max(-ARROW_REACH);
                 }
             }
             if let Some(subject) = subject {
@@ -4116,13 +4443,64 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 }
                 ViewKind::Section {
                     parent,
+                    origin,
                     normal,
                     span,
                     letter,
                     hatch,
                     bounded,
-                    ..
+                    path,
                 } => {
+                    // Its cutting line drawn again on its parent
+                    // (mitcad#3954): the same view, so that its details and
+                    // annotations stay with it (a pick that is gone is
+                    // broken, as always). It keeps looking the way it
+                    // looked: the side of the new line its old normal lies
+                    // on.
+                    if c.line.is_some() || c.path.is_some() {
+                        let (Some(map), Some(spec)) = (&parent_map, &parent_spec) else {
+                            return Err(ApiError(format!(
+                                "view {id} has no line on a parent view to draw again"
+                            )));
+                        };
+                        let kind = c
+                            .cut
+                            .or(path.as_ref().map(|p| p.kind))
+                            .unwrap_or(SectionPathKind::Offset);
+                        // An offset path squared along its line as it ran.
+                        let along = matches!(path, Some(p) if p.kind == SectionPathKind::Offset)
+                            .then(|| spec.project(cross(*normal, spec.toward_eye)));
+                        let drawn = |flip: bool| -> Result<SectionLine, ApiError> {
+                            match (&c.line, &c.path) {
+                                (Some(_), Some(_)) => Err(ApiError(
+                                    "a section's line is two points or a path, not both".to_owned(),
+                                )),
+                                (Some([a, b]), None) => {
+                                    let (o, n, s) = section_plane(
+                                        spec,
+                                        map.view_point(*a),
+                                        map.view_point(*b),
+                                        flip,
+                                    )
+                                    .ok_or_else(|| {
+                                        ApiError("a section line has a length".to_owned())
+                                    })?;
+                                    Ok((o, n, s, None))
+                                }
+                                (None, Some(points)) => {
+                                    section_path_of(spec, map, kind, points, along, flip)
+                                }
+                                (None, None) => unreachable!("a line or a path"),
+                            }
+                        };
+                        let mut line = drawn(false)?;
+                        if dot(line.1, *normal) < 0.0 {
+                            line = drawn(true)?;
+                        }
+                        (*origin, *normal) = (line.0, line.1);
+                        *span = Some(line.2);
+                        *path = line.3;
+                    }
                     if let Some(limit) = c.bounded {
                         if limit && (parent.is_none() || span.is_none()) {
                             return Err(ApiError(format!(
@@ -4137,9 +4515,14 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         if let Some([a, b]) = *span {
                             *span = Some([-b, -a]);
                         }
-                        // Each letter dragged stays at its own arrow, which
-                        // is now at the line's other end (mitcad#3466).
-                        view.letter_offsets.swap(0, 1);
+                        // Each letter dragged and each arrow moved stays at
+                        // its own end, which on a straight line is now at
+                        // its other end (mitcad#3466); a path keeps its
+                        // start where it was (mitcad#3954).
+                        if path.is_none() {
+                            view.letter_offsets.swap(0, 1);
+                            view.arrow_offsets.swap(0, 1);
+                        }
                     }
                     if let Some(l) = &c.letter {
                         *letter = l.trim().to_owned();
@@ -4193,7 +4576,9 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                     }
                 }
             }
-            if c.bounded.is_some() && !matches!(view.kind, ViewKind::Section { .. }) {
+            if (c.bounded.is_some() || c.line.is_some() || c.path.is_some() || c.cut.is_some())
+                && !matches!(view.kind, ViewKind::Section { .. })
+            {
                 return Err(wrong("section line"));
             }
             if (c.center.is_some() || c.radius.is_some())
@@ -4216,7 +4601,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             let edits_local = c.local_sections.is_some()
                 || c.add_local_section.is_some()
                 || c.local_section_depth.is_some()
-                || c.remove_local_section.is_some();
+                || c.remove_local_section.is_some()
+                || c.edit_local_section.is_some();
             if edits_local
                 && !matches!(
                     view.kind,
@@ -4227,19 +4613,29 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                     "a local section is cut in a base or projected view".to_owned(),
                 ));
             }
+            // A depth reference given (mitcad#3854): checked on the drawing
+            // as it was, where its view is drawn.
+            let depth_ref = |input: &LocalDepthInput| {
+                drawing_local_depth::depth_ref_of(&*self, &old, si, id, input)
+            };
             if let Some(all) = &c.local_sections {
                 view.local_sections = all
                     .iter()
-                    .map(|l| local_section_of(&own_map, &view.sketch, l))
-                    .collect::<Result<_, _>>()?;
+                    .map(|l| {
+                        let mut local = local_section_of(&own_map, &view.sketch, l)?;
+                        local.depth_from = l.depth_from.as_ref().map(depth_ref).transpose()?;
+                        Ok(local)
+                    })
+                    .collect::<Result<_, ApiError>>()?;
             }
             if let Some(l) = &c.add_local_section {
-                let added = local_section_of(&own_map, &view.sketch, l)?;
+                let mut added = local_section_of(&own_map, &view.sketch, l)?;
                 if view.local_sections.iter().any(|o| o.overlaps(&added)) {
                     return Err(ApiError(
                         "the local section overlaps another of the view".to_owned(),
                     ));
                 }
+                added.depth_from = l.depth_from.as_ref().map(depth_ref).transpose()?;
                 view.local_sections.push(added);
             }
             if let Some(d) = c.local_section_depth {
@@ -4248,7 +4644,67 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                     .get_mut(d.index)
                     .ok_or_else(|| ApiError(NO_SUCH_LOCAL_SECTION.to_owned()))?;
                 local.depth = d.depth;
+                // The value sets its depth again (mitcad#3854).
+                local.depth_from = None;
                 local.check().map_err(ApiError)?;
+            }
+            // Changed in place (mitcad#3854): its boundary drawn again, its
+            // depth value or its reference.
+            if let Some(e) = &c.edit_local_section {
+                let current = view
+                    .local_sections
+                    .get(e.index)
+                    .cloned()
+                    .ok_or_else(|| ApiError(NO_SUCH_LOCAL_SECTION.to_owned()))?;
+                let mut edited = if e.redraws() {
+                    let input = LocalSectionInput {
+                        boundary: e.boundary.clone().unwrap_or_default(),
+                        depth: current.depth,
+                        shape: e.shape,
+                        sketch_at: e.sketch_at,
+                        sketch: e.sketch.clone(),
+                        depth_from: None,
+                    };
+                    let mut redrawn = local_section_of(&own_map, &view.sketch, &input)?;
+                    redrawn.depth_from = current.depth_from.clone();
+                    redrawn
+                } else if let Some(shape) = e.shape {
+                    // The same corners run another way.
+                    if shape == BoundaryShape::Sketched || current.shape == BoundaryShape::Sketched
+                    {
+                        return Err(ApiError(
+                            "a sketched boundary runs along the lines drawn in the view: draw \
+                             its boundary again to change how it runs"
+                                .to_owned(),
+                        ));
+                    }
+                    LocalSection {
+                        shape,
+                        ..current.clone()
+                    }
+                } else {
+                    current.clone()
+                };
+                if let Some(depth) = e.depth {
+                    edited.depth = depth;
+                }
+                match &e.depth_from {
+                    None => {}
+                    Some(None) => edited.depth_from = None,
+                    Some(Some(input)) => edited.depth_from = Some(depth_ref(input)?),
+                }
+                edited.check().map_err(ApiError)?;
+                if view
+                    .local_sections
+                    .iter()
+                    .enumerate()
+                    .any(|(k, o)| k != e.index && o.overlaps(&edited))
+                {
+                    return Err(ApiError(
+                        "the local section overlaps another of the view".to_owned(),
+                    ));
+                }
+                view.local_sections[e.index] = edited;
             }
             if let Some(k) = c.remove_local_section {
                 if k >= view.local_sections.len() {
@@ -4310,9 +4766,21 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 let sheet = &mut changed.sheets[si];
                 let from = sheet.dependents(id);
                 for view in sheet.views.iter_mut().filter(|v| from.contains(&v.id)) {
-                    if let ViewKind::Section { origin, normal, .. } = &mut view.kind {
+                    if let ViewKind::Section {
+                        origin,
+                        normal,
+                        path,
+                        ..
+                    } = &mut view.kind
+                    {
                         *origin = map.apply_point(*origin);
                         *normal = map.apply_vector(*normal);
+                        // Its path's corners with it (mitcad#3954).
+                        if let Some(path) = path {
+                            for corner in &mut path.corners {
+                                *corner = map.apply_point(*corner);
+                            }
+                        }
                     }
                 }
                 // And the details keep enlarging what they enlarged: each
@@ -4400,6 +4868,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             && c.add_local_section.is_none()
             && c.local_section_depth.is_none()
             && c.remove_local_section.is_none()
+            && c.edit_local_section.is_none()
             && c.frame.is_none()
             && c.camera.is_none()
             && turn.is_none()
@@ -4432,6 +4901,25 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 "Reset"
             };
             format!("{verb} a letter of view {id} of {}", old.name)
+        } else if (c.arrow_move.is_some() || c.arrow_reset.is_some())
+            && !moved
+            && c.scale.is_none()
+            && c.style.is_none()
+            && c.label.is_none()
+            && c.direction.is_none()
+            && c.subject.is_none()
+            && turn.is_none()
+        {
+            // A section's arrow moved or put back (mitcad#3954).
+            let verb = if c.arrow_move.is_some() {
+                "Move"
+            } else {
+                "Reset"
+            };
+            format!("{verb} an arrow of view {id} of {}", old.name)
+        } else if c.line.is_some() || c.path.is_some() {
+            // Its cutting line drawn again (mitcad#3954).
+            format!("Edit the section line of view {id} of {}", old.name)
         } else if update && only_subject(&old, &changed, si, id) {
             // Nothing else changed: Update from Model (mitcad#1293).
             format!("Update view {id} of {}", old.name)
@@ -4449,8 +4937,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 let mut a = a.clone();
                 a.place = b.place;
                 a.label_offset = b.label_offset;
-                // Its letters moved (mitcad#3466): nothing to project.
+                // Its letters moved (mitcad#3466) or its arrows
+                // (mitcad#3954): nothing to project.
                 a.letter_offsets = b.letter_offsets;
+                a.arrow_offsets = b.arrow_offsets;
                 // Hidden or shown again: its projection is as it was.
                 a.hidden = b.hidden;
                 a == *b
@@ -4662,7 +5152,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 !spec
                     .local
                     .iter()
-                    .any(|l| *depth > front - l.depth && l.contains(middle))
+                    .any(|l| *depth > l.plane_at(front) && l.contains(middle))
             });
         }
         faces.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -4833,6 +5323,9 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         // Where a section's letters were dragged from behind their arrows
         // (mitcad#3466), the line's start's first; zero where they were not.
         "letter_offsets": view.letter_offsets,
+        // How far its arrows were moved along their end legs (mitcad#3954),
+        // sheet mm, the line's start's first; zero where they were not.
+        "arrow_offsets": view.arrow_offsets,
         "aligned": sheet.aligned_axis(view.id).map(|k| if k == 0 { "x" } else { "y" }),
         "breaks": view.breaks,
         // Its local sections (mitcad#3519): each boundary in the view's
@@ -4868,6 +5361,7 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
             hatch,
             span,
             bounded,
+            path,
             ..
         } => {
             value["letter"] = json!(letter);
@@ -4875,6 +5369,9 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
             value["span"] = json!(span);
             // Limited to its line, or of the whole plane (mitcad#2479).
             value["bounded"] = json!(bounded);
+            // Its cutting line's kind (mitcad#3954): straight, offset or
+            // angled.
+            value["cut"] = json!(path.as_ref().map_or("straight", |p| p.kind.key()));
         }
         ViewKind::Detail {
             letter,

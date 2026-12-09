@@ -46,7 +46,7 @@ sleep 300
 expect-no-log '^Context menu: '
 expect-no-qt-popup
 context-menu-logged '^Drawing Sheet tab 1 at ' cancel
-wait-log '^Drawing sheet menu: sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)]$'
+wait-log '^Drawing sheet menu: sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)] [|] Import Template…$'
 wait-idle
 expect-no-qt-popup
 expect-no-log '^Context menu: '
@@ -61,7 +61,7 @@ wait-idle
 sleep 300
 expect-no-log '^Context menu: '
 context-menu-logged '^Drawing Sheet tab 1 at ' cancel
-wait-log '^Drawing sheet menu: sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)]$'
+wait-log '^Drawing sheet menu: sheet 1: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)] [|] Import Template…$'
 wait-idle
 expect-no-qt-popup
 expect-no-log '^Context menu: '
@@ -76,7 +76,7 @@ expect-no-log '^Context menu: '
 expect-no-log '^Drawing sheet 2 shown$'
 expect-no-log '^Drawing sheet tab pressed: '
 context-menu-logged '^Drawing Sheet tab 2 at ' cancel
-wait-log '^Drawing sheet menu: sheet 2: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)]$'
+wait-log '^Drawing sheet menu: sheet 2: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [(]disabled[)] [|] Import Template…$'
 wait-idle
 expect-no-qt-popup
 expect-no-log '^Context menu: '

@@ -1,0 +1,440 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Outward offset (sharp joins) of the body of patch 3844: a spline
+extrusion whose single top edge is chamfered, the chamfer band one closed
+B-spline face round the body (closed but not periodic) with its seam at
+the side's seam (mitcad#3879, after mitcad#3844). MitCad's closed Shell
+with an outside thickness takes such an offset. It gave no result at
+every wall; three faults, each the first deviation at a range of walls:
+
+IntTools_EdgeEdge::FindParameters: the walk along a curve towards the
+box of the other edge doubles its step where the distance to the box
+changes little, and so stepped over the box where the curve's speed along
+its parameter varies. The band's enlarged offset has as its seam a
+B-spline about 40 times faster per unit of its parameter on the
+extensions than across the band; the walk grew its step over the slow
+stretch, carried it into the extension and passed the side's seam (a box
+1e-7 thick), so the crossing of the two seams (7.8e-11 apart) was not
+found. The section of the side's and the band's offsets, a closed curve
+through that crossing, then got no vertex and was lost (no pave block).
+Now a grown step that could pass over the box (it is longer, by its ends
+and its middle, than the box is thick in some direction) is taken only
+where the stretch it passes over (the box of its ends and its middle)
+keeps clear of the box; else the step that cannot pass the box is taken.
+A step shorter than the box is thick cannot pass over it and is grown as
+before: asking that of every grown step held the walk to steps of the
+distance where a curve runs close beside a box, and the 28 closed offsets
+of lofts of geometry.offset_loft_circle_seam_lean_in took over 18 minutes
+instead of about 6 on Windows (MitCad 0.85.0-rc2). (Walls up to about 14: the crossing lies
+in the band's extension past its own end.)
+
+BRepOffset_Inter2d::ConnexIntByInt: the extended copy of a face's offset
+seam that the sections are intersected with kept the offset seam's own
+tolerance, not the gap within which the enlarged face keeps its seam
+(patch 3844). A closed section crossing the seam meets it once on each of
+its two curves on the face, as far apart as the surface's gap there
+(3.7e-5 for the band's section with the top at wall 30); the two crossings
+stayed two vertices, the section was cut open between them and the band
+got no loop. Now the copy gets the enlarged face's seam tolerance, and the
+two crossings are one vertex.
+
+BRepOffset_Tool::EnLargeFace (from BRepOffset_Inter3d::ConnexIntByInt): a
+B-spline or Bezier surface is extended by a quarter of its size, whatever
+the offset; the band (143 wide) was extended by 35.8, and its offset
+stopped short of the side's offset beyond the wall 57 (at 77 it needs
+77 tan(31.7 deg) = 47.6). Now ConnexIntByInt asks for a least extension of
+each face whose offset is an offset surface: at the middle of each convex
+edge where the offset moves outwards (the offsets of its faces move apart),
+d tan(a/2), d the offset and a the angle between the faces' normals
+(capped at 0.85 pi), a fifth more; EnLargeFace takes it as the least
+default enlargement of a B-spline or Bezier surface (a new last argument,
+0 by default). The symmetric case, a concave edge offset inwards, is left
+as it was: there the faces round the edge may vanish within the offset,
+and a lofted neck exactly twice the offset thick then gave a shell of no
+volume round the neck instead of no result.
+
+The band's outward offset is now one closed valid shell of four faces at
+the walls 10, 30, 77 and 90 (also with the complete intersection), every
+face at the wall's distance from the body's faces; the inward offsets of
+patch 3844 are as they were.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3879.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_EdgeEdge.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_EdgeEdge.cxx
+index c18cd1fb..79f7e393 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_EdgeEdge.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_EdgeEdge.cxx
+@@ -550,6 +550,42 @@ void IntTools_EdgeEdge::FindSolutions(const IntTools_Range&                 theR
+ 
+ //=================================================================================================
+ 
++//=======================================================================
++// function : IsStepClear
++// purpose  : (mitcad#3879) Whether the stretch of the curve from theT1
++//            (at theP1) to theT2 cannot pass over theBox: it is shorter
++//            (by its ends and its middle) than the box is thick in any
++//            direction, or the box of its ends and its middle is out of
++//            the box.
++//=======================================================================
++static bool IsStepClear(const BRepAdaptor_Curve& theBAC,
++                        const double             theT1,
++                        const double             theT2,
++                        const gp_Pnt&            theP1,
++                        const Bnd_Box&           theBox)
++{
++  if (theBox.IsVoid())
++  {
++    return true;
++  }
++  const gp_Pnt aPM = theBAC.Value(0.5 * (theT1 + theT2));
++  const gp_Pnt aP2 = theBAC.Value(theT2);
++  double       aX0, aY0, aZ0, aX1, aY1, aZ1;
++  theBox.Get(aX0, aY0, aZ0, aX1, aY1, aZ1);
++  const double aThin = std::min(std::min(aX1 - aX0, aY1 - aY0), aZ1 - aZ0);
++  if (theP1.Distance(aPM) + aPM.Distance(aP2) < aThin)
++  {
++    return true;
++  }
++  Bnd_Box aStep;
++  aStep.Add(theP1);
++  aStep.Add(aPM);
++  aStep.Add(aP2);
++  return aStep.IsOut(theBox);
++}
++
++//=================================================================================================
++
+ bool IntTools_EdgeEdge::FindParameters(const BRepAdaptor_Curve& theBAC,
+                                        const double             aT1,
+                                        const double             aT2,
+@@ -599,7 +635,13 @@ bool IntTools_EdgeEdge::FindParameters(const BRepAdaptor_Curve& theBAC,
+           if (std::abs(aDistP - aDist) / aDistP < 0.1)
+           {
+             aDt = Resolution(aCurve, aCurveType, theResCoeff, k * aDist);
+-            if (aDt < aMaxDt)
++            // (mitcad#3879) A grown step moves further than the distance
++            // to the box where the curve's speed along its parameter
++            // varies (it is grown on the stretch where the distance
++            // changes little because the curve moves slowly there): it is
++            // taken only where the stretch it passes over keeps clear of
++            // the box, else the step that cannot pass the box is taken.
++            if (aDt < aMaxDt && (k == 1. || IsStepClear(theBAC, aTB, aTB + aC * aDt, aP, aCBx)))
+             {
+               toGrow = true;
+               k *= 2;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 07da43c6..542e8e90 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -2566,6 +2566,31 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+   //---------------------
+   // Extension of edges.
+   //---------------------
++  // (mitcad#3879) The tolerance of the seam of this face's enlarged offset:
++  // a face closed on a surface that is not periodic keeps its seam within
++  // the gap its extension opens there (BRepOffset_Tool::EnLargeFace,
++  // mitcad#3844), and the extended copy of the offset's seam, which the
++  // sections are intersected with, gets that tolerance too. A closed
++  // section crossing the seam meets it once on each of its two curves on
++  // the face, at points as far apart as the surface's gap there; with the
++  // offset seam's own tolerance the two crossings stayed two vertices, the
++  // section was cut open between them and the face got no loop.
++  double aSeamTol = 0.;
++  {
++    TopoDS_Shape aFE = OFI.Face();
++    if (MES.IsBound(aFE))
++    {
++      aFE = MES(aFE);
++    }
++    for (TopExp_Explorer aX(aFE, TopAbs_EDGE); aX.More(); aX.Next())
++    {
++      const TopoDS_Edge& aSE = TopoDS::Edge(aX.Current());
++      if (BRep_Tool::IsClosed(aSE, TopoDS::Face(aFE)))
++      {
++        aSeamTol = std::max(aSeamTol, BRep_Tool::Tolerance(aSE));
++      }
++    }
++  }
+   TopoDS_Edge NE;
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>::
+     Iterator it(MVE);
+@@ -2649,6 +2674,11 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+           {
+             return false;
+           }
++          if (aSeamTol > BRep_Tool::Tolerance(NE) && BRep_Tool::IsClosed(OE, TopoDS::Face(OFI.Face())))
++          {
++            // (mitcad#3879) the seam of a face closed within a gap
++            BRep_Builder().UpdateEdge(NE, aSeamTol);
++          }
+           MES.Bind(OE, NE);
+         }
+       }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 2927d810..4380861a 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -53,15 +53,18 @@
+ //
+ #include <BOPTools_AlgoTools.hxx>
+ #include <BRepTools.hxx>
++#include <Geom2d_Curve.hxx>
+ #include <Geom2d_Line.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_BezierSurface.hxx>
++#include <Geom_OffsetSurface.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_Surface.hxx>
+ #include <Precision.hxx>
+ 
+ #include <algorithm>
++#include <cmath>
+ #include <utility>
+ #include <vector>
+ 
+@@ -343,6 +346,118 @@ static void SectionOfVanishedOnCap(const TopoDS_Face&              theWCF,
+   theL2.Append(aL2);
+ }
+ 
++//=======================================================================
++// function : OutwardNormal
++// purpose  : (mitcad#3879) The unit normal of theF at theUV pointing out
++//            of the material; false where the surface has no normal there.
++//=======================================================================
++static bool OutwardNormal(const TopoDS_Face& theF, const gp_Pnt2d& theUV, gp_Vec& theN)
++{
++  const BRepAdaptor_Surface aS(theF, false);
++  gp_Pnt                    aP;
++  gp_Vec                    aDU, aDV;
++  aS.D1(theUV.X(), theUV.Y(), aP, aDU, aDV);
++  theN = aDU.Crossed(aDV);
++  if (theN.SquareMagnitude() < Precision::SquareConfusion())
++  {
++    return false;
++  }
++  theN.Normalize();
++  if (theF.Orientation() == TopAbs_REVERSED)
++  {
++    theN.Reverse();
++  }
++  return true;
++}
++
++//=======================================================================
++// function : LeastExtension
++// purpose  : (mitcad#3879) The least length the offset theOF of theF is
++//            to be extended by so that it meets the offsets of the faces
++//            beyond theF's convex edges where the offset moves outwards
++//            and those offsets move apart: at the
++//            middle of each such edge, d tan(a/2), d the offset and a the
++//            angle between the faces' normals there (the distance from
++//            the edge's offset on theOF to where the offset faces meet,
++//            for planes), a fifth more for curved faces. 0 where theOF's
++//            surface is no offset surface: the extension of the other
++//            surfaces is not limited by the size of the face. A B-spline
++//            or Bezier surface is extended by a quarter of its size by
++//            default; the outward offset of a chamfer band narrower than
++//            four times the offset stopped short of the side's offset,
++//            and the two had no section.
++//=======================================================================
++static double LeastExtension(const TopoDS_Face&        theF,
++                             const TopoDS_Face&        theOF,
++                             const BRepOffset_Analyse& theAnalyse)
++{
++  const occ::handle<Geom_Surface> aOS    = BRep_Tool::Surface(theOF);
++  occ::handle<Geom_Surface>       aBasis = aOS;
++  if (aBasis->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface)))
++  {
++    aBasis = occ::down_cast<Geom_RectangularTrimmedSurface>(aBasis)->BasisSurface();
++  }
++  if (!aBasis->IsKind(STANDARD_TYPE(Geom_OffsetSurface)))
++  {
++    return 0.;
++  }
++  const double                    anOffset = std::abs(occ::down_cast<Geom_OffsetSurface>(aBasis)->Offset());
++  const occ::handle<Geom_Surface> aS       = BRep_Tool::Surface(theF);
++  double                          aLen     = 0.;
++  for (TopExp_Explorer aX(theF, TopAbs_EDGE); aX.More(); aX.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aX.Current());
++    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theF) || !theAnalyse.HasAncestor(aE))
++    {
++      continue;
++    }
++    const NCollection_List<BRepOffset_Interval>& aLI = theAnalyse.Type(aE);
++    if (aLI.IsEmpty())
++    {
++      continue;
++    }
++    const ChFiDS_TypeOfConcavity aType = aLI.First().Type();
++    const NCollection_List<TopoDS_Shape>& aLA = theAnalyse.Ancestors(aE);
++    if (aType != ChFiDS_Convex || aLA.Extent() != 2)
++    {
++      continue;
++    }
++    const TopoDS_Face& aF2 = TopoDS::Face(aLA.First().IsSame(theF) ? aLA.Last() : aLA.First());
++    double             aF1, aL1, aF2p, aL2p;
++    const occ::handle<Geom2d_Curve> aC1 = BRep_Tool::CurveOnSurface(aE, theF, aF1, aL1);
++    const occ::handle<Geom2d_Curve> aC2 = BRep_Tool::CurveOnSurface(aE, aF2, aF2p, aL2p);
++    if (aC1.IsNull() || aC2.IsNull())
++    {
++      continue;
++    }
++    const double   aT   = 0.5 * (aF1 + aL1);
++    const gp_Pnt2d aUV1 = aC1->Value(aT);
++    gp_Vec         aN1, aN2;
++    if (!OutwardNormal(theF, aUV1, aN1) || !OutwardNormal(aF2, aC2->Value(aT), aN2))
++    {
++      continue;
++    }
++    // the offset at the edge's middle: theOF's surface has theF's
++    // parameters (an offset surface of it)
++    const gp_Vec aD(aS->Value(aUV1.X(), aUV1.Y()), aOS->Value(aUV1.X(), aUV1.Y()));
++    if (std::abs(aD.Magnitude() - anOffset) > 1.e-3 * std::max(1., anOffset))
++    {
++      continue;
++    }
++    if (aD.Dot(aN1) <= 0.)
++    {
++      // inwards the offsets overlap there; (the symmetric case, a concave
++      // edge offset inwards, is left as it was: the faces round it may
++      // vanish within the offset, and a neck exactly twice the offset
++      // thick then gave a shell of no volume round the neck, not no result)
++      continue;
++    }
++    const double anAngle = std::min(aN1.Angle(aN2), 0.85 * M_PI);
++    aLen                 = std::max(aLen, 1.2 * anOffset * std::tan(0.5 * anAngle));
++  }
++  return aLen;
++}
++
+ //=======================================================================
+ // function : ContinuityAcrossTangentialSides
+ // purpose  : The continuity to extend theF's B-spline or Bezier surface at
+@@ -1356,7 +1471,8 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+                                      -1.,
+                                      -1.,
+                                      aContUfirst,
+-                                     aContUlast);
++                                     aContUlast,
++                                     LeastExtension(F1, OF1, Analyse));
+         MES.Bind(OF1, NF1);
+       }
+       else
+@@ -1384,7 +1500,8 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+                                      -1.,
+                                      -1.,
+                                      aContUfirst,
+-                                     aContUlast);
++                                     aContUlast,
++                                     LeastExtension(F2, OF2, Analyse));
+         MES.Bind(OF2, NF2);
+       }
+       else
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 1c55201b..c3ba056f 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -5310,7 +5310,8 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+                             const double               theLenBeforeVfirst,
+                             const double               theLenAfterVlast,
+                             const int                  theContinuityUfirst = 1,
+-                            const int                  theContinuityUlast  = 1)
++                            const int                  theContinuityUlast  = 1,
++                            const double               theLeastLength      = 0.)
+ {
+   const double TolApex = 1.e-5;
+ 
+@@ -5339,7 +5340,8 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+                     theLenBeforeVfirst,
+                     theLenAfterVlast,
+                     theContinuityUfirst,
+-                    theContinuityUlast);
++                    theContinuityUlast,
++                    theLeastLength);
+     if (!theGlobalEnlargeVfirst)
+     {
+       V1 = vf1;
+@@ -5382,7 +5384,8 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+                                     theLenBeforeVfirst,
+                                     theLenAfterVlast,
+                                     theContinuityUfirst,
+-                                    theContinuityUlast);
++                                    theContinuityUlast,
++                                    theLeastLength);
+     occ::down_cast<Geom_OffsetSurface>(S)->SetBasisSurface(Surf);
+   }
+   else if (S->DynamicType() == STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion)
+@@ -5523,10 +5526,14 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+     }
+ 
+     GeomAdaptor_Curve gac;
++    // (mitcad#3879) The default extension is at least theLeastLength: the
++    // length the offset of the face needs to meet the offsets of the faces
++    // beyond its sharp edges where they move apart (an outward offset of a
++    // narrow chamfer band, larger than a quarter of the band's width).
+     if (enlargeU)
+     {
+       gac.Load(viso1);
+-      double du_default = GCPnts_AbscissaPoint::Length(gac) * coeff;
++      double du_default = std::max(GCPnts_AbscissaPoint::Length(gac) * coeff, theLeastLength);
+       du_first          = (theLenBeforeUfirst == -1) ? du_default : theLenBeforeUfirst;
+       du_last           = (theLenAfterUlast == -1) ? du_default : theLenAfterUlast;
+       if (gabarit_uiso1 <= TolApex)
+@@ -5541,7 +5548,7 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+     if (enlargeV)
+     {
+       gac.Load(uiso1);
+-      double dv_default = GCPnts_AbscissaPoint::Length(gac) * coeff;
++      double dv_default = std::max(GCPnts_AbscissaPoint::Length(gac) * coeff, theLeastLength);
+       dv_first          = (theLenBeforeVfirst == -1) ? dv_default : theLenBeforeVfirst;
+       dv_last           = (theLenAfterVlast == -1) ? dv_default : theLenAfterVlast;
+       if (gabarit_viso1 <= TolApex)
+@@ -5883,7 +5890,8 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+                                   const double       theLenBeforeVfirst,
+                                   const double       theLenAfterVlast,
+                                   const int          theContinuityUfirst,
+-                                  const int          theContinuityUlast)
++                                  const int          theContinuityUlast,
++                                  const double       theLeastLength)
+ {
+   //---------------------------
+   // extension de la geometrie.
+@@ -5948,7 +5956,8 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+                                     theLenBeforeVfirst,
+                                     theLenAfterVlast,
+                                     theContinuityUfirst,
+-                                    theContinuityUlast);
++                                    theContinuityUlast,
++                                    theLeastLength);
+   }
+   else
+   {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index 6b9de72c..24e62783 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -149,6 +149,8 @@ public:
+   //! If some of them equals -1, the default value of enlargement is used.
+   //! <theContinuityUfirst>, <theContinuityUlast> set the continuity (1 to 3) at which a
+   //! B-spline or Bezier surface is extended before its first and after its last U.
++  //! <theLeastLength>: the least length a B-spline or Bezier surface is extended by where its
++  //! default enlargement is used (mitcad#3879).
+   Standard_EXPORT static bool EnLargeFace(const TopoDS_Face& F,
+                                           TopoDS_Face&       NF,
+                                           const bool         ChangeGeom,
+@@ -162,7 +164,8 @@ public:
+                                           const double       theLenBeforeVfirst = -1.,
+                                           const double       theLenAfterVlast   = -1.,
+                                           const int          theContinuityUfirst = 1,
+-                                          const int          theContinuityUlast  = 1);
++                                          const int          theContinuityUlast  = 1,
++                                          const double       theLeastLength      = 0.);
+ 
+   Standard_EXPORT static void ExtentFace(
+     const TopoDS_Face&                                                        F,

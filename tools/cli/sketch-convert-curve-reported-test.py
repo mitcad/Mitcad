@@ -6,20 +6,26 @@ with the real kernel.
 
 The reporter has short joined lines that approximate a curve (an open path
 of seven lines in Sketch1) and wants them replaced by one smooth curve.
-Their design has not reached the test files yet, so the case is rebuilt
-with commands: `tools/cli/tests/convert_curve_reported_rebuilt.json` (seven
-lines joined end to end through eight points on an arc). Each step is a
-`mitcad-cli run`:
+Their design is in the report's archive in `cloud-1265/` under
+MITCAD_MITCAD_REPORTED (never committed); the case is also rebuilt with
+commands, so that the test runs without the private files:
+`tools/cli/tests/convert_curve_reported_rebuilt.json` (seven lines joined
+end to end through eight points on an arc). Each step is a `mitcad-cli
+run`:
 
 1. The rebuilt case is made and saved as `seven-line-path-rebuilt.mitcad`
    in the work folder (the ctest's: `sketch-convert-curve-reported/` in the
    build's `tools/cli`); its SHA-256 is printed, for the design's journal
    in the private test files (`cloud-1265/` under MITCAD_MITCAD_REPORTED).
    With `--design <file>` it is also copied there.
-2. Every design to check: the one just rebuilt, and each `.mitcad` in
-   `cloud-1265/` under MITCAD_MITCAD_REPORTED when that folder is there
-   (the rebuilt case kept as a file, and the reporter's design once it is
-   added), copied into the work folder first.
+2. Every design to check: the one just rebuilt; when `cloud-1265/` under
+   MITCAD_MITCAD_REPORTED is there, the reporter's design from the
+   report's archive (the archive and the design in it found by their
+   content ids, the first 8 hex digits of their SHA-256; the design alone
+   is written into the work folder, nothing is unpacked beside the
+   reported files), and each loose `.mitcad` in that folder (the rebuilt
+   case kept as a file), copied into the work folder first. An archive of
+   that id without the design fails the test.
 3. On each design, the reported path is found from the `sketch` query
    alone (no ids are assumed): in each sketch, the open paths of joined
    lines (every inner point shared by exactly two of the lines and used by
@@ -50,8 +56,13 @@ import shutil
 import statistics
 import subprocess
 import sys
+import zipfile
 
 FOLDER = "cloud-1265"
+# The report's archive and the reporter's design in it, by content id (the
+# first 8 hex digits of the SHA-256).
+ARCHIVE = "a016b3bb"
+DESIGN = "3be87538"
 REBUILT = "seven-line-path-rebuilt"
 REBUILD_SCRIPT = "convert_curve_reported_rebuilt.json"
 SEGMENTS = 7  # the reported path's lines
@@ -80,6 +91,36 @@ def check(condition, message):
 def sha256(path):
     with open(path, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
+
+
+def content_id(data):
+    return hashlib.sha256(data).hexdigest()[:8]
+
+
+def reporter_design(folder, work):
+    """The reporter's design from the report's archive in `folder`, written
+    into `work` (only that file, so nothing is unpacked beside the reported
+    files and no member path is followed); None when no archive of that id
+    is there."""
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if not name.lower().endswith(".zip") or not os.path.isfile(path):
+            continue
+        with open(path, "rb") as f:
+            if content_id(f.read()) != ARCHIVE:
+                continue
+        with zipfile.ZipFile(path) as z:
+            for info in z.infolist():
+                if not info.filename.lower().endswith(".mitcad"):
+                    continue
+                data = z.read(info)
+                if content_id(data) == DESIGN:
+                    design = os.path.join(work, "reported-archive.mitcad")
+                    with open(design, "wb") as out:
+                        out.write(data)
+                    return design
+        fail(f"the report's archive {ARCHIVE} ({name}) holds no design {DESIGN}")
+    return None
 
 
 def run(cli, work, case, steps, design=None, save=None, query=None):
@@ -386,6 +427,13 @@ def main():
     reported = os.environ.get("MITCAD_MITCAD_REPORTED", "")
     folder = os.path.join(reported, FOLDER)
     if reported and os.path.isdir(folder):
+        archived = reporter_design(folder, work)
+        if archived:
+            print(f"reported: the reporter's design {DESIGN} from the report's archive {ARCHIVE}")
+            designs.append(("reported", archived))
+        else:
+            print(f"note: no archive {ARCHIVE} in MITCAD_MITCAD_REPORTED/{FOLDER}: "
+                  f"the reporter's design is not checked")
         for k, file in enumerate(sorted(n for n in os.listdir(folder) if n.lower().endswith(".mitcad"))):
             copy = os.path.join(work, f"reported-{k + 1}.mitcad")
             shutil.copyfile(os.path.join(folder, file), copy)

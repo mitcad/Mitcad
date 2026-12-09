@@ -505,6 +505,8 @@ fn tangent_distance_is_the_gap_between_a_circle_and_a_line() {
             line: l,
             value: 1.0,
             far: false,
+            inside: false,
+            left: None,
         })
         .unwrap();
     solve_ok(&mut s);
@@ -527,6 +529,8 @@ fn tangent_distance_is_the_gap_between_a_circle_and_a_line() {
         line: l,
         value: 3.0,
         far: false,
+        inside: false,
+        left: None,
     })
     .unwrap();
     solve_ok(&mut s);
@@ -1538,6 +1542,8 @@ fn far_tangent_distances_measure_to_the_far_side() {
                 line: l,
                 value: 17.0,
                 far: true,
+                inside: false,
+                left: None,
             })
             .unwrap();
         assert_near(s.measure(gap).unwrap(), 17.0, "12 + 5");

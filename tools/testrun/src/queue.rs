@@ -231,6 +231,17 @@ impl Entry {
             rerun: self.rerun,
             memory: self.memory,
             node_lost: self.node_lost,
+            for_a_node: false,
+        }
+    }
+
+    /// `movable` under the client's rules (mitcad#3963): a long entry
+    /// waits for a node while the machine of the runs is above the CPU
+    /// gate by the client's reading of it (`cluster::for_a_node`).
+    pub fn movable_under(&self, rules: &Rules) -> Movable {
+        Movable {
+            for_a_node: cluster::for_a_node(self.wall, rules.load, rules.cpu_gate),
+            ..self.movable()
         }
     }
 
@@ -782,7 +793,10 @@ impl<'a> World<'a> {
             .iter()
             .map(|&k| ask.ready[k].node_candidate())
             .collect();
-        let movable: Vec<Movable> = ready.iter().map(|&k| ask.ready[k].movable()).collect();
+        let movable: Vec<Movable> = ready
+            .iter()
+            .map(|&k| ask.ready[k].movable_under(&ask.rules))
+            .collect();
         calmest(&candidates, &movable, hosts, caps)
             .or_else(|| cluster::place(&candidates, &movable, hosts, caps))
             .map(|(k, n)| (ready[k], n))
@@ -868,7 +882,7 @@ impl<'a> World<'a> {
                 .iter()
                 .map(|&k| {
                     let e = &ask.ready[ready[k]];
-                    let mut m = e.movable();
+                    let mut m = e.movable_under(rules);
                     m.fixture |= full && e.sensitive;
                     m
                 })
@@ -2503,6 +2517,56 @@ mod tests {
         assert_eq!(
             names(&placed, 0),
             vec![("core.doctests".to_owned(), "node-a".to_owned())],
+            "{placed:?}"
+        );
+    }
+
+    #[test]
+    fn a_long_entry_waits_for_a_node_while_this_machine_is_busy() {
+        // mitcad#3963: the check's long entry found the nodes full and
+        // started on the machine of the runs while that compiled the next
+        // bundle; it ran there half again as long as on a node.
+        let nodes = vec![node("node-a", 14, 20)];
+        let mut check = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            vec![entry("cli.long", 2, 650.0), entry("short", 1, 30.0)],
+        );
+        check.hosts = vec!["node-a".to_owned()];
+        check.running = (0..20)
+            .map(|i| Entry {
+                host: Some("node-a".to_owned()),
+                ..entry(&format!("run.{i}"), 0, 60.0)
+            })
+            .collect();
+        // This machine above its CPU gate, node-a full: the short entry
+        // starts here, the long one waits (node-a is held for it).
+        check.rules.load = 0.95;
+        let placed = decide(std::slice::from_ref(&check), &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("short".to_owned(), LOCAL.to_owned())],
+            "{placed:?}"
+        );
+        // Calm, it starts here as before, ahead of the shorter one.
+        check.rules.load = 0.3;
+        let placed = decide(std::slice::from_ref(&check), &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![
+                ("cli.long".to_owned(), LOCAL.to_owned()),
+                ("short".to_owned(), LOCAL.to_owned())
+            ],
+            "{placed:?}"
+        );
+        // Busy here with node-a free: the long entry goes to node-a first.
+        check.rules.load = 0.95;
+        check.running.clear();
+        let placed = decide(std::slice::from_ref(&check), &nodes);
+        assert_eq!(
+            names(&placed, 0).first(),
+            Some(&("cli.long".to_owned(), "node-a".to_owned())),
             "{placed:?}"
         );
     }

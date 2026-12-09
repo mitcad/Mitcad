@@ -22,6 +22,20 @@ wait-idle
 command view.top
 command view.fit
 wait-idle
+# Leave the picks clear of everything over the view's edges: the command
+# card on a narrow view, and the orientation cube in the top-right corner.
+# Fitted, Sketch1's p2 (the top-right of the picks) lies just beside the
+# cube; one zoom-out step about the middle (1/1.3) put it on the cube's
+# left-top edge on the 1280x800 docked layout, so that its click turned the
+# view instead of picking it (mitcad#3933). Three steps (about 0.46) leave
+# every pick in the middle half of the view, well clear of the cube and of
+# the cards, on every layout.
+wheel 50 50 -2
+wait-idle
+wheel 50 50 -2
+wait-idle
+wheel 50 50 -2
+wait-idle
 
 # 1. The two body vertices.
 mark
@@ -29,6 +43,9 @@ command inspect.measure
 expect-log '^Command Measure started'
 click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
 expect-log '^Measure Selection 1: 1 vertex'
+# The selection hint moves the command card when its message band clears.
+# Wait for that layout transition before using the history's logged places.
+wait-log '^Message band freed: hint Measure: select selection 2[.]' 30
 mark
 click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side3[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
 expect-log '^Measure Selection 2: 1 vertex'
@@ -93,6 +110,9 @@ key Escape
 expect-log '^Command Measure cancelled$'
 
 # 4. A vertex and an edge: the closest distance, Minimum distance.
+# Restore the fitted view before selecting the body edge.
+command view.fit
+wait-idle
 mark
 command inspect.measure
 expect-log '^Command Measure started'

@@ -4,10 +4,11 @@ MitCad Cloud report #1325 (mitcad#3748, after mitcad#3681; never
 committed).
 
 The design is the reporter's in `cloud-1325/` under MITCAD_MITCAD_REPORTED,
-copied into the work folder: the one design there whose Sketch2 holds a
-circle of diameter 80 with two lone points lying on it, at its left and its
-right, level with its centre. The report: Trim over the circle's top half previewed the top half
-between the two points and removed the whole circle (the log's clicks at
+found by its content id or by the id of the report's archive that holds it
+(mitcad#3774), copied into the work folder. Its Sketch2 holds a circle of
+diameter 80 with two lone points lying on it, at its left and its right,
+level with its centre. The report: Trim over the circle's top half
+previewed the top half between the two points and removed the whole circle (the log's clicks at
 (-10.605119, 38.568529) and (19.31789, 35.025978)).
 
 The checks, each by mitcad-cli run on the design (sketch.trim and
@@ -35,6 +36,8 @@ import sys
 from reported_designs import check, feature, find_design, load, run, value
 
 FOLDER = "cloud-1325"
+DESIGN = "6534ed6c"  # design.mitcad
+ARCHIVE = "e797f843"  # the report's archive that holds it
 SKIP = "sketch trim points reported: skipped"
 
 CLICKS = [[-10.605119, 38.568529], [19.31789, 35.025978]]
@@ -125,12 +128,7 @@ def main():
     options = parser.parse_args()
     work = os.path.abspath(options.work)
 
-    def wanted(design):
-        sketches = [f for f in design.get("features", []) if f.get("name") == "Sketch2"]
-        return len(sketches) == 1 and any(e.get("type") == "circle"
-                                          for e in sketches[0].get("entities", []))
-
-    design = find_design(work, FOLDER, SKIP, wanted=wanted)
+    design = find_design(work, FOLDER, SKIP, ids=(DESIGN, ARCHIVE))
     if design is None:
         return 0
     stored = load(design)

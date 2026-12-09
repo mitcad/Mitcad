@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: MIT
+# Recent Commands' Keep visible and its place (R, mitcad#3849) on
+# recent-commands.json (Sketch1 and the body extruded from it), with
+# settings of the test's own, in one layout:
+#   1. Extrude and Fillet started and cancelled, so that R lists them.
+#   2. Keep visible off (the default): the handle and the check box are in
+#      the header; Enter runs Fillet and the list closes.
+#   3. "ext" typed, Keep visible turned on: the text and the selected
+#      command stay; Enter runs Extrude, the list stays open and the design
+#      has the keyboard: Esc there cancels Extrude. A click in the design
+#      leaves the list open; S opens and closes Command Search beside it.
+#   4. R again takes the keyboard back to the kept list; Esc gives it to
+#      the design and the list stays.
+#   5. Moved by its handle: kept where it was dropped, whole on the screen;
+#      dragged far past the screen's edge: fitted back onto it; the arrow
+#      keys on the focused handle move it a step.
+#   6. Keep visible turned off: the text stays; Esc closes it. R opens it
+#      again where it was moved, off; Delete on the handle centers it.
+# The window's own properties (keptVisible, placeMoved, wholeOnScreen) are
+# read after focus-main: the steps then look for it in the design window.
+# Run by tools/ui-recent-commands-keep-visible-test.sh (Linux), once in the
+# Floating and once in the Docked layout.
+expect-ever 'View area'
+wait-idle
+
+# 1. Extrude and Fillet.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+mark
+command solid.fillet
+wait-log '^Command Fillet started'
+key Escape
+wait-log '^Command Fillet cancelled'
+wait-idle
+
+# 2. Off: a command run from the list closes it.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+expect-log '^Recent commands at .*, centered$'
+focus-main
+expect-widget-property commandSearch keptVisible false
+focus-widget commandSearchInput
+expect-widget-property commandSearchHandle visible true
+expect-widget-property commandSearchKeepVisible visible true
+expect-widget-property commandSearchKeepVisible checked false
+expect-command-search '' solid.fillet
+mark
+key Return
+wait-log '^Command search chose "?solid[.]fillet"?$'
+wait-log '^Command search closed$'
+wait-log '^Command Fillet started'
+expect-no-log '^Recent commands stay visible'
+focus-main
+key Escape
+wait-log '^Command Fillet cancelled'
+wait-idle
+
+# 3. On: the list stays while commands run in the design.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+type ext
+expect-command-search ext solid.extrude
+mark
+invoke-widget commandSearchKeepVisible click
+wait-log '^Recent commands keep visible: on$'
+expect-no-log '^Command search closed$'
+expect-command-search ext solid.extrude
+focus-main
+expect-widget-property commandSearch keptVisible true
+expect-widget-property commandSearchKeepVisible checked true
+focus-widget commandSearchInput
+mark
+key Return
+wait-log '^Command search chose "?solid[.]extrude"?$'
+wait-log '^Recent commands stay visible$'
+wait-log '^Recent commands: the design has the keyboard$'
+wait-log '^Command Extrude started'
+expect-no-log '^Command search closed$'
+focus-main
+expect-widget-property commandSearch visible true
+expect-widget-property commandSearchInput text ext
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+expect-widget-property commandSearch visible true
+# A click in the design, away from the list, leaves it open.
+mark
+click 80 85
+wait-idle
+expect-no-log '^Command search closed$'
+expect-widget-property commandSearch visible true
+# S beside it: Command Search opens and closes as before; the kept list
+# stays.
+focus-widget modelView
+mark
+key s
+wait-log '^Command search opened$'
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+expect-widget-property commandSearch keptVisible true
+expect-widget-property commandSearchKeepVisible visible true
+
+# 4. R takes the keyboard back to it; Esc gives it to the design.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+expect-no-log '^Recent commands at '
+focus-widget commandSearchInput
+expect-widget-property commandSearchInput text ext
+mark
+key Escape
+wait-log '^Recent commands: the design has the keyboard$'
+expect-no-log '^Command search closed$'
+focus-main
+expect-widget-property commandSearch visible true
+
+# 5. Moved by its handle.
+mark
+invoke-widget commandSearch dragHandleBy -120,-80
+wait-log '^Recent commands moved by its handle to '
+expect-widget-property commandSearch placeMoved true
+expect-widget-property commandSearch wholeOnScreen true
+mark
+invoke-widget commandSearch dragHandleBy 6000,4000
+wait-log '^Recent commands moved by its handle to .* [(]fitted to the screens[)]$'
+expect-widget-property commandSearch wholeOnScreen true
+expect-widget-property commandSearch keptVisible true
+# The arrow keys on the focused handle move it a step.
+focus-widget commandSearchHandle
+mark
+key Left
+wait-log '^Recent commands moved by the keyboard to '
+focus-main
+expect-widget-property commandSearch wholeOnScreen true
+
+# 6. Off again: the text stays; Esc closes it.
+focus-widget commandSearchInput
+expect-widget-property commandSearchInput text ext
+mark
+invoke-widget commandSearchKeepVisible click
+wait-log '^Recent commands keep visible: off$'
+focus-main
+expect-widget-property commandSearch keptVisible false
+focus-widget commandSearchInput
+expect-widget-property commandSearchInput text ext
+mark
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+# R opens it where it was moved; Delete on the handle centers it.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+expect-log '^Recent commands at .*, where it was moved$'
+focus-widget commandSearchInput
+expect-widget-property commandSearchKeepVisible checked false
+expect-widget-property commandSearchInput text ''
+focus-widget commandSearchHandle
+mark
+key Delete
+wait-log '^Recent commands centered again at '
+focus-widget commandSearchInput
+mark
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

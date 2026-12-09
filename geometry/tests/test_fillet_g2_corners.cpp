@@ -21,6 +21,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <string>
 #include <utility>
 #include <vector>
@@ -293,6 +294,43 @@ void test_box_corner() {
   }
 }
 
+// The same corner of roundings whose cross-sections are two quartic spans
+// (mitcad#3878, the `.f3d` designs' G2 shape): the patch takes each end
+// section by its two spans, exactly, and is as smooth.
+void test_two_span_corner() {
+  const ShapePtr body = box();
+  const std::string vertex = vertex_named(*body, gp_Pnt(kWidth, 0, kHeight));
+  CHECK(!vertex.empty());
+  const std::string prefix = "F5:corner(" + vertex + ")";
+  for (const bool rolling : {true, false}) {
+    FilletSet set = g2_set(corner_edges(*body));
+    set.two_span = true;
+    ShapePtr rounded;
+    try {
+      rounded = fillet("F5", *body, {set}, rolling);
+    } catch (const std::exception& error) {
+      std::fprintf(stderr, "two-span corner (%s) failed: %s\n", rolling ? "rolling ball" : "setback", error.what());
+      CHECK(false);
+      continue;
+    }
+    CHECK(closed_valid_solid(*rounded));
+    CHECK(rounded->face_count() == 12);
+    CHECK(faces_with_prefix(*rounded, prefix) == 3);
+    const double removed = kWidth * kDepth * kHeight - volume_of(rounded->occt());
+    CHECK(removed > 0.0 && removed < (kWidth + kDepth + kHeight) * kRadius * kRadius);
+    const Smoothness smooth = smoothness(*rounded, prefix);
+    if (smooth.angle > kNormalAngle || smooth.curvature > kCurvatureShare || smooth.seam_angle > kNormalAngle) {
+      std::fprintf(stderr, "two-span corner (%s): normals %g rad, curvature %g, seams %g rad\n",
+                   rolling ? "rolling ball" : "setback", smooth.angle, smooth.curvature, smooth.seam_angle);
+    }
+    CHECK(smooth.boundary_edges >= 9);
+    CHECK(smooth.angle <= kNormalAngle);
+    CHECK(smooth.curvature <= kCurvatureShare);
+    CHECK(smooth.seam_angle <= kNormalAngle);
+    CHECK(rounded->infos().empty());
+  }
+}
+
 // All twelve edges: eight corners.
 void test_all_edges() {
   const ShapePtr body = box();
@@ -433,6 +471,7 @@ void test_mitre() {
 
 MITCAD_BUNDLED_TEST(fillet_g2_corners) {
   test::guarded("test_box_corner", test::test_box_corner);
+  test::guarded("test_two_span_corner", test::test_two_span_corner);
   test::guarded("test_all_edges", test::test_all_edges);
   test::guarded("test_g2_meets_g1", test::test_g2_meets_g1);
   test::guarded("test_thin_box", test::test_thin_box);

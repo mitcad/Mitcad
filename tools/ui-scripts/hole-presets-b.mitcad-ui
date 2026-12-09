@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+# Heat-set insert holes and user presets of the Hole panel (mitcad#3865),
+# the second run (Docked layout, after a restart) on hole-presets-b.json:
+# a box with an M3 insert hole saved before the fits (4 mm, 6.7 deep).
+#   1. The presets of the first run are there in this design: Printed M3
+#      fills Heat-Set Insert M3 Coarse, 4.1 mm, 6.7 deep; Screw M6 (renamed
+#      in the first run) a Clearance M6. Screw M6 is deleted.
+#   2. A narrow window: the row and its buttons still usable; Printed M3
+#      deleted too.
+#   3. The older insert hole opens as Heat-Set Insert, M3, Normal, with
+#      its own 4 mm and 6.7 mm, none marked; the presets' changes did not
+#      touch it.
+# Run by tools/ui-hole-presets-test.sh (Linux).
+expect-ever 'View area'
+window-resize 1280 860
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The presets in another design after a restart.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle 30
+mark
+qt-choice input_hole_preset 'Printed M3'
+wait-log '^Hole preset Printed M3 applied: .*tap=insert.*diameter=4[.]1 mm.*depth=6[.]7 mm' 30
+wait-idle 30
+expect-choice-text tap '^Heat-Set Insert$'
+expect-choice-text clearance_size '^M3$'
+expect-choice-text clearance_fit '^Coarse$'
+expect-input-text diameter '^4[.]1 mm$'
+expect-input-text depth '^6[.]7 mm$'
+mark
+qt-choice input_hole_preset 'Screw M6'
+wait-log '^Hole preset Screw M6 applied: .*tap=clearance' 30
+wait-idle 30
+expect-choice-text tap '^Clearance$'
+expect-choice-text clearance_size '^M6$'
+screenshot '${MITCAD_TEST_WORK}/hole-presets-docked-normal.png'
+mark
+click-logged '^Panel Hole action hole_preset_actions[.]2 at '
+wait-log '^Hole preset deleted: Screw M6$' 30
+wait-idle 30
+expect-choice-text hole_preset '^None$'
+
+# 2. A narrow window.
+window-resize 900 700
+wait-idle 30
+mark
+qt-choice input_hole_preset 'Printed M3'
+wait-log '^Hole preset Printed M3 applied: ' 30
+wait-idle 30
+expect-input-text diameter '^4[.]1 mm$'
+screenshot '${MITCAD_TEST_WORK}/hole-presets-docked-narrow.png'
+mark
+click-logged '^Panel Hole action hole_preset_actions[.]2 at '
+wait-log '^Hole preset deleted: Printed M3$' 30
+wait-idle 30
+expect-choice-text hole_preset '^None$'
+key Escape
+wait-idle 30
+
+# 3. The older insert hole, as it was saved.
+mark
+dblclick-logged '^Timeline Hole1 at '
+wait-log '^Editing F[0-9]* with Hole$' 30
+wait-idle 30
+expect-choice-text tap '^Heat-Set Insert$'
+expect-choice-text clearance_size '^M3$'
+expect-choice-text clearance_fit '^Normal$'
+expect-input-text diameter '^4 mm$'
+expect-input-text depth '^6[.]7 mm$'
+expect-no-log '^Hole values kept from the size'
+key Escape
+wait-idle 30

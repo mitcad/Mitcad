@@ -66,4 +66,11 @@ std::string taper_vanishes_error(const Shape& solid, int near, double angle, dou
 // TAPER_CLOSES_PART in core/model-base, and `detail` for agents.
 std::string taper_closes_part(const std::string& detail, const std::vector<ErrorPlace>& places);
 
+// The message of a wrapped emboss's narrowing taper that closes the whole
+// profile before the emboss's depth (mitcad#3868): the words, KernelError::
+// TAPER_CLOSES_EMBOSS in core/model-base, which say what to change (the
+// Depth smaller or the Taper Angle closer to zero), and `detail` for agents
+// (the top's collapse naming the region, how far the profile reaches).
+std::string taper_closes_emboss(const std::string& detail, const std::vector<ErrorPlace>& places);
+
 } // namespace mitcad::geometry::detail

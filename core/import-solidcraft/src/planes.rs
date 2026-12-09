@@ -10,9 +10,15 @@
 //!   plane the file stored for it gives the sketch its frame on it.
 //! - Midplanes, planes through two edges or three points, tangent planes
 //!   and planes along a path are the construction planes of the same
-//!   definitions; a plane through a line square to another plane, a plane
-//!   turned about a line outside it and a plane placed by expressions are
-//!   fixed where they are now (the report says so).
+//!   definitions; a plane through a line square to another plane is a
+//!   Plane at Angle a quarter turn about the line, a plane through a point
+//!   square to a line (format 64) a plane normal to the line moved through
+//!   the point, a plane turned through the whole axis (format 74) a Plane
+//!   at Angle, and a plane lying along a sketch path (format 80) a plane
+//!   square to the sketch's plane through a point along the path
+//!   (`along.rs`, mitcad#3969); a plane turned about a line outside it and
+//!   a plane placed by expressions are fixed where they are now (the
+//!   report says so).
 //!
 //! A sketch's frame: SolidCraft's frame of the plane (origin and axes,
 //! component coordinates) expressed in the frame MitCad gives the plane.
@@ -274,6 +280,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 line,
                 direction_only,
                 pivot,
+                through_axis,
             } => {
                 let name = names.next();
                 let base = self.plane_ref(base, names, component, None)?;
@@ -331,13 +338,24 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     (axis_origin, *axis_dir, line.clone())
                 };
                 let (axis_origin, axis_dir, line) = (&axis_origin, &axis_dir, &line);
-                let world = base.world.map(|w| w.rotated(*axis_origin, *axis_dir, a));
+                // Through the whole axis (format 74): the base brought onto
+                // it first, as MitCad's Plane at Angle brings its plane onto
+                // the line (the same plane; SolidCraft's frame kept).
+                let onto = *through_axis && !*direction_only;
+                let turned_base = match base.world {
+                    Some(w) if onto => Some(onto_line(&w, *axis_origin, *axis_dir).ok_or(
+                        "the axis is square to the plane, so no plane at an angle from it goes through the axis",
+                    )?),
+                    other => other,
+                };
+                let world = turned_base.map(|w| w.rotated(*axis_origin, *axis_dir, a));
                 // MitCad turns a plane about a line in it.
-                let in_plane = base.world.is_some_and(|w| {
-                    let n = w.normal();
-                    dot(sub(*axis_origin, w.o), n).abs() < 1e-6
-                        && unit(*axis_dir).is_some_and(|d| dot(d, n).abs() < 1e-9)
-                });
+                let in_plane = onto
+                    || base.world.is_some_and(|w| {
+                        let n = w.normal();
+                        dot(sub(*axis_origin, w.o), n).abs() < 1e-6
+                            && unit(*axis_dir).is_some_and(|d| dot(d, n).abs() < 1e-9)
+                    });
                 if in_plane {
                     let slot = self.params.slot(self.doc, name, angle.as_str())?;
                     // An edge or round face of the model (format 39) is the
@@ -542,9 +560,25 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     notes,
                 )?
             }
-            PlaneRef::AlongPath { path, t } => {
+            // Lying along its path (format 80): see `along.rs`.
+            PlaneRef::AlongPath {
+                path,
+                t,
+                chain,
+                lie_along: true,
+            } => {
                 let name = names.next();
-                let path = self.path_of(path, component, &mut notes)?;
+                return self.lying_along(path, t, name, *chain, component, final_name, notes);
+            }
+            PlaneRef::AlongPath { path, t, chain, .. } => {
+                let name = names.next();
+                // With Tangent chain (format 80): the chain's edges or
+                // curves in walking order.
+                let path = if *chain {
+                    self.chain_path_of(path, component, &mut notes)?
+                } else {
+                    self.path_of(path, component, &mut notes)?
+                };
                 let slot = self.params.slot(self.doc, name, t.as_str())?;
                 self.constructed(
                     json!({"type": "along_path", "path": path, "distance": slot, "physical": false}),
@@ -553,11 +587,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     notes,
                 )?
             }
+            // Through a line, square to a plane: MitCad's Plane at Angle
+            // about the line, a quarter turn from the plane (the same plane,
+            // its normal the line's direction × the plane's normal), so it
+            // follows the plane and the line (mitcad#3969: the plane of a
+            // sketch, format 78, follows the sketch). SolidCraft's frame:
+            // origin on the line, x along it.
             PlaneRef::Perpendicular { plane, line } => {
-                let pg = self.geo(plane, component, &mut notes)?;
-                let lg = self.geo(line, component, &mut notes)?;
-                let pg: GeomRef = serde_json::from_value(pg).map_err(|e| e.to_string())?;
-                let lg: GeomRef = serde_json::from_value(lg).map_err(|e| e.to_string())?;
+                let pv = self.geo(plane, component, &mut notes)?;
+                let lv = self.geo(line, component, &mut notes)?;
+                let pg: GeomRef = serde_json::from_value(pv.clone()).map_err(|e| e.to_string())?;
+                let lg: GeomRef = serde_json::from_value(lv.clone()).map_err(|e| e.to_string())?;
                 let p = self.doc.resolve_plane(&pg)?;
                 let l = self.doc.resolve_axis(&lg)?;
                 let n = cross(p.x_axis, p.y_axis);
@@ -569,12 +609,70 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     x,
                     y: cross(normal, x),
                 };
-                let mut m = self.fixed_plane(&frame, component, final_name)?;
-                m.notes.extend(notes);
-                m.notes.push(
-                    "a plane through a line square to a plane is fixed where it is now".to_owned(),
-                );
-                m
+                let quarter = self.params.unnamed(self.doc, "90 deg");
+                let def = json!({"type": "construction_plane", "definition": {"type": "angle",
+                    "line": lv, "angle": quarter, "plane": pv}});
+                let uid = self.add_plane(&def, component, final_name)?;
+                PlaneMade {
+                    geom: json!(uid),
+                    world: Some(frame),
+                    notes,
+                }
+            }
+            // Through a point, square to a line (format 64): a straight
+            // edge or sketch line is MitCad's plane normal to it where it
+            // is nearest the point, moved through the point (on a line
+            // ended short of the point, too); an origin axis is the origin
+            // plane square to it moved through the point.
+            PlaneRef::SquareToLine { line, point } => {
+                let at = self.geo(point, component, &mut notes)?;
+                let base = match line.as_ref() {
+                    GeoRef::Edge { .. } | GeoRef::SketchCurve { .. } => {
+                        self.straight(line, component)?;
+                        let path = self.path_of(line, component, &mut notes)?;
+                        let helper = self.add_helper(
+                            &json!({"type": "construction_plane", "definition": {
+                                "type": "normal_at_point", "path": path, "point": at}}),
+                            component,
+                        )?;
+                        json!(helper.to_string())
+                    }
+                    GeoRef::World { axis } => json!(square_to_axis(axis)?),
+                    GeoRef::Datum { datum } => {
+                        let (item, m) = self.datum_placement(datum, component)?;
+                        if !is_identity(&m) {
+                            notes.push(
+                                "a component's origin datum is fixed where its placement puts it now"
+                                    .to_owned(),
+                            );
+                            let d = match item.as_str() {
+                                "X" => [1.0, 0.0, 0.0],
+                                "Y" => [0.0, 1.0, 0.0],
+                                "Z" => [0.0, 0.0, 1.0],
+                                _ => {
+                                    return Err(
+                                        "a component's origin datum that is not an axis".to_owned()
+                                    );
+                                }
+                            };
+                            json!({"origin": apply_point(&m, [0.0; 3]), "normal": apply_vector(&m, d)})
+                        } else {
+                            json!(square_to_axis(&item)?)
+                        }
+                    }
+                    _ => {
+                        return Err(
+                            "a plane square to a construction axis or the axis of a round face, which this import does not resolve"
+                                .to_owned(),
+                        );
+                    }
+                };
+                self.constructed(
+                    json!({"type": "offset_through_point", "plane": base, "point": at}),
+                    component,
+                    final_name,
+                    notes,
+                )?
             }
         };
         Ok(made)
@@ -631,7 +729,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     /// Adds a construction plane: the feature of the file (named) or a
     /// hidden helper. Its id as a plane reference.
-    fn add_plane(
+    pub(super) fn add_plane(
         &mut self,
         def: &Value,
         component: ComponentUid,
@@ -738,6 +836,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 .get(sketch)
                 .ok_or("the sketch did not come in")?
                 .curve_ref(curve)?,
+            // The plane a sketch lies on (format 78): the plane the MitCad
+            // sketch lies on, found again on each recompute.
+            GeoRef::SketchPlane { sketch } => self.sketch_plane_geom(*sketch)?,
             // An origin datum of a component's placement (format 52): this
             // component's own where the placement is its own, else fixed
             // where the placement puts it now.
@@ -842,6 +943,93 @@ impl<K: Kernel> Importer<'_, '_, K> {
             other => return Err(format!("{other:?} is not a path")),
         })
     }
+}
+
+impl<K: Kernel> Importer<'_, '_, K> {
+    /// Whether the line of a plane square to it (format 64) is straight: a
+    /// sketch line, or an edge whose curve is a line. SolidCraft takes a
+    /// round edge's axis there, which MitCad's plane normal to a path does
+    /// not.
+    fn straight(&self, g: &GeoRef, component: ComponentUid) -> Result<(), String> {
+        let straight = match g {
+            GeoRef::SketchCurve { sketch, curve } => self
+                .sketches
+                .get(sketch)
+                .ok_or("the sketch did not come in")?
+                .sketch
+                .curves
+                .iter()
+                .find(|c| &c.id == curve)
+                .is_some_and(|c| {
+                    matches!(c.kind, mitcad_solidcraft::sketch::CurveKind::Line { .. })
+                }),
+            GeoRef::Edge { at, .. } => {
+                let (body, edge) = self.edge_at(component, None, *at)?;
+                let shape = self
+                    .doc
+                    .body_shape(body)
+                    .ok_or("the body of the line is gone")?;
+                let parsed: mitcad_model::EdgeName =
+                    edge.parse().map_err(|_| format!("edge {edge}"))?;
+                matches!(
+                    self.doc.kernel().edge_geometry(shape, &parsed),
+                    Ok(mitcad_model::datum::CurveGeometry::Line { .. })
+                )
+            }
+            _ => false,
+        };
+        if straight {
+            Ok(())
+        } else {
+            Err(
+                "a plane square to a curve that is not a straight line, which this import does not resolve"
+                    .to_owned(),
+            )
+        }
+    }
+}
+
+/// The origin plane square to an origin axis.
+fn square_to_axis(axis: &str) -> Result<&'static str, String> {
+    match axis.to_ascii_uppercase().as_str() {
+        "X" => Ok("yz"),
+        "Y" => Ok("xz"),
+        "Z" => Ok("xy"),
+        _ => Err("an origin axis that is not one".to_owned()),
+    }
+}
+
+/// `w` brought onto the line through `at` along `dir` (SolidCraft's
+/// `plane_onto_line`, format 74): tilted by the least turn that makes it
+/// parallel to the line, then moved along its normal until it holds the
+/// line; None for a line within 1e-6 of square to it.
+pub(crate) fn onto_line(w: &Frame, at: Vec3, dir: Vec3) -> Option<Frame> {
+    let d = unit(dir)?;
+    let n = w.normal();
+    let along = sub(n, scale(d, dot(d, n)));
+    if norm(along) <= 1e-6 {
+        return None;
+    }
+    let to = unit(along)?;
+    let k = cross(n, to);
+    let (sin, cos) = (norm(k), dot(n, to));
+    let (x, y) = match unit(k) {
+        Some(k) if sin > 1e-12 => {
+            let tilt = |v: Vec3| {
+                add(
+                    add(scale(v, cos), scale(cross(k, v), sin)),
+                    scale(k, dot(k, v) * (1.0 - cos)),
+                )
+            };
+            (tilt(w.x), tilt(w.y))
+        }
+        _ => (w.x, w.y),
+    };
+    Some(Frame {
+        o: sub(w.o, scale(to, dot(to, sub(w.o, at)))),
+        x,
+        y,
+    })
 }
 
 /// Whether a placement moves nothing (within 1e-9).

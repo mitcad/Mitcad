@@ -4043,6 +4043,8 @@ fn ui_guide_keeps_the_step_forms_in_its_schema_and_room_in_its_description() {
         "allow",
         "navigation",
         "hold",
+        // mitcad#3862
+        "holdCommit",
     ] {
         let described = fields[field]["description"].as_str().unwrap_or_default();
         assert!(!described.is_empty(), "step.{field} has no description");
@@ -4060,9 +4062,17 @@ fn ui_guide_keeps_the_step_forms_in_its_schema_and_room_in_its_description() {
         "plane:",
         "field:",
         "entity:",
+        // mitcad#3862
+        "panel_button:",
     ] {
         assert!(target.contains(key), "target: no {key}");
     }
+    // The panel's OK held by a step and released by action release
+    // (mitcad#3862).
+    let actions = guide["inputSchema"]["properties"]["action"]["enum"]
+        .as_array()
+        .unwrap();
+    assert!(actions.iter().any(|action| action == "release"));
     let done = fields["done"]["description"].as_str().unwrap();
     for key in [
         "command:",
@@ -4097,4 +4107,14 @@ fn ui_guide_keeps_the_step_forms_in_its_schema_and_room_in_its_description() {
         )
         .is_ok()
     );
+    assert!(
+        catalog::validate(
+            &json!({"text": "x", "target": {"panel_button": "ok"},
+                    "done": {"command": "solid.extrude"}, "holdCommit": true}),
+            step,
+            "step"
+        )
+        .is_ok()
+    );
+    assert!(catalog::validate(&json!({"text": "x", "holdCommit": "yes"}), step, "step").is_err());
 }

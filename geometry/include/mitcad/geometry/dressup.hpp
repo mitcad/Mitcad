@@ -126,6 +126,10 @@ struct FilletSet {
   // weight (0.1 to 2; 1 is the default shape).
   bool curvature = false;
   double weight = 1.0;
+  // Curvature continuous: cross-sections of two quartic spans instead of
+  // the quintic, the shape of the G2 roundings stored in `.f3d` designs
+  // (mitcad#3878); nothing without `curvature`.
+  bool two_span = false;
   bool tangent_chain = true;
   // Spline (mitcad#464): the radius a clamped B-spline of the position
   // along the chain (0 at the start vertex, 1 at the other end, by arc
@@ -144,8 +148,9 @@ struct FilletSet {
 //
 // Asymmetric and curvature continuous (G2) sets are built from a chamfer:
 // its contact lines on the faces stay, and its bevel becomes a surface of
-// conic (asymmetric) or quintic (G2) cross-sections tangent to the faces,
-// the G2 ones also following the faces' curvature. Their chains must end
+// conic (asymmetric) or quintic (G2; with `two_span` two quartic spans)
+// cross-sections tangent to the faces, the G2 ones also following the
+// faces' curvature. Their chains must end
 // on planar faces or close on themselves, or (G2) meet other rounded edges
 // at a vertex where every edge is rounded: there the roundings stop at
 // planes across their edges and a curvature continuous patch named

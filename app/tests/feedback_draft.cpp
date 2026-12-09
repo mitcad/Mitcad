@@ -244,6 +244,34 @@ void regionDraft() {
   CHECK(sameDraft(dialog.feedback(), before));
 }
 
+// A region's screenshot that came out empty (mitcad#3961): not attached,
+// the form says so with Try Again, which asks for the region again; the
+// new picture taken in place, the draft kept.
+void emptyRegionScreenshot() {
+  const QImage black = picture(120, 80, Qt::black);
+  report::FeedbackDialog dialog(black, false, [](const report::Feedback&) { return false; }, nullptr,
+                                trackerCloud([] {}), report::FeedbackStart::Region);
+  dialog.setScreenshot(black, true);
+  dialog.show();
+  int again = 0;
+  QObject::connect(&dialog, &report::FeedbackDialog::regionAgain, [&again] { ++again; });
+  CHECK(shown<QWidget>(&dialog, "feedbackScreenshotEmpty") != nullptr);
+  const QLabel* text = shown<QLabel>(&dialog, "feedbackScreenshotEmptyText");
+  CHECK(text != nullptr && text->accessibleName().contains(QStringLiteral("came out empty")));
+  CHECK(dialog.feedback().screenshot.isNull());
+  shown<QPlainTextEdit>(&dialog, "feedbackDescription")->setPlainText(QStringLiteral("The model is missing."));
+  click(&dialog, "feedbackRegionAgain");
+  CHECK(again == 1);
+  // The region picked again gives a picture: attached, the warning gone.
+  const QImage region = picture(120, 80, Qt::red);
+  dialog.setScreenshot(region, false);
+  CHECK(shown<QWidget>(&dialog, "feedbackScreenshotEmpty") == nullptr);
+  const report::Feedback after = dialog.feedback();
+  CHECK(after.screenshot == region);
+  CHECK(after.screenshotPrivate);
+  CHECK(after.description == QLatin1String("The model is missing."));
+}
+
 // Send Without an Account chosen: an account takes over while signed in;
 // signed out, the report goes without one again.
 void withoutAccountChosen() {
@@ -296,6 +324,7 @@ int feedbackDraftTests() {
   signedInFromTheForm();
   signInCancelled();
   regionDraft();
+  emptyRegionScreenshot();
   withoutAccountChosen();
   cancelDiscards();
   return failures;

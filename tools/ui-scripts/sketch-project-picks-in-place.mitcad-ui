@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: MIT
+# Project's picks applied at once while a component is edited in place
+# (mitcad#3928, follow-up of mitcad#3836, GitHub mitcad/Mitcad#1337), on the
+# Edit in Place fixtures: holder.mitcad holds a 40 x 40 x 5 plate of its own
+# (Plate) and links part.mitcad (a 10 mm cube) on it at z = 5, so that in
+# the part's coordinates the plate's top face lies in XY, from (0, 0) to
+# (40, 40). Run in the Floating and the Docked layout by
+# tools/ui-sketch-project-picks-in-place-test.sh.
+#   1. Edit in Place on the part; a sketch on the part's XY plane, opened
+#      from the timeline.
+#   2. Project: the plate's right edge (x = 40), then the plate's top face,
+#      each in the sketch at once. Picks of the assembly are fixed where
+#      they are, as Project with Options… makes them with Link to Assembly
+#      off: no projection follows them and none is linked to the
+#      assembly's file. The face's outline uses the edge's line.
+#   3. The face picked again: its own lines go; the edge's line, which the
+#      outline used, stays. The edge picked again: its line goes too.
+#   4. Esc ends Project.
+#   5. Preferences › Sketch's Link projected geometry by default off: a
+#      pick of the assembly is fixed the same, and no source of the
+#      assembly is remembered for Projection Link (the part opens on its
+#      own). The preference on again.
+# The picks stay near the sketch's x axis or on the plate's right edge,
+# clear of the cube (0 to 10), well inside the view at the view's scale.
+wait-idle
+expect-model-bodies 2 9000
+
+# 1. Edit in Place; a sketch on the part's XY plane (made by the model, as
+#    in assembly-projections.mitcad-ui), opened from its timeline row. The
+#    part's timeline: Box1, Sketch1.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: part[.]mitcad .*1 bodies of the assembly$' 60
+wait-idle
+mark
+model-command '{"cmd":"sketch.create"}'
+wait-idle
+capture-model-text sketch '{"query":"timeline"}' 'features.1.uid'
+wait-log '^Timeline Sketch1 at ' 20
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch ${sketch} ' 20
+wait-idle
+
+# 2. The plate's right edge, then its top face, each added at once; both
+#    fixed where they are.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 40 20
+wait-log '^Project Geometry: edge .* applied$' 30
+expect-log '^Projected 1 item\(s\)'
+wait-log '^Edit in Place notice: .*its projection of the assembly is fixed where it is now' 10
+wait-idle
+capture-model-text edgeLine '{"query":"sketch","uid":"${sketch}"}' 'entities.type=line.id'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0' '^null$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'assembly_projections.0' '^null$'
+mark
+sketch-click 25 5
+wait-log '^Project Geometry: face .* applied$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'entities.id=${edgeLine}.type' '^line$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'entities' '"type":"line".*"type":"line".*"type":"line".*"type":"line"'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0' '^null$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'assembly_projections.0' '^null$'
+expect-no-log '^Closed Project after '
+screenshot '${MITCAD_TEST_WORK}/project-picks-in-place-two.png'
+
+# 3. The face picked again: only its own lines go, the edge's line stays.
+#    Then the edge picked again: its line goes.
+mark
+sketch-click 25 5
+wait-log '^Project Geometry: face .* taken back$' 30
+wait-idle
+expect-no-log ' not taken back: '
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'entities.id=${edgeLine}.type' '^line$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'entities' '^(?!(.*"type":"line"){2}).*"type":"line"'
+mark
+sketch-click 40 20
+wait-log '^Project Geometry: edge .* taken back$' 30
+wait-idle
+expect-no-log ' not taken back: '
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'entities.id=${edgeLine}' '^null$'
+
+# 4. Esc ends Project: two adds and two take-backs.
+mark
+key Escape
+wait-log '^Closed Project after 4$' 10
+wait-idle
+
+# 5. The preference off: the edge fixed the same, no source remembered.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget linkProjectedGeometry
+expect-widget-property linkProjectedGeometry checked true
+key space
+expect-widget-property linkProjectedGeometry checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: link projected geometry by default off$'
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 40 20
+wait-log '^Project Geometry: edge .* applied$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'entities.type=line.type' '^line$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'unlinked_projections.0' '^null$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'projections.0' '^null$'
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'assembly_projections.0' '^null$'
+mark
+key Escape
+wait-log '^Closed Project after 1$' 10
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget linkProjectedGeometry
+key space
+expect-widget-property linkProjectedGeometry checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: link projected geometry by default on$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed'
+quit

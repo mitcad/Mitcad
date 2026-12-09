@@ -476,6 +476,11 @@ private:
   // the selected items of the row's kind when the row is one of them, else
   // the row's item alone.
   Selection menuMoveItems(const BrowserNode& node) const;
+  // What a body row's Move to Component… starts with (mitcad#3824): the
+  // selected bodies of the row's component placed by the row's occurrence,
+  // the rows a drag of it would take (mitcad#3413), when the row is one of
+  // them; else the row's body alone. The row's body first.
+  QStringList menuMoveBodies(const BrowserNode& node) const;
   // Folders in the Browser (mitcad#2103, BrowserOrder.hpp). What a
   // component row's Move to Folder is for: the occurrences (paths) of the
   // selected component rows placed where the row's occurrence is, when the
@@ -730,15 +735,22 @@ private:
   // MitCad Cloud file the user cannot read), the control its row shows in
   // the Activate radio button's place (BrowserPanel::setLinkedRows), and
   // Edit in Place started from the row, logged "Browser linked Edit in
-  // Place <owner> (<how>)".
+  // Place <component> (<how>)": the row's component, the linked design or a
+  // component inside a design linked with its components, which that design
+  // is then edited with as its active component (mitcad#3894).
   QString linkedOwnerOf(const BrowserNode& node) const;
   LinkedSourceCommands linkedCommandsOf(const QString& owner) const;
   BrowserPanel::LinkedRowControl linkedRowControl(const QString& component) const;
-  void editLinkedInPlace(const QString& owner, const QString& how);
+  void editLinkedInPlace(const QString& component, const QString& how);
   // The gear of a configurable component's row (mitcad#2778): its options'
   // card, as Edit Options… opens it. Logged "Browser gear click <path>".
   void optionsClicked(const BrowserNode& node);
   void rename(const BrowserNode& node, const QString& name);
+  // Rename's fx on a component's or a body's row (mitcad#3861): the Formula
+  // Editor on the name's formula (a new one starts with the name quoted);
+  // OK names the row by it, and a formula the model refuses keeps the
+  // editor open with the reason.
+  void editNameFormula(const BrowserNode& node);
   void renameFeature(const QString& uid, const QString& name);
   void deleteNode(const BrowserNode& node);
   // A body row deletes only its body (mitcad#1287): Delete Body's
@@ -907,6 +919,44 @@ private:
   // that hides it opened, as Find in Timeline does), and a component by
   // its timeline filter (Show in Timeline Only).
   void setParameterNavigation();
+
+  // Invert Visibility (mitcad#3857): the light bulbs it changed, each with
+  // the state it had before, and the isolation before it; empty while no
+  // inversion is remembered.
+  QVector<VisibilityTarget> m_invertedBefore;
+  Selection m_invertedIsolation;
+  // The bodies of the active component and the occurrences placed directly
+  // in it (every placement of it), each once.
+  QVector<VisibilityTarget> inversionTargets() const;
+  // Whether one of the remembered light bulbs is still as the inversion
+  // set it (not undone or set back by hand).
+  bool inversionStillApplied() const;
+
+public:
+  // Invert Visibility (`view.invert_visibility`; mitcad#3857, GitHub
+  // mitcad/Mitcad#1292), a command Keyboard Shortcuts binds. The first use
+  // swaps the light bulbs of the active component's bodies and of the
+  // occurrences placed directly in it: the shown ones are hidden, the
+  // hidden ones shown (one placed in several occurrences once), those that
+  // follow Show When left to it; an isolation ends with it, so that what
+  // it shows is seen. One undo step "Invert Visibility" (runVisibility-
+  // Commands, also during a command outside its undo range), logged
+  // "Visibility inverted: shown Body2; hidden Body1, Component1:1". The
+  // second use, while one of those light bulbs is still as the inversion
+  // set it, puts every one of them back as it was and the isolation too,
+  // one undo step "Restore Visibility", logged "Visibility restored: ...";
+  // once the inversion was undone or set back by hand, the next use inverts
+  // again. Nothing: no body or occurrence to swap (or all follow Show
+  // When).
+  enum class Inversion { Nothing, Inverted, Restored, Refused };
+  Inversion invertVisibility();
+  // Whether a second use restores (the command's checked state).
+  bool visibilityInverted() const { return !m_invertedBefore.isEmpty() && inversionStillApplied(); }
+  // Another design replaced this one in the window: nothing to restore.
+  void forgetVisibilityInversion() {
+    m_invertedBefore.clear();
+    m_invertedIsolation.clear();
+  }
 };
 
 } // namespace mitcad

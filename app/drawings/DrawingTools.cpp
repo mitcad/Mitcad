@@ -141,6 +141,38 @@ QJsonObject sectionView(const QString& drawing, int sheet, const ToolPicks& pick
   // they were drawn on, to the depth the panel gives (a depth that is no
   // number goes as 0, which the model refuses in words).
   if (yes(optionValue(tool, options, QStringLiteral("local")))) {
+    // Its depth picked on a view across it (mitcad#3854): the click there
+    // (`local_depth_view`, `local_depth_at` as "x,y" on the sheet), which
+    // the model finds an edge, an axis or a hole's center at.
+    QJsonObject depthFrom;
+    bool viewOk = false;
+    const int depthView = options.value(QStringLiteral("local_depth_view")).toInt(&viewOk);
+    const QStringList depthAt = options.value(QStringLiteral("local_depth_at")).split(QLatin1Char(','));
+    if (viewOk && depthView > 0 && depthAt.size() == 2) {
+      depthFrom = QJsonObject{{QStringLiteral("view"), depthView},
+                              {QStringLiteral("at"), QJsonArray{depthAt.at(0).trimmed().toDouble(),
+                                                                depthAt.at(1).trimmed().toDouble()}}};
+    }
+    // A local section already cut (`local_index` among those of the view
+    // drawn on), changed from the view's panel (mitcad#3854).
+    bool indexOk = false;
+    const int index = options.value(QStringLiteral("local_index")).toInt(&indexOk);
+    const bool editing = indexOk && index >= 0;
+    const auto edited = [&drawing](int view, QJsonObject change) {
+      return QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+                         {QStringLiteral("drawing"), drawing},
+                         {QStringLiteral("view"), view},
+                         {QStringLiteral("edit_local_section"), change}};
+    };
+    // Only its depth, picked on a view across the local section's view
+    // (`local_view`).
+    if (yes(options.value(QStringLiteral("local_depth_only")))) {
+      const int host = options.value(QStringLiteral("local_view")).toInt();
+      if (!editing || host <= 0 || depthFrom.isEmpty()) {
+        return {};
+      }
+      return edited(host, QJsonObject{{QStringLiteral("index"), index}, {QStringLiteral("depth_from"), depthFrom}});
+    }
     bool ok = false;
     const double depth = optionValue(tool, options, QStringLiteral("local_depth")).trimmed().toDouble(&ok);
     QJsonObject local{{QStringLiteral("depth"), ok ? depth : 0.0}};
@@ -164,6 +196,20 @@ QJsonObject sectionView(const QString& drawing, int sheet, const ToolPicks& pick
       local.insert(QStringLiteral("boundary"), boundary);
       local.insert(QStringLiteral("shape"), shape.isEmpty() ? QStringLiteral("freehand") : shape);
     }
+    // Its boundary drawn again (mitcad#3854): its depth and its depth's
+    // pick kept.
+    if (editing) {
+      local.remove(QStringLiteral("depth"));
+      local.insert(QStringLiteral("index"), index);
+      return edited(picks.view, local);
+    }
+    // The depth picked on a view across it: nothing until that click.
+    if (optionValue(tool, options, QStringLiteral("local_depth_from")) == QStringLiteral("picked")) {
+      if (depthFrom.isEmpty()) {
+        return {};
+      }
+      local.insert(QStringLiteral("depth_from"), depthFrom);
+    }
     return QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
                        {QStringLiteral("drawing"), drawing},
                        {QStringLiteral("view"), picks.view},
@@ -174,9 +220,25 @@ QJsonObject sectionView(const QString& drawing, int sheet, const ToolPicks& pick
   }
   QJsonObject command = view(drawing, sheet, QStringLiteral("section"));
   command.insert(QStringLiteral("parent"), picks.view);
-  command.insert(QStringLiteral("line"), QJsonArray{point(picks.points[0]), point(picks.points[1])});
-  if (picks.points.size() > 2) {
-    command.insert(QStringLiteral("at"), point(picks.points[2]));
+  // An offset or an angled section (mitcad#3954): the corners of its line,
+  // then where the view goes.
+  const QString cut = optionValue(tool, options, QStringLiteral("cut"));
+  if (cut == QStringLiteral("offset") || cut == QStringLiteral("angled")) {
+    if (picks.points.size() < 4) {
+      return {};
+    }
+    QJsonArray corners;
+    for (qsizetype k = 0; k + 1 < picks.points.size(); ++k) {
+      corners.append(point(picks.points[k]));
+    }
+    command.insert(QStringLiteral("path"), corners);
+    command.insert(QStringLiteral("cut"), cut);
+    command.insert(QStringLiteral("at"), point(picks.points.last()));
+  } else {
+    command.insert(QStringLiteral("line"), QJsonArray{point(picks.points[0]), point(picks.points[1])});
+    if (picks.points.size() > 2) {
+      command.insert(QStringLiteral("at"), point(picks.points[2]));
+    }
   }
   command.insert(QStringLiteral("flip"), yes(optionValue(tool, options, QStringLiteral("flip"))));
   command.insert(QStringLiteral("hatch"), yes(optionValue(tool, options, QStringLiteral("hatch"))));
@@ -638,6 +700,47 @@ void addWeldTools(QVector<DrawingToolDef>& tools) {
                 &proposeWelds, false, QString(), &openPicks, &weldType, true});
 }
 
+// --- Edge break symbols (ISO 13715, mitcad#3793) ----------------------------
+
+QString edgeBreakType(const QHash<QString, QString>& /*options*/) { return QStringLiteral("edge_break"); }
+
+// An edge break symbol on the edge or corner picked, its reference line
+// where the placing click is; its type of edge and sizes from the panel.
+QJsonObject edgeBreakSymbol(const QString& drawing, int /*sheet*/, const ToolPicks& picks,
+                            const QHash<QString, QString>& options) {
+  if (!picked(picks, 1, true)) {
+    return {};
+  }
+  QHash<QString, QString> chosen;
+  if (const DrawingToolDef* tool = drawingTool(QStringLiteral("drawing.edge_break"))) {
+    for (const ToolOption& option : tool->options) {
+      chosen.insert(option.id, optionValue(*tool, options, option.id));
+    }
+  }
+  const QJsonObject edge = edgeBreakOf(chosen);
+  if (edge.isEmpty()) {
+    return {};
+  }
+  QJsonObject command = annotationOn(drawing, picks, QStringLiteral("edge_break"));
+  command.insert(QStringLiteral("edge_break"), edge);
+  return command;
+}
+
+void addEdgeBreakTools(QVector<DrawingToolDef>& tools) {
+  const auto text = [](const QString& id, const QString& label) {
+    return ToolOption{id, label, ToolOption::Kind::Text, {}, QString()};
+  };
+  tools.append({QStringLiteral("drawing.edge_break"), Text::tr("Edge Break Symbol"), QStringLiteral("drawing-edge-break"),
+                Text::tr("Puts an edge break symbol (ISO 13715) on an edge or a corner"), SheetPick::Picks,
+                Text::tr("Click the edge or corner the arrow points at"),
+                {ToolOption{QStringLiteral("deviation"), Text::tr("Edge"), ToolOption::Kind::Choice,
+                            edgeDeviationChoices(), QStringLiteral("undercut")},
+                 text(QStringLiteral("size"), Text::tr("Size")),
+                 text(QStringLiteral("second_size"), Text::tr("Second Size"))},
+                &edgeBreakSymbol, true, Text::tr("Click where the reference line starts"), &onePick, &edgeBreakType,
+                true});
+}
+
 // --- The tables' tools (mitcad#707 phase 3) --------------------------------
 
 QString balloonType(const QHash<QString, QString>& /*options*/) { return QStringLiteral("balloon"); }
@@ -930,6 +1033,14 @@ QVector<DrawingToolDef> makeTools() {
                 Text::tr("Cuts a view along a line drawn on it"), SheetPick::Line,
                 Text::tr("Click the two ends of the section line on a view (Shift: no snap)"),
                 {text(QStringLiteral("letter"), Text::tr("Letter")), check(QStringLiteral("hatch"), Text::tr("Hatching"), true),
+                 // Its line (mitcad#3954): straight, or of parallel legs at
+                 // different depths joined by jogs (an offset section), or of
+                 // two legs meeting at a bend (an angled section).
+                 choice(QStringLiteral("cut"), Text::tr("Cut"),
+                        {{QStringLiteral("straight"), Text::tr("Straight")},
+                         {QStringLiteral("offset"), Text::tr("Offset Section")},
+                         {QStringLiteral("angled"), Text::tr("Angled Section")}},
+                        QStringLiteral("straight")),
                  check(QStringLiteral("flip"), Text::tr("Look the Other Way"), false),
                  // A section limited to its line (mitcad#2479).
                  check(QStringLiteral("bounded"), Text::tr("Only Along the Line"), false),
@@ -941,6 +1052,13 @@ QVector<DrawingToolDef> makeTools() {
                  check(QStringLiteral("local"), Text::tr("Local Section"), false),
                  ToolOption{QStringLiteral("local_depth"), Text::tr("Local Section Depth (mm)"),
                             ToolOption::Kind::Text, {}, QStringLiteral("10")},
+                 // Or the depth to an edge, an axis or a hole's center
+                 // clicked on a view across it after the boundary
+                 // (mitcad#3854).
+                 choice(QStringLiteral("local_depth_from"), Text::tr("Local Section Depth From"),
+                        {{QStringLiteral("value"), Text::tr("Depth Value")},
+                         {QStringLiteral("picked"), Text::tr("Picked on a View")}},
+                        QStringLiteral("value")),
                  // How its boundary runs (mitcad#3589): a thin freehand
                  // line through the clicks by convention, a spline,
                  // straight, or along lines and arcs drawn in the view.
@@ -967,6 +1085,7 @@ QVector<DrawingToolDef> makeTools() {
   addAnnotationTools(tools);
   addTableTools(tools);
   addWeldTools(tools);
+  addEdgeBreakTools(tools);
   return tools;
 }
 
@@ -1004,7 +1123,7 @@ int toolGroup(const DrawingToolDef& tool) {
   }
   if (id == QStringLiteral("drawing.datum") || id == QStringLiteral("drawing.frame") ||
       id == QStringLiteral("drawing.finish") || id == QStringLiteral("drawing.weld") ||
-      id == QStringLiteral("drawing.propose_welds")) {
+      id == QStringLiteral("drawing.propose_welds") || id == QStringLiteral("drawing.edge_break")) {
     return 4;
   }
   if (id == QStringLiteral("drawing.hole_table") || id == QStringLiteral("drawing.parts_list") ||
@@ -1078,6 +1197,11 @@ QStringList toolKeywords(const QString& id) {
   } else if (id == QStringLiteral("drawing.flat_pattern_view")) {
     // mitcad#2446.
     out << flatPatternKeywords();
+  } else if (id == QStringLiteral("drawing.edge_break")) {
+    // mitcad#3793.
+    out << QStringLiteral("iso 13715") << QStringLiteral("edge break") << QStringLiteral("deburr")
+        << QStringLiteral("burr") << QStringLiteral("undercut") << QStringLiteral("passing")
+        << QStringLiteral("edges of undefined shape");
   }
   return out;
 }
@@ -1730,6 +1854,9 @@ QString annotationName(const QString& type) {
   if (type == QStringLiteral("weld")) {
     return Text::tr("Weld Symbol");
   }
+  if (type == QStringLiteral("edge_break")) {
+    return Text::tr("Edge Break Symbol");
+  }
   return Text::tr("Dimension");
 }
 
@@ -2269,6 +2396,117 @@ QHash<QString, QString> weldFields(const QJsonObject& weld) {
           {QStringLiteral("all_around"), onOff(weld.value(QStringLiteral("all_around")).toBool())},
           {QStringLiteral("field"), onOff(weld.value(QStringLiteral("field")).toBool())},
           {QStringLiteral("tail"), weld.value(QStringLiteral("tail")).toString()}};
+}
+
+// --- Edge break symbols (ISO 13715, mitcad#3793) ----------------------------
+
+QList<QPair<QString, QString>> edgeDeviationChoices() {
+  return {{QStringLiteral("undercut"), Text::tr("Undercut (-)")},
+          {QStringLiteral("passing"), Text::tr("Passing (+)")},
+          {QStringLiteral("either"), Text::tr("Passing or Undercut (±)")}};
+}
+
+namespace {
+
+// A size field's text: empty is none (nullopt in `size`, true); false for
+// no plain number, or one not more than 0.
+bool edgeBreakSize(const QString& value, std::optional<double>& size) {
+  const QString text = value.trimmed();
+  size.reset();
+  if (text.isEmpty()) {
+    return true;
+  }
+  const std::optional<double> number = parsePlainNumber(text);
+  if (!number || !std::isfinite(*number) || !(*number > 0.0)) {
+    return false;
+  }
+  size = *number;
+  return true;
+}
+
+QString edgeBreakNumberText(double value) { return QString::number(value, 'g', 6); }
+
+} // namespace
+
+QJsonObject edgeBreakOf(const QHash<QString, QString>& options) {
+  QString deviation = options.value(QStringLiteral("deviation"), QStringLiteral("undercut"));
+  if (deviation != QStringLiteral("passing") && deviation != QStringLiteral("either")) {
+    deviation = QStringLiteral("undercut");
+  }
+  std::optional<double> size;
+  std::optional<double> second;
+  if (!edgeBreakSize(options.value(QStringLiteral("size")), size) ||
+      !edgeBreakSize(options.value(QStringLiteral("second_size")), second)) {
+    return {};
+  }
+  QJsonObject edge{{QStringLiteral("deviation"), deviation}};
+  if (!size) {
+    size = second;
+    second.reset();
+  }
+  if (!size) {
+    return edge; // the sign alone (refused by the model for Passing or Undercut)
+  }
+  if (deviation == QStringLiteral("either")) {
+    // The passing's size, the undercut's the second's or the same.
+    edge.insert(QStringLiteral("upper"), *size);
+    edge.insert(QStringLiteral("lower"), -second.value_or(*size));
+    return edge;
+  }
+  const bool passing = deviation == QStringLiteral("passing");
+  if (!second || *second == *size) {
+    edge.insert(passing ? QStringLiteral("upper") : QStringLiteral("lower"), passing ? *size : -*size);
+    return edge;
+  }
+  // A range: the upper limit deviation the larger number either way.
+  const double larger = std::max(*size, *second);
+  const double smaller = std::min(*size, *second);
+  edge.insert(QStringLiteral("upper"), passing ? larger : -smaller);
+  edge.insert(QStringLiteral("lower"), passing ? smaller : -larger);
+  return edge;
+}
+
+QHash<QString, QString> edgeBreakFields(const QJsonObject& edge) {
+  const QString deviation = edge.value(QStringLiteral("deviation")).toString(QStringLiteral("undercut"));
+  const QJsonValue upper = edge.value(QStringLiteral("upper"));
+  const QJsonValue lower = edge.value(QStringLiteral("lower"));
+  QString size;
+  QString second;
+  if (deviation == QStringLiteral("passing")) {
+    if (upper.isDouble()) {
+      size = edgeBreakNumberText(upper.toDouble());
+    }
+    if (lower.isDouble()) {
+      second = edgeBreakNumberText(lower.toDouble());
+    }
+  } else if (deviation == QStringLiteral("either")) {
+    if (upper.isDouble()) {
+      size = edgeBreakNumberText(upper.toDouble());
+    }
+    if (lower.isDouble() && edgeBreakNumberText(-lower.toDouble()) != size) {
+      second = edgeBreakNumberText(-lower.toDouble());
+    }
+  } else {
+    // An undercut's largest size first.
+    if (lower.isDouble()) {
+      size = edgeBreakNumberText(-lower.toDouble());
+    }
+    if (upper.isDouble()) {
+      second = edgeBreakNumberText(-upper.toDouble());
+    }
+  }
+  return {{QStringLiteral("deviation"), deviation},
+          {QStringLiteral("size"), size},
+          {QStringLiteral("second_size"), second}};
+}
+
+QJsonObject edgeBreakEdit(const QJsonObject& edge, const QString& field, const QString& value) {
+  QHash<QString, QString> fields = edgeBreakFields(edge);
+  if (!fields.contains(field)) {
+    return {};
+  }
+  fields.insert(field, value);
+  return edgeBreakOf(fields);
 }
 
 QVector<RepeatedText> repeatedTexts(const QStringList& texts) {

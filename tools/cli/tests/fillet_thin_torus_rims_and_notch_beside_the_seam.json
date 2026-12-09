@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3788 (port patch 3788, a stress corpus item): the upper half of a torus of 1000 across with a section of 1, a notch of 0.12 (0.25 high) centred on the flat face's outer rim with its near side 1e-5 clear of the torus' seam, a sphere of 0.2 joined on the centre circle at the seam, both rims and the notch's edge rounded 0.05. The rounding failed (the corner at the seam's vertex met the seam's edge twice: the piece of the rim's rounding past the seam, up to the notch's wall, was lost in the walk). With port patch 3788 one closed body, the volume of the OCCT lab's build (3.98743 taken away, as with the notch away from the seam)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "torus", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 1000.0, "section_diameter": 1.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, -1.5], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-501.5, -501.5], "length": 1003.0, "width": 1003.0, "height": 1.5, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [500.4999964023975, 0.0600099998562157], "diameter": 0.12, "height": 0.25, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "sphere", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [500.0, 0.0], "diameter": 0.2, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F2:top}#1", "E{F1:side0|F2:top}#0", "E{F2:top|F3:side0}"], "radius": 0.05}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F1.b0", "volume": 1229.71438, "tolerance": 0.0001}}
+]

@@ -30,6 +30,13 @@ QString linkedSourceOwner(const DocumentSnapshot& snapshot, const QString& compo
 // offers no edit.
 QString linkedRefusalOwner(const DocumentSnapshot& snapshot, const QString& owner, const QString& path);
 
+// The component inside the linked design `owner` (a uid) that a refusal
+// names by `part` (LinkedRefusal::part, mitcad#3894): the one component
+// named so whose `linkedIn` is `owner`; empty when none or several are, so
+// that Edit in Place then edits the linked design without guessing which
+// of its components to make active.
+QString linkedRefusalPart(const DocumentSnapshot& snapshot, const QString& owner, const QString& part);
+
 // The source commands offered for a linked design `owner` (a uid from
 // linkedSourceOwner or linkedRefusalOwner).
 struct LinkedSourceCommands {

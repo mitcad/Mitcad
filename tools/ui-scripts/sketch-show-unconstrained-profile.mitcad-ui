@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Show Unconstrained Profile Curves (mitcad#3859) on
+# sketch-show-unconstrained-profile.json, in the layout the runner starts:
+#   1. Sketch1, a fully constrained rectangle and a free construction line:
+#      the Sketch tab's Constraints menu offers the command beside Show
+#      Unconstrained; it selects nothing and says that all profile curves
+#      are fully constrained while the guide can still move. Show
+#      Unconstrained still selects the guide and its two points.
+#   2. The sketch's context menu offers it right before Show Unconstrained,
+#      which stays right before Finish Sketch, with the same result.
+#   3. Sketch2, a profile line whose length follows a free construction
+#      line: the command selects the line.
+#   4. Sketch3, only a construction line and a point: no profile curves to
+#      check, and the context menu does not offer the command.
+# Run by tools/ui-sketch-show-unconstrained-profile-test.sh (Linux, the
+# Floating and the Docked layout).
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+expect-selection 0 0
+
+# 1. The Constraints menu.
+mark
+click-logged '^Ribbon SKETCH/CONSTRAINTS at '
+wait-log '^Ribbon menu SKETCH/CONSTRAINTS: .*Show Unconstrained [|] Show Unconstrained Profile Curves'
+popup 'Show Unconstrained Profile Curves'
+wait-log '^Show Unconstrained Profile Curves: 0 of 4 curve\(s\), solved: none$'
+wait-log '^Show Unconstrained Profile Curves says: All profile curves are fully constrained; construction geometry or points can still move[.]$'
+wait-idle
+expect-selection 0 0
+mark
+command sketch.show_unconstrained
+wait-log '^Show Unconstrained: 1 curve\(s\), 2 point\(s\): c9, p10, p11$'
+wait-idle
+expect-selection 3 0
+
+# 2. The context menu, on empty space inside the rectangle with nothing
+# selected.
+mark
+key Escape
+wait-idle
+expect-selection 0 0
+mark
+sketch-click 30 10 right
+wait-log '^Context menu: '
+expect-log '^Context menu: .*Show Unconstrained Profile Curves [|] Show Unconstrained [|] Finish Sketch'
+popup 'Show Unconstrained Profile Curves'
+wait-log '^Show Unconstrained Profile Curves: 0 of 4 curve\(s\), solved: none$'
+wait-idle
+expect-selection 0 0
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 3. A profile line that moves with a free construction line.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)'
+wait-idle
+mark
+command sketch.show_unconstrained_profile
+wait-log '^Show Unconstrained Profile Curves: 1 of 1 curve\(s\), solved: c1$'
+wait-log '^Show Unconstrained Profile Curves says: Selected 1 profile curve(\(s\))? that (is|are) not fully constrained[.]$'
+wait-idle
+expect-selection 1 0
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 4. No profile curves.
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F3 \(Sketch3\)'
+wait-idle
+mark
+command sketch.show_unconstrained_profile
+wait-log '^Show Unconstrained Profile Curves: 0 of 0 curve\(s\), solved: none$'
+wait-log '^Show Unconstrained Profile Curves says: Nothing selected: the sketch has no profile curves'
+wait-idle
+expect-selection 0 0
+mark
+# Between the guide and the point, near the origin: the view keeps the
+# design's place, not one framed on this sketch.
+sketch-click 30 -14 right
+wait-log '^Context menu: '
+expect-log '^Context menu: .*Show Unconstrained [|] Finish Sketch'
+expect-no-log '^Context menu: .*Profile Curves'
+popup 'Show Unconstrained'
+wait-log '^Show Unconstrained: 1 curve\(s\), 3 point\(s\): '
+wait-idle
+expect-selection 4 0
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

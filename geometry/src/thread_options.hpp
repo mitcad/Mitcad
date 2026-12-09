@@ -40,7 +40,9 @@ struct ThreadOptions {
   // Planned faces alike up to a rigid move (the same cylinder, part, ends
   // and spec on another axis: a hole feature's holes of one size and
   // depth) take moved copies of the first such face's built tools and
-  // screw surfaces instead of building their own (mitcad#3682); the bands
+  // screw surfaces instead of building their own (mitcad#3682), the later
+  // batches of grooves of many turns too (mitcad#3750: each batch built
+  // once and cut, moved, out of every alike face before the next); the bands
   // read from each face's own pieces are each face's own. The faces and
   // names are the same, the volume within the sweeps' accuracy. False:
   // every face builds its own (MITCAD_THREAD_SHARE=0).
@@ -83,6 +85,9 @@ struct ThreadCounts {
   // than building their own, and the tools copied (mitcad#3682).
   std::size_t copied_faces = 0;
   std::size_t copied_tools = 0;
+  // Of the later batches (batched_cuts), those cut from a moved copy of an
+  // alike face's batch rather than built (mitcad#3750).
+  std::size_t copied_batches = 0;
 };
 ThreadCounts thread_counts();
 

@@ -35,3 +35,7 @@ mod mirrored_thread_tests;
 mod thread_fade_tests;
 // Thread undercuts from the public tables (mitcad#3137).
 mod thread_undercut_tests;
+// The fine pitches of optics in the ISO metric table (mitcad#3869).
+mod optics_fine_thread_tests;
+// M36x1 in the ISO metric table and large fine-pitch custom threads (mitcad#3908).
+mod large_fine_thread_tests;

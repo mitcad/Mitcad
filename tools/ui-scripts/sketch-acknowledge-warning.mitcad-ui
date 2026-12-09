@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+# Acknowledge Warning in the Sketch Palette (mitcad#3956, GitHub
+# mitcad/Mitcad#1358) on project-again-successor.json: Sketch3 (F5) holds a
+# linked projection whose source is lost, a warning of the sketch itself.
+#   1. Outside the edit the warning is in the warnings badge and Sketch3's
+#      cell is yellow. Edit Sketch3: the palette shows the warning, active,
+#      with Acknowledge Warning under it.
+#   2. Acknowledge Warning (the button): one undo step of the sketch edit;
+#      the warning reads acknowledged in the palette, the badge and the
+#      Timeline drop it, and a left click on the warning still selects what
+#      it is about.
+#   3. Show Warning Again from the warning's right-click menu: active again
+#      everywhere, one more step. Undo: acknowledged again; Redo: active.
+#   4. Acknowledge Warning from the right-click menu, then Cancel Sketch:
+#      the edit taken back with the acknowledgement; Redo brings it back,
+#      as Finish Sketch would have left it.
+#   5. Edit Sketch3 again: the palette opens with the warning acknowledged
+#      and offers Show Warning Again; Finish Sketch keeps it, and the saved
+#      design has it (the wrapper opens it again and checks).
+# The Timeline cell's painted state (`Timeline cell Sketch3: warning, ...`,
+# `... ok, acknowledged`) is logged when the strip paints, which the Windows
+# build VM's session 0 does not do reliably: the Linux wrapper checks it
+# after the run, as for acknowledge-warning.mitcad-ui.
+# Run by tools/ui-sketch-acknowledge-warning-test.sh (Linux, Floating and
+# Docked), tools/ui-windows-sketch-acknowledge-warning-test.ps1 (Windows)
+# and tools/ui-macos-sketch-acknowledge-warning-test.sh (macOS).
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+expect-ever '^Warnings badge: Sketch3: ' 30
+expect-ever '^Timeline Sketch3 at ' 30
+capture-undo-depth baseline
+
+# 1. Edit Sketch3: the warning, active, with the button under it.
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log 'Editing sketch F5 [(]Sketch3[)]' 30
+wait-log '^Palette paletteAcknowledgeWarning at [0-9-]+,[0-9-]+: Acknowledge Warning$' 30
+wait-log '^Palette feature warning 0 at [0-9-]+,[0-9-]+: active$' 30
+expect-ever '^Sketch Palette acknowledgement: [1-9][0-9]* feature warnings?, active$' 30
+expect-ever '^Sketch Palette warnings: .*it is gone' 30
+wait-idle 30
+capture-undo-depth inside
+
+# 2. Acknowledge Warning from the button.
+mark
+click-logged '^Palette paletteAcknowledgeWarning at '
+wait-log '^Palette: Acknowledge Warning from the button$' 30
+wait-log '^Acknowledged warning of Sketch3 from the Sketch Palette$' 30
+wait-log '^Sketch Palette acknowledgement: [1-9][0-9]* feature warnings?, acknowledged$' 30
+wait-log '^Warnings badge: none$' 30
+wait-log '^Acknowledged warnings: Sketch3$' 30
+wait-log '^Palette paletteAcknowledgeWarning at [0-9-]+,[0-9-]+: Show Warning Again$' 30
+wait-log '^Palette feature warning 0 at [0-9-]+,[0-9-]+: acknowledged$' 30
+wait-idle 30
+expect-undo-depth ${inside} 1
+expect-no-log '^Sketch Palette warnings: none$'
+# Its link still selects what it is about.
+mark
+click-logged '^Palette warning 0 at '
+wait-log '^Palette: warning 0 selects [1-9][0-9]* entities: ' 30
+wait-idle 30
+
+# 3. Show Warning Again from the warning's right-click menu; Undo, Redo.
+mark
+context-menu-logged '^Palette warning 0 at ' 'Show Warning Again'
+wait-log '^Palette warning menu: Show Warning Again$' 30
+wait-log '^Showing warning again of Sketch3 from the Sketch Palette$' 30
+wait-log '^Sketch Palette acknowledgement: [1-9][0-9]* feature warnings?, active$' 30
+wait-log '^Warnings badge: Sketch3: ' 30
+wait-log '^Acknowledged warnings: none$' 30
+wait-idle 30
+expect-undo-depth ${inside} 2
+mark
+command edit.undo
+wait-log '^Sketch Palette acknowledgement: [1-9][0-9]* feature warnings?, acknowledged$' 30
+wait-log '^Warnings badge: none$' 30
+wait-idle 30
+expect-undo-depth ${inside} 1
+mark
+command edit.redo
+wait-log '^Sketch Palette acknowledgement: [1-9][0-9]* feature warnings?, active$' 30
+wait-log '^Warnings badge: Sketch3: ' 30
+wait-idle 30
+expect-undo-depth ${inside} 2
+
+# 4. Acknowledge Warning from the menu, then Cancel Sketch: taken back with
+# the edit; Redo brings the edit back acknowledged.
+mark
+context-menu-logged '^Palette warning 0 at ' 'Acknowledge Warning'
+wait-log '^Palette warning menu: Acknowledge Warning$' 30
+wait-log '^Acknowledged warning of Sketch3 from the Sketch Palette$' 30
+wait-log '^Warnings badge: none$' 30
+wait-idle 30
+mark
+button '^Cancel Sketch$' paletteCancel
+wait-log '^Sketch cancelled: Sketch3, [1-9][0-9]* step\(s\) taken back$' 30
+wait-log '^Warnings badge: Sketch3: ' 30
+wait-log '^Acknowledged warnings: none$' 30
+wait-idle 30
+expect-undo-depth ${baseline} 0
+mark
+command edit.redo
+wait-log '^Redo: Edit Sketch3$' 30
+wait-log '^Warnings badge: none$' 30
+wait-idle 30
+expect-undo-depth ${baseline} 1
+
+# 5. Edit Sketch3 again: acknowledged, Show Warning Again offered; Finish
+# Sketch keeps it; saved.
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log 'Editing sketch F5 [(]Sketch3[)]' 30
+wait-log '^Palette paletteAcknowledgeWarning at [0-9-]+,[0-9-]+: Show Warning Again$' 30
+wait-log '^Palette feature warning 0 at [0-9-]+,[0-9-]+: acknowledged$' 30
+wait-idle 30
+mark
+command sketch.finish
+wait-log 'Sketch finished' 30
+wait-idle 30
+expect-no-log '^Warnings badge: Sketch3: '
+mark
+command file.save
+wait-log '^Saved ' 30
+expect-never 'TestDriver: FAIL'
+expect-never 'Recompute failed'

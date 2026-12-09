@@ -261,6 +261,47 @@ private:
   std::vector<gp_XYZ> m_points;
 };
 
+// A rounding's end section on [0, 1]: one polynomial, or two joined at the
+// middle of its parameter (a G2 rounding of two quartic spans, mitcad#3878),
+// each half then exact. The patch takes it by its halves.
+class SectionCurve {
+public:
+  SectionCurve() = default;
+  explicit SectionCurve(const Poly& whole)
+      : m_whole(whole), m_first(whole.part(0.0, 0.5)), m_second(whole.part(0.5, 1.0)) {}
+  // The halves on [0, 0.5] and [0.5, 1], each taken to [0, 1].
+  SectionCurve(Poly first, Poly second) : m_first(std::move(first)), m_second(std::move(second)) {}
+
+  gp_XYZ value(double t) const {
+    if (m_whole) {
+      return m_whole->value(t);
+    }
+    return t <= 0.5 ? m_first.value(2.0 * t) : m_second.value(2.0 * t - 1.0);
+  }
+  // The order-th derivative at t (a half's, scaled to the whole's
+  // parameter).
+  gp_XYZ d(double t, int order) const {
+    if (m_whole) {
+      return m_whole->d(t, order);
+    }
+    const double scale = std::pow(2.0, order);
+    return (t <= 0.5 ? m_first.d(2.0 * t, order) : m_second.d(2.0 * t - 1.0, order)) * scale;
+  }
+  const Poly& first_half() const { return m_first; }
+  const Poly& second_half() const { return m_second; }
+  SectionCurve reversed() const {
+    if (m_whole) {
+      return SectionCurve(m_whole->reversed());
+    }
+    return SectionCurve(m_second.reversed(), m_first.reversed());
+  }
+
+private:
+  std::optional<Poly> m_whole;
+  Poly m_first;
+  Poly m_second;
+};
+
 // The Bezier points from one end, from the derivatives there (with the
 // signs of a parameter running the other way for the end at 1).
 std::vector<gp_XYZ> end_points(int degree, const std::vector<gp_XYZ>& derivatives, double sign) {
@@ -435,9 +476,38 @@ std::vector<std::vector<gp_XYZ>> bezier_net(const std::vector<std::vector<gp_XYZ
   return net;
 }
 
+// The two polynomial spans of a curve of two spans joined at the middle of
+// its parameter (a G2 rounding's two quartic spans, mitcad#3878), each by
+// its own points; none for other curves.
+std::optional<SectionCurve> two_spans(const occ::handle<Geom_BSplineCurve>& spline) {
+  if (spline->IsRational() || spline->NbKnots() != 3 || spline->Degree() > kSectionDegree) {
+    return std::nullopt;
+  }
+  const double start = spline->Knot(1);
+  const double end = spline->Knot(3);
+  if (std::abs(spline->Knot(2) - 0.5 * (start + end)) > 1.0e-9 * (end - start)) {
+    return std::nullopt;
+  }
+  std::array<Poly, 2> halves;
+  for (int span = 0; span < 2; ++span) {
+    const occ::handle<Geom_BSplineCurve> piece = occ::down_cast<Geom_BSplineCurve>(spline->Copy());
+    piece->Segment(spline->Knot(span + 1), spline->Knot(span + 2));
+    if (piece->NbKnots() != 2 || piece->NbPoles() != piece->Degree() + 1) {
+      return std::nullopt;
+    }
+    std::vector<gp_XYZ> points;
+    for (int i = 1; i <= piece->NbPoles(); ++i) {
+      points.push_back(piece->Pole(i).XYZ());
+    }
+    halves[static_cast<std::size_t>(span)] = Poly(std::move(points));
+  }
+  return SectionCurve(halves[0], halves[1]);
+}
+
 // An edge's curve from the point `from` to its other end as one polynomial
-// piece; a rational or many-span curve fitted within 1e-7 mm.
-Poly edge_poly(const std::string& vertex, const TopoDS_Edge& edge, const gp_Pnt& from) {
+// piece, or as two joined at its middle (two_spans); a rational or other
+// many-span curve fitted within 1e-7 mm.
+SectionCurve edge_poly(const std::string& vertex, const TopoDS_Edge& edge, const gp_Pnt& from) {
   double first = 0.0;
   double last = 0.0;
   const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
@@ -446,6 +516,12 @@ Poly edge_poly(const std::string& vertex, const TopoDS_Edge& edge, const gp_Pnt&
   }
   const occ::handle<Geom_Curve> trimmed(new Geom_TrimmedCurve(curve, first, last));
   const occ::handle<Geom_BSplineCurve> spline = GeomConvert::CurveToBSplineCurve(trimmed);
+  if (std::optional<SectionCurve> spans = two_spans(spline)) {
+    if (gp_Pnt(spans->value(1.0)).Distance(from) < gp_Pnt(spans->value(0.0)).Distance(from)) {
+      return spans->reversed();
+    }
+    return *spans;
+  }
   std::vector<gp_XYZ> points;
   if (!spline->IsRational() && spline->NbKnots() == 2 && spline->Degree() <= kSectionDegree) {
     // A polynomial already (a G2 rounding's quintic): its own points.
@@ -498,7 +574,7 @@ Poly edge_poly(const std::string& vertex, const TopoDS_Edge& edge, const gp_Pnt&
   if (gp_Pnt(poly.value(1.0)).Distance(from) < gp_Pnt(poly.value(0.0)).Distance(from)) {
     poly = poly.reversed();
   }
-  return poly;
+  return SectionCurve(poly);
 }
 
 // A step along the hole's boundary: an edge from one vertex to the next,
@@ -524,7 +600,7 @@ struct Side {
   Step section_step;
   Step last_step;
   Poly first; // from the corner to the section, on [0, 1]
-  Poly section;
+  SectionCurve section;
   Poly last;  // from the section to the next corner
   double first_length = 0.0;
   double last_length = 0.0;
@@ -1106,9 +1182,9 @@ bool corner_patch(const std::string& feature, const Shape& rounded, const G2Corn
   for (std::size_t k = 0; k < n; ++k) {
     const Side& side = sides[k];
     forth[k].breaks = {0.0, side.first_length / (side.first_length + 0.5), 1.0};
-    forth[k].pieces = {side.first, side.section.part(0.0, 0.5)};
+    forth[k].pieces = {side.first, side.section.first_half()};
     back[k].breaks = {0.0, side.last_length / (side.last_length + 0.5), 1.0};
-    back[k].pieces = {side.last.reversed(), side.section.part(0.5, 1.0).reversed()};
+    back[k].pieces = {side.last.reversed(), side.section.second_half().reversed()};
   }
 
   // The seams from each section's middle to M: the curve leaves it along

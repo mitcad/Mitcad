@@ -17,10 +17,13 @@ namespace mitcad::geometry::detail {
 // What a bevel's cross-sections become: a conic tangent to the faces (the
 // affine image of the circular arc inscribed in their angle), or with
 // `curvature` a quintic that also continues the faces' curvature, its
-// shape set by the tangency weight (0.1 to 2).
+// shape set by the tangency weight (0.1 to 2). With `two_span` (G2 only,
+// mitcad#3878) the curve is instead two quartic spans, the shape of the
+// curvature continuous roundings stored in `.f3d` designs.
 struct BlendSection {
   bool curvature = false;
   double weight = 1.0;
+  bool two_span = false;
 };
 
 // The bevel faces of `chamfered` (a chamfer of `body` whose bevels are

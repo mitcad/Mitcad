@@ -973,6 +973,47 @@ fn rigid_groups_come_in() {
     assert_unmoved(&doc);
 }
 
+/// Members inside a component of another document whose document is not
+/// linked (mitcad#3923): each counts as in that component's occurrence of
+/// this design, so members all inside it have nothing to join, and with
+/// Arm the group joins Arm and that occurrence.
+#[test]
+fn rigid_group_members_inside_another_document_count_as_in_its_occurrence() {
+    let item = json!({"index": 0, "name": "RigidGroup1", "objectType": "RigidGroup",
+                      "_f3d": {"component": 3},
+                      "detail": {"occurrences": [occurrence(json!([900, null])),
+                                                 occurrence(json!([900, null, null]))]}});
+    let dump = assembly(&shift([50.0, 0.0, 0.0]), vec![item], Vec::new());
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_eq!(report.joints.rigid_groups, 0, "{}", report.text());
+    assert_eq!(report.items[0].outcome, Outcome::Skipped);
+    let note = report.items[0].note.clone().unwrap_or_default();
+    assert!(
+        note.starts_with("no geometry: all its members are inside one occurrence"),
+        "{note}"
+    );
+    // With Arm: a rigid group of Arm and the occurrence of the other
+    // document (before, only Arm, and the group was left out).
+    let item = json!({"index": 0, "name": "RigidGroup1", "objectType": "RigidGroup",
+                      "_f3d": {"component": 3},
+                      "detail": {"occurrences": [occurrence(json!([200])),
+                                                 occurrence(json!([900, null]))]}});
+    let dump = assembly(&shift([50.0, 0.0, 0.0]), vec![item], Vec::new());
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_eq!(report.joints.rigid_groups, 1, "{}", report.text());
+    let FeatureDef::RigidGroup(def) = feature_of(&doc, &report, 0) else {
+        panic!("a rigid group: {}", report.text());
+    };
+    assert_eq!(def.occurrences.len(), 2);
+    assert_eq!(
+        report.items[0].note.as_deref(),
+        Some("1 of its members inside components of other documents move with them")
+    );
+    assert_unmoved(&doc);
+}
+
 /// An offset the file stores rounded (mitcad#81, the owner's decision):
 /// within the rounding of its expression the placements give it, and its
 /// parameter keeps its name with that value; beyond it the joint is kept

@@ -814,10 +814,9 @@ impl SketchEdit<'_> {
                         a: line,
                         b: instance.direction,
                     },
-                    ConstraintKind::Vertical { line } => ConstraintKind::Perpendicular {
-                        a: line,
-                        b: instance.direction,
-                    },
+                    ConstraintKind::Vertical { line } => {
+                        ConstraintKind::perpendicular(line, instance.direction)
+                    }
                     ConstraintKind::HorizontalPoints { .. }
                     | ConstraintKind::VerticalPoints { .. } => {
                         left_out += 1;
@@ -1089,7 +1088,7 @@ impl SketchEdit<'_> {
                         line: along(a, b).unwrap_or(a),
                     }
                 }
-                ConstraintKind::Perpendicular { a, b } if along(a, b).is_some() => {
+                ConstraintKind::Perpendicular { a, b, .. } if along(a, b).is_some() => {
                     ConstraintKind::Vertical {
                         line: along(a, b).unwrap_or(a),
                     }

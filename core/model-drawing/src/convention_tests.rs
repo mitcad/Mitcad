@@ -99,6 +99,7 @@ fn front() -> ViewSpec {
         scale: None,
         uncut: Vec::new(),
         local: Vec::new(),
+        section_path: None,
     }
 }
 

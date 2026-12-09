@@ -122,6 +122,8 @@ knob_over_cube() {
   ui_mark
   ui_step "click the knob over the cube"   ui_click_logged "Orientation cube top"
   ui_expect_new "$KNOB clicked without a drag: kept by the handle" "the knob kept the click"
+  # The click opens the value editor at the knob (mitcad#3828).
+  ui_expect_new "Value box Fillet sets.0.radius opened: " "the click opened Radius's value editor"
   settle
   sleep 1
   ui_sync
@@ -135,6 +137,12 @@ knob_over_cube() {
 
   echo "--- Without the handle the cube still turns the view"
   ui_focus_main
+  # Esc first closes the value editor, its value as it was, and gives
+  # Radius's panel field the keyboard (mitcad#3828).
+  ui_mark
+  ui_step "close the value editor (Esc)"   ui_key Escape
+  ui_expect_new "Value box Fillet sets.0.radius closed: " "Esc closed the value editor"
+  ui_wait_idle
   ui_mark
   ui_step "cancel (Esc)"                   ui_key Escape
   ui_expect_new "Command Fillet cancelled" "the fillet cancelled"

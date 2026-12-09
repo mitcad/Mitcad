@@ -29,7 +29,8 @@
 #      Dimensions a cross: a window takes the dimensions (only Dimensions
 #      or only Constraints a cross: tools/ui-sketch-filter-annotations-test.sh).
 #      Reset to Defaults.
-#   5. Project: its own rows; a click where an edge is hidden takes the face
+#   5. Project with Options… (Project's panel): Project's own rows; a
+#      click where an edge is hidden takes the face
 #      in front, Shift+click the hidden edge; a row changed while it runs;
 #      Cancel and OK bring back the sketch's rows exactly as they were.
 #   6. Outside sketch mode the SOLID tab's filters decide again (a window
@@ -284,30 +285,32 @@ echo "--- 5. Project"
 ui_step "visible edges: cross"               cycle visible-edges
 ui_expect_new "Selection filter sketch visible-edges cross:" "the sketch's rows changed before Project"
 CHANGED=${DEFAULTS/visible-edges=square/visible-edges=cross}
+# Project with Options… (Project's panel; Project (P) itself adds each
+# pick at once, mitcad#3836) picks with Project's rows.
 ui_mark
-ui_step "Project (P)"                        ui_key p
-ui_expect_new "Command Project started" "Project started"
+ui_step "Project with Options… (search)"     ui_command "Project with Options"
+ui_expect_new "Command Project with Options… started" "Project with Options… started"
 ui_expect_new "Selection filter project defaults: visible-edges=cross, occluded-edges=empty, faces=square,\
  vertices=square" "Project's own rows"
 ui_mark
 ui_step "click where the edge is hidden"     click_at $(place "$OCC" occluded)
-ui_expect_new "Project Geometry: 1 face" "the click takes the face in front"
+ui_expect_new "Project with Options… Geometry: 1 face" "the click takes the face in front"
 ui_mark
 ui_step "Shift+click the hidden edge"        shift_click_at $(place "$OCC" occluded)
-ui_expect_new "Project Geometry: 1 face, 1 edge" "Shift+click takes the hidden edge as a source"
+ui_expect_new "Project with Options… Geometry: 1 face, 1 edge" "Shift+click takes the hidden edge as a source"
 ui_expect_new "edge $OCC of F1.b0]" "... the hidden edge"
 ui_step "occluded edges: square"             cycle occluded-edges
 ui_expect_new "Selection filter project occluded-edges square:" "a row of Project's changed while it runs"
 ui_mark
 ui_step "cancel (Esc)"                       ui_key Escape
-ui_expect_new "Command Project cancelled" "Project cancelled"
+ui_expect_new "Command Project with Options… cancelled" "Project with Options… cancelled"
 ui_expect_new "Selection filter sketch restored: $CHANGED" "Cancel brings back the sketch's rows as they were"
 
 ui_mark
-ui_step "Project (P)"                        ui_key p
-ui_expect_new "Selection filter project defaults:" "Project starts with its defaults again"
+ui_step "Project with Options… (search)"     ui_command "Project with Options"
+ui_expect_new "Selection filter project defaults:" "Project with Options… starts with its defaults again"
 ui_step "Shift+click the hidden edge"        shift_click_at $(place "$OCC" occluded)
-ui_expect_new "Project Geometry: 1 edge [edge $OCC of F1.b0]" "the hidden edge as the source"
+ui_expect_new "Project with Options… Geometry: 1 edge [edge $OCC of F1.b0]" "the hidden edge as the source"
 ui_mark
 ui_step "OK (Enter)"                         ui_key Return
 ui_expect_new "Projected 1 item(s)" "projected"

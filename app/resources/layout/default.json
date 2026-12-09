@@ -42,7 +42,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve"]
+              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve"]
             },
             "-",
             "solid.plastic",
@@ -139,6 +139,7 @@
             "construct.plane_edge_point",
             "construct.plane_normal_point",
             "construct.plane_offset_point",
+            "construct.coordinate_system",
             "-",
             "construct.axis_cylinder",
             "construct.axis_perpendicular",
@@ -152,9 +153,7 @@
             "construct.point_three_planes",
             "construct.point_center",
             "construct.point_edge_plane",
-            "construct.point_along_path",
-            "-",
-            "construct.coordinate_system"
+            "construct.point_along_path"
           ]
         },
         {
@@ -165,6 +164,7 @@
             {"command": "inspect.section", "button": true},
             {"command": "inspect.print_analysis", "repeat": true},
             "inspect.draft_analysis",
+            "inspect.symmetry_check",
             "inspect.point_cloud_deviation",
             "inspect.min_radius",
             "inspect.continuity_analysis",
@@ -280,6 +280,7 @@
             "construct.plane_edge_point",
             "construct.plane_normal_point",
             "construct.plane_offset_point",
+            "construct.coordinate_system",
             "-",
             "construct.axis_cylinder",
             "construct.axis_perpendicular",
@@ -294,8 +295,6 @@
             "construct.point_center",
             "construct.point_edge_plane",
             "construct.point_along_path",
-            "-",
-            "construct.coordinate_system",
             "-",
             "surface.construction_set",
             "surface.deactivate_construction_set"
@@ -390,6 +389,7 @@
             "construct.plane_edge_point",
             "construct.plane_normal_point",
             "construct.plane_offset_point",
+            "construct.coordinate_system",
             "-",
             "construct.axis_cylinder",
             "construct.axis_perpendicular",
@@ -403,9 +403,7 @@
             "construct.point_three_planes",
             "construct.point_center",
             "construct.point_edge_plane",
-            "construct.point_along_path",
-            "-",
-            "construct.coordinate_system"
+            "construct.point_along_path"
           ]
         },
         {
@@ -812,7 +810,8 @@
                 "sketch.circle_2pt",
                 "sketch.circle_3pt",
                 "sketch.circle_2tangent",
-                "sketch.circle_3tangent"
+                "sketch.circle_3tangent",
+                "sketch.circle_printable"
               ]
             },
             {
@@ -851,6 +850,7 @@
               "submenu": "References",
               "entries": [
                 "sketch.project",
+                "sketch.project_with_options",
                 "sketch.intersect",
                 "sketch.clean_up_projections",
                 "sketch.clean_up_stale_projections",
@@ -881,6 +881,7 @@
             "sketch.convert_projected",
             "sketch.profile_boundary",
             "sketch.freeze_projection",
+            "sketch.projection_link",
             "sketch.projection_position",
             "sketch.create_block",
             "sketch.edit_block",
@@ -908,6 +909,7 @@
             "sketch.equal_spacing",
             {"command": "sketch.auto_constrain", "button": true},
             "sketch.show_unconstrained",
+            "sketch.show_unconstrained_profile",
             "sketch.toggle_annotations"
           ]
         },
@@ -1005,7 +1007,8 @@
             "drawing.frame",
             {"command": "drawing.finish", "button": true},
             {"command": "drawing.weld", "button": true},
-            "drawing.propose_welds"
+            "drawing.propose_welds",
+            "drawing.edge_break"
           ]
         },
         {
@@ -1402,7 +1405,17 @@
     "assemble.update_assembly_projections",
     "view.timeline",
     "view.timeline_window",
-    "view.point_cloud_display"
+    "view.point_cloud_display",
+    "view.invert_visibility",
+    "view.selection_filter_unrestricted",
+    "view.selection_filter_only_bodies",
+    "view.selection_filter_only_faces",
+    "view.selection_filter_only_edges",
+    "view.selection_filter_only_vertices",
+    "view.selection_filter_only_profiles",
+    "view.selection_filter_only_sketch_curves",
+    "view.selection_filter_only_sketch_points",
+    "view.selection_filter_only_construction"
   ],
   "optional": [
     "file.render_image",

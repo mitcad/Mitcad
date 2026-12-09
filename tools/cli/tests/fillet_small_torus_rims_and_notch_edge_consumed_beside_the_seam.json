@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3816 (port patch 3816, two stress corpus items with these commands): the upper half of a torus of 3.6 across with a section of 1.2, a notch of 0.14 (0.3 high) centred on the flat face's outer rim with its near side 1e-4 clear of the torus' seam, both rims and the notch's edge rounded 0.084. The rim's rounding on the flat face runs inside the notch's reach, so the notch's edge lies wholly in the rim's rounded band. Since port patch 3788 one valid body, but 0.6 % too much taken away (the notch's own rounding built at the corners); with port patch 3816 the rim's two ends are joined over the notch as with the notch away from the seam: one closed body of the OCCT lab's volume (0.0434493 taken away; 0.0434492 with the rims rounded first and the notch cut afterwards)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "torus", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 3.6, "section_diameter": 1.2, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, -1.6], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-3.4, -3.4], "length": 6.8, "width": 6.8, "height": 1.6, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [2.3989763206971197, 0.07009003306112903], "diameter": 0.14, "height": 0.3, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F2:top}#1", "E{F1:side0|F2:top}#0", "E{F2:top|F3:side0}"], "radius": 0.084}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F1.b0", "volume": 6.3507242, "tolerance": 1e-05}}
+]

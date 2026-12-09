@@ -738,6 +738,13 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("add_shop_drawings", Model),
     // Discard History (mitcad#3720).
     ("discard_history", Model),
+    // Printable Circle of a sketch (mitcad#3791).
+    ("sketch.printable_circle", Model),
+    // Projection Link of projected geometry turned off and on (mitcad#3836).
+    ("sketch.set_projection_link", Model),
+    // A drawing template read from a file and saved to a library
+    // (mitcad#3855).
+    ("import_drawing_template", FileIo),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1182,6 +1189,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("assembly_positions", Model),
     // What Discard History would do (mitcad#3720).
     ("discard_history", Model),
+    // Symmetry Check (mitcad#3867).
+    ("symmetry_check", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

@@ -39,14 +39,27 @@
 //!    and their corners within the tolerance of its plane. The face's plane
 //!    lies midway between its corners along that normal or the triangles'
 //!    mean normal, whichever they spread less along, so that every corner
-//!    lies within the tolerance of it (mitcad#3476).
+//!    lies within the tolerance of it (mitcad#3476). A face whose loops of
+//!    mesh edges cross or touch each other in that plane other than at a
+//!    corner they share, or nest the wrong way (a loop other than the
+//!    largest going round counter-clockwise seen from outside, or the
+//!    largest clockwise), is folded over a triangle turned against it: a
+//!    sliver that rounded coordinates (a file's six decimals or single
+//!    precision) or the weld turned over is a face of its own, and the
+//!    face around it covers it twice in its plane, so that the geometry
+//!    kernel finds its boundary crossing itself (mitcad#3845). The
+//!    triangles on those loops' edges then become faces of their own, and
+//!    what is left of the face one face per part joined across edges,
+//!    until no face is folded (a face of one triangle never is).
 //! 6. Each face's boundary loops follow its triangles' edges (the outer
 //!    loop first, counter-clockwise seen from outside); a run of edges
 //!    between the same two faces whose inner corners lie within the
 //!    tolerance of a straight line between its ends is one edge, unless
 //!    that edge would cross or touch another edge of either face in the
-//!    face's plane, join the same two corners as another, or leave a loop
-//!    of fewer than three edges (mitcad#3476): it is then the run's mesh
+//!    face's plane, join the same two corners as another, leave a loop
+//!    of fewer than three edges (mitcad#3476) or turn its loop the other
+//!    way round in the face's plane (mitcad#3845: a narrow face whose
+//!    straight edges went round the other way): it is then the run's mesh
 //!    edges again.
 //!
 //! The result is a neutral boundary ([`BoundaryBody`]) of planes and lines
@@ -94,6 +107,10 @@ pub struct Faceted {
     pub walls: usize,
     /// Slivers left out, their neighbours split.
     pub slivers: usize,
+    /// Triangles made faces of their own because the face they were in
+    /// folded over a triangle turned against it in its plane (step 5,
+    /// mitcad#3845).
+    pub unfolded: usize,
 }
 
 type Point = [f64; 3];
@@ -720,6 +737,167 @@ fn face_plane(
     (normal, origin)
 }
 
+/// A face's plane as the boundary gives it: its unit normal, a point on it
+/// ([`face_plane`]) and a u direction across the normal. `normals` are the
+/// triangles' (not unit) normals; a face whose normals add up to no more
+/// than `flat` has no area and is refused.
+fn plane_of(
+    points: &[Point],
+    triangles: &[[u32; 3]],
+    normals: &[Point],
+    members: &[u32],
+    flat: f64,
+) -> Result<[Point; 3], String> {
+    let sum = members
+        .iter()
+        .fold([0.0; 3], |s, &t| plus(s, normals[t as usize]));
+    let m = length(sum);
+    if m <= flat {
+        return Err("a face of the mesh has no area (its triangles are degenerate)".to_owned());
+    }
+    let (normal, origin) = face_plane(points, triangles, members, scaled(sum, 1.0 / m));
+    let axis = if normal[0].abs() <= normal[1].abs() && normal[0].abs() <= normal[2].abs() {
+        [1.0, 0.0, 0.0]
+    } else if normal[1].abs() <= normal[2].abs() {
+        [0.0, 1.0, 0.0]
+    } else {
+        [0.0, 0.0, 1.0]
+    };
+    let u = cross(axis, normal);
+    Ok([normal, origin, scaled(u, 1.0 / length(u))])
+}
+
+/// A face's loops of half-edges (step 6 of the module docs): each
+/// half-edge `3 t + k` of a triangle `t` of the face (`members`) whose
+/// twin (`across`) is in another face (`face_of`), followed around its end
+/// across the face's own edges to the next such half-edge. `count` is the
+/// number of triangles.
+fn face_rings(
+    count: usize,
+    face_of: &[u32],
+    members: &[u32],
+    across: &impl Fn(usize) -> usize,
+) -> Result<Vec<Vec<usize>>, String> {
+    let boundary = |h: usize| face_of[h / 3] != face_of[across(h) / 3];
+    // The boundary half-edge after `h` in its face's loop: around h's end,
+    // across the face's own edges until one is on the boundary.
+    let next_boundary = |h: usize| -> Result<usize, String> {
+        let mut c = (h / 3) * 3 + (h % 3 + 1) % 3;
+        for _ in 0..count.max(3) {
+            if boundary(c) {
+                return Ok(c);
+            }
+            let twin = across(c);
+            c = (twin / 3) * 3 + (twin % 3 + 1) % 3;
+        }
+        Err("a face's boundary does not close".to_owned())
+    };
+    let mut visited: HashSet<usize> = HashSet::new();
+    let mut rings = Vec::new();
+    for &t in members {
+        for k in 0..3 {
+            let h = t as usize * 3 + k;
+            if visited.contains(&h) || !boundary(h) {
+                continue;
+            }
+            let mut ring = Vec::new();
+            let mut c = h;
+            loop {
+                if !visited.insert(c) {
+                    return Err("a face's boundary runs into another loop".to_owned());
+                }
+                ring.push(c);
+                c = next_boundary(c)?;
+                if c == h {
+                    break;
+                }
+            }
+            rings.push(ring);
+        }
+    }
+    Ok(rings)
+}
+
+/// The triangles of a folded face (step 5 of the module docs,
+/// mitcad#3845): those on the edges of its loops of mesh edges (`rings`,
+/// half-edges `3 t + k`) that cross or touch another such edge in its
+/// plane (normal, origin, u direction) other than at a corner they share,
+/// and those on every edge of a loop that goes round the wrong way (the
+/// largest loop clockwise seen from outside, another counter-clockwise).
+/// None for a face whose triangles all face its way: their edges then
+/// bound one region of the plane once.
+pub(super) fn folded_triangles(
+    points: &[Point],
+    triangles: &[[u32; 3]],
+    rings: &[Vec<usize>],
+    [normal, origin, u_dir]: [Point; 3],
+) -> Vec<u32> {
+    let v_dir = cross(normal, u_dir);
+    let ends = |h: usize| {
+        let tri = triangles[h / 3];
+        (tri[h % 3], tri[(h % 3 + 1) % 3])
+    };
+    let flat = |v: u32| {
+        let d = sub(points[v as usize], origin);
+        [dot(d, u_dir), dot(d, v_dir)]
+    };
+    let mut folded: Vec<u32> = Vec::new();
+    // Twice each loop's area, counter-clockwise seen from outside positive.
+    let areas: Vec<f64> = rings
+        .iter()
+        .map(|ring| {
+            ring.iter()
+                .map(|&h| {
+                    let (a, b) = ends(h);
+                    let (p, q) = (flat(a), flat(b));
+                    p[0] * q[1] - q[0] * p[1]
+                })
+                .sum()
+        })
+        .collect();
+    let outer = (0..rings.len()).max_by(|&i, &j| areas[i].total_cmp(&areas[j]));
+    for (r, ring) in rings.iter().enumerate() {
+        let wrong = if Some(r) == outer {
+            areas[r] <= 0.0
+        } else {
+            areas[r] >= 0.0
+        };
+        if wrong {
+            folded.extend(ring.iter().map(|&h| (h / 3) as u32));
+        }
+    }
+    // The edges by their least u, each against those that start before it
+    // ends along u.
+    let mut segments: Vec<(usize, [u32; 2], [[f64; 2]; 2])> = rings
+        .iter()
+        .flatten()
+        .map(|&h| {
+            let (a, b) = ends(h);
+            (h, [a, b], [flat(a), flat(b)])
+        })
+        .collect();
+    let least = |s: &[[f64; 2]; 2]| s[0][0].min(s[1][0]);
+    segments.sort_by(|s, t| least(&s.2).total_cmp(&least(&t.2)));
+    for (i, &(h, [a, b], s)) in segments.iter().enumerate() {
+        let most = s[0][0].max(s[1][0]);
+        for &(g, [c, d], t) in &segments[i + 1..] {
+            if least(&t) > most {
+                break;
+            }
+            if a == c || a == d || b == c || b == d {
+                continue;
+            }
+            if segments_cross(s, t) {
+                folded.push((h / 3) as u32);
+                folded.push((g / 3) as u32);
+            }
+        }
+    }
+    folded.sort_unstable();
+    folded.dedup();
+    folded
+}
+
 /// Whether two segments in a plane cross or touch.
 pub(super) fn segments_cross(s: [[f64; 2]; 2], t: [[f64; 2]; 2]) -> bool {
     let apart = (0..2).any(|i| {
@@ -737,8 +915,10 @@ pub(super) fn segments_cross(s: [[f64; 2]; 2], t: [[f64; 2]; 2]) -> bool {
 
 /// The straight edges (step 6 of the module docs) that cross or touch
 /// another edge of a face they bound, in its plane, other than at a corner
-/// they share, join the same two corners as another, or are in a loop of
-/// fewer than three edges: (run, piece) of each. `runs` are the runs of boundary edges,
+/// they share, join the same two corners as another, are in a loop of
+/// fewer than three edges, or are in a loop that they turn the other way
+/// round in the face's plane than its mesh edges go (mitcad#3845): (run,
+/// piece) of each. `runs` are the runs of boundary edges,
 /// `pieces` each run's edges (their first and last index along it),
 /// `along` each boundary half-edge's run and index, `face_loops` the faces'
 /// loops of half-edges whose ends `ends` gives, `planes` the faces' planes
@@ -770,6 +950,16 @@ pub(super) fn crossing_pieces(
     };
     let mut crossing = HashSet::new();
     for (rings, &[normal, origin, u_dir]) in face_loops.iter().zip(planes) {
+        let v_dir = cross(normal, u_dir);
+        let flat = |v: u32| {
+            let d = sub(points[v as usize], origin);
+            [dot(d, u_dir), dot(d, v_dir)]
+        };
+        // Twice the area an edge from a to b sweeps about the origin.
+        let swept = |a: u32, b: u32| {
+            let (p, q) = (flat(a), flat(b));
+            p[0] * q[1] - q[0] * p[1]
+        };
         // The face's edges: their piece and their ends.
         let mut edges: Vec<((usize, usize), [u32; 2])> = Vec::new();
         for ring in rings {
@@ -783,8 +973,18 @@ pub(super) fn crossing_pieces(
                 if edges.len() > first && edges[edges.len() - 1].0 == (r, p) {
                     continue;
                 }
+                // Its ends in the loop's direction, which is the run's on
+                // one of its two faces only.
                 let (i, j) = pieces[r][p];
-                edges.push(((r, p), [runs[r].0[i], runs[r].0[j]]));
+                let run = &runs[r].0;
+                edges.push((
+                    (r, p),
+                    if run[k] == a {
+                        [run[i], run[j]]
+                    } else {
+                        [run[j], run[i]]
+                    },
+                ));
             }
             if edges.len() > first + 1 && edges[first].0 == edges[edges.len() - 1].0 {
                 edges.pop();
@@ -793,16 +993,27 @@ pub(super) fn crossing_pieces(
             // sliver's two sides made two straight edges on one line).
             if edges.len() - first < 3 {
                 crossing.extend(edges[first..].iter().map(|e| e.0).filter(|&e| long(e)));
+                continue;
+            }
+            // Straight edges must leave the loop going round the way its
+            // mesh edges do (mitcad#3845: a narrow face, within the
+            // tolerance of the lines between its corners, whose straight
+            // edges went round the other way, so that it faced inwards).
+            let meshed: f64 = ring
+                .iter()
+                .map(|&h| {
+                    let (a, b) = ends(h);
+                    swept(a, b)
+                })
+                .sum();
+            let straight: f64 = edges[first..].iter().map(|(_, [a, b])| swept(*a, *b)).sum();
+            if meshed != 0.0 && meshed * straight <= 0.0 {
+                crossing.extend(edges[first..].iter().map(|e| e.0).filter(|&e| long(e)));
             }
         }
         if !edges.iter().any(|e| long(e.0)) {
             continue;
         }
-        let v_dir = cross(normal, u_dir);
-        let flat = |v: u32| {
-            let d = sub(points[v as usize], origin);
-            [dot(d, u_dir), dot(d, v_dir)]
-        };
         let flat_edges: Vec<[[f64; 2]; 2]> = edges
             .iter()
             .map(|(_, [a, b])| [flat(*a), flat(*b)])
@@ -1109,49 +1320,95 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
         }
         faces.push(members);
     }
+
+    // Folded faces (mitcad#3845): the triangles on their crossing or wrongly
+    // nested loops become faces of their own, and what is left of each such
+    // face one face per part joined across edges, until no face is folded.
+    // A triangle without area stays in its face (alone it would be a face
+    // without area), and no face gives up its last triangle.
+    let mut unfolded = 0;
+    let mut check: Vec<usize> = (0..faces.len()).collect();
+    while !check.is_empty() {
+        let mut out: Vec<u32> = Vec::new();
+        for &f in &check {
+            if faces[f].len() < 2 {
+                continue;
+            }
+            let rings = face_rings(n, &face_of, &faces[f], &across)?;
+            let plane = plane_of(&points, &triangles, &normals, &faces[f], flat)?;
+            out.extend(
+                folded_triangles(&points, &triangles, &rings, plane)
+                    .into_iter()
+                    .filter(|&t| length(normals[t as usize]) > flat),
+            );
+        }
+        out.sort_unstable();
+        out.dedup();
+        let mut left: HashMap<usize, usize> = HashMap::new();
+        let mut changed: Vec<usize> = Vec::new();
+        for t in out {
+            let f = face_of[t as usize] as usize;
+            let count = left.entry(f).or_insert_with(|| faces[f].len());
+            if *count < 2 {
+                continue;
+            }
+            *count -= 1;
+            changed.push(f);
+            face_of[t as usize] = faces.len() as u32;
+            faces.push(vec![t]);
+            unfolded += 1;
+        }
+        changed.sort_unstable();
+        changed.dedup();
+        check.clear();
+        for f in changed {
+            let members: Vec<u32> = faces[f]
+                .iter()
+                .copied()
+                .filter(|&t| face_of[t as usize] as usize == f)
+                .collect();
+            // Its parts joined across edges, the first (with the face's
+            // first triangle left) keeping the face.
+            let mut seen: HashSet<u32> = HashSet::new();
+            let mut parts: Vec<Vec<u32>> = Vec::new();
+            for &t in &members {
+                if !seen.insert(t) {
+                    continue;
+                }
+                let mut part = vec![t];
+                let mut stack = vec![t];
+                while let Some(u) = stack.pop() {
+                    for k in 0..3 {
+                        let w = (across(u as usize * 3 + k) / 3) as u32;
+                        if face_of[w as usize] as usize == f && seen.insert(w) {
+                            part.push(w);
+                            stack.push(w);
+                        }
+                    }
+                }
+                parts.push(part);
+            }
+            let mut parts = parts.into_iter();
+            faces[f] = parts.next().unwrap_or_default();
+            check.push(f);
+            for part in parts {
+                let id = faces.len();
+                for &t in &part {
+                    face_of[t as usize] = id as u32;
+                }
+                faces.push(part);
+                check.push(id);
+            }
+        }
+    }
     let boundary_he = |h: usize| face_of[h / 3] != face_of[across(h) / 3];
 
     // 6. Each face's loops of half-edges.
     let start_of = |h: usize| triangles[h / 3][h % 3];
     let end_of = |h: usize| triangles[h / 3][(h % 3 + 1) % 3];
-    // The boundary half-edge after `h` in its face's loop: around h's end,
-    // across the face's own edges until one is on the boundary.
-    let next_boundary = |h: usize| -> Result<usize, String> {
-        let mut c = (h / 3) * 3 + (h % 3 + 1) % 3;
-        for _ in 0..n.max(3) {
-            if boundary_he(c) {
-                return Ok(c);
-            }
-            let twin = across(c);
-            c = (twin / 3) * 3 + (twin % 3 + 1) % 3;
-        }
-        Err("a face's boundary does not close".to_owned())
-    };
-    let mut visited = vec![false; n * 3];
-    let mut face_loops: Vec<Vec<Vec<usize>>> = vec![Vec::new(); faces.len()];
-    for (f, members) in faces.iter().enumerate() {
-        for &t in members {
-            for k in 0..3 {
-                let h = t as usize * 3 + k;
-                if visited[h] || !boundary_he(h) {
-                    continue;
-                }
-                let mut ring = Vec::new();
-                let mut c = h;
-                loop {
-                    if visited[c] {
-                        return Err("a face's boundary runs into another loop".to_owned());
-                    }
-                    visited[c] = true;
-                    ring.push(c);
-                    c = next_boundary(c)?;
-                    if c == h {
-                        break;
-                    }
-                }
-                face_loops[f].push(ring);
-            }
-        }
+    let mut face_loops: Vec<Vec<Vec<usize>>> = Vec::with_capacity(faces.len());
+    for members in &faces {
+        face_loops.push(face_rings(n, &face_of, members, &across)?);
     }
 
     // Runs of edges between corners: a vertex on other than two boundary
@@ -1208,23 +1465,7 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
     // u direction).
     let mut planes: Vec<[Point; 3]> = Vec::with_capacity(faces.len());
     for members in &faces {
-        let sum = members
-            .iter()
-            .fold([0.0; 3], |s, &t| plus(s, normals[t as usize]));
-        let m = length(sum);
-        if m <= flat {
-            return Err("a face of the mesh has no area (its triangles are degenerate)".to_owned());
-        }
-        let (normal, origin) = face_plane(&points, &triangles, members, scaled(sum, 1.0 / m));
-        let axis = if normal[0].abs() <= normal[1].abs() && normal[0].abs() <= normal[2].abs() {
-            [1.0, 0.0, 0.0]
-        } else if normal[1].abs() <= normal[2].abs() {
-            [0.0, 1.0, 0.0]
-        } else {
-            [0.0, 0.0, 1.0]
-        };
-        let u = cross(axis, normal);
-        planes.push([normal, origin, scaled(u, 1.0 / length(u))]);
+        planes.push(plane_of(&points, &triangles, &normals, members, flat)?);
     }
 
     // Straight edges along the runs: each run's pieces (their first and
@@ -1396,5 +1637,6 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
         duplicates,
         walls,
         slivers,
+        unfolded,
     })
 }

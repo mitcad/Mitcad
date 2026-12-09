@@ -72,3 +72,21 @@ mod sketch_symmetry_center_3d_3455_tests;
 // Constraints and dimensions on Fit Point Spline tangent handles
 // (mitcad#3619, cloud report #1259).
 mod sketch_spline_handles_3619_tests;
+// The profile curves that are not fully constrained, which Show
+// Unconstrained Profile Curves selects (mitcad#3859).
+mod sketch_profile_unconstrained_3859_tests;
+// A conflicting sketch and a sketch whose solve failed, as Show
+// Unconstrained Profile Curves reads them (mitcad#3915).
+mod sketch_profile_unconstrained_solve_3915_tests;
+// Perpendicular between a line and a spline, or an offset of a spline,
+// at their contact (mitcad#3902, GitHub mitcad/Mitcad#1344).
+mod sketch_perpendicular_spline_3902_tests;
+// A tangent distance from a line that cuts the circle: the depth across
+// it drives a 3-Point Arc over a chord (mitcad#3901).
+mod sketch_tangent_inside_3901_tests;
+// Perpendicular between a line and a spline picked at a place: the pick
+// chooses the crossing and the relation keeps it (mitcad#3946).
+mod sketch_perpendicular_spline_pick_3946_tests;
+// A full circle's Tangent Near inside depth keeps its cap past the radius
+// (mitcad#3971).
+mod sketch_tangent_inside_circle_3971_tests;

@@ -21,7 +21,12 @@ split with the `split_for_bed` feature: it cuts the body into pieces that
 fit the printer's bed, each joined to its neighbour by `pins` (separate
 printed pins in holes) or a `dovetail`, their fit the printed fit
 `connector_clearance`. Pieces that are alike print as copies of the first
-on a plate (`print_plates` lists it with its `count`).
+on a plate (`print_plates` lists it with its `count`). To decide where a
+body splits (an overhang that should print without supports, two
+materials), give `split_for_bed` a `plane`: it cuts there once, also a
+body that fits the bed, with a connector at each of `points` along the
+plane's normal (`flip` turns them round); a point without material is
+left out with a warning, never moved.
 
 In MitCad, assign the chosen planar face with `set_print_bed_face`.
 This records an export orientation; it does not rotate the design.
@@ -101,8 +106,10 @@ expressions. Use
 are not a calibration result for the printer.
 
 For a heat-set insert, `hole_sizes` gives the series' `insert` (hole
-diameter and depth per screw size, M2 to M6): make a `hole` with those
-values and `insert` `{"size": "M3"}`; use the supplier's values for another
+diameter and depth per screw size, M2 to M10, and the inch 1/4 and 3/8;
+`fits` has a tighter `fine` and a looser `coarse` hole): make a `hole` with
+those values and `insert` `{"size": "M3"}` (with `"fit": "coarse"` for the
+looser hole); use the supplier's values for another
 insert, and leave enough wall round it. For a captive nut, `hole_sizes`
 gives `nut_pocket` (ISO 4032's nut plus a clearance, `nut_clearance` to
 change it): give the `hole` on the face where the screw comes out a

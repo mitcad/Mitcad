@@ -104,6 +104,10 @@ struct DocumentSession::AsyncJob {
   // A runtime command (runtimeCommandAsync, mitcad#1713): no presentation
   // at all, it is waited for rather than cancelled when it gives way.
   bool quiet = false;
+  // Giving way now (yieldBackgroundJob, mitcad#3826): cancelled, and waited
+  // for while the UI thread's events run; its end is the yield's, not its
+  // own completion's.
+  bool yielding = false;
 };
 
 // A run of the rolled-back features (mitcad#1267): its control (the run's
@@ -680,7 +684,13 @@ bool DocumentSession::queryAsync(const QString& label, const QJsonObject& reques
   auto result = std::make_shared<AsyncResult>();
   Document* document = &*m_state.document;
   const QByteArray json = compactJson(request);
-  const bool started = startAsync(label, label, [document, json, read = std::move(read)](ModelJob& job) {
+  // For tests, held before the model's work until the driver lets it go,
+  // also through a cancel (hold-model-query, mitcad#3826).
+  const auto hold = m_testHoldQuery;
+  const bool started = startAsync(label, label, [document, json, read = std::move(read), hold](ModelJob& job) {
+    while (hold->load()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     {
       const AttachedJob attached(*document, job);
       const QJsonDocument answer = parseJson(document->query(rustStr(json)));
@@ -707,12 +717,40 @@ bool DocumentSession::yieldBackgroundJob() {
   if (m_async->quiet) {
     return yieldRuntimeJob(); // a few milliseconds: waited for, not cancelled
   }
+  // Asked again from inside the wait below (a timer, a queued call, a
+  // test driver's step): that caller meets a busy model, as during any
+  // job; the first caller's work comes first, once (mitcad#3826).
+  if (m_async->yielding) {
+    qDebug().noquote() << QStringLiteral("Computing %1: already giving way").arg(m_async->label);
+    return false;
+  }
   qDebug().noquote() << QStringLiteral("Computing %1: gives way after %2 ms").arg(m_async->label)
                            .arg(m_async->clock.elapsed());
+  m_async->yielding = true;
   m_async->job.control().cancel();
-  // The worker stops at the cancel (the test's job sleep too); the UI
-  // thread waits for it without an event loop, as runJob's first 50 ms.
-  while (!m_worker->waitFor(std::chrono::milliseconds(20))) {
+  // The worker stops at the cancel (the test's job sleep too). The UI
+  // thread waits for it without an event loop for runJob's first 50 ms;
+  // a worker inside one long step (a body's edges listed by the kernel)
+  // is waited for as runJob's job is (mitcad#3826: before, the window
+  // stood still until it stopped, which a report saw for over 90 s).
+  if (!m_worker->waitFor(kBlockFor)) {
+    const QString label = m_async->label;
+    const QElapsedTimer clock = m_async->clock;
+    ModelJob& job = m_async->job;
+    if (m_eventsWhileYielding && !m_eventsWhileYielding()) {
+      // Inside a frame of the view: no event loop there.
+      qDebug().noquote() << QStringLiteral("Computing %1: waits to give way inside a frame").arg(label);
+      while (!m_worker->waitFor(std::chrono::milliseconds(20))) {
+      }
+    } else {
+      qDebug().noquote() << QStringLiteral("Computing %1: waits to give way").arg(label);
+      bool logged = true; // its start was logged by startAsync
+      if (m_waitHandler) {
+        m_waitHandler(label, job, clock, logged);
+      } else {
+        waitWithoutPresentation(job);
+      }
+    }
   }
   finishAsync(true);
   return !busy();
@@ -779,7 +817,15 @@ bool DocumentSession::startAsync(const QString& label, const QString& stage, Job
   return true;
 }
 
-void DocumentSession::completeAsync() { finishAsync(false); }
+void DocumentSession::completeAsync() {
+  // A job giving way is ended by yieldBackgroundJob once its wait is over,
+  // with its completion queued after the caller's work (mitcad#3826): not
+  // here, inside that wait, where the completion would run before it.
+  if (m_async && m_async->yielding) {
+    return;
+  }
+  finishAsync(false);
+}
 
 void DocumentSession::finishAsync(bool queueCompletion) {
   if (!m_async || !m_worker->waitFor(std::chrono::milliseconds(0))) {

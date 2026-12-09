@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The linked subassembly of tools/ui-linked-subassembly-edit-test.sh (mitcad#3894): a root without bodies of its own and two components, so that it is linked with its components (a design of one component would come in as that component, mitcad#2429): Bracket, a 10 mm cube (1000 mm3), and Pin, a 2 mm cube beside it (8 mm3)."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Bracket"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Pin"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [20, 0],
+    "length": 2, "width": 2, "height": 2, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"expect": {"bodies": 2, "world_volume": 1008}}
+]

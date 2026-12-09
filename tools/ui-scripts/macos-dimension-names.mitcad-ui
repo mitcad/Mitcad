@@ -3,6 +3,9 @@
 # Each ordinary-paint assertion and WindowServer capture precedes its
 # geometry reference composite. The composite manually paints overlays and
 # is visual context only: it is never independent repaint evidence.
+# The command hint changes the viewport inset while it is visible.
+# Let it fade before comparing projections of the same view.
+expect-ever '^Message band freed: hint Extrude: Enter to confirm, Esc to cancel[.].*[(]faded[)]$' 20
 expect-log '^Parameter labels for Extrude: Sketch1 k5 d1'
 expect-log '^Parameter label Sketch1 k7 d3 drawn at '
 screenshot-screen '${MITCAD_TEST_WORK}/initial.png'

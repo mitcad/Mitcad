@@ -81,6 +81,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.set_spline_tangent",
     "sketch.freeze_projection",
     "sketch.convert_to_curve",
+    "sketch.printable_circle",
+    "sketch.set_projection_link",
     "sketch3d.create",
     "sketch3d.add_point",
     "sketch3d.add_line",
@@ -526,7 +528,9 @@ fn planar(name: &str) -> Option<Value> {
                 "sketch": sketch(),
                 "constraint": constraint(),
                 "auto": flag(false, "Only when safe: refused when the others imply it, it conflicts or the solve moves anything"),
-                "check": flag(false, "Nothing changes: answers {\"check\": true} when the constraint would be added, else refused as it would be")
+                "check": flag(false, "Nothing changes: answers {\"check\": true} when the constraint would be added, else refused as it would be"),
+                "near": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"},
+                         "description": "Where the curves were picked, a sketch point (mm): a perpendicular of a line and a spline holds its right angle at the crossing nearest the spline's point there; other constraints ignore it"}
             },
             "required": ["sketch", "constraint"],
             "examples": [{"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "horizontal", "line": "c3"}},
@@ -701,17 +705,25 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.fillet", "sketch": "F1", "a": "c1", "b": "c2", "radius": 3}]
         }),
         "sketch.chamfer" => json!({
-            "description": "A line across a corner with its distance (and distance or angle) dimensions.",
+            "description": "A line across a corner with its distance (and distance or angle) dimensions, or across several corners: the first corner dimensioned, the others by expressions of its parameters. Give a and b, or curves and/or points.",
             "properties": {
                 "sketch": sketch(),
                 "a": id("A line of the corner (c<n>)"),
                 "b": id("The other line"),
-                "distance": value_input("The distance along a"),
+                "curves": ids("Several corners: where two of these lines end together (two lines alone: their corner, the first taking distance)"),
+                "points": ids("Several corners: these corner points (p<n>)"),
+                "flip": {
+                    "type": "array",
+                    "description": "With curves or points: corners, each by its two lines in either order, whose lines swap (which takes distance)",
+                    "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}
+                },
+                "distance": value_input("The distance along a (at several corners: along the line from which a counter-clockwise turn of less than 180 degrees reaches the other)"),
                 "distance2": value_input("The distance along b"),
                 "angle": value_input("Instead of distance2: the angle")
             },
-            "required": ["sketch", "a", "b", "distance"],
-            "examples": [{"cmd": "sketch.chamfer", "sketch": "F1", "a": "c1", "b": "c2", "distance": 2}]
+            "required": ["sketch", "distance"],
+            "examples": [{"cmd": "sketch.chamfer", "sketch": "F1", "a": "c1", "b": "c2", "distance": 2},
+                         {"cmd": "sketch.chamfer", "sketch": "F1", "curves": ["c1", "c2", "c3", "c4"], "distance": 2, "distance2": 5, "flip": [["c1", "c4"]]}]
         }),
         "sketch.offset" => json!({
             "description": "Offsets a chain of joined curves, or a closed curve, to its right (a closed curve: positive is out).",
@@ -721,7 +733,8 @@ fn planar(name: &str) -> Option<Value> {
                 "distance": value_input("The distance"),
                 "corners": json!({"type": "string", "enum": ["sharp", "round"], "default": "sharp", "description": "The outer corners"}),
                 "direction": json!({"type": "string", "enum": ["one_side", "two_sides", "symmetric"], "default": "one_side", "description": "two_sides: a second offset on the other side by distance2; symmetric: by the same distance (mitcad#3215)"}),
-                "distance2": value_input("two_sides: the other side's distance, above zero")
+                "distance2": value_input("two_sides: the other side's distance, above zero"),
+                "keep_construction": json!({"type": "boolean", "default": false, "description": "Maintain Source Construction Mode (mitcad#3835): each copy takes its source curve's construction flag; off: every copy is an ordinary curve"})
             },
             "required": ["sketch", "curves", "distance"],
             "examples": [
@@ -820,7 +833,8 @@ fn planar(name: &str) -> Option<Value> {
                 "section": flag(false, "Where the sketch's plane cuts the source instead"),
                 "construction": flag(false, "The new curves are construction geometry"),
                 "assembly_link": flag(false, "While the design is edited in place: an edge, face or vertex of the assembly around it stays linked to the assembly's file (implies linked)"),
-                "position": text("A saved assembly Position (its name or id): another component's edge, face or vertex, picked with occurrence, is seen and stays where that Position puts it (implies linked)")
+                "position": text("A saved assembly Position (its name or id): another component's edge, face or vertex, picked with occurrence, is seen and stays where that Position puts it (implies linked)"),
+                "keep_source": flag(false, "Without linked: the source is remembered, so that sketch.set_projection_link can link the projection later; not for a section")
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.project", "sketch": "F3", "source": {"sketch": "F1", "curve": "c4"}, "linked": true}]
@@ -1150,6 +1164,30 @@ fn planar(name: &str) -> Option<Value> {
             },
             "required": ["sketch", "curves"],
             "examples": [{"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": ["c1", "c2", "c3"]}]
+        }),
+        // Printable Circle (mitcad#3791).
+        "sketch.printable_circle" => json!({
+            "description": "Printable Circle: the profile of a hole printed lying down, a circle with a pointed cap. One major circular arc around center and two straight flanks, each Tangent to the arc where they meet, joined at the cap's tip; a construction axis from the centre to the tip is Vertical, so the tip points along the sketch's +Y (orient the sketch so +Y is up from the print bed). The arc's Diameter and the Cap Angle (the angle between the flanks at the tip) are driving dimensions. Refused in words, nothing added, for a diameter of 0 or less and a cap angle of 0 or less, or of 180 degrees or more. Result: made (the arc, then the flank on the right and the one on the left), dimensions (the diameter's, then the cap angle's).",
+            "properties": {
+                "sketch": sketch(),
+                "center": point("Its centre"),
+                "diameter": value_input("The circle's diameter, mm: a number, a parameter's name or an expression"),
+                "cap_angle": value_input("The angle between the flanks at the tip: a number in radians or a text with a unit (\"120 deg\"), a parameter's name or an expression; 90 degrees by default"),
+                "construction": flag(false, "The outline as construction geometry (the axis is construction either way)")
+            },
+            "required": ["sketch", "center", "diameter"],
+            "examples": [{"cmd": "sketch.printable_circle", "sketch": "F1", "center": [0, 0], "diameter": 12, "cap_angle": "120 deg"}]
+        }),
+        // Projection Link (mitcad#3836).
+        "sketch.set_projection_link" => json!({
+            "description": "Projection Link: the Project results that list any of the entities follow their sources again (linked true) or keep their geometry where it is, fixed reference geometry, with their sources remembered (linked false); entity ids stay, so constraints and profiles that use them stay. Turning on needs a remembered source (a projection made linked, or with keep_source); one that is gone or no longer matches its curves is refused in words and nothing changes. Section curves, a sketch's face outline, projections seen in a saved Position and projections linked to an assembly's file are not switched. One undo step. Result: changed (the entities), projections (how many), linked.",
+            "properties": {
+                "sketch": sketch(),
+                "entities": ids("Curves and points of the projections (c<n>, p<n>)"),
+                "linked": flag(true, "Follow the source again; false keeps the geometry where it is")
+            },
+            "required": ["sketch", "entities", "linked"],
+            "examples": [{"cmd": "sketch.set_projection_link", "sketch": "F2", "entities": ["c4"], "linked": false}]
         }),
         _ => return None,
     };

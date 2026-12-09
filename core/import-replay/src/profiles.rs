@@ -43,7 +43,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use mitcad_dump::Geometry;
 use serde_json::Value;
 
-use curves::{Curve, closes, inside, pieces};
+use curves::{Curve, bridges, closes, inside, pieces};
 
 /// One record of a loop: the curve's sketch-local id (where the sketch
 /// has it) and its ids in the file, and which piece.
@@ -372,6 +372,23 @@ fn by_geometry(
         if ghosts && !closes(&listed[from..]) {
             complete = false;
         }
+        // Every record names a curve the sketch has, and still the pieces
+        // do not close: a curve of the loop was shortened after the profile
+        // was made (mitcad#3766). The part cut off is closed with a line,
+        // so that the even-odd rule's ray cannot leave through the gap.
+        if !ghosts
+            && !closes(&listed[from..])
+            && let Some(lines) = bridges(&listed[from..])
+        {
+            if crate::tracing() {
+                eprintln!(
+                    "import: profile loop of {} pieces does not close: {} gaps closed with lines",
+                    listed.len() - from,
+                    lines.len()
+                );
+            }
+            listed.extend(lines);
+        }
     }
     if listed.is_empty() {
         return Some((Vec::new(), false));
@@ -508,6 +525,29 @@ mod tests {
             region(1.5, 2.2, &["c4", "c5"]),
         ];
         (curves, regions)
+    }
+
+    /// mitcad#3766: a square's profile whose top line the sketch shortened
+    /// after it was made, leaving a gap at its left end. A region outside
+    /// the square, whose ray crossed the left side and left through the
+    /// gap, was taken for inside; the gap closed with a line, only the
+    /// square's inside is selected.
+    #[test]
+    fn a_loop_whose_curve_was_shortened_since_selects_only_its_inside() {
+        let curves = HashMap::from([
+            ("c0".to_owned(), line([0.0, 0.0], [4.0, 0.0])),
+            ("c1".to_owned(), line([4.0, 0.0], [4.0, 4.0])),
+            ("c2".to_owned(), line([4.0, 4.0], [1.0, 4.0])),
+            ("c3".to_owned(), line([0.0, 4.0], [0.0, 0.0])),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+        };
+        let regions = vec![region(2.0, 2.0), region(-1.0, 2.0)];
+        let loops = json!([{"loops": [{"outer": true, "curves": [
+            rec("c0", 1), rec("c1", 1), rec("c2", 1), rec("c3", 1)]}], "children": []}]);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], true)));
     }
 
     #[test]

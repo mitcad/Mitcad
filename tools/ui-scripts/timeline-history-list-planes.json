@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The History list's marker drags (mitcad#3842), tools/ui-timeline-history-list-test.sh: Base (F1), a 40 x 40 x 5 box, then Plane1 to Plane12 (F2 to F13), planes 5 mm apart above XY, in the Browser's Construction folder. The marker after Plane1. All geometry is synthetic."},
+  {"cmd": "add_feature", "name": "Base", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 40, "height": 5, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "Plane1", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 5}}},
+  {"cmd": "add_feature", "name": "Plane2", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 10}}},
+  {"cmd": "add_feature", "name": "Plane3", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 15}}},
+  {"cmd": "add_feature", "name": "Plane4", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 20}}},
+  {"cmd": "add_feature", "name": "Plane5", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 25}}},
+  {"cmd": "add_feature", "name": "Plane6", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 30}}},
+  {"cmd": "add_feature", "name": "Plane7", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 35}}},
+  {"cmd": "add_feature", "name": "Plane8", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 40}}},
+  {"cmd": "add_feature", "name": "Plane9", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 45}}},
+  {"cmd": "add_feature", "name": "Plane10", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 50}}},
+  {"cmd": "add_feature", "name": "Plane11", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 55}}},
+  {"cmd": "add_feature", "name": "Plane12", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 60}}},
+  {"cmd": "set_marker", "position": 2}
+]

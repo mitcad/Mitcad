@@ -19,6 +19,9 @@ use crate::features::OccurrencePath;
 use crate::ids::BodyUid;
 use crate::topo::{EdgeName, FaceName};
 
+// Edge break symbols (ISO 13715, mitcad#3793), with the annotations.
+pub use super::edge_break_def::{EdgeBreak, EdgeDeviation, MAX_EDGE_BREAK};
+
 /// The most circles a centre pattern marks (mitcad#729).
 pub const MAX_PATTERN: usize = 256;
 /// The largest letters a drawing takes, paper mm (mitcad#729).
@@ -85,10 +88,15 @@ pub enum AnnotationType {
     /// they are made in with their numbers, directions, angles and radii
     /// (mitcad#3124).
     BendTable,
+    /// An edge break symbol (ISO 13715, mitcad#3793): an arrow to an edge
+    /// or a corner, its reference line with the symbol on it and the
+    /// type and limits of the edge's undefined shape beside it
+    /// ([`EdgeBreak`]).
+    EdgeBreak,
 }
 
 impl AnnotationType {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Linear,
         Self::Angle,
         Self::Radius,
@@ -108,6 +116,7 @@ impl AnnotationType {
         Self::HoleCallout,
         Self::Weld,
         Self::BendTable,
+        Self::EdgeBreak,
     ];
 
     /// Its name in commands and files.
@@ -132,6 +141,7 @@ impl AnnotationType {
             Self::HoleCallout => "hole_callout",
             Self::Weld => "weld",
             Self::BendTable => "bend_table",
+            Self::EdgeBreak => "edge_break",
         }
     }
 
@@ -213,6 +223,7 @@ impl AnnotationType {
                 | Self::HoleCallout
                 | Self::Weld
                 | Self::BendTable
+                | Self::EdgeBreak
         )
     }
 }
@@ -1078,6 +1089,10 @@ pub struct ViewAnnotation {
     /// circle's cross continuous).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<PenPattern>,
+    /// An edge break symbol's type of edge and limits (ISO 13715,
+    /// mitcad#3793).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_break: Option<EdgeBreak>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -1327,6 +1342,7 @@ impl ViewAnnotation {
             color: None,
             reach: CenterReach::default(),
             pattern: None,
+            edge_break: None,
         }
     }
 
@@ -1533,6 +1549,17 @@ impl ViewAnnotation {
                 return Err("a weld symbol needs its welds".to_owned());
             }
             (Some(_), _) => return Err("only a weld symbol has welds".to_owned()),
+            (None, _) => {}
+        }
+        // An edge break symbol's type of edge and limits (mitcad#3793).
+        match (&self.edge_break, kind) {
+            (Some(edge), AnnotationType::EdgeBreak) => edge.check()?,
+            (None, AnnotationType::EdgeBreak) => {
+                return Err("an edge break symbol needs its type of edge".to_owned());
+            }
+            (Some(_), _) => {
+                return Err("only an edge break symbol has a type of edge and limits".to_owned());
+            }
             (None, _) => {}
         }
         match (&self.table, kind.is_table()) {

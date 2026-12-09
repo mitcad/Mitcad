@@ -265,6 +265,18 @@ public:
   // in words when it is refused, which fills nothing.
   QJsonObject refine(const QJsonObject& arguments, QString* error);
 
+  // The screenshot shown and attached, its crop undone (mitcad#3961: a
+  // region picked again). `empty`: the picture shows nothing; Screenshot
+  // is off, and a region's form says the screenshot came out empty with
+  // Try Again (regionAgain). Logs "Feedback screenshot came out empty"
+  // or "Feedback screenshot WxH".
+  void setScreenshot(const QImage& screenshot, bool empty);
+
+signals:
+  // Try Again on an empty region screenshot: pick the region again, the
+  // form's draft kept (ReportCenter hides the form meanwhile).
+  void regionAgain();
+
 private:
   void preview();
   // The kind chosen: the description's label and placeholder follow it.
@@ -312,6 +324,8 @@ private:
   ChoiceTile* m_logs = nullptr;
   ScreenshotView* m_view = nullptr;
   QWidget* m_viewRow = nullptr;
+  // The empty screenshot's warning and Try Again (mitcad#3961).
+  QWidget* m_emptyRow = nullptr;
   FeedbackCloud m_cloud;
   // To MitCad Cloud (signed in, or Send Without an Account chosen).
   bool m_toCloud = false;

@@ -4,6 +4,7 @@
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/framework/ModelShapes.cpp app/framework/DocumentSession.hpp
 # check-all sources: core/model/src/links.rs core/model-api/src/sketch.rs tools/cli
 # check-all sources: app/MainWindowActivate.cpp
+# check-all sources: app/OcctViewerCubeNavigate.cpp
 # A sketch on a face of an occurrence placed by a turn and a move, through
 # the real UI (mitcad#505). Box:1 (O1) is turned 90 degrees about X and
 # moved by (100, 0, 50); its 30 x 20 x 10 block's top face (z = 10 in Box)
@@ -88,10 +89,13 @@ orbit() {
 # sketch_on_face where [keep|activate]: Create Sketch on the block's top
 # face, seen from the front and orbited from there; the frame and the view
 # (along the face's inward normal) checked; a line from
-# the face's middle (where the view shows the block's middle) 7 and 4 mm
-# along the sketch's axes, its ends checked. With keep or activate, the
-# pick asks whether to activate Box:1 (mitcad#960) and is answered so;
-# without, it asks nothing.
+# the face's middle (where the view shows the block's middle) 7 mm along
+# the sketch's x axis and 4 mm against its y axis, its ends checked. The end
+# lies to the right of and below the middle on the screen, away from the
+# orientation cube's corner at the view's top right: toward the top right,
+# a control beside the cube took the click (mitcad#3926). With keep or
+# activate, the pick asks whether to activate Box:1 (mitcad#960) and is
+# answered so; without, it asks nothing.
 sketch_on_face() {
   local line origin normal along from to at x y sx sy
   ui_mark
@@ -150,7 +154,7 @@ sketch_on_face() {
   [ -n "$sy" ] || ui_fail "$1: no sketch point of the pointer"
   ui_step "start at the face's middle"   ui_sketch_click "$sx" "$sy"
   ui_step "end beside it"                ui_sketch_click "$(awk -v v="$sx" 'BEGIN { print v + 7 }')" \
-    "$(awk -v v="$sy" 'BEGIN { print v + 4 }')"
+    "$(awk -v v="$sy" 'BEGIN { print v - 4 }')"
   ui_expect_new "Line c1 in the design from" "$1: a line drawn"
   at=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Line c1 in the design from" | tail -1)
   from=$(sed -n 's/.* from (\([^)]*\)) to.*/\1/p' <<< "$at")

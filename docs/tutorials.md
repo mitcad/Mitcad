@@ -156,6 +156,10 @@ policy above:
   `mitcad.state().design` read only that design, or the starting design
   `mitcad.openDesign` opened in its place; when another design is opened
   in the tutorial's window, the tutorial ends and its pane closes.
+  `mitcad.state().panel` ([The open panel](#the-open-panel)) is the open
+  panel's inputs in that design only, and only what a lesson compares:
+  quantities, the command's own choices, checks and how many picks; no
+  text typed, expression, name, file or path.
 - **Limited calls.** At most 20 bridge calls a second, at most 4 of the
   same call waiting for their answers (a `Promise.all` of two queries is
   fine), none larger than 4 MB, one events
@@ -255,8 +259,8 @@ The tutorial's own pages get `window.mitcad`. Its calls return promises.
 |---|---|
 | `mitcad.startStep(step)` | Shows a guide step ([Guide steps](#guide-steps)), replacing one shown. Resolves to the guide's state; rejects with the reason when the step is not valid or names a command MitCad does not have. |
 | `mitcad.endStep()` | Ends the step shown, or releases the hold after a step done with `hold`. |
-| `mitcad.releaseHold()` | Releases the hold after a step done with `hold` ([After a step with hold](#after-a-step-with-hold)); nothing happens when none holds. Resolves to the guide's state. |
-| `mitcad.state()` | `{"guide", "mode", "command", "tool", "picked", "selection", "design", "modified", "version", "progress", "place"}`: the guide's state, the window's mode (`idle`, `sketch`, `command`, `pick_plane`), the open command's id, the interactive tool on by its command id or `selection` ([Tool steps](#tool-steps)), the kinds picked, the curves, points, profiles, faces, edges, vertices and bodies picked as references a step can name ([Exact entity steps](#exact-entity-steps); of the tutorial's own design only), the design's name, whether it has unsaved changes, MitCad's version, the tutorial's progress ([Progress](#progress)) and where the pane is (`left`, `right`, `centre`; [Placement](#placement)). |
+| `mitcad.releaseHold()` | Releases the hold after a step done with `hold` ([After a step with hold](#after-a-step-with-hold)), or, during a step with `holdCommit`, lets the open panel's next OK through ([Holding OK](#holding-ok)); nothing happens when none holds. Resolves to the guide's state. |
+| `mitcad.state()` | `{"guide", "mode", "command", "panel", "tool", "picked", "selection", "design", "modified", "version", "progress", "place", "theme"}`: the guide's state, the window's mode (`idle`, `sketch`, `command`, `pick_plane`), the open command's id, the open panel's inputs (`{"command", "inputs"}`, null without a panel; [The open panel](#the-open-panel)), the interactive tool on by its command id or `selection` ([Tool steps](#tool-steps)), the kinds picked, the curves, points, profiles, faces, edges, vertices and bodies picked as references a step can name ([Exact entity steps](#exact-entity-steps); of the tutorial's own design only), the design's name, whether it has unsaved changes, MitCad's version, the tutorial's progress ([Progress](#progress)), where the pane is (`left`, `right`, `centre`; [Placement](#placement)) and MitCad's theme as the window shows it now (`light`, `dark`; [Light and dark pages](#light-and-dark-pages)). |
 | `mitcad.query(request)` | Reads the design: `{"query": "sketch"}`, `{"query": "feature", "name": "Extrude1"}` or `{"query": "bodies"}` ([Reading the design](#reading-the-design)). Resolves to the answer; rejects with the reason in words. |
 | `mitcad.setProgress(progress)` | Records where the user is: `{"step": 3, "steps": 8}` (`steps` may be left out) or `{"done": true}` ([Progress](#progress)). Resolves to the progress recorded. |
 | `mitcad.place(side)` | Moves the pane: `"left"`, `"right"` or `"centre"` (`"center"` too) ([Placement](#placement)). Resolves to `{"place": <side>}` as the move starts; rejects any other side. |
@@ -289,6 +293,34 @@ let next = 0;
 mitcad.on("step_done", () => { if (++next < steps.length) mitcad.startStep(steps[next]); });
 mitcad.on("step_left", event => console.log("mitcad:tutorial:left " + event.reason));
 mitcad.openDesign("designs/start.mitcad").then(() => mitcad.startStep(steps[0]));
+</script>
+```
+
+### Light and dark pages
+
+`mitcad.state().theme` is `light` or `dark`: MitCad's theme as its
+window shows it at that moment, whatever Preferences › Display › Theme
+says (System follows the desktop's light or dark appearance; Light and
+Dark hold whatever the desktop's is). A page reads it when it loads and
+styles itself to match. Each call answers anew, so a page that is
+already open sees a change of the Theme setting the next time it asks
+(at its next step, say). The 3D view's background is a setting of its
+own and does not change the answer. A MitCad without the field gives
+no `theme`; a page then keeps its default look.
+
+```html
+<style>
+  body { background: #ffffff; color: #1f2024; }
+  body.dark { background: #1f2024; color: #e8e9eb; }
+</style>
+<script>
+function matchTheme() {
+  return mitcad.state().then(state => {
+    document.body.classList.toggle("dark", state.theme === "dark");
+  });
+}
+matchTheme();                                // on load
+mitcad.on("step_done", () => matchTheme());  // and again at each step
 </script>
 ```
 
@@ -481,15 +513,43 @@ and `Guide: step <id> callout placed beside its target again`.
 |---|---|
 | `id` | The step's name, echoed in its events. Default `step`. |
 | `text` | The callout's text, at most 400 characters. Required. |
-| `target` | One of: `{"command": <id>}` (its button where one is shown; the ids are in [app/COMMANDS.md](../app/COMMANDS.md)), `{"input": <key>}` (an input of the open command's panel, by the key ui_state lists), `{"browser": <name>}` (a Browser row by its name), `{"view": true}` or `{"view": <kind or kinds>}` (the 3D view, picks of those kinds), `{"workspace_selector": true}` (the toolbar's workspace selector), `{"workspace": <name>}` (a workspace by its name: its entry in the selector's list while the list is open, else the selector), `{"tab": <name>}` (a toolbar tab by its name; another workspace's tab: the selector), `{"timeline": true}` (the timeline, a place to point at), `{"plane": <plane>}` (the view, where the plane to sketch on is picked; only that plane takes a sketch during the step, [Sketch input steps](#sketch-input-steps)), `{"field": <key>}` (a drawing tool's value box, such as a rectangle's `width`, while the tool shows it), `{"entity": <reference>}` (one exact curve, point, profile, face, edge, vertex or body of the design, outlined where the view shows it; [Exact entity steps](#exact-entity-steps)). |
+| `target` | One of: `{"command": <id>}` (its button where one is shown; the ids are in [app/COMMANDS.md](../app/COMMANDS.md)), `{"input": <key>}` (an input of the open command's panel, by the key ui_state lists), `{"browser": <name>}` (a Browser row by its name), `{"view": true}` or `{"view": <kind or kinds>}` (the 3D view, picks of those kinds), `{"workspace_selector": true}` (the toolbar's workspace selector), `{"workspace": <name>}` (a workspace by its name: its entry in the selector's list while the list is open, else the selector), `{"tab": <name>}` (a toolbar tab by its name; another workspace's tab: the selector), `{"timeline": true}` (the timeline, a place to point at), `{"plane": <plane>}` (the view, where the plane to sketch on is picked; only that plane takes a sketch during the step, [Sketch input steps](#sketch-input-steps)), `{"field": <key>}` (a drawing tool's value box, such as a rectangle's `width`, while the tool shows it), `{"entity": <reference>}` (one exact curve, point, profile, face, edge, vertex or body of the design, outlined where the view shows it; [Exact entity steps](#exact-entity-steps)), `{"panel_button": "ok"}` (the open panel's OK, Close in a panel that only shows something, where the layout shown has it; [Holding OK](#holding-ok)). |
 | `done` | What completes the step, one of: `{"command": <id>}` (the command finished with OK, or an action ran), `{"started": <id>}` (its panel opened), `{"input": <key>, "value": <text>}` (the value typed into the open panel's input, and left for a moment; a length's "mm" may be left out), `{"pick": true}` or `{"pick": <kind or kinds>}` (a new pick of those kinds; with an `entity` target, a fresh pick of that entity), `{"pick": <reference>}` (a fresh pick of that exact entity; [Exact entity steps](#exact-entity-steps)), `{"mode": <mode>}` (the window is in that mode: `idle`, `pick_plane`, `sketch`, `command`; a sketch opened is `sketch`, a sketch finished `idle`), `{"navigate": <action>}` (the user orbited, panned or zoomed the view: `orbit`, `pan`, `zoom`; see [Navigation steps](#navigation-steps)), `{"opened": "workspace_selector"}` (the selector's list opened), `{"chosen": <workspace>}` (the workspace shown, with the selector's list closed: at once when it is shown already as the step starts, else once the user chose it), `{"activated": <tab>}` (the tab shown: at once when it is shown already), `{"plane": <plane>}` (a sketch made on that plane), `{"point": <place or places, or [x, y]>}` (the next point of a sketch's drawing tool placed there), `{"field": <key>, "value": <text>}` (the value typed into the drawing tool's value box); the last three are in [Sketch input steps](#sketch-input-steps). `{"tool_entered": <id>}` (that interactive tool on, by its command id, or `selection`: none on) and `{"tool_left": <id>, "outcome": <outcome>, "in": <mode>}` (that tool off; `outcome` and `in` are optional) are in [Tool steps](#tool-steps). Optional: a step without `done` stays until the page ends it (`mitcad.endStep()`, a page's Continue), Escape or Leave Tutorial. |
 | `allow` | More command ids the step allows. A tutorial from another source than MitCad's public repository cannot name an outward command here or as its target ([What a page cannot do](#what-a-page-cannot-do)). |
 | `navigation` | View navigation: the wheel, the mouse buttons and keys the navigation scheme binds, the orientation cube, and the camera commands (`view.home`, `view.fit`, the standard views, the projection, the arrow keys' turns `view.turn_left`, `view.turn_right`, `view.turn_up`, `view.turn_down`). Default `true`; a `navigate` step needs it. |
 | `hold` | `true`: once the step is done, the input stays held while the page shows what comes next ([After a step with hold](#after-a-step-with-hold)). Default `false`. |
+| `holdCommit` | `true`: while the step is shown, the open panel's OK and Enter are held until the page has checked the panel and releases them ([Holding OK](#holding-ok)). Default `false`. |
 
 The kinds of picks are `face`, `edge`, `vertex`, `body`, `profile`,
 `sketch_curve`, `sketch_point`, `plane`, `axis`, `point`, `component`,
 `sketch`, `feature`.
+
+### A panel's input out of view
+
+An `input` target is the input's own control as the panel's page shows it
+(mitcad#3801), a choice's icon button too: the outline and a
+demonstration are on the part of the control in view, and while the
+control is scrolled out of the page's view, hidden by the panel (a field
+of another choice) or not in the panel at all, the step has no target:
+the outline and a demonstration wait, and the callout with the step's
+text stays. They never land on what lies under the input's place, such as
+the timeline below a long panel in a low window.
+
+When the step starts, or the first moment after that the panel shows the
+input, MitCad scrolls the panel's page once, as little as it takes, to
+bring the input into view (logged `Panel <command> input <key> scrolled
+into view`). After that the learner's own scrolling stands: scrolled away
+again, the outline goes (`Guide: step <id> target not shown`) and comes
+back when the input is in view again. An input the panel hides or does
+not have never scrolls the page. MitCad's UI test
+`tools/ui-guide-input-view-test.sh` checks this on Extrude's Operation in
+the Floating and the Docked layout, and the ctest
+`app.ui-<platform>-tutorials-input-hint` (`tools/ui-tutorials-test.py
+input-hint`, mitcad#3841) checks a tutorial page's demonstration there in
+both layouts: it plays on Operation once the step has brought the field
+into view, waits with no frame drawn (and does not end) while the learner
+has scrolled the field out of the page's view, and plays on the field again
+when it is scrolled back.
 
 ### The toolbar's places
 
@@ -543,6 +603,14 @@ While a step is shown:
   hears it (`held`, [Events](#events)).
   The toolbars, the menus, the open panel, dialogs and the tutorial pane
   stay free, in each of the pane's places.
+- A step that asks to select a Browser row (`{"browser": <name>}` with a
+  `pick` done) holds back a left press or double-click on that row's
+  **Show** eye, in either of its places (Classic or Right), with no panel
+  open, in a sketch and with a command's panel open alike: the eye would
+  hide what the step asks for. The row stays as shown and selected as it
+  was, the step stays, the callout says so and the page hears `held` with
+  the place `browser`. A click on the row's name, a pick in the view and
+  the other rows' eyes stay free.
 - Escape with no command open ends the step (`step_left`, reason
   `escape`); Escape in a popup (a menu, the workspace selector's list)
   closes the popup. The callout's Leave Tutorial, the pane's and Help › Leave
@@ -590,6 +658,108 @@ A MitCad without `hold` refuses a step with it ("A step has no field
 \"hold\""), and one without `releaseHold` has no such function on
 `window.mitcad`: a page that catches the refusal shows the step again
 without it and works with both.
+
+### The open panel
+
+`mitcad.state().panel` (mitcad#3862, GitHub mitcad/Mitcad#1316) is the
+open command panel's inputs, so that a page can check a whole setup at
+once rather than one input a step:
+
+```js
+// Extrude with Extent Distance (some of its inputs):
+{command: "solid.extrude", inputs: {profiles: 1, direction: "one_side", extent: "distance", distance: "30 mm", operation: "cut"}}
+```
+
+- Each input the panel shows now, by the key `ui_state` lists (as an
+  `input` target names it). An input the panel hides is left out:
+  Extrude's `distance` is there while Extent is Distance and goes with
+  Extent All, where it has no effect.
+- A value is its quantity: a length in mm whatever the design's unit
+  (`"30 mm"`), an angle in degrees (`"45 deg"`), a plain number for a
+  count or a factor; null while the value does not evaluate. It is the
+  value the panel computes with, also for a value typed as an expression.
+- A choice is the choice's id, as the command's own list has it
+  (`operation`: `new_body`, `join`, `cut`, `intersect`; `extent`:
+  `distance`, `through_all`, ...); a list made from the design or from
+  files (a parameter's, a component's or a material's name) is left
+  out. The labels the panel shows (Join, Cut, All) are in
+  [app/COMMANDS.md](../app/COMMANDS.md).
+- A check or a flip is `true` or `false`, a selection how many items it
+  holds. A text input, a list of rows and a note are left out.
+
+`panel` is null with no panel open, once its panel closed, and while the
+window does not hold the tutorial's own design. The values are those the
+panel has taken: a value typed is taken at once, or once the model is
+free while a preview computes; a held OK's `commit_held` event
+([Holding OK](#holding-ok)) waits for a value typed just before it, so
+that it carries what the learner saw.
+
+### Holding OK
+
+A step with `"holdCommit": true` (mitcad#3862) holds the open panel's
+confirmation while the step is shown, so that a wrong setup never makes
+a feature that the learner then has to undo:
+
+- OK, Enter (Return), a Shift-click on OK and Ctrl+Enter in a text box
+  are held, in the Floating and the Docked layout and in the macOS
+  native panel alike; nothing is made and nothing waits to be made after
+  a preview or a value still being taken. The design and its undo
+  history stay as they were. The callout says that OK waits while the
+  tutorial checks the panel, and the page gets a `commit_held` event with
+  the panel's inputs (`panel`, as `mitcad.state().panel`), the command
+  and the attempt's number in the step ([Events](#events)): it can say
+  what is still wrong ("Choose Cut as the Operation").
+- The panel's inputs, its preview, Cancel and Esc stay free. A panel
+  that only shows something (Measure's Close) closes as before.
+- `mitcad.releaseHold()` lets that panel's next OK through: the attempts
+  held before are dropped (none of them is made now), and the next OK or
+  Enter goes through the command's own checks as always. The release is
+  for the panel open now; nothing is made by the release itself.
+- The hold is the step's and its panel's. Cancel or OK closing the panel
+  clears a held attempt and a release (a `commit_hold_cleared` event); a
+  panel opened again during the step is held again. The step's end
+  (done, `mitcad.endStep()`, another step, Escape, Leave Tutorial, the
+  tutorial closed) ends the hold.
+- `mitcad.state().guide` has `commit_hold` during such a step:
+  `holding` (OK held, no attempt yet), `held` (an attempt held since),
+  `released`, and `commit_attempts`.
+
+A step's target may be the panel's OK itself: `{"panel_button": "ok"}`
+outlines OK where the layout shown has it, following the panel as the
+window is resized, and places the callout beside the whole panel, so
+that it covers neither OK nor the inputs and Cancel the learner still
+uses.
+
+One step that asks for a whole Extrude setup:
+
+```js
+const step = {id: "cut", text: "Set Distance to 30 mm, Operation to Cut and Extent to All, then click OK.",
+              target: {panel_button: "ok"}, holdCommit: true, done: {command: "solid.extrude"}};
+let distanceChecked = false, released = false;
+mitcad.startStep(step);
+// Distance is shown only while Extent is Distance: note it then.
+setInterval(() => mitcad.state().then(({panel}) => {
+  if (!panel || panel.command !== "solid.extrude") return;
+  const inputs = panel.inputs;
+  if (inputs.extent === "distance" && inputs.distance === "30 mm") distanceChecked = true;
+  if (distanceChecked && inputs.extent === "through_all" && inputs.operation === "cut" && !released) {
+    released = true;
+    mitcad.releaseHold();          // the learner's next OK makes the cut
+  }
+}), 400);
+mitcad.on("commit_held", event => {
+  if (event.panel.inputs.operation !== "cut") showHint("Choose Cut as the Operation, then click OK.");
+});
+mitcad.on("commit_hold_cleared", () => { distanceChecked = false; released = false; });
+```
+
+The log has `Guide: step <id> OK of <command> held (attempt <n>)`,
+`Guide: step <id> OK released (released)` and `Guide: step <id> OK hold
+cleared (cancel)` (or `(ok)`). The ctest
+`app.ui-<platform>-tutorials-hold-commit` (`tools/ui-tutorials-test.py
+hold-commit`) checks this example's case in the Floating and the Docked
+layout. A MitCad without it refuses the step ("A step has no field
+\"holdCommit\"").
 
 ### Navigation steps
 
@@ -845,6 +1015,8 @@ id) and `sequence` (one per step started).
 | `demonstration_ended` | `reason`: `played` (its plays ended), `stopped` (by the page), `replaced` (by another demonstration), `step` (the step was done or left; before its `step_done` or `step_left`). |
 | `target_missing` | `entity`: the exact entity of the step (as the step gave it) that the design does not have now; the step stays ([Exact entity steps](#exact-entity-steps)). |
 | `target_found` | `entity`: the same entity, in the design again after a `target_missing` (an undo). |
+| `commit_held` | A held OK during a step with `holdCommit` ([Holding OK](#holding-ok)): `command` (the panel's command id), `attempt` (its number in the step), `panel` (the panel's inputs as `mitcad.state().panel`, null outside the tutorial's own design). |
+| `commit_hold_cleared` | The panel of a held attempt or a release closed: `command`, `reason` (`cancel` or `ok`); the step stays and holds the next panel. |
 
 `refused`, `held` and `mismatch` are when a user tried something else: a
 page may show its help at once then, and after a delay of its own while
@@ -898,8 +1070,10 @@ The pictures are drawn only over the target's rectangle and 64 pixels
 around it (mitcad#2615): a picture, or the part of it, outside that is
 not shown, so that a page cannot cover or relabel another control.
 
-A target that is not shown (a Browser row scrolled away, a panel closed)
-hides the demonstration until it is shown again. The guide's state
+A target that is not shown (a Browser row scrolled away, a panel closed,
+a panel's input scrolled out of the panel's view, [A panel's input out of
+view](#a-panels-input-out-of-view)) hides the demonstration until it is
+shown again. The guide's state
 (`mitcad.state().guide`) has the target's rectangle, `target` (`x`, `y`,
 `width`, `height` in pixels of the design's window), for a page that
 sizes its pictures to it, and `demonstrating`.
@@ -982,7 +1156,10 @@ F4 held:
   the Trackpad schemes it pans, orbits with one key and zooms with
   another (with the macOS default, Option and a two-finger slide orbits:
   `{"input": "slide", "modifiers": ["alt"]}`), with Custom as the user set
-  it, in the other schemes every slide zooms; then a `slide` of three
+  it, in the other schemes every slide zooms, but in the default scheme on
+  Windows and Linux the plain slide pans (`pan` lists it; MitCad pans with
+  it where it recognizes the touchpad, and a slide it cannot tell from a
+  wheel's zooms, mitcad#3794); then a `slide` of three
   fingers (`"fingers": 3`) where the user set the Three-finger scroll row
   and the platform delivers it (mitcad#3398; it is not in the first form
   below); `pinch`, two fingers moved apart or together, which zooms
@@ -1002,9 +1179,11 @@ the pages that read it: the same gestures as the scheme's table has them,
 `input` `left`, `middle`, `right`, `scroll` (the wheel and the
 two-finger slide alike), `move` (the pointer moved with every button
 up), `middle+right` (the middle and the right button held together and
-dragged) or `middle+right-tap` (the middle button dragged after a tap of
-the right one while it was held), in the order left, middle, right,
-scroll, move, then F4, then the two of the middle and the right button.
+dragged), `middle+right-tap` (the middle button dragged after a tap of
+the right one while it was held) or `left+right` (the left and the right
+button held together and dragged, which only a Custom table binds), in
+the order left, middle, right, scroll, move, then F4, then the two of the
+middle and the right button, then the left and the right one.
 In `mouse` they come after the F4 drag, before the wheel. A new page
 reads `mouse` and `trackpad`: with a trackpad scheme the first form's
 `scroll` is the slide, while the wheel still zooms.

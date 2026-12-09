@@ -35,6 +35,11 @@ QString label(const Choices& choices, const QString& value);
 // The same as the panel shows it, for a text the user reads (translated in
 // the context Choice, mitcad#2737: framework/Language.hpp, choiceText).
 QString shownLabel(const Choices& choices, const QString& value);
+// The choices with their labels as the panel shows a fixed list's
+// (choiceText), for a list of the command's own words that follows other
+// inputs (InputDef::withChoices): the panel shows such a list's labels as
+// they are given (mitcad#3938). Not for names the user gave.
+Choices shownChoices(Choices choices);
 QString number(double value);
 QString degrees(double radians);
 

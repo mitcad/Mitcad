@@ -6,7 +6,10 @@
 // from the body there, gives the body the features' faces give: the foot
 // roundings stay tangent to the plate, no rounding is worked out again.
 
+#include <algorithm>
 #include <cmath>
+#include <optional>
+#include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -16,8 +19,10 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <GProp_GProps.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
@@ -231,6 +236,92 @@ void test_nothing_changed() {
   CHECK(same.added.empty() && same.removed.empty());
 }
 
+double area_of_face(const TopoDS_Shape& face) {
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(face, props);
+  return props.Mass();
+}
+
+// How many faces of `shape` have the area, to the integrals' noise (1e-7;
+// a rounding cut out of the body only to the kernel's tolerance was 9e-5
+// smaller).
+int faces_of_area(const Shape& shape, double area) {
+  int found = 0;
+  for (int i = 0; i < shape.face_count(); ++i) {
+    if (std::abs(area_of_face(shape.face(i)) - area) <= 1e-7 * std::max(1.0, area)) {
+      ++found;
+    }
+  }
+  return found;
+}
+
+// (mitcad#3815) The added material is the features' own faces: every face
+// of the pin but the disc it stands on has the area of a face of `after`
+// exactly (the foot's rounding, which leaves the plate tangentially, too),
+// and the disc is the hole the pin left in the plate's top.
+void test_added_material_is_the_features_own_faces() {
+  const Shape before = plate();
+  const Shape after = pinned(before);
+  const FeatureChanges changes = feature_changes(before, after);
+  CHECK(changes.added.size() == 1);
+  if (changes.added.size() != 1) {
+    return;
+  }
+  const Shape& pin = *changes.added.front().solid;
+  CHECK(valid(pin));
+  int own = 0;
+  int disc = 0;
+  for (int i = 0; i < pin.face_count(); ++i) {
+    const double area = area_of_face(pin.face(i));
+    if (faces_of_area(after, area) == 1) {
+      ++own;
+    } else if (std::abs(area - kPi * 25.0) <= 1e-6 * kPi * 25.0) {
+      ++disc;
+    }
+  }
+  CHECK(disc == 1);
+  CHECK(own == pin.face_count() - 1);
+}
+
+// (mitcad#3815) Copies of the pin glued onto the body that has the first:
+// the body's faces gain the pin's four, twice, each copy's face with the
+// area of the pin's (the foot's roundings as the features made them), and
+// the volumes add up. A tool that reaches into the body is not glued.
+void test_copies_glued_onto_the_body() {
+  const Shape before = plate();
+  const Shape after = pinned(before);
+  const FeatureChanges changes = feature_changes(before, after);
+  CHECK(changes.added.size() == 1);
+  if (changes.added.size() != 1) {
+    return;
+  }
+  const Shape& pin = *changes.added.front().solid;
+  const ShapePtr second = moved(pin, 20, 0, "F9:inst1");
+  const ShapePtr third = moved(pin, 40, 0, "F9:inst2");
+  const ShapePtr both = unite({second.get(), third.get()});
+  const std::optional<BooleanResult> glued = glued_join(after, *both);
+  CHECK(glued.has_value());
+  if (!glued || glued->pieces.size() != 1) {
+    CHECK(false);
+    return;
+  }
+  CHECK(glued->touched == std::vector<bool>{true});
+  const Shape& result = *glued->pieces.front().shape;
+  CHECK(valid(result));
+  CHECK_NEAR(volume(result), volume(after) + 2.0 * volume(pin));
+  CHECK(result.face_count() == after.face_count() + 8);
+  for (int i = 0; i < pin.face_count(); ++i) {
+    const double area = area_of_face(pin.face(i));
+    if (faces_of_area(after, area) == 1) {
+      // The pin's own face and its two copies'.
+      CHECK(faces_of_area(result, area) == 3);
+    }
+  }
+  // Sunk 2 mm into the plate: material in common, not glued.
+  const Shape sunk(BRepPrimAPI_MakeBox(gp_Pnt(50, 30, 3), gp_Pnt(55, 35, 8)).Shape());
+  CHECK(!glued_join(after, sunk).has_value());
+}
+
 void test_a_hole_filled_adds_material() {
   // The bodies the other way round: the hole's material is what `after`
   // has more, nothing is removed.
@@ -249,6 +340,8 @@ void face_copy_tests() {
   guarded("face copy: removed", test_removed_material_is_the_hole_with_its_chamfer);
   guarded("face copy: nothing changed", test_nothing_changed);
   guarded("face copy: a hole filled", test_a_hole_filled_adds_material);
+  guarded("face copy: added of the features' own faces", test_added_material_is_the_features_own_faces);
+  guarded("face copy: copies glued", test_copies_glued_onto_the_body);
 }
 
 } // namespace test

@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Printable Circle (mitcad#3791, GitHub mitcad/Mitcad#1305) through the
+# real UI: found by its caption in the command search, placed as Center
+# Diameter Circle is (the center, a typed Diameter of 12 mm, Tab, a typed
+# Cap Angle of 120 degrees), it makes the arc and its two flanks [c1, c2,
+# c3] with the Diameter (d1) and Cap Angle (d2) as driving dimensions and
+# one profile, in one undo step that undo takes back whole and redo brings
+# again. The wrapper replaces ENTER_SKETCH with the frontend's ordinary
+# timeline activation of the empty F1 of the fixture. Clicks and moves
+# stay within x -20..-10, y 10 mm, on the grid and clear of the axes.
+# Run by tools/ui-sketch-printable-circle-test.sh (Linux).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+expect-profiles 0
+capture-undo-depth baseline
+
+command tools.search
+focus-widget commandSearchInput
+type 'Printable Circle'
+expect-command-search 'Printable Circle' sketch.circle_printable
+mark
+key Return
+expect-log '^Command search chose sketch.circle_printable$'
+sketch-click -20 10
+sketch-move -10 10
+type 12
+expect-sketch-field-dimension diameter diameter 12
+key Tab
+type 120
+expect-sketch-field-dimension angle angle 2.0943951023931953
+mark
+key Return
+wait-log '^Added printable circle, diameter 12 mm, cap angle 120 deg at \(-20, 10\) \[c1, c2, c3\]$'
+key Escape
+expect-model-parameter d1 12 model
+expect-model-parameter d2 2.0943951023931953 model
+expect-profiles 1
+expect-undo-depth ${baseline} 1
+command edit.undo
+expect-undo-depth ${baseline} 0
+expect-model-parameter d1 absent model
+expect-model-parameter d2 absent model
+expect-profiles 0
+command edit.redo
+expect-undo-depth ${baseline} 1
+expect-model-parameter d1 12 model
+expect-model-parameter d2 2.0943951023931953 model
+expect-profiles 1
+screenshot '${MITCAD_TEST_WORK}/printable-circle.png'
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'not added|TestDriver: FAIL'

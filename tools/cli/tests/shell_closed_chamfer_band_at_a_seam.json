@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3844 (port patch 3844, after mitcad#3725): a 1000 mm extrusion of a closed periodic spline, its single top edge chamfered 128 across the top and 64 down the side (the chamfer band one closed face, its seam at the side's seam), then Shell 77 inside with no face removed. The kernel's enlarged offset of the band had two boundary edges in place of its seam, the sections crossing it ran open between two vertices or were lost, and the offset failed. Now the Shell is done."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [{"type": "point", "at": [1200.0, 0.0], "fixed": true, "id": "p1"}, {"type": "point", "at": [909.0, 606.0], "fixed": true, "id": "p2"}, {"type": "point", "at": [0.0, 720.0], "fixed": true, "id": "p3"}, {"type": "point", "at": [-909.0, 606.0], "fixed": true, "id": "p4"}, {"type": "point", "at": [-1200.0, 0.0], "fixed": true, "id": "p5"}, {"type": "point", "at": [-789.0, -526.0], "fixed": true, "id": "p6"}, {"type": "point", "at": [-0.0, -880.0], "fixed": true, "id": "p7"}, {"type": "point", "at": [789.0, -526.0], "fixed": true, "id": "p8"}, {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "closed": true, "id": "c9"}]}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}], "extent": {"type": "distance", "distance": 1000.0}, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "chamfer", "body": "F2.b0", "sets": [{"edges": ["E{F2:end(r{c9})|F2:side(c9)}"], "size": {"type": "two_distances", "distance1": 128.0, "distance2": 64.0}, "reference_face": "F2:end(r{c9})"}]}},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F2.b0"}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "shell", "body": "F2.b0", "faces": [], "inside": 77.0, "outside": 0}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F2.b0"}}
+]

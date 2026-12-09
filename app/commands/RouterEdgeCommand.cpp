@@ -94,7 +94,9 @@ QJsonArray libraryBits(const CommandContext& context) {
 }
 
 Choices bitChoices(const CommandState& state) {
-  Choices choices{{kTyped, QStringLiteral("Sizes Typed Here")}};
+  // In the interface language: the panel shows this list as it is
+  // (mitcad#3938); the library's bits under their names.
+  Choices choices{{kTyped, QCoreApplication::translate("Choice", "Sizes Typed Here")}};
   for (const QJsonValue& value : state.object(kBits).value(kBits).toArray()) {
     choices.append({str(value.toObject(), "key"), str(value.toObject(), "label")});
   }
