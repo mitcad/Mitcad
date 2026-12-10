@@ -82,6 +82,7 @@ QVector<Part> partsOf(const QJsonObject& component) {
   part.partNumber = text(component, "part_number");
   part.supplierUrl = text(component, "supplier_url");
   part.build = component.value(QStringLiteral("build")).toObject();
+  part.mounts = component.value(QStringLiteral("mounts"));
   if (part.name.isEmpty()) {
     part.name = part.designation.isEmpty() ? part.component : part.designation;
   }

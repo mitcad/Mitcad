@@ -285,7 +285,7 @@ fn a_trays_grid_follows_its_parameters_and_its_dividers_stay_on_their_slots() {
     assert_eq!(preview["grid"]["cells"], json!([4, 2]), "{preview}");
     let error = b.place([30.0, 10.0, 5.0]).unwrap_err();
     assert!(
-        error.contains("the cell (1, 0) of Tray:1's grid is taken by Divider:1"),
+        error.contains("the cell (2, 1) of Tray:1's grid is taken by Divider:1"),
         "{error}"
     );
     let last = b.place([70.0, 10.0, 5.0]).unwrap();

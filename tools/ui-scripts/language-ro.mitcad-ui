@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Romanian ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: ro [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Acasă Solide Suprafețe 'Piese din tablă' Ansamblu Fabricație 'Imprimare 3D' Laser CNC Gestionare
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Preferințe$'
+qt-choice preferencesLanguage 'Română'
+expect-widget-property preferencesLanguage currentText 'Română'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Preferințe$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error o operație nu există$' 10

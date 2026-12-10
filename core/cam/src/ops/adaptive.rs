@@ -227,6 +227,21 @@ pub fn engagement_of_depth(depth: f64, radius: f64) -> f64 {
 const MAX_NODES: usize = 6_000_000;
 /// The grid the fronts aim at, in nodes, on large pockets.
 const SOFT_NODES: f64 = 1_500_000.0;
+/// Where the deepest nodes of a part reach farther than this many grid
+/// steps from their middle, they are a line (a rectangle's, a slot's), and
+/// a pocket is planned from the line's middle and from its end, the
+/// quicker kept.
+const LINE_STEPS: f64 = 4.0;
+/// The rapid rate (mm/min) the planner times toolpaths at, to keep the
+/// quicker of two: the machine's own is not known here.
+const PLAN_RAPID: f64 = 5000.0;
+/// Which of a line of deepest nodes a part starts at
+/// ([`plan_pocket`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Start {
+    Middle,
+    End,
+}
 /// A value no distance reaches: outside the area.
 const BIG: f64 = 1e18;
 /// Stock Contours' refusal where a way down would land on uncut stock
@@ -703,7 +718,8 @@ struct Grid {
 const OUTSIDE: usize = usize::MAX;
 const UNLABELLED: usize = usize::MAX - 1;
 
-const STEPS: [(i64, i64); 16] = [
+/// The steps to a node's eight neighbours.
+const NEIGHBOURS: [(i64, i64); 8] = [
     (1, 0),
     (-1, 0),
     (0, 1),
@@ -712,14 +728,6 @@ const STEPS: [(i64, i64); 16] = [
     (1, -1),
     (-1, 1),
     (-1, -1),
-    (2, 1),
-    (2, -1),
-    (-2, 1),
-    (-2, -1),
-    (1, 2),
-    (-1, 2),
-    (1, -2),
-    (-1, -2),
 ];
 
 impl Grid {
@@ -809,46 +817,136 @@ impl Grid {
     }
 
     /// The shortest distances within part `c` from the sources (a node
-    /// and its starting distance), by steps to the sixteen nearest
-    /// directions (within a few percent of the straight distance, never
-    /// less). A step only passes between nodes of the part.
-    fn distances(&self, c: usize, sources: &[(usize, f64)]) -> Vec<f64> {
-        let mut d = vec![f64::INFINITY; self.comp.len()];
+    /// and its starting distance), the same in every direction.
+    ///
+    /// Each node is reached from an anchor it sees: a source, or a node
+    /// on a corner the way bends round. Its distance is the anchor's plus
+    /// the straight line to it, so that the levels round a source are
+    /// circles, not polygons of the grid's directions. A node takes a
+    /// neighbour's anchor when the node a step from it towards the anchor
+    /// is in the part and reached as straight from that anchor (it sees
+    /// it); where that node is outside, or reached round a corner, the way
+    /// to the anchor is blocked, and the node is anchored on the neighbour
+    /// it comes from instead, so that the way bends there. The sight is
+    /// judged on the nodes, so a way may graze a corner by under a grid
+    /// step. A step only passes between nodes of the part (a diagonal one
+    /// only past two of its nodes).
+    fn distances(&self, c: usize, sources: &[(usize, f64)]) -> (Vec<f64>, Vec<usize>) {
+        let len = self.comp.len();
+        let mut d = vec![f64::INFINITY; len];
+        let mut anchor = vec![usize::MAX; len];
+        let mut done = vec![false; len];
         let mut heap = BinaryHeap::new();
         for &(n, v) in sources {
             if self.comp[n] == c && v < d[n] {
                 d[n] = v;
-                heap.push(Reverse((v.to_bits(), n)));
+                heap.push(Reverse((v.to_bits(), n, n)));
             }
         }
-        while let Some(Reverse((bits, n))) = heap.pop() {
-            let v = f64::from_bits(bits);
-            if v > d[n] {
+        let ij = |n: usize| ((n % self.nx) as i64, (n / self.nx) as i64);
+        let length = |a: usize, b: usize| {
+            let (pa, pb) = (self.pos(a), self.pos(b));
+            (pa[0] - pb[0]).hypot(pa[1] - pb[1])
+        };
+        // The step from node `n` to its neighbour `dx, dy` away passes
+        // within the part.
+        let passes = |n: usize, dx: i64, dy: i64| {
+            let (i, j) = ij(n);
+            self.in_comp(i + dx, j + dy, c)
+                && (dx == 0
+                    || dy == 0
+                    || (self.in_comp(i + dx, j, c) && self.in_comp(i, j + dy, c)))
+        };
+        // Slack for anchors that reach a node about as near as another.
+        let slack = 0.05 * self.h;
+        // Node `t` sees `a` (a finished node): straight from a neighbour,
+        // or through the node a step from `t` towards `a`, finished and
+        // reached about as straight from `a`.
+        let sees = |t: usize, a: usize, d: &[f64], done: &[bool]| {
+            if a == t {
+                return true;
+            }
+            let (pt, pa) = (self.pos(t), self.pos(a));
+            let dist = (pa[0] - pt[0]).hypot(pa[1] - pt[1]);
+            let (ti, tj) = ij(t);
+            let q = if dist <= 1.5 * self.h {
+                a
+            } else {
+                let fx = (pt[0] + self.h * (pa[0] - pt[0]) / dist - self.x0) / self.h;
+                let fy = (pt[1] + self.h * (pa[1] - pt[1]) / dist - self.y0) / self.h;
+                match self.node(fx.round() as i64, fy.round() as i64) {
+                    Some(q) => q,
+                    None => return false,
+                }
+            };
+            let (qi, qj) = ij(q);
+            let (dx, dy) = (qi - ti, qj - tj);
+            if dx.abs() > 1 || dy.abs() > 1 || !passes(t, dx, dy) {
+                return false;
+            }
+            q == a || (done[q] && d[q] <= d[a] + length(q, a) + slack)
+        };
+        while let Some(Reverse((bits, t, a))) = heap.pop() {
+            if done[t] {
                 continue;
             }
-            let (i, j) = ((n % self.nx) as i64, (n / self.nx) as i64);
-            for (dx, dy) in STEPS {
-                if !self.in_comp(i + dx, j + dy, c) {
+            if !sees(t, a, &d, &done) {
+                // Blocked: from the finished neighbours instead, each by
+                // its anchor where `t` sees it, else anchored on it.
+                let mut best: Option<(f64, usize)> = None;
+                for (dx, dy) in NEIGHBOURS {
+                    let (i, j) = ij(t);
+                    let Some(n) = self.node(i + dx, j + dy) else {
+                        continue;
+                    };
+                    if !done[n] || !passes(t, dx, dy) {
+                        continue;
+                    }
+                    let k = if sees(t, anchor[n], &d, &done) {
+                        anchor[n]
+                    } else {
+                        n
+                    };
+                    let v = d[k] + length(t, k);
+                    if best.is_none_or(|(b, _)| v < b) {
+                        best = Some((v, k));
+                    }
+                }
+                if let Some((v, k)) = best {
+                    d[t] = v;
+                    heap.push(Reverse((v.to_bits(), t, k)));
+                } else {
+                    d[t] = f64::INFINITY;
+                }
+                continue;
+            }
+            let v = f64::from_bits(bits);
+            d[t] = v;
+            anchor[t] = a;
+            done[t] = true;
+            for (dx, dy) in NEIGHBOURS {
+                if !passes(t, dx, dy) {
                     continue;
                 }
-                let passes = match (dx.abs(), dy.abs()) {
-                    (1, 1) => self.in_comp(i + dx, j, c) && self.in_comp(i, j + dy, c),
-                    (2, 1) => self.in_comp(i + dx / 2, j, c) && self.in_comp(i + dx / 2, j + dy, c),
-                    (1, 2) => self.in_comp(i, j + dy / 2, c) && self.in_comp(i + dx, j + dy / 2, c),
-                    _ => true,
-                };
-                if !passes {
+                let (i, j) = ij(t);
+                let m = self.node(i + dx, j + dy).expect("a node of the part");
+                if done[m] {
                     continue;
                 }
-                let t = self.node(i + dx, j + dy).expect("a node of the part");
-                let nv = v + self.h * ((dx * dx + dy * dy) as f64).sqrt();
-                if nv < d[t] {
-                    d[t] = nv;
-                    heap.push(Reverse((nv.to_bits(), t)));
+                let nv = d[a] + length(m, a);
+                if nv < d[m] {
+                    d[m] = nv;
+                    heap.push(Reverse((nv.to_bits(), m, a)));
                 }
             }
         }
-        d
+        for n in 0..len {
+            if !done[n] {
+                d[n] = f64::INFINITY;
+                anchor[n] = usize::MAX;
+            }
+        }
+        (d, anchor)
     }
 
     /// The distance at `p` from the nodes of part `c` round it, `None`
@@ -878,11 +976,21 @@ impl Grid {
         (weight > 1e-12).then_some(sum / weight)
     }
 
-    /// The new stretches of the level line `rho` of part `c`'s distances:
-    /// its fronts, and the stretches along the part's edge that were
-    /// beyond the level `prev`. Each runs with the inside (`d <= rho`) on
-    /// its left; `true` for a closed one (its last point is its first).
-    fn level_runs(&self, d: &[f64], c: usize, rho: f64, prev: f64) -> Vec<(Vec<[f64; 2]>, bool)> {
+    /// The new stretches of the level line `rho` of part `c`'s distances
+    /// (with their nodes' `anchor`s, as [`Grid::distances`] gives them;
+    /// the grid is over `area`): its fronts, and the stretches along the
+    /// part's edge that were beyond the level `prev`. Each runs with the
+    /// inside (`d <= rho`) on its left; `true` for a closed one (its last
+    /// point is its first).
+    fn level_runs(
+        &self,
+        d: &[f64],
+        anchor: &[usize],
+        area: &Area,
+        c: usize,
+        rho: f64,
+        prev: f64,
+    ) -> Vec<(Vec<[f64; 2]>, bool)> {
         let val = |n: usize| {
             if self.comp[n] == c && d[n].is_finite() {
                 d[n]
@@ -892,14 +1000,56 @@ impl Grid {
         };
         let nx = self.nx;
         // The point on an edge (2 n: from node n to its right, 2 n + 1:
-        // to the node above) where the values pass `rho`.
+        // to the node above) where the values pass `rho`. Where one end is
+        // outside the part, the distance goes on past the inside end, from
+        // its anchor, as far as the edge of the area (found by halving):
+        // the level comes out where it is, not on the inside node, a grid
+        // step short of the edge in steps.
         let edge_point = |e: usize| {
             let a = e / 2;
             let b = if e.is_multiple_of(2) { a + 1 } else { a + nx };
             let (va, vb) = (val(a), val(b));
-            let t = ((rho - va) / (vb - va)).clamp(0.0, 1.0);
             let (pa, pb) = (self.pos(a), self.pos(b));
-            [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t]
+            let at = |t: f64| [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t];
+            let outside = (vb >= BIG / 2.0) != (va >= BIG / 2.0);
+            if !outside {
+                return at(((rho - va) / (vb - va)).clamp(0.0, 1.0));
+            }
+            // From the inside end `pi` towards the outside one `po`.
+            let (ni, vi, pi, po) = if va < BIG / 2.0 {
+                (a, va, pa, pb)
+            } else {
+                (b, vb, pb, pa)
+            };
+            let k = anchor[ni];
+            let reach = if k == usize::MAX {
+                0.0
+            } else {
+                let pk = self.pos(k);
+                let vo = d[k] + (po[0] - pk[0]).hypot(po[1] - pk[1]);
+                if vo > vi {
+                    ((rho - vi) / (vo - vi)).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                }
+            };
+            let along = |t: f64| [pi[0] + (po[0] - pi[0]) * t, pi[1] + (po[1] - pi[1]) * t];
+            // The edge of the area between the two ends, from inside.
+            let (mut lo, mut hi) = (0.0, 1.0);
+            if reach > 0.0 && area.contains(along(reach)) {
+                lo = reach;
+            } else if reach > 0.0 {
+                for _ in 0..16 {
+                    let mid = 0.5 * (lo + hi);
+                    if area.contains(along(mid)) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                lo = lo.min(reach);
+            }
+            along(lo)
         };
         struct Piece {
             from: usize,
@@ -1680,13 +1830,23 @@ fn no_helix_fits(min: f64, fits: f64, at: [f64; 3]) -> CamError {
 /// end, and in a channel narrower than the tool the material across is
 /// wider than the way the tool center can go, so there the fronts come
 /// closer together.
+///
+/// Each part starts at its deepest node (the farthest from its edge);
+/// where the deepest nodes are a line (a rectangle, a slot, a channel),
+/// `start` says which of them, and the answer's flag says a part had such
+/// a line.
 fn plan_pocket(
     op: &PocketOp,
     tool: &Tool,
     room: Room,
     e: f64,
     floor: &Floor,
-) -> Result<Vec<Run>, CamError> {
+    start: Start,
+) -> Result<(Vec<Run>, bool), CamError> {
+    // Kept for a plan again without cutting back (`start` names a point
+    // below).
+    let from = start;
+    let mut long_line = false;
     let wall = room.clear;
     let r = tool.radius();
     let mut sim = Sim::new(&op.region, r, floor.z, true);
@@ -1765,12 +1925,40 @@ fn plan_pocket(
             let air: Vec<[f64; 2]> = air_nodes.iter().map(|&n| grid.pos(n)).collect();
             let open = !air.is_empty();
             let edge: Vec<(usize, f64)> = grid.boundary(c).into_iter().map(|n| (n, 0.0)).collect();
-            let from_edge = grid.distances(c, &edge);
-            let Some(seed) = (0..grid.comp.len())
+            let (from_edge, _) = grid.distances(c, &edge);
+            let Some(deepest) = (0..grid.comp.len())
                 .filter(|&n| grid.comp[n] == c && from_edge[n].is_finite())
-                .max_by(|&a, &b| from_edge[a].total_cmp(&from_edge[b]))
+                .map(|n| from_edge[n])
+                .max_by(f64::total_cmp)
             else {
                 continue;
+            };
+            // The start among the deepest nodes (within half a grid step
+            // of the deepest): their middle (the node nearest their mean)
+            // or, where they are a line, its end (the node farthest from
+            // it). The first deepest node would start anywhere along the
+            // line, as the part lies on the grid.
+            let top: Vec<usize> = (0..grid.comp.len())
+                .filter(|&n| grid.comp[n] == c && from_edge[n] >= deepest - 0.5 * h)
+                .collect();
+            let mean = top.iter().fold([0.0, 0.0], |acc, &n| {
+                let p = grid.pos(n);
+                [acc[0] + p[0], acc[1] + p[1]]
+            });
+            let mean = [mean[0] / top.len() as f64, mean[1] / top.len() as f64];
+            let from_mean = |n: usize| dist2(grid.pos(n), mean);
+            let line = top.iter().map(|&n| from_mean(n)).fold(0.0, f64::max) > LINE_STEPS * h;
+            // From outside the stock the fronts grow from the air, not
+            // from here: nothing to try again from the line's end.
+            long_line |= line && air.is_empty();
+            let seed = if line && start == Start::End {
+                *top.iter()
+                    .max_by(|&&a, &&b| from_mean(a).total_cmp(&from_mean(b)))
+                    .expect("the deepest node")
+            } else {
+                *top.iter()
+                    .min_by(|&&a, &&b| from_mean(a).total_cmp(&from_mean(b)))
+                    .expect("the deepest node")
             };
             let m = grid.pos(seed);
             let spare = (path::region_distance(room.region, m) - wall)
@@ -1823,7 +2011,7 @@ fn plan_pocket(
             if sources.is_empty() {
                 sources.push((seed, 0.0));
             }
-            let d = grid.distances(c, &sources);
+            let (d, anchor) = grid.distances(c, &sources);
             let dmax = (0..d.len())
                 .filter(|&n| grid.comp[n] == c && d[n].is_finite())
                 .map(|n| d[n])
@@ -1898,7 +2086,7 @@ fn plan_pocket(
             let ring_at = |rho: f64, prev: f64, mut cur: [f64; 2], mut first: bool| {
                 let mut out: Vec<Run> = Vec::new();
                 let mut ring: Vec<(Vec<[f64; 2]>, bool)> = grid
-                    .level_runs(&d, c, rho, prev)
+                    .level_runs(&d, &anchor, &area, c, rho, prev)
                     .into_iter()
                     .map(|(pts, closed)| {
                         let pts = if closed {
@@ -2201,7 +2389,7 @@ fn plan_pocket(
                         both_ways: false,
                         ..*floor
                     };
-                    return plan_pocket(op, tool, room, e, &forward);
+                    return plan_pocket(op, tool, room, e, &forward, from);
                 }
                 let cut = Run {
                     link: Link::Feed,
@@ -2214,7 +2402,7 @@ fn plan_pocket(
             pos = simulate(&mut replay, &runs[i..=i], pos, i > 0, floor);
         }
     }
-    Ok(runs)
+    Ok((runs, long_line))
 }
 
 /// The toolpath of a pocket cleared adaptively.
@@ -2387,11 +2575,34 @@ fn adaptive_in(
     // Up to 8 tries, each a smaller step: from a large engagement 4 did
     // not get small enough for a slot barely wider than the tool.
     for _ in 0..8 {
-        let runs = plan_pocket(op, tool, room, e, &floor)?;
-        let path = emit(&runs, &levels, op.depths.top, &cuts);
-        match engagement(&path, &op.region, r, levels[0]) {
-            Some(max) if max > a.max_engagement => e *= 0.7,
-            _ => {
+        // From the middle of the deepest nodes; where they are a line in
+        // a part, from its end too, the quicker kept (in a slot from the
+        // middle the fronts go both ways and the tool crosses the slot
+        // between their ends at every ring; in a rectangle the middle is
+        // the quicker). Each within the engagement.
+        let within = |runs: Vec<Run>| {
+            let path = emit(&runs, &levels, op.depths.top, &cuts);
+            match engagement(&path, &op.region, r, levels[0]) {
+                Some(max) if max > a.max_engagement => None,
+                _ => Some((runs, path)),
+            }
+        };
+        let (runs, line) = plan_pocket(op, tool, room, e, &floor, Start::Middle)?;
+        let mut best = within(runs);
+        if line {
+            let (runs, _) = plan_pocket(op, tool, room, e, &floor, Start::End)?;
+            if let Some((runs, path)) = within(runs) {
+                let quicker = best
+                    .as_ref()
+                    .is_none_or(|(_, b)| path.duration(PLAN_RAPID) < b.duration(PLAN_RAPID));
+                if quicker {
+                    best = Some((runs, path));
+                }
+            }
+        }
+        match best {
+            None => e *= 0.7,
+            Some((runs, path)) => {
                 // From outside the stock the tool never comes down onto
                 // it (each level's ways down are the first's).
                 if air.is_some()
@@ -2837,8 +3048,9 @@ mod tests {
         // (11 since a stretch of the measure ends at a lift: the path is
         // shorter and quicker than with the 7 before; 15 since the fronts
         // come closer to the walls, as quick: they split nearer the
-        // island.)
-        assert!(lifts <= 16, "{lifts} lifts");
+        // island; 18 since the distances are the same in every direction
+        // and the fronts round: 2 % shorter, as quick.)
+        assert!(lifts <= 18, "{lifts} lifts");
         // It comes down by a helix, never by a plunge into the floor.
         assert!(
             p.moves
@@ -3062,7 +3274,15 @@ mod tests {
             both_ways: false,
             lifts: false,
         };
-        let runs = plan_pocket(&op, &tool, room, a.radial_depth(r) * 0.9, &floor).unwrap();
+        let (runs, _) = plan_pocket(
+            &op,
+            &tool,
+            room,
+            a.radial_depth(r) * 0.9,
+            &floor,
+            Start::Middle,
+        )
+        .unwrap();
         let p = emit(&runs, &levels, op.depths.top, &cuts);
         let e = engagement(&p, &region, r, -4.0).unwrap();
         assert!(e <= 20.0, "engagement {e}");
@@ -3609,8 +3829,16 @@ mod tests {
                         both_ways: true,
                         lifts: lift > 0.0,
                     };
-                    let runs =
-                        plan_pocket(&o, &tool, room, a.radial_depth(r) * 0.9, &floor).unwrap();
+                    let runs = plan_pocket(
+                        &o,
+                        &tool,
+                        room,
+                        a.radial_depth(r) * 0.9,
+                        &floor,
+                        Start::Middle,
+                    )
+                    .unwrap()
+                    .0;
                     let quiet = quiet_links(&runs, -4.0, 0.0, &cuts, &region, r);
                     for (i, run) in runs.iter().enumerate().filter(|(_, run)| run.back) {
                         assert_eq!(run.link, Link::Feed, "{case}: front {i}");
@@ -3926,5 +4154,155 @@ mod tests {
         let read: Adaptive =
             serde_json::from_value(serde_json::json!({"min_cutting_radius": 2.0})).unwrap();
         assert_eq!(read, set);
+    }
+
+    /// The grid of `region` at step `h`, its first part labelled.
+    fn grid_of(region: &Region, h: f64) -> (Grid, Area) {
+        let area = Area::of_shape(&region_shape(region));
+        let mut grid = Grid::new(&area, h).unwrap();
+        assert_eq!(grid.label(), 1);
+        (grid, area)
+    }
+
+    /// The node nearest `p`.
+    fn node_at(grid: &Grid, p: [f64; 2]) -> usize {
+        (0..grid.comp.len())
+            .min_by(|&a, &b| dist2(grid.pos(a), p).total_cmp(&dist2(grid.pos(b), p)))
+            .unwrap()
+    }
+
+    /// The distances are the same in every direction: from one node in
+    /// the open they are the straight distances (the rings round it are
+    /// circles, not the 16-sided polygons of steps in 16 directions, up to
+    /// 2.5 % too long between them), and round an island the way bends
+    /// round it: two tangents and the arc between, within a grid step.
+    #[test]
+    fn the_distances_are_straight_in_the_open_and_bend_round_an_island() {
+        let h = 0.5;
+        let open = Region::new(Contour::rectangle([-50.0, -50.0], [50.0, 50.0]), vec![]);
+        let (grid, _) = grid_of(&open, h);
+        let s = node_at(&grid, [0.0, 0.0]);
+        let (d, _) = grid.distances(0, &[(s, 0.0)]);
+        let mut worst: f64 = 0.0;
+        for n in (0..d.len()).filter(|&n| grid.comp[n] == 0) {
+            worst = worst.max((d[n] - dist2(grid.pos(n), grid.pos(s))).abs());
+        }
+        assert!(worst < 1e-9, "off the straight distance by {worst}");
+
+        let island = Region::new(
+            Contour::rectangle([-50.0, -50.0], [50.0, 50.0]),
+            vec![Contour::circle([0.0, 0.0], 10.0)],
+        );
+        let (grid, _) = grid_of(&island, h);
+        let s = node_at(&grid, [-30.0, 0.0]);
+        let (d, _) = grid.distances(0, &[(s, 0.0)]);
+        let t = node_at(&grid, [30.0, 0.0]);
+        // Tangent, arc, tangent; the straight line goes through the island.
+        let tangent = (30.0f64 * 30.0 - 10.0 * 10.0).sqrt();
+        let round = 2.0 * tangent + 10.0 * (PI - 2.0 * (10.0f64 / 30.0).acos());
+        assert!(
+            (d[t] - round).abs() < h,
+            "{} round the island, not {round}",
+            d[t]
+        );
+        // Off to the side, where the island does not hide the source, it
+        // is the straight distance again.
+        let side = node_at(&grid, [30.0, 40.0]);
+        let straight = dist2(grid.pos(side), grid.pos(s));
+        assert!(
+            (d[side] - straight).abs() < 1e-9,
+            "{} not {straight}",
+            d[side]
+        );
+        // Never shorter than the way round, by more than a grid step.
+        for n in (0..d.len()).filter(|&n| grid.comp[n] == 0) {
+            assert!(d[n] >= dist2(grid.pos(n), grid.pos(s)) - 1e-9);
+        }
+    }
+
+    /// A ring of the distances from a node is a circle, its last one
+    /// along the area's edge too: where a cell reaches outside the area
+    /// the level is found past the inside node, as far as the edge, not
+    /// left on the node a grid step short of it in steps.
+    #[test]
+    fn a_ring_is_a_circle_up_to_the_edge_of_the_area() {
+        let h = 0.5;
+        let region = Region::new(Contour::circle([0.0, 0.0], 40.0), vec![]);
+        let (grid, area) = grid_of(&region, h);
+        let s = node_at(&grid, [0.0, 0.0]);
+        let m = grid.pos(s);
+        let (d, anchor) = grid.distances(0, &[(s, 0.0)]);
+        for rho in [10.0, 25.0, 39.8] {
+            let runs = grid.level_runs(&d, &anchor, &area, 0, rho, 0.0);
+            assert!(!runs.is_empty());
+            for (pts, _) in runs {
+                for p in pts {
+                    assert!(area.contains(p) || dist2(p, [0.0, 0.0]) <= 40.0 + 1e-6);
+                    let off = (dist2(p, m) - rho).abs();
+                    // Linear between nodes on a circle of radius rho: the
+                    // sag of a grid step's chord.
+                    assert!(
+                        off < h * h / rho + 1e-6,
+                        "{p:?} off the ring {rho} by {off}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// In a rectangle the deepest nodes are a line along its middle: the
+    /// clearing starts in the middle of it, wherever the grid's nodes
+    /// fall, not at one end of it (which end hung on how the part lay on
+    /// the machine, and from there the far end took far longer).
+    #[test]
+    fn a_rectangle_is_cleared_from_its_middle() {
+        let tool = Tool::flat_end_mill(1, 10.0);
+        for (lo, hi) in [
+            ([-35.0, -25.0], [35.0, 25.0]),
+            ([-35.3, -25.1], [34.7, 24.9]),
+        ] {
+            let region = Region::new(Contour::rectangle(lo, hi), vec![]);
+            let o = pocket_op(region.clone(), 45.0);
+            let p = adaptive_pocket(&o, &tool, o.adaptive.as_ref().unwrap()).unwrap();
+            let middle = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+            let helix = p
+                .moves
+                .iter()
+                .find_map(|m| match m {
+                    Move::Arc { to, center, .. } if to[2] < -1e-9 => Some(*center),
+                    _ => None,
+                })
+                .expect("a helix");
+            assert!(
+                dist2(helix, middle) < 1.0,
+                "the helix at {helix:?}, the middle at {middle:?}"
+            );
+        }
+    }
+
+    /// A slot barely wider than the tool is cleared from one end: from
+    /// the middle of its deepest line the fronts went both ways and the
+    /// tool crossed the slot between their ends at every ring (4000 mm of
+    /// travel in place of 600). Planned from the line's middle and from
+    /// its end, the quicker is kept; at 0 and 45 degrees.
+    #[test]
+    fn a_slot_barely_wider_than_the_tool_is_cleared_from_one_end() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        for angle in [0.0f64, 45.0] {
+            let (s, c) = angle.to_radians().sin_cos();
+            let at = |x: f64, y: f64, bulge: f64| Vertex::new(c * x - s * y, s * x + c * y, bulge);
+            let slot = Contour::closed(vec![
+                at(26.9, -3.1, 1.0),
+                at(26.9, 3.1, 0.0),
+                at(-26.9, 3.1, 1.0),
+                at(-26.9, -3.1, 0.0),
+            ]);
+            let region = Region::new(slot, vec![]);
+            let o = pocket_op(region.clone(), 45.0);
+            let p = adaptive_pocket(&o, &tool, o.adaptive.as_ref().unwrap()).unwrap();
+            assert!(p.cut_length() < 900.0, "{angle}°: {} mm", p.cut_length());
+            assert!(engagement(&p, &region, 3.0, -4.0).unwrap() <= 45.0);
+            assert_no_gouge(&region, 3.0, &p, 0.0);
+        }
     }
 }

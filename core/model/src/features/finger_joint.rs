@@ -693,6 +693,7 @@ fn oriented<K: Kernel>(
                                 end: SideEnd::Distance(2.0 * reach),
                                 taper: 0.0,
                                 thin: None,
+                                walls: None,
                             },
                             side2: None,
                         })
@@ -880,6 +881,7 @@ fn extended<K: Kernel>(
                 end: SideEnd::Distance(slab.thickness),
                 taper: 0.0,
                 thin: None,
+                walls: None,
             },
             side2: None,
         })
@@ -991,6 +993,7 @@ pub(super) fn box_shape<K: Kernel>(
                 end: SideEnd::Distance(max[2] - min[2]),
                 taper: 0.0,
                 thin: None,
+                walls: None,
             },
             side2: None,
         })

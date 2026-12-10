@@ -10,7 +10,9 @@
 #      insert, no choices), a 1 x 1 bin on cell (2, 1), a 2 x 1 bin turned
 #      90 degrees refused on (2, 0) and (2, 1) (one is taken) and placed on
 #      (0, 0) and (0, 1), a 1 x 1 bin on (1, 0); saved, the bins where their
-#      cells are.
+#      cells are. The steps name the cells counted from 0; the app's
+#      messages (Inspect, the taken-cell error) count them from 1, as the
+#      card does, so cell (2, 1) of a step is "cell (3, 2)" in the log.
 #      With MITCAD_GRIDFINITY_LIBRARY (a library of a ready-made model from
 #      the test files, its grid and foot frames defined) its foot part on
 #      its grid part too; skipped without.
@@ -152,7 +154,7 @@ save() {
 insert() {
   ui_mark
   ui_step "Insert from Library"            ui_command "Insert from Library"
-  ui_focus_dialog '^Browse Components$'
+  ui_focus_dialog '^Insert from Library$'
   ui_step "search $1"                      xdotool type --delay 40 "$1"
   ui_expect_new "Library search '$1': 1 components" "the search finds it"
   ui_expect_new "Library browser selected $2: version " "the part selected"
@@ -176,7 +178,7 @@ echo "--- 0. Library Sources: the synthetic parts' library only"
 ui_mark
 ui_step "Library Sources (command search)" ui_command "Library Sources"
 ui_focus_dialog '^Library Sources$'
-ui_step "remove the defaults (Alt+R twice)" eval 'ui_key alt+r; ui_sync; ui_key alt+r'
+ui_step "remove the default (Alt+R)"       ui_key alt+r
 ui_step "Add URL (Alt+A)"                  ui_key alt+a
 ui_focus_dialog '^Add Library$'
 ui_step "the folder"                       eval 'ui_type_text "$LIB"; ui_key Return'
@@ -228,12 +230,12 @@ ui_expect_new "Place Part Bin 1x1 from test-mounts v1.0.0 (" "Place Part with th
 ui_expect_new ": frames foot (on a grid, fixed)" "the bin's foot frame"
 ui_mark
 ui_step "click cell (2, 1)"                ui_click_pick "$(cell "${CELLS[5]}")"
-ui_expect_new "Inspect Place Component: place part Bin 1x1: frame foot (foot), rigid joint, on Baseplate:1, cell (2, 1)" \
+ui_expect_new "Inspect Place Component: place part Bin 1x1: frame foot (foot), rigid joint, on Baseplate:1, cell (3, 2)" \
   "the foot snaps to the cell clicked" 20
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed part Bin 1x1 (linked) from test-mounts v1.0.0 (" "the bin placed" 30
-ui_expect_new "by its frame foot on Baseplate:1, cell (2, 1): rigid joint" "on its cell, a rigid joint"
+ui_expect_new "by its frame foot on Baseplate:1, cell (3, 2): rigid joint" "on its cell, a rigid joint"
 BIN1=$(bodies_of 'Placed part Bin 1x1')
 ui_step "close (Escape)"                   ui_key Escape
 
@@ -241,11 +243,12 @@ insert "Bin 2x1" test-mounts/bin2x1
 ui_step "Rotate 90"                        ui_type_in "Panel Place Component input rotate" "90"
 ui_mark
 ui_step "click cell (2, 0)"                ui_click_pick "$(cell "${CELLS[2]}")"
-ui_expect_new "the cell (2, 1) of Baseplate:1's grid is taken by Bin 1x1:1" \
+ui_expect_new "the cell (3, 2) of Baseplate:1's grid is taken by Bin 1x1:1" \
   "a taken cell is refused with who stands there" 20
 ui_mark
 ui_step "click cell (0, 1)"                ui_click_pick "$(cell "${CELLS[3]}")"
-ui_expect_new "on Baseplate:1, cells (0, 0) and (0, 1)" "turned, it takes two cells along Y" 20
+ui_expect_new "on Baseplate:1, cells 1" "turned, it takes two cells along Y" 20
+ui_expect_new "2 of column 1; grid zones" "the two cells of the first column, its zones drawn" 20
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed part Bin 2x1 (linked) from test-mounts" "the long bin placed" 30
@@ -255,7 +258,7 @@ ui_step "close (Escape)"                   ui_key Escape
 insert "Bin 1x1" test-mounts/bin1x1
 ui_mark
 ui_step "click cell (1, 0)"                ui_click_pick "$(cell "${CELLS[1]}")"
-ui_expect_new "on Baseplate:1, cell (1, 0)" "a free cell" 20
+ui_expect_new "on Baseplate:1, cell (2, 1)" "a free cell" 20
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed part Bin 1x1 (linked) from test-mounts" "the second bin placed" 30
@@ -292,7 +295,7 @@ print(first("grid").replace(" ", "_"), first("foot").replace(" ", "_"))' "$MITCA
   ui_focus_main
   ui_mark
   ui_step "Insert from Library"            ui_command "Insert from Library"
-  ui_focus_dialog '^Browse Components$'
+  ui_focus_dialog '^Insert from Library$'
   ui_step "search $GRID_NAME"              xdotool type --delay 40 "$GRID_NAME"
   ui_step "a copy (Alt+P), Insert (Alt+I)" eval 'ui_key alt+p; ui_sync; ui_key alt+i'
   ui_focus_main
@@ -304,7 +307,7 @@ print(first("grid").replace(" ", "_"), first("foot").replace(" ", "_"))' "$MITCA
   ui_step "close (Escape)"                 ui_key Escape
   ui_mark
   ui_step "Insert from Library"            ui_command "Insert from Library"
-  ui_focus_dialog '^Browse Components$'
+  ui_focus_dialog '^Insert from Library$'
   ui_step "search $FOOT_NAME"              xdotool type --delay 40 "$FOOT_NAME"
   ui_step "Insert (Alt+I)"                 ui_key alt+i
   ui_focus_main
@@ -395,7 +398,7 @@ ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 ui_mark
 ui_step "Insert from Library"              ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "search Screw M8"                  xdotool type --delay 40 "Screw M8"
 ui_expect_new "Library browser selected my-screws/screw-m8" "the own screw"
 ui_step "Insert (Alt+I)"                   ui_key alt+i
@@ -491,7 +494,7 @@ ui_step "select the rim ($RIM)"            ui_click_pick "$RIM at"
 ui_expect_new "Selected: 1 edge" "the hole's rim selected"
 ui_mark
 ui_step "Insert from Library"              ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "search 4762"                      xdotool type --delay 40 "4762"
 ui_expect_new "Library search '4762': 1 components" "the search finds the screw"
 ui_expect_new "Library browser selected mitcad-parts/iso4762: version v1.0.0 (" "the generated screw"

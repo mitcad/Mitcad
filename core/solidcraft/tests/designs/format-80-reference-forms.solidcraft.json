@@ -102,10 +102,10 @@
           {"id": "l2", "type": "line", "a": 3, "b": 4}
         ],
         "offsets": [
-          {"id": "o1", "sources": ["l1"], "outputs": ["l2"], "distance": 2.0}
+          {"sources": [["l1", true]], "outputs": ["l2"], "distance": 2.0, "closed": false}
         ],
         "constraints": [
-          {"id": "k3", "type": "offset_distance", "output": "o1", "value": 2.0, "driven": true}
+          {"id": "k3", "type": "offset_distance", "output": "l2", "value": 2.0, "driven": true}
         ]
       }
     }

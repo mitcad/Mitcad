@@ -739,6 +739,19 @@ else()
 endif()
 target_compile_definitions(mitcad PRIVATE
   MITCAD_GUIDE_URL="https://github.com/mitcad/Mitcad/blob/${mitcad_guide_ref}/docs/user-guide.md")
+# The guide's translations (mitcad#4011): docs/user-guide.<code>.md, opened
+# instead in that interface language (framework/UserGuide.hpp), the English
+# guide otherwise. Their codes, comma separated.
+file(GLOB mitcad_guide_translations CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../docs/user-guide.*.md")
+set(mitcad_guide_languages "")
+foreach(guide IN LISTS mitcad_guide_translations)
+  get_filename_component(guide_name "${guide}" NAME)
+  string(REGEX REPLACE "^user-guide\\.(.+)\\.md$" "\\1" guide_code "${guide_name}")
+  list(APPEND mitcad_guide_languages "${guide_code}")
+endforeach()
+list(SORT mitcad_guide_languages)
+string(REPLACE ";" "," mitcad_guide_languages "${mitcad_guide_languages}")
+target_compile_definitions(mitcad PRIVATE MITCAD_GUIDE_LANGUAGES="${mitcad_guide_languages}")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # Mitcad's own functions by name in crash reports' stacks
   # (backtrace_symbols reads the dynamic symbol table): only the symbols
@@ -2616,8 +2629,22 @@ target_sources(mitcad PRIVATE
 target_sources(mitcad PRIVATE
   cam/CamMachinesDialog.cpp
   cam/CamMachinesDialog.hpp
+  cam/CamToolEditor.cpp
+  cam/CamToolEditor.hpp
+  cam/CamLibrariesDialog.cpp
+  cam/CamLibrariesDialog.hpp
+  cam/CamLibraryPick.cpp
+  cam/CamLibraryPick.hpp
+  cam/CamToolLibraryDialog.cpp
+  cam/CamToolLibraryDialog.hpp
   cam/CamManualCode.cpp
   cam/CamManualCode.hpp
+  cam/CamPlayback.cpp
+  cam/CamPlayback.hpp
+  cam/CamToolSolid.cpp
+  cam/CamToolSolid.hpp
+  cam/CamPlayerDock.cpp
+  cam/CamPlayerDock.hpp
   cam/CamSimulateDialog.cpp
   cam/CamSimulateDialog.hpp
   cam/CamToolpaths.cpp
@@ -2629,9 +2656,11 @@ target_sources(mitcad PRIVATE
 target_sources(mitcad PRIVATE
   cam/CamStock.cpp
   cam/CamStock.hpp
+  cam/MainWindowCamPlayer.cpp
   cam/MainWindowCamStock.cpp
   cam/MainWindowCamTurning.cpp
-  view/CamStockOverlay.cpp)
+  view/CamStockOverlay.cpp
+  view/CamToolSolidOverlay.cpp)
 # The cutters a milling operation's panel offers and starts with
 # (mitcad#2590): the ones its toolpath's generator takes.
 target_sources(mitcad PRIVATE cam/CamToolFit.cpp cam/CamToolFit.hpp)
@@ -3084,10 +3113,12 @@ target_sources(mitcad PRIVATE
   files/StartCommunity.cpp
   files/StartCommunity.hpp)
 # Insert from Community (mitcad#2360, app/COMMANDS.md "Insert from
-# Community"): Browse Components' MitCad Cloud tab of the Community's
+# Community"): a window of its own (mitcad#4070) of the Community's
 # published parts, a part fetched into the cache of Community parts and
 # inserted linked with its license and attribution in its properties.
 target_sources(mitcad PRIVATE
+  cloud/CommunityInsertDialog.cpp
+  cloud/CommunityInsertDialog.hpp
   cloud/CommunityPart.cpp
   cloud/CommunityPart.hpp
   cloud/CommunityPicker.cpp
@@ -3455,10 +3486,13 @@ target_sources(mitcad PRIVATE files/IamMissingFiles.cpp files/IamMissingFiles.hp
 # app/COMMANDS.md "Library Manager"): the Community library of MitCad Cloud
 # as plain data (read by the unit test cloud_library_data), the tree
 # placement picker, the manager with its Submit dialog, and the window's
-# commands with a Community component fetched and inserted.
+# commands.
 target_sources(mitcad PRIVATE cloud/CloudLibraryData.cpp cloud/CloudLibraryData.hpp library/GroupPicker.cpp
                library/GroupPicker.hpp library/LibraryManager.cpp library/LibraryManager.hpp
                files/MainWindowLibraryManager.cpp)
+# Insert from Library's Community components (mitcad#4070): their pictures
+# before the library is fetched, kept on this computer (Qt Network).
+target_sources(mitcad PRIVATE cloud/LibraryPreviews.cpp cloud/LibraryPreviews.hpp)
 # Options on tool cards (mitcad#2778, app/COMMANDS.md "Edit Options"): Edit
 # Options as a command panel with a live preview, opened by the Browser's
 # gear and Edit Options…, and a configurable part's options on Place
@@ -4064,3 +4098,32 @@ target_sources(mitcad PRIVATE commands/SymmetryCheck.cpp commands/SymmetryCheck.
 # controls"): dragged with the left button they pan or zoom the view about
 # the free area's middle, in every mouse mapping.
 target_sources(mitcad PRIVATE OcctViewerCubeNavigate.cpp)
+
+# Print Regions on 3D Print's Prepare group (mitcad#3837, app/COMMANDS.md
+# "Print Regions"): areas of a body picked by angle, height, lasso and brush
+# for multicolour printing, or split into closed pieces.
+target_sources(mitcad PRIVATE commands/PrintRegionsCommands.cpp)
+
+# The search once the typing pauses (mitcad#3997, app/COMMANDS-2.md
+# "Component picker"): Browse Components' and the component picker's search
+# field; read by the unit test typing_pause.
+target_sources(mitcad PRIVATE library/TypingPause.cpp library/TypingPause.hpp)
+
+# The 3D mouse's Orbit center Selection (mitcad#4007, GitHub
+# mitcad/Mitcad#1359, docs/user-guide.md "3D mouse"): Object mode turns about
+# the selected faces, edges, points, bodies and components (their centre in
+# view/SpaceMouseOrbitCenter.hpp, read by the unit test
+# space_mouse_orbit_center).
+target_sources(mitcad PRIVATE MainWindowSpaceMouseOrbit.cpp view/SpaceMouseOrbitCenter.hpp)
+
+# The newest finished render of a design window (mitcad#4089, GitHub
+# mitcad/Mitcad#1420, docs/rendering.md "Final render"): Render Image and
+# the Render workspace's Output stage share it, so Save… in either writes
+# the newest render; read by the unit test last_render.
+target_sources(mitcad PRIVATE render/LastRender.cpp render/LastRender.hpp)
+
+# The tooltips of the 3D view and the Browser's rows (mitcad#4105, GitHub
+# mitcad/Mitcad#1418, app/COMMANDS.md "Tooltips of the 3D view"): kept while
+# the pointer stays on the hovered item and never in the way of a click; read
+# by the unit test view_tooltip.
+target_sources(mitcad PRIVATE view/ViewToolTip.cpp view/ViewToolTip.hpp)

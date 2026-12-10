@@ -7,8 +7,10 @@
 // cylinder of lines, a lathe's sub-spindle as lines in the edges' color
 // (mitcad#2405), its zones and its turret too (mitcad#2412). Nothing of it
 // is picked.
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -63,7 +65,9 @@ LineLook lookOf(Look look) {
   case Look::Stale:
     return {ColorRole::HiddenEdge, Aspect_TOL_DOT, 1.0};
   case Look::Current:
-    return {ColorRole::SelectLine, Aspect_TOL_SOLID, 2.5};
+    // The selected operation's cuts: the selection's colour at the cuts'
+    // width (S4b; 2.5 made a dense toolpath one blob).
+    return {ColorRole::SelectLine, Aspect_TOL_SOLID, 1.5};
   case Look::CurrentRapid:
     return {ColorRole::SelectLine, Aspect_TOL_DASH, 1.5};
   case Look::Profile:
@@ -75,6 +79,12 @@ LineLook lookOf(Look look) {
     // mitcad#3017) as the fourth input's violet, apart from the cuts'
     // teal and the plunges' orange; no status hue.
     return {ColorRole::Input4, Aspect_TOL_SOLID, 1.5};
+  case Look::CurrentEntry:
+    // The selected operation's plunges and ramps keep their colours, a
+    // little wider, drawn after its cuts (S4b).
+    return {ColorRole::Input2, Aspect_TOL_SOLID, 2.0};
+  case Look::CurrentRamp:
+    return {ColorRole::Input4, Aspect_TOL_SOLID, 2.0};
   }
   return {ColorRole::PreviewTarget, Aspect_TOL_SOLID, 1.5};
 }
@@ -118,11 +128,44 @@ std::vector<float> toolLines(const cam::ToolpathScene::Tool& tool) {
   return out;
 }
 
+// The programmed point as a cross of three lines through the tip, about
+// half the tool's diameter long (at least 3 mm).
+std::vector<float> pointLines(const cam::ToolpathScene::Tool& tool) {
+  const double half = std::max(1.5, tool.diameter / 4.0);
+  std::vector<float> out;
+  for (int axis = 0; axis < 3; ++axis) {
+    for (const double side : {-half, half}) {
+      for (int k = 0; k < 3; ++k) {
+        out.push_back(static_cast<float>(tool.tip[static_cast<std::size_t>(k)] + (k == axis ? side : 0.0)));
+      }
+    }
+  }
+  return out;
+}
+
 class CamToolpaths : public AIS_InteractiveObject {
 public:
   CamToolpaths(cam::ToolpathScene scene, bool dark) : m_scene(std::move(scene)), m_dark(dark) {}
 
   bool AcceptDisplayMode(const int mode) const override { return mode == 0; }
+
+  // Whether it draws these groups in this background (S4d: the lines
+  // stay while only the tool moves).
+  bool draws(const std::vector<cam::ToolpathScene::Group>& groups, bool dark) const {
+    if (dark != m_dark || groups.size() != m_scene.groups.size()) {
+      return false;
+    }
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+      const cam::ToolpathScene::Group& a = groups[g];
+      const cam::ToolpathScene::Group& b = m_scene.groups[g];
+      if (a.look != b.look || a.segments.size() != b.segments.size() ||
+          (!a.segments.empty() &&
+           std::memcmp(a.segments.data(), b.segments.data(), a.segments.size() * sizeof(float)) != 0)) {
+        return false;
+      }
+    }
+    return true;
+  }
 
 protected:
   void Compute(const occ::handle<PrsMgr_PresentationManager>&, const occ::handle<Prs3d_Presentation>& presentation,
@@ -134,8 +177,12 @@ protected:
       const LineLook look = lookOf(group.look);
       addLines(presentation, group.segments, viewColor(look.role, m_dark), look.type, look.width);
     }
-    if (m_scene.tool) {
+    if (m_scene.tool && m_scene.tool->lines) {
       addLines(presentation, toolLines(*m_scene.tool), viewColor(ColorRole::Handle, m_dark), Aspect_TOL_SOLID, 2.0);
+    }
+    // The programmed point (S4a): a cross at the tip, over the tool.
+    if (m_scene.tool && m_scene.tool->point) {
+      addLines(presentation, pointLines(*m_scene.tool), viewColor(ColorRole::CamGouge, m_dark), Aspect_TOL_SOLID, 3.0);
     }
     // The machine's parts where they are as the tool cuts (a lathe's
     // sub-spindle, mitcad#2405; its zones and its turret, mitcad#2412), in
@@ -170,17 +217,31 @@ private:
 } // namespace
 
 void OcctViewer::setCamToolpaths(const cam::ToolpathScene& scene) {
-  if (!m_camToolpaths.IsNull()) {
-    m_context->Remove(m_camToolpaths, false);
-    m_camToolpaths.Nullify();
+  // Over the bodies, as the filament change rings are: a toolpath runs on
+  // the faces it cuts and would hide in them.
+  const auto show = [this](occ::handle<AIS_InteractiveObject>& object, cam::ToolpathScene part) {
+    if (!object.IsNull()) {
+      m_context->Remove(object, false);
+      object.Nullify();
+    }
+    if (!part.empty()) {
+      object = new CamToolpaths(std::move(part), m_backgroundDark);
+      m_context->Display(object, 0, -1, false);
+      m_context->SetZLayer(object, Graphic3d_ZLayerId_Topmost);
+    }
+  };
+  // The lines again only when they changed: a frame of Simulate's player
+  // moves the tool alone (S4d).
+  const occ::handle<CamToolpaths> drawn = occ::handle<CamToolpaths>::DownCast(m_camToolpaths);
+  if (drawn.IsNull() || !drawn->draws(scene.groups, m_backgroundDark)) {
+    cam::ToolpathScene lines;
+    lines.groups = scene.groups;
+    show(m_camToolpaths, std::move(lines));
   }
-  if (!scene.empty()) {
-    // Over the bodies, as the filament change rings are: a toolpath runs
-    // on the faces it cuts and would hide in them.
-    m_camToolpaths = new CamToolpaths(scene, m_backgroundDark);
-    m_context->Display(m_camToolpaths, 0, -1, false);
-    m_context->SetZLayer(m_camToolpaths, Graphic3d_ZLayerId_Topmost);
-  }
+  cam::ToolpathScene moving;
+  moving.tool = scene.tool;
+  moving.machine = scene.machine;
+  show(m_camToolpathTool, std::move(moving));
   const QString logged = scene.log();
   if (logged != m_loggedCamToolpaths) {
     m_loggedCamToolpaths = logged;

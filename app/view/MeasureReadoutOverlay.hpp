@@ -107,8 +107,10 @@ private:
   // Where everything is on the view now; updates the kept places.
   Layout layout();
   // The panel row key under a point (a callout's row, else a line), and
-  // the callout there (-1: none).
-  QString hitAt(const QPointF& at, int* callout) const;
+  // the callout there (-1: none); `area`, when given, gets where that hit
+  // is taken (view pixels): the row's or the callout's box with its reach,
+  // where a tooltip of the row stays (mitcad#4105).
+  QString hitAt(const QPointF& at, int* callout, QRectF* area = nullptr) const;
   bool mouse(QEvent* event);
   void hover(const QString& key);
   void copy(const MeasureReadoutRow& row, const QPoint& global);

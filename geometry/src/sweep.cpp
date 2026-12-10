@@ -90,6 +90,7 @@
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 #include <gp_XYZ.hxx>
@@ -537,6 +538,162 @@ std::vector<std::pair<int, TopoDS_Wire>> offset_outlines(const TopoDS_Face& face
       if (index > 0) {
         result.emplace_back(loop_of[static_cast<std::size_t>(index - 1)], outline);
         break;
+      }
+    }
+  }
+  return result;
+}
+
+namespace {
+
+// The planar face rebuilt from its edges' curves as they lie, with no
+// location on it or on any of its edges, each new edge beside the edge of
+// `face` it is made of (`made`). OCCT's offset of a face places the offset
+// of a closed circle edge that carries a location of its own (a body's face
+// does) by that location once more: a disc's top at z = 10 offset to a
+// circle at z = 20, a plate's round hole closing in lifted 5 mm off its
+// top at z = 5, and the prism of such a face is invalid (mitcad#3903).
+// Throws `cannot` when the face cannot be rebuilt.
+TopoDS_Face unlocated(const TopoDS_Face& face, std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>>& made,
+                      const char* cannot) {
+  const TopoDS_Wire outer = BRepTools::OuterWire(face);
+  std::vector<TopoDS_Wire> loops{outer};
+  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+    if (!w.Current().IsSame(outer)) {
+      loops.push_back(TopoDS::Wire(w.Current()));
+    }
+  }
+  BRep_Builder builder;
+  TopoDS_Face result;
+  builder.MakeFace(result, new Geom_Plane(BRepAdaptor_Surface(face, false).Plane()), Precision::Confusion());
+  for (const TopoDS_Wire& loop : loops) {
+    BRepBuilderAPI_MakeWire wire;
+    for (BRepTools_WireExplorer e(loop, face); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = e.Current();
+      double first = 0.0;
+      double last = 0.0;
+      // The curve with the edge's location applied.
+      const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+      if (curve.IsNull()) {
+        throw std::invalid_argument(cannot);
+      }
+      BRepBuilderAPI_MakeEdge maker(curve, first, last);
+      if (!maker.IsDone()) {
+        throw std::invalid_argument(cannot);
+      }
+      const TopoDS_Edge piece = maker.Edge();
+      // The tolerances of the edge and its vertices, so the pieces join as
+      // the edges did.
+      builder.UpdateEdge(piece, BRep_Tool::Tolerance(edge));
+      const TopoDS_Vertex start = TopExp::FirstVertex(edge);
+      const TopoDS_Vertex end = TopExp::LastVertex(edge);
+      if (!start.IsNull()) {
+        builder.UpdateVertex(TopExp::FirstVertex(piece), BRep_Tool::Tolerance(start));
+      }
+      if (!end.IsNull()) {
+        builder.UpdateVertex(TopExp::LastVertex(piece), BRep_Tool::Tolerance(end));
+      }
+      wire.Add(edge.Orientation() == TopAbs_REVERSED ? TopoDS::Edge(piece.Reversed()) : piece);
+      if (!wire.IsDone()) {
+        throw std::invalid_argument(cannot);
+      }
+      made.emplace_back(wire.Edge(), edge);
+    }
+    if (!wire.IsDone()) {
+      throw std::invalid_argument(cannot);
+    }
+    // Forward: the explorer gave the edges as the face runs along them.
+    builder.Add(result, wire.Wire());
+  }
+  return result;
+}
+
+} // namespace
+
+SweepFace offset_sweep_face(const SweepFace& input, double distance) {
+  const char* const split = "the inward profile offset splits the face into separate pieces: use a smaller offset";
+  const char* const cannot = "the profile offset cannot be made at this distance: try a smaller one";
+  // Forward: the same area, its loops as its surface sees them.
+  const TopoDS_Face source = TopoDS::Face(input.face.Oriented(TopAbs_FORWARD));
+  // The area is offset on a copy without locations (`unlocated`).
+  std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>> made;
+  const OffsetArea area = offset_area(unlocated(source, made, cannot), distance, split);
+  const TopoDS_Wire& outer = area.outer;
+  const std::vector<TopoDS_Wire>& holes = area.holes;
+  // The outlines' offset edges, each with the edge of the source face it
+  // comes from.
+  ShapeMap offset_edges;
+  std::vector<TopoDS_Shape> origin;
+  for (int i = 1; i <= area.offset_edges.Extent(); ++i) {
+    const TopoDS_Shape& from = area.origin[static_cast<std::size_t>(i - 1)];
+    for (const auto& [copy, edge] : made) {
+      if (copy.IsSame(from)) {
+        offset_edges.Add(area.offset_edges(i));
+        origin.push_back(edge);
+        break;
+      }
+    }
+  }
+  // The face on the surface of the source (its offset edges carry their 2D
+  // curves there, made exact as a thin wall's band's are), facing as the
+  // source does.
+  BRepBuilderAPI_MakeFace maker(bare(source), oriented(source, outer, true));
+  for (const TopoDS_Wire& hole : holes) {
+    maker.Add(oriented(source, hole, false));
+  }
+  if (!maker.IsDone()) {
+    throw std::invalid_argument(cannot);
+  }
+  SweepFace result{maker.Face(), {}, input.regions};
+  exact_offset_pcurves(result.face);
+  // An offset OCCT made wrongly (an inward one whose holes break through
+  // the outline left as one crossing outline) is refused in words, not
+  // swept into an invalid solid.
+  if (!BRepCheck_Analyzer(result.face).IsValid()) {
+    throw std::invalid_argument(cannot);
+  }
+  const BRepAdaptor_Surface surface(input.face, false);
+  const gp_Dir normal = planar_normal(input.face, surface.Plane());
+  if (planar_normal(result.face, surface.Plane()).Dot(normal) < 0.0) {
+    result.face.Reverse();
+  }
+  // The names each offset edge sweeps: those of the edge it comes from, or
+  // of the edge before it along its outline.
+  const auto names_of = [&](const TopoDS_Shape& edge) {
+    std::vector<std::string> names;
+    const int offset = offset_edges.FindIndex(edge);
+    if (offset > 0) {
+      const TopoDS_Shape& from = origin[static_cast<std::size_t>(offset - 1)];
+      for (const auto& [named, name] : input.edges) {
+        if (named.IsSame(from)) {
+          names.push_back(name);
+        }
+      }
+    }
+    return names;
+  };
+  for (TopExp_Explorer w(result.face, TopAbs_WIRE); w.More(); w.Next()) {
+    std::vector<TopoDS_Edge> edges;
+    std::vector<std::vector<std::string>> names;
+    for (BRepTools_WireExplorer e(TopoDS::Wire(w.Current())); e.More(); e.Next()) {
+      edges.push_back(e.Current());
+      names.push_back(names_of(e.Current()));
+    }
+    const std::size_t count = edges.size();
+    for (std::size_t pass = 0; pass < 2; ++pass) {
+      for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t before = (i + count - 1) % count;
+        if (names[i].empty() && !names[before].empty()) {
+          names[i] = names[before];
+        }
+      }
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+      if (names[i].empty() && !input.edges.empty()) {
+        throw std::invalid_argument(cannot);
+      }
+      for (const std::string& name : names[i]) {
+        result.edges.emplace_back(edges[i], name);
       }
     }
   }

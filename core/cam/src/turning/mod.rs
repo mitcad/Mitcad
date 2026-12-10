@@ -59,6 +59,10 @@ pub mod plunge;
 pub mod insert;
 // A contour from a table of points (a points profile).
 pub mod points;
+// A turning program's stock at any place, and its timeline, for
+// Simulate's player (docs/cam.md "Simulation playback").
+pub mod playback;
+pub mod timeline;
 
 #[cfg(test)]
 mod axes_tests;

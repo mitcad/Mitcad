@@ -247,6 +247,19 @@ QJsonObject sectionView(const QString& drawing, int sheet, const ToolPicks& pick
   // symmetry axis: its one side cut, the other as it is.
   command.insert(QStringLiteral("bounded"), yes(optionValue(tool, options, QStringLiteral("bounded"))) ||
                                                 yes(optionValue(tool, options, QStringLiteral("half"))));
+  // A section view or a cross-section, removed or revolved onto its line
+  // (mitcad#3892); only a cross-section is revolved.
+  const QString placement = optionValue(tool, options, QStringLiteral("placement"));
+  const bool revolved = placement == QStringLiteral("revolved");
+  const QString type = optionValue(tool, options, QStringLiteral("section_type"));
+  if (revolved) {
+    command.insert(QStringLiteral("section_type"), QStringLiteral("cross_section"));
+  } else if (!type.isEmpty()) {
+    command.insert(QStringLiteral("section_type"), type);
+  }
+  if (!placement.isEmpty()) {
+    command.insert(QStringLiteral("placement"), placement);
+  }
   const QString letter = optionValue(tool, options, QStringLiteral("letter")).trimmed();
   if (!letter.isEmpty()) {
     command.insert(QStringLiteral("letter"), letter);
@@ -1032,7 +1045,18 @@ QVector<DrawingToolDef> makeTools() {
   tools.append({QStringLiteral("drawing.section_view"), Text::tr("Section View"), QStringLiteral("drawing-section-view"),
                 Text::tr("Cuts a view along a line drawn on it"), SheetPick::Line,
                 Text::tr("Click the two ends of the section line on a view (Shift: no snap)"),
-                {text(QStringLiteral("letter"), Text::tr("Letter")), check(QStringLiteral("hatch"), Text::tr("Hatching"), true),
+                {text(QStringLiteral("letter"), Text::tr("Letter")),
+                 // A section view or a cross-section (mitcad#3892, ISO 128-44):
+                 // only what lies in the plane; removed beside the view or
+                 // revolved onto its line.
+                 choice(QStringLiteral("section_type"), Text::tr("Section Type"),
+                        {{QStringLiteral("view"), Text::tr("Section View")},
+                         {QStringLiteral("cross_section"), Text::tr("Cross-Section")}},
+                        QStringLiteral("view")),
+                 choice(QStringLiteral("placement"), Text::tr("Placement"),
+                        {{QStringLiteral("removed"), Text::tr("Removed")}, {QStringLiteral("revolved"), Text::tr("Revolved")}},
+                        QStringLiteral("removed")),
+                 check(QStringLiteral("hatch"), Text::tr("Hatching"), true),
                  // Its line (mitcad#3954): straight, or of parallel legs at
                  // different depths joined by jogs (an offset section), or of
                  // two legs meeting at a bend (an angled section).
@@ -1932,6 +1956,15 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
       return {};
     }
     command.insert(field, text == QStringLiteral("true"));
+    return command;
+  }
+  // Decimal Separator (mitcad#4118): the numbers the drawing writes with a
+  // point or a comma.
+  if (field == QStringLiteral("decimal_separator")) {
+    if (text != QStringLiteral("point") && text != QStringLiteral("comma")) {
+      return {};
+    }
+    command.insert(field, text);
     return command;
   }
   return {};

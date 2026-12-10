@@ -88,7 +88,11 @@ message(STATUS "ok   ${row}")
 string(REGEX MATCH "\n +37 [^\n]*" row "${out}")
 string(STRIP "${row}" row)
 if(NOT row MATCHES " parametric +-> F35 [^\n]*\\(verified\\)")
-  message(FATAL_ERROR "Fillet1 did not come in parametric and verified: ${row}")
+  # (With MITCAD_IMPORT_TRACE set: the replay's lines about Fillet1, its
+  # definitions and their times, mitcad#3818.)
+  string(REGEX MATCHALL "import: [^\n]*Fillet1[^\n]*" traced "${err}")
+  list(JOIN traced "\n" traced)
+  message(FATAL_ERROR "Fillet1 did not come in parametric and verified: ${row}\n${traced}")
 endif()
 message(STATUS "ok   ${row}")
 # Chamfer3 builds on the kernel's Fillet1 result (OCCT port patch 1730).

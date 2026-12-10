@@ -84,7 +84,9 @@ struct FaceColor {
 // The STEP and IGES readers give the faces whose own colour (a surface or
 // generic colour on the face) differs from `color`; the STEP and IGES
 // writers write them as the faces' surface colours beside the body's
-// colour. The mesh formats neither read nor write them.
+// colour. The OBJ writer writes them as the faces' materials and the OBJ
+// reader gives the triangles of a material other than the body's as such
+// faces (mitcad#3837); the other mesh formats neither read nor write them.
 struct Body {
   std::string name;
   TopoDS_Shape shape;

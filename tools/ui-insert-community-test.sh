@@ -7,9 +7,9 @@
 # with fresh preferences (MitCad Cloud off), the keychain off and curl as
 # the browser of the sign-in: the shared steps
 # tools/ui-scripts/insert-community.mitcad-ui (also run on Windows and
-# macOS): no MitCad Cloud tab in Browse Components while off and nothing
-# asked; Turn on MitCad Cloud; Insert from Community on the MitCad Cloud
-# tab with the published projects only, Show drafts with the draft marked;
+# macOS): no Community source in Insert from Library while off and nothing
+# asked; Turn on MitCad Cloud; Insert from Community in its own window
+# (mitcad#4070) with the published projects only, Show drafts with the draft marked;
 # the search; Insert forks the part, fetches it into the cache of Community
 # parts and inserts it linked with its license and attribution in its
 # component's properties, as one undo step; inserted again from the cache;
@@ -61,7 +61,7 @@ kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the steps of insert-community.mitc
 wait "$UI_RUNNER" || { tail -40 "$UI_LOG" >&2; ui_fail "the steps of insert-community.mitcad-ui failed"; }
 UI_RUNNER=""
 
-ui_expect_log 'Library browser views: Installed | Community | Favorites | MitCad Cloud' 'the MitCad Cloud tab once MitCad Cloud is on'
+ui_expect_log 'Insert from Community button: Insert (off)' 'its own window, Insert off until a card is chosen'
 ui_expect_log 'Insert from Community cards: 5 of 5 ' 'the five published projects as cards'
 ui_expect_log 'Desk organizer (draft)' 'Show drafts lists the draft, marked'
 ui_expect_log 'Insert from Community details: p4 Hex key holder; license MIT; insert' 'the details with Insert'
@@ -91,4 +91,4 @@ curl -s -X POST -H 'Content-Type: application/json' -d '{}' "$SERVICE/fake/commu
 python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); f=s["forks"]; sys.exit(0 if len(f) == 1 and f[0]["publication"] == "p4" and f[0]["account"] == "Ada Example" else 1)' \
   "$WORK/fake.json" || { cat "$WORK/fake.json"; echo; ui_fail "one fork of Ada's"; }
 echo "ok   one fork of Ada's, inserted twice"
-ui_finish 'UI Insert from Community: the MitCad Cloud tab of Browse Components, drafts, Insert with its license and attribution, the cache'
+ui_finish 'UI Insert from Community: its own window, drafts, Insert with its license and attribution, the cache'

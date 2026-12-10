@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+//! Stock Contours' open sides and its check of the part inside the area
+//! (adaptive bug 8, the user's part "adaptive cam testv4 rib": a floor
+//! open along the stock's top and left edges and the part's rim, whose
+//! walls are a long ellipse's end and a rib).
+
+use super::*;
+
+fn outline(points: &[[f64; 2]]) -> Contour {
+    Contour::closed(points.iter().map(|p| Vertex::line(p[0], p[1])).collect())
+}
+
+const STOCK: [[f64; 2]; 2] = [[0.0, 0.0], [100.0, 60.0]];
+const FAR: [[f64; 2]; 2] = [[-50.0, -50.0], [150.0, 110.0]];
+
+#[test]
+fn closest_boundary_runs_straight_out_from_an_end_on_the_stock_s_edge() {
+    // Open from A (30, 60) on the top edge round the stock's corner to B
+    // (40, 10); walls B, C, A. A's nearest side is the top, which leans
+    // back from the open side's way out (the chord A-B faces left and a
+    // little down), yet runs straight out of the stock.
+    let outer = outline(&[
+        [30.0, 60.0],
+        [0.0, 60.0],
+        [0.0, 0.0],
+        [40.0, 10.0],
+        [50.0, 30.0],
+    ]);
+    assert!(outer.area() > 0.0);
+    let open = [true, true, true, false, false];
+    let extended = extend(&outer, &open, ExtensionMethod::ClosestBoundary, STOCK, FAR)
+        .unwrap_or_else(|r| panic!("{}", r.message));
+    assert!(extended.area() > outer.area());
+    // Run out above A, to the left and below B; the walls kept.
+    for q in [[29.5, 80.0], [-20.0, 30.0], [39.5, -20.0], [30.0, 40.0]] {
+        assert!(extended.contains(q), "{q:?}");
+    }
+    assert!(!extended.contains([55.0, 20.0]));
+    assert!(!extended.contains([30.5, 80.0]));
+    // Parallel and Tangent as before.
+    for method in [ExtensionMethod::Parallel, ExtensionMethod::Tangent] {
+        assert!(
+            extend(&outer, &open, method, STOCK, FAR).is_ok(),
+            "{method:?}"
+        );
+    }
+}
+
+#[test]
+fn an_extension_turned_back_into_the_pocket_is_still_refused() {
+    // As above with a notch: A (30, 50) a corner under the pocket's part
+    // up to y 58, so straight up from A runs back through the pocket.
+    let outer = outline(&[
+        [30.0, 50.0],
+        [0.0, 50.0],
+        [0.0, 0.0],
+        [40.0, 10.0],
+        [60.0, 10.0],
+        [60.0, 58.0],
+        [25.0, 58.0],
+    ]);
+    assert!(outer.area() > 0.0);
+    let open = [true, true, true, false, false, false, false];
+    let refused = extend(&outer, &open, ExtensionMethod::ClosestBoundary, STOCK, FAR)
+        .expect_err("runs back into the pocket");
+    assert!(refused.message.contains("runs back into the pocket"));
+    assert_eq!(refused.at, Some([30.0, 50.0]));
+}
+
+/// A wall of the part standing 5 above a bottom of 0 along the region's
+/// front edge (y 0), its corner at `y`.
+fn wall_to(y: f64) -> Part {
+    Part {
+        triangles: vec![[[10.0, -5.0, 5.0], [20.0, -5.0, 5.0], [15.0, y, 5.0]]],
+    }
+}
+
+#[test]
+fn a_curved_wall_s_point_within_the_outline_s_tolerance_does_not_stand_inside() {
+    // The outline's lines stand for a curved wall within 0.005 and the
+    // mesh's for its faces within 0.005: a corner of the wall 0.008 inside
+    // the outline is the same wall (bug 8 found one 0.006 inside); one
+    // 0.05 inside stands in the area.
+    let region = Region::new(Contour::rectangle([0.0, 0.0], [50.0, 40.0]), Vec::new());
+    assert_eq!(stray(&wall_to(0.008), 0.0, STOCK, 10.0, &region), None);
+    assert_eq!(
+        stray(&wall_to(0.05), 0.0, STOCK, 10.0, &region),
+        Some([15.0, 0.05])
+    );
+    // Below the bottom it is no wall at all.
+    assert_eq!(stray(&wall_to(5.0), 6.0, STOCK, 10.0, &region), None);
+}

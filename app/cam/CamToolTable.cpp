@@ -112,6 +112,9 @@ QJsonObject withTools(QJsonObject machine, const QJsonArray& tools) {
 } // namespace
 
 QList<int> CamMachinesDialog::selectedTools(bool all) const {
+  if (m_given.has_value() && !(all && m_given->isEmpty())) {
+    return *m_given;
+  }
   QList<int> numbers;
   QList<int> shown;
   for (int i = 0; i < m_tools->topLevelItemCount(); ++i) {
@@ -1304,4 +1307,55 @@ bool CamMachinesDialog::eventFilter(QObject* watched, QEvent* event) {
   return QDialog::eventFilter(watched, event);
 }
 
+// The Tool Library's crib and design views (ML2)
+
+void CamMachinesDialog::actFor(const QString& machine, const QList<int>& numbers) {
+  refresh();
+  selectMachine(machine);
+  m_given = numbers;
+}
+
+void CamMachinesDialog::fillToolsMenu(QMenu* menu) {
+  fillToolMenu(menu, false);
+  // The Tool Library selects in its own table.
+  if (QAction* all = menu->findChild<QAction*>(QStringLiteral("camToolSelectAll"))) {
+    menu->removeAction(all);
+  }
+  menu->addSeparator();
+  QAction* in = menu->addAction(tr("Import Tools from File…"));
+  in->setObjectName(QStringLiteral("camToolsImportFile"));
+  in->setToolTip(tr("Adds a file's tools to the machine: MitCad tools or machine files, tool libraries"));
+  connect(in, &QAction::triggered, this, [this] { importTools(); });
+  const bool chosen = m_given.has_value() && !m_given->isEmpty();
+  const bool any = !selectedTools(true).isEmpty();
+  QAction* out = menu->addAction(chosen ? tr("Export Selected Tools to File…") : tr("Export All Tools to File…"));
+  out->setObjectName(QStringLiteral("camToolsExportFile"));
+  out->setEnabled(any);
+  connect(out, &QAction::triggered, this, [this] { exportTools(false); });
+  QAction* csv = menu->addAction(chosen ? tr("Export Selected Tools to Spreadsheet (CSV)…")
+                                        : tr("Export All Tools to Spreadsheet (CSV)…"));
+  csv->setObjectName(QStringLiteral("camToolsExportCsv"));
+  csv->setEnabled(any);
+  connect(csv, &QAction::triggered, this, [this] { exportTools(true); });
+  // Every job, in the submenus too: the Tool Library reads the tools again.
+  for (QAction* action : menu->findChildren<QAction*>()) {
+    connect(action, &QAction::triggered, this,
+            [this] { QTimer::singleShot(0, this, [this] { emit toolsChanged(); }); });
+  }
+}
+
+bool CamMachinesDialog::transferTo(const QString& library, const QString& to, bool move) {
+  for (const Place& place : places()) {
+    const bool here = library.isEmpty() ? place.host.library.isEmpty() && place.host.design
+                                        : place.host.library == library;
+    if (here) {
+      transferTools(place, to, move);
+      emit toolsChanged();
+      return true;
+    }
+  }
+  return false;
+}
+
 } // namespace mitcad
+

@@ -990,6 +990,10 @@ AnalysisSeparation analysis_between(const geometry::Shape& a, rust::Str a_name,
   return guarded("distance between", [&] {
     const Selected first = select(a, std::string(a_name));
     const Selected second = select(b, std::string(b_name));
+    // A broken spline is refused in words before the extrema read it
+    // (mitcad#4095).
+    analysis::require_evaluable(first.shape, "the distance");
+    analysis::require_evaluable(second.shape, "the distance");
     // Stopped when the job's monitor is cancelled (mitcad#2577: an assembly
     // path's probe in a model job, Kernel::interruptible); stops nothing
     // otherwise.

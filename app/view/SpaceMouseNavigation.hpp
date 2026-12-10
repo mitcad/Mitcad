@@ -67,10 +67,31 @@ inline SpaceMouseMode spaceMouseModeFromId(const QString& id) {
   return SpaceMouseMode::Object;
 }
 
+// What Object mode turns the model about (mitcad#4007, GitHub
+// mitcad/Mitcad#1359): the middle of what is shown, as before (Model, the
+// default), or the selected faces, edges, points, bodies and components
+// (Selection: a point itself, otherwise the middle of their combined box,
+// view/SpaceMouseOrbitCenter.hpp), the model's middle when nothing
+// selected has a place. Camera and Fly keep their own centre.
+enum class SpaceMouseOrbitCenter { Model, Selection };
+
+// The orbit centres' names in the settings and the log.
+inline const char* spaceMouseOrbitCenterId(SpaceMouseOrbitCenter center) {
+  return center == SpaceMouseOrbitCenter::Selection ? "selection" : "model";
+}
+
+inline SpaceMouseOrbitCenter spaceMouseOrbitCenterFromId(const QString& id) {
+  return id == QLatin1String(spaceMouseOrbitCenterId(SpaceMouseOrbitCenter::Selection))
+             ? SpaceMouseOrbitCenter::Selection
+             : SpaceMouseOrbitCenter::Model;
+}
+
 struct SpaceMouseSettings {
   bool enabled = true;
   double speed = 1.0;
   SpaceMouseMode mode = SpaceMouseMode::Object;
+  // Object mode's orbit centre (mitcad#4007).
+  SpaceMouseOrbitCenter orbitCenter = SpaceMouseOrbitCenter::Model;
   // World Z stays upright and the roll axis does nothing (mitcad#978; not
   // the mouse's Constrained orbit, whose value it takes only when the
   // settings have none of their own).
@@ -168,6 +189,7 @@ inline void loadSpaceMouseSettings(const QSettings& store, SpaceMouseSettings& s
     settings.reversed[axis] = reversed.contains(key);
   }
   settings.mode = spaceMouseModeFromId(store.value(prefix + QStringLiteral("Mode")).toString());
+  settings.orbitCenter = spaceMouseOrbitCenterFromId(store.value(prefix + QStringLiteral("OrbitCenter")).toString());
   // Before mitcad#978 the 3D mouse kept the horizon with the mouse's
   // Constrained orbit: settings from then keep doing so.
   settings.lockHorizon =
@@ -238,6 +260,7 @@ inline void saveSpaceMouseSettings(QSettings& store, const SpaceMouseSettings& s
   store.setValue(prefix + QStringLiteral("AxesOff"), off);
   store.setValue(prefix + QStringLiteral("AxesReversed"), reversed);
   store.setValue(prefix + QStringLiteral("Mode"), QLatin1String(spaceMouseModeId(settings.mode)));
+  store.setValue(prefix + QStringLiteral("OrbitCenter"), QLatin1String(spaceMouseOrbitCenterId(settings.orbitCenter)));
   store.setValue(prefix + QStringLiteral("LockHorizon"), settings.lockHorizon);
   store.setValue(prefix + QStringLiteral("LockRotation"), settings.lockRotation);
   store.setValue(prefix + QStringLiteral("LockTranslation"), settings.lockTranslation);

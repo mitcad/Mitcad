@@ -271,7 +271,24 @@ int navigationPreferencesTests() {
     CHECK(spaceMode->itemText(0) == QStringLiteral("Object") && spaceMode->itemText(1) == QStringLiteral("Camera") &&
           spaceMode->itemText(2) == QStringLiteral("Fly"));
     CHECK(!lockHorizon->isChecked() && lockHorizon->text() == QStringLiteral("Lock horizon"));
+    // Its Orbit center (mitcad#4007): Model by default, Selection chosen,
+    // in the Navigation mode's row, waiting while Camera or Fly is chosen.
+    auto* spaceCenter = form.findChild<QComboBox*>(QStringLiteral("navigationSpaceMouseOrbitCenter"));
+    CHECK(spaceCenter != nullptr);
+    if (spaceCenter != nullptr) {
+      CHECK(spaceCenter->count() == 2 && spaceCenter->itemText(0) == QStringLiteral("Model") &&
+            spaceCenter->itemText(1) == QStringLiteral("Selection"));
+      CHECK(spaceCenter->currentData().toInt() == int(SpaceMouseOrbitCenter::Model) && spaceCenter->isEnabled());
+      CHECK(form.chosen().spaceMouse.orbitCenter == SpaceMouseOrbitCenter::Model);
+      spaceCenter->setCurrentIndex(spaceCenter->findData(int(SpaceMouseOrbitCenter::Selection)));
+      CHECK(form.chosen().spaceMouse.orbitCenter == SpaceMouseOrbitCenter::Selection);
+      spaceMode->setCurrentIndex(spaceMode->findData(int(SpaceMouseMode::Fly)));
+      CHECK(!spaceCenter->isEnabled());
+      spaceMode->setCurrentIndex(spaceMode->findData(int(SpaceMouseMode::Object)));
+      CHECK(spaceCenter->isEnabled());
+    }
     spaceMode->setCurrentIndex(spaceMode->findData(int(SpaceMouseMode::Camera)));
+    CHECK(spaceCenter == nullptr || !spaceCenter->isEnabled());
     lockHorizon->setChecked(true);
     if (constrained) constrained->setChecked(false);
   }
@@ -323,6 +340,12 @@ int navigationPreferencesTests() {
     auto* reopenedHorizon = reopened.findChild<QCheckBox*>(QStringLiteral("navigationSpaceMouseLockHorizon"));
     CHECK(reopenedMode && reopenedMode->currentData().toInt() == int(SpaceMouseMode::Camera));
     CHECK(reopenedHorizon && reopenedHorizon->isChecked());
+    // Orbit center Selection kept (mitcad#4007), shown waiting in Camera.
+    CHECK(reopened.chosen().spaceMouse.orbitCenter == SpaceMouseOrbitCenter::Selection);
+    auto* reopenedSpaceCenter = reopened.findChild<QComboBox*>(QStringLiteral("navigationSpaceMouseOrbitCenter"));
+    CHECK(reopenedSpaceCenter &&
+          reopenedSpaceCenter->currentData().toInt() == int(SpaceMouseOrbitCenter::Selection) &&
+          !reopenedSpaceCenter->isEnabled());
     auto* reopenedSecond = reopened.findChild<QComboBox*>(QStringLiteral("navigationSpaceMouseButton1"));
     CHECK(reopenedSecond && reopenedSecond->currentIndex() == 0);
     CHECK(navigationAction(reopened.chosen(), NavigationInput::TrackpadScroll, Qt::ShiftModifier) == NavigationAction::Orbit);

@@ -2,6 +2,7 @@
 #include "bridge/profile_feature.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -75,6 +76,7 @@ geometry::ExtrudeSide side(const ExtrudeSideInput& input, const ShapeList& bodie
     wall.thickness2 = input.wall_thickness2;
     result.thin = wall;
   }
+  result.walls = wall_tapers(input.walls_selected, input.wall_faces, input.wall_tapers);
   return result;
 }
 
@@ -86,6 +88,22 @@ AxisOutput axis_output(const gp_Ax1& axis) {
 
 std::optional<geometry::Target> target_of(const TargetInput& input, const ShapeList& bodies) {
   return target(input, bodies);
+}
+
+std::optional<geometry::WallTapers> wall_tapers(bool selected, const rust::Vec<rust::String>& faces,
+                                                const rust::Vec<double>& tapers) {
+  if (!selected) {
+    return std::nullopt;
+  }
+  if (faces.size() != tapers.size()) {
+    throw std::invalid_argument("each wall to lean needs its angle");
+  }
+  geometry::WallTapers walls;
+  walls.reserve(faces.size());
+  for (std::size_t i = 0; i < faces.size(); ++i) {
+    walls.push_back(geometry::WallTaper{std::string(faces[i]), tapers[i]});
+  }
+  return walls;
 }
 
 std::shared_ptr<geometry::Shape> extrude_feature(rust::Str feature, const Frame& frame,

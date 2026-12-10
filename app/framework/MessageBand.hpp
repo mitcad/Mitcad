@@ -118,6 +118,8 @@ signals:
 private:
   void toStub(const char* reason);
   void restartTimer();
+  // Logs the latest history entry's number with its message (mitcad#4011).
+  void logEntryNumber() const;
 
   MessageLog m_log;
   QTimer m_timer; // the message shown in full: until it fades (not watched: it is long)

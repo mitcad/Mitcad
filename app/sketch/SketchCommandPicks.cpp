@@ -378,9 +378,18 @@ bool SketchController::handleEvent(QEvent* event) {
     m_cursor = e->position();
     m_cursorValid = true;
     qDebug().noquote() << QStringLiteral("Sketch handle drag started on its %1").arg(partName(*handle, part));
-    hint(handle->dragHint.isEmpty()
-             ? tr("Drag: the objects follow, snapping to points and curves (Shift or Alt: no snap).")
-             : handle->dragHint);
+    // An arrow's own hint (mitcad#4021: a pattern's arrow names the row it
+    // drags), else the handle's, else Move/Copy's.
+    QString dragHint = part == 'x' ? handle->arrowHints[0] : part == 'y' ? handle->arrowHints[1] : QString();
+    if (dragHint.isEmpty()) {
+      dragHint = handle->dragHint;
+    }
+    if (dragHint.isEmpty()) {
+      dragHint = tr("Drag: the objects follow, snapping to points and curves (Shift or Alt: no snap).");
+    }
+    // For UI tests: the hint the drag shows.
+    qDebug().noquote() << QStringLiteral("Sketch handle drag hint: %1").arg(dragHint);
+    hint(dragHint);
     m_overlay->update();
     return true;
   }

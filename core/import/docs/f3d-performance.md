@@ -108,6 +108,29 @@ document's cache, past the item's time if the read ones used it up). Which one i
 depends only on whether the read definition ends within the item's time,
 not on its share.
 
+**A fallback that looked like load, from a kernel change** (mitcad#3951).
+A design of the backup corpus came in with a chamfer falling back to the
+stored bodies in most checks after one bundle, and parametric in a few,
+so it looked like an outcome of a busy machine. It was not: the replay
+up to the chamfer, its candidate definitions, their order and their
+shares were the same in a failing and a passing run, and the first
+definition ran to its end in both, nothing cut short. Only the geometry
+kernel's answer differed. Replayed on the cluster nodes, one binary gives
+one outcome every time: the last release 12 of 12 parametric, the
+development build 12 of 12 falling back, and that build with OCCT's
+TKFillet library of the same port chain less one patch 4 of 4 parametric.
+That patch (3916, a tighter C2 approximation of a chamfer's guide below
+1 mm) made the chamfer's walk fail at its size; it was taken out of the
+chain. The check slots' kernel is rebuilt with each bundle's port chain,
+so the runs of a check alone do not show which build gave which outcome.
+Replay one binary several times (the import lab's `batch` with a list
+that names the design several times) before calling an outcome load
+dependent. `MITCAD_DRESSUP_TRACE` (set by the `f3d.corpus_designs`
+check, `tools/cli/f3d-designs.cmake`) prints a `dressup-trace:` line on
+standard error, so into the saved trace, when a chamfer at its size
+gives way (with the error) and when the build past the narrow faces
+builds nothing or is not sound where it reaches exactly to a far edge.
+
 **Stop.** `Options::stop` is a `RecomputeMonitor` that another thread
 cancels. `mitcad-ffi` passes the document's job (`import_f3d` under
 `attach_job`); the application's import worker cancels it on Stop and Keep

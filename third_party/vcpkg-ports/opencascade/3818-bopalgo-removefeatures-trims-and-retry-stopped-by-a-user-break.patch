@@ -1,0 +1,130 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_RemoveFeatures: the trim of each extended face and the retry with
+the faces beyond the adjacent ones run in the operation's progress range,
+so that a user break stops them (mitcad#3818, a follow-up of mitcad#3813).
+
+The case: a 60 degree wedge of radius 120 whose corners are rounded with
+10, 20 thick, its top outline rounded with 10, then its bottom outline
+with 9.99 (a rounding 0.1 % smaller than half the thickness leaves a strip
+0.01 high of each side face between the two roundings), and those six
+strips removed by the defeaturing, as MitCad's 0.1 % smaller retry removes
+the strips it leaves. The defeaturing grows the faces round the strips by
+the strips' whole extent (157 mm), the corner pieces of the 9.99 rounding
+among them: spindle tori (major radius 0.01, minor 9.99), grown into the
+whole torus. Each extended face was trimmed by a general fuse run without
+the range (`aGFTrim.Perform()`): no user break was asked for 10.6 s while
+the first face was trimmed and for 81.2 s while the sixth was, so a cancel
+in that stretch waited up to 81 s. Where a feature failed, patch 2715's
+retry with the faces beyond the adjacent ones ran its gap filling and its
+rebuilding with no range at all.
+
+- FillGap::TrimExtendedFaces gives each face's trim its step of the
+  "Trimming faces" scope and TrimFace runs the trim's general fuse in it:
+  the fuse's intersection steps ask for a user break between their pairs.
+- RemoveFeatures splits each feature's step in two: the removal, then the
+  retry with the faces beyond (its gap filling and its removal each half of
+  that), and asks for a user break after the retry's gap filling.
+
+Nothing changes without a user break: the steps are the same, only their
+ranges are given. With the patch the longest stretch without a question in
+the trims is one edge-face intersection against a spindle torus's split
+face (up to 14 s on the lab's nodes); the face-face intersection of such
+faces in the rebuilding did not end in 500 s (follow-ups of mitcad#3818).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3818.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index 87491ffe..39603c45 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -741,11 +741,11 @@ private: //! @name Private methods performing the operation
+     TopExp::MapShapes(myFeature, TopAbs_EDGE, aFeatureEdgesMap);
+ 
+     Message_ProgressScope aPS(aPSOuter.Next(), "Trimming faces", aNbF);
+-    for (int i = 1; i <= aNbF && aPS.More(); ++i, aPS.Next())
++    for (int i = 1; i <= aNbF && aPS.More(); ++i)
+     {
+       const TopoDS_Face& aFOriginal = TopoDS::Face(theFaceExtFaceMap.FindKey(i));
+       const TopoDS_Face& aFExt      = TopoDS::Face(theFaceExtFaceMap(i));
+-      TrimFace(aFExt, aFOriginal, aFeatureEdgesMap, anEFExtMap, aGFInter);
++      TrimFace(aFExt, aFOriginal, aFeatureEdgesMap, anEFExtMap, aGFInter, aPS.Next());
+     }
+   }
+ 
+@@ -758,7 +758,8 @@ private: //! @name Private methods performing the operation
+     const NCollection_IndexedDataMap<TopoDS_Shape,
+                                      NCollection_List<TopoDS_Shape>,
+                                      TopTools_ShapeMapHasher>&           theEFExtMap,
+-    BOPAlgo_Builder&                                                     theGFInter)
++    BOPAlgo_Builder&                                                     theGFInter,
++    const Message_ProgressRange&                                         theRange)
+   {
+     // Map all edges of the extended face, to filter the result of trim
+     // from the faces containing these edges
+@@ -817,7 +818,8 @@ private: //! @name Private methods performing the operation
+     aGFTrim.SetRunParallel(myRunParallel);
+     aGFTrim.SetNonDestructive(true);
+ 
+-    aGFTrim.Perform();
++    // In the range of this face's trim, so that a user break stops it.
++    aGFTrim.Perform(theRange);
+     if (aGFTrim.HasErrors())
+     {
+       return;
+@@ -1150,15 +1152,18 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     // requested and the current feature is the last one.
+     bool isSolidsHistoryNeeded = HasHistory() || (i < (aNbF - 1));
+ 
+-    // Perform removal of the single feature
+-    bool isRemoved = RemoveFeature(aFG.Feature(),
++    // Perform removal of the single feature (its range in two: the removal,
++    // then the removal with the faces beyond the adjacent ones, so that a
++    // user break stops both)
++    Message_ProgressScope aPSOne(aPSLoop.Next(), nullptr, 2);
++    bool                  isRemoved = RemoveFeature(aFG.Feature(),
+                                    aFG.Solids(),
+                                    aFG.FeatureFacesMap(),
+                                    aFG.HasAdjacentFaces(),
+                                    aFG.Faces(),
+                                    aFG.History(),
+                                    isSolidsHistoryNeeded,
+-                                   aPSLoop.Next(),
++                                   aPSOne.Next(),
+                                    false);
+     if (UserBreak(aPSLoop))
+     {
+@@ -1169,7 +1174,8 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+       // The adjacent faces trimmed by each other do not close the gap:
+       // where an adjacent face has to grow until it meets a face beyond
+       // the adjacent ones, they are trimmed also by those faces.
+-      FillGap aFGBeyond;
++      Message_ProgressScope aPSBeyond(aPSOne.Next(), nullptr, 2);
++      FillGap               aFGBeyond;
+       aFGBeyond.SetFeature(aFG.Feature());
+       aFGBeyond.SetEFConnectionMap(anEFMap);
+       aFGBeyond.SetFSConnectionMap(anFSMap);
+@@ -1177,7 +1183,12 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+       aFGBeyond.SetMaximumFaceExtension(myMaximumFaceExtension);
+       aFGBeyond.SetSharedExtensions(&mySharedExtensions);
+       aFGBeyond.SetTrimByFacesBeyond(true);
++      aFGBeyond.SetRange(aPSBeyond.Next());
+       aFGBeyond.Perform();
++      if (UserBreak(aPSLoop))
++      {
++        return;
++      }
+       if (aFGBeyond.HasFacesBeyond())
+       {
+         isRemoved = RemoveFeature(aFGBeyond.Feature(),
+@@ -1187,7 +1198,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+                                   aFGBeyond.Faces(),
+                                   aFGBeyond.History(),
+                                   isSolidsHistoryNeeded,
+-                                  Message_ProgressRange(),
++                                  aPSBeyond.Next(),
+                                   false);
+       }
+     }

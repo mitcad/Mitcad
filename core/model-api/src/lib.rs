@@ -376,6 +376,9 @@ mod discard_history;
 // A local section's depth measured to an edge, an axis or a hole's centre
 // picked on a view across it (mitcad#3854).
 mod drawing_local_depth;
+// Clone Body: the clone_body command and the body_timeline query
+// (mitcad#3834).
+mod body_clone;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -1773,6 +1776,10 @@ named_enum! {
         // The stock simulation (mitcad#1013, phase 3, `cam.rs`): a setup's
         // program cut out of its stock on a height map.
         "cam_simulate" => CamSimulate(cam::SimulateQuery),
+        // A setup's moves with their times, for the playback.
+        "cam_timeline" => CamTimeline(cam::TimelineQuery),
+        // The stock at any place of the program, for Simulate's player.
+        "cam_playback" => CamPlayback(Box<mitcad_model::cam::simulate::PlaybackQuery>),
         // The design at values of a parameter, tried on a copy (mitcad#1730,
         // `parameter_range.rs`).
         "parameter_range" => ParameterRange(parameter_range::ParameterRangeQuery),
@@ -1904,6 +1911,13 @@ named_enum! {
         // back angle and outline, for the tool editor (mitcad#2502,
         // `cam.rs`); nothing is kept.
         "cam_tool_shape" => CamToolShape(cam::ToolShapeQuery),
+        // The holder library's holders (TL6a, `cam.rs`): the common ones, or
+        // the one a name gives.
+        "cam_holders" => CamHolders(cam::HoldersQuery),
+        // The holder a body makes (TL6b, Save as Holder…, `cam.rs`).
+        "cam_holder_from_body" => CamHolderFromBody(cam::HolderFromBodyQuery),
+        // What Simulate's player draws for each operation's tool (S4a).
+        "cam_tool_bodies" => CamToolBodies(cam::ToolBodiesQuery),
         // Minimum Radius: the smallest radius of curvature of faces and
         // those under a limit (mitcad#2518, `print.rs`).
         "min_radius_analysis" => MinRadiusAnalysis(print::MinRadiusQuery),
@@ -1974,6 +1988,14 @@ named_enum! {
         // the texts of its files.
         "cam_library_machine" => CamLibraryMachine(cam::LibraryMachineQuery),
         "cam_tool_uses" => CamToolUses(cam::ToolUsesQuery),
+        // Standard tool libraries, tool cribs and the design's copies
+        // against their cribs.
+        "cam_tool_libraries" => CamToolLibraries(cam::ToolLibrariesQuery),
+        "cam_crib_changes" => CamCribChanges(cam::CribChangesQuery),
+        "cam_crib_groups" => CamCribGroups(cam::CribGroupsQuery),
+        "cam_design_tool_changes" => CamDesignToolChanges(cam::DesignToolChangesQuery),
+        // The speeds and feeds calculator (`cam.rs`).
+        "cam_cutting_calculate" => CamCuttingCalculate(Box<mitcad_model::cam::cutting_query::CuttingCalculate>),
         "cam_tools_read" => CamToolsRead(cam::ToolsReadQuery),
         "cam_tools_place" => CamToolsPlace(cam::ToolsPlaceQuery),
         "cam_tools_export" => CamToolsExport(cam::ToolsExportQuery),
@@ -2108,6 +2130,18 @@ named_enum! {
         // Symmetry Check: solid bodies' faces by their mirror images in a
         // plane (mitcad#3867, `print.rs`).
         "symmetry_check" => SymmetryCheck(print::SymmetryQuery),
+        // The rows of a design to offer for chosen parts of it
+        // (mitcad#3958, `components.rs`): the default row and those that
+        // change a chosen part.
+        "link_part_rows" => LinkPartRows {
+            path: String,
+            #[serde(default)]
+            base: Option<String>,
+            parts: mitcad_model::LinkPartsInput,
+        },
+        // The steps of one body's history, for the timeline's filter
+        // (mitcad#3834, `body_clone.rs`).
+        "body_timeline" => BodyTimeline(body_clone::BodyTimelineQuery),
     }
 }
 
@@ -2282,6 +2316,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                         if *component == mitcad_model::ids::ComponentUid::ROOT {
                             entry["annotations"] = json!(!hidden.annotations);
                         }
+                        // Its origin and joint origins (mitcad#3997).
+                        entry["origins"] = json!(!hidden.origins);
                         shown.insert(component.to_string(), entry);
                     }
                     value["display"]["folders"] = Value::Object(shown);
@@ -2965,6 +3001,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::CamLibrary(query) => cam::library_json(self, &query),
             // The stock simulation (mitcad#1013, phase 3).
             Query::CamSimulate(query) => cam::simulate(self, query)?,
+            Query::CamTimeline(query) => cam::timeline(self, &query)?,
+            Query::CamPlayback(query) => self.cam_playback_json(&query)?,
             // The design at values of a parameter, on a copy (mitcad#1730).
             Query::ParameterRange(query) => parameter_range::query(self, &query)?,
             // Whether a link to a file would be followed (mitcad#1719).
@@ -3052,6 +3090,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PointCloudAlignment(fields) => point_clouds::alignment_json(self, &fields)?,
             // A lathe tool's insert and holder (mitcad#2502).
             Query::CamToolShape(query) => cam::tool_shape(self, &query)?,
+            Query::CamHolders(query) => cam::holders(self, &query)?,
+            Query::CamHolderFromBody(query) => {
+                self.cam_holder_from_body_json(query.body, query.deviation)?
+            }
+            Query::CamToolBodies(query) => self.cam_tool_bodies_json(&query.setup)?,
             // Minimum Radius (mitcad#2518).
             Query::MinRadiusAnalysis(query) => self.min_radius_analysis_json(&query)?,
             // Construction sets (mitcad#2514).
@@ -3098,6 +3141,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // Machines and Tools…' libraries and tool tables (mitcad#2839).
             Query::CamLibraryMachine(query) => cam::library_machine(self, &query)?,
             Query::CamToolUses(query) => cam::tool_uses(self, &query),
+            Query::CamToolLibraries(query) => cam::tool_libraries(self, &query),
+            Query::CamCribChanges(query) => cam::crib_changes(self, &query)?,
+            Query::CamCribGroups(query) => cam::crib_groups(self, &query)?,
+            Query::CamDesignToolChanges(query) => cam::design_tool_changes(self, &query)?,
+            Query::CamCuttingCalculate(query) => cam::cutting_calculate(self, &query)?,
             Query::CamToolsRead(query) => cam::tools_read(self, &query)?,
             Query::CamToolsPlace(query) => cam::tools_place(self, query),
             Query::CamToolsExport(query) => cam::tools_export(self, &query)?,
@@ -3197,6 +3245,12 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::DiscardHistory(query) => discard_history::plan(self, &query)?,
             // Symmetry Check (mitcad#3867).
             Query::SymmetryCheck(query) => self.symmetry_check_json(&query)?,
+            // The rows offered for chosen parts (mitcad#3958).
+            Query::LinkPartRows { path, base, parts } => {
+                components::link_part_rows_json(self, &path, base.as_deref(), &parts)?
+            }
+            // A body's own timeline (mitcad#3834).
+            Query::BodyTimeline(query) => body_clone::timeline(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -5172,6 +5226,11 @@ fn preview_json(report: &PreviewReport) -> Value {
     // (mitcad#3717): an arrow or a ring per panel input.
     if let Some(sizes) = &report.flange_sizes {
         value["flange_sizes"] = json!(sizes);
+    }
+    // The corners a Fillet or Chamfer sets back with their worked-out
+    // setbacks (mitcad#3952): its Setback Corners start at them.
+    if let Some(corners) = &report.setback_corners {
+        value["setback_corners"] = json!(corners);
     }
     if let Some(frame) = &report.pocket_insert_frame {
         value["pocket_insert_frame"] = json!({

@@ -280,6 +280,8 @@ impl<K: Kernel> DrawingLinesOps<K> for Document<K> {
             } else {
                 LINE_TOLERANCE
             },
+            // A revolved cross-section in narrow lines (mitcad#4013).
+            narrow: view.kind.is_revolved(),
             ..LinePens::default()
         };
         let mut warnings = Vec::new();

@@ -98,15 +98,56 @@ public:
   // Selects a machine by its id (none when it is not there).
   void selectMachine(const QString& id);
 
+  // As the Libraries window's Machines tab (ML1): the machines only, their
+  // tools left to the Tools tab ("Open in Tool Library" asks for them with
+  // toolsWanted), no Close button nor Library… of its own; the tab's
+  // source list chooses the library (showLibrary).
+  void embedInLibraries();
+  // A library window shown on `library` ("user", "project").
+  void showLibrary(const QString& library) { switchLibrary(library); }
+
+  // The tool table's jobs for the Tool Library's crib and design views
+  // (ML2), this window kept hidden: the machine `machine` shown (read
+  // again) and `numbers` taken as the tools selected until the next call.
+  void actFor(const QString& machine, const QList<int>& numbers);
+  // Duplicate, Copy, Paste, Copy to / Move to Machine and Renumber… of
+  // the tools given to actFor, then the files: Import Tools from File…,
+  // Export to a file and to a spreadsheet. toolsChanged after each.
+  void fillToolsMenu(QMenu* menu);
+  void copyGiven() { copyTools(); }
+  void pasteGiven() {
+    pasteTools();
+    emit toolsChanged();
+  }
+  // Copies (`move`: moves) the tools given to actFor to the machine `to`
+  // of the library `library` (empty: the design); false when there is no
+  // such place.
+  bool transferTo(const QString& library, const QString& to, bool move);
+
+signals:
+  // The tools of the machine `machine` asked for: of the library
+  // `library`, or (empty) of the design.
+  void toolsWanted(const QString& library, const QString& machine);
+  // A job of fillToolsMenu or transferTo has run: the tools may differ.
+  void toolsChanged();
+
+public:
+
   // The default machine for new setups (mitcad#2805): its id in your
   // library, kept in the settings (`cam/defaultMachine`); empty: none.
   static QString defaultMachine();
   static void setDefaultMachine(const QString& id);
 
+public:
+  // Inside the Libraries window, Escape and Close close that window, not
+  // this tab.
+  void reject() override;
+
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+  bool m_embedded = false; // a tab of the Libraries window (embedInLibraries)
   // Where tools can go (Copy to Machine, Move to Machine): this window's
   // machines, the design's, or a library's, each through its own host.
   struct Place {
@@ -137,6 +178,7 @@ private:
   // in your library's window the entry itself is made the default.
   void setDefault(bool on);
   void addTool();
+  QString designStockMaterial(const QString& machineId) const;
   void editTool();
   void deleteTool();
 
@@ -247,6 +289,9 @@ private:
   QString m_tableKind;          // "mill" or "lathe": the columns shown
   bool m_tableRestored = false; // the columns as the user left them
   QString m_logged;             // the last "CAM machines dialog: …" line
+  // The tools given by actFor (the Tool Library's selection), in place of
+  // the table's.
+  std::optional<QList<int>> m_given;
 };
 
 // Save as My Post (mitcad#2838, docs/cam.md "Posts of your own"), from

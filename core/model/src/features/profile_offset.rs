@@ -5,7 +5,11 @@
 //! areas grow, holes shrink) or inward (the areas shrink, holes grow). The
 //! sketch keeps its curves, so the other features that take its profiles
 //! see them at their own size; the faces the solid gets are named as
-//! without the offset, so references to them stay.
+//! without the offset, so references to them stay. A solid Extrude of a
+//! planar body face takes one too (mitcad#3903): the kernel offsets the
+//! face's area in its plane before the sweep (`signed_distance` into
+//! `FaceExtrudeSpec::profile_offset`), its sides named after the face's
+//! edges as without it.
 
 use serde::{Deserialize, Serialize};
 
@@ -27,8 +31,9 @@ pub struct ProfileOffset<P = ParamId> {
     pub inward: bool,
 }
 
-/// What a feature with a profile offset takes: sketch profiles of a solid.
-pub(crate) const SOLID_PROFILES_ONLY: &str = "a profile offset applies to the sketch profiles of a solid extrusion or revolution, not to thin walls, a surface, a wrapped extrusion or a body face";
+/// What a feature with a profile offset takes: sketch profiles of a solid,
+/// or the planar body face of a solid extrusion (mitcad#3903).
+pub(crate) const SOLID_PROFILES_ONLY: &str = "a profile offset applies to the sketch profiles of a solid extrusion or revolution and to the body face of a solid extrusion, not to thin walls, a surface, a wrapped extrusion or a revolved body face";
 
 impl<P> ProfileOffset<P> {
     pub fn map_params<Q, E>(
@@ -69,18 +74,32 @@ pub(crate) fn offset_profiles<K: Kernel>(
     regions: Vec<ProfileRegion>,
     offset: Option<&ProfileOffset>,
 ) -> Result<Vec<ProfileRegion>, String> {
-    let Some(offset) = offset else {
-        return Ok(regions);
-    };
-    let distance = ctx.param(offset.distance)?;
-    check_distance(distance)?;
-    if distance == 0.0 || regions.is_empty() {
+    let signed = signed_distance(ctx, offset)?;
+    if signed == 0.0 || regions.is_empty() {
         return Ok(regions);
     }
-    let signed = if offset.inward { -distance } else { distance };
     ctx.kernel
         .offset_regions(frame, &regions, signed)
         .map_err(|e| e.to_string())
+}
+
+/// The offset as a signed distance in mm: positive outward, negative
+/// inward; zero without one or at a distance of zero. A distance that is no
+/// number or negative is refused in words.
+pub(crate) fn signed_distance<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    offset: Option<&ProfileOffset>,
+) -> Result<f64, String> {
+    let Some(offset) = offset else {
+        return Ok(0.0);
+    };
+    let distance = ctx.param(offset.distance)?;
+    check_distance(distance)?;
+    // Zero either way is zero (no negative zero to tell apart).
+    if distance == 0.0 {
+        return Ok(0.0);
+    }
+    Ok(if offset.inward { -distance } else { distance })
 }
 
 /// Refuses offset regions that the revolution about `axis` cannot turn

@@ -425,6 +425,9 @@ struct World<'a> {
     /// The nodes held for the UI entries whose room is 0 (mitcad#2965,
     /// `reserve`): (the client, the node).
     reserved: Vec<(usize, usize)>,
+    /// The nodes held for long entries that no node takes now (mitcad#4038,
+    /// `hold_for_long`): (the client, its entry, the node).
+    drains: Vec<(usize, usize, usize)>,
 }
 
 /// Which ready entries of all the clients start now, and where: the
@@ -448,6 +451,7 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
         running: Vec::new(),
         held: 0,
         reserved: Vec::new(),
+        drains: Vec::new(),
     };
     for (c, ask) in asks.iter().enumerate() {
         for e in &ask.running {
@@ -456,6 +460,7 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
         }
     }
     world.reserve(&order);
+    world.hold_for_long(&order);
     let mut placed = Vec::new();
     for c in order {
         world.place_client(c, &mut placed);
@@ -658,6 +663,74 @@ impl<'a> World<'a> {
         }
     }
 
+    /// Whether the client `c` is of a check older than that of the client
+    /// `d` (`decide`'s order: the start, then the check's name), so that it
+    /// is placed before every client of `d`'s check.
+    fn older(&self, c: usize, d: usize) -> bool {
+        let (a, b) = (&self.asks[c], &self.asks[d]);
+        (a.since, &a.check) < (b.since, &b.check)
+    }
+
+    /// A node for each waiting long entry (mitcad#4038,
+    /// `schedule::long_entry`), the older check's first, the higher rank
+    /// first within a client: the first node listed that takes it now, else
+    /// the one `cluster::drain_for` chooses (tests running, a budget that
+    /// holds the entry once they end, the most memory free); at most
+    /// `cluster::long_holds` of the nodes. A held node takes nothing else of
+    /// its check's clients or the newer checks' until the entry starts
+    /// (`node_host`, `place_client`, which places it there first); the older
+    /// checks still go first. `cluster::place` holds such a node within one
+    /// client's decision only, so the clients placed before it (the older
+    /// checks, and of its check the corpus runner before the ctest runner)
+    /// filled it again whenever it freed memory: a big check's longest entry
+    /// waited minutes after the compile gate and ended the run. Not for a
+    /// rerun (its own rule in `cluster::place`), a UI entry whose room is 0
+    /// (`reserve`), a timing-sensitive entry (the calmest node, `calmest`),
+    /// nor a client keeping the old order (`Rules::local_first`).
+    fn hold_for_long(&mut self, order: &[usize]) {
+        let asks: &'a [Ask] = self.asks;
+        let readable = self.nodes.iter().filter(|n| n.reading.is_some()).count();
+        let most = cluster::long_holds(readable);
+        for &c in order {
+            let ask = &asks[c];
+            if ask.rules.local_first {
+                continue;
+            }
+            let none = vec![false; ask.ready.len()];
+            let lane_waiting = self.lane_waiting(c, &none);
+            let mut long: Vec<usize> = (0..ask.ready.len())
+                .filter(|&k| {
+                    let e = &ask.ready[k];
+                    e.wall >= schedule::LONG_WALL && !e.rerun && !e.lonely() && !e.sensitive
+                })
+                .collect();
+            long.sort_by(|&a, &b| ask.ready[b].rank.total_cmp(&ask.ready[a].rank));
+            for k in long {
+                if self.drains.len() >= most {
+                    return;
+                }
+                let e = &ask.ready[k];
+                let (hosts, caps) = self.node_hosts(c, lane_waiting, false);
+                let open: Vec<(usize, &Host)> = hosts
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(n, host)| host.as_ref().map(|host| (n, host)))
+                    .collect();
+                let candidate = e.node_candidate();
+                let movable = e.movable_under(&ask.rules);
+                let now = open
+                    .iter()
+                    .find(|&&(n, host)| cluster::takes(&candidate, &movable, host, caps[n]))
+                    .map(|&(n, _)| n);
+                let held =
+                    now.or_else(|| cluster::drain_for(&candidate, &movable, &open, &caps, &[]));
+                if let Some(n) = held {
+                    self.drains.push((c, k, n));
+                }
+            }
+        }
+    }
+
     /// Whether `SENSITIVE_NODES` nodes hold a timing-sensitive entry now,
     /// over every check, those placed in this decision included: then no
     /// node takes another one (mitcad#2984). A node is free again as soon
@@ -701,19 +774,30 @@ impl<'a> World<'a> {
     /// test there may predict at most; None where the client may not use
     /// it, its agent tells nothing, or a timing-sensitive entry runs there,
     /// and where it is held for a UI entry whose room is 0 (`reserve`),
-    /// except for its own client placing those entries (`lonely`).
+    /// except for its own client placing those entries (`lonely`), or for a
+    /// long entry (`hold_for_long`), except for its own client placing that
+    /// entry (`drain`) and for the clients of an older check (`older`: they
+    /// go first, as everywhere).
     fn node_host(
         &self,
         c: usize,
         n: usize,
         lane_waiting: bool,
         lonely: bool,
+        drain: bool,
     ) -> Option<(Host, u64)> {
         self.uses(c, n)?;
         if self
             .reserved
             .iter()
             .any(|&(owner, m)| m == n && !(lonely && owner == c))
+        {
+            return None;
+        }
+        if self
+            .drains
+            .iter()
+            .any(|&(owner, _, m)| m == n && !(drain && owner == c) && !self.older(c, owner))
         {
             return None;
         }
@@ -763,10 +847,12 @@ impl<'a> World<'a> {
         lonely: bool,
     ) -> (Vec<Option<Host>>, Vec<u64>) {
         (0..self.nodes.len())
-            .map(|n| match self.node_host(c, n, lane_waiting, lonely) {
-                Some((host, cap)) => (Some(host), cap),
-                None => (None, 0),
-            })
+            .map(
+                |n| match self.node_host(c, n, lane_waiting, lonely, false) {
+                    Some((host, cap)) => (Some(host), cap),
+                    None => (None, 0),
+                },
+            )
             .unzip()
     }
 
@@ -800,6 +886,38 @@ impl<'a> World<'a> {
         calmest(&candidates, &movable, hosts, caps)
             .or_else(|| cluster::place(&candidates, &movable, hosts, caps))
             .map(|(k, n)| (ready[k], n))
+    }
+
+    /// Which of the client's long entries a node is held for (`drained`:
+    /// the entry and its node, `hold_for_long`) starts on a node now, and
+    /// where: on its own node when that takes it, else on one of the other
+    /// nodes (`hosts`, `caps`: the client's, the held ones left out) that
+    /// takes it now (`cluster::place`). The highest rank first.
+    fn on_drained(
+        &self,
+        c: usize,
+        drained: &[(usize, usize)],
+        lane_waiting: bool,
+        hosts: &[Option<Host>],
+        caps: &[u64],
+    ) -> Option<(usize, usize)> {
+        let ask = &self.asks[c];
+        let mut drained = drained.to_vec();
+        drained.sort_by(|&(a, _), &(b, _)| ask.ready[b].rank.total_cmp(&ask.ready[a].rank));
+        for (k, n) in drained {
+            let e = &ask.ready[k];
+            let candidate = e.node_candidate();
+            let movable = e.movable_under(&ask.rules);
+            if let Some((host, cap)) = self.node_host(c, n, lane_waiting, false, true)
+                && cluster::takes(&candidate, &movable, &host, cap)
+            {
+                return Some((k, n));
+            }
+            if let Some((_, h)) = cluster::place(&[candidate], &[movable], hosts, caps) {
+                return Some((k, h));
+            }
+        }
+        None
     }
 
     /// The client's budget on the machine of the runs: its free budget over
@@ -916,6 +1034,8 @@ impl<'a> World<'a> {
                 .to_owned(),
             Place::Local | Place::Elsewhere => LOCAL.to_owned(),
         };
+        // A node held for the entry is free again (`hold_for_long`).
+        self.drains.retain(|&(owner, j, _)| !(owner == c && j == k));
         let mut entry = asks[c].ready[k].clone();
         entry.host = Some(host.clone());
         entry.current = None;
@@ -963,14 +1083,40 @@ impl<'a> World<'a> {
                 }
             }
             let (hosts, caps) = self.node_hosts(c, lane_waiting, false);
-            let usable: Vec<u64> = hosts
+            // Its long entries a node is held for (`hold_for_long`): each
+            // on that node as soon as it takes it, else on another node that
+            // takes it now; not through `on_node`, which would hold a second
+            // node for it. The machine of the runs may still take them.
+            let drained: Vec<(usize, usize)> = self
+                .drains
+                .iter()
+                .filter(|&&(owner, k, _)| owner == c && !granted[k])
+                .map(|&(_, k, n)| (k, n))
+                .collect();
+            if let Some((k, n)) = self.on_drained(c, &drained, lane_waiting, &hosts, &caps) {
+                self.grant(c, k, Place::Node(n), &mut granted, placed);
+                continue;
+            }
+            let to_nodes: Vec<usize> = ready
+                .iter()
+                .copied()
+                .filter(|&k| !drained.iter().any(|&(j, _)| j == k))
+                .collect();
+            // The nodes it may use, those held for its long entries among
+            // them, so that what such a node could take still waits for a
+            // node rather than starting here (`cluster::here_first`).
+            let mut usable: Vec<u64> = hosts
                 .iter()
                 .zip(&caps)
                 .filter(|(host, _)| host.is_some())
                 .map(|(_, &cap)| cap)
                 .collect();
+            usable.extend(drained.iter().filter_map(|&(_, n)| {
+                self.node_host(c, n, lane_waiting, false, true)
+                    .map(|(_, cap)| cap)
+            }));
             let nodes_first = !ask.rules.local_first && !usable.is_empty();
-            if nodes_first && let Some((k, n)) = self.on_node(c, &ready, &hosts, &caps) {
+            if nodes_first && let Some((k, n)) = self.on_node(c, &to_nodes, &hosts, &caps) {
                 self.grant(c, k, Place::Node(n), &mut granted, placed);
                 continue;
             }
@@ -982,7 +1128,7 @@ impl<'a> World<'a> {
             }
             if !nodes_first
                 && !usable.is_empty()
-                && let Some((k, n)) = self.on_node(c, &ready, &hosts, &caps)
+                && let Some((k, n)) = self.on_node(c, &to_nodes, &hosts, &caps)
             {
                 self.grant(c, k, Place::Node(n), &mut granted, placed);
                 continue;
@@ -2569,6 +2715,97 @@ mod tests {
             Some(&("cli.long".to_owned(), "node-a".to_owned())),
             "{placed:?}"
         );
+    }
+
+    #[test]
+    fn a_node_is_held_for_a_long_entry_across_the_clients() {
+        // mitcad#4038: a big check's longest entry (4.2 GiB predicted) fit
+        // no node; whenever a node freed memory, a shorter entry took it,
+        // also one of a client placed before its own (the check's corpus
+        // runner goes before its ctest runner), and it ended the run.
+        let nodes = vec![node("node-a", 5, 20), node("node-b", 4, 20)];
+        let mut corpus = ask(
+            "bundle-1",
+            100,
+            "corpus",
+            vec![entry("file.1", 1, 30.0), entry("file.2", 1, 30.0)],
+        );
+        nothing_here(&mut corpus);
+        let mut ctest = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            vec![entry("cli.long", 4, 650.0), entry("short", 1, 30.0)],
+        );
+        nothing_here(&mut ctest);
+        // 4 GiB runs on each node: node-a's budget is 7 GiB (3 free), node-b's
+        // 6 GiB (2 free). Neither takes the long entry now; both take a
+        // short one.
+        let on = |host: &str, count: usize| -> Vec<Entry> {
+            (0..count)
+                .map(|i| Entry {
+                    host: Some(host.to_owned()),
+                    ..entry(&format!("{host}.run.{i}"), 1, 60.0)
+                })
+                .collect()
+        };
+        ctest.running.extend(on("node-a", 4));
+        ctest.running.extend(on("node-b", 4));
+        let both = [corpus.clone(), ctest.clone()];
+        let placed = decide(&both, &nodes);
+        // node-a, with the most memory free, is held for the long entry:
+        // the shorter entries of both clients go to node-b while it has
+        // room, none to node-a.
+        assert!(placed.iter().all(|p| p.host == "node-b"), "{placed:?}");
+        assert_eq!(
+            names(&placed, 0),
+            vec![
+                ("file.1".to_owned(), "node-b".to_owned()),
+                ("file.2".to_owned(), "node-b".to_owned())
+            ],
+            "{placed:?}"
+        );
+        assert!(names(&placed, 1).is_empty(), "{placed:?}");
+        // An older check still goes first: its entry may take node-a's room.
+        let mut older = ask("bundle-0", 50, "ctest", vec![entry("old.1", 1, 30.0)]);
+        nothing_here(&mut older);
+        let placed = decide(&[older, corpus.clone(), ctest.clone()], &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("old.1".to_owned(), "node-a".to_owned())],
+            "{placed:?}"
+        );
+        // Two of node-a's entries have ended: it takes the long entry, and
+        // takes it before the corpus runner's entries, though that client is
+        // placed first.
+        ctest
+            .running
+            .retain(|e| e.name != "node-a.run.0" && e.name != "node-a.run.1");
+        let nodes = vec![node("node-a", 7, 20), node("node-b", 4, 20)];
+        let both = [corpus, ctest.clone()];
+        let placed = decide(&both, &nodes);
+        assert_eq!(
+            names(&placed, 1).first(),
+            Some(&("cli.long".to_owned(), "node-a".to_owned())),
+            "{placed:?}"
+        );
+        assert!(
+            names(&placed, 0).iter().all(|(_, host)| host == "node-b"),
+            "{placed:?}"
+        );
+        // A client that keeps the old order holds no node.
+        let mut old = ctest;
+        old.rules.local_first = true;
+        let mut world = World {
+            asks: std::slice::from_ref(&old),
+            nodes: &nodes,
+            running: Vec::new(),
+            held: 0,
+            reserved: Vec::new(),
+            drains: Vec::new(),
+        };
+        world.hold_for_long(&[0]);
+        assert!(world.drains.is_empty());
     }
 
     #[test]

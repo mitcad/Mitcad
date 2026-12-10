@@ -88,22 +88,38 @@ ShapePtr with_swept_names(const Shape& solid,
 ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, double angle,
                  const NameList& caps);
 
+// Leans only the walls `walls` names, each by its own angle (Taper Edges,
+// mitcad#3910; wall_taper.cpp), as `tapered` leans all of them; every
+// other face but the caps stays straight. Walls that all lean by one angle
+// are `tapered`'s with the others left straight. A leaned wall that is no
+// plane, cylinder or cone, a draft that fails or one whose walls cross
+// into an invalid solid is refused in words.
+ShapePtr tapered_walls(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, const WallTapers& walls,
+                       const NameList& caps);
+
+// Whether a side leans any wall: by `taper`, or by the angles of `walls`
+// when given (Taper Edges, mitcad#3910).
+bool leans(double taper, const WallTapers* walls);
+
 // One side of an extrusion by a distance (extrude.cpp): the planar face's
 // prism along `along`, tapered by `taper` (see ExtrudeSide::taper; along
 // a direction off the face's normal the face grows in its plane by
 // t tan(taper) at distance t, mitcad#539), the cap at the face `near` and
-// the far one `far`.
+// the far one `far`. With `walls` only those walls lean, each by its own
+// angle, and `taper` leans none (mitcad#3910).
 ShapePtr distance_side(const SweepFace& face, double distance, double taper, const gp_Dir& along,
-                       const NameList& near, const NameList& far);
+                       const NameList& near, const NameList& far, const WallTapers* walls = nullptr);
 
 // One side of an extrusion up to its target (extrude.cpp): the face's prism
 // along `along` past the target, tapered by `taper` (a planar face along its
 // normal only; an untapered face may be curved, mitcad#2033), then trimmed
 // where it reaches the target (see `trimmed`, `straight`); the cap at the
 // face `near`, the target's faces in the result `far`. Throws when the
-// target lies behind the face.
+// target lies behind the face. With `walls` only those walls lean, each by
+// its own angle (mitcad#3910).
 ShapePtr target_side(const std::string& feature, const SweepFace& face, const Target& target, double taper,
-                     const gp_Dir& along, const NameList& near, const NameList& far);
+                     const gp_Dir& along, const NameList& near, const NameList& far,
+                     const WallTapers* walls = nullptr);
 
 // A side's solid past `distance` along `along` from the plane `start` it
 // starts on (extrude.cpp, mitcad#765: the other side of two ends there, on
@@ -236,5 +252,32 @@ int exact_offset_pcurves(const TopoDS_Face& face);
 std::vector<std::pair<int, TopoDS_Wire>> offset_outlines(const TopoDS_Face& face,
                                                          const std::vector<TopoDS_Wire>& loops, double distance,
                                                          ShapeMap& offset_edges, std::vector<TopoDS_Shape>& origin);
+
+// A profile offset of one planar area (mitcad#3211, profile_offset.cpp):
+// the outline its outer loop's offset makes and the holes, each offset
+// edge mapped to the edge of the face it comes from (`offset_edges` and
+// `origin`, as offset_outlines maps them). Holes that the inward offset
+// runs into the outline are part of it; a hole the outward offset closes
+// is left out.
+struct OffsetArea {
+  TopoDS_Wire outer;
+  std::vector<TopoDS_Wire> holes;
+  ShapeMap offset_edges;
+  std::vector<TopoDS_Shape> origin;
+};
+
+// The planar face's area offset in its plane by `distance` (positive:
+// the area grows, its holes shrink), as a profile offset makes it. Throws
+// std::invalid_argument saying in words what is wrong: nothing left of an
+// inward offset, the offset not made, or `split` when the offset splits
+// the area into pieces.
+OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* split);
+
+// The planar sweep face offset in its plane by `distance` as offset_area
+// makes it (mitcad#3903: a body face's profile offset): a face on the same
+// plane facing the same way, each of its edges sweeping the names of the
+// edge it comes from (an edge the offset made of none, the names of the
+// edge before it), its regions as they were. Throws as offset_area does.
+SweepFace offset_sweep_face(const SweepFace& face, double distance);
 
 } // namespace mitcad::geometry::detail

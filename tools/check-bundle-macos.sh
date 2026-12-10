@@ -177,6 +177,9 @@ fi
 if [ ! -s "$contents/Resources/translations/qtbase_pt_BR.qm" ]; then
   fail "$contents/Resources/translations/qtbase_pt_BR.qm" "Qt's Brazilian Portuguese catalogue is missing"
 fi
+if [ ! -s "$contents/Resources/translations/qtbase_pt_PT.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_pt_PT.qm" "Qt's European Portuguese catalogue is missing"
+fi
 if [ ! -s "$contents/Resources/translations/qtbase_es.qm" ]; then
   fail "$contents/Resources/translations/qtbase_es.qm" "Qt's Spanish catalogue is missing"
 fi
@@ -188,6 +191,57 @@ if [ ! -s "$contents/Resources/translations/qtbase_fr.qm" ]; then
 fi
 if [ ! -s "$contents/Resources/translations/qtbase_pl.qm" ]; then
   fail "$contents/Resources/translations/qtbase_pl.qm" "Qt's Polish catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_hu.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_hu.qm" "Qt's Hungarian catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_cs.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_cs.qm" "Qt's Czech catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_ko.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_ko.qm" "Qt's Korean catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_bg.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_bg.qm" "Qt's Bulgarian catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_ro.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_ro.qm" "Qt's Romanian catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_hr.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_hr.qm" "Qt's Croatian catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_el.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_el.qm" "The Greek Qt dialog catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_nl.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_nl.qm" "Qt's Dutch catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_ga.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_ga.qm" "The Irish Qt dialog catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_lv.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_lv.qm" "Qt's Latvian catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_mt.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_mt.qm" "The Maltese Qt dialog catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_lt.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_lt.qm" "The Lithuanian Qt dialog catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_sv.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_sv.qm" "Qt's Swedish catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_sk.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_sk.qm" "Qt's Slovak catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_sl.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_sl.qm" "The Slovenian Qt dialog catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_da.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_da.qm" "Qt's Danish catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_et.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_et.qm" "The Estonian Qt dialog catalogue is missing"
 fi
 if [ -e "$contents/Resources/translations/mitcad_xx.qm" ]; then
   fail "$contents/Resources/translations/mitcad_xx.qm" "the tests' pseudo-language is in the bundle"

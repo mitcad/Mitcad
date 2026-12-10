@@ -10,7 +10,9 @@ pub mod ffi {
     /// `direction` instead of the normal with `has_direction`, each side
     /// tapered by its `taper` (radians; mitcad#541). A side up to a target
     /// (mitcad#2033, the function's `target1` and `target2`) has no
-    /// distance: its `side1` or `side2` is not used.
+    /// distance: its `side1` or `side2` is not used. `profile_offset`
+    /// (mitcad#3903) grows the face in its plane before the sweep, or
+    /// shrinks it when negative.
     struct FaceExtrusion {
         reversed: bool,
         start: f64,
@@ -21,6 +23,17 @@ pub mod ffi {
         direction: [f64; 3],
         taper1: f64,
         taper2: f64,
+        /// Each side's walls leaned one by one (Taper Edges, mitcad#3910;
+        /// `FaceExtrudeSpec::walls1` and `walls2`): with `walls1_selected`
+        /// only the faces `wall_faces1` lean, each by the angle of the same
+        /// place in `wall_tapers1`; side two's likewise.
+        walls1_selected: bool,
+        wall_faces1: Vec<String>,
+        wall_tapers1: Vec<f64>,
+        walls2_selected: bool,
+        wall_faces2: Vec<String>,
+        wall_tapers2: Vec<f64>,
+        profile_offset: f64,
     }
 
     unsafe extern "C++" {

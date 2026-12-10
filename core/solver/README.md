@@ -323,6 +323,16 @@ let a = s.analyze();                           // a.dof, a.body_dof, a.redundant
   joint of a set reported with the joints (and targets) involved. A
   failed solve reports the conflicts at the least-squares point and
   leaves the bodies where they were.
+- **Redundant rows that nearly agree** (mitcad#3988). Dependent rows
+  whose inconsistency is within the conflict tolerance (1e-6 of the
+  system's size) are redundant, not conflicts; they hold only as well as
+  they agree, so the iteration cannot bring every residual within
+  `tolerance` (1e-10 of the size). A run that ends there, with redundant
+  rows, no conflicts and every residual within the conflict tolerance,
+  is `Converged` at that least-squares place: three faces of a part
+  5e-8 rad from square, each on one of three square planes, hold
+  (`tests/rigid/rigid_constraints.rs`), as the parts of an imported
+  assembly whose faces are square only to the file's precision do.
 - **Drag.** `drag(body, point, target)` turns the body about `point`,
   so the point's motion is the body's translation, a goal of the sketch
   solver's drag iteration; targets are let go (read the values to drive
@@ -357,8 +367,13 @@ angle), an unknown within its limits and driven to its target like a
 joint's motion; its target is a target row, named in dependencies.
 
 - **Placing first.** Before iterating, a constraint between a fixed side
-  and a free one moves the free side's bodies (a's between two free
-  sides) by the smallest motion that makes each part hold on its own:
+  and a free one moves the free side's bodies by the smallest motion
+  that makes each part hold on its own. Between two free sides the side
+  that a joint or constraint before it (in order) relates first stays and
+  the other moves; a's side when neither is related before
+  (mitcad#4006: a constraint between a frame that earlier constraints
+  place and a part not yet placed moved the frame off them, and the
+  iteration then moved both part of the way). The motion:
   the z axis turned onto b's (or across it, or to the angle) about a's
   origin, then x turned to the twist, then a's origin moved to the
   coordinates the parts ask for. It joins nothing: what it leaves free

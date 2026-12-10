@@ -66,7 +66,7 @@ QStringList ownLibraryFolders();
 // Remembers `dir` as a library of the user's own, and `design` (a file
 // path, "" none) as published to it.
 void rememberOwnLibrary(const QString& dir, const QString& design = {});
-// The ids of the user's own libraries (for Browse Components' My own).
+// The ids of the user's own libraries (for Insert from Library's My own).
 QStringList ownLibraryIds();
 // The folders of the user's own libraries that `design` (a file path) was
 // published to, the first one first (Publish to Library, mitcad#2907).

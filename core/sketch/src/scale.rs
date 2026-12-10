@@ -286,11 +286,17 @@ impl SketchEdit<'_> {
             if let PatternKind::Rectangular {
                 spacing,
                 size_increment,
+                gap,
                 ..
             } = &p.kind
             {
                 // A size increment's step is a length too (mitcad#3525).
-                for s in spacing.iter().chain(size_increment.iter().map(|s| &s.step)) {
+                // And the Minimum Gaps (mitcad#3957).
+                for s in spacing
+                    .iter()
+                    .chain(size_increment.iter().map(|s| &s.step))
+                    .chain(gap.iter().flatten())
+                {
                     values.push((format!("pattern {}", p.id), *s));
                 }
             }
@@ -446,12 +452,15 @@ impl SketchEdit<'_> {
             if let PatternKind::Rectangular {
                 spacing,
                 size_increment,
+                gap,
                 ..
             } = &p.kind
             {
                 values.extend(spacing.iter().map(|s| (p.id, *s)));
                 // A size increment's step (mitcad#3525).
                 values.extend(size_increment.iter().map(|s| (p.id, s.step)));
+                // The Minimum Gaps (mitcad#3957).
+                values.extend(gap.iter().flatten().map(|g| (p.id, *g)));
             }
         }
         if dimensions == ScaleDimensions::Scale {

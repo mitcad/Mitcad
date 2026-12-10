@@ -36,7 +36,7 @@ goes on. Command, options and report: [commands.md](../../model-api/src/commands
 | SolidCraft | MitCad |
 |---|---|
 | parameters, sketch dimensions' and feature inputs' parameters | parameters of the same names and expressions; a dimension's or input's is its slot's (`params.rs`) |
-| sketch (`sketch.rs`): lines, circles, arcs, ellipses, splines (control or fit points; a control spline's own knots and weights, format 49), conics; constraints and dimensions | `sketch`: the same curves (a conic as a rational quadratic spline, a control spline with its knots and weights), constraints and dimensions; an angle as the sector between the rays; a point placed by expressions by signed distances from the origin. Left out: pattern relations, line angles and arc sweeps (other than level or upright lines), slot overall lengths, offset distances, the distances to a circle's edge from a line, a point or another circle (formats 28 and 36), constraints of a kind a later format brings; projected and linked curves fixed where they are. Equation curves (format 44) keep their formulas as the sketch's equation curves (mitcad#2237): explicit without `x`, parametric with it, closed on a periodic spline, their points fixed and placed by the formulas; a curve whose variable takes the unit of its range (format 46, `variable_unit` `range`) keeps its formulas as they are, with MitCad's `variable_unit` the range's unit (`length` or `angle`, mitcad#2264): MitCad's variable carries the unit rather than the import rewriting the formulas for a plain number (`t^2 / 10 mm` stays as written). An explicit curve over an angle range stays the spline it placed, with the reason |
+| sketch (`sketch.rs`): lines, circles, arcs, ellipses, splines (control or fit points; a control spline's own knots and weights, format 49), conics; constraints and dimensions | `sketch`: the same curves (a conic as a rational quadratic spline, a control spline with its knots and weights), constraints and dimensions; an angle as the sector between the rays; a point placed by expressions by signed distances from the origin. Left out: pattern relations, line angles and arc sweeps (other than level or upright lines), slot overall lengths, the distances to a circle's edge from a line, a point or another circle (formats 28 and 36), constraints of a kind a later format brings; projected and linked curves fixed where they are. Offsets (mitcad#3980, `sketch_offsets.rs`): an offset of lines and arcs, or of one circle, is the sketch's offset record with its distance the file's parameter (see [Sketch offsets](#sketch-offsets-mitcad3980)); a driven distance (format 80) is read by a driven dimension; offsets of splines, ellipses and conics and those whose outline lost a corner arc at its distance are left out with the reason; an outline's corner roles (none retired) and profiles of an offset's outline are read (mitcad#3985). Equation curves (format 44) keep their formulas as the sketch's equation curves (mitcad#2237): explicit without `x`, parametric with it, closed on a periodic spline, their points fixed and placed by the formulas; a curve whose variable takes the unit of its range (format 46, `variable_unit` `range`) keeps its formulas as they are, with MitCad's `variable_unit` the range's unit (`length` or `angle`, mitcad#2264): MitCad's variable carries the unit rather than the import rewriting the formulas for a plain number (`t^2 / 10 mm` stays as written). An explicit curve over an angle range stays the spline it placed, with the reason |
 | origin, explicit, placed, offset, angled (about a line, or an edge or round face of the model: format 39), construction (by feature id, format 40), flipped, face, midplane, two-edge, axis and point (format 47), through a point (format 36), three-point, tangent, along-path and perpendicular planes (`planes.rs`) | origin planes, construction planes (fixed for an explicit plane, a placed one and a turn about a line outside the plane; a perpendicular one an `angle` plane a quarter turn about its line from the plane, so it follows both, mitcad#3969; `offset_through_point`, `edge_and_point`, an angle plane's line the edge or face), a face; a sketch's own frame in the plane. A tangent plane turned from a reference plane (format 48) is not mapped |
 | extrude (distance, two sides, symmetric per side or in total, through all, to and from an object, start offset, taper and its corner rule, format 49; a Join To Object that keeps the body it runs to apart, format 49 and every design before format 40); thin extrude along open chains and closed loops of sketch curves (centre, inside, outside, two sides; mitcad#463) | `extrude`; a thin one with `thin.curves` and no profiles: inside is side 2 (the area a closed chain encloses, the side an open one bends toward), outside side 1, two sides `both` (the outside thickness on side 1); a join keeping the body it runs to apart joins its targets (none: its component's bodies) but that one, and is a new body with a note when that leaves none (mitcad#1603); the taper's corner rule is MitCad's own, with a note |
 | revolve (angle, two angles, symmetric, full, to an object; the newer convention's turn towards the sketch normal; about a construction axis, format 31, or an edge or round face of the model, format 39) | `revolve`, its axis the construction axis or the edge or face where MitCad finds it |
@@ -105,10 +105,10 @@ since mitcad#2239, frame end caps are end caps since mitcad#2243).
 | | `sketch3d-profiles` (52) | a patch of 3D sketch loops is a placeholder |
 | | `spline-tangent-handles` (55) | a fit spline's dragged tangent handles are left out with a note |
 | | `split-face-loops` (55) | a split face along joined loops: `extend` off |
-| Planes and references | `plane-at-angle-direction-only` (51) | the plane turns about the axis direction projected onto the base, through the pivot (a point, the origin or a vertex) or the base's origin, fixed where it is now |
+| Planes and references | `plane-at-angle-direction-only` (51) | the plane turns about the axis direction projected onto the base, through the pivot (a point, the origin, a vertex or a snap point) or the base's origin, fixed where it is now |
 | | `nested-face-name` (52) | face names that hold another's in parentheses (`F5:blend(…)`, `F3:inner(…)`) read as the older form |
 | | `component-origin-datums` (52) | a component's origin plane, axis or point: this component's own where it is its own, else fixed where the placement puts it now, with a note |
-| | `construct-snap-points` (55) | a reference to a snap point fails with the reason |
+| | `construct-snap-points` (55) | a snap point (mitcad#3967, `snaps.rs`) is a point reference that follows edits: on an edge, a circle's or arc's centre or a straight edge's middle is that edge (MitCad resolves a circular edge to its centre, a straight one to its middle); on a face, its circular edge whose centre (a cylinder's or cone's end circle, a hole's edge), or its straight edge whose middle, lies at the snapped point within the import's 0.01 mm; a sketch circle's or arc's centre is the sketch's centre point. Anything else (a sphere's or torus's centre, an arc's middle, a sketch line's middle, an edge or face not found) is the snapped point, fixed where it is now, with a note. A turn's pivot on a snap point is where the file snapped it, fixed with a note |
 | | `plane-at-angle-follows-named-axis` (57) | the construction axis the plane turns about |
 | | `saved-face-points` (57) | read and ignored (a model cache) |
 | Frames, sheet metal, primitives | `frame-end-caps` (52) | an `end_cap` feature per end (mitcad#2243): on the member body's planar end face on the end's plane, its outer section (a closed section's outer loop, mitcad#2270, a disc for a round one; an open one's the rectangle round it with its corner rounds) the file's thickness thick, set in by its offset or ratio, its corners chamfered, outward or inward with the member cut back; its body `<member> End Cap` |
@@ -157,7 +157,7 @@ older design as it opens; a design of format 63 opens as it is.
 | | `bounding-solid-contents` (63) | a component's envelope is MitCad's bounding solid of no bodies (the component's own) where the component has no subcomponents; else a placeholder |
 | Planes and references | `plane-at-angle-axis-origin-expressions` (59) | the axis where its origin's expressions put it now, with a note (a placement, not an input) |
 | | `sketch-reference-placements` (58) | a construction plane of another component is where that component stands now, with a note where it stood elsewhere when picked; linked curves fixed where they are, as before |
-| | `projected-curve-edge-names`, `closed-control-splines`, `freeform-chain-offsets` (63); `sketch-3d-constraints`, `sketch-3d-dimensions`, `sketch-3d-relations`, `whole-profile-holes-share-a-curve` (58) | linked curves fixed where they are; 3D curves and their relations and dimensions as the 3D sketch of [3D curves and frame members](#3d-curves-and-frame-members-mitcad2157); the rest of a sketch as before |
+| | `projected-curve-edge-names`, `closed-control-splines`, `freeform-chain-offsets` (63); `sketch-3d-constraints`, `sketch-3d-dimensions`, `sketch-3d-relations`, `whole-profile-holes-share-a-curve` (58) | linked curves fixed where they are; 3D curves and their relations and dimensions as the 3D sketch of [3D curves and frame members](#3d-curves-and-frame-members-mitcad2157); a trimmed offset of a chain with a spline, an ellipse or a conic (`freeform_chain_offsets`) is left out with the reason, as an offset of one such curve is ([Sketch offsets](#sketch-offsets-mitcad3980)); the rest of a sketch as before |
 | Sheet metal | `sheet-hem-gap` (62) | a hem's inside radius is half its gap (the space between its leg and the face it folds over); a hem without a gap takes half its rule's `hem_gap` (SolidCraft's default 0.01 mm without a rule). An older design's gaps are doubled by the step, so its hems keep the radius their gap gave them, and a rule without `hem_gap` gives `0.02 mm` |
 | | `sheet-edge-names`, `sheet-face-names` (62) | a base flange's `F<b>:top`, `F<b>:bottom` and `F<b>:side:<line>` translate to the sheet's panel surfaces and the wall along that line, the pick telling top from bottom; edges between them so too. Flanges' own names (`F<f>:far:…`) and a converted sheet's are found at their picks |
 | | `sheet-surface-convert`, `sheet-recognize` (62) | Recognize Sheet Metal of a plate from a picked face (an older design's conversion of a plate becomes one) is MitCad's `sheet_convert` of the plate, its thickness the plate's as before, with a note; other recognitions (the largest face, faces left out, bend edges) and Convert to Sheet Metal of a whole body from its faces are placeholders. A conversion of picked faces with more than one face, with engravings or with the material `outside` is a placeholder |
@@ -230,18 +230,21 @@ The construction references these formats add are read and resolved as
 MitCad construction geometry of the same definitions, whatever format the
 design has (test `format_80_reference_forms_come_in` on
 `format-80-reference-forms`, its forms checked against the planes and
-points SolidCraft builds; `unresolved_reference_forms_are_placeholders_with_their_reasons`
+points SolidCraft builds; `format_80_forms_on_splines_chains_and_axes_come_in`
+on `format-80-more-forms` and `a_plane_lying_along_an_edge_faces_out_of_the_material`
+on `format-80-lying-on-edge`, mitcad#3981;
+`unresolved_reference_forms_are_placeholders_with_their_reasons`
 on `format-80-unresolved-forms`):
 
 | Change (format) | SolidCraft | MitCad |
 |---|---|---|
-| `plane-square-to-line` (64) | `PlaneRef::SquareToLine`: through a point, square to a straight edge, sketch line or axis | a straight edge or sketch line: a hidden `normal_at_point` plane on it at the point, and the plane `offset_through_point` of it through the point (exact also where the line ends short of the point); the X, Y or Z axis (or this component's origin axis): the origin plane square to it `offset_through_point`; another component's origin axis: a fixed plane square to where its placement puts it, moved through the point, with a note. A construction axis, a round face's or a round edge's axis is a placeholder with the reason |
+| `plane-square-to-line` (64) | `PlaneRef::SquareToLine`: through a point, square to a straight edge, sketch line or axis | a straight edge or sketch line: a hidden `normal_at_point` plane on it at the point, and the plane `offset_through_point` of it through the point (exact also where the line ends short of the point); the X, Y or Z axis (or this component's origin axis): the origin plane square to it `offset_through_point`; another component's origin axis: a fixed plane square to where its placement puts it, moved through the point, with a note. A construction axis, a round face's or a round edge's axis: MitCad's `normal_to_line` plane through the point, its normal along that axis, so it follows the axis (mitcad#3981, [commands.md](../../model-api/src/commands.md#plane-lying-along-path-and-plane-normal-to-line-mitcad3981)); the side it faces is the axis's direction as MitCad reads it (a round edge's or face's axis along its largest component) |
 | `point-at-average-of-points` (67) | a point at the average of two or more points | MitCad's `construction_point` `average` of the same points ([commands.md](../../model-api/src/commands.md#point-at-the-average-of-points-mitcad3969)) |
 | `plane-at-angle-through-axis` (74) | `through_axis`: the base brought onto the axis (moved along its normal, tilted by the least turn), then turned about it | MitCad's `angle` plane about the line from the base, which brings its plane onto the line the same way (the same plane, also where the axis lies off the base); the sketch's frame SolidCraft's. Without `through_axis` a turn about a line outside the plane stays fixed, as before |
 | `plane-at-angle-from-one-line` (78) | the `sketch_plane` reference (the plane a sketch lies on, found again), a perpendicular base through the sketch line | the plane the MitCad sketch lies on (an origin plane, a construction plane or a face); the perpendicular base an `angle` plane a quarter turn about the line from it, the plane at an angle an `angle` plane from that, so it follows the sketch's plane and the line |
-| `along-path-chain` (80) | `chain` on Plane and Point Along Path: an edge with the edges that continue it smoothly, a sketch curve with the curves of its sketch that do | the path of the chain in walking order: from the far end behind the picked edge or curve, through it, to the far end ahead (a closed chain from the picked one's start). Edges: the group of the kernel's tangent chains that holds the edge; sketch curves: walked in the file's sketch within 2 degrees, of the picked curve's kind (drawn or construction), infinite lines and centerlines left out. A chain that branches is a placeholder, as SolidCraft refuses it; so is one through a fit spline or of 3D curves, which the import does not walk |
-| `plane-along-path-orientation` (80) | `lie_along`: the plane holds the path's tangent and stands square to the path's own plane, facing out of the way the path turns in all | a sketch path: MitCad's `perpendicular_at_point` plane on the sketch's plane through a hidden Point Along Path, its x axis the tangent (a hidden Plane Along Path at the same position as the reference), `flip` where the turn faces the other way, with a note that the side is the one the path's turn gives now; lines, arcs and conics give the turn exactly. A straight path is a placeholder, as SolidCraft refuses it; a path along an edge of the model (where SolidCraft also takes the side of the material) or through a spline or an ellipse is a placeholder with the reason |
-| `driven-sketch-offset-distance` (80) | an offset's `offset_distance` constraint with `driven`: the distance other constraints set | read; the sketch's offsets, driving and driven, are left out of the sketch as before (their curves stay where the file solved them), named in its record ("an offset is left out of the sketch", `k3 (offset_distance)`) |
+| `along-path-chain` (80) | `chain` on Plane and Point Along Path: an edge with the edges that continue it smoothly, a sketch curve with the curves of its sketch that do | the path of the chain in walking order: from the far end behind the picked edge or curve, through it, to the far end ahead (a closed chain from the picked one's start). Edges: the group of the kernel's tangent chains that holds the edge; sketch curves: walked in the file's sketch within 2 degrees, of the picked curve's kind (drawn or construction), infinite lines and centerlines left out, with drawn ones the sketch's 3D curves, as SolidCraft walks them; a fit spline's and a 3D curve's ends and directions are read from the MitCad sketch's curve, which runs through the same points (mitcad#3981), the others' from the file's points. A chain of 3D curves is the 3D sketch's path of them, running through the first the way the walk does. A chain that branches is a placeholder, as SolidCraft refuses it; so is one that runs from the sketch's curves on into its 3D curves, as one MitCad path takes the curves of one sketch (`PathRef` in `core/model/src/features/geom_ref.rs`) |
+| `plane-along-path-orientation` (80) | `lie_along`: the plane holds the path's tangent and stands square to the path's own plane, facing out of the way the path turns in all | MitCad's `lying_along_path` plane on the same path at the same position (mitcad#3981, [commands.md](../../model-api/src/commands.md#plane-lying-along-path-and-plane-normal-to-line-mitcad3981)), which works the plane out from the path on every recompute as SolidCraft does: the path's turn read along it, and on an edge of the model the face beside the edge within 60 degrees of the plane's normal deciding the side, out of the material. Any path the import takes: a sketch's lines, arcs, conics, ellipses and splines (MitCad's sketch paths run along ellipses and splines since mitcad#3981), a 3D curve, an edge, a chain of them. A straight path is a placeholder, as SolidCraft refuses it ("a straight path turns in no plane for the plane to lie in") |
+| `driven-sketch-offset-distance` (80) | an offset's `offset_distance` constraint with `driven`: the distance other constraints set | a driven dimension reads it: MitCad's offset record has no distance that other relations set, so an offset of one line, arc or circle is held by its relations (parallel to its source, or round its centre) and the dimension, whose reference is the file's parameter; an offset of several curves keeps each curve to its source the same way and names the one distance they share as left out (mitcad#3980, [Sketch offsets](#sketch-offsets-mitcad3980)) |
 
 The documented base stays format 63: format 64 alone brings changes this
 import does not read (among them `align-face-identity`,
@@ -257,10 +260,75 @@ edges through a point past the edge's end, and on a plane halfway along
 the tangent chain of a rounded bar's top edges (a line, a half circle and
 a line), and checks where the copies land, which places each plane.
 
-A sketch's offsets are left out in every format, not only those with a
-driven distance: their curves stay where the file solved them, named in
-the sketch's record. Mapping them as MitCad's own sketch offsets is
-work of its own (mitcad#3985).
+## Sketch offsets (mitcad#3980)
+
+A sketch's associative offsets (`offsets`, SolidCraft's `OffsetChain`: the
+source curves in the order the chain is walked, the curves the offset made
+in the same order, the signed distance, and the `offset_distance`
+constraint that names one of its curves) come in as MitCad's own
+(`sketch_offsets.rs`):
+
+- **Driving.** An offset of lines and arcs that run end to end, or of one
+  circle, is the sketch's offset record (`offsets`, [the sketch's
+  offsets](../../model-api/src/commands.md)), built as MitCad's Offset
+  builds one: each line parallel to its source at a `line_distance`, each
+  arc or circle round its source's centre (`concentric` where the file
+  gives it a centre of its own) with a construction line across the gap
+  (the record's `helpers`) whose `length` is the distance. All of them are
+  the file's parameter (`d3 = 10 mm`; a negative one by its size), so the
+  offset's curves follow their sources and the distance: an edit of a
+  source's dimension or of the offset's parameter moves them. The side is
+  the file's: where the made curve lies of the first source curve, the way
+  MitCad walks the chain (`left`). SolidCraft pins the ends of a driving
+  offset's curves (`fixed` points); the record holds them now, so they
+  are not fixed (a `fix` constraint and a linked point stay fixed). A
+  parallel the file keeps between a curve and its source is not repeated.
+- **Driven** (`driven-sketch-offset-distance`, format 80). MitCad's offset
+  record has no distance that other relations set: its `distance` is a
+  parameter that places its curves (`SketchOffset::distance`,
+  `core/sketch/src/offset.rs`, held by driving dimensions). A driven offset
+  is no record: of one line, arc or circle the sketch's relations hold it
+  as exactly (parallel to its source, or round its centre) and a driven
+  dimension across the gap reads the distance, its reference the file's
+  parameter. For every driven dimension the import makes the file's
+  parameter as a user parameter before the sketch is added, which the
+  sketch then takes as its reference (the model takes no other name; one
+  that does not exist yet gets a `d<n>` of the model's own). Of several
+  curves each curve follows its source the same way and the one distance
+  they share is named as left out in the sketch's record.
+- **Left out**, named in the sketch's record with the count ("an offset
+  is left out of the sketch") and the `offset_distance` constraint
+  (`k3 (offset_distance)`), the curves where the file solved them: an
+  offset whose outline lost a corner arc at its distance (a retired role
+  of its `topology`; one with none retired comes in, mitcad#3985), one
+  of curves other than lines and arcs or of a circle with other curves,
+  one whose curves do not run end to end or do not lie at its distance
+  from their sources (0.01 mm), and the offsets of a spline, an ellipse or
+  a conic (`freeform_offsets`, and the trimmed `freeform_chain_offsets` of
+  format 63): MitCad offsets such a curve by a spline it computes itself
+  (a derived offset, its own pieces and points), not the curve the design
+  has, which other curves may join at its points.
+
+Tests: `a_driving_sketch_offset_comes_in_as_an_offset_record` and
+`a_driven_sketch_offset_distance_is_read_by_a_driven_dimension` in
+`src/tests.rs` (a circle's offset as in cloud report #1428's sketch, and a
+chain of two lines).
+
+### Outlines, profiles and refused sketches (mitcad#3985)
+
+| File | MitCad |
+|---|---|
+| the corner roles of a newer format's offset outline (`topology`), none retired | the roles' curves are the offset's, in the chain's order, as any other offset's (a closed outline of lines and arcs, its arcs about their sources' centres); an outline with a retired role (a corner arc whose offset vanished at the distance, its neighbours meeting past it on points of their own) stays left out with the reason, as above |
+| `offset_distance` with `reverse` (a positive value on the side of a negative distance) | read; the side is where the file's curves lie, the distance the parameter's value |
+| a profile of offset boundaries (`offset_boundaries`, an outline's `topology` id) | the profile whose outer loop the outline's curves are (what lies inside it its holes, as the sketch has them): of the profiles bounded by all of them, the smallest; before, the feature was refused |
+| a sketch that the solver refuses with its offset records | made again with every offset left out ("an offset with which the sketch's relations do not solve as MitCad's offset"), the rest of its relations kept, rather than without any relation |
+
+Tests: `src/sketch_offsets_tests.rs` (the mock kernel: a closed slot
+outline with corner roles and `reverse`, following its parameter; what
+stays left out with its reason) and the design
+`sketch-offset-band.solidcraft.json` (ctest `solidcraft.designs`: the
+band between a slot and its offset outline, picked as the outline's
+profile, extruded on the geometry kernel).
 
 ## 3D curves and frame members (mitcad#2157)
 

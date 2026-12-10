@@ -360,6 +360,22 @@ fn side<K: Kernel>(
         if worst > tolerance {
             out.off_area += f.area;
             offs.push((worst, points[k]));
+            if crate::tracing() {
+                // Its extent: the box of its points.
+                let mut lo = [f64::INFINITY; 3];
+                let mut hi = [f64::NEG_INFINITY; 3];
+                for p in &f.points {
+                    for ((l, h), v) in lo.iter_mut().zip(hi.iter_mut()).zip(p) {
+                        *l = l.min(*v);
+                        *h = h.max(*v);
+                    }
+                }
+                eprintln!(
+                    "import:   new face of {:.4} mm2 up to {worst:.4} mm off, at {:?}, its \
+                     points from {lo:?} to {hi:?}",
+                    f.area, points[k]
+                );
+            }
         }
     }
     offs.sort_by(|a, b| b.0.total_cmp(&a.0));

@@ -1493,7 +1493,7 @@ void collectParts(const QTreeWidgetItem* item, QJsonArray& occurrences, QJsonArr
 } // namespace
 
 std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& title, const QJsonObject& tree,
-                                               bool offerWhole) {
+                                               bool offerWhole, const LinkPartRowsQuery& rowsFor) {
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("linkPartsDialog"));
   dialog.setWindowTitle(title);
@@ -1554,6 +1554,32 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
   }
   settling = false;
   layout->addWidget(view, 1);
+  // The row the parts are linked in (mitcad#3958): the default row and
+  // those that change a ticked part, asked again as the ticks change
+  // (docs/ui-conventions.md, Configurations: Preset for an open table, the
+  // Configuration row wording of Insert Component for Only these rows).
+  const QJsonArray tableRows = tree.value(QStringLiteral("rows")).toArray();
+  const bool presets = !tree.value(QStringLiteral("closed")).toBool();
+  const QString defaultRow = tree.value(QStringLiteral("default_row")).toString();
+  QComboBox* row = nullptr;
+  QLabel* rowNote = nullptr;
+  if (rowsFor && !tableRows.isEmpty()) {
+    row = new QComboBox(&dialog);
+    row->setObjectName(QStringLiteral("linkPartsRow"));
+    row->setToolTip(presets
+                        ? QObject::tr("The preset the parts are linked in; it lists those that change a ticked part")
+                        : QObject::tr("The row the parts are linked in; it lists those that change a ticked part"));
+    row->addItem(defaultRow.isEmpty() ? tableRows.first().toString() : defaultRow);
+    row->setEnabled(false);
+    auto* rowForm = new QFormLayout;
+    rowForm->addRow(presets ? QObject::tr("&Preset:") : QObject::tr("Configuration &row:"), row);
+    layout->addLayout(rowForm);
+    rowNote = new QLabel(&dialog);
+    rowNote->setObjectName(QStringLiteral("linkPartsRowNote"));
+    rowNote->setWordWrap(true);
+    rowNote->hide();
+    layout->addWidget(rowNote);
+  }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   QPushButton* whole = nullptr;
   if (offerWhole) {
@@ -1571,18 +1597,113 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
   }
   layout->addWidget(buttons);
   QPushButton* ok = buttons->button(QDialogButtonBox::Ok);
-  const auto anything = [view] {
+  const auto tickedParts = [view] {
     QJsonArray occurrences;
     QJsonArray ticked;
     for (int i = 0; i < view->topLevelItemCount(); ++i) {
       collectParts(view->topLevelItem(i), occurrences, ticked);
     }
-    return !occurrences.isEmpty() || !ticked.isEmpty();
+    return QJsonObject{{QStringLiteral("occurrences"), occurrences}, {QStringLiteral("bodies"), ticked}};
   };
-  if (ok != nullptr) {
-    ok->setEnabled(anything());
+  const auto anything = [tickedParts] {
+    const QJsonObject parts = tickedParts();
+    return !parts.value(QStringLiteral("occurrences")).toArray().isEmpty() ||
+           !parts.value(QStringLiteral("bodies")).toArray().isEmpty();
+  };
+  // The rows the model offers for the ticked parts, as last asked.
+  QJsonArray offered;
+  // Under the row: what it does to the ticked parts, in words. A row that
+  // takes a ticked part out of the design leaves OK off.
+  const auto settleOk = [ok, anything, row, rowNote, presets, &offered] {
+    bool removes = false;
+    if (row != nullptr && rowNote != nullptr) {
+      QString note;
+      for (const QJsonValue& value : offered) {
+        const QJsonObject entry = value.toObject();
+        if (entry.value(QStringLiteral("name")).toString() != row->currentText()) {
+          continue;
+        }
+        QStringList removed;
+        for (const QJsonValue& name : entry.value(QStringLiteral("removed")).toArray()) {
+          removed << name.toString();
+        }
+        QStringList hidden;
+        for (const QJsonValue& name : entry.value(QStringLiteral("hidden")).toArray()) {
+          hidden << name.toString();
+        }
+        const QString listSeparator = QStringLiteral(", ");
+        if (!removed.isEmpty()) {
+          removes = true;
+          note = presets ? QObject::tr("This preset leaves %1 out of the design, so it cannot be linked in it. Choose "
+                                       "another preset or untick it.")
+                               .arg(removed.join(listSeparator))
+                         : QObject::tr("This configuration row leaves %1 out of the design, so it cannot be linked in "
+                                       "it. Choose another row or untick it.")
+                               .arg(removed.join(listSeparator));
+        } else if (!hidden.isEmpty()) {
+          note = presets ? QObject::tr("This preset hides %1: it brings nothing while it is hidden.")
+                               .arg(hidden.join(listSeparator))
+                         : QObject::tr("This configuration row hides %1: it brings nothing while it is hidden.")
+                               .arg(hidden.join(listSeparator));
+        } else if (offered.size() == 1) {
+          note = presets ? QObject::tr("No other preset changes the ticked parts.")
+                         : QObject::tr("No other configuration row changes the ticked parts.");
+        }
+      }
+      rowNote->setText(note);
+      rowNote->setVisible(!note.isEmpty());
+    }
+    if (ok != nullptr) {
+      ok->setEnabled(anything() && !removes);
+    }
+  };
+  // The rows offered asked again for the ticked parts: the one chosen
+  // stays while it is offered, else the default row is chosen.
+  const auto refreshRows = [row, rowsFor, tickedParts, anything, defaultRow, &offered, settleOk] {
+    if (row == nullptr) {
+      settleOk();
+      return;
+    }
+    const QString keep = row->currentText();
+    offered = QJsonArray();
+    if (anything()) {
+      offered = rowsFor(tickedParts()).value(QStringLiteral("rows")).toArray();
+    }
+    QStringList names;
+    QString fallback = defaultRow;
+    for (const QJsonValue& value : offered) {
+      const QJsonObject entry = value.toObject();
+      names << entry.value(QStringLiteral("name")).toString();
+      if (entry.value(QStringLiteral("default")).toBool()) {
+        fallback = names.last();
+      }
+    }
+    if (names.isEmpty()) {
+      names << (keep.isEmpty() ? fallback : keep);
+    }
+    {
+      const QSignalBlocker blocker(row);
+      row->clear();
+      row->addItems(names);
+      int index = static_cast<int>(names.indexOf(keep));
+      if (index < 0) {
+        index = std::max(0, static_cast<int>(names.indexOf(fallback)));
+      }
+      row->setCurrentIndex(index);
+    }
+    row->setEnabled(!offered.isEmpty());
+    qDebug().noquote() << QStringLiteral("Choose Parts rows: %1 (%2 chosen)")
+                              .arg(names.join(QStringLiteral(", ")), row->currentText());
+    settleOk();
+  };
+  if (row != nullptr) {
+    QObject::connect(row, &QComboBox::currentTextChanged, &dialog, [settleOk](const QString& text) {
+      qDebug().noquote() << QStringLiteral("Choose Parts row chosen: %1").arg(text);
+      settleOk();
+    });
   }
-  QObject::connect(view, &QTreeWidget::itemChanged, &dialog, [&settling, view, ok, anything](QTreeWidgetItem* item) {
+  refreshRows();
+  QObject::connect(view, &QTreeWidget::itemChanged, &dialog, [&settling, view, refreshRows](QTreeWidgetItem* item) {
     if (settling) {
       return;
     }
@@ -1597,9 +1718,7 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
     qDebug().noquote() << QStringLiteral("Choose Parts: %1 %2")
                               .arg(whole == Qt::Checked ? QStringLiteral("ticked") : QStringLiteral("unticked"),
                                    item->text(0));
-    if (ok != nullptr) {
-      ok->setEnabled(anything());
-    }
+    refreshRows();
     view->viewport()->update();
   });
   if (view->topLevelItemCount() > 0) {
@@ -1639,6 +1758,10 @@ std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& t
     listed << value.toString();
   }
   qDebug().noquote() << QStringLiteral("Choose Parts: %1").arg(listed.join(QStringLiteral(", ")));
+  if (row != nullptr) {
+    choice.row = row->currentText();
+    qDebug().noquote() << QStringLiteral("Choose Parts row: %1").arg(choice.row);
+  }
   return choice;
 }
 
@@ -1717,13 +1840,17 @@ std::optional<QString> askStepStructure(QWidget* parent, const QString& file, bo
   QPushButton* base = box.addButton(QObject::tr("&One base feature"), QMessageBox::AcceptRole);
   base->setToolTip(QObject::tr("Every placed part a body of its own, where the file places it"));
   box.setDefaultButton(components);
-  // Find Repeated Parts after the import (mitcad#1277), off by default.
-  auto* repeated = new QCheckBox(QObject::tr("Find &repeated parts"), &box);
-  repeated->setObjectName(QStringLiteral("importRepeatedParts"));
-  repeated->setToolTip(QObject::tr("Bodies that are copies of one another, moved or turned, become occurrences of "
-                                   "one component"));
-  repeated->setChecked(false);
-  box.setCheckBox(repeated);
+  // Find Repeated Parts after the import (mitcad#1277), off by default;
+  // only where the caller runs it (not for Replace Component, mitcad#4113).
+  QCheckBox* repeated = nullptr;
+  if (repeatedParts != nullptr) {
+    repeated = new QCheckBox(QObject::tr("Find &repeated parts"), &box);
+    repeated->setObjectName(QStringLiteral("importRepeatedParts"));
+    repeated->setToolTip(QObject::tr("Bodies that are copies of one another, moved or turned, become occurrences of "
+                                     "one component"));
+    repeated->setChecked(false);
+    box.setCheckBox(repeated);
+  }
   qDebug().noquote() << QStringLiteral("Import STEP Assembly dialog opened: %1").arg(QFileInfo(file).fileName());
   prepareModal(&box);
   execDialog(&box);
@@ -1733,7 +1860,7 @@ std::optional<QString> askStepStructure(QWidget* parent, const QString& file, bo
   } else if (box.clickedButton() == base) {
     chosen = QStringLiteral("base");
   }
-  const bool find = chosen && repeated->isChecked();
+  const bool find = chosen && repeated != nullptr && repeated->isChecked();
   if (repeatedParts != nullptr) {
     *repeatedParts = find;
   }

@@ -4,10 +4,10 @@
 //! (`standards`, `supplier_parts`) read and checked (`library check`
 //! refuses an article of an unknown supplier and a date that is none),
 //! answered by `library_show`, `library_configure` and `library_search`; a
-//! manifest of today without them reads as before; and a library an index
-//! offers whose repository an enabled source has, or whose id a fetched
-//! library replaces, is not listed beside it. Nothing goes over the
-//! network; the parts that fetch are skipped without git.
+//! manifest of today without them reads as before; and a fetched library
+//! whose repository an enabled source has, or whose id a fetched library
+//! replaces, is not listed beside it. Nothing goes over the network; the
+//! parts that fetch are skipped without git.
 //!
 //! The suppliers' shops (mitcad#950): `supplier_shops` lists MitCad's
 //! suppliers with their shops by region, `supplier_links` gives articles
@@ -284,11 +284,11 @@ fn show_configure_and_search_answer_the_rows_standards_and_suppliers() {
 }
 
 #[test]
-fn an_index_library_of_a_sources_repository_is_left_out() {
+fn a_clone_of_a_sources_repository_is_left_out() {
     let Some(cli) = system_git() else {
         return;
     };
-    let scratch = Scratch::new("library-rows-index");
+    let scratch = Scratch::new("library-rows-clones");
     let cache = LibraryCache::new(scratch.join("cache"));
     // The parts repository: v1.0.0 was the fastener library
     // `test-fasteners`; v2.0.0 is `test-parts`, which replaces it.
@@ -306,36 +306,7 @@ fn an_index_library_of_a_sources_repository_is_left_out() {
     git(&parts, &["clone", "-q", &slashes(&parts), &slashes(&old)]).unwrap();
     git(&old, &["reset", "-q", "--hard", &v1]).unwrap();
     git(&old, &["tag", "-d", "v2.0.0"]).unwrap();
-    // An index that still offers the old library under its old address
-    // (which redirects to the parts repository) with the version it
-    // reviewed, and another library.
-    let index = scratch.join("index");
-    fs::create_dir_all(index.join("libraries")).unwrap();
-    fs::write(
-        index.join("mitcad-index.json"),
-        json!({"format": "mitcad-index", "version": 1, "name": "Test index"}).to_string(),
-    )
-    .unwrap();
-    fs::write(
-        index.join("libraries/test-fasteners.json"),
-        json!({"format": "mitcad-index-entry", "version": 1, "id": "test-fasteners",
-               "name": "Test fasteners", "license": "MIT",
-               "url": "https://example.invalid/test/fasteners.git",
-               "reviewed": [{"rev": v1, "label": "v1.0.0"}]})
-        .to_string(),
-    )
-    .unwrap();
-    fs::write(
-        index.join("libraries/brackets.json"),
-        json!({"format": "mitcad-index-entry", "version": 1, "id": "brackets", "name": "Brackets",
-               "license": "MIT", "url": "https://example.invalid/brackets.git"})
-        .to_string(),
-    )
-    .unwrap();
-    git(&index, &["init", "-q"]).unwrap();
-    git(&index, &["add", "-A"]).unwrap();
-    git(&index, &["commit", "-q", "-m", "Index"]).unwrap();
-    for dir in [&parts, &old, &index] {
+    for dir in [&parts, &old] {
         let fetched = library_command(
             &cache,
             Some(&cli),
@@ -343,8 +314,8 @@ fn an_index_library_of_a_sources_repository_is_left_out() {
         );
         assert_eq!(fetched["error"], Value::Null, "{fetched}");
     }
-    // The enabled sources: the parts repository and the index.
-    let sources = json!([slashes(&parts), slashes(&index)]);
+    // The enabled source: the parts repository.
+    let sources = json!([slashes(&parts)]);
     let answer = library_command(
         &cache,
         None,
@@ -366,8 +337,6 @@ fn an_index_library_of_a_sources_repository_is_left_out() {
     };
     // Only the parts library's screw: no group of the old clone's.
     assert_eq!(ids("components"), ["test-parts"], "{answer}");
-    // The index's old library is not offered; the other one is.
-    assert_eq!(ids("libraries"), ["brackets"], "{answer}");
     let left: Vec<&str> = answer["left_out"]
         .as_array()
         .unwrap()
@@ -379,10 +348,10 @@ fn an_index_library_of_a_sources_repository_is_left_out() {
             .any(|t| t.starts_with("test-fasteners left out: superseded by test-parts")),
         "{left:?}"
     );
-    assert_eq!(left.len(), 2, "{left:?}");
+    assert_eq!(left.len(), 1, "{left:?}");
 
-    // Without `replaces`: the same repository as a source's, by the
-    // version the index reviewed.
+    // Without `replaces`: the same repository as a source's, whose clone
+    // has the old clone's commit.
     let mut plain = tagged_manifest("test-parts");
     plain["name"] = json!("Test parts");
     fs::write(parts.join("mitcad-library.json"), plain.to_string()).unwrap();
@@ -404,7 +373,6 @@ fn an_index_library_of_a_sources_repository_is_left_out() {
         texts.contains("test-fasteners left out: same repository as "),
         "{texts}"
     );
-    assert_eq!(answer["libraries"].as_array().unwrap().len(), 1, "{answer}");
     assert_eq!(
         answer["components"].as_array().unwrap().len(),
         1,

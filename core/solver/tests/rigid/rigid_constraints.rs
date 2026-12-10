@@ -643,3 +643,105 @@ fn a_constraint_reports_its_error_and_measure() {
     let (d, angle) = same.error();
     assert!(d < 1e-12 && (angle - PI).abs() < 1e-12, "{d} {angle}");
 }
+
+/// Three faces of a part, 5e-8 rad from square as an imported part's are,
+/// each on one of three square fixed planes (mitcad#3988): their turns are
+/// redundant and agree only as well as the faces are square, no row
+/// conflicts, and the solve holds them as well as they agree instead of
+/// failing.
+#[test]
+fn faces_nearly_square_on_three_square_planes_hold() {
+    let e = 5e-8;
+    let n = (1.0_f64 + e * e).sqrt();
+    let parts = [P::OriginZ(Amount::Fixed(0.0)), P::Parallel(Sense::Opposite)];
+    let faces = [
+        frame([50.0, 50.0, 3.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+        frame(
+            [50.0, 2.0, 50.0],
+            [e / n, -1.0 / n, 0.0],
+            [1.0 / n, e / n, 0.0],
+        ),
+        frame([1.0, 50.0, 50.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    ];
+    let planes = [
+        frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        frame([0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+        frame([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    ];
+    let mut s = RigidSystem::new();
+    let body = s.add_body(false);
+    let ids: Vec<JointId> = faces
+        .iter()
+        .zip(&planes)
+        .map(|(f, p)| {
+            s.add_constraint(constraint(Some(body), *f, None, *p, &parts))
+                .unwrap()
+        })
+        .collect();
+    let r = s.solve(&opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert!(r.conflicts.is_empty(), "{r:?}");
+    for j in &ids {
+        let (d, angle) = s.joint_error(*j);
+        assert!(d < 1e-5 && angle < 1e-6, "{j:?}: {d} mm, {angle} rad");
+    }
+    // Each face on its plane.
+    for (k, f) in faces.iter().enumerate() {
+        let placed = now(&s, body, f);
+        assert!(placed.translation[2 - k].abs() < 1e-5, "{k}: {placed:?}");
+    }
+    let a = s.analyze();
+    assert!(a.conflicts.is_empty(), "{a:?}");
+    assert!(!a.redundant.is_empty(), "{a:?}");
+}
+
+/// A constraint between a frame that an earlier constraint places and a
+/// part no constraint has placed yet moves the part (mitcad#4006): the
+/// frame stays where it is. The new constraint's planes are across the
+/// earlier one's at 45°: placing it by moving the frame (its side a) took
+/// the frame off its plane, and the iteration then moved the frame and
+/// the part part of the way each, the frame by millimetres along its
+/// plane.
+#[test]
+fn a_new_constraint_moves_the_part_not_the_frame_placed_before() {
+    let r2 = std::f64::consts::FRAC_1_SQRT_2;
+    let n = [r2, 0.0, r2];
+    let across = [r2, 0.0, -r2];
+    let plane = [P::OriginZ(Amount::Fixed(0.0)), P::Parallel(Sense::Opposite)];
+    let mut s = RigidSystem::new();
+    let frame_body = s.add_body(false);
+    let part = s.add_body(false);
+    // The frame's bottom on the world's plane z = 0: it holds there.
+    let on_floor = s
+        .add_constraint(constraint(
+            Some(frame_body),
+            frame([0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+            None,
+            frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            &plane,
+        ))
+        .unwrap();
+    // The frame's slanted face (side a) and the part's face 20 mm off it
+    // along its normal (side b), facing it.
+    let face = [0.0, 0.0, 5.0];
+    let part_face: V = std::array::from_fn(|i| face[i] + 20.0 * n[i]);
+    let on_frame = s
+        .add_constraint(constraint(
+            Some(frame_body),
+            frame(face, n, across),
+            Some(part),
+            frame(part_face, [-n[0], -n[1], -n[2]], across),
+            &plane,
+        ))
+        .unwrap();
+    let r = s.solve(&opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert_holds(&s, &[on_floor, on_frame]);
+    assert_near(s.body_pose(frame_body).translation, [0.0; 3]);
+    assert_near(column(&s.body_pose(frame_body), 2), [0.0, 0.0, 1.0]);
+    // The part moved onto the frame's face, along its normal.
+    assert_near(
+        s.body_pose(part).translation,
+        [-20.0 * n[0], 0.0, -20.0 * n[2]],
+    );
+}

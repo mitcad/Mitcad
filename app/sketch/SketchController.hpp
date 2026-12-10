@@ -1563,8 +1563,9 @@ private:
   // Logs what each dimension shows ("Dimension texts: k5 d1 = 60.00, ...").
   void logDimensionTexts() const;
   // Shows the tooltip of the dimension under the pointer, or of an inactive
-  // constraint (mitcad#721; empty: none).
-  void showDimensionTooltip(const QString& dimension, const QPointF& at);
+  // constraint (mitcad#721; empty: none), kept while the pointer stays in
+  // `area`, the text's or the symbol's place (view pixels, mitcad#4105).
+  void showDimensionTooltip(const QString& dimension, const QPointF& at, const QRectF& area = QRectF());
   DimensionText m_dimensionText = DimensionText::Value;
 
   // Equal spacing (mitcad#221): a running panel's objects, and the chains

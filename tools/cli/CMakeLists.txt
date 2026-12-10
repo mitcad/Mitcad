@@ -5421,6 +5421,21 @@ endif()
 # Windows they find them through PATH, as app.unit does. Last in the file, so
 # that tests added below the old place get it too (0.66.0-rc1: the knife edge
 # tests failed with 0xc0000135, a DLL not found).
+# Boundary Surface's Network through arcs and straight lines (mitcad#3898)
+# on the reported design of GitHub #1347, found by its content id under
+# MITCAD_MITCAD_REPORTED: the reporter's three curves each way preview and
+# build one face through all six, made again when the saved design is
+# opened (skipped without the design).
+if(BUILD_TESTING)
+  add_test(NAME cli.boundary_network_arcs_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/boundary-network-arcs-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/boundary-network-arcs-reported-test.cmake")
+  set_tests_properties(cli.boundary_network_arcs_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "boundary network arcs reported: skipped" TIMEOUT 600)
+endif()
+
 if(BUILD_TESTING AND WIN32)
   get_property(mitcad_cli_tests DIRECTORY PROPERTY TESTS)
   set_property(TEST ${mitcad_cli_tests} APPEND PROPERTY ENVIRONMENT_MODIFICATION

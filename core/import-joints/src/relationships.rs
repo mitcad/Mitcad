@@ -7,7 +7,8 @@
 //! row per constraint the decoder reads. Like joints (`joints.rs`), a set
 //! comes in only where it holds where the file places the occurrences:
 //! after it is added every occurrence must be where it was, where the
-//! file places it after the item or where it ends, within [`HELD`];
+//! file places it after the item or where it ends, within [`held`]
+//! (the import's geometric tolerance);
 //! else the rows are added one by one and those that would move an
 //! occurrence (or that the solver cannot hold with the others) are left
 //! out with the reason.
@@ -55,7 +56,7 @@
 //!   sides were measured in different states): a face's normal may point the
 //!   other way than the file's frame, and the file's sense `either` is
 //!   one of the two there. Planes and circles must be parallel there, and
-//!   the offset the parameter or its negative (within [`HELD`]), else the
+//!   the offset the parameter or its negative (within [`held`]), else the
 //!   row does not hold.
 //! - **Tangent relationships.** A `tangent` row between the planar,
 //!   cylindrical or spherical faces of the sides' components that the
@@ -84,10 +85,21 @@ use crate::joints::{
 
 use mitcad_vec3::Vec3;
 
-/// How far, mm, an occurrence may be from where the file places it for a
-/// row to hold there, and its offset from the file's: the file's placements
-/// and frames agree to a few 1e-5 mm in the designs read.
+/// The least of [`held`] (mm): the file's placements and frames agree to a
+/// few 1e-5 mm in most designs read.
 const HELD: f64 = 1e-4;
+
+/// How far, mm, an occurrence may be from where the file places it for a
+/// row to hold there, and its offset from the file's: the import's
+/// geometric tolerance (0.01 mm unless given otherwise, mitcad#224). The
+/// file's solve leaves its placements and frames a few 1e-4 mm from
+/// holding its rows in some designs, and the replay's geometry of a
+/// component of another document is its own replay's (mitcad#3988: an
+/// assembly whose rows were 1.1e-4 to 2.5e-4 mm off where the file places
+/// the occurrences, every one of them left out).
+fn held() -> f64 {
+    HELD.max(mitcad_import_replay::refs::geometric_tolerance())
+}
 /// How far, rad, the file's parallel planes and axes may be turned from
 /// each other where it places the occurrences (a few 1e-6 rad in the
 /// designs read), and an occurrence from where the file places it.
@@ -243,7 +255,7 @@ pub trait Relationships<K: ImportKernel> {
 
     /// Adds a constraint set to `component`; kept when every occurrence
     /// stays where it was, where the file places it after the item or
-    /// where it ends, within `HELD` (else taken back, with how far one
+    /// where it ends, within [`held`] (else taken back, with how far one
     /// moved).
     fn add_held(
         &mut self,
@@ -580,6 +592,39 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                             def.insert("flip".into(), json!(true));
                         }
                         let want = file_value("offset").map_or(0.0, mm);
+                        // Axes, circles' centres and points together
+                        // there (mitcad#4006: a hole's axis 20 mm from the
+                        // rod it was made concentric with, where the file
+                        // places them, came in and pulled the part over).
+                        // (a is side two, of kind `pair.1`; b side one.)
+                        let apart = match (pair.1 == Kind::Point, pair.0 == Kind::Point) {
+                            _ if !axial && row_type != "insert" => None,
+                            (true, true) => Some("distance"),
+                            // b a point: its distance from a's axis.
+                            (false, true) => Some("radial_from_a"),
+                            _ => Some("radial"),
+                        };
+                        if let Some(key) = apart {
+                            let r = measures.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+                            if r > held() {
+                                return Err(if key == "distance" {
+                                    format!(
+                                        "it does not hold where the file places the \
+                                         occurrences: the points are {r:.6} mm apart there"
+                                    )
+                                } else if axial {
+                                    format!(
+                                        "it does not hold where the file places the \
+                                         occurrences: the axes are {r:.6} mm apart there"
+                                    )
+                                } else {
+                                    format!(
+                                        "it does not hold where the file places the \
+                                         occurrences: the centres are {r:.6} mm apart there"
+                                    )
+                                });
+                            }
+                        }
                         if axial {
                             if want.abs() > LINEAR {
                                 return Err("an offset between axes".to_owned());
@@ -589,13 +634,18 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                                 .get("offset")
                                 .and_then(Value::as_f64)
                                 .ok_or("no offset measured")?;
-                            let tol = HELD + 1e-6 * (measured.abs() + want.abs());
+                            let tol = held() + 1e-6 * (measured.abs() + want.abs());
                             let v = value("offset").unwrap_or(json!(want));
-                            if (measured - want).abs() <= tol {
+                            // The sense nearer the measured offset (both
+                            // within the tolerance where the offset is
+                            // smaller than it).
+                            let (same, opposite) =
+                                ((measured - want).abs(), (measured + want).abs());
+                            if same <= tol && same <= opposite {
                                 if want != 0.0 {
                                     def.insert("offset".into(), v);
                                 }
-                            } else if (measured + want).abs() <= tol {
+                            } else if opposite <= tol {
                                 def.insert("offset".into(), negated(&v));
                             } else {
                                 return Err(format!(
@@ -682,10 +732,35 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
     ) -> Result<mitcad_model::FeatureUid, String> {
         let depth = self.doc.undo_depth();
         let before = self.placements();
+        if mitcad_import_replay::tracing() {
+            // The earlier rows of the component that do not hold where the
+            // occurrences are before the set.
+            for e in self.doc.features() {
+                let Some(r) = self.doc.constraint_result(e.uid) else {
+                    continue;
+                };
+                if r.component != component {
+                    continue;
+                }
+                for (i, row) in r.rows.iter().enumerate() {
+                    if !row.holds {
+                        eprintln!(
+                            "import: relationship set before {}: {} row {} does not hold (moved \
+                             off by {:?})",
+                            name.unwrap_or(""),
+                            e.name,
+                            i + 1,
+                            row.moved_off_by
+                        );
+                    }
+                }
+            }
+        }
         let uid = self.add_in(def, name, component)?;
         let a = self.doc.assembly();
+        let held = held();
         let near = |p: &Transform, q: &Transform| {
-            geom::distance(p.translation, q.translation) <= HELD
+            geom::distance(p.translation, q.translation) <= held
                 && (0..3).all(|i| (0..3).all(|j| (p.linear[i][j] - q.linear[i][j]).abs() <= TURNED))
         };
         let moved = a.occurrences.iter().find_map(|o| {
@@ -706,6 +781,29 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             })
         });
         if let Some(why) = moved {
+            if mitcad_import_replay::tracing() {
+                // Every occurrence the set moved: where it was, where the
+                // solve put it, where the file places it after the item.
+                for o in &a.occurrences {
+                    let (Some(p), Some(b)) = (self.doc.placement(o.uid), before.get(&o.uid)) else {
+                        continue;
+                    };
+                    if near(&p, b) {
+                        continue;
+                    }
+                    let after = self.captures.placement_after(a, o.uid, index);
+                    eprintln!(
+                        "import: relationship set moved {}: before {:?} now {:?} (gap {}); file \
+                         after the item {:?}; grounded {}",
+                        a.occurrence_name(o.uid),
+                        b.translation,
+                        p.translation,
+                        crate::joints::gap(&p, b),
+                        after.map(|t| t.translation),
+                        o.grounded
+                    );
+                }
+            }
             self.undo_to(depth);
             return Err(why);
         }
@@ -749,10 +847,27 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             ..*geo
         };
         let (a, b) = (placed(&row.a, a_path), placed(&row.b, b_path));
-        Ok(mitcad_model::constraints::measures(&a, &b)
+        let mut out: Map<String, Value> = mitcad_model::constraints::measures(&a, &b)
             .iter()
             .map(|(k, v)| ((*k).to_owned(), json!(v)))
-            .collect())
+            .collect();
+        // How far each origin is from the other's z axis, and from the
+        // other origin (mitcad#4006: concentric axes and circles are
+        // checked there too).
+        let [oa, _, _, za] = parts(&a.frame);
+        let [ob, _, _, zb] = parts(&b.frame);
+        let off_axis = |p: Vec3, o: Vec3, z: Vec3| {
+            let d: Vec3 = std::array::from_fn(|i| p[i] - o[i]);
+            let along = d[0] * z[0] + d[1] * z[1] + d[2] * z[2];
+            (0..3)
+                .map(|i| (d[i] - along * z[i]).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
+        out.insert("radial".into(), json!(off_axis(oa, ob, zb)));
+        out.insert("radial_from_a".into(), json!(off_axis(ob, oa, za)));
+        out.insert("distance".into(), json!(geom::distance(oa, ob)));
+        Ok(out)
     }
 
     fn reference(

@@ -11,3 +11,4 @@ focus-main
 expect-setting view/navigationScheme custom
 expect-setting view/spaceMouseMode camera
 expect-setting view/spaceMouseLockHorizon true
+expect-setting view/spaceMouseOrbitCenter selection

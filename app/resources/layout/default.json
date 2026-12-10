@@ -84,6 +84,7 @@
             },
             "-",
             "solid.move",
+            "solid.clone_body",
             "solid.align",
             "-",
             "solid.kerf_cuts",
@@ -153,7 +154,9 @@
             "construct.point_three_planes",
             "construct.point_center",
             "construct.point_edge_plane",
-            "construct.point_along_path"
+            "construct.point_along_path",
+            "construct.point_offset_face",
+            "construct.points_coordinates"
           ]
         },
         {
@@ -295,6 +298,8 @@
             "construct.point_center",
             "construct.point_edge_plane",
             "construct.point_along_path",
+            "construct.point_offset_face",
+            "construct.points_coordinates",
             "-",
             "surface.construction_set",
             "surface.deactivate_construction_set"
@@ -403,7 +408,9 @@
             "construct.point_three_planes",
             "construct.point_center",
             "construct.point_edge_plane",
-            "construct.point_along_path"
+            "construct.point_along_path",
+            "construct.point_offset_face",
+            "construct.points_coordinates"
           ]
         },
         {
@@ -541,7 +548,8 @@
           "group": "PREPARE",
           "entries": [
             {"command": "inspect.print_analysis", "button": true},
-            {"command": "make.split_for_bed", "button": true}
+            {"command": "make.split_for_bed", "button": true},
+            {"command": "make.print_regions", "button": true}
           ]
         },
         {
@@ -635,6 +643,7 @@
           "entries": [
             {"command": "make.cam_setup", "button": true},
             "make.cam_machines",
+            {"command": "tools.cam_tool_library", "button": true},
             "make.cam_nest_parts",
             "make.cam_nest_pdf"
           ]
@@ -644,6 +653,7 @@
           "entries": [
             "make.cam_facing",
             {"command": "make.cam_contour", "button": true},
+            "make.cam_chamfer_2d",
             "make.cam_pocket",
             "make.cam_adaptive",
             "make.cam_rest",
@@ -1263,6 +1273,7 @@
             "tools.printer_library",
             "tools.process_library",
             "tools.cam_machine_library",
+            "tools.cam_tool_library",
             "-",
             "tools.libraries"
           ]

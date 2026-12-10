@@ -202,6 +202,13 @@ struct PatternData {
   QString guideCurve;
   QString guidePoint;
   QString sizeDimension;
+  // A rectangular pattern's Distance Types (mitcad#3957): spacing,
+  // extent or fit; and the expressions of its Minimum Gaps, empty when it
+  // has none.
+  QString distanceType1 = QStringLiteral("spacing");
+  QString distanceType2 = QStringLiteral("spacing");
+  QString gap1;
+  QString gap2;
 };
 
 // An instance of a design's sketch block (mitcad#2110; commands.md,

@@ -13,6 +13,7 @@
 #include "mitcad/geometry/profile.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/target.hpp"
+#include "mitcad/geometry/wall_taper.hpp"
 
 namespace mitcad::geometry {
 
@@ -64,6 +65,10 @@ struct ExtrudeSide {
   // A thin extrusion sweeps walls along the profile curves instead of the
   // regions. Both sides are thin or neither.
   std::optional<ThinWall> thin;
+  // Walls leaned one by one (Taper Edges, mitcad#3910): only the walls
+  // listed lean, each by its own angle (as `taper`), the others stay
+  // straight and `taper` leans none. Unset: every wall leans by `taper`.
+  std::optional<WallTapers> walls;
 };
 
 // The extrude feature. Side one runs along `direction`, side two (two

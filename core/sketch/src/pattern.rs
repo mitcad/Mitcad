@@ -27,6 +27,7 @@ use serde_json::{Map, Value};
 
 use super::edit::{PointInput, SketchEdit};
 use super::geometry::{Curve2, P2, add, angle_after, cross, dot, norm, perp, scale, sub, unit};
+pub use super::pattern_fit::PatternDistance;
 use super::{
     ConstraintUid, Dimension, DimensionKind, Entity, EntityIndex, EntityKind, Ref, point_serde,
 };
@@ -90,6 +91,18 @@ pub enum PatternKind<P> {
         /// copies of the original's size.
         #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
         size_increment: Option<SizeIncrement<P>>,
+        /// Per direction (mitcad#3957, [`crate::pattern_fit`]): `spacing`
+        /// is the step from one instance to the next (Spacing, the
+        /// default), the first to last instance's distance (Extent), or
+        /// the extent the quantity is fitted to (Fit, the count computed).
+        #[serde(default, skip_serializing_if = "crate::pattern_fit::all_spacing")]
+        distance_type: [PatternDistance; 2],
+        /// The Minimum Gaps of the two directions between the fitted
+        /// instances (mitcad#3957): made with the first Fit to Extent
+        /// direction and kept when the directions go back to Spacing or
+        /// Extent, as a radial spacing is.
+        #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
+        gap: Option<[P; 2]>,
     },
 }
 
@@ -397,7 +410,11 @@ impl<P> SketchPattern<P> {
                 }
                 slots
             }
-            PatternKind::Rectangular { size_increment, .. } => {
+            PatternKind::Rectangular {
+                size_increment,
+                gap,
+                ..
+            } => {
                 let mut slots = vec![
                     format!("patterns[{}].spacing1", self.id),
                     format!("patterns[{}].spacing2", self.id),
@@ -405,6 +422,11 @@ impl<P> SketchPattern<P> {
                 // The size increment's step (mitcad#3525).
                 if size_increment.is_some() {
                     slots.push(format!("patterns[{}].size_increment", self.id));
+                }
+                // The Minimum Gaps (mitcad#3957).
+                if gap.is_some() {
+                    slots.push(format!("patterns[{}].gap1", self.id));
+                    slots.push(format!("patterns[{}].gap2", self.id));
                 }
                 slots
             }
@@ -443,21 +465,31 @@ impl<P> SketchPattern<P> {
                 symmetric,
                 guide,
                 size_increment,
-            } => PatternKind::Rectangular {
-                direction: *direction,
-                direction2: *direction2,
-                count: *count,
-                spacing: [f(&slots[0], &spacing[0])?, f(&slots[1], &spacing[1])?],
-                symmetric: *symmetric,
-                guide: *guide,
-                size_increment: match size_increment {
-                    Some(s) => Some(SizeIncrement {
-                        dimension: s.dimension,
-                        step: f(&slots[2], &s.step)?,
-                    }),
-                    None => None,
-                },
-            },
+                distance_type,
+                gap,
+            } => {
+                let at = self.gap_slot();
+                PatternKind::Rectangular {
+                    direction: *direction,
+                    direction2: *direction2,
+                    count: *count,
+                    spacing: [f(&slots[0], &spacing[0])?, f(&slots[1], &spacing[1])?],
+                    symmetric: *symmetric,
+                    guide: *guide,
+                    size_increment: match size_increment {
+                        Some(s) => Some(SizeIncrement {
+                            dimension: s.dimension,
+                            step: f(&slots[2], &s.step)?,
+                        }),
+                        None => None,
+                    },
+                    distance_type: *distance_type,
+                    gap: match gap {
+                        Some([a, b]) => Some([f(&slots[at], a)?, f(&slots[at + 1], b)?]),
+                        None => None,
+                    },
+                }
+            }
         };
         Ok(SketchPattern {
             id: self.id,
@@ -479,10 +511,12 @@ impl<P> SketchPattern<P> {
             PatternKind::Rectangular {
                 spacing,
                 size_increment,
+                gap,
                 ..
             } => spacing
                 .iter()
                 .chain(size_increment.iter().map(|s| &s.step))
+                .chain(gap.iter().flatten())
                 .collect(),
         }
     }
@@ -678,6 +712,7 @@ impl<P> SketchPattern<P> {
                 count,
                 symmetric,
                 guide,
+                size_increment,
                 ..
             } => {
                 let total = count[0] as u64 * count[1] as u64;
@@ -722,6 +757,10 @@ impl<P> SketchPattern<P> {
                 }
                 if (0..2).any(|k| symmetric[k] && count[k].is_multiple_of(2)) {
                     return Err(format!("{what}: a symmetric direction has an odd count"));
+                }
+                // Fit to Extent measures plain copies (mitcad#3957).
+                if self.fits() && (guide.is_some() || size_increment.is_some()) {
+                    return Err(super::pattern_fit::fit_refusal());
                 }
                 if !direction.iter().all(|v| v.is_finite()) || (norm(*direction) - 1.0).abs() > 1e-9
                 {
@@ -982,6 +1021,10 @@ impl SketchPattern<ParamId> {
         dimensions: &[Dimension<D>],
     ) -> Vec<Binding> {
         let mut out = Vec::new();
+        // The steps each direction's Distance Type gives (mitcad#3957),
+        // with the originals' widths where they are.
+        let placed = self.placement_values(values, index);
+        let values = placed.as_slice();
         // Guided copies and size increments (mitcad#3525).
         let guide = self.guide();
         let guided = self.guided_points(index);
@@ -1339,6 +1382,14 @@ pub fn check_value(slot: &str, v: f64) -> Result<(), String> {
         } else {
             Err(format!("must be a number, got {v}"))
         }
+    } else if slot.ends_with(".gap1") || slot.ends_with(".gap2") {
+        // A Fit to Extent direction's Minimum Gap (mitcad#3957): zero
+        // lets the instances touch.
+        if v.is_finite() && v >= 0.0 {
+            Ok(())
+        } else {
+            Err(format!("must be zero or more, got {v}"))
+        }
     } else if slot.ends_with(".radial_spacing") {
         // Radial rows go outward (mitcad#2693).
         if v.is_finite() && v > 0.0 {
@@ -1377,15 +1428,22 @@ pub struct PatternChange {
     /// A rectangular pattern's size increment (mitcad#3525): `Some(None)`
     /// takes it away.
     pub size_increment: Option<Option<SizeIncrement<ValueInput>>>,
+    /// A rectangular pattern's Distance Types (mitcad#3957).
+    pub distance_type: Option<[PatternDistance; 2]>,
+    /// A rectangular pattern's Minimum Gaps (mitcad#3957).
+    pub gap: Option<[ValueInput; 2]>,
 }
 
 /// A rectangular pattern's options besides its directions, counts,
 /// spacings and Symmetric (mitcad#3525): a guide curve, and a size
-/// increment with its dimension.
+/// increment with its dimension; the Distance Types and the Minimum Gaps
+/// of Fit to Extent (mitcad#3957, both 0 when left out).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct RectangularOptions<'a> {
     pub guide: Option<PatternGuide>,
     pub size_increment: Option<(ConstraintUid, &'a ValueInput)>,
+    pub distance_type: [PatternDistance; 2],
+    pub gap: Option<[&'a ValueInput; 2]>,
 }
 
 /// A circular pattern's options besides its centre, count and angle
@@ -1566,11 +1624,24 @@ impl SketchEdit<'_> {
         options: RectangularOptions<'_>,
     ) -> Result<ConstraintUid, String> {
         self.check_originals(entities)?;
+        // A Fit to Extent direction's count is computed when the pattern
+        // is synced (mitcad#3957): the one given is not read.
+        let fits = options.distance_type.contains(&PatternDistance::Fit);
+        if fits && (options.guide.is_some() || options.size_increment.is_some()) {
+            return Err(super::pattern_fit::fit_refusal());
+        }
+        let count = [0, 1].map(|k| {
+            if options.distance_type[k] == PatternDistance::Fit {
+                1
+            } else {
+                count[k]
+            }
+        });
         if let Some(guide) = options.guide {
             self.check_guide(entities, count, guide)?;
         }
         let total = count[0] as u64 * count[1] as u64;
-        if count.contains(&0) || !(2..=1000).contains(&total) {
+        if count.contains(&0) || total > 1000 || (!fits && total < 2) {
             return Err("a pattern has 2 to 1000 instances".to_owned());
         }
         if (0..2).any(|k| symmetric[k] && count[k].is_multiple_of(2)) {
@@ -1592,7 +1663,22 @@ impl SketchEdit<'_> {
             }
             None => None,
         };
-        self.def.patterns.push(SketchPattern {
+        // The Minimum Gaps (mitcad#3957): given, or 0 for a Fit to Extent
+        // direction.
+        let zero = ValueInput::Number(0.0);
+        let gap = match options.gap {
+            Some(g) => Some(g),
+            None if fits => Some([&zero, &zero]),
+            None => None,
+        };
+        let gap = match gap {
+            Some([a, b]) => Some([
+                self.pattern_value(&format!("patterns[{id}].gap1"), a, None)?,
+                self.pattern_value(&format!("patterns[{id}].gap2"), b, None)?,
+            ]),
+            None => None,
+        };
+        let mut made = SketchPattern {
             id,
             kind: PatternKind::Rectangular {
                 direction,
@@ -1602,11 +1688,18 @@ impl SketchEdit<'_> {
                 symmetric,
                 guide: options.guide,
                 size_increment,
+                distance_type: options.distance_type,
+                gap,
             },
             entities: entities.to_vec(),
             copies: Vec::new(),
             skipped: Vec::new(),
-        });
+        };
+        // The Fit to Extent counts before the pattern is stored: with the
+        // placeholder 1 it would have no instance, and a pattern without
+        // instances goes at the sync as emptied (mitcad#3957).
+        self.fit_pattern_counts(&mut made)?;
+        self.def.patterns.push(made);
         self.report.constraints.push(id);
         self.check_new_increment(id)?;
         self.sync_patterns_with(true)?;
@@ -1937,6 +2030,8 @@ impl SketchEdit<'_> {
                 if change.spacing.is_some()
                     || change.direction.is_some()
                     || change.direction2.is_some()
+                    || change.distance_type.is_some()
+                    || change.gap.is_some()
                 {
                     return Err(format!(
                         "{id} is a circular pattern: no spacing or direction"
@@ -1992,6 +2087,8 @@ impl SketchEdit<'_> {
                 symmetric,
                 guide,
                 size_increment,
+                distance_type,
+                gap,
             } => {
                 if change.angle.is_some() || change.center.is_some() {
                     return Err(crate::said(
@@ -2013,9 +2110,33 @@ impl SketchEdit<'_> {
                     None => spacing,
                 };
                 let symmetric = change.symmetric.unwrap_or(symmetric);
+                // The Distance Types and the Minimum Gaps (mitcad#3957):
+                // a Fit to Extent direction's count is computed below,
+                // before the edited pattern is stored (1 until then).
+                let distance_type = change.distance_type.unwrap_or(distance_type);
+                let fits = distance_type.contains(&PatternDistance::Fit);
                 let count = change.count.unwrap_or(count);
+                let count = [0, 1].map(|k| {
+                    if distance_type[k] == PatternDistance::Fit {
+                        1
+                    } else {
+                        count[k]
+                    }
+                });
+                let zero = ValueInput::Number(0.0);
+                let gap = match (&change.gap, gap) {
+                    (Some([a, b]), old) => Some([
+                        self.pattern_value(&format!("patterns[{id}].gap1"), a, old.map(|g| g[0]))?,
+                        self.pattern_value(&format!("patterns[{id}].gap2"), b, old.map(|g| g[1]))?,
+                    ]),
+                    (None, None) if fits => Some([
+                        self.pattern_value(&format!("patterns[{id}].gap1"), &zero, None)?,
+                        self.pattern_value(&format!("patterns[{id}].gap2"), &zero, None)?,
+                    ]),
+                    (None, old) => old,
+                };
                 let total = count[0] as u64 * count[1] as u64;
-                if count.contains(&0) || !(2..=1000).contains(&total) {
+                if count.contains(&0) || total > 1000 || (!fits && total < 2) {
                     return Err("a pattern has 2 to 1000 instances".to_owned());
                 }
                 if (0..2).any(|k| symmetric[k] && count[k].is_multiple_of(2)) {
@@ -2057,6 +2178,9 @@ impl SketchEdit<'_> {
                     Some(None) => None,
                     None => size_increment,
                 };
+                if fits && (guide.is_some() || size_increment.is_some()) {
+                    return Err(super::pattern_fit::fit_refusal());
+                }
                 PatternKind::Rectangular {
                     direction,
                     direction2,
@@ -2065,16 +2189,27 @@ impl SketchEdit<'_> {
                     symmetric,
                     guide,
                     size_increment,
+                    distance_type,
+                    gap,
                 }
             }
         };
-        self.def.patterns[i].kind = kind;
+        // The Fit to Extent counts with the edited values, before the
+        // pattern is stored, so that no placeholder count leaves it without
+        // instances (mitcad#3957).
+        let mut edited = self.def.patterns[i].clone();
+        edited.kind = kind;
+        self.fit_pattern_counts(&mut edited)?;
+        self.def.patterns[i].kind = edited.kind;
         self.check_new_increment(id)?;
         self.sync_patterns_with(true)
     }
 
     /// The value of a pattern's slot with the current parameters.
-    fn pattern_values(&self, pattern: &SketchPattern<ParamId>) -> Result<Vec<f64>, String> {
+    pub(crate) fn pattern_values(
+        &self,
+        pattern: &SketchPattern<ParamId>,
+    ) -> Result<Vec<f64>, String> {
         pattern
             .values()
             .into_iter()
@@ -2116,6 +2251,9 @@ impl SketchEdit<'_> {
             // A guide or size increment whose curve, point or dimension is
             // gone goes (mitcad#3525).
             self.forget_gone_options(&mut pattern);
+            // Fit to Extent directions take the count their extent holds
+            // now (mitcad#3957).
+            self.fit_pattern_counts(&mut pattern)?;
             // Skips of instances a new count no longer asks for go
             // (mitcad#2007).
             let instances = pattern.instances();
@@ -2143,7 +2281,12 @@ impl SketchEdit<'_> {
                     originals.push(*r);
                 }
             }
-            let values = self.pattern_values(&pattern)?;
+            // The steps of the Distance Types (mitcad#3957) with the
+            // originals where they are.
+            let values = {
+                let index = EntityIndex::new(&self.def.entities);
+                pattern.placement_values(&self.pattern_values(&pattern)?, &index)
+            };
             let mut copies = Vec::new();
             for index in pattern.indices() {
                 let mut copy = pattern

@@ -612,15 +612,17 @@ def reading_workflow(source):
     # Theme changed in Preferences with the page open: a fresh state call
     # gives the theme the window shows, Dark and Light whatever the
     # desktop's is (one of them the opposite of it), then System again.
+    preferences_title = "^(Preferences|Settings)$"
+    preferences_done = "ctrl+w" if sys.platform == "darwin" else "Return"
     for choice in ("Dark", "Light", "System"):
         lines += [
             "wait-idle",
             "mark",
             "command tools.preferences.display",
-            "focus-dialog '^Preferences$'",
+            f"focus-dialog '{preferences_title}'",
             "qt-choice preferencesTheme '%s'" % choice,
-            "key Return",
-            "expect-dialog-gone '^Preferences$'",
+            f"key {preferences_done}",
+            f"expect-dialog-gone '{preferences_title}'",
             "focus-main",
             "expect-log '^Preferences: theme %s$' 10" % choice.lower(),
             ("expect-log '^Theme: system [(](light|dark)[)]$' 10" if choice == "System"

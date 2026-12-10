@@ -6,9 +6,13 @@
 # published in the group Size, its foot frame's footprint the cells.
 #   1. Insert from Library: the bin's form, its row Single; Insert starts
 #      Place Component, whose card shows the same form.
-#   2. A click on the first cell: the bin's foot on cell (0, 0).
+#   2. The pointer over the cells before a click (mitcad#3997): the grid's
+#      cells drawn, the preview on the cell under it, cell (1, 1) then
+#      (2, 1); a click on the first cell: the bin's foot on cell (1, 1)
+#      (the model's (0, 0)).
 #   3. Two cells chosen on the card: the placing is not restarted, the pick
-#      stays and the preview covers cells (0, 0) and (1, 0).
+#      stays and the preview covers cells 1–2 of row 1 (the model's (0, 0)
+#      and (1, 0)).
 #   4. Place: the bin placed with the card's options (row Double), 74088
 #      mm3.
 #   5. The gear after the bin's name in the Browser opens Edit Options as a
@@ -26,7 +30,7 @@ capture-undo-depth start
 # 1. Insert from Library: the form; Insert starts Place Component with it.
 mark
 command insert.library_component
-focus-dialog '^Browse Components$'
+focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 type 'Bin'
 wait-log '^Library browser selected test-cards/bin: version '
@@ -42,10 +46,20 @@ wait-log '^Parameter form: row Single; .*Size = One cell'
 wait-log '^Pick places:'
 wait-idle
 
-# 2. The first cell: the bin's foot on it.
+# 2. The pointer over the cells, then the first cell clicked: the bin's foot
+#    on it.
+mark
+move-view-point 21,21,5
+wait-log '^Place Component pointer on a grid of 2 x 1 cells$' 20
+wait-log '^Inspect Place Component: place part Bin [(]pointer[)]: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]1, 1[)]; grid zones 2 x 1 cells, 0 taken, cell [(]1, 1[)]$' 30
+mark
+move-view-point 63,21,5
+wait-log '^Inspect Place Component: place part Bin [(]pointer[)]: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]2, 1[)]; grid zones 2 x 1 cells, 0 taken, cell [(]2, 1[)]$' 30
+expect-undo-depth ${start} 0
+wait-idle
 mark
 click-pick 'face F1[.]b0/F1:top'
-wait-log '^Inspect Place Component: place part Bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]0, 0[)]$' 30
+wait-log '^Inspect Place Component: place part Bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]1, 1[)]; grid zones 2 x 1 cells, 0 taken, cell [(]1, 1[)]$' 30
 wait-idle
 
 # 3. Two cells on the card: the pick stays, the preview covers both.
@@ -55,7 +69,7 @@ key Down
 wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Size":"double"[}][}]$'
 wait-log "^Placing options tried: Size = 'double' \(row Double\)$"
 wait-log "^Place Component options: Size = 'double' \(row Double\)$"
-wait-log '^Inspect Place Component: place part Bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, cells [(]0, 0[)] and [(]1, 0[)]$' 30
+wait-log '^Inspect Place Component: place part Bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, cells 1.2 of row 1; grid zones 2 x 1 cells, 0 taken, cells 1.2 of row 1$' 30
 expect-no-log '^Placing options refused|^Command Place Component started'
 expect-undo-depth ${start} 0
 wait-idle

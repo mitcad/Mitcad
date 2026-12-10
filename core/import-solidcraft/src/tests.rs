@@ -1743,6 +1743,488 @@ fn a_pattern_of_a_primitive_copies_it_without_its_plane() {
     ));
 }
 
+/// A design of sketches with offsets on the mock kernel (mitcad#3980): the
+/// sketches named and their points, curves, constraints and offsets.
+fn import_offsets(
+    params: serde_json::Value,
+    sketches: &[(&str, serde_json::Value)],
+) -> (Document<MockKernel>, SolidcraftReport) {
+    let features: Vec<serde_json::Value> = sketches
+        .iter()
+        .enumerate()
+        .map(|(i, (name, sketch))| {
+            json!({"id": i + 1, "name": name, "type": "sketch",
+                   "plane": {"type": "origin", "name": "XY"}, "sketch": sketch})
+        })
+        .collect();
+    let v = json!({"format": "solidcraft/63", "name": "Offsets", "units": "mm",
+                   "params": params, "features": features});
+    let file = mitcad_solidcraft::SolidcraftFile::from_value(v).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let report =
+        import_solidcraft_file(&mut doc, file, "offsets.sc", &SolidcraftOptions::default())
+            .unwrap();
+    (doc, report)
+}
+
+/// A circle of diameter `d1` (150 mm) about the origin and its offset
+/// outward (85 mm), the offset's distance `offset` (`d2`); `driven` gives
+/// the distance to other relations, and the offset circle a diameter of its
+/// own (`d6`, 170 mm) that sets it, as a driven offset is.
+fn circle_offset(driven: bool) -> serde_json::Value {
+    let mut constraints = vec![
+        json!({"id": "k4", "type": "coincident", "p": 0, "q": 1}),
+        json!({"id": "k5", "type": "diameter", "c": 0, "value": 150.0, "param": "d1"}),
+        json!({"id": "k6", "type": "offset_distance", "output": "c3", "value": 10.0,
+               "param": "d2", "driven": driven}),
+    ];
+    if driven {
+        constraints
+            .push(json!({"id": "k7", "type": "diameter", "c": 1, "value": 170.0, "param": "d6"}));
+    }
+    json!({
+        "points": [
+            {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+            {"id": "p1", "pos": [0.0, 0.0]}
+        ],
+        "curves": [
+            {"id": "c2", "type": "circle", "c": 1, "r": 75.0},
+            {"id": "c3", "type": "circle", "c": 1, "r": 85.0}
+        ],
+        "constraints": constraints,
+        // Outward: to the right of the circle, which runs counter-clockwise.
+        "offsets": [{"sources": [["c2", true]], "outputs": ["c3"], "distance": -10.0, "closed": true}]
+    })
+}
+
+/// Two lines, (0, 0) to (40, 0) (`d3`) and on to (40, 30) (`d4`), and
+/// their offset 5 mm to the left of the way they run (`d5`), inside the
+/// corner: (0, 5) to (35, 5) to (35, 30). A driving offset pins the ends
+/// of its curves (`fixed`), as the file stores them.
+fn chain_offset(driven: bool) -> serde_json::Value {
+    let pinned = !driven;
+    json!({
+        "points": [
+            {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+            {"id": "p1", "pos": [0.0, 0.0]},
+            {"id": "p2", "pos": [40.0, 0.0]},
+            {"id": "p3", "pos": [40.0, 30.0]},
+            {"id": "q1", "pos": [0.0, 5.0], "fixed": pinned},
+            {"id": "q2", "pos": [35.0, 5.0], "fixed": pinned},
+            {"id": "q3", "pos": [35.0, 30.0], "fixed": pinned}
+        ],
+        "curves": [
+            {"id": "l1", "type": "line", "a": 1, "b": 2},
+            {"id": "l2", "type": "line", "a": 2, "b": 3},
+            {"id": "l3", "type": "line", "a": 4, "b": 5},
+            {"id": "l4", "type": "line", "a": 5, "b": 6}
+        ],
+        "constraints": [
+            {"id": "k1", "type": "coincident", "p": 0, "q": 1},
+            {"id": "k2", "type": "horizontal", "l": 0},
+            {"id": "k3", "type": "vertical", "l": 1},
+            {"id": "k4", "type": "length", "l": 0, "value": 40.0, "param": "d3"},
+            {"id": "k5", "type": "length", "l": 1, "value": 30.0, "param": "d4"},
+            {"id": "k6", "type": "offset_distance", "output": "l3", "value": 5.0,
+             "param": "d5", "driven": driven}
+        ],
+        "offsets": [{"sources": [["l1", true], ["l2", true]], "outputs": ["l3", "l4"],
+                     "distance": 5.0, "closed": false}]
+    })
+}
+
+fn offset_params() -> serde_json::Value {
+    json!([
+        {"name": "d1", "expr": "150 mm", "unit": "mm", "model": true},
+        {"name": "d2", "expr": "10 mm", "unit": "mm", "model": true},
+        {"name": "d3", "expr": "40 mm", "unit": "mm", "model": true},
+        {"name": "d4", "expr": "30 mm", "unit": "mm", "model": true},
+        {"name": "d5", "expr": "5 mm", "unit": "mm", "model": true},
+        {"name": "d6", "expr": "170 mm", "unit": "mm", "model": true}
+    ])
+}
+
+fn sketch_def<'d>(
+    doc: &'d Document<MockKernel>,
+    name: &str,
+) -> (FeatureUid, &'d mitcad_model::features::SketchDef) {
+    let f = doc
+        .features()
+        .find(|f| f.name == name)
+        .unwrap_or_else(|| panic!("no {name}"));
+    match &f.def {
+        FeatureDef::Sketch(def) => (f.uid, def),
+        other => panic!("{name} is not a sketch: {other:?}"),
+    }
+}
+
+fn solved_radius(
+    doc: &Document<MockKernel>,
+    sketch: FeatureUid,
+    curve: mitcad_model::EntityUid,
+) -> f64 {
+    let output = doc.sketch_output(sketch).expect("the sketch evaluates");
+    match output.solved.curves.get(&curve) {
+        Some(mitcad_model::sketch::geometry::Curve2::Circle { radius, .. }) => *radius,
+        other => panic!("{curve:?} is not a circle: {other:?}"),
+    }
+}
+
+fn solved_point(
+    doc: &Document<MockKernel>,
+    sketch: FeatureUid,
+    point: mitcad_model::EntityUid,
+) -> [f64; 2] {
+    let output = doc.sketch_output(sketch).expect("the sketch evaluates");
+    *output
+        .solved
+        .points
+        .get(&point)
+        .unwrap_or_else(|| panic!("no {point:?}"))
+}
+
+/// A sketch's driving offsets come in as MitCad offset records
+/// (mitcad#3980; cloud report #1428's sketch has a circle's): their
+/// distance the file's parameter, their side the file's, their curves'
+/// ends no longer pinned; an edit of a source's parameter moves the
+/// offset's curves with it, and an edit of the distance too.
+#[test]
+fn a_driving_sketch_offset_comes_in_as_an_offset_record() {
+    use mitcad_model::sketch::EntityKind;
+    let (mut doc, report) = import_offsets(
+        offset_params(),
+        &[
+            ("Ring", circle_offset(false)),
+            ("Corner", chain_offset(false)),
+        ],
+    );
+    for name in ["Ring", "Corner"] {
+        assert_eq!(outcome(&report, name), Outcome::Parametric, "{name}");
+        let s = report.sketches.iter().find(|s| s.name == name).unwrap();
+        assert!(s.dropped.is_empty(), "{name}: {:?}", s.dropped);
+        assert_eq!(s.dimensions_mapped, s.dimensions, "{name}");
+        assert_eq!(s.constraints_mapped, s.constraints, "{name}");
+    }
+    // The circle: outward (to the right), the distance `d2`, one helper
+    // across the gap.
+    let (ring, def) = sketch_def(&doc, "Ring");
+    assert_eq!(def.offsets.len(), 1, "{:?}", def.offsets);
+    let offset = &def.offsets[0];
+    assert!(!offset.left && !offset.derived);
+    assert_eq!(doc.parameters().name(offset.distance), "d2");
+    assert_eq!(
+        (
+            offset.curves.len(),
+            offset.results.len(),
+            offset.helpers.len()
+        ),
+        (1, 1, 1)
+    );
+    let made = offset.results[0];
+    assert!((solved_radius(&doc, ring, made) - 85.0).abs() < 1e-6);
+    // The chain: to the left, the distance `d5`, the curves' ends free of
+    // the file's pins.
+    let (corner_sketch, def) = sketch_def(&doc, "Corner");
+    assert_eq!(def.offsets.len(), 1, "{:?}", def.offsets);
+    let offset = &def.offsets[0];
+    assert!(offset.left);
+    assert_eq!(doc.parameters().name(offset.distance), "d5");
+    assert_eq!((offset.curves.len(), offset.results.len()), (2, 2));
+    let ends = |id| match def.entity(id).map(|e| &e.kind) {
+        Some(EntityKind::Line { start, end, .. }) => (*start, *end),
+        other => panic!("{id:?} is not a line: {other:?}"),
+    };
+    let ((start, corner), (corner2, free)) = (ends(offset.results[0]), ends(offset.results[1]));
+    assert_eq!(corner, corner2);
+    for p in [start, corner, free] {
+        assert!(!def.entity(p).unwrap().fixed, "{p:?} is still fixed");
+    }
+    // The sources' parameters move the offsets' curves.
+    doc.set_parameter_expression("d1", "170 mm", None).unwrap();
+    doc.set_parameter_expression("d3", "60 mm", None).unwrap();
+    assert!((solved_radius(&doc, ring, made) - 95.0).abs() < 1e-6);
+    let near = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).abs() < 1e-6 && (p[1] - q[1]).abs() < 1e-6;
+    for (p, want) in [
+        (start, [0.0, 5.0]),
+        (corner, [55.0, 5.0]),
+        (free, [55.0, 30.0]),
+    ] {
+        let at = solved_point(&doc, corner_sketch, p);
+        assert!(near(at, want), "{p:?} at {at:?}, not {want:?}");
+    }
+    // And the distance its curves.
+    doc.set_parameter_expression("d2", "20 mm", None).unwrap();
+    doc.set_parameter_expression("d5", "8 mm", None).unwrap();
+    assert!((solved_radius(&doc, ring, made) - 105.0).abs() < 1e-6);
+    let at = solved_point(&doc, corner_sketch, corner);
+    assert!(near(at, [52.0, 8.0]), "the corner at {at:?}");
+}
+
+/// A driven offset distance (format 80, mitcad#3980): MitCad's offset
+/// record has no distance that other relations set, so a driven offset is
+/// no record. Of one curve (a circle) the sketch's relations hold it as
+/// exactly: round its source's centre, the distance a driven dimension
+/// whose reference is the file's parameter, which reads what the offset
+/// curve's own diameter makes it. Of several curves each follows its
+/// source (parallel), and the one distance they share is named as left out.
+#[test]
+fn a_driven_sketch_offset_distance_is_read_by_a_driven_dimension() {
+    use mitcad_model::sketch::{ConstraintKind, DimensionKind};
+    let (mut doc, report) = import_offsets(
+        offset_params(),
+        &[
+            ("Ring", circle_offset(true)),
+            ("Corner", chain_offset(true)),
+        ],
+    );
+    let entry = report.features.iter().find(|f| f.name == "Ring").unwrap();
+    assert_eq!(entry.outcome, Outcome::Parametric, "{:?}", entry.notes);
+    let s = report.sketches.iter().find(|s| s.name == "Ring").unwrap();
+    assert!(s.dropped.is_empty(), "{:?}", s.dropped);
+    let (ring, def) = sketch_def(&doc, "Ring");
+    assert!(def.offsets.is_empty(), "{:?}", def.offsets);
+    let reading = def
+        .dimensions
+        .iter()
+        .find(|d| d.is_driven() && matches!(d.kind, DimensionKind::Length { .. }))
+        .expect("a driven distance across the gap");
+    let reference = reading.reference.expect("the file's parameter");
+    assert_eq!(doc.parameters().name(reference), "d2");
+    let made = def
+        .entities
+        .iter()
+        .find(|e| matches!(e.kind, mitcad_model::sketch::EntityKind::Circle { radius, .. } if (radius - 85.0).abs() < 1e-9))
+        .expect("the offset circle")
+        .id;
+    // The offset circle's own diameter sets the distance, which the driven
+    // dimension reads.
+    doc.set_parameter_expression("d6", "190 mm", None).unwrap();
+    assert!((solved_radius(&doc, ring, made) - 95.0).abs() < 1e-6);
+    let p = doc.parameters();
+    assert!((p.value(p.find("d2").unwrap()).unwrap() - 20.0).abs() < 1e-6);
+    // Several curves: each parallel to its source, the shared distance
+    // named as left out.
+    let s = report.sketches.iter().find(|s| s.name == "Corner").unwrap();
+    assert!(
+        s.dropped.iter().any(|d| d.contains("the one distance")),
+        "{:?}",
+        s.dropped
+    );
+    let (_, def) = sketch_def(&doc, "Corner");
+    assert!(def.offsets.is_empty());
+    let parallels = def
+        .constraints
+        .iter()
+        .filter(|c| matches!(c.kind, ConstraintKind::Parallel { .. }))
+        .count();
+    assert_eq!(parallels, 2);
+}
+
+/// A plane through three snap points (format 55, mitcad#3967; a reported
+/// design's planes failed as "a reference to the center … (a snap
+/// point)"): the middle of a block's straight edge is that edge, the
+/// centre of a cylinder's end face is the face's circular edge there, and
+/// the centre of a sketch circle is the sketch's centre point, so the
+/// plane follows an edit of the block and of the sketch. A snap MitCad has
+/// no reference for (the middle of a sketch circle) is the snapped point,
+/// fixed with a note; a turn's pivot on a snap is where the file snapped
+/// it. The hole edge on a planar face is checked with OCCT by
+/// `tools/cli/solidcraft-test.cmake` (`format-63-snap-points`).
+#[test]
+fn snap_points_are_the_edges_and_sketch_points_they_snap_to() {
+    use mitcad_model::datum::CurveGeometry;
+    use mitcad_model::{Datum, EdgeName, FaceName};
+
+    let design = json!({"format": "solidcraft/63", "name": "Snaps", "units": "mm",
+        "params": [{"name": "len", "expr": "20 mm", "unit": "mm"},
+                   {"name": "cx", "expr": "10 mm", "unit": "mm"},
+                   {"name": "cy", "expr": "20 mm", "unit": "mm"}],
+        "features": [
+        {"id": 1, "name": "Block", "type": "box", "body_names": ["Block"],
+         "param_names": ["d1", "d2", "d3"], "corner": [0, 0, 0], "length": "len",
+         "width": "10", "height": "5", "operation": "new_body"},
+        {"id": 2, "name": "Post", "type": "cylinder", "body_names": ["Post"],
+         "param_names": ["d4", "d5"], "base": [30, 0, 0], "radius": "5", "height": "10",
+         "operation": "new_body"},
+        {"id": 3, "name": "Sketch1", "type": "sketch", "plane": {"type": "origin", "name": "XY"},
+         "sketch": {"points": [{"id": "origin", "pos": [0, 0], "fixed": true},
+                               {"id": "c1.center", "pos": [10, 20], "exprs": {"x": "cx", "y": "cy"}}],
+                    "curves": [{"id": "c1", "type": "circle", "c": 1, "r": 2.0}]}},
+        {"id": 4, "name": "Plane1", "type": "construction_plane", "plane": {"type": "three_points",
+         "a": {"type": "snap", "kind": "middle", "of": {"type": "edge", "at": [3, 0, 0]}, "at": [10, 0, 0]},
+         "b": {"type": "snap", "kind": "centre", "of": {"type": "face", "at": [32, 2, 10]}, "at": [30, 0, 10]},
+         "c": {"type": "snap", "kind": "centre", "of": {"type": "sketch_curve", "sketch": 3, "curve": "c1"},
+               "at": [10, 20, 0]}}},
+        {"id": 5, "name": "Plane2", "type": "construction_plane", "plane": {"type": "three_points",
+         "a": {"type": "snap", "kind": "middle", "of": {"type": "sketch_curve", "sketch": 3, "curve": "c1"},
+               "at": [12, 20, 0]},
+         "b": {"type": "point", "p": [0, 0, 0]},
+         "c": {"type": "point", "p": [0, 0, 10]}}},
+        {"id": 6, "name": "Plane3", "type": "construction_plane", "plane": {"type": "at_angle",
+         "base": {"type": "origin", "name": "XY"}, "axis_origin": [0, 0, 0], "axis_dir": [1, 0, 0],
+         "angle": "30 deg", "direction_only": true,
+         "pivot": {"type": "snap", "kind": "centre", "of": {"type": "edge", "at": [35, 0, 0]},
+                   "at": [30, 0, 0]}}}
+    ]});
+    // The mock's box and cylinder faces lie on their bounds, a box's edges
+    // where its sides meet; the cylinder's round edges are circles once
+    // its feature is known (the first import names it).
+    let run = |post: Option<FeatureUid>| {
+        let file = mitcad_solidcraft::SolidcraftFile::from_value(design.clone()).unwrap();
+        let mut doc = Document::new(MockKernel::default());
+        doc.kernel().box_faces.set(true);
+        doc.kernel().box_edges.set(true);
+        if let Some(post) = post {
+            let face = |role: &str| FaceName::new(post, role, None);
+            let circle = |z: f64| CurveGeometry::Circle {
+                center: [30.0, 0.0, z],
+                normal: [0.0, 0.0, 1.0],
+                radius: 5.0,
+                start: [35.0, 0.0, z],
+                end: [35.0, 0.0, z],
+            };
+            let mut curves = doc.kernel().edge_curves.borrow_mut();
+            curves.insert(
+                EdgeName::new(face("bottom"), face("side0")).to_string(),
+                circle(0.0),
+            );
+            curves.insert(
+                EdgeName::new(face("side0"), face("top")).to_string(),
+                circle(10.0),
+            );
+        }
+        let report = import_solidcraft_file(
+            &mut doc,
+            file,
+            "s.solidcraft",
+            &SolidcraftOptions::default(),
+        )
+        .unwrap();
+        (doc, report)
+    };
+    let uid_of = |doc: &Document<MockKernel>, name: &str| {
+        doc.features()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+            .uid
+    };
+    let (first, _) = run(None);
+    let post = uid_of(&first, "Post");
+    let (mut doc, report) = run(Some(post));
+    assert_eq!(uid_of(&doc, "Post"), post);
+
+    // Two edges (the block's, the cylinder top's circle) and the sketch's
+    // centre point; no fixed point.
+    let plane1 = report
+        .features
+        .iter()
+        .find(|f| f.name == "Plane1")
+        .expect("Plane1's record");
+    assert_eq!(plane1.outcome, Outcome::Parametric, "{:?}", plane1.notes);
+    let def = {
+        let entry = doc.features().find(|f| f.name == "Plane1").unwrap();
+        let named: FeatureDef<String> = entry
+            .def
+            .map_params(&mut |_, id: &mitcad_model::ParamId| {
+                Ok::<_, ()>(doc.parameters().name(*id))
+            })
+            .unwrap();
+        serde_json::to_value(&named).unwrap()
+    };
+    let points = &def["definition"];
+    assert_eq!(points["type"], "three_points", "{def}");
+    let block = uid_of(&doc, "Block");
+    let block_edge = EdgeName::new(
+        FaceName::new(block, "bottom", None),
+        FaceName::new(block, "side0", None),
+    )
+    .to_string();
+    let top = EdgeName::new(
+        FaceName::new(post, "side0", None),
+        FaceName::new(post, "top", None),
+    )
+    .to_string();
+    assert_eq!(points["point1"]["edge"], json!(block_edge), "{def}");
+    assert_eq!(points["point2"]["edge"], json!(top), "{def}");
+    assert_eq!(
+        points["point3"]["sketch"],
+        json!(uid_of(&doc, "Sketch1").to_string()),
+        "{def}"
+    );
+    assert!(points["point3"]["point"].is_string(), "{def}");
+
+    // The plane through the points as they are now.
+    let through = |doc: &Document<MockKernel>, points: &[[f64; 3]]| {
+        let uid = uid_of(doc, "Plane1");
+        let Some(Datum::Plane(p)) = doc.datum(uid) else {
+            panic!("Plane1 has no plane: {:?}", doc.status(uid));
+        };
+        let x = p.x_axis;
+        let y = p.y_axis;
+        let n = [
+            x[1] * y[2] - x[2] * y[1],
+            x[2] * y[0] - x[0] * y[2],
+            x[0] * y[1] - x[1] * y[0],
+        ];
+        points.iter().all(|q| {
+            let d = [q[0] - p.origin[0], q[1] - p.origin[1], q[2] - p.origin[2]];
+            (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]).abs() < 1e-6
+        })
+    };
+    assert!(through(
+        &doc,
+        &[[10.0, 0.0, 0.0], [30.0, 0.0, 10.0], [10.0, 20.0, 0.0]]
+    ));
+    // A longer block moves its edge's middle, and the plane with it.
+    doc.set_parameter_expression("len", "30 mm", None).unwrap();
+    assert!(through(
+        &doc,
+        &[[15.0, 0.0, 0.0], [30.0, 0.0, 10.0], [10.0, 20.0, 0.0]]
+    ));
+    assert!(!through(&doc, &[[10.0, 0.0, 0.0]]));
+    // So does the sketch's circle.
+    doc.set_parameter_expression("cy", "25 mm", None).unwrap();
+    assert!(through(
+        &doc,
+        &[[15.0, 0.0, 0.0], [30.0, 0.0, 10.0], [10.0, 25.0, 0.0]]
+    ));
+
+    // The middle of a sketch circle: the snapped point, fixed, with a note.
+    let plane2 = report
+        .features
+        .iter()
+        .find(|f| f.name == "Plane2")
+        .expect("Plane2's record");
+    assert_eq!(plane2.outcome, Outcome::Partial);
+    assert!(
+        plane2
+            .notes
+            .iter()
+            .any(|n| n.starts_with("the middle of an edge, face or curve it snaps to is fixed")),
+        "{:?}",
+        plane2.notes
+    );
+    assert!(def_of(&doc, "Plane2").contains("FixedPoint"));
+    let plane2_uid = uid_of(&doc, "Plane2");
+    assert!(doc.status(plane2_uid).is_some_and(|s| s.is_ok()));
+
+    // A turn about a direction through a snapped pivot: the pivot fixed
+    // where the file snapped it.
+    let plane3 = report
+        .features
+        .iter()
+        .find(|f| f.name == "Plane3")
+        .expect("Plane3's record");
+    assert_ne!(plane3.outcome, Outcome::Failed, "{:?}", plane3.notes);
+    assert!(
+        plane3.notes.iter().any(|n| n.contains("turns about")),
+        "{:?}",
+        plane3.notes
+    );
+    let plane3_uid = uid_of(&doc, "Plane3");
+    assert!(doc.status(plane3_uid).is_some_and(|s| s.is_ok()));
+}
+
 /// The datum of the MitCad feature a file's feature became.
 fn datum_of(doc: &Document<MockKernel>, name: &str) -> mitcad_model::Datum {
     let uid = doc
@@ -1852,65 +2334,190 @@ fn format_80_reference_forms_come_in() {
     }
 
     // Lying along the arc (80): it holds the arc's tangent halfway along,
-    // stands square to the sketch and faces out of the arc's turn.
+    // stands square to the sketch and faces out of the arc's turn, as
+    // MitCad's Plane Lying Along Path, which works the side out from the
+    // path on every recompute (mitcad#3981).
     let lying = report.features.iter().find(|f| f.name == "Lying").unwrap();
-    assert_eq!(lying.outcome, Outcome::Partial, "{:?}", lying.notes);
-    assert!(
-        lying
-            .notes
-            .iter()
-            .any(|n| n.contains("the path's turn gives now")),
-        "{:?}",
-        lying.notes
-    );
+    assert_eq!(lying.outcome, Outcome::Parametric, "{:?}", lying.notes);
     let plane = plane_of(&doc, "Lying");
     assert_close(plane.origin, mid);
     assert_close(plane.x_axis, [h, h, 0.0]);
     assert_close(plane.normal(), [h, -h, 0.0]);
-    assert!(def_of(&doc, "Lying").contains("PerpendicularAtPoint"));
+    assert!(def_of(&doc, "Lying").contains("LyingAlongPath"));
 
-    // A driven offset distance (80) is read and left out with the offset.
+    // A driven offset distance (80) of one line, as the file stores it
+    // (mitcad#3985: `[id, forward]` sources, the dimension naming the
+    // output line): read by a driven distance between the lines, the line
+    // held parallel to its source (mitcad#3980); no offset record.
     let offsets = report
         .sketches
         .iter()
         .find(|s| s.name == "Offsets")
         .expect("the sketch's record");
+    assert!(offsets.dropped.is_empty(), "{:?}", offsets.dropped);
+    let sketch = doc.features().find(|f| f.name == "Offsets").unwrap();
+    let FeatureDef::Sketch(def) = &sketch.def else {
+        panic!("Offsets is not a sketch")
+    };
+    assert!(def.offsets.is_empty(), "{:?}", def.offsets);
     assert!(
-        offsets
-            .dropped
-            .iter()
-            .any(|d| d.contains("offset_distance")),
+        def.dimensions.iter().any(|d| d.is_driven()
+            && matches!(
+                d.kind,
+                mitcad_model::sketch::DimensionKind::LineDistance { .. }
+            )),
         "{:?}",
-        offsets.dropped
+        def.dimensions
     );
     assert!(
-        offsets
-            .dropped
-            .iter()
-            .any(|d| d.contains("an offset is left out of the sketch")),
+        def.constraints.iter().any(|c| matches!(
+            c.kind,
+            mitcad_model::sketch::ConstraintKind::Parallel { .. }
+        )),
         "{:?}",
-        offsets.dropped
+        def.constraints
     );
 }
 
-/// A form this import cannot resolve stays a placeholder whose note names
-/// it (mitcad#3969): a plane lying along an edge of the model, a plane
-/// square to a construction axis, a plane lying along a straight line.
+/// A form that cannot be resolved stays a placeholder whose note names it
+/// (mitcad#3969, mitcad#3981): a plane lying along a straight line, which
+/// turns in no plane (SolidCraft refuses it too), and a plane along a
+/// tangent chain that branches, which has no one way round.
 #[test]
 fn unresolved_reference_forms_are_placeholders_with_their_reasons() {
-    let (doc, report) = import(
+    let (doc, _report) = import(
         "format-80-unresolved-forms.solidcraft.json",
         &SolidcraftOptions::default(),
     );
-    assert_eq!(outcome(&report, "Axis1"), Outcome::Parametric);
-    for (name, why) in [
-        ("SquareToAxis", "square to a construction axis"),
-        ("Flat", "straight path"),
-        ("OnEdge", "lying along an edge of the model"),
-    ] {
+    for (name, why) in [("Flat", "straight path"), ("Branch", "branches")] {
         let f = doc.features().find(|f| f.name == name).unwrap();
         assert!(f.suppressed, "{name}");
         let note = doc.import_note(f.uid).unwrap_or_default();
         assert!(note.contains(why), "{name}: {note}");
     }
+}
+
+/// The forms mitcad#3969 left as placeholders come in (mitcad#3981): a
+/// plane lying along a control spline and along an ellipse (MitCad's
+/// Plane Lying Along Path on the sketch's curve), a plane along a tangent
+/// chain through a fit spline (its directions read from the MitCad
+/// sketch's spline), a plane along a tangent chain of 3D curves (the 3D
+/// sketch's path) and a plane square to a construction axis through a
+/// point (MitCad's Plane Normal to Line).
+#[test]
+fn format_80_forms_on_splines_chains_and_axes_come_in() {
+    let (doc, report) = import(
+        "format-80-more-forms.solidcraft.json",
+        &SolidcraftOptions::default(),
+    );
+
+    // An arch (a clamped cubic up, across and down): halfway along it runs
+    // along +x at its top and turns clockwise, so the plane faces up out
+    // of the arch.
+    assert_eq!(outcome(&report, "LyingSpline"), Outcome::Parametric);
+    let arch = plane_of(&doc, "LyingSpline");
+    assert_close(arch.origin, [10.0, 7.5, 0.0]);
+    assert_close(arch.x_axis, [1.0, 0.0, 0.0]);
+    assert_close(arch.normal(), [0.0, 1.0, 0.0]);
+    assert!(def_of(&doc, "LyingSpline").contains("LyingAlongPath"));
+
+    // Along the ellipse (centre (40, 0), radii 10 and 5): on it, along its
+    // tangent, square to the sketch and facing out of the loop.
+    assert_eq!(outcome(&report, "LyingEllipse"), Outcome::Parametric);
+    let oval = plane_of(&doc, "LyingEllipse");
+    let (dx, dy) = (oval.origin[0] - 40.0, oval.origin[1]);
+    assert!(
+        ((dx / 10.0).powi(2) + (dy / 5.0).powi(2) - 1.0).abs() < 1e-6,
+        "{:?}",
+        oval.origin
+    );
+    let n = oval.normal();
+    assert!(n[2].abs() < 1e-9 && oval.x_axis[2].abs() < 1e-9, "{oval:?}");
+    assert!(
+        (oval.x_axis[0] * dx / 100.0 + oval.x_axis[1] * dy / 25.0).abs() < 1e-6,
+        "{oval:?}"
+    );
+    assert!(n[0] * dx + n[1] * dy > 0.0, "{oval:?}");
+
+    // A line, a fit spline going straight on from it and a line after it,
+    // a line at a corner left out: halfway along the 40 mm is (20, -20).
+    assert_eq!(outcome(&report, "ChainFit"), Outcome::Parametric);
+    let fit = plane_of(&doc, "ChainFit");
+    assert_close(fit.origin, [20.0, -20.0, 0.0]);
+    assert_close(fit.normal(), [1.0, 0.0, 0.0]);
+    assert!(def_of(&doc, "ChainFit").contains("SketchCurves"));
+
+    // Square to the construction axis along Z, through the point.
+    assert_eq!(outcome(&report, "SquareToAxis"), Outcome::Parametric);
+    let square = plane_of(&doc, "SquareToAxis");
+    assert_close(square.normal(), [0.0, 0.0, 1.0]);
+    assert_close(square.origin, [3.0, 4.0, 6.0]);
+    assert!(def_of(&doc, "SquareToAxis").contains("NormalToLine"));
+
+    // Two 3D lines one after the other, a third at a corner left out:
+    // halfway along the 200 mm.
+    assert_eq!(outcome(&report, "Chain3D"), Outcome::Parametric);
+    let route = plane_of(&doc, "Chain3D");
+    assert_close(route.origin, [100.0, 0.0, 30.0]);
+    assert_close(route.normal(), [1.0, 0.0, 0.0]);
+    assert!(def_of(&doc, "Chain3D").contains("Spatial"));
+}
+
+/// A plane lying along an edge of the model (mitcad#3981): the rim edge
+/// between a block's top and its side at y = 0, a half circle in the top
+/// bulging into the block (as a hole's rim does), turns so that the plane
+/// would face +y, into the material; the side beside the edge faces -y,
+/// within 60 degrees of that, so the plane faces -y, out of the material.
+/// A plane square to the round edge through a point is square to its
+/// axis. The mock kernel is given the rim's curve by the edge's name,
+/// which a first import reads off the block's feature.
+#[test]
+fn a_plane_lying_along_an_edge_faces_out_of_the_material() {
+    use mitcad_model::datum::CurveGeometry;
+    use mitcad_model::{EdgeName, FaceName};
+    let name = "format-80-lying-on-edge.solidcraft.json";
+    let kernel = || {
+        let k = MockKernel::default();
+        k.box_faces.set(true);
+        k.edge_paths.set(true);
+        k
+    };
+    let mut first = Document::new(kernel());
+    import_solidcraft(&mut first, &design(name), &SolidcraftOptions::default()).unwrap();
+    let block = first
+        .features()
+        .find(|f| f.name == "Block")
+        .expect("the block")
+        .uid;
+    let rim = EdgeName::new(
+        FaceName::new(block, "side0", None),
+        FaceName::new(block, "top", None),
+    );
+    let k = kernel();
+    k.edge_curves.borrow_mut().insert(
+        rim.to_string(),
+        CurveGeometry::Circle {
+            center: [10.0, -10.0, 10.0],
+            normal: [0.0, 0.0, 1.0],
+            radius: 10.0,
+            start: [20.0, -10.0, 10.0],
+            end: [0.0, -10.0, 10.0],
+        },
+    );
+    let mut doc = Document::new(k);
+    let report = import_solidcraft(&mut doc, &design(name), &SolidcraftOptions::default()).unwrap();
+
+    let lying = report.features.iter().find(|f| f.name == "Rim").unwrap();
+    assert_eq!(lying.outcome, Outcome::Parametric, "{:?}", lying.notes);
+    let plane = plane_of(&doc, "Rim");
+    assert_close(plane.origin, [10.0, 0.0, 10.0]);
+    assert_close(plane.x_axis, [-1.0, 0.0, 0.0]);
+    assert_close(plane.normal(), [0.0, -1.0, 0.0]);
+    assert!(def_of(&doc, "Rim").contains("LyingAlongPath"));
+
+    assert_eq!(outcome(&report, "SquareToRim"), Outcome::Parametric);
+    let square = plane_of(&doc, "SquareToRim");
+    assert!((square.normal()[2].abs() - 1.0).abs() < 1e-9, "{square:?}");
+    assert_close(square.origin, [5.0, 5.0, 4.0]);
+    assert!(def_of(&doc, "SquareToRim").contains("NormalToLine"));
 }

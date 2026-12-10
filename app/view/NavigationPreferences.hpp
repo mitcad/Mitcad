@@ -935,10 +935,34 @@ private:
     mode->addItem(tr("Fly"), int(SpaceMouseMode::Fly));
     mode->setCurrentIndex(std::max(0, mode->findData(int(m_settings.spaceMouse.mode))));
     mode->setToolTip(tr("What follows the cap: the model (Object) or the camera (Camera, Fly)"));
-    speedForm->addRow(tr("Navigation mode:"), mode);
+    // What Object mode turns the model about (mitcad#4007): the middle of
+    // what is shown, or the selection. In the Navigation mode's row, so
+    // that the tab grows no taller (mitcad#1751's limit); Camera and Fly
+    // keep their own center, so it waits while they are chosen.
+    auto* orbitCenter = new QComboBox;
+    orbitCenter->setObjectName(QStringLiteral("navigationSpaceMouseOrbitCenter"));
+    orbitCenter->addItem(tr("Model"), int(SpaceMouseOrbitCenter::Model));
+    orbitCenter->addItem(tr("Selection"), int(SpaceMouseOrbitCenter::Selection));
+    orbitCenter->setCurrentIndex(std::max(0, orbitCenter->findData(int(m_settings.spaceMouse.orbitCenter))));
+    orbitCenter->setToolTip(tr("What the model turns about in Object mode: its middle, or the selection"));
+    orbitCenter->setEnabled(m_settings.spaceMouse.mode == SpaceMouseMode::Object);
+    auto* modeRow = new QHBoxLayout;
+    modeRow->addWidget(mode);
+    modeRow->addSpacing(12);
+    auto* orbitCenterLabel = new QLabel(tr("Orbit center:"));
+    orbitCenterLabel->setBuddy(orbitCenter);
+    modeRow->addWidget(orbitCenterLabel);
+    modeRow->addWidget(orbitCenter);
+    modeRow->addStretch(1);
+    speedForm->addRow(tr("Navigation mode:"), modeRow);
     box->addLayout(speedForm);
-    connect(mode, &QComboBox::currentIndexChanged, this, [this, mode] {
+    connect(mode, &QComboBox::currentIndexChanged, this, [this, mode, orbitCenter] {
       m_settings.spaceMouse.mode = static_cast<SpaceMouseMode>(mode->currentData().toInt());
+      orbitCenter->setEnabled(m_settings.spaceMouse.mode == SpaceMouseMode::Object);
+      notify();
+    });
+    connect(orbitCenter, &QComboBox::currentIndexChanged, this, [this, orbitCenter] {
+      m_settings.spaceMouse.orbitCenter = static_cast<SpaceMouseOrbitCenter>(orbitCenter->currentData().toInt());
       notify();
     });
     connect(slider, &QSlider::valueChanged, this, [this, speedValue](int position) {

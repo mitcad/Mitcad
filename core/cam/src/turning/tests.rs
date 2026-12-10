@@ -397,7 +397,7 @@ pub(super) fn shaft_program(part: &TurnPart) -> TurningProgram {
     program
 }
 
-fn lathe() -> Machine {
+pub(super) fn lathe() -> Machine {
     Machine {
         name: "Lathe".into(),
         controller: "fanuc_turning".into(),
@@ -411,9 +411,11 @@ fn lathe() -> Machine {
             spin_up_seconds: 0.0,
             nose_diameter: 0.0,
             nose_length: 0.0,
+            power_kw: None,
         },
         max_feed: 5000.0,
         rapid_feed: 20000.0,
+        rigidity: None,
         zones: vec![],
         tool_changer: ToolChanger::Controller,
         park: None,

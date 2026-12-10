@@ -70,6 +70,14 @@ pub mod edge_break;
 // A sheet template made from a DWG or DXF drawing of one, or a template
 // file holding such a drawing (mitcad#3855, Import Template…).
 pub mod template_import;
+// Hangul on sheets, in the PDF, the SVG and the DXF, and the KS drafting
+// coverage (mitcad#4011).
+#[cfg(test)]
+mod hangul_ks_tests;
+// A drawing's Decimal Separator, point or comma, in the numbers the
+// layout writes (mitcad#4118).
+#[cfg(test)]
+mod decimal_separator_4118_tests;
 
 use std::sync::Arc;
 

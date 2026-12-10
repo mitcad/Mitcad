@@ -911,7 +911,7 @@ fn samples(curve: &Curve2) -> Vec<P2> {
 /// A curve of `kind` with its points where `at` puts them; None for a
 /// point, a spline by fit points or one without knots, and a missing
 /// point.
-fn placed(kind: &EntityKind, at: &dyn Fn(EntityUid) -> Option<P2>) -> Option<Curve2> {
+pub(crate) fn placed(kind: &EntityKind, at: &dyn Fn(EntityUid) -> Option<P2>) -> Option<Curve2> {
     let angle = |v: P2| v[1].atan2(v[0]);
     Some(match kind {
         EntityKind::Line { start, end, .. } => Curve2::Line {

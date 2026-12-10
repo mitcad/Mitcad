@@ -417,6 +417,12 @@ fn linked_sources_round_trip_and_keep_their_kind() {
         ),
         (serde_json::json!({"feature": "F5"}), true),
         (serde_json::json!({"feature": "F5", "at": "start"}), false),
+        // A construction point (mitcad#3953) is a point.
+        (serde_json::json!({"datum": "F7"}), false),
+        (
+            serde_json::json!({"datum": "F7", "link": {"source": "O1"}}),
+            false,
+        ),
     ];
     for (form, curve) in forms {
         let source: SpatialSource = serde_json::from_value(form.clone()).unwrap();
@@ -428,6 +434,9 @@ fn linked_sources_round_trip_and_keep_their_kind() {
         serde_json::json!({"sketch": "F3", "point": "p2", "at": "middle"}),
         serde_json::json!({"body": "F2.b0", "edge": "E{F2:a|F2:b}", "at": "side"}),
         serde_json::json!({"feature": "F5", "body": "F2.b0"}),
+        serde_json::json!({"datum": "F7", "at": "end"}),
+        serde_json::json!({"datum": "F7", "feature": "F5"}),
+        serde_json::json!({"datum": 7}),
         serde_json::json!("nowhere"),
     ] {
         assert!(

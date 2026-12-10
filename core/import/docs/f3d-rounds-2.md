@@ -363,7 +363,9 @@ copy of the design):
   <sketch>)" instead of probing the sketch's other regions (`b373797d`/
   `56c97389` items 22, 25, 26: two texts deleted from a sketch that has
   none left; the three items name them). Nothing in the file gives the
-  texts' glyphs, so they stay fallbacks.
+  texts' glyphs; since mitcad#4030 the profile is read from each item's
+  result in the history, in the sketch's plane (*Extrusions of sketch
+  texts the file no longer has* in `f3d-history.md`).
 - **A 3D sketch** (`a33cb893`/`ebd77010` item 12): the profile is a
   triangle of the sketch's lines, two of which run from the square's
   corners to a point 226 mm off the sketch's plane; it lies in the plane

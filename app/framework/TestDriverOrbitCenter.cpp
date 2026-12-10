@@ -4,15 +4,20 @@
 // and the last orbit's point (capture-view-orbit-center,
 // expect-view-orbit-center), a model point's place in the view
 // (capture-view-point, expect-view-point, capture-view-place) and input at
-// it (click-view-point, click-view-point-offset, drag-view-point, tooltip-view-point,
+// it (click-view-point, click-view-point-offset, drag-view-point, drag-view-points
+// between two model points (mitcad#3997), tooltip-view-point,
 // drag-logged-to-view-point from a logged place, mitcad#2428), the model
-// point at a place of the view (capture-view-place-point, mitcad#3487); see
+// point at a place of the view (capture-view-place-point, mitcad#3487), the
+// 3D mouse's Orbit center and the point its last turn turned about
+// (space-mouse-orbit-center, expect-space-mouse-pivot,
+// capture-space-mouse-pivot, mitcad#4007); see
 // TestDriver.hpp.
 #include "TestDriver.hpp"
 
 #include <cmath>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -120,7 +125,11 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
                        name == QLatin1String("wheel-view-point") ||
                        name == QLatin1String("capture-view-place-point") ||
                        name == QLatin1String("click-view-point-offset") ||
-                       name == QLatin1String("move-view-point") || name == QLatin1String("hold-view-point");
+                       name == QLatin1String("move-view-point") || name == QLatin1String("hold-view-point") ||
+                       name == QLatin1String("drag-view-points") ||
+                       name == QLatin1String("space-mouse-orbit-center") ||
+                       name == QLatin1String("expect-space-mouse-pivot") ||
+                       name == QLatin1String("capture-space-mouse-pivot");
   if (!matches) {
     return false;
   }
@@ -140,6 +149,82 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     NavigationSettings settings = view->navigation();
     settings.orbitCenter = orbitCenterFromId(a.at(0));
     view->setNavigation(settings);
+    return true;
+  }
+
+  if (name == QLatin1String("space-mouse-orbit-center")) {
+    // space-mouse-orbit-center model|selection [object|camera|fly]: the 3D
+    // Mouse tab's Orbit center (mitcad#4007), and its Navigation mode when
+    // given, in this test process only, not saved.
+    const QString center = a.at(0);
+    const QString mode = a.size() > 1 ? a.at(1) : QString();
+    if ((center != QLatin1String("model") && center != QLatin1String("selection")) ||
+        (!mode.isEmpty() && mode != QLatin1String("object") && mode != QLatin1String("camera") &&
+         mode != QLatin1String("fly"))) {
+      fail(line, QStringLiteral("space-mouse-orbit-center model|selection [object|camera|fly]"));
+      return true;
+    }
+    NavigationSettings settings = view->navigation();
+    settings.spaceMouse.orbitCenter = spaceMouseOrbitCenterFromId(center);
+    if (!mode.isEmpty()) {
+      settings.spaceMouse.mode = spaceMouseModeFromId(mode);
+    }
+    view->setNavigation(settings);
+    qDebug().noquote() << QStringLiteral("TestDriver: 3D mouse orbit center %1, %2 mode")
+                              .arg(QLatin1String(spaceMouseOrbitCenterId(view->navigation().spaceMouse.orbitCenter)),
+                                   QLatin1String(spaceMouseModeId(view->navigation().spaceMouse.mode)));
+    return true;
+  }
+
+  if (name == QLatin1String("expect-space-mouse-pivot")) {
+    // expect-space-mouse-pivot <x,y,z> same|away [mm]: the last 3D mouse
+    // turn turned about that point (within 0.01 mm or the given mm), or
+    // about another point farther than that (mitcad#4007).
+    const std::optional<gp_Pnt> wanted = pointArg(a.at(0));
+    const bool same = a.at(1) == QLatin1String("same");
+    bool ok = true;
+    const double tolerance = a.size() > 2 ? a.at(2).toDouble(&ok) : 0.01;
+    if (!wanted || (!same && a.at(1) != QLatin1String("away")) || !ok || !std::isfinite(tolerance) ||
+        tolerance < 0.0) {
+      fail(line, QStringLiteral("expect-space-mouse-pivot <x,y,z> same|away [mm]"));
+      return true;
+    }
+    whenReady(
+        [this, wanted, same, tolerance] {
+          auto* shown = qobject_cast<OcctViewer*>(viewer());
+          if (shown == nullptr) {
+            return false;
+          }
+          const std::optional<gp_Pnt>& pivot = shown->lastSpaceMousePivot();
+          m_waitDetail = pivot ? pointText(*pivot) : QStringLiteral("none");
+          if (!pivot) {
+            return false;
+          }
+          const double distance = pivot->Distance(*wanted);
+          return same ? distance <= tolerance : distance > tolerance;
+        },
+        6, QStringLiteral("the last 3D mouse turn's center is not %1 %2").arg(a.at(1), a.at(0)));
+    return true;
+  }
+
+  if (name == QLatin1String("capture-space-mouse-pivot")) {
+    // capture-space-mouse-pivot <var>: the point the last 3D mouse turn
+    // turned about, as x,y,z (mitcad#4007).
+    const QString variable = a.at(0);
+    const auto found = std::make_shared<QString>();
+    whenReady(
+        [this, found] {
+          auto* shown = qobject_cast<OcctViewer*>(viewer());
+          const std::optional<gp_Pnt> pivot = shown != nullptr ? shown->lastSpaceMousePivot() : std::nullopt;
+          *found = pivot ? pointText(*pivot) : QString();
+          m_waitDetail = pivot ? *found : QStringLiteral("none");
+          return pivot.has_value();
+        },
+        6, QStringLiteral("no 3D mouse motion has turned"),
+        [this, variable, found] {
+          m_vars.insert(variable, *found);
+          qDebug().noquote() << QStringLiteral("TestDriver: 3D mouse turned about %1").arg(*found);
+        });
     return true;
   }
 
@@ -411,6 +496,33 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     return true;
   }
 
+  if (name == QLatin1String("drag-view-points")) {
+    // drag-view-points <x,y,z> <x,y,z> [button] [mods] (mitcad#3997): a
+    // drag from the first model point's place in the view to the second's,
+    // the button held all the way (a left one a window selection, or a
+    // command's drag on its plane: Place Component's block of grid cells).
+    const std::optional<gp_Pnt> from = pointArg(a.at(0));
+    const std::optional<gp_Pnt> to = pointArg(a.at(1));
+    Qt::MouseButton button = Qt::LeftButton;
+    Qt::KeyboardModifiers modifiers;
+    if (!from || !to || !mouseArgs(a, 2, button, modifiers)) {
+      fail(line, QStringLiteral("drag-view-points <x,y,z> <x,y,z> [button] [mods]"));
+      return true;
+    }
+    view->settleCamera();
+    const QPointF start = view->toWidgetF(*from);
+    const QPointF end = view->toWidgetF(*to);
+    for (const auto& [text, place] : {std::make_pair(a.at(0), start), std::make_pair(a.at(1), end)}) {
+      if (!QRectF(view->rect()).contains(place)) {
+        fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(text, placeText(place)));
+        return true;
+      }
+    }
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 from %2 to %3").arg(name, placeText(start), placeText(end));
+    queueDrag(view->mapTo(topWindow(), start.toPoint()), view->mapTo(topWindow(), end.toPoint()), button, modifiers);
+    return true;
+  }
+
   // click-view-point <x,y,z> [button] [mods], drag-view-point <x,y,z> <dx>
   // <dy> [button] [mods]: at the model point's place in the view;
   // click-view-point-offset <x,y,z> <dx> <dy> [button] [mods]: dx, dy
@@ -478,6 +590,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"move-view-point", 1, 1, TestDriver::kInputOfMain},
     // A press held still at a model point's place (mitcad#3544).
     {"hold-view-point", 1, 1, TestDriver::kInputOfMain},
+    // A drag from one model point's place to another's (mitcad#3997).
+    {"drag-view-points", 2, 4, TestDriver::kInputOfMain},
+    // The 3D mouse's Orbit center Selection (mitcad#4007).
+    {"space-mouse-orbit-center", 1, 2, TestDriver::kIdle},
+    {"expect-space-mouse-pivot", 2, 3, TestDriver::kIdle},
+    {"capture-space-mouse-pivot", 1, 1, TestDriver::kIdle},
 };
 
 } // namespace

@@ -11,36 +11,30 @@
         "points": [
           {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
           {"id": "p1", "pos": [0.0, 0.0]},
-          {"id": "p2", "pos": [10.0, 0.0]}
+          {"id": "p2", "pos": [10.0, 0.0]},
+          {"id": "p3", "pos": [20.0, 0.0]},
+          {"id": "p4", "pos": [20.0, 0.0]}
         ],
-        "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2},
+          {"id": "l2", "type": "line", "a": 2, "b": 3},
+          {"id": "l3", "type": "line", "a": 2, "b": 4}
+        ],
         "constraints": []
       }
     },
     {
-      "id": 2, "name": "Axis1", "type": "construction_axis",
-      "def": {"type": "two_points",
-        "a": {"type": "point", "p": [0.0, 0.0, 0.0]},
-        "b": {"type": "point", "p": [0.0, 0.0, 10.0]}}
-    },
-    {
-      "id": 3, "name": "SquareToAxis", "type": "construction_plane",
-      "plane": {"type": "square_to_line",
-        "line": {"type": "axis", "name": "Axis1"},
-        "point": {"type": "point", "p": [0.0, 0.0, 3.0]}}
-    },
-    {
-      "id": 4, "name": "Flat", "type": "construction_plane",
+      "id": 2, "name": "Flat", "type": "construction_plane",
       "param_names": ["d1"],
       "plane": {"type": "along_path", "t": "0.5", "lie_along": true,
         "path": {"type": "sketch_curve", "sketch": 1, "curve": "l1"}}
     },
     {
-      "id": 5, "name": "OnEdge", "type": "construction_plane",
+      "id": 3, "name": "Branch", "type": "construction_plane",
       "param_names": ["d2"],
-      "plane": {"type": "along_path", "t": "0.5", "lie_along": true,
-        "path": {"type": "edge", "at": [5.0, 0.0, 0.0]}}
+      "plane": {"type": "along_path", "t": "0.5", "chain": true,
+        "path": {"type": "sketch_curve", "sketch": 1, "curve": "l1"}}
     }
   ],
-  "next_id": 6
+  "next_id": 4
 }

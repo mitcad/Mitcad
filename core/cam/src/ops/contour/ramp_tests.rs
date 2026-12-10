@@ -62,6 +62,8 @@ fn op(contours: Vec<Contour>, side: Side, ramp: ContourRamp) -> ContourOp {
         finishing_stepdowns: None,
         finish_at_final_depth: false,
         order_by_depth: false,
+        lead_out: None,
+        entry_points: Vec::new(),
     }
 }
 
@@ -300,6 +302,7 @@ fn the_ramp_feedrate_runs_the_laps_going_down_and_the_cutting_feed_the_rest() {
     o.lead = Some(Lead {
         radius: 2.0,
         length: 0.0,
+        kind: LeadKind::Arc,
     });
     let p = contour(&o, &tool()).unwrap();
     assert_ramped(&o, &p, 2.0);
@@ -511,6 +514,7 @@ fn open_beside() -> ContourOp {
     o.lead = Some(Lead {
         radius: 3.0,
         length: 0.0,
+        kind: LeadKind::Arc,
     });
     o
 }

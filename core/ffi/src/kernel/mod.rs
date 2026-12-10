@@ -147,6 +147,8 @@ pub mod piece_order;
 pub mod glued_join;
 // Symmetry Check: faces by their mirror images in a plane (mitcad#3867).
 pub mod symmetry_check;
+// Vertex chamfers: corners of a solid cut off (mitcad#3943).
+pub mod vertex_chamfer;
 
 use std::sync::Arc;
 
@@ -370,85 +372,7 @@ impl Kernel for OcctKernel {
         sets: &[FilletSet<'_>],
         rolling_ball_corners: bool,
     ) -> Result<Self::Shape, KernelError> {
-        let sets: Vec<dressup::ffi::FilletSet> = sets
-            .iter()
-            .map(|set| {
-                let mut out = dressup::ffi::FilletSet {
-                    edges: names(set.edges),
-                    faces: face_names(set.faces),
-                    kind: dressup::ffi::FilletKind::Constant,
-                    value: 0.0,
-                    value2: 0.0,
-                    start_vertex: String::new(),
-                    mid: Vec::new(),
-                    natural: false,
-                    reference_face: String::new(),
-                    flip: false,
-                    curvature: set.curvature,
-                    weight: set.weight,
-                    two_span: set.two_span,
-                    tangent_chain: set.tangent_chain,
-                    knots: Vec::new(),
-                    radii: Vec::new(),
-                };
-                match set.size {
-                    FilletSize::Constant { radius } => out.value = radius,
-                    FilletSize::ChordLength { length } => {
-                        out.kind = dressup::ffi::FilletKind::ChordLength;
-                        out.value = length;
-                    }
-                    FilletSize::Variable {
-                        start,
-                        end,
-                        start_vertex,
-                        mid,
-                        natural,
-                    } => {
-                        out.kind = dressup::ffi::FilletKind::Variable;
-                        out.value = start;
-                        out.value2 = end;
-                        out.start_vertex =
-                            start_vertex.map(ToString::to_string).unwrap_or_default();
-                        out.mid = mid.iter().flat_map(|&(p, r)| [p, r]).collect();
-                        out.natural = natural;
-                    }
-                    FilletSize::Asymmetric {
-                        distance1,
-                        distance2,
-                        reference,
-                        flip,
-                    } => {
-                        out.kind = dressup::ffi::FilletKind::Asymmetric;
-                        out.value = distance1;
-                        out.value2 = distance2;
-                        out.reference_face = reference.map(ToString::to_string).unwrap_or_default();
-                        out.flip = flip;
-                    }
-                    FilletSize::Spline {
-                        start_vertex,
-                        knots,
-                        radii,
-                    } => {
-                        out.kind = dressup::ffi::FilletKind::Spline;
-                        out.start_vertex =
-                            start_vertex.map(ToString::to_string).unwrap_or_default();
-                        out.knots = knots.to_vec();
-                        out.radii = radii.to_vec();
-                    }
-                    FilletSize::FullRound => out.kind = dressup::ffi::FilletKind::FullRound,
-                }
-                out
-            })
-            .collect();
-        // OCCT's fillet does not look at its progress range everywhere: a
-        // call that does not return is given up (mitcad#1917).
-        occt(body)?;
-        let body = body.clone();
-        let feature = feature.to_string();
-        abandon::abandonable(move || {
-            dressup::ffi::fillet(&feature, occt(&body)?, &sets, rolling_ball_corners)
-                .map_err(failed)
-        })
+        self.fillet_with_setbacks(feature, body, sets, rolling_ball_corners, &[])
     }
 
     fn chamfer(
@@ -458,50 +382,7 @@ impl Kernel for OcctKernel {
         sets: &[Chamfer<'_>],
         corner: mitcad_model::features::ChamferCorner,
     ) -> Result<Self::Shape, KernelError> {
-        let sets: Vec<dressup::ffi::ChamferSet> = sets
-            .iter()
-            .map(|set| {
-                let (kind, distance, value2) = match set.size {
-                    ChamferSize::EqualDistance { distance } => {
-                        (dressup::ffi::ChamferKind::EqualDistance, distance, 0.0)
-                    }
-                    ChamferSize::TwoDistances {
-                        distance1,
-                        distance2,
-                    } => (
-                        dressup::ffi::ChamferKind::TwoDistances,
-                        distance1,
-                        distance2,
-                    ),
-                    ChamferSize::DistanceAngle { distance, angle } => {
-                        (dressup::ffi::ChamferKind::DistanceAngle, distance, angle)
-                    }
-                };
-                dressup::ffi::ChamferSet {
-                    edges: names(set.edges),
-                    faces: face_names(set.faces),
-                    kind,
-                    distance,
-                    value2,
-                    reference_face: set.reference.map(ToString::to_string).unwrap_or_default(),
-                    flip: set.flip,
-                    tangent_chain: set.tangent_chain,
-                }
-            })
-            .collect();
-        use mitcad_model::features::ChamferCorner;
-        let corner = match corner {
-            ChamferCorner::Chamfer => dressup::ffi::ChamferCornerKind::Chamfer,
-            ChamferCorner::Miter => dressup::ffi::ChamferCornerKind::Miter,
-            ChamferCorner::Blend => dressup::ffi::ChamferCornerKind::Blend,
-        };
-        // As a fillet's (mitcad#1917).
-        occt(body)?;
-        let body = body.clone();
-        let feature = feature.to_string();
-        abandon::abandonable(move || {
-            dressup::ffi::chamfer(&feature, occt(&body)?, &sets, corner).map_err(failed)
-        })
+        self.chamfer_with_setbacks(feature, body, sets, corner, &[])
     }
 
     // Face operations (F2).
@@ -2202,7 +2083,7 @@ impl Kernel for OcctKernel {
         chains: &[Vec<mitcad_model::PathCurve>],
     ) -> Result<Self::Shape, KernelError> {
         let distance = |side: &mitcad_model::ExtrudeSide<Self::Shape>| match side.end {
-            mitcad_model::SideEnd::Distance(d) if side.taper == 0.0 => Ok(d),
+            mitcad_model::SideEnd::Distance(d) if !side.leans() => Ok(d),
             mitcad_model::SideEnd::Distance(_) => Err(KernelError::Unsupported(
                 "a taper on a surface extrusion of curves",
             )),
@@ -2708,6 +2589,11 @@ impl Kernel for OcctKernel {
             };
         let (side1, target1) = end(Some(&spec.side1))?;
         let (side2, target2) = end(spec.side2.as_ref())?;
+        // Taper Edges (mitcad#3910).
+        let (walls1_selected, wall_faces1, wall_tapers1) =
+            profile_feature::wall_tapers(spec.walls1.as_deref());
+        let (walls2_selected, wall_faces2, wall_tapers2) =
+            profile_feature::wall_tapers(spec.walls2.as_deref());
         let extrusion = face_extrude::ffi::FaceExtrusion {
             reversed: spec.reversed,
             start: spec.start,
@@ -2718,6 +2604,13 @@ impl Kernel for OcctKernel {
             direction: spec.direction.unwrap_or([0.0; 3]),
             taper1: spec.taper1,
             taper2: spec.taper2,
+            walls1_selected,
+            wall_faces1,
+            wall_tapers1,
+            walls2_selected,
+            wall_faces2,
+            wall_tapers2,
+            profile_offset: spec.profile_offset,
         };
         face_extrude::ffi::extrude_face(
             &spec.feature.to_string(),
@@ -4335,6 +4228,266 @@ impl Kernel for OcctKernel {
             )),
         }
     }
+
+    // Vertex chamfers: corners of a solid cut off (mitcad#3943;
+    // vertex_chamfer.rs).
+    fn vertex_chamfer(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        corners: &[mitcad_model::kernel::VertexChamfer<'_>],
+    ) -> Result<Self::Shape, KernelError> {
+        use mitcad_model::kernel::VertexChamferDistances;
+        let corners: Vec<vertex_chamfer::ffi::VertexChamferCorner> = corners
+            .iter()
+            .map(|corner| {
+                let (distance, edges) = match corner.distances {
+                    VertexChamferDistances::Equal(distance) => (distance, Vec::new()),
+                    VertexChamferDistances::Edges(edges) => (
+                        0.0,
+                        edges
+                            .iter()
+                            .map(|(edge, distance)| vertex_chamfer::ffi::VertexChamferEdge {
+                                edge: edge.to_string(),
+                                distance: *distance,
+                            })
+                            .collect(),
+                    ),
+                };
+                vertex_chamfer::ffi::VertexChamferCorner {
+                    vertex: corner.vertex.to_string(),
+                    distance,
+                    edges,
+                }
+            })
+            .collect();
+        vertex_chamfer::ffi::vertex_chamfer(&feature.to_string(), occt(body)?, &corners)
+            .map_err(failed)
+    }
+
+    // Setback distances per corner of fillets and chamfers (mitcad#3952;
+    // dressup.rs).
+    fn fillet_with_setbacks(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        sets: &[FilletSet<'_>],
+        rolling_ball_corners: bool,
+        setbacks: &[mitcad_model::kernel::CornerSetback],
+    ) -> Result<Self::Shape, KernelError> {
+        let sets = fillet_sets(sets);
+        let setbacks = corner_setbacks(setbacks);
+        // OCCT's fillet does not look at its progress range everywhere: a
+        // call that does not return is given up (mitcad#1917).
+        occt(body)?;
+        let body = body.clone();
+        let feature = feature.to_string();
+        abandon::abandonable(move || {
+            dressup::ffi::fillet(
+                &feature,
+                occt(&body)?,
+                &sets,
+                rolling_ball_corners,
+                &setbacks,
+            )
+            .map_err(failed)
+        })
+    }
+
+    fn chamfer_with_setbacks(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        sets: &[Chamfer<'_>],
+        corner: mitcad_model::features::ChamferCorner,
+        setbacks: &[mitcad_model::kernel::CornerSetback],
+    ) -> Result<Self::Shape, KernelError> {
+        let sets = chamfer_sets(sets);
+        let corner = chamfer_corner(corner);
+        let setbacks = corner_setbacks(setbacks);
+        // As a fillet's (mitcad#1917).
+        occt(body)?;
+        let body = body.clone();
+        let feature = feature.to_string();
+        abandon::abandonable(move || {
+            dressup::ffi::chamfer(&feature, occt(&body)?, &sets, corner, &setbacks).map_err(failed)
+        })
+    }
+
+    fn fillet_setback_corners(
+        &self,
+        body: &Self::Shape,
+        sets: &[FilletSet<'_>],
+        rolling_ball_corners: bool,
+    ) -> Result<Vec<mitcad_model::kernel::CornerSetback>, KernelError> {
+        let found = dressup::ffi::fillet_setback_corners(
+            occt(body)?,
+            &fillet_sets(sets),
+            rolling_ball_corners,
+        )
+        .map_err(failed)?;
+        Ok(setbacks_from(found))
+    }
+
+    fn chamfer_setback_corners(
+        &self,
+        body: &Self::Shape,
+        sets: &[Chamfer<'_>],
+        corner: mitcad_model::features::ChamferCorner,
+    ) -> Result<Vec<mitcad_model::kernel::CornerSetback>, KernelError> {
+        let found = dressup::ffi::chamfer_setback_corners(
+            occt(body)?,
+            &chamfer_sets(sets),
+            chamfer_corner(corner),
+        )
+        .map_err(failed)?;
+        Ok(setbacks_from(found))
+    }
+}
+
+/// A fillet's edge sets for the bridge.
+fn fillet_sets(sets: &[FilletSet<'_>]) -> Vec<dressup::ffi::FilletSet> {
+    sets.iter()
+        .map(|set| {
+            let mut out = dressup::ffi::FilletSet {
+                edges: names(set.edges),
+                faces: face_names(set.faces),
+                kind: dressup::ffi::FilletKind::Constant,
+                value: 0.0,
+                value2: 0.0,
+                start_vertex: String::new(),
+                mid: Vec::new(),
+                natural: false,
+                reference_face: String::new(),
+                flip: false,
+                curvature: set.curvature,
+                weight: set.weight,
+                two_span: set.two_span,
+                tangent_chain: set.tangent_chain,
+                knots: Vec::new(),
+                radii: Vec::new(),
+            };
+            match set.size {
+                FilletSize::Constant { radius } => out.value = radius,
+                FilletSize::ChordLength { length } => {
+                    out.kind = dressup::ffi::FilletKind::ChordLength;
+                    out.value = length;
+                }
+                FilletSize::Variable {
+                    start,
+                    end,
+                    start_vertex,
+                    mid,
+                    natural,
+                } => {
+                    out.kind = dressup::ffi::FilletKind::Variable;
+                    out.value = start;
+                    out.value2 = end;
+                    out.start_vertex = start_vertex.map(ToString::to_string).unwrap_or_default();
+                    out.mid = mid.iter().flat_map(|&(p, r)| [p, r]).collect();
+                    out.natural = natural;
+                }
+                FilletSize::Asymmetric {
+                    distance1,
+                    distance2,
+                    reference,
+                    flip,
+                } => {
+                    out.kind = dressup::ffi::FilletKind::Asymmetric;
+                    out.value = distance1;
+                    out.value2 = distance2;
+                    out.reference_face = reference.map(ToString::to_string).unwrap_or_default();
+                    out.flip = flip;
+                }
+                FilletSize::Spline {
+                    start_vertex,
+                    knots,
+                    radii,
+                } => {
+                    out.kind = dressup::ffi::FilletKind::Spline;
+                    out.start_vertex = start_vertex.map(ToString::to_string).unwrap_or_default();
+                    out.knots = knots.to_vec();
+                    out.radii = radii.to_vec();
+                }
+                FilletSize::FullRound => out.kind = dressup::ffi::FilletKind::FullRound,
+            }
+            out
+        })
+        .collect()
+}
+
+/// A chamfer's edge sets for the bridge.
+fn chamfer_sets(sets: &[Chamfer<'_>]) -> Vec<dressup::ffi::ChamferSet> {
+    sets.iter()
+        .map(|set| {
+            let (kind, distance, value2) = match set.size {
+                ChamferSize::EqualDistance { distance } => {
+                    (dressup::ffi::ChamferKind::EqualDistance, distance, 0.0)
+                }
+                ChamferSize::TwoDistances {
+                    distance1,
+                    distance2,
+                } => (
+                    dressup::ffi::ChamferKind::TwoDistances,
+                    distance1,
+                    distance2,
+                ),
+                ChamferSize::DistanceAngle { distance, angle } => {
+                    (dressup::ffi::ChamferKind::DistanceAngle, distance, angle)
+                }
+            };
+            dressup::ffi::ChamferSet {
+                edges: names(set.edges),
+                faces: face_names(set.faces),
+                kind,
+                distance,
+                value2,
+                reference_face: set.reference.map(ToString::to_string).unwrap_or_default(),
+                flip: set.flip,
+                tangent_chain: set.tangent_chain,
+            }
+        })
+        .collect()
+}
+
+fn chamfer_corner(
+    corner: mitcad_model::features::ChamferCorner,
+) -> dressup::ffi::ChamferCornerKind {
+    use mitcad_model::features::ChamferCorner;
+    match corner {
+        ChamferCorner::Chamfer => dressup::ffi::ChamferCornerKind::Chamfer,
+        ChamferCorner::Miter => dressup::ffi::ChamferCornerKind::Miter,
+        ChamferCorner::Blend => dressup::ffi::ChamferCornerKind::Blend,
+    }
+}
+
+/// Setbacks asked for at listed corners for the bridge (mitcad#3952).
+fn corner_setbacks(
+    setbacks: &[mitcad_model::kernel::CornerSetback],
+) -> Vec<dressup::ffi::CornerSetback> {
+    setbacks
+        .iter()
+        .map(|s| dressup::ffi::CornerSetback {
+            vertex: s.vertex.to_string(),
+            distance: s.distance,
+        })
+        .collect()
+}
+
+/// The bridge's corners with their setbacks, by vertex name; a name that
+/// does not read as one is left out.
+fn setbacks_from(
+    found: Vec<dressup::ffi::CornerSetback>,
+) -> Vec<mitcad_model::kernel::CornerSetback> {
+    found
+        .into_iter()
+        .filter_map(|s| {
+            Some(mitcad_model::kernel::CornerSetback {
+                vertex: s.vertex.parse::<VertexName>().ok()?,
+                distance: s.distance,
+            })
+        })
+        .collect()
 }
 
 /// Face or edge indices for the bridge (mitcad#714).

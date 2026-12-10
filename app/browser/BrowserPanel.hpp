@@ -706,6 +706,23 @@ public:
   // "Browser sketch button menu <path>").
   void setSketchButtons(bool on, SketchButtonClick click);
   bool sketchButtons() const { return m_sketchButtons; }
+  // The design policy's badges (mitcad#4042, Preferences > General > Show
+  // design policy in the Browser; off by default): while on, every
+  // component's row and the Root row show the component's design policy
+  // as a small badge right after the name (and the Activate radio button
+  // in its Classic place), before the Make marker, the link marker and the
+  // fx badge: Hybrid, Component (the part preset), Assembly or Custom for
+  // settings that are no preset, each its own shape (solid, outlined,
+  // faintly filled, dashed); its tooltip says what the policy allows (for
+  // Custom, what it does not). The name is elided before it. Off, the rows
+  // as before. Applied at once; logged ("Browser design policy on").
+  void setShowDesignPolicy(bool on);
+  bool showDesignPolicy() const { return m_showDesignPolicy; }
+  // The badge's word on the row at `path` now and its tooltip (for tests):
+  // empty without a badge (no such row, no policy, or the badges off; the
+  // tooltip is kept while they are off).
+  QString policyBadge(const QString& path) const;
+  QString policyTip(const QString& path) const;
   SketchButtonClick sketchButtonClick() const { return m_sketchButtonClick; }
   // The tint behind the row at `path` now (for tests): its component's
   // colour, translucent; invalid for a row without one (not an active
@@ -725,6 +742,7 @@ public:
     bool elided = false;
     QVector<QRect> sketches;
     bool sketchList = false;
+    QRect policy; // the design policy's badge (mitcad#4042; empty without one)
   };
   RowPlaces rowPlaces(const QString& path) const;
   // Whether `at` (in the tree's viewport) is on `row`'s Show eye where a
@@ -1067,7 +1085,8 @@ private:
   // The CAM rows' states as last logged ("Browser CAM: …", mitcad#1013).
   QString m_loggedCam;
   QString m_loggedCamProfiles; // "Browser CAM points profiles: …" (mitcad#2767)
-  QString m_loggedCamErrors;   // "Browser CAM error rows: …" (mitcad#2891)
+  QString m_loggedCamErrors;
+  QString m_loggedCamCrib;   // "Browser CAM error rows: …" (mitcad#2891)
   QSet<QString> m_shownSelection;  // what showSelection last selected (items and features)
   QSet<QString> m_foldedSelection; // the selection Collapse All left; showSelection does not reveal it again
   bool m_building = false;
@@ -1109,6 +1128,7 @@ private:
   // setSketchButtons (mitcad#3199): on, and the click that opens a sketch.
   bool m_sketchButtons = false;
   SketchButtonClick m_sketchButtonClick = SketchButtonClick::Double;
+  bool m_showDesignPolicy = false; // setShowDesignPolicy (mitcad#4042)
   // The sketch row a feature row's sketch button `button` stands for, an
   // invalid node for none.
   BrowserNode sketchButtonNode(QTreeWidgetItem* feature, int button) const;

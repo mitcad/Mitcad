@@ -215,6 +215,11 @@ named_enum! {
             /// paths from its root and body uids of its root.
             #[serde(default)]
             parts: Option<mitcad_model::LinkPartsInput>,
+            /// The new component's origin and joint origins shown
+            /// (mitcad#3997); left out: hidden for a library component,
+            /// shown for a design file's.
+            #[serde(default)]
+            show_origins: Option<bool>,
         },
         "update_links" => UpdateLinks {
             #[serde(default)]
@@ -374,7 +379,8 @@ named_enum! {
             /// The component (uid or name): its first occurrence.
             #[serde(default)]
             component: Option<String>,
-            /// A design file; or `library`, or `with`.
+            /// A design file, a STEP or IGES file or a `.kicad_pcb` board
+            /// (mitcad#4113); or `library`, or `with`.
             #[serde(default)]
             path: Option<String>,
             #[serde(default)]
@@ -382,9 +388,16 @@ named_enum! {
             /// Another component of the design (uid or name).
             #[serde(default)]
             with: Option<String>,
-            /// A file or library part linked (default) or copied.
-            #[serde(default = "yes")]
-            link: bool,
+            /// A design file or library part linked (default) or copied; a
+            /// STEP or IGES file is always copied, a board always linked
+            /// (mitcad#4113).
+            #[serde(default)]
+            link: Option<bool>,
+            /// A STEP assembly as components (the default) or one base
+            /// feature, as `import_file`'s (mitcad#4113); only with a STEP
+            /// or IGES `path`.
+            #[serde(default)]
+            structure: Option<mitcad_model::exchange::ImportStructure>,
             /// Every occurrence of the component (All Instances, the
             /// default); false: the one picked (This One).
             #[serde(default = "yes")]
@@ -528,7 +541,30 @@ pub(crate) fn link_parts_json<K: Kernel>(
         "default_row": tree.default_row,
         // Only these rows: else the rows are presets (mitcad#2691).
         "closed": tree.closed,
+        // The row a component's chosen parts are read in (mitcad#3958).
+        "config": tree.config,
     }))
+}
+
+/// The `link_part_rows` query (mitcad#3958): the rows of a design file to
+/// offer for chosen parts of it, each with the chosen parts it changes,
+/// takes out and hides, by their names.
+pub(crate) fn link_part_rows_json<K: Kernel>(
+    doc: &Document<K>,
+    path: &str,
+    base: Option<&str>,
+    parts: &mitcad_model::LinkPartsInput,
+) -> Result<Value, ApiError> {
+    let base = base.map(PathBuf::from);
+    let rows = doc.link_part_rows(path, base.as_deref(), parts)?;
+    let rows: Vec<Value> = rows
+        .iter()
+        .map(|row| {
+            json!({"name": row.name, "default": row.default, "affected": row.affected,
+                   "removed": row.removed, "hidden": row.hidden})
+        })
+        .collect();
+    Ok(json!({ "rows": rows }))
 }
 
 /// The `links` query (mitcad#1416): the linked designs, the files they
@@ -966,6 +1002,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 config,
                 copy_into_project,
                 parts,
+                show_origins,
             } => {
                 if config.is_some() && library.is_some() {
                     return Err(ApiError(
@@ -990,6 +1027,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     parameters,
                     config,
                     parts,
+                    show_origins,
                 };
                 // A file the link would not follow, copied into the project
                 // first (mitcad#1719).
@@ -1267,6 +1305,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 library,
                 with,
                 link,
+                structure,
                 all,
                 base,
                 name,
@@ -1292,11 +1331,48 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                         ));
                     }
                 };
+                let imported = path
+                    .as_deref()
+                    .is_some_and(mitcad_model::is_import_replacement_path);
+                if structure.is_some() && !imported {
+                    return Err(ApiError(
+                        "how an assembly comes in is chosen only for a STEP or IGES file"
+                            .to_owned(),
+                    ));
+                }
                 let with = match (path, library, with) {
-                    (Some(path), None, None) => mitcad_model::ReplaceWith::File { path, link },
+                    // A STEP or IGES file as Import's New Component, a copy
+                    // (mitcad#4113).
+                    (Some(path), None, None) if imported => {
+                        if link == Some(true) {
+                            return Err(ApiError(
+                                "a STEP or IGES file comes in as a copy; it cannot be linked"
+                                    .to_owned(),
+                            ));
+                        }
+                        mitcad_model::ReplaceWith::Import {
+                            path,
+                            structure: structure.unwrap_or_default(),
+                        }
+                    }
+                    // A board as Insert Board links it (mitcad#4113).
+                    (Some(path), None, None) if mitcad_model::is_board_path(&path) => {
+                        if link == Some(false) {
+                            return Err(ApiError(
+                                "a circuit board stays linked to its file; it cannot come in as \
+                                 a copy"
+                                    .to_owned(),
+                            ));
+                        }
+                        mitcad_model::ReplaceWith::Board { path }
+                    }
+                    (Some(path), None, None) => mitcad_model::ReplaceWith::File {
+                        path,
+                        link: link.unwrap_or(true),
+                    },
                     (None, Some(library), None) => mitcad_model::ReplaceWith::Library {
                         part: library.part(),
-                        link,
+                        link: link.unwrap_or(true),
                     },
                     (None, None, Some(with)) => {
                         mitcad_model::ReplaceWith::Component(self.component_ref(&with)?)

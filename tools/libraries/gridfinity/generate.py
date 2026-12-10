@@ -569,10 +569,11 @@ def bin_script():
         s.suppress(uid, off_y)
 
     s.comment("The foot mount frame: in the middle of the bin, at the height of a baseplate's top when the bin "
-              "stands in its sockets (Seat_H above the feet's bottom), z down; its footprint the bin's cells.")
+              "stands in its sockets (Seat_H above the feet's bottom), z down; its footprint the bin's cells; it "
+              "fits the grids of its System.")
     s.add({"type": "joint_origin", "geometry": "xy", "offset": "Seat_H", "flip": True,
            "mount": {"name": "foot", "kind": "foot", "joint": "rigid", "footprint": ["Width", "Depth"],
-                     "pitch": ["Pitch", "Pitch"]}}, "Foot frame")
+                     "pitch": ["Pitch", "Pitch"], "systems": [{"param": "System"}]}}, "Foot frame")
     s.comment("The base mount frame, after the foot: in the middle of the bin's bottom, z out of it, free on a "
               "face (planar). Off a baseplate's grid Place Component stands the bin by it, on its bottom rather "
               "than Seat_H into the face.")
@@ -827,8 +828,8 @@ def plate_script(drawer):
               "plate's corner on its underside, z out of the bottom, free on the face (planar).")
     s.add({"type": "joint_origin", "geometry": "xy", "flip": True,
            "mount": {"name": "base", "kind": "face", "joint": "planar"}}, "Base frame")
-    s.comment("The grid mount frame: at the first cell's corner on the plate's top, its cells and pitch the "
-              "plate's.")
+    s.comment("The grid mount frame: at the first cell's corner on the plate's top, its cells, pitch and system "
+              "the plate's.")
     if drawer:
         corner, _ = s.sketch("xy", "Grid corner", lambda k: k.point("Pad_X", "Pad_Y"))
         geometry = {"sketch": corner, "point": "p2"}
@@ -836,7 +837,7 @@ def plate_script(drawer):
         geometry = "xy"
     s.add({"type": "joint_origin", "geometry": geometry, "offset": "Plate_Top",
            "mount": {"name": "grid", "kind": "grid", "joint": "rigid", "pitch": ["Pitch", "Pitch"],
-                     "cells": ["Width", "Depth"]}}, "Grid frame")
+                     "cells": ["Width", "Depth"], "system": {"param": "System"}}}, "Grid frame")
 
     set_p = lambda name, **f: s.steps.append({"cmd": "set_parameter", "name": name, **f})  # noqa: E731
     if drawer:
@@ -1262,12 +1263,12 @@ def case_features(s):
               "of the underside, z out of the bottom, free on the face (planar).")
     s.add({"type": "joint_origin", "geometry": "xy", "flip": True,
            "mount": {"name": "base", "kind": "face", "joint": "planar"}}, "Base frame")
-    s.comment("The grid mount frame: at the first cell's corner on the grid's top inside the case, its cells and "
-              "pitch the case's, so that bins go on it with Place Component as on a baseplate.")
+    s.comment("The grid mount frame: at the first cell's corner on the grid's top inside the case, its cells, "
+              "pitch and system the case's, so that bins go on it with Place Component as on a baseplate.")
     corner, _ = s.sketch("xy", "Grid corner", lambda k: k.point("-Width * Pitch / 2", "-Depth * Pitch / 2"))
     grid = s.add({"type": "joint_origin", "geometry": {"sketch": corner, "point": "p2"}, "offset": "Plate_Top",
                   "mount": {"name": "grid", "kind": "grid", "joint": "rigid", "pitch": ["Pitch", "Pitch"],
-                            "cells": ["Width", "Depth"]}}, "Grid frame")
+                            "cells": ["Width", "Depth"], "system": {"param": "System"}}}, "Grid frame")
     s.suppress(grid, "Part == 'lid'")
 
 

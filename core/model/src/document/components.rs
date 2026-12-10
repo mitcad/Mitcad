@@ -88,8 +88,14 @@ pub struct InsertOptions {
     /// design's default row.
     pub config: Option<String>,
     /// Linked parts of the design only (mitcad#2130): the occurrences and
-    /// root bodies chosen. None: the whole design.
+    /// root bodies chosen. None: the whole design. With `config` or
+    /// `parameters` (mitcad#3958) the design is configured first and the
+    /// chosen parts taken from it.
     pub parts: Option<super::link_parts::LinkPartsInput>,
+    /// The new component's origin and joint origins shown (mitcad#3997,
+    /// the display's `origins` folder of the component). None: hidden for
+    /// a library component, shown for a design file's, as before.
+    pub show_origins: Option<bool>,
 }
 
 impl Default for InsertOptions {
@@ -103,6 +109,7 @@ impl Default for InsertOptions {
             parameters: None,
             config: None,
             parts: None,
+            show_origins: None,
         }
     }
 }
@@ -166,11 +173,13 @@ impl DocState {
     /// with their members' placements recorded; through groups that share
     /// members too. Each once.
     pub(crate) fn held_group_mates(&self, uid: OccurrenceUid) -> Vec<OccurrenceUid> {
-        let groups: Vec<&[OccurrenceUid]> = self.features[..self.marker]
+        // Groups of occurrences placed in their component; not those of the
+        // parts of a Flexible placement (mitcad#4009).
+        let groups: Vec<Vec<OccurrenceUid>> = self.features[..self.marker]
             .iter()
             .filter(|f| !f.suppressed)
             .filter_map(|f| match &f.def {
-                FeatureDef::RigidGroup(g) if g.relative.is_some() => Some(g.occurrences.as_slice()),
+                FeatureDef::RigidGroup(g) if g.relative.is_some() => g.joined_in_component(),
                 _ => None,
             })
             .collect();
@@ -180,7 +189,7 @@ impl DocState {
             grown = false;
             for members in &groups {
                 if members.iter().any(|o| held.contains(o)) {
-                    for o in *members {
+                    for o in members {
                         if !held.contains(o) {
                             held.push(*o);
                             grown = true;
@@ -1548,10 +1557,20 @@ impl<K: Kernel> Document<K> {
                 .filter(|(f, _, _)| seen.contains(f))
                 .cloned()
                 .collect();
-            let changes = if before.is_empty() {
+            // Groups across levels move their members placed in the
+            // component too (mitcad#4036).
+            let levels: Vec<_> = self
+                .result
+                .joints
+                .level_groups
+                .iter()
+                .filter(|(f, _, _)| seen.contains(f))
+                .cloned()
+                .collect();
+            let changes = if before.is_empty() && levels.is_empty() {
                 output.placements.clone()
             } else {
-                crate::joints::with_groups(&before, entry.component, &output.placements)
+                crate::joints::with_groups(&before, &levels, entry.component, &output.placements)
             };
             for change in &changes {
                 match change {
@@ -1597,7 +1616,12 @@ impl<K: Kernel> Document<K> {
         path: &str,
         options: &InsertOptions,
     ) -> Result<super::mounts::Inserted, ModelError> {
-        self.insert_file_reusing(path, options, true)
+        let inserted = self.insert_file_reusing(path, options, true)?;
+        // Its origins hidden when asked (mitcad#3997), in the insert's step.
+        if options.show_origins == Some(false) {
+            self.set_inserted_origins(&inserted.made(), false);
+        }
+        Ok(inserted)
     }
 
     /// [`Document::insert_file`]; with options, `reuse` places another
@@ -1611,11 +1635,6 @@ impl<K: Kernel> Document<K> {
         reuse: bool,
     ) -> Result<super::mounts::Inserted, ModelError> {
         if options.parameters.is_some() || options.config.is_some() {
-            if options.parts.is_some() {
-                return Err(invalid(
-                    "a design linked with options takes the whole design, not chosen parts",
-                ));
-            }
             if !options.link {
                 return Err(invalid(
                     "a copy has the design's own parameters: insert it linked to give it options, \
@@ -1624,9 +1643,12 @@ impl<K: Kernel> Document<K> {
             }
             let parameters = options.parameters.clone().unwrap_or_default();
             // A design with components keeps them, read in its options
-            // (mitcad#2695); one without is made by a derived part.
+            // (mitcad#2695); one without is made by a derived part. Chosen
+            // parts in a preset or options (mitcad#3958) are read as a
+            // design with components is, whether it has any or not: the
+            // design is configured first, then its chosen parts taken.
             let (source, text, resolved) = self.read_file_to_insert(path, options)?;
-            if super::link_tree::has_components(&source) {
+            if options.parts.is_some() || super::link_tree::has_components(&source) {
                 return self
                     .insert_tree_with_options(path, options, &source, &text, &resolved, reuse);
             }

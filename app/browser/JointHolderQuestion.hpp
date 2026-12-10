@@ -52,11 +52,40 @@ QStringList jointHolderInputs(const QString& command);
 //   UseHolder:  the preference makes it in the component that holds them;
 //   KeepActive: the preference keeps the active component.
 enum class JointHolderStep { None, Clear, Ask, UseHolder, KeepActive };
+
+// What the question offers (mitcad#4005, GitHub mitcad/Mitcad#1365), from
+// the query's `editable`, `linked` and `flexible`:
+//   Holder:      Make it in <holder> (a holder this design can change);
+//   Flexible:    the holder is a linked design (or inside one), which
+//                changes only with its own file; making the rigid
+//                placements between the active component and it Flexible
+//                frees the picked parts, and the feature stays in the
+//                active component (a Rigid Group too since mitcad#4009:
+//                its members reach the parts of Flexible placements);
+//   EditInPlace: the holder is a linked design and Flexible would not free
+//                the picks (the query's `flexible.held` says why), or does
+//                not apply (the active component is not above the holder):
+//                Edit in Place of the holder;
+//   Nothing:     the holder cannot be changed and nothing else helps (the
+//                assembly around a design edited in place, a library
+//                part): no question, the panel's refusal says why.
+enum class JointHolderOffer { Holder, Flexible, EditInPlace, Nothing };
+// `editInPlace`: whether Edit in Place is available for the linked design
+// now (the window's check). The same for every command that asks.
+JointHolderOffer jointHolderOffer(const QJsonObject& answer, bool editInPlace);
+
 // `held` and `kept` are the panel's hidden inputs "holder" and "kept" (the
 // component chosen, or declined, before); `agent` is true while an agent's
-// request (MCP) picks.
+// request (MCP) picks. `offer` is jointHolderOffer's (mitcad#4005): a
+// holder this design cannot change is never chosen by the preference, a
+// person is asked (Flexible, Edit in Place) and an agent's request goes
+// on in the active component, whose refusal says why. With the
+// placements between the active component and the holder Flexible
+// already and the picks free in them (the query's `flexible.free`), the
+// active component joins them: nothing is asked, as for "same".
 JointHolderStep jointHolderStep(const QJsonObject& answer, const QString& held, const QString& kept,
-                                JointHolderChoice preference, bool agent);
+                                JointHolderChoice preference, bool agent,
+                                JointHolderOffer offer = JointHolderOffer::Holder);
 
 // What the question says, from the `joint_holder` query's answer.
 struct JointHolderQuestion {
@@ -82,27 +111,51 @@ struct JointHolderQuestion {
   QString made;
   // Whether it is a rigid group, which joins rather than moves.
   bool joins = false;
+  // What the question offers (mitcad#4005; Holder unless the caller sets
+  // it from jointHolderOffer).
+  JointHolderOffer offer = JointHolderOffer::Holder;
+  // The linked design the holder is or is part of (uid and name), empty
+  // for a holder this design changes.
+  QString linked;
+  QString linkedName;
+  // The placements Flexible makes so (uids, outermost first, and their
+  // names, "Bottom:1"), and why Flexible would not free the picks (the
+  // model's words), empty when it would.
+  QStringList flexible;
+  QStringList flexibleNames;
+  QString held;
 
   // "The two picks are in Frame and in Shaft Roller. A joint made in Shaft
   // Roller can move only Shaft Roller's own parts. Make it in Assembly,
   // which holds both, so that Shaft Roller moves as a whole?"
   QString text() const;
-  // "Make it in Assembly", "Keep Shaft Roller" (with their mnemonics).
+  // "Make it in Assembly", "Keep Shaft Roller" (with their mnemonics). With
+  // the Flexible offer "Make Bottom:1 Flexible" and "Leave Bottom:1 rigid";
+  // with Edit in Place "Edit in Place" and "Keep Assembly".
   QString makeButton() const;
   QString keepButton() const;
   // The panel's notice once the holder is chosen: "Joint goes into
   // Assembly, which holds both picks; Shaft Roller stays active."
   QString notice(const QString& command) const;
+  // The panel's notice once the Flexible offer is taken (mitcad#4005):
+  // "Bottom:1 is Flexible now; Constraint moves its parts in Assembly."
+  QString flexibleNotice(const QString& command) const;
 };
 
 // "A joint", "An as-built joint", "A rigid group", "A constraint" by the
 // command's id; empty for another command.
 QString madeWhat(const QString& command);
 
-JointHolderQuestion jointHolderQuestion(const QJsonObject& answer, const QString& command);
+// The question from the query's answer; `offer` as jointHolderOffer gave it
+// (Holder by default).
+JointHolderQuestion jointHolderQuestion(const QJsonObject& answer, const QString& command,
+                                        JointHolderOffer offer = JointHolderOffer::Holder);
 
 // The user's answer: Make it in <holder> (the default button) or Keep
-// <active> (also Escape), and the Don't ask again box.
+// <active> (also Escape), and the Don't ask again box. The Flexible and
+// Edit in Place offers (mitcad#4005) have no Don't ask again box: the
+// preference never decides them; `useHolder` is then the first button
+// (Make Flexible, Edit in Place).
 struct JointHolderAnswer {
   bool useHolder = false;
   bool dontAskAgain = false;

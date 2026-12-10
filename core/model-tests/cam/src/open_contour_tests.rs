@@ -115,7 +115,10 @@ fn the_tangential_extension_runs_on_past_both_ends() {
         "kind": {"type": "drill"}, "tool": 2, "tangential_extension": 5,
         "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}]}});
     let e = doc.command(&drill.to_string()).unwrap_err().to_string();
-    assert!(e.contains("Only a Contour runs on past the ends"), "{e}");
+    assert!(
+        e.contains("Only a Contour or a 2D Chamfer runs on past the ends"),
+        "{e}"
+    );
 }
 
 #[test]

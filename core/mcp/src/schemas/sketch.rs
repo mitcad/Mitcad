@@ -734,12 +734,15 @@ fn planar(name: &str) -> Option<Value> {
                 "corners": json!({"type": "string", "enum": ["sharp", "round"], "default": "sharp", "description": "The outer corners"}),
                 "direction": json!({"type": "string", "enum": ["one_side", "two_sides", "symmetric"], "default": "one_side", "description": "two_sides: a second offset on the other side by distance2; symmetric: by the same distance (mitcad#3215)"}),
                 "distance2": value_input("two_sides: the other side's distance, above zero"),
-                "keep_construction": json!({"type": "boolean", "default": false, "description": "Maintain Source Construction Mode (mitcad#3835): each copy takes its source curve's construction flag; off: every copy is an ordinary curve"})
+                "keep_construction": json!({"type": "boolean", "default": false, "description": "Maintain Source Construction Mode (mitcad#3835): each copy takes its source curve's construction flag; off: every copy is an ordinary curve"}),
+                "constrained": flag(true, "Constrain to Source: the curves stay an offset of the source; false: the same curves as plain, freely editable sketch geometry, without the offset's record, dimensions, helpers or tangents (mitcad#3860)"),
+                "construction": flag(false, "Geometry Type: the curves made are construction geometry, which bounds no profile (mitcad#3860)")
             },
             "required": ["sketch", "curves", "distance"],
             "examples": [
                 {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c1", "c2", "c3", "c4"], "distance": 2},
-                {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c1"], "distance": 3, "direction": "two_sides", "distance2": 5}
+                {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c1"], "distance": 3, "direction": "two_sides", "distance2": 5},
+                {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c1", "c2"], "distance": 2, "constrained": false, "construction": true}
             ]
         }),
         "sketch.edit_offset" => json!({
@@ -795,7 +798,9 @@ fn planar(name: &str) -> Option<Value> {
                 "spacing": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]}, "description": "[s1, s2]: values, signed, not zero"},
                 "symmetric": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "boolean"}, "description": "Per direction: the originals in the middle (an odd count)"},
                 "guide": {"type": "object", "properties": {"curve": id("The guide: a line, circle or arc not patterned (c<n>)"), "point": id("The guided point, a point of the originals (p<n>)")}, "required": ["curve", "point"], "description": "One row only: each copy's guided point slides along the second direction onto the guide, with the points of the curves centred on it"},
-                "size_increment": {"type": "object", "properties": {"dimension": id("A driving diameter or radius dimension of a patterned circle (k<n>)"), "step": value_input("The change per copy, signed, in the dimension's measure")}, "required": ["dimension", "step"], "description": "The copies of the circle measure the dimension plus the step times their place in the copy order"}
+                "size_increment": {"type": "object", "properties": {"dimension": id("A driving diameter or radius dimension of a patterned circle (k<n>)"), "step": value_input("The change per copy, signed, in the dimension's measure")}, "required": ["dimension", "step"], "description": "The copies of the circle measure the dimension plus the step times their place in the copy order"},
+                "distance_type": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"enum": ["spacing", "extent", "fit"]}, "default": ["spacing", "spacing"], "description": "Per direction, what its spacing value is: spacing (instance to instance), extent (first to last instance position), or fit (Fit to Extent: the count is as many complete sets of the originals as the extent holds, each the originals' width plus the gap apart; the given count is not read). Not with guide or size_increment when fit"},
+                "gap": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]}, "description": "Per direction, Fit to Extent's Minimum Gap between the sets, zero or more; default 0"}
             },
             "required": ["sketch", "entities", "count", "spacing"],
             "examples": [{"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": ["c5"], "count": [3, 2], "spacing": [10, "pitch"]}]
@@ -816,7 +821,9 @@ fn planar(name: &str) -> Option<Value> {
                 "radial_count": {"type": "integer", "minimum": 1, "description": "A circular pattern's rows outward"},
                 "radial_spacing": value_input("A circular pattern's distance between radial rows"),
                 "guide": {"type": ["object", "null"], "description": "A rectangular pattern's guide, as sketch.rectangular_pattern's; null takes it away"},
-                "size_increment": {"type": ["object", "null"], "description": "A rectangular pattern's size increment, as sketch.rectangular_pattern's; null takes it away"}
+                "size_increment": {"type": ["object", "null"], "description": "A rectangular pattern's size increment, as sketch.rectangular_pattern's; null takes it away"},
+                "distance_type": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"enum": ["spacing", "extent", "fit"]}, "description": "A rectangular pattern's Distance Types, as sketch.rectangular_pattern's"},
+                "gap": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": ["number", "string"]}, "description": "A rectangular pattern's Minimum Gaps, as sketch.rectangular_pattern's"}
             },
             "required": ["sketch", "pattern"],
             "examples": [{"cmd": "sketch.edit_pattern", "sketch": "F1", "pattern": "k5", "count": 8}]

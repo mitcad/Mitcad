@@ -22,6 +22,7 @@
 #include <SelectBasics_PickResult.hxx>
 #include <SelectMgr_FrustumBuilder.hxx>
 #include <SelectMgr_SelectableObject.hxx>
+#include <SelectMgr_Selection.hxx>
 #include <SelectMgr_SelectingVolumeManager.hxx>
 #include <SelectMgr_SelectionManager.hxx>
 #include <SelectMgr_SensitiveEntity.hxx>
@@ -73,6 +74,21 @@ bool bounds(const TopoDS_Shape& part, const TopoDS_Shape& whole) {
   return false;
 }
 
+// Whether the owner is its object's whole-shape owner (selection mode 0,
+// a body picked as a whole), not one of its faces, edges or vertices.
+// Mode 0 has one owner for the whole shape, shared by all its entities.
+bool wholeShapeOwner(const occ::handle<SelectMgr_EntityOwner>& owner) {
+  if (owner.IsNull() || !owner->HasSelectable()) {
+    return false;
+  }
+  const occ::handle<SelectMgr_Selection>& selection = owner->Selectable()->Selection(0);
+  if (selection.IsNull() || selection->Entities().IsEmpty()) {
+    return false;
+  }
+  const occ::handle<SelectMgr_SensitiveEntity>& entity = selection->Entities().First();
+  return !entity.IsNull() && !entity->BaseSensitive().IsNull() && entity->BaseSensitive()->OwnerId() == owner;
+}
+
 class EdgeFirstSelector : public StdSelect_ViewerSelector3d {
   DEFINE_STANDARD_RTTI_INLINE(EdgeFirstSelector, StdSelect_ViewerSelector3d)
 
@@ -88,6 +104,7 @@ public:
         mySelectingVolumeMgr.GetActiveSelectionType() != SelectMgr_SelectionType_Point) {
       return;
     }
+    facesBeforeTheirBody();
     nearestOnRayFirst();
     coveredFirst();
     yieldingBehind();
@@ -136,6 +153,67 @@ private:
   // The width in device pixels of the square around the cursor in which
   // nearestOnRayFirst() tries the surfaces again: a pixel on each side.
   static constexpr int kRayWidth = 2;
+
+  // A body's face before the body picked as a whole where both are under
+  // the cursor (mitcad#4102): an input that takes faces and bodies
+  // (Unstitch, Reverse Normal, Shell, Fair Surface) activates both on the
+  // body's object. OCCT ranks hits at the same depth by their selection
+  // priority: a face's is 5, a whole solid's or compound's 4, so the face
+  // came first there, but a whole shell's (a surface body) is 5 too, and
+  // with the same triangles found for both, no criterion told them apart:
+  // the sort put the face first on some faces and the body on others, so a
+  // plain click on such a face took the whole body. Here the first face of
+  // the same object after its whole-body owner (the nearest one: OCCT
+  // ordered them by depth) goes in front of it, unless a face of that body
+  // (its own or a selection overlay's) already precedes it. Where the
+  // input refuses that face, the filter passes on to the body as before;
+  // the body is otherwise taken by its Browser row. The rules below then
+  // put the face's edges and vertices in reach before it (mitcad#29), as
+  // for a solid's face.
+  void facesBeforeTheirBody() const {
+    std::vector<int> order;
+    for (int rank = myIndexes.Lower(); rank <= myIndexes.Upper(); ++rank) {
+      order.push_back(myIndexes(rank));
+    }
+    const auto isFace = [](const occ::handle<SelectMgr_EntityOwner>& owner) {
+      const TopoDS_Shape* shape = ownedShape(owner);
+      return shape != nullptr && shape->ShapeType() == TopAbs_FACE && !wholeShapeOwner(owner);
+    };
+    bool moved = false;
+    for (std::size_t i = 0; i < order.size(); ++i) {
+      const occ::handle<SelectMgr_EntityOwner>& whole = mystored.FindKey(order[i]);
+      if (!wholeShapeOwner(whole)) {
+        continue;
+      }
+      const SelectMgr_SelectableObject* wholeSource = source(whole);
+      const bool faceFirst = std::any_of(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(i),
+                                         [&](const int index) {
+                                           const occ::handle<SelectMgr_EntityOwner>& other = mystored.FindKey(index);
+                                           return isFace(other) && source(other) == wholeSource;
+                                         });
+      if (faceFirst) {
+        continue;
+      }
+      for (std::size_t j = i + 1; j < order.size(); ++j) {
+        const occ::handle<SelectMgr_EntityOwner>& part = mystored.FindKey(order[j]);
+        if (part->Selectable() != whole->Selectable() || !isFace(part)) {
+          continue;
+        }
+        const auto from = order.begin() + static_cast<std::ptrdiff_t>(i);
+        const auto at = order.begin() + static_cast<std::ptrdiff_t>(j);
+        std::rotate(from, at, std::next(at));
+        moved = true;
+        ++i; // past the whole-body owner, now right after its face
+        break;
+      }
+    }
+    if (moved) {
+      int rank = myIndexes.Lower();
+      for (const int index : order) {
+        myIndexes(rank++) = index;
+      }
+    }
+  }
 
   // The surface actually under the cursor before one only within its pick
   // width (mitcad#3583). OCCT finds a surface (a face, a body by its faces)

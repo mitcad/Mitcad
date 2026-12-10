@@ -18,6 +18,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../view/ViewPaintLayer.hpp"
+#include "../view/ViewToolTip.hpp"
 
 namespace mitcad::sketch {
 
@@ -123,14 +124,18 @@ QString ShownDimensions::key(const Layout& layout) const {
                                      m_sketches[layout.sketch].model.dimensions[layout.dimension].id);
 }
 
-QString ShownDimensions::valueAt(const QPointF& position) const {
+QString ShownDimensions::valueAt(const QPointF& position, QRectF* area) const {
   if (m_sketches.empty()) {
     return QString();
   }
   // The last drawn is on top.
   const std::vector<Layout> all = layouts();
   for (auto it = all.rbegin(); it != all.rend(); ++it) {
-    if (it->textRect.adjusted(-2, -2, 2, 2).contains(position)) {
+    const QRectF reach = it->textRect.adjusted(-2, -2, 2, 2);
+    if (reach.contains(position)) {
+      if (area != nullptr) {
+        *area = reach;
+      }
       return key(*it);
     }
   }
@@ -159,7 +164,8 @@ void ShownDimensions::paint(QPainter& painter) {
 }
 
 void ShownDimensions::hover(const QPointF& position, const QPoint& global) {
-  const QString now = valueAt(position);
+  QRectF area;
+  const QString now = valueAt(position, &area);
   if (now == m_hovered) {
     return;
   }
@@ -178,7 +184,9 @@ void ShownDimensions::hover(const QPointF& position, const QPoint& global) {
       const QString tip =
           SketchOverlay::dimensionTooltip(*d, m_lengthScale, m_lengthUnit, m_lengthDecimals, m_lengthDisplay,
                                           m_angleStyle);
-      QToolTip::showText(global, tip, &m_viewer);
+      // Closed once the pointer leaves the value, never in the way of a
+      // click (mitcad#4105).
+      showViewToolTip(global, tip, &m_viewer, area.toAlignedRect());
       qDebug().noquote() << QStringLiteral("Shown dimension hover: %1 %2: %3").arg(sketch.name, d->id, tip);
     }
   }

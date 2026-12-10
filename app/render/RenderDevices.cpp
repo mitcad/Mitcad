@@ -283,9 +283,11 @@ public:
   }
 
   // Until the samples are done, also when the device failed on the way and
-  // the CPU rendered them again. It does not hold the renderer while it
-  // waits for a replacement: a failed one must be able to end before its
-  // device starts again (watch).
+  // the CPU rendered them again, and until a takeover's report has been
+  // given (watch gives it without the lock, after the next renderer has
+  // started; a caller that reads the report after wait() must find it). It
+  // does not hold the renderer while it waits for a replacement: a failed
+  // one must be able to end before its device starts again (watch).
   void wait() override {
     for (;;) {
       std::uint64_t generation = 0;
@@ -300,7 +302,7 @@ public:
       }
       std::unique_lock<std::mutex> lock(m_mutex);
       m_changed.wait(lock, [&] {
-        return m_stop || m_generation != generation || (!m_replacing && !replaceable(*m_inner));
+        return m_stop || m_generation != generation || (!m_replacing && !m_reporting && !replaceable(*m_inner));
       });
       if (m_stop || m_generation == generation) {
         return;
@@ -461,8 +463,12 @@ private:
           m_replacing = false;
           ++m_generation;
         }
+        m_reporting = true;
         lock.unlock();
         m_report(failed, "The render device failed (" + why + ") and the CPU could not take over (" + error + ")");
+        lock.lock();
+        m_reporting = false;
+        lock.unlock();
         m_changed.notify_all();
         lock.lock();
         continue;
@@ -488,12 +494,16 @@ private:
         m_inner->setView(*m_view);
       }
       m_replacing = false;
+      m_reporting = true;
       const DeviceInfo now = m_inner->device();
       lock.unlock();
       m_report(now, message);
       // The failed renderer ends here, not while the lock is held: its
       // session's thread may still deliver a frame (to its retired sink).
       old.reset();
+      lock.lock();
+      m_reporting = false;
+      lock.unlock();
       m_changed.notify_all();
       lock.lock();
     }
@@ -511,6 +521,7 @@ private:
   const Renderer* m_first = nullptr;       // the first renderer, while it renders
   std::uint64_t m_generation = 0;          // counts the renderers m_inner has had
   bool m_replacing = false;                // a stand-in until the next renderer starts
+  bool m_reporting = false;                // a takeover's report is being given (wait() waits for it)
   std::atomic<bool> m_simulated{false};
   bool m_fallbackFailed = false;
   bool m_denoisingRetried = false; // the same GPU with CPU denoising took over once

@@ -28,7 +28,10 @@
 // sides and their roundings directly. It failed (port patch 3527, round 2:
 // the rounding was not found vanishing on the twisted sides, and the
 // floor's offset got no loop beside the crease the rounding is split at).
-// Now it builds the same wall, checked as above.
+// Now it builds the same wall, checked as above, and warns that the
+// rounding closes up at this wall thickness (mitcad#3984). At 1 and 1.5 mm,
+// thinner than the rim's rounding, it builds too (mitcad#3984: the shell's
+// split at creases no longer cuts edges at their curves' C0 knots).
 
 #include <cmath>
 #include <cstdio>
@@ -297,17 +300,29 @@ bool kernel_text(const std::string& said) {
   return false;
 }
 
-// The wall checked where it is built; where the shell refuses and
-// must_build is not set, its message checked to be in words.
-void check_wall(const char* label, const Shape& body, bool tangent_chain, bool must_build) {
+// Whether a note of the shape holds `text`.
+bool noted(const Shape& shape, const std::string& text) {
+  for (const std::string& note : shape.notes()) {
+    if (note.find(text) != std::string::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The wall checked where it is built (`thickness` inside, the shell's
+// result returned); where the shell refuses and must_build is not set, its
+// message checked to be in words (null returned, `refusal` set to it).
+ShapePtr check_wall(const char* label, const Shape& body, bool tangent_chain, bool must_build,
+                    double thickness = kWall, std::string* refusal = nullptr) {
   const std::string top = top_of(body);
   CHECK(!top.empty());
   if (top.empty()) {
-    return;
+    return nullptr;
   }
   ShellSpec spec;
   spec.faces = {top};
-  spec.inside = kWall;
+  spec.inside = thickness;
   spec.rounded = false;
   spec.tangent_chain = tangent_chain;
   ShapePtr result;
@@ -319,36 +334,40 @@ void check_wall(const char* label, const Shape& body, bool tangent_chain, bool m
     CHECK(!must_build);
     CHECK(!said.empty());
     CHECK(!kernel_text(said));
-    return;
+    if (refusal) {
+      *refusal = said;
+    }
+    return nullptr;
   }
   CHECK(result != nullptr);
   if (!result) {
-    return;
+    return nullptr;
   }
   const TopoDS_Shape& wall = result->occt();
   CHECK(closed_solid(wall));
   for (const std::string& note : result->notes()) {
     std::fprintf(stderr, "%s: note: %s\n", label, note.c_str());
   }
-  // The top open, the floor 2 thick.
+  // The top open, the floor as thick as the wall (a point half the wall up
+  // in it, one and a half the wall up in the cavity).
   CHECK(!in_solid(wall, gp_Pnt(0.0, 0.0, kHeight - 0.5)));
   CHECK(!in_solid(wall, gp_Pnt(0.0, 0.0, kHeight / 2.0)));
-  CHECK(in_solid(wall, gp_Pnt(0.0, 0.0, 1.0)));
-  CHECK(!in_solid(wall, gp_Pnt(0.0, 0.0, 3.0)));
+  CHECK(in_solid(wall, gp_Pnt(0.0, 0.0, thickness / 2.0)));
+  CHECK(!in_solid(wall, gp_Pnt(0.0, 0.0, thickness * 1.5)));
   // Half way up, the middle of side c1 (turned 60 degrees, scaled 1.5):
-  // its flat 37.5 from the axis at 150 degrees; 1 mm in lies in the wall,
-  // 3 mm in in the cavity.
+  // its flat 37.5 from the axis at 150 degrees; half the wall in lies in
+  // the wall, one and a half the wall in in the cavity.
   const double half_twist = kTwist / 2.0;
   const double flat = kApothem * (1.0 + (kScale - 1.0) / 2.0);
   const double angle = kPi / 2.0 + half_twist;
   const auto at = [&](double from_axis) {
     return gp_Pnt(from_axis * std::cos(angle), from_axis * std::sin(angle), kHeight / 2.0);
   };
-  CHECK(in_solid(wall, at(flat - 1.0)));
-  CHECK(!in_solid(wall, at(flat - 3.0)));
+  CHECK(in_solid(wall, at(flat - thickness / 2.0)));
+  CHECK(!in_solid(wall, at(flat - thickness * 1.5)));
   CHECK(!in_solid(wall, at(flat + 1.0)));
   const double volume = volume_of(wall);
-  const double outside = kept_area(body, top) * kWall;
+  const double outside = kept_area(body, top) * thickness;
   std::printf("%s: wall %.6f, kept area times the wall %.6f\n", label, volume, outside);
   CHECK(volume > 0.8 * outside);
   CHECK(volume < outside);
@@ -356,13 +375,46 @@ void check_wall(const char* label, const Shape& body, bool tangent_chain, bool m
   // The outside keeps the body's names, the top is gone.
   CHECK(holds_face_starting(*result, "F3:side(c1[c6,c2])"));
   CHECK(!holds_face_starting(*result, top));
+  return result;
 }
 
-// The reported settings: Fillet2 there, Tangent Chain on.
+// The reported settings: Fillet2 there, Tangent Chain on. The rim's
+// rounding (2 mm) closes up at the 2 mm wall: the warning says so in
+// words, not that the inside of the wall runs past faces too small or too
+// tightly curved to follow (mitcad#3984).
 void test_reported_cup_shelled_sharp_with_its_top_open() {
   const ShapePtr body = cup(true);
-  if (body) {
-    check_wall("reported", *body, true, true);
+  if (!body) {
+    return;
+  }
+  const ShapePtr result = check_wall("reported", *body, true, true);
+  if (result) {
+    CHECK(noted(*result, "closes up at this wall thickness, which is not less than its radius"));
+    CHECK(!noted(*result, "too small or too tightly curved"));
+  }
+}
+
+// The reported cup at walls thinner than its rim's rounding (mitcad#3984):
+// 1 mm (and 1.5) gave an invalid solid. The shell's split at creases cut
+// the edges at their curves' C0 knots as well as the faces: the edge
+// between the rim's rounding and a side's rounding came out in pieces each
+// half the last, and the geometry kernel's offset met there in a cluster
+// of tiny edges. Split at the surfaces' creases alone, the wall is built
+// and checked as above; the rounding keeps an inside of its own, so no
+// warning says it closes up.
+void test_reported_cup_thinner_than_its_rim_rounding() {
+  const ShapePtr body = cup(true);
+  if (!body) {
+    return;
+  }
+  for (const double thickness : {1.0, 1.5}) {
+    char label[48];
+    std::snprintf(label, sizeof label, "reported at %g mm", thickness);
+    const ShapePtr result = check_wall(label, *body, true, true, thickness);
+    if (result) {
+      CHECK(!noted(*result, "closes up"));
+      CHECK(!noted(*result, "too small or too tightly curved"));
+    }
   }
 }
 
@@ -385,6 +437,8 @@ void test_controls() {
 MITCAD_BUNDLED_TEST(shell_twisted_sweep) {
   test::guarded("test_reported_cup_shelled_sharp_with_its_top_open",
                 test::test_reported_cup_shelled_sharp_with_its_top_open);
+  test::guarded("test_reported_cup_thinner_than_its_rim_rounding",
+                test::test_reported_cup_thinner_than_its_rim_rounding);
   test::guarded("test_controls", test::test_controls);
   if (test::failures == 0) {
     std::puts("test_shell_twisted_sweep: all checks passed");

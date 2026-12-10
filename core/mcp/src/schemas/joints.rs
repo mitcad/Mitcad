@@ -206,7 +206,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
         "add_rigid_group" => json!({
             "description": "Adds a rigid group: occurrences that move as one. Result: uid, name.",
             "properties": {
-                "occurrences": ids("The occurrences (uids or names), placed in the group's component"),
+                "occurrences": ids("The occurrences (uids or names, or paths from the group's component): those placed in it, or parts of one Flexible placement in it"),
                 "name": text("Its name"),
                 "component": component()
             },
@@ -230,9 +230,12 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "occurrence": text("The occurrence: a path from the root (\"O1/O3\", \"Hinge:1/Arm:1\") or a uid or name"),
                 "point": vec3("The point dragged, on the occurrence; its origin when left out"),
                 "from": vec3("Where the contact sets are checked from: the last joint_drag answer's reached of the same drag; the point when left out"),
-                "target": vec3("Where the point is dragged to")
+                "target": vec3("Where the point is dragged to; give target or ray, not both"),
+                "ray": {"type": "object", "description": "The pointer's ray instead of target, in the occurrence's parent's coordinates: the point goes where the joints let it lie nearest the ray",
+                        "properties": {"origin": vec3("A point of the ray"), "direction": vec3("Its direction")},
+                        "required": ["origin", "direction"], "additionalProperties": false}
             },
-            "required": ["occurrence", "target"],
+            "required": ["occurrence"],
             "examples": [{"cmd": "drag_occurrence", "occurrence": "Arm:1", "point": [50, 0, 0], "target": [40, 30, 0]}]
         }),
         "add_constraint_set" => json!({

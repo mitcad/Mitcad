@@ -13,7 +13,6 @@ namespace {
 
 // The context lupdate gives tr() in this namespace, where the catalogue keeps these texts.
 QString tr(const char* text) { return QCoreApplication::translate("mitcad::moving", text); }
-QString tr(const char* text, int n) { return QCoreApplication::translate("mitcad::moving", text, nullptr, n); }
 
 // The most files read of a project.
 constexpr int kMaxFiles = 100000;
@@ -177,27 +176,36 @@ int topFolders(const QVector<spaces::Part>& parts) {
 }
 
 QString oneProjectText(const QString& name, int folders) {
-  return tr("%1 with its %n folders is one project: one license, one history, one card in the gallery", folders)
+  return QCoreApplication::translate(
+             "mitcad::moving", "%1 with its %n folders is one project: one license, one history, one card in the gallery",
+             nullptr, folders)
       .arg(name);
 }
 
 QString perFolderText(const QString& name, int folders) {
-  return tr("A folder %1 with one project for each of its %n top-level folders", folders).arg(name);
+  return QCoreApplication::translate(
+             "mitcad::moving", "A folder %1 with one project for each of its %n top-level folders", nullptr, folders)
+      .arg(name);
 }
 
 QString partsText(const QVector<spaces::Part>& parts) {
   QStringList shown;
   for (qsizetype i = 0; i < parts.size() && i < 3; ++i) {
-    shown << tr("%1: %n designs", parts.at(i).designs).arg(parts.at(i).name);
+    shown << QCoreApplication::translate("mitcad::moving", "%1: %n designs", nullptr, parts.at(i).designs)
+                 .arg(parts.at(i).name);
   }
   if (parts.size() > 3) {
-    shown << tr("and %n more projects", static_cast<int>(parts.size()) - 3);
+    shown << QCoreApplication::translate("mitcad::moving", "and %n more projects", nullptr,
+                                         static_cast<int>(parts.size()) - 3);
   }
   return shown.join(QLatin1Char('\n'));
 }
 
 QString movedFolderText(const QString& name, const QString& where, bool publicCopy, int made) {
-  return tr("“%1” is in MitCad Cloud as a folder with %n projects.", made).arg(name) + QLatin1Char(' ') +
+  return QCoreApplication::translate("mitcad::moving", "“%1” is in MitCad Cloud as a folder with %n projects.",
+                                     nullptr, made)
+             .arg(name) +
+         QLatin1Char(' ') +
          whereText(placeText(where, name), publicCopy, made);
 }
 

@@ -2062,3 +2062,7 @@ fn check_header(value: &serde_json::Value) -> Result<u64, FileError> {
 
 #[cfg(test)]
 mod project_tests;
+// Korean folder, project, file and body names saved and reopened
+// (mitcad#4011).
+#[cfg(test)]
+mod hangul_names_tests;

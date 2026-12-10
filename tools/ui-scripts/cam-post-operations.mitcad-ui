@@ -30,9 +30,15 @@ wait-log '^CAM post dialog: setup Setup 1, fanuc_turning, millimetres$'
 expect-widget-property camPostOperations text 'Turn Finishing 1'
 expect-widget-property camPostSetup enabled false
 
-# 2. Written to finish.nc.
+# 2. Written to finish.nc: the setup is not generated yet, so Post Process
+#    asks to Generate first (S4b: programs from generated toolpaths only),
+#    then goes on.
 mark
 button '^Post'
+wait-log '^CAM Post Process of Setup 1 waits for Generate: Turn Facing 1 \(not generated yet\); Turn Roughing 1 \(not generated yet\); Turn Finishing 1 \(not generated yet\)$'
+focus-dialog '^Post Process$'
+button '^Generate$'
+wait-log '^CAM Post Process of Setup 1 goes on after Generate$' 30
 focus-dialog '^Save G-code$'
 focus-widget fileNameEdit
 key Ctrl+a

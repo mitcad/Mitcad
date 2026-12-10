@@ -143,6 +143,14 @@
 #include "framework/CacheDiagnostics.hpp"
 #include "framework/ModelShapes.hpp"
 #include "framework/ParameterField.hpp"
+#include "framework/Language.hpp"
+#include "framework/UserGuide.hpp"
+
+// The user guide's translations (app/CMakeLists.txt, mitcad#4011); none
+// when the build did not list them.
+#ifndef MITCAD_GUIDE_LANGUAGES
+#define MITCAD_GUIDE_LANGUAGES ""
+#endif
 #include "framework/ResultCache.hpp"
 #include "framework/Restart.hpp"
 #include "framework/QuickAccessGroup.hpp"
@@ -672,8 +680,10 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
   // caps take an accessible palette's values for it (mitcad#3134).
   // After the viewer's background change has finished, not inside it.
   connect(m_viewer, &OcctViewer::backgroundToneChanged, this, [this] {
+    // None's are Default's (mitcad#4122): one value on both.
     const ComponentPalette palette = componentPalette();
-    if (palette != ComponentPalette::Default && palette != ComponentPalette::Custom) {
+    if (palette != ComponentPalette::Default && palette != ComponentPalette::Custom &&
+        palette != ComponentPalette::None) {
       QTimer::singleShot(0, this, [this] {
         if (!cutPlane().isNull()) {
           showBodies();
@@ -1191,6 +1201,9 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
   };
   connect(m_viewer, &OcctViewer::navigationChanged, m_spaceMouse, [this] { m_spaceMouse->refresh(); });
   QTimer::singleShot(0, m_spaceMouse, [this] { m_spaceMouse->refresh(); });
+  // The 3D Mouse tab's Orbit center Selection (mitcad#4007): Object mode's
+  // turn about the selection (MainWindowSpaceMouseOrbit.cpp).
+  m_viewer->setSpaceMouseSelectionCenter([this] { return spaceMouseSelectionCenter(); });
 
   // Enter confirms the active command (or what a sketch tool has typed)
   // wherever the focus is; Esc cancels it, or steps back in a
@@ -2068,9 +2081,15 @@ void MainWindow::registerCommands() {
   assistant.duringCommands = true;
   m_registry->add(assistant);
   // Help › User Guide (mitcad#1032): docs/user-guide.md on GitHub, at the
-  // release's tag (main in a development build; app/CMakeLists.txt).
-  CommandDef guide = action("help.user_guide", tr("User Guide"), "user-guide", CommandDef::Mode::Any,
-                            [] { openExternalUrl(QUrl(QStringLiteral(MITCAD_GUIDE_URL))); });
+  // release's tag (main in a development build; app/CMakeLists.txt); in the
+  // interface language when the guide has that translation (mitcad#4011).
+  CommandDef guide = action("help.user_guide", tr("User Guide"), "user-guide", CommandDef::Mode::Any, [] {
+    const QStringList translated =
+        QStringLiteral(MITCAD_GUIDE_LANGUAGES).split(QLatin1Char(','), Qt::SkipEmptyParts);
+    const QString url = userGuideUrl(QStringLiteral(MITCAD_GUIDE_URL), translated, interfaceLanguage());
+    qDebug().noquote() << QStringLiteral("User Guide opened: %1").arg(url);
+    openExternalUrl(QUrl(url));
+  });
   guide.tooltip = tr("Opens the user guide of this version in the web browser");
   guide.keywords = {QStringLiteral("help"), QStringLiteral("manual"), QStringLiteral("documentation"),
                     QStringLiteral("guide"), QStringLiteral("docs"), QStringLiteral("contents")};
@@ -4939,30 +4958,62 @@ void MainWindow::noteKeptParameters(const QJsonObject& result) {
 
 void MainWindow::noteShownParents(const QString& command, const QJsonObject& result) {
   const QJsonArray shown = result.value(QStringLiteral("shown_parents")).toArray();
-  if (shown.isEmpty()) {
+  const QJsonArray isolated = result.value(QStringLiteral("isolated_added")).toArray();
+  if (shown.isEmpty() && isolated.isEmpty()) {
     return;
   }
-  QStringList names;
-  QStringList paths;
-  for (const QJsonValue& value : shown) {
-    const QJsonObject parent = value.toObject();
-    names << parent.value(QStringLiteral("name")).toString();
-    paths << parent.value(QStringLiteral("path")).toString();
-  }
-  // In words (mitcad#1995): which occurrences were hidden, and why they
-  // are shown now. A feature adds a body; the others a component.
+  // A feature adds a body; the others a component.
   const bool body = command == QStringLiteral("add_feature") ||
                     (command == QStringLiteral("import_file") && !result.contains(QStringLiteral("component")));
-  const QString list = names.join(QStringLiteral(", "));
-  QString note;
-  if (names.size() == 1) {
-    note = body ? tr("%1 was hidden; shown so the new body can be seen.").arg(list)
-                : tr("%1 was hidden; shown so the new component can be seen.").arg(list);
-  } else {
-    note = body ? tr("%1 were hidden; shown so the new body can be seen.").arg(list)
-                : tr("%1 were hidden; shown so the new component can be seen.").arg(list);
+  QStringList notes;
+  if (!shown.isEmpty()) {
+    QStringList names;
+    QStringList paths;
+    for (const QJsonValue& value : shown) {
+      const QJsonObject parent = value.toObject();
+      names << parent.value(QStringLiteral("name")).toString();
+      paths << parent.value(QStringLiteral("path")).toString();
+    }
+    // In words (mitcad#1995): which occurrences were hidden, and why they
+    // are shown now.
+    const QString list = names.join(QStringLiteral(", "));
+    if (names.size() == 1) {
+      notes << (body ? tr("%1 was hidden; shown so the new body can be seen.").arg(list)
+                     : tr("%1 was hidden; shown so the new component can be seen.").arg(list));
+    } else {
+      notes << (body ? tr("%1 were hidden; shown so the new body can be seen.").arg(list)
+                     : tr("%1 were hidden; shown so the new component can be seen.").arg(list));
+    }
+    // "Hidden parents shown: Fairlead:1 (by create_component)", for the UI
+    // tests.
+    qInfo().noquote() << QStringLiteral("Hidden parents shown: %1 (by %2)").arg(paths.join(QStringLiteral(", ")), command);
   }
-  m_shownParentsNote = note;
+  if (!isolated.isEmpty()) {
+    // New content an isolation left out joined it (mitcad#4050): said by
+    // its names, the paths in the log line only.
+    QStringList names;
+    QStringList paths;
+    bool bodies = true;
+    for (const QJsonValue& value : isolated) {
+      const QJsonObject item = value.toObject();
+      names << item.value(QStringLiteral("name")).toString();
+      paths << item.value(QStringLiteral("path")).toString();
+      bodies = bodies && item.contains(QStringLiteral("body"));
+    }
+    const QString list = names.join(QStringLiteral(", "));
+    if (names.size() == 1) {
+      notes << (bodies ? tr("%1 was outside the isolation; added to it so the new body can be seen.").arg(list)
+                       : tr("%1 was outside the isolation; added to it so the new component can be seen.").arg(list));
+    } else {
+      notes << (bodies ? tr("%1 were outside the isolation; added to it so the new bodies can be seen.").arg(list)
+                       : tr("%1 were outside the isolation; added to it so they can be seen.").arg(list));
+    }
+    // "Isolation joined: Bracket:1 (by create_component)", for the UI
+    // tests.
+    qInfo().noquote() << QStringLiteral("Isolation joined: %1 (by %2)").arg(paths.join(QStringLiteral(", ")), command);
+  }
+  const QString note = notes.join(QLatin1Char(' '));
+  m_shownParentsNote = note; // said again with Component from Web's Move (m_webMoveNote)
   if (m_mode == Mode::Command) {
     // Shown now, and again when the command's panel closes
     // (onCommandFinished).
@@ -4971,9 +5022,6 @@ void MainWindow::noteShownParents(const QString& command, const QJsonObject& res
   } else {
     showStatus(note, NoticeLevel::Information);
   }
-  // "Hidden parents shown: Fairlead:1 (by create_component)", for the UI
-  // tests.
-  qInfo().noquote() << QStringLiteral("Hidden parents shown: %1 (by %2)").arg(paths.join(QStringLiteral(", ")), command);
 }
 
 void MainWindow::noteRemarks(const QString& command, const QJsonObject& result) {
@@ -5936,6 +5984,7 @@ void MainWindow::recompute() {
 bool MainWindow::refreshSnapshot() {
   try {
     m_snapshot = DocumentSnapshot::read(*this);
+    readCribChanges(false);
     return true;
   } catch (const std::exception& e) {
     qWarning().noquote() << "Document structure not read:" << errorText(e);
@@ -8550,10 +8599,15 @@ void MainWindow::updateIdleView() {
     // A 3D sketch's drawing tool, or its Attach and Replace Reference
     // (mitcad#1526), snaps to what the view shows (mitcad#1525):
     // points and curves of sketches, body vertices, edges and faces
-    // (mitcad#1549), Intersection Curves; the clicks are the tool's.
+    // (mitcad#1549), Intersection Curves, construction points (mitcad#3999:
+    // a linked point that follows one; the origin point is the sketch's own
+    // Origin snap); the clicks are the tool's.
     m_viewer->setPickFilter(SelectKind::SketchPoint | SelectKind::SketchCurve | SelectKind::Vertex |
-                                SelectKind::Edge | SelectKind::Face | SelectKind::Feature,
+                                SelectKind::Edge | SelectKind::Face | SelectKind::Feature | SelectKind::Point,
                             [this](const SelectionItem& item) {
+                              if (item.kind == SelectKind::Point) {
+                                return !kOriginDatums.contains(item.owner);
+                              }
                               if (item.kind != SelectKind::Feature) {
                                 return true;
                               }

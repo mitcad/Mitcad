@@ -14,6 +14,10 @@
 // crate instead of being compiled again here (mitcad#2867).
 use mitcad_model_tests_support as _;
 
+/// Held by a test while it sets the user's CAM library folder (one
+/// folder for the whole process).
+pub(crate) static USER_LIBRARY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 mod cam_tests;
 
 // The stock simulation (mitcad#1013, phase 3).
@@ -53,6 +57,12 @@ mod plunge_tests;
 
 // A turning tool's and a boring bar's insert and holder (mitcad#2502).
 mod insert_tests;
+
+// The holder library: milling tools' holders by name (TL6a).
+mod holder_library_tests;
+
+// What Simulate's player draws for each operation's tool (S4a).
+mod tool_bodies_tests;
 
 // Turn Roughing into undercuts: its Plunge choice, the G71 kept for the
 // roughing without one, the finish after it (mitcad#2549).
@@ -163,3 +173,16 @@ mod simulate_readout_3629_tests;
 // Router Edge milling on each nested copy, and parts linked from two
 // projects nested together (mitcad#3698).
 mod nest_3698_tests;
+// 2D Chamfer: a chamfer mill's cone on the top edge, checked against the
+// setup's bodies.
+mod chamfer_2d_tests;
+// More milling tool kinds: kept, put, and refused by the operations
+// that do not use them yet.
+mod milling_tool_kinds_tests;
+// The speeds and feeds calculator: stock material, a tool's speeds per
+// material, and `cam_cutting_calculate`.
+mod cutting_calculator_tests;
+mod playback_tests;
+// A Contour's Entry Positions, lead kinds and Lead-Out (LK5a).
+mod entry_positions_tests;
+mod timeline_tests;

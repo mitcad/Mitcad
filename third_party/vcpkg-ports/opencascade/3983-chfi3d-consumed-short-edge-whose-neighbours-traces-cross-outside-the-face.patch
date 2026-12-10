@@ -1,0 +1,208 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a consumed short edge whose bevel's trace and a neighbour's
+meet only outside the face (mitcad#3983).
+
+The case: patch 3939's asymmetric tip (patch 3965), a prism 20 high over
+the outline -40,0 / 50,0 / 1.2,90 / 0.1,90.6 (the tip T from 1.2,90 to
+0.1,90.6 between the right side R and the left side L), the top's loop
+chamfered d across the top and d/2 down. At d = 4 and 6 R's and T's
+traces on the top both leave the top across L's edge (R's at its end at
+T's first vertex, T's at its far end) and meet only outside the top, past
+L's edge: the two-bevel corner at that vertex (PerformTwoCornerbyInter)
+found no crossing, not enlarged and not with patch 3939's look past T's
+far end (ChFi3d_TracesMeetPastFarEnd), which takes only T's trace on.
+
+- ChFi3d_TracesMeetPastFarEnd: where the look with the one trace taken on
+  past its far end finds nothing and the other trace is a line too, the
+  other is taken on as far past its end at the vertex for a second look,
+  both left as they were. The corner is then made at the crossing outside
+  the face, and patch 3939's pass consumes T as before (its corner at the
+  other vertex meets L's trace within T's contact; R's and L's contacts
+  cross inside both).
+- ChFi3d_ComputesIntPC: the stretch of each contact looked at about the
+  corner's point is taken from the length of its range, not its signed
+  span: T's contact, cut by the first corner past its far end, has its
+  range turned round, and the negative stretch threw
+  (Standard_ConstructionError) at the corner at T's other vertex.
+
+The asymmetric tip and its mirror image at d = 4, 5 and 6, with chamf and
+mitcadchamfends: one valid solid of 10 faces each, whose volume is that of
+the exact construction (the prism cut by the half-spaces of the four bevel
+planes) within 1e-6 (before, all failed). Left as before: the curved case
+of the stress item (mitcad#3780's S4926), retried: the notch's short
+side's bevel lies wholly on the rim's torus and the side wall (no SurfData
+on the top); at its vertex on the tangent edge its contact on the torus
+and the rim's do not meet, and at its vertex on the back it shares no face
+with the back's bevel (mitcad#3989).
+In the OCCT lab (case
+3983-consumed-tip-whose-neighbours-traces-cross-outside-the-face): the
+shared set's 202 cases, 3 differ: this one,
+3965-consumed-tip-beside-a-contact-starting-outside-the-face (its
+asymmetric tip at 4 and 6, failed to valid and exact) and
+3638-offset-arc-join-volume (its edge order varies from run to run).
+OCCT's blend and chamfer groups: 670 the same, 37 failing with and
+without the patch, 47 skipped, none changed.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index e8a35700..fe43a901 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -7419,11 +7419,14 @@ void ChFi3d_ComputesIntPC(const ChFiDS_FaceInterference&          Fi1,
+   distref2    = p3d1.SquareDistance(p3d2);
+   P.SetXYZ(0.5 * (p3d1.XYZ() + p3d2.XYZ()));
+   // recalculation of the extremums
+-  double delt1 = std::min(0.1, 0.05 * (Fi1.LastParameter() - Fi1.FirstParameter()));
++  // (A contact the corner at the stripe's other end cut past this end,
++  // its range turned round, is looked at about its point as any other: a
++  // short edge's bevel consumed between its neighbours, mitcad#3983.)
++  double delt1 = std::min(0.1, 0.05 * std::abs(Fi1.LastParameter() - Fi1.FirstParameter()));
+   occ::handle<Geom2dAdaptor_Curve> hc2d1 =
+     new Geom2dAdaptor_Curve(Fi1.PCurveOnSurf(), UInt1 - delt1, UInt1 + delt1);
+   Adaptor3d_CurveOnSurface cons1(hc2d1, HS1);
+-  double delt2 = std::min(0.1, 0.05 * (Fi2.LastParameter() - Fi2.FirstParameter()));
++  double delt2 = std::min(0.1, 0.05 * std::abs(Fi2.LastParameter() - Fi2.FirstParameter()));
+   occ::handle<Geom2dAdaptor_Curve> hc2d2 =
+     new Geom2dAdaptor_Curve(Fi2.PCurveOnSurf(), UInt2 - delt2, UInt2 + delt2);
+   Adaptor3d_CurveOnSurface cons2(hc2d2, HS2);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index 8f8cc646..f5a206f0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -1130,8 +1130,12 @@ static int ChFi3d_RunOnToPivot(TopOpeBRepDS_DataStructure&
+ // bevel the bevels beside it consume; the corner at its other end may have
+ // cut its trace already, short of this point or past this end): that trace
+ // is taken on past its far end, as far again as the other trace is long,
+-// for the look, and left as it was. The rank of the stripe taken on (1 or
+-// 2), 0 where the traces do not meet so.
++// for the look, and left as it was. Where they do not meet so either and
++// the other trace is a line too, it is taken on as far past its end at
++// the vertex for a second look (mitcad#3983: both traces leave the face
++// across a third stripe's edge, the short edge's at its far end, and meet
++// only outside the face). The rank of the stripe taken on past its far end
++// (1 or 2), 0 where the traces do not meet so.
+ static int ChFi3d_TracesMeetPastFarEnd(TopOpeBRepDS_DataStructure&       DStr,
+                                        const occ::handle<ChFiDS_Stripe>& Corner1,
+                                        const occ::handle<ChFiDS_Stripe>& Corner2,
+@@ -1179,8 +1183,8 @@ static int ChFi3d_TracesMeetPastFarEnd(TopOpeBRepDS_DataStructure&       DStr,
+     {
+       continue;
+     }
+-    ChFiDS_FaceInterference&       Fik = Fdk->ChangeInterference(a);
+-    const ChFiDS_FaceInterference& Fio = Fdo->Interference(b);
++    ChFiDS_FaceInterference& Fik = Fdk->ChangeInterference(a);
++    ChFiDS_FaceInterference& Fio = Fdo->ChangeInterference(b);
+     if (Fik.PCurveOnFace().IsNull() || Fio.PCurveOnFace().IsNull()
+         || Geom2dAdaptor_Curve(Fik.PCurveOnFace()).GetType() != GeomAbs_Line)
+     {
+@@ -1193,46 +1197,69 @@ static int ChFi3d_TracesMeetPastFarEnd(TopOpeBRepDS_DataStructure&       DStr,
+       Fio.PCurveOnFace()->Value(Fio.LastParameter()));
+     const double aExt   = std::abs(aFar - aNear) + aOther;
+     const double aF0 = Fik.FirstParameter(), aL0 = Fik.LastParameter();
+-    if (isfirstk)
+-    {
+-      Fik.SetLastParameter(aNear + aExt);
+-    }
+-    else
+-    {
+-      Fik.SetFirstParameter(aNear - aExt);
+-    }
+-    bool aOk = false;
+-    try
+-    {
+-      OCC_CATCH_SIGNALS
+-      aOk = ChFi3d_IsInFront(DStr,
+-                             Corner1,
+-                             Corner2,
+-                             IFd1,
+-                             IFd2,
+-                             Sens1,
+-                             Sens2,
+-                             UIntPC1,
+-                             UIntPC2,
+-                             FaCo,
+-                             SameSide,
+-                             IFaCo1,
+-                             IFaCo2,
+-                             Okvisavis,
+-                             Vtx,
+-                             true,
+-                             true);
+-    }
+-    catch (Standard_Failure const&)
+-    {
+-      aOk = false;
+-    }
+-    Fik.SetFirstParameter(aF0);
+-    Fik.SetLastParameter(aL0);
+-    const double aU = k == 1 ? UIntPC1 : UIntPC2;
+-    if (aOk && Okvisavis && (isfirstk ? aU - aFar : aFar - aU) > Precision::PConfusion())
+-    {
+-      return k;
++    const double aFo = Fio.FirstParameter(), aLo = Fio.LastParameter();
++    // (The other stripe's trace taken on past its end at this vertex too,
++    // where it is a line: both traces leave the face across the edge of a
++    // third stripe before they meet, outside the face, mitcad#3983. Tried
++    // only where the first look fails.)
++    const bool isfirsto = (k == 1 ? Sens2 : Sens1) == 1;
++    const bool aLineO   = Geom2dAdaptor_Curve(Fio.PCurveOnFace()).GetType() == GeomAbs_Line;
++    for (int aTry = 0; aTry < (aLineO ? 2 : 1); aTry++)
++    {
++      if (isfirstk)
++      {
++        Fik.SetLastParameter(aNear + aExt);
++      }
++      else
++      {
++        Fik.SetFirstParameter(aNear - aExt);
++      }
++      if (aTry == 1)
++      {
++        if (isfirsto)
++        {
++          Fio.SetFirstParameter(Fio.Parameter(true) - aExt);
++        }
++        else
++        {
++          Fio.SetLastParameter(Fio.Parameter(false) + aExt);
++        }
++      }
++      bool aOk = false;
++      try
++      {
++        OCC_CATCH_SIGNALS
++        aOk = ChFi3d_IsInFront(DStr,
++                               Corner1,
++                               Corner2,
++                               IFd1,
++                               IFd2,
++                               Sens1,
++                               Sens2,
++                               UIntPC1,
++                               UIntPC2,
++                               FaCo,
++                               SameSide,
++                               IFaCo1,
++                               IFaCo2,
++                               Okvisavis,
++                               Vtx,
++                               true,
++                               true);
++      }
++      catch (Standard_Failure const&)
++      {
++        aOk = false;
++      }
++      Fik.SetFirstParameter(aF0);
++      Fik.SetLastParameter(aL0);
++      Fio.SetFirstParameter(aFo);
++      Fio.SetLastParameter(aLo);
++      const double aU = k == 1 ? UIntPC1 : UIntPC2;
++      if (aOk && Okvisavis && (isfirstk ? aU - aFar : aFar - aU) > Precision::PConfusion())
++      {
++        return k;
++      }
+     }
+   }
+   return 0;

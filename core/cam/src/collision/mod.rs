@@ -1075,6 +1075,28 @@ pub fn check_collisions(
     obstacles: &[Obstacle],
     options: &CollisionOptions,
 ) -> CollisionReport {
+    check_collisions_per_operation(
+        program,
+        std::slice::from_ref(model),
+        obstacles,
+        options,
+        None,
+    )
+}
+
+/// [`check_collisions`] with a spindle model for each operation (its
+/// tool's holder: simulation S5; the last one for the operations past
+/// the list) and, with the stock as cut, the stock's height map to start
+/// from (`stock`: what earlier operations left, on its own grid) instead
+/// of the first stock obstacle's.
+pub fn check_collisions_per_operation(
+    program: &Program,
+    models: &[SpindleModel],
+    obstacles: &[Obstacle],
+    options: &CollisionOptions,
+    stock: Option<HeightMap>,
+) -> CollisionReport {
+    let mut stock = stock;
     let tolerance = if options.arc_tolerance.is_finite() && options.arc_tolerance > 0.0 {
         options.arc_tolerance
     } else {
@@ -1094,7 +1116,9 @@ pub fn check_collisions(
         .map(|(bi, o)| {
             if as_cut
                 && o.kind == ObstacleKind::Stock
-                && let Some(map) = Field::of(o, finest, options.max_nodes)
+                && let Some(map) = stock
+                    .take()
+                    .or_else(|| Field::of(o, finest, options.max_nodes))
             {
                 fields.push(Field::new(map, bi));
                 return PreparedObstacle {
@@ -1113,6 +1137,9 @@ pub fn check_collisions(
     let mut previous: Option<(u32, P3)> = None;
     for (oi, op) in program.operations.iter().enumerate() {
         let Some(first) = op.toolpath.moves.first() else {
+            continue;
+        };
+        let Some(model) = models.get(oi).or(models.last()) else {
             continue;
         };
         let assembly = SpindleAssembly::new(model, &op.tool);

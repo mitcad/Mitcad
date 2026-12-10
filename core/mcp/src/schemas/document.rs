@@ -652,10 +652,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "set_view_show", "sketches": false}]
         }),
         "set_folder_visible" => json!({
-            "description": "The eye of a component's Bodies, Sketches or Construction folder, or of the root's Annotations folder: a hidden folder hides all it holds.",
+            "description": "The eye of a component's Bodies, Sketches or Construction folder, of its origin and joint origins (origins), or of the root's Annotations folder: a hidden folder hides all it holds.",
             "properties": {
                 "component": id("The component by uid or name; the root's when left out (the only one with annotations)"),
-                "folder": choice(&["bodies", "sketches", "construction", "annotations"], "The folder"),
+                "folder": choice(&["bodies", "sketches", "construction", "annotations", "origins"], "The folder"),
                 "visible": {"type": "boolean", "description": "Shown or hidden"}
             },
             "required": ["folder", "visible"],

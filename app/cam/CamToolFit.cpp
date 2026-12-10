@@ -28,6 +28,9 @@ Cutters cuttersOf(const QString& type, const QString& side) {
   if (type == QStringLiteral("contour") && side == QStringLiteral("on")) {
     return Cutters::EndMillOrVBit;
   }
+  if (type == QStringLiteral("chamfer_2d")) {
+    return Cutters::VBit;
+  }
   // Facing, Contour beside the outlines, Pocket, Adaptive Clearing, Rest
   // Machining and 3D Roughing: check_mill.
   return Cutters::EndMill;
@@ -35,7 +38,7 @@ Cutters cuttersOf(const QString& type, const QString& side) {
 
 bool isVBit(const QJsonObject& tool) {
   const QString kind = kindOf(tool);
-  return kind == QStringLiteral("engraver") || kind == QStringLiteral("chamfer");
+  return kind == QStringLiteral("engraver") || kind == QStringLiteral("chamfer") || kind == QStringLiteral("countersink");
 }
 
 bool toolFits(const QJsonObject& tool, Cutters cutters) {
@@ -50,6 +53,8 @@ bool toolFits(const QJsonObject& tool, Cutters cutters) {
     return endMill || isVBit(tool);
   case Cutters::Finishing:
     return endMill || kind == QStringLiteral("ball");
+  case Cutters::VBit:
+    return isVBit(tool);
   }
   return false;
 }
@@ -91,11 +96,20 @@ QString defaultTool(const QJsonArray& tools, const QString& type, const QString&
       }
     }
   }
-  // An end mill first; on the line an engraving cutter or a chamfer mill
-  // when the machine has no end mill.
-  for (const QJsonValue& value : tools) {
-    if (toolFits(value.toObject(), Cutters::EndMill)) {
-      return numberText(value.toObject());
+  // A 2D Chamfer: a chamfer mill first.
+  if (cutters == Cutters::VBit) {
+    for (const QJsonValue& value : tools) {
+      if (kindOf(value.toObject()) == QStringLiteral("chamfer")) {
+        return numberText(value.toObject());
+      }
+    }
+  } else {
+    // An end mill first; on the line an engraving cutter or a chamfer mill
+    // when the machine has no end mill.
+    for (const QJsonValue& value : tools) {
+      if (toolFits(value.toObject(), Cutters::EndMill)) {
+        return numberText(value.toObject());
+      }
     }
   }
   for (const QJsonValue& value : tools) {

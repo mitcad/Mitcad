@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // The library sources' settings (mitcad#576): the defaults, Auto-update kept
 // with a source and read back, settings written before the key existed
-// (Auto-update off), the sources a start-up fetch takes, added sources, and
-// the index's libraries an enabled source has left out (mitcad#949), Use
-// the installed git program (mitcad#1224), and one repository's URL forms
-// as one source (mitcad#1436).
+// (Auto-update off), the sources a start-up fetch takes, added sources, the
+// community index of the earlier defaults dropped from saved sources
+// (mitcad#4070), Use the installed git program (mitcad#1224), and one
+// repository's URL forms as one source (mitcad#1436).
 #include "UnitTests.hpp"
 #include "files/Libraries.hpp"
 
@@ -42,12 +42,14 @@ void defaultsTests() {
   // Nothing saved: the default sources, on, and no Auto-update (no test and
   // no new installation fetches without being asked).
   const LibrarySettings settings = LibrarySettings::load();
-  CHECK(settings.sources.size() == 2);
+  // The parts library alone: the community index went (mitcad#4070).
+  CHECK(settings.sources.size() == 1);
   for (const LibrarySource& source : settings.sources) {
     CHECK(source.enabled && !source.autoUpdate);
+    CHECK(repositoryKey(source.url) != repositoryKey(retiredCommunityIndex()));
   }
   CHECK(settings.autoUpdateUrls().isEmpty());
-  CHECK(settings.enabledUrls().size() == 2);
+  CHECK(settings.enabledUrls() == QStringList{QStringLiteral("https://github.com/mitcad/parts.git")});
 }
 
 void roundTripTests() {
@@ -141,47 +143,32 @@ void addTests() {
   CHECK(normalLibraryUrl(text("https://example.invalid/a.git")) == QStringLiteral("https://example.invalid/a.git"));
 }
 
-// The index's libraries a browser lists (mitcad#949): an index library
-// whose repository is an enabled source's under another id is left out of
-// the part grid (the owner's duplicate Screws group), as are those the
-// search answer leaves out; the rest as before.
-void indexLibraryTests() {
+// The community index of the earlier defaults (mitcad#4070): saved sources
+// drop it once, in any form of its URL, and the list is written back
+// without it; the other sources keep their order and their switches.
+void retiredIndexTests() {
   using namespace mitcad;
-  const QJsonObject answer = QJsonDocument::fromJson(QByteArray(R"json({
-    "components": [{"id": "iso4762", "library": "mitcad-parts"}],
-    "libraries": [
-      {"id": "mitcad-fasteners", "url": "https://github.com/mitcad/parts/", "fetched": false},
-      {"id": "mitcad-parts", "url": "https://github.com/mitcad/parts.git", "fetched": true},
-      {"id": "brackets", "url": "https://example.invalid/brackets.git", "fetched": false}
-    ],
-    "left_out": [{"id": "old-nuts", "text": "old-nuts left out: superseded by mitcad-parts (https://github.com/mitcad/parts.git)"}]
-  })json")).object();
-  const QStringList sources{QStringLiteral("https://github.com/mitcad/parts.git"),
-                            QStringLiteral("https://github.com/mitcad/community-index.git")};
-  const auto ids = [](const QJsonArray& list) {
-    QStringList out;
-    for (const QJsonValue& value : list) {
-      out << value.toObject().value(QStringLiteral("id")).toString();
-    }
-    return out;
-  };
-  QStringList leftOut;
-  // Insert from Library: the fetched library's components are listed
-  // themselves; the old library under the parts repository is left out.
-  CHECK(ids(browserLibraries(answer, sources, false, &leftOut)) == QStringList{QStringLiteral("brackets")});
-  CHECK(leftOut.size() == 2);
-  CHECK(leftOut.contains(
-      QStringLiteral("mitcad-fasteners left out: same repository as https://github.com/mitcad/parts.git")));
-  CHECK(leftOut.first().startsWith(QStringLiteral("old-nuts left out: superseded by mitcad-parts")));
-  // The Community Library lists the fetched one too, never the old one.
-  CHECK(ids(browserLibraries(answer, sources, true)) ==
-        (QStringList{QStringLiteral("mitcad-parts"), QStringLiteral("brackets")}));
-  // The source disabled: the old library is offered again.
-  CHECK(ids(browserLibraries(answer, {sources.last()}, false)) ==
-        (QStringList{QStringLiteral("mitcad-fasteners"), QStringLiteral("brackets")}));
-  // The parts repository under another form of its URL (mitcad#1436).
-  CHECK(ids(browserLibraries(answer, {text("https://www.github.com/mitcad/parts")}, false)) ==
-        QStringList{QStringLiteral("brackets")});
+  const QByteArray saved =
+      "[{\"url\":\"https://github.com/mitcad/parts.git\",\"enabled\":true,\"autoUpdate\":false},"
+      "{\"url\":\"https://www.github.com/mitcad/community-index\",\"enabled\":false,\"autoUpdate\":false},"
+      "{\"url\":\"https://example.invalid/own.git\",\"enabled\":true,\"autoUpdate\":true}]";
+  QSettings().setValue(kKey, saved);
+  const LibrarySettings settings = LibrarySettings::load();
+  CHECK(settings.sources.size() == 2);
+  if (settings.sources.size() == 2) {
+    CHECK(settings.sources[0].url == QStringLiteral("https://github.com/mitcad/parts.git"));
+    CHECK(settings.sources[1].url == QStringLiteral("https://example.invalid/own.git"));
+    CHECK(settings.sources[1].enabled && settings.sources[1].autoUpdate);
+  }
+  // Written back: the next load has nothing to drop.
+  const QJsonArray raw = QJsonDocument::fromJson(QSettings().value(kKey).toByteArray()).array();
+  CHECK(raw.size() == 2);
+  CHECK(LibrarySettings::load().sources.size() == 2);
+  // Sources without it are not written again.
+  const QByteArray other = "[{\"url\":\"https://example.invalid/a.git\",\"enabled\":true}]";
+  QSettings().setValue(kKey, other);
+  CHECK(LibrarySettings::load().sources.size() == 1);
+  CHECK(QSettings().value(kKey).toByteArray() == other);
 }
 
 // One repository, one source (mitcad#1436, GitHub mitcad/Mitcad#172): the
@@ -218,7 +205,7 @@ void repositoryTests() {
   CHECK(settings.add(text("https://www.github.com/mitcad/parts.git")));
   CHECK(!settings.add(text("https://github.com/mitcad/parts.git")));
   CHECK(!settings.add(text("https://github.com/mitcad/parts/")));
-  CHECK(settings.sources.size() == 2);
+  CHECK(settings.sources.size() == 1);
   CHECK(settings.sameRepository(text("HTTPS://GITHUB.COM/mitcad/parts")) ==
         QStringLiteral("https://www.github.com/mitcad/parts.git"));
   CHECK(settings.sameRepository(text("https://github.com/mitcad/part.git")).isEmpty());
@@ -283,7 +270,7 @@ int librarySettingsTests() {
   roundTripTests();
   oldSettingsTests();
   addTests();
-  indexLibraryTests();
+  retiredIndexTests();
   repositoryTests();
   useGitTests();
   QSettings::setDefaultFormat(format);

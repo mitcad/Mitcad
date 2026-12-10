@@ -214,7 +214,8 @@ fn face_appearances_are_written_as_face_colors_and_read_back() {
     )
     .unwrap();
     assert_eq!(written(&doc), vec![expected.clone()]);
-    // The mesh formats write the body's colour only.
+    // OBJ writes them as the faces' materials (mitcad#3837: Print Regions'
+    // colours carried to OBJ files).
     doc.export_bodies(
         "/out/colored.obj",
         &[],
@@ -223,7 +224,7 @@ fn face_appearances_are_written_as_face_colors_and_read_back() {
         &ExportPlacement::default(),
     )
     .unwrap();
-    assert_eq!(written(&doc), vec![Vec::new()]);
+    assert_eq!(written(&doc), vec![expected.clone()]);
 
     // Read back as the kernel reads the written file: the same faces in
     // the same colours, with the appearances the design already has.

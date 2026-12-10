@@ -2467,4 +2467,75 @@ CommandDef combineCommand(const CommandContext& context) {
   return def;
 }
 
+// ---------------------------------------------------------------------------
+// Clone Body (mitcad#3834, GitHub mitcad/Mitcad#1330; commands.md, "Clone
+// Body"): Move/Copy's copy that does not move, at the timeline marker,
+// made into a component of its own inside the body's component (the
+// model's `clone_body`, one undo step). The clone follows the source's
+// steps before the copy; later steps change the body they work on only.
+// Bodies of the active component, as Create Copy takes them; another
+// component's body is refused in words.
+
+namespace {
+
+// Why Clone Body does not take the body: empty when it does.
+QString cloneRefusal(const SelectionItem& item, const CommandContext& context) {
+  if (item.kind != SelectKind::Body) {
+    return QString();
+  }
+  const QString owner = bodyComponent(item, context);
+  if (owner.isEmpty() || owner == activeComponent(context)) {
+    return QString();
+  }
+  QString why = QObject::tr("Clone Body clones only bodies of the active component, and this body belongs to "
+                            "another component.");
+  why += QLatin1Char(' ') + (activatable(owner, context)
+                                 ? QObject::tr("To clone it, activate its component first (Activate Component).")
+                                 : QObject::tr("Its component is linked from another file and changes only in "
+                                               "that file."));
+  return why;
+}
+
+} // namespace
+
+CommandDef cloneBodyCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("solid.clone_body");
+  def.name = QObject::tr("Clone Body");
+  def.icon = QStringLiteral("clone-body");
+  def.tooltip = QObject::tr("Copies a body into a new component; earlier steps change both");
+  def.keywords = {QStringLiteral("copy"), QStringLiteral("duplicate"), QStringLiteral("component"),
+                  QStringLiteral("branch"), QStringLiteral("derive")};
+  def.modelCommand = true;
+  def.inputs = {
+      selectionInput(QStringLiteral("body"), QObject::tr("Body"), SelectKind::Body, 1, 1)
+          .withTooltip(QObject::tr("The body to clone, as the timeline leaves it at the marker"))
+          .withPickRule([](const CommandState&) { return SelectFilter(SelectKind::Body); },
+                        [&context](const SelectionItem& item, const CommandState&) {
+                          return cloneRefusal(item, context).isEmpty();
+                        })
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            return cloneRefusal(item, context);
+          }),
+  };
+  def.enabled = [&context] { return hasBodies(context); };
+  def.build = [](const CommandState& state, const CommandContext&) {
+    Built result;
+    const Selection& bodies = state.items(QStringLiteral("body"));
+    if (bodies.isEmpty()) {
+      return result;
+    }
+    result.def = {{QStringLiteral("commands"),
+                   QJsonArray{QJsonObject{{QStringLiteral("cmd"), QStringLiteral("clone_body")},
+                                          {QStringLiteral("body"), bodies.first().owner}}}},
+                  {QStringLiteral("label"), QStringLiteral("Clone Body")}};
+    return result;
+  };
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    const Selection& bodies = state.items(QStringLiteral("body"));
+    return QStringLiteral("Cloned %1").arg(bodies.isEmpty() ? QString() : bodies.first().owner);
+  };
+  return def;
+}
+
 } // namespace mitcad::cmd

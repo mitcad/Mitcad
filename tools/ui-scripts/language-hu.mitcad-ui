@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Hungarian language selection, English command search and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: hu [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Kezdet Tömör Felület Lemezek Összeállítás Építés '3D nyomtatás' Lézer CNC Kezelés
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Beállítások$'
+qt-choice preferencesLanguage 'Magyar'
+expect-widget-property preferencesLanguage currentText 'Magyar'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Beállítások$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error egy jellemző nem létezik$' 10

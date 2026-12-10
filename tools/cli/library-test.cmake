@@ -5,8 +5,8 @@
 # head diameter changed for v1.1.0, the library fetched from its folder
 # into a cache, shown and searched; parts inserted at v1.0.0 in sizes (linked and copied), the
 # parts list, the comparison of the versions, the design reopened at its
-# recorded version, then updated to v1.1.0 and to another size; the
-# library's index entry; then the library of every size, M1.6 to M24
+# recorded version, then updated to v1.1.0 and to another size; then
+# the library of every size, M1.6 to M24
 # (mitcad#900), its smallest and largest rows inserted, with the inch hex
 # cap screws, hex nuts and plain washers (mitcad#3195): the 1/4-20 UNC
 # screw of 2 in (50.8 mm) and its nut and washer seated in a plate's hole
@@ -187,11 +187,6 @@ file(WRITE "${WORK}/copy.json" "[
 ]")
 cli(fail run "${WORK}/copy.json" --open "${WORK}/assembly.mitcad")
 expect("is a copy of a library part" "an update of a copy")
-
-# The entry a community index takes for the library.
-cli(ok library index-entry "${library}" --url "https://example.org/mitcad-parts.git")
-expect("\"id\": \"mitcad-parts\"" "the index entry")
-expect("\"url\": \"https://example.org/mitcad-parts.git\"" "the index entry's URL")
 
 # Every size (mitcad#900): the five standards M1.6 to M24 made, checked
 # and fetched into a cache of their own; the smallest and largest new

@@ -13,7 +13,9 @@ use crate::contact::{ContactHit, ContactPairs, sweep};
 use crate::datum::Vec3;
 use crate::features::{AsBuiltJointDef, FeatureDef, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
-use crate::joints::{DofReport, Dragged, JointResult, Motion, dof_report, drag, path_component};
+use crate::joints::{
+    DofReport, DragTarget, Dragged, JointResult, Motion, dof_report, drag, path_component,
+};
 use crate::kernel::Kernel;
 // The joint origins and constraint rows before they are added (mitcad#778).
 use crate::constraints::{
@@ -69,6 +71,15 @@ impl<K: Kernel> Document<K> {
     /// occurrences.
     pub fn rigid_groups(&self) -> &[(FeatureUid, ComponentUid, Vec<OccurrenceUid>)] {
         &self.result.joints.groups
+    }
+
+    /// Whether a rigid group is in effect at the marker: one of
+    /// [`Document::rigid_groups`], or a group of the parts of Flexible
+    /// placements (mitcad#4009).
+    pub fn rigid_group_in_effect(&self, uid: FeatureUid) -> bool {
+        let joints = &self.result.joints;
+        joints.groups.iter().any(|(g, _, _)| *g == uid)
+            || joints.flex_groups.iter().any(|(g, _, _, _)| *g == uid)
     }
 
     /// The joints, rigid groups and constraint rows in effect at the
@@ -139,11 +150,13 @@ impl<K: Kernel> Document<K> {
                 }
                 _ => None,
             });
+        // Each member by its path: the parts of Flexible placements where
+        // that chain has them (mitcad#4009).
         group.relative = Some(kept.unwrap_or_else(|| {
-            let first = inverse(&self.path_transform(&group.occurrences[..1]));
+            let first = inverse(&self.path_transform(&group.occurrences[0].0));
             group.occurrences[1..]
                 .iter()
-                .map(|o| first.after(&self.path_transform(std::slice::from_ref(o))))
+                .map(|p| first.after(&self.path_transform(&p.0)))
                 .collect()
         }));
         std::borrow::Cow::Owned(FeatureDef::RigidGroup(group))
@@ -296,6 +309,27 @@ impl<K: Kernel> Document<K> {
         from: Option<Vec3>,
         target: Vec3,
     ) -> Result<Dragged, ModelError> {
+        self.joint_drag_toward(path, grab, from, DragTarget::Point(target))
+    }
+
+    /// [`Document::joint_drag_from`] toward a point or the pointer's ray
+    /// (mitcad#4053, [`DragTarget::Ray`], in the parent's coordinates):
+    /// toward a ray, the grabbed point goes where the joints let it lie
+    /// nearest the ray, so that it stays under the pointer where they let
+    /// it (a planar joint: where the ray crosses the plane it moves in; a
+    /// slider: the point of its line nearest the ray; a turn: the angle
+    /// whose point lies nearest the ray; a ray along the plane moves it
+    /// across the ray only). The answer's `reached` is where the grabbed
+    /// point went; with contact sets, the way there from `from` is checked
+    /// as a drag toward that point, and a contact stops it short of there.
+    /// Changes nothing.
+    pub fn joint_drag_toward(
+        &self,
+        path: &[OccurrenceUid],
+        grab: Option<Vec3>,
+        from: Option<Vec3>,
+        target: DragTarget,
+    ) -> Result<Dragged, ModelError> {
         let occurrence = *path
             .last()
             .ok_or_else(|| invalid("no occurrence to drag"))?;
@@ -311,13 +345,17 @@ impl<K: Kernel> Document<K> {
                 .map_or([0.0; 3], |p| p.translation)
         });
         let from = from.unwrap_or(grab);
-        if !grab
-            .iter()
-            .chain(&from)
-            .chain(&target)
-            .all(|v| v.is_finite())
-        {
+        if !grab.iter().chain(&from).all(|v| v.is_finite()) {
             return Err(invalid("the points must be finite"));
+        }
+        match target {
+            DragTarget::Point(_) if !target.is_valid() => {
+                return Err(invalid("the points must be finite"));
+            }
+            DragTarget::Ray { .. } if !target.is_valid() => {
+                return Err(invalid("the ray must be finite and have a direction"));
+            }
+            _ => {}
         }
         // A drag starts where the occurrences are shown (mitcad#3345): where
         // joints or constraint rows it holds do not hold there (a later
@@ -340,22 +378,39 @@ impl<K: Kernel> Document<K> {
                 &conflict,
             )));
         }
-        let drag_to = |t: f64| {
-            let at: Vec3 = std::array::from_fn(|i| from[i] + (target[i] - from[i]) * t);
+        let solve = |toward: DragTarget| {
             drag(
                 &self.state.assembly,
                 &self.result.joints,
                 &self.result.placements,
                 path,
                 grab,
-                at,
+                toward,
                 &held,
             )
-            .map(|mut dragged| {
+            .map_err(invalid)
+        };
+        // Toward the pointer's ray (mitcad#4053): the point the grabbed
+        // point goes to is where the joints let it lie nearest the ray; the
+        // way there is sampled as a drag toward that point.
+        let (target, whole) = match target {
+            DragTarget::Point(target) => (target, None),
+            DragTarget::Ray { .. } => {
+                let whole = solve(target)?;
+                (whole.reached.unwrap_or(grab), Some(whole))
+            }
+        };
+        let drag_to = |t: f64| {
+            if t >= 1.0
+                && let Some(whole) = &whole
+            {
+                return Ok(whole.clone());
+            }
+            let at: Vec3 = std::array::from_fn(|i| from[i] + (target[i] - from[i]) * t);
+            solve(DragTarget::Point(at)).map(|mut dragged| {
                 dragged.reached = Some(at);
                 dragged
             })
-            .map_err(invalid)
         };
         // Contact sets (mitcad#454): the drag stops where bodies touch.
         let pairs = ContactPairs::new(&self.kernel, &self.state, &self.result);
@@ -614,7 +669,21 @@ impl<K: Kernel> Document<K> {
         from: Option<Vec3>,
         target: Vec3,
     ) -> Result<Dragged, ModelError> {
-        let mut dragged = self.joint_drag_from(path, grab, from, target)?;
+        self.drag_occurrence_toward(path, grab, from, DragTarget::Point(target))
+    }
+
+    /// [`Document::drag_occurrence_from`] toward a point or the pointer's
+    /// ray ([`Document::joint_drag_toward`], mitcad#4053): the release of a
+    /// drag that follows the pointer keeps where the grabbed point lies
+    /// nearest the ray.
+    pub fn drag_occurrence_toward(
+        &mut self,
+        path: &[OccurrenceUid],
+        grab: Option<Vec3>,
+        from: Option<Vec3>,
+        target: DragTarget,
+    ) -> Result<Dragged, ModelError> {
+        let mut dragged = self.joint_drag_toward(path, grab, from, target)?;
         let occurrence = *path.last().expect("a path to drag");
         let mut edits = Vec::new();
         let changed = |v: f64, was: f64| (v - was).abs() > 1e-12 * (1.0 + v.abs());
@@ -634,6 +703,12 @@ impl<K: Kernel> Document<K> {
             .iter()
             .filter(|j| j.under.is_empty() && !released.contains(&j.uid))
         {
+            // Without motions there is nothing to keep: a rigid joint, or
+            // the relation that holds a rigid group's levels together
+            // (mitcad#4012), which is no joint feature.
+            if joint.motions.is_empty() {
+                continue;
+            }
             let Some(values) = dragged.values.get(&joint.uid) else {
                 continue;
             };
@@ -1006,7 +1081,9 @@ impl<K: Kernel> Document<K> {
             return None;
         }
         let joints = &self.result.joints;
-        let members = crate::joints::group_of(&joints.groups, last.component, part);
+        // With the rigid groups of components above on parts of the chain
+        // (mitcad#4009).
+        let members = crate::joints::group_within(joints, chain, last.component, part);
         if crate::joints::joined_in(joints, last.component, &members) {
             return None;
         }

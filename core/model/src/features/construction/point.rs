@@ -2,7 +2,9 @@
 //! Construction points (also those of imported .f3d designs): vertices,
 //! intersections and centres. Lines are extended to intersect; lines that
 //! pass each other without meeting are an error (what imported designs
-//! expect there is experiment K69).
+//! expect there is experiment K69). Also points offset along the normal
+//! from a plane or a face, their base placed as a hole's, and points at
+//! coordinates in a frame (mitcad#3953).
 
 use std::collections::BTreeMap;
 
@@ -10,8 +12,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{GeomRef, PathRef, Want, along_slot, distinct, finite};
 use crate::datum::{
-    CurveGeometry, Datum, DatumAxis, DatumPlane, DatumPoint, PathParameter, SurfaceGeometry, Vec3,
+    CurveGeometry, Datum, DatumAxis, DatumPlane, DatumPoint, OriginDatum, PathParameter,
+    SurfaceGeometry, Vec3,
 };
+use crate::features::place_at::{Form, PlaceAt};
 use crate::features::{
     CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
 };
@@ -20,7 +24,7 @@ use crate::kernel::Kernel;
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use mitcad_model_base::internal::datum::{ANGULAR, LINEAR};
-use mitcad_vec3::{add, norm, scale, sub};
+use mitcad_vec3::{add, norm, scale, sub, unit};
 use mitcad_vec3::{cross, dot};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,10 +73,49 @@ pub enum PointDefinition<P = ParamId> {
     /// A fixed point (the non-parametric points of .f3d designs, the importer's
     /// fallback).
     Fixed { point: Vec3 },
+    /// Point Offset from Plane or Face (mitcad#3953): a base point on an
+    /// origin plane, a construction plane or a face, moved `offset` (mm,
+    /// either sign) along the normal there. On a plane or a planar face the
+    /// base is placed as a hole's By Pick places a hole: `at`, a
+    /// placement's face form (`face` at `offset1` and `offset2` from the
+    /// lines `edge1` and `edge2`, an origin plane from its own axes; its
+    /// `flip` turns the normal round, its `align` turns nothing on a point,
+    /// and it takes no `offset` of its own). On a curved face (or any face
+    /// or plane) the base is the point of `face` nearest to `near`, the
+    /// point picked in the feature's component's coordinates, and the
+    /// normal the face's there. Exactly one of `at` and `face` with `near`.
+    FaceOffset {
+        // (A function of its own: `default` alone would ask P for Default.)
+        #[serde(default = "no_place", skip_serializing_if = "Option::is_none")]
+        at: Option<Box<PlaceAt<P>>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        face: Option<GeomRef>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        near: Option<Vec3>,
+        offset: P,
+    },
+    /// Points from Coordinates (mitcad#3953): `x`, `y` and `z` (mm) along
+    /// the axes of `frame` from its origin. `frame` is the component's
+    /// origin (`"origin"`: its own axes) or a frame of a plane datum: a
+    /// Coordinate System, a joint origin, an origin or construction plane
+    /// or a planar face (its origin, its x and y axes, its normal as z).
+    Coordinates { frame: GeomRef, x: P, y: P, z: P },
     /// Point at the Average of Points (mitcad#3969): the centroid of two or
     /// more points (vertices, sketch points, construction points, fixed
     /// points), whatever their order, found again on every recompute.
     Average { points: Vec<GeomRef> },
+}
+
+fn no_place<P>() -> Option<Box<PlaceAt<P>>> {
+    None
+}
+
+/// The forms a point offset from a plane or face takes.
+const FACE_OFFSET_FORMS: &str = "a point offset from a plane or face takes either at (on a plane or a planar face) or face with near (on any face)";
+
+/// Whether a frame reference is the component's origin point.
+fn origin_frame(frame: &GeomRef) -> bool {
+    matches!(frame, GeomRef::Origin(OriginDatum::Origin))
 }
 
 impl<P> ConstructionPointDef<P> {
@@ -129,6 +172,26 @@ impl<P> ConstructionPointDef<P> {
                 physical: *physical,
             },
             D::Fixed { point } => D::Fixed { point: *point },
+            D::FaceOffset {
+                at,
+                face,
+                near,
+                offset,
+            } => D::FaceOffset {
+                at: at
+                    .as_deref()
+                    .map(|at| at.map_params("definition.at.", &mut *f).map(Box::new))
+                    .transpose()?,
+                face: face.clone(),
+                near: *near,
+                offset: f("definition.offset", offset)?,
+            },
+            D::Coordinates { frame, x, y, z } => D::Coordinates {
+                frame: frame.clone(),
+                x: f("definition.x", x)?,
+                y: f("definition.y", y)?,
+                z: f("definition.z", z)?,
+            },
             D::Average { points } => D::Average {
                 points: points.clone(),
             },
@@ -156,8 +219,44 @@ impl<P> ConstructionPointDef<P> {
             ],
             D::Center { entity } => vec![(entity, Want::EdgeOrFace)],
             D::EdgeAndPlane { line, plane } => vec![(line, Want::Line), (plane, Want::Plane)],
+            // A placement's references are its own (`PlaceAt::check`).
+            D::FaceOffset { face, .. } => {
+                face.iter().map(|face| (face, Want::FaceOrPlane)).collect()
+            }
+            D::Coordinates { frame, .. } if origin_frame(frame) => Vec::new(),
+            D::Coordinates { frame, .. } => vec![(frame, Want::Plane)],
             D::AlongPath { .. } | D::Fixed { .. } => Vec::new(),
             D::Average { points } => points.iter().map(|p| (p, Want::Point)).collect(),
+        }
+    }
+}
+
+impl ConstructionPointDef {
+    /// Checks a point offset from a plane or face: one form, its
+    /// placement's references and its picked point.
+    fn check_face_offset(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        let PointDefinition::FaceOffset { at, face, near, .. } = &self.definition else {
+            return Ok(());
+        };
+        match (at, face, near) {
+            (Some(at), None, None) => {
+                if !matches!(at.form()?, Form::Face(_)) {
+                    return Err(
+                        "the base of a point offset from a plane is a point on a plane or a planar face"
+                            .to_owned(),
+                    );
+                }
+                if at.offset.is_some() {
+                    return Err(
+                        "the point's distance from the plane is its own offset, not the placement's"
+                            .to_owned(),
+                    );
+                }
+                at.check(ctx)
+            }
+            (None, Some(_), Some(near)) if near.iter().all(|v| v.is_finite()) => Ok(()),
+            (None, Some(_), Some(_)) => Err("the picked point must be finite".to_owned()),
+            _ => Err(FACE_OFFSET_FORMS.to_owned()),
         }
     }
 }
@@ -170,6 +269,9 @@ impl FeatureInfo for ConstructionPointDef {
         }
         if let PointDefinition::AlongPath { path, .. } = &self.definition {
             path.add_to(&mut references);
+        }
+        if let PointDefinition::FaceOffset { at: Some(at), .. } = &self.definition {
+            at.add_to(&mut references);
         }
         references
     }
@@ -193,7 +295,7 @@ impl FeatureInfo for ConstructionPointDef {
         {
             return Err("a point at the average of points needs two or more points".to_owned());
         }
-        Ok(())
+        self.check_face_offset(ctx)
     }
 }
 
@@ -250,6 +352,44 @@ impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
                 ctx.path_point(path, at)?.point
             }
             D::Fixed { point } => *point,
+            D::FaceOffset {
+                at,
+                face,
+                near,
+                offset,
+            } => {
+                let offset = ctx.param(*offset)?;
+                let (base, normal) = match (at, face, near) {
+                    // As a hole's By Pick places a hole (`place_at.rs`).
+                    (Some(at), None, None) => {
+                        let placed = ctx.place_def(at)?;
+                        (placed.frame.origin, placed.frame.normal())
+                    }
+                    // The face's own normal where the pick is (on a curved
+                    // face the local one).
+                    (None, Some(face), Some(near)) => {
+                        let found = ctx.face_point(face, *near)?;
+                        (found.point, found.normal)
+                    }
+                    _ => return Err(FACE_OFFSET_FORMS.to_owned()),
+                };
+                let normal =
+                    unit(normal).ok_or("the face has no normal where the point is placed")?;
+                add(base, scale(normal, offset))
+            }
+            D::Coordinates { frame, x, y, z } => {
+                let along = [ctx.param(*x)?, ctx.param(*y)?, ctx.param(*z)?];
+                let plane = if origin_frame(frame) {
+                    DatumPlane {
+                        origin: [0.0; 3],
+                        x_axis: [1.0, 0.0, 0.0],
+                        y_axis: [0.0, 1.0, 0.0],
+                    }
+                } else {
+                    ctx.plane(frame)?
+                };
+                in_frame(&plane, along)
+            }
             D::Average { points } => {
                 let mut sum = [0.0; 3];
                 for p in points {
@@ -264,6 +404,16 @@ impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
             ..FeatureOutput::default()
         })
     }
+}
+
+/// The point `along` (x, y, z) from a frame's origin along its x and y axes
+/// and its normal.
+pub(crate) fn in_frame(frame: &DatumPlane, along: Vec3) -> Vec3 {
+    let in_plane = add(
+        add(frame.origin, scale(frame.x_axis, along[0])),
+        scale(frame.y_axis, along[1]),
+    );
+    add(in_plane, scale(frame.normal(), along[2]))
 }
 
 /// Where two lines meet, extended as far as needed.

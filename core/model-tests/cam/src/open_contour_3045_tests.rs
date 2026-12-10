@@ -308,3 +308,30 @@ fn two_open_edges_one_flipped_are_cut_each_on_its_own_side_as_their_arrows_say()
         "{operations}"
     );
 }
+
+#[test]
+fn an_entry_position_by_an_open_edge_is_not_used_and_said() {
+    // LK5a: an open outline starts at its end; the point changes nothing
+    // and Generate says why.
+    let mut doc = part();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "kind": {"type": "contour", "side": "outside"}, "tool": 1,
+            "inputs": [edge(RIGHT)], "depths": {"bottom": -10},
+            "tangential_extension": 5}}),
+    );
+    let without = generated_moves(&mut doc);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": 2, "changes": {
+            "entry_positions": [{"kind": "point", "at": {"point": [50, 15, 10]}}]}}),
+    );
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    assert_eq!(
+        generated["setups"][0]["operations"][0]["notes"],
+        json!(["Entry position not used: an open outline starts at its end."]),
+        "{generated}"
+    );
+    assert_eq!(generated_moves(&mut doc), without);
+}

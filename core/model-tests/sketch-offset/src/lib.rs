@@ -52,3 +52,7 @@ mod sketch_offset_tangent_3847_tests;
 // construction curves through every direction, rebuild, Undo and reopen
 // (mitcad#3835).
 mod sketch_offset_construction_3835_tests;
+// Offset's Constrain to Source and Geometry Type: curves unlinked from the
+// source in the same step and construction results, with every direction,
+// round corners and a derived offset (mitcad#3860).
+mod sketch_offset_kind_3860_tests;

@@ -15,11 +15,24 @@
 // the card's options (mitcad#2868). Every frame but a hole's or a shaft's
 // takes a flat face or a plane as any command does (the origin's planes,
 // shown during the command, among them); a foot not over a baseplate grid
-// stands there as a face frame.
+// stands there as a face frame. With Mount Frame left Automatic, a part
+// with a grid clicked on the edge side face of a part with a grid of its
+// pitch goes beside it by its facing edge frame (mitcad#3997: boards edge
+// to edge, fronts flush, on the clicked cell); the edge is highlighted.
+// On a grid a foot stands on, clicks choose several cells at once
+// (mitcad#3997): a click on a free cell adds it, a click on a chosen one
+// takes it out, a drag over a block of cells (the command's own, on the
+// grid's plane) and Fill Free Cells add the free cells the footprint fits
+// on, and Place makes them all in one undo step (GridCells.hpp); the cell
+// under the pointer shows where the next one would go, and before a click
+// the preview follows the pointer on the grid's plane whatever face is
+// under it. Shift + click still places one at once.
 #include "MountCommands.hpp"
 #include "framework/ModelMessages.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <exception>
 #include <functional>
 #include <optional>
@@ -31,6 +44,10 @@
 #include <QStringList>
 #include <QtLogging>
 
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRep_Builder.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS_Compound.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
@@ -46,6 +63,7 @@
 #include "../framework/ModelShapes.hpp"
 #include "../library/MountFrames.hpp"
 #include "CommandSupport.hpp"
+#include "GridCells.hpp"
 
 namespace mitcad {
 namespace {
@@ -57,6 +75,52 @@ const QString kToward = QStringLiteral("at_toward");
 // The active component's occurrence path from the root, kept as the
 // command starts ({path}): its own planes are Place On's.
 const QString kActive = QStringLiteral("at_active");
+// Mount Frame's first choice (mitcad#3997): the model chooses the frame,
+// the first one or, on a grid part's edge, the facing edge frame. No frame
+// can be named so (parentheses are no frame name's).
+const QString kAutoFrame = QStringLiteral("(auto)");
+// The face under the pointer before a click (mitcad#3997): kept with its
+// place ("at_hover_pick", as a pick's), and what that face is ({item,
+// edge: the plan's `edge` when it is an edge a grid component goes beside,
+// cell: the cell last previewed}).
+const QString kHover = QStringLiteral("at_hover");
+const QString kHoverEdge = QStringLiteral("at_hover_edge");
+// The new component's origins shown (mitcad#3997): off, a library
+// component's origin and mount frames are hidden in the design.
+const QString kShowOrigins = QStringLiteral("show_origins");
+// The cells chosen on a grid a foot stands on (mitcad#3997, several at
+// once): {"at": the pick's `mount.at` without where it was clicked (the
+// grid's component), "zones": the grid's `zones` as the model gave them
+// last (in the design), "cells": [[x, y], ...] the first cell of each
+// placement chosen, from 0, in the order chosen, "click": [x, y] the cell
+// the last click added (while it is the only one, that click places as
+// before)}. Empty: no grid chosen, Place On's pick places as before.
+const QString kCells = QStringLiteral("at_cells");
+// The grid the pointer was last over ({at, zones}, as kCells'): before a
+// click, a drag over it chooses its cells.
+const QString kGrid = QStringLiteral("at_grid");
+// A face under the pointer that places nothing ({item}, mitcad#3997): the
+// model was asked once, and the preview stays where it was shown last.
+const QString kHoverMiss = QStringLiteral("at_hover_miss");
+// The pointer over the grid of the chosen cells (mitcad#3997): {cell: the
+// first cell of the footprint a click there would add, or of the chosen
+// placement under it, fit: "fits", "taken", "overlaps", "outside",
+// "other_system" or "chosen"}; drawn over the view (viewZones), no preview.
+const QString kPointer = QStringLiteral("at_pointer");
+// A drag over the grid (mitcad#3997): {first, size} the block of cells
+// between the cell under the press and the cell under the pointer, drawn
+// over the view while the button is held.
+const QString kDrag = QStringLiteral("at_drag");
+// A Shift + click ({item}): it places its pick at once and leaves the
+// chosen cells as they are.
+const QString kOnce = QStringLiteral("at_once");
+// The hidden input the card's Fill Free Cells and Clear Cells set
+// ("fill", "clear"; their note row's actions, through
+// DocumentHost::chooseInCommand), and that note row.
+const QString kCellsAction = QStringLiteral("cells_action");
+const QString kCellsActions = QStringLiteral("cells_actions");
+
+using gridcells::Cell;
 
 // The active component: where insert_component puts the part. Its path
 // from the root ("" for the root), its placement in the design and name.
@@ -126,7 +190,7 @@ QJsonArray xyzJson(double x, double y, double z) { return QJsonArray{x, y, z}; }
 // The part's frames as the manifest lists them.
 QVector<MountFrameInfo> framesOf(const MountPart& part) { return mountFramesOf(part.frames); }
 
-// The frame chosen (the first when none is).
+// The frame chosen (the first when none is, or Automatic).
 MountFrameInfo chosenFrame(const MountPart& part, const CommandState& state) {
   const QVector<MountFrameInfo> frames = framesOf(part);
   for (const MountFrameInfo& frame : frames) {
@@ -137,8 +201,37 @@ MountFrameInfo chosenFrame(const MountPart& part, const CommandState& state) {
   return frames.isEmpty() ? MountFrameInfo() : frames.first();
 }
 
+// Whether the component has a grid frame (a board): Automatic may then
+// place it beside another by its edge frames (mitcad#3997).
+bool hasGrid(const MountPart& part) {
+  for (const MountFrameInfo& frame : framesOf(part)) {
+    if (frame.kind == QStringLiteral("grid")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A frame chosen by hand in Mount Frame (not Automatic): the placement
+// goes by it (mitcad#3997: no edge placement).
+bool frameByHand(const MountPart& part, const CommandState& state) {
+  const QString chosen = state.choice(kFrame);
+  if (chosen.isEmpty() || chosen == kAutoFrame) {
+    return false;
+  }
+  for (const MountFrameInfo& frame : framesOf(part)) {
+    if (frame.name == chosen) {
+      return true;
+    }
+  }
+  return false;
+}
+
 cmd::Choices frameChoices(const MountPart& part) {
   cmd::Choices choices;
+  if (!framesOf(part).isEmpty()) {
+    choices.append({kAutoFrame, QString::fromLatin1(QT_TRANSLATE_NOOP("Choice", "Automatic"))});
+  }
   for (const MountFrameInfo& frame : framesOf(part)) {
     choices.append({frame.name, mountFrameLabel(frame)});
   }
@@ -146,11 +239,13 @@ cmd::Choices frameChoices(const MountPart& part) {
 }
 
 // What a click takes for the frame chosen: an axis (a hole's round face or
-// rim, an axis) for a hole or shaft frame; else a plane as in any command (a
-// flat face, a construction or origin plane). A foot takes any face (a
-// baseplate's grid is under its cells' faces) and the active component's own
-// planes only: the frames of the parts already placed, joint origins that lie
-// in a grid's cells, leave the click to the face under them.
+// rim, an axis) for a hole or shaft frame; else a flat face, or a plane of
+// the active component itself (its origin's, construction planes). A foot
+// takes any face (a baseplate's grid is under its cells' faces). The frames
+// of the components already placed leave the click to the face under them:
+// joint origins that lie in a grid's cells, and a board's edge frames, which
+// lie in its side faces (mitcad#3997: a click there took the frame every
+// other time and laid the new board on it as on a plane).
 SelectFilter takesFor(const MountPart& part, const CommandState& state) {
   const QString kind = chosenFrame(part, state).kind;
   if (mountTakesAxes(kind)) {
@@ -165,21 +260,22 @@ bool takes(const MountPart& part, const SelectionItem& item, const CommandState&
     return item.kind == SelectKind::Axis || (item.kind == SelectKind::Edge && cmd::isCircular(item)) ||
            (item.kind == SelectKind::Face && cmd::isAxial(item));
   }
+  const bool ownPlane = item.kind == SelectKind::Plane &&
+                        item.occurrence == state.object(kActive).value(QStringLiteral("path")).toString();
   if (kind == QStringLiteral("foot")) {
-    return item.kind == SelectKind::Face ||
-           (item.kind == SelectKind::Plane &&
-            item.occurrence == state.object(kActive).value(QStringLiteral("path")).toString());
+    return item.kind == SelectKind::Face || ownPlane;
   }
-  return cmd::isPlanar(item);
+  return (item.kind == SelectKind::Face || ownPlane) && cmd::isPlanar(item);
 }
 
 // `mount.at` of the pick: the item's path from the active component, the
 // geometry, where it was clicked and the way towards the viewer then, both
 // in the active component's coordinates. None without a pick (a drop-in);
-// with `problem` set when the pick is not inside the active component.
+// with `problem` set when the pick is not inside the active component. The
+// face under the pointer before a click with `key` kHover (mitcad#3997).
 std::optional<QJsonObject> atOf(const MountPart& /*part*/, const CommandState& state, const CommandContext& context,
-                                QString& problem) {
-  const Selection& items = state.items(kAt);
+                                QString& problem, const QString& key = kAt) {
+  const Selection& items = state.items(key);
   if (items.isEmpty()) {
     return std::nullopt;
   }
@@ -195,11 +291,13 @@ std::optional<QJsonObject> atOf(const MountPart& /*part*/, const CommandState& s
     at.insert(QStringLiteral("occurrence"), *path);
   }
   const gp_Trsf back = active.world.Inverted();
-  if (const std::optional<gp_Pnt> point = build::pickPoint(kAt, state, context)) {
+  if (const std::optional<gp_Pnt> point = build::pickPoint(key, state, context)) {
     const gp_Pnt local = point->Transformed(back);
     at.insert(QStringLiteral("point"), xyzJson(local.X(), local.Y(), local.Z()));
   }
-  const QJsonObject toward = state.object(kToward);
+  // The way towards the viewer where it was clicked, or where the pointer
+  // is (mitcad#3997: a foot's cell is where that way meets the grid).
+  const QJsonObject toward = state.object(key == kAt ? kToward : key + QStringLiteral("_toward"));
   const QJsonArray xyz = toward.value(QStringLiteral("toward")).toArray();
   if (str(toward, "item") == item.logDescription() && xyz.size() == 3) {
     const gp_Vec way = gp_Vec(xyz[0].toDouble(), xyz[1].toDouble(), xyz[2].toDouble()).Transformed(back);
@@ -217,13 +315,19 @@ QJsonObject fieldsOf(const MountPart& part, const CommandState& state, const std
   if (!part.parameters.isEmpty()) {
     fields.insert(QStringLiteral("parameters"), part.parameters); // mitcad#810
   }
+  // Its origin and mount frames shown in the design (mitcad#3997); left
+  // out, the model hides a library component's.
+  if (state.checked(kShowOrigins)) {
+    fields.insert(QStringLiteral("show_origins"), true);
+  }
   if (!at) {
     return fields;
   }
   QJsonObject mount{{QStringLiteral("at"), *at}};
-  const MountFrameInfo frame = chosenFrame(part, state);
-  if (!frame.name.isEmpty()) {
-    mount.insert(QStringLiteral("frame"), frame.name);
+  // Automatic leaves the frame to the model (mitcad#3997): the first, or
+  // a grid part's facing edge frame on another's edge.
+  if (frameByHand(part, state)) {
+    mount.insert(QStringLiteral("frame"), state.choice(kFrame));
   }
   if (cmd::nonZero(state, QStringLiteral("rotate"))) {
     mount.insert(QStringLiteral("rotate"), state.expression(QStringLiteral("rotate")));
@@ -246,15 +350,45 @@ QString problemsOf(const QJsonObject& answer) {
   return texts.join(QLatin1Char(' '));
 }
 
+// The cells a foot takes, for people, counted from 1 (mitcad#3997; the
+// model counts from 0): "cell (3, 1)", "cells 3–4 of row 1", "cells 1–2 of
+// column 2", "cells (1, 1) to (2, 2)".
+QString gridCellsText(const QJsonValue& first, const QJsonValue& size) {
+  const QJsonArray cell = first.toArray();
+  const QJsonArray footprint = size.toArray();
+  const int x = cell.at(0).toInt() + 1;
+  const int y = cell.at(1).toInt() + 1;
+  const int w = std::max(1, footprint.at(0).toInt(1));
+  const int h = std::max(1, footprint.at(1).toInt(1));
+  const QString dash(QChar(0x2013));
+  if (w == 1 && h == 1) {
+    return QStringLiteral("cell (%1, %2)").arg(x).arg(y);
+  }
+  if (h == 1) {
+    return QStringLiteral("cells %1%2%3 of row %4").arg(x).arg(dash).arg(x + w - 1).arg(y);
+  }
+  if (w == 1) {
+    return QStringLiteral("cells %1%2%3 of column %4").arg(y).arg(dash).arg(y + h - 1).arg(x);
+  }
+  return QStringLiteral("cells (%1, %2) to (%3, %4)").arg(x).arg(y).arg(x + w - 1).arg(y + h - 1);
+}
+
 // Where a placement goes, for the panel and the log: "Baseplate:1, cells
-// (1, 0)" (`target.name`, a grid placement's cells).
+// 1–2 of row 1" (`target.name`, a grid placement's cells from 1), "Board:1,
+// edge RightEdge, cell 2 of 3" (an edge placement's target frame and the
+// cell along it, counted from 1, of the edge's cells; mitcad#3997).
 QString whereText(const QJsonObject& plan) {
   QString text = str(plan.value(QStringLiteral("target")).toObject(), "name");
   const QJsonObject grid = plan.value(QStringLiteral("grid")).toObject();
   if (!grid.isEmpty()) {
-    const QJsonArray covers = grid.value(QStringLiteral("covers")).toArray();
-    text += covers.size() == 1 ? QStringLiteral(", cell ") : QStringLiteral(", cells ");
-    text += mountCellsText(covers);
+    text += QStringLiteral(", ") +
+            gridCellsText(grid.value(QStringLiteral("cell")), grid.value(QStringLiteral("footprint")));
+  }
+  const QJsonObject edge = plan.value(QStringLiteral("edge")).toObject();
+  if (!edge.isEmpty()) {
+    const int cell = edge.value(QStringLiteral("cell")).toInt() + 1;
+    const int cells = edge.value(QStringLiteral("cells")).toInt();
+    text += QStringLiteral(", edge %1, cell %2 of %3").arg(str(edge, "frame")).arg(cell).arg(cells);
   }
   return text;
 }
@@ -276,6 +410,578 @@ std::vector<PreviewMarker> markersOf(const QJsonObject& report) {
 
 QString noPart() { return QObject::tr("Choose a component with mount frames in Insert from Library first."); }
 
+// A point of an answer ([x, y, z]) as a vector.
+gp_Vec vecOf(const QJsonValue& value) {
+  const QJsonArray xyz = value.toArray();
+  return xyz.size() == 3 ? gp_Vec(xyz[0].toDouble(), xyz[1].toDouble(), xyz[2].toDouble()) : gp_Vec();
+}
+
+// The cell of an edge (a plan's `edge`) under a point of the design: its
+// offset from the first cell's centre along the edge in whole pitches, kept
+// on the edge's cells (as the model counts it, mitcad#3997).
+int edgeCellAt(const QJsonObject& edge, const gp_Pnt& point) {
+  const gp_Vec start = vecOf(edge.value(QStringLiteral("start")));
+  gp_Vec along = vecOf(edge.value(QStringLiteral("along")));
+  const double pitch = edge.value(QStringLiteral("pitch")).toDouble();
+  const int cells = edge.value(QStringLiteral("cells")).toInt();
+  if (along.Magnitude() < 1e-12 || !(pitch > 0.0) || cells < 1) {
+    return edge.value(QStringLiteral("cell")).toInt();
+  }
+  along.Normalize();
+  const double offset = (gp_Vec(point.XYZ()) - start).Dot(along) / pitch;
+  const long cell = std::lround(offset);
+  return static_cast<int>(std::clamp<long>(cell, 0, cells - 1));
+}
+
+// The zones of an edge's cells over the view (mitcad#3997): each cell a
+// segment one pitch long along the edge at the front, its boundaries
+// across the face, in the inspection's target colour; the cell the
+// placement takes outlined in the hover colour.
+void addEdgeZones(Inspection& result, const QJsonObject& edge) {
+  const gp_Vec start = vecOf(edge.value(QStringLiteral("start")));
+  gp_Vec along = vecOf(edge.value(QStringLiteral("along")));
+  gp_Vec across = vecOf(edge.value(QStringLiteral("across")));
+  const double pitch = edge.value(QStringLiteral("pitch")).toDouble();
+  const int cells = edge.value(QStringLiteral("cells")).toInt();
+  const int chosen = edge.value(QStringLiteral("cell")).toInt();
+  if (along.Magnitude() < 1e-12 || across.Magnitude() < 1e-12 || !(pitch > 0.0) || cells < 1 || cells > 10000) {
+    return;
+  }
+  along.Normalize();
+  across.Normalize();
+  const double depth = pitch / 4.0; // a quarter cell across the face
+  const auto at = [&](double cell, double inward) {
+    return gp_Pnt((start + along * (cell * pitch) + across * inward).XYZ());
+  };
+  BRep_Builder builder;
+  TopoDS_Compound zones;
+  TopoDS_Compound current;
+  builder.MakeCompound(zones);
+  builder.MakeCompound(current);
+  for (int i = 0; i < cells; ++i) {
+    const double from = i - 0.5;
+    const double to = i + 0.5;
+    TopoDS_Compound& into = i == chosen ? current : zones;
+    builder.Add(into, BRepBuilderAPI_MakeEdge(at(from, 0.0), at(to, 0.0)).Edge());
+    builder.Add(into, BRepBuilderAPI_MakeEdge(at(from, 0.0), at(from, depth)).Edge());
+    builder.Add(into, BRepBuilderAPI_MakeEdge(at(to, 0.0), at(to, depth)).Edge());
+    if (i == chosen) {
+      builder.Add(into, BRepBuilderAPI_MakeEdge(at(from, depth), at(to, depth)).Edge());
+    }
+  }
+  result.coloredEdges.emplace_back(zones, ColorRole::PreviewTarget);
+  result.coloredEdges.emplace_back(current, ColorRole::Hover);
+}
+
+// A grid's frame of a `zones` answer (mitcad#3997): its origin and its unit
+// x, y and z; false when the answer has none.
+bool zonesFrame(const QJsonObject& zones, gp_Vec& origin, gp_Vec& x, gp_Vec& y, gp_Vec& z) {
+  origin = vecOf(zones.value(QStringLiteral("origin")));
+  x = vecOf(zones.value(QStringLiteral("x_axis")));
+  y = vecOf(zones.value(QStringLiteral("y_axis")));
+  z = vecOf(zones.value(QStringLiteral("z_axis")));
+  if (x.Magnitude() < 1e-12 || y.Magnitude() < 1e-12 || z.Magnitude() < 1e-12) {
+    return false;
+  }
+  x.Normalize();
+  y.Normalize();
+  z.Normalize();
+  return true;
+}
+
+// The first cell of a foot's footprint under the pointer (mitcad#3997), as
+// the model counts it: the pointer's way towards the viewer meets the
+// grid's plane, the footprint centred there, kept on the cells.
+QJsonArray gridCellAt(const QJsonObject& zones, gp_Pnt point, const std::optional<gp_Dir>& toward) {
+  gp_Vec origin, x, y, z;
+  const QJsonArray pitch = zones.value(QStringLiteral("pitch")).toArray();
+  const QJsonArray cells = zones.value(QStringLiteral("cells")).toArray();
+  const QJsonArray footprint = zones.value(QStringLiteral("footprint")).toArray();
+  if (!zonesFrame(zones, origin, x, y, z) || pitch.size() != 2 || cells.size() != 2 || footprint.size() != 2) {
+    return zones.value(QStringLiteral("cell")).toArray();
+  }
+  gp_Vec at(point.XYZ());
+  if (toward) {
+    const gp_Vec way(*toward);
+    const double across = way.Dot(z);
+    if (std::abs(across) > 1e-6) {
+      at += way * ((origin - at).Dot(z) / across);
+    }
+  }
+  const gp_Vec offset = at - origin;
+  const auto first = [](double along, double step, int size, int count) {
+    if (!(step > 0.0)) {
+      return 0;
+    }
+    const long cell = std::lround(along / step - size / 2.0);
+    return static_cast<int>(std::clamp<long>(cell, 0, std::max(0, count - size)));
+  };
+  return {first(offset.Dot(x), pitch.at(0).toDouble(), footprint.at(0).toInt(1), cells.at(0).toInt(1)),
+          first(offset.Dot(y), pitch.at(1).toDouble(), footprint.at(1).toInt(1), cells.at(1).toInt(1))};
+}
+
+// A grid's cells over the view while a foot is placed on it (mitcad#3997),
+// in the edge zones' style: every cell's outline on the grid's plane (dimmed
+// when the grid's system does not fit the foot), the taken cells crossed,
+// the cells the footprint would cover outlined in the hover colour, or in
+// the error colour when it does not fit there. With `chosen` (mitcad#3997:
+// several cells at once), the cells of each chosen placement (by its first
+// cell) outlined so instead, in the error colour those `refused` holds.
+void addGridZones(Inspection& result, const QJsonObject& zones, const std::vector<Cell>* chosen = nullptr,
+                  const std::vector<Cell>* refused = nullptr) {
+  gp_Vec origin, x, y, z;
+  const QJsonArray pitch = zones.value(QStringLiteral("pitch")).toArray();
+  const QJsonArray cells = zones.value(QStringLiteral("cells")).toArray();
+  const QJsonArray cell = zones.value(QStringLiteral("cell")).toArray();
+  const QJsonArray footprint = zones.value(QStringLiteral("footprint")).toArray();
+  if (!zonesFrame(zones, origin, x, y, z) || pitch.size() != 2 || cells.size() != 2 || cell.size() != 2 ||
+      footprint.size() != 2) {
+    return;
+  }
+  const double px = pitch.at(0).toDouble();
+  const double py = pitch.at(1).toDouble();
+  const int nx = cells.at(0).toInt();
+  const int ny = cells.at(1).toInt();
+  if (!(px > 0.0) || !(py > 0.0) || nx < 1 || ny < 1 || nx > 10000 || ny > 10000) {
+    return;
+  }
+  // A little above the cells, so that the lines are not lost in them.
+  const gp_Vec lift = z * (std::min(px, py) / 200.0);
+  const auto at = [&](double i, double j) { return gp_Pnt((origin + x * (i * px) + y * (j * py) + lift).XYZ()); };
+  BRep_Builder builder;
+  TopoDS_Compound grid;
+  TopoDS_Compound taken;
+  TopoDS_Compound wanted;
+  builder.MakeCompound(grid);
+  builder.MakeCompound(taken);
+  builder.MakeCompound(wanted);
+  for (int i = 0; i <= nx; ++i) {
+    builder.Add(grid, BRepBuilderAPI_MakeEdge(at(i, 0), at(i, ny)).Edge());
+  }
+  for (int j = 0; j <= ny; ++j) {
+    builder.Add(grid, BRepBuilderAPI_MakeEdge(at(0, j), at(nx, j)).Edge());
+  }
+  bool anyTaken = false;
+  for (const QJsonValue& value : zones.value(QStringLiteral("taken")).toArray()) {
+    const QJsonArray c = value.toArray();
+    if (c.size() != 2) {
+      continue;
+    }
+    const double i = c.at(0).toInt();
+    const double j = c.at(1).toInt();
+    builder.Add(taken, BRepBuilderAPI_MakeEdge(at(i, j), at(i + 1, j + 1)).Edge());
+    builder.Add(taken, BRepBuilderAPI_MakeEdge(at(i + 1, j), at(i, j + 1)).Edge());
+    anyTaken = true;
+  }
+  const auto outline = [&](TopoDS_Compound& into, double i0, double j0, double i1, double j1) {
+    builder.Add(into, BRepBuilderAPI_MakeEdge(at(i0, j0), at(i1, j0)).Edge());
+    builder.Add(into, BRepBuilderAPI_MakeEdge(at(i1, j0), at(i1, j1)).Edge());
+    builder.Add(into, BRepBuilderAPI_MakeEdge(at(i1, j1), at(i0, j1)).Edge());
+    builder.Add(into, BRepBuilderAPI_MakeEdge(at(i0, j1), at(i0, j0)).Edge());
+  };
+  const int wide = std::max(1, footprint.at(0).toInt(1));
+  const int high = std::max(1, footprint.at(1).toInt(1));
+  const bool fitsSystem = zones.value(QStringLiteral("fits_system")).toBool(true);
+  result.coloredEdges.emplace_back(grid, fitsSystem ? ColorRole::PreviewTarget : ColorRole::TextHidden);
+  if (anyTaken) {
+    result.coloredEdges.emplace_back(taken, ColorRole::DropRefused);
+  }
+  if (chosen == nullptr) {
+    const double i0 = cell.at(0).toInt();
+    const double j0 = cell.at(1).toInt();
+    outline(wanted, i0, j0, i0 + wide, j0 + high);
+    const bool fits = str(zones, "problem").isEmpty();
+    result.coloredEdges.emplace_back(wanted, fits ? ColorRole::Hover : ColorRole::ErrorBorder);
+    return;
+  }
+  TopoDS_Compound wrong;
+  builder.MakeCompound(wrong);
+  bool anyWanted = false;
+  bool anyWrong = false;
+  for (const Cell& first : *chosen) {
+    const bool bad = refused != nullptr && std::find(refused->begin(), refused->end(), first) != refused->end();
+    outline(bad ? wrong : wanted, first.x, first.y, first.x + wide, first.y + high);
+    if (bad) {
+      anyWrong = true;
+    } else {
+      anyWanted = true;
+    }
+  }
+  if (anyWanted) {
+    result.coloredEdges.emplace_back(wanted, ColorRole::Hover);
+  }
+  if (anyWrong) {
+    result.coloredEdges.emplace_back(wrong, ColorRole::ErrorBorder);
+  }
+}
+
+// The cells of a grid as JSON ([x, y], from 0) and back.
+Cell cellOf(const QJsonValue& value) {
+  const QJsonArray xy = value.toArray();
+  return {xy.at(0).toInt(), xy.at(1).toInt()};
+}
+
+QJsonArray cellJson(const Cell& cell) { return QJsonArray{cell.x, cell.y}; }
+
+std::vector<Cell> cellsOf(const QJsonValue& value) {
+  std::vector<Cell> cells;
+  for (const QJsonValue& entry : value.toArray()) {
+    if (entry.toArray().size() == 2) {
+      cells.push_back(cellOf(entry));
+    }
+  }
+  return cells;
+}
+
+QJsonArray cellsJson(const std::vector<Cell>& cells) {
+  QJsonArray out;
+  for (const Cell& cell : cells) {
+    out.append(cellJson(cell));
+  }
+  return out;
+}
+
+// A grid of a `zones` answer, for the chosen cells (mitcad#3997): its frame
+// in the design, its pitch and cells, the footprint as turned and the cells
+// taken; `ok` false when the answer has no grid.
+struct GridOf {
+  bool ok = false;
+  gp_Vec origin;
+  gp_Vec x;
+  gp_Vec y;
+  gp_Vec z;
+  gridcells::Point pitch;
+  Cell cells;
+  Cell footprint{1, 1};
+  std::vector<Cell> taken;
+};
+
+GridOf gridOf(const QJsonObject& zones) {
+  GridOf grid;
+  const QJsonArray pitch = zones.value(QStringLiteral("pitch")).toArray();
+  const QJsonArray cells = zones.value(QStringLiteral("cells")).toArray();
+  const QJsonArray footprint = zones.value(QStringLiteral("footprint")).toArray();
+  if (!zonesFrame(zones, grid.origin, grid.x, grid.y, grid.z) || pitch.size() != 2 || cells.size() != 2 ||
+      footprint.size() != 2) {
+    return grid;
+  }
+  grid.pitch = {pitch.at(0).toDouble(), pitch.at(1).toDouble()};
+  grid.cells = {cells.at(0).toInt(), cells.at(1).toInt()};
+  grid.footprint = {std::max(1, footprint.at(0).toInt(1)), std::max(1, footprint.at(1).toInt(1))};
+  grid.taken = cellsOf(zones.value(QStringLiteral("taken")));
+  grid.ok = grid.pitch.x > 0.0 && grid.pitch.y > 0.0 && grid.cells.x >= 1 && grid.cells.y >= 1;
+  return grid;
+}
+
+// Where a point of the design lies on the grid's plane, in mm along its x
+// and y from its origin, moved along `toward` onto the plane first.
+gridcells::Point onGridPlane(const GridOf& grid, const gp_Pnt& point, const std::optional<gp_Dir>& toward) {
+  gp_Vec at(point.XYZ());
+  if (toward) {
+    const gp_Vec way(*toward);
+    const double across = way.Dot(grid.z);
+    if (std::abs(across) > 1e-6) {
+      at += way * ((grid.origin - at).Dot(grid.z) / across);
+    }
+  }
+  const gp_Vec offset = at - grid.origin;
+  return {offset.Dot(grid.x), offset.Dot(grid.y)};
+}
+
+// `mount.at` of a placement on the cells from `first` (mitcad#3997): the
+// grid's component as `base` names it, aimed at the middle of the
+// footprint on the grid's plane, its way towards the viewer the grid's z,
+// in the active component's coordinates.
+QJsonObject cellAt(const QJsonObject& base, const GridOf& grid, const Cell& first, const Active& active) {
+  const gridcells::Point middle = gridcells::blockMiddle(first, grid.footprint, grid.pitch);
+  const gp_Trsf back = active.world.Inverted();
+  const gp_Pnt local = gp_Pnt((grid.origin + grid.x * middle.x + grid.y * middle.y).XYZ()).Transformed(back);
+  const gp_Vec way = grid.z.Transformed(back);
+  QJsonObject at = base;
+  at.insert(QStringLiteral("point"), xyzJson(local.X(), local.Y(), local.Z()));
+  at.insert(QStringLiteral("toward"), xyzJson(way.X(), way.Y(), way.Z()));
+  return at;
+}
+
+// Whether two `zones` answers are of one grid: its frame, pitch and cells.
+bool sameGrid(const QJsonObject& a, const QJsonObject& b) {
+  const GridOf one = gridOf(a);
+  const GridOf two = gridOf(b);
+  return one.ok && two.ok && (one.origin - two.origin).Magnitude() < 1e-6 && (one.x - two.x).Magnitude() < 1e-9 &&
+         (one.y - two.y).Magnitude() < 1e-9 && one.cells == two.cells &&
+         std::abs(one.pitch.x - two.pitch.x) < 1e-9 && std::abs(one.pitch.y - two.pitch.y) < 1e-9;
+}
+
+// A pick's `mount.at` without where it was clicked: the grid's component.
+QJsonObject baseOf(QJsonObject at) {
+  at.remove(QStringLiteral("point"));
+  at.remove(QStringLiteral("toward"));
+  return at;
+}
+
+std::vector<Cell> chosenCells(const CommandState& state) {
+  return cellsOf(state.object(kCells).value(QStringLiteral("cells")));
+}
+
+// Why the chosen placements cannot be placed, in words, the cells counted
+// from 1 (mitcad#3997); empty when they can.
+QString cellProblemsText(const gridcells::Problems& problems) {
+  QStringList texts;
+  if (!problems.overlapping.empty()) {
+    texts << QObject::tr("The chosen cells %1 overlap each other: click one of them to take it out.")
+                 .arg(gridcells::listText(problems.overlapping));
+  }
+  if (!problems.onTaken.empty()) {
+    texts << QObject::tr("The chosen cells %1 cover cells that are taken.").arg(gridcells::listText(problems.onTaken));
+  }
+  if (!problems.outside.empty()) {
+    texts << QObject::tr("At the chosen cells %1 the component does not fit on the grid.")
+                 .arg(gridcells::listText(problems.outside));
+  }
+  return texts.join(QLatin1Char(' '));
+}
+
+QString noCells() {
+  return QObject::tr("No cells chosen: click free cells of the grid, drag over a block of them or press Fill Free "
+                     "Cells.");
+}
+
+// The pointer's face before a click, when the preview follows it there
+// (mitcad#3997): an edge a grid component goes beside, or a grid a foot
+// stands on.
+bool hoverShows(const CommandState& state) {
+  const Selection& hovered = state.items(kHover);
+  const QJsonObject known = state.object(kHoverEdge);
+  return state.items(kAt).isEmpty() && !hovered.isEmpty() && str(known, "item") == hovered.first().logDescription() &&
+         (!known.value(QStringLiteral("edge")).toObject().isEmpty() ||
+          !known.value(QStringLiteral("zones")).toObject().isEmpty());
+}
+
+// The answer of a placement at the face under the pointer: its `edge`
+// when that is an edge a grid component goes beside (and the placement
+// fits), its `zones` when it is a grid a foot is placed on (fitting or not).
+QJsonObject hoverAnswerOf(const MountPart& part, const CommandState& state, const CommandContext& context) {
+  QString problem;
+  const std::optional<QJsonObject> at = atOf(part, state, context, problem, kHover);
+  if (!at) {
+    return {};
+  }
+  QJsonObject request = fieldsOf(part, state, at);
+  request.insert(QStringLiteral("query"), QStringLiteral("mount_preview"));
+  QJsonObject out;
+  try {
+    const QJsonObject answer = context.queryObject(request);
+    if (answer.value(QStringLiteral("problems")).toArray().isEmpty()) {
+      out.insert(QStringLiteral("edge"), answer.value(QStringLiteral("edge")).toObject());
+    }
+    out.insert(QStringLiteral("zones"), answer.value(QStringLiteral("zones")).toObject());
+  } catch (const std::exception&) {
+  }
+  return out;
+}
+
+// A point of the grid's plane in the design, from its place along the
+// grid's x and y.
+gp_Pnt gridPoint(const GridOf& grid, const gridcells::Point& on) {
+  return gp_Pnt((grid.origin + grid.x * on.x + grid.y * on.y).XYZ());
+}
+
+// The grid's plane (in the design) as a plane for the view's pointer.
+gp_Ax3 gridPlane(const GridOf& grid) {
+  return gp_Ax3(gp_Pnt(grid.origin.XYZ()), gp_Dir(grid.z), gp_Dir(grid.x));
+}
+
+// The grid the pointer and a drag work on (mitcad#3997): that of the chosen
+// cells, else the one the pointer was last over ({at, zones}, and the
+// chosen "cells" with the first); empty when the frame is no foot.
+QJsonObject workGrid(const MountPart& part, const CommandState& state) {
+  if (part.library.isEmpty() || chosenFrame(part, state).kind != QStringLiteral("foot")) {
+    return {};
+  }
+  const QJsonObject cells = state.object(kCells);
+  if (!cells.value(QStringLiteral("zones")).toObject().isEmpty()) {
+    return cells;
+  }
+  return state.object(kGrid);
+}
+
+// Before a click, the preview following the pointer over the grid it
+// shows (mitcad#3997): the pointer's place on the grid's plane (`onPlane`,
+// in the design) is the hover's point, the face the pointer first came onto
+// is kept (the model is not asked again within the grid, whatever face of
+// its tiles or of a component on it is under the pointer, or none: a gap, a
+// hole); off the grid it stays where it was. True when the cell under it
+// changed, so that the preview is computed again.
+bool followGrid(CommandState& state, const CommandContext& context, const gp_Pnt& onPlane) {
+  QJsonObject known = state.object(kHoverEdge);
+  const QJsonObject zones = known.value(QStringLiteral("zones")).toObject();
+  const GridOf grid = gridOf(zones);
+  const Selection& hovered = state.items(kHover);
+  if (!grid.ok || hovered.isEmpty() ||
+      !gridcells::cellOn(onGridPlane(grid, onPlane, std::nullopt), grid.pitch, grid.cells)) {
+    return false;
+  }
+  const QString described = hovered.first().logDescription();
+  state.setObject(kHover + QStringLiteral("_pick"),
+                  {{QStringLiteral("item"), described},
+                   {QStringLiteral("point"), xyzJson(onPlane.X(), onPlane.Y(), onPlane.Z())}});
+  const std::optional<gp_Dir> toward = context.towardViewer(onPlane);
+  if (toward) {
+    state.setObject(kHover + QStringLiteral("_toward"),
+                    {{QStringLiteral("item"), described},
+                     {QStringLiteral("toward"), xyzJson(toward->X(), toward->Y(), toward->Z())}});
+  }
+  const QJsonArray cell = gridCellAt(zones, onPlane, toward);
+  if (cell == known.value(QStringLiteral("cell")).toArray()) {
+    return false;
+  }
+  known.insert(QStringLiteral("cell"), cell);
+  state.setObject(kHoverEdge, known);
+  return true;
+}
+
+// The pointer moved over `item` (mitcad#3997): before a click, the preview
+// follows it cell by cell over an edge a grid component goes beside (Mount
+// Frame on Automatic, a component with a grid, no Rotate or Flip) and over
+// a grid a foot stands on (its cells drawn, the footprint under the
+// pointer's way to the grid's plane, the reason when it does not fit):
+// true when the cell (or the face) changed, so that the preview is
+// computed again; one model question when the pointer comes onto a face,
+// the cells from the edge's or the grid's place after that. Once it shows
+// a place, it stays there while the pointer is over no face (an edge, a
+// gap, off the bodies) or over a face that places nothing, until another
+// face places; over the grid it shows, any face is the grid's.
+bool hoverPlacement(const MountPart& part, const SelectionItem& item, CommandState& state,
+                    const CommandContext& context) {
+  const bool had = hoverShows(state);
+  const auto clear = [&state, had] {
+    if (!state.items(kHover).isEmpty() || !state.object(kHoverEdge).isEmpty() ||
+        !state.object(kHoverMiss).isEmpty()) {
+      state.setItems(kHover, {});
+      state.setObject(kHover + QStringLiteral("_pick"), {});
+      state.setObject(kHover + QStringLiteral("_toward"), {});
+      state.setObject(kHoverEdge, {});
+      state.setObject(kHoverMiss, {});
+    }
+    return had;
+  };
+  const bool edgeMode = hasGrid(part) && !frameByHand(part, state) && !state.checked(QStringLiteral("flip")) &&
+                        !cmd::nonZero(state, QStringLiteral("rotate"));
+  const bool foot = chosenFrame(part, state).kind == QStringLiteral("foot");
+  // Cells chosen on a grid (mitcad#3997): the preview shows them, the
+  // pointer's cell is drawn over them (pointerOverCells).
+  if (part.library.isEmpty() || !state.items(kAt).isEmpty() || !(edgeMode || foot) ||
+      !state.object(kCells).isEmpty()) {
+    return clear();
+  }
+  const bool edges = edgeMode && cmd::isPlanar(item);
+  // No face that may place under the pointer: what is shown stays.
+  if (!item.isValid() || item.kind != SelectKind::Face || !item.at || !(edges || foot)) {
+    return false;
+  }
+  const QString described = item.logDescription();
+  const QJsonArray xyz = build::pickRecord(item, context).value(QStringLiteral("point")).toArray();
+  const std::optional<gp_Pnt> point =
+      xyz.size() == 3 ? std::optional<gp_Pnt>(gp_Pnt(xyz[0].toDouble(), xyz[1].toDouble(), xyz[2].toDouble()))
+                      : std::nullopt;
+  const std::optional<gp_Dir> toward = point ? context.towardViewer(*point) : std::nullopt;
+  QJsonObject known = state.object(kHoverEdge);
+  // Over the grid the preview follows already: the cell where the
+  // pointer's way meets the grid's plane, without asking the model again.
+  if (had && foot && point) {
+    const GridOf grid = gridOf(known.value(QStringLiteral("zones")).toObject());
+    if (grid.ok) {
+      const gridcells::Point on = onGridPlane(grid, *point, toward);
+      if (gridcells::cellOn(on, grid.pitch, grid.cells)) {
+        return followGrid(state, context, gridPoint(grid, on));
+      }
+    }
+  }
+  // A face asked about already that places nothing: as it was.
+  if (had && str(state.object(kHoverMiss), "item") == described) {
+    return false;
+  }
+  if (str(known, "item") != described) {
+    // Asked about this face, what is shown kept until it answers a place.
+    CommandState probe = state;
+    probe.setItems(kHover, {item});
+    build::recordPick(kHover, item, probe, context);
+    probe.setObject(kHover + QStringLiteral("_toward"), {});
+    if (toward) {
+      probe.setObject(kHover + QStringLiteral("_toward"),
+                      {{QStringLiteral("item"), described},
+                       {QStringLiteral("toward"), xyzJson(toward->X(), toward->Y(), toward->Z())}});
+    }
+    const QJsonObject answer = hoverAnswerOf(part, probe, context);
+    const QJsonObject edge = answer.value(QStringLiteral("edge")).toObject();
+    const QJsonObject zones = answer.value(QStringLiteral("zones")).toObject();
+    if (had && edge.isEmpty() && zones.isEmpty()) {
+      state.setObject(kHoverMiss, {{QStringLiteral("item"), described}});
+      qDebug().noquote() << QStringLiteral("Place Component pointer on a face that places nothing: the preview stays");
+      return false;
+    }
+    state.setItems(kHover, {item});
+    state.setObject(kHover + QStringLiteral("_pick"), probe.object(kHover + QStringLiteral("_pick")));
+    state.setObject(kHover + QStringLiteral("_toward"), probe.object(kHover + QStringLiteral("_toward")));
+    state.setObject(kHoverMiss, {});
+    QJsonObject entry{{QStringLiteral("item"), described}, {QStringLiteral("edge"), edge},
+                      {QStringLiteral("zones"), zones}};
+    if (!edge.isEmpty()) {
+      entry.insert(QStringLiteral("cell"), edge.value(QStringLiteral("cell")).toInt());
+      qDebug().noquote() << QStringLiteral("Place Component pointer on edge %1 of %2 cells")
+                                .arg(str(edge, "frame"))
+                                .arg(edge.value(QStringLiteral("cells")).toInt());
+    } else if (!zones.isEmpty()) {
+      entry.insert(QStringLiteral("cell"), zones.value(QStringLiteral("cell")));
+      // The grid a drag before a click chooses cells on (mitcad#3997),
+      // kept when the pointer leaves it.
+      QString problem;
+      if (const std::optional<QJsonObject> at = atOf(part, state, context, problem, kHover)) {
+        state.setObject(kGrid, {{QStringLiteral("at"), baseOf(*at)}, {QStringLiteral("zones"), zones}});
+      }
+      const QJsonArray cells = zones.value(QStringLiteral("cells")).toArray();
+      qDebug().noquote() << QStringLiteral("Place Component pointer on a grid of %1 x %2 cells")
+                                .arg(cells.at(0).toInt())
+                                .arg(cells.at(1).toInt());
+    }
+    state.setObject(kHoverEdge, entry);
+    return !edge.isEmpty() || !zones.isEmpty() || had;
+  }
+  // The same face: its cell from the edge's or the grid's place.
+  state.setItems(kHover, {item});
+  build::recordPick(kHover, item, state, context);
+  if (toward) {
+    state.setObject(kHover + QStringLiteral("_toward"),
+                    {{QStringLiteral("item"), described},
+                     {QStringLiteral("toward"), xyzJson(toward->X(), toward->Y(), toward->Z())}});
+  }
+  if (!point) {
+    return false;
+  }
+  const QJsonObject edge = known.value(QStringLiteral("edge")).toObject();
+  const QJsonObject zones = known.value(QStringLiteral("zones")).toObject();
+  QJsonValue cell;
+  if (!edge.isEmpty()) {
+    cell = edgeCellAt(edge, *point);
+  } else if (!zones.isEmpty()) {
+    cell = gridCellAt(zones, *point, toward);
+  } else {
+    return false;
+  }
+  // An edge's cell is a number, a grid's its first cell's two.
+  const auto key = [](const QJsonValue& value) {
+    const QJsonArray pair = value.toArray();
+    return value.isArray() ? QStringLiteral("%1,%2").arg(pair.at(0).toInt()).arg(pair.at(1).toInt())
+                           : QString::number(value.toInt());
+  };
+  if (key(cell) == key(known.value(QStringLiteral("cell")))) {
+    return false;
+  }
+  known.insert(QStringLiteral("cell"), cell);
+  state.setObject(kHoverEdge, known);
+  return true;
+}
+
 // The options it goes in with (mitcad#2778: the card's), for the log:
 // "Size = 'double' (row Double)", "none (no row)".
 QString optionsText(const MountPart& part) {
@@ -288,17 +994,567 @@ QString optionsText(const MountPart& part) {
                                        row.isEmpty() ? QStringLiteral("no row") : QStringLiteral("row %1").arg(row));
 }
 
+// A Shift + click that places its pick at once (mitcad#3997): the chosen
+// cells are left for later.
+bool placesOnce(const CommandState& state) {
+  const Selection& items = state.items(kAt);
+  return !items.isEmpty() && str(state.object(kOnce), "item") == items.first().logDescription();
+}
+
+// Whether the card shows the chosen cells (mitcad#3997): a foot on a grid
+// that was clicked, or chosen on with a rectangle.
+bool cellsShown(const MountPart& part, const CommandState& state) {
+  return !part.library.isEmpty() && chosenFrame(part, state).kind == QStringLiteral("foot") &&
+         !state.object(kCells).value(QStringLiteral("zones")).toObject().isEmpty();
+}
+
+// Whether the chosen cells place (mitcad#3997): not for a Shift + click,
+// nor while the only cell is the one Place On's click chose, which places
+// by that click as before.
+bool byCells(const MountPart& part, const CommandState& state) {
+  if (!cellsShown(part, state) || placesOnce(state)) {
+    return false;
+  }
+  const QJsonObject cells = state.object(kCells);
+  const std::vector<Cell> chosen = cellsOf(cells.value(QStringLiteral("cells")));
+  const QJsonValue click = cells.value(QStringLiteral("click"));
+  return !(chosen.size() == 1 && !state.items(kAt).isEmpty() && click.isArray() && cellOf(click) == chosen.front());
+}
+
+// The model's answer for a placement on the cells from `first`
+// (`mount_preview`); empty when it cannot answer.
+QJsonObject cellAnswer(const MountPart& part, const CommandState& state, const CommandContext& context,
+                       const QJsonObject& base, const GridOf& grid, const Cell& first, const Active& active) {
+  QJsonObject request = fieldsOf(part, state, cellAt(base, grid, first, active));
+  request.insert(QStringLiteral("query"), QStringLiteral("mount_preview"));
+  try {
+    return context.queryObject(request);
+  } catch (const std::exception&) {
+    return {};
+  }
+}
+
+// The grid of the chosen cells as the model gives it now (mitcad#3997: the
+// footprint as Rotate and the options turn it, the cells taken), asked for
+// a placement on the first chosen cell (none: the grid's first cell): its
+// answer, the grid in `grid` (left as it was without one).
+QJsonObject freshGrid(const MountPart& part, const CommandState& state, const CommandContext& context,
+                      const QJsonObject& base, GridOf& grid, const std::vector<Cell>& chosen, const Active& active) {
+  const Cell first = chosen.empty() ? Cell{0, 0} : chosen.front();
+  QJsonObject answer = cellAnswer(part, state, context, base, grid, first, active);
+  GridOf now = gridOf(answer.value(QStringLiteral("zones")).toObject());
+  if (now.ok && now.footprint != grid.footprint) {
+    // Turned since: aimed again at the middle of the footprint as it is.
+    answer = cellAnswer(part, state, context, base, now, first, active);
+    const GridOf again = gridOf(answer.value(QStringLiteral("zones")).toObject());
+    if (again.ok) {
+      now = again;
+    }
+  }
+  if (now.ok) {
+    grid = now;
+  }
+  return answer;
+}
+
+// A click on Place On (mitcad#3997): on a grid a foot stands on, the cells
+// under it chosen, or taken out when they are a chosen placement's (the
+// cell under the click in it); a Shift + click places its pick at once and
+// leaves the chosen cells; any other pick leaves the grid and places as
+// before.
+void pickCells(const MountPart& part, const SelectionItem& item, CommandState& state, const CommandContext& context) {
+  const Qt::KeyboardModifiers keys = context.pointerModifiers();
+  if (keys.testFlag(Qt::ShiftModifier) && !keys.testFlag(Qt::ControlModifier)) {
+    state.setObject(kOnce, {{QStringLiteral("item"), item.logDescription()}});
+    return;
+  }
+  state.setObject(kOnce, {});
+  QJsonObject zones;
+  QString problem;
+  std::optional<QJsonObject> at;
+  if (!part.library.isEmpty()) {
+    at = atOf(part, state, context, problem);
+  }
+  if (at && chosenFrame(part, state).kind == QStringLiteral("foot")) {
+    QJsonObject request = fieldsOf(part, state, at);
+    request.insert(QStringLiteral("query"), QStringLiteral("mount_preview"));
+    try {
+      zones = context.queryObject(request).value(QStringLiteral("zones")).toObject();
+    } catch (const std::exception&) {
+    }
+  }
+  const GridOf grid = gridOf(zones);
+  if (!at || !grid.ok) {
+    if (!state.object(kCells).isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Place Component cells: none, the pick is no grid's");
+    }
+    state.setObject(kCells, {});
+    return;
+  }
+  const QJsonObject cells = state.object(kCells);
+  std::vector<Cell> chosen;
+  if (sameGrid(cells.value(QStringLiteral("zones")).toObject(), zones)) {
+    chosen = cellsOf(cells.value(QStringLiteral("cells")));
+    // The last click's cells, alone and refused there, give way to this
+    // click, as one click's pick to the next always did.
+    const QJsonValue click = cells.value(QStringLiteral("click"));
+    if (cells.value(QStringLiteral("refused")).toBool() && chosen.size() == 1 && click.isArray() &&
+        cellOf(click) == chosen.front()) {
+      chosen.clear();
+    }
+  }
+  const Cell first = cellOf(zones.value(QStringLiteral("cell")));
+  Cell under = first;
+  if (const std::optional<gp_Pnt> point = build::pickPoint(kAt, state, context)) {
+    under = gridcells::cellUnder(onGridPlane(grid, *point, context.towardViewer(*point)), grid.pitch, grid.cells);
+  }
+  // Why the footprint does not fit where the click is (a taken cell, too
+  // tall, another system): with other cells chosen, those cells are not
+  // added and the card says why; alone, the click shows it as before.
+  const QString refusal = str(zones, "problem");
+  const bool onChosen = std::any_of(chosen.begin(), chosen.end(), [&](const Cell& placed) {
+    return gridcells::inBlock(placed, grid.footprint, under);
+  });
+  const bool refusedHere = !refusal.isEmpty() && !onChosen && !chosen.empty();
+  const bool added = !refusedHere && gridcells::toggle(chosen, grid.footprint, under, first);
+  const QJsonObject base = baseOf(*at);
+  QJsonObject next{{QStringLiteral("at"), base},
+                   {QStringLiteral("zones"), zones},
+                   {QStringLiteral("cells"), cellsJson(chosen)},
+                   {QStringLiteral("click"), added ? QJsonValue(cellJson(first)) : QJsonValue()},
+                   {QStringLiteral("refused"), added && !refusal.isEmpty()}};
+  if (refusedHere) {
+    next.insert(QStringLiteral("note"), mitcad::modelMessage(refusal));
+  }
+  state.setObject(kCells, next);
+  state.setObject(kGrid, {{QStringLiteral("at"), base}, {QStringLiteral("zones"), zones}});
+  state.setObject(kPointer, {}); // the next move tells the pointer's cell again
+  if (refusedHere) {
+    qInfo().noquote() << QStringLiteral("Place Component cells: not added (%1, %2): %3; %4 chosen: %5")
+                             .arg(first.x + 1)
+                             .arg(first.y + 1)
+                             .arg(refusal)
+                             .arg(static_cast<int>(chosen.size()))
+                             .arg(gridcells::listText(chosen, 1000));
+    return;
+  }
+  const Cell shown = added ? first : under;
+  qInfo().noquote() << QStringLiteral("Place Component cells: %1 (%2, %3); %4 chosen: %5")
+                           .arg(added ? QStringLiteral("added") : QStringLiteral("took out the cells over"))
+                           .arg(shown.x + 1)
+                           .arg(shown.y + 1)
+                           .arg(static_cast<int>(chosen.size()))
+                           .arg(gridcells::listText(chosen, 1000));
+}
+
+// The cells of a grid that may be chosen (an empty function: all; a
+// rectangle's: those inside it), or none when that cannot be told.
+using CellsAllowed = std::function<std::optional<std::function<bool(Cell)>>(const GridOf&)>;
+
+// Adds to the chosen cells the free ones `allowedOn` gives where the
+// footprint fits (all of them for Fill Free Cells, those of the block a
+// drag held), in rows from the first cell (mitcad#3997), on the grid the
+// cells are chosen on or else on `otherwise` ({at, zones}: the one the
+// pointer was last over); false when there is no grid.
+bool addFreeCells(const MountPart& part, CommandState& state, const CommandContext& context,
+                  const QJsonObject& otherwise, const CellsAllowed& allowedOn, const QString& how) {
+  if (part.library.isEmpty() || chosenFrame(part, state).kind != QStringLiteral("foot")) {
+    return false;
+  }
+  const QJsonObject cells = state.object(kCells);
+  const bool chosenThere = !cells.value(QStringLiteral("zones")).toObject().isEmpty();
+  const QJsonObject from = chosenThere ? cells : otherwise;
+  const QJsonObject base = from.value(QStringLiteral("at")).toObject();
+  GridOf grid = gridOf(from.value(QStringLiteral("zones")).toObject());
+  if (base.isEmpty() || !grid.ok) {
+    return false;
+  }
+  std::vector<Cell> chosen = chosenThere ? cellsOf(cells.value(QStringLiteral("cells"))) : std::vector<Cell>();
+  const QJsonObject answer = freshGrid(part, state, context, base, grid, chosen, activeOf(context));
+  const std::optional<std::function<bool(Cell)>> allowed = allowedOn(grid);
+  if (!allowed) {
+    return false;
+  }
+  const std::vector<Cell> added = gridcells::pack(chosen, grid.footprint, grid.cells, grid.taken, *allowed);
+  if (added.empty() && !chosenThere) {
+    // Nothing free inside it, no cells chosen before: as it was.
+    qInfo().noquote() << QStringLiteral("Place Component cells: %1 chose none").arg(how);
+    return true;
+  }
+  state.setObject(kPointer, {});
+  const QJsonObject zones = answer.value(QStringLiteral("zones")).toObject();
+  const QJsonValue zonesNow = zones.isEmpty() ? from.value(QStringLiteral("zones")) : QJsonValue(zones);
+  state.setObject(kCells, {{QStringLiteral("at"), base},
+                           {QStringLiteral("zones"), zonesNow},
+                           {QStringLiteral("cells"), cellsJson(chosen)},
+                           {QStringLiteral("click"), QJsonValue()}});
+  qInfo().noquote() << QStringLiteral("Place Component cells: %1 chose %2 more; %3 chosen: %4")
+                           .arg(how)
+                           .arg(static_cast<int>(added.size()))
+                           .arg(static_cast<int>(chosen.size()))
+                           .arg(gridcells::listText(chosen, 1000));
+  return true;
+}
+
+// The block of cells a drag on `grid` holds (mitcad#3997): from the cell
+// under the press (`from`, which must be on the grid) to the cell under the
+// pointer (`to`, kept on the grid), both points on the grid's plane.
+std::optional<gridcells::Block> dragBlock(const GridOf& grid, const gp_Pnt& from, const gp_Pnt& to) {
+  if (!grid.ok) {
+    return std::nullopt;
+  }
+  const std::optional<Cell> pressed = gridcells::cellOn(onGridPlane(grid, from, std::nullopt), grid.pitch, grid.cells);
+  if (!pressed) {
+    return std::nullopt;
+  }
+  return gridcells::between(*pressed,
+                            gridcells::cellUnder(onGridPlane(grid, to, std::nullopt), grid.pitch, grid.cells));
+}
+
+// A left drag over the grid placing by a foot (mitcad#3997,
+// CommandDef::planeDragged): a press on the grid takes it; while it moves,
+// the block of cells between the cell under the press and the cell under
+// the pointer is drawn over the grid (viewZones: the placements it would
+// add, the cells where the footprint cannot go), with no model question;
+// let go, the free cells of the block where the footprint fits are added to
+// the chosen ones, in rows from its first cell; cut off, nothing.
+bool dragCells(const MountPart& part, const gp_Pnt& from, const gp_Pnt& to, PlaneDragPhase phase,
+               CommandState& state, const CommandContext& context) {
+  const GridOf grid = gridOf(workGrid(part, state).value(QStringLiteral("zones")).toObject());
+  const std::optional<gridcells::Block> block = dragBlock(grid, from, to);
+  switch (phase) {
+  case PlaneDragPhase::Pressed:
+    return block.has_value();
+  case PlaneDragPhase::Cancelled:
+    if (!state.object(kDrag).isEmpty()) {
+      state.setObject(kDrag, {});
+      qInfo().noquote() << QStringLiteral("Place Component drag: dropped, no cells chosen");
+    }
+    return false;
+  case PlaneDragPhase::Moved: {
+    if (!block) {
+      return false;
+    }
+    const QJsonObject next{{QStringLiteral("first"), cellJson(block->first)},
+                           {QStringLiteral("size"), cellJson(block->size)}};
+    if (next == state.object(kDrag)) {
+      return false;
+    }
+    state.setObject(kDrag, next);
+    state.setObject(kPointer, {});
+    qDebug().noquote() << QStringLiteral("Place Component drag over cells (%1, %2) to (%3, %4)")
+                              .arg(block->first.x + 1)
+                              .arg(block->first.y + 1)
+                              .arg(block->first.x + block->size.x)
+                              .arg(block->first.y + block->size.y);
+    return true;
+  }
+  case PlaneDragPhase::Finished:
+    break;
+  }
+  state.setObject(kDrag, {});
+  if (!block) {
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("Place Component drag: cells (%1, %2) to (%3, %4), a block of %5 x %6 cells")
+                           .arg(block->first.x + 1)
+                           .arg(block->first.y + 1)
+                           .arg(block->first.x + block->size.x)
+                           .arg(block->first.y + block->size.y)
+                           .arg(block->size.x)
+                           .arg(block->size.y);
+  // On the grid as the model gives it now (the same cells and pitch).
+  return addFreeCells(
+      part, state, context, state.object(kGrid),
+      [from, to](const GridOf& now) -> std::optional<std::function<bool(Cell)>> {
+        const std::optional<gridcells::Block> held = dragBlock(now, from, to);
+        if (!held) {
+          return std::nullopt;
+        }
+        const gridcells::Block area = *held;
+        return std::function<bool(Cell)>(
+            [area](Cell cell) { return gridcells::inBlock(area.first, area.size, cell); });
+      },
+      QStringLiteral("a rectangle"));
+}
+
+// The pointer over the grid of the chosen cells (mitcad#3997): where a
+// click would add the footprint (centred at the pointer, as the model
+// takes a click), whether it fits there, or the chosen placement a click
+// would take out; drawn over the view (viewZones), no preview, no model
+// question. Logged when it changes.
+void pointerOverCells(const std::optional<gp_Pnt>& point, CommandState& state) {
+  const QJsonObject cells = state.object(kCells);
+  const QJsonObject zones = cells.value(QStringLiteral("zones")).toObject();
+  const GridOf grid = gridOf(zones);
+  QJsonObject next;
+  if (point && grid.ok) {
+    const gridcells::Point on = onGridPlane(grid, *point, std::nullopt);
+    if (const std::optional<Cell> under = gridcells::cellOn(on, grid.pitch, grid.cells)) {
+      const std::vector<Cell> chosen = cellsOf(cells.value(QStringLiteral("cells")));
+      if (const std::optional<Cell> over = gridcells::chosenOver(chosen, grid.footprint, *under)) {
+        next = {{QStringLiteral("cell"), cellJson(*over)}, {QStringLiteral("fit"), QStringLiteral("chosen")}};
+      } else {
+        const Cell first = gridcells::firstCellAt(on, grid.pitch, grid.footprint, grid.cells);
+        QString fit = QStringLiteral("other_system");
+        if (zones.value(QStringLiteral("fits_system")).toBool(true)) {
+          switch (gridcells::fitAt(first, grid.footprint, grid.cells, chosen, grid.taken)) {
+          case gridcells::Fit::Fits:
+            fit = QStringLiteral("fits");
+            break;
+          case gridcells::Fit::Outside:
+            fit = QStringLiteral("outside");
+            break;
+          case gridcells::Fit::Taken:
+            fit = QStringLiteral("taken");
+            break;
+          case gridcells::Fit::Overlaps:
+            fit = QStringLiteral("overlaps");
+            break;
+          }
+        }
+        next = {{QStringLiteral("cell"), cellJson(first)}, {QStringLiteral("fit"), fit}};
+      }
+    }
+  }
+  if (next == state.object(kPointer)) {
+    return;
+  }
+  state.setObject(kPointer, next);
+  if (next.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Place Component pointer off the grid");
+    return;
+  }
+  const Cell cell = cellOf(next.value(QStringLiteral("cell")));
+  const QString fit = str(next, "fit");
+  const QString how = fit == QStringLiteral("fits")       ? QStringLiteral("it fits")
+                      : fit == QStringLiteral("taken")    ? QStringLiteral("not here, a cell there is taken")
+                      : fit == QStringLiteral("overlaps") ? QStringLiteral("not here, it overlaps the chosen cells")
+                      : fit == QStringLiteral("outside")  ? QStringLiteral("not here, it does not fit on the grid")
+                                                          : QStringLiteral("not here, the grid is of another system");
+  if (fit == QStringLiteral("chosen")) {
+    qInfo().noquote() << QStringLiteral("Place Component pointer over the chosen cells (%1, %2)")
+                             .arg(cell.x + 1)
+                             .arg(cell.y + 1);
+  } else {
+    qInfo().noquote() << QStringLiteral("Place Component pointer over cell (%1, %2): %3")
+                             .arg(cell.x + 1)
+                             .arg(cell.y + 1)
+                             .arg(how);
+  }
+}
+
+// The pointer on the plane of the grid placing by a foot (mitcad#3997,
+// CommandDef::cursorPlaneMoved; `point` none: off the view or the plane):
+// with cells chosen, its cell drawn over them; before a click, the
+// preview following it over the grid it shows whatever face is under it
+// (true: the cell changed, the preview is computed again), staying where
+// it was off the grid.
+bool pointerOnGrid(const MountPart& part, const std::optional<gp_Pnt>& point, CommandState& state,
+                   const CommandContext& context) {
+  if (cellsShown(part, state)) {
+    pointerOverCells(point, state);
+    return false;
+  }
+  if (!state.object(kPointer).isEmpty()) {
+    state.setObject(kPointer, {});
+  }
+  if (!point || !hoverShows(state)) {
+    return false;
+  }
+  return followGrid(state, context, *point);
+}
+
+// The lines drawn over the grid without a preview (mitcad#3997,
+// CommandDef::viewZones): while a drag is held, the placements its block
+// would add (the hover colour, filled) and its cells where the footprint
+// cannot go (the error colour); else, with cells chosen, the footprint
+// under the pointer (the hover colour, or the error colour where it does
+// not fit). A block of more cells than this is drawn as its outline alone.
+constexpr long long kMostDrawnCells = 2500;
+
+std::vector<ViewZone> cellZones(const MountPart& part, const CommandState& state) {
+  std::vector<ViewZone> out;
+  const QJsonObject work = workGrid(part, state);
+  const GridOf grid = gridOf(work.value(QStringLiteral("zones")).toObject());
+  if (!grid.ok) {
+    return out;
+  }
+  const auto quad = [&out, &grid](Cell first, Cell size, ColorRole role, bool filled) {
+    const auto at = [&grid](double i, double j) {
+      return gp_Pnt((grid.origin + grid.x * (i * grid.pitch.x) + grid.y * (j * grid.pitch.y)).XYZ());
+    };
+    ViewZone zone;
+    zone.role = role;
+    zone.filled = filled;
+    zone.points = {at(first.x, first.y), at(first.x + size.x, first.y), at(first.x + size.x, first.y + size.y),
+                   at(first.x, first.y + size.y)};
+    out.push_back(std::move(zone));
+  };
+  const QJsonObject drag = state.object(kDrag);
+  if (!drag.isEmpty()) {
+    const gridcells::Block block{cellOf(drag.value(QStringLiteral("first"))), cellOf(drag.value(QStringLiteral("size")))};
+    if (static_cast<long long>(block.size.x) * block.size.y > kMostDrawnCells) {
+      quad(block.first, block.size, ColorRole::Hover, false);
+      return out;
+    }
+    const std::vector<Cell> chosen = cellsOf(work.value(QStringLiteral("cells")));
+    const gridcells::BlockFill fill = gridcells::fillBlock(chosen, grid.footprint, grid.cells, grid.taken, block);
+    for (const Cell& first : fill.added) {
+      quad(first, grid.footprint, ColorRole::Hover, true);
+    }
+    for (const Cell& cell : fill.refused) {
+      quad(cell, Cell{1, 1}, ColorRole::ErrorBorder, false);
+    }
+    return out;
+  }
+  const QJsonObject pointer = state.object(kPointer);
+  const QString fit = str(pointer, "fit");
+  if (!pointer.isEmpty() && fit != QStringLiteral("chosen") && cellsShown(part, state)) {
+    quad(cellOf(pointer.value(QStringLiteral("cell"))), grid.footprint,
+         fit == QStringLiteral("fits") ? ColorRole::Hover : ColorRole::ErrorBorder, false);
+  }
+  return out;
+}
+
+// The card's Fill Free Cells and Clear Cells (mitcad#3997), set in the
+// hidden input kCellsAction.
+void cellsAction(const MountPart& part, CommandState& state, const CommandContext& context) {
+  const QString what = state.text(kCellsAction);
+  state.setText(kCellsAction, QString());
+  if (what == QStringLiteral("fill")) {
+    addFreeCells(
+        part, state, context, QJsonObject(),
+        [](const GridOf&) { return std::optional<std::function<bool(Cell)>>(std::function<bool(Cell)>()); },
+        QStringLiteral("Fill Free Cells"));
+  } else if (what == QStringLiteral("clear") && !state.object(kCells).isEmpty()) {
+    QJsonObject cells = state.object(kCells);
+    cells.insert(QStringLiteral("cells"), QJsonArray());
+    cells.insert(QStringLiteral("click"), QJsonValue());
+    cells.remove(QStringLiteral("note"));
+    state.setObject(kCells, cells);
+    state.setObject(kPointer, {});
+    qInfo().noquote() << QStringLiteral("Place Component cells: cleared");
+  }
+}
+
+// The preview and the card of the chosen cells (mitcad#3997): the model
+// asked once, for the first placement (its frame, joint and target, the
+// grid as it is now); the others are checked here on the grid's cells
+// (overlapping one another, covering a taken cell, off the grid) and shown
+// as the first one's shape moved by whole cells.
+Inspection inspectCells(const MountPart& part, const CommandState& state, const CommandContext& context) {
+  Inspection result;
+  const QJsonObject cells = state.object(kCells);
+  const std::vector<Cell> chosen = cellsOf(cells.value(QStringLiteral("cells")));
+  const QJsonObject base = cells.value(QStringLiteral("at")).toObject();
+  QJsonObject zones = cells.value(QStringLiteral("zones")).toObject();
+  GridOf grid = gridOf(zones);
+  if (chosen.empty()) {
+    result.error = noCells();
+    result.log = QStringLiteral("place part %1: no cells chosen").arg(part.name);
+    addGridZones(result, zones, &chosen);
+    return result;
+  }
+  const Active active = activeOf(context);
+  const QJsonObject answer = freshGrid(part, state, context, base, grid, chosen, active);
+  if (!answer.value(QStringLiteral("zones")).toObject().isEmpty()) {
+    zones = answer.value(QStringLiteral("zones")).toObject();
+  }
+  const Cell first = chosen.front();
+  const gridcells::Problems problems = gridcells::problemsOf(chosen, grid.footprint, grid.cells, grid.taken);
+  std::vector<Cell> wrong = problems.overlapping;
+  wrong.insert(wrong.end(), problems.onTaken.begin(), problems.onTaken.end());
+  wrong.insert(wrong.end(), problems.outside.begin(), problems.outside.end());
+  // The model's refusal of the first placement for what is no matter of its
+  // cells (another pitch or system, too tall, not a quarter turn) holds for
+  // all of them.
+  const QString refused = problemsOf(answer);
+  const bool firstFits = std::find(wrong.begin(), wrong.end(), first) == wrong.end();
+  QString error = !refused.isEmpty() && firstFits ? refused : cellProblemsText(problems);
+  if (error.isEmpty() && answer.isEmpty()) {
+    error = QObject::tr("The component cannot be placed on these cells.");
+  }
+  addGridZones(result, zones, &chosen, &wrong);
+  const QString list = gridcells::listText(chosen);
+  const QString zonesLog = QStringLiteral("; grid zones %1 x %2 cells, %3 taken")
+                               .arg(grid.cells.x)
+                               .arg(grid.cells.y)
+                               .arg(static_cast<int>(grid.taken.size()));
+  const QString chosenLog =
+      QStringLiteral("%1 cells chosen: %2").arg(static_cast<int>(chosen.size())).arg(gridcells::listText(chosen, 1000));
+  if (!error.isEmpty()) {
+    result.error = error;
+    result.log = QStringLiteral("place part %1: refused: %2; %3%4").arg(part.name, error, chosenLog, zonesLog);
+    return result;
+  }
+  // The first placement's shape, and the others' as it moved by whole cells
+  // (one turn on one grid).
+  QJsonObject shapeRequest = fieldsOf(part, state, cellAt(base, grid, first, active));
+  shapeRequest.insert(QStringLiteral("shape"), QStringLiteral("mount_preview"));
+  const TopoDS_Shape one = context.analysisShape(shapeRequest);
+  if (!one.IsNull()) {
+    BRep_Builder builder;
+    TopoDS_Compound all;
+    builder.MakeCompound(all);
+    for (const Cell& cell : chosen) {
+      gp_Trsf move;
+      move.SetTranslation(grid.x * ((cell.x - first.x) * grid.pitch.x) + grid.y * ((cell.y - first.y) * grid.pitch.y));
+      builder.Add(all, one.Moved(TopLoc_Location(move)));
+    }
+    result.shape = all;
+  }
+  const QString target = str(answer.value(QStringLiteral("target")).toObject(), "name");
+  const QString joint = str(answer, "joint");
+  const int count = static_cast<int>(chosen.size());
+  QStringList lines{QStringLiteral("<b>%1</b>").arg(part.name.toHtmlEscaped())};
+  lines << QObject::tr("By its frame %1, %2")
+               .arg(str(answer, "frame").toHtmlEscaped(), mountKindText(str(answer, "kind")))
+        << QObject::tr("On %1").arg(target.toHtmlEscaped());
+  if (grid.footprint == Cell{1, 1}) {
+    lines << QObject::tr("%n cells chosen: %1", nullptr, count).arg(list.toHtmlEscaped());
+  } else {
+    lines << QObject::tr("%n places chosen, each %2 × %3 cells: %1", nullptr, count)
+                 .arg(list.toHtmlEscaped())
+                 .arg(grid.footprint.x)
+                 .arg(grid.footprint.y);
+  }
+  lines << QObject::tr("Once placed: %1").arg(mountJointText(joint));
+  // The last click's cells, not added: why (mitcad#3997).
+  if (const QString note = str(cells, "note"); !note.isEmpty()) {
+    lines << QObject::tr("The cell clicked was not added: %1").arg(note.toHtmlEscaped());
+  }
+  lines << QObject::tr("Click a free cell to add it, a chosen one to take it out; Place places them all in one step");
+  result.text = lines.join(QStringLiteral("<br>"));
+  result.log = QStringLiteral("place part %1: frame %2 (%3), %4 joint, on %5, %6%7")
+                   .arg(part.name, str(answer, "frame"), str(answer, "kind"), joint, target, chosenLog, zonesLog);
+  const QJsonValue origin = answer.value(QStringLiteral("at")).toObject().value(QStringLiteral("origin"));
+  result.report = {{QStringLiteral("markers"), QJsonArray{marker(str(answer, "frame"), origin)}}};
+  return result;
+}
+
 Inspection inspectPlacement(const MountPart& part, const CommandState& state, const CommandContext& context) {
   Inspection result;
   if (part.library.isEmpty()) {
     result.error = noPart();
     return result;
   }
+  // Cells chosen on a grid (mitcad#3997): all of them.
+  if (byCells(part, state)) {
+    return inspectCells(part, state, context);
+  }
   QString problem;
-  const std::optional<QJsonObject> at = atOf(part, state, context, problem);
+  std::optional<QJsonObject> at = atOf(part, state, context, problem);
   if (!problem.isEmpty()) {
     result.error = problem;
     return result;
+  }
+  // Before a click, the edge under the pointer (mitcad#3997): the preview
+  // there, on the cell under it; the click locks it.
+  const bool pointer = !at && hoverShows(state);
+  if (pointer) {
+    at = atOf(part, state, context, problem, kHover);
+    problem.clear();
   }
   const QString name = part.name.toHtmlEscaped();
   if (!at) {
@@ -333,9 +1589,29 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
     return result;
   }
   const QString refused = problemsOf(answer);
+  // A grid a foot is placed on (mitcad#3997): its cells, the taken ones and
+  // those the footprint would cover, also when it does not fit there.
+  const QJsonObject zones = answer.value(QStringLiteral("zones")).toObject();
+  const auto zonesLog = [&zones] {
+    if (zones.isEmpty()) {
+      return QString();
+    }
+    const QJsonArray cells = zones.value(QStringLiteral("cells")).toArray();
+    return QStringLiteral("; grid zones %1 x %2 cells, %3 taken, %4%5")
+        .arg(cells.at(0).toInt())
+        .arg(cells.at(1).toInt())
+        .arg(zones.value(QStringLiteral("taken")).toArray().size())
+        .arg(gridCellsText(zones.value(QStringLiteral("cell")), zones.value(QStringLiteral("footprint"))),
+             zones.value(QStringLiteral("fits_system")).toBool(true) ? QString() : QStringLiteral(", other system"));
+  };
   if (!refused.isEmpty()) {
     result.error = refused;
-    result.log = QStringLiteral("place part %1: refused: %2").arg(part.name, refused);
+    result.log = QStringLiteral("place part %1%2: refused: %3%4")
+                     .arg(part.name, pointer ? QStringLiteral(" (pointer)") : QString(), refused, zonesLog());
+    if (!zones.isEmpty()) {
+      addGridZones(result, zones);
+      result.highlights = state.items(pointer ? kHover : kAt);
+    }
     return result;
   }
   shapeRequest.insert(QStringLiteral("shape"), QStringLiteral("mount_preview"));
@@ -345,25 +1621,68 @@ Inspection inspectPlacement(const MountPart& part, const CommandState& state, co
   QStringList lines{QStringLiteral("<b>%1</b>").arg(name)};
   lines << QObject::tr("By its frame %1, %2").arg(str(answer, "frame").toHtmlEscaped(), mountKindText(str(answer, "kind")))
         << QObject::tr("On %1").arg(where.toHtmlEscaped()) << QObject::tr("Once placed: %1").arg(mountJointText(joint));
+  // On a grid a click chooses the cells, and more clicks choose more
+  // (mitcad#3997); Place places them.
+  if (pointer) {
+    lines << (zones.isEmpty() ? QObject::tr("Click to place it on this cell")
+                              : QObject::tr("Click to choose these cells; Shift + click places it at once"));
+  } else if (cellsShown(part, state) && !placesOnce(state)) {
+    lines << QObject::tr("Click more free cells to place several at once, or drag over a block of them");
+  }
   result.text = lines.join(QStringLiteral("<br>"));
-  result.log = QStringLiteral("place part %1: frame %2 (%3), %4 joint, on %5")
-                   .arg(part.name, str(answer, "frame"), str(answer, "kind"), joint, where);
+  result.log = QStringLiteral("place part %1%2: frame %3 (%4), %5 joint, on %6")
+                   .arg(part.name, pointer ? QStringLiteral(" (pointer)") : QString(), str(answer, "frame"),
+                        str(answer, "kind"), joint, where);
   const QJsonValue origin = answer.value(QStringLiteral("at")).toObject().value(QStringLiteral("origin"));
   result.report = {{QStringLiteral("markers"), QJsonArray{marker(str(answer, "frame"), origin)}}};
+  if (!zones.isEmpty()) {
+    addGridZones(result, zones);
+    result.log += zonesLog();
+  }
+  // An edge placement (mitcad#3997): the target's edge, the face clicked,
+  // highlighted, also with the origins hidden.
+  const QJsonObject edge = answer.value(QStringLiteral("edge")).toObject();
+  if (!edge.isEmpty()) {
+    result.highlights = state.items(pointer ? kHover : kAt);
+    // The edge's cells as zones, the one taken outlined.
+    addEdgeZones(result, edge);
+    result.log += QStringLiteral("; target edge %1 highlighted, zones (%2 of %3 cells, %4 from the frame)")
+                      .arg(str(edge, "frame"))
+                      .arg(edge.value(QStringLiteral("cell")).toInt() + 1)
+                      .arg(edge.value(QStringLiteral("cells")).toInt())
+                      .arg(edge.value(QStringLiteral("shift")).toInt());
+  }
   return result;
 }
 
-bool place(MountPart& part, DocumentHost& host, CommandState& state, const CommandContext& context) {
-  if (part.library.isEmpty()) {
-    host.showStatus(noPart(), NoticeLevel::Error);
-    return false;
+// The next one starts from a new click: the pick, the pointer's face and
+// the chosen cells gone; a Shift + click keeps the chosen cells
+// (mitcad#3997).
+void clearPick(CommandState& state, bool keepCells) {
+  state.setItems(kAt, {});
+  state.setObject(QStringLiteral("at_pick"), {});
+  state.setObject(kToward, {});
+  state.setItems(kHover, {});
+  state.setObject(kHover + QStringLiteral("_pick"), {});
+  state.setObject(kHover + QStringLiteral("_toward"), {});
+  state.setObject(kHoverEdge, {});
+  state.setObject(kHoverMiss, {});
+  state.setObject(kPointer, {});
+  state.setObject(kDrag, {});
+  state.setObject(kOnce, {});
+  state.setObject(kGrid, {});
+  QJsonObject cells = state.object(kCells);
+  if (keepCells && !cells.isEmpty()) {
+    cells.insert(QStringLiteral("click"), QJsonValue());
+    state.setObject(kCells, cells);
+  } else {
+    state.setObject(kCells, {});
   }
-  QString problem;
-  const std::optional<QJsonObject> at = atOf(part, state, context, problem);
-  if (!problem.isEmpty()) {
-    host.showStatus(problem, NoticeLevel::Error);
-    return false;
-  }
+}
+
+// One placement (`insert_component`, with `mount` at `at`; without, a
+// drop-in), logged and told; false when the model refused it.
+bool placeOne(MountPart& part, DocumentHost& host, const CommandState& state, const std::optional<QJsonObject>& at) {
   QJsonObject command = fieldsOf(part, state, at);
   command.insert(QStringLiteral("cmd"), QStringLiteral("insert_component"));
   QJsonObject result;
@@ -424,10 +1743,77 @@ bool place(MountPart& part, DocumentHost& host, CommandState& state, const Comma
                               .arg(component),
                     NoticeLevel::Information);
   }
-  // The next one starts from a new click.
-  state.setItems(kAt, {});
-  state.setObject(QStringLiteral("at_pick"), {});
-  state.setObject(kToward, {});
+  return true;
+}
+
+// The chosen cells placed (mitcad#3997): checked on the grid as it is now,
+// then all of them as one model command array, one undo step (a refusal
+// takes the whole array back); one cell as one placement.
+bool placeCells(MountPart& part, DocumentHost& host, CommandState& state, const CommandContext& context) {
+  const QJsonObject cells = state.object(kCells);
+  const std::vector<Cell> chosen = cellsOf(cells.value(QStringLiteral("cells")));
+  if (chosen.empty()) {
+    host.showStatus(noCells(), NoticeLevel::Error);
+    return false;
+  }
+  const QJsonObject base = cells.value(QStringLiteral("at")).toObject();
+  GridOf grid = gridOf(cells.value(QStringLiteral("zones")).toObject());
+  const Active active = activeOf(context);
+  const QJsonObject answer = freshGrid(part, state, context, base, grid, chosen, active);
+  const gridcells::Problems problems = gridcells::problemsOf(chosen, grid.footprint, grid.cells, grid.taken);
+  if (!problems.empty()) {
+    host.showStatus(cellProblemsText(problems), NoticeLevel::Error);
+    return false;
+  }
+  if (chosen.size() == 1) {
+    if (!placeOne(part, host, state, cellAt(base, grid, chosen.front(), active))) {
+      return false;
+    }
+    clearPick(state, false);
+    return true;
+  }
+  QJsonArray commands;
+  for (const Cell& cell : chosen) {
+    QJsonObject command = fieldsOf(part, state, cellAt(base, grid, cell, active));
+    command.insert(QStringLiteral("cmd"), QStringLiteral("insert_component"));
+    commands.append(command);
+  }
+  const int count = static_cast<int>(chosen.size());
+  const QString target = str(answer.value(QStringLiteral("target")).toObject(), "name");
+  if (!host.runModelCommands(commands, QObject::tr("Place %1").arg(part.name))) {
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("Placed part %1 (%2) from %3 %4 on %5 cells of %6 in one step: %7")
+                           .arg(part.name, part.link ? QStringLiteral("linked") : QStringLiteral("copy"),
+                                str(part.library, "id"), part.version)
+                           .arg(count)
+                           .arg(target, gridcells::listText(chosen, count));
+  host.showStatus(QObject::tr("Placed %n × %1 on the chosen cells of %2.", nullptr, count).arg(part.name, target),
+                  NoticeLevel::Information);
+  clearPick(state, false);
+  return true;
+}
+
+bool place(MountPart& part, DocumentHost& host, CommandState& state, const CommandContext& context) {
+  if (part.library.isEmpty()) {
+    host.showStatus(noPart(), NoticeLevel::Error);
+    return false;
+  }
+  if (byCells(part, state)) {
+    return placeCells(part, host, state, context);
+  }
+  QString problem;
+  const std::optional<QJsonObject> at = atOf(part, state, context, problem);
+  if (!problem.isEmpty()) {
+    host.showStatus(problem, NoticeLevel::Error);
+    return false;
+  }
+  // A Shift + click (mitcad#3997) leaves the chosen cells for the next Place.
+  const bool once = placesOnce(state);
+  if (!placeOne(part, host, state, at)) {
+    return false;
+  }
+  clearPick(state, once);
   return true;
 }
 
@@ -448,7 +1834,7 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
           .withPickRule([part](const CommandState& state) { return takesFor(*part, state); },
                         [part](const SelectionItem& item, const CommandState& state) { return takes(*part, item, state); })
           .withOnPick(
-              [](const SelectionItem& item, CommandState& state, const CommandContext& context) {
+              [part](const SelectionItem& item, CommandState& state, const CommandContext& context) {
                 build::recordPick(kAt, item, state, context);
                 // The way towards the viewer at the click: which end of a
                 // hole the part goes in from.
@@ -459,22 +1845,59 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
                                               {QStringLiteral("toward"), xyzJson(toward->X(), toward->Y(), toward->Z())}});
                   }
                 }
+                // On a grid a foot stands on, the cells clicked chosen or
+                // taken out (mitcad#3997).
+                pickCells(*part, item, state, context);
               },
-              false)
-          // Shift + click: the pick and Place in one (as BUILD, mitcad#451).
+              // A click on the face picked already picks it again where it
+              // is now (mitcad#3997: another cell of an edge or a grid),
+              // never clears it.
+              true)
+          // Shift + click: the pick and Place in one (as BUILD, mitcad#451);
+          // on a grid that placement alone, the chosen cells left as they
+          // are (mitcad#3997).
           .withShiftClickApplies()
           .withTooltip(QObject::tr("A face, a plane, a hole or a baseplate grid; none drops it in"));
   def.inputs = {
       placeOn,
+      // The chosen cells' actions on a grid (mitcad#3997): every free cell
+      // the footprint fits on chosen, or none. The card lists the cells.
+      noteInput(
+          kCellsActions,
+          [](const CommandState& state) {
+            InputNote note;
+            note.actions << QObject::tr("Fill Free Cells");
+            if (!chosenCells(state).empty()) {
+              note.actions << QObject::tr("Clear Cells");
+            }
+            return note;
+          },
+          [&host](int action, const CommandState&, const CommandContext&) {
+            host.chooseInCommand(QString::fromLatin1(kMountPartCommand), kCellsAction,
+                                 action == 0 ? QStringLiteral("fill") : QStringLiteral("clear"));
+          })
+          .withVisible([part](const CommandState& state) { return cellsShown(*part, state); })
+          .withTooltip(QObject::tr("Fill Free Cells chooses every free cell the component fits on; "
+                                   "Clear Cells clears the choice")),
+      textInput(kCellsAction, QObject::tr("Cells"))
+          .withVisible([](const CommandState&) { return false; })
+          .withOnChange([part](CommandState& state, const CommandContext& context) {
+            cellsAction(*part, state, context);
+          }),
       choiceInput(kFrame, QObject::tr("Mount Frame"), {}, QString())
           .withChoices([part](const CommandState&) { return frameChoices(*part); })
-          .withTooltip(QObject::tr("The component's frame that goes on the pick (a lamp's ceiling or wall frame)")),
+          .withTooltip(QObject::tr("The component's frame that goes on the pick; "
+                                   "Automatic: its first, or the edge frame facing a grid")),
       valueInput(QStringLiteral("rotate"), QObject::tr("Rotate"), ValueKind::Angle, QStringLiteral("0 deg"))
           .withTooltip(QObject::tr("About the frame's Z; on a grid in quarter turns")),
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along the frame's Z: a gap from what it is on")),
       checkInput(QStringLiteral("flip"), QObject::tr("Flip"))
           .withTooltip(QObject::tr("The plane's other side, or the hole's other end")),
+      // mitcad#3997: a library component's origins hidden unless asked.
+      checkInput(kShowOrigins, QObject::tr("Show Origins"))
+          .withTooltip(QObject::tr("Shows the component's origin and mount frames; hidden, they still work for "
+                                   "placing and joints")),
   };
   // A selection made before Insert from Library that Place On takes (a
   // hole's rim or round face, an axis, a flat face or a plane) is the pick
@@ -499,7 +1922,7 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
     state.setObject(kActive, {{QStringLiteral("path"), activeOf(context).path}});
     const QVector<MountFrameInfo> frames = framesOf(*part);
     if (!frames.isEmpty() && state.choice(kFrame).isEmpty()) {
-      state.setChoice(kFrame, frames.first().name);
+      state.setChoice(kFrame, kAutoFrame); // mitcad#3997
     }
     QStringList names;
     for (const MountFrameInfo& frame : frames) {
@@ -512,6 +1935,30 @@ CommandDef mountPartCommand(const std::shared_ptr<MountPart>& part, DocumentHost
     return inspectPlacement(*part, state, context);
   };
   def.previewMarkers = markersOf;
+  // Before a click, over an edge a grid component goes beside: the preview
+  // follows the pointer cell by cell (mitcad#3997).
+  def.hoverPreview = [part](const SelectionItem& item, CommandState& state, const CommandContext& context) {
+    return hoverPlacement(*part, item, state, context);
+  };
+  // Placing by a foot on a grid (mitcad#3997): the pointer on the grid's
+  // plane, whatever face is under it (the preview follows it before a
+  // click; with cells chosen, the cell under it is drawn); a left drag
+  // over the grid is the command's own, its block of cells drawn while it
+  // moves and its free cells chosen when let go; both drawn without a
+  // preview (viewZones). The clicks stay Place On's (no
+  // cursorPlaneClicked).
+  def.cursorPlane = [part](const CommandState& state) -> std::optional<gp_Ax3> {
+    const GridOf grid = gridOf(workGrid(*part, state).value(QStringLiteral("zones")).toObject());
+    return grid.ok ? std::optional<gp_Ax3>(gridPlane(grid)) : std::nullopt;
+  };
+  def.cursorPlaneMoved = [part](const std::optional<gp_Pnt>& point, CommandState& state,
+                                const CommandContext& context) { return pointerOnGrid(*part, point, state, context); };
+  def.dragPlane = def.cursorPlane;
+  def.planeDragged = [part](const gp_Pnt& from, const gp_Pnt& to, PlaneDragPhase phase, CommandState& state,
+                            const CommandContext& context) {
+    return dragCells(*part, from, to, phase, state, context);
+  };
+  def.viewZones = [part](const CommandState& state, const CommandContext&) { return cellZones(*part, state); };
   // The card's options (mitcad#2778): a field typed in and Place pressed at
   // once is taken first, and the preview follows before it places.
   def.confirming = [part](CommandState&, const CommandContext&) { return part->takeEdits && part->takeEdits(); };

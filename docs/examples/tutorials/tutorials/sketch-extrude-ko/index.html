@@ -1,0 +1,233 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>스케치와 돌출</title>
+<style>
+  body { font: 14px/1.6 system-ui, sans-serif; margin: 12px; word-break: keep-all; }
+  li.now { font-weight: bold; }
+  li.done { color: #777; text-decoration: line-through; }
+  #offer, #end { border-top: 1px solid #999; padding-top: 8px; }
+</style>
+</head>
+<body>
+<h1>첫 부품 만들기</h1>
+<p>XY 평면에 사각형을 그리고 20 mm 돌출하여 블록을 만듭니다. MitCad가
+다음에 사용할 버튼이나 입력란을 표시합니다. Esc 키나 튜토리얼 나가기로
+언제든지 멈출 수 있고, 강의 카드에서 멈춘 곳부터 이어서 할 수
+있습니다.</p>
+<p>명령 이름은 한국어 인터페이스의 이름 뒤에 영어 이름을 괄호로
+적었습니다.</p>
+<ol id="steps"></ol>
+<p id="offer" hidden></p>
+<div id="end" hidden>
+  <h2>강의 완료</h2>
+  <p>첫 부품이 완성되었습니다. 블록이 설계에 있으며, 튜토리얼 목록에서 이
+  강의는 완료로 표시됩니다. 카드의 다시 시작은 처음부터 다시
+  시작합니다.</p>
+  <p><button id="back">튜토리얼 목록으로</button></p>
+  <p>튜토리얼 목록으로 돌아가면 강의를 떠나 목록을 보여 줍니다. 설계는
+  열린 채로 남습니다. 도움말 › 튜토리얼…은 언제든지 목록을 보여 줍니다.</p>
+</div>
+<script>
+// The steps name commands and inputs as MitCad names them, never places on
+// the screen (docs/tutorials.md, "Guide steps"). Their texts are the
+// callouts' words, in Korean (mitcad#4011).
+const steps = [
+  {id: "sketch", text: "스케치 만들기(Create Sketch)를 클릭한 다음 XY 평면을 클릭하세요.",
+   target: {command: "sketch.create"}, done: {mode: "sketch"}},
+  {id: "rectangle", text: "사각형을 그리세요: 2점 사각형(2-Point Rectangle, R)을 선택하고 두 모서리를 클릭합니다. " +
+                          "그다음 스케치 완료(Finish Sketch)를 클릭하세요.",
+   target: {command: "sketch.finish"}, allow: ["sketch.rectangle"], done: {mode: "idle"}},
+  {id: "extrude", text: "돌출(Extrude)을 클릭하세요.",
+   target: {command: "solid.extrude"}, done: {started: "solid.extrude"}},
+  {id: "distance", text: "거리에 20 mm를 입력하세요.",
+   target: {input: "distance"}, done: {input: "distance", value: "20 mm"}},
+  {id: "ok", text: "확인(OK)을 클릭하세요.",
+   target: {command: "solid.extrude"}, done: {command: "solid.extrude"}}
+];
+const list = document.getElementById("steps");
+for (const step of steps) {
+  const item = document.createElement("li");
+  item.id = "step-" + step.id;
+  item.textContent = step.text;
+  list.appendChild(item);
+}
+let next = 0;
+// What the page logs as "mitcad:tutorial:..." is in MitCad's log, in
+// English as the log's other lines.
+function say(text) {
+  console.log("mitcad:tutorial:" + text);
+}
+// Where the user is, for the Start page's card and to continue there later
+// (docs/tutorials.md, "Progress").
+function progress(value) {
+  mitcad.call("set_progress", value).catch(() => {});
+}
+// The first `count` steps marked done, none shown.
+function mark(count) {
+  steps.forEach((step, index) => {
+    const item = document.getElementById("step-" + step.id);
+    item.classList.toggle("done", index < count);
+    item.classList.remove("now");
+  });
+}
+function show(index) {
+  next = index;
+  document.querySelectorAll("li").forEach(li => li.classList.remove("now"));
+  document.getElementById("step-" + steps[index].id).classList.add("now");
+  progress({step: index + 1, steps: steps.length});
+  mitcad.startStep(steps[index]).catch(error => say("step refused: " + error.message));
+}
+function startOver() {
+  document.getElementById("end").hidden = true;
+  mark(0);
+  show(0);
+}
+// The end: every step done, the lesson complete and the way back to the
+// tutorials list.
+function finish() {
+  mark(steps.length);
+  document.getElementById("end").hidden = false;
+  progress({done: true});
+  say("finished");
+}
+document.getElementById("back").onclick = () => {
+  say("back to the tutorials");
+  mitcad.call("show_tutorials").catch(() => mitcad.call("leave"));
+};
+// A query of the design (docs/tutorials.md, "Reading the design"), asked
+// again for a few seconds while the design computes.
+async function ask(request) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await mitcad.call("query", request);
+    } catch (error) {
+      if (attempt >= 10 || !/computing/.test(error.message)) {
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+}
+// What the design has of this lesson: "block", "rectangle" or "nothing".
+async function designHas() {
+  try {
+    const bodies = await ask({query: "bodies"});
+    if (bodies.solids > 0) {
+      await ask({query: "feature", type: "extrude"});
+      return "block";
+    }
+  } catch (error) {
+    // No extrude: the sketch is what counts.
+  }
+  try {
+    const feature = await ask({query: "feature", type: "sketch"});
+    const sketch = await ask({query: "sketch", name: feature.name});
+    return sketch.profiles.length > 0 ? "rectangle" : "nothing";
+  } catch (error) {
+    return "nothing";
+  }
+}
+// Where a learner who left at step `left` goes on, and why, in Korean.
+async function whereToGoOn(left) {
+  const state = await mitcad.state();
+  if (state.mode === "command" && state.command === "solid.extrude") {
+    return {index: 3, why: "panel", text: "돌출 패널이 열려 있으므로 거리 입력부터 계속합니다."};
+  }
+  if (state.mode === "sketch") {
+    return {index: 1, why: "sketch", text: "스케치가 열려 있으므로 사각형 그리기부터 계속합니다."};
+  }
+  const has = await designHas();
+  if (has === "block") {
+    return {index: steps.length, why: "block", text: "이 설계에는 이미 블록이 있습니다."};
+  }
+  if (has === "rectangle") {
+    return {index: 2, why: "rectangle",
+            text: left > 3
+              ? "이 설계에 사각형이 있습니다. 강의를 떠날 때 돌출 패널이 닫혔으므로 돌출을 다시 여세요."
+              : "이 설계에 사각형이 있으므로 돌출부터 계속합니다."};
+  }
+  return {index: 0, why: "no rectangle",
+          text: left > 2
+            ? "이 설계에는 사각형이 없습니다(그린 사각형은 떠나온 설계에 있습니다). 스케치부터 다시 " +
+              "시작하여 사각형을 그리고 돌출하세요."
+            : "강의를 떠날 때 스케치가 닫혔으므로 스케치 만들기부터 계속합니다."};
+}
+// Left at a later step: the steps the design has marked done, and the
+// choice to go on there or to start over.
+async function offerToContinue(left) {
+  const where = await whereToGoOn(left);
+  const finished = where.index >= steps.length;
+  mark(where.index);
+  const offer = document.getElementById("offer");
+  offer.textContent = "전체 " + steps.length + "단계 중 " + left + "단계에서 멈췄습니다. " + where.text + " ";
+  const goOn = document.createElement("button");
+  goOn.textContent = finished ? "강의 마치기" : (where.index + 1) + "단계부터 계속";
+  goOn.onclick = () => {
+    offer.hidden = true;
+    if (finished) {
+      finish();
+    } else {
+      show(where.index);
+    }
+  };
+  const over = document.createElement("button");
+  over.textContent = "처음부터 다시";
+  over.onclick = () => {
+    offer.hidden = true;
+    startOver();
+  };
+  offer.append(goOn, " ", over);
+  offer.hidden = false;
+  say("offered to continue at " + (where.index + 1) + ", left at " + left + " (" + where.why + ")");
+}
+// Done before: the end as it was, and the choice to start over.
+function showFinished() {
+  mark(steps.length);
+  document.getElementById("end").hidden = false;
+  const offer = document.getElementById("offer");
+  offer.textContent = "이 강의를 이미 마쳤습니다. ";
+  const over = document.createElement("button");
+  over.textContent = "처음부터 다시";
+  over.onclick = () => {
+    offer.hidden = true;
+    startOver();
+  };
+  offer.append(over);
+  offer.hidden = false;
+  say("finished before");
+}
+if (window.mitcad) {
+  mitcad.on("step_done", event => {
+    document.getElementById("step-" + event.step).classList.add("done");
+    say("done " + event.step);
+    if (next + 1 < steps.length) {
+      show(next + 1);
+    } else {
+      finish();
+    }
+  });
+  mitcad.on("step_left", event => {
+    if (event.reason === "escape") {
+      const again = document.createElement("button");
+      again.textContent = "이 단계 다시 보기";
+      again.onclick = () => { again.remove(); show(next); };
+      list.after(again);
+    }
+  });
+  mitcad.state().then(state => {
+    const saved = state.progress;
+    if (saved && saved.state === "done") {
+      showFinished();
+    } else if (saved && saved.state === "in_progress" && saved.step > 1 && saved.step <= steps.length) {
+      offerToContinue(saved.step).catch(() => show(0));
+    } else {
+      show(0);
+    }
+  }, () => show(0));
+}
+</script>
+</body>
+</html>

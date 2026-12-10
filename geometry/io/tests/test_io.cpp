@@ -3195,6 +3195,36 @@ void test_obj(const std::string& dir) {
     CHECK(near(bbox(plain[1].shape).max[0], bbox(read[1].shape).max[0] / 10.0, 1e-4));
     CHECK(same_box(bbox(sized[1].shape), bbox(read[1].shape), 1e-3));
   }
+  // Bodies of one colour read back without faces of their own colour.
+  for (const Body& body : read) {
+    CHECK(body.face_colors.empty());
+  }
+  // A face of its own colour (mitcad#3837: Print Regions' colours): a grey
+  // block whose top is green is written with a material for each colour and
+  // reads back as one grey body with its top a green face.
+  const Color grey{0.5, 0.5, 0.5};
+  const Color green{0.0, 1.0, 0.0};
+  const Body colored{
+      "Block", BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape(), grey, {}, {mitcad::io::FaceColor{5, green}}};
+  const std::string colored_path = dir + "/face-colors.obj";
+  mitcad::io::write_obj(colored_path, {colored}, {mesh, mitcad::io::LengthUnit::Millimeter});
+  const std::vector<Body> back = mitcad::io::read_obj(colored_path);
+  CHECK(back.size() == 1);
+  if (back.size() == 1) {
+    CHECK(same_color(back[0].color, grey, 1e-2));
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapes(back[0].shape, TopAbs_FACE, faces);
+    std::size_t greens = 0;
+    for (const mitcad::io::FaceColor& face : back[0].face_colors) {
+      CHECK(same_color(face.color, green, 1e-2));
+      if (face.face < static_cast<std::size_t>(faces.Extent())) {
+        const Box top = bbox(faces(static_cast<int>(face.face) + 1));
+        CHECK(near(top.min[2], 30.0, 1e-3) && near(top.max[2], 30.0, 1e-3));
+        ++greens;
+      }
+    }
+    CHECK(greens == 1);
+  }
 }
 
 bool box_near(const Box& a, const Box& b, double tolerance) {

@@ -3137,6 +3137,13 @@ namespace {
 // What a person is told where the inside of the wall cannot be built.
 constexpr const char* kNoWall = "the shell's wall could not be made to follow the thread";
 
+// With MITCAD_SHELL_TRACE: the step of the wall along the thread that
+// failed, said before kNoWall is thrown, which does not tell them apart
+// (mitcad#4046).
+void trace_no_wall(const std::string& step) {
+  detail::shell_trace("the wall along the thread failed: " + step);
+}
+
 // How far the faces of the wall's inside may lie from their edges and
 // corners: their screw surfaces keep within kScrewExact of the screw
 // motion, and so do their helices.
@@ -3218,6 +3225,7 @@ gp_XY screw_offset(double s, double r, double ds, double dr, double sigma, doubl
   double na = sigma * r * dr;
   const double length = std::sqrt(nd * nd + ne * ne + na * na);
   if (!(length > 0.0)) {
+    trace_no_wall("a flank's screw surface has no normal");
     throw std::runtime_error(kNoWall);
   }
   nd /= length;
@@ -3259,6 +3267,7 @@ occ::handle<Geom2d_BSplineCurve> flank_offset(const Thread& t, double centre, do
   Geom2dAPI_Interpolate interpolation(points, params, false, Precision::PConfusion());
   interpolation.Perform();
   if (!interpolation.IsDone()) {
+    trace_no_wall("a flank's offset could not be interpolated");
     throw std::runtime_error(kNoWall);
   }
   return interpolation.Curve();
@@ -3270,6 +3279,7 @@ double where_radius(const occ::handle<Geom2d_BSplineCurve>& curve, double r, dou
   const double below = curve->Value(lo).Y() - r;
   const double above = curve->Value(hi).Y() - r;
   if (below > 0.0 || above < 0.0) {
+    trace_no_wall("a flank's offset does not reach the radius it is cut at");
     throw std::runtime_error(kNoWall);
   }
   for (int k = 0; k < 200 && hi - lo > 1.0e-15 * std::max(1.0, std::abs(hi)); ++k) {
@@ -3422,6 +3432,7 @@ occ::handle<Geom_Curve> helix_through(const AxialPlane& plane, const gp_Pnt& p, 
   BRepBuilderAPI_MakeEdge make(segment_2d(gp_Pnt2d(0.0, height), gp_Pnt2d(sigma * kTwoPi, height + lead), 0.0, kTwoPi),
                                cylinder, 0.0, kTwoPi);
   if (!make.IsDone()) {
+    trace_no_wall("a helix edge could not be made");
     throw std::runtime_error(kNoWall);
   }
   TopoDS_Edge edge = make.Edge();
@@ -3430,6 +3441,7 @@ occ::handle<Geom_Curve> helix_through(const AxialPlane& plane, const gp_Pnt& p, 
   double last = 0.0;
   const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
   if (curve.IsNull() || std::abs(first) > 1.0e-12 || std::abs(last - kTwoPi) > 1.0e-12) {
+    trace_no_wall("a helix edge has no curve over one turn");
     throw std::runtime_error(kNoWall);
   }
   tolerance = std::max(tolerance, BRep_Tool::Tolerance(edge));
@@ -3571,6 +3583,7 @@ ShapePtr wall_inside(const Thread& t, const AxialPlane& plane, const WallSection
   }
   const std::size_t m = bands.size();
   if (m == 0) {
+    trace_no_wall("the wall's section has no bands");
     throw std::runtime_error(kNoWall);
   }
   bands.front().curve->SetPole(1, start);
@@ -3593,6 +3606,7 @@ ShapePtr wall_inside(const Thread& t, const AxialPlane& plane, const WallSection
     wire.Add(BRepBuilderAPI_MakeEdge(segment_3d(q1, q0, 0.0, lead)).Edge());
     wire.Add(BRepBuilderAPI_MakeEdge(radial).Edge());
     if (!wire.IsDone()) {
+      trace_no_wall("the wall's section wire could not be closed");
       throw std::runtime_error(kNoWall);
     }
     detail::NamedWire loop;
@@ -3618,6 +3632,7 @@ ShapePtr wall_inside(const Thread& t, const AxialPlane& plane, const WallSection
         return s;
       }
     }
+    trace_no_wall("a band's swept surface was not found among the sweep's faces");
     throw std::runtime_error(kNoWall);
   };
   double tolerance = kWallTolerance;
@@ -3853,10 +3868,12 @@ ShapePtr wall_inside(const Thread& t, const AxialPlane& plane, const WallSection
       wire.Add(TopoDS::Edge(line.Reversed()));
       wire.Add(radial0);
       if (!wire.IsDone()) {
+        trace_no_wall("a cap's wire could not be closed");
         throw std::runtime_error(kNoWall);
       }
       BRepBuilderAPI_MakeFace make(gp_Pln(plane.origin, plane.e), wire.Wire(), true);
       if (!make.IsDone()) {
+        trace_no_wall("a cap's face could not be made");
         throw std::runtime_error(kNoWall);
       }
       // (The turns lie on the side the screw motion turns to from the low
@@ -3913,6 +3930,7 @@ ShapePtr wall_inside(const Thread& t, const AxialPlane& plane, const WallSection
     {
       BRepBuilderAPI_MakeFace make(gp_Pln(centre, plane.a), BRepBuilderAPI_MakeWire(circle).Wire(), true);
       if (!make.IsDone()) {
+        trace_no_wall("an end disc could not be made");
         throw std::runtime_error(kNoWall);
       }
       disc_face = facing(make.Face(), gp_Vec(plane.a) * (low ? -1.0 : 1.0));
@@ -3947,6 +3965,7 @@ std::pair<double, double> extent_along(const TopoDS_Shape& shape, const AxialPla
   Bnd_Box box;
   BRepBndLib::Add(shape, box);
   if (box.IsVoid()) {
+    trace_no_wall("a shape's extent along the axis is empty");
     throw std::runtime_error(kNoWall);
   }
   double x1 = 0.0;
@@ -3976,6 +3995,8 @@ TopoDS_Shape slab(const AxialPlane& plane, double radius, double from, double to
   BRepPrimAPI_MakeCylinder cylinder(gp_Ax2(plane.point(from, 0.0), plane.a, plane.d), radius, to - from);
   cylinder.Build();
   if (!cylinder.IsDone()) {
+    trace_no_wall("a slab along the axis could not be made, from " + std::to_string(from) + " to " +
+                  std::to_string(to));
     throw std::runtime_error(kNoWall);
   }
   return cylinder.Shape();
@@ -4058,6 +4079,7 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
     {
       TopExp_Explorer solids(hollow_copy->occt(), TopAbs_SOLID);
       if (!solids.More()) {
+        trace_no_wall("the plain body's shell has no solid");
         throw std::runtime_error(kNoWall);
       }
       const TopoDS_Solid hollow = TopoDS::Solid(solids.Current());
@@ -4068,7 +4090,32 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
           voids.push_back(TopoDS::Shell(it.Value()));
         }
       }
+      if (voids.size() > 1) {
+        // A closed pocket of the plain body (a blind hole a boss closed
+        // over, which the thread's grooves may open) is a void of its own
+        // there; the shell's is the one bounded by the inside of its wall,
+        // its faces named <feature>:offset(...) (mitcad#3787).
+        const std::string wall_prefix = feature + ":offset(";
+        const auto walls = [&](const TopoDS_Shell& shell) {
+          for (TopExp_Explorer f(shell, TopAbs_FACE); f.More(); f.Next()) {
+            const int index = hollow_copy->face_index(f.Current());
+            if (index < 0) {
+              continue;
+            }
+            for (const std::string& name : hollow_copy->face_names(index)) {
+              if (name.rfind(wall_prefix, 0) == 0) {
+                return true;
+              }
+            }
+          }
+          return false;
+        };
+        voids.erase(std::remove_if(voids.begin(), voids.end(), [&](const TopoDS_Shell& s) { return !walls(s); }),
+                    voids.end());
+      }
       if (voids.size() != 1) {
+        detail::shell_trace("the shell's void along the thread: " + std::to_string(voids.size()) +
+                            " voids bounded by the wall's inside, not one");
         throw std::runtime_error(kNoWall);
       }
       BRep_Builder builder;
@@ -4115,6 +4162,7 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
     const double cover_lo = std::max(inside_lo, from - wall) - margin;
     const double cover_hi = std::min(inside_hi, to + wall) + margin;
     if (!(cover_hi > cover_lo)) {
+      trace_no_wall("the turns would cover nothing along the axis");
       throw std::runtime_error(kNoWall);
     }
     const WallSection section = wall_section(t, crest, wall);
@@ -4125,26 +4173,35 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
     ShapeMap built;
     TopExp::MapShapes(along->occt(), TopAbs_FACE, built);
     // The caps' reach along the axis (a pitch beyond the turns).
-    const double reach_lo = begin - 2.0 * t.pitch;
-    const double reach_hi = begin + t.lead * (turns + 1) + 2.0 * t.pitch;
+    const double cap_lo = begin - 2.0 * t.pitch;
+    const double cap_hi = begin + t.lead * (turns + 1) + 2.0 * t.pitch;
+    // The reach of the solid along the thread: the caps', and out past the
+    // inside's ends where the slabs below run there.
+    double reach_lo = cap_lo;
+    double reach_hi = cap_hi;
     const double big = crest + t.pitch + wall;
     // Past the grooves' ends inside the body, where its inside lies, all of
-    // it is the void's: the solid there joined (the grooves' ends offset).
+    // it is the void's: the solid there joined (the grooves' ends offset),
+    // out past the inside's end. A thread over a part of a long face ends
+    // far from the inside's end, which the turns (over the thread's part
+    // and some turns past it) then do not reach (mitcad#4034).
     if (from - wall > inside_lo + kSame) {
+      reach_lo = std::min(cap_lo, inside_lo - margin);
       along = detail::local_boolean(*along, slab(plane, big, reach_lo, from - wall), detail::LocalOperation::Fuse,
                                     wall_name, false)
                   .shape;
       spans.emplace_back(reach_lo, from - wall);
     }
     if (to + wall < inside_hi - kSame) {
+      reach_hi = std::max(cap_hi, inside_hi + margin);
       along = detail::local_boolean(*along, slab(plane, big, to + wall, reach_hi), detail::LocalOperation::Fuse,
                                     wall_name, false)
                   .shape;
       spans.emplace_back(to + wall, reach_hi);
     }
     // The caps go too.
-    spans.emplace_back(reach_lo, begin + t.lead + margin);
-    spans.emplace_back(begin + t.lead * turns - margin, reach_hi);
+    spans.emplace_back(cap_lo, begin + t.lead + margin);
+    spans.emplace_back(begin + t.lead * turns - margin, cap_hi);
     // Merged where they come near each other, each cut out of the solid
     // along the thread as a cylinder less the plain body's inside: what
     // lies outside the inside there.
@@ -4162,16 +4219,34 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
     // (Its faces named by the plain body's inside below.)
     const std::string placeholder = wall_name + "#outside";
     std::vector<detail::NamedTool> tools;
+    if (detail::shell_tracing()) {
+      std::string line = "the wall along the thread, along its axis: grooves " + std::to_string(from) + " to " +
+                         std::to_string(to) + ", inside " + std::to_string(inside_lo) + " to " +
+                         std::to_string(inside_hi) + ", reach " + std::to_string(reach_lo) + " to " +
+                         std::to_string(reach_hi) + ", cut spans";
+      for (const auto& [lo, hi] : merged) {
+        line += " [" + std::to_string(lo) + ", " + std::to_string(hi) + "]";
+      }
+      detail::shell_trace(line);
+    }
     for (const auto& [lo, hi] : merged) {
+      // Within the solid's reach (a span past it has nothing to cut there).
+      const double cut_lo = std::max(lo, reach_lo - 1.0);
+      const double cut_hi = std::min(hi, reach_hi + 1.0);
+      if (!(cut_hi - cut_lo > kSame)) {
+        continue;
+      }
       BRepAlgoAPI_Cut cut;
       NCollection_List<TopoDS_Shape> arguments;
-      arguments.Append(slab(plane, big, std::max(lo, reach_lo - 1.0), std::min(hi, reach_hi + 1.0)));
+      arguments.Append(slab(plane, big, cut_lo, cut_hi));
       NCollection_List<TopoDS_Shape> cut_tools;
       cut_tools.Append(inside);
       cut.SetArguments(arguments);
       cut.SetTools(cut_tools);
       detail::build(cut);
       if (!cut.IsDone() || cut.HasErrors()) {
+        trace_no_wall("the plain body's inside could not be cut out of the slab from " + std::to_string(cut_lo) +
+                      " to " + std::to_string(cut_hi));
         throw std::runtime_error(kNoWall);
       }
       TopExp_Explorer any(cut.Shape(), TopAbs_SOLID);
@@ -4183,16 +4258,25 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
                                    : detail::local_boolean_all(*along, tools, detail::LocalOperation::Cut, nullptr, false);
     TopExp_Explorer inner_solids(inner->occt(), TopAbs_SOLID);
     if (!inner_solids.More()) {
+      trace_no_wall("cutting the " + std::to_string(tools.size()) +
+                    " slabs out of the solid along the thread left no solid");
       throw std::runtime_error(kNoWall);
     }
     const TopoDS_Solid void_solid = TopoDS::Solid(inner_solids.Current());
     inner_solids.Next();
     if (inner_solids.More()) {
+      int pieces = 1;
+      for (; inner_solids.More(); inner_solids.Next()) {
+        ++pieces;
+      }
+      trace_no_wall("cutting the " + std::to_string(tools.size()) + " slabs out of the solid along the thread left " +
+                    std::to_string(pieces) + " solids, not one");
       throw std::runtime_error(kNoWall);
     }
     // The threaded body with the void.
     TopExp_Explorer body_solids(threaded.occt(), TopAbs_SOLID);
     if (!body_solids.More()) {
+      trace_no_wall("the threaded body has no solid");
       throw std::runtime_error(kNoWall);
     }
     const TopoDS_Solid body = TopoDS::Solid(body_solids.Current());

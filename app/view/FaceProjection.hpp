@@ -9,7 +9,9 @@
 // frame, to a camera animation's end (and turns its start perspective when
 // the animation turns the view), and to the cameras it reports; the unit
 // tests (tests/face_projection.cpp) check the rule and the height kept on
-// OCCT's cameras.
+// OCCT's cameras. A 3D mouse motion is perspective once it turns the view
+// (spaceMouseMotionTurns, mitcad#4106; tests/face_projection_space_mouse.cpp
+// moves OCCT's camera by the motion's rates).
 //
 // A switch keeps the height the view shows at the target (view/
 // CameraHeight.hpp). The orthographic camera keeps its eye where a
@@ -96,10 +98,36 @@ inline bool setProjectionKeepingHeight(Graphic3d_Camera& camera, bool orthograph
   return changed;
 }
 
+// A 3D mouse motion under the hybrid mode (mitcad#4106): true once the
+// motion turns the camera, from then on until it rests (`turnedAlready`,
+// this function's answer at the motion's frame before). It turns the
+// camera when its rates turn it (`turning`: never with Lock Rotation or in
+// a 2D sketch, whose turn the controller holds at zero) or when the
+// camera's `direction` is off the face directions. Until then the face rule
+// holds: a pan or a push in a face view stays orthographic, and a motion
+// that begins as a pan and then turns goes perspective at its first turning
+// frame.
+inline bool spaceMouseMotionTurns(bool turnedAlready, bool turning, const gp_Dir& direction) {
+  return turnedAlready || turning || !looksAlongFace(direction);
+}
+
+// The hybrid mode's projection for a mono camera looking along
+// `direction`: true for orthographic. Always orthographic while a 2D sketch
+// is edited (mitcad#2720); perspective during a motion that turns the view
+// (`turningMotion`: a 3D mouse motion once spaceMouseMotionTurns, live
+// MCP's camera stream, mitcad#3224); else orthographic along a face.
+inline bool faceProjectionOrthographic(const gp_Dir& direction, bool editingSketch2d, bool turningMotion) {
+  if (editingSketch2d) {
+    return true;
+  }
+  return !turningMotion && looksAlongFace(direction);
+}
+
 // Apply the hybrid mode to a mono camera with its height preserved.
 // Return true when the projection changes.
-inline bool followFaceProjection(Graphic3d_Camera& camera, bool editingSketch2d = false) {
-  return setProjectionKeepingHeight(camera, editingSketch2d || looksAlongFace(camera.Direction()));
+inline bool followFaceProjection(Graphic3d_Camera& camera, bool editingSketch2d = false, bool turningMotion = false) {
+  return setProjectionKeepingHeight(camera,
+                                    faceProjectionOrthographic(camera.Direction(), editingSketch2d, turningMotion));
 }
 
 } // namespace mitcad

@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# Send Feedback on a screen lower than its form (mitcad#3968), run by
+# tools/ui-feedback-short-screen-test.sh in the Floating and the Docked
+# layout:
+#   1. Help › Send Feedback, Screenshot on: the crop view shows, the form's
+#      body scrolls within the screen with Preview… and Cancel whole below
+#      it; Preview… opens Review Report with the screenshot.
+#   2. Send Feedback on a Region (F9 held through a drag over the view):
+#      the form opens with the region's screenshot, within the screen;
+#      Preview… opens Review Report with it.
+wait-idle
+focus-main
+
+# 1. From the window.
+mark
+command help.send_feedback
+wait-log '^Send Feedback: the form shows$'
+focus-dialog '^Send Feedback$'
+type 'Short screen'
+button '.*' feedbackScreenshot
+wait-log '^Feedback screenshot [0-9]+x[0-9]+$'
+capture w '^Feedback screenshot ([0-9]+)x[0-9]+$'
+capture h '^Feedback screenshot [0-9]+x([0-9]+)$'
+wait-log '^Send Feedback: the form scrolls to fit the screen$'
+expect-dialog-fits
+button '^Preview'
+wait-log "^Feedback form: kind bug, summary 'Short screen', .*, screenshot ${w}x${h}, design off, logs off$"
+wait-log '^Report preview: Bug: Short screen$'
+wait-log "^Report section screenshot: ${w}x${h}"
+focus-dialog '^Review Report$'
+button '^Cancel$'
+wait-log '^Report not sent: the preview was cancelled$'
+focus-dialog '^Send Feedback$'
+expect-dialog-fits
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main
+expect-dialog-gone '^Send Feedback$'
+wait-idle
+
+# 2. From a region: F9 held through the drag, its release takes the region.
+mark
+key F9
+wait-log '^Feedback region: picking$'
+view-pointer move 30 30 none
+view-pointer press 30 30 left
+view-pointer move 45 40 left
+view-pointer move 60 55 left
+key-up F9
+wait-log '^Feedback region image: [0-9]+x[0-9]+ from '
+capture w '^Feedback region image: ([0-9]+)x[0-9]+ from '
+capture h '^Feedback region image: [0-9]+x([0-9]+) from '
+wait-log '^Send Feedback: the form shows$'
+wait-log '^Send Feedback: the form scrolls to fit the screen$'
+focus-dialog '^Send Feedback$'
+wait-log "^Feedback screenshot ${w}x${h}$"
+expect-dialog-fits
+type 'Wrong color here'
+button '^Preview'
+wait-log "^Feedback form: kind bug, .*, screenshot ${w}x${h}, design off, logs off, screenshot private$"
+wait-log '^Report preview: Bug: '
+wait-log "^Report section screenshot: ${w}x${h}"
+focus-dialog '^Review Report$'
+button '^Cancel$'
+wait-log '^Report not sent: the preview was cancelled$'
+focus-dialog '^Send Feedback$'
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main
+expect-dialog-gone '^Send Feedback$'
+expect-never 'TestDriver: FAIL'

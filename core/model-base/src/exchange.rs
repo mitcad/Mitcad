@@ -118,7 +118,8 @@ pub struct ExportBody<'a, S> {
     pub placements: &'a [BodyPlacement],
     /// The faces with appearances of their own, in their appearances'
     /// colours (mitcad#2313): STEP and IGES write them as the faces'
-    /// colours beside the body's; the other formats leave them out.
+    /// colours beside the body's, OBJ as the faces' materials
+    /// (mitcad#3837); the other formats leave them out.
     pub face_colors: &'a [FaceColor],
 }
 

@@ -1,0 +1,238 @@
+# SPDX-License-Identifier: MIT
+# Hangul typed, shown and kept through the Korean interface (mitcad#4011),
+# MitCad started with --language ko on hangul-text.json (a block, Sketch2
+# with a text of Latin and Hangul in Droid Sans, which has no Hangul, the 3D
+# note 체결 메모 and Drawing1 with a two-line note, a Hangul title block and
+# revision A), opened from a folder and a file named in Hangul. Run by
+# tools/ui-hangul-text-test.sh once Docked in a small window at Text size
+# 100 %, then Floating at Text size 150 % with the application font DejaVu
+# Sans, which has no Hangul either (Qt's font fallback draws it), on the
+# design the first run saved. The runner sets:
+#   HT_RUN                 the run's name (its screenshots);
+#   HT_WIDTH, HT_HEIGHT    the window's size;
+#   HT_TITLE_SHOWN         the drawing's title as the design has it;
+#   HT_TITLE, HT_AUTHOR    the title and author typed in the Sheet dialog;
+#   HT_NOTE1, HT_NOTE2     the drawing note's two lines typed;
+#   HT_3D_SHOWN, HT_3D     the 3D note's text as kept, and as typed;
+#   HT_SKETCH_SHOWN, HT_SKETCH  the sketch text as kept, and as typed;
+#   HT_REVISION_SHOWN, HT_REVISION  revision A's description as kept, and
+#                          as typed in its dialog (mitcad#4078);
+#   MITCAD_TEST_PRINT_PDF  the PDF File › Print prints to in place of the
+#                          system's print dialog (app/printing/PaperPrint.cpp).
+#   1. Box's command panel in Korean laid out whole: the window, the ribbon's
+#      captions and the panel's labels.
+#   2. Help › Keyboard and Mouse Overview and Tools › Keyboard Shortcuts in
+#      Korean: each dialog within the screen, its texts whole; Hangul typed
+#      into the overview's search.
+#   3. Drawing1: its title block shows the kept Hangul title and its
+#      revision table revision A's Hangul description; the note edited in the
+#      Note dialog with two lines of Latin and Hangul; the title and author
+#      typed in the Sheet dialog, the title block showing them; revision A's
+#      row in the Drawing panel opens its dialog, which shows the kept
+#      description, and a new one of Latin and Hangul is typed
+#      (edit_drawing_revision), the row and the revision table showing it;
+#      the sheet printed through File › Print (mitcad#4078; the runner reads
+#      the printed page's text).
+#   4. The 3D note: Edit Annotation shows its kept text, a new one typed.
+#   5. Sketch2's text: Edit Text shows the kept text, a new one typed and
+#      laid out in one line in Droid Sans (its Hangul from the fallback font).
+#   6. Saved to the file of the Hangul name. The runner reads the saved file
+#      back and exports the drawing (tools/ui-hangul-text-test.sh).
+expect-ever '^Language: ko [(]--language[)]$' 30
+wait-idle
+window-resize ${HT_WIDTH} ${HT_HEIGHT}
+focus-main
+wait-idle
+expect-design-chrome
+
+# 1. Box's command panel and the window laid out whole in Korean.
+mark
+command solid.box
+wait-log '^Command .+ started$' 10
+wait-idle
+expect-interface-size any
+expect-texts-whole commandPanel
+key Escape
+wait-idle
+
+# 2. The Keyboard and Mouse Overview and Keyboard Shortcuts in Korean.
+mark
+command help.shortcuts
+focus-dialog '^키보드 및 마우스 개요$'
+wait-log '^Shortcut overview groups: '
+expect-dialog-fits
+expect-texts-whole
+focus-widget shortcutOverviewFilter
+type '돌출'
+expect-widget-property shortcutOverviewFilter text '돌출'
+screenshot-dialog '${MITCAD_TEST_WORK}/overview-${HT_RUN}.png'
+key Escape
+expect-dialog-gone '^키보드 및 마우스 개요$'
+focus-main
+wait-idle
+
+mark
+command tools.shortcuts
+focus-dialog '^키보드 단축키$'
+expect-dialog-fits
+expect-texts-whole
+screenshot-dialog '${MITCAD_TEST_WORK}/shortcuts-${HT_RUN}.png'
+key Escape
+expect-dialog-gone '^키보드 단축키$'
+focus-main
+wait-idle
+
+# 3. Drawing1: the kept title and revision shown; the note, the title and
+# the author typed.
+mark
+dblclick-logged '^Browser [^/ ]+/[^/]+/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing title block [(]iso[)]: TITLE=${HT_TITLE_SHOWN:re} [|]'
+wait-log '^Drawing revisions: A ${HT_REVISION_SHOWN:re}$'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+
+mark
+dblclick-logged '^Drawing annotation 1 at '
+wait-log '^Note dialog opened: '
+focus-dialog '^(참고 사항|주석)$'
+focus-widget noteText
+key ctrl+a
+type '${HT_NOTE1}'
+key Return
+type '${HT_NOTE2}'
+expect-dialog-fits
+expect-texts-whole
+screenshot-dialog '${MITCAD_TEST_WORK}/note-${HT_RUN}.png'
+mark
+button '^(OK|확인)'
+wait-log '^Note dialog: ${HT_NOTE1:re} / ${HT_NOTE2:re}$'
+focus-main
+wait-log '^Drawing command: .*"cmd":"edit_drawing_annotation"'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+mark
+command drawing.edit_sheet
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^시트$'
+expect-dialog-fits
+expect-texts-whole
+expect-widget-property drawingSheetTitle text '${HT_TITLE_SHOWN}'
+focus-widget drawingSheetTitle
+key ctrl+a
+type '${HT_TITLE}'
+focus-widget drawingSheetAuthor
+key ctrl+a
+type '${HT_AUTHOR}'
+screenshot-dialog '${MITCAD_TEST_WORK}/sheet-${HT_RUN}.png'
+mark
+button '^(OK|확인)'
+focus-main
+wait-log '^Drawing command: .*"cmd":"edit_drawing_sheet"'
+wait-log '^Drawing title block [(]iso[)]: TITLE=${HT_TITLE:re} [|].*[|] DRAWN BY=${HT_AUTHOR:re} [|]'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# Revision A edited in its dialog (mitcad#4078): nothing selected, the
+# Drawing panel lists the sheet's revisions, one row each; its row (scrolled
+# into the panel's sight, taking the keyboard) opens the dialog.
+mark
+key Escape
+wait-log '^Drawing (selection cleared|Esc: nothing to end)$'
+wait-idle
+reveal-widget drawingRevision_A
+expect-widget-property drawingRevision_A text '${HT_REVISION_SHOWN}'
+focus-widget drawingRevision_A
+mark
+key space
+wait-log '^Drawing revision dialog opened: '
+focus-dialog '^(Revision A|개정 A)$'
+expect-widget-property drawingRevisionDescription text '${HT_REVISION_SHOWN}'
+expect-dialog-fits
+expect-texts-whole
+focus-widget drawingRevisionDescription
+key ctrl+a
+type '${HT_REVISION}'
+expect-widget-property drawingRevisionDescription text '${HT_REVISION}'
+screenshot-dialog '${MITCAD_TEST_WORK}/revision-${HT_RUN}.png'
+mark
+button '^(OK|확인)'
+focus-main
+wait-log '^Drawing command: .*"cmd":"edit_drawing_revision"'
+wait-log '^Drawing revisions: A ${HT_REVISION:re}$'
+wait-idle
+expect-no-log '^Drawing command refused'
+reveal-widget drawingRevision_A
+expect-widget-property drawingRevision_A text '${HT_REVISION}'
+screenshot '${MITCAD_TEST_WORK}/drawing-${HT_RUN}.png'
+
+# The sheet printed (mitcad#4078): File › Print prints to the runner's PDF
+# (MITCAD_TEST_PRINT_PDF) in place of the system's print dialog.
+mark
+command file.print
+wait-log '^Print dialog skipped [(]test[)]: printing to '
+wait-log '^Printed drawing Drawing1: 1 page[(]s[)], sheets ' 60
+wait-idle
+expect-no-log '^Print of .+ failed: '
+
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+
+# 4. The 3D note: its kept text shown, a new one typed. Its text lies over
+# the block (its text_offset), inside the view at both sizes.
+mark
+dblclick-logged '^Annotation label 체결 메모 at '
+wait-log '^Edit Annotation dialog opened: 체결 메모 note$'
+focus-dialog '^주석 편집$'
+expect-widget-property annotationNoteText plainText '${HT_3D_SHOWN}'
+expect-dialog-fits
+expect-texts-whole
+focus-widget annotationNoteText
+key ctrl+a
+type '${HT_3D}'
+mark
+button '^(OK|확인)'
+wait-log '^Edit Annotation dialog: .*"text":'
+focus-main
+wait-idle
+expect-no-log '^Annotation command refused'
+expect-ever '^Annotation text 체결 메모 [0-9.]+ px$'
+screenshot '${MITCAD_TEST_WORK}/note3d-${HT_RUN}.png'
+
+# 5. Sketch2's text in Edit Text: the kept text shown, a new one typed and
+# laid out in Droid Sans in one line.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 [(]Sketch2[)]'
+key F6
+wait-idle
+mark
+sketch-click-text '^${HT_SKETCH_SHOWN:re}$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command .+ started$'
+wait-log '^Panel .+ input content at [0-9]+,[0-9]+$'
+expect-input-text content '^${HT_SKETCH_SHOWN:re}$'
+expect-texts-whole commandPanel
+mark
+type-in '^Panel .+ input content at ' '${HT_SKETCH}'
+expect-input-text content '^${HT_SKETCH:re}$'
+key ctrl+Return
+wait-log '^Edited text t[0-9]+: "${HT_SKETCH:re}", Droid Sans, left$'
+wait-idle
+expect-sketch-text '^${HT_SKETCH:re}$' 1
+screenshot '${MITCAD_TEST_WORK}/sketch-${HT_RUN}.png'
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 6. Saved under the Hangul name.
+mark
+command file.save
+wait-log '^Saved .*[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

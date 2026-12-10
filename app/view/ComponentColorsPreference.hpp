@@ -7,7 +7,10 @@
 // Browser's bars, the timeline's bands, the History list, the timeline's
 // search, View › Component Colors and the section caps; framework/Theme.hpp,
 // ComponentPalette): Default, Deuteranopia, Protanopia, Tritanopia,
-// Monochrome or Custom, eight colours of the user's. Kept in the
+// Monochrome or Custom, eight colours of the user's, or None (mitcad#4122:
+// no colours in the Browser, the timeline, the History list and the
+// timeline's search; Default's in View › Component Colors and the section
+// caps; a colour stored with a component stays in the design). Kept in the
 // application's settings ("appearance/componentPalette": the palette's id;
 // "appearance/componentCustomColors": Custom's eight "#rrggbb", comma
 // separated), so that Custom keeps its colours across starts and while

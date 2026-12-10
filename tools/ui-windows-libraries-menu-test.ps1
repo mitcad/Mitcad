@@ -10,11 +10,12 @@
 # PETG and a printer Bench X. The library entries start by shortcuts of
 # the test's.
 #   1. With no design open (the empty Untitled window): Tools > Libraries
-#      (Alt+T, L) lists, in its groups, Browse Components... (mitcad#1283)
+#      (Alt+T, L) lists, in its groups, Insert from Library... (mitcad#4070)
 #      | Components in This Design..., Publish to Library..., Library
 #      Manager..., Submit to Community Library... (mitcad#2776; MitCad
 #      Cloud available by default, mitcad#3094) | Material Library..., Printer Library..., Process Library...,
-#      Machine Library... (mitcad#2839) | Library Sources....
+#      Machine Library... (mitcad#2839), Tool Library... (the CNC Libraries
+#      window) | Library Sources....
 #   2. Material Library...: the Materials manager on the libraries, My
 #      library's Shop PETG selected; its density changed, in its file.
 #   3. Printer Library...: the Printers manager on My library, Bench X
@@ -173,8 +174,8 @@ Ui-Step 'Libraries (L)'                  { Ui-Key 'l' }
 Ui-ExpectNew 'Libraries menu: ' 'the Libraries menu opened'
 $line = Ui-LoggedAfter 'Libraries menu: '
 $menu = $line.Substring($line.IndexOf('Libraries menu: ') + 'Libraries menu: '.Length)
-$expected = "Browse Components$e | - | Components in This Design$e | Publish to Library$e | Library Manager$e | " +
-            "Submit to Community Library$e | - | Material Library$e | Printer Library$e | Process Library$e | Machine Library$e | - | Library Sources$e"
+$expected = "Insert from Library$e | - | Components in This Design$e | Publish to Library$e | Library Manager$e | " +
+            "Submit to Community Library$e | - | Material Library$e | Printer Library$e | Process Library$e | Machine Library$e | Tool Library$e | - | Library Sources$e"
 if ($menu -ne $expected) { Ui-Fail "the Libraries menu is '$menu', expected '$expected'" }
 Write-Host 'ok   the Libraries menu in its four groups'
 Ui-Step 'close the menus (Escape)'       { Ui-Key 'Escape'; Ui-Key 'Escape'; Ui-Key 'Escape' }

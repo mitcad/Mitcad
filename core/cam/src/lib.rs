@@ -24,21 +24,24 @@ pub mod collision;
 pub mod spindle;
 
 pub use geom::{Contour, Region, Vertex};
-pub use machine::{Machine, Placement, ToolChanger, check};
+pub use machine::{FindingKind, Machine, PlacedFinding, Placement, ToolChanger, check};
 pub use post::{PostProcessor, PostSettings, Units, dialect, dialects, post};
 pub use program::{Coolant, Program, ProgramOp, SpindleDirection};
 pub use tool::{Cutting, Tool, ToolLibrary, ToolShape};
 pub use toolpath::{CycleKind, DrillCycle, Move, Toolpath};
 // The spindle assembly and its collisions (mitcad#1013, phase 2).
 pub use collision::{
-    Collision, CollisionOptions, CollisionReport, Obstacle, ObstacleKind, TriMesh, check_collisions,
+    Collision, CollisionOptions, CollisionReport, Obstacle, ObstacleKind, TriMesh,
+    check_collisions, check_collisions_per_operation,
 };
 pub use post::{MoveLines, Posted, post_with_lines};
 pub use spindle::{PartKind, SpindleAssembly, SpindleModel, SpindlePart};
 // The stock as it is cut: a height-map simulation (mitcad#1013, phase 3).
 pub mod stock;
 pub use collision::StockModel;
-pub use stock::{Cutter, Grid, HeightMap, Place, RapidCut, Remaining, remaining, simulate};
+pub use stock::{
+    Cutter, Grid, HeightMap, Place, RapidCut, Remaining, rapid_cuts_alone, remaining, simulate,
+};
 // The G-code reader and the check of the tool changes' moves (mitcad#1013,
 // phase 3).
 pub mod gcode;
@@ -54,6 +57,12 @@ pub mod sheet_cut;
 // (mitcad#2838).
 pub mod my_post;
 pub use my_post::MyPost;
+// The speeds and feeds calculator; a program's timeline for the playback.
+pub mod cutting_data;
+// Tool holders: the holder library's revolved outlines (TL6a).
+pub mod holder;
+pub mod playback;
+pub mod timeline;
 // Router bits: the profiles of the tool library's router bits, which Router
 // Edge cuts in the model (mitcad#2604).
 pub mod router;
@@ -160,6 +169,8 @@ mod tests {
             finishing_stepdowns: None,
             finish_at_final_depth: false,
             order_by_depth: false,
+            lead_out: None,
+            entry_points: Vec::new(),
         };
         let mut program = Program::new("Plate", 15.0);
         for (name, path) in [
@@ -188,9 +199,11 @@ mod tests {
                 spin_up_seconds: 3.0,
                 nose_diameter: 50.0,
                 nose_length: 80.0,
+                power_kw: None,
             },
             max_feed: 5000.0,
             rapid_feed: 8000.0,
+            rigidity: None,
             zones: vec![Zone {
                 name: "the left clamp".into(),
                 bounds: Bounds {

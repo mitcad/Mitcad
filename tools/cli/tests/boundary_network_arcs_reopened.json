@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The reported design of mitcad#3898 (GitHub mitcad/Mitcad#1347) saved with its Boundary Surface network (boundary_network_arcs_reported.json) and opened again (tools/cli/boundary-network-arcs-reported-test.cmake): the network is made again from its six curves on opening, the same one face whose four edges are the four arcs."},
+  {"expect": {"feature": "F18", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F18.b0", "faces": 1, "edges": 4, "has_face": "F18:boundary"}}
+]

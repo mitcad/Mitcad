@@ -7,9 +7,19 @@
   {"cmd": "add_feature", "def": {"type": "shell", "body": "F3.b0",
     "faces": ["F3:end(r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]})"],
     "inside": 2, "outside": 0, "tangent_chain": true, "rounded": false}},
-  {"comment": "The rim's rounding (2 mm) collapses to the line of its centres at the 2 mm wall, so the wall has no inside face of its own beside its faces: the shell builds the wall (checked below) and says in words that the inside of the wall runs past those faces (a warning, not a failure)."},
-  {"expect": {"feature": "F6", "status": "warning", "error_contains": "the inside of the wall runs past"}},
+  {"comment": "The rim's rounding (2 mm) collapses to the line of its centres at the 2 mm wall, so the wall has no inside face of its own beside its faces: the shell builds the wall (checked below) and says in words that the rounding closes up at this wall thickness (a warning, not a failure; mitcad#3984: before, that the inside of the wall runs past faces too small or too tightly curved, which misled for a rounding that closes up as a whole)."},
+  {"expect": {"feature": "F6", "status": "warning", "error_contains": "closes up at this wall thickness, which is not less than its radius"}},
   {"expect": {"bodies": 1, "body": "F3.b0", "has_face": "F6:offset(F3:side(c1[c6,c2]))",
     "no_face": "F3:end(r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]})"}},
-  {"expect": {"body": "F3.b0", "has_face": "F3:side(c1[c6,c2])"}}
+  {"expect": {"body": "F3.b0", "has_face": "F3:side(c1[c6,c2])"}},
+  {"comment": "mitcad#3984: 1 mm, thinner than the rim's rounding. The shell's split at creases cut the edges at their curves' C0 knots too, so the edge between the rim's rounding and a side's rounding came out in pieces each half the last, and the wall was invalid; split at the surfaces' creases alone it builds, the rounding with an inside of its own (no warning)."},
+  {"preview": {"cmd": "edit_feature", "uid": "F6", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]})"],
+    "inside": 1, "outside": 0, "tangent_chain": true, "rounded": false}}},
+  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]})"],
+    "inside": 1, "outside": 0, "tangent_chain": true, "rounded": false}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "F3.b0", "has_face": "F6:offset(F3:side(c1[c6,c2]))",
+    "no_face": "F3:end(r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]})"}}
 ]

@@ -241,6 +241,20 @@ impl Params {
         }
     }
 
+    /// The reference parameter of a driven dimension (its measured value)
+    /// for the file's value `name`. The model takes only a user parameter
+    /// that exists as a sketch's reference (any other name gets a `d<n>` of
+    /// its own, which may be one a slot of the same sketch makes), so the
+    /// file's value is made as a user parameter before the sketch is added
+    /// (mitcad#3980); the sketch then owns it, and it is not made again
+    /// after the import.
+    pub fn reference<K: Kernel>(&mut self, doc: &mut Document<K>, name: &str) -> String {
+        // A value that does not come in leaves the name to the model, which
+        // gives the dimension a reference of its own.
+        let _ = self.ensure(doc, name);
+        self.mitcad_name(name)
+    }
+
     /// The feature was added: the names its slots made are made.
     pub fn adopt<K: Kernel>(&mut self, doc: &Document<K>, _added: &mitcad_model::Added) {
         for (name, m, expr) in self.pending.drain(..) {
@@ -264,6 +278,17 @@ impl Params {
     /// The slots of a feature that did not come in.
     pub fn forget_pending(&mut self) {
         self.pending.clear();
+    }
+
+    /// How many slots are pending now, for [`Self::forget_pending_since`].
+    pub fn pending_mark(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// The slots made since `mark` (a definition tried again without some
+    /// of its parts, mitcad#3985), the earlier ones kept.
+    pub fn forget_pending_since(&mut self, mark: usize) {
+        self.pending.truncate(mark);
     }
 
     /// A value made, as a user parameter when nothing made it yet.

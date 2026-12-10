@@ -456,6 +456,16 @@ fn check_source(ctx: &CheckContext<'_>, source: &SpatialSource) -> Result<(), St
                 ));
             }
         }
+        // A construction point (mitcad#3953).
+        SpatialSource::Datum { feature, .. } => {
+            let entry = source_feature(ctx, *feature)?;
+            if datum_kind(&entry.def) != Some(DatumKind::Point) {
+                return Err(said(
+                    format!("{} is not a construction point", entry.name),
+                    format!("{} ({}) is not a construction point", entry.name, entry.uid),
+                ));
+            }
+        }
         SpatialSource::Origin
         | SpatialSource::Vertex { .. }
         | SpatialSource::Edge { .. }
@@ -1003,6 +1013,22 @@ fn source_geometry<K: Kernel>(
             let curves = pieces.iter().map(|p| p.curve.clone()).collect();
             let what = format!("the curve of {}", ctx.feature_name(*feature));
             one_curve(curves, &what, &what)
+        }
+        // A construction point (mitcad#3953), another component's moved
+        // by its link as a planar sketch's projection of one is.
+        SpatialSource::Datum { feature, link } => {
+            let datum = super::sketch::linked_datum(
+                crate::sketch::datum_project::DatumSource::Feature(*feature),
+                link.as_ref(),
+                ctx,
+            )?;
+            match datum {
+                crate::datum::Datum::Point(point) => Ok(Curve3::Point(point.point)),
+                _ => Err(said(
+                    format!("{} is not a construction point", ctx.feature_name(*feature)),
+                    format!("{feature} is not a construction point"),
+                )),
+            }
         }
         // A face is found by face_record (an On Face relation's).
         SpatialSource::Face { face, .. } => Err(said_at(

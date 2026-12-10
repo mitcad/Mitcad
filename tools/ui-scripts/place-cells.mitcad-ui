@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+# Several cells at once in Place Component (mitcad#3997), in a design
+# (place-cells.json) with a grounded baseplate Baseplate of 4 x 3 cells of
+# 42 mm (its top at z = 5, a hole through it at (52, 52)), with the 1 x 1
+# bin of place-cells-bin.json (a foot frame) in the test's library; the
+# view from the top.
+#   1. Insert from Library: Place Component starts. The pointer over cell
+#      (1, 1): the preview follows it there; over the hole in cell (2, 2),
+#      no face under it: the preview follows it on the grid's plane to
+#      cell (2, 2), never back to the origin.
+#   2. A click on cell (1, 1): chosen, the preview there as a single
+#      click's; a click on cell (2, 1): both chosen; cell (1, 1) clicked
+#      again: taken out. The pointer over the free cell (3, 2): it is told
+#      to fit there; over the chosen cell (2, 1): told so; no preview for
+#      either.
+#   3. A drag from cell (1, 2) to cell (2, 3), the command's own on the
+#      grid's plane: the block of those four cells, chosen beside (2, 1).
+#   4. Place: the five bins in one undo step, the panel open.
+#   5. A click on the free cell (3, 1), then Fill Free Cells: the other
+#      free cells chosen in rows, the taken ones skipped; Place: the seven
+#      in one more undo step.
+# Run by tools/ui-place-cells-test.sh (Linux) and
+# tools/ui-macos-place-cells-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+
+# 1. Insert from Library: Place Component.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Cell bin'
+wait-log '^Library browser selected test-cells/bin: version '
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-cells/bin$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Inspect Place Component: place part Cell bin: no pick, shown at the origin' 30
+wait-idle
+
+# 1b. The pointer over cell (1, 1), then over the hole in cell (2, 2): the
+#     preview follows it on the grid's plane, never back to the origin.
+mark
+move-view-point 21,21,5
+wait-log '^Place Component pointer on a grid of 4 x 3 cells$' 20
+wait-log '^Inspect Place Component: place part Cell bin [(]pointer[)]: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]1, 1[)]; grid zones 4 x 3 cells, 0 taken, cell [(]1, 1[)]$' 30
+wait-idle
+move-view-point 52,52,5
+wait-log '^Inspect Place Component: place part Cell bin [(]pointer[)]: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]2, 2[)]; grid zones 4 x 3 cells, 0 taken, cell [(]2, 2[)]$' 30
+wait-idle
+expect-no-log '^Inspect Place Component: place part Cell bin: no pick'
+
+# 2. Clicks toggle cells: (1, 1) chosen and placed as a single click's
+#    preview, (2, 1) beside it, (1, 1) again taken out.
+mark
+click-view-point 21,21,5
+wait-log '^Place Component cells: added [(]1, 1[)]; 1 chosen: [(]1, 1[)]$' 20
+wait-log '^Inspect Place Component: place part Cell bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]1, 1[)]; grid zones 4 x 3 cells, 0 taken, cell [(]1, 1[)]$' 30
+wait-idle
+mark
+click-view-point 63,21,5
+wait-log '^Place Component cells: added [(]2, 1[)]; 2 chosen: [(]1, 1[)], [(]2, 1[)]$' 20
+wait-log '^Inspect Place Component: place part Cell bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, 2 cells chosen: [(]1, 1[)], [(]2, 1[)]; grid zones 4 x 3 cells, 0 taken$' 30
+wait-idle
+mark
+click-view-point 21,21,5
+wait-log '^Place Component cells: took out the cells over [(]1, 1[)]; 1 chosen: [(]2, 1[)]$' 20
+wait-log '^Inspect Place Component: place part Cell bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, 1 cells chosen: [(]2, 1[)]; grid zones 4 x 3 cells, 0 taken$' 30
+expect-undo-depth ${start} 0
+wait-idle
+# The pointer over a free cell, then over the chosen one: where the next
+# click would go, drawn without a preview.
+mark
+move-view-point 105,63,5
+wait-log '^Place Component pointer over cell [(]3, 2[)]: it fits$' 20
+move-view-point 63,21,5
+wait-log '^Place Component pointer over the chosen cells [(]2, 1[)]$' 20
+wait-idle
+expect-no-log '^Inspect Place Component: '
+
+# 3. A drag from the middle of cell (1, 2) to the middle of cell (2, 3):
+#    the block of those four cells along the grid, shown while it moves,
+#    its cells added when let go.
+mark
+drag-view-points 21,63,5 63,105,5
+wait-log '^Place Component drag over cells [(]1, 2[)] to [(]2, 3[)]$' 20
+wait-log '^Place Component drag: cells [(]1, 2[)] to [(]2, 3[)], a block of 2 x 2 cells$' 20
+wait-log '^Place Component cells: a rectangle chose 4 more; 5 chosen: [(]2, 1[)], [(]1, 2[)], [(]2, 2[)], [(]1, 3[)], [(]2, 3[)]$' 20
+wait-log '^Place Component: the drag on its plane taken$' 20
+wait-log '^Inspect Place Component: place part Cell bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, 5 cells chosen: ' 30
+expect-no-log '^Inspect Place Component: failed'
+expect-undo-depth ${start} 0
+wait-idle
+
+# 4. Place: the five in one undo step; the panel stays.
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Cell bin [(]linked[)] from test-cells .* on 5 cells of Baseplate:1 in one step: [(]2, 1[)], [(]1, 2[)], [(]2, 2[)], [(]1, 3[)], [(]2, 3[)]$' 30
+wait-idle
+expect-undo-depth ${start} 1
+
+# 5. A free cell clicked, then Fill Free Cells: every other free cell,
+#    in rows, the taken ones skipped; Place: one more undo step.
+mark
+click-view-point 105,21,5
+wait-log '^Place Component cells: added [(]3, 1[)]; 1 chosen: [(]3, 1[)]$' 20
+wait-log '^Inspect Place Component: place part Cell bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]3, 1[)]; grid zones 4 x 3 cells, 5 taken, cell [(]3, 1[)]$' 30
+wait-idle
+mark
+click-logged '^Panel Place Component action cells_actions\.0 at '
+wait-log '^Place Component cells: Fill Free Cells chose 6 more; 7 chosen: [(]3, 1[)], [(]1, 1[)], [(]4, 1[)], [(]3, 2[)], [(]4, 2[)], [(]3, 3[)], [(]4, 3[)]$' 20
+wait-log '^Inspect Place Component: place part Cell bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, 7 cells chosen: .*; grid zones 4 x 3 cells, 5 taken$' 30
+wait-idle
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Cell bin [(]linked[)] from test-cells .* on 7 cells of Baseplate:1 in one step: ' 30
+wait-idle
+expect-undo-depth ${start} 2
+key Escape
+wait-idle

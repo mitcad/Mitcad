@@ -83,6 +83,16 @@ pub fn compare_cells(a: &str, b: &str) -> std::cmp::Ordering {
         {
             return Cell::Number(x);
         }
+        // A number with a decimal comma (a drawing's Decimal Separator,
+        // mitcad#4118) by its value too.
+        let trimmed = s.trim();
+        if trimmed.matches(',').count() == 1
+            && !trimmed.contains('.')
+            && let Ok(x) = trimmed.replace(',', ".").parse::<f64>()
+            && x.is_finite()
+        {
+            return Cell::Number(x);
+        }
         let letters: String = s.chars().take_while(|c| c.is_ascii_uppercase()).collect();
         let digits = &s[letters.len()..];
         if !letters.is_empty()

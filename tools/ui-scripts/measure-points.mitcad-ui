@@ -29,12 +29,13 @@ wait-idle
 # left-top edge on the 1280x800 docked layout, so that its click turned the
 # view instead of picking it (mitcad#3933). Three steps (about 0.46) leave
 # every pick in the middle half of the view, well clear of the cube and of
-# the cards, on every layout.
-wheel 50 50 -2
-wait-idle
-wheel 50 50 -2
-wait-idle
-wheel 50 50 -2
+# the cards, on every layout. The three steps go in one action, so they
+# make one glide whatever the load, and the picks wait for that glide to end
+# at its full zoom: wait-idle does not wait for a glide, and the sketch
+# points' places are logged with the camera as it is when Measure starts.
+mark
+wheel-notches 50 50 -2 -2 -2
+wait-log '^View wheel zoom (glided|glide finished at once): 3 wheel step[(]s[)] over [0-9]+ frame[(]s[)], zoom factor 0[.]4552$' 30
 wait-idle
 
 # 1. The two body vertices.

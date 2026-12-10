@@ -10,6 +10,13 @@
 #include <string>
 #include <thread>
 #ifndef _WIN32
+#include <csetjmp>
+#include <cstring>
+#include <exception>
+#include <optional>
+
+#include <cxxabi.h>
+#include <setjmp.h>
 #include <signal.h>
 #endif
 
@@ -206,8 +213,6 @@ namespace detail {
 OperationScope::OperationScope() = default;
 OperationScope::~OperationScope() = default;
 
-void call_recoverable(void (*call)(void*), void* work) { call(work); }
-
 } // namespace detail
 #endif
 
@@ -221,12 +226,130 @@ constexpr int kSignalCount = static_cast<int>(sizeof kOcctSignals / sizeof kOcct
 // or the default) and OCCT's.
 struct sigaction g_before[kSignalCount];
 struct sigaction g_occt[kSignalCount];
+// SIGABRT's handler before this file's (the application's crash report, or
+// the default), and the terminate handler before this file's.
+struct sigaction g_abort_before;
+std::terminate_handler g_terminate_before = nullptr;
+
+// The point an operation's thread comes back to from a crash that OCCT's
+// handler was turning into an exception when the process would have ended
+// instead (detail::call_recoverable, mitcad#4095): the thread's innermost
+// while it lives.
+struct Recovery;
+thread_local Recovery* t_recovery = nullptr;
+
+struct Recovery {
+  sigjmp_buf jump{};
+  Recovery* outer;
+  // An error handler of OCCT's (OCC_CATCH_SIGNALS) set where the operation's
+  // work starts: OCCT's handler jumps to the nearest one, this one where the
+  // work has none of its own, and the handlers of the frames left behind by
+  // a return here are the ones above it.
+  std::optional<Standard_ErrorHandler> mark;
+  // OCCT's handler turned a crash on this thread into an exception since
+  // this point was set, and its message (set in a signal handler: no
+  // allocation).
+  volatile sig_atomic_t converted = 0;
+  char message[96] = "";
+
+  Recovery() : outer(t_recovery) { t_recovery = this; }
+  ~Recovery() {
+    mark.reset();
+    t_recovery = outer;
+  }
+  Recovery(const Recovery&) = delete;
+  Recovery& operator=(const Recovery&) = delete;
+};
+
+// What OCCT's handler says of the signal (OSD_signal.cxx).
+const char* signal_message(int number) {
+  switch (number) {
+  case SIGSEGV:
+    return "SIGSEGV 'segmentation violation' detected.";
+  case SIGBUS:
+    return "SIGBUS 'bus error' detected.";
+  case SIGFPE:
+    return "SIGFPE Arithmetic exception detected";
+  case SIGILL:
+    return "SIGILL 'illegal instruction' detected.";
+  case SIGSYS:
+    return "SIGSYS 'bad argument to system call' detected.";
+  default:
+    return "a signal was detected.";
+  }
+}
 
 } // namespace
 
 // Named (not in an anonymous namespace), so that crash reports' stacks
-// show them and leave them out of a crash's duplicate key (mitcad#62).
+// show them and leave them out of a crash's duplicate key (mitcad#62): the
+// names of the handlers start with dispatch_occt_signal, which the
+// reports' machinery frames name (app/report/ReportText.cpp).
 namespace detail {
+
+// Goes back to the thread's innermost recovery point when OCCT's handler
+// turned a crash into an exception there; returns otherwise. The handlers
+// of OCCT's in the frames left behind are unlinked first, while their
+// frames are as they were (this runs deeper in the stack than all of
+// them). The jump puts back the signal mask the point saved: a signal
+// handler blocks its signal, and macOS's abort() blocks every other one.
+void recover_converted_crash() {
+  Recovery* recovery = t_recovery;
+  if (recovery == nullptr || recovery->converted == 0 || !recovery->mark) {
+    return;
+  }
+  recovery->converted = 0;
+  recovery->mark.reset();
+  siglongjmp(recovery->jump, 1);
+}
+
+// The process's terminate handler: an exception OCCT's handler made of a
+// crash that cannot be unwound to the operation (a frame between that is
+// noexcept, a destructor) ends here. The thread goes back to the
+// operation's recovery point, the frames between left as they are (their
+// objects leak, as with OCCT's own jump). Any other termination goes to
+// the handler that was there before (the application's crash report).
+void dispatch_occt_signal_terminate() {
+  if (t_recovery != nullptr && t_recovery->converted != 0) {
+    // The runtime took the exception as caught before it called this:
+    // given up here, it is freed.
+    if (std::current_exception()) {
+      abi::__cxa_end_catch();
+    }
+    recover_converted_crash();
+  }
+  if (g_terminate_before != nullptr) {
+    g_terminate_before();
+  }
+  std::abort();
+}
+
+// Notes on this thread's innermost recovery point that OCCT's handler is
+// turning a crash into an exception.
+void note_conversion(int number) {
+  if (Recovery* recovery = t_recovery) {
+    std::strncpy(recovery->message, signal_message(number), sizeof recovery->message - 1);
+    recovery->message[sizeof recovery->message - 1] = '\0';
+    recovery->converted = 1;
+  }
+}
+
+void call_recoverable(void (*call)(void*), void* work) {
+  Recovery recovery;
+  // Comes back here a second time from recover_converted_crash: only
+  // `recovery`, which the thread's pointer names, is read after it. The
+  // signal mask is saved with the point.
+  if (sigsetjmp(recovery.jump, 1) != 0) {
+    throw Standard_Failure(recovery.message);
+  }
+  recovery.mark.emplace();
+  if (setjmp(recovery.mark->Label()) != 0) {
+    // OCCT's handler jumped here (no handler of OCCT's own was nearer):
+    // its exception, as OCC_CATCH_SIGNALS throws it.
+    recovery.mark->Raise();
+  }
+  call(work);
+}
 
 void call_signal_handler(const struct sigaction& action, int number, siginfo_t* info, void* context) {
   if ((action.sa_flags & SA_SIGINFO) != 0) {
@@ -251,10 +374,25 @@ void call_signal_handler(const struct sigaction& action, int number, siginfo_t* 
 void dispatch_occt_signal(int number, siginfo_t* info, void* context) {
   for (int i = 0; i < kSignalCount; ++i) {
     if (kOcctSignals[i] == number) {
-      call_signal_handler(Standard_ErrorHandler::IsInTryBlock() ? g_occt[i] : g_before[i], number, info, context);
+      if (Standard_ErrorHandler::IsInTryBlock()) {
+        note_conversion(number);
+        call_signal_handler(g_occt[i], number, info, context);
+      } else {
+        call_signal_handler(g_before[i], number, info, context);
+      }
       return;
     }
   }
+}
+
+// SIGABRT, whose handler was the crash report's: the process ending while
+// OCCT's handler was turning a crash in an operation into an exception
+// (the C++ runtime's terminate, a check of the C library failing on the
+// jump) goes back to the operation's recovery point instead (mitcad#4095).
+// Any other abort goes to the handler that was there before.
+void dispatch_occt_signal_abort(int number, siginfo_t* info, void* context) {
+  recover_converted_crash();
+  call_signal_handler(g_abort_before, number, info, context);
 }
 
 } // namespace detail
@@ -303,6 +441,15 @@ void catch_occt_crashes() {
       action.sa_sigaction = detail::dispatch_occt_signal;
       sigaction(kOcctSignals[i], &action, nullptr);
     }
+    // The ways the process ends when a crash's exception cannot reach the
+    // operation (mitcad#4095): with the flags of the handler before (the
+    // crash report's own stack).
+    sigaction(SIGABRT, nullptr, &g_abort_before);
+    struct sigaction abort_action = g_abort_before;
+    abort_action.sa_flags |= SA_SIGINFO;
+    abort_action.sa_sigaction = detail::dispatch_occt_signal_abort;
+    sigaction(SIGABRT, &abort_action, nullptr);
+    g_terminate_before = std::set_terminate(detail::dispatch_occt_signal_terminate);
   });
 #endif
 }

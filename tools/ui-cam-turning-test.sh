@@ -10,8 +10,9 @@
 # on a block turned on a lathe (tools/ui-scripts/cam-turning.json): a lathe
 # setup; Turn Facing, Turn Roughing, Turn Finishing, Threading and Parting
 # Off from their panels; Generate (every operation up to date and drawn);
-# Simulate (the turned stock drawn as its section revolved, its summary,
-# nothing cut into the part); Post
+# Simulate in the player (the turned stock drawn as its section revolved,
+# its summary, nothing cut into the part, the operation jumps and the
+# end); Post
 # Process… to the Fanuc turning dialect: the file's program number, its
 # modes (millimetres, feeds per revolution), the constant surface speed
 # under its limit, the cycles G71, G70 and G76 and the threading's constant

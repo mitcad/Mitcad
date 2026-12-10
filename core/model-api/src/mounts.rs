@@ -30,8 +30,8 @@ pub(crate) struct MountFramesQuery {
 }
 
 /// `mount_preview`: `insert_component`'s fields; `parameters` and `config`
-/// configure the part as the insert would; `link`, `name` and `transform`
-/// are taken and not used.
+/// configure the part as the insert would; `link`, `name`, `transform` and
+/// `show_origins` are taken and not used.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MountPreviewQuery {
@@ -56,6 +56,10 @@ pub(crate) struct MountPreviewQuery {
     #[serde(default)]
     #[allow(dead_code)]
     transform: Option<Value>,
+    /// The new component's origins shown (mitcad#3997): taken, not used.
+    #[serde(default)]
+    #[allow(dead_code)]
+    show_origins: Option<bool>,
 }
 
 fn frame_json(frame: &Transform) -> Value {
@@ -66,7 +70,8 @@ fn frame_json(frame: &Transform) -> Value {
 /// A mount as the answers give it: `name`, `kind`, `joint` and a grid's
 /// or foot's `pitch`, `cells`, `footprint`, `height`, the numbers its
 /// values give with the design's parameters now (mitcad#2691,
-/// mitcad#2949).
+/// mitcad#2949), a grid's `system` and a foot's `systems`, their names
+/// (mitcad#3997).
 pub(crate) fn spec_json(spec: &MountSpec) -> Value {
     let mut value = json!({"name": spec.name, "kind": spec.kind.as_str(),
                            "joint": spec.joint.as_str()});
@@ -81,6 +86,12 @@ pub(crate) fn spec_json(spec: &MountSpec) -> Value {
     }
     if let Some(height) = spec.height_mm() {
         value["height"] = json!(height);
+    }
+    if let Some(system) = spec.system_name() {
+        value["system"] = json!(system);
+    }
+    if spec.systems.is_some() {
+        value["systems"] = json!(spec.system_names());
     }
     value
 }
@@ -126,6 +137,20 @@ pub(crate) fn plan_fields<K: Kernel>(
         None => Value::Null,
     };
     out.insert("grid".to_owned(), grid);
+    // An edge placement's target frame and cell (mitcad#3997).
+    let edge = match &plan.edge {
+        // Where its cells are, in the design, for the zones drawn along
+        // it: the first's centre, the ways along and across, the pitch.
+        Some(e) => json!({"frame": e.frame, "feature": e.feature,
+                          "occurrence": a.path_name(&e.path),
+                          "path": OccurrencePath(e.path.clone()), "cell": e.cell,
+                          "cells": e.cells, "shift": e.shift,
+                          "start": host.apply_point(e.start),
+                          "along": host.apply_vector(e.along),
+                          "across": host.apply_vector(e.across), "pitch": e.pitch}),
+        None => Value::Null,
+    };
+    out.insert("edge".to_owned(), edge);
     out
 }
 
@@ -316,6 +341,17 @@ impl<K: Kernel> MountsCrateOps<K> for Document<K> {
             })
             .collect();
         let mut value = json!({"name": preview.name, "frames": frames, "problems": []});
+        // A foot aimed at a grid (mitcad#3997): its cells for Place
+        // Component to draw, fitting or not, in the design.
+        if let Some(zones) = &preview.zones {
+            let at = preview.host.after(&zones.frame);
+            let [origin, x_axis, y_axis, z_axis] = frame_parts(&at);
+            value["zones"] = json!({"origin": origin, "x_axis": x_axis, "y_axis": y_axis,
+                                    "z_axis": z_axis, "pitch": zones.pitch, "cells": zones.cells,
+                                    "cell": zones.cell, "footprint": zones.footprint,
+                                    "taken": zones.taken, "problem": zones.problem,
+                                    "fits_system": zones.fits_system});
+        }
         match &preview.plan {
             None => {}
             Some(Err(problem)) => value["problems"] = json!([problem]),

@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic library bin of the several-cells Place Component UI test (mitcad#3997, tools/ui-place-cells-test.sh): one cell of 42 mm, 21 mm high (37044 mm3), its foot frame in the middle of its bottom, z down."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 42, "width": 42, "height": 21,
+    "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [21, 21, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "foot", "kind": "foot", "footprint": [1, 1], "pitch": [42, 42]}}},
+  {"expect": {"bodies": 1}}
+]

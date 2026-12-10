@@ -11,6 +11,7 @@
 
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/target.hpp"
+#include "mitcad/geometry/wall_taper.hpp"
 
 namespace mitcad::geometry {
 
@@ -53,6 +54,16 @@ namespace mitcad::geometry {
 //                  remains of the face between them
 // `key` is the face reference the feature stores (`face` is that reference
 // as found in the body now).
+//
+// mitcad#3903: with `profile_offset` the face's area is offset in its plane
+// before it is swept, as a sketch profile's profile offset is
+// (profile_offset.hpp): positive grows it (its outside moves out, its holes
+// shrink, a hole it closes goes), negative shrinks it (its outside moves in,
+// its holes grow), sharp corners where the moved edges meet. Each side is
+// named after the edge of the face it comes from, as without an offset, so
+// the names stay. Only a planar face; an inward offset that leaves nothing
+// of the face or splits it into pieces is refused in words. A target and
+// To Next reach the offset face.
 struct FaceExtrudeSpec {
   std::string feature;
   std::string face;
@@ -64,8 +75,15 @@ struct FaceExtrudeSpec {
   std::optional<gp_Dir> direction;
   double taper1 = 0.0;
   double taper2 = 0.0;
+  // Each side's walls leaned one by one (Taper Edges, mitcad#3910): only
+  // the walls listed (`side(<edge>)`) lean, each by its own angle, the
+  // others stay straight and `taper1` or `taper2` leans none. A planar
+  // face's only.
+  std::optional<WallTapers> walls1;
+  std::optional<WallTapers> walls2;
   std::optional<Target> target1;
   std::optional<Target> target2;
+  double profile_offset = 0.0;
 };
 
 ShapePtr extrude_face(const Shape& body, const FaceExtrudeSpec& spec);

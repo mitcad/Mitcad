@@ -880,6 +880,7 @@ fn plate_solid<K: Kernel>(
                 end: SideEnd::Distance(thickness),
                 taper: 0.0,
                 thin: None,
+                walls: None,
             },
             side2: None,
         })

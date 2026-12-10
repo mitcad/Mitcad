@@ -364,6 +364,14 @@
 //                           the point the last orbit or turn turned about,
 //                           as x,y,z (waits for one)
 //   expect-view-orbit-center none|<x,y,z>  no fixed center, or one there
+//   space-mouse-orbit-center model|selection [object|camera|fly]  this
+//                           process's 3D mouse Orbit center (and Navigation
+//                           mode), not saved (mitcad#4007)
+//   expect-space-mouse-pivot <x,y,z> same|away [mm]  the last 3D mouse turn
+//                           turned about that point (within 0.01 mm or the
+//                           mm given), or about one farther away
+//   capture-space-mouse-pivot <var>  the last 3D mouse turn's center as
+//                           x,y,z (waits for one)
 //   capture-view-point <var> <x,y,z>  a model point's place in the view
 //                           (logical pixels) as x,y
 //   capture-view-place <var> <x%> <y%>  a place of the view as x,y
@@ -379,6 +387,11 @@
 //                           logical pixels right of and dy below a model
 //                           point's place (beside an outline, mitcad#3583)
 //   drag-view-point <x,y,z> <dx> <dy> [button] [mods]  a drag from it
+//   drag-view-points <x,y,z> <x,y,z> [button] [mods]  a drag from the first
+//                           model point's place to the second's (real
+//                           press, moves and release; a left one a window
+//                           selection, or a command's drag on its plane:
+//                           Place Component's cells, mitcad#3997)
 //   move-view-point <x,y,z>  the pointer moved there, no button held: the
 //                           view's hover over what is there (mitcad#3467)
 //   tooltip-view-point <x,y,z>  the tooltip request of a pointer resting at
@@ -511,6 +524,16 @@
 //   sketch-click-now <x> <y> [button] [mods]  the same without waiting for
 //                           the model: a click while a read off the UI
 //                           thread runs (mitcad#3826)
+//   sketch-click-under-tooltip <regex> <x1> <y1> <x2> <y2>  the pointer
+//                           rests on a logged place (a dimension's text)
+//                           until its tooltip shows, then a left click on
+//                           the sketch segment (mm) where that tooltip
+//                           covers it: the rest, the move and the press at
+//                           once, the press and the release to the
+//                           tooltip's window when it takes the pointer, as
+//                           the platform does, else to the view; logs
+//                           "press under the tooltip at x,y goes to the
+//                           view|tooltip" (mitcad#4105)
 //   sketch-dblclick <x> <y> [button] [mods]  double-click through the same
 //                           viewport pointer path at a sketch coordinate
 //   capture-sketch <uid> <path>   save an idle sketch's real JSON query,

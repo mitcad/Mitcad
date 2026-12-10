@@ -42,13 +42,12 @@ make_version() {
     > "$WORK/generator-$2.log" 2>&1 || { cat "$WORK/generator-$2.log"; ui_fail "the generator failed for $2"; }
 }
 
-# update version: Update in Browse Components (Insert from Library opens
-# it on Installed): the library fetched from the bare repository with
+# update version: Update in Insert from Library: the library fetched from the bare repository with
 # v<version> its newest version, the one the pickers read.
 update() {
   ui_mark
   ui_step "Insert from Library (command search)" ui_command "Insert from Library"
-  ui_focus_dialog '^Browse Components$'
+  ui_focus_dialog '^Insert from Library$'
   ui_mark
   ui_step "Update (Alt+U)"                 ui_key alt+u
   ui_expect_new "Library browser update: 1 enabled source(s)" "Update fetches the bare repository"
@@ -117,9 +116,9 @@ echo "--- 1. v2.9.0: Library Sources, Update, Profile's picker"
 ui_mark
 ui_step "Library Sources (command search)" ui_command "Library Sources"
 ui_focus_dialog '^Library Sources$'
-ui_expect_new "Library source https://github.com/mitcad/parts.git (on): not fetched" "the default sources listed"
-ui_step "remove the defaults (Alt+R twice)" eval 'ui_key alt+r; ui_sync; ui_key alt+r'
-ui_expect_new "Library source removed: https://github.com/mitcad/community-index.git" "the defaults removed"
+ui_expect_new "Library source https://github.com/mitcad/parts.git (on): not fetched" "the default source listed"
+ui_step "remove the default (Alt+R)"       ui_key alt+r
+ui_expect_new "Library source removed: https://github.com/mitcad/parts.git" "the default removed"
 ui_step "Add URL (Alt+A)"                  ui_key alt+a
 ui_focus_dialog '^Add Library$'
 ui_step "the bare repository"              eval 'ui_type_text "$BARE"; ui_key Return'

@@ -11,7 +11,7 @@ std::optional<LinkedRefusal> linkedRefusal(const QString& message) {
   // core/model/src/document/components.rs, DocState::editable. The name
   // starts the message or follows a command's own words ("…: ").
   static const QRegularExpression refusal(
-      QStringLiteral(R"((?:^|:\s)([^:\n]+?) is linked from (.+?); it changes only with that file)"));
+      QStringLiteral(R"((?:^|:\s)([^:\n]+?) is linked from (.+?); it changes only with that file(?:\.\s+([^\n]+))?)"));
   const QRegularExpressionMatch match = refusal.match(message);
   if (!match.hasMatch()) {
     return std::nullopt;
@@ -25,7 +25,9 @@ std::optional<LinkedRefusal> linkedRefusal(const QString& message) {
   const QString owner = part.hasMatch() ? part.captured(2).trimmed() : component;
   // And that component's own name (mitcad#3894).
   const QString inner = part.hasMatch() ? part.captured(1).trimmed() : QString();
-  return LinkedRefusal{component, match.captured(2).trimmed(), owner, inner};
+  // What the model adds after it (mitcad#4005: Pose Component on a part of
+  // a linked design points to Flexible).
+  return LinkedRefusal{component, match.captured(2).trimmed(), owner, inner, match.captured(3).trimmed()};
 }
 
 QString linkedFilePath(const QString& designFile, const QString& path) {

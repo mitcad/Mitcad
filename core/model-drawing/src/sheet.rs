@@ -313,8 +313,30 @@ fn char_width(c: char) -> u16 {
         'Ø' | 'ø' => 778,
         '°' => 400,
         '±' | '×' => 584,
+        c if is_wide(c) => 1000,
         _ => 556,
     }
+}
+
+/// Whether a character is written full width, one em wide (mitcad#4011):
+/// Hangul syllables and leading jamo, the compatibility jamo, kana, CJK
+/// ideographs, CJK symbols and punctuation and the full-width forms, the
+/// characters of the Basic Multilingual Plane that the PDF writes in an
+/// East Asian font ([`super::pdf`]).
+pub fn is_wide(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x1100..=0x115F
+            | 0x2E80..=0x303E
+            | 0x3041..=0x33FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE30..=0xFE4F
+            | 0xFF01..=0xFF60
+            | 0xFFE0..=0xFFE6
+    )
 }
 
 /// How wide a text is in the drawing's font, mm.

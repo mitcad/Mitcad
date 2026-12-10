@@ -569,6 +569,22 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
                 Some((retrimmed, solved)) => (Some(retrimmed), solved),
                 None => (None, solving?),
             };
+        // Rectangular patterns that Fit to Extent (mitcad#3957): their
+        // quantities and pitches from the originals where this solve put
+        // them, the definition made again for this evaluation when a
+        // parameter set elsewhere changed them.
+        let uid = ctx.uid;
+        let (retrimmed, solved) = match crate::sketch::pattern_fit::refit_for_evaluation(
+            retrimmed.as_ref().unwrap_or(def),
+            &solved,
+            params,
+            uid,
+            &mut |id| ctx.param(id),
+            &name,
+        )? {
+            Some((refitted, solved)) => (Some(refitted), solved),
+            None => (retrimmed, solved),
+        };
         // A line or round curve the constraints collapsed leaves no region
         // (mitcad#365).
         if let Some(warning) = solved.status.degenerate_warning() {

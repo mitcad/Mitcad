@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Lithuanian ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: lt [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Pradžia Kūnai Paviršiai 'Lakštų detalės' Sąranka Statyba '3D spausdinimas' Lazeris CNC Tvarkymas
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Nuostatos$'
+qt-choice preferencesLanguage 'Lietuvių'
+expect-widget-property preferencesLanguage currentText 'Lietuvių'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Nuostatos$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error modeliavimo operacijos nėra$' 10

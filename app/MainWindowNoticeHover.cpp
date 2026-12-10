@@ -375,6 +375,17 @@ std::vector<HighlightDisplay> MainWindow::noticeHighlights() const {
       }
       continue;
     }
+    if (kind == QStringLiteral("datum")) {
+      // A construction point a 3D sketch's point follows (mitcad#3999),
+      // drawn as the view draws it, where its occurrence places it.
+      const QString datum = place.value(QStringLiteral("name")).toString();
+      if (!datum.isEmpty()) {
+        const SelectionItem item{SelectKind::Point, datum, QString(), QString(),
+                                 occurrence.isEmpty() ? placingOccurrence(datum) : occurrence};
+        add(item, itemShape(item));
+      }
+      continue;
+    }
     const SelectKind selectKind = kind == QStringLiteral("face")   ? SelectKind::Face
                                   : kind == QStringLiteral("edge") ? SelectKind::Edge
                                   : kind == QStringLiteral("vertex") ? SelectKind::Vertex

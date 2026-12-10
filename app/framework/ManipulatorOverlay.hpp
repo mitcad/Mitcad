@@ -83,6 +83,10 @@ public:
   // Lines of the command's own drawn over the view (mitcad#656: a belt's
   // pitch line), in design coordinates; none when empty.
   void setLines(std::vector<std::vector<gp_Pnt>> lines);
+  // Lines of the command's own in colours of their own (CommandDef::
+  // viewZones, mitcad#3997: a grid's cells under the pointer or a drag),
+  // drawn under the handles; the same ones again repaint nothing.
+  void setZones(std::vector<ViewZone> zones);
   // The inputs whose handles have value boxes, in the handles' order, and
   // where a box is (the view's coordinates; its handle's knob while it is
   // hidden at 0): Tab steps through them (mitcad#656).
@@ -260,6 +264,7 @@ private:
   int m_boxHover = -1; // the value box under the mouse
   std::vector<QRectF> m_boxes; // layoutBoxes(), by handle; empty: none shown
   std::vector<std::vector<gp_Pnt>> m_lines; // setLines()
+  std::vector<ViewZone> m_zones;            // setZones()
   QPointF m_pressAt;
   double m_dragStart = 0.0; // the value when the drag began
   double m_dragStep = 0.0;  // an arrow: the step it rounds to, fixed when the drag began

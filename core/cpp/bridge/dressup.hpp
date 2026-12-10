@@ -14,13 +14,21 @@ namespace mitcad::bridge {
 // Shared with Rust; defined in the generated mitcad_bridge/kernel/dressup.h.
 struct FilletSet;
 struct ChamferSet;
+struct CornerSetback;
 enum class ChamferCornerKind : std::uint8_t;
 
 std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape& body,
                                         rust::Slice<const FilletSet> sets,
-                                        bool rolling_ball_corners);
+                                        bool rolling_ball_corners, rust::Slice<const CornerSetback> setbacks);
 std::shared_ptr<geometry::Shape> chamfer(rust::Str feature, const geometry::Shape& body,
-                                         rust::Slice<const ChamferSet> sets, ChamferCornerKind corner);
+                                         rust::Slice<const ChamferSet> sets, ChamferCornerKind corner,
+                                         rust::Slice<const CornerSetback> setbacks);
+// The corners a fillet or chamfer sets back with their worked-out
+// setbacks (mitcad#3952).
+rust::Vec<CornerSetback> fillet_setback_corners(const geometry::Shape& body, rust::Slice<const FilletSet> sets,
+                                                bool rolling_ball_corners);
+rust::Vec<CornerSetback> chamfer_setback_corners(const geometry::Shape& body, rust::Slice<const ChamferSet> sets,
+                                                 ChamferCornerKind corner);
 
 rust::Vec<rust::String> shape_notes(const geometry::Shape& shape);
 rust::Vec<rust::String> shape_infos(const geometry::Shape& shape);

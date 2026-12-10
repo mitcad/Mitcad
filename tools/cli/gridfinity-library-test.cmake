@@ -65,8 +65,10 @@ if(NOT out MATCHES "4 components, no errors")
   message(FATAL_ERROR "the library's check:\n${out}")
 endif()
 file(READ "${library}/mitcad-library.json" manifest)
+# The grids' system and the feet's (mitcad#3997), from the designs' System.
 foreach(pattern "\"designation\": \"Gridfinity Bin {Width}x{Depth}x{Height}\"" "\"kind\": \"foot\""
-                "\"kind\": \"grid\"" "\"name\": \"Workshop/Gridfinity\"")
+                "\"kind\": \"grid\"" "\"name\": \"Workshop/Gridfinity\"" "\"system\": \"Gridfinity\""
+                "\"systems\": [")
   string(FIND "${manifest}" "${pattern}" at)
   if(at EQUAL -1)
     message(FATAL_ERROR "the manifest has no ${pattern}:\n${manifest}")

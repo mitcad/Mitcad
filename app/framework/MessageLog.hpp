@@ -27,7 +27,12 @@ namespace mitcad {
 // right since (MessageLog::resolve). `places`: what a message about no
 // feature is about, painted while the pointer is over it (mitcad#3273: a
 // CAM operation's refusal, the point where the tool would first cut into
-// the part); empty for none.
+// the part); empty for none. `number`: the entry's number in the session,
+// 1, 2, … in the order the entries came (a repeated message keeps its
+// entry's), which the log line `Message log entry <number>: <level>
+// <text>` and the history row's tooltip both show (mitcad#4011), so that
+// the message as the user read it, in the interface language, is found
+// among the log's lines around it; 0 for an entry not recorded by add.
 struct MessageEntry {
   QDateTime time;
   NoticeLevel level = NoticeLevel::Hint;
@@ -39,6 +44,7 @@ struct MessageEntry {
   QString subject;
   bool resolved = false;
   QJsonArray places;
+  int number = 0;
 };
 
 // What the message band shows and the session's message history
@@ -172,6 +178,7 @@ private:
   std::deque<MessageEntry> m_entries;
   std::optional<MessageEntry> m_full; // shown in full
   bool m_cleared = false;             // no stub until the next message (clear)
+  int m_numbered = 0;                 // the last entry's number (MessageEntry::number)
 };
 
 } // namespace mitcad

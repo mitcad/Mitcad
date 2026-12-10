@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 
@@ -13,6 +14,7 @@
 #include <QWidget>
 
 #include "framework/EventFilterGuard.hpp"
+#include "render/LastRender.hpp"
 
 class QBoxLayout;
 class QCheckBox;
@@ -55,6 +57,12 @@ class RenderViewPreview;
 // folder, its "running · waiting" count and its results (renderAllShots,
 // run by the workspace's Output group: each shot rendered one after the
 // other and saved into the output folder).
+//
+// Both panels of a design window share its newest finished render
+// (render::LastRender, mitcad#4089): Save… in either writes the newest
+// render of the design, and a panel shows it once it is there; while a
+// panel renders, or after its render was cancelled or failed, it offers no
+// older image.
 //
 // Places are logged as "Render image <part> at x,y" in the main window's
 // coordinates.
@@ -122,9 +130,15 @@ private:
   void updateFrame();
   double viewAspect() const;
   void logLayout();
-  // Writes the finished image to `path`, with the shown annotations over
-  // it when asked; false with `error` set when it cannot.
-  bool writeImage(const QString& path, QString& error);
+  // Writes the finished render `image` to `path`, with the shown
+  // annotations over it when asked; false with `error` set when it cannot.
+  bool writeImage(const render::FinishedImage& image, const QString& path, QString& error);
+  // The render Save… writes: the design's newest one once this panel shows
+  // it; null while it shows none (rendering, cancelled, failed).
+  const render::FinishedImage* offered() const;
+  // The design's newest render shown, unless this panel renders.
+  void showFinished();
+  void updateSave();
   // Render All Shots: the next shot of the queue, or the end.
   void renderNextShot();
   void finishShot(const QString& outcome);
@@ -149,7 +163,7 @@ private:
   QCheckBox* m_denoise = nullptr;
   QCheckBox* m_transparent = nullptr;
   QCheckBox* m_measurements = nullptr; // the shown measurements over the saved image (mitcad#649)
-  QJsonObject m_finalView;             // the last render's camera (render::finalView)
+  QJsonObject m_finalView;             // the running render's camera (render::finalView)
   QComboBox* m_format = nullptr;
   QSpinBox* m_quality = nullptr;
   QLabel* m_preview = nullptr;
@@ -176,9 +190,12 @@ private:
   QJsonObject m_jobSpec;      // the last render's job, for the shipped worker after a picked one (mitcad#1332)
   QString m_worker;           // the worker it started
   bool m_workerPicked = false; // the one picked in Preferences
-  std::unique_ptr<QTemporaryDir> m_dir; // the scene, the job, previews and the image
-  QString m_image;      // the finished image, until the next render
-  QString m_imageFormat; // its output.format
+  // The scene, the job, previews and the image of this panel's render;
+  // shared with render::LastRender, which keeps it while it is the newest.
+  std::shared_ptr<QTemporaryDir> m_dir;
+  QPointer<render::LastRender> m_last; // the design window's newest render (mitcad#4089)
+  std::uint64_t m_shown = 0;           // the number of the render shown and offered; 0: none
+  QString m_imageFormat; // the running render's output.format
   bool m_waiting = false; // for the model to be idle
   bool m_building = false;
   QString m_logged;

@@ -41,6 +41,8 @@ fn op(contours: Vec<Contour>, side: Side) -> ContourOp {
         finishing_stepdowns: None,
         finish_at_final_depth: false,
         order_by_depth: false,
+        lead_out: None,
+        entry_points: Vec::new(),
     }
 }
 
@@ -118,6 +120,7 @@ fn a_flipped_bore_is_cut_inside_beside_an_exterior_cut_outside() {
     o.lead = Some(Lead {
         radius: 2.0,
         length: 1.0,
+        kind: LeadKind::Arc,
     });
     o.entry = Entry::Helix {
         radius: 1.0,
@@ -256,6 +259,7 @@ fn two_open_edges_are_cut_each_on_its_own_side() {
     let lead = Some(Lead {
         radius: 2.0,
         length: 0.0,
+        kind: LeadKind::Arc,
     });
     let alone = |k: usize, side: Side| {
         let mut one = op(vec![two_edges()[k].clone()], side);

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# A drawing's Decimal Separator (mitcad#4118) on
+# drawing-decimal-separator.json: Drawing1 (a point) with a vertical
+# dimension of 12.5 ±0.05 on its front view.
+#   1. The sheet's panel (nothing selected) shows Decimal Separator Point;
+#      Comma writes the dimension 12,5 ±0,05 in one command.
+#   2. One Ctrl+Z puts the point back, Redo the comma again; the panel
+#      shows the drawing's choice each time.
+# Run by tools/ui-drawing-decimal-separator-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing dimension texts [(]iso[)]: A[0-9]+ 12[.]5 ±0[.]05 at 90°$'
+wait-idle
+expect-widget-property drawingDefaultDecimalSeparator currentText Point
+
+# 1. Comma in the sheet's panel.
+mark
+qt-choice drawingDefaultDecimalSeparator 'Comma'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"decimal_separator":"comma")'
+wait-log '^Drawing dimension texts [(]iso[)]: A[0-9]+ 12,5 ±0,05 at 90°$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-widget-property drawingDefaultDecimalSeparator currentText Comma
+
+# 2. Undone in one step, then redone.
+mark
+key Ctrl+z
+wait-log '^Drawing dimension texts [(]iso[)]: A[0-9]+ 12[.]5 ±0[.]05 at 90°$'
+wait-idle
+expect-widget-property drawingDefaultDecimalSeparator currentText Point
+mark
+command edit.redo
+wait-log '^Drawing dimension texts [(]iso[)]: A[0-9]+ 12,5 ±0,05 at 90°$'
+wait-idle
+expect-widget-property drawingDefaultDecimalSeparator currentText Comma
+expect-no-log '^Drawing closed'
+expect-never 'TestDriver: FAIL'

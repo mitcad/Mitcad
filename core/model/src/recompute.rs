@@ -65,6 +65,9 @@ mod ahead;
 // Bodies handed out as soon as no later feature changes them (mitcad#881).
 mod final_bodies;
 pub use final_bodies::{FinalBodies, FinalBody};
+// Which features may change which bodies, read by a body's timeline
+// (mitcad#3834, `document/body_clone.rs`).
+pub(crate) use final_bodies::{Writes, writes};
 // The saved assembly Positions the features see geometry in (mitcad#3395).
 mod positions;
 pub(crate) use positions::{
@@ -402,6 +405,10 @@ pub struct Output<S> {
     /// Where a flange's sizes are drawn while its panel is open
     /// (mitcad#3717), also when it failed after its bend was placed.
     pub flange_sizes: Option<crate::features::sheet_folded::FlangeSizes>,
+    /// The corners a Fillet or Chamfer sets back with their worked-out
+    /// setbacks (mitcad#3952), also when it failed: its panel's Setback
+    /// Corners start at them.
+    pub setback_corners: Option<Vec<crate::kernel::CornerSetback>>,
     /// The body each new body was made from (mitcad#3103,
     /// [`crate::features::FeatureOutput::made_from`]).
     pub made_from: BTreeMap<BodyUid, BodyUid>,
@@ -2424,11 +2431,21 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
         // not key on: they are applied here.
         // A move takes the occurrences rigid groups join to the moved one
         // along (mitcad#55).
-        let placements = if done.joints.groups.is_empty() {
+        let placements = if done.joints.groups.is_empty() && done.joints.level_groups.is_empty() {
             output.placements.clone()
         } else {
-            crate::joints::with_groups(&done.joints.groups, entry.component, &output.placements)
+            crate::joints::with_groups(
+                &done.joints.groups,
+                &done.joints.level_groups,
+                entry.component,
+                &output.placements,
+            )
         };
+        // Where the members of rigid groups across levels are before a
+        // Move: it carries those it leaves along (mitcad#4036).
+        let levels_before = (matches!(entry.def, FeatureDef::MoveOccurrence(_))
+            && !done.joints.level_groups.is_empty())
+        .then(|| crate::joints::level_members_at(&done.joints, &done.placements));
         // Where the occurrences are before a joint, a constraint set or a
         // rigid group places them (mitcad#3494): the first such placement
         // of each is where it is built.
@@ -2443,6 +2460,17 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
         // those keep them too (mitcad#2025).
         if status.is_ok() && matches!(entry.def, FeatureDef::MoveOccurrence(_)) {
             crate::joints::move_free_parts(assembly, &mut done.joints, &placements);
+        }
+        if status.is_ok()
+            && let Some(before) = &levels_before
+            && let Err(message) = crate::joints::carry_levels(
+                assembly,
+                &mut done.joints,
+                &mut done.placements,
+                before,
+            )
+        {
+            status = FeatureStatus::failed(message);
         }
         // The constraint rows it moves a side of are checked where it
         // leaves the occurrences (mitcad#3727); joints and constraint sets
@@ -2907,6 +2935,9 @@ fn evaluate<K: Kernel>(
     let path_run = ctx.path_run.take();
     // A flange's sizes, also of one that failed (mitcad#3717).
     let flange_sizes = ctx.flange_sizes.take();
+    // The corners a fillet or chamfer sets back, also of one that failed
+    // (mitcad#3952).
+    let setback_corners = ctx.setback_corners.take();
     // A Kerf Cuts feature's layout, also of one whose cut failed
     // (mitcad/Mitcad#964).
     let kerf_cuts = ctx.kerf_cuts.take().map(Arc::new);
@@ -2982,6 +3013,7 @@ fn evaluate<K: Kernel>(
             element_points,
             path_run,
             flange_sizes,
+            setback_corners,
             made_from: {
                 let mut made_from = piece_sources;
                 made_from.extend(produced.made_from);
@@ -3047,6 +3079,8 @@ fn evaluate<K: Kernel>(
             path_run,
             // Where its bend was placed (mitcad#3717).
             flange_sizes,
+            // The corners it sets back (mitcad#3952).
+            setback_corners,
             made_from: BTreeMap::new(),
             kerf_cuts,
             router: None,

@@ -25,6 +25,9 @@
 //! - Joints ([`assembly`]), sheet metal ([`sheet`]).
 //! - A sketch's 3D curves as a 3D sketch ([`spatial`]), frame members as
 //!   pipes and sweeps along their lines ([`frames`], mitcad#2157).
+//! - Snap points of construction references (the centre or middle of an
+//!   edge, a face or a sketch curve, [`snaps`], mitcad#3967): the edge or
+//!   sketch point MitCad resolves to that point, else the point fixed.
 
 mod assembly;
 mod features;
@@ -55,6 +58,13 @@ mod tests;
 mod point_clouds;
 // Tangent chains and planes lying along paths of format 80 (mitcad#3969).
 mod along;
+// Sketch offsets as the sketch's offset records (mitcad#3980).
+mod sketch_offsets;
+// Snap points of construction references (format 55, mitcad#3967).
+mod snaps;
+// Tests of the sketch offsets' outlines and corner roles (mitcad#3985).
+#[cfg(test)]
+mod sketch_offsets_tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;

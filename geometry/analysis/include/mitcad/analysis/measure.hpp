@@ -35,6 +35,19 @@ struct Distance {
 Distance min_distance(const TopoDS_Shape& a, const TopoDS_Shape& b,
                       const Message_ProgressRange& range = Message_ProgressRange());
 
+// Throws Error "<measurement> cannot be measured: <what is wrong>" when a
+// curve or surface the shape stores has a definition the geometry kernel
+// cannot evaluate (mitcad#4095): an edge's parameter range that is not
+// finite, or a spline (an edge's curve, its curve on a face, a face's
+// surface or the curve a swept surface is made of) whose knots are not
+// finite and increasing, whose number of knots does not fit its degree and
+// control points, or whose control points or weights are not finite (or
+// not positive). The evaluation searches the knots for every point it
+// computes; the distance between two bodies checks both before
+// min_distance. Reads the stored definitions only (nothing is computed),
+// so it costs one pass over the control points.
+void require_evaluable(const TopoDS_Shape& shape, const char* measurement);
+
 // Angle between two planar faces (between their outward normals, in
 // [0, pi]), two linear edges (in [0, pi/2]; edges with a common vertex are
 // measured from it, in [0, pi]) or a linear edge and a planar face (in

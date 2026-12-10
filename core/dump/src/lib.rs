@@ -494,6 +494,10 @@ record! {
         /// timeline's items, and stands for the sketch item the file does
         /// not have (`object_id` is the sketch's own object).
         "sketch_for" => sketch_for: i64,
+        /// The item's history operations as the names of faces and bodies
+        /// number them (`ops` of a recipe's entity), from its component's
+        /// operation table (mitcad#3998).
+        "ops" => ops: Vec<i64>,
     }
 }
 

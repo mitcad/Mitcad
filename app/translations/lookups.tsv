@@ -5,6 +5,7 @@
 # without-context, missing, - for none loaded); \t \n \r \\ escaped. The ctest
 # repo.translation-lookups checks every catalogue against it.
 BrowserComponent	The update manifest could not be read: %1		-
+BrowserPolicy	Design policy: Hybrid. Everything allowed.		-
 Choice	+X		-
 Choice	+Y		-
 Choice	+Z		-
@@ -22,14 +23,18 @@ Choice	ANSI Taper Pipe Threads (NPT)		-
 Choice	ANSI Unified Screw Threads		-
 Choice	Above the Plane		-
 Choice	Across the Flutes		-
+Choice	Add		-
 Choice	Adjust		-
 Choice	Airsoft		-
 Choice	All		-
+Choice	All Edges		-
 Choice	All Pieces		-
 Choice	All Standard		-
 Choice	All Visible		-
+Choice	All systems		-
 Choice	All: the whole way to the Target Point		-
 Choice	Allowance		-
+Choice	Alloy steel 4140		-
 Choice	Along -X		-
 Choice	Along -Y		-
 Choice	Along -Z (hanging)		-
@@ -46,19 +51,24 @@ Choice	Along sketch lines: a profile on each line		-
 Choice	Along the Flutes		-
 Choice	Along the Opening		-
 Choice	Along the Outer Edge		-
+Choice	Along the Walls (Face Turns)		-
 Choice	Aluminum		-
+Choice	Aluminum 6061		-
+Choice	Aluminum 7075		-
 Choice	Analytic		-
 Choice	Angle		-
 Choice	Any		-
 Choice	Approximate		-
 Choice	Around the bodies		-
 Choice	Arrow Side		-
+Choice	As above		-
 Choice	Asymmetric		-
 Choice	At Edge		-
 Choice	At Point		-
 Choice	At Position		-
 Choice	At Start		-
 Choice	Auto		-
+Choice	Auto: from the members		-
 Choice	Auto: through it		-
 Choice	Auto: to a face you pick, plus an offset		-
 Choice	Auto: to its center		-
@@ -88,7 +98,9 @@ Choice	Birch		-
 Choice	Birch Plywood		-
 Choice	Biscuit		-
 Choice	Bisect		-
+Choice	Black		-
 Choice	Blend		-
+Choice	Blue		-
 Choice	Board		-
 Choice	Bodies		-
 Choice	Bodies and Components		-
@@ -107,10 +119,13 @@ Choice	British Standard Whitworth		-
 Choice	Brush		-
 Choice	Butt		-
 Choice	Butt: the line picked first runs through, the other stops at its side		-
+Choice	By Pick		-
+Choice	By Plane		-
 Choice	By Radius		-
 Choice	By Shape		-
 Choice	By clicks: on a plane, a face, a side or an end		-
 Choice	C		-
+Choice	CSV File…		-
 Choice	Cabinet		-
 Choice	Carrier		-
 Choice	Cast Iron		-
@@ -128,9 +143,12 @@ Choice	Circle		-
 Choice	Circular		-
 Choice	Clearance		-
 Choice	Clockwise		-
+Choice	Coarse		-
+Choice	Colors		-
 Choice	Components		-
 Choice	Cone		-
 Choice	Constant		-
+Choice	Construction		-
 Choice	Coordinate System to Coordinate System		-
 Choice	Copper		-
 Choice	Corner: left, on top		-
@@ -174,6 +192,7 @@ Choice	Dado		-
 Choice	Deduction		-
 Choice	Default		-
 Choice	Depth		-
+Choice	Design		-
 Choice	Developed Length		-
 Choice	Diagonal		-
 Choice	Die Formed		-
@@ -195,6 +214,7 @@ Choice	Earlier Edge Runs Past		-
 Choice	Earlier Face Runs Past		-
 Choice	Edge		-
 Choice	Edges		-
+Choice	Edit materials…		-
 Choice	Either Side		-
 Choice	Empty Component		-
 Choice	End		-
@@ -228,21 +248,30 @@ Choice	File Colors		-
 Choice	Fill a Loop		-
 Choice	Fillet		-
 Choice	Fillet Root		-
+Choice	Fine		-
 Choice	Fit		-
+Choice	Fit to Bed		-
+Choice	Fit to Extent		-
+Choice	Fixed		-
 Choice	Flat		-
 Choice	Flat Roof		-
 Choice	Flat Root		-
 Choice	Flipped		-
 Choice	Floor or ceiling: joists within an outline		-
 Choice	Flute Length		-
+Choice	Folder only		-
 Choice	Folding carton 0.5 mm		-
 Choice	Follow Pattern		-
 Choice	Foot on a grid		-
 Choice	Fraction of Length		-
+Choice	Free		-
 Choice	Free Move		-
+Choice	Free on the face		-
 Choice	From Bodies		-
+Choice	From Machine Library…		-
 Choice	From Material		-
 Choice	From Pitch		-
+Choice	From Sketch		-
 Choice	From Thread Size		-
 Choice	From To		-
 Choice	Front		-
@@ -267,6 +296,8 @@ Choice	Gaussian		-
 Choice	Gear Train		-
 Choice	Glass		-
 Choice	Glue Gap		-
+Choice	Gray		-
+Choice	Green		-
 Choice	Grid		-
 Choice	Grid of cells		-
 Choice	Groove		-
@@ -276,6 +307,9 @@ Choice	HTD 5M		-
 Choice	Half Lap		-
 Choice	Half Length		-
 Choice	Half-Blind Dovetail		-
+Choice	Hardwood		-
+Choice	Heat-Set Insert		-
+Choice	Height		-
 Choice	Height and Pitch		-
 Choice	Helical		-
 Choice	Herringbone		-
@@ -298,6 +332,7 @@ Choice	Idler		-
 Choice	In Longer Board		-
 Choice	In a Groove		-
 Choice	In a Rabbet		-
+Choice	Inch		-
 Choice	Inches		-
 Choice	Included Angle		-
 Choice	Inside		-
@@ -340,11 +375,13 @@ Choice	Medium		-
 Choice	Merge		-
 Choice	Metal		-
 Choice	Meters		-
+Choice	Metric		-
 Choice	Metric Forming Screw Threads		-
 Choice	Middle		-
 Choice	Middle of Gap		-
 Choice	Middle of the stock's bottom		-
 Choice	Middle of the stock's top		-
+Choice	Mild steel 1040		-
 Choice	Millimeters		-
 Choice	Minimum to Maximum		-
 Choice	Miter		-
@@ -359,11 +396,16 @@ Choice	Network		-
 Choice	Neutral Radius		-
 Choice	New Body		-
 Choice	New Component		-
+Choice	New Rules		-
+Choice	New profile		-
+Choice	No plates yet		-
 Choice	Non Uniform		-
 Choice	Non-load-bearing: a flat header, no trimmers		-
 Choice	None		-
+Choice	None (slicer's own)		-
 Choice	Normal		-
 Choice	Normal to Curves		-
+Choice	Not given		-
 Choice	Nut Pocket		-
 Choice	Nylon		-
 Choice	Oak		-
@@ -386,7 +428,9 @@ Choice	One Direction		-
 Choice	One Side		-
 Choice	Onto a shaft (its hole)		-
 Choice	Optimized		-
+Choice	Orange		-
 Choice	Other Side		-
+Choice	Other program…		-
 Choice	Outside		-
 Choice	Outside the Fold		-
 Choice	Outward		-
@@ -402,6 +446,7 @@ Choice	Path + Guide Surface		-
 Choice	Path Direction		-
 Choice	Perpendicular		-
 Choice	Perpendicular to Chord		-
+Choice	Perpendicular to Face		-
 Choice	Picked Geometry		-
 Choice	Pin-Slot		-
 Choice	Pine		-
@@ -411,7 +456,9 @@ Choice	Plain number		-
 Choice	Planar		-
 Choice	Plane		-
 Choice	Planetary		-
+Choice	Plastic (POM, nylon, PE)		-
 Choice	Plastic Rule		-
+Choice	Plywood		-
 Choice	Pocket Hole		-
 Choice	Point Cloud		-
 Choice	Point Pairs		-
@@ -424,6 +471,7 @@ Choice	Press Brake		-
 Choice	Press Fit		-
 Choice	Profile Plane		-
 Choice	Projection		-
+Choice	Purple		-
 Choice	Q (25 %)		-
 Choice	Rabbet		-
 Choice	Rack		-
@@ -432,6 +480,8 @@ Choice	Rails		-
 Choice	Raise		-
 Choice	Rectangle		-
 Choice	Rectangular		-
+Choice	Red		-
+Choice	Remove		-
 Choice	Remove Inside Box		-
 Choice	Remove Inside Lasso		-
 Choice	Resin - Standard		-
@@ -457,6 +507,7 @@ Choice	Scale		-
 Choice	Scale with Geometry		-
 Choice	Scarf		-
 Choice	Selected		-
+Choice	Selected Edges		-
 Choice	Selected point		-
 Choice	Separate Pieces		-
 Choice	Setback		-
@@ -468,7 +519,10 @@ Choice	Side 1		-
 Choice	Side 2		-
 Choice	Simple		-
 Choice	Single Path		-
+Choice	Single Reference		-
 Choice	Sink		-
+Choice	Sizes Typed Here		-
+Choice	Sketch		-
 Choice	Sketch Curves and Points		-
 Choice	Sketch Plane		-
 Choice	Sketch Profiles		-
@@ -480,6 +534,7 @@ Choice	Sliding Dovetail		-
 Choice	Smallest Principal		-
 Choice	Snap Fit		-
 Choice	Snapped		-
+Choice	Softwood		-
 Choice	Solid		-
 Choice	Spacing		-
 Choice	Spacing: repeated at a center distance, or a board row with a gap		-
@@ -487,6 +542,7 @@ Choice	Sphere		-
 Choice	Spiral		-
 Choice	Spiral Bevel		-
 Choice	Spline		-
+Choice	Split into Pieces		-
 Choice	Splitting Tool		-
 Choice	Spot		-
 Choice	Spur		-
@@ -497,6 +553,8 @@ Choice	Square to Path		-
 Choice	Square to Sheet		-
 Choice	Square: every end as drawn		-
 Choice	Staggered		-
+Choice	Stainless 304		-
+Choice	Stainless 316		-
 Choice	Stainless Steel		-
 Choice	Stake		-
 Choice	Start		-
@@ -524,11 +582,13 @@ Choice	Teardrop		-
 Choice	The bodies' material (else PLA)		-
 Choice	The gaps spread evenly		-
 Choice	The last board cut to what is left		-
+Choice	The machine's controller		-
 Choice	Theme Color		-
 Choice	Thin Extrude		-
 Choice	Thin Nut (ISO 4035)		-
 Choice	Thinnest to Thickest		-
 Choice	Thread		-
+Choice	Three Distances		-
 Choice	Through		-
 Choice	Through All		-
 Choice	Through Body		-
@@ -555,8 +615,11 @@ Choice	Triangular		-
 Choice	Triangular (External)		-
 Choice	Triangular (Internal)		-
 Choice	Trimmed		-
+Choice	Turns		-
 Choice	Two		-
 Choice	Two Distances		-
+Choice	Two Faces		-
+Choice	Two Points		-
 Choice	Two Sides		-
 Choice	Two points: from a click to a second click		-
 Choice	Typed length		-
@@ -567,9 +630,11 @@ Choice	Up to Face		-
 Choice	V Direction		-
 Choice	V-Bit / Tapered, Flat Tip		-
 Choice	Variable		-
+Choice	Vertex		-
 Choice	Vertical		-
 Choice	Water		-
 Choice	Where It Is		-
+Choice	White		-
 Choice	Whole		-
 Choice	Whole Cloud		-
 Choice	Whole Length		-
@@ -588,6 +653,7 @@ Choice	XY Plane		-
 Choice	Y		-
 Choice	Y: along Y only		-
 Choice	YZ Plane		-
+Choice	Yellow		-
 Choice	Z		-
 Choice	Z axis and X axis		-
 Choice	Z axis and Y axis		-
@@ -617,6 +683,7 @@ CloudDialogs	Waiting for the browser…		-
 ConfigurationRows	Choose a preset: it fills in the options' values, which can still be changed		-
 ConfigurationRows	Custom		-
 ConfigurationRows	Preset		-
+DiscardHistory	Discard History…		-
 DisplayMeshes	Meshing the bodies for display		-
 Drawing	DWG (*.dwg)		-
 Drawing	DXF (*.dxf)		-
@@ -627,6 +694,7 @@ DrawingTools	Adds a geometric tolerance to a face or an axis		-
 DrawingTools	Aligned		-
 DrawingTools	All Around		-
 DrawingTools	Angle		-
+DrawingTools	Angled Section		-
 DrawingTools	Any Process		-
 DrawingTools	Any Way (U)		-
 DrawingTools	Arc		-
@@ -666,6 +734,7 @@ DrawingTools	Click the arc's center, its start, then its end (counter-clockwise)
 DrawingTools	Click the edge of the face the symbol stands on		-
 DrawingTools	Click the edge of the face, or the round face, to tolerance		-
 DrawingTools	Click the edge of the face, the round face, or inside a face seen face on, that is the datum		-
+DrawingTools	Click the edge or corner the arrow points at		-
 DrawingTools	Click the edge or point the note's arrow points at		-
 DrawingTools	Click the edge, corner or joint the arrow points at		-
 DrawingTools	Click the line's two ends		-
@@ -703,10 +772,13 @@ DrawingTools	Contour		-
 DrawingTools	Convex		-
 DrawingTools	Count		-
 DrawingTools	Create		-
+DrawingTools	Cross-Section		-
 DrawingTools	Current View		-
+DrawingTools	Cut		-
 DrawingTools	Cuts a view along a line drawn on it		-
 DrawingTools	Dashed		-
 DrawingTools	Datum Label		-
+DrawingTools	Depth Value		-
 DrawingTools	Detail View		-
 DrawingTools	Diameter		-
 DrawingTools	Dimension		-
@@ -721,6 +793,8 @@ DrawingTools	Drawn		-
 DrawingTools	Draws a centerline through two circles or between two edges		-
 DrawingTools	Draws a line on the sheet or in a view, outside the design		-
 DrawingTools	Draws an arc on the sheet or in a view, outside the design		-
+DrawingTools	Edge		-
+DrawingTools	Edge Break Symbol		-
 DrawingTools	Edge Extension		-
 DrawingTools	Edges		-
 DrawingTools	Enlarges a circle of a view		-
@@ -772,6 +846,7 @@ DrawingTools	Lists the holes a view sees end on, tagged in the view		-
 DrawingTools	Local Section		-
 DrawingTools	Local Section Boundary		-
 DrawingTools	Local Section Depth (mm)		-
+DrawingTools	Local Section Depth From		-
 DrawingTools	Long Dash Double Dot		-
 DrawingTools	Look the Other Way		-
 DrawingTools	Lower Left Corner		-
@@ -786,6 +861,7 @@ DrawingTools	No Weld		-
 DrawingTools	None		-
 DrawingTools	Note		-
 DrawingTools	Numbers		-
+DrawingTools	Offset Section		-
 DrawingTools	On the Sheet		-
 DrawingTools	One, Both Ways		-
 DrawingTools	Only Along the Line		-
@@ -795,9 +871,13 @@ DrawingTools	Orientation		-
 DrawingTools	Origin		-
 DrawingTools	Other Side		-
 DrawingTools	Other Side Size		-
+DrawingTools	Passing (+)		-
+DrawingTools	Passing or Undercut (±)		-
 DrawingTools	Pattern		-
 DrawingTools	Penetration		-
+DrawingTools	Picked on a View		-
 DrawingTools	Pitch		-
+DrawingTools	Placement		-
 DrawingTools	Places a sheet-metal body's Flat Pattern on the sheet		-
 DrawingTools	Places a view of the design on the sheet		-
 DrawingTools	Plug or Slot		-
@@ -807,14 +887,19 @@ DrawingTools	Propose Welds		-
 DrawingTools	Proposes a weld symbol for each joint of the BUILD members clicked		-
 DrawingTools	Puts a surface finish symbol on a face		-
 DrawingTools	Puts a weld symbol on an edge, a corner or a joint		-
+DrawingTools	Puts an edge break symbol (ISO 13715) on an edge or a corner		-
 DrawingTools	Radius		-
+DrawingTools	Removed		-
 DrawingTools	Requirement		-
+DrawingTools	Revolved		-
 DrawingTools	Right		-
 DrawingTools	Rolled (R)		-
 DrawingTools	Rows		-
 DrawingTools	Runs straight edges on to where they meet		-
 DrawingTools	Scale		-
 DrawingTools	Seam		-
+DrawingTools	Second Size		-
+DrawingTools	Section Type		-
 DrawingTools	Section View		-
 DrawingTools	Select views (none: all the sheet's), then Apply		-
 DrawingTools	Shaded		-
@@ -851,6 +936,7 @@ DrawingTools	Twice Its Parent's		-
 DrawingTools	Two, to Their Corner		-
 DrawingTools	Type		-
 DrawingTools	U Butt		-
+DrawingTools	Undercut (-)		-
 DrawingTools	V Butt		-
 DrawingTools	Vertical		-
 DrawingTools	Weld Symbol		-
@@ -1017,7 +1103,6 @@ ProjectPicker	No projects with versions are listed.		-
 ProjectPicker	Reading the projects…		-
 ProjectPicker	Select a project or a folder to hold the new folder.		-
 ProjectPicker	Waiting for the projects to be read.		-
-QLocalSocket	%1: Invalid name		-
 QObject	 fps		-
 QObject	 px		-
 QObject	 s		-
@@ -1117,6 +1202,7 @@ QObject	A QR code of a text or an address; its dark modules are profiles to extr
 QObject	A QR code's content, module size and error correction		-
 QObject	A ball bearing printed in one piece, or one for bought airsoft balls		-
 QObject	A ball of this radius must reach the face; 0: a ray		-
+QObject	A blend corner of the chamfer, where three or more bevelled edges meet		-
 QObject	A bore (tapped when a thread is given) in the chosen end; None takes the end machining away		-
 QObject	A boss, lip, groove, snap fit or rest on a face, or a plastic rule		-
 QObject	A box solid as six finger-jointed plates, laid out on a cut sheet		-
@@ -1134,6 +1220,7 @@ QObject	A circle from the ends of a diameter		-
 QObject	A circle tangent to three lines		-
 QObject	A circle tangent to two lines		-
 QObject	A circle through three points		-
+QObject	A circle with a pointed cap for holes printed lying down		-
 QObject	A circular edge or sketch circle, a sphere or a torus		-
 QObject	A click on a combed curve shows its radius there instead of picking it		-
 QObject	A click on a profile near a junction chooses that junction; Shift+click connects it at once		-
@@ -1146,11 +1233,14 @@ QObject	A component's end cut: a miter's angle and the axis it turns about		-
 QObject	A cone or a frustum standing on a face, an axis or a point		-
 QObject	A cone: positive widens the coil as it rises		-
 QObject	A conic: its start, its end and the shoulder where its end tangents meet, shaped by Rho		-
+QObject	A connector at each point, laid onto the plane; one without room is marked		-
 QObject	A connector, or one of its nuts or screws		-
 QObject	A construction plane parallel to a plane or planar face		-
 QObject	A coordinate system, or the point where the frame is: a vertex, a point or a circle's center		-
 QObject	A copy of a chain of curves at a distance, which stays at it		-
 QObject	A corner of the floor: a plane, a face or a point		-
+QObject	A corner of three straight edges and three flat faces		-
+QObject	A corner the fillet sets back, where three or more rounded edges meet		-
 QObject	A count of facets for each rounded region, or a chord tolerance		-
 QObject	A curve at a distance from a curve or edge, measured along a face		-
 QObject	A curve from formulas of the design's parameters, which it follows		-
@@ -1190,7 +1280,7 @@ QObject	A floor or ceiling, or a roof on two wall frames		-
 QObject	A formula of t and the parameters, giving a length; angles in radians		-
 QObject	A formula of t and the parameters, such as 10 * cos(t); angles in radians		-
 QObject	A formula of x (in the length unit) and the parameters, such as x^2 / 20		-
-QObject	A frame at a point with its axes along edges, for sketches, joints and exports		-
+QObject	A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal		-
 QObject	A frame on geometry of the active component for joints to use		-
 QObject	A free curve through points picked on a face, lying on the face		-
 QObject	A grid of quads when the opening has an even number of edges; else one face		-
@@ -1225,10 +1315,13 @@ QObject	A picture reflected in the faces as the view turns, to judge their smoot
 QObject	A pin's diameter or a dovetail's depth; empty: from the cut face		-
 QObject	A placed or inserted component's configuration, length, values and end cuts		-
 QObject	A planar face or plane: gravity pulls against its normal. An axis, edge or line: along it.		-
+QObject	A planar face parallel to the first		-
 QObject	A planar face: its outline is the cage		-
+QObject	A planar face; the plane lies midway to the second, parallel face		-
 QObject	A plane across a path where it is nearest to a point		-
 QObject	A plane across a path, part way along it		-
 QObject	A plane halfway between two planes		-
+QObject	A plane or a face: where you click is the base point		-
 QObject	A plane or a planar face		-
 QObject	A plane or face (its normal), an axis, an edge or a sketch line towards the tool; none: +Z		-
 QObject	A plane or planar face (its normal), an axis, a straight edge or a sketch line; none: +Z		-
@@ -1246,6 +1339,7 @@ QObject	A plane, a face of another body (also curved) or a surface body		-
 QObject	A plane, a face or a body the extent ends at		-
 QObject	A plane, a face, a body, or sketch curves of one sketch		-
 QObject	A plane, face, body, point (sketch, vertex, construction) or straight line the extent ends at		-
+QObject	A point along the normal from a point picked on a plane or a face		-
 QObject	A point at most this far from the faces is within tolerance		-
 QObject	A point of the cloud, then where it belongs on the target; three pairs or more		-
 QObject	A point on a curve or at another point; two curve ends become one point		-
@@ -1277,6 +1371,7 @@ QObject	A router bit's profile along edges of a face, or a groove along a path o
 QObject	A row of blocking between the joists, halfway along them		-
 QObject	A scan's points colored by their distance from a body's faces, with statistics		-
 QObject	A screw slot with a nut pocket in a plate's end, the screw's hole in its mate		-
+QObject	A screw's ISO 273 or ASME clearance; an insert's hole made tighter or looser		-
 QObject	A second axis the copies turn about again; none: one axis		-
 QObject	A second direction; none: one row		-
 QObject	A section view cut where a Section Analysis cuts the bodies		-
@@ -1304,6 +1399,7 @@ QObject	A standard box style of board: its blank, creases and folds		-
 QObject	A standard's table of sizes, or Custom: a major diameter and a pitch of your own		-
 QObject	A straight edge of the face the rip starts from, square to it		-
 QObject	A straight edge or side face of the sheet		-
+QObject	A straight edge, sketch line or axis the slider moves along, instead of the axis Slide Along names		-
 QObject	A straight free edge, or its side face, of a flat face of the sheet		-
 QObject	A straight line, edge or axis in or parallel to the sketch plane		-
 QObject	A strip of surface off a chain of edges		-
@@ -1321,6 +1417,7 @@ QObject	A third direction; none: one layer		-
 QObject	A timing belt pulley (GT2, HTD, T5, XL), a smooth idler or a toothed idler		-
 QObject	A transition of sheet between two profiles, of flat facets or formed smooth		-
 QObject	A typed length, or To a vertex, edge or plane the wall's end reaches		-
+QObject	A vertex, a construction point or a sketch point		-
 QObject	A vertex, a point, a circle's center or a sketch point		-
 QObject	A vertex, a sketch point or a construction point		-
 QObject	A vertex, an edge across the edge or a plane where the wall ends		-
@@ -1362,10 +1459,12 @@ QObject	Add Corner		-
 QObject	Add Faces		-
 QObject	Add Mid Radius		-
 QObject	Add Parameter		-
+QObject	Add Point		-
 QObject	Add Rail		-
 QObject	Add Rib End		-
 QObject	Add Row		-
 QObject	Add Set		-
+QObject	Add Vertex		-
 QObject	Add openings…		-
 QObject	Added suppressed: it holds nothing until it is unsuppressed		-
 QObject	Added to the size dimension once more for each copy; negative values shrink the copies		-
@@ -1398,6 +1497,7 @@ QObject	Along		-
 QObject	Along Axis		-
 QObject	Along Direction 2, or at right angles to Direction when none is picked		-
 QObject	Along a straight edge		-
+QObject	Along each of the vertex's three edges; its arrow drags it		-
 QObject	Along geometry 2's normal or axis		-
 QObject	Along the Z axis		-
 QObject	Along the center line, from an end to where the ramp reaches the crown		-
@@ -1406,6 +1506,9 @@ QObject	Along the contour's edge leaving the corner		-
 QObject	Along the edge at its end: positive shortens the member, negative runs past the edge's end		-
 QObject	Along the edge at its start: positive shortens the member, negative runs past the edge's end		-
 QObject	Along the edge from the point, or from the edge's middle		-
+QObject	Along the edge labelled D1 in the view		-
+QObject	Along the edge labelled D2 in the view		-
+QObject	Along the edge labelled D3 in the view		-
 QObject	Along the end face's longest edge		-
 QObject	Along the face's normal, continuing the face, or at an angle from the normal		-
 QObject	Along the face; 0: the rest of the face		-
@@ -1417,6 +1520,7 @@ QObject	Along the frame's Z axis		-
 QObject	Along the frame's Z: a gap from what it is on		-
 QObject	Along the joint's Z axis		-
 QObject	Along the miter face's longest edge; 0: all of it		-
+QObject	Along the normal at the base point; negative goes the other way		-
 QObject	Along the plane's normal		-
 QObject	Along the reference's normal; negative puts the plane on the other side		-
 QObject	Along the sketch normal from the start plane		-
@@ -1431,6 +1535,7 @@ QObject	Also move the faces that continue the selected ones smoothly		-
 QObject	Also round the edges that continue the selected ones smoothly		-
 QObject	Also take the curves joined to the selected ones		-
 QObject	Also take the edges that continue the selected ones smoothly		-
+QObject	Also take what joins each pick in its own sketch, body or curve		-
 QObject	Also the Component It Meets		-
 QObject	Also the faces joined to them through smooth edges		-
 QObject	Also the triangles inside the lasso that face away from the view		-
@@ -1439,6 +1544,7 @@ QObject	Also write the sketch's construction curves and center lines, on the lay
 QObject	Also write the sketch's points that stand alone, such as hole marks, on the layer POINTS		-
 QObject	Alternating fingers along the edges where laser-cut plates meet		-
 QObject	Amount		-
+QObject	An angle of these edges' own; empty: the Taper Angle		-
 QObject	An appearance for each value of an option		-
 QObject	An arc around a center, from its start to its end		-
 QObject	An arc from its start and end through a third point		-
@@ -1461,6 +1567,7 @@ QObject	An equation curve's formulas, range and tolerance		-
 QObject	An origin or construction axis, a straight edge, a sketch line, or a cylindrical or conical face		-
 QObject	An origin or construction plane, or a planar, cylindrical or conical face before the sketch		-
 QObject	An origin plane, a construction plane or a planar face		-
+QObject	An&imate:		-
 QObject	Analysis Cell		-
 QObject	Analyzing the faces		-
 QObject	Anchor		-
@@ -1470,6 +1577,7 @@ QObject	Angle 2		-
 QObject	Angle Column		-
 QObject	Angle From		-
 QObject	Angle Tolerance		-
+QObject	Angle: grow from a click. Height: a band. Lasso: click round. Brush: click over		-
 QObject	Animate		-
 QObject	Annotations:		-
 QObject	Any assistant that takes an MCP configuration		-
@@ -1556,6 +1664,7 @@ QObject	Between the two walls		-
 QObject	Between two members, or over the faces the members lie on		-
 QObject	Bevel edges or a face's edges; click a selected item to remove it; ✕ clears the input		-
 QObject	Bevel every edge of a body, also the edges a later edit adds		-
+QObject	Bevels corners of lines: two lines, a chain or corner points		-
 QObject	Bevels corners of the sheet through its thickness		-
 QObject	Bevels edges, each set of edges with its own size		-
 QObject	Beyond the object (negative: short of it)		-
@@ -1607,7 +1716,7 @@ QObject	Bounding Box		-
 QObject	Box		-
 QObject	Box: drag over the part to trace. Paint: brush over it		-
 QObject	Break		-
-QObject	Break: click a curve to split it where the curves around the click cross it.		-
+QObject	Break: click a curve to split it where the curves around the click cross it or points lie on it.		-
 QObject	Breaks the lines at spaces to fit the frame's width; a word wider than the frame stays whole		-
 QObject	Browse for a file		-
 QObject	Browse…		-
@@ -1619,6 +1728,7 @@ QObject	Built-in		-
 QObject	CA (middle pans, middle + right orbits, right tap zooms)		-
 QObject	CAD files (%1)		-
 QObject	Cam Profile		-
+QObject	Camera Turn		-
 QObject	Cancel		-
 QObject	Cancel Block		-
 QObject	Cap		-
@@ -1698,6 +1808,7 @@ QObject	Clearance		-
 QObject	Click a combed curve to read its radius there		-
 QObject	Click each triangle to remove; Backspace drops the last one, Delete removes the picked triangles		-
 QObject	Click near each end to cap: the ends show A and B; click an end again to leave it out		-
+QObject	Click on the body: each click is a pick of the region		-
 QObject	Click on the mesh where triangles are taken; click again for more		-
 QObject	Click on the mesh: the triangles within the radius go; click again for more		-
 QObject	Click round points in the view, or set a box: the points inside are kept, or taken out		-
@@ -1707,6 +1818,7 @@ QObject	Click to show these faces		-
 QObject	Click where the item starts: an end of a pipe, a face or a point.		-
 QObject	Clip Points		-
 QObject	Clip To		-
+QObject	Clone Body		-
 QObject	Close Holes		-
 QObject	Closed		-
 QObject	Closed profiles of a sketch on a flat face of the sheet		-
@@ -1726,6 +1838,7 @@ QObject	Color Limit		-
 QObject	Color Scale		-
 QObject	Color by Curvature		-
 QObject	Colors		-
+QObject	Colors: one body colored by region. Split: a closed body per piece		-
 QObject	Column		-
 QObject	Combine		-
 QObject	Combine Meshes		-
@@ -1741,6 +1854,7 @@ QObject	Components in the browser, or a body a component's occurrence places		-
 QObject	Components in the browser, or bodies they place		-
 QObject	Components that move as one		-
 QObject	Components that stop each other where they touch while joints move		-
+QObject	Composite Curve		-
 QObject	Compound Stages		-
 QObject	Compute Option		-
 QObject	Concentric		-
@@ -1750,13 +1864,16 @@ QObject	Conic Curve		-
 QObject	Conic Curve: click the start (Tab: Rho).		-
 QObject	Connect		-
 QObject	Connector		-
+QObject	Connector Points		-
 QObject	Connects two profiles where they meet with a connector that fits		-
+QObject	Constrain to Source		-
 QObject	Constraint		-
 QObject	Constraint %1		-
 QObject	Constraint Set		-
 QObject	Constraints		-
 QObject	Construction		-
 QObject	Construction geometry, left out of profiles		-
+QObject	Construction: the curves are left out of profiles		-
 QObject	Contact Set		-
 QObject	Content		-
 QObject	Continue		-
@@ -1777,6 +1894,8 @@ QObject	Convert to Sheet Metal		-
 QObject	Convert to Unlinked Sketch Geometry		-
 QObject	Coor&dinates:		-
 QObject	Coordinate System		-
+QObject	Coordinates		-
+QObject	Copies a body into a new component; earlier steps change both		-
 QObject	Copies about an axis		-
 QObject	Copies against the direction		-
 QObject	Copies against the second direction		-
@@ -1790,6 +1909,7 @@ QObject	Copies features, bodies or components to selected points		-
 QObject	Copies in rows and columns along a line (the sketch x axis when none is picked)		-
 QObject	Copies in rows, columns and layers along up to three directions		-
 QObject	Copies left out, by number (2, 5): click the dots in the view		-
+QObject	Copies of construction curves are construction curves too		-
 QObject	Copies on both sides about the second axis, the angle centered on them		-
 QObject	Copies on both sides of the original, the angle centered on it		-
 QObject	Copies the item to another place: This design, This project or My library		-
@@ -1817,6 +1937,7 @@ QObject	Corner Shape		-
 QObject	Corner Type		-
 QObject	Corner X		-
 QObject	Corner Y		-
+QObject	Corner points whose two lines swap their sizes		-
 QObject	Corners		-
 QObject	Corners closer than this become one		-
 QObject	Corners closer than this become one (Analytic: the faces' distance from the mesh)		-
@@ -1867,6 +1988,7 @@ QObject	Cut a pocket and side opening for a part using its solid shape		-
 QObject	Cut along the sketch normal instead of into the face		-
 QObject	Cut away the other side		-
 QObject	Cut bodies with a tool, or keep some of the solids and sheets a body already holds apart		-
+QObject	Cut into pieces that fit the bed, or once at a plane you pick		-
 QObject	Cut sheet		-
 QObject	Cut the thread into the geometry; otherwise only listed		-
 QObject	Cuts a body too large for the printer's bed into pieces joined by connectors		-
@@ -1880,6 +2002,9 @@ QObject	Cuts profiles through a sheet's thickness, or trims flat faces to a plan
 QObject	Cutting Length		-
 QObject	Cylinder		-
 QObject	Cylindrical faces, all inside (holes) or all outside		-
+QObject	D1		-
+QObject	D2		-
+QObject	D3		-
 QObject	DXF drawing in %1 (*.dxf)		-
 QObject	DXF unit:		-
 QObject	Da&te		-
@@ -1931,6 +2056,8 @@ QObject	Distance %1		-
 QObject	Distance 1		-
 QObject	Distance 2		-
 QObject	Distance Type		-
+QObject	Distance Type 2		-
+QObject	Distances		-
 QObject	Distances, angles, lengths, areas and positions of what is picked		-
 QObject	Divisions		-
 QObject	Dogbone		-
@@ -1967,7 +2094,9 @@ QObject	Each body becomes a component of its own, where it is		-
 QObject	Each curve colored by the surface's curvature along it		-
 QObject	Each in its component's coordinates		-
 QObject	Each member fastened to the members it stands on, reaches or crosses		-
+QObject	Each picked edge, face, vertex, curve, axis or point is projected at once		-
 QObject	Each piece on its print bed face, else on the face it lies best on		-
+QObject	Each row is a point of its own		-
 QObject	Each tab's width on the disc's rim		-
 QObject	Each tail's width at the end face; 0: half the spacing of the tails		-
 QObject	Each weld's length		-
@@ -1982,6 +2111,7 @@ QObject	Edge Polygon		-
 QObject	Edge Polygon: click the start of an edge.		-
 QObject	Edge Sensitivity		-
 QObject	Edge Sets		-
+QObject	Edge bevels edges; Vertex cuts off corners where three edges meet		-
 QObject	Edge to Follow		-
 QObject	Edges		-
 QObject	Edges between converted faces to cut open; every other such edge is a rip anyway		-
@@ -1996,7 +2126,6 @@ QObject	Edges that meet end to end, in any component		-
 QObject	Edges this close are sewn; 0 for the kernel's own precision		-
 QObject	Edges whose triangles meet at more than this are kept		-
 QObject	Edges whose triangles meet at more than this are kept as they are		-
-QObject	Edges, faces, vertices, sketch curves, axes and points onto the plane		-
 QObject	Edges: the bearing runs along them. A Path: the bit's center follows sketch curves		-
 QObject	Edit		-
 QObject	Edit Block		-
@@ -2067,6 +2196,8 @@ QObject	Explicit: y of x; Parametric: x and y of t; Polar: the radius r of the a
 QObject	Explode Block		-
 QObject	Explode Step		-
 QObject	Explode Text		-
+QObject	Exploded &view:		-
+QObject	Exploded View		-
 QObject	Export		-
 QObject	Export CSV…		-
 QObject	Export Drawing		-
@@ -2119,6 +2250,7 @@ QObject	Faces colored by the wall thickness behind them, thin and thick walls ma
 QObject	Faces colored by their curvature, to find bumps, dents and flat spots		-
 QObject	Faces colored by their draft from a pull direction, before molding		-
 QObject	Faces colored by whether a tool reaches them from a direction or a plane		-
+QObject	Faces colored by whether their mirror image in a plane lies on the same body		-
 QObject	Faces facing each other or the same way; a tangent outside or inside		-
 QObject	Faces laid flat with the Face, each joined to the next along an edge		-
 QObject	Faces of a surface body: their open edges are taken		-
@@ -2167,6 +2299,7 @@ QObject	Filament diameter		-
 QObject	File:		-
 QObject	File…		-
 QObject	Fill Cavity		-
+QObject	Fill Free Cells chooses every free cell of the grid the component fits on, beside the chosen ones; Clear Cells takes the chosen cells out		-
 QObject	Fill Hole		-
 QObject	Fill Holes		-
 QObject	Fillet		-
@@ -2189,8 +2322,10 @@ QObject	First		-
 QObject	First Angle		-
 QObject	First Axis		-
 QObject	First Curves		-
+QObject	First Face		-
 QObject	First Number		-
 QObject	First Offset		-
+QObject	First Point		-
 QObject	First Profile		-
 QObject	First Teeth		-
 QObject	Fit		-
@@ -2229,6 +2364,7 @@ QObject	Flex		-
 QObject	Flip		-
 QObject	Flip 2		-
 QObject	Flip 3		-
+QObject	Flip Corners		-
 QObject	Flip Horizontal		-
 QObject	Flip Pull Direction		-
 QObject	Flip Side		-
@@ -2249,6 +2385,8 @@ QObject	Folds a sheet edge back on itself: flat, open, teardrop, rolled, rope or
 QObject	Folds back the bends or curved face an Unfold opened, with the changes since		-
 QObject	Follow Pattern: a copy at every instance of an existing pattern, such as a pattern of holes		-
 QObject	Follow Tangency		-
+QObject	Follow the parts		-
+QObject	Follow the parts moves and zooms evenly from the first frame's fit to the last's		-
 QObject	Follower		-
 QObject	Follower Gear		-
 QObject	Follower Motion		-
@@ -2263,10 +2401,12 @@ QObject	Form		-
 QObject	Frame		-
 QObject	Frame Face		-
 QObject	Frame ra&te:		-
+QObject	Framin&g:		-
 QObject	Free Height		-
 QObject	Free Nodes On		-
 QObject	Free edges at most this far apart are listed as a gap		-
 QObject	Freeze Projection		-
+QObject	Fro&m:		-
 QObject	From		-
 QObject	From Library		-
 QObject	From one point to another		-
@@ -2292,6 +2432,7 @@ QObject	From the profile's normal, outwards for a positive angle		-
 QObject	From the thread size, following it, or an angle and a diameter of your own		-
 QObject	From the top; 0: down to the face		-
 QObject	From the underside of the bottom plate to the top of the top plate		-
+QObject	From where the bend starts on the face to the relief's tip, a Round relief's half circle included		-
 QObject	From where the bore's wall starts, below any counterbore or countersink		-
 QObject	Front		-
 QObject	Front Overlay		-
@@ -2313,6 +2454,7 @@ QObject	Geometry		-
 QObject	Geometry 1		-
 QObject	Geometry 1 is centered between geometry 2 and this face		-
 QObject	Geometry 2		-
+QObject	Geometry Type		-
 QObject	Geometry from the assembly stays linked to the assembly's file		-
 QObject	Geometry of another component that geometry 1 is held against		-
 QObject	Gives bodies, or a component's default, a material		-
@@ -2380,6 +2522,7 @@ QObject	How deep the bit goes below the face		-
 QObject	How deep the dados, rabbets and grooves are; empty: a third of the thickness		-
 QObject	How deep the tuck or front flap reaches down from the lid; empty: the style's		-
 QObject	How each profile's section sits on its line		-
+QObject	How far a mirrored point may lie from the body and still match		-
 QObject	How far a region may lie from the plane or cylinder it is taken for		-
 QObject	How far above the hole's circle the flat roof is printed, so that its bridge sags onto it		-
 QObject	How far along the axis the grooves take to taper out		-
@@ -2399,6 +2542,8 @@ QObject	How far each rib stands out of the bore; the bore is the tips' diameter 
 QObject	How far every form keeps clear of the face's bends		-
 QObject	How far from a point where bends meet its relief cuts across the facets		-
 QObject	How far from level, square or parallel a direction may be		-
+QObject	How far from the corner the bevels stop; starts at the worked-out distance		-
+QObject	How far from the corner the roundings stop; starts at the worked-out distance		-
 QObject	How far from the rail's end A the component may slide; empty: flush with end B		-
 QObject	How far from the sketch's plane points show, on each side		-
 QObject	How far from the source along the face		-
@@ -2488,6 +2633,7 @@ QObject	How the length along the roll is laid flat		-
 QObject	How the loft leaves the section: free, a direction, tangent, smooth, perpendicular or a tip		-
 QObject	How the member is placed: on a member, at a spacing, by two points or along an edge		-
 QObject	How the placed component may move: the joint its placement makes		-
+QObject	How the plane of symmetry is given: one plane, two parallel faces or two points		-
 QObject	How the two walls meet at this corner, in place of the flange's Miter		-
 QObject	How the wall meets the walls it joins: Butt, Lapped plates or Straight		-
 QObject	How the wall meets what it starts or ends on: Butt, Lapped plates or Straight		-
@@ -2559,6 +2705,7 @@ QObject	K-Factor		-
 QObject	Keep		-
 QObject	Keep (%)		-
 QObject	Keep Appearances Set by Hand		-
+QObject	Keep Band		-
 QObject	Keep Listed Order		-
 QObject	Keep Original Shown		-
 QObject	Keep Sharp Edges		-
@@ -2566,6 +2713,8 @@ QObject	Keep Tangents at Edges		-
 QObject	Keep Tools		-
 QObject	Keep Volume		-
 QObject	Keep Where They Are		-
+QObject	Keep this band in the region and pick another		-
+QObject	Keeps the curves at the distance from the source; off: freely editable curves		-
 QObject	Kept Pieces		-
 QObject	Kept free on every side of the bed		-
 QObject	Kept whole at each end of an edge		-
@@ -2592,8 +2741,10 @@ QObject	Layout		-
 QObject	Lays a wire, cable, hose or strip through the model by clicks		-
 QObject	Lead		-
 QObject	Lead Angle		-
+QObject	Lean every wall by the Taper Angle, or only the walls of the edges you select		-
 QObject	Least Size		-
 QObject	Leaves the sketch's areas for you to click instead of taking them all		-
+QObject	Left + right drag		-
 QObject	Left drag		-
 QObject	Left-Handed		-
 QObject	Left-handed		-
@@ -2629,6 +2780,7 @@ QObject	Lines and arcs of a sketch on a flat face, joined end to end		-
 QObject	Lines and arcs of one sketch, joined end to end		-
 QObject	Lines end to end; drag from an end for an arc, tangent along the curve or normal across it		-
 QObject	Lines of one sketch, in the order they run; without an edge, each chain apart makes a sheet		-
+QObject	Lines or Corners		-
 QObject	Lines:		-
 QObject	Link to Assembly		-
 QObject	Lists the built-in items you hid, grayed		-
@@ -2642,6 +2794,7 @@ QObject	Low		-
 QObject	MP4 video		-
 QObject	MP4 video and PNG frames		-
 QObject	Machining		-
+QObject	Maintain Source Construction Mode		-
 QObject	Major Diameter		-
 QObject	Make the Pair		-
 QObject	Makes a mesh body from an STL or OBJ file a solid that features can change		-
@@ -2699,7 +2852,6 @@ QObject	Metals		-
 QObject	Method		-
 QObject	Metric		-
 QObject	Metric or inch screws; an inch flat head's countersink is 82 degrees		-
-QObject	Metric: ISO 273's Fine, Normal or Coarse; inch: Close, Normal or Loose		-
 QObject	Mid %1		-
 QObject	Mid Radii		-
 QObject	Middle + right drag		-
@@ -2720,6 +2872,8 @@ QObject	Min		-
 QObject	Min Thickness		-
 QObject	Minimum		-
 QObject	Minimum Distance		-
+QObject	Minimum Gap		-
+QObject	Minimum Gap 2		-
 QObject	Minimum Radius		-
 QObject	Minimum gap		-
 QObject	Minimum wall		-
@@ -2747,6 +2901,7 @@ QObject	Mortise and Tenon		-
 QObject	Motion		-
 QObject	Motion Link		-
 QObject	Motion Origin		-
+QObject	Motion Study		-
 QObject	Motions stop where the teeth would pass through each other		-
 QObject	Mount Frame		-
 QObject	Mounts		-
@@ -2779,7 +2934,7 @@ QObject	Moves or copies sketch geometry and texts; a move keeps its constraints	
 QObject	Moves the cap along its normal		-
 QObject	Moves the frame along its Z axis		-
 QObject	Moves the plane along its normal: away from the face, or into it when negative		-
-QObject	Moves the profiles' boundaries in their sketch plane first; the sketch keeps its curves		-
+QObject	Moves the profile's boundaries in its plane first; a sketch keeps its curves, a face its body		-
 QObject	Moves the wrapped profiles along the face's axis from where the sketch puts them		-
 QObject	Moving		-
 QObject	My library		-
@@ -2881,6 +3036,7 @@ QObject	Offset moves the face; Straight runs it out unturned; Along the Walls tu
 QObject	Offset to the other side		-
 QObject	Offsets a mesh body by a distance, or shells it into a closed wall		-
 QObject	Offsets faces, rounds edges or extrudes profiles		-
+QObject	On Body		-
 QObject	On an end: by the click, straight on, or turned to a side of the component it meets		-
 QObject	On the print bed		-
 QObject	On this computer		-
@@ -2892,6 +3048,7 @@ QObject	One Direction: copies along the direction; Symmetric: on both sides of t
 QObject	One bend, or two opposite bends joining parallel faces of two sheets		-
 QObject	One body, bodies picked one by one, or the components the tools reach, each cut where it is		-
 QObject	One copy for each row of this table		-
+QObject	One curve of sketch curves, edges and curve features joined end to end		-
 QObject	One dimension for every interval; without it their size is free		-
 QObject	One dimension for the equal intervals between three or more objects		-
 QObject	One or two top plates		-
@@ -2963,6 +3120,8 @@ QObject	Own Overhang Root		-
 QObject	Own Seam		-
 QObject	Own Thickness		-
 QObject	PNG frames		-
+QObject	Paint With		-
+QObject	Paints areas of a body for multicolor printing, or splits it into pieces		-
 QObject	Pan		-
 QObject	Pan: slide the view		-
 QObject	Panel		-
@@ -3005,6 +3164,7 @@ QObject	Pick the curve near the end to join		-
 QObject	Pick the seating face of the part in its component occurrence		-
 QObject	Pick where the gear goes		-
 QObject	Picked		-
+QObject	Picks the saved Position the selected projected geometry is seen in		-
 QObject	Picture		-
 QObject	Pieces		-
 QObject	Pieces (mm, in cutting order; | between stock pieces)		-
@@ -3073,6 +3233,7 @@ QObject	Pocket Depth		-
 QObject	Pocket Insert		-
 QObject	Pocket Offset		-
 QObject	Point		-
+QObject	Point %1		-
 QObject	Point 1		-
 QObject	Point 2		-
 QObject	Point 3		-
@@ -3080,6 +3241,7 @@ QObject	Point Along Path		-
 QObject	Point Cloud		-
 QObject	Point Cloud Deviation		-
 QObject	Point Cloud Display		-
+QObject	Point Offset from Plane or Face		-
 QObject	Point Pairs		-
 QObject	Point Size		-
 QObject	Point Through Three Planes		-
@@ -3093,7 +3255,9 @@ QObject	Point at Vertex		-
 QObject	Point: click where it goes.		-
 QObject	Pointer move		-
 QObject	Points		-
+QObject	Points at X, Y and Z from the origin or a coordinate system, a row each		-
 QObject	Points farther than this from the target are left out; 0: the far ones		-
+QObject	Points from Coordinates		-
 QObject	Points the Z axis the other way along the direction		-
 QObject	Points, circles and arcs (their centers) and lines (their midpoints): three or more, in order		-
 QObject	Portions to Keep		-
@@ -3111,8 +3275,11 @@ QObject	Presses stiffening ribs into a flat face along sketch lines and arcs on 
 QObject	Pressure Angle		-
 QObject	Price €/kg		-
 QObject	Print Analysis		-
+QObject	Print Regions		-
 QObject	Print Shape		-
 QObject	Print bed		-
+QObject	Printable Circle		-
+QObject	Printable Circle: click the center; the cap points along the sketch's +Y.		-
 QObject	Printing		-
 QObject	Process		-
 QObject	Process, thickness, bend radius, allowance and reliefs that sheet faces use		-
@@ -3135,9 +3302,13 @@ QObject	Profiles: square to the material; Straight: along the sketch's normal; T
 QObject	Project		-
 QObject	Project Again		-
 QObject	Project Axis		-
+QObject	Project with Options…		-
+QObject	Projected geometry of another component		-
 QObject	Projection		-
 QObject	Projection Link		-
+QObject	Projection Position		-
 QObject	Projects again what no longer follows, keeping its constraints		-
+QObject	Projects the picks together, previewed, with Projection Link and other options		-
 QObject	Properties		-
 QObject	Pull Direction		-
 QObject	Pull the other way		-
@@ -3191,6 +3362,7 @@ QObject	Refines the start by matching each point to the nearest point of the tar
 QObject	Reflecting the studio picture		-
 QObject	Refold		-
 QObject	Region		-
+QObject	Region %1		-
 QObject	Relations		-
 QObject	Relief		-
 QObject	Relief Depth		-
@@ -3205,7 +3377,7 @@ QObject	Remove Tools		-
 QObject	Removes faces and heals the body: the faces around extend to close it		-
 QObject	Removes mesh triangles inside a lasso, under a brush or picked one by one		-
 QObject	Removes repeated projected curves and projected lines lying on another		-
-QObject	Removes the piece of a curve between the curves crossing it		-
+QObject	Removes the piece of a curve between the curves and points that cut it		-
 QObject	Removes what is left of the body after this step		-
 QObject	Removes, trims or unlinks projected curves that no longer match their source		-
 QObject	Rename		-
@@ -3286,6 +3458,7 @@ QObject	Ruled		-
 QObject	Ruled Surface		-
 QObject	Rules		-
 QObject	Run the 3D sketch's route the other way, from its other end		-
+QObject	Run the curve the other way		-
 QObject	Run the path the other way		-
 QObject	Run-Out		-
 QObject	Runs Through		-
@@ -3297,7 +3470,9 @@ QObject	SW (middle orbits, Ctrl pans, Shift zooms)		-
 QObject	Saddle, −%1 or less		-
 QObject	Same Plane		-
 QObject	Samples		-
+QObject	Save Preset…		-
 QObject	Save as Type		-
+QObject	Saved hole settings; choosing one fills the panel and keeps the placement		-
 QObject	Saves the selected geometry as a named block of the design; the selection becomes an instance of it		-
 QObject	Saves where the joints are as a Position that sketches can project geometry in		-
 QObject	Scale		-
@@ -3318,6 +3493,7 @@ QObject	Second Curves		-
 QObject	Second Face		-
 QObject	Second Moving Face		-
 QObject	Second Offset		-
+QObject	Second Point		-
 QObject	Second Profile		-
 QObject	Second Rail		-
 QObject	Second Teeth		-
@@ -3339,10 +3515,12 @@ QObject	Select With		-
 QObject	Select bodies or faces		-
 QObject	Select edges, or faces whose open edges are meant.		-
 QObject	Select the curves or open edges round the loop.		-
+QObject	Select the plane of symmetry.		-
 QObject	Selection 1		-
 QObject	Selection 2		-
 QObject	Selection Filter		-
 QObject	Selects the curves and points that are not fully constrained		-
+QObject	Selects the non-construction curves that are not fully constrained		-
 QObject	Set		-
 QObject	Set %1		-
 QObject	Set Screw Count		-
@@ -3350,6 +3528,7 @@ QObject	Set Screw Position		-
 QObject	Set Screw Size		-
 QObject	Set Screws		-
 QObject	Setback		-
+QObject	Setback Corners		-
 QObject	Sets how a point cloud is drawn: point size, colors, opacity and a clip		-
 QObject	Sets the frame count for the frame rate		-
 QObject	Several constraints that hold components together, with limits and rest values		-
@@ -3377,13 +3556,16 @@ QObject	Shift + middle drag		-
 QObject	Short of the Wall		-
 QObject	Show All Junctions		-
 QObject	Show Flat		-
+QObject	Show Origins		-
 QObject	Show Position		-
 QObject	Show Start page		-
 QObject	Show Unconstrained		-
+QObject	Show Unconstrained Profile Curves		-
 QObject	Show hidden		-
 QObject	Show the values in the design's units, in metric or in imperial units		-
 QObject	Shows only the points inside the box or near the plane; off shows every point		-
 QObject	Shows the bodies cut at a plane, with the cut's area		-
+QObject	Shows the component's origin and mount frames in the design; off, they are hidden and still work for placing and joints		-
 QObject	Shows the constraints and dimensions when either is hidden, else hides both		-
 QObject	Si&ze:		-
 QObject	Side		-
@@ -3393,7 +3575,7 @@ QObject	Side Draft		-
 QObject	Side Draft Angle		-
 QObject	Sides		-
 QObject	Signed		-
-QObject	Simple, Tapped (threaded), Clearance (sized for a screw) or Press Fit: a hole that grips a pin		-
+QObject	Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin) or Heat-Set Insert		-
 QObject	Size		-
 QObject	Size Dimension		-
 QObject	Size Increment		-
@@ -3410,11 +3592,13 @@ QObject	Sketch Side		-
 QObject	Sketch curves and edges to comb: a click adds or removes one		-
 QObject	Sketch curves inside the loop that the surface runs through, without bounding or splitting it		-
 QObject	Sketch curves of one sketch, open or closed, or a flat intersection curve		-
+QObject	Sketch curves or body edges whose walls lean; click one to remove it		-
 QObject	Sketch curves or edges joined end to end, an intersection curve, or 3D sketch curves		-
 QObject	Sketch curves or edges, joined end to end		-
 QObject	Sketch curves or edges, joined end to end, an intersection curve, or a 3D sketch's route		-
 QObject	Sketch curves round the loop, of one sketch or several, 3D sketches too		-
 QObject	Sketch curves, an edge, a face, a body or a plane the surface runs up to		-
+QObject	Sketch curves, edges and curve features that meet end to end; the first sets the start		-
 QObject	Sketch dimensions		-
 QObject	Sketch lines and arcs in a plane parallel to the face		-
 QObject	Sketch lines of the bit's half profile: its axis the sketch's Y axis, from its lowest point up		-
@@ -3427,6 +3611,8 @@ QObject	Sketch:		-
 QObject	Slide %1		-
 QObject	Slide Along		-
 QObject	Slide Clearance		-
+QObject	Slide Direction		-
+QObject	Slides the other way along the line		-
 QObject	Slit Gap		-
 QObject	Slit Length		-
 QObject	Slit Width		-
@@ -3453,6 +3639,7 @@ QObject	Spacing		-
 QObject	Spacing 2		-
 QObject	Spacing On		-
 QObject	Spacing Set		-
+QObject	Spacing: copy to copy; Extent: first copy to last; Fit to Extent: as many copies as the extent holds		-
 QObject	Spacing: copy to copy; Extent: first copy to last; To Object: the last copy reaches an object		-
 QObject	Spacing: from one copy to the next; Extent: from the first copy to the last		-
 QObject	Specify By		-
@@ -3466,7 +3653,7 @@ QObject	Split at Point		-
 QObject	Split at Point: click a curve where it is to be split.		-
 QObject	Split for Print Bed		-
 QObject	Splits a curve at a point, keeping both pieces		-
-QObject	Splits a curve where the curves around the click cross it, keeping every piece		-
+QObject	Splits a curve where the curves around the click cross it or points lie on it, keeping every piece		-
 QObject	Splits a mesh body into planes, cylinders and free-form regions		-
 QObject	Splits faces along a plane, a face, a body or sketch curves		-
 QObject	Splits planar faces off a body as panels of a set thickness, one step at a time		-
@@ -3525,7 +3712,7 @@ QObject	Surface Helix		-
 QObject	Surface Loft		-
 QObject	Surface Revolve		-
 QObject	Surface Sweep		-
-QObject	Surface bodies; they stay as they are		-
+QObject	Surface bodies; they stay in the design, hidden		-
 QObject	Surfaces		-
 QObject	Swap		-
 QObject	Swap Fastener		-
@@ -3536,7 +3723,9 @@ QObject	Sweeps profiles' boundaries and sketch curves along a path into surfaces
 QObject	Symmetric		-
 QObject	Symmetric 2		-
 QObject	Symmetry		-
+QObject	Symmetry Check		-
 QObject	System		-
+QObject	Systems		-
 QObject	T-Nut Slot		-
 QObject	Tab Width		-
 QObject	Table		-
@@ -3566,9 +3755,13 @@ QObject	Taper (°)		-
 QObject	Taper Angle		-
 QObject	Taper Angle %1		-
 QObject	Taper By		-
+QObject	Taper Edges		-
+QObject	Taper Edges %1		-
 QObject	Taper Type		-
 QObject	Taper the thread 1:16 on the diameter; a cosmetic one tapers the bore or the shaft too		-
 QObject	Tapered		-
+QObject	Tapered Edges		-
+QObject	Tapered Edges %1		-
 QObject	Target		-
 QObject	Target Angle		-
 QObject	Target Bodies		-
@@ -3611,11 +3804,14 @@ QObject	The angle t ends at, beyond its start		-
 QObject	The angle t starts at		-
 QObject	The appearance for this value; As above: the one chosen above		-
 QObject	The appearance: the library's or the design's		-
+QObject	The area grows across edges whose sides differ by up to this		-
 QObject	The area taken: the whole cloud, a rectangle on XY, or closed sketch profiles seen from above		-
 QObject	The axis of a cylinder, cone or torus		-
 QObject	The axis of the joint's frame the slider moves along		-
 QObject	The axis the component runs along from where it goes		-
 QObject	The axis through the picks' middle they turn about		-
+QObject	The band's bottom, a height along Z		-
+QObject	The band's top, a height along Z		-
 QObject	The bead stands out of the sketch's face, or is pressed into it		-
 QObject	The bearing that runs along the side below the edge; 0: none		-
 QObject	The bed's size along X; empty: the printer's		-
@@ -3642,6 +3838,7 @@ QObject	The bodies, without plates		-
 QObject	The body the mesh is moved onto: a mesh, a solid or a surface body		-
 QObject	The body the mortise is cut into		-
 QObject	The body the points are moved onto; a mesh body's triangles		-
+QObject	The body to clone, as the timeline leaves it at the marker		-
 QObject	The body to split; its pieces and pins become bodies		-
 QObject	The body whose every edge the set takes		-
 QObject	The body whose faces the points are measured from		-
@@ -3649,6 +3846,7 @@ QObject	The box is the room inside the plates		-
 QObject	The brightness from 0 (black) to 1 (white) where the ink ends		-
 QObject	The cable or hose to let hang		-
 QObject	The cage the Form starts from		-
+QObject	The camera also turns about the axis while the animation plays		-
 QObject	The camera turns about this axis through the middle of the shown bodies		-
 QObject	The cells the foot covers along X; the frame in their middle		-
 QObject	The cells the foot covers along Y		-
@@ -3661,6 +3859,7 @@ QObject	The clearance from the hole edges to the outline, cutouts and bends		-
 QObject	The closed regions to fill, by number (1, 3): click their dots in the view		-
 QObject	The cloud the new one is made of stays shown		-
 QObject	The collar slanted out from square to the face: a countersunk form		-
+QObject	The color the region is printed in		-
 QObject	The colors reach their full strength at this curvature either way; 0: at the largest one found		-
 QObject	The colors reach their full strength at this distance; 0: at the farthest point		-
 QObject	The colors run from %1 to %2.		-
@@ -3669,10 +3868,11 @@ QObject	The column whose cells set the parameter		-
 QObject	The component A moves against		-
 QObject	The component chosen; a click (or Enter) opens the component picker		-
 QObject	The component that runs through to the outer corner; As it is keeps it		-
-QObject	The component's frame that goes on the pick (a lamp's ceiling or wall frame)		-
+QObject	The component's frame that goes on the pick (a lamp's ceiling or wall frame); Automatic: its first, or beside a grid component its facing edge frame		-
 QObject	The component's height above its foot when its size gives a wrong one; 0: from its size		-
 QObject	The component's length: typed, in the box at the cursor, or dragged by its handle		-
 QObject	The component's length; a length bound to another component becomes this number		-
+QObject	The component's origin or a coordinate system, whose axes the values run along		-
 QObject	The components to cut, with their lengths, end angles and stock		-
 QObject	The condition kept with the joint; the ends follow when the lines move		-
 QObject	The cone's angle to the axis: 45 degrees is a 90-degree countersink		-
@@ -3689,6 +3889,8 @@ QObject	The dark part of each stripe, in percent		-
 QObject	The default inside radius of bends		-
 QObject	The depth of its cylinder; the cone narrowing to the hole is below it		-
 QObject	The depth of the seating face measured from the selected hole rim or offset face		-
+QObject	The design has no exploded view		-
+QObject	The design has no motion study		-
 QObject	The design's Plastic Rules give the limits; else 0.8 mm and no maximum		-
 QObject	The design's print plates, laid out on the bed as Send to Slicer writes them		-
 QObject	The design's welds with their lengths and masses, as CSV or PDF		-
@@ -3777,6 +3979,7 @@ QObject	The gap between the hem and the face		-
 QObject	The gap between two faces at a rip, or at the seam of a closed curved face		-
 QObject	The gap between two walls where they meet; 0 where they only touch along a line		-
 QObject	The gap the cut leaves around the tool bodies on every side		-
+QObject	The grid systems the foot fits, separated by commas (openGrid, openGrid Heavy); empty: any grid of its pitch		-
 QObject	The grid's cells along X, from the frame's origin		-
 QObject	The grid's cells along Y, from the frame's origin		-
 QObject	The groove's whole width along the axis, its transition included		-
@@ -3858,6 +4061,7 @@ QObject	The other end: closed if the first is closed, open if it is open		-
 QObject	The other mesh bodies		-
 QObject	The other plate takes the fingers at the ends		-
 QObject	The other point, or a plane across the edge		-
+QObject	The other point: the plane lies midway, across the line joining them		-
 QObject	The other side leans: a lip narrows as it rises, a groove as it goes down		-
 QObject	The panels' thickness; empty: the type's		-
 QObject	The parameter each copy is built with		-
@@ -3882,6 +4086,7 @@ QObject	The planar face the tenon stands on		-
 QObject	The planar face to cut into: the side inside the bend		-
 QObject	The planar side face of the target that the insertion opening reaches		-
 QObject	The plane of the first section: a plane or a planar face; a new sketch goes on it		-
+QObject	The plane the body is cut at; both pieces stay, also when it fits the bed		-
 QObject	The plane the cage is mirrored about: the half on the side it faces is kept		-
 QObject	The plane the cavity is filled up to: a plane or a planar face		-
 QObject	The plane the faces are trimmed to		-
@@ -3913,6 +4118,7 @@ QObject	The radius as a formula of the angle t, in radians, and the parameters		
 QObject	The radius at the end; a spline's last control radius		-
 QObject	The radius whose length along the roll is the blank's		-
 QObject	The radius, or the first size of the other radius types		-
+QObject	The region the picks go to; also adds, merges and deletes regions		-
 QObject	The ribs lean by a draft of their own, thinner towards their tops		-
 QObject	The ribs' tops below the boss's top		-
 QObject	The rise per turn		-
@@ -3925,6 +4131,7 @@ QObject	The room for a drawer slide on each side		-
 QObject	The rounding of the bottom's corner at the groove's far end		-
 QObject	The router bit's axis: faces and bodies give the corners along it		-
 QObject	The saved Position of the assembly the geometry is seen in; it stays there		-
+QObject	The saved Position the geometry is seen in; As Shown: the design as it is		-
 QObject	The saved Position to show		-
 QObject	The scanned points to build the mesh of		-
 QObject	The scanned points to clean; they are kept, hidden		-
@@ -3946,7 +4153,7 @@ QObject	The sheet-metal body to cut, or one of its faces		-
 QObject	The side along the edge goes on from the face beside it, along its tangent		-
 QObject	The side of one square of the code		-
 QObject	The side of the sheet the drawing shows; bends up are folded towards it		-
-QObject	The size and pitch: M10x1.5 (coarse), M10x1.25 (fine), 1/4-20 UNC		-
+QObject	The size and pitch, such as M10x1.5; for a pitch not listed, set Thread Type to Custom		-
 QObject	The sketch lines the profiles go along, or a whole sketch from the Browser		-
 QObject	The sketch to move, in the browser or the timeline		-
 QObject	The sketch whose areas Profiles take		-
@@ -3956,8 +4163,11 @@ QObject	The smallest curvature radius of the faces, and the faces under a radius
 QObject	The smallest radius the item bends to over its edge; empty: it does not		-
 QObject	The smallest radius the item bends to; over its flat side when not round		-
 QObject	The solid and surface bodies to check: a click on a body adds or removes it		-
+QObject	The solid bodies to check, each against itself: a click adds or removes one		-
+QObject	The solid or mesh body whose areas are painted		-
 QObject	The source's preset or configuration row the component is made in		-
 QObject	The source's value: a constant, or a formula of this design's parameters		-
+QObject	The space left between neighboring copies		-
 QObject	The spline set (1, 2, …) the control radius is of		-
 QObject	The spline's knots from 0 to 1; empty: evenly spaced		-
 QObject	The steepest overhang the printer makes without support, from the vertical		-
@@ -3986,6 +4196,7 @@ QObject	The tool comes from the other way		-
 QObject	The transition's angle to the axis on the thread's side		-
 QObject	The travel per turn		-
 QObject	The triangles it is laid flat in: more, closer to its surface		-
+QObject	The triangles within this of a brush click are picked		-
 QObject	The triangles within this of a brush click are taken		-
 QObject	The triangles within this of a brush click go		-
 QObject	The turns; need not be whole		-
@@ -3995,6 +4206,7 @@ QObject	The variable set (1, 2, …) the radius is on		-
 QObject	The vertex, edge or plane the wall's outer surface ends on (inner surface for Inner Length)		-
 QObject	The view (%1 × %2)		-
 QObject	The view shows the flat pattern in place of the folded body		-
+QObject	The view's camera		-
 QObject	The view's visual style		-
 QObject	The wall between neighboring cells		-
 QObject	The wall's angle to the axis; positive narrows the hole as it goes deeper		-
@@ -4098,9 +4310,11 @@ QObject	Trim: click the part of a curve to remove, or drag across the parts to r
 QObject	Trimming Tool		-
 QObject	Tuck		-
 QObject	Turn %1		-
+QObject	Turn the &camera too		-
 QObject	Turn the X axis round		-
 QObject	Turn the Z axis round		-
 QObject	Turn the axis round		-
+QObject	Turn the connectors' direction round: the other piece gets a dovetail's tenon		-
 QObject	Turn the frame's X axis round		-
 QObject	Turn the frame's Z axis round		-
 QObject	Turn the plane's normal round. The plane stays where it is.		-
@@ -4110,6 +4324,7 @@ QObject	Turns about the target's axis or normal		-
 QObject	Turns an image reference on the sketch's plane into sketch curves		-
 QObject	Turns components a quarter turn about their axes; Enter turns them again		-
 QObject	Turns components end for end: the other end first		-
+QObject	Turns off, or on again, whether projected geometry follows its source		-
 QObject	Turns origin A over: a face onto a face		-
 QObject	Turns profiles' boundaries and sketch curves about an axis into surfaces		-
 QObject	Turns sketch curves about an axis as they rise along it, into surfaces		-
@@ -4134,6 +4349,7 @@ QObject	Two curves: their corner; more: each corner where two end; a point: its 
 QObject	Two distances along the corner's edges, or one and the bevel's angle		-
 QObject	Two gears that mesh between two axes at a ratio		-
 QObject	Two lines on one line; a line can also go onto a straight body edge		-
+QObject	Two lines: their corner; more: each corner where two end; a point: its corner		-
 QObject	Two or more sketch curves or edges, the surface lofted through them in order		-
 QObject	Two plates, or more: every pair that meets is joined		-
 QObject	Two slopes meeting at a ridge, or one slope		-
@@ -4160,6 +4376,7 @@ QObject	Untrim		-
 QObject	Up in the view		-
 QObject	Used where a flange, bend or fold ends inside the sheet		-
 QObject	Used where two bends meet: at Flange corners and by Corner Relief		-
+QObject	User Preset		-
 QObject	Value		-
 QObject	Value per 90°		-
 QObject	Values between rows are interpolated; a fold outside the table is refused.		-
@@ -4167,7 +4384,10 @@ QObject	Variable		-
 QObject	Varies With		-
 QObject	Varies with an Option		-
 QObject	Version		-
+QObject	Vertex		-
+QObject	Vertex %1		-
 QObject	Vertical Alignment		-
+QObject	Vertices		-
 QObject	Video encoder:		-
 QObject	Views:		-
 QObject	Volume		-
@@ -4201,10 +4421,12 @@ QObject	What Apply does to the picks		-
 QObject	What a click on the cage picks		-
 QObject	What is in the tool's way besides the checked bodies		-
 QObject	What joins the pieces at each cut		-
+QObject	What moves in the frames: the camera, or an animation of the design		-
 QObject	What t is in the formulas and the range: a plain number, a length or an angle		-
 QObject	What the colors run between: the walls found, or the limits		-
 QObject	What the constraint holds; Automatic follows the picks		-
 QObject	What the frame mounts on: z points out of the component towards it		-
+QObject	What the grid is made for: a name (openGrid Lite) or a text parameter of the design (System); empty: none, any foot of its pitch fits		-
 QObject	What the offset along the wall clicked is measured from		-
 QObject	What the offset is measured from; the component stays bound to it when what it is on changes length		-
 QObject	What the points are moved onto: a body's faces or another point cloud		-
@@ -4267,6 +4489,7 @@ QObject	Where two walls meet: cut on the corner's bisecting plane, or one wall r
 QObject	Where x ends, beyond its start		-
 QObject	Where x starts		-
 QObject	Whether Radius, Width and Height are of the bend's outside or inside		-
+QObject	Whether a pick adds to the region or takes out of it		-
 QObject	Whether the tool comes from far away along a direction or from a plane		-
 QObject	Which ends are chamfered; the start is where the thread location measures from		-
 QObject	Which ends fade out; the start is where the thread location measures from		-
@@ -4349,11 +4572,12 @@ QObject	not accessible		-
 QObject	only while a 2D sketch is edited		-
 QObject	r(t)		-
 QObject	the sketch is fully constrained		-
+QObject	to		-
 QObject	two circles or arcs		-
 QObject	two curves; pick each near the end where it should be tangent		-
 QObject	two entities, then a line or a center point		-
 QObject	two lines		-
-QObject	two lines, a line and a circle or arc, two circles or arcs, or a spline handle and a line or another handle		-
+QObject	two lines, a line and a circle, arc or spline, two circles or arcs, or a spline handle and a line or another handle		-
 QObject	two lines, or a line and a straight body edge		-
 QObject	two lines, or a spline handle and a line or another handle		-
 QObject	two lines, two circles or arcs, or two spline handles		-
@@ -4400,6 +4624,7 @@ RibbonLabel	Frame		-
 RibbonLabel	Horiz/Vert		-
 RibbonLabel	Insert		-
 RibbonLabel	Intersect		-
+RibbonLabel	Libraries		-
 RibbonLabel	Library		-
 RibbonLabel	Linear		-
 RibbonLabel	Manager		-
@@ -4423,6 +4648,7 @@ RibbonLabel	Publish		-
 RibbonLabel	Published		-
 RibbonLabel	Recompute		-
 RibbonLabel	Rectangle		-
+RibbonLabel	Regions		-
 RibbonLabel	Rigid		-
 RibbonLabel	Rules		-
 RibbonLabel	Section		-
@@ -4691,6 +4917,7 @@ mitcad::AppearanceDialog	Appearances: library and this design		-
 mitcad::AppearanceDialog	Base color		-
 mitcad::AppearanceDialog	Box		-
 mitcad::AppearanceDialog	Choose a color		-
+mitcad::AppearanceDialog	Choose the color the texture's image is multiplied by		-
 mitcad::AppearanceDialog	Choose…		-
 mitcad::AppearanceDialog	Class		-
 mitcad::AppearanceDialog	Close		-
@@ -4734,10 +4961,12 @@ mitcad::AppearanceDialog	The design file keeps a copy of the image, so it goes w
 mitcad::AppearanceDialog	The image turned about the projection's axis		-
 mitcad::AppearanceDialog	The strength of a non-metal's reflection		-
 mitcad::AppearanceDialog	This design		-
+mitcad::AppearanceDialog	Tint		-
 mitcad::AppearanceDialog	Transmission		-
 mitcad::AppearanceDialog	What it is a look of: the pickers offer a material's class first		-
 mitcad::AppearanceDialog	Where to look: the appearances of the library and this design, or a texture source		-
 mitcad::AppearanceDialog	sRGB as #rrggbb		-
+mitcad::AppearanceDialog	sRGB as #rrggbb; white shows the image as it is		-
 mitcad::AppearancePopover	Search appearances		-
 mitcad::AutoselectPanel	All profiles		-
 mitcad::AutoselectPanel	Autoselect		-
@@ -4758,6 +4987,7 @@ mitcad::BoostButton	Boost development		-
 mitcad::BoostButton	Opens MitCad's Ko-fi page		-
 mitcad::BrowserController	%1 warnings		-
 mitcad::BrowserController	%n failed		-
+mitcad::BrowserController	Acknowledge Warning		-
 mitcad::BrowserController	Activate		-
 mitcad::BrowserController	Activate Component		-
 mitcad::BrowserController	Add Comment…		-
@@ -4791,6 +5021,8 @@ mitcad::BrowserController	Ground	assembly: fix an occurrence in place	-
 mitcad::BrowserController	Hide		-
 mitcad::BrowserController	Hide All		-
 mitcad::BrowserController	Hide All Sketches		-
+mitcad::BrowserController	Hide Origins		-
+mitcad::BrowserController	Invert Visibility		-
 mitcad::BrowserController	Isolate		-
 mitcad::BrowserController	It is the first component		-
 mitcad::BrowserController	It is the last component		-
@@ -4817,12 +5049,14 @@ mitcad::BrowserController	Reorient Design…		-
 mitcad::BrowserController	Replace Component…		-
 mitcad::BrowserController	Reset		-
 mitcad::BrowserController	Save Component as Design…		-
+mitcad::BrowserController	Save as Holder…		-
 mitcad::BrowserController	Save as Mesh…		-
 mitcad::BrowserController	Save as Single Body…		-
 mitcad::BrowserController	Select the component to replace, in the Browser or the view.		-
 mitcad::BrowserController	Selectable		-
 mitcad::BrowserController	Set All to Transparent		-
 mitcad::BrowserController	Set Current View as Home		-
+mitcad::BrowserController	Show		-
 mitcad::BrowserController	Show All		-
 mitcad::BrowserController	Show All Sketches		-
 mitcad::BrowserController	Show Dimensions		-
@@ -4902,6 +5136,19 @@ mitcad::CachePreferencesBox	Opening a design again takes its costly features fro
 mitcad::CachePreferencesBox	Removes every computed result kept on disk		-
 mitcad::CachePreferencesBox	Results folder:		-
 mitcad::CachePreferencesBox	The results used longest ago go when there is more than the size above		-
+mitcad::CamLibrariesDialog	Holders		-
+mitcad::CamLibrariesDialog	Libraries		-
+mitcad::CamLibrariesDialog	Machines		-
+mitcad::CamLibrariesDialog	Machines in:		-
+mitcad::CamLibrariesDialog	My Holders		-
+mitcad::CamLibrariesDialog	My library		-
+mitcad::CamLibrariesDialog	None yet		-
+mitcad::CamLibrariesDialog	Open Holders Folder		-
+mitcad::CamLibrariesDialog	This design		-
+mitcad::CamLibrariesDialog	To add a holder of your own, right-click a holder body in a design and choose Save as Holder…. A tool's holder is picked in its Edit Tool.		-
+mitcad::CamLibrariesDialog	Tools		-
+mitcad::CamLibrariesDialog	Your holders' files, in your library		-
+mitcad::CamLibrariesDialog	Your machine library, the project's, or the machines copied into this design		-
 mitcad::CamMachinesDialog	Add Tool…		-
 mitcad::CamMachinesDialog	Add to Design		-
 mitcad::CamMachinesDialog	Adds a copy of the machine with its tools to the library		-
@@ -4944,13 +5191,17 @@ mitcad::CamMachinesDialog	New setups start with this machine of your library, co
 mitcad::CamMachinesDialog	New setups start with this machine, saved to your library and copied into each design		-
 mitcad::CamMachinesDialog	No machine in this library yet: New Machine…, or Save to Library in a design's Machines and Tools…		-
 mitcad::CamMachinesDialog	No machine yet: New Machine… or Import from Library…		-
+mitcad::CamMachinesDialog	No picture		-
 mitcad::CamMachinesDialog	Number		-
+mitcad::CamMachinesDialog	Open in Tool Library		-
 mitcad::CamMachinesDialog	Reads tools or a machine from a file		-
 mitcad::CamMachinesDialog	Save to Library		-
 mitcad::CamMachinesDialog	Search tools: number, name, holder, size…		-
 mitcad::CamMachinesDialog	Shank		-
 mitcad::CamMachinesDialog	Shape		-
+mitcad::CamMachinesDialog	Shows the machine's tool crib in the Tools tab		-
 mitcad::CamMachinesDialog	Shows the tools of one shape only		-
+mitcad::CamMachinesDialog	Shows the tools of the design's machine in the Tools tab		-
 mitcad::CamMachinesDialog	Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)		-
 mitcad::CamMachinesDialog	Speeds and Feeds		-
 mitcad::CamMachinesDialog	Stick-Out		-
@@ -4964,6 +5215,54 @@ mitcad::CamMachinesDialog	Tools		-
 mitcad::CamMachinesDialog	Tools from File…		-
 mitcad::CamMachinesDialog	Writes the machine with its tools and zones to your or the project's library		-
 mitcad::CamMachinesDialog	Writes the tools or the machine to a file: a backup, another computer, a spreadsheet		-
+mitcad::CamToolLibraryDialog	%n tool(s)		-
+mitcad::CamToolLibraryDialog	Add to Crib		-
+mitcad::CamToolLibraryDialog	Adds a copy of each selected tool to the library		-
+mitcad::CamToolLibraryDialog	Adds a file's tools (JSON, a .tools file, a tools or machine file) to the library shown		-
+mitcad::CamToolLibraryDialog	Adds a tool to the standard library		-
+mitcad::CamToolLibraryDialog	Adds the selected tools to a machine's tool crib with a number; also by dragging them onto the crib		-
+mitcad::CamToolLibraryDialog	All kinds		-
+mitcad::CamToolLibraryDialog	Back to Library Value		-
+mitcad::CamToolLibraryDialog	Build from Cribs…		-
+mitcad::CamToolLibraryDialog	Choose a standard library, a tool crib or a machine of the design.		-
+mitcad::CamToolLibraryDialog	Copy		-
+mitcad::CamToolLibraryDialog	Delete		-
+mitcad::CamToolLibraryDialog	Delete Tool		-
+mitcad::CamToolLibraryDialog	Deletes the selected tools from the library		-
+mitcad::CamToolLibraryDialog	Deletes the standard library; tool cribs keep the tools they took from it		-
+mitcad::CamToolLibraryDialog	Diameter		-
+mitcad::CamToolLibraryDialog	Duplicate		-
+mitcad::CamToolLibraryDialog	Duplicate, copy, paste, copy or move to another machine, renumber, import and export		-
+mitcad::CamToolLibraryDialog	Edit Tool…		-
+mitcad::CamToolLibraryDialog	Edits the tool		-
+mitcad::CamToolLibraryDialog	Flute Length		-
+mitcad::CamToolLibraryDialog	Flutes		-
+mitcad::CamToolLibraryDialog	Gives a value the tool keeps as its own back to its library tool		-
+mitcad::CamToolLibraryDialog	Import Tools…		-
+mitcad::CamToolLibraryDialog	Kind		-
+mitcad::CamToolLibraryDialog	Makes an empty standard library in your library folder or the project's		-
+mitcad::CamToolLibraryDialog	Makes library tools of your machines' tools, each once, and links them; nothing cuts differently		-
+mitcad::CamToolLibraryDialog	Material		-
+mitcad::CamToolLibraryDialog	Name		-
+mitcad::CamToolLibraryDialog	New Library…		-
+mitcad::CamToolLibraryDialog	New Tool…		-
+mitcad::CamToolLibraryDialog	Number		-
+mitcad::CamToolLibraryDialog	Paste		-
+mitcad::CamToolLibraryDialog	Remove from Crib		-
+mitcad::CamToolLibraryDialog	Rename…		-
+mitcad::CamToolLibraryDialog	Search		-
+mitcad::CamToolLibraryDialog	Shows what changed in the crib and updates the design's tools when you agree		-
+mitcad::CamToolLibraryDialog	Shows what changed in the library tools and updates the crib when you agree		-
+mitcad::CamToolLibraryDialog	Standard Libraries		-
+mitcad::CamToolLibraryDialog	Status		-
+mitcad::CamToolLibraryDialog	Stick-Out		-
+mitcad::CamToolLibraryDialog	Takes the selected tools out of the crib		-
+mitcad::CamToolLibraryDialog	This Design		-
+mitcad::CamToolLibraryDialog	Tool Cribs		-
+mitcad::CamToolLibraryDialog	Tool Library		-
+mitcad::CamToolLibraryDialog	Tools		-
+mitcad::CamToolLibraryDialog	Update from Crib…		-
+mitcad::CamToolLibraryDialog	Update from Library…		-
 mitcad::CloudController	MitCad Cloud		-
 mitcad::CloudLinkPanel	Cancel		-
 mitcad::CloudLinkPanel	Designs		-
@@ -4984,6 +5283,7 @@ mitcad::CloudPreferencesBox	Terms of Service		-
 mitcad::CloudPreferencesBox	Terms:		-
 mitcad::CloudPreferencesBox	Turning it off signs this computer out and stops every upload. Your cloud projects stay on the service; their working copies stay on this computer.		-
 mitcad::CommandPanel	%1 (Enter)		-
+mitcad::CommandPanel	%1\nClick: %2		-
 mitcad::CommandPanel	A value or an expression, such as 20, 2 in or d1 * 2		-
 mitcad::CommandPanel	Auto		-
 mitcad::CommandPanel	Cancel		-
@@ -5003,14 +5303,29 @@ mitcad::CommandPanel	Move up		-
 mitcad::CommandPanel	OK		-
 mitcad::CommandPanel	Remove		-
 mitcad::CommandPanel	Remove this row		-
+mitcad::CommandPanel	Selecting…		-
+mitcad::CommandPanel	Selecting… (%1)		-
 mitcad::CommandPanel	Shows or hides %1		-
+mitcad::CommandPanel	Taking the picks from the view		-
 mitcad::CommandPanel	The operation acts on every eligible body while none is picked		-
 mitcad::CommandSearch	Command Search		-
 mitcad::CommandSearch	Commands		-
+mitcad::CommandSearch	Drag to move Recent Commands. Double-click to center it again.		-
+mitcad::CommandSearch	Keep Recent Commands open while you work in the design		-
+mitcad::CommandSearch	Keep visible		-
 mitcad::CommandSearch	Menu bar		-
+mitcad::CommandSearch	Most used		-
+mitcad::CommandSearch	Move Recent Commands		-
+mitcad::CommandSearch	Newest first		-
+mitcad::CommandSearch	Newest first, or the commands you start most often first		-
 mitcad::CommandSearch	No recent commands yet. Type to search all commands.		-
 mitcad::CommandSearch	No toolbar place		-
+mitcad::CommandSearch	Order of recent commands		-
+mitcad::CommandSearch	Pinned		-
+mitcad::CommandSearch	Pinned commands		-
+mitcad::CommandSearch	Recent		-
 mitcad::CommandSearch	Recent Commands		-
+mitcad::CommandSearch	Recent commands		-
 mitcad::CommandSearch	Search commands		-
 mitcad::CommandSession	 Click a selected item to remove it; ✕ clears this input.		-
 mitcad::CommandSession	%1: Enter to confirm, Esc to cancel.		-
@@ -5361,12 +5676,14 @@ mitcad::MainWindow	&Read-only		-
 mitcad::MainWindow	&Save		-
 mitcad::MainWindow	&Save to Project…		-
 mitcad::MainWindow	&Sync		-
+mitcad::MainWindow	&Tool Library…		-
 mitcad::MainWindow	&Tools		-
 mitcad::MainWindow	&Update Web Viewer		-
 mitcad::MainWindow	&View		-
 mitcad::MainWindow	&Web Viewer…		-
 mitcad::MainWindow	&Window		-
 mitcad::MainWindow	2D		-
+mitcad::MainWindow	2D Chamfer		-
 mitcad::MainWindow	3D		-
 mitcad::MainWindow	3D Roughing		-
 mitcad::MainWindow	3D mouse rotation locked		-
@@ -5414,6 +5731,7 @@ mitcad::MainWindow	Add a setup on a lathe first: New Setup with a lathe as its m
 mitcad::MainWindow	Add change		-
 mitcad::MainWindow	Add pause		-
 mitcad::MainWindow	Adds a CNC setup: the bodies, the stock, the work zero and the machine		-
+mitcad::MainWindow	Adds a chamfer along the top edges of walls with a chamfer mill		-
 mitcad::MainWindow	Adds a cut along outlines: outside, inside or on the line		-
 mitcad::MainWindow	Adds a cut that runs a Router Edge's edges or path with its own router bit		-
 mitcad::MainWindow	Adds a datum label on the face, edge, axis or plane picked		-
@@ -5448,7 +5766,7 @@ mitcad::MainWindow	All bodies		-
 mitcad::MainWindow	Angle		-
 mitcad::MainWindow	Animate Joint		-
 mitcad::MainWindow	Approach		-
-mitcad::MainWindow	Arcs into and out of the wall		-
+mitcad::MainWindow	Arc: an arc into the wall. Perpendicular: a line square to it. Straight: a line along it		-
 mitcad::MainWindow	Area		-
 mitcad::MainWindow	Areas		-
 mitcad::MainWindow	As the design's		-
@@ -5484,6 +5802,7 @@ mitcad::MainWindow	Brings x y coordinates of a file into the sketch as a spline 
 mitcad::MainWindow	Browse Components…		-
 mitcad::MainWindow	Browser		-
 mitcad::MainWindow	C Angle		-
+mitcad::MainWindow	Calculate…		-
 mitcad::MainWindow	Calibrate Image Reference		-
 mitcad::MainWindow	Cancel		-
 mitcad::MainWindow	Cancel Sketch		-
@@ -5491,6 +5810,10 @@ mitcad::MainWindow	Canned Cycle		-
 mitcad::MainWindow	Capture and Annotate…		-
 mitcad::MainWindow	Center of Mass		-
 mitcad::MainWindow	Center on Plate		-
+mitcad::MainWindow	Chamfer		-
+mitcad::MainWindow	Chamfer Clearance		-
+mitcad::MainWindow	Chamfer Tip Offset		-
+mitcad::MainWindow	Chamfer Width		-
 mitcad::MainWindow	Change		-
 mitcad::MainWindow	Chat		-
 mitcad::MainWindow	Choose File…		-
@@ -5589,9 +5912,11 @@ mitcad::MainWindow	Drill		-
 mitcad::MainWindow	Drilling		-
 mitcad::MainWindow	Drop to Bed		-
 mitcad::MainWindow	E&xit		-
+mitcad::MainWindow	Each closed outline's cut starts nearest a point picked; one by an open outline is not used		-
 mitcad::MainWindow	Edges		-
 mitcad::MainWindow	Edit		-
 mitcad::MainWindow	Edit Appearances…		-
+mitcad::MainWindow	Edit Machine…		-
 mitcad::MainWindow	Edit Materials…		-
 mitcad::MainWindow	Edit Parameters…		-
 mitcad::MainWindow	Edit Sheet Rules		-
@@ -5612,6 +5937,7 @@ mitcad::MainWindow	Ends Cycle Bodies and takes back its highlight, looks and ope
 mitcad::MainWindow	Ends the macro's recording; Save Macro writes it		-
 mitcad::MainWindow	Ends the tutorial and its step; all of MitCad's input is free again		-
 mitcad::MainWindow	Entry		-
+mitcad::MainWindow	Entry Positions		-
 mitcad::MainWindow	Every pass at one depth before the next depth; off: each pass down through all its depths		-
 mitcad::MainWindow	Explode…		-
 mitcad::MainWindow	Export		-
@@ -5641,6 +5967,7 @@ mitcad::MainWindow	Filament changes		-
 mitcad::MainWindow	Filament changes and pauses at heights, planes or faces		-
 mitcad::MainWindow	File		-
 mitcad::MainWindow	Fill Hole		-
+mitcad::MainWindow	Fills in speeds and feeds, stepover and step down: conservative starting values for this cut		-
 mitcad::MainWindow	Fills the opening of the picked edge of the Form's cage		-
 mitcad::MainWindow	Find a command by name		-
 mitcad::MainWindow	Find in Design…		-
@@ -5683,6 +6010,7 @@ mitcad::MainWindow	Heights		-
 mitcad::MainWindow	Helical Ramp Diameter		-
 mitcad::MainWindow	Helix Angle		-
 mitcad::MainWindow	Helix Radius		-
+mitcad::MainWindow	Hidden items shown. Use Invert Visibility again to restore the previous visibility.		-
 mitcad::MainWindow	Hide All Sketches		-
 mitcad::MainWindow	Hide Bodies		-
 mitcad::MainWindow	Hide/Show		-
@@ -5703,9 +6031,11 @@ mitcad::MainWindow	How far above the stock the tool travels and changes		-
 mitcad::MainWindow	How far from the stock the tool starts and comes back		-
 mitcad::MainWindow	How far the last pass runs on past its start round the wall; empty: none		-
 mitcad::MainWindow	How far the tool backs off after each pass		-
+mitcad::MainWindow	How far the tool keeps from the part beside the chamfer		-
 mitcad::MainWindow	How far the tool lifts off the floor on the moves between cuts that cut nothing		-
 mitcad::MainWindow	How far the tool moves per turn of the spindle		-
 mitcad::MainWindow	How far the tool runs on past each end of an open outline, to start and end clear of the part		-
+mitcad::MainWindow	How far the tool's tip goes below the chamfer		-
 mitcad::MainWindow	How many depths at the bottom are cut at the Finishing Stepdown; empty: none		-
 mitcad::MainWindow	How much farther outside the stock the tool comes down and the cuts start		-
 mitcad::MainWindow	How steeply the tool goes down along the outline		-
@@ -5713,6 +6043,7 @@ mitcad::MainWindow	How the finish goes into undercuts: walls falling towards the
 mitcad::MainWindow	How the passes go into undercuts: walls falling towards the chuck		-
 mitcad::MainWindow	How the tool goes down into the material		-
 mitcad::MainWindow	How the tool goes from one cut to the next where it stays down		-
+mitcad::MainWindow	How wide the chamfer is across, from the edge		-
 mitcad::MainWindow	Image		-
 mitcad::MainWindow	Image Reference		-
 mitcad::MainWindow	Images		-
@@ -5737,6 +6068,7 @@ mitcad::MainWindow	Insert from Library		-
 mitcad::MainWindow	Insert from an Open Design		-
 mitcad::MainWindow	Inserts another open design from its saved file, linked or as a copy		-
 mitcad::MainWindow	Invert Selection		-
+mitcad::MainWindow	Invert Visibility		-
 mitcad::MainWindow	Isolate		-
 mitcad::MainWindow	Item		-
 mitcad::MainWindow	Joins the two openings of the picked edges of the Form's cage		-
@@ -5752,10 +6084,23 @@ mitcad::MainWindow	Lays parts out on stock sheets for the router, a setup per sh
 mitcad::MainWindow	Lays the sheet-metal components' Flat Patterns out on a cut sheet for cutting		-
 mitcad::MainWindow	Lead In and Out		-
 mitcad::MainWindow	Lead Radius		-
+mitcad::MainWindow	Lead-In		-
+mitcad::MainWindow	Lead-Out		-
+mitcad::MainWindow	Lead-Out Radius		-
+mitcad::MainWindow	Leads		-
 mitcad::MainWindow	Leave Tutorial		-
 mitcad::MainWindow	Leaves bridges that hold the part in the stock		-
 mitcad::MainWindow	Leaves the sketch and takes back every change made since it was opened		-
 mitcad::MainWindow	Lets Auto find the depth from the selected geometry		-
+mitcad::MainWindow	Lets a click select every kind; a face before the body it lies on		-
+mitcad::MainWindow	Lets a click select only bodies		-
+mitcad::MainWindow	Lets a click select only construction planes, axes and points		-
+mitcad::MainWindow	Lets a click select only edges		-
+mitcad::MainWindow	Lets a click select only faces		-
+mitcad::MainWindow	Lets a click select only profiles		-
+mitcad::MainWindow	Lets a click select only sketch curves		-
+mitcad::MainWindow	Lets a click select only sketch points		-
+mitcad::MainWindow	Lets a click select only vertices		-
 mitcad::MainWindow	Letter		-
 mitcad::MainWindow	Library &Sources…		-
 mitcad::MainWindow	Library Ma&nager…		-
@@ -5766,6 +6111,8 @@ mitcad::MainWindow	Limit X		-
 mitcad::MainWindow	Limit Z+		-
 mitcad::MainWindow	Limit Z-		-
 mitcad::MainWindow	Limits		-
+mitcad::MainWindow	Linear Lead-In Distance		-
+mitcad::MainWindow	Linear Lead-Out Distance		-
 mitcad::MainWindow	Links a circuit board from its .kicad_pcb file with its components		-
 mitcad::MainWindow	List the commands you used last, the most recent first		-
 mitcad::MainWindow	Lists the comments for AI agents: resolve, reopen, reply to and delete them		-
@@ -5812,6 +6159,7 @@ mitcad::MainWindow	Move Point Cloud		-
 mitcad::MainWindow	Move Project to MitCad Cloud…		-
 mitcad::MainWindow	Moves a point cloud onto the design: a turn about Z, then along X, Y and Z		-
 mitcad::MainWindow	Moves components apart in steps, with trail lines, and plays the steps		-
+mitcad::MainWindow	Moves into and out of the wall from the waste side, so the tool leaves no mark where it starts		-
 mitcad::MainWindow	Moves projections linked to an assembly to where their sources are now		-
 mitcad::MainWindow	Multiple Finishing Passes		-
 mitcad::MainWindow	Name		-
@@ -5847,6 +6195,7 @@ mitcad::MainWindow	On Plane or Normal: the next point moves along the plane's no
 mitcad::MainWindow	On a mill, Auto needs a blind hole with a clear depth		-
 mitcad::MainWindow	On a mill, Auto uses the picked floor or the stock bottom for an outside cutout		-
 mitcad::MainWindow	On the Sub-Spindle		-
+mitcad::MainWindow	Only		-
 mitcad::MainWindow	Opacity %		-
 mitcad::MainWindow	Open		-
 mitcad::MainWindow	Open &Recent		-
@@ -5877,6 +6226,7 @@ mitcad::MainWindow	Opens a project or a file shared with you from MitCad Cloud		
 mitcad::MainWindow	Opens a project's folder, or makes a folder of designs a project		-
 mitcad::MainWindow	Opens another document window		-
 mitcad::MainWindow	Opens the folder of the session logs, debug logs and crash dumps		-
+mitcad::MainWindow	Opens the machine of this design in Libraries › Machines		-
 mitcad::MainWindow	Opens the user guide of this version in the web browser		-
 mitcad::MainWindow	Operation		-
 mitcad::MainWindow	Optimal Load		-
@@ -6019,6 +6369,7 @@ mitcad::MainWindow	S&hare		-
 mitcad::MainWindow	SVG drawings (*.svg);;All files (*)		-
 mitcad::MainWindow	SVG…		-
 mitcad::MainWindow	Safe Height		-
+mitcad::MainWindow	Same as Lead-In		-
 mitcad::MainWindow	Save &As…		-
 mitcad::MainWindow	Save &with Description…		-
 mitcad::MainWindow	Save As		-
@@ -6039,6 +6390,14 @@ mitcad::MainWindow	Scales an image by two points on it and the distance between 
 mitcad::MainWindow	Search Timeline		-
 mitcad::MainWindow	Searches and inserts designs others share in git repositories		-
 mitcad::MainWindow	Select All Filters		-
+mitcad::MainWindow	Select Only Bodies		-
+mitcad::MainWindow	Select Only Construction Geometry		-
+mitcad::MainWindow	Select Only Edges		-
+mitcad::MainWindow	Select Only Faces		-
+mitcad::MainWindow	Select Only Profiles		-
+mitcad::MainWindow	Select Only Sketch Curves		-
+mitcad::MainWindow	Select Only Sketch Points		-
+mitcad::MainWindow	Select Only Vertices		-
 mitcad::MainWindow	Select a body or a component to isolate it.		-
 mitcad::MainWindow	Select a body, component, sketch or construction geometry to hide or show it		-
 mitcad::MainWindow	Select a face.		-
@@ -6124,6 +6483,7 @@ mitcad::MainWindow	Stock		-
 mitcad::MainWindow	Stock Body		-
 mitcad::MainWindow	Stock Bore		-
 mitcad::MainWindow	Stock Contours		-
+mitcad::MainWindow	Stock Material		-
 mitcad::MainWindow	Stock Offset		-
 mitcad::MainWindow	Stock added above the bodies; on a lathe, in front of the part's face		-
 mitcad::MainWindow	Stock added below the bodies; on a lathe, behind the part towards the chuck		-
@@ -6136,6 +6496,7 @@ mitcad::MainWindow	Submit to Community Library…		-
 mitcad::MainWindow	Surface Speed (m/min)		-
 mitcad::MainWindow	Surfaces		-
 mitcad::MainWindow	Swaps a component for another design or component and keeps its joints		-
+mitcad::MainWindow	Swaps shown and hidden bodies and components; use it again to restore them		-
 mitcad::MainWindow	Tab Count		-
 mitcad::MainWindow	Tab Height		-
 mitcad::MainWindow	Tab Width		-
@@ -6146,6 +6507,7 @@ mitcad::MainWindow	Takes the profile out of the setup		-
 mitcad::MainWindow	Tangential Extension		-
 mitcad::MainWindow	Text		-
 mitcad::MainWindow	The G-code the program is written in		-
+mitcad::MainWindow	The Libraries window: tool libraries and cribs, machines and holders		-
 mitcad::MainWindow	The Router Edge whose cut is milled: its edges or path, its depth and its bit		-
 mitcad::MainWindow	The Z the work zero's place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it		-
 mitcad::MainWindow	The bodies as a drawing with views, sizes and a hole table: PDF, SVG, DXF or DWG		-
@@ -6192,9 +6554,11 @@ mitcad::MainWindow	The largest arc of the tool's edge in the material; empty: 45
 mitcad::MainWindow	The last finishing pass once, at the bottom; the passes before it at every depth		-
 mitcad::MainWindow	The last pass's feed per minute; empty: the cutting feed		-
 mitcad::MainWindow	The lathe setup that keeps the profile		-
+mitcad::MainWindow	The lead out mirrors the lead in; untick to give it its own kind and size		-
+mitcad::MainWindow	The lead's straight line: before the arc, or all of a Perpendicular or Straight lead		-
 mitcad::MainWindow	The length unit the file's numbers are in: point cloud files do not say		-
 mitcad::MainWindow	The line's angle from the point before, for an empty X or Z: 180° to the chuck, 90° out, 270° in		-
-mitcad::MainWindow	The machine with the tools; Machines and Tools… adds one		-
+mitcad::MainWindow	The machine with the tools; From Machine Library… copies one of your library into the design		-
 mitcad::MainWindow	The material the body is sent with		-
 mitcad::MainWindow	The most it goes down in one lap; empty: the Step Down		-
 mitcad::MainWindow	The most the helix goes down in one turn; a wide helix turns at a shallower angle		-
@@ -6224,6 +6588,7 @@ mitcad::MainWindow	The tool's tilt from the spindle axis: 0 on the face, 90 acro
 mitcad::MainWindow	The units of the written program		-
 mitcad::MainWindow	The versions of this design: compare, open, restore or save a copy		-
 mitcad::MainWindow	The width of a straight cut the tool's load is kept to, in place of Maximum Engagement		-
+mitcad::MainWindow	The work material Calculate… works the speeds out for		-
 mitcad::MainWindow	The work zero's X coordinate on the machine		-
 mitcad::MainWindow	The work zero's Y coordinate on the machine		-
 mitcad::MainWindow	The work zero's Z coordinate on the machine		-
@@ -6238,11 +6603,13 @@ mitcad::MainWindow	Timeline in Separate Window		-
 mitcad::MainWindow	Tolerance		-
 mitcad::MainWindow	Tolerance…		-
 mitcad::MainWindow	Tool		-
+mitcad::MainWindow	Tool Library…		-
 mitcad::MainWindow	Toolbar		-
 mitcad::MainWindow	Toolbar Panel		-
 mitcad::MainWindow	Toolbar panel hidden. Press %1 or move the pointer to the top edge to show it.		-
 mitcad::MainWindow	Top		-
 mitcad::MainWindow	Top Margin		-
+mitcad::MainWindow	Top edges of walls, or faces and sketch profiles whose outlines are chamfered		-
 mitcad::MainWindow	Transition Type		-
 mitcad::MainWindow	Turn About Z		-
 mitcad::MainWindow	Turn Facing		-
@@ -6265,6 +6632,8 @@ mitcad::MainWindow	Undo		-
 mitcad::MainWindow	Unisolate		-
 mitcad::MainWindow	Unit		-
 mitcad::MainWindow	Units…		-
+mitcad::MainWindow	Unrestricted		-
+mitcad::MainWindow	Unrestricted Selection		-
 mitcad::MainWindow	Untitled		-
 mitcad::MainWindow	Up the face; along the axis on a curved face		-
 mitcad::MainWindow	Update Assembly Projections		-
@@ -6289,6 +6658,7 @@ mitcad::MainWindow	What a click in the view can select		-
 mitcad::MainWindow	What left the material to clean up		-
 mitcad::MainWindow	What should change there, for the agent to read		-
 mitcad::MainWindow	What the caches of computed results hold and do, and the program's memory		-
+mitcad::MainWindow	What the stock is made of: the operations take their tool's speeds for it		-
 mitcad::MainWindow	Where Z is zero along the spindle axis; X is zero on the axis		-
 mitcad::MainWindow	Where rapids end before a cut; empty: a little above the top		-
 mitcad::MainWindow	Where the C axis turns the part for the plane, from the work X		-
@@ -6428,6 +6798,7 @@ mitcad::MeasureHistoryView	Show Δx Δy Δz in the View		-
 mitcad::MeasureHistoryView	The distance's X, Y and Z parts as colored lines with their values in the view		-
 mitcad::MenuBarButton	Menus		-
 mitcad::MenuBarButton	The menus: File, Edit, View, Tools, Window and Help		-
+mitcad::MessageHistory	Log entry %1		-
 mitcad::MessageHistory	Messages		-
 mitcad::NavigationBar	Navigation bar		-
 mitcad::NavigationBar	Visual Style		-
@@ -6463,6 +6834,7 @@ mitcad::NavigationPreferences	Custom bindings:		-
 mitcad::NavigationPreferences	Dominant axis only		-
 mitcad::NavigationPreferences	Fly		-
 mitcad::NavigationPreferences	Gesture: %1		-
+mitcad::NavigationPreferences	Hold both buttons and drag; a left drag alone still selects		-
 mitcad::NavigationPreferences	Hold the right button, drag toward a direction and release it		-
 mitcad::NavigationPreferences	How far an arrow key turns the 3D view		-
 mitcad::NavigationPreferences	How fast View › Turntable turns the 3D view, in degrees a second		-
@@ -6506,6 +6878,7 @@ mitcad::NavigationPreferences	Reverse the zoom direction		-
 mitcad::NavigationPreferences	Reverse vertical pan		-
 mitcad::NavigationPreferences	Roll sideways		-
 mitcad::NavigationPreferences	Run commands with right-drag gestures		-
+mitcad::NavigationPreferences	Selection		-
 mitcad::NavigationPreferences	Smooth view transitions		-
 mitcad::NavigationPreferences	Spin		-
 mitcad::NavigationPreferences	Start from		-
@@ -6517,11 +6890,14 @@ mitcad::NavigationPreferences	Use a 3D mouse		-
 mitcad::NavigationPreferences	View turns, fits and the mouse wheel's zoom glide instead of jumping		-
 mitcad::NavigationPreferences	What an orbit turns about: the middle of the model, or the model point under the cursor		-
 mitcad::NavigationPreferences	What follows the cap: the model (Object) or the camera (Camera, Fly)		-
+mitcad::NavigationPreferences	What the model turns about in Object mode: its middle, or the selection		-
 mitcad::NavigationPreferences	What three fingers slid on the trackpad do in the view		-
 mitcad::NavigationPreferences	Zoom (pull and push)		-
 mitcad::NavigationPreferences	Zoom about the cursor		-
 mitcad::NavigationPreferences	Zoom speed:		-
 mitcad::NavigationPreferences	°/s		-
+mitcad::OcctViewer	%1: drag to move the view		-
+mitcad::OcctViewer	%1: drag up to zoom in, down to zoom out		-
 mitcad::OcctViewer	Drag to move the orientation cube; when focused, the arrow keys move it and Delete resets it		-
 mitcad::OcctViewer	Home: the home view of the whole design		-
 mitcad::OcctViewer	Move the orientation cube		-
@@ -6615,7 +6991,7 @@ mitcad::PartGrid	Star Group		-
 mitcad::PartGrid	Star the chosen component or turn its star off (%1): favorites come first		-
 mitcad::PartGrid	Supplie&r:		-
 mitcad::PartGrid	The size of the pictures		-
-mitcad::PartGrid	The slot system the components are made for		-
+mitcad::PartGrid	The system the components are made for: a profile slot system or a grid system		-
 mitcad::PolicyDialog	&Assembly		-
 mitcad::PolicyDialog	&Components		-
 mitcad::PolicyDialog	&Hybrid		-
@@ -7097,10 +7473,12 @@ mitcad::ShortcutDialog	Clear Shortcut		-
 mitcad::ShortcutDialog	Command		-
 mitcad::ShortcutDialog	Context		-
 mitcad::ShortcutDialog	Keyboard Shortcuts		-
+mitcad::ShortcutDialog	Only conflicting shortcuts		-
 mitcad::ShortcutDialog	Reserved; this key cannot be changed		-
 mitcad::ShortcutDialog	Reset to Default		-
 mitcad::ShortcutDialog	Search commands or shortcuts		-
 mitcad::ShortcutDialog	Shortcut		-
+mitcad::ShortcutDialog	Shows only the shortcuts that conflict with another shortcut		-
 mitcad::ShortcutDialog	Works while the Browser or the timeline has the keyboard focus		-
 mitcad::SlicerImportBar	Details…		-
 mitcad::SlicerImportBar	Import from Slicer…		-
@@ -7354,8 +7732,10 @@ mitcad::UpdateNotice	No more notices of this version		-
 mitcad::UpdateNotice	Opens the release's page		-
 mitcad::UpdateNotice	S&kip This Version		-
 mitcad::UpdatePreferencesBox	Asks MitCad's release page for a newer version; nothing is installed without asking		-
+mitcad::UpdatePreferencesBox	Asks now whether a newer MitCad is out, on the channel chosen here		-
 mitcad::UpdatePreferencesBox	C&hannel:		-
 mitcad::UpdatePreferencesBox	Check for &updates at start-up, once a day		-
+mitcad::UpdatePreferencesBox	Check for Updates…		-
 mitcad::UpdatePreferencesBox	Pre-releases come before a release, for trying it out		-
 mitcad::UpdatePreferencesBox	Pre-releases too		-
 mitcad::UpdatePreferencesBox	Releases		-
@@ -7413,6 +7793,9 @@ mitcad::ViewController	Auto: diameter for circles, radius for arcs		-
 mitcad::ViewController	Automatic		-
 mitcad::ViewController	Automatic (the best GPU, else the CPU)		-
 mitcad::ViewController	Automatic: the spacing follows the zoom		-
+mitcad::ViewController	Body Edge Color		-
+mitcad::ViewController	Body edge color:		-
+mitcad::ViewController	Body edge width:		-
 mitcad::ViewController	Bottom Color		-
 mitcad::ViewController	Brightness in Dark:		-
 mitcad::ViewController	Browser Activate button:		-
@@ -7480,6 +7863,7 @@ mitcad::ViewController	Draws every corner of a drawing's views as a dot on the s
 mitcad::ViewController	Draws everything outside the active component faded		-
 mitcad::ViewController	Draws the 3D view's pointer with a dark outline, a white edge and a blue fill		-
 mitcad::ViewController	E&xtrude starts with:		-
+mitcad::ViewController	Each component's row shows its design policy: Hybrid, Component, Assembly or Custom		-
 mitcad::ViewController	Each plane centered on the origin		-
 mitcad::ViewController	Each plane from the origin into its positive quarter, with colored axes		-
 mitcad::ViewController	Edit Sketch frames the sketch as Fit does, zoomed by Fit zoom		-
@@ -7539,6 +7923,7 @@ mitcad::ViewController	How see-through the bodies and components marked Transpar
 mitcad::ViewController	How the hidden-edge display styles draw the edges behind faces		-
 mitcad::ViewController	How wide fully constrained curves are drawn; Thin is as wide as other curves		-
 mitcad::ViewController	How wide selected and highlighted edges and curves are drawn		-
+mitcad::ViewController	How wide the bodies' edges are drawn in the view; a sketch keeps them thin		-
 mitcad::ViewController	Ico&n size:		-
 mitcad::ViewController	Icons only		-
 mitcad::ViewController	Import Settings…		-
@@ -7557,6 +7942,7 @@ mitcad::ViewController	Left drag to the right		-
 mitcad::ViewController	Lets an AI agent read and change My library and the project's library of materials and profiles		-
 mitcad::ViewController	Lets an AI agent resolve comments itself, not only mark them addressed		-
 mitcad::ViewController	Light		-
+mitcad::ViewController	Link pro&jected geometry by default		-
 mitcad::ViewController	Lists toolbar, context, navigation bar and View › Visual Style menus A to Z		-
 mitcad::ViewController	Lists, filters and edits the dimensions and notes kept in the design		-
 mitcad::ViewController	Lock Rotation		-
@@ -7593,6 +7979,7 @@ mitcad::ViewController	OK: finish the command, or the typed value		-
 mitcad::ViewController	Off		-
 mitcad::ViewController	Off (0): each command starts with its own distance. Editing a feature and Repeat keep their values.		-
 mitcad::ViewController	Off, closing the last design shows the Start page and MitCad stays open		-
+mitcad::ViewController	Offer the profile groups of a finished sketch in the selection card; nothing is selected by itself		-
 mitcad::ViewController	Only the Floating layout moves Command Search and the orientation cube; this layout keeps them		-
 mitcad::ViewController	Open Folder		-
 mitcad::ViewController	Open Log Folder		-
@@ -7604,9 +7991,12 @@ mitcad::ViewController	Operation from the bodies it touches		-
 mitcad::ViewController	Orbit		-
 mitcad::ViewController	Orientation cube: click		-
 mitcad::ViewController	Orientation cube: drag		-
+mitcad::ViewController	Orientation cube: drag its Pan button		-
+mitcad::ViewController	Orientation cube: drag its Zoom button up or down		-
 mitcad::ViewController	Origin &planes:		-
 mitcad::ViewController	Orthographic		-
 mitcad::ViewController	Outside sketches, a click adds to the selection or removes from it; Esc or empty space clears it		-
+mitcad::ViewController	Pan (in every scheme)		-
 mitcad::ViewController	Panel layouts:		-
 mitcad::ViewController	Perspective		-
 mitcad::ViewController	Perspective with Orthographic Faces		-
@@ -7619,6 +8009,7 @@ mitcad::ViewController	Preferences…		-
 mitcad::ViewController	Print libraries		-
 mitcad::ViewController	Prints the rows shown as a cheat sheet		-
 mitcad::ViewController	Project the face's &edges into a sketch on a face		-
+mitcad::ViewController	Projected geometry follows its source when the design changes		-
 mitcad::ViewController	Protanopia		-
 mitcad::ViewController	Puts the orientation cube back in the view's upper right corner		-
 mitcad::ViewController	Puts the settings of this page, or of all pages, back to their defaults		-
@@ -7674,7 +8065,9 @@ mitcad::ViewController	Show		-
 mitcad::ViewController	Show &profiles when a sketch opens		-
 mitcad::ViewController	Show &quick-access toolbar		-
 mitcad::ViewController	Show &viewport size		-
+mitcad::ViewController	Show A&utoselect after sketching		-
 mitcad::ViewController	Show Build Volume		-
+mitcad::ViewController	Show design policy in the Browser		-
 mitcad::ViewController	Show s&ketch points		-
 mitcad::ViewController	Show sketch &buttons on feature rows		-
 mitcad::ViewController	Show the Boost development button		-
@@ -7682,6 +8075,7 @@ mitcad::ViewController	Show the Discord button		-
 mitcad::ViewController	Show the na&vigation bar		-
 mitcad::ViewController	Show the v&ersion in the view		-
 mitcad::ViewController	Show used s&ketches under their features		-
+mitcad::ViewController	Shows a pen as the 3D view's pointer while a sketch is edited; off, the arrow		-
 mitcad::ViewController	Shows a short name under the icon of each toolbar button		-
 mitcad::ViewController	Shows each component in a distinct color		-
 mitcad::ViewController	Shows the design printer's bed and height; bodies that do not fit are marked		-
@@ -7695,6 +8089,7 @@ mitcad::ViewController	Single click		-
 mitcad::ViewController	Size:		-
 mitcad::ViewController	Sketch		-
 mitcad::ViewController	Sketch an&gle decimal places:		-
+mitcad::ViewController	Sketch pen pointer		-
 mitcad::ViewController	Sketch points snap to the fixed spacing; with the automatic spacing the snap steps follow the zoom.		-
 mitcad::ViewController	Sketch points that snap to nothing else snap to the grid		-
 mitcad::ViewController	Sketches Through Bodies		-
@@ -7730,6 +8125,7 @@ mitcad::ViewController	The buttons of the commands you chose, after the workspac
 mitcad::ViewController	The click on a sketch button that opens its sketch		-
 mitcad::ViewController	The color of fully constrained sketch curves in the view		-
 mitcad::ViewController	The color of selected faces, edges and sketch curves in the view		-
+mitcad::ViewController	The color of the bodies' edges in the view; a sketch keeps the usual color		-
 mitcad::ViewController	The color of the faces, edges and sketch curves under the pointer in the view		-
 mitcad::ViewController	The colors components have always had		-
 mitcad::ViewController	The colors of MitCad's panels, cards and dialogs: the desktop's, or always light or dark		-
@@ -7773,6 +8169,7 @@ mitcad::ViewController	Turn to a face, edge or corner		-
 mitcad::ViewController	Turns the 3D view by the arrow key step		-
 mitcad::ViewController	Turns the view about the design's Z axis until you click again or move the view		-
 mitcad::ViewController	Turntable		-
+mitcad::ViewController	Two-finger scroll on a recognized touchpad		-
 mitcad::ViewController	Unsaved changes are written to the recovery folder, from where they can be recovered after a crash		-
 mitcad::ViewController	Uses the system's font for the interface		-
 mitcad::ViewController	Visual Style		-
@@ -8003,6 +8400,7 @@ mitcad::drawings::DrawingWorkspace	How far a section's letter stands behind its 
 mitcad::drawings::DrawingWorkspace	How much further every end of the center marks and centerlines added by hand reaches, mm		-
 mitcad::drawings::DrawingWorkspace	ISO		-
 mitcad::drawings::DrawingWorkspace	ISO: values along the line. ASME: horizontal in a break, inches without leading zero		-
+mitcad::drawings::DrawingWorkspace	Import Template…		-
 mitcad::drawings::DrawingWorkspace	Inches (in)		-
 mitcad::drawings::DrawingWorkspace	Include View Warnings		-
 mitcad::drawings::DrawingWorkspace	Landscape		-
@@ -8124,6 +8522,7 @@ mitcad::report::FeedbackDialog	Attach other files that show the problem: an expo
 mitcad::report::FeedbackDialog	C&ontact:		-
 mitcad::report::FeedbackDialog	Changes how an existing tool works		-
 mitcad::report::FeedbackDialog	Drag on it to crop		-
+mitcad::report::FeedbackDialog	Drag over the region again; the form keeps what you wrote		-
 mitcad::report::FeedbackDialog	Either one turns on MitCad Cloud and accepts its <a href="%1">Terms of Service</a>.		-
 mitcad::report::FeedbackDialog	Feat&ure		-
 mitcad::report::FeedbackDialog	Goes to the public issue list in your browser.		-
@@ -8144,7 +8543,9 @@ mitcad::report::FeedbackDialog	Sign in to MitCad Cloud in your browser		-
 mitcad::report::FeedbackDialog	Something is broken		-
 mitcad::report::FeedbackDialog	The chat's AI asks what is missing and fills in the request; you send it		-
 mitcad::report::FeedbackDialog	The desi&gn		-
+mitcad::report::FeedbackDialog	The screenshot came out empty, so it is not attached. Try again, or send the report without it.		-
 mitcad::report::FeedbackDialog	This session and the last		-
+mitcad::report::FeedbackDialog	Tr&y Again		-
 mitcad::report::FeedbackDialog	Undo the crop		-
 mitcad::report::FeedbackDialog	Version, system, graphics		-
 mitcad::report::FeedbackDialog	What &happened		-
@@ -8248,6 +8649,7 @@ mitcad::sketch::SketchController	Explode Block: select an instance of a block fi
 mitcad::sketch::SketchController	Explode Text: select a text or a QR code first.		-
 mitcad::sketch::SketchController	New geometry is construction geometry (X).		-
 mitcad::sketch::SketchController	No block is being edited in this sketch.		-
+mitcad::sketch::SketchController	Nothing selected: the sketch has no profile curves, only construction geometry or points.		-
 mitcad::sketch::SketchController	Select sketch geometry, constraints or dimensions to delete.		-
 mitcad::sketch::SketchController	Select sketch points, curves or texts to copy.		-
 mitcad::sketch::SketchController	Select sketch points, curves or texts to cut.		-

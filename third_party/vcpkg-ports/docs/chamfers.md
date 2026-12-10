@@ -884,6 +884,27 @@ intersecting, or the corner at a vertex and why (the corner's words with
 "bevel" for "rounding"), with the contour's edges and the faulty vertices
 as places. Without a record it says the old words.
 
+## 3972: a free end at a cut that breaks the edge's loop
+
+### 3972-chfi3d-chamfer-free-end-at-a-cut-breaking-its-loop
+
+mitcad#3972, follow-up of mitcad#3558. A chamfer chain ending at a hole or
+cut that breaks its edge's loop, the rest of the loop past the cut not
+chamfered, the bevel wider than the cut reaches into the top: the stress
+corpus' notched hole items chamfer the outline's lower piece and the
+notch's edges but not the upper left piece. Past the cut the bevel's
+edges have no edge of the body to follow; a hole's wall meets the bevel's
+contact on the top nowhere, and a box's plane wall met at a slant by the
+curved outline is not met by that contact walked on over the side's
+surface either (traced in the OCCT lab). Such ends gave invalid shapes or
+a corner failure naming no cause; the patch refuses them at the corner
+("the bevel runs on past the wall of the cut it ends at"), and MitCad
+says the bevel is wider than the cut reaches into the face beside it, so
+the cut's wall cannot end it. Narrower bevels, straight edges ending at
+plane walls, notches whose back is chamfered too and whole loops (joined
+over the cut, 3426) build as before. Results and the lab runs:
+[opencascade-patch-tests.md](opencascade-patch-tests.md#3972).
+
 ## 3482: a walk past the spine's end round a closed outline
 
 ### 3482-chfi3d-walked-piece-keeps-its-start-inside-the-face-on-a-closed-spine

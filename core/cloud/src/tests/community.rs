@@ -417,6 +417,29 @@ fn drafts_only_when_asked() {
     assert_eq!(draft["state"], "draft");
     assert!(draft["publication_short_id"].is_null());
     assert!(draft["thumbnail_ord"].is_null());
+    // Its thumbnail is its project's preview picture (mitcad#3997), kept
+    // by `project_picture`.
+    let picture = &draft["thumbnail_picture"];
+    assert_eq!(picture["project"], draft["id"], "{draft}");
+    assert_eq!(picture["picture"], "");
+    assert!(picture["version"].as_str().is_some_and(|v| !v.is_empty()));
+    let dir = scratch("community-draft-pictures");
+    let path = dir.join("draft.png");
+    let kept = ok(json!({"cmd": "project_picture", "service": fake.address,
+                         "project": picture["project"], "version": picture["version"],
+                         "path": path.to_string_lossy()}));
+    let data = std::fs::read(&path).expect("the draft's picture kept");
+    assert!(data.starts_with(b"\x89PNG\r\n\x1a\n"), "not a PNG");
+    assert_eq!(kept["size"], data.len());
+    let missing = cmd(json!({"cmd": "project_picture", "service": fake.address,
+                             "project": "no-such-project",
+                             "path": dir.join("none.png").to_string_lossy()}));
+    assert_eq!(missing["error"]["class"], "not_found", "{missing}");
+    assert!(!dir.join("none.png").exists());
+    // A published card's thumbnail stays its publication's file.
+    for card in published["items"].as_array().expect("items") {
+        assert!(card["thumbnail_picture"].is_null(), "{card}");
+    }
     // Searched with the text too.
     let desk = ok(json!({"cmd": "community_projects", "service": fake.address, "q": "desk"}));
     assert_eq!(titles(&desk), ["Cable clip"]);

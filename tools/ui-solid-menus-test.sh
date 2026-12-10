@@ -38,7 +38,7 @@ MODIFY="$MODIFY | - | Offset Face | Move Face | Replace Face | Fill Cavity | Spl
 MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Convert Mesh"
 MODIFY="$MODIFY | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface"
 MODIFY="$MODIFY | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]"
-MODIFY="$MODIFY | - | Move/Copy | Align"
+MODIFY="$MODIFY | - | Move/Copy | Clone Body | Align"
 MODIFY="$MODIFY | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]"
 MODIFY="$MODIFY | - | Material | Appearance"
 ASSEMBLE="New Component | Replace Component…"
@@ -65,6 +65,8 @@ CONSTRUCT="$CONSTRUCT | Axis Through Two Planes | Axis Through Two Points | Axis
 CONSTRUCT="$CONSTRUCT | Axis Perpendicular to Face at Point"
 CONSTRUCT="$CONSTRUCT | - | Point at Vertex | Point Through Two Edges | Point Through Three Planes"
 CONSTRUCT="$CONSTRUCT | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path"
+# Points for cabling and piping (mitcad#3953).
+CONSTRUCT="$CONSTRUCT | Point Offset from Plane or Face | Points from Coordinates"
 # The Surface tab's CONSTRUCT group ends with the construction sets (mitcad#2514).
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
 INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"

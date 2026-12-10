@@ -69,11 +69,24 @@ std::string places_json(const std::vector<geometry::Shape::NotePlace>& places) {
   return out + "]";
 }
 
-} // namespace
+// The setbacks asked for at listed corners (mitcad#3952).
+std::vector<geometry::CornerSetback> setbacks_of(rust::Slice<const CornerSetback> setbacks) {
+  std::vector<geometry::CornerSetback> converted;
+  for (const CornerSetback& setback : setbacks) {
+    converted.push_back({std::string(setback.vertex), setback.distance});
+  }
+  return converted;
+}
 
-std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape& body,
-                                        rust::Slice<const FilletSet> sets,
-                                        bool rolling_ball_corners) {
+rust::Vec<CornerSetback> setbacks_to_rust(const std::vector<geometry::CornerSetback>& setbacks) {
+  rust::Vec<CornerSetback> converted;
+  for (const geometry::CornerSetback& setback : setbacks) {
+    converted.push_back(CornerSetback{rust::String(setback.vertex), setback.distance});
+  }
+  return converted;
+}
+
+std::vector<geometry::FilletSet> fillet_sets(rust::Slice<const FilletSet> sets) {
   std::vector<geometry::FilletSet> converted;
   for (const FilletSet& set : sets) {
     geometry::FilletSet out;
@@ -123,11 +136,10 @@ std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape
     }
     converted.push_back(std::move(out));
   }
-  return geometry::fillet(std::string(feature), body, converted, rolling_ball_corners);
+  return converted;
 }
 
-std::shared_ptr<geometry::Shape> chamfer(rust::Str feature, const geometry::Shape& body,
-                                         rust::Slice<const ChamferSet> sets, ChamferCornerKind corner) {
+std::vector<geometry::ChamferSet> chamfer_sets(rust::Slice<const ChamferSet> sets) {
   std::vector<geometry::ChamferSet> converted;
   for (const ChamferSet& set : sets) {
     geometry::ChamferSet out;
@@ -154,20 +166,46 @@ std::shared_ptr<geometry::Shape> chamfer(rust::Str feature, const geometry::Shap
     }
     converted.push_back(std::move(out));
   }
-  geometry::ChamferCorner shape = geometry::ChamferCorner::Chamfer;
+  return converted;
+}
+
+geometry::ChamferCorner corner_type(ChamferCornerKind corner) {
   switch (corner) {
   case ChamferCornerKind::Chamfer:
-    break;
+    return geometry::ChamferCorner::Chamfer;
   case ChamferCornerKind::Miter:
-    shape = geometry::ChamferCorner::Miter;
-    break;
+    return geometry::ChamferCorner::Miter;
   case ChamferCornerKind::Blend:
-    shape = geometry::ChamferCorner::Blend;
-    break;
+    return geometry::ChamferCorner::Blend;
   default:
     throw std::invalid_argument("unknown chamfer corner type");
   }
-  return geometry::chamfer(std::string(feature), body, converted, shape);
+}
+
+} // namespace
+
+std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape& body,
+                                        rust::Slice<const FilletSet> sets,
+                                        bool rolling_ball_corners, rust::Slice<const CornerSetback> setbacks) {
+  return geometry::fillet(std::string(feature), body, fillet_sets(sets), rolling_ball_corners,
+                          setbacks_of(setbacks));
+}
+
+std::shared_ptr<geometry::Shape> chamfer(rust::Str feature, const geometry::Shape& body,
+                                         rust::Slice<const ChamferSet> sets, ChamferCornerKind corner,
+                                         rust::Slice<const CornerSetback> setbacks) {
+  return geometry::chamfer(std::string(feature), body, chamfer_sets(sets), corner_type(corner),
+                           setbacks_of(setbacks));
+}
+
+rust::Vec<CornerSetback> fillet_setback_corners(const geometry::Shape& body, rust::Slice<const FilletSet> sets,
+                                                bool rolling_ball_corners) {
+  return setbacks_to_rust(geometry::fillet_setback_corners(body, fillet_sets(sets), rolling_ball_corners));
+}
+
+rust::Vec<CornerSetback> chamfer_setback_corners(const geometry::Shape& body, rust::Slice<const ChamferSet> sets,
+                                                 ChamferCornerKind corner) {
+  return setbacks_to_rust(geometry::chamfer_setback_corners(body, chamfer_sets(sets), corner_type(corner)));
 }
 
 rust::Vec<rust::String> shape_notes(const geometry::Shape& shape) {

@@ -753,10 +753,11 @@ pub(crate) fn assign_items<S: Clone>(
         }
         if crate::tracing() {
             eprintln!(
-                "import: item {index} {}: changed components {:?}, component {:?}, owner {decoded:?}",
+                "import: item {index} {}: changed components {:?}, component {:?}, owner {decoded:?}, result {:?}",
                 item.name().unwrap_or("?"),
                 oracle.item_components(index),
-                known.get(&index)
+                known.get(&index),
+                item.f3d.as_ref().and_then(|f| f.result_no)
             );
         }
     }

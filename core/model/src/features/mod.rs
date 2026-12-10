@@ -479,6 +479,13 @@ pub use pocket_insert::PocketInsertDef;
 // to end into one curve feature (mitcad#3866).
 pub mod composite_curve;
 pub use composite_curve::{CompositeCurveDef, CompositePick, CurveRun, curve_run};
+// Print Regions (mitcad#3837): areas painted for multicolour printing, or
+// split into closed pieces.
+pub mod print_regions;
+pub use print_regions::{AngleGrowth, HeightBand, PrintRegion, PrintRegionPick, PrintRegionsDef};
+
+// Chamfer's vertex form: corners cut off (mitcad#3943).
+pub use chamfer::{ChamferEdgeDistanceDef, ChamferVertexDef, ChamferVertexSizeDef};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -730,6 +737,8 @@ feature_types! {
     PocketInsert(PocketInsertDef),
     // Composite Curve (mitcad#3866).
     CompositeCurve(CompositeCurveDef),
+    // Print Regions (mitcad#3837).
+    PrintRegions(PrintRegionsDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -1457,6 +1466,10 @@ pub struct EvalContext<'a, K: Kernel> {
     /// with its source component (mitcad#3395): that component's bodies
     /// are read in the Position until another link is resolved.
     in_position: Option<(u32, ComponentUid)>,
+    /// The corners a Fillet or Chamfer sets back, each with its worked-out
+    /// setback (mitcad#3952): its panel starts a listed corner's distance
+    /// at it; kept also when the fillet or chamfer failed.
+    pub(crate) setback_corners: Option<Vec<crate::kernel::CornerSetback>>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1509,6 +1522,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             found_edges: Vec::new(),
             gone_edges: Vec::new(),
             in_position: None,
+            setback_corners: None,
         }
     }
 

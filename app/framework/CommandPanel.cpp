@@ -562,7 +562,10 @@ QString choiceLabel(const QString& label) {
     QT_TRANSLATE_NOOP("Choice", "From Pitch"),
     // commands/HoleCommands.cpp: a thread's Undercut (mitcad#3137; None,
     // Normal, From Thread Size, Custom, End, Start and Both are above).
-    QT_TRANSLATE_NOOP("Choice", "Short")};
+    QT_TRANSLATE_NOOP("Choice", "Short"),
+    // commands/SketchCommands.cpp: Offset's Geometry Type (mitcad#3860;
+    // Normal is above).
+    QT_TRANSLATE_NOOP("Choice", "Construction")};
 
 // Colours of the selection inputs in order, unless an input sets its own
 // (the role table's, shared with the AppKit panel).
@@ -2150,7 +2153,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       emit choiceChanged(key, combo->itemData(at).toString());
     });
     field = row.combo;
-    if (input.onButton) {
+    if (input.onButton || input.onButtonEdit) {
       // A button beside the drop-down (mitcad#418: BUILD's part picker).
       auto* line = new QWidget;
       auto* box = new QHBoxLayout(line);

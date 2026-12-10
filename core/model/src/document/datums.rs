@@ -202,6 +202,17 @@ impl<K: Kernel> Document<K> {
     pub fn resolve_point(&self, reference: &GeomRef) -> Result<Vec3, String> {
         geom_ref::resolve_point(&mut self.resolver(), reference)
     }
+
+    /// A point of a path and its tangent at the marker, as a Plane Along
+    /// Path reads it (mitcad#3981: an import reads a curve's ends and its
+    /// directions there).
+    pub fn resolve_path_point(
+        &self,
+        path: &crate::features::PathRef,
+        at: crate::datum::PathParameter,
+    ) -> Result<crate::datum::PathPoint, String> {
+        geom_ref::resolve_path(&mut self.resolver(), path, at)
+    }
 }
 
 /// Where a datum is drawn: at the stored size about the middle of its

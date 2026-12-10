@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Help for publishing designs and components in a library of one's own
 //! (mitcad#63): a library folder made (its manifest, a licence note and a
-//! git repository), designs added to it with a preview image, the folder
-//! checked, and the entry a community index takes for it. Recording the
-//! files as a version and pushing them are the version history's and the
-//! remote's commands (the folder is a Mitcad project).
+//! git repository), designs added to it with a preview image, and the
+//! folder checked. Recording the files as a version and pushing them are
+//! the version history's and the remote's commands (the folder is a Mitcad
+//! project).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,12 +13,12 @@ use serde_json::{Value, json};
 
 use super::build::{self, Resolved};
 use super::manifest::{
-    ENTRY_FORMAT, IndexComponent, IndexEntry, LIBRARY_FORMAT, LIBRARY_MANIFEST, MAX_COMPONENT,
-    MAX_PREVIEW, Manifest, ManifestComponent, Problems, read_json, valid_id, valid_path,
+    LIBRARY_FORMAT, LIBRARY_MANIFEST, MAX_COMPONENT, MAX_PREVIEW, Manifest, ManifestComponent,
+    Problems, read_json, valid_id, valid_path,
 };
 use super::mounts;
 use super::parts;
-use super::{LibraryCache, LibraryRepo, read_file};
+use super::{LibraryCache, read_file};
 use crate::api::{optional, text};
 use crate::transaction::FileTransaction;
 use crate::{ProjectRepo, VcsError};
@@ -522,59 +522,5 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
         "written": written,
         "errors": problems.errors,
         "warnings": problems.warnings,
-    }))
-}
-
-/// `index_entry`: the entry a community index takes for the library in
-/// `dir` (`libraries/<id>.json`), from its recorded version `rev` (default
-/// the latest), to be proposed to the index's maintainers.
-pub(super) fn index_entry_command(command: &Value) -> Result<Value, VcsError> {
-    let dir = folder(command)?;
-    let url = text(command, "url")?;
-    crate::remote::check_url(url)?;
-    let repo = LibraryRepo::open(&dir)?;
-    let commit = repo.resolve(optional(command, "rev").unwrap_or("HEAD"))?;
-    let manifest = repo.manifest(commit)?;
-    let entry = IndexEntry {
-        format: ENTRY_FORMAT.to_owned(),
-        version: 1,
-        id: manifest.id.clone(),
-        name: manifest.name.clone(),
-        description: manifest.description.clone(),
-        url: crate::remote::redact(url),
-        homepage: manifest.homepage.clone(),
-        license: manifest.license.clone(),
-        maintainers: manifest.authors.clone(),
-        tags: manifest
-            .categories
-            .iter()
-            .map(|c| {
-                if c.name.is_empty() {
-                    c.id.clone()
-                } else {
-                    c.name.clone()
-                }
-            })
-            .collect(),
-        components: manifest
-            .components
-            .iter()
-            .map(|c| IndexComponent {
-                id: c.id.clone(),
-                name: c.name.clone(),
-                standard: c.standard.clone(),
-                tags: c.keywords.clone(),
-            })
-            .collect(),
-        reviewed: Vec::new(),
-    };
-    let mut text = serde_json::to_string_pretty(&entry).expect("an entry serializes");
-    text.push('\n');
-    Ok(json!({
-        "path": format!("{}/{}.json", super::manifest::INDEX_ENTRIES, entry.id),
-        "rev": commit.to_string(),
-        "labels": repo.labels(commit)?,
-        "entry": entry,
-        "text": text,
     }))
 }

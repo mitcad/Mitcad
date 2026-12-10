@@ -52,6 +52,8 @@ pub(crate) mod settings;
 mod boards;
 // Component mirrors: plane, mirrored occurrences, new component (mitcad#3002).
 mod mirror_component;
+// Side face names of extrusions and revolutions, items' operations (mitcad#3998).
+mod side_faces;
 
 /// Helpers for the decoder's tests.
 #[cfg(test)]
@@ -1568,16 +1570,49 @@ impl Builder<'_> {
     /// are, mitcad#169), each of which takes one of the selected profiles'
     /// entries too.
     fn extrude_profiles(&self, fid: u64) -> Option<Vec<Reference>> {
-        let faces: Vec<Reference> = decode::extent_slots(self.seg, fid)
+        let inputs: Vec<u64> = decode::extent_slots(self.seg, fid)
             .into_iter()
             .filter(|s| s.role == decode::PROFILE_ROLE)
             .flat_map(|s| s.inputs)
-            .filter(|&i| self.seg.guid_of(i) == Some(FACE_REF))
-            .filter_map(|i| face_input(self.seg, i))
+            .collect();
+        let faces: Vec<Reference> = inputs
+            .iter()
+            .filter(|&&i| self.seg.guid_of(i) == Some(FACE_REF))
+            .filter_map(|&i| face_input(self.seg, i))
             .collect();
         let mut out = self.sketch_profiles(fid, faces.len()).unwrap_or_default();
+        if out.is_empty() && faces.is_empty() {
+            return self.profile_curves(&inputs);
+        }
         out.extend(faces);
         (!out.is_empty()).then_some(out)
+    }
+
+    /// The sketch curves a thin or surface extrusion's profile slot names
+    /// instead of profiles (mitcad#3765: a circle a thin wall follows), as
+    /// `PathEntity` items; `None` unless every input of the slot is a
+    /// sketch curve.
+    fn profile_curves(&self, inputs: &[u64]) -> Option<Vec<Reference>> {
+        let seg = self.seg;
+        let curves = inputs
+            .iter()
+            .map(|&i| {
+                (seg.guid_of(i) == Some(ENTITY_REF)
+                    && seg
+                        .ref_ids(seg.data_of(i))
+                        .into_iter()
+                        .any(|r| seg.guid_of(r) == Some(SKETCH_CURVE_ID)))
+                .then(|| self.input_entity(i))
+                .flatten()
+                .map(|entity| {
+                    let mut map = serde_json::Map::new();
+                    map.insert("_type".to_owned(), serde_json::json!("PathEntity"));
+                    map.insert("entity".to_owned(), json_value(&entity));
+                    Reference::Other(map)
+                })
+            })
+            .collect::<Option<Vec<Reference>>>()?;
+        (!curves.is_empty()).then_some(curves)
     }
 
     /// The sketch a feature's profile source names (the last one of its
@@ -2538,6 +2573,10 @@ impl Builder<'_> {
                 if let Some(loops) = self.profile_loops(fid) {
                     x.other.insert("_f3d_profile_loops".to_owned(), loops);
                 }
+                // The names of its side faces (mitcad#3998).
+                if let Some(faces) = self.side_faces(fid) {
+                    x.other.insert("_f3d_side_faces".to_owned(), faces);
+                }
                 // Each sketch's loops when the profiles come from several
                 // sketches (mitcad#3770).
                 if let Some(sources) = self.profile_sources(fid) {
@@ -2638,6 +2677,10 @@ impl Builder<'_> {
                 x.profile = self.profiles(fid);
                 if let Some(loops) = self.profile_loops(fid) {
                     x.other.insert("_f3d_profile_loops".to_owned(), loops);
+                }
+                // The names of its side faces (mitcad#3998).
+                if let Some(faces) = self.side_faces(fid) {
+                    x.other.insert("_f3d_side_faces".to_owned(), faces);
                 }
                 Detail::Revolve(Box::new(x))
             }
@@ -3899,6 +3942,8 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
             b.name_of.insert(p.id, p.name.clone());
         }
     }
+    // The items' history operations (mitcad#3998).
+    let operations = side_faces::operations(seg);
     for ((master, part), &index) in entries.iter().zip(&indices) {
         let it = part.as_ref().unwrap_or(master);
         let loose_sketch = it.class == SKETCH;
@@ -3930,6 +3975,7 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
         if let Some(t) = &it.tail {
             f3d.last_result_no = modelled_thread_result(seg, it.id, t);
         }
+        f3d.ops = operations.get(&it.id).cloned();
         if it.class == COMPONENT_FROM_BODIES {
             f3d.made_result_no = made_result(seg, it.id);
         } else if it.tail.as_ref().is_some_and(|t| t.result_no <= 0) {

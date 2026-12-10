@@ -30,8 +30,13 @@ constexpr int kMostFacesBesideStrips = 16;
 // (how far from its edges the dressup touches its faces at most) that were
 // wider in the input, beside a face the dressup made (one whose name the
 // input has not), in connected groups with at most kMostFacesBesideStrips
-// faces beside them. `left`: the strips in groups with more faces beside
-// them, which stay.
+// faces beside them, none of them on a torus that passes through its own
+// axis with a hole narrower than a strip (its major radius no larger than
+// its minor one and below 2e-3 of `contact`, as the corner piece of a
+// rounding as round as its corner is, built 0.1 % smaller: the
+// defeaturing grows it into the whole torus, which its intersections do
+// not end on, mitcad#3973). `left`: the strips in groups with more faces
+// beside them or with such a torus beside them, which stay.
 struct Strips {
   std::vector<int> faces;              // the strips to remove, by face index
   std::vector<int> left;               // the strips that stay

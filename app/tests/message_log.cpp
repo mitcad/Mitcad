@@ -327,6 +327,11 @@ void historyTests() {
   // The same text at another level is another entry.
   log.add(QStringLiteral("Done."), NoticeLevel::Information, QString(), at(4));
   CHECK(log.size() == 3);
+  // Numbered in the order they came, a repeated message keeping its
+  // entry's number (mitcad#4011: the log line and the row's tooltip).
+  CHECK(log.entries().at(2).number == 1);
+  CHECK(log.entries().at(1).number == 2);
+  CHECK(log.entries().at(0).number == 3);
   // At most kMaxEntries, the oldest dropped.
   for (int i = 0; i < MessageLog::kMaxEntries + 10; ++i) {
     log.add(QStringLiteral("Message %1").arg(i), NoticeLevel::Information, QString(), at(10 + i));
@@ -334,6 +339,9 @@ void historyTests() {
   CHECK(log.size() == MessageLog::kMaxEntries);
   CHECK(log.entries().front().text == QStringLiteral("Message %1").arg(MessageLog::kMaxEntries + 9));
   CHECK(log.entries().back().text == QStringLiteral("Message 10"));
+  // The numbers go on past the dropped ones.
+  CHECK(log.entries().front().number == 3 + MessageLog::kMaxEntries + 10);
+  CHECK(log.entries().back().number == 3 + 11);
 }
 
 // A message with a button (mitcad#1416): it waits for its answer; a hint, a

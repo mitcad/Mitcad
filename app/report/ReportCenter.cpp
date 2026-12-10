@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QImage>
 #include <QJsonArray>
 #include <QLocale>
 #include <QMainWindow>
@@ -701,6 +702,27 @@ void ReportCenter::regionPicked(const QRect& region) {
                              .arg(picture.image.width())
                              .arg(picture.image.height())
                              .arg(picture.source);
+    // Test only (mitcad#3961): MITCAD_FEEDBACK_REGION_DUMP=<path> writes the
+    // picture as a PNG, so a visible run can show what it holds; the second
+    // picture of a run goes to <path without .png>-2.png and so on.
+    const QString dump = qEnvironmentVariable("MITCAD_FEEDBACK_REGION_DUMP");
+    if (!dump.isEmpty()) {
+      static int dumped = 0;
+      ++dumped;
+      QString path = dump;
+      if (dumped > 1) {
+        const QString suffix = QStringLiteral(".png");
+        const QString base =
+            path.endsWith(suffix, Qt::CaseInsensitive) ? path.left(path.size() - suffix.size()) : path;
+        path = QStringLiteral("%1-%2%3").arg(base).arg(dumped).arg(suffix);
+      }
+      QDir().mkpath(QFileInfo(path).absolutePath());
+      if (!picture.image.isNull() && picture.image.save(path, "PNG")) {
+        qInfo().noquote() << QStringLiteral("Feedback region image written: %1").arg(path);
+      } else {
+        qInfo().noquote() << QStringLiteral("Feedback region image not written: %1").arg(path);
+      }
+    }
     if (picture.blank) {
       qInfo().noquote() << QStringLiteral("Feedback region: the picture came out empty");
     }

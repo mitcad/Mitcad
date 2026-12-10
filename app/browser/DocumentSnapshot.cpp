@@ -240,7 +240,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   for (auto entry = folders.begin(); entry != folders.end(); ++entry) {
     const QJsonObject shown = entry.value().toObject();
     QVector<Folder> hidden;
-    for (const Folder folder : {Folder::Bodies, Folder::Sketches, Folder::Construction, Folder::Annotations}) {
+    for (const Folder folder :
+         {Folder::Bodies, Folder::Sketches, Folder::Construction, Folder::Annotations, Folder::Origins}) {
       if (!shown.value(folderKey(folder)).toBool(true)) {
         hidden.append(folder);
       }
@@ -449,6 +450,26 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     component.board = c.value(QStringLiteral("board")).isObject();
     // Its chosen colour (mitcad#3134); none: the automatic one.
     component.color = c.value(QStringLiteral("color")).toInt(-1);
+    // Its design policy, the Browser's badge (mitcad#4042).
+    if (const QJsonValue policy = c.value(QStringLiteral("policy")); policy.isObject()) {
+      const QJsonObject settings = policy.toObject();
+      component.policyKnown = true;
+      component.policyPreset = settings.value(QStringLiteral("preset")).toString();
+      static const char* const kSettings[] = {"sketches",
+                                              "features",
+                                              "components",
+                                              "attach_to_others",
+                                              "attachments_from_others",
+                                              "first_sketch_attaches",
+                                              "first_sketch_attachments_from_others",
+                                              "reference_others",
+                                              "references_from_others"};
+      for (const char* key : kSettings) {
+        if (!settings.value(QLatin1String(key)).toBool(true)) {
+          component.policyOff << QLatin1String(key);
+        }
+      }
+    }
     for (const QJsonValue& body : c.value(QStringLiteral("bodies")).toArray()) {
       component.bodies << body.toString();
     }
@@ -607,6 +628,8 @@ QString DocumentSnapshot::folderKey(Folder folder) {
     return QStringLiteral("construction");
   case Folder::Annotations:
     return QStringLiteral("annotations");
+  case Folder::Origins:
+    return QStringLiteral("origins");
   }
   return QString();
 }
@@ -619,7 +642,11 @@ bool DocumentSnapshot::kindHidden(const Feature& feature) const {
   if (feature.isConstruction()) {
     return !showConstruction || !folderShown(feature.component, Folder::Construction);
   }
-  return feature.type == QStringLiteral("joint_origin") && !showOrigins;
+  // A component's origins hidden for it alone (mitcad#3997): its joint
+  // origins (a library component's mount frames) are neither drawn nor
+  // picked; placing by them and Joint's browser rows still work.
+  return feature.type == QStringLiteral("joint_origin") &&
+         (!showOrigins || !folderShown(feature.component, Folder::Origins));
 }
 
 bool DocumentSnapshot::kindHidden(const QString& uid) const {
@@ -1138,6 +1165,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("keep_pieces"), QStringLiteral("split")},
       // Router Edge (mitcad#2604, step 6).
       {QStringLiteral("router_edge"), QStringLiteral("router_edge")},
+      // Print Regions (mitcad#3837).
+      {QStringLiteral("print_regions"), QStringLiteral("print-regions")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

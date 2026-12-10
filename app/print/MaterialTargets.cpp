@@ -17,13 +17,11 @@ class MaterialTargetTexts {
 
 namespace {
 
-using Texts = MaterialTargetTexts;
-
 QString text(const QJsonObject& object, const char* key) {
   return object.value(QLatin1String(key)).toString();
 }
 
-QString noMaterial() { return Texts::tr("No material"); }
+QString noMaterial() { return MaterialTargetTexts::tr("No material"); }
 
 // The pending Material tool choice (presetMaterialToolChoice).
 QString& pendingPreset() {
@@ -101,7 +99,8 @@ QStringList currentMaterialLines(const MaterialTargets& targets) {
   }
   QStringList lines;
   for (const auto& [name, count] : std::as_const(counts)) {
-    lines << (count == 1 ? Texts::tr("%1 (1 body)").arg(name) : Texts::tr("%1 (%2 bodies)").arg(name).arg(count));
+    lines << (count == 1 ? MaterialTargetTexts::tr("%1 (1 body)").arg(name)
+                        : MaterialTargetTexts::tr("%1 (%2 bodies)").arg(name).arg(count));
   }
   return lines;
 }
@@ -123,32 +122,34 @@ MaterialReplacement replacedBy(const MaterialTargets& targets, const QString& ma
 
 QString askAssignText(const MaterialTargets& targets) {
   if (targets.mixed) {
-    return Texts::tr("The bodies of this component are made of different materials.");
+    return MaterialTargetTexts::tr("The bodies of this component are made of different materials.");
   }
-  return Texts::tr("A material binding drives bodies of this component.");
+  return MaterialTargetTexts::tr("A material binding drives bodies of this component.");
 }
 
 QString askAssignDetails(const MaterialTargets& targets, const QString& material, const QString& materialName) {
   const MaterialReplacement replaced = replacedBy(targets, material);
   const int all = static_cast<int>(targets.bodies.size());
   QStringList parts;
-  parts << Texts::tr("Now: %1.").arg(currentMaterialLines(targets).join(QStringLiteral(", ")));
+  parts << MaterialTargetTexts::tr("Now: %1.").arg(currentMaterialLines(targets).join(QStringLiteral(", ")));
   if (replaced.bodies > 0) {
     parts << (replaced.bodies == 1
-                  ? Texts::tr("Assigning %1 replaces the material of 1 of the %2 bodies.").arg(materialName).arg(all)
-                  : Texts::tr("Assigning %1 replaces the material of %2 of the %3 bodies.")
+                  ? MaterialTargetTexts::tr("Assigning %1 replaces the material of 1 of the %2 bodies.")
+                        .arg(materialName)
+                        .arg(all)
+                  : MaterialTargetTexts::tr("Assigning %1 replaces the material of %2 of the %3 bodies.")
                         .arg(materialName)
                         .arg(replaced.bodies)
                         .arg(all));
   }
   if (replaced.bindings > 0) {
-    parts << (replaced.bindings == 1 ? Texts::tr("It removes 1 material binding.")
-                                     : Texts::tr("It removes %1 material bindings.").arg(replaced.bindings));
+    parts << (replaced.bindings == 1 ? MaterialTargetTexts::tr("It removes 1 material binding.")
+                                     : MaterialTargetTexts::tr("It removes %1 material bindings.").arg(replaced.bindings));
   }
   if (replaced.hidden > 0) {
-    parts << Texts::tr("Hidden bodies are assigned too.");
+    parts << MaterialTargetTexts::tr("Hidden bodies are assigned too.");
   }
-  parts << Texts::tr("Choose Bodies… lets you pick which bodies get it.");
+  parts << MaterialTargetTexts::tr("Choose Bodies… lets you pick which bodies get it.");
   return parts.join(QLatin1Char('\n'));
 }
 

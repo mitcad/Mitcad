@@ -441,7 +441,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "center_reach": nullable("How much further every end of its center marks and centerlines added by hand reaches, paper mm, -100 to 100, added to each one's own; null: 0", "number"),
                 "letter_gap": nullable("How far its sections' letters stand behind their arrows on the cutting line, paper mm, 0 to 100; null: 1.5", "number"),
                 "sections_along_line": json!({"type": "boolean", "description": "New section views cut only along their line (bounded) unless the command says otherwise"}),
-                "drag_box": json!({"type": "boolean", "description": "Show Dimension Drag Box: a dimension dragged in the app shows its whole box as well as itself"})
+                "drag_box": json!({"type": "boolean", "description": "Show Dimension Drag Box: a dimension dragged in the app shows its whole box as well as itself"}),
+                "decimal_separator": json!({"type": "string", "enum": ["point", "comma"], "description": "Decimal Separator: the numbers the drawing writes (dimensions, tolerances, computed table cells, filled values) with a point (12.5) or a comma (12,5)"})
             },
             "required": ["drawing"],
             "examples": [{"cmd": "edit_drawing", "drawing": "D1", "name": "Bracket", "decimals": 1}, {"cmd": "edit_drawing", "drawing": "D1", "standard": "asme"}]
@@ -511,6 +512,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "cut": section_cut("What path makes (offset when left out)"),
                 "flip": flag(false, "A section seen the other way"),
                 "bounded": json!({"type": "boolean", "description": "A section limited to its line: only that stretch is cut and hatched, and its mark runs along it (a half section: from an outside edge to the symmetry axis); the whole plane, marked across the whole parent, when false; the drawing's sections_along_line when left out"}),
+                "section_type": json!({"type": "string", "enum": ["view", "cross_section"], "description": "A section view (what lies in the plane and behind it; when left out) or a cross-section (only what lies in the plane: the cut faces, hatched, and their outlines)"}),
+                "placement": json!({"type": "string", "enum": ["removed", "revolved"], "description": "A cross-section drawn as a view of its own (removed; when left out) or turned a quarter onto its line on the parent and drawn there at the parent's scale, without label or section line (revolved; makes it a cross-section when section_type is left out)"}),
                 "letter": text("A section's or a detail's letter; the next free one when left out"),
                 "hatch": json!({"type": "boolean", "description": "A section's cut faces hatched (on when left out)"}),
                 "center": p2("A detail's circle on its parent: its centre"),
@@ -555,6 +558,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "hatch": json!({"type": "boolean", "description": "A section's cut faces hatched"}),
                 "flip": flag(false, "A section seen the other way"),
                 "bounded": json!({"type": "boolean", "description": "A section limited to its line, or of the whole plane (one with its line on a parent)"}),
+                "section_type": json!({"type": "string", "enum": ["view", "cross_section"], "description": "A section view or a cross-section (only what lies in the plane); a section view is removed"}),
+                "placement": json!({"type": "string", "enum": ["removed", "revolved"], "description": "A cross-section removed (a view of its own beside its parent) or revolved onto its line on the parent (one with its line on a parent; makes it a cross-section when section_type is left out)"}),
                 "center": p2("A detail's circle: its centre"),
                 "radius": number("A detail's circle: its radius on the sheet, mm"),
                 "breaks": {"type": "array", "items": break_input(), "description": "The breaks, all of them (an empty list removes them)"},
@@ -663,7 +668,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "angle": {"type": "integer", "enum": [45, 135], "description": "A hatch's angle, degrees"},
                 "spacing": number("A hatch's spacing, paper mm, 0.5 to 20"),
                 "add_missing_balloons": flag(false, "Given alone on a parts list: a balloon on each of its rows that no balloon of its view shows (hidden ones count), placed as its balloons are and clear of every balloon's circle, in one undo step; the result lists their ids (balloons) and the rows left without one (unfilled: item and reason, no_edge, other_list or no_room)"),
-                "edge_break": described("An edge break symbol's type of edge and signed limits as a whole", "Edge break symbols on drawing views")
+                "edge_break": described("An edge break symbol's type of edge and signed limits as a whole", "Edge break symbols on drawing views"),
+                "arrows": json!({"type": ["string", "null"], "enum": ["inside", "outside", null], "description": "A linear, a diameter's or an angle's arrows inside pointing out or outside pointing in; null: Auto, outside where the line or the circle is too small for two arrows"})
             },
             "required": ["drawing", "annotation"],
             "examples": [

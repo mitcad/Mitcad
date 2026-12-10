@@ -154,7 +154,7 @@ fn records() -> Value {
          "geometry": {"DC": 12, "LCF": 6, "LB": 30, "NOF": 2, "TA": 45, "tip-diameter": 0.2},
          "post-process": {"number": 0}},
         {"type": "tapered mill", "unit": "inches", "description": "1 degree taper",
-         "geometry": {"DC": 0.0625, "TA": 1}},
+         "geometry": {"DC": 0.0625, "TA": 1, "LCF": 0.5}},
         {"type": "holder", "description": "Set screw holder"},
         {"type": "turning general", "description": "CNMG insert"}
     ]})
@@ -166,7 +166,7 @@ fn records() -> Value {
 fn a_tool_library_reads_into_milling_tools_in_millimetres() {
     let file = read_tool_file(records().to_string().as_bytes(), "shop").unwrap();
     assert_eq!(file.kind, "library");
-    assert_eq!(file.tools.len(), 3, "{:?}", file.tools);
+    assert_eq!(file.tools.len(), 4, "{:?}", file.tools);
     let flat = &file.tools[0];
     assert_eq!(flat.number, 1);
     assert_eq!(flat.shape, ToolKind::Flat);
@@ -195,23 +195,105 @@ fn a_tool_library_reads_into_milling_tools_in_millimetres() {
             tip_diameter: 0.2
         }
     );
-    let reasons: Vec<&str> = file.skipped.iter().map(|s| s.reason.as_str()).collect();
-    assert_eq!(reasons.len(), 3);
-    assert!(
-        reasons[0].starts_with("it is a tapered mill"),
-        "{reasons:?}"
-    );
-    assert_eq!(reasons[1], "it is a holder, not a cutting tool");
+    // A tapered mill: the file's diameter is the tip's, MitCad's the top
+    // of the flutes (1/16" + 2 × 1/2" × tan 1°).
+    let tapered = &file.tools[3];
     assert_eq!(
-        reasons[2],
+        tapered.shape,
+        ToolKind::Tapered {
+            taper_angle: 1.0,
+            tip: TaperTip::Flat,
+            tip_diameter: 1.5875
+        }
+    );
+    assert_eq!(tapered.diameter, 2.0309);
+    let reasons: Vec<&str> = file.skipped.iter().map(|s| s.reason.as_str()).collect();
+    assert_eq!(reasons.len(), 2);
+    assert_eq!(reasons[0], "it is a holder, not a cutting tool");
+    assert_eq!(
+        reasons[1],
         "it is a lathe tool: add it to a lathe with Add Tool…"
     );
 
-    // Onto the router (1 and 2 taken): 3, 4 and 5.
+    // Onto the router (1 and 2 taken): 3, 4, 5 and 6.
     let mut target = router();
     let (placed, _) = place_tools(&mut target, file.tools, &[]);
     let moves: Vec<(u32, u32)> = placed.iter().map(|p| (p.from, p.to)).collect();
-    assert_eq!(moves, [(1, 3), (1, 4), (0, 5)]);
+    assert_eq!(moves, [(1, 3), (1, 4), (0, 5), (0, 6)]);
+}
+
+/// Face, slot and lollipop mills, spot drills, taps, thread mills,
+/// reamers and probes come in as their own kinds, never as end mills or
+/// drills an operation would plunge; what MitCad cannot read is said.
+#[test]
+fn library_file_kinds_come_in_as_their_own_kinds() {
+    let record = |kind: &str, geometry: Value| json!({"type": kind, "unit": "millimeters", "description": kind, "geometry": geometry});
+    let library = json!({"version": 14, "data": [
+        record("face mill", json!({"DC": 50, "LCF": 6, "LB": 40, "RE": 0.8})),
+        record("slot mill", json!({"DC": 20, "LCF": 6, "LB": 40, "SFDM": 10})),
+        record("lollipop mill", json!({"DC": 8, "LCF": 8, "LB": 40, "SFDM": 6})),
+        record("spot drill", json!({"DC": 10, "LCF": 10, "LB": 40})),
+        record("tap right hand", json!({"DC": 10, "LCF": 20, "LB": 40, "TP": 1.5})),
+        record("tap left hand", json!({"DC": 10, "LCF": 20, "LB": 40, "TP": 1.5})),
+        record("thread mill", json!({"DC": 8, "LCF": 12, "LB": 40, "TP": 1.25})),
+        record("reamer", json!({"DC": 6, "LCF": 20, "LB": 40})),
+        record("probe", json!({"DC": 4, "LCF": 30, "LB": 50})),
+        record("tapered mill", json!({"DC": 2, "RE": 1, "TA": 2, "LCF": 15, "LB": 40})),
+        record("tap right hand", json!({"DC": 10, "LCF": 20, "LB": 40})),
+        record("counter bore", json!({"DC": 11, "LCF": 8, "LB": 40})),
+        record("tapered mill", json!({"DC": 2, "RE": 0.5, "TA": 2, "LCF": 15})),
+        record("tapered mill", json!({"DC": 2, "TA": 2}))
+    ]});
+    let file = read_tool_file(library.to_string().as_bytes(), "shop").unwrap();
+    let kinds: Vec<&ToolKind> = file.tools.iter().map(|t| &t.shape).collect();
+    assert_eq!(
+        kinds,
+        [
+            &ToolKind::FaceMill { corner_radius: 0.8 },
+            &ToolKind::SlotMill { corner_radius: 0.0 },
+            &ToolKind::Lollipop,
+            &ToolKind::SpotDrill { point_angle: 90.0 },
+            &ToolKind::Tap {
+                pitch: 1.5,
+                left_hand: false,
+                forming: false,
+                tap_drill: None
+            },
+            &ToolKind::Tap {
+                pitch: 1.5,
+                left_hand: true,
+                forming: false,
+                tap_drill: None
+            },
+            &ToolKind::ThreadMill {
+                angle: 60.0,
+                pitch: Some(1.25)
+            },
+            &ToolKind::Reamer,
+            &ToolKind::Probe,
+            &ToolKind::Tapered {
+                taper_angle: 2.0,
+                tip: TaperTip::Ball,
+                tip_diameter: 2.0
+            },
+        ]
+    );
+    // None of the face, slot or lollipop mills is cut with yet.
+    for t in &file.tools[..3] {
+        let mut t = t.clone();
+        t.number = 1;
+        assert!(t.engine().is_err(), "{:?}", t.shape);
+    }
+    let reasons: Vec<&str> = file.skipped.iter().map(|s| s.reason.as_str()).collect();
+    assert_eq!(
+        reasons,
+        [
+            "it is a tap without its pitch",
+            "it is a counterbore, and its pilot's size is not in the file: add it with Add Tool…",
+            "it is a tapered mill with a corner radius, which MitCad does not have",
+            "it is a tapered mill without its flute length",
+        ]
+    );
 }
 
 /// A `.tools` file is a zip holding the records.
@@ -220,7 +302,7 @@ fn a_tools_archive_holds_the_records() {
     let bytes = records().to_string().into_bytes();
     let zip = mitcad_zip::stored_zip(&[("tools.json", bytes.as_slice())]);
     let file = read_tool_file(&zip, "shop").unwrap();
-    assert_eq!(file.tools.len(), 3);
+    assert_eq!(file.tools.len(), 4);
     assert_eq!(
         read_tool_file(b"{}", "x").unwrap_err(),
         "The file is neither a tools file, a machine file nor a tool library."

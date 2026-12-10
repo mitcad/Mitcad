@@ -476,6 +476,13 @@ vcpkg_from_github(
         3879-brepoffset-outward-offset-of-a-closed-chamfer-band-at-a-sides-seam.patch
         3711-chfi3d-end-across-a-tangent-seam-of-the-end-faces.patch
         3965-chfi3d-consumed-short-edge-beside-a-contact-starting-outside-the-face.patch
+        3983-chfi3d-consumed-short-edge-whose-neighbours-traces-cross-outside-the-face.patch
+        3972-chfi3d-chamfer-free-end-at-a-cut-breaking-its-loop.patch
+        3818-bopalgo-removefeatures-trims-and-retry-stopped-by-a-user-break.patch
+        3739-chfi3d-seam-and-notch-edge-as-one-boundary-at-a-pieces-end.patch
+        3991-brepoffset-thick-solid-faces-put-aside.patch
+        3898-geomfill-gordon-rational-network-with-polynomial-curves-and-unequal-contact-weights.patch
+        3765-chfi3d-contour-stops-where-its-faces-meet-again-tangent.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

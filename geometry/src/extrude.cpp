@@ -78,6 +78,21 @@ void check_side(const ExtrudeSide& side, bool two) {
   if (std::abs(side.taper) > kMaxTaper) {
     throw std::invalid_argument("the taper angle must be between -85 and 85 degrees");
   }
+  // Each wall's own angle (Taper Edges, mitcad#3910), as the side's.
+  if (side.walls) {
+    for (const WallTaper& wall : *side.walls) {
+      detail::require_finite("taper angle", wall.taper);
+      if (std::abs(wall.taper) > kMaxTaper) {
+        throw std::invalid_argument("the taper angle must be between -85 and 85 degrees");
+      }
+    }
+  }
+}
+
+// The walls of a side leaned one by one (mitcad#3910); null for all walls
+// by the side's taper.
+const WallTapers* walls_of(const ExtrudeSide& side) {
+  return side.walls ? &*side.walls : nullptr;
 }
 
 bool same_wall(const std::optional<ThinWall>& a, const std::optional<ThinWall>& b) {
@@ -146,9 +161,11 @@ bool turns_to_target(const ExtrudeFeatureSpec& spec) {
 // distance times the cosine c of the direction's angle to the normal, the
 // taper's tangent over c) sheared along the direction: the shear keeps the
 // profile's plane and moves every plane parallel to it within itself, so
-// the planes and cones of the straight taper stay planes and cones.
+// the planes and cones of the straight taper stay planes and cones. With
+// `walls` (mitcad#3910) each listed wall's angle is turned so, the other
+// walls left straight.
 ShapePtr oblique_taper(const detail::SweepFace& face, double distance, double taper, const gp_Dir& along,
-                       const NameList& near, const NameList& far) {
+                       const NameList& near, const NameList& far, const WallTapers* walls) {
   const gp_Pln neutral = BRepAdaptor_Surface(face.face).Plane();
   gp_Dir normal = neutral.Axis().Direction();
   if (normal.Dot(along) < 0.0) {
@@ -158,7 +175,16 @@ ShapePtr oblique_taper(const detail::SweepFace& face, double distance, double ta
   const ShapePtr straight = detail::named_prism(face, gp_Vec(normal) * (distance * c), near, far);
   NameList caps = near;
   caps.insert(caps.end(), far.begin(), far.end());
-  const ShapePtr upright = detail::tapered(*straight, neutral, normal, std::atan(std::tan(taper) / c), caps);
+  ShapePtr upright;
+  if (walls) {
+    WallTapers upright_walls = *walls;
+    for (WallTaper& wall : upright_walls) {
+      wall.taper = std::atan(std::tan(wall.taper) / c);
+    }
+    upright = detail::tapered_walls(*straight, neutral, normal, upright_walls, caps);
+  } else {
+    upright = detail::tapered(*straight, neutral, normal, std::atan(std::tan(taper) / c), caps);
+  }
   // x -> x + ((x - o) . n) (along / c - n), o on the profile's plane.
   const gp_XYZ shift = along.XYZ() / c - normal.XYZ();
   const gp_XYZ n = normal.XYZ();
@@ -192,9 +218,9 @@ ShapePtr parallel_side(const std::string& feature, const detail::SweepFace& face
                        const ExtrudeSide& side, const gp_Dir& along, const NameList& near,
                        const NameList& far) {
   if (!side.target) {
-    return detail::distance_side(face, side.distance, side.taper, along, near, far);
+    return detail::distance_side(face, side.distance, side.taper, along, near, far, walls_of(side));
   }
-  return detail::target_side(feature, face, *side.target, side.taper, along, near, far);
+  return detail::target_side(feature, face, *side.target, side.taper, along, near, far, walls_of(side));
 }
 
 // One side swept from a start plane that is not parallel to the sketch: the
@@ -353,28 +379,42 @@ ShapePtr joined(const std::vector<ShapePtr>& parts) {
 
 namespace detail {
 
+bool leans(double taper, const WallTapers* walls) {
+  if (!walls) {
+    return taper != 0.0;
+  }
+  return std::any_of(walls->begin(), walls->end(), [](const WallTaper& wall) { return wall.taper != 0.0; });
+}
+
 ShapePtr distance_side(const SweepFace& face, double distance, double taper, const gp_Dir& along,
-                       const NameList& near, const NameList& far) {
+                       const NameList& near, const NameList& far, const WallTapers* walls) {
+  const bool leaned = leans(taper, walls);
+  // (A face of a side that leans nothing may be curved: its plane is not
+  // asked for.)
+  if (!leaned) {
+    return named_prism(face, gp_Vec(along) * distance, near, far);
+  }
   const gp_Pln neutral = BRepAdaptor_Surface(face.face).Plane();
   // A taper along a direction off the face's normal (mitcad#539).
-  if (taper != 0.0 && std::abs(std::abs(neutral.Axis().Direction().Dot(along)) - 1.0) > 1.0e-12) {
-    return oblique_taper(face, distance, taper, along, near, far);
+  if (std::abs(std::abs(neutral.Axis().Direction().Dot(along)) - 1.0) > 1.0e-12) {
+    return oblique_taper(face, distance, taper, along, near, far, walls);
   }
   const ShapePtr solid = named_prism(face, gp_Vec(along) * distance, near, far);
-  if (taper == 0.0) {
-    return solid;
-  }
   NameList caps = near;
   caps.insert(caps.end(), far.begin(), far.end());
+  // Only the walls of Taper Edges' picks (mitcad#3910).
+  if (walls) {
+    return tapered_walls(*solid, neutral, along, *walls, caps);
+  }
   return tapered(*solid, neutral, along, taper, caps);
 }
 
 ShapePtr target_side(const std::string& feature, const SweepFace& face, const Target& target, double taper,
-                     const gp_Dir& along, const NameList& near, const NameList& far) {
+                     const gp_Dir& along, const NameList& near, const NameList& far, const WallTapers* walls) {
   // Only a tapered side needs the face's plane: an untapered face may be
   // curved (a body face along a direction, mitcad#2033).
   std::optional<gp_Pln> neutral;
-  if (taper != 0.0) {
+  if (leans(taper, walls)) {
     neutral = BRepAdaptor_Surface(face.face).Plane();
     // A taper along a direction off the sketch normal (mitcad#539).
     if (std::abs(std::abs(neutral->Axis().Direction().Dot(along)) - 1.0) > 1.0e-12) {
@@ -388,7 +428,9 @@ ShapePtr target_side(const std::string& feature, const SweepFace& face, const Ta
   if (neutral) {
     NameList caps = near;
     caps.push_back(unreached);
-    solid = tapered(*solid, *neutral, along, taper, caps);
+    // Only the walls of Taper Edges' picks (mitcad#3910).
+    solid = walls ? tapered_walls(*solid, *neutral, along, *walls, caps)
+                  : tapered(*solid, *neutral, along, taper, caps);
   }
   const TopoDS_Shape tool = target_tool(target, along, bounds_of(solid->occt()));
   return trimmed(*solid, target, tool, along, near.front(), far, unreached, true);
@@ -459,7 +501,9 @@ ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
         oblique = plane;
       }
     }
-    const bool taper = spec.side1.taper != 0.0 || (two && spec.side2->taper != 0.0);
+    // (Each wall's own angle too, Taper Edges: mitcad#3910.)
+    const bool taper = detail::leans(spec.side1.taper, walls_of(spec.side1)) ||
+                       (two && detail::leans(spec.side2->taper, walls_of(*spec.side2)));
     if (oblique && taper) {
       throw std::invalid_argument("a tapered extrusion needs a start plane parallel to the sketch");
     }

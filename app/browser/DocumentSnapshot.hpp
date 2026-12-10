@@ -245,6 +245,13 @@ struct DocumentSnapshot {
     // `components` query's `color`): 0 to 7, -1 for the automatic one
     // (ComponentColors.hpp).
     int color = -1;
+    // Its design policy (mitcad#4042, the `components` query's `policy`):
+    // whether the answer had one, its preset ("hybrid", "part",
+    // "assembly"; empty for settings that are no preset) and the settings
+    // it does not allow, by their keys in the model's order.
+    bool policyKnown = false;
+    QString policyPreset;
+    QStringList policyOff;
   };
   struct Body {
     QString uid;
@@ -401,6 +408,11 @@ struct DocumentSnapshot {
   // operation's setup).
   QJsonArray camSetups;
   QJsonArray camMachines;
+  // The design's tools whose machine's crib has other values (Tool
+  // Library…'s "crib changed"), by machine id: set by the window, which
+  // reads the crib files only when the design's machines change or a
+  // library window closes, not on every edit.
+  QHash<QString, QList<int>> camCribChanged;
   QJsonObject camSetup(int id) const;
   QJsonObject camOperation(int id, QJsonObject* setup = nullptr) const;
   // Saved in the document (P9): the root's Origin folder shown, and what
@@ -457,7 +469,9 @@ struct DocumentSnapshot {
   // leaves a hidden Bodies folder's bodies out of the `instances` query
   // itself, the application leaves a hidden Annotations folder's
   // annotations out of the view (annotationsShown).
-  enum class Folder { Bodies, Sketches, Construction, Annotations };
+  // Origins (mitcad#3997): a component's origin and joint origins (a
+  // library component's mount frames), hidden for it alone.
+  enum class Folder { Bodies, Sketches, Construction, Annotations, Origins };
   // The folders hidden, by component uid; a component with none hidden has
   // no entry.
   QHash<QString, QVector<Folder>> hiddenFolders;
@@ -466,7 +480,7 @@ struct DocumentSnapshot {
     return !hiddenFolders.value(component).contains(folder);
   }
   // The model's name of a folder: bodies, sketches, construction,
-  // annotations.
+  // annotations, origins.
   static QString folderKey(Folder folder);
   // Whether the root's Annotations folder is shown by its eye (mitcad#2041):
   // hidden, the view draws none of the design's annotations and none can be

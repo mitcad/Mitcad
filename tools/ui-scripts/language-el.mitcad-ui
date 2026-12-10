@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Greek ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: el [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Αρχική Στερεά Επιφάνειες 'Εξαρτήματα φύλλου' Συναρμολόγηση Κατασκευή 'Εκτύπωση 3D' Λέιζερ CNC Διαχείριση
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Ρυθμίσεις$'
+qt-choice preferencesLanguage 'Ελληνικά'
+expect-widget-property preferencesLanguage currentText 'Ελληνικά'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Ρυθμίσεις$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error μια λειτουργία δεν υπάρχει$' 10

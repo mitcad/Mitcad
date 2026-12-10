@@ -12,6 +12,12 @@
 //! In files and commands a single set without faces or a reference face is
 //! written with `edges`, `size` and `flip` next to `body`; the general form
 //! lists `sets`.
+//!
+//! The vertex form (mitcad#3943) lists `vertices` instead: corners of the
+//! body cut off, each by the triangle through the points at its distances
+//! along its three edges (one `distance` for all three, or `distances` by
+//! edge), the rest of those edges left sharp. A chamfer is of one form:
+//! the vertex form has no edges, sets, size, flip or corner type.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -22,10 +28,16 @@ use super::{
 };
 use crate::ids::{BodyUid, FeatureUid};
 // The corner type is the kernel's input (mitcad#777).
+use super::fillet::{
+    SetbackDef, add_setback_references, check_setback_distance, check_setback_vertices,
+    map_setbacks, setbacks_on,
+};
 pub use crate::kernel::ChamferCorner;
-use crate::kernel::{Chamfer, ChamferSize, Kernel};
+use crate::kernel::{
+    Chamfer, ChamferSize, CornerSetback, Kernel, VertexChamfer, VertexChamferDistances,
+};
 use crate::parameters::ParamId;
-use crate::topo::{EdgeName, FaceName};
+use crate::topo::{EdgeName, FaceName, VertexName};
 
 /// Distances in millimetres, the angle in radians.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,8 +74,95 @@ pub struct ChamferSetDef<P = ParamId> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChamferDef<P = ParamId> {
     pub body: BodyUid,
+    /// The edge sets; empty in the vertex form.
     pub sets: Vec<ChamferSetDef<P>>,
     pub corner: ChamferCorner,
+    /// Setback Corners (mitcad#3952): with blend corners, the setback
+    /// asked for at listed vertices of the body in place of the worked-out
+    /// one there. Empty: every corner worked out, as before the list.
+    pub setbacks: Vec<SetbackDef<P>>,
+    /// The vertex form's corners (mitcad#3943); empty in the edge form.
+    pub vertices: Vec<ChamferVertexDef<P>>,
+}
+
+/// One edge of a vertex chamfer's corner with its distance from the vertex
+/// (mitcad#3943).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChamferEdgeDistanceDef<P = ParamId> {
+    pub edge: EdgeName,
+    pub distance: P,
+}
+
+/// How far a vertex chamfer's corner reaches along its edges.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChamferVertexSizeDef<P = ParamId> {
+    /// Equal Distance: one distance along each of the vertex's three edges.
+    Equal(P),
+    /// Three Distances: each of the vertex's three edges with its own.
+    Edges(Vec<ChamferEdgeDistanceDef<P>>),
+}
+
+/// A corner of a vertex chamfer (mitcad#3943): `{"vertex", "distance"}` or
+/// `{"vertex", "distances": [{"edge", "distance"}, …]}`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChamferVertexDef<P = ParamId> {
+    pub vertex: VertexName,
+    pub size: ChamferVertexSizeDef<P>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(bound(deserialize = "P: Deserialize<'de>"))]
+struct ChamferVertexForm<P> {
+    vertex: VertexName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    distance: Option<P>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    distances: Option<Vec<ChamferEdgeDistanceDef<P>>>,
+}
+
+#[derive(Serialize)]
+struct ChamferVertexFormRef<'a, P> {
+    vertex: &'a VertexName,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    distance: Option<&'a P>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    distances: Option<&'a [ChamferEdgeDistanceDef<P>]>,
+}
+
+impl<P: Serialize> Serialize for ChamferVertexDef<P> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (distance, distances) = match &self.size {
+            ChamferVertexSizeDef::Equal(distance) => (Some(distance), None),
+            ChamferVertexSizeDef::Edges(edges) => (None, Some(edges.as_slice())),
+        };
+        ChamferVertexFormRef {
+            vertex: &self.vertex,
+            distance,
+            distances,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de, P: Deserialize<'de>> Deserialize<'de> for ChamferVertexDef<P> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let form = ChamferVertexForm::<P>::deserialize(deserializer)?;
+        let size = match (form.distance, form.distances) {
+            (Some(distance), None) => ChamferVertexSizeDef::Equal(distance),
+            (None, Some(edges)) => ChamferVertexSizeDef::Edges(edges),
+            _ => {
+                return Err(serde::de::Error::custom(
+                    "a vertex of a chamfer has either `distance` or `distances`",
+                ));
+            }
+        };
+        Ok(Self {
+            vertex: form.vertex,
+            size,
+        })
+    }
 }
 
 fn yes() -> bool {
@@ -79,22 +178,28 @@ fn is_chamfer_corner(value: &ChamferCorner) -> bool {
 }
 
 /// The file and command form: `edges`, `size` and `flip` for one plain set,
-/// or `sets`.
-#[derive(Serialize, Deserialize)]
+/// or `sets`, or `vertices` (the vertex form, mitcad#3943).
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(bound(deserialize = "P: Deserialize<'de>"))]
 struct ChamferForm<P> {
     body: BodyUid,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     edges: Option<Vec<EdgeName>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     size: Option<ChamferSizeDef<P>>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    flip: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    // Options, so that the vertex form can refuse them even when they say
+    // what their absence says.
+    #[serde(default)]
+    flip: Option<bool>,
+    #[serde(default)]
     sets: Option<Vec<ChamferSetDef<P>>>,
-    #[serde(default, skip_serializing_if = "is_chamfer_corner")]
-    corner: ChamferCorner,
+    #[serde(default)]
+    corner: Option<ChamferCorner>,
+    #[serde(default)]
+    setbacks: Option<Vec<SetbackDef<P>>>,
+    #[serde(default)]
+    vertices: Option<Vec<ChamferVertexDef<P>>>,
 }
 
 #[derive(Serialize)]
@@ -110,10 +215,28 @@ struct ChamferFormRef<'a, P> {
     sets: Option<&'a [ChamferSetDef<P>]>,
     #[serde(skip_serializing_if = "is_chamfer_corner")]
     corner: ChamferCorner,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    setbacks: &'a [SetbackDef<P>],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vertices: Option<&'a [ChamferVertexDef<P>]>,
 }
 
 impl<P: Serialize> Serialize for ChamferDef<P> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if !self.vertices.is_empty() {
+            // The vertex form: the body and its corners only.
+            return ChamferFormRef {
+                body: &self.body,
+                edges: None,
+                size: None,
+                flip: false,
+                sets: None,
+                corner: ChamferCorner::Chamfer,
+                setbacks: &[],
+                vertices: Some(self.vertices.as_slice()),
+            }
+            .serialize(serializer);
+        }
         let plain = match self.sets.as_slice() {
             [set]
                 if set.faces.is_empty()
@@ -132,6 +255,8 @@ impl<P: Serialize> Serialize for ChamferDef<P> {
             flip: plain.is_some_and(|set| set.flip),
             sets: plain.is_none().then_some(self.sets.as_slice()),
             corner: self.corner,
+            setbacks: &self.setbacks,
+            vertices: None,
         };
         form.serialize(serializer)
     }
@@ -140,6 +265,39 @@ impl<P: Serialize> Serialize for ChamferDef<P> {
 impl<'de, P: Deserialize<'de>> Deserialize<'de> for ChamferDef<P> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let form = ChamferForm::<P>::deserialize(deserializer)?;
+        if let Some(vertices) = form.vertices {
+            // The vertex form (mitcad#3943): nothing of the edge form.
+            let mixed: Vec<&str> = [
+                ("edges", form.edges.is_some()),
+                ("size", form.size.is_some()),
+                ("flip", form.flip.is_some()),
+                ("sets", form.sets.is_some()),
+                ("corner", form.corner.is_some()),
+                ("setbacks", form.setbacks.is_some()),
+            ]
+            .into_iter()
+            .filter_map(|(field, given)| given.then_some(field))
+            .collect();
+            if !mixed.is_empty() {
+                return Err(serde::de::Error::custom(format!(
+                    "a chamfer of `vertices` has no `{}`",
+                    mixed.join("`, `")
+                )));
+            }
+            if vertices.is_empty() {
+                return Err(serde::de::Error::custom(
+                    "a chamfer's `vertices` lists at least one vertex",
+                ));
+            }
+            return Ok(Self {
+                body: form.body,
+                sets: Vec::new(),
+                corner: ChamferCorner::Chamfer,
+                setbacks: Vec::new(),
+                vertices,
+            });
+        }
+        let flip = form.flip.unwrap_or(false);
         let sets = match (form.edges, form.size, form.sets) {
             (Some(edges), Some(size), None) => vec![ChamferSetDef {
                 edges,
@@ -147,20 +305,22 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for ChamferDef<P> {
                 all_edges: false,
                 size,
                 reference_face: None,
-                flip: form.flip,
+                flip,
                 tangent_chain: true,
             }],
-            (None, None, Some(sets)) if !form.flip => sets,
+            (None, None, Some(sets)) if !flip => sets,
             _ => {
                 return Err(serde::de::Error::custom(
-                    "a chamfer has either `edges`, `size` and `flip` or `sets`",
+                    "a chamfer has either `edges`, `size` and `flip`, `sets` or `vertices`",
                 ));
             }
         };
         Ok(Self {
             body: form.body,
             sets,
-            corner: form.corner,
+            corner: form.corner.unwrap_or_default(),
+            setbacks: form.setbacks.unwrap_or_default(),
+            vertices: Vec::new(),
         })
     }
 }
@@ -170,7 +330,9 @@ impl<P> ChamferDef<P> {
     pub const BASE_NAME: &'static str = "Chamfer";
 
     /// Slots: `size.distance` (...) for the first set, `sets[i].size.distance`
-    /// for the others.
+    /// for the others, then `setbacks[i].distance` (mitcad#3952); in the
+    /// vertex form `vertices[i].distance` and
+    /// `vertices[i].distances[k].distance` (mitcad#3943).
     // Written by hand: each set and size kind has slots of its own (above).
     pub fn map_params<Q, E>(
         &self,
@@ -212,10 +374,46 @@ impl<P> ChamferDef<P> {
                 tangent_chain: set.tangent_chain,
             });
         }
+        let mut vertices = Vec::with_capacity(self.vertices.len());
+        for (i, corner) in self.vertices.iter().enumerate() {
+            let size = match &corner.size {
+                ChamferVertexSizeDef::Equal(distance) => {
+                    ChamferVertexSizeDef::Equal(f(&format!("vertices[{i}].distance"), distance)?)
+                }
+                ChamferVertexSizeDef::Edges(edges) => {
+                    let mut mapped = Vec::with_capacity(edges.len());
+                    for (k, edge) in edges.iter().enumerate() {
+                        mapped.push(ChamferEdgeDistanceDef {
+                            edge: edge.edge.clone(),
+                            distance: f(
+                                &format!("vertices[{i}].distances[{k}].distance"),
+                                &edge.distance,
+                            )?,
+                        });
+                    }
+                    ChamferVertexSizeDef::Edges(mapped)
+                }
+            };
+            vertices.push(ChamferVertexDef {
+                vertex: corner.vertex.clone(),
+                size,
+            });
+        }
         Ok(ChamferDef {
             body: self.body,
             sets,
             corner: self.corner,
+            setbacks: map_setbacks(&self.setbacks, f)?,
+            vertices,
+        })
+    }
+
+    /// The distances of the vertex form's corners, each corner's in its
+    /// order.
+    fn vertex_distances(&self) -> impl Iterator<Item = &P> {
+        self.vertices.iter().flat_map(|corner| match &corner.size {
+            ChamferVertexSizeDef::Equal(distance) => vec![distance],
+            ChamferVertexSizeDef::Edges(edges) => edges.iter().map(|edge| &edge.distance).collect(),
         })
     }
 }
@@ -239,14 +437,35 @@ impl FeatureInfo for ChamferDef {
             add_faces(&mut references, &set.faces);
             add_faces(&mut references, &set.reference_face);
         }
+        add_setback_references(&mut references, &self.setbacks);
+        for corner in &self.vertices {
+            for face in corner.vertex.faces() {
+                references.features.extend(face.features());
+            }
+            if let ChamferVertexSizeDef::Edges(edges) = &corner.size {
+                references.edges(edges.iter().map(|edge| &edge.edge));
+            }
+        }
         references
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         ctx.body(self.body)?;
+        if !self.vertices.is_empty() {
+            return self.check_vertices(ctx);
+        }
         if self.sets.is_empty() {
             return Err("no edges selected".to_owned());
         }
+        // Setback Corners (mitcad#3952): of blend corners only, each
+        // vertex once.
+        if !self.setbacks.is_empty() && self.corner != ChamferCorner::Blend {
+            return Err(
+                "the chamfer sets no corner back: listed setbacks need the Blend corner type"
+                    .to_owned(),
+            );
+        }
+        check_setback_vertices(&self.setbacks)?;
         for (i, set) in self.sets.iter().enumerate() {
             let at = |e: String| {
                 if self.sets.len() > 1 {
@@ -283,6 +502,14 @@ impl FeatureInfo for ChamferDef {
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
+        for id in self.vertex_distances() {
+            let v = value(*id);
+            if !(v.is_finite() && v > 0.0) {
+                return Err(format!(
+                    "a vertex chamfer's distance must be a length greater than zero, got {v}"
+                ));
+            }
+        }
         let positive = |id: ParamId| {
             let v = value(id);
             if v > 0.0 {
@@ -305,12 +532,24 @@ impl FeatureInfo for ChamferDef {
                 }
             }
         }
+        for setback in &self.setbacks {
+            check_setback_distance(value(setback.distance))?;
+        }
         Ok(())
     }
 }
 
 impl<K: Kernel> Evaluate<K> for ChamferDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        if !self.vertices.is_empty() {
+            let shape = ctx.surface_body(self.body)?;
+            let uid = ctx.uid;
+            let cut = self.cut_corners(ctx, uid, &shape)?;
+            return Ok(FeatureOutput {
+                changes: vec![BodyChange::Set(self.body, cut)],
+                ..FeatureOutput::default()
+            });
+        }
         let sizes = self.sizes(ctx)?;
         let shape = ctx.surface_body(self.body)?;
         // The names the kernel gets: a face or edge a sketch change renamed
@@ -327,6 +566,8 @@ impl<K: Kernel> Evaluate<K> for ChamferDef {
                 set.reference_face = Some(ctx.face_on(self.body, &shape, face)?);
             }
         }
+        // The setbacks asked for at listed corners (mitcad#3952).
+        let setbacks = setbacks_on(ctx, &shape, &self.setbacks)?;
         // The picked edges where they were, for the timeline (mitcad#957).
         let inputs = super::inputs::picked_edges(
             ctx.kernel,
@@ -338,7 +579,8 @@ impl<K: Kernel> Evaluate<K> for ChamferDef {
         );
         // Corners of a sheet beside a bend (mitcad#1765) are bevelled as
         // Corner Chamfer bevels them, so that the body stays a sheet.
-        if let Some(edges) = found.sheet_corners(&sizes)
+        if setbacks.is_empty()
+            && let Some(edges) = found.sheet_corners(&sizes)
             && let Some(mut output) =
                 crate::sheet::folded::dressup_corners(ctx, self.body, &shape, &edges)?
         {
@@ -346,7 +588,7 @@ impl<K: Kernel> Evaluate<K> for ChamferDef {
             return Ok(output);
         }
         let uid = ctx.uid;
-        let bevelled = found.apply(ctx, uid, &shape, sizes)?;
+        let bevelled = found.apply(ctx, uid, &shape, sizes, &setbacks, true)?;
         Ok(FeatureOutput {
             changes: vec![BodyChange::Set(self.body, bevelled)],
             inputs,
@@ -365,8 +607,102 @@ impl ChamferDef {
         feature: FeatureUid,
         shape: &K::Shape,
     ) -> Result<K::Shape, String> {
+        if !self.vertices.is_empty() {
+            return self.cut_corners(ctx, feature, shape);
+        }
         let sizes = self.sizes(ctx)?;
-        self.apply(ctx, feature, shape, sizes)
+        let setbacks = setbacks_on(ctx, shape, &self.setbacks)?;
+        self.apply(ctx, feature, shape, sizes, &setbacks, false)
+    }
+
+    /// The vertex form's checks that need no geometry (mitcad#3943): no
+    /// edge sets beside it, each vertex once and of features before this
+    /// one, Three Distances naming three different edges.
+    fn check_vertices(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        use crate::notice::{NoticePlace, placed};
+        // Setbacks (mitcad#3952) belong to the edge sets' blend corners.
+        if !self.sets.is_empty() || !self.setbacks.is_empty() {
+            return Err("a chamfer has either edge sets or vertices, not both".to_owned());
+        }
+        for (i, corner) in self.vertices.iter().enumerate() {
+            let vertex = corner.vertex.to_string();
+            if self.vertices[..i].iter().any(|c| c.vertex == corner.vertex) {
+                return Err(placed(
+                    "a vertex is listed twice",
+                    NoticePlace::vertex(vertex.clone()),
+                    format!("vertex {vertex} is listed twice"),
+                ));
+            }
+            for feature in corner.vertex.faces().iter().flat_map(FaceName::features) {
+                ctx.feature(feature).map_err(|e| {
+                    crate::notice::about_place(NoticePlace::vertex(vertex.clone()), &e)
+                })?;
+            }
+            if let ChamferVertexSizeDef::Edges(edges) = &corner.size {
+                if edges.len() != 3 {
+                    return Err(placed(
+                        "Three Distances needs one distance for each of the vertex's three edges",
+                        NoticePlace::vertex(vertex.clone()),
+                        format!(
+                            "vertices[{i}] lists {} distances; vertex {vertex} has three edges",
+                            edges.len()
+                        ),
+                    ));
+                }
+                let names: Vec<EdgeName> = edges.iter().map(|edge| edge.edge.clone()).collect();
+                ctx.edges(&names)
+                    .map_err(|e| format!("vertices[{i}].distances: {e}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Cuts the vertex form's corners off `shape`, the new faces named
+    /// after `feature` (mitcad#3943).
+    fn cut_corners<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        shape: &K::Shape,
+    ) -> Result<K::Shape, String> {
+        // The names the kernel gets: a vertex or edge a sketch change
+        // renamed is found again (mitcad#272), and every value read first.
+        enum Found {
+            Equal(f64),
+            Edges(Vec<(EdgeName, f64)>),
+        }
+        let mut found: Vec<(VertexName, Found)> = Vec::with_capacity(self.vertices.len());
+        for corner in &self.vertices {
+            let vertex = ctx.vertex_on(shape, &corner.vertex)?;
+            let size = match &corner.size {
+                ChamferVertexSizeDef::Equal(distance) => Found::Equal(ctx.positive(*distance)?),
+                ChamferVertexSizeDef::Edges(edges) => {
+                    let mut by_edge = Vec::with_capacity(edges.len());
+                    for edge in edges {
+                        let name = ctx.edge_on(self.body, shape, &edge.edge)?;
+                        by_edge.push((name, ctx.positive(edge.distance)?));
+                    }
+                    Found::Edges(by_edge)
+                }
+            };
+            found.push((vertex, size));
+        }
+        let corners: Vec<VertexChamfer<'_>> = found
+            .iter()
+            .map(|(vertex, size)| VertexChamfer {
+                vertex,
+                distances: match size {
+                    Found::Equal(distance) => VertexChamferDistances::Equal(*distance),
+                    Found::Edges(edges) => VertexChamferDistances::Edges(edges),
+                },
+            })
+            .collect();
+        let cut = ctx
+            .kernel
+            .vertex_chamfer(feature, shape, &corners)
+            .map_err(kernel_error)?;
+        ctx.warn_notes(&cut);
+        Ok(cut)
     }
 
     /// The edges of a chamfer of equal distances, each with its distance,
@@ -418,12 +754,15 @@ impl ChamferDef {
         Ok(sizes)
     }
 
+    /// `setbacks` and `listing` as the fillet's (mitcad#3952).
     fn apply<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
         feature: FeatureUid,
         shape: &K::Shape,
         sizes: Vec<ChamferSize>,
+        setbacks: &[CornerSetback],
+        listing: bool,
     ) -> Result<K::Shape, String> {
         let sets: Vec<Chamfer<'_>> = self
             .sets
@@ -438,10 +777,21 @@ impl ChamferDef {
                 tangent_chain: set.tangent_chain,
             })
             .collect();
-        let bevelled = ctx
-            .kernel
-            .chamfer(feature, shape, &sets, self.corner)
-            .map_err(kernel_error)?;
+        // Its blend corners with their worked-out setbacks, for the panel
+        // (mitcad#3952).
+        if listing && self.corner == ChamferCorner::Blend {
+            ctx.setback_corners = ctx
+                .kernel
+                .chamfer_setback_corners(shape, &sets, self.corner)
+                .ok();
+        }
+        let bevelled = if setbacks.is_empty() {
+            ctx.kernel.chamfer(feature, shape, &sets, self.corner)
+        } else {
+            ctx.kernel
+                .chamfer_with_setbacks(feature, shape, &sets, self.corner, setbacks)
+        }
+        .map_err(kernel_error)?;
         ctx.warn_notes(&bevelled);
         Ok(bevelled)
     }
@@ -485,5 +835,121 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("either"), "{error}");
+    }
+
+    #[test]
+    fn blend_setbacks_round_trip_and_name_their_slots() {
+        // mitcad#3952: a blend corner's setback, its distance a slot after
+        // the sets'.
+        let json = r#"{"type":"chamfer","body":"F2.b0","sets":[{"faces":["F2:a"],"size":{"type":"equal_distance","distance":2.0}}],"corner":"blend","setbacks":[{"vertex":"V{F2:a|F2:b|F2:d}","distance":"sb"}]}"#;
+        let def = parse(json);
+        let written = serde_json::to_string(&def).unwrap();
+        assert_eq!(parse(&written), def);
+        assert!(
+            written.contains(r#""setbacks":[{"vertex":"V{F2:a|F2:b|F2:d}","distance":"sb"}]"#),
+            "{written}"
+        );
+        let mut slots = Vec::new();
+        def.map_params(&mut |slot, _| {
+            slots.push(slot.to_owned());
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+        assert_eq!(
+            slots.last().map(String::as_str),
+            Some("setbacks[0].distance")
+        );
+        // Without a list nothing is written; another field is refused.
+        let short = r#"{"type":"chamfer","body":"F2.b0","edges":["E{F2:a|F2:b}"],"size":{"type":"equal_distance","distance":1.0}}"#;
+        assert!(
+            !serde_json::to_string(&parse(short))
+                .unwrap()
+                .contains("setbacks")
+        );
+        let error = serde_json::from_str::<FeatureDef<ValueInput>>(
+            &json.replace(r#""distance":"sb""#, r#""distance":"sb","angle":1.0"#),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("unknown field"), "{error}");
+    }
+
+    // The vertex form (mitcad#3943).
+    const CORNER: &str = "V{F2:a|F2:b|F2:c}";
+
+    fn error_of(json: &str) -> String {
+        serde_json::from_str::<FeatureDef<ValueInput>>(json)
+            .unwrap_err()
+            .to_string()
+    }
+
+    #[test]
+    fn the_vertex_form_round_trips_with_its_slots() {
+        let text = format!(
+            r#"{{"type":"chamfer","body":"F2.b0","vertices":[{{"vertex":"{CORNER}","distance":"d1 + 1"}},{{"vertex":"V{{F2:d|F2:e|F2:f}}","distances":[{{"edge":"E{{F2:d|F2:e}}","distance":2.0}},{{"edge":"E{{F2:d|F2:f}}","distance":"d1"}},{{"edge":"E{{F2:e|F2:f}}","distance":6.0}}]}}]}}"#
+        );
+        let def = parse(&text);
+        assert_eq!(serde_json::to_string(&def).unwrap(), text);
+        let mut slots = Vec::new();
+        def.map_params(&mut |slot, _| {
+            slots.push(slot.to_owned());
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+        assert_eq!(
+            slots,
+            [
+                "vertices[0].distance",
+                "vertices[1].distances[0].distance",
+                "vertices[1].distances[1].distance",
+                "vertices[1].distances[2].distance"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_vertex_form_refuses_mixed_and_missing_fields() {
+        for field in [
+            r#""edges":["E{F2:a|F2:b}"]"#,
+            r#""size":{"type":"equal_distance","distance":1}"#,
+            r#""sets":[]"#,
+            r#""flip":false"#,
+            r#""corner":"chamfer""#,
+            r#""setbacks":[]"#,
+        ] {
+            let error = error_of(&format!(
+                r#"{{"type":"chamfer","body":"F2.b0",{field},"vertices":[{{"vertex":"{CORNER}","distance":1}}]}}"#
+            ));
+            assert!(
+                error.contains("a chamfer of `vertices` has no"),
+                "{field}: {error}"
+            );
+        }
+        for unknown in [
+            r#""reference_face":"F2:a""#,
+            r#""faces":["F2:a"]"#,
+            r#""all_edges":true"#,
+        ] {
+            let error = error_of(&format!(
+                r#"{{"type":"chamfer","body":"F2.b0",{unknown},"vertices":[{{"vertex":"{CORNER}","distance":1}}]}}"#
+            ));
+            assert!(error.contains("unknown field"), "{unknown}: {error}");
+        }
+        let empty = error_of(r#"{"type":"chamfer","body":"F2.b0","vertices":[]}"#);
+        assert!(empty.contains("at least one vertex"), "{empty}");
+        for corner in [
+            format!(r#"{{"vertex":"{CORNER}"}}"#),
+            format!(r#"{{"vertex":"{CORNER}","distance":1,"distances":[]}}"#),
+            format!(r#"{{"vertex":"{CORNER}","distance":1,"edge":"E{{F2:a|F2:b}}"}}"#),
+            format!(
+                r#"{{"vertex":"{CORNER}","distances":[{{"edge":"E{{F2:a|F2:b}}","distance":1,"flip":true}}]}}"#
+            ),
+            r#"{"distance":1}"#.to_owned(),
+            r#"{"vertex":"E{F2:a|F2:b}","distance":1}"#.to_owned(),
+        ] {
+            let error = error_of(&format!(
+                r#"{{"type":"chamfer","body":"F2.b0","vertices":[{corner}]}}"#
+            ));
+            assert!(!error.is_empty(), "{corner}");
+        }
     }
 }

@@ -125,6 +125,63 @@ int remove_internal_edges(const TopoDS_Shape& result) {
   return count;
 }
 
+// Two curves of an edge on one surface closer than this (in the surface's
+// parameters) lie on each other (single_curve_seams).
+constexpr double kSameCurve = 1.0e-7;
+
+// (mitcad#3982) Edges of the result whose two curves on a face's surface
+// lie on each other get one curve there. OCCT's merge after the operation
+// (SimplifyResult, ShapeUpgrade_UnifySameDomain) leaves them: where a face
+// on a periodic surface is bounded along its seam line from one side only
+// (a web whose flat face is tangent to a tube's cylinder there, joined
+// along it), the operation keeps the pieces of the seam line as edges with
+// a curve at u = 0 and one at the period, which the face uses once; the
+// merge joins the pieces into one edge and gives it the same curve twice, a
+// seam of no width. OCCT then took the edge for the face's seam, and the
+// face's sections with other faces were lost along it: every later cut of
+// the tube removed nothing (the cut "does not cut into any participant
+// body"), its section with a plane across it was empty. A seam whose curves
+// lie a period apart stays. In place, as remove_internal_edges (the result
+// is made of copies of the operands, so no operand changes). Returns how
+// many edges changed.
+int single_curve_seams(const TopoDS_Shape& result) {
+  int count = 0;
+  BRep_Builder builder;
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
+    if (!faces.Add(f.Current())) {
+      continue;
+    }
+    const TopoDS_Face face = TopoDS::Face(f.Current().Oriented(TopAbs_FORWARD));
+    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge edge = TopoDS::Edge(e.Current().Oriented(TopAbs_FORWARD));
+      if (!edges.Add(edge) || BRep_Tool::Degenerated(edge) || !BRep_Tool::IsClosed(edge, face)) {
+        continue;
+      }
+      double first = 0.0, last = 0.0, other_first = 0.0, other_last = 0.0;
+      const occ::handle<Geom2d_Curve> one = BRep_Tool::CurveOnSurface(edge, face, first, last);
+      const occ::handle<Geom2d_Curve> other =
+          BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), face, other_first, other_last);
+      if (one.IsNull() || other.IsNull()) {
+        continue;
+      }
+      bool apart = false;
+      for (const double t : {0.0, 0.5, 1.0}) {
+        const double at = first + t * (last - first);
+        apart = apart || one->Value(at).Distance(other->Value(at)) > kSameCurve;
+      }
+      if (apart) {
+        continue;
+      }
+      builder.UpdateEdge(edge, one, face, BRep_Tool::Tolerance(edge));
+      builder.Range(edge, face, first, last);
+      ++count;
+    }
+  }
+  return count;
+}
+
 // Shapes closer than this touch.
 constexpr double kContact = 1.0e-6;
 // A tool this close to a body (and no closer than kContact) still joins it:
@@ -1201,6 +1258,9 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   }
   if (const int faces = remove_internal_edges(operation->Shape()); faces > 0) {
     trace.note("internal edges removed from " + std::to_string(faces) + " faces");
+  }
+  if (const int edges = single_curve_seams(operation->Shape()); edges > 0) {
+    trace.note("seams of no width made single on " + std::to_string(edges) + " edges");
   }
   trace.mark("unify");
   detail::FaceNamer namer(operation->Shape());

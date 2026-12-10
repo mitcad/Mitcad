@@ -564,7 +564,7 @@ impl<K: Kernel> Document<K> {
     /// contour of the last finish on the main spindle following a points
     /// profile on each side, else of the last such roughing, else the
     /// bar's own.
-    fn turn_target_part(&self, setup: &CamSetup, tf: &TurnFrame) -> TurnPart {
+    pub(super) fn turn_target_part(&self, setup: &CamSetup, tf: &TurnFrame) -> TurnPart {
         let mut part = tf.part.clone();
         if !tf.bar_only {
             return part;
@@ -2249,6 +2249,36 @@ impl<K: Kernel> Document<K> {
         Ok(value)
     }
 
+    /// The fixed zones, the zones moving with the sub-spindle and the
+    /// turret's body as Simulate draws them per operation (its id,
+    /// mitcad#2412): `(zones, turret)`; the fixed zones only with the work
+    /// zero's machine place.
+    pub(super) fn turn_drawn_json(
+        setup: &CamSetup,
+        machine: &engine::Machine,
+        program: &TurningProgram,
+        ids: &[u32],
+    ) -> (Vec<Value>, Vec<Value>) {
+        let work_z = setup.placement.map(|p| p[2]);
+        let zones: Vec<Value> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                json!({"id": id, "zones": turn::zones_shown(machine, program, i, work_z)})
+            })
+            .collect();
+        let turret: Vec<Value> = machine.lathe.as_ref().map_or_else(Vec::new, |lathe| {
+            ids.iter()
+                .enumerate()
+                .filter_map(|(i, id)| {
+                    let shown = turn::turret_shown(lathe, program, i)?;
+                    Some(json!({"id": id, "x": shown.x, "z": shown.z, "x_axis": shown.x_axis}))
+                })
+                .collect()
+        });
+        (zones, turret)
+    }
+
     /// `cam_simulate` of a lathe setup: the turned stock's section (radii
     /// per Z, `step` apart), the material left over the part and the
     /// rapids that cut.
@@ -2330,23 +2360,7 @@ impl<K: Kernel> Document<K> {
         // (mitcad#2412); the fixed zones and those hits only with the work
         // zero's machine place.
         let machine = &run.machine.machine;
-        let work_z = setup.placement.map(|p| p[2]);
-        let zones: Vec<Value> = ids
-            .iter()
-            .enumerate()
-            .map(|(i, id)| {
-                json!({"id": id, "zones": turn::zones_shown(machine, &program, i, work_z)})
-            })
-            .collect();
-        let turret: Vec<Value> = machine.lathe.as_ref().map_or_else(Vec::new, |lathe| {
-            ids.iter()
-                .enumerate()
-                .filter_map(|(i, id)| {
-                    let shown = turn::turret_shown(lathe, &program, i)?;
-                    Some(json!({"id": id, "x": shown.x, "z": shown.z, "x_axis": shown.x_axis}))
-                })
-                .collect()
-        });
+        let (zones, turret) = Self::turn_drawn_json(setup, machine, &program, &ids);
         let turret_hits = self
             .turn_placement(setup, &run)
             .map_or_else(Vec::new, |placement| {

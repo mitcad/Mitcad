@@ -21,6 +21,9 @@ pub mod ffi {
         section_along: [f64; 3],
         section_from: f64,
         section_to: f64,
+        /// `CutPlane::cross_section` (mitcad#3892): only what lies in the
+        /// plane.
+        section_cross: bool,
         deflection: f64,
         /// `ViewSpec::quick_deviation`; 0 when the view has no scale.
         quick_deviation: f64,
@@ -141,6 +144,7 @@ pub fn view(spec: &ViewSpec) -> ffi::DrawingView {
         Some(plane) => (true, plane.origin, plane.normal),
         None => (false, [0.0; 3], [0.0, 0.0, 1.0]),
     };
+    let section_cross = spec.section.is_some_and(|plane| plane.cross_section);
     let (has_section_bound, section_along, section_from, section_to) =
         match spec.section.and_then(|plane| plane.bound) {
             Some(bound) => (true, bound.along, bound.from, bound.to),
@@ -160,6 +164,7 @@ pub fn view(spec: &ViewSpec) -> ffi::DrawingView {
         section_along,
         section_from,
         section_to,
+        section_cross,
         deflection: spec.deflection,
         quick_deviation: spec.quick_deviation().unwrap_or(0.0),
         quick_chord_angle: spec.quick_chord_angle(),
@@ -186,6 +191,7 @@ fn section_path(path: Option<&CutPath>) -> ffi::DrawingView {
         section_along: [1.0, 0.0, 0.0],
         section_from: 0.0,
         section_to: 0.0,
+        section_cross: false,
         deflection: 0.01,
         quick_deviation: 0.0,
         quick_chord_angle: 0.0,

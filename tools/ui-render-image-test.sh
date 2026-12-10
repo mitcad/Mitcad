@@ -15,6 +15,13 @@
 #     (above the version watermark).
 #   - A named view renders too (the frame is hidden for it), and the
 #     settings are saved in the file.
+#   - Save... writes the newest render of the design wherever it was made
+#     (mitcad#4089, GitHub mitcad/Mitcad#1420): after Render Image's render
+#     (Front) the Render workspace renders the current view, and Render
+#     Image's Save... writes the workspace's render (the same file, not
+#     Front's); then Render Image renders Front and the workspace's Save...
+#     writes that one. The log line of each save names the render (its
+#     size and when it finished).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-image-test.sh [directory for screenshots]
@@ -208,6 +215,90 @@ ui_step "Render" ui_click_logged "Render image render"
 expect_new_within 60 "Render image started: 320 x 240, 8 samples, png, Front, 1 bodies" "the named view renders"
 expect_new_within 60 "Render image done: 320 x 240, 8 samples in" "the named view is rendered"
 ui_step "Close" ui_click_logged "Render image close"
+
+# save_as name [workspace]: Save... in the shown panel (the Render
+# workspace's: its Output card scrolled to it first), into $WORK/<name>.png; the log
+# names the render it wrote (its size and when it finished).
+save_as() {
+  [ "${2:-}" = workspace ] && reveal_save
+  ui_mark
+  ui_step "Save... ($1)" ui_click_logged "Render image save"
+  ui_type_path "Save Rendered Image" "$WORK/$1.png"
+  expect_new_within 10 "Render image saved $WORK/$1.png (render " "Save wrote $1.png"
+  ui_expect_new "of 320 x 240 pixels, finished " "the log names the render $1.png came from"
+  [ -s "$WORK/$1.png" ] || ui_fail "$1.png is empty"
+}
+# reveal_save: in the test's window the Render workspace's Output card is
+# shorter than its contents, Save... at their end: the card is wheeled down
+# over its middle (an idle field takes no wheel, framework/Application.cpp)
+# until the place logged for Save... is inside the card.
+reveal_save() {
+  local card cx cy cw ch sy=""
+  card=$(grep -o "renderSettingsPanel [0-9]*,[0-9]* [0-9]*x[0-9]*" "$UI_LOG" | tail -1)
+  [ -n "$card" ] || ui_fail "no place logged for the Render workspace's settings card"
+  read -r cx cy cw ch <<< "$(sed 's/renderSettingsPanel \([0-9]*\),\([0-9]*\) \([0-9]*\)x\([0-9]*\)/\1 \2 \3 \4/' <<< "$card")"
+  for _ in 1 2 3 4 5 6; do
+    sy=$(grep -o "^Render image save at [0-9]*,[0-9]*" "$UI_LOG" | tail -1 | sed 's/.*,//')
+    if [ -n "$sy" ] && [ "$sy" -gt $((cy + 10)) ] && [ "$sy" -lt $((cy + ch - 10)) ]; then
+      echo "ok   Save... in sight in the Output card (at y $sy, the card $cy to $((cy + ch)))"
+      return 0
+    fi
+    xdotool mousemove $((X + (cx + cw / 2) * UI_SCALE)) $((Y + (cy + ch / 2) * UI_SCALE)) \
+      click --repeat 5 --delay 40 5
+    ui_sync
+    sleep 0.5
+  done
+  ui_fail "Save... is not in sight in the Output card (at y $sy, the card $cy to $((cy + ch)))"
+}
+# same a b: the two saved files have the same pixels (Save copies the
+# render's file as it is: no annotations are shown).
+same() { cmp -s "$WORK/$1.png" "$WORK/$2.png" || ui_fail "$1.png is not the render $2.png is"; echo "ok   $1.png is $2.png's render"; }
+differ() { cmp -s "$WORK/$1.png" "$WORK/$2.png" && ui_fail "$1.png is the older render $2.png"; echo "ok   $1.png is not $2.png's render"; }
+
+echo "--- Save... writes the newest render, made in Render Image or the Render workspace (mitcad#4089)"
+# Render Image's last render is the named view Front; the Render workspace
+# renders the current view, then Render Image's Save... writes that one.
+ui_focus_main
+ui_step "the Render workspace" ui_workspace RENDER
+ui_expect_log "Render workspace opened" "the Render workspace opened"
+ui_mark
+ui_step "Render (the workspace's)" ui_click_logged "Render workspace render"
+expect_new_within 60 "Render image started: 320 x 240, 8 samples, png, current view, 1 bodies" \
+  "the workspace renders the current view"
+expect_new_within 60 "Render image done: 320 x 240, 8 samples in" "the workspace's render is done"
+# The third finished render of the window (the 8 samples, Front, this one).
+ui_expect_new "Render image shows render 3 of 320 x 240 pixels" "the workspace shows its render"
+ui_expect_new "(made in the other render panel)" "Render Image's panel takes the workspace's render"
+save_as workspace workspace
+ui_focus_main
+ui_step "the Design workspace" ui_workspace DESIGN
+ui_expect_log "Render workspace closed" "the Render workspace closed"
+ui_mark
+ui_step "Render Image (search)" ui_command "Render Image"
+ui_expect_new "Render image dialog opened" "the dialog opened again"
+ui_expect_new "Render image save at " "the dialog's Save... in place"
+ui_focus_dialog '^Render Image$'
+save_as dialog
+same dialog workspace
+# And the reverse: Render Image renders Front again; the Render workspace's
+# Save... writes that render, not its own older one.
+ui_mark
+ui_step "Render (Front, the dialog's)" ui_click_logged "Render image render"
+expect_new_within 60 "Render image started: 320 x 240, 8 samples, png, Front, 1 bodies" "the dialog renders Front"
+expect_new_within 60 "Render image done: 320 x 240, 8 samples in" "the dialog's render is done"
+save_as front
+differ front workspace
+ui_step "Close" ui_click_logged "Render image close"
+ui_focus_main
+ui_mark
+ui_step "the Render workspace" ui_workspace RENDER
+ui_expect_new "Render workspace opened" "the Render workspace opened again"
+ui_expect_new "Render image save at " "the Output stage's Save... in place"
+save_as workspace-after workspace
+same workspace-after front
+ui_focus_main
+ui_step "the Design workspace" ui_workspace DESIGN
+ui_expect_new "Render workspace closed" "the Render workspace closed again"
 
 echo "--- Saved in the file"
 ui_focus_main

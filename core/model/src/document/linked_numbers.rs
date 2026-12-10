@@ -169,10 +169,82 @@ pub(super) fn keep_source_numbers<L>(
     }
 }
 
+/// The chosen root bodies of a design linked with its components
+/// (mitcad#3958), `after` in the design's order, numbered: `places` gives
+/// each its place among the design's shown root bodies, the first face
+/// there and its face count. A body that comes from the same body of the
+/// design as one of `before` (the bodies the link holds now, each with its
+/// number and first face) keeps that one's number and first face, so that
+/// another preset that hides or suppresses a root body before it, or a
+/// file read again that gained one, gives it no other id; the others take
+/// their places. Numbers and faces only grow along the bodies: one that
+/// would go back takes the next free one.
+pub(super) fn keep_chosen_numbers(
+    before: &[BaseBody],
+    after: &mut [BaseBody],
+    places: &[(u32, Option<u32>, Option<u32>)],
+) {
+    let first_of = |number: u32| {
+        before
+            .iter()
+            .zip(0u32..)
+            .find(|(b, i)| b.number.unwrap_or(*i) == number)
+            .and_then(|(b, _)| b.first_face)
+    };
+    let mut next_number = 0u32;
+    let mut next_face = Some(0u32);
+    for (body, &(place, place_face, faces)) in after.iter_mut().zip(places) {
+        let kept = number_from(before, body);
+        let (wanted, wanted_face) = match kept {
+            Some(number) => (number, first_of(number).or(place_face)),
+            None => (place, place_face),
+        };
+        let number = wanted.max(next_number);
+        let first = match (wanted_face, next_face) {
+            (Some(wanted), Some(next)) => Some(wanted.max(next)),
+            _ => None,
+        };
+        body.number = Some(number);
+        body.first_face = first;
+        next_number = number.saturating_add(1);
+        next_face = first.zip(faces).and_then(|(f, n)| f.checked_add(n));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::{Brep, LinkedSource};
+
+    fn faces(bodies: &[BaseBody]) -> Vec<(Option<u32>, Option<u32>)> {
+        bodies.iter().map(|b| (b.number, b.first_face)).collect()
+    }
+
+    #[test]
+    fn chosen_root_bodies_keep_their_numbers_when_one_before_them_goes() {
+        // A fresh link: by their places among the shown root bodies.
+        let mut after = vec![body(Some("F2.b0"), None), body(Some("F4.b0"), None)];
+        keep_chosen_numbers(
+            &[],
+            &mut after,
+            &[(0, Some(0), Some(6)), (2, Some(12), Some(6))],
+        );
+        assert_eq!(faces(&after), [(Some(0), Some(0)), (Some(2), Some(12))]);
+        // Another preset hides the body between them, and the one before
+        // the second: by its place it would be 0, it keeps 2.
+        let before = after.clone();
+        let mut after = vec![body(Some("F4.b0"), None)];
+        keep_chosen_numbers(&before, &mut after, &[(0, Some(0), Some(6))]);
+        assert_eq!(faces(&after), [(Some(2), Some(12))]);
+        // A body chosen anew takes its place, after those kept.
+        let mut after = vec![body(Some("F4.b0"), None), body(Some("F5.b0"), None)];
+        keep_chosen_numbers(
+            &before,
+            &mut after,
+            &[(0, Some(0), Some(6)), (1, Some(6), Some(6))],
+        );
+        assert_eq!(faces(&after), [(Some(2), Some(12)), (Some(3), Some(18))]);
+    }
 
     fn body(from: Option<&str>, number: Option<u32>) -> BaseBody {
         BaseBody {

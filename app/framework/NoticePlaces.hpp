@@ -11,7 +11,8 @@
 // (mitcad#1653) paint theirs the same way, with
 // the application's own kinds besides the model's: `sketch_point` and
 // `sketch_curve` ({sketch, name}: a point or curve of a sketch), `feature`
-// ({name}: an Intersection Curve), an `occurrence` on a face, edge or
+// ({name}: an Intersection Curve), `datum` ({name}: a construction point,
+// mitcad#3999), an `occurrence` on a face, edge or
 // vertex of another component's body, and `body` ({body, occurrence}: a
 // whole body where the occurrence by uids places it; a Properties row's,
 // mitcad#1816), and `segment` ({from, to}: a straight line between two

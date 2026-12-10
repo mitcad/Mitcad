@@ -396,6 +396,7 @@ impl Namer<'_> {
             dressups: self.dressups,
             instances: vec![element.instance(self.pattern)],
             placed: HashMap::new(),
+            placed_vertices: HashMap::new(),
         }
     }
 

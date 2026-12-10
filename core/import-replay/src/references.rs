@@ -29,7 +29,7 @@ use mitcad_model::{
     BodyUid, ComponentCopy, ComponentUid, Document, FeatureDef, FeatureUid, Kernel, OccurrenceUid,
     Transform, ValueInput,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::captures::{INSIDE, NO_LONGER};
 use crate::components::InsertedComponent;
@@ -1202,6 +1202,275 @@ pub(crate) fn outer_placements<K: Kernel>(
         }
     }
     out
+}
+
+/// Where the file has occurrences of components of other documents at the
+/// relationship items that pick faces or edges inside them (mitcad#3994),
+/// by the occurrence's object id, for those whose placements the file
+/// stores only as their insert's.
+///
+/// A relationship moves the occurrences it ties, and the file keeps no new
+/// placement for an occurrence of another document that only relationships
+/// move: its own placements stay its insert's, and no paths inside it are
+/// stored ([`outer_placements`]). What does record where it went is the
+/// placement each picked face or edge keeps of the occurrence it was picked
+/// in (`_f3d.context`, SCHEMA.md: where that occurrence is in the item's
+/// component before the item). With the other document's file, that
+/// placement with the inner levels' placement in the other document taken
+/// off (where its import leaves them) is the outer occurrence's own: the
+/// occurrence was there after the last earlier item that names it (the
+/// relationship that moved it there), else after the item before. In the
+/// reported cabinet's backup copy, two relationships pick faces inside an
+/// inserted assembly and an inserted housing kept where their inserts put
+/// them: those occurrences stood 347 mm and 145.1 mm from where the file's
+/// later relationships have them, so those rows (and the three earlier
+/// relationships that moved them) did not hold and were left out.
+///
+/// Only top-level occurrences of the design are worked out, from the rows
+/// of relationship items of the root component; an occurrence placed along
+/// paths inside it ([`outer_placements`], already in `outer`), one with
+/// placements of its own other than its stored transform, or one a
+/// captured position places levels inside (`captured`) keeps what the file
+/// stores. Where the placements of one step disagree (beyond the files'
+/// rounding) that step is not taken; where every step agrees with the
+/// stored transform nothing changes.
+pub(crate) fn context_placements<K: Kernel>(
+    dump: &Dump,
+    components: &crate::components::Components,
+    sources: &HashMap<String, Referenced<'_, K>>,
+    outer: &HashMap<u64, Steps>,
+    captured: &[crate::captures::InsidePosition],
+) -> HashMap<u64, Steps> {
+    // The candidates: top-level occurrences of linked documents whose
+    // placements the file stores only as their insert's.
+    struct Placed<'s, 'a, K: Kernel> {
+        source: &'s Referenced<'a, K>,
+        stored: Transform,
+        own: Steps,
+    }
+    let mut candidates: HashMap<u64, Placed<'_, '_, K>> = HashMap::new();
+    for node in dump.occurrences.iter().flatten() {
+        let Some(f3d) = node.f3d.as_ref() else {
+            continue;
+        };
+        let Some(id) = f3d.object_id else {
+            continue;
+        };
+        if outer.contains_key(&id) {
+            continue;
+        }
+        let Some(source) = f3d.external_document.as_ref().and_then(|d| sources.get(d)) else {
+            continue;
+        };
+        let Some(stored) = node
+            .transform
+            .as_ref()
+            .and_then(crate::components::transform)
+        else {
+            continue;
+        };
+        let own: Option<Steps> = f3d
+            .placements
+            .iter()
+            .flatten()
+            .map(|s| {
+                Some((
+                    s.index,
+                    crate::components::transform(s.transform.as_ref()?)?,
+                ))
+            })
+            .collect();
+        let Some(own) = own.filter(|o| o.iter().all(|(_, t)| same_within(t, &stored))) else {
+            continue;
+        };
+        let uid = components.occurrence(id);
+        if uid.is_some_and(|u| captured.iter().any(|p| p.outer.first() == Some(&u))) {
+            continue;
+        }
+        candidates.insert(
+            id,
+            Placed {
+                source,
+                stored,
+                own,
+            },
+        );
+    }
+    if candidates.is_empty() {
+        return HashMap::new();
+    }
+    // The items that name each candidate (their occurrence paths start at
+    // it), and the placements the relationship rows' contexts give it:
+    // (the item's timeline index, the placement).
+    let mut named: HashMap<u64, Vec<i64>> = HashMap::new();
+    let mut seen: HashMap<u64, Vec<(i64, Transform)>> = HashMap::new();
+    for (position, item) in dump.timeline_items().iter().enumerate() {
+        let index = item.index.unwrap_or(position as i64);
+        let detail = item
+            .detail
+            .as_ref()
+            .and_then(|d| serde_json::to_value(d).ok())
+            .unwrap_or(Value::Null);
+        if item.is_suppressed != Some(true) {
+            let mut firsts = Vec::new();
+            first_path_levels(&detail, &mut firsts);
+            for id in firsts {
+                if candidates.contains_key(&id) {
+                    named.entry(id).or_default().push(index);
+                }
+            }
+        }
+        if !matches!(
+            item.object_type(),
+            Some("GeometricRelationship" | "TangentRelationship")
+        ) {
+            continue;
+        }
+        let owner = item.f3d.as_ref().and_then(|f| f.component);
+        for row in detail["rows"].as_array().into_iter().flatten() {
+            for (key, entities) in [
+                ("occurrenceOne", "entitiesOne"),
+                ("occurrenceTwo", "entitiesTwo"),
+            ] {
+                let f3d = &row[key]["_f3d"];
+                // In the root component.
+                let component = f3d["context_component"]
+                    .as_u64()
+                    .or(owner)
+                    .and_then(|c| components.of_object(c));
+                if component.is_some_and(|c| !c.is_root()) {
+                    continue;
+                }
+                let Some(levels) = f3d["path"].as_array() else {
+                    continue;
+                };
+                let Some(id) = levels.first().and_then(Value::as_u64) else {
+                    continue;
+                };
+                let Some(candidate) = candidates.get(&id) else {
+                    continue;
+                };
+                if levels.len() < 2 || levels[1..].iter().any(|l| !l.is_null()) {
+                    continue;
+                }
+                let guids: Option<Vec<String>> = (1..levels.len())
+                    .map(|k| f3d["path_guids"][k].as_str().map(str::to_lowercase))
+                    .collect();
+                let Some(inner) = guids.and_then(|g| guid_path_placement(candidate.source, &g))
+                else {
+                    continue;
+                };
+                let Some(context) = row[entities].as_array().and_then(|list| {
+                    list.iter().find_map(|e| {
+                        let m = e.pointer("/_f3d/context")?;
+                        crate::components::transform(&serde_json::from_value(m.clone()).ok()?)
+                    })
+                }) else {
+                    continue;
+                };
+                seen.entry(id)
+                    .or_default()
+                    .push((index, context.after(&inverse(&inner))));
+            }
+        }
+    }
+    let mut out = HashMap::new();
+    for (id, list) in seen {
+        let candidate = &candidates[&id];
+        let names = named.get(&id).map(Vec::as_slice).unwrap_or_default();
+        // Each placement after the last earlier item naming the occurrence
+        // (else the item before); a step whose placements disagree is
+        // dropped.
+        let mut steps: BTreeMap<i64, Option<Transform>> = BTreeMap::new();
+        for (index, t) in list {
+            let after = names
+                .iter()
+                .copied()
+                .filter(|i| *i < index)
+                .max()
+                .unwrap_or(index - 1);
+            let slot = steps.entry(after).or_insert(Some(t));
+            if slot.is_some_and(|s| !same_within(&s, &t)) {
+                *slot = None;
+            }
+        }
+        let steps: Vec<(i64, Transform)> = steps
+            .into_iter()
+            .filter_map(|(i, t)| Some((i, t?)))
+            .collect();
+        if steps.iter().all(|(_, t)| same_within(t, &candidate.stored)) {
+            continue;
+        }
+        if crate::tracing() {
+            eprintln!(
+                "import: occurrence object {id}: placed by its relationships' contexts {:?} (stored {:?})",
+                steps
+                    .iter()
+                    .map(|(i, t)| (*i, t.translation))
+                    .collect::<Vec<_>>(),
+                candidate.stored.translation
+            );
+        }
+        let mut all: Steps = steps.into_iter().map(|(i, t)| (Some(i), t)).collect();
+        for (i, t) in &candidate.own {
+            if !all.iter().any(|(at, _)| at == i) {
+                all.push((*i, *t));
+            }
+        }
+        all.sort_by_key(|(i, _)| *i);
+        out.insert(id, all);
+    }
+    out
+}
+
+/// The first level of every occurrence path (`_f3d.path`) in an item's
+/// detail that is an object id of the design.
+fn first_path_levels(v: &Value, out: &mut Vec<u64>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(id) = map
+                .get("_f3d")
+                .and_then(|f| f.get("path"))
+                .and_then(Value::as_array)
+                .and_then(|p| p.first())
+                .and_then(Value::as_u64)
+            {
+                out.push(id);
+            }
+            for x in map.values() {
+                first_path_levels(x, out);
+            }
+        }
+        Value::Array(list) => {
+            for x in list {
+                first_path_levels(x, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The placement, in the other document's root component, of the path its
+/// occurrences' GUIDs (lowercase) name, each level placed in the one before,
+/// where its import leaves them; None where a level is not there.
+fn guid_path_placement<K: Kernel>(
+    source: &Referenced<'_, K>,
+    guids: &[String],
+) -> Option<Transform> {
+    let assembly = source.document.assembly();
+    let mut placement = Transform::IDENTITY;
+    let mut parent = ComponentUid::ROOT;
+    for guid in guids {
+        let o = source
+            .occurrence_guids
+            .get(guid)?
+            .iter()
+            .filter_map(|u| assembly.occurrence(*u))
+            .find(|o| o.parent == parent)?;
+        placement = placement.after(&end_placement(source, o));
+        parent = o.component;
+    }
+    Some(placement)
 }
 
 /// The timeline index the positions [`inside_positions`] makes take: after

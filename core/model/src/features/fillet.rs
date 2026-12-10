@@ -25,7 +25,7 @@ use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
 };
 use crate::ids::{BodyUid, FeatureUid};
-use crate::kernel::{FilletSet, FilletSize, Kernel};
+use crate::kernel::{CornerSetback, FilletSet, FilletSize, Kernel};
 use crate::parameters::ParamId;
 use crate::topo::{EdgeName, FaceName, VertexName};
 
@@ -267,6 +267,97 @@ pub struct FilletDef<P = ParamId> {
     pub sets: Vec<FilletSetDef<P>>,
     /// Rolling ball corners; false asks for setback corners.
     pub rolling_ball_corners: bool,
+    /// Setback Corners (mitcad#3952): the setback asked for at listed
+    /// vertices of the body, in place of the worked-out one there; for
+    /// setback corners and curvature continuous (G2) corners. Empty: every
+    /// corner worked out, as before the list.
+    pub setbacks: Vec<SetbackDef<P>>,
+}
+
+/// A setback asked for at a corner (mitcad#3952): a vertex of the body
+/// where the fillet or chamfer sets a corner back, and how far from it the
+/// roundings or bevels stop (millimetres; the slot
+/// `setbacks[i].distance`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(bound(deserialize = "P: Deserialize<'de>"))]
+pub struct SetbackDef<P = ParamId> {
+    pub vertex: VertexName,
+    pub distance: P,
+}
+
+/// The setbacks' slots (`setbacks[i].distance`), mapped as `map_params`
+/// maps a feature's.
+pub(super) fn map_setbacks<P, Q, E>(
+    setbacks: &[SetbackDef<P>],
+    f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+) -> Result<Vec<SetbackDef<Q>>, E> {
+    setbacks
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            Ok(SetbackDef {
+                vertex: s.vertex.clone(),
+                distance: f(&format!("setbacks[{i}].distance"), &s.distance)?,
+            })
+        })
+        .collect()
+}
+
+/// The setbacks' vertices listed once each (mitcad#3952).
+pub(super) fn check_setback_vertices<P>(setbacks: &[SetbackDef<P>]) -> Result<(), String> {
+    for (i, setback) in setbacks.iter().enumerate() {
+        if setbacks[..i].iter().any(|s| s.vertex == setback.vertex) {
+            return Err(crate::notice::placed(
+                "a corner is listed twice in the setbacks",
+                crate::notice::NoticePlace::vertex(setback.vertex.to_string()),
+                format!("vertex {} is listed twice in the setbacks", setback.vertex),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A setback's distance: finite and above zero (mitcad#3952).
+pub(super) fn check_setback_distance(distance: f64) -> Result<(), String> {
+    if distance.is_finite() && distance > 0.0 {
+        Ok(())
+    } else {
+        Err(format!(
+            "a corner's setback must be greater than zero, got {distance}"
+        ))
+    }
+}
+
+/// The setbacks with their distances (the definition's evaluated values)
+/// and their vertices as the body names them now (a vertex a sketch
+/// change renamed is found again, as a start vertex is).
+pub(super) fn setbacks_on<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    shape: &K::Shape,
+    setbacks: &[SetbackDef],
+) -> Result<Vec<CornerSetback>, String> {
+    let mut found = Vec::with_capacity(setbacks.len());
+    for setback in setbacks {
+        let distance = ctx.param(setback.distance)?;
+        check_setback_distance(distance)
+            .map_err(|e| format!("{}: {e}", ctx.param_name(setback.distance)))?;
+        found.push(CornerSetback {
+            vertex: ctx.vertex_on(shape, &setback.vertex)?,
+            distance,
+        });
+    }
+    Ok(found)
+}
+
+/// The vertices of setbacks, for a feature's references (their faces'
+/// features).
+pub(super) fn add_setback_references(references: &mut References, setbacks: &[SetbackDef]) {
+    for setback in setbacks {
+        for face in setback.vertex.faces() {
+            references.features.extend(face.features());
+        }
+    }
 }
 
 fn yes() -> bool {
@@ -296,6 +387,8 @@ struct FilletForm<P> {
     sets: Option<Vec<FilletSetDef<P>>>,
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     rolling_ball_corners: bool,
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    setbacks: Vec<SetbackDef<P>>,
 }
 
 /// The form with borrowed fields, for writing.
@@ -310,6 +403,8 @@ struct FilletFormRef<'a, P> {
     sets: Option<&'a [FilletSetDef<P>]>,
     #[serde(skip_serializing_if = "is_true")]
     rolling_ball_corners: bool,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    setbacks: &'a [SetbackDef<P>],
 }
 
 impl<P: Serialize> Serialize for FilletDef<P> {
@@ -337,6 +432,7 @@ impl<P: Serialize> Serialize for FilletDef<P> {
             radius: plain.map(|(_, radius)| radius),
             sets: plain.is_none().then_some(self.sets.as_slice()),
             rolling_ball_corners: self.rolling_ball_corners,
+            setbacks: &self.setbacks,
         };
         form.serialize(serializer)
     }
@@ -360,6 +456,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for FilletDef<P> {
             body: form.body,
             sets,
             rolling_ball_corners: form.rolling_ball_corners,
+            setbacks: form.setbacks,
         })
     }
 }
@@ -374,12 +471,25 @@ impl<P> FilletDef<P> {
             body,
             sets: vec![FilletSetDef::new(edges, FilletSizeDef::Constant { radius })],
             rolling_ball_corners: true,
+            setbacks: Vec::new(),
         }
+    }
+
+    /// Whether it sets corners back (mitcad#3952): setback corners, or a
+    /// curvature continuous set (whose corners are G2 patches with either
+    /// corner type).
+    pub fn sets_corners_back(&self) -> bool {
+        !self.rolling_ball_corners
+            || self
+                .sets
+                .iter()
+                .any(|s| s.continuity == Continuity::Curvature)
     }
 
     /// Slots: `radius` (`chord_length`, `start_radius`, `end_radius`,
     /// `mid[k].radius`, `distance1`, `distance2`, `tangency_weight`) for the
-    /// first set, `sets[i].radius`, ... for the others.
+    /// first set, `sets[i].radius`, ... for the others, then
+    /// `setbacks[i].distance` (mitcad#3952).
     // Written by hand: each set and size kind has slots of its own (above).
     pub fn map_params<Q, E>(
         &self,
@@ -466,6 +576,7 @@ impl<P> FilletDef<P> {
             body: self.body,
             sets,
             rolling_ball_corners: self.rolling_ball_corners,
+            setbacks: map_setbacks(&self.setbacks, f)?,
         })
     }
 }
@@ -484,6 +595,7 @@ impl FeatureInfo for FilletDef {
                 }
             }
         }
+        add_setback_references(&mut references, &self.setbacks);
         references
     }
 
@@ -492,6 +604,16 @@ impl FeatureInfo for FilletDef {
         if self.sets.is_empty() {
             return Err("no edges selected".to_owned());
         }
+        // Setback Corners (mitcad#3952): of setback or G2 corners only,
+        // each vertex once.
+        if !self.setbacks.is_empty() && !self.sets_corners_back() {
+            return Err(
+                "the fillet sets no corner back: listed setbacks need the Setback corner type or a \
+                 curvature continuous (G2) set"
+                    .to_owned(),
+            );
+        }
+        check_setback_vertices(&self.setbacks)?;
         for (i, set) in self.sets.iter().enumerate() {
             let at = |e: String| {
                 if self.sets.len() > 1 {
@@ -607,6 +729,9 @@ impl FeatureInfo for FilletDef {
             if let Some(weight) = set.tangency_weight {
                 check_weight(value(weight))?;
             }
+        }
+        for setback in &self.setbacks {
+            check_setback_distance(value(setback.distance))?;
         }
         Ok(())
     }
@@ -757,6 +882,8 @@ impl<K: Kernel> Evaluate<K> for FilletDef {
                 *vertex = ctx.vertex_on(&shape, vertex)?;
             }
         }
+        // The setbacks asked for at listed corners (mitcad#3952).
+        let setbacks = setbacks_on(ctx, &shape, &self.setbacks)?;
         // The picked edges where they were, for the timeline (mitcad#957).
         let inputs = super::inputs::picked_edges(
             ctx.kernel,
@@ -768,7 +895,8 @@ impl<K: Kernel> Evaluate<K> for FilletDef {
         );
         // Corners of a sheet beside a bend (mitcad#1765) are rounded as
         // Corner Round rounds them, so that the body stays a sheet.
-        if let Some(edges) = found.sheet_corners(&sizes)
+        if setbacks.is_empty()
+            && let Some(edges) = found.sheet_corners(&sizes)
             && let Some(mut output) =
                 crate::sheet::folded::dressup_corners(ctx, self.body, &shape, &edges)?
         {
@@ -776,7 +904,7 @@ impl<K: Kernel> Evaluate<K> for FilletDef {
             return Ok(output);
         }
         let uid = ctx.uid;
-        let rounded = found.apply(ctx, uid, &shape, &sizes, &weights)?;
+        let rounded = found.apply(ctx, uid, &shape, &sizes, &weights, &setbacks, true)?;
         Ok(FeatureOutput {
             changes: vec![BodyChange::Set(self.body, rounded)],
             inputs,
@@ -796,7 +924,8 @@ impl FilletDef {
         shape: &K::Shape,
     ) -> Result<K::Shape, String> {
         let (sizes, weights) = self.values(ctx)?;
-        self.apply(ctx, feature, shape, &sizes, &weights)
+        let setbacks = setbacks_on(ctx, shape, &self.setbacks)?;
+        self.apply(ctx, feature, shape, &sizes, &weights, &setbacks, false)
     }
 
     /// The edges of a fillet of constant radii, each with its radius, as
@@ -871,6 +1000,10 @@ impl FilletDef {
         Ok((sizes, weights))
     }
 
+    /// `setbacks`: those asked for at listed corners (mitcad#3952);
+    /// `listing`: the corners it sets back are kept for the panel
+    /// (`EvalContext::setback_corners`), also when the fillet then fails.
+    #[allow(clippy::too_many_arguments)]
     fn apply<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
@@ -878,6 +1011,8 @@ impl FilletDef {
         shape: &K::Shape,
         sizes: &[Size],
         weights: &[f64],
+        setbacks: &[CornerSetback],
+        listing: bool,
     ) -> Result<K::Shape, String> {
         let sets: Vec<FilletSet<'_>> = self
             .sets
@@ -928,10 +1063,28 @@ impl FilletDef {
                     && set.section == CurvatureSection::TwoSpan,
             })
             .collect();
-        let rounded = ctx
-            .kernel
-            .fillet(feature, shape, &sets, self.rolling_ball_corners)
-            .map_err(kernel_error)?;
+        // The corners it sets back with their worked-out setbacks, which
+        // the panel starts a listed corner's distance at (mitcad#3952);
+        // none where the kernel cannot list them.
+        if listing && self.sets_corners_back() {
+            ctx.setback_corners = ctx
+                .kernel
+                .fillet_setback_corners(shape, &sets, self.rolling_ball_corners)
+                .ok();
+        }
+        let rounded = if setbacks.is_empty() {
+            ctx.kernel
+                .fillet(feature, shape, &sets, self.rolling_ball_corners)
+        } else {
+            ctx.kernel.fillet_with_setbacks(
+                feature,
+                shape,
+                &sets,
+                self.rolling_ball_corners,
+                setbacks,
+            )
+        }
+        .map_err(kernel_error)?;
         ctx.warn_notes(&rounded);
         Ok(rounded)
     }
@@ -1112,6 +1265,71 @@ mod tests {
         ] {
             let error = spline_degree(knots, radii).unwrap_err();
             assert!(error.contains(expected), "{knots:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn setbacks_round_trip_name_their_slots_and_are_checked() {
+        // mitcad#3952: rows of a vertex and a distance; the distance a slot
+        // of its own (a length), the list left out when empty.
+        let json = r#"{"type":"fillet","body":"F2.b0","sets":[{"faces":["F2:a"],"size":{"type":"constant","radius":3.0}}],"rolling_ball_corners":false,"setbacks":[{"vertex":"V{F2:a|F2:b|F2:d}","distance":8.0},{"vertex":"V{F2:a|F2:c|F2:d}","distance":"sb + 1 mm"}]}"#;
+        let def = parse(json).unwrap();
+        let written = serde_json::to_string(&def).unwrap();
+        assert_eq!(parse(&written).unwrap(), def);
+        assert!(
+            written.contains(
+                r#""setbacks":[{"vertex":"V{F2:a|F2:b|F2:d}","distance":8.0},{"vertex":"V{F2:a|F2:c|F2:d}","distance":"sb + 1 mm"}]"#
+            ),
+            "{written}"
+        );
+        let mut slots = Vec::new();
+        def.map_params(&mut |slot, _| {
+            slots.push(slot.to_owned());
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+        assert_eq!(
+            slots,
+            ["radius", "setbacks[0].distance", "setbacks[1].distance"]
+        );
+        assert!(!crate::parameters::slot_unit("setbacks[0].distance").is_unitless());
+        let plain = r#"{"type":"fillet","body":"F2.b0","edges":["E{F2:a|F2:b}"],"radius":2.0}"#;
+        assert!(
+            !serde_json::to_string(&parse(plain).unwrap())
+                .unwrap()
+                .contains("setbacks")
+        );
+        // Exactly the two fields.
+        for extra in [
+            r#"{"vertex":"V{F2:a|F2:b|F2:d}","distance":8.0,"edge":"E{F2:a|F2:b}"}"#,
+            r#"{"vertex":"V{F2:a|F2:b|F2:d}"}"#,
+            r#"{"distance":8.0}"#,
+            r#"{"vertex":"E{F2:a|F2:b}","distance":8.0}"#,
+        ] {
+            let bad = json.replace(r#"{"vertex":"V{F2:a|F2:b|F2:d}","distance":8.0}"#, extra);
+            assert!(parse(&bad).is_err(), "{extra}");
+        }
+
+        // A corner listed twice, a distance that is no length above zero:
+        // refused in words; setback corners or a G2 set set corners back.
+        let FeatureDef::Fillet(fillet) = parse(json).unwrap() else {
+            panic!("a fillet");
+        };
+        assert!(super::check_setback_vertices(&fillet.setbacks).is_ok());
+        let mut twice = fillet.clone();
+        twice.setbacks[1].vertex = twice.setbacks[0].vertex.clone();
+        let error = super::check_setback_vertices(&twice.setbacks).unwrap_err();
+        assert!(error.contains("listed twice"), "{error}");
+        assert!(fillet.sets_corners_back());
+        let mut rolling = fillet.clone();
+        rolling.rolling_ball_corners = true;
+        assert!(!rolling.sets_corners_back());
+        rolling.sets[0].continuity = super::Continuity::Curvature;
+        assert!(rolling.sets_corners_back());
+        assert!(super::check_setback_distance(4.5).is_ok());
+        for distance in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let error = super::check_setback_distance(distance).unwrap_err();
+            assert!(error.contains("greater than zero"), "{distance}: {error}");
         }
     }
 

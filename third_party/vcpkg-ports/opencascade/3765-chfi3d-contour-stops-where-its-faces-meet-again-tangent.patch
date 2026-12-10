@@ -1,0 +1,142 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a contour stops where its two faces meet again at a vertex and the
+rounding between them vanishes there; a guide's piece past a straight end
+runs on straight (mitcad#3765).
+
+The case: a revolved cap (a cylinder whose rim a torus rounds over to a
+cone at the top) in common with a three-winged prism, each wing ending in a
+tip arc that touches the cap's cylinder from inside: the body is pinched to
+a line at each tip, and at the rim's vertex there the tip's faces and the
+torus come tangent. The edges where the wings' walls meet the top rounded
+with 1.6 failed in two places.
+
+1. ChFiDS_ElSpine::Trim ignored the straight run past a guide's end
+   (SetStraightPastEnds, patch 2993): the curve's own trim continued its
+   end span's polynomial. The approximation of a blend's surface takes its
+   sections on the trimmed guide (BlendFunc_ConstRad::Set), so it solved
+   them on a guide 0.04 mm beside the one the walk had followed (the
+   rounding of the hub's cylinder and the coaxial cone above it, walked on
+   past its edge's end towards the next rounding), could not join them and
+   cut its range up to its limit: 65004 poles with weights of +-3000 of
+   which no surface could be made. A piece of the guide reaching past a
+   straight end is now the guide itself, bounded to the piece.
+
+2. ChFi3d_Builder::PerformElement (ChFi3d_Builder_1.cxx) let the contour
+   along a wing's edge run on through the tip's vertex, where only the two
+   edges meet, both between the same two faces (FacesMeetAgain, patch
+   3375): there the faces come tangent and the rounding vanishes, which no
+   walk passes, and the turn between the edges there is numerically
+   arbitrary (pi at two of the tips, nothing at the third, where the
+   surfaces' seams pass through the vertex). The stripe stopped at the
+   pinch, and the corner of the hub's edge beside it failed ("Failed to
+   find edge"). Where the faces of both edges come tangent at the vertex
+   within 5e-4 rad (the vanishing stop's own bound) and they meet again
+   there, the contour now stops, in both directions of its progression,
+   each side ending in a point at the vertex as where a third face meets
+   it. Not where the builder takes tangent edges (a chamfer) and the faces
+   are tangent all along both edges, as for the vanishing stop. Where the
+   faces meet again crossing at an angle (patch 3375's fin side, tangent
+   only within the angular tolerance) the contour runs on as before.
+
+With the patch the 21 edges are rounded in one fillet, valid.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3765.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index 6229eea1..b809ddac 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -1367,6 +1367,23 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+     const ChFiDS_TypeOfConcavity aCN = ChFi3d::DefineConnectType(N, aF1, aF2, 1.e-5, true);
+     return aCE == aCN && (aCE == ChFiDS_Convex || aCE == ChFiDS_Concave);
+   };
++  // Whether the rounding between the faces of E and N vanishes at V, where
++  // their faces meet again (mitcad#3765): the faces of both edges tangent
++  // there within 5e-4 rad, as for the vanishing stop below. FacesMeetAgain
++  // lets the contour run on whatever the turn between the edges, but no
++  // walk passes a rounding of zero width: a ridge whose two faces close in
++  // to a tip and part again, the turn between its edges there numerically
++  // arbitrary (pi or nothing, depending on where the surfaces' seams lie).
++  // The contour stops at V, each side ending in a point, as where a third
++  // face meets the vertex. (Not where the builder takes tangent edges, for
++  // a chamfer, and the faces are tangent all along both edges.)
++  const auto VanishesWhereFacesMeetAgain = [&](const TopoDS_Edge&   E,
++                                               const TopoDS_Edge&   N,
++                                               const TopoDS_Vertex& V) {
++    return TangentOnVertex(V, E, myEFMap, 5.e-4) && TangentOnVertex(V, N, myEFMap, 5.e-4)
++           && !(myTangentEdges && TangentAlong(E, myEFMap) && TangentAlong(N, myEFMap))
++           && FacesMeetAgain(E, N, V);
++  };
+   NCollection_List<TopoDS_Shape>::Iterator It;
+   int                                      Nbface;
+   NCollection_List<TopoDS_Shape>::Iterator Jt;
+@@ -1530,6 +1547,12 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+                 OnAjoute = false;
+               }
+             }
++            // (Where the contour's faces meet again and the rounding
++            // vanishes between them, the contour stops too.)
++            if (OnAjoute && degeneOnEc && VanishesWhereFacesMeetAgain(Ec, Ev, LVEc))
++            {
++              OnAjoute = false;
++            }
+             // (An edge of the contour already: the contour has come round
+             // to itself and stops.)
+             if (OnAjoute && aContour.Contains(Ev))
+@@ -1669,6 +1692,11 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+                 }
+               }
+               // (The same upstream.)
++              if (OnAjoute && degeneOnEc && VanishesWhereFacesMeetAgain(Ec, Ev, FVEc))
++              {
++                OnAjoute = false;
++              }
++              // (The same upstream.)
+               if (OnAjoute && aContour.Contains(Ev))
+               {
+                 OnAjoute = false;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
+index 4c4efca1..59309d83 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
+@@ -124,12 +124,34 @@ void ChFiDS_ElSpine::Intervals(NCollection_Array1<double>& T, const GeomAbs_Shap
+   curve.Intervals(T, S);
+ }
+ 
+-//=================================================================================================
++//=======================================================================
++// function : Trim
++// purpose  : A piece reaching past a straight end (IsPastStraightEnd)
++//            runs on straight there as the guide does: the guide itself,
++//            bounded to the piece (mitcad#3765). The curve's own trim
++//            continued its end span's polynomial instead, and the
++//            approximation of a blend's surface, which takes its sections
++//            on the trimmed guide (BlendFunc_ConstRad::Set), solved them
++//            on a guide 0.04 mm beside the one the walk had followed
++//            (a rounding of a hub's cylinder and the coaxial cone above
++//            it, walked on past its edge's end towards the next
++//            rounding's): it could not join them and cut its range up to
++//            its limit, 65004 poles with weights of +-3000 of which no
++//            surface could be made.
++//=======================================================================
+ 
+ occ::handle<Adaptor3d_Curve> ChFiDS_ElSpine::Trim(const double First,
+                                                   const double Last,
+                                                   const double Tol) const
+ {
++  double anEnd = 0.;
++  if (IsPastStraightEnd(First, anEnd) || IsPastStraightEnd(Last, anEnd))
++  {
++    occ::handle<ChFiDS_ElSpine> aPiece = occ::down_cast<ChFiDS_ElSpine>(ShallowCopy());
++    aPiece->FirstParameter(First);
++    aPiece->LastParameter(Last);
++    return aPiece;
++  }
+   return curve.Trim(First, Last, Tol);
+ }
+ 

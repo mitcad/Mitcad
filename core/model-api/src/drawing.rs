@@ -539,6 +539,8 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                         hatch: true,
                         bounded: false,
                         path: None,
+                        section_type: Default::default(),
+                        placement: Default::default(),
                     },
                 ));
             }

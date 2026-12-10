@@ -292,8 +292,10 @@ struct ThinThread {
 /// The modelled threads that made the body's last changes before the
 /// shell, in timeline order (mitcad#3703): the features before it that set
 /// the body, back from the shell for as long as each is a modelled straight
-/// thread without an undercut; none where the last feature that set the
-/// body is something else.
+/// thread (with an undercut or without since mitcad#3787: the undercut is
+/// cut again with the thread, its depth part of the thread's,
+/// [`ThreadDef::modelled_depth`]); none where the last feature that set
+/// the body is something else.
 fn last_threads<K: Kernel>(ctx: &EvalContext<'_, K>, body: BodyUid) -> Vec<LastThread> {
     let env = ctx.env;
     let mut threads = Vec::new();
@@ -302,9 +304,7 @@ fn last_threads<K: Kernel>(ctx: &EvalContext<'_, K>, body: BodyUid) -> Vec<LastT
             continue;
         }
         match env.feature(result.uid).map(|entry| &entry.def) {
-            Some(FeatureDef::Thread(def))
-                if def.modeled && !def.tapers() && def.undercut.is_none() =>
-            {
+            Some(FeatureDef::Thread(def)) if def.modeled && !def.tapers() => {
                 threads.push((result.uid, def.clone()));
             }
             _ => break,

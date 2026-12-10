@@ -101,3 +101,11 @@ mod paste_elsewhere_3893_tests;
 // Import Template…: a title block drawn in a DXF drawing or held in a
 // template file made into a library's template (mitcad#3855).
 mod template_import_3855_tests;
+
+// A dimension's arrows inside or outside, by their room or by choice
+// (mitcad#4120).
+mod arrow_side_4120_tests;
+
+// A drawing's Decimal Separator, point or comma, on the sheet and in its
+// files (mitcad#4118).
+mod decimal_separator_4118_tests;

@@ -55,6 +55,13 @@ struct Card {
   QString projectId;
   QString publicationRef;
   bool draft = false;
+  // A thumbnail that is not a publication's file (a draft's, mitcad#3997):
+  // its project's own picture (`thumbnail_picture`), the preview MitCad
+  // writes with each save (empty `pictureId`, by its `pictureVersion`) or a
+  // picture of its page. Empty `pictureProject`: none.
+  QString pictureProject;
+  QString pictureId;
+  QString pictureVersion;
 };
 
 // One page of results.
@@ -120,6 +127,8 @@ QJsonObject metaCommand(const QString& service);
 QJsonObject searchCommand(const QString& service, const Query& query);
 QJsonObject publicationCommand(const QString& service, const QString& ref);
 QJsonObject pictureCommand(const QString& service, const QString& ref, int ord, const QString& path);
+// A draft's thumbnail, its project's picture (`project_picture`, mitcad#3997).
+QJsonObject projectPictureCommand(const QString& service, const Card& card, const QString& path);
 QJsonObject forkCommand(const QString& service, const QString& ref, const QString& licence);
 QJsonObject openCommand(const QString& service, const QString& id, const QString& dir);
 // Insert from Community (mitcad#2360): Explore over projects
@@ -180,6 +189,37 @@ QJsonObject offAnswer();
 // else "thumbnails" in the local application data). Empty when the system
 // gives no place.
 QString picturePath(const QString& service, const QString& ref, int ord);
+// The same for a card's project picture (a draft's, mitcad#3997), by the
+// project, the picture and the preview's version; empty when the card has
+// none.
+QString projectPicturePath(const QString& service, const Card& card);
+// Whether a card has a thumbnail to fetch: its publication's file or its
+// project's picture.
+bool hasThumbnail(const Card& card);
+
+// What a publication holds (mitcad#3997), for the card and the details.
+// A design's name for people: its file name without the folder and the
+// extension, dashes and underscores as spaces, the first letter capital
+// when it is all in lower case ("gridfinity/gridfinity-baseplate.mitcad":
+// "Gridfinity baseplate"; "openGrid Lite.mitcad" stays "openGrid Lite").
+QString designName(const QString& path);
+struct DesignChoice {
+  QString path; // in the publication, for the insert
+  QString name; // designName, its folder in brackets where two share it
+};
+// Its MitCad designs (its .mitcad files) in their order, named.
+QVector<DesignChoice> designChoices(const Publication& publication);
+// A component library: a mitcad-library.json among its files.
+bool isLibrary(const Publication& publication);
+// The details' line of what it holds: "One design.", "3 designs:
+// Gridfinity baseplate, Gridfinity bin and Gridfinity drawer.", "A
+// component library of 3 designs: …", "No MitCad design to insert."
+QString contentsText(const Publication& publication);
+// What a card says under its title: Draft for a draft, and, once its
+// details are read (`details` not null), what it holds when that is not
+// one design: "3 designs", "Component library", "Draft · 3 designs". ""
+// for a published card of one design.
+QString cardNote(const Card& card, const Publication* details);
 
 // The logs' line of a page of cards: "Start page community cards: 2 of 5
 // (p1 Planetary gear set | p2 Cable clip)" ("0 of 0").

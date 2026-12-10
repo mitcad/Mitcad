@@ -714,7 +714,8 @@ protected:
       if (state.state != FeatureState::Ok || state.noted || state.acknowledged) {
         cellLines.insert(head ? m_groups[item.group].name : feature.name, timeline::describeCell(state, look));
       }
-      if (item.colour >= 0) {
+      // No band while None is chosen in Component colors (mitcad#4122).
+      if (item.colour >= 0 && componentColorsShown()) {
         const QColor colour = componentColor(item.colour, isDarkPalette(palette()));
         painter.setPen(Qt::NoPen);
         painter.setBrush(colour);
@@ -1449,11 +1450,17 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
   QStringList bands;
   // Each component's palette colour (ComponentColors.hpp): the one chosen
   // for it (mitcad#3134), else its own by its place; a variant its family's.
+  // While None is chosen in Component colors (mitcad#4122) no band is drawn:
+  // logged as "none".
   const bool dark = isDarkPalette(palette());
+  const bool colorsShown = componentColorsShown();
+  const auto shownColour = [dark, colorsShown](int colour) {
+    return colorsShown ? componentColor(colour, dark).name() : QStringLiteral("none");
+  };
   for (int i = 1; i < snapshot.components.size(); ++i) {
     const int colour = componentColorIndex(snapshot.components, snapshot.components[i].uid);
     colours.insert(snapshot.components[i].uid, colour);
-    bands << QStringLiteral("%1 %2").arg(snapshot.components[i].name, componentColor(colour, dark).name());
+    bands << QStringLiteral("%1 %2").arg(snapshot.components[i].name, shownColour(colour));
   }
   // The components' band colours, which the Browser's bars take too
   // (mitcad#1876), when they changed.
@@ -1464,11 +1471,17 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
     qDebug().noquote() << bandLine;
   }
   // A filter of a component that is gone shows everything again.
-  if (!m_filter.isEmpty() && m_filter != kActiveFilter && snapshot.component(m_filter) == nullptr) {
+  // A body's filter reads its steps again (mitcad#3834); a body that is
+  // gone shows everything again too.
+  const bool byBody = filtersBody();
+  if (byBody ? !readBodySteps()
+             : !m_filter.isEmpty() && m_filter != kActiveFilter && snapshot.component(m_filter) == nullptr) {
     m_filter.clear();
     updateFilterButton();
   }
+  const bool bodySteps = byBody && filtersBody();
   const QSet<QString> shown = filteredComponents();
+  const QSet<QString> bodyComponents{m_bodyComponent};
   QHash<QString, QString> occurrenceComponents;
   std::function<void(const QVector<DocumentSnapshot::Occurrence>&)> collect =
       [&](const QVector<DocumentSnapshot::Occurrence>& occurrences) {
@@ -1484,14 +1497,19 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
   QStringList marks;
   for (const DocumentSnapshot::Feature& feature : snapshot.features) {
     index.insert(feature.uid, static_cast<int>(items.size()));
-    const bool filtered = !shown.isEmpty() && !passesFilter(feature, shown, occurrenceComponents);
+    // A body's: its steps, and the joints that place its component (the
+    // root's own joints place none of its occurrences).
+    const bool filtered =
+        bodySteps ? !m_bodySteps.contains(feature.uid) &&
+                        (m_bodyComponent == QStringLiteral("C0") ||
+                         !jointReaches(feature, bodyComponents, occurrenceComponents))
+                  : !shown.isEmpty() && !passesFilter(feature, shown, occurrenceComponents);
     hidden += filtered ? 1 : 0;
     // A new-component operation is marked in the colour of the component
     // it makes (mitcad#2185), which its bodies are in.
     const int colour = colours.value(feature.markComponent(), -1);
     items.append({feature, colour, -1, filtered});
-    marks << QStringLiteral("%1 %2").arg(feature.name,
-                                         colour < 0 ? QStringLiteral("root") : componentColor(colour, dark).name());
+    marks << QStringLiteral("%1 %2").arg(feature.name, colour < 0 ? QStringLiteral("root") : shownColour(colour));
   }
   const QString markLine = QStringLiteral("Timeline feature colors: %1")
                                .arg(marks.isEmpty() ? QStringLiteral("none") : marks.join(QStringLiteral(", ")));
@@ -1554,6 +1572,27 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
 }
 
 const QString TimelineWidget::kActiveFilter = QStringLiteral("active");
+const QString TimelineWidget::kBodyFilterPrefix = QStringLiteral("body:");
+
+bool TimelineWidget::readBodySteps() {
+  const QString body = m_filter.mid(kBodyFilterPrefix.size());
+  m_bodySteps.clear();
+  m_bodyComponent.clear();
+  QJsonObject answer;
+  try {
+    answer = m_model.queryObject({{QStringLiteral("query"), QStringLiteral("body_timeline")},
+                                  {QStringLiteral("body"), body}});
+  } catch (const std::exception&) {
+    qDebug().noquote() << QStringLiteral("Timeline filter: body %1 is gone").arg(body);
+    return false;
+  }
+  for (const QJsonValue& uid : answer.value(QStringLiteral("features")).toArray()) {
+    m_bodySteps.insert(uid.toString());
+  }
+  m_bodyComponent = answer.value(QStringLiteral("component")).toString();
+  m_bodyName = answer.value(QStringLiteral("name")).toString(body);
+  return true;
+}
 
 void TimelineWidget::setFilter(const QString& filter, bool subcomponents, bool remember) {
   if (filter == m_filter && subcomponents == m_subcomponents) {
@@ -1593,7 +1632,8 @@ QSet<QString> TimelineWidget::filteredFeatures() const {
 }
 
 QSet<QString> TimelineWidget::filteredComponents() const {
-  if (m_filter.isEmpty()) {
+  // A body's filter goes by its steps instead (mitcad#3834).
+  if (m_filter.isEmpty() || filtersBody()) {
     return {};
   }
   const QString component = m_filter == kActiveFilter ? m_snapshot.activeComponent : m_filter;
@@ -1630,6 +1670,11 @@ bool TimelineWidget::passesFilter(const DocumentSnapshot::Feature& feature, cons
       (!feature.madeComponent.isEmpty() && components.contains(feature.madeComponent))) {
     return true;
   }
+  return jointReaches(feature, components, occurrenceComponents);
+}
+
+bool TimelineWidget::jointReaches(const DocumentSnapshot::Feature& feature, const QSet<QString>& components,
+                                  const QHash<QString, QString>& occurrenceComponents) const {
   if (!feature.isJoint()) {
     return false;
   }
@@ -1657,6 +1702,10 @@ bool TimelineWidget::passesFilter(const DocumentSnapshot::Feature& feature, cons
 QString TimelineWidget::filterLabel() const {
   if (m_filter.isEmpty()) {
     return tr("All Components");
+  }
+  // A body's own steps (mitcad#3834), whatever Include Subcomponents says.
+  if (filtersBody()) {
+    return tr("Steps of %1").arg(m_bodyName);
   }
   const QString component = m_filter == kActiveFilter ? m_snapshot.activeComponent : m_filter;
   QString label = m_filter != kActiveFilter ? m_snapshot.componentName(component)
@@ -1699,6 +1748,10 @@ void TimelineWidget::showFilterMenu(const QPoint& globalPosition) {
   };
   add(tr("All Components"), m_filter.isEmpty(), [this] { setFilter(QString(), m_subcomponents); });
   add(tr("Active Component"), m_filter == kActiveFilter, [this] { setFilter(kActiveFilter, m_subcomponents); });
+  // A body's filter while it is set (mitcad#3834): checked, and it stays.
+  if (filtersBody()) {
+    add(filterLabel(), true, [] {});
+  }
   menu.addSeparator();
   for (const DocumentSnapshot::Component& component : std::as_const(m_snapshot.components)) {
     const QString uid = component.uid;
@@ -2257,9 +2310,10 @@ void TimelineWidget::fillSearchList() {
 
 QColor TimelineWidget::searchResultColor(const QString& uid) const {
   const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
-  // The strip's bands (ComponentColors.hpp): none for the root.
+  // The strip's bands (ComponentColors.hpp): none for the root, none at all
+  // while None is chosen in Component colors (mitcad#4122).
   const int index = feature != nullptr ? componentColorIndex(m_snapshot.components, feature->component) : -1;
-  return index >= 0 ? componentColor(index, isDarkPalette(palette())) : QColor();
+  return index >= 0 && componentColorsShown() ? componentColor(index, isDarkPalette(palette())) : QColor();
 }
 
 QString TimelineWidget::searchResultToolTip(const QString& uid) const {

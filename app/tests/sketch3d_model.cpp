@@ -182,6 +182,14 @@ void textTests() {
         QStringLiteral("a vertex of Box1 in another component"));
   // A face (mitcad#1549), and its relation's name.
   CHECK(sourceText(parse(R"({"body": "F1.b0", "face": "F1:side0"})"), names) == QStringLiteral("a face of Box1"));
+  // A construction point (mitcad#3953) by its name.
+  CHECK(sourceText(parse(R"({"datum": "F1"})"), names) == QStringLiteral("Box1"));
+  CHECK(sourceText(parse(R"({"datum": "F7"})"), names) == QStringLiteral("a construction point"));
+  CHECK(sourceDetail(parse(R"({"datum": "F7"})")) == QStringLiteral("construction point F7"));
+  // Painted as the point itself (mitcad#3999), not as a feature's faces.
+  CHECK(sourcePlaces(parse(R"({"datum": "F7"})")).at(0) == QJsonValue(parse(R"({"kind": "datum", "name": "F7"})")));
+  CHECK(sourcePlaces(parse(R"({"datum": "F7", "link": {"source": "O2"}})")).at(0) ==
+        QJsonValue(parse(R"({"kind": "datum", "name": "F7", "occurrence": "O2"})")));
   CHECK(itemKindName(QStringLiteral("on_face"), false) == QStringLiteral("On Face"));
   // The agents' words of the same, with the names and ids.
   CHECK(sourceDetail(QJsonValue(QStringLiteral("origin"))) == QStringLiteral("the origin"));

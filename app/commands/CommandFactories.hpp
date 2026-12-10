@@ -268,4 +268,14 @@ CommandDef offsetCurveCommand(const CommandContext& context);
 // joined end to end into one curve feature.
 CommandDef compositeCurveCommand(const CommandContext& context);
 
+// PrintRegionsCommands.cpp (mitcad#3837): Print Regions on 3D Print's
+// Prepare group, areas of a body picked by angle, height, lasso and brush
+// for multicolour printing or split into closed pieces.
+CommandDef printRegionsCommand(const CommandContext& context);
+
+// MoveCommands.cpp (mitcad#3834): Clone Body in the Solid tab's Modify
+// group beside Move/Copy, a copy of a body where it is made into a new
+// component of its own (the model's clone_body).
+CommandDef cloneBodyCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

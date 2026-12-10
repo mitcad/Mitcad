@@ -1011,6 +1011,25 @@ const FAILED_IN_FILE_SHARED: &str = "failed in the file: it names the operation 
 const FILE_BASE_FEATURE: &str = "the file's base feature: its bodies as the file stores them \
                                  (it has no history in the file)";
 
+/// The note of a derive of another design (`ExternalDerived`, mitcad#3993),
+/// which comes in as a base feature of the bodies the file stores for it.
+const FILE_DERIVED_BODIES: &str = "bodies derived from another design, which the file does not hold: its bodies as the file \
+     stores them (none of this design's parameters drives them)";
+
+/// The note of an item whose translation is a base feature of the bodies
+/// the file stores for it (the file keeps no history that makes them):
+/// the file's own base feature, and a derive of another design, whose
+/// bodies the file keeps in the derive's base feature (mitcad#3993: the
+/// design it follows is not in the file, and nothing of this design
+/// changes them).
+fn stored_as_base(object_type: &str) -> Option<&'static str> {
+    match object_type {
+        "BaseFeature" => Some(FILE_BASE_FEATURE),
+        "ExternalDerived" => Some(FILE_DERIVED_BODIES),
+        _ => None,
+    }
+}
+
 /// The most memory (estimated) the document's cached results may take for
 /// the rest of an import once the process ran low on memory (mitcad#80).
 const CACHE_AFTER_LOW_MEMORY: u64 = 256 << 20;
@@ -1144,6 +1163,11 @@ pub mod mirror_component;
 pub mod empty_holes;
 // Sketch dimensions between a line and a planar face (mitcad#3697).
 mod face_dimensions;
+// Fillet and chamfer edges of a design without history found by their
+// names on the replay (mitcad#4003).
+mod unstated_names;
+// Dressup edges between side faces by the faces' names, without history (mitcad#3998).
+mod side_faces;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -1255,6 +1279,21 @@ pub fn state_change(target: &[Sig], now: &[Sig]) -> (f64, f64) {
 /// How many more definitions are tried for an extrusion whose result
 /// matched its state only approximately (see [`Importer::verified_at`]).
 const LOOSE_RETRIES: usize = 8;
+
+/// The time a definition that matched its state approximately is taken in
+/// when the item's time went to the closer ones tried after it (mitcad#3765):
+/// this many times the seconds it evaluated in when it matched, and
+/// [`LOOSE_RETAKE_SECONDS`] more.
+const LOOSE_RETAKE_ROOM: f64 = 2.0;
+
+/// See [`LOOSE_RETAKE_ROOM`].
+const LOOSE_RETAKE_SECONDS: f64 = 5.0;
+
+/// The seconds a definition that matched approximately, and evaluated in
+/// `ran` seconds then, is taken in once the item's time is over.
+fn loose_retake_seconds(ran: f64) -> f64 {
+    LOOSE_RETAKE_ROOM * ran.max(0.0) + LOOSE_RETAKE_SECONDS
+}
 
 /// Whether a candidate's feature (its last definition) is an extrusion.
 fn is_extrusion(c: &Candidate) -> bool {
@@ -1926,11 +1965,27 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         components::import_properties(self.doc, self.dump, &self.components);
         // Occurrences of components of other documents placed only along
         // paths inside them, by the documents' files (mitcad#1892).
-        let outer = self
+        let mut outer = self
             .sources
             .map(|s| references::outer_placements(self.dump, s))
             .unwrap_or_default();
         self.captures = captures::read(self.dump, &self.components, self.doc.assembly(), &outer);
+        // Those that only relationships move, where the contexts of the
+        // faces and edges picked inside them put them (mitcad#3994).
+        if let Some(s) = self.sources {
+            let seen = references::context_placements(
+                self.dump,
+                &self.components,
+                s,
+                &outer,
+                &self.captures.inside,
+            );
+            if !seen.is_empty() {
+                outer.extend(seen);
+                self.captures =
+                    captures::read(self.dump, &self.components, self.doc.assembly(), &outer);
+            }
+        }
         self.report.components.positions_inside = self.captures.inside.clone();
         // The levels inside those components where the paths the file
         // stores through them put them, after the captured positions
@@ -3033,17 +3088,35 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         .and_then(|g| Some((geom::mm3(g.origin?), geom::unit(g.direction?)?))),
                     _ => None,
                 };
-                for mut c in candidates {
-                    // Faces of other components' bodies: where the design places
-                    // them (mitcad#196).
-                    for def in &mut c.defs {
-                        if def["type"] == "construction_plane"
-                            && let Ok(links) = self.plane_links(self.component, def)
-                            && !links.is_empty()
-                        {
-                            def["links"] = Value::Object(links);
+                // Faces of other components' bodies: where the design places
+                // them (mitcad#196); a component placed more than once, in
+                // each of its placements, the one where the plane lies where
+                // the file has it kept below (mitcad#3988).
+                let mut placed = Vec::new();
+                for c in candidates {
+                    let options: Vec<Vec<serde_json::Map<String, Value>>> = c
+                        .defs
+                        .iter()
+                        .map(|def| {
+                            if def["type"] == "construction_plane" {
+                                self.plane_link_options(self.component, def)
+                            } else {
+                                Vec::new()
+                            }
+                        })
+                        .collect();
+                    let n = options.iter().map(Vec::len).max().unwrap_or(0).max(1);
+                    for k in 0..n {
+                        let mut c = c.clone();
+                        for (def, links) in c.defs.iter_mut().zip(&options) {
+                            if let Some(links) = links.get(k).or(links.first()) {
+                                def["links"] = Value::Object(links.clone());
+                            }
                         }
+                        placed.push(c);
                     }
+                }
+                for c in placed {
                     let depth = self.doc.undo_depth();
                     match self.add_all(&c, item.name()) {
                         Ok(uids)
@@ -4598,18 +4671,22 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         }
         let label = self.report.items[at].name.clone();
         let depth = self.doc.undo_depth();
+        let as_base = item.object_type().and_then(stored_as_base);
         match self.fallback_to(state, Some(&label)) {
             Ok(Some(uid))
-                if item.object_type() == Some("BaseFeature")
+                if as_base.is_some()
                     && self.pending.is_empty()
                     && self.bases_made_with(uid) == 1 =>
             {
+                let note = as_base.unwrap_or(FILE_BASE_FEATURE);
                 // The file's own base feature (bodies without a history in
-                // the file): its stored bodies, in its component alone, are
-                // its translation, not a stand-in.
+                // the file), or a derive of a design the file does not hold
+                // (whose bodies the file keeps in the derive's base feature,
+                // mitcad#3993): its stored bodies, in its component alone,
+                // are its translation, not a stand-in.
                 self.oracle.cursor = Some(state);
                 self.report.items[at].features.push(uid.to_string());
-                self.note(at, Outcome::Parametric, FILE_BASE_FEATURE);
+                self.note(at, Outcome::Parametric, note);
                 self.report.items[at].input_provenance = Some(InputProvenance::Read);
             }
             Ok(Some(uid)) => {
@@ -4915,7 +4992,8 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 // set of regions next to the right one can come within the
                 // tolerance, and the difference grows in later items): a
                 // few more definitions are tried for a closer one first.
-                let mut loose: Option<(usize, f64)> = None;
+                // (The candidate, its distance and the seconds it evaluated in.)
+                let mut loose: Option<(usize, f64, f64)> = None;
                 let mut closer_tries = 0;
                 // Misses traced (`MITCAD_IMPORT_TRACE_MISS`).
                 let mut misses = 0;
@@ -5308,7 +5386,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                             if let Some((d, _)) = matched
                                 && seeks_closer(c)
                                 && introduced(d, carried)
-                                && loose.is_none_or(|(_, l)| closer(c, d, l))
+                                && loose.is_none_or(|(_, l, _)| closer(c, d, l))
                                 && closer_tries < LOOSE_RETRIES
                                 && !(is_extrusion(c)
                                     && loose.is_none()
@@ -5325,12 +5403,12 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                      looking for a closer definition",
                                     summary(c)
                                 );
-                                loose = Some((k, d));
+                                loose = Some((k, d, ran));
                                 self.undo_to(inner);
                                 continue;
                             }
                             if let Some((d, _)) = matched
-                                && loose.is_none_or(|(_, l)| closer(c, d, l))
+                                && loose.is_none_or(|(_, l, _)| closer(c, d, l))
                             {
                                 // Not read from the item, while a read one
                                 // ranked before it gave way and runs on: held
@@ -5464,7 +5542,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 // The workers still evaluating are not needed.
                 drop(ahead);
                 // None closer: the approximate one.
-                if let Some((k, _)) = loose
+                if let Some((k, _, ran)) = loose
                     && !halts(&last_error)
                 {
                     // (Asked for already: the match was loose.)
@@ -5474,7 +5552,22 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                     let own = own_of_target(target);
                     let c = &candidates[k];
                     let inner = self.doc.undo_depth();
-                    if let Ok(uids) = self.try_candidate(index, c, item.name()) {
+                    // (Where the item's time went to the closer definitions
+                    // tried after it, within a time of its own, from the
+                    // seconds it took when it matched: under the item's
+                    // time it was cut short at once, and the item fell back
+                    // with its match in hand, mitcad#3765.)
+                    let retaken = if self.past_deadline() {
+                        let budget = loose_retake_seconds(ran);
+                        trace!(
+                            "{name}: {} taken within {budget:.1} s of its own",
+                            summary(c)
+                        );
+                        self.within(budget, |s| s.try_candidate(index, c, item.name()))
+                    } else {
+                        self.try_candidate(index, c, item.name())
+                    };
+                    if let Ok(uids) = retaken {
                         let current = self.current_sigs();
                         let matched =
                             history::bodies_distance_within(target, &current, c.tolerance());
@@ -6195,6 +6288,29 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         }
         if new.is_empty() && old.is_empty() && new_sheets.is_empty() && old_sheets.is_empty() {
             return Ok(None);
+        }
+        if tracing() {
+            // The sheets that did not pair, by area and centre (mitcad#3912).
+            for (body, sig) in sheets {
+                if new_sheets
+                    .values()
+                    .flatten()
+                    .any(|b| std::ptr::eq(*b, body))
+                {
+                    trace!(
+                        "{source}: the file's sheet {:.6} mm² at {:?} has no match",
+                        sig.area, sig.center
+                    );
+                }
+            }
+            for ((_, sig, _), kept) in current_sheets.iter().zip(&kept) {
+                if !kept {
+                    trace!(
+                        "{source}: the replay's sheet {:.6} mm² at {:?} has no match",
+                        sig.area, sig.center
+                    );
+                }
+            }
         }
         let swapped = report::ReplacedReport {
             bodies: brought,
@@ -7007,4 +7123,19 @@ pub fn bodies_of<K: Kernel>(doc: &Document<K>) -> Vec<(BodyUid, Sig)> {
         .iter()
         .filter_map(|b| Some((b.uid, Sig::of(kernel, b.shape)?)))
         .collect()
+}
+
+#[cfg(test)]
+mod loose_retake_tests {
+    use super::loose_retake_seconds;
+
+    /// A definition that matched approximately is built again in twice the
+    /// seconds it took and 5 s more once the item's time is over
+    /// (mitcad#3765): a rounding that matched in 0.67 s gets 6.34 s.
+    #[test]
+    fn an_approximate_match_is_taken_in_a_time_of_its_own() {
+        assert!((loose_retake_seconds(0.67) - 6.34).abs() < 1e-9);
+        assert!((loose_retake_seconds(0.0) - 5.0).abs() < 1e-9);
+        assert!((loose_retake_seconds(-1.0) - 5.0).abs() < 1e-9);
+    }
 }

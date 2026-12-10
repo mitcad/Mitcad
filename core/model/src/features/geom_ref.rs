@@ -1774,10 +1774,27 @@ pub(crate) fn resolve_path(
             sketch,
             curves,
             reversed,
-        } => Ok(chain_point(
-            &sketch_chain(r, *sketch, curves, *reversed)?,
-            at,
-        )),
+        } => {
+            if let Some(run) = sketch_spline_run(r, *sketch, curves, *reversed)? {
+                return Ok(run.path_point(at));
+            }
+            Ok(chain_point(
+                &sketch_chain(r, *sketch, curves, *reversed)?,
+                at,
+            ))
+        }
+        PathRef::SketchCurve {
+            sketch,
+            curve,
+            reversed,
+        } => {
+            if let Some(run) =
+                sketch_spline_run(r, *sketch, std::slice::from_ref(curve), *reversed)?
+            {
+                return Ok(run.path_point(at));
+            }
+            Ok(path_curve(r, path)?.path_point(at))
+        }
         // Along an Intersection Curve (mitcad#1405), measured along it.
         PathRef::FeatureCurve(feature) => {
             let curve = r.feature_curve(*feature)?;
@@ -1818,10 +1835,27 @@ pub(crate) fn resolve_path_length(r: &mut impl Resolver, path: &PathRef) -> Resu
             sketch,
             curves,
             reversed,
-        } => Ok(sketch_chain(r, *sketch, curves, *reversed)?
-            .iter()
-            .map(PathCurve::length)
-            .sum()),
+        } => {
+            if let Some(run) = sketch_spline_run(r, *sketch, curves, *reversed)? {
+                return Ok(run.length());
+            }
+            Ok(sketch_chain(r, *sketch, curves, *reversed)?
+                .iter()
+                .map(PathCurve::length)
+                .sum())
+        }
+        PathRef::SketchCurve {
+            sketch,
+            curve,
+            reversed,
+        } => {
+            if let Some(run) =
+                sketch_spline_run(r, *sketch, std::slice::from_ref(curve), *reversed)?
+            {
+                return Ok(run.length());
+            }
+            Ok(path_curve(r, path)?.length())
+        }
         PathRef::FeatureCurve(feature) => {
             let curve = r.feature_curve(*feature)?;
             Ok(super::intersection_curve::CurveChain::new(&curve)?.length())
@@ -1832,6 +1866,48 @@ pub(crate) fn resolve_path_length(r: &mut impl Resolver, path: &PathRef) -> Resu
         }
         _ => Ok(path_curve(r, path)?.length()),
     }
+}
+
+/// A sketch path that holds an ellipse, an elliptical arc or a spline
+/// (mitcad#3981): its curves joined end to end as [`sketch_chain`] joins
+/// them, measured along them as a 3D sketch's path is
+/// ([`super::intersection_curve::CurveChain`]). None for a path of lines,
+/// arcs and circles only, which [`sketch_chain`] and [`path_curve`]
+/// measure exactly, and for a curve the sketch has not got (they name it).
+fn sketch_spline_run(
+    r: &mut impl Resolver,
+    sketch: FeatureUid,
+    curves: &[EntityUid],
+    reversed: bool,
+) -> Result<Option<super::intersection_curve::CurveChain>, String> {
+    use super::path::{chain, curve3, reversed_path};
+    use crate::sweeps::PathCurve as Piece;
+    let output = r.sketch(sketch)?;
+    let mut pieces = Vec::with_capacity(curves.len());
+    let mut analytic = true;
+    for id in curves {
+        let Some(curve) = output.solved.curves.get(id) else {
+            return Ok(None);
+        };
+        analytic &= matches!(
+            curve,
+            Curve2::Line { .. } | Curve2::Arc { .. } | Curve2::Circle { .. }
+        );
+        pieces.push(Piece {
+            name: id.curve_name(),
+            curve: curve3(&output.frame, curve),
+        });
+    }
+    if analytic {
+        return Ok(None);
+    }
+    let chained = chain(pieces)?;
+    let chained = if reversed {
+        reversed_path(chained)
+    } else {
+        chained
+    };
+    super::intersection_curve::CurveChain::new(&chained).map(Some)
 }
 
 /// The lines and arcs of a sketch joined end to end, in order along the

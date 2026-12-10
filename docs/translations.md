@@ -1,12 +1,14 @@
 # Interface languages
 
-MitCad's interface is written in English, the source language of every
-text. It can also show Finnish, Brazilian Portuguese (`pt_BR`,
-mitcad#2652), Spanish (`es`, mitcad#2654), Italian
-(`it`, mitcad#2656), Japanese (`ja`, mitcad#2655), Simplified Chinese
-(`zh_CN`, mitcad#2650), Ukrainian (`uk`, mitcad#2657), German (`de`,
-mitcad#2653), French (`fr`, mitcad#2651) and Polish (`pl`, mitcad#3005). Users choose the language in Preferences › General ›
-Language ([user guide](user-guide.md#language)).
+MitCad's interface is written in English, the source language of every text. It can also
+show Finnish, Brazilian Portuguese (`pt_BR`, mitcad#2652), Spanish (`es`, mitcad#2654),
+Italian (`it`, mitcad#2656), Japanese (`ja`, mitcad#2655), Simplified Chinese (`zh_CN`,
+mitcad#2650), Ukrainian (`uk`, mitcad#2657), German (`de`, mitcad#2653), French (`fr`,
+mitcad#2651), Polish (`pl`, mitcad#3005), Hungarian (`hu`), Czech (`cs`), Korean (`ko`),
+European Portuguese (`pt_PT`), Bulgarian (`bg`), Romanian (`ro`), Croatian (`hr`), Greek
+(`el`), Dutch (`nl`), Irish (`ga`), Latvian (`lv`), Maltese (`mt`), Lithuanian (`lt`),
+Swedish (`sv`), Slovak (`sk`), Slovenian (`sl`), Danish (`da`) and Estonian (`et`).
+Users choose the language in Preferences › General › Language ([user guide](user-guide.md#language)).
 
 ## How it works
 
@@ -182,6 +184,23 @@ Language ([user guide](user-guide.md#language)).
 5. Build: the catalogue is compiled, installed and listed in Preferences
    with no change of code. Check it with `--language de`, and the layouts
    with the pseudo-language (below).
+6. Optional, the learning content (mitcad#4011, Korean first): the user
+   guide's translation `docs/user-guide.<code>.md` (`user-guide.ko.md`),
+   which Help › User Guide opens in that language at the same version
+   (`app/CMakeLists.txt` lists the files it finds at configure time,
+   `framework/UserGuide.hpp`), with links into the English guide for what
+   it does not cover; and a lesson of the example tutorials repository in
+   the language (`docs/examples/tutorials/tutorials/sketch-extrude-ko/`),
+   its `language` the code, its page and its guide steps' texts translated,
+   its log lines (`mitcad:tutorial:…`) English. Both use the glossary's
+   terms and name the commands as the interface does. The guide's
+   keyboard chapter is the language's Keyboard Shortcuts reference (the
+   Keyboard and Mouse Overview, Keyboard Shortcuts and the default keys,
+   as in `user-guide.ko.md`); the two windows themselves come from the
+   catalogue. A UI test that types the language's own script into notes,
+   title blocks, a revision and sketch texts in both layouts and prints
+   the sheet, as `tools/ui-hangul-text-test.sh` does for Hangul, shows
+   input, text fit and the printed page.
 
 ## Updating and translating
 
@@ -715,6 +734,9 @@ translated by its glossary and terms, and the model's messages that took
 English words as values ("has" or "have", "was" or "were", a plural "s")
 written as whole messages, a count among them as a plural template
 ([below](#the-models-messages)).
+
+The Hungarian interface began with the catalogues and glossary contributed
+by GitHub user FeaXR in mitcad/Mitcad#805, based on MitCad 0.76.0.
 
 ## Glossary
 
@@ -3083,3 +3105,855 @@ same English terms as above. Style:
 | drawing book | zbiór rysunków | |
 | construction set | zestaw konstrukcyjny | |
 | nest (flat patterns, components) | rozmieść | Nest Flat Patterns: Rozmieść rozwinięcia |
+
+### Hungarian (hu)
+
+Hungarian style: the interface addresses the user formally, in the polite
+imperative ("Kattintson", "Válassza ki"), and a "Click … to …" text is
+"Kattintson …, hogy …" or says the result first. Commands, buttons and
+menu items are verbal nouns ("Mentés", "Megnyitás"), and only the first
+word of a command or title takes a capital. Quotation marks are „…”. A
+noun after a number stays in the singular ("3 test", "%n él"), so a
+message with `%n` has one form, and a count inserted with `%1` needs no
+case ending. A value inserted with `%1` takes no suffix: the translation
+puts an article before it ("a(z) %1") or a colon after it.
+
+| English | Hungarian (hu) |
+|---|---|
+| design | terv |
+| project | projekt |
+| Cloud project, Local project | felhőprojekt, helyi projekt |
+| version | verzió |
+| repository | repozitórium |
+| sync | szinkronizálás |
+| edit lock | szerkesztési zár |
+| live updates | élő frissítések |
+| component | komponens |
+| occurrence | példány |
+| body | test |
+| mesh | háló |
+| feature | jellemző |
+| sketch | vázlat |
+| through the bodies (drawn) | testeken át |
+| 3D sketch | 3D vázlat |
+| text (sketch) | szöveg |
+| Flex (the tool and what it lays) | Flex |
+| relation (3D sketch) | viszony |
+| On Sketch Plane | A vázlatsíkon |
+| attach, detach (3D sketch) | rögzít, leválaszt |
+| handle (3D sketch) | fogantyú |
+| wall (grown from sketch curves) | fal |
+| profile | profil |
+| curve | görbe |
+| line | vonal |
+| arc | ív |
+| circle | kör |
+| rectangle | téglalap |
+| slot | horony |
+| spline | spline |
+| point | pont |
+| vertex | csúcspont |
+| edge | él |
+| face | lap |
+| surface | felület |
+| plane | sík |
+| axis | tengely |
+| construction geometry | segédgeometria |
+| constraint | kényszer |
+| dimension | méret |
+| parameter | paraméter |
+| configuration | konfiguráció |
+| table | táblázat |
+| extrude | kihúzás |
+| revolve | forgatás |
+| sweep | söprés |
+| loft | átmenet |
+| fillet | lekerekítés |
+| chamfer | letörés |
+| shell | héj |
+| draft | dőlés |
+| hole | furat |
+| thread | menet |
+| pattern | minta |
+| mirror | tükrözés |
+| offset | eltolás |
+| split | felosztás |
+| combine | egyesítés |
+| assembly | összeállítás |
+| joint | kapcsolat |
+| ground, unground (an occurrence) | rögzít, rögzítés feloldása |
+| flexible (an occurrence, a subassembly) | rugalmas |
+| sheet metal | lemez |
+| drawing | rajz |
+| view (a drawing's) | nézet |
+| orientation cube | nézetkocka |
+| standard view | nézet + irány |
+| sheet (a drawing's) | lap |
+| drawing symbols | jelek |
+| drawing dimensions | méretezés |
+| annotation | jegyzet |
+| note | megjegyzés |
+| geometric tolerance | geometriai tűrés |
+| comment | megjegyzés (hozzászólás) |
+| bill of materials | darabjegyzék |
+| cut list | vágási lista |
+| stock (cut list) | alapanyag |
+| opening (Build) | nyílás |
+| material | anyag |
+| material properties | anyagtulajdonságok |
+| built-in materials (their names) | beépített anyagok |
+| appearance | megjelenés |
+| texture | textúra |
+| property set | tulajdonságkészlet |
+| design policy | tervszabályzat |
+| timeline | idővonal |
+| Browser | Böngésző |
+| Preferences | Beállítások |
+| command | parancs |
+| command panel | parancspanel |
+| AI assistant | MI-asszisztens |
+| agent | ügynök |
+| chat, conversation | csevegés, beszélgetés |
+| model (an AI's) | modell |
+| sign in | bejelentkezés |
+| API key | API-kulcs |
+| configuration (an assistant's) | konfiguráció |
+| extension (an assistant's) | bővítmény |
+| listener | hallgató |
+| cache | gyorsítótár |
+| formula | képlet |
+| expression | kifejezés |
+| parent (component) | szülőkomponens |
+| body transfer | testátadás |
+| hybrid assembly | hibrid összeállítás |
+| snap | illesztés |
+| preview | előnézet |
+| pick | kiválaszt |
+| select | kijelöl |
+| navigation | navigáció |
+| input bindings | billentyű- és egérhozzárendelések |
+| typed (a value) | beírt |
+| exit code, exit status | kilépési kód, kilépési állapot |
+| web viewer (a project's) | webes megjelenítő |
+| layer (DXF, DWG, 3D print) | réteg |
+| view cube, orientation cube | nézetkocka |
+| root component | gyökérkomponens |
+| render environment | renderelési környezet |
+| motion study | mozgásvizsgálat |
+| update | frissítés |
+| report (to the developers) | jelentés |
+| render | renderelés |
+| print (3D) | 3D nyomtatás |
+| printer, process (3D print) | nyomtató, eljárás |
+| preset (a slicer's) | előbeállítás |
+| print (paper) | nyomtatás |
+| tolerance | tűrés |
+| export | exportálás |
+| stored bodies | tárolt testek |
+| recover | helyreállítás |
+| library | könyvtár |
+| Start, Solid, Build, Make | Kezdőlap, Tömör, Építés, Gyártás |
+| 3D Print, Laser, CNC | 3D nyomtatás, Lézer, CNC |
+| Create, Modify, Inspect, Insert, Select | Létrehozás, Módosítás, Vizsgálat, Beszúrás, Kijelölés |
+| Auto | Automatikus |
+| Cancel | Mégse |
+| member (Build) | tag |
+| connector | kötőelem |
+| fastener | kötőelem (rögzítő) |
+| miter | gérvágás |
+| frame (coordinates) | keret |
+| joint motion | forgás, csúszás |
+| driver, follower | hajtó, követő |
+| Machine Elements | Gépelemek |
+| gear | fogaskerék |
+| pulley | szíjtárcsa |
+| bearing | csapágy |
+| bore, hub, keyway | furat, agy, reteszhorony |
+| mortise and tenon | csap és csaplyuk |
+| equal spacing | egyenlő térköz |
+| rail | sín |
+| section (loft) | metszet |
+| relief (sheet metal) | tehermentesítés |
+| hem | visszahajtás |
+| K-factor | K-tényező |
+| stitch, unstitch | összevarrás, szétválasztás |
+| patch | folt |
+| thicken | vastagítás |
+| boss, rib (plastic) | dudor, borda |
+| Anaglyph 3D | Anaglif 3D |
+| suppressed (a feature) | elnyomott |
+| pattern instance | másolat |
+| helix, coil | csavarvonal, tekercs |
+| replay (an import's history) | újrajátszás |
+| counterbore, countersink, counterdrill | süllyesztett furat, kúpos süllyesztés, fúrósüllyesztés |
+| heat-set insert | hőbesüllyesztett menetes betét |
+| nut pocket | anyazseb |
+| print bridging (of a hole) | nyomtatási áthidalás |
+| stair run, riser, tread | lépcsőkar, előlap, fellépő |
+| prime tower (3D print) | tisztítótorony |
+| key names | Shift, Ctrl, Alt, Enter |
+| navigation bar, toolbar | navigációs sáv, eszköztár |
+| node, twist (a flexible item laid through the model) | csomópont, csavarás |
+| gravity, let hang, keep shape (a hanging cable) | gravitáció, lógatás, alak megtartása |
+| setup (CAM) | beállítás |
+| operation (CAM) | művelet |
+| toolpath | szerszámpálya |
+| stock (CAM) | alapanyag |
+| work zero, work offset | munkanullpont, munkaeltolás |
+| machine (CNC) | gép |
+| tool (CAM) | szerszám |
+| flute length | vágóélhossz |
+| spindle | orsó |
+| feed | előtolás |
+| heights, depths (CAM) | magasságok, mélységek |
+| entry (CAM) | belépés |
+| holding tab | tartófül |
+| acknowledge (a warning) | tudomásul vétel |
+| toolbar labels | eszköztár-címkék |
+| Fill Hole, Bridge (Form) | Furat kitöltése, Áthidalás |
+| shared miter | közös gérvágás |
+| rip (sheet metal) | felvágás |
+| layout (toolbars and menus) | elrendezés |
+| along sketch lines (Build) | a vázlatvonalak mentén |
+| second direction (sketch pattern) | második irány |
+| Manage (the tab), other new tabs and groups | Kezelés |
+| sheet process | lemezeljárás |
+| bend allowance, bend deduction | hajlítási ráhagyás, hajlítási levonás |
+| crease (board) | bigvonal (bigelés) |
+| kerf (laser) | vágási rés |
+| finger joint | ujjas kötés |
+| glue flap | ragasztófül |
+| die line | vágóvonal |
+| block (sketch) | blokk |
+| Break, Split at Point, Blend Curve (sketch) | Megszakítás, Felosztás pontnál, Átmeneti görbe |
+| Extend to Meet (sketch) | Meghosszabbítás találkozásig |
+| Sheet Parts (the tab) | Lemezek |
+| bead (sheet metal) | sicke |
+| wood joint | faipari kötés |
+| Gear Drive | fogaskerékhajtás |
+| interference check | ütközésvizsgálat |
+| Replace Component | Komponens cseréje |
+
+### Czech (cs)
+
+Use sentence case and Czech quotation marks („…“). Use the polite
+imperative for directions ("Vyberte hranu") and established Czech CAD
+terms. Qt numerus entries use three forms (1, 2–4, 0 or 5 and above).
+
+| English | Czech (cs) |
+|---|---|
+| design | model |
+| project | projekt |
+| component | komponenta |
+| occurrence | výskyt |
+| body | těleso |
+| feature | operace |
+| sketch | náčrt |
+| face | stěna |
+| edge | hrana |
+| constraint | vazba |
+| extrude | vysunutí |
+| fillet | zaoblení |
+| chamfer | zkosení |
+| drawing | výkres |
+| annotation | poznámka |
+
+### Korean (ko)
+
+Use polite Korean instructions ("모서리를 선택하세요") and short
+labels for controls. Keep standard key names and units. Qt numerus
+entries use one form, with a counter where the term requires one.
+
+| English | Korean (ko) |
+|---|---|
+| design | 설계 |
+| project | 프로젝트 |
+| component | 구성요소 |
+| occurrence | 인스턴스 |
+| body | 바디 |
+| feature | 피처 |
+| sketch | 스케치 |
+| face | 면 |
+| edge | 모서리 |
+| constraint | 구속조건 |
+| extrude | 돌출 |
+| fillet | 필렛 |
+| chamfer | 모따기 |
+| drawing | 도면 |
+| annotation | 주석 |
+
+### European Portuguese (pt_PT)
+
+Qt 6.12 ships a legacy `qt_pt_PT.qm` without some current standard-dialog
+keys. When `qtbase_pt_PT.qm` is unavailable, the build packages the legacy
+catalogue and the replacements and additions in `qt_dialogs_pt_PT.ts` as
+a single `qtbase_pt_PT.qm`. Installations without either Qt catalogue
+get the dialog strings from the supplement. Update the supplement when
+a Qt upgrade changes the file-dialog or standard-button keys.
+
+Use Portuguese as written in Portugal, with sentence case and infinitives
+for commands. Use ficheiro, ecrã, guardar, eliminar and utilizador. Use
+`a` with the infinitive for progress messages (`A guardar…`) and keep
+command names consistent in help text. Qt uses the singular form for one
+and the plural form for zero and the other counts.
+
+| English | European Portuguese (pt_PT) |
+|---|---|
+| design | modelo |
+| project | projeto |
+| component | componente |
+| occurrence | ocorrência |
+| body | corpo |
+| feature | operação |
+| sketch | esboço |
+| face | face |
+| edge | aresta |
+| constraint | restrição |
+| extrude | extrusão |
+| fillet | arredondamento |
+| chamfer | chanfro |
+| drawing | desenho |
+| annotation | anotação |
+| file | ficheiro |
+| missing file | ficheiro em falta |
+| save | guardar (command), gravação (operation) |
+| read-only | só de leitura |
+| project settings | definições do projeto |
+| share | partilhar |
+| manager (project role) | gestor |
+| sign in | iniciar sessão |
+| record a version | registar uma versão |
+| timeline | cronologia |
+
+### Bulgarian (bg)
+
+Use Bulgarian Cyrillic and sentence case. Address the user with the
+polite plural imperative ("Изберете ръб"). Qt uses two numerus forms.
+
+| English | Bulgarian (bg) |
+|---|---|
+| design | модел |
+| project | проект |
+| component | компонент |
+| occurrence | екземпляр |
+| body | тяло |
+| feature | операция |
+| sketch | скица |
+| face | стена |
+| edge | ръб |
+| constraint | ограничение |
+| extrude | екструдиране |
+| fillet | закръгляне |
+| chamfer | фаска |
+| drawing | чертеж |
+| annotation | анотация |
+
+### Romanian (ro)
+
+Use sentence case, polite instructions ("Selectați o muchie") and the
+comma-below letters ș and ț. Supply all three Romanian Qt numerus forms.
+
+Qt 6.12 does not ship a Romanian Qt Base catalogue. The build uses
+`app/translations/qt_dialogs_ro.ts` to generate `qtbase_ro.qm` for standard
+file dialogs and their buttons when Qt's own `qtbase_ro.qm` is absent.
+Package and language start checks use the same catalogue name in both cases.
+
+| English | Romanian (ro) |
+|---|---|
+| design | model |
+| project | proiect |
+| component | componentă |
+| occurrence | instanță |
+| body | corp |
+| feature | operație |
+| sketch | schiță |
+| face | față |
+| edge | muchie |
+| constraint | constrângere |
+| extrude | extrudare |
+| fillet | racordare |
+| chamfer | teșire |
+| drawing | desen |
+| annotation | adnotare |
+
+### Croatian (hr)
+
+Use sentence case and polite instructions ("Odaberite brid"). Supply
+all three Croatian Qt numerus forms, including the exceptions for 11–14.
+
+| English | Croatian (hr) |
+|---|---|
+| design | model |
+| project | projekt |
+| component | komponenta |
+| occurrence | instanca |
+| body | tijelo |
+| feature | operacija |
+| sketch | skica |
+| face | ploha |
+| edge | brid |
+| constraint | ograničenje |
+| extrude | izvlačenje |
+| fillet | zaobljenje |
+| chamfer | skošenje |
+| drawing | crtež |
+| annotation | napomena |
+
+### Greek (el)
+
+The pinned Qt does not ship a Greek QtBase catalogue. MitCad builds
+`qt_dialogs_el.ts` into `qtbase_el.qm` for the standard file dialog and
+its buttons, preserving their Qt contexts and lookup keys. A catalogue
+provided by the build's Qt installation takes precedence.
+
+Use monotonic Greek, sentence case and polite instructions
+("Επιλέξτε μια ακμή"). Qt uses two numerus forms.
+
+| English | Greek (el) |
+|---|---|
+| design | μοντέλο |
+| project | έργο |
+| component | εξάρτημα |
+| occurrence | παρουσία |
+| body | σώμα |
+| feature | λειτουργία |
+| sketch | σκίτσο |
+| face | έδρα |
+| edge | ακμή |
+| constraint | περιορισμός |
+| extrude | εξώθηση |
+| fillet | στρογγύλευση |
+| chamfer | λοξότμηση |
+| drawing | σχέδιο |
+| annotation | σημείωση |
+
+
+### Dutch (nl)
+
+Use neutral Standard Dutch for both the Netherlands and Belgium. Use sentence
+case, infinitives for command labels, and the imperative for instructions
+("Selecteer een rand"). Qt uses the singular form for one and the plural form
+for zero and the other counts.
+
+| English | Dutch (nl) |
+|---|---|
+| design | ontwerp |
+| project | project |
+| component | component |
+| occurrence | instantie |
+| body | volume |
+| feature | bewerking |
+| sketch | schets |
+| face | vlak |
+| surface | oppervlak |
+| edge | rand |
+| vertex | hoekpunt |
+| profile | profiel |
+| plane | vlak |
+| axis | as |
+| constraint | beperking |
+| dimension | maat |
+| parameter | parameter |
+| extrude | extruderen |
+| revolve | omwentelen |
+| sweep | langs een pad vegen |
+| loft | overgang maken |
+| fillet | afronden |
+| chamfer | afschuinen |
+| drawing | tekening |
+| annotation | annotatie |
+| sheet metal | plaatwerk |
+| assembly | assemblage |
+| join (operation) | samenvoegen |
+| joint (assembly) | verbinding |
+| preferences | voorkeuren |
+| command search | opdrachten zoeken |
+| bill of materials | stuklijst |
+| toolpath | gereedschapsbaan |
+
+### Irish (ga)
+
+Use standard Irish (An Caighdeán Oifigiúil), sentence case and direct
+instructions in the singular imperative (*Roghnaigh ciumhais*). Use
+the fada in labels and keep keys, units and formats as written in
+English. Qt selects three numerus forms for 1, 2 and all other counts.
+Where a range would require different initial mutations in Irish, use
+a count label (*Ciumhaiseanna: %n*) or a phrase that can take the number
+without a mutation (*%n ar fad*).
+
+Qt's pinned build has no Irish QtBase catalogue. The file
+`qt_dialogs_ga.ts` supplies file-dialog labels and standard buttons
+under Qt's own contexts. The build uses a Qt-provided catalogue if
+one is available.
+
+| English | Irish (ga) |
+|---|---|
+| design | dearadh |
+| project | tionscadal |
+| component | comhpháirt |
+| occurrence | ásc |
+| body | corp |
+| feature | gné |
+| sketch | sceitse |
+| face | aghaidh |
+| edge | ciumhais |
+| vertex | rinn |
+| curve | cuar |
+| surface | dromchla |
+| plane | plána |
+| axis | ais |
+| constraint | srian |
+| dimension | toise |
+| extrude | easbhrúigh |
+| fillet | slánaigh an chiumhais |
+| chamfer | maolaigh an chiumhais |
+| drawing | líníocht |
+| annotation | anótáil |
+| assembly | cóimeáil |
+
+### Latvian (lv)
+
+Use sentence case, Latvian diacritics and the polite plural imperative in
+instructions ("Atlasiet malu"). Use short infinitives for actions and keep
+the noun forms consistent across modeling, drawings and machining. Qt
+chooses singular for a count ending in 1 except 11, plural for other
+positive counts and a separate form for zero. Use the genitive plural with
+zero where the count directly qualifies a noun.
+
+| English | Latvian (lv) |
+|---|---|
+| design | modelis |
+| project | projekts |
+| component | komponents |
+| occurrence | eksemplārs |
+| body | ķermenis |
+| solid body | ciets ķermenis |
+| feature | modelēšanas darbība |
+| sketch | skice |
+| file | datne |
+| face | skaldne (solid boundary), virsmas laukums (surface patch) |
+| edge | mala |
+| vertex | virsotne |
+| surface | virsma |
+| plane | plakne |
+| constraint (sketch) | ierobežojums |
+| dimension | izmērs |
+| extrude | izvilkt |
+| revolve | apgriezt ap asi |
+| fillet | noapaļot |
+| chamfer | nofāzēt |
+| shell | čaula |
+| draft | slīpums |
+| drawing | rasējums |
+| view (drawing) | skats |
+| sheet metal | lokšņu metāls |
+| flat pattern | izklājums |
+| annotation | anotācija |
+| mesh | tīkls |
+| assembly | montāža |
+| joint | savienojums |
+| toolpath | instrumenta trajektorija |
+| stock (machining) | sagatave |
+
+### Maltese (mt)
+
+Use standard Maltese spelling, including ċ, ġ, għ, ħ and ż, and
+sentence case. Use the singular imperative for instructions
+(*Agħżel xifer*). The pinned Qt selects four forms. The singular
+is for 1, the few form for 0 and endings 01–10, the many form for
+endings 11–19, and the other form for the remaining counts. A label
+such as *Numru ta’ truf: %n* works for a count that may need different
+noun forms.
+
+The pinned Qt has no Maltese QtBase catalogue. The file
+`qt_dialogs_mt.ts` supplies file-dialog labels and standard buttons
+under Qt's own contexts. The build uses a Qt-provided catalogue if
+one is available.
+
+| English | Maltese (mt) |
+|---|---|
+| design | disinn |
+| project | proġett |
+| component | komponent |
+| occurrence | istanza |
+| body | korp |
+| feature | karatteristika |
+| sketch | skeċċ |
+| face | faċċata |
+| edge | xifer |
+| vertex | vertiċi |
+| curve | kurva |
+| surface | wiċċ |
+| plane | pjan |
+| axis | assi |
+| constraint | restrizzjoni |
+| dimension | dimensjoni |
+| extrude | estrudi |
+| fillet | arrotonda x-xifer |
+| chamfer | ċamfrina x-xifer |
+| drawing | tpinġija |
+| annotation | annotazzjoni |
+| assembly | assemblaġġ |
+
+### Lithuanian (lt)
+
+Use sentence case, Lithuanian diacritics and the polite plural imperative
+in instructions ("Pasirinkite briauną"). Use short infinitives for actions.
+Qt's singular form applies to integers ending in 1, except 11. Use the
+nominative plural for counts ending in 2–9 outside 11–19, and the genitive
+plural for the remaining counts, including zero and multiples of ten.
+
+Qt 6.12 ships a legacy `qt_lt.qm` with file dialog strings but without
+the current standard button keys. When there is no `qtbase_lt.qm`, MitCad
+combines that legacy catalogue with `qt_dialogs_lt.ts`. If neither Qt
+catalogue is installed, the supplement supplies the standard dialog keys.
+
+| English | Lithuanian (lt) |
+|---|---|
+| design | modelis |
+| project | projektas |
+| component | komponentas |
+| occurrence | egzempliorius |
+| body | kūnas |
+| solid body | tūrinis kūnas |
+| feature | modeliavimo operacija |
+| sketch | eskizas |
+| file | failas |
+| face | siena (solid boundary), paviršiaus dalis (surface patch) |
+| edge | briauna |
+| vertex | viršūnė |
+| surface | paviršius |
+| plane | plokštuma |
+| constraint (sketch) | apribojimas |
+| dimension | matmuo |
+| extrude | išstumti |
+| revolve | sukti apie ašį |
+| fillet | užapvalinti |
+| chamfer | nusklembti |
+| shell | apvalkalas |
+| draft | nuolydis |
+| drawing | brėžinys |
+| view (drawing) | vaizdas |
+| sheet metal | lakštinis metalas |
+| flat pattern | išklotinė |
+| annotation | anotacija |
+| mesh | tinklelis |
+| assembly | sąranka |
+| joint | jungtis |
+| toolpath | įrankio trajektorija |
+| stock (machining) | ruošinys |
+
+### Swedish (sv)
+
+Use standard Swedish with sentence case and short commands in the imperative
+("Välj en kant"). Use the Swedish CAD terms below consistently in tool names
+and help. Qt uses the singular form for one and the plural form for zero
+and the other counts.
+
+| English | Swedish (sv) |
+|---|---|
+| design | konstruktion |
+| project | projekt |
+| component | komponent |
+| occurrence | instans |
+| body | kropp |
+| feature | funktion |
+| sketch | skiss |
+| face | yta |
+| surface | yta |
+| edge | kant |
+| vertex | hörnpunkt |
+| profile | profil |
+| plane | plan |
+| axis | axel |
+| constraint | begränsning |
+| dimension | mått |
+| parameter | parameter |
+| extrude | extrudera |
+| revolve | rotera |
+| sweep | svep |
+| loft | loft |
+| fillet | avrunda |
+| chamfer | fasa av |
+| shell | urholka |
+| drawing | ritning |
+| annotation | annotering |
+| sheet metal | plåt |
+| flat pattern | utbredning |
+| assembly | sammanställning |
+| joint (assembly) | led |
+| preferences | inställningar |
+| command search | sök kommandon |
+| bill of materials | stycklista |
+| toolpath | verktygsbana |
+
+### Slovak (sk)
+
+Use sentence case, Slovak diacritics and the polite plural imperative
+in instructions ("Vyberte hranu"). Use short infinitives for actions.
+Qt uses three numerus forms. Singular is used for 1, the nominative
+plural for 2–4 and the genitive plural for all other counts.
+
+| English | Slovak (sk) |
+|---|---|
+| design | model |
+| project | projekt |
+| component | komponent |
+| occurrence | výskyt |
+| body | teleso |
+| solid body | objemové teleso |
+| feature | prvok |
+| sketch | skica |
+| file | súbor |
+| face | stena (solid boundary), plocha (surface patch) |
+| edge | hrana |
+| vertex | vrchol |
+| surface | plocha |
+| plane | rovina |
+| constraint (sketch) | väzba |
+| dimension | kóta |
+| extrude | vysunúť |
+| revolve | rotovať okolo osi |
+| fillet | zaobliť |
+| chamfer | skosiť |
+| shell | škrupina |
+| draft | úkos |
+| drawing | výkres |
+| view (drawing) | pohľad |
+| sheet metal | plech |
+| flat pattern | rozvin |
+| annotation | poznámka |
+| mesh | sieť |
+| assembly | zostava |
+| joint | spoj |
+| toolpath | dráha nástroja |
+| stock (machining) | polotovar |
+
+### Slovenian (sl)
+
+Use sentence case and address the user with the polite plural
+imperative (*Izberite rob*). Use *ploskev* for a topological face
+and *površina* for a surface. Qt uses four numerus forms based on
+the last two digits: 01, 02, 03–04 and all other endings.
+
+Qt 6.12 ships a legacy `qt_sl.qm` without the current platform button
+context or all file-dialog mnemonics. The build combines it with
+`qt_dialogs_sl.ts` when there is no `qtbase_sl.qm`. Installations without
+either Qt catalogue use the supplement for standard dialogs.
+
+| English | Slovenian (sl) |
+|---|---|
+| design | zasnova |
+| project | projekt |
+| component | komponenta |
+| occurrence | primerek |
+| body | telo |
+| feature | značilka |
+| sketch | skica |
+| face | ploskev |
+| edge | rob |
+| vertex | oglišče |
+| curve | krivulja |
+| surface | površina |
+| plane | ravnina |
+| axis | os |
+| constraint | omejitev |
+| dimension | mera |
+| extrude | izvlek |
+| fillet | zaokrožitev |
+| chamfer | posnetje |
+| drawing | risba |
+| annotation | oznaka |
+| assembly | sestav |
+
+### Danish (da)
+
+Use standard Danish with sentence case and short commands in the imperative
+("Vælg en kant"). Use the Danish CAD terms below consistently in tool names
+and help. Qt uses the singular form for one and the plural form for zero
+and the other counts.
+
+| English | Danish (da) |
+|---|---|
+| design | design |
+| project | projekt |
+| component | komponent |
+| occurrence | forekomst |
+| body | legeme |
+| feature | funktion |
+| sketch | skitse |
+| face | flade |
+| surface | overflade |
+| edge | kant |
+| vertex | hjørnepunkt |
+| profile | profil |
+| plane | plan |
+| axis | akse |
+| constraint | begrænsning |
+| dimension | mål |
+| parameter | parameter |
+| extrude | ekstrudér |
+| revolve | rotér |
+| sweep | før langs bane |
+| loft | loft |
+| fillet | afrund |
+| chamfer | affas |
+| shell | udhul |
+| drawing | tegning |
+| annotation | annotering |
+| sheet metal | metalplade |
+| flat pattern | udfoldning |
+| assembly | samling |
+| joint (assembly) | led |
+| preferences | indstillinger |
+| command search | søg efter kommandoer |
+| bill of materials | stykliste |
+| toolpath | værktøjsbane |
+
+### Estonian (et)
+
+Use standard Estonian with sentence case and short commands in the singular
+imperative ("Vali serv"). Use a short label where the context supplies the
+object. Qt uses two numerus forms. The counted noun is nominative for one
+and usually partitive singular for zero and the other counts.
+
+The pinned Qt release has no Estonian QtBase catalogue. MitCad builds
+`qt_dialogs_et.ts` into `qtbase_et.qm` for standard dialogs and buttons.
+A catalogue provided by Qt takes precedence.
+
+| English | Estonian (et) |
+|---|---|
+| design | mudel |
+| project | projekt |
+| component | komponent |
+| occurrence | eksemplar |
+| body | keha |
+| feature | toiming |
+| sketch | eskiis |
+| face | tahk |
+| surface | pind |
+| edge | serv |
+| vertex | tipp |
+| profile | profiil |
+| plane | tasand |
+| axis | telg |
+| constraint | piirang |
+| dimension | mõõt |
+| parameter | parameeter |
+| extrude | ekstrudeeri |
+| revolve | pööra |
+| sweep | juhi mööda rada |
+| loft | loo ristlõigetest |
+| fillet | ümarda |
+| chamfer | faasi |
+| shell | õõnesta |
+| drawing | joonis |
+| annotation | märgend |
+| sheet metal | lehtmetall |
+| flat pattern | laotus |
+| assembly | koost |
+| joint (assembly) | liigend |
+| preferences | sätted |
+| command search | käsuotsing |
+| bill of materials | tükitabel |
+| toolpath | tööriistarada |

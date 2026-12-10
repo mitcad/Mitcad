@@ -171,7 +171,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "joint_drag",
-        "Tells where the occurrences would move, and the joints' values, if an occurrence were dragged from a point to a target, without moving anything.",
+        "Tells where the occurrences would move, and the joints' values, if an occurrence were dragged from a point to a target or toward the pointer's ray, without moving anything.",
     ),
     (
         "joint_frame",
@@ -758,7 +758,19 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "cam_tool_shape",
-        "Gives a CAM tool as it would be kept, with the outlines of a turning tool's insert and holder.",
+        "Gives a CAM tool as it would be kept, with the outlines of a turning tool's insert and holder, or a milling tool's outline and its holder of the holder library.",
+    ),
+    (
+        "cam_tool_bodies",
+        "Gives what the simulation draws for each operation's tool of a setup: a milling tool's revolved outline with its holder or the spindle nose, a turning tool's insert and holder outlines with their thickness.",
+    ),
+    (
+        "cam_holders",
+        "Lists the tool holders of the holder library (spindle tapers BT30, BT40, BT50, TTS with ER, DC16 and drill chuck noses) with their revolved outlines, or gives the holder a name such as BT40-ER32-70 makes; also the holders of the user's own saved from bodies.",
+    ),
+    (
+        "cam_holder_from_body",
+        "Gives the tool holder a body would save as: modelled with its axis on Z, the gauge line on the XY plane and the holder down along -Z; its outline, gauge length and diameter.",
     ),
     (
         "min_radius_analysis",
@@ -851,6 +863,18 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "cam_operation_auto",
         "Gives the values a new or edited milling operation takes for its empty fields, such as its heights, bottom, step down, feeds and stepover, with where each comes from, without changing the design.",
+    ),
+    (
+        "cam_cutting_calculate",
+        "Gives conservative starting speeds and feeds from the speeds and feeds calculator: a tool's spindle speed, feed and plunge feed for a work material on a machine, or an operation's speeds, stepover and step down for its kind of cut, with the reasons in words, without changing the design.",
+    ),
+    (
+        "cam_playback",
+        "Gives the stock of a milling setup's program at any place (moves cut and the share of the next), forwards or backwards, from a session the model keeps: a new session's grid, stock, part and findings, then only the heights changed since the last answer, without changing the design.",
+    ),
+    (
+        "cam_timeline",
+        "Gives a milling setup's program as a timeline: every move's start time and duration in seconds, kind, feed and end point, the tool changes, retracts and spindle spin-up between operations, and the time per operation and per tool, without changing the design.",
     ),
     (
         "cam_my_post_template",
@@ -1009,6 +1033,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "symmetry_check",
         "Checks whether solid bodies are symmetric about a plane given by one plane, two parallel planar faces or two points: each face is symmetric, asymmetric or unique within a tolerance, with the class areas and shares per body and in total. Nothing changes.",
+    ),
+    // A body's own timeline (mitcad#3834).
+    (
+        "body_timeline",
+        "Lists the timeline steps of one body's history in order: the step that made it, the later steps that may change it, the step that moved it into a component, and what those steps use, across components; and the component it ends in. Nothing changes.",
     ),
 ];
 

@@ -25,7 +25,7 @@ use crate::cam::Stock;
 use crate::cam::engine::TriMesh;
 use crate::cam::engine::machine::Bounds;
 use crate::cam::engine::stock::{
-    self as sim, Grid, HeightMap, MAX_NODES, Place, Remaining, finest_step,
+    self as sim, Grid, HeightMap, MAX_NODES, Place, RapidCut, Remaining, finest_step,
 };
 use crate::cam::simulate::{
     MAX_FRAMES, REMAINING_TOLERANCE, SimulateOptions, SimulatePlace, SimulateResult,
@@ -36,9 +36,14 @@ use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::transform::Transform;
 
+/// The most nodes of the grid the run-alone check (LK0) cuts on: coarse
+/// enough to cost little on every Generate and Simulate, fine enough for a
+/// rapid into the stock (deeper than the tolerance at any node).
+pub(super) const ALONE_NODES: usize = 250_000;
+
 /// How closely a body is meshed for a grid: a quarter of its step, from
 /// a micrometre to 0.05 mm.
-fn mesh_deviation(grid: &Grid) -> f64 {
+pub(super) fn mesh_deviation(grid: &Grid) -> f64 {
     (grid.step[0].min(grid.step[1]) / 4.0).clamp(0.001, 0.05)
 }
 
@@ -77,6 +82,20 @@ impl<K: Kernel> Document<K> {
                 .extend(mesh.triangles.iter().map(|t| t.map(|i| i + base)));
         }
         Ok(out)
+    }
+
+    /// The rapids that cut the uncut stock when each operation of
+    /// `program` runs on its own (LK0, `stock::rapid_cuts_alone`): from
+    /// the setup's stock on the tools' grid, with at most [`ALONE_NODES`]
+    /// nodes.
+    pub(super) fn cam_rapid_cuts_alone(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        program: &crate::cam::engine::Program,
+    ) -> Result<Vec<RapidCut>, String> {
+        let raw = self.cam_stock_map(setup, sf, finest_step(program), ALONE_NODES)?;
+        Ok(sim::rapid_cuts_alone(program, &raw))
     }
 
     /// A setup's stock before the cut as a height map: its box, or the
@@ -126,7 +145,8 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The `cam_simulate` query (the module's documentation): `{setup,
-    /// work, grid, until, rapid_cuts, removed, lowest}` with `initial`,
+    /// work, grid, until, rapid_cuts, removed, lowest}` (with
+    /// `rapid_cuts_alone` for `alone`, LK0) with `initial`,
     /// `heights`, `frames` and `part` (runs) for `result: heights`, and
     /// `remaining` when the setup has bodies. Refused while an operation
     /// fails.
@@ -241,6 +261,22 @@ impl<K: Kernel> Document<K> {
             "removed": simulated.removed,
             "lowest": simulated.stock.lowest(),
         });
+        if options.alone {
+            out["rapid_cuts_alone"] = sim::rapid_cuts_alone(&program, &initial)
+                .iter()
+                .map(|c| {
+                    json!({
+                        "message": c.message,
+                        "operation": ids[c.operation],
+                        "move": c.move_index,
+                        "leg": c.leg,
+                        "depth": c.depth,
+                        "at": c.at,
+                    })
+                })
+                .collect::<Vec<Value>>()
+                .into();
+        }
         if heights {
             out["initial"] = json!(initial.runs());
             out["heights"] = json!(simulated.stock.runs());
@@ -268,7 +304,7 @@ impl<K: Kernel> Document<K> {
 
     /// The material left as JSON, each place in work coordinates (`at`)
     /// and in the model (`model`).
-    fn cam_remaining_json(left: &Remaining, sf: &SetupFrame) -> Value {
+    pub(super) fn cam_remaining_json(left: &Remaining, sf: &SetupFrame) -> Value {
         let places = |found: &[sim::Thickness]| -> Vec<Value> {
             found
                 .iter()

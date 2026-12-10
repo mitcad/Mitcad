@@ -199,14 +199,13 @@ wait-log '^CAM toolpaths drawn: 2 operation\(s\), [1-9][0-9]* moves$' 30
 expect-never 'CAM generate .* failed'
 mark
 command make.cam_simulate
-wait-log '^CAM simulate: Setup 2, 2 operations, [1-9][0-9]* points$' 30
+wait-log '^CAM player: Setup 2, 2 operations, [1-9][0-9]* moves, [0-9.]+ s, [1-9][0-9]* tool change\(s\)$' 30
 wait-log '^CAM turned stock: Setup 2: left [0-9.]+, [0-9]+ gouge\(s\), [0-9]+ rapid cut\(s\)$' 60
 wait-log '^CAM turned stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles$'
 wait-log '^CAM uncut stock: 2 setup\(s\): box, tube; 544 vertices, 524 triangles, 268 edge\(s\), under the cut stock$'
-focus-dialog '^Simulate$'
-focus-widget camSimulateSlider
+focus-widget camPlayerSlider
 key End
-wait-log '^CAM simulate at ([0-9]+) of \1: '
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
 # Its face (cut to the part's face) from the top and its back from the
 # bottom, each facing the camera, between the bore and the part's
 # outside: the same grey, far from the background.
@@ -226,7 +225,7 @@ capture-view-image '${MITCAD_TEST_WORK}/cut-bottom.png'
 capture-view-point-pixel cutBack 160,3,-29
 expect-colors-near '${cutFace}' '${cutBack}' 24
 mark
-focus-dialog '^Simulate$'
+focus-widget camPlayerSlider
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'

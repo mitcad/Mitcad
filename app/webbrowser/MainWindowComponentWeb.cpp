@@ -727,7 +727,8 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
   const QString partNumber = webPartNumber(name);
   const QString absolute = QFileInfo(path).absoluteFilePath();
   const int depth = undoDepth();
-  // Hidden parents the insert shows (mitcad#1995), said again with Move.
+  // Hidden parents the insert shows (mitcad#1995) and the isolation it
+  // joins (mitcad#4050), said again with Move.
   m_shownParentsNote.clear();
   const auto undoBack = [this, depth] {
     while (undoDepth() > depth && runModelCommand(cmd("undo"))) {
@@ -859,7 +860,8 @@ void MainWindow::startWebDownloadMove() {
   if (m_mode != Mode::Command) {
     qInfo().noquote() << QStringLiteral("Component from Web: Move did not start for %1").arg(m_webMoveName);
   } else if (!m_webMoveNote.isEmpty()) {
-    // The parents the insert showed (mitcad#1995): said with Move's start,
+    // The parents the insert showed (mitcad#1995) and the isolation it
+    // joined (mitcad#4050): said with Move's start,
     // and again when it closes.
     m_placementNote = m_webMoveNote;
     showHint(m_placementNote);

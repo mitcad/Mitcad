@@ -507,6 +507,10 @@ struct VariantHead {
     /// shows them after a warm open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     flange_sizes: Option<crate::features::sheet_folded::FlangeSizes>,
+    /// The corners a fillet or chamfer sets back (mitcad#3952), so that
+    /// its panel starts listed corners at them after a warm open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    setback_corners: Option<Vec<crate::kernel::CornerSetback>>,
     /// The body each new body was made from (mitcad#3103), so that copies
     /// show their source's material and appearance after a warm open.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1042,6 +1046,7 @@ impl ResultStore {
                 element_points: output.element_points.clone(),
                 path_run: output.path_run.clone(),
                 flange_sizes: output.flange_sizes.clone(),
+                setback_corners: output.setback_corners.clone(),
                 made_from: output.made_from.clone(),
                 found_edges: output.found_edges.clone(),
             },
@@ -1399,6 +1404,7 @@ fn restore<K: Kernel>(
         element_points: head.element_points.clone(),
         path_run: head.path_run.clone(),
         flange_sizes: head.flange_sizes.clone(),
+        setback_corners: head.setback_corners.clone(),
         made_from: head.made_from.clone(),
         // Not stored: an Intersection Curve is not storable.
         curve: None,

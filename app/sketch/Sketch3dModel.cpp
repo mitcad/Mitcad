@@ -462,6 +462,10 @@ QString sourceText(const QJsonValue& source, const SourceNames& names) {
            : at == QStringLiteral("end")    ? Text::tr("the end of %1").arg(curve)
            : at == QStringLiteral("middle") ? Text::tr("the middle of %1").arg(curve)
                                             : curve;
+  } else if (s.contains(QStringLiteral("datum"))) {
+    // A construction point by its own name (mitcad#3953).
+    const QString name = named(s.value(QStringLiteral("datum")).toString());
+    text = name.isEmpty() ? Text::tr("a construction point") : name;
   } else {
     return Text::tr("a source");
   }
@@ -508,6 +512,8 @@ QString sourceDetail(const QJsonValue& source) {
                .arg(where, s.value(QStringLiteral("curve")).toString(), s.value(QStringLiteral("sketch")).toString());
   } else if (s.contains(QStringLiteral("feature"))) {
     text = QStringLiteral("Intersection Curve %1").arg(s.value(QStringLiteral("feature")).toString());
+  } else if (s.contains(QStringLiteral("datum"))) {
+    text = QStringLiteral("construction point %1").arg(s.value(QStringLiteral("datum")).toString());
   } else {
     return QStringLiteral("a source");
   }
@@ -534,8 +540,15 @@ QJsonArray sourcePlaces(const QJsonValue& source) {
         {QStringLiteral("sketch"), s.value(QStringLiteral("sketch")).toString()},
         {QStringLiteral("name"), s.value(point ? QStringLiteral("point") : QStringLiteral("curve")).toString()}};
   } else if (place.isEmpty() && s.contains(QStringLiteral("feature"))) {
+    // An Intersection Curve.
     place = QJsonObject{{QStringLiteral("kind"), QStringLiteral("feature")},
                         {QStringLiteral("name"), s.value(QStringLiteral("feature")).toString()}};
+  } else if (place.isEmpty() && s.contains(QStringLiteral("datum"))) {
+    // A construction point (mitcad#3953), painted as the point itself
+    // (mitcad#3999: as a `feature` place it drew the faces the feature
+    // made, which a point has none of).
+    place = QJsonObject{{QStringLiteral("kind"), QStringLiteral("datum")},
+                        {QStringLiteral("name"), s.value(QStringLiteral("datum")).toString()}};
   }
   if (place.isEmpty()) {
     return places; // the origin

@@ -360,7 +360,12 @@ fn numeric(a: &Curve2, b: &Curve2, tol: f64) -> Vec<Hit> {
             let t0 = pa.params[i] + (pa.params[i + 1] - pa.params[i]) * u;
             let s0 = pb.params[j] + (pb.params[j + 1] - pb.params[j]) * v;
             let (t, s, d) = refine(a, b, t0, s0);
-            if d <= tol {
+            // Where the curves run nearly parallel the refinement stops
+            // anywhere along the stretch within the tolerance (mitcad#3744):
+            // that stretch is one contact, or two crossings close together.
+            if let Some(found) = near_contact(a, b, (t, s, d), tol) {
+                hits.extend(found);
+            } else if d <= tol {
                 hits.push(Hit {
                     ta: t,
                     tb: s,
@@ -372,13 +377,193 @@ fn numeric(a: &Curve2, b: &Curve2, tol: f64) -> Vec<Hit> {
     hits
 }
 
+/// The sine of the angle below which two curves meeting are looked at as
+/// touching or crossing shallowly ([`near_contact`]): about 11 degrees.
+/// Two crossings that lie on one pair of sampled pieces (5 degrees of a
+/// circle's or an ellipse's parameter each) meet at less than that, also
+/// at the sharp end of a slender ellipse.
+const PARALLEL: f64 = 0.2;
+
+/// Two curves near `(t, s)` (`d` apart there) that run nearly parallel
+/// (mitcad#3744). At a contact (a circle tangent to an ellipse) the
+/// distance between them grows only with the square of the way along, so
+/// the refinement of [`refine`] stops anywhere along a stretch within the
+/// tolerance: the hits there are points apart by more than the vertices'
+/// merge distance, and at each the curves' directions differ by far more
+/// than the profile arrangement takes as touching, which then sorts the
+/// pieces leaving the vertex on one side the wrong way round and loses the
+/// regions on either side of the contact. Two crossings close together
+/// (a circle that pokes a little out of the ellipse) can both lie on one
+/// pair of sampled pieces, and the refinement finds only one of them.
+///
+/// The point where the curves' tangents are parallel (and their distance
+/// square to them) is found by Newton's method. Within the tolerance of
+/// each other there, they touch: one hit at that point, the curves'
+/// directions there the same. Farther apart, they cross on either side of
+/// it (or miss each other): the crossings on both sides are refined, each
+/// kept when it is one. None when the curves are not nearly parallel,
+/// when they run along each other (the same curvature, or not apart on
+/// both sides of the point), or the point is not found: the hit, if any,
+/// stays as refined.
+fn near_contact(a: &Curve2, b: &Curve2, (t, s, d): (f64, f64, f64), tol: f64) -> Option<Vec<Hit>> {
+    let [_, da, _] = a.eval(t);
+    let [_, db, _] = b.eval(s);
+    let (la, lb) = (norm(da), norm(db));
+    if la == 0.0 || lb == 0.0 || cross(da, db).abs() > PARALLEL * la * lb {
+        return None;
+    }
+    let (tc, sc) = parallel_point(a, b, t, s)?;
+    let [pa, da, dda] = a.eval(tc);
+    let [pb, db, ddb] = b.eval(sc);
+    let (la, lb) = (norm(da), norm(db));
+    if la == 0.0 || lb == 0.0 {
+        return None;
+    }
+    // The same way along both (`sign` -1 where `b` runs back), and how
+    // much more `a` turns than `b` that way.
+    let sign = if dot(da, db) >= 0.0 { 1.0 } else { -1.0 };
+    let bend = cross(da, dda) / (la * la * la) - sign * cross(db, ddb) / (lb * lb * lb);
+    let gap = dist(pa, pb);
+    // How far apart the curves are `u` along from the point (both ways),
+    // each point of `a` from `b` near where `b` should be.
+    let apart = |u: f64| {
+        let ta = tc + u / la;
+        let sb = sc + sign * u / lb;
+        in_domain(a, ta).map(|ta| b.closest_near(a.point(ta), sb).1)
+    };
+    let size = curve_size(a).max(curve_size(b));
+    if bend.is_nan() || bend.abs() * size * 1e3 <= 1.0 {
+        // As much curvature as the other: the curves run along each other.
+        return None;
+    }
+    if gap <= tol {
+        // A contact: apart on both sides (the distance of the quadratic
+        // is four tolerances where looked), and the refined point on the
+        // stretch within the tolerance of it.
+        let w = (8.0 * tol / bend.abs()).sqrt();
+        if [w, -w]
+            .iter()
+            .any(|&u| apart(u).is_some_and(|x| x <= 2.0 * tol))
+        {
+            return None;
+        }
+        let half = |c: &Curve2, x0: f64, x1: f64| {
+            let step = x1 - x0;
+            let step = if c.is_periodic() {
+                (step + std::f64::consts::PI).rem_euclid(TAU) - std::f64::consts::PI
+            } else {
+                step
+            };
+            x0 + step / 2.0
+        };
+        let (tm, sm) = (half(a, t, tc), half(b, s, sc));
+        if b.closest_near(a.point(tm), sm).1 > d.max(gap) + tol {
+            return None;
+        }
+        return Some(vec![Hit {
+            ta: tc,
+            tb: sc,
+            point: lerp(pa, pb, 0.5),
+        }]);
+    }
+    // Apart there by more than the tolerance: the crossings, if any, lie
+    // where the quadratic closes that gap, one on each side.
+    let u = (2.0 * gap / bend.abs()).sqrt();
+    let mut hits = Vec::new();
+    for u in [u, -u] {
+        let (t1, s1, d1) = refine(a, b, tc + u / la, sc + sign * u / lb);
+        if d1 <= tol {
+            hits.push(Hit {
+                ta: t1,
+                tb: s1,
+                point: a.point(t1),
+            });
+        }
+    }
+    if d <= tol {
+        hits.push(Hit {
+            ta: t,
+            tb: s,
+            point: a.point(t),
+        });
+    }
+    Some(hits)
+}
+
+/// A curve's size: the diagonal of its bounds.
+fn curve_size(c: &Curve2) -> f64 {
+    let (lo, hi) = c.bounds();
+    dist(lo, hi)
+}
+
+/// `t` on the curve: wrapped on a periodic one; on another kept within its
+/// domain (a rounding's way past an end taken back to it), None beyond.
+fn in_domain(c: &Curve2, t: f64) -> Option<f64> {
+    if c.is_periodic() {
+        return Some(t.rem_euclid(TAU));
+    }
+    let (lo, hi) = c.domain();
+    let eps = 1e-9 * (hi - lo).abs().max(1.0);
+    (t >= lo - eps && t <= hi + eps).then(|| t.clamp(lo, hi))
+}
+
+/// The parameters near `(t, s)` where the tangents of `a` and `b` are
+/// parallel and the line between their points square to them: Newton's
+/// method on `A'(t) x B'(s) = 0`, `(A(t) - B(s)) . B'(s) = 0`, whose
+/// Jacobian is regular where the curves bend differently (unlike that of
+/// `A(t) - B(s)` at a contact). None when it leaves a curve or does not
+/// settle.
+fn parallel_point(a: &Curve2, b: &Curve2, t: f64, s: f64) -> Option<(f64, f64)> {
+    let (mut t, mut s) = (t, s);
+    for _ in 0..60 {
+        let [pa, da, dda] = a.eval(t);
+        let [pb, db, ddb] = b.eval(s);
+        let r = sub(pa, pb);
+        let g1 = cross(da, db);
+        let g2 = dot(r, db);
+        let j11 = cross(dda, db);
+        let j12 = cross(da, ddb);
+        let j21 = dot(da, db);
+        let j22 = dot(r, ddb) - dot(db, db);
+        let det = j11 * j22 - j12 * j21;
+        if !det.is_finite() || det == 0.0 {
+            return None;
+        }
+        let dt = -(j22 * g1 - j12 * g2) / det;
+        let ds = -(j11 * g2 - j21 * g1) / det;
+        if !dt.is_finite() || !ds.is_finite() {
+            return None;
+        }
+        let (nt, ns) = (in_domain(a, t + dt)?, in_domain(b, s + ds)?);
+        let settled = dt.abs() <= 1e-13 * (1.0 + t.abs()) && ds.abs() <= 1e-13 * (1.0 + s.abs());
+        t = nt;
+        s = ns;
+        if settled {
+            return Some((t, s));
+        }
+    }
+    None
+}
+
 /// Curves that lie on each other over a stretch (a curve drawn twice, two
 /// projections of one edge) are hit once per sampled piece along it. The
 /// hits of such a run are cut down to its first and last: the stretch is
 /// then bounded by two vertices, and the pieces of the two curves between
 /// them are the same edge (the arrangement keeps one of them).
+///
+/// Curves that only touch (a spline leaving a line tangentially at their
+/// shared end) stay within the tolerance of each other for a short way
+/// too, and are hit along it, but they do not lie on each other there: a
+/// run whose separation is the one their difference in curvature makes
+/// ([`tangent_contact`]) is the one point where they touch (mitcad#3888).
 fn collapse_overlaps(a: &Curve2, b: &Curve2, mut hits: Vec<Hit>, tol: f64) -> Vec<Hit> {
-    if hits.len() < 3 {
+    // Two hits are a run only where the curves run the same way (two
+    // crossings are not followed along, which costs a search of `b`).
+    let tangent = |h: &Hit| match (curvature(a, h.ta), curvature(b, h.tb)) {
+        (Some((_, ua)), Some((_, ub))) => cross(ua, ub).abs() <= 1e-3,
+        _ => false,
+    };
+    if hits.len() < 2 || (hits.len() == 2 && !hits.iter().any(tangent)) {
         return hits;
     }
     hits.sort_by(|x, y| x.ta.total_cmp(&y.ta));
@@ -401,23 +586,132 @@ fn collapse_overlaps(a: &Curve2, b: &Curve2, mut hits: Vec<Hit>, tol: f64) -> Ve
     let mut run: Vec<Hit> = Vec::new();
     for hit in hits {
         if run.last().is_some_and(|last| !along(last, &hit)) {
-            flush(&mut run, &mut kept);
+            flush(a, b, &mut run, &mut kept, tol);
         }
         run.push(hit);
     }
-    flush(&mut run, &mut kept);
+    flush(a, b, &mut run, &mut kept, tol);
     kept
 }
 
-/// A run of three or more hits keeps its ends.
-fn flush(run: &mut Vec<Hit>, kept: &mut Vec<Hit>) {
-    if run.len() >= 3 {
+/// A run of three or more hits keeps its ends, a tangent contact the
+/// point where the curves touch.
+fn flush(a: &Curve2, b: &Curve2, run: &mut Vec<Hit>, kept: &mut Vec<Hit>, tol: f64) {
+    if let Some(contact) = (run.len() >= 2)
+        .then(|| tangent_contact(a, b, run, tol))
+        .flatten()
+    {
+        kept.extend(contact);
+    } else if run.len() >= 3 {
         kept.push(run[0]);
         kept.push(run[run.len() - 1]);
     } else {
         kept.extend(run.iter().copied());
     }
     run.clear();
+}
+
+/// The least difference in curvature, times the curves' size, of curves
+/// that touch rather than lie on each other: their directions part by a
+/// thousandth of a radian over their size (the same curve drawn twice
+/// differs only by rounding).
+const CURVATURE_GAP: f64 = 1e-3;
+
+/// The signed curvature of `curve` at `t` and its unit tangent, or None
+/// where its derivative vanishes.
+fn curvature(curve: &Curve2, t: f64) -> Option<(f64, P2)> {
+    let [_, d1, d2] = curve.eval(t);
+    let speed = norm(d1);
+    if speed <= 1e-300 {
+        return None;
+    }
+    Some((
+        cross(d1, d2) / (speed * speed * speed),
+        [d1[0] / speed, d1[1] / speed],
+    ))
+}
+
+/// The hits a run along which `a` and `b` stay within the tolerance keeps
+/// when the curves only touch there: the point where they touch (and any
+/// end of either curve in the run), or None when they lie on each other.
+///
+/// Curves that touch tangentially part as their curvatures differ: at a
+/// distance `s` from the touch they are `|k_a - k_b| s^2 / 2` apart. The
+/// touch is the run's hit at an end of either curve (where a spline
+/// leaves a line it starts on), else the run's closest one. The run is a
+/// touch when the curvatures there differ ([`CURVATURE_GAP`]) and the
+/// curves' separation at the run's far hits and half way to them is
+/// what that difference makes (within a factor of four): curves that lie
+/// on each other have the same curvature and no separation to speak of,
+/// so their runs keep both ends as before.
+fn tangent_contact(a: &Curve2, b: &Curve2, run: &[Hit], tol: f64) -> Option<Vec<Hit>> {
+    let is_end = |curve: &Curve2, t: f64| {
+        if curve.is_closed() {
+            return false;
+        }
+        let (lo, hi) = curve.domain();
+        let eps = 1e-12 * (hi - lo).abs().max(1.0);
+        (t - lo).abs() <= eps || (t - hi).abs() <= eps
+    };
+    let at_end = |h: &Hit| is_end(a, h.ta) || is_end(b, h.tb);
+    let reach = 10.0 * tol;
+    let separation = |t: f64, hint: f64| {
+        let point = a.point(t);
+        let near = b.closest_near(point, hint).1;
+        if near <= reach {
+            near
+        } else {
+            near.min(b.closest(point).1)
+        }
+    };
+    let gap = |h: &Hit| dist(h.point, b.point(h.tb));
+    let ends: Vec<usize> = (0..run.len()).filter(|&i| at_end(&run[i])).collect();
+    let candidates: Vec<usize> = if ends.is_empty() {
+        (0..run.len()).collect()
+    } else {
+        ends.clone()
+    };
+    let touch = candidates
+        .into_iter()
+        .min_by(|&i, &j| gap(&run[i]).total_cmp(&gap(&run[j])))?;
+    let hit = run[touch];
+    let (ka, ua) = curvature(a, hit.ta)?;
+    let (kb, ub) = curvature(b, hit.tb)?;
+    // Curvature of `b` taken along the direction `a` runs.
+    let kb = if dot(ua, ub) < 0.0 { -kb } else { kb };
+    let diff = (ka - kb).abs();
+    let size = |c: &Curve2| {
+        let (lo, hi) = c.bounds();
+        dist(lo, hi)
+    };
+    let scale = size(a).max(size(b));
+    if !diff.is_finite() || diff * scale < CURVATURE_GAP {
+        return None;
+    }
+    // Separations below this are rounding, whatever the curvature says.
+    let floor = 1e-3 * tol;
+    for far in [run[0], run[run.len() - 1]] {
+        if dist(far.point, hit.point) <= reach {
+            continue;
+        }
+        for f in [0.5, 1.0] {
+            let t = hit.ta + (far.ta - hit.ta) * f;
+            let s = dist(a.point(t), hit.point);
+            let expected = 0.5 * diff * s * s;
+            let found = separation(t, hit.tb + (far.tb - hit.tb) * f);
+            if found > 4.0 * expected + floor || found < 0.25 * expected - floor {
+                return None;
+            }
+        }
+    }
+    let mut kept = vec![hit];
+    for i in ends {
+        if dist(run[i].point, hit.point) > reach {
+            kept.push(run[i]);
+        }
+    }
+    kept.sort_by(|x, y| x.ta.total_cmp(&y.ta));
+    Some(kept)
 }
 
 #[cfg(test)]
@@ -519,6 +813,68 @@ mod tests {
             assert!(hit.point[1].abs() < 1e-9);
             assert!(dist(spline.point(hit.ta), hit.point) < 1e-9);
         }
+    }
+
+    /// An ellipse tilted by 0.3 (radii 20 and 10) and a circle of radius 4
+    /// inside it, its centre on the inward normal at the ellipse's
+    /// parameter 2.2 (off its axes), `4 + off` from the ellipse there:
+    /// touching it for `off` 0, apart by `off` above, poking out by `-off`
+    /// below. With the ellipse's point there.
+    fn ellipse_and_circle(off: f64) -> (Curve2, Curve2, P2) {
+        let ellipse = Curve2::Ellipse {
+            center: [5.0, -3.0],
+            major: 20.0,
+            minor: 10.0,
+            rotation: 0.3,
+        };
+        let [p, d, _] = ellipse.eval(2.2);
+        let n = [-d[1] / norm(d), d[0] / norm(d)];
+        let r = 4.0 + off;
+        (ellipse, circle([p[0] + r * n[0], p[1] + r * n[1]], 4.0), p)
+    }
+
+    #[test]
+    fn a_circle_touching_an_ellipse_off_its_axes_meets_it_once_at_the_contact() {
+        // The profile arrangement's tolerance. The refinement of the hits
+        // had stopped anywhere along the stretch within it, where the
+        // curves' directions differ (mitcad#3744); a crossing or a gap
+        // below the tolerance is a contact too.
+        let tol = 1e-6;
+        for off in [0.0, 1e-8, -1e-8, 5e-7, -5e-7] {
+            let (ellipse, round, p) = ellipse_and_circle(off);
+            for (a, b) in [(&ellipse, &round), (&round, &ellipse)] {
+                let h = intersections(a, b, tol);
+                assert_eq!(h.len(), 1, "{off}: {h:?}");
+                assert!(dist(h[0].point, p) < 1e-6, "{off}: {h:?}");
+                let (da, db) = (a.eval(h[0].ta)[1], b.eval(h[0].tb)[1]);
+                assert!(
+                    cross(da, db).abs() <= 1e-10 * norm(da) * norm(db),
+                    "{off}: the directions differ at {h:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_circle_poking_out_of_an_ellipse_crosses_it_twice_and_one_apart_misses_it() {
+        let tol = 1e-6;
+        // Out by 0.05: two crossings 1.4 mm apart, on one pair of sampled
+        // pieces of the ellipse.
+        let (ellipse, round, p) = ellipse_and_circle(-0.05);
+        for (a, b) in [(&ellipse, &round), (&round, &ellipse)] {
+            let h = intersections(a, b, tol);
+            assert_eq!(h.len(), 2, "{h:?}");
+            for hit in &h {
+                assert!(dist(a.point(hit.ta), hit.point) < 1e-9, "{hit:?}");
+                assert!(dist(b.point(hit.tb), hit.point) < 1e-9, "{hit:?}");
+                assert!(dist(hit.point, p) < 1.0, "{hit:?}");
+            }
+            assert!(dist(h[0].point, h[1].point) > 1.0, "{h:?}");
+        }
+        // In by 0.05: apart.
+        let (ellipse, round, _) = ellipse_and_circle(0.05);
+        assert!(intersections(&ellipse, &round, tol).is_empty());
+        assert!(intersections(&round, &ellipse, tol).is_empty());
     }
 
     #[test]

@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# Community Library in Insert from Library (mitcad#4070), the steps against
+# the stand-in service (mitcad-cli cloud test-server --scenario libraries:
+# Ben Example's approved library example-bolts 1.0.0 with the Hex bolt and
+# its picture; MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER,
+# MITCAD_TEST_KEYCHAIN=off and MITCAD_LIBRARIES_DIR set by the wrapper,
+# tools/ui-community-library-test.sh):
+#   1. Sign In to MitCad Cloud.
+#   2. Community Library opens Insert from Library with the Source
+#      Community: the catalogue's Hex bolt before its library is got, its
+#      picture fetched, its library's versions read (the Version row).
+#   3. Insert asks before getting the library (its size named); Yes gets
+#      it, and the Hex bolt is then selected as an installed component to
+#      configure: nothing is placed yet.
+#   4. Opened again: the got library is listed as installed, once, and
+#      nothing is got again.
+expect-ever 'View area'
+wait-idle
+
+# 1. Sign in.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+wait-idle
+
+# 2. Community Library: the Source Community, the catalogue's Hex bolt.
+mark
+command tools.community_library
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser sources: All sources \| Installed \| My own \| Community$' 10
+wait-log '^Library browser source: community$' 10
+wait-log '^Library browser: Community catalog "" in all groups$' 10
+wait-log '^Library browser: 1 Community components$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt of the Community library 1\.0\.0, licence ' 30
+wait-log '^Library preview fetched: example-bolts/hex-bolt$' 30
+wait-log '^Library browser versions of the Community library example-bolts: 1\.0\.0; chosen 1\.0\.0$' 30
+wait-log '^Library browser button: Insert$' 10
+expect-no-log '^Library browser: getting '
+
+# 3. Insert: the question, then the library got and the Hex bolt selected
+# as an installed component; nothing placed.
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+focus-dialog '^Get Library$'
+button '^Yes$'
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: getting example-bolts 1\.0\.0 from the Community library$' 10
+wait-log '^Library browser got example-bolts .* from the Community library' 60
+wait-log '^Library browser fetched example-bolts: selected example-bolts/hex-bolt$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt: version ' 30
+wait-log '^Library browser button: Insert$' 10
+expect-no-log '^Inserted component'
+key Escape
+focus-main
+wait-idle
+
+# 4. Again: the got library listed as installed, nothing got again.
+mark
+command tools.community_library
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: 1 Community components$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt: version ' 30
+expect-no-log '^Library browser selected example-bolts/hex-bolt of the Community library'
+expect-no-log '^Library browser: getting '
+key Escape
+focus-main
+expect-never 'TestDriver: FAIL'

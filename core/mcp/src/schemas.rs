@@ -69,6 +69,8 @@ mod nest;
 mod assembly_positions;
 // Discard History (mitcad#3720).
 mod discard_history;
+// Clone Body (mitcad#3834).
+mod body_clone;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -103,6 +105,7 @@ const FAMILIES: &[Family] = &[
     (nest::COMMANDS, nest::spec),
     (assembly_positions::COMMANDS, assembly_positions::spec),
     (discard_history::COMMANDS, discard_history::spec),
+    (body_clone::COMMANDS, body_clone::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.

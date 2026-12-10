@@ -4485,6 +4485,69 @@ ticket can be handed over.
 | the second rounding's ends at the tips built valid (radius 2) | 0 / 2 | the end face's wedge would have to give way to the cylinder and the concave rounding meeting along a new edge |
 | C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the above |
 
+#### Eighth round: the file's end measured against the kernel's first rounding (mitcad#3375)
+
+Before writing the corner, the file's faces at a rounded copy's tip (the
+file's state before the pattern's last operation, the copy turned onto the
+unrounded one) were measured against the faces the kernel's first rounding
+leaves on the test body of the fifth round (the concave edge rounded with
+2; OCCT lab, port patch 3375 in place). The two bodies agree away from the
+tip: the vertex of four faces (the end face, the nut's cylinder, the
+concave rounding and the rim's torus) is the file's within 0.4 µm.
+
+The file's blend at the tip is two faces: its main face between the fin's
+side and the concave rounding, and a tip piece between the side and the end
+face (the contour run on, as in the third round). The tip piece's end is
+cut along two edges that meet at one point P, 0.104 mm from the vertex of
+four faces:
+
+| The file's edge at the end | Against the kernel's first rounding |
+|---|---|
+| the cut by the concave rounding, from the second contact to P (0.185 mm) | on the concave rounding's own face, within 20 nm all along; P within 7 nm |
+| the concave rounding's edge from P to the vertex of four faces (0.104 mm), with the nut's cylinder on its other side | on the concave rounding's face within 4 nm; P lies 12.7 µm from the rim's torus and 0.05 µm inside the cylinder's radius (where the cylinder and the torus are tangent) |
+| the cut by the nut's cylinder, from the first contact on the side's tip edge (z = 41.280) to P (1.223 mm) | on the cylinder's surface (radius 25.000000 at eleven points), but up to 0.19 mm outside the cylinder's face: under the fin's side (from the first contact up to z 41.70) and under the end face (above it); at most 26 µm below them |
+
+So the concave rounding does not need to change: the file's cut by it and
+its edge with the cylinder lie on the kernel's face as it is (this
+corrects the seventh round, which had the concave rounding growing over the
+end face's wedge). What the file's end has and the kernel's does not is on
+the cylinder's side: the blend's end takes away a strip of the fin's side
+at its tip and of the end face, at most 26 µm thick, down to the nut's
+cylinder, and the cylinder's face grows over the uncovered strip up to the
+cut. The cylinder is one of the three faces round the contour's end vertex
+(the side, the end face, the cylinder), but the cut lies on its surface
+beyond its face's boundary, the side's tip edge above the first contact and
+the end face's edge with the cylinder both go, and the side and the end face
+are the blend's own support faces there (the blend touches them, so a cut by
+either of them is tangent, the sliver of the third round). The fillet
+code's ends cut the faces round a vertex inside those faces (new edges on
+them, the faces rebuilt from their own boundaries); none extends a face
+over a strip its blend takes away from the faces beside it. That is the
+construction the end needs, in OCCT's fillet code (a port patch): the
+blend's prolongation cut by the surface of the face across the first
+contact's edge (here the nut's cylinder) and by the face across the second
+contact's edge (the concave rounding, inside its face), meeting at P; the
+face across the first contact rebuilt over the strip between its old
+boundary and the cut; the support faces trimmed at the contacts. With it
+the dressup's order (the concave edge first, then the convex edges it
+leaves), the fillet set's edges rounded only where the body has them, the
+import's lost edge kept by its two faces and the check of item 138 in
+`f3d.sweep_carried` follow, as in the earlier rounds.
+
+The deviation is beyond the import's geometric tolerance (26 µm against
+0.01 mm), so an end cut by the faces the kernel has there would not be the
+file's even where it could be built. Nothing was changed this round (the
+port patch and the tests are as before); the OCCT lab ran only the
+measuring scripts.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| the file's end at a tip measured against the kernel's first rounding | 1 / 1 | |
+| the cut by the concave rounding inside the kernel's face | 1 / 1 | (the file's, within 20 nm) |
+| the cut by the nut's cylinder inside the kernel's face | 0 / 1 | up to 0.19 mm outside the face, under a strip of the side and the end face at most 26 µm thick that the end takes away: a face extension the fillet code does not have |
+| the second rounding's ends at the tips built valid (radius 2) | 0 / 2 | the above |
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the above; the dressup's order, the fillet set's edges, the import's lost edge and the `f3d.sweep_carried` check wait for it |
+
 ## A rounding over a boss's rounded foot that touches its edge (mitcad#3944)
 
 `3a5fe9db` (25 items, the fifth link of the fillet and chamfer fallback
@@ -4530,3 +4593,71 @@ is the case on a block.
 | linked curves as projections | 35 / 35 (5 sketches on faces) | |
 | placements correct, visibility | 1 / 1, 1 / 1 (one component, one body; 6 sketches hidden as in the file) | |
 | features verified at the file's state within 1e-6 | 16 / 19 | Fillet10 at 6.3e-5 and the two items after it carrying it on: the kernel's rounding has 0.014 mm³ more volume, 0.28 mm² more area and 67 faces against the state's 65 (the final body 79 against 76); where on the body was not measured |
+
+## A cap's rim rounded past ribs on the post under it (mitcad#3959)
+
+`6e96826d` (16 items, the sixth link of the fillet and chamfer fallback
+chain of 8.12.2026) is a post's cap: a post of radius 14.75, 25 high, six
+ribs on its side (an off-centre circle of 30.5 extruded with a taper of 1
+degree, joined, and patterned round the axis), each standing out of the
+post up to 15.25 from its axis at the top; on the post a cap of radius 17 whose side
+tapers inwards by 20 degrees. Fillet2 (item 10) rounds the cap's bottom
+rim with 1.5; the rim's faces meet at 70 degrees, so the rounding reaches
+2.142 along the cap's underside: past the ribs' outer sides (1.75 from the
+rim), short of the post's side (2.25). It fell back with `the rounding of
+edge … reaches 2.142 mm along face F7:start(…), where face
+F5:inst2(F4:side(c6[c5,c5]#0)) rises from it 1.750 mm from the edge; the
+rounding would cut that material away` (release 0.84.0 and dev the same;
+release 0.81.0, before mitcad#3267, built it with the kernel's rolling
+ball, which bent the rounding round the ribs: 34 faces against the file's
+23, 0.7 % of the item's volume off, so it fell back there too).
+
+The first deviation is item 10 itself: the replay's body before it is the
+file's state 10 (Fillet1 verified at 8.8e-7). The file's state 11 has 6
+faces more than state 10 (17 to 23), 107.97 mm³ and 150 mm² less: a plain
+rounding all round the rim (its section's area times its centroid's path,
+107 mm³), the underside left in six pieces between the ribs (+5), one
+rounding face (+1), the ribs' sides grown up to the rounding (no new face).
+That is the way over material standing in a band (mitcad#311, mitcad#3267:
+the face rounded as if the material were not there, the material joined
+again), which found nothing to take: on the underside's outer side, near
+the rim, the post and the ribs are one piece of material, whose walls (the
+post's side inwards, each rib's side outwards) bound it on the side of no
+set of them, and the fillet was refused. Three causes, each fixed in
+`geometry/src/cutouts.cpp`:
+
+1. `regions_at`: a region on the face's outer side not taken whole is split
+   along its walls farther from the edge than the rounding touches (the
+   post's side), and each part past them is taken on its own (a rib's part
+   past the post's surface, 2.359 mm³ each), its tool bounded by its own
+   wall and out of the material behind the far walls.
+2. The corner test of a region against its walls' sides: the corners of
+   four of the six parts lay 2e-8 from their ribs' cones (the patterned
+   copies) and the classifier of `side_of`'s cone solid put them outside;
+   a corner on the wall's own surface (within the body's tolerance) is on
+   it now.
+3. `side_of` built a cone wall's side from the apex (870 away for a taper
+   of 1 degree). Merging the grown rib side with the rib's face
+   (`merged_on`, `ShapeUpgrade_UnifySameDomain`) moved one face's curves
+   onto the other's surface by the distance between the surfaces' origins
+   along the axis, which on a cone is not the distance along the cone: the
+   curves lay 0.13 off and the six merged faces were invalid (curve on
+   surface and same-parameter checks). The side is now built on the face's
+   own surface (origin, reference radius, axis, seam, angle; its v range
+   set over the reach on the face's nappe), so nothing is moved.
+
+The import lab after the fix: 16 of 16 items parametric, Fillet2 verified
+at 9.3e-7 of the file's state 11 (1.1 s), the final body 27180.885 mm³,
++0.0001 % of the stored one, the replay matching the stored bodies. The
+same design in two other files (`56e7833b`, `f2c068d5`) comes in the same
+way. The design's line in `f3d.corpus_designs` checks it;
+`cli.fillet_over_ribs_past_post` is the case on a post with three ribs.
+
+| Group (the design, 16 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| items parametric (no fallback, no partial) | 16 / 16 | |
+| feature inputs read | 10 / 10 (0 inferred, 0 fallback) | |
+| sketches imported, on the right plane | 6 / 6, 6 / 6 | |
+| linked curves as projections | 25 / 31 | Sketch5's 6 curves on the model's edges kept as fixed reference geometry: no single edge of the replay follows each of them (as before the fix; the sketch is parametric) |
+| placements correct, visibility | 1 / 1, 1 / 1 (one component, one body; 6 sketches hidden as in the file) | |
+| features verified at the file's state within 1e-6 | 9 / 10 | C-Pattern1 at 1.6e-6 (as before the fix) |

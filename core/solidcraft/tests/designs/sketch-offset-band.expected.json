@@ -1,0 +1,11 @@
+{
+  "comment": "Worked out by hand (mitcad#3985): a slot of two 40 long lines and two half circles of radius 10 (centres 0,0 and 40,0), offset 3 outward by MitCad's sketch offset (the parameter wall); the band between the offset outline and the slot (its hole) extruded 5: outer 40 * 26 + pi * 13^2 = 1570.929158, inner 40 * 20 + pi * 10^2 = 1114.159265, band 456.769893 mm2, times 5 = 2283.849465 mm3. The sketch's constraints: the coincident origin, the horizontal line and the two parallels the offset holds; its dimensions: the radius and the offset's distance.",
+  "body_count": 1,
+  "total": {"volume_mm3": 2283.849465},
+  "bbox": {"min": [-13, -13, 0], "max": [53, 13, 5]},
+  "bodies": [{"name": "Band", "volume_mm3": 2283.849465}],
+  "timeline": [{"name": "Sketch1"}, {"name": "Band"}],
+  "params": [{"name": "wall"}, {"name": "d1"}, {"name": "d2"}],
+  "sketches": [{"name": "Sketch1", "curves": 8, "constraints": 4, "dimensions": 2}],
+  "parametric": 2
+}

@@ -505,6 +505,10 @@ pub fn slot_unit(slot: &str) -> Unit {
     if field == "text" && slot.starts_with("texts[") {
         return Unit::TEXT;
     }
+    // A mount frame's system and a foot's systems (mitcad#3997).
+    if slot == "mount.system" || slot.starts_with("mount.systems[") {
+        return Unit::TEXT;
+    }
     // A triangulated sheet development's triangles (mitcad#2442): a count,
     // though its name has `angle` in it.
     if slot == "triangles" {

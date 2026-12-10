@@ -75,10 +75,8 @@ impl<K: Kernel> DrawingBendTableOps<K> for Document<K> {
                         "order" => (i + 1).to_string(),
                         "direction" if bend.direction == "up" => "UP".to_owned(),
                         "direction" => "DOWN".to_owned(),
-                        "angle" => format!(
-                            "{}°",
-                            mitcad_model_drawing::trim_number(bend.angle.to_degrees().abs(), 2)
-                        ),
+                        // With the drawing's decimal separator (mitcad#4118).
+                        "angle" => format!("{}°", units.number(bend.angle.to_degrees().abs(), 2)),
                         "radius" => units.length(bend.radius),
                         _ => String::new(),
                     })

@@ -312,3 +312,57 @@ wait-log '^CAM setup panel: machine router-2-2$'
 expect-no-log '^CAM default machine added'
 key Escape
 wait-log '^Command New Setup cancelled'
+
+# 11. The Libraries window's Tools tab does Machines and Tools' table jobs
+#     (ML2): the design's last machine (Router 2's copy) shown, its tools
+#     copied from the Tools menu to Router 2 of the design.
+mark
+command tools.cam_tool_library
+focus-dialog '^Libraries$'
+wait-log '^CAM libraries opened on tools$'
+focus-widget camToolLibraryTree
+key End
+wait-log '^CAM tool library shows: design  router-2-2, [0-9]+ tools$'
+focus-widget camToolLibraryTable
+key ctrl+a
+button '.*' camToolLibraryMachineTools
+popup 'Copy to Machine/Router 2 (grbl)'
+wait-log '^CAM tools to router-2 \(This design\): [0-9]+ tool\(s\), [0-9]+ renumbered, 0 left out$'
+# What was renumbered, said.
+focus-dialog '^Libraries$'
+button '^OK$'
+wait-log '^CAM tools copied: [0-9]+ tool\(s\) from router-2-2 to router-2 \(This design\)$'
+wait-idle
+focus-dialog '^Libraries$'
+key Escape
+wait-log '^CAM tool library closed$'
+
+# 12. The Setup panel's Machine list (ML3): From Machine Library… copies
+#     your library's machine into the design (a free id) and chooses it.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+qt-choice input_machine 'From Machine Library…'
+focus-dialog '^From Machine Library$'
+wait-log '^CAM pick machine: [0-9]+ library machine\(s\): .*user/router-2-2( |,|$)'
+focus-widget camPickMachineSearch
+type 'copy'
+button '^Add to Design$'
+wait-log '^CAM pick machine: router-2-2 from user library as router-2-2-2$'
+wait-log '^CAM setup panel: machine router-2-2-2$'
+focus-main
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 13. An operation's Tool list (ML3): From Tool Library… lists the
+#     standard libraries' tools Facing takes; cancelled, the tool stays.
+mark
+command make.cam_facing
+wait-log '^CAM operation panel facing: setup Setup 1, tool '
+qt-choice input_tool 'From Tool Library…'
+focus-dialog '^From Tool Library$'
+wait-log '^CAM pick tool: [0-9]+ tool\(s\) for router, T[0-9]+ offered$'
+key Escape
+wait-log '^CAM pick tool: cancelled$'
+focus-main
+key Escape

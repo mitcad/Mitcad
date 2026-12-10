@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The patterns' Direction Type and Distance Type (mitcad#545): the panels'
 // choices as the definitions' `symmetric` and `distance_type` and back, the
-// length row's label, Flip while symmetric, the options in words; the
+// length row's label and the drag hint that names it (mitcad#4021), Flip
+// while symmetric, the options in words; the
 // Pattern Type a selection made before the command picks (mitcad#1290); the
 // Operation of Mirror and Circular Pattern as `combine` and back
 // (mitcad#2617); the copies' cell names a new pattern asks for
@@ -60,8 +61,25 @@ void lengthLabelTests() {
   CHECK(lengthLabel(QStringLiteral("extent")) == QStringLiteral("Extent"));
   CHECK(lengthLabel(QStringLiteral("extent"), QStringLiteral("2")) == QStringLiteral("Extent 2"));
   CHECK(lengthLabel(QStringLiteral("spacing"), QStringLiteral("2")) == QStringLiteral("Spacing 2"));
+  // A sketch Rectangular Pattern's Fit to Extent has an extent (mitcad#3957).
+  CHECK(lengthLabel(QStringLiteral("fit")) == QStringLiteral("Extent"));
+  CHECK(lengthLabel(QStringLiteral("fit"), QStringLiteral("2")) == QStringLiteral("Extent 2"));
   // No choice yet: the default's.
   CHECK(lengthLabel(QString()) == QStringLiteral("Spacing"));
+}
+
+void lengthDragHintTests() {
+  // A sketch Rectangular Pattern's arrow names the row it drags
+  // (mitcad#4021): Spacing by Spacing, Extent by Extent and Fit to Extent.
+  const QString tail = QStringLiteral(" follows in steps of the grid (Shift or Alt: freely).");
+  CHECK(lengthDragHint(QStringLiteral("spacing")) == QStringLiteral("Drag: the Spacing") + tail);
+  CHECK(lengthDragHint(QStringLiteral("extent")) == QStringLiteral("Drag: the Extent") + tail);
+  CHECK(lengthDragHint(QStringLiteral("fit")) == QStringLiteral("Drag: the Extent") + tail);
+  CHECK(lengthDragHint(QStringLiteral("spacing"), QStringLiteral("2")) == QStringLiteral("Drag: the Spacing 2") + tail);
+  CHECK(lengthDragHint(QStringLiteral("extent"), QStringLiteral("2")) == QStringLiteral("Drag: the Extent 2") + tail);
+  CHECK(lengthDragHint(QStringLiteral("fit"), QStringLiteral("2")) == QStringLiteral("Drag: the Extent 2") + tail);
+  // No choice yet: the default's, Spacing.
+  CHECK(lengthDragHint(QString()) == QStringLiteral("Drag: the Spacing") + tail);
 }
 
 void optionsTextTests() {
@@ -329,6 +347,7 @@ int patternOptionsTests() {
   failures = 0;
   directionTypeTests();
   lengthLabelTests();
+  lengthDragHintTests();
   optionsTextTests();
   preselectedTypeTests();
   operationTests();

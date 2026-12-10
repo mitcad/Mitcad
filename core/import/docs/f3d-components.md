@@ -238,7 +238,12 @@ inserted sub-assembly's file) has no reference folder of its own: the
 folder it is in is searched as one when it holds a `references.json` of
 the reference format, whose tree lists the sub-assembly's documents too
 (mitcad#3120; before, all of them were missing and every position inside
-them left out). It imports each found document on its own with the
+them left out). The design that folder was made for (its tree's root,
+which names no file) is the file beside the folder, `<design> vN.f3d`
+next to `<design> vN.refs`, of the version the tree gives it: a derive of
+the design opened from the folder that was made in that design finds its
+placement in that design's occurrence tree (mitcad#4004; before, the
+derive had no placement and took the file's bodies). It imports each found document on its own with the
 same options and its own references (the same folders; a document that
 refers back to one being imported is not imported again; 16 levels at
 most), before the design is replayed. Each document (file and design) is
@@ -379,7 +384,18 @@ copies find them as they find those of any other component:
   Documents that share a GUID are told apart by the decoder the same way
   (`resolve_external`). A reference that no occurrence is at (the
   occurrence is inside a document the design does not name, or the file
-  has it moved since) is found as before.
+  has it moved since) is found as before. A construction plane whose face
+  reference carries no such placement, on a face of a component placed
+  more than once, is tried with its links through each of the
+  component's occurrence paths (at most 16) and kept in the one where it
+  lies where the file has the plane; an offset plane's face is also
+  looked for among the planar faces of every placed body of the other
+  components (the copies of other documents too, as for sketches on their
+  faces), where the design places them, within the import's geometric
+  tolerance (mitcad#3988: a plane offset 205 mm from a face of a frame
+  placed twice came in as a fixed plane, its links refused because the
+  frame is not placed once, and the face looked for in the frame's own
+  coordinates).
 - **A plane between faces of components.** A construction plane's
   definition takes faces, edges and vertices of other components' bodies
   through `links` (`commands.md`, *construction_plane*; one link per body,
@@ -977,7 +993,9 @@ rule changes none of the stored bodies the imports compare.
   the slow definition ran (20 s, cut at its share), that one is tried again,
   runs to the end of the item's time, and the close definition, built again
   after it, is cut at once ("the item's time was over"). Not the rules: the
-  replay's second round (`Turns`, `core/import-replay`), timing only.
+  replay's second round (`Turns`, `core/import-replay`), timing only. (Since
+  mitcad#3765 the close definition is built again within a time of its own,
+  `loose_retake_seconds`.)
 - The two designs without a report run out of the lab's 8 GB per import in
   both states (one of them came in once with the rules, in 44 s).
 
@@ -1160,7 +1178,25 @@ uses them (`linked.rs`):
   ([*Signed horizontal and vertical distances; linked curves on an earlier
   sketch's curves*](f3d.md#signed-horizontal-and-vertical-distances-linked-curves-on-an-earlier-sketchs-curves-mitcad3767)):
   also a shaft's outline drawn in the first sketch and projected into the
-  second before any body exists, which then follows the shaft's size.
+  second before any body exists, which then follows the shaft's size, and
+  a revolution's profile linked to the radius line of the sketch its wings
+  are drawn in, which follows the radius when a parameter changes it
+  (mitcad#3765).
+- **Sections of earlier sketches' curves at lone points** (mitcad#3765). A
+  lone point of the sketch (no curve of it names it, not fixed, not
+  reference geometry) that lies within 1e-6 mm of where one line, circle
+  or arc of an earlier sketch of the same component crosses the sketch's
+  plane becomes a linked section of that curve (`sketch.project` with
+  `"section": true`, mitcad#998), its points following the fresh
+  crossings. The file keeps no link on points, so this is inferred from
+  where they lie, and the note says so ("n points where curves of earlier
+  sketches cross its plane as their linked sections (inferred from where
+  they lie)"): a curve that crosses the plane is taken before a line lying
+  in it, and a point where several of either cross stays as it is (the
+  revolution's profile ends its outer line on the wings' tip arc's
+  crossing and its bore's line on the hole circle's, so the cap follows
+  the wings' radius and the hole). The earlier sketches' curves are
+  gathered only for a sketch that has such points.
 - **Kept fixed.** A linked curve no edge or several edges project onto
   (a wall's top and bottom edges seen along it), a spline, or one whose
   point the snap could not move (shared with a curve put elsewhere) stays
@@ -1711,24 +1747,81 @@ them at its end, so the two sides of a row could be measured in different
 states, every row between a rail held by a captured position and a part
 inside a sub-assembly 254 mm off): planes,
 circles and axes must be parallel there (within 1e-5 rad) and the offset
-the parameter or its negative (within 1e-4 mm); the offset stays the
-file's parameter. Where the file places the occurrences is read from
+the parameter or its negative (within the import's geometric tolerance,
+0.01 mm unless given otherwise, the nearer of the two where both are; until
+mitcad#3988 within 1e-4 mm, and an assembly whose own solve leaves its
+rows 1.1e-4 to 2.5e-4 mm from holding had them all left out); the offset
+stays the file's parameter. Where the file places the occurrences is read from
 their placement objects (SCHEMA.md, `_f3d.placements`): the copies an
 occurrence pattern made and the paths on inside a component of another
 document have objects of their own that name no path, which until
 mitcad#3674 could replace the copied or placing occurrence's own (a
 profile then shown where its last copy is, a sub-assembly where one of
-its parts is) and made rows look as if they did not hold.
+its parts is) and made rows look as if they did not hold. Relationships
+whose sides are parts inside an inserted design move that design's
+occurrence, but the file may keep the move only in the objects of the
+paths on inside it, the occurrence's own object keeping its insert
+(mitcad#3964: a cabinet assembly whose relationships put a device and a
+driver on a rail; the rows were 78, 145 and 347 mm off where the import
+had the occurrences, each side's frame where the file had picked its face
+before the item). Those paths' objects give the occurrence its placement
+after the item where they all move it alike, and a pattern's copies of
+it where their paths inside are (SCHEMA.md, `_f3d.placements`).
 
 **Checked when added.** The set is added; every occurrence must stay
 where it was, where the file places it after the item, or where it ends
-(within 1e-4 mm and 1e-5 in rotation: the file's placements and frames
-agree to a few 1e-5 mm), else the rows are added one by one and those
+(within the import's geometric tolerance and 1e-5 in rotation: the
+file's placements and frames agree to a few 1e-5 mm in most designs, to
+a few 1e-4 mm in some), else the rows are added one by one and those
 that move an occurrence, or that the joint solver cannot hold together
-with the earlier ones, are left out with the reason. The report counts
+with the earlier ones, are left out with the reason. The set's solve
+starts where the replay has the occurrences before the item; rows of
+earlier sets that a captured position after them moved off are not
+solved again by it (`core/model-api/src/commands.md`, "Later solves
+leave rows moved off where the Move put them"), so an occurrence the
+captured position placed stays there. Until mitcad#4006 they were, and
+every set after the captured position pulled a frame and its profiles
+4 to 11 mm back toward where those rows held (an assembly with nut
+housings put on threaded rods: 16 rows left out). Axes, circles' centres
+and points of a row must also meet where the file places the occurrences
+(within the geometric tolerance): until mitcad#4006 only their directions
+were checked, and a hole made concentric with a rod 20 mm from it there
+came in and pulled the part over. The report counts
 the sets, rows, rows translated, their sides on fixed geometry and on
 components of other documents, the tangent relationships and the rows
 left out by reason (`relationships`).
+
+**Occurrences of other documents that relationships move
+(mitcad#3994).** A relationship moves the occurrences it ties, and for an
+occurrence of a component of another document that only relationships
+move the file keeps no new placement: its own placements stay its
+insert's and it stores no paths inside it (*Occurrences moved by a part
+inside them* above). Where it went is recorded by the placement each
+picked face or edge keeps of the occurrence it was picked in
+(`_f3d.context`): with the document linked, that placement with the
+inner levels' placement in the document taken off (where its import
+leaves them) is the occurrence's own, and it was there after the last
+earlier item that names it (the relationship that moved it), else after
+the item before (`references::context_placements`). These placements
+become the occurrence's steps (as the paths inside one do) where they
+differ from its stored transform, for top-level occurrences of linked
+documents named by relationship rows of the root component; an
+occurrence with placements of its own other than its stored transform,
+one placed along paths inside it, or one a captured position places
+levels inside keeps what the file stores, and a step whose placements
+disagree is not taken. In the reported cabinet's backup copy (its five
+documents linked from its reference folder) an inserted housing and an
+inserted assembly stayed where their inserts put them, 145.1 mm and
+347 mm (along x) from where the later relationships picked faces inside
+them: row 3 of two relationships did not hold, nor did the three
+earlier relationships that moved them (8 of 15 rows left out). Now the
+housing is placed 145.1, 153.6 and 78 mm from its insert after the
+relationship that moved it, and the assembly first 283.0, 169.4 and
+15.5 mm, then 347 mm along x from its insert, inside the box: all six
+relationships are parametric, 15 of 15 rows (narrow test
+`cli.f3d_relationship_contexts`). Without the documents (the cabinet's
+cache copy) the inner levels' placement is unknown, nothing is worked
+out, and those three stay skipped as before.
 
 **Tangent relationships** (the decoder's `TangentRelationship`, a contact
 between two bodies). A `tangent` row between the faces of the sides'
@@ -1875,8 +1968,12 @@ their class (`core/f3d-decode/src/classes.rs`, `ITEM_TYPES` and
   below), else the history states stand in. Bodies derived from another
   design by the derive's base class (`ExternalDerived`, mitcad#641: its
   record is not `DerivedContext`'s) are static in the source too, as the
-  design they follow is not in the file: the history state of their base
-  feature stands in, with that reason. Copies and cuts of bodies
+  design they follow is not in the file: like the file's own base feature,
+  they come in as a base feature of the bodies the file stores for them,
+  which is their translation (mitcad#3993: parametric, its inputs read,
+  no import note), where those bodies alone come in from their history
+  state; a state that brings more (an earlier item off the file's) is a
+  fallback with that reason. Copies and cuts of bodies
   (`CopyPasteBodies`) come in as MitCad's except a cut whose body the file
   lost. Bodies aligned by geometry (`AlignFeature`, mitcad#641) come in as
   moves by the motion they made ([*Grid-unit designs*](f3d-history.md#grid-unit-designs-pastes-aligns-counts-and-start-faces-mitcad641)). Bodies moved into a new component

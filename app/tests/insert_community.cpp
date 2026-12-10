@@ -7,7 +7,10 @@
 // chosen in a publication with several; the component's Community
 // properties, with the attribution only where the license asks for it;
 // their set_property commands; the undo step's label; the logs' line of
-// the cards.
+// the cards. mitcad#3997: a draft's card asks for its project's picture
+// (and one that failed is asked for again); a publication of several
+// designs or a component library says so on its card and in its details
+// and offers its designs by readable names.
 #include "UnitTests.hpp"
 #include "cloud/CloudCommunity.hpp"
 #include "cloud/CommunityData.hpp"
@@ -16,6 +19,9 @@
 #include <cstdio>
 
 #include <QByteArray>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -23,6 +29,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 
 namespace {
 
@@ -101,6 +108,9 @@ void searchTests() {
   CHECK(page.cards.at(1).publicationRef.isEmpty());
   CHECK(page.cards.at(1).title == QLatin1String("Desk organizer")); // its name without a title
   CHECK(page.cards.at(1).thumbnailOrd == -1); // no publication to fetch it from
+  CHECK(page.cards.at(1).pictureProject.isEmpty());
+  CHECK(community::hasThumbnail(page.cards.at(0)));
+  CHECK(!community::hasThumbnail(page.cards.at(1)));
   CHECK(page.total == 6);
   CHECK(community::insertCardsLine(page.cards, page.total) ==
         QLatin1String("Insert from Community cards: 2 of 6 (p1 Planetary gear set | proj-6 Desk organizer (draft))"));
@@ -127,6 +137,166 @@ void searchTests() {
   CHECK(!p.draft);
   CHECK(p.projectId == QLatin1String("proj-1"));
   CHECK(p.designPaths == QStringList({QStringLiteral("gear.mitcad")}));
+}
+
+// A CloudCommunity whose commands are recorded and answered at once.
+struct Recorder {
+  bool on = true;
+  // A picture's command answered without an error writes its file, as the
+  // core does.
+  bool writes = false;
+  QList<QJsonObject> sent;
+  QList<QJsonObject> answers;
+
+  CloudCommunity::Host host() {
+    CloudCommunity::Host host;
+    host.enabled = [this] { return on; };
+    host.service = [] { return QStringLiteral("https://cloud.example"); };
+    host.run = [this](const QJsonObject& command, CloudCommunity::Answer done) {
+      sent << command;
+      const QJsonObject answer =
+          answers.isEmpty() ? QJsonObject{{QStringLiteral("error"), QJsonValue()}} : answers.takeFirst();
+      const QString path = command.value(QStringLiteral("path")).toString();
+      if (writes && !path.isEmpty() && !answer.value(QStringLiteral("error")).isObject()) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly)) {
+          file.write("png");
+        }
+      }
+      done(answer);
+    };
+    host.account = [] { return true; };
+    return host;
+  }
+};
+
+// A draft's thumbnail is its project's picture (mitcad#3997).
+void draftPictureTests() {
+  const community::Page page = community::readProjectPage(parse(R"({"items": [
+      {"id": "proj-6", "name": "Desk organizer", "state": "draft", "publication_short_id": null,
+       "thumbnail_ord": null, "thumbnail_picture": {"project": "proj-6", "picture": "", "version": "0a1b2c3d"}},
+      {"id": "proj-7", "name": "Fixtures", "state": "draft", "publication_short_id": null,
+       "thumbnail_ord": null, "thumbnail_picture": {"project": "proj-7", "picture": "pic-2", "version": ""}},
+      {"id": "proj-1", "name": "Planetary gears", "state": "published", "publication_short_id": "p1",
+       "thumbnail_ord": 0, "thumbnail_picture": null}],
+      "total": 3, "next_cursor": null, "error": null, "session": null})"));
+  CHECK(page.cards.size() == 3);
+  const community::Card& preview = page.cards.at(0);
+  CHECK(preview.draft && preview.thumbnailOrd == -1);
+  CHECK(preview.pictureProject == QLatin1String("proj-6"));
+  CHECK(preview.pictureId.isEmpty());
+  CHECK(preview.pictureVersion == QLatin1String("0a1b2c3d"));
+  CHECK(community::hasThumbnail(preview));
+  CHECK(page.cards.at(1).pictureId == QLatin1String("pic-2"));
+  CHECK(page.cards.at(2).pictureProject.isEmpty()); // its publication's file
+
+  const QString service = QStringLiteral("https://cloud.example");
+  QJsonObject cmd = community::projectPictureCommand(service, preview, QStringLiteral("/kept/a.png"));
+  CHECK(cmd.value(QStringLiteral("cmd")).toString() == QLatin1String("project_picture"));
+  CHECK(cmd.value(QStringLiteral("project")).toString() == QLatin1String("proj-6"));
+  CHECK(!cmd.contains(QStringLiteral("picture")));
+  CHECK(cmd.value(QStringLiteral("version")).toString() == QLatin1String("0a1b2c3d"));
+  CHECK(cmd.value(QStringLiteral("path")).toString() == QLatin1String("/kept/a.png"));
+  cmd = community::projectPictureCommand(service, page.cards.at(1), QStringLiteral("/kept/b.png"));
+  CHECK(cmd.value(QStringLiteral("picture")).toString() == QLatin1String("pic-2"));
+  CHECK(!cmd.contains(QStringLiteral("version")));
+
+  QTemporaryDir kept;
+  CHECK(kept.isValid());
+  qputenv("MITCAD_THUMBNAIL_DIR", kept.path().toUtf8());
+  // Kept by the project, the picture and the preview's version: a newer
+  // preview is another file; none without a project picture.
+  const QString path = community::projectPicturePath(service, preview);
+  CHECK(path.startsWith(QDir(kept.path()).filePath(QStringLiteral("community/"))));
+  community::Card newer = preview;
+  newer.pictureVersion = QStringLiteral("9f8e7d6c");
+  CHECK(community::projectPicturePath(service, newer) != path);
+  CHECK(community::projectPicturePath(service, page.cards.at(2)).isEmpty());
+  CHECK(community::projectPicturePath(service, preview) != community::picturePath(service, QStringLiteral("p1"), 0));
+
+  // The window's cloud asks for it with project_picture; a published card
+  // with publication_file. One that failed is asked for again.
+  Recorder recorder;
+  recorder.writes = true;
+  CloudCommunity cloud(recorder.host());
+  recorder.answers = {parse(R"({"error": {"class": "too_many_requests", "message": "x", "detail": null}})")};
+  QString got = QStringLiteral("<none>");
+  cloud.cardPicture(preview, [&got](const QString& file) { got = file; });
+  CHECK(recorder.sent.size() == 1);
+  CHECK(recorder.sent.last().value(QStringLiteral("cmd")).toString() == QLatin1String("project_picture"));
+  CHECK(recorder.sent.last().value(QStringLiteral("path")).toString() == path);
+  CHECK(got.isEmpty()); // failed
+  CHECK(!QFile::exists(path));
+  cloud.cardPicture(preview, [&got](const QString& file) { got = file; });
+  CHECK(recorder.sent.size() == 2); // asked for again
+  CHECK(got == path);
+  CHECK(QFile::exists(path));
+  // Kept: no call.
+  cloud.cardPicture(preview, [&got](const QString& file) { got = file; });
+  CHECK(recorder.sent.size() == 2);
+  CHECK(got == path);
+  cloud.cardPicture(page.cards.at(2), [](const QString&) {});
+  CHECK(recorder.sent.last().value(QStringLiteral("cmd")).toString() == QLatin1String("publication_file"));
+  CHECK(recorder.sent.last().value(QStringLiteral("ref")).toString() == QLatin1String("p1"));
+  qunsetenv("MITCAD_THUMBNAIL_DIR");
+}
+
+// What a publication holds (mitcad#3997): its designs by readable names, a
+// component library, and the card's note.
+void contentsTests() {
+  CHECK(community::designName(QStringLiteral("gridfinity/gridfinity-baseplate.mitcad")) ==
+        QLatin1String("Gridfinity baseplate"));
+  CHECK(community::designName(QStringLiteral("gridfinity_bin.MITCAD")) == QLatin1String("Gridfinity bin"));
+  CHECK(community::designName(QStringLiteral("boards/openGrid Lite.mitcad")) == QLatin1String("openGrid Lite"));
+
+  community::Publication gridfinity;
+  gridfinity.shortId = QStringLiteral("p9");
+  gridfinity.designPaths = {QStringLiteral("gridfinity/gridfinity-baseplate.mitcad"),
+                            QStringLiteral("gridfinity/gridfinity-bin.mitcad"),
+                            QStringLiteral("gridfinity/gridfinity-drawer.mitcad"), QStringLiteral(".mitcad/preview.png")};
+  const QVector<community::DesignChoice> choices = community::designChoices(gridfinity);
+  CHECK(choices.size() == 3);
+  CHECK(choices.at(0).name == QLatin1String("Gridfinity baseplate"));
+  CHECK(choices.at(0).path == QLatin1String("gridfinity/gridfinity-baseplate.mitcad"));
+  CHECK(choices.at(2).name == QLatin1String("Gridfinity drawer"));
+  CHECK(!community::isLibrary(gridfinity));
+  CHECK(community::contentsText(gridfinity) ==
+        QLatin1String("3 designs: Gridfinity baseplate, Gridfinity bin and Gridfinity drawer."));
+  // Its card says so once its details are read; a draft's says Draft too.
+  community::Card card;
+  card.shortId = QStringLiteral("p9");
+  CHECK(community::cardNote(card, nullptr).isEmpty());
+  CHECK(community::cardNote(card, &gridfinity) == QLatin1String("3 designs"));
+  card.draft = true;
+  CHECK(community::cardNote(card, nullptr) == QLatin1String("Draft"));
+  CHECK(community::cardNote(card, &gridfinity) == QString::fromUtf8("Draft · 3 designs"));
+
+  // A component library: its manifest among its files.
+  community::Publication library = gridfinity;
+  library.designPaths << QStringLiteral("gridfinity/mitcad-library.json");
+  CHECK(community::isLibrary(library));
+  CHECK(community::contentsText(library).startsWith(QLatin1String("A component library of 3 designs: ")));
+  card.draft = false;
+  CHECK(community::cardNote(card, &library) == QLatin1String("Component library"));
+
+  // One design; none.
+  community::Publication one;
+  one.designPaths = {QStringLiteral("hex-key-holder.mitcad")};
+  CHECK(community::contentsText(one) == QLatin1String("One design."));
+  CHECK(community::cardNote(card, &one).isEmpty());
+  community::Publication none;
+  none.designPaths = {QStringLiteral("notes.txt")};
+  CHECK(community::designChoices(none).isEmpty());
+  CHECK(community::contentsText(none) == QLatin1String("No MitCad design to insert."));
+
+  // Two designs of one name: each with its folder.
+  community::Publication twins;
+  twins.designPaths = {QStringLiteral("small/bin.mitcad"), QStringLiteral("large/bin.mitcad")};
+  const QVector<community::DesignChoice> named = community::designChoices(twins);
+  CHECK(named.size() == 2);
+  CHECK(named.at(0).name == QLatin1String("Bin (small)"));
+  CHECK(named.at(1).name == QLatin1String("Bin (large)"));
 }
 
 void partTests() {
@@ -230,25 +400,6 @@ void propertyTests() {
         QLatin1String("Insert Planetary gear set from the Community"));
 }
 
-// A CloudCommunity whose commands are recorded and answered at once.
-struct Recorder {
-  bool on = true;
-  QList<QJsonObject> sent;
-  QList<QJsonObject> answers;
-
-  CloudCommunity::Host host() {
-    CloudCommunity::Host host;
-    host.enabled = [this] { return on; };
-    host.service = [] { return QStringLiteral("https://cloud.example"); };
-    host.run = [this](const QJsonObject& command, CloudCommunity::Answer done) {
-      sent << command;
-      done(answers.isEmpty() ? QJsonObject{{QStringLiteral("error"), QJsonValue()}} : answers.takeFirst());
-    };
-    host.account = [] { return true; };
-    return host;
-  }
-};
-
 void fetchTests() {
   community::Publication publication;
   publication.id = QStringLiteral("pub-1");
@@ -311,6 +462,8 @@ void fetchTests() {
 
 int insertCommunityTests() {
   searchTests();
+  draftPictureTests();
+  contentsTests();
   partTests();
   propertyTests();
   fetchTests();

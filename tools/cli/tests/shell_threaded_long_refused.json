@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A long thread whose shell is not built by hollowing the body before it (mitcad#3787): a rod 1 mm across and 120 mm long (Cylinder1 F1) with an M1x0.25 modelled thread (Thread1 F2, 480 turns, about 1440 faces named after the thread: each turn's root and flanks; the bound is 1000). The kernel's offset of the whole threaded body would run for minutes: refused in words at once."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder",
+    "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [0, 0], "diameter": 1, "height": 120, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "thread", "faces": [{"body": "F1.b0", "face": "F1:side0"}],
+    "thread": {"designation": "M1x0.25"}, "modeled": true}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+
+  {"comment": "A wall with an outside part (Shell1 F3)."},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "shell", "body": "F1.b0", "inside": 0.2, "outside": 0.02}},
+  {"expect": {"feature": "F3", "status": "error", "error_contains": "cannot hollow a body with a modeled thread this long"}},
+  {"cmd": "suppress_feature", "uid": "F3", "suppressed": true},
+
+  {"comment": "Another feature after the thread (Move1 F4: the rod moved 2 mm along X, a change of the body that needs no boolean on its thousands of faces), then a shell with the wall only inside (Shell2 F5): the body's last change is no thread, so its shell would be the kernel's offset of the whole threaded body."},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "move", "bodies": ["F1.b0"],
+    "transform": {"type": "translate_xyz", "x": 2, "y": 0, "z": 0}}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "shell", "body": "F1.b0", "inside": 0.2}},
+  {"expect": {"feature": "F5", "status": "error", "error_contains": "cannot hollow a body with a modeled thread this long"}}
+]

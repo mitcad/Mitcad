@@ -59,6 +59,14 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
   items without an ASM state of their own (suppressed, or after the
   timeline marker), faces named as they were more than 24 states earlier,
   or edges between the same two faces whose ends do not tell them apart.
+  A fillet's or chamfer's edge of an item for which no state is there to
+  look in is found by the curve its input stores, where it stores one
+  (mitcad#3987), else, where that curve is stale (the design was edited
+  before the marker afterwards), as the one replay edge between the faces
+  its names are, as the other such inputs found pair names with faces
+  (mitcad#4003); first by its two faces where both are side faces of
+  extrusions or revolutions the names tell (mitcad#3998: the item's
+  operation number and the side face names of its operation).
   Those edges are left to the history.
 - Selections decoded from the streams (mitcad#67) and tried before the
   history's guesses: a combine's target and tools, a split's tool (one
@@ -189,9 +197,12 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
 - Sketch patterns, offsets and polygons (*Sketch patterns, offsets and
   polygons*) are left out, and their copies and offset curves come in as
   plain curves, where MitCad has no counterpart: patterns with instances
-  on both sides of the originals (symmetric), offsets of splines and
-  ellipses (MitCad computes those curves itself, so the file's cannot be
-  kept), offset curves without a source curve at the distance (e.g. extra
+  on both sides of the originals (symmetric), offsets of chains with a
+  spline, an ellipse or an elliptical arc whose curves are not where
+  MitCad's own derived offset puts them (MitCad computes those curves
+  itself; where they are the file's, the offset comes in as MitCad's
+  derived offset, mitcad#3977 and mitcad#4014), offset curves without a
+  source curve at the distance (e.g. extra
   corner arcs), and copies that are not where the pattern puts them
   (moved instances; suppressed instances are MitCad's skipped ones,
   mitcad#3359 and mitcad#3768). MitCad's pattern counts are numbers and
@@ -567,5 +578,32 @@ the spline keep points of their own, as before.
 Tests: `a_smooth_join_of_an_arc_and_a_fitted_spline_is_kept`
 (`mitcad-import`, the arc and the spline sharing the point, the join kept
 and the arc as in the file) and `f3d.models_loft` (`con_smooth` under
+`MITCAD_F3D_MODELS`: every item parametric from the streams and from the
+dump, the volume within 1e-6).
+
+## Tangent distances between circles and to points (mitcad#3962)
+
+A tangent distance dimension (`SketchTangentDistanceDimension`) was taken
+only between a circle or arc and a line (`tangent_distance`); one between
+two circles or arcs, or from a circle to a point, was left out and the
+sketch came in partly.
+
+Between two circles or arcs it is now a `tangent_circle_distance`, from a
+circle or arc to a point a `tangent_point_distance` (`sketch.rs`,
+`dimension`). The file stores no side: the side is the one where the
+file's geometry measures the file's value (`tangent_side`, the nearest;
+a tie keeps the near side): the near sides outside each other (not
+written), one inside the other (`inside`), the far sides (`far`), or, between
+circles, one's near side to the other's far side (`near_far`, the near
+one as `a`). A tangent distance to a line takes its side the same way
+(near, `inside` for a line that cuts the circle, or `far`); a dimension
+without a value keeps the near side.
+
+Tests: `a_tangent_distance_dimension_between_two_circles_is_their_gap`
+(`mitcad-import`: two 5 mm circles 20 mm apart, the 10 mm gap measured
+and driven by its parameter, the circles in either order),
+`a_tangent_distance_dimension_takes_the_side_the_file_measures` (each side
+between circles and to a point, from the file's value) and
+`f3d.models_loft` (`diff_dim_kind_tangent_distance` under
 `MITCAD_F3D_MODELS`: every item parametric from the streams and from the
 dump, the volume within 1e-6).

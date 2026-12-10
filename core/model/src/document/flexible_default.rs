@@ -70,10 +70,11 @@ impl DocState {
             .filter(|f| f.component == component && !f.suppressed)
             .collect();
         // The rigid groups of the component, by their members.
-        let groups: Vec<&[OccurrenceUid]> = active
+        // Not those of the parts of a Flexible placement (mitcad#4009).
+        let groups: Vec<Vec<OccurrenceUid>> = active
             .iter()
             .filter_map(|f| match &f.def {
-                FeatureDef::RigidGroup(g) => Some(g.occurrences.as_slice()),
+                FeatureDef::RigidGroup(g) => g.joined_in_component(),
                 _ => None,
             })
             .collect();
@@ -86,7 +87,7 @@ impl DocState {
                 grown = false;
                 for members in &groups {
                     if members.iter().any(|o| held.contains(o)) {
-                        for o in *members {
+                        for o in members {
                             grown |= held.insert(*o);
                         }
                     }

@@ -743,11 +743,14 @@ impl JointMotion {
                 FeatureDef::AsBuiltJoint(j) => {
                     (j.kind, j.a.0.first().copied(), j.b.0.first().copied())
                 }
+                // A group of the parts of a Flexible placement (mitcad#4009)
+                // joins no occurrences of its component.
                 FeatureDef::RigidGroup(g) => {
-                    for pair in g.occurrences.windows(2) {
+                    let members = g.joined_in_component().unwrap_or_default();
+                    for pair in members.windows(2) {
                         join(&mut parent, pair[0], pair[1]);
                     }
-                    if let Some(first) = g.occurrences.first() {
+                    if let Some(first) = members.first() {
                         root(&mut parent, *first);
                     }
                     continue;

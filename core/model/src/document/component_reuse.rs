@@ -309,7 +309,10 @@ pub struct ComponentForm {
 impl<K: Kernel> Document<K> {
     /// The source a component's options are read from: a derived part's
     /// (not a BUILD part's) or a design linked with its components and
-    /// options; None for another component.
+    /// options; None for another component. A design linked with chosen
+    /// parts in a preset or options (mitcad#3958) has none here: it is
+    /// never shared with another insert, which may hold other parts or the
+    /// whole design, and has no variants.
     pub(crate) fn options_source(&self, component: ComponentUid) -> Option<SourceId> {
         let c = self.state.assembly.component(component)?;
         if c.build.is_some() || c.link.as_ref().is_some_and(|l| l.parts.is_some()) {
@@ -890,6 +893,26 @@ impl<K: Kernel> Document<K> {
             return Err(invalid("set_component_parameters: nothing to change"));
         }
         let count = a.occurrences_of(component).count();
+        // Chosen parts linked in a preset or options (mitcad#3958): its
+        // occurrences share them; another component would link the whole
+        // design.
+        if a.component(component)
+            .and_then(|c| c.link.as_ref())
+            .is_some_and(|l| l.parts.is_some())
+        {
+            if count == 1 && !variant {
+                let mut changed = self.set_options_in_place(&OptionsChange {
+                    occurrence: None,
+                    ..change.clone()
+                })?;
+                changed.occurrence = Some(occurrence);
+                return Ok(changed);
+            }
+            return Err(invalid(format!(
+                "{name} links chosen parts of its design, so its occurrences share its options: \
+                 change them for all its occurrences"
+            )));
+        }
         let options = match self.component_options(component) {
             Some(options) if self.options_source(component).is_some() => options,
             _ => {

@@ -135,6 +135,7 @@ const SettingsRule kRules[] = {
     {"timeline/presentation", "preferences", PathKind::None}, // mitcad#2427
     {"browser/rowSpacing", "preferences", PathKind::None},    // mitcad#2513
     {"browser/highlightActiveComponent", "preferences", PathKind::None}, // mitcad#2618
+    {"browser/showDesignPolicy", "preferences", PathKind::None},         // mitcad#4042
     {"view/compactView", "preferences", PathKind::None},                // mitcad#3093
     {"view/transparency", "preferences", PathKind::None},               // mitcad#3250
     {"view/highContrastPointer", "preferences", PathKind::None},        // mitcad#3368

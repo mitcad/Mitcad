@@ -89,3 +89,11 @@ mod local_section_depth_tests;
 // Offset and angled sections, a section line drawn again and its arrows
 // moved (mitcad#3954).
 mod section_path_tests;
+// Cross-sections beside section views, removed or revolved (mitcad#3892).
+mod cross_section_tests;
+// A cross hole whose ends are no circles, seen from the side and cut along
+// its axis in a section and its detail (mitcad#4047).
+mod cross_hole_tests;
+// Where an edge extension's lines cross, as a dimension's point
+// (mitcad#4117).
+mod extension_crossing_tests;

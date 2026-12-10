@@ -137,14 +137,14 @@ fn the_classic_haas_control_is_a_milling_controller_of_its_own() {
 fn the_example_mini_mill_is_listed_copied_and_edited_in_the_design() {
     let mut doc = Document::new(MockKernel::default());
     let listed = examples(&doc);
+    // The first example (the Tormach 1100M after it).
     assert_eq!(
-        listed,
-        [
-            json!({"library": "examples", "id": MINI_MILL, "name": "Haas Mini Mill (pre-NGC)",
-                "controller": "haas_pre_ngc", "version": 1, "tools": 0, "path": null,
-                "in_design": null})
-        ]
+        listed[0],
+        json!({"library": "examples", "id": MINI_MILL, "name": "Haas Mini Mill (pre-NGC)",
+            "controller": "haas_pre_ngc", "version": 1, "tools": 0, "path": null,
+            "in_design": null})
     );
+    assert_eq!(listed[1]["id"], json!("tormach-1100m"));
     // The whole machine, as a library's machine is given.
     let whole = query(
         &doc,

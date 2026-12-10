@@ -13,14 +13,14 @@
 //! from that state on ([`crate::history::Oracle::retire`]), and the combine
 //! is checked without them.
 
-use mitcad_dump::{Fingerprint, Reference, TimelineItem};
+use mitcad_dump::{Fingerprint, Reference, TimelineItem, Vec3};
 use mitcad_model::features::FeatureDef;
-use mitcad_model::{BodyUid, ComponentUid, FeatureUid, Kernel};
+use mitcad_model::{BodyUid, ComponentUid, EdgeName, FeatureUid, Kernel};
 use serde_json::Value;
 
 use crate::Importer;
 use crate::history::{RELATIVE, Sig};
-use crate::refs;
+use crate::{refs, unstated_names};
 
 impl<K: Kernel> Importer<'_, K> {
     /// The bodies the item `index` made, in the order Mitcad made them,
@@ -224,12 +224,170 @@ impl<K: Kernel> Importer<'_, K> {
         fp: &Fingerprint,
     ) -> Result<Vec<refs::FoundEdge>, refs::DressupEdgeFailure> {
         let bodies = self.edge_bodies(fp);
-        if !bodies.is_empty()
+        let mut result = if !bodies.is_empty()
             && let Ok(found) = refs::dressup_edge_match(&replay.only(&bodies), fp)
         {
-            return Ok(found);
+            Ok(found)
+        } else {
+            refs::dressup_edge_match(replay, fp)
+        };
+        if !unstated_names::in_no_state(fp) {
+            return result;
         }
-        refs::dressup_edge_match(replay, fp)
+        // (mitcad#4003) An edge the decoder found in no state whose stored
+        // curve the replay's body no longer has: by its names.
+        if matches!(
+            result,
+            Err(refs::DressupEdgeFailure::MissingInReplay
+                | refs::DressupEdgeFailure::DecoderUnresolved)
+        ) && let Some(found) = self.edge_by_unstated_names(replay, &bodies, fp)
+        {
+            result = Ok(found);
+        }
+        if let Ok(found) = &result {
+            self.remember_unstated_names(fp, found);
+        }
+        result
+    }
+
+    /// What an input the decoder found in no state was found as tells later
+    /// inputs which faces its names are (mitcad#4003): one edge, or the
+    /// pieces of one between the same two faces. Also for the edges found
+    /// by their side faces first (mitcad#3998).
+    pub(crate) fn remember_unstated_names(&self, fp: &Fingerprint, found: &[refs::FoundEdge]) {
+        if unstated_names::in_no_state(fp)
+            && let [first, rest @ ..] = found
+            && rest.iter().all(|e| e.name.faces() == first.name.faces())
+            && let Some(pair) = unstated_names::Pair::of(fp, &first.name)
+        {
+            self.suppressed.unstated.borrow_mut().add(pair);
+        }
+    }
+
+    /// A fillet's or chamfer's edge that the decoder found in no state, by
+    /// its two names read against the replay ([`unstated_names`],
+    /// mitcad#4003): with the pairs of names and faces of the inputs found
+    /// before it and of the other such inputs of the design whose stored
+    /// curves lie on the replay's body now, the one edge between the faces
+    /// its names are, on the bodies of the item that made the edge's body
+    /// first (the pieces of a closed edge the replay splits, too). None where
+    /// its names do not give one edge.
+    fn edge_by_unstated_names(
+        &self,
+        replay: &refs::ReplayEdges,
+        bodies: &[BodyUid],
+        fp: &Fingerprint,
+    ) -> Option<Vec<refs::FoundEdge>> {
+        let names = unstated_names::faces_of(fp)?;
+        let mut pairs: Vec<unstated_names::Pair> =
+            self.suppressed.unstated.borrow().pairs().to_vec();
+        let items = self.dump.timeline_items();
+        for other in unstated_names::unstated_inputs(items) {
+            let Some(other_names) = unstated_names::faces_of(other) else {
+                continue;
+            };
+            if other_names == names || pairs.iter().any(|p| p.names == other_names) {
+                continue;
+            }
+            if let Some(edge) = refs::one_edge_by_stored_curve(replay, other)
+                && let Some(pair) = unstated_names::Pair::of(other, &edge)
+            {
+                pairs.push(pair);
+            }
+        }
+        let known = unstated_names::solve(&pairs)?;
+        // The item whose result an operation is (`_f3d.result_no`).
+        let by_item = |op: i64| {
+            let item = items.iter().find(|item| {
+                item.f3d
+                    .as_ref()
+                    .and_then(|f| f.result_no)
+                    .is_some_and(|r| r > 0 && i64::from(r) == op)
+            })?;
+            self.features.get(&item.index?).copied()
+        };
+        let feature = |op: i64| unstated_names::feature_of_op(&known, op, by_item);
+        let edges: Vec<(BodyUid, &EdgeName, Vec3, Option<[Vec3; 2]>)> = replay.named().collect();
+        // A name whose operation's feature is not known either: the faces
+        // that carry the input's stored curve.
+        let carrying: Vec<String> = if names
+            .iter()
+            .any(|n| !known.contains_key(n) && feature(n.ops[0]).is_none())
+        {
+            let mut on: Vec<BodyUid> = edges.iter().map(|e| e.0).collect();
+            on.sort_unstable_by_key(|b| b.to_string());
+            on.dedup();
+            refs::faces_carrying_stored_curve(self.doc, &on, fp)
+        } else {
+            Vec::new()
+        };
+        let carries = |face: &mitcad_model::FaceName| {
+            let text = face.to_string();
+            carrying.contains(&text)
+        };
+        // The file's edge is closed (no faces at its ends, its stored curve
+        // ends where it starts): the replay may split it into pieces.
+        let closed = fp
+            .f3d
+            .as_ref()
+            .and_then(|f| f.entities.as_ref())
+            .is_some_and(|e| e.len() == 2)
+            && refs::by_stored_curve(fp).is_none_or(|d| {
+                matches!((d.start_point, d.end_point), (Some(Some(a)), Some(Some(b)))
+                    if crate::geom::distance(crate::geom::mm3(a), crate::geom::mm3(b)) <= refs::EXACT)
+            });
+        // The indices into `edges` of the edge among those `scope` keeps.
+        let between = |scope: &dyn Fn(&BodyUid) -> bool| -> Option<Vec<usize>> {
+            let kept: Vec<usize> = (0..edges.len()).filter(|&k| scope(&edges[k].0)).collect();
+            if kept.is_empty() {
+                return None;
+            }
+            let named: Vec<(BodyUid, &EdgeName)> =
+                kept.iter().map(|&k| (edges[k].0, edges[k].1)).collect();
+            let one_loop = |pieces: &[usize]| {
+                let ends: Option<Vec<[Vec3; 2]>> =
+                    pieces.iter().map(|&i| edges[kept[i]].3).collect();
+                closed && ends.is_some_and(|ends| unstated_names::one_loop(&ends, refs::EXACT))
+            };
+            unstated_names::edge_between(&named, &names, &known, feature, &carries, &one_loop)
+                .map(|found| found.into_iter().map(|i| kept[i]).collect())
+        };
+        let found = between(&|b| bodies.contains(b)).or_else(|| between(&|_| true));
+        if crate::tracing() {
+            let candidates: Vec<String> = edges
+                .iter()
+                .filter(|(_, name, _, _)| {
+                    name.faces()
+                        .iter()
+                        .any(|f| carries(f) || names.iter().any(|n| known.get(n) == Some(f)))
+                })
+                .map(|(b, n, _, ends)| format!("{b}/{n} ends {ends:.3?}"))
+                .collect();
+            eprintln!(
+                "import: edge by its names on the replay (no state): {:?}, from {} pairs, {} names known, \
+                 faces carrying its curve {carrying:?}, closed {closed}, edges of the faces {candidates:?}",
+                found.as_ref().map(|f| f
+                    .iter()
+                    .map(|&k| format!("{}/{}", edges[k].0, edges[k].1))
+                    .collect::<Vec<_>>()),
+                pairs.len(),
+                known.len(),
+            );
+        }
+        Some(
+            found?
+                .into_iter()
+                .map(|k| refs::FoundEdge {
+                    body: edges[k].0,
+                    name: edges[k].1.clone(),
+                    mid: edges[k].2,
+                    // No side is read from names.
+                    direction: None,
+                    chosen_from_multiple: false,
+                    sliver_twin: false,
+                })
+                .collect(),
+        )
     }
 
     /// The replay edges of which two or more of the file's edges `fps` are

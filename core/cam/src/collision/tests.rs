@@ -512,3 +512,121 @@ fn as_cut_the_shank_still_meets_a_wall_deeper_than_the_flutes() {
         r.collisions
     );
 }
+
+/// A holder's outline (`[r, h]`, as the holder library gives one): `r`
+/// from its nose to the gauge line 40 mm up.
+fn holder(r: f64) -> SpindleModel {
+    SpindleModel::from_holder("Holder", &[[0.0, 0.0], [r, 0.0], [r, 40.0], [0.0, 40.0]]).unwrap()
+}
+
+/// A 6 mm end mill all flutes, 20 mm out of its holder.
+fn stubby() -> Tool {
+    let mut t = Tool::flat_end_mill(1, 6.0);
+    t.flute_length = 20.0;
+    t.length = 20.0;
+    t
+}
+
+/// The 6 mm end mill at the middle of the slot (y 10 to 50) 25 deep: its
+/// holder's nose 5 mm below the stock's top.
+fn deep_in_the_slot(name: &str) -> ProgramOp {
+    operation(
+        name,
+        stubby(),
+        vec![
+            rapid(50.0, 30.0, 5.0),
+            line(50.0, 30.0, -25.0),
+            line(55.0, 30.0, -25.0),
+            rapid(55.0, 30.0, 15.0),
+        ],
+    )
+}
+
+#[test]
+fn each_operation_has_its_own_holder() {
+    // The 40 mm end mill clears the slot 20 deep (as above); then the 6 mm
+    // end mill goes 5 deeper twice: in a holder of 30 mm, which fits in
+    // the slot, and in one of 50 mm, which reaches over its walls.
+    let mut big = Tool::flat_end_mill(2, 40.0);
+    big.flute_length = 25.0;
+    big.length = 30.0;
+    let mut p = Program::new("Test", 15.0);
+    p.operations.push(operation(
+        "Slot 1",
+        big,
+        vec![
+            rapid(30.0, 30.0, 5.0),
+            line(30.0, 30.0, -20.0),
+            line(70.0, 30.0, -20.0),
+            rapid(70.0, 30.0, 15.0),
+        ],
+    ));
+    p.operations.push(deep_in_the_slot("Pocket 1"));
+    p.operations.push(deep_in_the_slot("Pocket 2"));
+    let models = [spindle(), holder(15.0), holder(25.0)];
+    let r =
+        check_collisions_per_operation(&p, &models, &[stock()], &CollisionOptions::default(), None);
+    let hits: Vec<(usize, PartKind, usize)> = r
+        .collisions
+        .iter()
+        .map(|c| (c.operation, c.part, c.move_index))
+        .collect();
+    assert_eq!(hits, vec![(2, PartKind::Holder, 1)], "{:?}", r.collisions);
+    assert_eq!(
+        r.collisions[0].message,
+        "Pocket 2: the tool holder runs into the stock."
+    );
+    // One model for all: the first operation's, as check_collisions.
+    let one = check_collisions_per_operation(
+        &p,
+        &models[..1],
+        &[stock()],
+        &CollisionOptions::default(),
+        None,
+    );
+    assert_eq!(
+        one,
+        check_collisions(&p, &spindle(), &[stock()], &CollisionOptions::default())
+    );
+}
+
+#[test]
+fn the_stock_given_is_where_the_check_starts() {
+    // The slot already cut in the stock given: at 25 deep in it the 30 mm
+    // holder is clear and the 50 mm one reaches over its walls; from the
+    // whole box (given, or the stock obstacle's) the 30 mm one runs into
+    // the stock.
+    let mut p = Program::new("Test", 15.0);
+    p.operations.push(deep_in_the_slot("Pocket 1"));
+    let raw = HeightMap::of_box(
+        &Bounds {
+            min: [0.0, 0.0, -30.0],
+            max: [100.0, 60.0, 0.0],
+        },
+        0.5,
+        1_000_000,
+    );
+    let mut slot = raw.clone();
+    let g = slot.grid;
+    for j in 0..g.ny {
+        for i in 0..g.nx {
+            let (x, y) = (g.x(i), g.y(j));
+            if (10.0..=90.0).contains(&x) && (10.0..=50.0).contains(&y) {
+                slot.z[g.index(i, j)] = -20.0;
+            }
+        }
+    }
+    let options = CollisionOptions::default();
+    let check = |model: SpindleModel, start: HeightMap| {
+        check_collisions_per_operation(&p, &[model], &[stock()], &options, Some(start)).collisions
+    };
+    assert!(check(holder(15.0), slot.clone()).is_empty());
+    assert_eq!(check(holder(25.0), slot.clone()).len(), 1);
+    assert_eq!(check(holder(15.0), raw.clone()).len(), 1);
+    assert!(
+        check_collisions_per_operation(&p, &[holder(15.0)], &[stock()], &options, None)
+            .collisions
+            .iter()
+            .any(|c| c.part == PartKind::Holder)
+    );
+}

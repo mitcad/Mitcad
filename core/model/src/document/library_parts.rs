@@ -324,7 +324,14 @@ impl<K: Kernel> Document<K> {
         part: &LibraryPart,
         options: &super::InsertOptions,
     ) -> Result<Inserted, ModelError> {
-        self.insert_library_reusing(part, options, true)
+        let inserted = self.insert_library_reusing(part, options, true)?;
+        // A library component's origins and mount frames hidden unless
+        // asked for (mitcad#3997), in the insert's own step.
+        let shown = options.show_origins.unwrap_or(false);
+        if !shown {
+            self.set_inserted_origins(&inserted.made(), false);
+        }
+        Ok(inserted)
     }
 
     /// [`Document::insert_library`]; with `parameters`, `reuse` places

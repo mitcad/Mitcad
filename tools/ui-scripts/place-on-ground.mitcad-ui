@@ -31,7 +31,7 @@ capture-undo-depth start
 # 1. Insert from Library: the card's form fits; the bin at the origin.
 mark
 command insert.library_component
-focus-dialog '^Browse Components$'
+focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 type 'Bin'
 wait-log '^Library browser selected test-ground/bin: version '
@@ -96,7 +96,7 @@ wait-idle
 #    bin selected (its group and component kept in the settings).
 mark
 command insert.library_component
-focus-dialog '^Browse Components$'
+focus-dialog '^Insert from Library$'
 wait-log '^Library browser opened where it was left: group .*, component test-ground/bin$'
 wait-log '^Library browser selected test-ground/bin: version '
 wait-idle

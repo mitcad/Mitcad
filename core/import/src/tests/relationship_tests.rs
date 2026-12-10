@@ -167,6 +167,31 @@ fn a_relationship_that_does_not_hold_is_left_out() {
     assert!(arm_moved(&doc) < 1e-9);
 }
 
+/// A row a fraction of a micrometre from holding where the file places the
+/// occurrences (mitcad#3988: an assembly's rows 1.1e-4 to 2.5e-4 mm off,
+/// all left out) holds within the import's geometric tolerance: it comes
+/// in with the file's offset, and the solve moves Arm by that much.
+#[test]
+fn a_row_a_fraction_of_a_micrometre_off_holds_within_the_geometric_tolerance() {
+    let sides = (occurrence(json!([200])), occurrence(json!([100])));
+    let (item, params) = relationship(0, sides, bottom_and_top(), ["plane", "plane"], 0.2);
+    // Arm's bottom 2.00025 mm above Base's top: the file's 2 mm 2.5e-4 mm
+    // off.
+    let arm = Transform::translation([0.0, 0.0, 2.000_25]);
+    let dump = assembly(&arm, vec![item], params);
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_eq!(report.relationships.translated, 1, "{}", report.text());
+    let note = report.items[0].note.clone().unwrap_or_default();
+    assert!(!note.contains("does not hold"), "{note}");
+    assert!(!note.contains("it moves"), "{note}");
+    let rows = set_of(&doc, &report);
+    assert_eq!(rows[0].kind, ConstraintType::Align);
+    assert!(!rows[0].flip);
+    assert_eq!(doc.parameters().name(rows[0].offset.unwrap()), "d20");
+    assert!(arm_moved(&doc) <= 2.5e-4 + 1e-9, "{}", arm_moved(&doc));
+}
+
 #[test]
 fn planes_the_same_way_are_flipped() {
     // Side one's frame facing up instead (Arm below Base): the planes'
@@ -361,4 +386,133 @@ fn a_tangent_without_planar_cylindrical_or_spherical_faces_is_left_out() {
         note.contains("not planar, cylindrical or spherical"),
         "{note}"
     );
+}
+
+/// A relationship between a frame an earlier relationship places and a
+/// nut the item itself moves (mitcad#4006): Arm (the frame, not grounded)
+/// sits on Base's top by relationship 1; a captured position leaves Nut
+/// (component 30, occurrence 300) 20 mm from where relationship 2 puts it
+/// on Arm's slanted face, Arm being that row's side two (`a`). The set
+/// moves Nut onto the face and leaves Arm where the file places it (the
+/// solve moved Arm off its plane by millimetres and the set was left out).
+#[test]
+fn a_relationship_moves_the_part_it_places_not_the_frame_placed_before() {
+    let r2 = std::f64::consts::FRAC_1_SQRT_2;
+    let n = [r2, 0.0, r2];
+    let across = [r2, 0.0, -r2];
+    let face = mitcad_model::joints::frame([0.0, 0.0, 5.0], across, n);
+    let nut_face = mitcad_model::joints::frame([0.0, 0.0, 5.0], across, [-r2, 0.0, -r2]);
+    let off = Transform::translation([20.0 * n[0], 0.0, 20.0 * n[2]]);
+    // Relationship 1: Arm's bottom on Base's top.
+    let (first, mut params) = relationship(
+        0,
+        (occurrence(json!([200])), occurrence(json!([100]))),
+        bottom_and_top(),
+        ["plane", "plane"],
+        0.0,
+    );
+    let position = json!({"index": 1, "name": "Position1", "objectType": "Snapshot",
+        "_f3d": {"component": 3},
+        "detail": {"positions": [{"occurrence": occurrence(json!([300])),
+                                  "transform": cm(&off)}]}});
+    // Relationship 2: Nut's face (side one) on Arm's slanted face (side
+    // two), facing it.
+    let (mut second, more) = relationship(
+        2,
+        (occurrence(json!([300])), occurrence(json!([200]))),
+        [nut_face, face],
+        ["plane", "plane"],
+        0.0,
+    );
+    second["name"] = json!("GeometricRelationship2");
+    second["detail"]["rows"][0]["offset"]["name"] = json!("d21");
+    for mut p in more {
+        p["name"] = json!("d21");
+        if p.get("createdBy").is_some() {
+            p["createdBy"]["name"] = json!("GeometricRelationship2");
+        }
+        params.push(p);
+    }
+    let v = json!({
+        "schema": "mitcad-f3d-dump", "schema_version": 2,
+        "source": {"mode": "f3d_stream", "file": "relationships.f3d"},
+        "document": {"root_component": "Assembly"},
+        "parameters": {"user": [], "model": params},
+        "components": [
+            {"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}},
+            {"name": "Base", "_f3d": {"object_id": 10}},
+            {"name": "Arm", "_f3d": {"object_id": 20}},
+            {"name": "Nut", "_f3d": {"object_id": 30}}],
+        "occurrences": [
+            {"component": "Base", "transform": cm(&Transform::IDENTITY), "isGrounded": true,
+             "_f3d": {"object_id": 100, "component_object": 10}, "children": []},
+            {"component": "Arm", "transform": cm(&Transform::IDENTITY),
+             "_f3d": {"object_id": 200, "component_object": 20}, "children": []},
+            {"component": "Nut", "transform": cm(&Transform::IDENTITY),
+             "_f3d": {"object_id": 300, "component_object": 30, "placements": [
+                 {"index": 1, "object_id": 1, "transform": cm(&off)},
+                 {"index": 2, "object_id": 2, "transform": cm(&Transform::IDENTITY)}]},
+             "children": []}],
+        "timeline": {"items": [first, position, second]}
+    });
+    let dump = Dump::from_json(&v.to_string()).expect("a dump");
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    let r = &report.relationships;
+    assert_eq!((r.sets, r.translated), (2, 2), "{}", report.text());
+    let note = report.items[2].note.clone().unwrap_or_default();
+    assert!(!note.contains("it moves"), "{note}");
+    // Arm stays; Nut is on Arm's face, where the file places it.
+    let a = doc.assembly();
+    for (name, want) in [("Arm:1", [0.0; 3]), ("Nut:1", [0.0; 3])] {
+        let o = a
+            .occurrences
+            .iter()
+            .find(|o| a.occurrence_name(o.uid) == name)
+            .map(|o| o.uid)
+            .expect(name);
+        let p = doc.placement(o).unwrap();
+        let d = (0..3).fold(0.0_f64, |m, i| m.max((p.translation[i] - want[i]).abs()));
+        assert!(d < 1e-6, "{name}: {:?}", p.translation);
+        assert!(
+            (p.linear[2][2] - 1.0).abs() < 1e-9,
+            "{name}: {:?}",
+            p.linear
+        );
+    }
+}
+
+/// Two axes made concentric whose file placements keep them 20 mm apart
+/// (mitcad#4006: a nut housing's hole 20.13 mm from the rod it was made
+/// concentric with, where the file places them): the row does not hold
+/// there and is left out instead of pulling Arm over; the same axes
+/// together come in.
+#[test]
+fn axes_apart_where_the_file_places_them_are_left_out() {
+    let axis = |x: f64| Transform::translation([x, 0.0, 0.0]);
+    for (apart, holds) in [(20.0, false), (0.0, true)] {
+        let sides = (occurrence(json!([200])), occurrence(json!([100])));
+        let (item, params) = relationship(
+            0,
+            sides,
+            [axis(apart), Transform::IDENTITY],
+            ["axis", "axis"],
+            0.0,
+        );
+        let dump = assembly(&Transform::IDENTITY, vec![item], params);
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        let note = report.items[0].note.clone().unwrap_or_default();
+        if holds {
+            assert_eq!(report.relationships.translated, 1, "{}", report.text());
+        } else {
+            assert_eq!(report.relationships.translated, 0, "{}", report.text());
+            assert_eq!(report.items[0].outcome, Outcome::Skipped);
+            assert!(
+                note.contains("the axes are 20.000000 mm apart there"),
+                "{note}"
+            );
+        }
+        assert!(arm_moved(&doc) < 1e-9, "{}", arm_moved(&doc));
+    }
 }

@@ -5,9 +5,10 @@
 //! approved versions' components by group (its id or path, its subgroups
 //! too) and words, a library's page with its versions' review states (the
 //! publisher sees those in review and rejected ones), its placement, a
-//! version's snapshot and blobs, and a project's files sent as a version
-//! in review (the manifest checked, the library's id kept for its first
-//! project, a version sent twice refused).
+//! version's snapshot and blobs, a component's preview picture (its
+//! catalogue card's `preview_url`, as the service's), and a project's
+//! files sent as a version in review (the manifest checked, the library's
+//! id kept for its first project, a version sent twice refused).
 //!
 //! What it simplifies: no curators' queue or group proposals' endpoints;
 //! the test script's control `/fake/library-review` is the curator: it
@@ -105,6 +106,23 @@ fn not_found() -> Response {
 
 fn manifest_of(version: &LibraryVersionRow) -> Manifest {
     serde_json::from_value(version.manifest.clone()).unwrap_or_default()
+}
+
+/// The content blob of a version's file at `path`.
+fn file_blob<'a>(version: &'a LibraryVersionRow, path: &str) -> Option<&'a str> {
+    if path.is_empty() {
+        return None;
+    }
+    version
+        .files
+        .iter()
+        .find(|f| f.path == path)
+        .map(|f| f.content.0.as_str())
+}
+
+/// Where a component's preview is served, as the service names it.
+fn preview_url(library: &str, component: &str) -> String {
+    format!("/api/v1/libraries/{library}/components/{component}/preview")
 }
 
 /// The manifest's paths of a component's categories, its home first.
@@ -246,6 +264,9 @@ impl World {
                         .find(|p| &p.category == category)
                         .map(|p| p.group.clone())
                 });
+                // A preview when the version has the component's picture.
+                let preview = file_blob(current, &component.preview)
+                    .map(|_| preview_url(&library.key, &component.id));
                 let card = json!({
                     "library": {"key": library.key, "name": manifest.name, "official": false,
                                 "version": current.version},
@@ -258,7 +279,7 @@ impl World {
                     "tags": component.keywords,
                     "rows": 0, "ups": 0, "downs": 0, "score": 0.0, "my_vote": 0,
                     "verified": false, "open_reports": 0, "used_in": 0,
-                    "preview_url": null, "viewer_url": null,
+                    "preview_url": preview, "viewer_url": null,
                     "updated_at": utc_text(current.reviewed.unwrap_or(current.created)),
                 });
                 out.push((index, card, group));
@@ -519,6 +540,27 @@ impl World {
                             "blob_url": format!("/api/v1/libraries/{}/versions/{}/blobs/{{sha256}}",
                                                 library.key, row.version)}),
                 )
+            }
+            ("GET", ["libraries", key, "components", component, "preview"]) => {
+                let Some(index) = self.library_index(key) else {
+                    return Some(not_found());
+                };
+                let library = &self.libraries.libraries[index];
+                let Some(current) = library.current() else {
+                    return Some(not_found());
+                };
+                let picture = manifest_of(current)
+                    .component(component)
+                    .and_then(|c| file_blob(current, &c.preview))
+                    .and_then(|sha| self.blobs.get(&(library.space.clone(), sha.to_owned())));
+                match picture {
+                    Some(data) => Response {
+                        status: 200,
+                        headers: vec![("Content-Type".to_owned(), "image/png".to_owned())],
+                        body: data.clone(),
+                    },
+                    None => not_found(),
+                }
             }
             ("GET", ["libraries", key, "versions", version, "blobs", sha]) => {
                 let Some(index) = self.library_index(key) else {
@@ -889,9 +931,19 @@ impl World {
         put(self, LIBRARY_MANIFEST, manifest.to_string().as_bytes());
         put(self, "LICENSE", b"MIT\n");
         let design = empty_design();
-        for component in manifest["components"].as_array().into_iter().flatten() {
+        for (seed, component) in manifest["components"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
             if let Some(path) = component["path"].as_str() {
                 put(self, path, design.as_bytes());
+            }
+            // Its preview: a picture of its own.
+            if let Some(path) = component["preview"].as_str().filter(|p| !p.is_empty()) {
+                let seed = u32::try_from(seed).unwrap_or(0);
+                put(self, path, &super::community::picture(128, 96, seed));
             }
         }
         let parsed: Manifest = serde_json::from_value(manifest.clone()).unwrap_or_default();
@@ -945,8 +997,8 @@ impl World {
 ///   (synonyms bolts), Fasteners/Nuts, Bearings and Brackets (synonyms
 ///   angles, mounts);
 /// - Ben Example's approved library `example-bolts` 1.0.0 ("Example
-///   bolts", MIT) with the Hex bolt in Fasteners/Screws, in his project
-///   "Example bolts".
+///   bolts", MIT) with the Hex bolt in Fasteners/Screws and its preview
+///   picture, in his project "Example bolts".
 pub fn seeded_libraries() -> World {
     let mut world = super::seeded();
     world.add_community_group("", "Fasteners", &["hardware"]);
@@ -966,7 +1018,8 @@ pub fn seeded_libraries() -> World {
                 "categories": [{"id": "screws", "name": "Fasteners/Screws"}],
                 "components": [{"id": "hex-bolt", "path": "screws/hex-bolt.mitcad",
                                 "name": "Hex bolt", "standard": "ISO 4017",
-                                "category": "screws", "keywords": ["bolt", "hexagon"]}]}),
+                                "category": "screws", "keywords": ["bolt", "hexagon"],
+                                "preview": "previews/hex-bolt.png"}]}),
     );
     world.log.clear();
     world

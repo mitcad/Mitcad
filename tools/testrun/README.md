@@ -304,7 +304,11 @@ Whenever a test ends, and every 0.5 s:
    one ranked highest holds every test ranked below it to what leaves it
    room: such a test starts only where its prediction and the claimant's
    fit the budget beside the running tests (`schedule::leaves_room`). A
-   test of the priority lane passes the claim of a test outside it. A
+   test of the priority lane passes the claim of a test outside it, but
+   not the claim of a long entry (below; mitcad#4038: at a big check's
+   compile gate some twenty lane tests started on the machine of the run
+   past the claim of the check's longest entry, which then waited minutes
+   for memory and ended the run). A
    claimant larger than the budget can ever be (its cap) claims nothing
    and waits for an empty machine as before. So the test at the head of
    the longest chain, the cargo test build that the Rust tests wait for,
@@ -351,14 +355,16 @@ Whenever a test ends, and every 0.5 s:
    one slot less, so the lane runs beside the long tests.
    With `--changed FILE` the tests related to the change join the lane
    too ([below](#tests-related-to-a-change)).
-   **Long entries ahead of the lane** (mitcad#3963,
-   `schedule::ahead_of_lane`): a test outside the lane predicted to run
-   at least 300 s (`schedule::LONG_WALL`) starts before the lane (the
-   highest rank first) and is not held back by the lane's share of the
-   budget or its slot. In big bundle checks the lane held 1541 to 1813 of
-   some 2120 entries; a long entry outside it waited until the lane
-   drained, found the nodes full and ran last, late, on the busy machine of
-   the run. Everything else keeps the lane's order.
+   **Long entries first** (mitcad#3963, mitcad#4038,
+   `schedule::long_entry`): a test predicted to run at least 300 s
+   (`schedule::LONG_WALL`), in the lane or outside it, starts before
+   everything else (the highest rank first; within the lane too, whatever
+   the others' failure scores), is not held back by the lane's share of the
+   budget or its slot, and the lane leaves it its first claim on memory
+   (above). In big bundle checks the lane held 1541 to 1813 of some 2120
+   entries, in later ones nearly all of them; a long entry waited behind
+   the lane, found the nodes full and ran last, minutes after everything
+   else. Everything else keeps the lane's order.
 6. **Timing-sensitive tests** start only below `--sensitive-load` (0.7),
    at most `--sensitive-max` (2) at once; `--sensitive 'app.ui-*'` marks
    tests sensitive from the start. With a bound for the UI entries
@@ -832,6 +838,22 @@ switch, off by default:
   take, and a rerun after its node was lost, start here as before. In big
   bundle checks such an entry ran 1095 s on the busy machine of the run
   against 650 to 710 s on a node, the check's last entry.
+- **A node held for a long entry** (mitcad#4038, `cluster::drain_for`).
+  Every long entry (predicted 300 s or more, `schedule::long_entry`; a
+  rerun keeps its own rule) goes to a node that admits it before anything
+  but the reruns (`cluster::place`). While none does, a node is held for
+  it: one with tests running that refuses it only for what those tests
+  free when they end (a slot, memory, the load), whose budget holds it
+  once they have ended, the one with the most memory free now. The held
+  node takes nothing else until it admits the entry. At most half of the
+  nodes (at least one) are held so at once (`cluster::long_holds`). An idle
+  node that does not take it, or one too small for it, is not held: it
+  would wait for nothing. Before, each slot and each GiB a node freed went
+  to a shorter entry that fitted: in a big check the longest entry
+  (4.2 GiB predicted, nodes keeping 2 GiB of 4 to 8 GiB available) found
+  no node with room, waited minutes after the compile gate while hundreds
+  of short entries started, and ended the run. Through the queue the hold
+  holds across its clients ([below](#the-test-queue)).
 - **A node that stops answering.** When a test's ssh ends without a result
   line (no connection, the connection lost, the node could not start
   ctest), or the node's agent has not answered for 20 s, the node is left
@@ -948,9 +970,13 @@ alone across the hosts, a node filled up to its threads, the node with the
 most room in its scarcer resource first, UI entries spread evenly, the
 tests only this machine can run first here, reruns alone on idle nodes
 first and a busy node held for a rerun that waits, a long entry kept off
-a busy machine of the run with a node held for it; `schedule.rs`: a rerun
-alone on its host only, long entries ahead of the lane; `queue.rs`: the
-same long entry through the queue), a run with the switch off
+a busy machine of the run with a node held for it, a node held for a long
+entry that no node takes, none idle or too small, at most half of them;
+`schedule.rs`: a rerun alone on its host only, long entries ahead of the
+lane and within it, the lane leaving a long entry its claim on memory;
+`queue.rs`: the same long entry through the queue, a node held for a long
+entry across a check's clients and the newer checks, the older checks
+first), a run with the switch off
 against one without a cluster (`tests/runs/cluster_off.rs`), and runs with
 two fake nodes (`tests/runs/cluster_nodes.rs`: loopback addresses with fake
 agents on `MITCAD_CLUSTER_AGENT_PORT` and a fake `ssh` that runs the
@@ -1073,6 +1099,19 @@ tests of one check never filled the nodes the other left idle. The queue
     two, or starts on the machine of the runs when that is calm (below
     `--sensitive-load` there). Reruns keep their own rule (alone on an idle
     node), and count among the two.
+  - A long entry (predicted 300 s or more, mitcad#4038,
+    `World::hold_for_long`) has a node held for it before anything is
+    placed: the first node it may use that takes it now, else the one
+    `cluster::drain_for` chooses (tests running that free what keeps it
+    out, a budget that holds it once they end, the most memory free), at
+    most half of the nodes. Its client places it there first, as soon as
+    the node takes it; meanwhile the node takes nothing of its check's
+    other clients or of the newer checks, while the older checks still go
+    first. Held within one client's decision only (`cluster::place`), the
+    node was filled by the clients placed before it whenever it freed
+    memory: the check's corpus runner goes before its ctest runner. Not for
+    a rerun, a UI entry whose room is 0 (held as above), a
+    timing-sensitive entry, or a client with `--local-first`.
   - A timed test is a RUN_SERIAL test with the CTest label `timing`
     (`TestDef::timed`; the CLI's recompute, meshing and sketch pattern
     timings): the runner counts it as timing-sensitive and runs it alone on

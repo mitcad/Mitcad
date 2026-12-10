@@ -109,3 +109,11 @@ mod copied_names_3831_tests;
 // Component and body names given by text formulas, followed when what
 // they read changes (mitcad#3861).
 mod name_formulas_3861_tests;
+
+// Clone Body: a body's copy as a component of its own, and each body's
+// own timeline (mitcad#3834).
+mod clone_body_3834_tests;
+
+// New content joins an active isolation in its command's undo step
+// (mitcad#4050).
+mod isolated_new_content_4050_tests;

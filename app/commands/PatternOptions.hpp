@@ -37,9 +37,16 @@ bool flipApplies(const QString& directionType, bool flip);
 // direction's extent measured from its From to its To Object.
 QString toObjectDistance(); // "to_object"
 
-// The length row's label for a Distance Type ("spacing" or "extent"),
+// The length row's label for a Distance Type ("spacing", "extent", or a
+// sketch pattern's "fit", mitcad#3957),
 // with the direction's suffix: "Spacing", "Extent 2".
 QString lengthLabel(const QString& distanceType, const QString& suffix = QString());
+
+// The hint while a sketch Rectangular Pattern's arrow is dragged
+// (mitcad#4021): it names the length row the arrow drags, by lengthLabel:
+// "Drag: the Spacing follows …" by Spacing, "Drag: the Extent 2 follows …"
+// by Extent or Fit to Extent in the second direction.
+QString lengthDragHint(const QString& distanceType, const QString& suffix = QString());
 
 // A rectangular, circular or path pattern's options in words, from its
 // definition: "direction 1 symmetric, quantity 3, extent 40 mm; direction 2

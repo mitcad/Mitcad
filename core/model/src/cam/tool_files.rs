@@ -35,7 +35,7 @@ use serde_json::{Map, Value, json};
 
 use super::engine::Cutting;
 use super::library::{MACHINE_FORMAT, parse_machine_file};
-use super::{CamMachine, CamTool, MAX_TOOLS, ToolKind};
+use super::{CamMachine, CamTool, MAX_TOOLS, TaperTip, ToolKind};
 use mitcad_cam::Machine;
 
 /// The `format` of a tools file and of the clipboard's tools.
@@ -362,9 +362,28 @@ fn record_tool(entry: &Value, number: u32, name: &str) -> Result<CamTool, String
     let geometry = entry.get("geometry").cloned().unwrap_or(Value::Null);
     let number_of = |key: &str| geometry.get(key).and_then(Value::as_f64);
     let length = |key: &str| number_of(key).map(|v| round(v * scale));
+    let mut cutting_diameter = length("DC");
+    let flute = length("LCF").filter(|l| *l > 0.0);
+    let pitch = || {
+        length("TP")
+            .or_else(|| length("thread-pitch"))
+            .filter(|p| *p > 0.0)
+    };
     let shape = match kind {
-        "flat end mill" | "face mill" | "slot mill" => ToolKind::Flat,
-        "ball end mill" | "lollipop mill" => ToolKind::Ball,
+        "flat end mill" => ToolKind::Flat,
+        // Not end mills: a face mill does not cut at its centre, a slot
+        // mill's or lollipop's neck is narrower than its head.
+        "face mill" => ToolKind::FaceMill {
+            corner_radius: length("RE").unwrap_or(0.0),
+        },
+        "slot mill" => ToolKind::SlotMill {
+            corner_radius: length("RE").unwrap_or(0.0),
+        },
+        "lollipop mill" => ToolKind::Lollipop,
+        "dovetail mill" => ToolKind::DovetailMill {
+            angle: number_of("TA").unwrap_or(60.0),
+        },
+        "ball end mill" => ToolKind::Ball,
         "bull nose end mill" | "radius mill" => match length("RE") {
             Some(r) if r > 0.0 => ToolKind::Bull { corner_radius: r },
             _ => ToolKind::Flat,
@@ -373,25 +392,71 @@ fn record_tool(entry: &Value, number: u32, name: &str) -> Result<CamTool, String
             angle: number_of("TA").map_or(90.0, |a| 2.0 * a),
             tip_diameter: length("tip-diameter").unwrap_or(0.0),
         },
-        "drill" | "spot drill" | "center drill" => ToolKind::Drill {
+        "counter sink" | "countersink" => ToolKind::Countersink {
+            angle: number_of("SIG")
+                .or_else(|| number_of("TA").map(|a| 2.0 * a))
+                .unwrap_or(90.0),
+            tip_diameter: length("tip-diameter").unwrap_or(0.0),
+        },
+        "drill" | "center drill" => ToolKind::Drill {
             point_angle: number_of("SIG").unwrap_or(118.0),
         },
+        "spot drill" => ToolKind::SpotDrill {
+            point_angle: number_of("SIG").unwrap_or(90.0),
+        },
+        // A tool library file's diameter is the tip's; MitCad's the top of the flutes.
         "tapered mill" => {
+            let Some(flute) = flute else {
+                return Err("it is a tapered mill without its flute length".to_owned());
+            };
+            let tip_diameter = cutting_diameter.unwrap_or(0.0);
+            let taper_angle = number_of("TA").unwrap_or(0.0);
+            let corner = length("RE").unwrap_or(0.0);
+            let tip = if corner <= 0.0 {
+                TaperTip::Flat
+            } else if (2.0 * corner - tip_diameter).abs() < 1e-3 {
+                TaperTip::Ball
+            } else {
+                return Err(
+                    "it is a tapered mill with a corner radius, which MitCad does not have"
+                        .to_owned(),
+                );
+            };
+            cutting_diameter = Some(round(
+                tip_diameter + 2.0 * flute * taper_angle.to_radians().tan(),
+            ));
+            ToolKind::Tapered {
+                taper_angle,
+                tip,
+                tip_diameter,
+            }
+        }
+        "tap right hand" | "tap left hand" | "tap" => ToolKind::Tap {
+            pitch: pitch().ok_or_else(|| "it is a tap without its pitch".to_owned())?,
+            left_hand: kind == "tap left hand",
+            forming: false,
+            tap_drill: None,
+        },
+        "thread mill" => ToolKind::ThreadMill {
+            angle: number_of("thread-profile-angle").unwrap_or(60.0),
+            pitch: pitch(),
+        },
+        "reamer" => ToolKind::Reamer,
+        "counter bore" | "counterbore" => {
             return Err(
-                "it is a tapered mill, and MitCad has no tapered tools: cut as a straight one it \
-                 would rub the wall above its tip"
+                "it is a counterbore, and its pilot's size is not in the file: add it with Add Tool…"
                     .to_owned(),
             );
         }
         "holder" => return Err("it is a holder, not a cutting tool".to_owned()),
-        "probe" => return Err("it is a probe, not a cutting tool".to_owned()),
+        "probe" => ToolKind::Probe,
         k if k.starts_with("turning") || k.starts_with("boring") || k.contains("thread") => {
             return Err("it is a lathe tool: add it to a lathe with Add Tool…".to_owned());
         }
         "" => return Err("it does not say what kind of tool it is".to_owned()),
         _ => return Err("it is a kind of tool MitCad does not have".to_owned()),
     };
-    let diameter = length("DC")
+    let diameter = cutting_diameter
         .filter(|d| *d > 0.0)
         .ok_or_else(|| "it has no cutting diameter".to_owned())?;
     let flute_length = length("LCF").filter(|l| *l > 0.0).unwrap_or(diameter * 3.0);
@@ -434,9 +499,15 @@ fn record_tool(entry: &Value, number: u32, name: &str) -> Result<CamTool, String
         flutes,
         holder,
         cutting,
+        cutting_data: Vec::new(),
         mount: None,
         insert: None,
         offset: None,
+        neck: None,
+        tool_material: None,
+        catalog: None,
+        source: None,
+        own: Vec::new(),
     };
     // Checked as if numbered: the number is given when it is placed.
     let mut numbered = tool.clone();
@@ -556,7 +627,7 @@ fn row(tool: &CamTool, lathe: bool) -> Vec<String> {
     };
     let angled = matches!(
         tool.shape,
-        ToolKind::Chamfer { .. } | ToolKind::Engraver { .. }
+        ToolKind::Chamfer { .. } | ToolKind::Engraver { .. } | ToolKind::Countersink { .. }
     );
     let mut out = vec![
         tool.number.to_string(),

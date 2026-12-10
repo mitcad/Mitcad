@@ -1,0 +1,31 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-section-drag.mitcad-ui (mitcad#4103): a plate 90 x 50 x 5 (F2.b0) with five staggered holes of 8 through it (Sketch2 F3, Extrude2 F4) at A (15, 15), B (45, 35), C (75, 15), D (80, 40) and E (60, 25); Drawing1 (D1, A3) with its top view at 2:1 at (210, 150) (view 1), so that the plate's point (x, y) lies at (120 + 2x, 100 + 2y) on the sheet: the holes' centres at A (150, 130), B (210, 170), C (270, 130), D (280, 180), E (240, 150). On it a straight section (view 2, its line from (210, 110) to (210, 190)) and an angled section (view 3, its corners (180, 110), (180, 165) and (230, 195)). All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 90, "height": 50},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [15, 15], "fixed": true},
+    {"id": "c2", "type": "circle", "center": "p1", "radius": 4},
+    {"id": "p3", "type": "point", "at": [45, 35], "fixed": true},
+    {"id": "c4", "type": "circle", "center": "p3", "radius": 4},
+    {"id": "p5", "type": "point", "at": [75, 15], "fixed": true},
+    {"id": "c6", "type": "circle", "center": "p5", "radius": 4},
+    {"id": "p7", "type": "point", "at": [80, 40], "fixed": true},
+    {"id": "c8", "type": "circle", "center": "p7", "radius": 4},
+    {"id": "p9", "type": "point", "at": [60, 25], "fixed": true},
+    {"id": "c10", "type": "circle", "center": "p9", "radius": 4}]}},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [
+      {"sketch": "F3", "region": "r{c2}"}, {"sketch": "F3", "region": "r{c4}"}, {"sketch": "F3", "region": "r{c6}"},
+      {"sketch": "F3", "region": "r{c8}"}, {"sketch": "F3", "region": "r{c10}"}],
+    "extent": {"type": "through_all"}, "operation": "cut"}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [210, 150], "scale": "2:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
+    "line": [[210, 110], [210, 190]], "at": [360, 150]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
+    "path": [[180, 110], [180, 165], [230, 195]], "cut": "angled", "at": [60, 150]}
+]

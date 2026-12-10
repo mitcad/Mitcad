@@ -13,12 +13,16 @@
 //!   definitions; a plane through a line square to another plane is a
 //!   Plane at Angle a quarter turn about the line, a plane through a point
 //!   square to a line (format 64) a plane normal to the line moved through
-//!   the point, a plane turned through the whole axis (format 74) a Plane
-//!   at Angle, and a plane lying along a sketch path (format 80) a plane
-//!   square to the sketch's plane through a point along the path
-//!   (`along.rs`, mitcad#3969); a plane turned about a line outside it and
+//!   the point (to a construction axis or a round face's or edge's axis a
+//!   Plane Normal to Line, mitcad#3981), a plane turned through the whole
+//!   axis (format 74) a Plane at Angle, and a plane lying along a path
+//!   (format 80) a Plane Lying Along Path (`along.rs`, mitcad#3969,
+//!   mitcad#3981); a plane turned about a line outside it and
 //!   a plane placed by expressions are fixed where they are now (the
 //!   report says so).
+//! - A point snapped to the centre or middle of an edge, a face or a
+//!   sketch curve is the edge or sketch point that resolves to it
+//!   ([`super::snaps`]).
 //!
 //! A sketch's frame: SolidCraft's frame of the plane (origin and axes,
 //! component coordinates) expressed in the frame MitCad gives the plane.
@@ -319,6 +323,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
                         Some(GeoRef::Point { p }) => *p,
                         Some(GeoRef::Origin) => [0.0; 3],
                         Some(GeoRef::Vertex { at, .. }) => *at,
+                        // A snap point (format 55, mitcad#3967): where
+                        // the file snapped it.
+                        Some(GeoRef::Snap { at, .. }) => *at,
                         Some(_) => {
                             return Err(
                                 "a plane turned about a direction through a pivot of a kind this import does not resolve"
@@ -328,7 +335,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     };
                     if pivot
                         .as_deref()
-                        .is_some_and(|g| matches!(g, GeoRef::Vertex { .. }))
+                        .is_some_and(|g| matches!(g, GeoRef::Vertex { .. } | GeoRef::Snap { .. }))
                     {
                         notes.push("the point it turns about is fixed where it is now".to_owned());
                     }
@@ -626,6 +633,21 @@ impl<K: Kernel> Importer<'_, '_, K> {
             // plane square to it moved through the point.
             PlaneRef::SquareToLine { line, point } => {
                 let at = self.geo(point, component, &mut notes)?;
+                // A construction axis, a round face's axis or a round
+                // edge's (mitcad#3981): MitCad's Plane Normal to Line
+                // through the point, which follows the axis.
+                let round_edge = matches!(line.as_ref(), GeoRef::Edge { .. })
+                    && !self.is_straight(line, component)?;
+                if round_edge || matches!(line.as_ref(), GeoRef::Axis { .. } | GeoRef::Face { .. })
+                {
+                    let lv = self.geo(line, component, &mut notes)?;
+                    return self.constructed(
+                        json!({"type": "normal_to_line", "line": lv, "point": at}),
+                        component,
+                        final_name,
+                        notes,
+                    );
+                }
                 let base = match line.as_ref() {
                     GeoRef::Edge { .. } | GeoRef::SketchCurve { .. } => {
                         self.straight(line, component)?;
@@ -662,7 +684,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     }
                     _ => {
                         return Err(
-                            "a plane square to a construction axis or the axis of a round face, which this import does not resolve"
+                            "a plane square to a reference that is no line or axis, which this import does not resolve"
                                 .to_owned(),
                         );
                     }
@@ -679,7 +701,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     /// A construction plane of a MitCad definition, with MitCad's frame.
-    fn constructed(
+    pub(super) fn constructed(
         &mut self,
         definition: Value,
         component: ComponentUid,
@@ -876,18 +898,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     }
                 }
             }
-            // A snap point (format 55): found again on its edge, face or
-            // curve in SolidCraft, which this import does not do.
-            // Each kind as a whole message (mitcad#1999).
-            GeoRef::Snap { kind, .. } => {
-                return Err(if kind == "middle" {
-                    "a reference to the middle of an edge, face or curve (a snap point), which this import does not resolve"
-                        .to_owned()
-                } else {
-                    "a reference to the center of an edge, face or curve (a snap point), which this import does not resolve"
-                        .to_owned()
-                });
-            }
+            // A snap point (format 55): the edge MitCad resolves to the
+            // centre or middle, or the sketch's centre point, else fixed
+            // where it is now ([`super::snaps`], mitcad#3967).
+            GeoRef::Snap { of, kind, at, .. } => self.snap(of, kind, *at, component, notes)?,
         })
     }
 
@@ -951,7 +965,20 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// round edge's axis there, which MitCad's plane normal to a path does
     /// not.
     fn straight(&self, g: &GeoRef, component: ComponentUid) -> Result<(), String> {
-        let straight = match g {
+        if self.is_straight(g, component)? {
+            Ok(())
+        } else {
+            Err(
+                "a plane square to a curve that is not a straight line, which this import does not resolve"
+                    .to_owned(),
+            )
+        }
+    }
+
+    /// Whether `g` is a sketch line or an edge whose curve is a line; an
+    /// edge that is not found is an error.
+    fn is_straight(&self, g: &GeoRef, component: ComponentUid) -> Result<bool, String> {
+        Ok(match g {
             GeoRef::SketchCurve { sketch, curve } => self
                 .sketches
                 .get(sketch)
@@ -977,15 +1004,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 )
             }
             _ => false,
-        };
-        if straight {
-            Ok(())
-        } else {
-            Err(
-                "a plane square to a curve that is not a straight line, which this import does not resolve"
-                    .to_owned(),
-            )
-        }
+        })
     }
 }
 

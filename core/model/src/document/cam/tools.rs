@@ -51,6 +51,25 @@ fn library_item(
 }
 
 /// A library's machine as the design keeps one, without an origin.
+/// A crib entry edited: taken from a standard library, the fields the edit
+/// changed become its own unless they are the library tool's again
+/// ([`crate::cam::tool_library::edited_entry`]); a tool of the machine only
+/// is taken as it is.
+fn crib_edit(previous: &CamTool, tool: CamTool, project: Option<&Path>) -> CamTool {
+    let Some(source) = &previous.source else {
+        return tool;
+    };
+    let found = CamLibrary::parse(&source.library).and_then(|kind| {
+        let folder = library::library_folder(kind, project).ok()?;
+        let (libraries, _) = crate::cam::tool_library::read_tool_libraries(kind, &folder);
+        libraries
+            .into_iter()
+            .find(|l| l.id == source.file)
+            .and_then(|l| l.get(&source.tool).cloned())
+    });
+    crate::cam::tool_library::edited_entry(previous, tool, found.as_ref())
+}
+
 fn as_machine(item: LibraryMachine) -> CamMachine {
     CamMachine {
         id: item.id,
@@ -101,6 +120,19 @@ impl<K: Kernel> Document<K> {
         let mut kept = machine.clone();
         kept.origin = None;
         kept.tools.tools.sort_by_key(|t| t.number);
+        // Crib entries edited in the whole machine (several tools at once):
+        // as one edited alone, when its number and library tool stay.
+        if let Ok((_, previous)) = library_item(library_kind, &machine.id, project) {
+            for tool in &mut kept.tools.tools {
+                if let Some(before) = previous
+                    .tools
+                    .get(tool.number)
+                    .filter(|b| b.source.is_some() && b.source == tool.source && *b != tool)
+                {
+                    *tool = crib_edit(before, tool.clone(), project);
+                }
+            }
+        }
         library::write_machine(&folder, &kept.id, &kept).map_err(invalid)
     }
 
@@ -131,6 +163,12 @@ impl<K: Kernel> Document<K> {
         let tool = tool.resolve(self.parameters()).map_err(invalid)?;
         crate::cam::tool_fits(&tool, &item.machine).map_err(invalid)?;
         let mut kept = as_machine(item);
+        // A crib entry taken from a standard library: the fields the edit
+        // changed become its own, unless they are the library's again.
+        let tool = match kept.tools.get(tool.number) {
+            Some(previous) => crib_edit(previous, tool, project),
+            None => tool,
+        };
         if kept.tools.get(tool.number).is_none() && kept.tools.tools.len() >= MAX_TOOLS {
             return Err(invalid(format!(
                 "A tool library has at most {MAX_TOOLS} tools."

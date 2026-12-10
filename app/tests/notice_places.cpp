@@ -132,6 +132,11 @@ void hoverTextTests() {
         QStringLiteral("panel: face F4:fillet(E{a|b}) of F1.b0, point 1.000,2.000,3.000 (0 drawn)"));
   CHECK(noticeHoverText(QStringLiteral("panel"), QJsonArray(), 3) == QStringLiteral("none"));
   CHECK(noticeHoverText(QStringLiteral("panel"), QJsonArray(), -1) == QStringLiteral("none"));
+  // A 3D sketch snap on a construction point (mitcad#3999).
+  const QJsonArray datum{QJsonObject{{QStringLiteral("kind"), QStringLiteral("datum")},
+                                     {QStringLiteral("name"), QStringLiteral("F7")}}};
+  CHECK(noticeHoverText(QStringLiteral("3D sketch snap"), datum, 1) ==
+        QStringLiteral("3D sketch snap: datum F7 (1 drawn)"));
 }
 
 // The feature a message under the pointer gives (mitcad#1609): given

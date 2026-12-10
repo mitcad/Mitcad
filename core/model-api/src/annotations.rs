@@ -526,6 +526,9 @@ pub(super) struct Units {
     /// the unit after them and without a leading zero. The model's own
     /// annotations keep ISO 129-1.
     standard: mitcad_model_drawing::Standard,
+    /// A drawing's decimal separator (mitcad#4118): its values written
+    /// with a point or a comma. The model's own annotations keep a point.
+    separator: mitcad_model_drawing::DecimalSeparator,
 }
 
 impl Units {
@@ -534,6 +537,7 @@ impl Units {
         symbol: "mm",
         millimetres: 1.0,
         standard: mitcad_model_drawing::Standard::Iso,
+        separator: mitcad_model_drawing::DecimalSeparator::Point,
     };
 
     /// A unit by its symbol and its millimetres (a drawing sheet's).
@@ -542,15 +546,18 @@ impl Units {
             symbol,
             millimetres,
             standard: mitcad_model_drawing::Standard::Iso,
+            separator: mitcad_model_drawing::DecimalSeparator::Point,
         }
     }
 
-    /// A drawing sheet's unit with its drawing's standard (mitcad#2047).
+    /// A drawing sheet's unit with its drawing's standard (mitcad#2047)
+    /// and decimal separator (mitcad#4118).
     pub(super) fn of_sheet(units: mitcad_model_drawing::Units) -> Self {
         Self {
             symbol: units.symbol,
             millimetres: units.mm,
             standard: units.standard,
+            separator: units.separator,
         }
     }
 
@@ -571,6 +578,7 @@ impl Units {
                 1.0
             },
             standard: self.standard,
+            separator: self.separator,
         }
     }
 }
@@ -1039,6 +1047,7 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
             symbol: unit.symbol(),
             millimetres: unit.millimetres(),
             standard: mitcad_model_drawing::Standard::Iso,
+            separator: mitcad_model_drawing::DecimalSeparator::Point,
         };
         // Each uses at most two keys, its picks' and its plane's pick's
         // (mitcad#758); all of them stay measured.
@@ -1328,6 +1337,7 @@ impl<K: Kernel> AnnotationsLocal<K> for Document<K> {
             symbol: unit_of.symbol(),
             millimetres: unit_of.millimetres(),
             standard: mitcad_model_drawing::Standard::Iso,
+            separator: mitcad_model_drawing::DecimalSeparator::Point,
         };
         let taken = match shape {
             Shape::Ends(_) => self.laid_out(units, false, None).1,
@@ -3053,12 +3063,15 @@ fn dimension_label_with(annotation: &Annotation, value: f64, units: Units, break
     // A drawing to ASME in inches (mitcad#2047): no unit after the values
     // (the title block names it) and no zero before their decimal point.
     let asme = !angle && units.asme_inches();
+    // Every number written with the drawing's decimal separator
+    // (mitcad#4118); the texts typed around it as typed.
     let lead = |text: String| {
-        if asme {
+        let text = if asme {
             mitcad_model_drawing::without_leading_zero(&text)
         } else {
             text
-        }
+        };
+        units.separator.write(&text)
     };
     let unit_text = if angle {
         "°".to_owned()
@@ -3236,10 +3249,13 @@ fn frame_label(frame: &GeometricTolerance, units: Units, datums: &[&str]) -> Lab
     } else {
         1.0
     };
+    // With a drawing's decimal separator (mitcad#4118).
     let mut tolerance = format!(
         "{}{}",
         if frame.diameter { "Ø" } else { "" },
-        fixed(frame.value / per, None, DEVIATION_DECIMALS)
+        units
+            .separator
+            .write(&fixed(frame.value / per, None, DEVIATION_DECIMALS))
     );
     if let Some(modifier) = frame.modifier {
         tolerance.push(' ');
@@ -3373,6 +3389,7 @@ mod tests {
             symbol: "cm",
             millimetres: 10.0,
             standard: mitcad_model_drawing::Standard::Iso,
+            separator: mitcad_model_drawing::DecimalSeparator::Point,
         };
         assert_eq!(dimension_label(&r, 25.0, cm).text, "R2.5 cm");
         // Angles in degrees.
@@ -3464,6 +3481,7 @@ mod tests {
             symbol: "in",
             millimetres: 25.4,
             standard: mitcad_model_drawing::Standard::Iso,
+            separator: mitcad_model_drawing::DecimalSeparator::Point,
         };
         let label = dimension_label(&inch_hole, 10.0, inches);
         assert_eq!(label.text, "Ø0.394 in H7");
@@ -3510,6 +3528,7 @@ mod tests {
             symbol: "in",
             millimetres: 25.4,
             standard: mitcad_model_drawing::Standard::Iso,
+            separator: mitcad_model_drawing::DecimalSeparator::Point,
         };
         let label = frame_label(&frame, inches, &["A"]);
         assert_eq!(label.text, "⌖ | Ø0.01 Ⓜ | A | C");
@@ -3519,11 +3538,77 @@ mod tests {
             symbol: "mm",
             millimetres: 1.0,
             standard: mitcad_model_drawing::Standard::Iso,
+            separator: mitcad_model_drawing::DecimalSeparator::Point,
         };
         assert_eq!(
             frame_label(&frame, millimetres, &["A", "C"]).tolerance,
             "Ø0.254 Ⓜ"
         );
+    }
+
+    /// A drawing's Decimal Separator, Comma (mitcad#4118): every number of
+    /// a dimension (its value, a symmetric tolerance, deviations, limits,
+    /// an angle, a frame's zone) with a comma; its own texts as typed.
+    #[test]
+    fn a_drawing_with_a_decimal_comma_writes_its_numbers_with_it() {
+        let comma = Units {
+            separator: mitcad_model_drawing::DecimalSeparator::Comma,
+            ..Units::MM
+        };
+        let mut d = dimension(MeasureKind::Distance);
+        d.tolerance = Some(Tolerance::Symmetric { value: 0.05 });
+        let label = dimension_label(&d, 12.5, comma);
+        assert_eq!(label.text, "12,5 ±0,05");
+        assert_eq!(label.tolerance, "±0,05");
+        // A point drawing as before.
+        assert_eq!(dimension_label(&d, 12.5, Units::MM).text, "12.5 ±0.05");
+        d.tolerance = Some(Tolerance::Deviations {
+            upper: 0.1,
+            lower: -0.05,
+        });
+        let label = dimension_label(&d, 12.5, comma);
+        assert_eq!(label.upper.as_deref(), Some("+0,10"));
+        assert_eq!(label.lower.as_deref(), Some("-0,05"));
+        assert_eq!(label.text, "12,5 +0,10/-0,05");
+        d.tolerance = Some(Tolerance::Limits {
+            upper: 0.1,
+            lower: -0.1,
+        });
+        assert_eq!(dimension_label(&d, 10.0, comma).text, "10,1/9,9");
+        // Its own texts before and after, typed with points, stay.
+        d.tolerance = None;
+        d.format.before = "2 x 1.5".to_owned();
+        d.format.after = "REF. 0.5".to_owned();
+        d.format.decimals = Some(2);
+        assert_eq!(
+            dimension_label(&d, 12.5, comma).text,
+            "2 x 1.5 12,50 REF. 0.5"
+        );
+        // An angle in degrees.
+        let mut a = dimension(MeasureKind::Angle);
+        a.tolerance = Some(Tolerance::Symmetric { value: 0.5 });
+        assert_eq!(
+            dimension_label(&a, 22.5_f64.to_radians(), comma).text,
+            "22,5° ±0,5°"
+        );
+        // A feature control frame's zone.
+        let frame = GeometricTolerance {
+            characteristic: mitcad_model::Characteristic::Position,
+            value: 0.05,
+            diameter: true,
+            modifier: None,
+            datums: vec!["A".to_owned()],
+        };
+        assert_eq!(frame_label(&frame, comma, &["A"]).tolerance, "Ø0,05");
+        // The value text a drawing's view writes, one engine with these.
+        let (words, _) = value_text(
+            MeasureKind::Distance,
+            &AnnotationFormat::default(),
+            Some(&Tolerance::Symmetric { value: 0.05 }),
+            12.5,
+            comma,
+        );
+        assert_eq!(words.text, "12,5 ±0,05");
     }
 
     #[test]

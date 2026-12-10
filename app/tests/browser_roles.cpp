@@ -779,12 +779,46 @@ void reorderedRowsTests() {
 
 } // namespace
 
+// A component's origins hidden for it alone (mitcad#3997: a library
+// component's mount frames): its joint origin's row shows its eye off and
+// greyed though its own light bulb is on; shown again, the eye is open.
+void originsFolderEyeTests() {
+  DocumentSnapshot snapshot = design();
+  snapshot.occurrences[0].visible = true;
+  DocumentSnapshot::Feature frame =
+      timelineFeature(QStringLiteral("F3"), QStringLiteral("mount:LeftEdge"), QStringLiteral("joint_origin"), 0);
+  frame.component = QStringLiteral("C1");
+  snapshot.features.append(frame);
+  snapshot.marker = 1;
+  snapshot.featureShown.insert(QStringLiteral("F3"), true);
+  for (const bool hidden : {true, false}) {
+    snapshot.hiddenFolders.clear();
+    if (hidden) {
+      snapshot.hiddenFolders.insert(QStringLiteral("C1"), {DocumentSnapshot::Folder::Origins});
+    }
+    CHECK(snapshot.kindHidden(QStringLiteral("F3")) == hidden);
+    BrowserPanel panel;
+    panel.rebuild(snapshot, false);
+    auto* tree = panel.findChild<QTreeWidget*>();
+    CHECK(tree != nullptr);
+    if (tree == nullptr) {
+      return;
+    }
+    const QModelIndex row = rowNamed(tree, QStringLiteral("mount:LeftEdge"));
+    CHECK(row.isValid());
+    if (row.isValid()) {
+      CHECK(look(tree, row).bulb == (hidden ? QStringLiteral("eye-off") : QStringLiteral("eye")));
+    }
+  }
+}
+
 int browserRolesTests() {
   rowLookTests();
   usedSketchesTests();
   isolationEyeTests();
   folderEyeTests();
   annotationsFolderEyeTests();
+  originsFolderEyeTests();
   foldersTests();
   reorderedRowsTests();
   return failures;

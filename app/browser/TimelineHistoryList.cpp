@@ -245,7 +245,8 @@ void TimelineHistoryList::rebuild() {
     if (!feature.suppressedWhen.isEmpty()) {
       row->setData(0, browserRows::kBindingsRole, 1);
     }
-    if (const int colour = m_owner.itemColour(i); colour >= 0) {
+    // No bar while None is chosen in Component colors (mitcad#4122).
+    if (const int colour = m_owner.itemColour(i); colour >= 0 && componentColorsShown()) {
       row->setData(0, browserRows::kComponentColorRole,
                    QVariant::fromValue(componentColor(colour, isDarkPalette(palette()))));
     }

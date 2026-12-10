@@ -214,6 +214,37 @@ impl SpindleModel {
         }
     }
 
+    /// A tool's holder as the spindle model (simulation S5): its revolved
+    /// outline (`[r, h]` points up from the holder's nose, the face the
+    /// stick-out is measured from, as [`crate::holder`] gives them) as
+    /// slices of revolution, each rising stretch of the outline one; the
+    /// spindle above the gauge line is not in it (as the simulation draws
+    /// a holder). None when the outline has no rising stretch off the axis.
+    pub fn from_holder(name: &str, profile: &[[f64; 2]]) -> Option<SpindleModel> {
+        let sections: Vec<Frustum> = profile
+            .windows(2)
+            .filter_map(|w| {
+                let ([r0, z0], [r1, z1]) = (w[0], w[1]);
+                let ok = [r0, z0, r1, z1].iter().all(|v| v.is_finite());
+                (ok && z1 > z0 + 1e-9 && r0.max(r1) > 0.0).then_some(Frustum {
+                    z0,
+                    z1,
+                    r0: r0.max(0.0),
+                    r1: r1.max(0.0),
+                })
+            })
+            .collect();
+        (!sections.is_empty()).then(|| SpindleModel {
+            parts: vec![SpindlePart {
+                name: name.to_owned(),
+                kind: PartKind::Holder,
+                cutting: false,
+                shape: PartShape::Revolved { sections },
+                margin: 0.0,
+            }],
+        })
+    }
+
     /// The spindle model of a design's bodies, meshed within `deviation`
     /// (mm) and placed in the gauge line's frame: each body is a part of
     /// the kind its component's name says ([`PartKind::from_component_name`];
@@ -620,6 +651,7 @@ mod tests {
             spin_up_seconds: 0.0,
             nose_diameter: 35.0,
             nose_length: 20.0,
+            power_kw: None,
         });
         let a = model.assembly(&tool);
         let kinds: Vec<PartKind> = a.parts.iter().map(|p| p.kind).collect();

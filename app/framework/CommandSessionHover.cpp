@@ -4,9 +4,13 @@
 // picked edge or face; the hover shows it before the click. And the point
 // under the mouse for a command that previews a click there (mitcad#417),
 // and the point of a chosen plane under the mouse anywhere in the view
-// (mitcad#1196). The rest of the session is in CommandSession.cpp.
+// (mitcad#1196), and a left drag the command takes on a plane of its own
+// with the lines it draws over the view meanwhile (mitcad#3997). The rest
+// of the session is in CommandSession.cpp.
 #include <exception>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -22,6 +26,7 @@
 
 #include "CommandSession.hpp"
 #include "Json.hpp"
+#include "ManipulatorOverlay.hpp"
 
 namespace mitcad {
 namespace {
@@ -151,6 +156,120 @@ void CommandSession::pointerMoved(std::optional<QPointF> position) {
   if (m_def.cursorPlaneMoved(point, m_state, m_host)) {
     pointerPreview();
   }
+  updateViewZones(); // what the command draws under the pointer (mitcad#3997)
+}
+
+void CommandSession::updateViewZones() {
+  if (!m_manipulators || !m_def.viewZones) {
+    return;
+  }
+  std::vector<ViewZone> zones;
+  if (!m_done) {
+    try {
+      zones = m_def.viewZones(m_state, m_host);
+    } catch (const std::exception&) {
+      zones.clear();
+    }
+  }
+  m_manipulators->setZones(std::move(zones));
+}
+
+// A left drag on a plane of the command's own (CommandDef::dragPlane,
+// mitcad#3997): the view holds a left press the command takes, and passes
+// its moves and its release here instead of selecting.
+void CommandSession::hookPlaneDrag() {
+  if (!m_def.dragPlane || !m_def.planeDragged) {
+    return;
+  }
+  OcctViewer& viewer = m_host.viewer();
+  m_planeDragViewer = &viewer;
+  PlaneDrag drag;
+  drag.pressed = [this](const QPointF& position) { return planeDragPressed(position); };
+  drag.moved = [this](const QPointF& position) { planeDragMoved(position); };
+  drag.finished = [this](const QPointF& position) { planeDragReleased(position); };
+  drag.cancelled = [this] { planeDragCancelled(); };
+  viewer.setPlaneDrag(this, std::move(drag));
+}
+
+bool CommandSession::planeDragPressed(const QPointF& position) {
+  m_planeDragFrom.reset();
+  m_planeDragPlane.reset();
+  if (m_done || m_suspended || m_cancelRequested || m_committing || m_commitRequested ||
+      (m_presenter && !m_presenter->inputEnabled(m_active))) {
+    return false;
+  }
+  const std::optional<gp_Ax3> plane = m_def.dragPlane(m_state);
+  if (!plane) {
+    return false;
+  }
+  const std::optional<gp_Pnt> from = m_host.viewer().planePoint(position, *plane);
+  if (!from || !m_def.planeDragged(*from, *from, PlaneDragPhase::Pressed, m_state, m_host)) {
+    return false;
+  }
+  m_planeDragPlane = plane;
+  m_planeDragFrom = from;
+  return true;
+}
+
+void CommandSession::planeDragMoved(const QPointF& position) {
+  if (m_done || !m_planeDragFrom || !m_planeDragPlane) {
+    return;
+  }
+  // The drag's own lines only: no model question, also while it computes.
+  const std::optional<gp_Pnt> to = m_host.viewer().planePoint(position, *m_planeDragPlane);
+  if (to && m_def.planeDragged(*m_planeDragFrom, *to, PlaneDragPhase::Moved, m_state, m_host)) {
+    updateViewZones();
+  }
+}
+
+void CommandSession::planeDragReleased(const QPointF& position) {
+  if (!m_planeDragFrom || !m_planeDragPlane) {
+    return;
+  }
+  const gp_Pnt from = *m_planeDragFrom;
+  const std::optional<gp_Pnt> to = m_host.viewer().planePoint(position, *m_planeDragPlane);
+  m_planeDragFrom.reset();
+  m_planeDragPlane.reset();
+  if (!to) {
+    // Let go where the plane is not seen: nothing chosen.
+    if (!m_done) {
+      m_def.planeDragged(from, from, PlaneDragPhase::Cancelled, m_state, m_host);
+      updateViewZones();
+    }
+    return;
+  }
+  finishPlaneDrag(from, *to);
+}
+
+void CommandSession::finishPlaneDrag(const gp_Pnt& from, const gp_Pnt& to) {
+  if (m_done) {
+    return;
+  }
+  if (m_host.modelBusy()) {
+    inputAction([this, from, to] { finishPlaneDrag(from, to); });
+    return;
+  }
+  ++m_generation;
+  const bool changed = m_def.planeDragged(from, to, PlaneDragPhase::Finished, m_state, m_host);
+  updateViewZones();
+  if (!changed) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("%1: the drag on its plane taken").arg(m_def.name);
+  updateHighlights();
+  inputsChanged();
+}
+
+void CommandSession::planeDragCancelled() {
+  const bool held = m_planeDragFrom.has_value();
+  const gp_Pnt from = m_planeDragFrom.value_or(gp_Pnt());
+  m_planeDragFrom.reset();
+  m_planeDragPlane.reset();
+  if (!held || m_done) {
+    return;
+  }
+  m_def.planeDragged(from, from, PlaneDragPhase::Cancelled, m_state, m_host);
+  updateViewZones();
 }
 
 void CommandSession::pointerPreview() {

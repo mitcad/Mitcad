@@ -1,0 +1,14 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design of tools/ui-scripts/print-regions-panel.mitcad-ui (mitcad#4002): a box 20 on a side (F1) written to cube.stl in the working directory and read back as the mesh body cube (Base1, F2.b0), the solid removed (RemoveBody1, F3), and two boxes 1 on a side (F4, F5) 50 mm to the left and to the right of the cube's middle, so that the view fitted to the design leaves room round the cube for the lasso's clicks. The wrappers run this in their work folder."},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":20,"height":20,"operation":"new_body"}},
+  {"cmd":"export","path":"cube.stl","bodies":["F1.b0"]},
+  {"cmd":"import_file","path":"cube.stl"},
+  {"cmd":"add_feature","def":{"type":"remove_body","bodies":["F1.b0"]}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-40,9],"length":1,"width":1,"height":1,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[60,9],"length":1,"width":1,"height":1,"operation":"new_body"}},
+  {"expect":{"feature":"Base1","status":"ok","body":"cube"}},
+  {"expect":{"query":{"query":"mesh_stats","body":"F2.b0"},"result":{"closed":true,"volume":8000}}},
+  {"expect":{"feature":"F4","status":"ok"}},
+  {"expect":{"feature":"F5","status":"ok"}}
+]

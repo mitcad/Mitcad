@@ -12,10 +12,10 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStringList>
-#include <QToolTip>
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "ViewToolTip.hpp"
 
 namespace mitcad {
 
@@ -219,7 +219,10 @@ bool CommentPinOverlay::mouse(QEvent* event) {
     const QString id = hitAt(QPointF(help->pos()));
     for (const Pin& pin : m_pins) {
       if (pin.id == id && !pin.tip.isEmpty()) {
-        QToolTip::showText(help->globalPos(), pin.tip, m_viewer);
+        // Closed once the pointer leaves the pin, never in the way of a
+        // click (mitcad#4105).
+        showViewToolTip(help->globalPos(), pin.tip, m_viewer,
+                        commentPinArea(m_viewer->toWidgetF(pin.at)).toAlignedRect());
         return true;
       }
     }

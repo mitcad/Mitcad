@@ -4,18 +4,16 @@
 // Manage › Libraries and in Tools › Libraries (it reaches the user's own
 // libraries from the open design, and works with none open), Submit to
 // Community Library… in Tools › Libraries only (it acts on a library, not
-// on the design), and a Community library's component chosen in Browse
-// Components fetched into the library cache and inserted.
+// on the design). (A Community library's component is got in Insert from
+// Library since mitcad#4070, LibraryDialogs.hpp.)
 #include "../MainWindow.hpp"
 
 #include <QJsonArray>
-#include <QPointer>
 #include <QTimer>
 #include <QtLogging>
 
 #include "../cloud/CloudCommunity.hpp"
 #include "../cloud/CloudController.hpp"
-#include "../cloud/CloudLibraryData.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
@@ -88,57 +86,6 @@ void MainWindow::showLibraryManager(bool submit, const QString& libraryDir, QWid
     QTimer::singleShot(0, &dialog, [&dialog] { dialog.submit(); });
   }
   execDialog(&dialog);
-}
-
-void MainWindow::insertCommunityLibraryComponent(const CommunityLibraryChoice& choice) {
-  if (!canChangeModel()) {
-    return;
-  }
-  CloudCommunity* cloud = m_cloud != nullptr && m_cloud->enabled() ? m_cloud->community() : nullptr;
-  if (cloud == nullptr) {
-    showStatus(tr("Could not insert %1: MitCad Cloud is off.").arg(choice.name), NoticeLevel::Warning);
-    return;
-  }
-  showStatus(tr("Getting %1 from the Community library…").arg(choice.libraryName), NoticeLevel::Progress);
-  qInfo().noquote() << QStringLiteral("Community library: fetching %1 %2").arg(choice.library, choice.version);
-  const QPointer<MainWindow> self = this;
-  cloud->command(
-      cloudlibrary::fetchCommand(cloud->service(), choice.library, choice.version, librariesDirectory()),
-      [self, choice](const QJsonObject& answer) {
-        if (self == nullptr) {
-          return;
-        }
-        const QString error = cloudlibrary::errorText(answer);
-        if (!error.isEmpty()) {
-          qInfo().noquote() << QStringLiteral("Community library: fetch failed: %1").arg(error);
-          self->showStatus(tr("Could not get %1 from the Community library: %2").arg(choice.libraryName, error),
-                           NoticeLevel::Warning);
-          return;
-        }
-        if (!self->canChangeModel()) {
-          return;
-        }
-        // Pinned as every library component: the library's address in
-        // MitCad Cloud and the version's commit in the library cache.
-        const QJsonObject library{{QStringLiteral("id"), choice.library},
-                                  {QStringLiteral("url"), str(answer, "url")},
-                                  {QStringLiteral("rev"), str(answer, "rev")},
-                                  {QStringLiteral("component"), choice.component}};
-        QJsonObject result;
-        if (!self->runModelCommand({{QStringLiteral("cmd"), QStringLiteral("insert_component")},
-                                    {QStringLiteral("library"), library},
-                                    {QStringLiteral("link"), choice.link}},
-                                   &result)) {
-          return;
-        }
-        const QString name = result.value(QStringLiteral("name")).toString();
-        qInfo().noquote() << QStringLiteral("Inserted component %1 (%2) from the Community library %3 %4, licence %5")
-                                 .arg(name, choice.link ? QStringLiteral("linked") : QStringLiteral("copy"),
-                                      choice.library, str(answer, "version"),
-                                      choice.licence.isEmpty() ? QStringLiteral("the library's") : choice.licence);
-        self->showStatus(tr("Inserted %1 at the origin: no mount frame; join it with Joint.").arg(name),
-                         NoticeLevel::Information);
-      });
 }
 
 } // namespace mitcad

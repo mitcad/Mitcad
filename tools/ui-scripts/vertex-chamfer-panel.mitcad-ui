@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: MIT
+# Chamfer's Type Vertex in the panel (mitcad#4022, after mitcad#3943), on
+# vertex-chamfer-panel.json (Body1 F1.b0 a box 40 x 30 x 20, 24000 mm3),
+# opened as ${MITCAD_TEST_WORK}/vertex-chamfer-panel.mitcad:
+#   1. Chamfer, Type Vertex: Edge Sets, Tangent Chain and Corner Type hide,
+#      Vertices shows its first row with Distances Equal Distance. The
+#      corner (0, 0, 20) picked into Vertex (the far corner (40, 30, 20)
+#      lies under the Floating panel), Distance 5 mm: the preview
+#      builds and OK adds Chamfer1 (F2) of that vertex, 125 / 6 mm3 off.
+#   2. Chamfer, Type Vertex, the corner (40, 0, 20), Distances Three
+#      Distances: Distance hides, D1, D2 and D3 show; 2, 3 and 4 mm along
+#      the corner's edges in the order of their names: OK adds Chamfer2
+#      (F3), 4 mm3 off.
+#   3. Chamfer2 reopened: Type Vertex, Three Distances and D1 to D3 as
+#      stored; D3 made 6 mm, OK edits it (6 mm3 off).
+#   4. Chamfer1 reopened: Equal Distance 5 mm as stored; 4 mm, OK edits it
+#      (64 / 6 mm3 off).
+#   5. Saved, closed and opened again: both keep their corners and values,
+#      and Chamfer2 reopens with Three Distances, D1 to D3 as edited.
+# Run by tools/ui-vertex-chamfer-panel-test.sh (Linux, both layouts),
+# tools/ui-windows-vertex-chamfer-panel-test.ps1 (Windows) and
+# tools/ui-macos-vertex-chamfer-panel-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+expect-model-bodies 1 24000
+
+# 1. Type Vertex, Equal Distance.
+mark
+command solid.chamfer
+wait-log '^Panel Chamfer input form at [0-9]+,[0-9]+$' 20
+wait-log '^Panel Chamfer input sets[.]0[.]distance at [0-9]+,[0-9]+$' 20
+expect-choice-text form '^Edge$'
+mark
+qt-choice input_form 'Vertex'
+expect-choice-text form '^Vertex$'
+wait-log '^Panel Chamfer input vertices[.]0[.]distance at [0-9]+,[0-9]+$' 20
+wait-log '^Panel Chamfer input corner at .*[(]hidden[)]$' 20
+expect-choice-text vertices.0.distances '^Equal Distance$'
+wait-idle
+click-logged '^Panel Chamfer input vertices[.]0[.]vertex at '
+wait-idle
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side3[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-log '^Chamfer Vertex: 1 vertex' 20
+type-in '^Panel Chamfer input vertices[.]0[.]distance at ' '5 mm'
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 30
+expect-no-log '^Preview Chamfer: (failed|not built)'
+mark
+button '^OK$'
+wait-log '^Added vertex chamfer on 1 vertex[(]es[)]$' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.body' '^F1[.]b0$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.vertices.0.vertex' '^V[{]F1:side0[|]F1:side3[|]F1:top[}]$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.vertices.0.distances' '^null$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'status' '^ok$'
+capture-model-text equal '{"query":"feature","uid":"F2"}' 'def.vertices.0.distance'
+expect-model-parameter ${equal} 5 model
+expect-model-bodies 1 23979.1666666667
+
+# 2. Type Vertex, Three Distances.
+mark
+command solid.chamfer
+wait-log '^Panel Chamfer input form at [0-9]+,[0-9]+$' 20
+mark
+qt-choice input_form 'Vertex'
+wait-log '^Panel Chamfer input vertices[.]0[.]distance at [0-9]+,[0-9]+$' 20
+wait-idle
+mark
+qt-choice input_vertices.0.distances 'Three Distances'
+expect-choice-text vertices.0.distances '^Three Distances$'
+wait-log '^Panel Chamfer input vertices[.]0[.]d3 at [0-9]+,[0-9]+$' 20
+wait-log '^Panel Chamfer input vertices[.]0[.]distance at .*[(]hidden[)]$' 20
+wait-idle
+click-logged '^Panel Chamfer input vertices[.]0[.]vertex at '
+wait-idle
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-log '^Chamfer Vertex: 1 vertex' 20
+type-in '^Panel Chamfer input vertices[.]0[.]d1 at ' '2 mm'
+type-in '^Panel Chamfer input vertices[.]0[.]d2 at ' '3 mm'
+mark
+type-in '^Panel Chamfer input vertices[.]0[.]d3 at ' '4 mm'
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 30
+expect-no-log '^Preview Chamfer: (failed|not built)'
+mark
+button '^OK$'
+wait-log '^Added vertex chamfer on 1 vertex[(]es[)]$' 30
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.vertices.0.vertex' '^V[{]F1:side0[|]F1:side1[|]F1:top[}]$'
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.vertices.0.distance' '^null$'
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.vertices.0.distances.0.edge' '^E[{]F1:side0[|]F1:side1[}]$'
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.vertices.0.distances.1.edge' '^E[{]F1:side0[|]F1:top[}]$'
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.vertices.0.distances.2.edge' '^E[{]F1:side1[|]F1:top[}]$'
+capture-model-text one '{"query":"feature","uid":"F3"}' 'def.vertices.0.distances.0.distance'
+capture-model-text two '{"query":"feature","uid":"F3"}' 'def.vertices.0.distances.1.distance'
+capture-model-text three '{"query":"feature","uid":"F3"}' 'def.vertices.0.distances.2.distance'
+expect-model-parameter ${one} 2 model
+expect-model-parameter ${two} 3 model
+expect-model-parameter ${three} 4 model
+expect-model-text '{"query":"feature","uid":"F3"}' 'status' '^ok$'
+expect-model-bodies 1 23975.1666666667
+
+# 3. Chamfer2 reopened: Three Distances as stored; D3 made 6 mm.
+mark
+dblclick-logged '^Timeline Chamfer2 at '
+wait-log 'Editing F3 with Chamfer' 30
+wait-idle 30
+expect-choice-text form '^Vertex$'
+expect-choice-text vertices.0.distances '^Three Distances$'
+expect-input-text vertices.0.d1 '^2( mm)?$'
+expect-input-text vertices.0.d2 '^3( mm)?$'
+expect-input-text vertices.0.d3 '^4( mm)?$'
+wait-log '^Preview Chamfer: ok' 60
+mark
+type-in '^Panel Chamfer input vertices[.]0[.]d3 at ' '6 mm'
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 30
+expect-undo-depth ${start} 3
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.vertices.0.distances.2.edge' '^E[{]F1:side1[|]F1:top[}]$'
+capture-model-text edited '{"query":"feature","uid":"F3"}' 'def.vertices.0.distances.2.distance'
+expect-model-parameter ${edited} 6 model
+expect-model-bodies 1 23973.1666666667
+
+# 4. Chamfer1 reopened: Equal Distance as stored; 4 mm.
+mark
+dblclick-logged '^Timeline Chamfer1 at '
+wait-log 'Editing F2 with Chamfer' 30
+wait-idle 30
+expect-choice-text form '^Vertex$'
+expect-choice-text vertices.0.distances '^Equal Distance$'
+expect-input-text vertices.0.distance '^5( mm)?$'
+wait-log '^Preview Chamfer: ok' 60
+mark
+type-in '^Panel Chamfer input vertices[.]0[.]distance at ' '4 mm'
+wait-log '^Preview Chamfer: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F2' 60
+wait-idle 30
+expect-undo-depth ${start} 4
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.vertices.0.vertex' '^V[{]F1:side0[|]F1:side3[|]F1:top[}]$'
+capture-model-text equalEdited '{"query":"feature","uid":"F2"}' 'def.vertices.0.distance'
+expect-model-parameter ${equalEdited} 4 model
+expect-model-bodies 1 23983.3333333333
+
+# 5. Saved, closed and opened again: each keeps its corner and values.
+mark
+command file.save
+wait-log '^Saved .*vertex-chamfer-panel[.]mitcad$' 30
+wait-idle 30
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+mark
+open-file '${MITCAD_TEST_WORK}/vertex-chamfer-panel.mitcad'
+wait-log '^Design shown again after the last design closed$' 30
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F2"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F3"}' 'status' '^ok$'
+expect-model-bodies 1 23983.3333333333
+mark
+dblclick-logged '^Timeline Chamfer2 at '
+wait-log 'Editing F3 with Chamfer' 30
+wait-idle 30
+expect-choice-text form '^Vertex$'
+expect-choice-text vertices.0.distances '^Three Distances$'
+expect-input-text vertices.0.d1 '^2( mm)?$'
+expect-input-text vertices.0.d2 '^3( mm)?$'
+expect-input-text vertices.0.d3 '^6( mm)?$'
+wait-log '^Preview Chamfer: ok' 60
+mark
+key Escape
+wait-idle 30
+expect-model-bodies 1 23983.3333333333
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

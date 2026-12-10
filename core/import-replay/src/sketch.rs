@@ -208,7 +208,11 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
         })
         .collect();
     let mut extra_points = Vec::new();
-    let joined = smooth_joined_ends(detail.constraints.as_deref().unwrap_or(&[]), curves);
+    let mut joined = smooth_joined_ends(detail.constraints.as_deref().unwrap_or(&[]), curves);
+    joined.extend(offset_joined_ends(
+        detail.constraints.as_deref().unwrap_or(&[]),
+        curves,
+    ));
     for (c, n) in curves.iter().zip(curve_numbers) {
         let Some(n) = n else { continue };
         match curve(c, n, &joined, &mut ids, &mut point_at, &mut extra_points) {
@@ -359,6 +363,22 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
     }
     let next = sk.next;
     ids.next = next;
+    // Curves the groups make anew in place of the translated ones
+    // (mitcad#3977), and the points those no longer use.
+    for r in &added.replaced {
+        if let Some(e) = parts.entities.iter_mut().find(|e| e["id"] == r["id"]) {
+            *e = r.clone();
+        }
+    }
+    if !added.removed.is_empty() {
+        let removed: HashSet<&str> = added.removed.iter().map(String::as_str).collect();
+        parts
+            .entities
+            .retain(|e| !e["id"].as_str().is_some_and(|id| removed.contains(id)));
+        parts
+            .positions
+            .retain(|(n, _)| !removed.contains(format!("p{n}").as_str()));
+    }
     parts.dropped.extend(dropped);
     parts.constraints = constraints;
     parts.constraints.extend(added.constraints);
@@ -839,6 +859,68 @@ fn smooth_joined_ends(
     joined
 }
 
+/// The ends of the curves of an offset's chains that meet (mitcad#3977):
+/// `(curve, point)` for each sketch point of the file that two curves of
+/// an `OffsetConstraint`'s source chain, or of its offset curves, start or
+/// end at, and every end point of an offset curve. A spline among them
+/// (`spline`) ends at these points rather than at points of its own, so
+/// that MitCad's derived offset of the chain (`groups::spline_offset`)
+/// finds its curves joined, as the model follows a chain by its shared
+/// points, and its offset curves end at the file's points.
+fn offset_joined_ends(
+    constraints: &[SketchConstraint],
+    curves: &[SketchCurve],
+) -> HashSet<(String, String)> {
+    let ends = |id: &str| -> Vec<String> {
+        curves
+            .iter()
+            .find(|c| c.id.as_deref() == Some(id))
+            .map(|c| {
+                [opt(&c.start_sketch_point), opt(&c.end_sketch_point)]
+                    .into_iter()
+                    .flatten()
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut joined = HashSet::new();
+    for c in constraints
+        .iter()
+        .filter(|c| c.constraint_type.as_deref() == Some("OffsetConstraint"))
+    {
+        for key in ["parentCurves", "childCurves"] {
+            let list: Vec<String> = c
+                .props
+                .as_ref()
+                .and_then(|p| p.get(key))
+                .and_then(Value::as_array)
+                .map(|l| {
+                    l.iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            for (i, a) in list.iter().enumerate() {
+                // An offset curve ends at the file's points: the offset
+                // moves them with it.
+                if key == "childCurves" {
+                    for p in ends(a) {
+                        joined.insert((a.clone(), p));
+                    }
+                }
+                for b in &list[i + 1..] {
+                    let (ea, eb) = (ends(a), ends(b));
+                    for p in ea.iter().filter(|p| eb.contains(p)) {
+                        joined.insert((a.clone(), p.clone()));
+                        joined.insert((b.clone(), p.clone()));
+                    }
+                }
+            }
+        }
+    }
+    joined
+}
+
 /// The end points of a translated curve: a line's or an arc's start and
 /// end, a spline's first and last control or fit points.
 fn curve_ends(e: &Value) -> Vec<&str> {
@@ -1252,8 +1334,9 @@ fn dimension(
             [c] => json!({"type": "arc_length", "arc": c}),
             _ => return Err("an arc length needs an arc".to_owned()),
         },
-        // The gap between a circle or arc and a line (the entities come in
-        // either order).
+        // The gap between a circle or arc and a line, another circle or arc
+        // (mitcad#3962) or a point (the entities come in either order), on
+        // the side where the file's geometry has the file's value.
         "SketchTangentDistanceDimension" => {
             let round = |c: &&String| {
                 entities
@@ -1265,19 +1348,198 @@ fn dimension(
                     .get(c.as_str())
                     .is_some_and(|e| e["type"] == "line")
             };
-            match (&points[..], &curves[..]) {
+            let value = stored_value(d);
+            let mut v = match (&points[..], &curves[..]) {
                 ([], [a, b]) if round(a) && line(b) => {
-                    json!({"type": "tangent_distance", "circle": a, "line": b})
+                    tangent_line_distance(a, b, value, entities, at)
                 }
                 ([], [a, b]) if line(a) && round(b) => {
-                    json!({"type": "tangent_distance", "circle": b, "line": a})
+                    tangent_line_distance(b, a, value, entities, at)
                 }
-                _ => return Err("a tangent distance needs a circle or arc and a line".to_owned()),
+                ([], [a, b]) if round(a) && round(b) => {
+                    tangent_circle_distance(a, b, value, entities, at)
+                }
+                ([p], [c]) if round(c) => tangent_point_distance(c, p, value, entities, at),
+                _ => {
+                    return Err(
+                        "a tangent distance needs a circle or arc and a line, a circle, an arc \
+                         or a point"
+                            .to_owned(),
+                    );
+                }
+            };
+            // The near side is the default, not written.
+            if v["side"] == "outside"
+                && let Some(o) = v.as_object_mut()
+            {
+                o.remove("side");
             }
+            v
         }
         _ => unreachable!("checked above"),
     };
     finish(d, kind, params, value)
+}
+
+/// The value the file stores for a dimension, mm: its parameter's value,
+/// else its own (as the file has it for a driven one).
+fn stored_value(d: &SketchDimension) -> Option<f64> {
+    d.parameter
+        .clone()
+        .flatten()
+        .as_ref()
+        .and_then(Reference::parameter)
+        .and_then(|p| p.value)
+        .or(d.value)
+        .map(mm)
+}
+
+/// A translated point's place, mm, by its Mitcad id.
+fn place_of(point: &str, at: &HashMap<u32, [f64; 2]>) -> Option<[f64; 2]> {
+    let n = point.strip_prefix('p')?.parse::<u32>().ok()?;
+    at.get(&n).copied()
+}
+
+/// A translated circle's or arc's centre and radius, mm.
+fn circle_of(
+    curve: &str,
+    entities: &HashMap<String, &Value>,
+    at: &HashMap<u32, [f64; 2]>,
+) -> Option<([f64; 2], f64)> {
+    let e = entities.get(curve)?;
+    let point = |key: &str| place_of(e[key].as_str()?, at);
+    let centre = point("center")?;
+    let radius = match e["type"].as_str()? {
+        "circle" => e["radius"].as_f64()?,
+        "arc" => {
+            let s = point("start")?;
+            (s[0] - centre[0]).hypot(s[1] - centre[1])
+        }
+        _ => return None,
+    };
+    Some((centre, radius))
+}
+
+/// Of the sides a tangent dimension can measure, each with what it measures
+/// where the file has its geometry (mm), the one nearest to the file's
+/// value (mitcad#3962); the first one (the near side, `outside`) when the
+/// file gives no value or the geometry is not known. A tie keeps the
+/// earlier one.
+fn tangent_side<'a>(sides: &[(&'a str, Option<f64>)], value: Option<f64>) -> &'a str {
+    let Some(value) = value else {
+        return sides[0].0;
+    };
+    sides
+        .iter()
+        .filter_map(|(side, m)| Some((*side, (m.as_ref()? - value).abs())))
+        .fold(None, |best: Option<(&str, f64)>, (side, off)| match best {
+            Some((_, b)) if b <= off => best,
+            _ => Some((side, off)),
+        })
+        .map_or(sides[0].0, |(side, _)| side)
+}
+
+/// A `tangent_distance` from the circle or arc `circle` to the line
+/// `line`: the gap to its near side (`outside`), the depth of a circle the
+/// line cuts (`inside`) or to its far side (`far`), whichever the file's
+/// geometry gives the file's value with.
+fn tangent_line_distance(
+    circle: &str,
+    line: &str,
+    value: Option<f64>,
+    entities: &HashMap<String, &Value>,
+    at: &HashMap<u32, [f64; 2]>,
+) -> Value {
+    let apart = circle_line_apart(circle, line, entities, at);
+    let side = tangent_side(
+        &[
+            ("outside", apart.map(|(d, r)| d - r)),
+            ("inside", apart.map(|(d, r)| r - d)),
+            ("far", apart.map(|(d, r)| d + r)),
+        ],
+        value,
+    );
+    json!({"type": "tangent_distance", "circle": circle, "line": line, "side": side})
+}
+
+/// The distance of a circle's or arc's centre from a line's infinite
+/// extension, and the radius, mm.
+fn circle_line_apart(
+    circle: &str,
+    line: &str,
+    entities: &HashMap<String, &Value>,
+    at: &HashMap<u32, [f64; 2]>,
+) -> Option<(f64, f64)> {
+    let (c, r) = circle_of(circle, entities, at)?;
+    let l = entities.get(line)?;
+    let s = place_of(l["start"].as_str()?, at)?;
+    let e = place_of(l["end"].as_str()?, at)?;
+    let (dx, dy) = (e[0] - s[0], e[1] - s[1]);
+    let length = dx.hypot(dy);
+    if length <= 1e-12 {
+        return None;
+    }
+    Some((((c[0] - s[0]) * dy - (c[1] - s[1]) * dx).abs() / length, r))
+}
+
+/// A `tangent_circle_distance` between the circles or arcs `a` and `b`
+/// (mitcad#3962): between their near sides outside each other
+/// (`outside`), one within the other (`inside`), between their far sides
+/// (`far`) or from one's near side to the other's far side (`near_far`,
+/// the near one first), whichever the file's geometry gives the file's
+/// value with.
+fn tangent_circle_distance(
+    a: &str,
+    b: &str,
+    value: Option<f64>,
+    entities: &HashMap<String, &Value>,
+    at: &HashMap<u32, [f64; 2]>,
+) -> Value {
+    let pair = circle_of(a, entities, at).zip(circle_of(b, entities, at));
+    let measure = |f: fn(f64, f64, f64) -> f64| {
+        pair.map(|((ca, ra), (cb, rb))| f((cb[0] - ca[0]).hypot(cb[1] - ca[1]), ra, rb))
+    };
+    let side = tangent_side(
+        &[
+            ("outside", measure(|d, ra, rb| d - ra - rb)),
+            ("inside", measure(|d, ra, rb| (ra - rb).abs() - d)),
+            ("far", measure(|d, ra, rb| d + ra + rb)),
+            ("near_far", measure(|d, ra, rb| d - ra + rb)),
+            ("far_near", measure(|d, ra, rb| d + ra - rb)),
+        ],
+        value,
+    );
+    match side {
+        // `b`'s near side to `a`'s far side: `b` goes first.
+        "far_near" => json!({"type": "tangent_circle_distance", "a": b, "b": a,
+                             "side": "near_far"}),
+        _ => json!({"type": "tangent_circle_distance", "a": a, "b": b, "side": side}),
+    }
+}
+
+/// A `tangent_point_distance` from the circle or arc `circle` to the point
+/// `point` (mitcad#3962): from its near side to a point outside it
+/// (`outside`), to one inside (`inside`) or from its far side (`far`),
+/// whichever the file's geometry gives the file's value with.
+fn tangent_point_distance(
+    circle: &str,
+    point: &str,
+    value: Option<f64>,
+    entities: &HashMap<String, &Value>,
+    at: &HashMap<u32, [f64; 2]>,
+) -> Value {
+    let apart = circle_of(circle, entities, at)
+        .zip(place_of(point, at))
+        .map(|((c, r), p)| ((p[0] - c[0]).hypot(p[1] - c[1]), r));
+    let side = tangent_side(
+        &[
+            ("outside", apart.map(|(d, r)| d - r)),
+            ("inside", apart.map(|(d, r)| r - d)),
+            ("far", apart.map(|(d, r)| d + r)),
+        ],
+        value,
+    );
+    json!({"type": "tangent_point_distance", "circle": circle, "point": point, "side": side})
 }
 
 /// A dimension's text position and its value: driving with the file's

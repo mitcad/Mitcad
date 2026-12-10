@@ -495,6 +495,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // The active component's highlight in the Browser (mitcad#2618).
     through<bool>(before, {QStringLiteral("browser/highlightActiveComponent")}, [] { return browserHighlightActive(); },
                   [](const bool& on) { setBrowserHighlightActive(on); });
+    // The design policy's badges in the Browser (mitcad#4042).
+    through<bool>(before, {QStringLiteral("browser/showDesignPolicy")}, [] { return browserShowDesignPolicy(); },
+                  [](const bool& on) { setBrowserShowDesignPolicy(on); });
     // Edit in Place from a linked component's row (mitcad#3617).
     through<bool>(before, {QStringLiteral("browser/linkedRowEditInPlace")},
                   [] { return browserLinkedRowEditInPlace(); },

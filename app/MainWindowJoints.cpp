@@ -53,6 +53,29 @@ namespace {
 
 QJsonArray xyz(const gp_Pnt& point) { return QJsonArray{point.X(), point.Y(), point.Z()}; }
 
+// What a joint drag pulls toward (mitcad#4053): the pointer's ray when the
+// view has one, so that the grabbed point stays under the pointer where the
+// joints let it, else the point on the plane facing the viewer.
+void addDragTarget(QJsonObject& request, const std::optional<std::pair<gp_Pnt, gp_Dir>>& ray,
+                   const gp_Pnt& target) {
+  if (ray) {
+    const gp_Dir& d = ray->second;
+    request.insert(QStringLiteral("ray"), QJsonObject{{QStringLiteral("origin"), xyz(ray->first)},
+                                                      {QStringLiteral("direction"), QJsonArray{d.X(), d.Y(), d.Z()}}});
+  } else {
+    request.insert(QStringLiteral("target"), xyz(target));
+  }
+}
+
+// The pointer's ray in other coordinates.
+std::optional<std::pair<gp_Pnt, gp_Dir>> transformedRay(const std::optional<std::pair<gp_Pnt, gp_Dir>>& ray,
+                                                        const gp_Trsf& trsf) {
+  if (!ray) {
+    return std::nullopt;
+  }
+  return std::make_pair(ray->first.Transformed(trsf), ray->second.Transformed(trsf));
+}
+
 QString rounded(double value) { return QString::number(std::round(value * 1000.0) / 1000.0, 'g', 10); }
 
 constexpr double kDegreesPerRadian = 57.29577951308232;
@@ -134,8 +157,10 @@ void MainWindow::setUpOccurrenceDrag() {
     }
   };
   drag.started = [this](const SelectionItem& item, const gp_Pnt& grabbed) { occurrenceDragStarted(item, grabbed); };
-  drag.moved = [this](const gp_Pnt& target) { occurrenceDragged(target); };
-  drag.finished = [this](const gp_Pnt& target, bool cancelled) { occurrenceDragFinished(target, cancelled); };
+  drag.moved = [this](const OccurrencePointer& pointer) { occurrenceDragged(pointer); };
+  drag.finished = [this](const OccurrencePointer& pointer, bool cancelled) {
+    occurrenceDragFinished(pointer, cancelled);
+  };
   m_viewer->setOccurrenceDrag(std::move(drag));
   connect(m_viewer, &OcctViewer::hovered, this, &MainWindow::showDragHint);
 }
@@ -407,11 +432,13 @@ gp_Vec poseMotion(const gp_Trsf& parent, const gp_Pnt& grabbed, const gp_Pnt& ta
 
 } // namespace
 
-void MainWindow::occurrenceDragged(const gp_Pnt& target) {
+void MainWindow::occurrenceDragged(const OccurrencePointer& pointer) {
   if (!m_drag) {
     return;
   }
-  m_drag->target = target.Transformed(m_drag->parent.Inverted());
+  m_drag->target = pointer.target.Transformed(m_drag->parent.Inverted());
+  m_drag->ray = transformedRay(pointer.ray, m_drag->parent.Inverted());
+  m_drag->pointer = pointer.position;
   // A pose's drag (mitcad#3494): the occurrence and what is in it follow
   // the pointer at once, shown moved; nothing is asked of the model until
   // the release.
@@ -445,16 +472,17 @@ void MainWindow::queryDragPreview() {
   if (!m_drag || !m_drag->pending || m_drag->querying) {
     return;
   }
-  const QJsonObject request{{QStringLiteral("query"), QStringLiteral("joint_drag")},
-                            {QStringLiteral("occurrence"), m_drag->path},
-                            {QStringLiteral("point"), xyz(m_drag->grabbed)},
-                            {QStringLiteral("from"), xyz(m_drag->reached)},
-                            {QStringLiteral("target"), xyz(m_drag->target)}};
+  QJsonObject request{{QStringLiteral("query"), QStringLiteral("joint_drag")},
+                      {QStringLiteral("occurrence"), m_drag->path},
+                      {QStringLiteral("point"), xyz(m_drag->grabbed)},
+                      {QStringLiteral("from"), xyz(m_drag->reached)}};
+  addDragTarget(request, m_drag->ray, m_drag->target);
   const quint64 serial = m_drag->serial;
+  const QPointF pointer = m_drag->pointer;
   // Another job (not this drag's) holds the model: the next move asks again.
   const bool started = queryInJob(
       QStringLiteral("drag preview"), request, this,
-      [this, serial](const QJsonObject& answer, bool cancelled, const QString& error) {
+      [this, serial, pointer](const QJsonObject& answer, bool cancelled, const QString& error) {
         if (!m_drag || m_drag->serial != serial) {
           return; // the drag ended meanwhile
         }
@@ -462,7 +490,7 @@ void MainWindow::queryDragPreview() {
         // Refused or given up: the bodies stay where the last move put them.
         if (!cancelled && error.isEmpty()) {
           m_drag->refused.clear();
-          showDragAnswer(answer);
+          showDragAnswer(answer, pointer);
         } else if (!cancelled && error != m_drag->refused) {
           // Refused (mitcad#3345: joints that do not hold where the
           // components are shown keep a drag from starting there): said
@@ -480,7 +508,7 @@ void MainWindow::queryDragPreview() {
   }
 }
 
-void MainWindow::showDragAnswer(const QJsonObject& answer) {
+void MainWindow::showDragAnswer(const QJsonObject& answer, const QPointF& pointer) {
   if (!m_drag) {
     return;
   }
@@ -488,6 +516,14 @@ void MainWindow::showDragAnswer(const QJsonObject& answer) {
   if (reached.size() == 3) {
     m_drag->reached = gp_Pnt(reached.at(0).toDouble(), reached.at(1).toDouble(), reached.at(2).toDouble());
   }
+  // Where the grabbed point is shown (`at`, in the design) next to the
+  // pointer the preview was asked for (UI tests, mitcad#4053).
+  const auto logShown = [this, &pointer](const gp_Pnt& at) {
+    const QPointF shown = m_viewer->toWidgetF(at);
+    qDebug().noquote() << QStringLiteral("Drag preview of %1: grabbed point at (%2, %3), pointer at (%4, %5)")
+                              .arg(m_drag->name, QString::number(shown.x(), 'f', 1), QString::number(shown.y(), 'f', 1),
+                                   QString::number(pointer.x(), 'f', 1), QString::number(pointer.y(), 'f', 1));
+  };
   // A contact set stops it where the bodies touch (mitcad#454).
   const QJsonObject contact = answer.value(QStringLiteral("contact")).toObject();
   const QString touching = contact.isEmpty() ? QString() : contactText(contact);
@@ -504,6 +540,7 @@ void MainWindow::showDragAnswer(const QJsonObject& answer) {
   if (answer.contains(QStringLiteral("design"))) {
     showPreviewPlacements({{QStringLiteral("placements"), answer.value(QStringLiteral("design"))}}, m_drag->bodies,
                           OcctViewer::BodiesUpdate::Design);
+    logShown(m_drag->reached.Transformed(m_drag->parent));
     return;
   }
   // Each occurrence that moves: from where it is shown to where the drag
@@ -532,9 +569,10 @@ void MainWindow::showDragAnswer(const QJsonObject& answer) {
   }
   logPoseNestCopies(bodies, QStringLiteral("a drag"));
   m_viewer->setBodies(bodies);
+  logShown(m_drag->grabbed.Transformed(m_drag->parent).Transformed(moves.value(m_drag->path)));
 }
 
-void MainWindow::occurrenceDragFinished(const gp_Pnt& target, bool cancelled) {
+void MainWindow::occurrenceDragFinished(const OccurrencePointer& pointer, bool cancelled) {
   if (!m_drag) {
     return;
   }
@@ -550,7 +588,8 @@ void MainWindow::occurrenceDragFinished(const gp_Pnt& target, bool cancelled) {
     whenIdle(this, [this] { refreshScene(); });
     return;
   }
-  state.target = target.Transformed(state.parent.Inverted());
+  state.target = pointer.target.Transformed(state.parent.Inverted());
+  state.ray = transformedRay(pointer.ray, state.parent.Inverted());
   // A pose's release (mitcad#3494): posed where the drag left it, for the
   // session; no undo step, no timeline feature.
   if (state.pose) {
@@ -572,12 +611,13 @@ void MainWindow::occurrenceDragFinished(const gp_Pnt& target, bool cancelled) {
   // Not inside the view's mouse event: the command is a job.
   whenIdle(this, [this, state] {
     // The contact sets checked from where the last preview ended
-    // (mitcad#3048): only the way since then.
-    const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("drag_occurrence")},
-                              {QStringLiteral("occurrence"), state.path},
-                              {QStringLiteral("point"), xyz(state.grabbed)},
-                              {QStringLiteral("from"), xyz(state.reached)},
-                              {QStringLiteral("target"), xyz(state.target)}};
+    // (mitcad#3048): only the way since then. Toward the pointer's ray
+    // where the view has one (mitcad#4053).
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("drag_occurrence")},
+                        {QStringLiteral("occurrence"), state.path},
+                        {QStringLiteral("point"), xyz(state.grabbed)},
+                        {QStringLiteral("from"), xyz(state.reached)}};
+    addDragTarget(command, state.ray, state.target);
     QJsonObject result;
     if (!runModelCommand(command, &result)) {
       refreshScene(); // the bodies back where they are
@@ -618,9 +658,14 @@ void MainWindow::occurrenceDragFinished(const gp_Pnt& target, bool cancelled) {
       const QString name = nameOf(m_snapshot.occurrences);
       addValues(it.value().toObject(), name.isEmpty() ? it.key() : name);
     }
+    // Where the grabbed point went (toward the ray, mitcad#4053), else
+    // where it was pulled to.
+    const QJsonArray reached = result.value(QStringLiteral("reached")).toArray();
+    const gp_Pnt to = reached.size() == 3
+                          ? gp_Pnt(reached.at(0).toDouble(), reached.at(1).toDouble(), reached.at(2).toDouble())
+                          : state.target;
     qDebug().noquote() << QStringLiteral("Dragged %1 to (%2, %3, %4)%5")
-                              .arg(state.name, rounded(state.target.X()), rounded(state.target.Y()),
-                                   rounded(state.target.Z()),
+                              .arg(state.name, rounded(to.X()), rounded(to.Y()), rounded(to.Z()),
                                    values.isEmpty() ? QString() : QStringLiteral(": ") + values.join(QStringLiteral(", ")));
     const QJsonObject contact = result.value(QStringLiteral("contact")).toObject();
     if (!contact.isEmpty()) {

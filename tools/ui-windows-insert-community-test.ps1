@@ -6,11 +6,11 @@
 # tools/ui-scripts/insert-community.mitcad-ui against the stand-in for the
 # service that mitcad-cli serves (cloud test-server --scenario community),
 # with fresh preferences (MitCad Cloud off) and curl.exe as the browser of
-# the sign-in: no MitCad Cloud tab while off; Turn on MitCad Cloud; Insert
-# from Community with the published projects only, Show drafts, the search;
-# Insert inserts the part linked with its license and attribution in its
-# properties, as one undo step; again from the cache; Sign Out takes the
-# tab away.
+# the sign-in: no Community source while off; Turn on MitCad Cloud; Insert
+# from Community in its own window with the published projects only, Show
+# drafts, the search; Insert inserts the part linked with its license and
+# attribution in its properties, as one undo step; again from the cache;
+# Sign Out takes the Community source away.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-insert-community-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -49,7 +49,7 @@ try {
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "the shared Insert from Community steps failed (exit code $exitCode)"
   }
-  Ui-ExpectLog 'Library browser views: Installed | Community | Favorites | MitCad Cloud' 'the MitCad Cloud tab once MitCad Cloud is on'
+  Ui-ExpectLog 'Insert from Community button: Insert (off)' 'its own window, Insert off until a card is chosen'
   Ui-ExpectLog 'Insert from Community cards: 5 of 5 ' 'the five published projects as cards'
   Ui-ExpectLog 'Desk organizer (draft)' 'Show drafts lists the draft, marked'
   Ui-ExpectLog 'Insert from Community details: p4 Hex key holder; license MIT; insert' 'the details with Insert'

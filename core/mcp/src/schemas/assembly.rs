@@ -363,7 +363,8 @@ fn components(name: &str) -> Option<Value> {
                 "base": text("The folder of a relative path (refused through MCP)"),
                 "copy_into_project": flag(false, "A design file copied into the project first (refused through MCP)"),
                 "parts": {"type": "object", "description": "Chosen parts of a linked design file (refused through MCP)"},
-                "config": text("The configuration row of a linked design file (path) to start from (refused through MCP); a library's row is library.config")
+                "config": text("The configuration row of a linked design file (path) to start from (refused through MCP); a library's row is library.config"),
+                "show_origins": {"type": "boolean", "description": "The new component's origin and joint origins shown; left out: hidden for a library's component, shown for a design file's"}
             },
             "required": [],
             "examples": [

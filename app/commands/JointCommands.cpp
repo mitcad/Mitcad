@@ -23,6 +23,7 @@
 #include <QJsonDocument>
 #include <QKeySequence>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 #include <QtLogging>
 
@@ -1955,8 +1956,38 @@ std::optional<QJsonObject> mountOf(const CommandState& state, QString& error) {
     } else if (height > 0.0) {
       mount.insert(QStringLiteral("height"), height);
     }
+    // A grid's system and the systems a foot fits (mitcad#3997): names, or
+    // a text parameter of the design (System), which the model follows.
+    if (grid) {
+      const QString system = state.text(QStringLiteral("mount_system")).trimmed();
+      if (!system.isEmpty()) {
+        mount.insert(QStringLiteral("system"), system);
+      }
+    } else {
+      QJsonArray systems;
+      for (const QString& one : state.text(QStringLiteral("mount_systems")).split(QLatin1Char(','))) {
+        if (!one.trimmed().isEmpty()) {
+          systems.append(one.trimmed());
+        }
+      }
+      if (!systems.isEmpty()) {
+        mount.insert(QStringLiteral("systems"), systems);
+      }
+    }
   }
   return mount;
+}
+
+// A mount frame's system as the panel shows it (mitcad#3997): a name as
+// it is; a text of the parameters (`{"param": ...}`) as loadValue shows a
+// value: the frame's own parameter (an expression, `System & ' Heavy'`)
+// as its expression, a parameter it borrows (`System`) by name, so that
+// OK sends the expression again and no parameter is made for it.
+QString systemText(const QJsonValue& value, const QJsonObject& feature, const CommandContext& context) {
+  if (value.isObject()) {
+    return context.valueText(value.toObject().value(QStringLiteral("param")), str(feature, "uid"));
+  }
+  return value.toString();
 }
 
 } // namespace
@@ -2023,6 +2054,15 @@ CommandDef jointOriginCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"grid"}); }),
       valueInput(QStringLiteral("foot_height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("The component's height above its foot when its size gives a wrong one; 0: from its size"))
+          .withVisible([](const CommandState& state) { return mountKindIs(state, {"foot"}); }),
+      // A grid's system and the systems a foot fits (mitcad#3997).
+      textInput(QStringLiteral("mount_system"), QObject::tr("System"), QString())
+          .withTooltip(QObject::tr("The grid's system: a name (openGrid Lite) or a design's text parameter; "
+                                   "empty: any foot fits"))
+          .withVisible([](const CommandState& state) { return mountKindIs(state, {"grid"}); }),
+      textInput(QStringLiteral("mount_systems"), QObject::tr("Systems"), QString())
+          .withTooltip(QObject::tr("The grid systems the foot fits, separated by commas (openGrid, openGrid Heavy); "
+                                   "empty: any grid"))
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"foot"}); }),
       hidden(QStringLiteral("component")),
       hidden(QStringLiteral("override")),
@@ -2116,6 +2156,13 @@ CommandDef jointOriginCommand(const CommandContext& context) {
       } else if (height.isString()) {
         loadValue(state, heightId, height, feature, context);
       }
+      // A grid's system, a foot's systems (mitcad#3997).
+      state.setText(QStringLiteral("mount_system"), systemText(mount.value(QStringLiteral("system")), feature, context));
+      QStringList systems;
+      for (const QJsonValue& one : mount.value(QStringLiteral("systems")).toArray()) {
+        systems << systemText(one, feature, context);
+      }
+      state.setText(QStringLiteral("mount_systems"), systems.join(QStringLiteral(", ")));
     }
   };
 
@@ -2197,6 +2244,18 @@ CommandDef rigidGroupCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext& context) {
     const QString component = jointComponent(state, context);
     const QStringList paths = placingPaths(component, context);
+    // The Flexible placements, by their paths from the root (mitcad#4009).
+    QSet<QString> flexible;
+    eachOccurrence(context, [&flexible](const QJsonObject& node, const QString& at) {
+      if (node.value(QStringLiteral("flexible")).toBool(false)) {
+        flexible.insert(at);
+      }
+    });
+    // Each pick's member: its path from the component down through the
+    // Flexible placements it lies in (as the model's rigid_group_members).
+    // Each pick keeps its own path (mitcad#4012): picks at different levels
+    // give members the group holds together; a rigid sub-assembly moves
+    // whole.
     QJsonArray occurrences;
     for (const SelectionItem& item : state.items(QStringLiteral("occurrences"))) {
       const auto path = pathFrom(item, paths);
@@ -2204,10 +2263,16 @@ CommandDef rigidGroupCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("Select components inside %1.").arg(componentName(component, context)),
                               QStringLiteral("occurrences"));
       }
-      // The occurrence placed in the component: a sub-assembly moves whole.
-      const QString top = path->section(QLatin1Char('/'), 0, 0);
-      if (!occurrences.contains(top)) {
-        occurrences.append(top);
+      const QStringList levels = path->split(QLatin1Char('/'));
+      const QString prefix = item.occurrence.left(item.occurrence.size() - path->size());
+      qsizetype depth = 0;
+      while (depth + 1 < levels.size() &&
+             flexible.contains(prefix + QStringList(levels.mid(0, depth + 1)).join(QLatin1Char('/')))) {
+        ++depth;
+      }
+      const QString member = QStringList(levels.mid(0, depth + 1)).join(QLatin1Char('/'));
+      if (!occurrences.contains(member)) {
+        occurrences.append(member);
       }
     }
     if (occurrences.size() < 2) {

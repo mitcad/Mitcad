@@ -30,6 +30,9 @@ mod auto_bottom_tests;
 // Machines and Tools…' libraries and tool tables (mitcad#2839).
 #[path = "tool_library_2839_tests.rs"]
 mod tool_library_2839_tests;
+// Standard tool libraries and tool cribs.
+#[path = "standard_tool_library_tests.rs"]
+mod standard_tool_library_tests;
 // Open outlines cut beside the line, away from the part or on its side,
 // with their tangential extension.
 #[path = "open_contour_tests.rs"]
@@ -985,6 +988,9 @@ fn a_recovered_design_takes_what_its_file_has_not_read_from_the_file() {
 
 #[test]
 fn machines_go_to_and_come_from_the_libraries() {
+    let _library = crate::USER_LIBRARY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let user = unique_temp_dir("cam-user-library");
     let project = unique_temp_dir("cam-project");
     set_user_cam_library(Some(user.clone()));
@@ -1038,7 +1044,8 @@ fn machines_go_to_and_come_from_the_libraries() {
                 "examples".to_owned(),
                 "haas-mini-mill-pre-ngc".to_owned(),
                 1
-            )
+            ),
+            ("examples".to_owned(), "tormach-1100m".to_owned(), 1)
         ]
     );
     assert_eq!(library["machines"][1]["in_design"], json!("router"));
@@ -1717,4 +1724,120 @@ fn a_parameter_that_a_cam_value_uses_is_not_deleted() {
         json!({"cmd": "delete_parameter", "name": "depth"}),
     );
     assert_eq!(operations(&doc)[1]["depths"]["bottom"], json!(-3.0));
+}
+
+/// An operation's eye (S4b): kept in the design (written only when off),
+/// one undo step named as a body's eye, no toolpath out of date, and the
+/// program unchanged: a hidden operation still posts.
+#[test]
+fn an_operation_s_eye_is_kept_in_the_design_and_changes_no_program() {
+    let mut doc = machined();
+    command(&mut doc, json!({"cmd": "cam_generate"}));
+    let op = query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0].clone();
+    let id = op["id"].as_u64().unwrap();
+    let name = op["name"].as_str().unwrap().to_owned();
+    assert!(op.get("visible").is_none_or(|v| v == &json!(true)), "{op}");
+    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].clone();
+    assert!(posted.is_string());
+
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"visible": false}}),
+    );
+    assert_eq!(undo_label(&doc), json!(format!("Hide {name}")));
+    assert!(states(&doc).iter().all(|s| s == "up_to_date"));
+    let shown = &query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0];
+    assert_eq!(shown["visible"], json!(false));
+    assert_eq!(
+        query(&doc, json!({"query": "cam_post", "setup": 1}))["text"],
+        posted
+    );
+
+    // Saved and opened again: still hidden, still up to date.
+    let saved = doc.to_json();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        file["cam"]["setups"][0]["operations"][0]["visible"],
+        json!(false)
+    );
+    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    reopened.recompute();
+    assert!(states(&reopened).iter().all(|s| s == "up_to_date"));
+
+    // Shown again: the file no longer says so; undone, hidden again.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"visible": true}}),
+    );
+    assert_eq!(undo_label(&doc), json!(format!("Show {name}")));
+    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    assert!(
+        file["cam"]["setups"][0]["operations"][0]
+            .get("visible")
+            .is_none()
+    );
+    command(&mut doc, json!({"cmd": "undo"}));
+    let shown = &query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][0];
+    assert_eq!(shown["visible"], json!(false));
+}
+
+/// Generate computes only what changed (S4b, the owner's wish of
+/// 8.12.2026: an edited 2D operation must not compute a big 3D toolpath
+/// again): the others' toolpaths stay kept by their fingerprints across
+/// the edit; an undo brings back one kept before; the program is the
+/// same as computed from nothing.
+#[test]
+fn generate_computes_only_the_operations_that_changed() {
+    use mitcad_model::cam::operations_computed_on_this_thread as computed;
+    let mut doc = machined();
+    let before = computed();
+    command(&mut doc, json!({"cmd": "cam_generate"}));
+    assert_eq!(computed() - before, 4, "the four operations");
+    let posted = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].clone();
+    let drawn = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    assert_eq!(
+        computed() - before,
+        4,
+        "Post and drawing after Generate compute nothing"
+    );
+    assert!(drawn.is_object());
+
+    // The pocket's stepover made finer: Generate computes the pocket alone.
+    let pocket =
+        query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][1]["id"].clone();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": pocket, "changes": {"stepover": 0.5}}),
+    );
+    assert_eq!(
+        states(&doc),
+        ["up_to_date", "out_of_date", "up_to_date", "up_to_date"]
+    );
+    let at = computed();
+    command(&mut doc, json!({"cmd": "cam_generate"}));
+    assert_eq!(computed() - at, 1, "only the edited pocket");
+    assert!(states(&doc).iter().all(|s| s == "up_to_date"));
+    let edited = query(&doc, json!({"query": "cam_post", "setup": 1}))["text"].clone();
+    assert_ne!(edited, posted);
+
+    // The same program as a document computing everything from nothing.
+    let fresh = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    let mut fresh = fresh;
+    fresh.recompute();
+    assert_eq!(
+        query(&fresh, json!({"query": "cam_post", "setup": 1}))["text"],
+        edited
+    );
+
+    // Undone twice (the Generate and the edit): the pocket as it was, its
+    // toolpath kept, nothing computed; the first program again.
+    command(&mut doc, json!({"cmd": "undo"}));
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert!(states(&doc).iter().all(|s| s == "up_to_date"));
+    let at = computed();
+    assert_eq!(
+        query(&doc, json!({"query": "cam_post", "setup": 1}))["text"],
+        posted
+    );
+    assert_eq!(computed() - at, 0, "undo brings back what was kept");
 }

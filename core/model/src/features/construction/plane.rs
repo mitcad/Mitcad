@@ -35,7 +35,12 @@
 //! - flange wall (mitcad#1776): the wall frame of the sheet-metal flange
 //!   whose profile sketch lies on the plane, its origin on the bend's
 //!   moving tangent line at the middle of the boundary, x along that line
-//!   and y along the wall.
+//!   and y along the wall;
+//! - lying along a path (mitcad#3981): through the path's point, x along
+//!   its tangent, the normal x × the axis the path turns about in all
+//!   (out of its turn), or the side of a face beside the edge there within
+//!   60 degrees of it (out of the material); normal to a line: through the
+//!   point, the normal along the line, with the default x axis.
 
 use std::collections::BTreeMap;
 
@@ -181,6 +186,24 @@ pub enum PlaneDefinition<P = ParamId> {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reference: Option<GeomRef>,
     },
+    /// Plane Lying Along Path (mitcad#3981): through the path's point at a
+    /// fraction of its length (or a length in mm with `physical`), its x
+    /// axis the path's tangent there, square to the plane the path turns
+    /// in and facing out of the way the path turns in all
+    /// ([`lying_along`]). On a path of a body's edges, a face beside the
+    /// edge at the point whose outward normal lies within 60 degrees of the
+    /// plane's normal decides the side instead: out of the material.
+    LyingAlongPath {
+        path: PathRef,
+        distance: P,
+        #[serde(default, skip_serializing_if = "is_false")]
+        physical: bool,
+    },
+    /// Plane Normal to Line (mitcad#3981): through a point, its normal
+    /// along a line's direction (a construction or origin axis, a straight
+    /// edge or sketch line, a circular edge's or a face of revolution's
+    /// axis, a fixed axis), with the default x axis.
+    NormalToLine { line: GeomRef, point: GeomRef },
 }
 
 impl<P> ConstructionPlaneDef<P> {
@@ -303,6 +326,19 @@ impl<P> ConstructionPlaneDef<P> {
                     .transpose()?,
                 reference: reference.clone(),
             },
+            D::LyingAlongPath {
+                path,
+                distance,
+                physical,
+            } => D::LyingAlongPath {
+                path: path.clone(),
+                distance: f(along_slot(*physical), distance)?,
+                physical: *physical,
+            },
+            D::NormalToLine { line, point } => D::NormalToLine {
+                line: line.clone(),
+                point: point.clone(),
+            },
         };
         Ok(ConstructionPlaneDef {
             definition,
@@ -343,6 +379,8 @@ impl<P> ConstructionPlaneDef<P> {
             D::PerpendicularAtPoint { face, point, .. } => {
                 vec![(face, Want::FaceOrPlane), (point, Want::Point)]
             }
+            D::LyingAlongPath { .. } => Vec::new(),
+            D::NormalToLine { line, point } => vec![(line, Want::Axis), (point, Want::Point)],
         }
     }
 
@@ -357,7 +395,8 @@ impl<P> ConstructionPlaneDef<P> {
     fn path(&self) -> Option<&PathRef> {
         match &self.definition {
             PlaneDefinition::AlongPath { path, .. }
-            | PlaneDefinition::NormalAtPoint { path, .. } => Some(path),
+            | PlaneDefinition::NormalAtPoint { path, .. }
+            | PlaneDefinition::LyingAlongPath { path, .. } => Some(path),
             _ => None,
         }
     }
@@ -523,6 +562,36 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
                 };
                 perpendicular_at(on.point, on.normal, along, angle)?
             }
+            D::LyingAlongPath {
+                path,
+                distance,
+                physical,
+            } => {
+                let value = ctx.param(*distance)?;
+                let at = if *physical {
+                    PathParameter::Length(value)
+                } else {
+                    PathParameter::Fraction(value)
+                };
+                let on = ctx.path_point(path, at)?;
+                limits = path_limits(ctx, path)
+                    .ok()
+                    .map(|limits| limits.standing_at(value, *physical, on.tangent));
+                // A position the path gives no point at is left out.
+                let directions = path_directions(|s| {
+                    ctx.path_point(path, PathParameter::Fraction(s))
+                        .ok()
+                        .map(|p| p.tangent)
+                });
+                let walls = path_walls(ctx, path, on.point);
+                lying_along(on.point, on.tangent, &walls, &directions)?
+            }
+            D::NormalToLine { line, point } => {
+                let line = ctx.axis(line)?;
+                let point = ctx.point(point)?;
+                let normal = unit(line.direction).ok_or("the line has no direction")?;
+                DatumPlane::from_normal(point, normal, None)
+            }
         };
         let plane = if self.flip {
             DatumPlane {
@@ -635,7 +704,8 @@ impl ConstructionPlaneDef {
             } => (Vec::new(), vec![point1, point2, point3]),
             D::EdgeAndPoint { line, point } => (Vec::new(), vec![line, point]),
             D::NormalAtPoint { point, .. } => (Vec::new(), vec![point]),
-            D::AlongPath { .. } => (Vec::new(), Vec::new()),
+            D::AlongPath { .. } | D::LyingAlongPath { .. } => (Vec::new(), Vec::new()),
+            D::NormalToLine { line, point } => (Vec::new(), vec![line, point]),
             D::Fixed { .. } | D::FlangeWall { .. } => return None,
             // Edge-on to the face: over where it cuts the face's body.
             D::PerpendicularAtPoint { face, point, .. } => (Vec::new(), vec![face, point]),
@@ -856,6 +926,177 @@ pub(crate) fn perpendicular_at(
     })
 }
 
+/// How many even steps [`path_directions`] first reads a path at.
+const PATH_STEPS: u32 = 16;
+/// At most this many directions read in all, however many steps are halved.
+const PATH_READS_MAX: usize = 256;
+/// A step narrower than this (a share of the path, 0 to 1) is not halved
+/// again: a corner between two curves stays a corner.
+const PATH_STEP_NARROWEST: f64 = 1e-6;
+
+/// The path's unit directions at steps along it, in order, for
+/// [`lying_along`] (mitcad#3981). `direction_at(s)` is the direction a
+/// share `s` (0 to 1) of the way along; a step where it gives none, or
+/// one of no length, is left out. The path is read at [`PATH_STEPS`] even
+/// steps and at the middle of each; a step that turns a right angle or
+/// more on either side of its middle is halved until neither does (or it
+/// is [`PATH_STEP_NARROWEST`] wide, or [`PATH_READS_MAX`] reads are made),
+/// so that no step's turn is read the wrong way round.
+pub(crate) fn path_directions(mut direction_at: impl FnMut(f64) -> Option<Vec3>) -> Vec<Vec3> {
+    let mut read = |s: f64| direction_at(s).and_then(unit).map(|d| (s, d));
+    let even: Vec<(f64, Vec3)> = (0..=PATH_STEPS)
+        .filter_map(|k| read(f64::from(k) / f64::from(PATH_STEPS)))
+        .collect();
+    let mut reads = PATH_STEPS as usize + 1;
+    let mut directions: Vec<Vec3> = even.first().map(|&(_, d)| d).into_iter().collect();
+    for pair in even.windows(2) {
+        // From `from`, reach each of `ahead` in turn (the last first): a
+        // sharp half is reached through its own middle.
+        let mut from = pair[0];
+        let mut ahead = vec![pair[1]];
+        while let Some(&to) = ahead.last() {
+            let middle = if reads < PATH_READS_MAX && to.0 - from.0 > PATH_STEP_NARROWEST {
+                reads += 1;
+                read(0.5 * (from.0 + to.0))
+            } else {
+                None
+            };
+            if let Some(m) = middle {
+                if dot(from.1, m.1) <= 0.0 || dot(m.1, to.1) <= 0.0 {
+                    ahead.push(m);
+                    continue;
+                }
+                directions.push(m.1);
+            }
+            directions.push(to.1);
+            from = to;
+            ahead.pop();
+        }
+    }
+    directions
+}
+
+/// The plane lying along a path at `origin`, where the path runs along
+/// `tangent` (mitcad#3981): its x axis the tangent, square to the plane
+/// the path turns in, facing out of the way the path turns in all.
+/// `directions` are the path's along it ([`path_directions`]).
+///
+/// The path's plane is square to the turns between neighbouring
+/// directions, each counted the same way round as the widest, so a path
+/// that bends both ways (an S) has one too. On a loop the plane faces out
+/// of the loop; an open path that turns as much each way faces out of its
+/// first bend. Where one of `walls` (the outward normals of the faces the
+/// path runs along at `origin`) lies within 60 degrees of the plane's
+/// normal either way, the plane faces the side the nearest such wall
+/// faces: out of the material, on a hole's rim too.
+pub(crate) fn lying_along(
+    origin: Vec3,
+    tangent: Vec3,
+    walls: &[Vec3],
+    directions: &[Vec3],
+) -> Result<DatumPlane, String> {
+    let tangent = unit(tangent).ok_or("the path has no direction at the point")?;
+    let turns: Vec<(Vec3, f64)> = directions
+        .windows(2)
+        .map(|pair| (cross(pair[0], pair[1]), dot(pair[0], pair[1])))
+        .collect();
+    let widest = turns
+        .iter()
+        .map(|turn| turn.0)
+        .max_by(|a, b| norm(*a).total_cmp(&norm(*b)))
+        .unwrap_or([0.0; 3]);
+    let spanned = turns.iter().fold([0.0; 3], |sum, (turn, _)| {
+        if dot(*turn, widest) < 0.0 {
+            sub(sum, *turn)
+        } else {
+            add(sum, *turn)
+        }
+    });
+    let straight = "a straight path turns in no plane for the plane to lie in";
+    if norm(spanned) <= ANGULAR {
+        return Err(straight.to_owned());
+    }
+    let axis = unit(spanned).ok_or(straight)?;
+    // The path turns counter-clockwise in all about the axis it keeps; a
+    // path that turns as much each way, as its first bend does.
+    let angles: Vec<f64> = turns
+        .iter()
+        .map(|(turn, cos)| dot(*turn, axis).atan2(*cos))
+        .collect();
+    let total: f64 = angles.iter().sum();
+    let sense = if total.abs() <= ANGULAR {
+        angles
+            .iter()
+            .copied()
+            .find(|a| a.abs() > ANGULAR)
+            .unwrap_or(1.0)
+    } else {
+        total
+    };
+    let up = if sense < 0.0 { scale(axis, -1.0) } else { axis };
+    let out = cross(tangent, up);
+    if norm(out) <= ANGULAR {
+        return Err(
+            "the path runs square to the plane it turns in at the point, so no plane lies along it there"
+                .to_owned(),
+        );
+    }
+    let normal = unit(out).ok_or(straight)?;
+    let wall = walls
+        .iter()
+        .filter_map(|w| unit(*w).map(|w| dot(w, normal)))
+        .filter(|cos| cos.abs() >= 0.5)
+        .max_by(|a, b| a.abs().total_cmp(&b.abs()));
+    let normal = match wall {
+        Some(cos) if cos < 0.0 => scale(normal, -1.0),
+        _ => normal,
+    };
+    Ok(DatumPlane {
+        origin,
+        x_axis: tangent,
+        y_axis: cross(normal, tangent),
+    })
+}
+
+/// The outward normals at `at` of the faces beside the edge of a path of
+/// a body's edges that `at` lies on (mitcad#3981): the walls that decide
+/// which side a plane lying along the path faces. None for another path;
+/// a face with no normal there is left out.
+fn path_walls<K: Kernel>(ctx: &mut EvalContext<'_, K>, path: &PathRef, at: Vec3) -> Vec<Vec3> {
+    let PathRef::Edges { body, edges, .. } = path else {
+        return Vec::new();
+    };
+    let mut walls = Vec::new();
+    for edge in edges {
+        if edges.len() > 1 {
+            // The edge `at` lies on: its own path reaches `at`.
+            let single = PathRef::Edges {
+                body: *body,
+                edges: vec![edge.clone()],
+                openings: Vec::new(),
+            };
+            let Ok(on) = ctx.path_point(&single, PathParameter::Near(at)) else {
+                continue;
+            };
+            if norm(sub(on.point, at))
+                > mitcad_model_base::curves::join_tolerance_of([at, on.point])
+            {
+                continue;
+            }
+        }
+        for face in edge.faces() {
+            let reference = GeomRef::Face {
+                body: *body,
+                face: face.clone(),
+            };
+            if let Ok(touch) = ctx.face_point(&reference, at) {
+                walls.push(touch.normal);
+            }
+        }
+    }
+    walls
+}
+
 /// What a plane's frame follows when the plane moves into a component
 /// placed differently (mitcad#3413, Move to Component): the definition is
 /// made again there, in that component's coordinates.
@@ -891,6 +1132,14 @@ impl ConstructionPlaneDef {
                 }
                 _ => Ok(PlaneRebase::Placement),
             },
+            // Its x axis is the path's tangent, its normal from the path.
+            D::LyingAlongPath { path, .. } => match path {
+                PathRef::Line { .. } | PathRef::Helix(_) | PathRef::Fixed(_) => {
+                    Err("it runs along a fixed path")
+                }
+                _ => Ok(PlaneRebase::Inputs),
+            },
+            D::NormalToLine { .. } => Ok(PlaneRebase::Placement),
             D::Tangent { .. } => Err(
                 "it turns about the axis of a curved face, whose sense the component's axes set",
             ),
@@ -940,7 +1189,8 @@ impl ConstructionPlaneDef {
                 references.extend(reference.as_mut());
                 references
             }
-            D::AlongPath { .. } => Vec::new(),
+            D::AlongPath { .. } | D::LyingAlongPath { .. } => Vec::new(),
+            D::NormalToLine { line, point } => vec![line, point],
             D::Fixed {
                 origin,
                 x_axis,

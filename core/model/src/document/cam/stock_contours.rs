@@ -200,6 +200,16 @@ impl<K: Kernel> Document<K> {
                 boss_floor = Some((bottom, *z));
                 bosses.extend(islands);
             } else {
+                let open = ways_in(&outer, &open, method, stock, [flo, fhi], |c| {
+                    stray(
+                        &part,
+                        bottom,
+                        stock,
+                        reach,
+                        &Region::new(c.clone(), islands.clone()),
+                    )
+                    .is_none()
+                });
                 let extended = extend(&outer, &open, method, stock, [flo, fhi])
                     .map_err(|r| refusal_text(sf, r, bottom))?;
                 areas.push(Area {
@@ -237,17 +247,7 @@ impl<K: Kernel> Document<K> {
         // Nothing of the part may stand inside an open area but its islands.
         for area in areas.iter().filter(|a| a.open) {
             let bottom = bottom_of(area.z)?;
-            let region = &area.region;
-            let stray = part.standing(bottom).into_iter().find(|&q| {
-                let near = q[0] > stock[0][0] - reach
-                    && q[0] < stock[1][0] + reach
-                    && q[1] > stock[0][1] - reach
-                    && q[1] < stock[1][1] + reach;
-                near && region.outer.contains(q)
-                    && region.outer.distance_to(q) >= 1e-3
-                    && !region.islands.iter().any(|i| on(i, q))
-            });
-            if let Some(q) = stray {
+            if let Some(q) = stray(&part, bottom, stock, reach, &area.region) {
                 return Err(placed_refusal(
                     sf,
                     "The part stands above the bottom inside the area Stock Contours would \
@@ -259,6 +259,123 @@ impl<K: Kernel> Document<K> {
             }
         }
         Ok(areas)
+    }
+}
+
+/// A place where the part stands above `bottom` inside `region` (not on
+/// its outline or one of its islands), within `reach` of the stock: where
+/// clearing `region` would cut into the part. Its corners first; then
+/// along its edges and at its faces' middles, as a wall can cross the
+/// region with all its corners outside it or on its outline (a channel
+/// as wide as the pocket behind it). Those points may be off the true
+/// faces by the mesh's deviation (a chord of a curved wall is inside its
+/// arc): they count only farther than twice that inside.
+fn stray(
+    part: &Part,
+    bottom: f64,
+    stock: [[f64; 2]; 2],
+    reach: f64,
+    region: &Region,
+) -> Option<[f64; 2]> {
+    let inside = |q: [f64; 2], tolerance: f64| {
+        let near = q[0] > stock[0][0] - reach
+            && q[0] < stock[1][0] + reach
+            && q[1] > stock[0][1] - reach
+            && q[1] < stock[1][1] + reach;
+        near && region.outer.contains(q)
+            && region.outer.distance_to(q) >= tolerance
+            && !region
+                .islands
+                .iter()
+                .any(|i| i.contains(q) || i.distance_to(q) < tolerance)
+    };
+    // The outline's lines stand for curved walls within their tolerance,
+    // and the mesh's points for the faces within its deviation: a point
+    // of a curved wall can be that far inside the outline it bounds.
+    let off_mesh = 2.0 * CAM_SURFACE_DEVIATION + 1e-3;
+    if let Some(q) = part
+        .standing(bottom)
+        .into_iter()
+        .find(|&q| inside(q, off_mesh))
+    {
+        return Some(q);
+    }
+    let (lo, hi) = region.outer.bounds()?;
+    let above = |p: [f64; 3]| {
+        (p[2] > bottom + 1e-4 && inside([p[0], p[1]], off_mesh)).then_some([p[0], p[1]])
+    };
+    for t in &part.triangles {
+        let off = |k: usize| t.iter().all(|p| p[k] < lo[k]) || t.iter().all(|p| p[k] > hi[k]);
+        if t.iter().all(|p| p[2] <= bottom + 1e-4) || off(0) || off(1) {
+            continue;
+        }
+        let middle = [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+        if let Some(q) = above(middle) {
+            return Some(q);
+        }
+        for e in 0..3 {
+            let (a, b) = (t[e], t[(e + 1) % 3]);
+            let steps = ((b[0] - a[0]).hypot(b[1] - a[1]) / 0.5).ceil().max(1.0) as usize;
+            for k in 1..steps {
+                let s = k as f64 / steps as f64;
+                if let Some(q) = above([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * s)) {
+                    return Some(q);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Which stretches of the anticlockwise outline stay open: those of the
+/// open runs that are ways in from outside the stock. A run is one when
+/// it alone can be run out to the far box by `method` and `clear` finds
+/// nothing of the part in the outline it makes. A run that is not (the
+/// part drops away there into a recess or a hole, closed round by the
+/// part) is kept as a wall: the tool stays on this side of it. When no
+/// run is a way in, all stay open, so the outline is refused as before.
+fn ways_in(
+    outer: &Contour,
+    open: &[bool],
+    method: ExtensionMethod,
+    stock: [[f64; 2]; 2],
+    far: [[f64; 2]; 2],
+    clear: impl Fn(&Contour) -> bool,
+) -> Vec<bool> {
+    let n = open.len();
+    let Some(first) = (0..n).find(|&i| !open[i] && open[(i + n - 1) % n]) else {
+        return open.to_vec();
+    };
+    // Each run's stretches, from a wall on.
+    let mut runs: Vec<Vec<usize>> = Vec::new();
+    for k in 0..n {
+        let i = (first + k) % n;
+        if open[i] {
+            if !open[(i + n - 1) % n] {
+                runs.push(Vec::new());
+            }
+            runs.last_mut().expect("a run started").push(i);
+        }
+    }
+    if runs.len() < 2 {
+        return open.to_vec();
+    }
+    let mut kept = vec![false; n];
+    for run in &runs {
+        let mut alone = vec![false; n];
+        for &i in run {
+            alone[i] = true;
+        }
+        if extend(outer, &alone, method, stock, far).is_ok_and(|c| clear(&c)) {
+            for &i in run {
+                kept[i] = true;
+            }
+        }
+    }
+    if kept.iter().any(|&k| k) {
+        kept
+    } else {
+        open.to_vec()
     }
 }
 
@@ -390,8 +507,13 @@ fn extend(
                 (end, [-start[0], -start[1]])
             }
         };
-        for (p, d) in [(pa, da), (pb, db)] {
-            if d[0] * normal[0] + d[1] * normal[1] <= 1e-6 {
+        let (ea, eb) = (to_box(pa, da, far), to_box(pb, db, far));
+        // An extension turned back across the open side runs into the
+        // pocket, unless it never enters it: from an end on the stock's
+        // edge, Closest Boundary runs straight out of the stock whichever
+        // way the open side faces.
+        for (p, d, e) in [(pa, da, ea), (pb, db, eb)] {
+            if d[0] * normal[0] + d[1] * normal[1] <= 1e-6 && enters(outer, p, e) {
                 return Err(Refusal {
                     message: "An end of the open side's extension runs back into the pocket: \
                               try another Extension Method.",
@@ -399,7 +521,6 @@ fn extend(
                 });
             }
         }
-        let (ea, eb) = (to_box(pa, da, far), to_box(pb, db, far));
         // The extensions must not cross the walls.
         for (p, e) in [(pa, ea), (pb, eb)] {
             let steps = (chord(p, e) / 0.25).ceil().max(1.0) as usize;
@@ -440,6 +561,17 @@ fn extend(
         });
     }
     Ok(c)
+}
+
+/// Whether the extension from `p` (on the outline) to `e` passes inside
+/// the outline, past its first tenth of a millimetre.
+fn enters(outer: &Contour, p: [f64; 2], e: [f64; 2]) -> bool {
+    let steps = (chord(p, e) / 0.25).ceil().max(1.0) as usize;
+    (1..=steps).any(|k| {
+        let t = k as f64 / steps as f64;
+        let q = [p[0] + (e[0] - p[0]) * t, p[1] + (e[1] - p[1]) * t];
+        chord(q, p) > 0.1 && outer.contains(q) && outer.distance_to(q) > 1e-3
+    })
 }
 
 /// Why an open pocket's outline cannot be extended, in words, and the
@@ -544,3 +676,7 @@ fn box_corners_between(a: [f64; 2], b: [f64; 2], bx: [[f64; 2]; 2]) -> Vec<[f64;
     corners.sort_by(|x, y| x.0.total_cmp(&y.0));
     corners.into_iter().map(|(_, c)| c).collect()
 }
+
+#[cfg(test)]
+#[path = "stock_contours_tests.rs"]
+mod stock_contours_tests;

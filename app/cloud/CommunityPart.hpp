@@ -2,7 +2,8 @@
 #pragma once
 
 // Insert from Community (mitcad#2360) in the application: the Community's
-// published parts in a tab of Browse Components (CommunityPicker.hpp), a
+// published parts in Insert from Community's window (CommunityPicker.hpp
+// in CommunityInsertDialog.hpp, mitcad#4070), a
 // part fetched into this computer's cache of Community parts by the core's
 // `publication_part` (core/model-api/src/commands.md, "MitCad Cloud: the
 // community") and inserted into the open design as a linked component

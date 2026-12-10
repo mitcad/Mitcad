@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "BrowserPanel.hpp"
 #include "BrowserRows.hpp"
+// The design policy's badge on component rows (mitcad#4042).
+#include "BrowserPolicy.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
@@ -46,6 +48,7 @@
 #include "../framework/Icons.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/NoticeLevel.hpp"
+#include "../view/ViewToolTip.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/ParameterField.hpp"
 #include "../framework/PlaceWatcher.hpp"
@@ -174,6 +177,16 @@ constexpr int kLinkedTipRole = Qt::UserRole + 27;
 // not the formula's value now (empty: it is), for Rename's fx; none on
 // other rows.
 constexpr int kNameFormulaRole = Qt::UserRole + 28;
+// A component's row and the Root row (mitcad#4042): its design policy's
+// badge kind (BrowserPolicy.hpp: hybrid, part, assembly, custom) and the
+// badge's tooltip; none on other rows. Shown while setShowDesignPolicy is
+// on.
+constexpr int kPolicyRole = Qt::UserRole + 29;
+constexpr int kPolicyTipRole = Qt::UserRole + 30;
+// A row whose name is gray (TextHidden) for being construction geometry,
+// not for being hidden (a shown sketch's construction curve, mitcad#4126):
+// true, its icon is not faded as a hidden row's is; else none.
+constexpr int kConstructionGrayRole = Qt::UserRole + 31;
 // Every item data role of the rows, each a number of its own: two features
 // that once shared one (mitcad#1143) misread each other's values, a
 // transparent row's name painted red. A new role goes in this block and in
@@ -183,7 +196,8 @@ constexpr int kRowRoles[] = {kEyeRole,      kRadioRole, kLinkedRole,         kBi
                              kEyeIsolatedRole, kOwnerMarkRole, kComponentColorRole, kEyeParentRole,
                              kEditNameRole, kValuesRole, kOptionsRole, kIsolatedTargetRole, kSketchButtonsRole,
                              kUnselectableRole, kGeometryLinksRole, kAssemblyPoseRole, kLinkedControlRole,
-                             kLinkedTipRole, kNameFormulaRole};
+                             kLinkedTipRole, kNameFormulaRole, kPolicyRole, kPolicyTipRole,
+                             kConstructionGrayRole};
 constexpr bool rowRolesDistinct() {
   for (std::size_t i = 0; i < std::size(kRowRoles); ++i) {
     for (std::size_t j = i + 1; j < std::size(kRowRoles); ++j) {
@@ -226,6 +240,11 @@ BindingsColors bindingsColors(const QPalette& palette) {
 QString bindingsText(int count) { return QStringLiteral("fx %1").arg(count); }
 int bindingsWidth(const QFont& font, int count) {
   return QFontMetrics(bindingsFont(font)).horizontalAdvance(bindingsText(count)) + 10;
+}
+// The design policy's badge (mitcad#4042): the fx badge's font, its word
+// with the fx badge's padding.
+int policyBadgeWidth(const QFont& font, const QString& kind) {
+  return QFontMetrics(bindingsFont(font)).horizontalAdvance(browserPolicyText(kind)) + 10;
 }
 // The Make tab's marker's side (mitcad#1049): half an icon's.
 int makeMarkSide(int iconSide) { return std::max(6, iconSide / 2); }
@@ -395,6 +414,65 @@ void paintIsolatedMarker(QPainter* painter, const QRect& rect, const QColor& ink
   painter->drawPixmap(rect, mark);
 }
 
+// The design policy's badge (mitcad#4042) in `rect`: its word in the fx
+// badge's font, on a pill told apart by more than hue, in the row's text
+// colour: Component (the part preset) solid, the word in the theme's
+// surface (the rows' palette may make its base transparent, as the Rows
+// background does); Assembly outlined; Hybrid a faint fill; Custom a dashed
+// outline.
+void paintPolicyBadge(QPainter* painter, const QStyleOptionViewItem& opt, const QRect& rect, const QString& kind) {
+  const QColor text = opt.palette.color(QPalette::Text);
+  const QRectF pill = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5);
+  const qreal radius = std::min<qreal>(4.0, pill.height() / 2);
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing);
+  QColor word = text;
+  if (kind == QLatin1String("part")) {
+    painter->setPen(QPen(text, 1.0));
+    painter->setBrush(text);
+    // The surface of the theme the text is for: light text, the dark
+    // theme's (Text on Surface is at least 4.5:1 in both).
+    word = themeColor(ColorRole::Surface, text.lightness() >= 128);
+  } else if (kind == QLatin1String("hybrid")) {
+    QColor fill = text;
+    fill.setAlphaF(0.12f);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(fill);
+  } else {
+    QPen outline(text, 1.0);
+    if (kind == QLatin1String("custom")) {
+      outline.setStyle(Qt::DashLine);
+      outline.setDashPattern({2.5, 2.0});
+    }
+    painter->setPen(outline);
+    painter->setBrush(Qt::NoBrush);
+  }
+  painter->drawRoundedRect(pill, radius, radius);
+  painter->setFont(bindingsFont(opt.font));
+  painter->setPen(word);
+  painter->drawText(rect, Qt::AlignCenter, browserPolicyText(kind));
+  painter->restore();
+}
+
+// A component's row (an occurrence's, the Root's) given its design
+// policy's badge and tooltip (mitcad#4042); none when the snapshot has no
+// policy for it.
+void markPolicy(QTreeWidgetItem* item, const DocumentSnapshot::Component* component) {
+  const QString kind =
+      component != nullptr ? browserPolicyKind(component->policyPreset, component->policyKnown) : QString();
+  if (kind.isEmpty()) {
+    item->setData(kName, kPolicyRole, QVariant());
+    item->setData(kName, kPolicyTipRole, QVariant());
+    return;
+  }
+  item->setData(kName, kPolicyRole, kind);
+  item->setData(kName, kPolicyTipRole, browserPolicyTip(kind, component->policyOff));
+}
+
+// The opacity of a faded part of a row: the dimmed light bulb (mitcad#1700)
+// and a hidden row's icon (mitcad#4126, FadedIconEngine).
+constexpr qreal kFadedOpacity = 0.4;
+
 // A light bulb before a row's icon, drawn as one decoration, so that the
 // style lays out and highlights the row as it does any other.
 class EyeIconEngine : public QIconEngine {
@@ -444,7 +522,7 @@ public:
     const QRect eye(left, rect.top(), side, side);
     if (m_dimmed) {
       painter->save();
-      painter->setOpacity(painter->opacity() * 0.4);
+      painter->setOpacity(painter->opacity() * kFadedOpacity);
       m_eye.paint(painter, eye, Qt::AlignCenter, mode, QIcon::Off);
       painter->restore();
     } else {
@@ -635,6 +713,37 @@ private:
   QColor m_base;
 };
 
+// A hidden row's icon (mitcad#4126): the item's icon at kFadedOpacity, so
+// that the row stands apart from a shown one by more than its name's
+// TextHidden, which cannot be dimmer (it keeps 4.5:1, mitcad#1101). Its
+// name is the icon's own.
+class FadedIconEngine : public QIconEngine {
+public:
+  explicit FadedIconEngine(QIcon icon) : m_icon(std::move(icon)) {}
+
+  QString iconName() override { return m_icon.name(); }
+
+  void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override {
+    painter->save();
+    painter->setOpacity(painter->opacity() * kFadedOpacity);
+    m_icon.paint(painter, rect, Qt::AlignCenter, mode, state);
+    painter->restore();
+  }
+
+  QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override {
+    QPixmap pixmap(size);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    paint(&painter, QRect(QPoint(), size), mode, state);
+    return pixmap;
+  }
+
+  QIconEngine* clone() const override { return new FadedIconEngine(m_icon); }
+
+private:
+  QIcon m_icon;
+};
+
 // Draws a row: the style's item with the light bulb in its decoration,
 // and the radio button right after the name, whose text is elided early
 // enough to leave room for it. Either of the two may be in a column at the
@@ -658,6 +767,9 @@ public:
     // empty on a row whose light bulb leads in its place (Classic).
     QRect icon;
     QRect fx;    // the fx badge of a bound row (mitcad#862; empty without one)
+    // The design policy's badge (mitcad#4042; empty without one or while it
+    // is not shown).
+    QRect policy;
     QRect make;  // the Make tab's marker (mitcad#1049; empty without one)
     // The geometry link marker (mitcad#3288; empty without one).
     QRect links;
@@ -695,6 +807,10 @@ public:
   }
   bool anyRight() const { return m_activateRight || m_eyeRight; }
 
+  // A hidden row's icon faded (mitcad#4126): on for the Browser's own tree,
+  // off for the trees that borrow its painting (installDelegate).
+  void setFadeHidden(bool fade) { m_fadeHidden = fade; }
+
   // The rows' spacing (mitcad#2513): the height SidebarDelegate and
   // PanelDelegate give a row; Standard, the default, as it always was.
   void setSpacing(BrowserRowSpacing spacing) { m_spacing = spacing; }
@@ -717,6 +833,10 @@ public:
   // General has them; off, the default, the rows as before.
   void setSketchButtons(bool on) { m_sketchButtons = on; }
   bool sketchButtons() const { return m_sketchButtons; }
+  // The design policy's badges (mitcad#4042): on while Preferences >
+  // General has them; off, the default, the rows as before.
+  void setShowPolicy(bool on) { m_showPolicy = on; }
+  bool showPolicy() const { return m_showPolicy; }
   // The sketch button under the pointer (its row and place in Parts::
   // sketches; -1: none), on a faint box as a button.
   void setSketchHover(const QModelIndex& index, int button) {
@@ -893,6 +1013,13 @@ public:
                             : opt.state & QStyle::State_Selected ? QIcon::Selected
                                                                      : QIcon::Normal);
     }
+    // The design policy's badge (mitcad#4042): the fx badge's pill and
+    // font, told apart by more than hue: Component (the part preset) a
+    // solid dark pill, Assembly an outlined one, Hybrid a faint fill,
+    // Custom a dashed outline.
+    if (!editing(index) && !at.policy.isEmpty()) {
+      paintPolicyBadge(painter, opt, at.policy, index.data(kPolicyRole).toString());
+    }
     // The eye in the right column (mitcad#2223): the same bulb as in the
     // decoration, alone; under a rename editor it waits, as the radio does.
     if (m_eyeRight && !editing(index) && !at.eye.isEmpty()) {
@@ -1001,6 +1128,9 @@ public:
     if (const int count = index.data(kBindingsRole).toInt(); count > 0) {
       size.rwidth() += kGap + bindingsWidth(option.font, count);
     }
+    if (const QString kind = m_showPolicy ? index.data(kPolicyRole).toString() : QString(); !kind.isEmpty()) {
+      size.rwidth() += kGap + policyBadgeWidth(option.font, kind); // mitcad#4042
+    }
     if (!index.data(kMakeRole).toString().isEmpty()) {
       size.rwidth() += kGap + makeMarkSide(option.decorationSize.height());
     }
@@ -1048,6 +1178,8 @@ public:
         if (tip.isEmpty()) {
           tip = BrowserPanel::tr("Activate");
         }
+      } else if (at.policy.contains(event->pos())) {
+        tip = index.data(kPolicyTipRole).toString(); // mitcad#4042
       } else if (at.make.contains(event->pos())) {
         tip = index.data(kMakeRole).toString(); // mitcad#1049
       } else if (at.links.contains(event->pos())) {
@@ -1072,7 +1204,10 @@ public:
         tip = elidedTip(index.data(Qt::DisplayRole).toString(), index.data(Qt::ToolTipRole).toString());
       }
       if (!tip.isEmpty()) {
-        QToolTip::showText(event->globalPos(), tip, view);
+        // Kept on the row (the viewport's pixels, where the moves go), and
+        // never in the way of a click on the next row (mitcad#4105): the
+        // 3D view's tips' helper.
+        showViewToolTip(event->globalPos(), tip, view->viewport(), option.rect);
         return true;
       }
     }
@@ -1116,6 +1251,17 @@ protected:
     if (index.data(kSharedRole).toInt() > 1) {
       option->icon = QIcon(new SharedIconEngine(option->icon, accentColor(option->palette),
                                                 option->palette.color(QPalette::Base)));
+    }
+    // A hidden row's icon (mitcad#4126): faded, as the dimmed light bulb,
+    // besides its name's TextHidden; a rolled-back or suppressed feature's
+    // row, gray as the hidden ones, too. Not the light bulb, which keeps its
+    // own state, and not a construction curve's icon, gray for what it is.
+    // The Browser's tree only: the History list's rows (installDelegate) as
+    // they were.
+    if (const QVariant role = index.data(kTextRole);
+        m_fadeHidden && !option->icon.isNull() && index.column() == kName && role.isValid() &&
+        role.toInt() == static_cast<int>(ColorRole::TextHidden) && !index.data(kConstructionGrayRole).toBool()) {
+      option->icon = QIcon(new FadedIconEngine(option->icon));
     }
     // The light bulb before the icon, as one decoration; in the right
     // column (mitcad#2223) paint() draws it alone and the icon stays as is.
@@ -1256,11 +1402,16 @@ private:
     }
     const int bound = index.data(kBindingsRole).toInt();
     const int badge = bound > 0 ? bindingsWidth(opt.font, bound) : 0;
+    // The design policy's badge (mitcad#4042), right after the name and its
+    // Classic radio button.
+    const QString policyKind = m_showPolicy ? index.data(kPolicyRole).toString() : QString();
+    const int policy = policyKind.isEmpty() ? 0 : policyBadgeWidth(opt.font, policyKind);
     const int mark = index.data(kMakeRole).toString().isEmpty() ? 0 : makeMarkSide(side);
     const int gear = index.data(kOptionsRole).toBool() ? side : 0; // mitcad#2778
     // mitcad#3288
     const int chain = index.data(kGeometryLinksRole).toString().isEmpty() ? 0 : linkMarkSide(side);
     int room = qMax(0, textWidth - 2 * margin - (radioAfterName ? kGap + side : 0) - (badge > 0 ? kGap + badge : 0) -
+                           (policy > 0 ? kGap + policy : 0) -
                            (mark > 0 ? kGap + mark : 0) - (chain > 0 ? kGap + chain : 0) -
                            (gear > 0 ? kGap + gear : 0));
     // A feature row's sketch buttons (mitcad#3199), after its other parts:
@@ -1292,6 +1443,11 @@ private:
                           side, side);
     }
     int right = radioAfterName ? parts.radio.right() : parts.name.right();
+    if (policy > 0) {
+      const int height = std::min(opt.rect.height() - 4, QFontMetrics(bindingsFont(opt.font)).height() + 3);
+      parts.policy = QRect(right + 1 + kGap, opt.rect.top() + (opt.rect.height() - height) / 2, policy, height);
+      right = parts.policy.right();
+    }
     if (mark > 0) {
       parts.make = QRect(right + 1 + kGap, opt.rect.top() + (opt.rect.height() - mark) / 2, mark, mark);
       right = parts.make.right();
@@ -1355,6 +1511,8 @@ private:
   QPersistentModelIndex m_dropName;                          // mitcad#3194
   QColor m_dropNameColor;
   bool m_sketchButtons = false;                              // mitcad#3199
+  bool m_showPolicy = false;                                 // mitcad#4042
+  bool m_fadeHidden = false;                                 // mitcad#4126
   QPersistentModelIndex m_sketchHover;
   int m_sketchHoverAt = -1;
   std::function<void(const QModelIndex&)> m_nameFormula; // mitcad#3861
@@ -1714,6 +1872,8 @@ public:
         m_delegate(chromeStyle() == ChromeStyle::Floating ? static_cast<BrowserDelegate*>(new SidebarDelegate(this))
                                                           : static_cast<BrowserDelegate*>(new PanelDelegate(this))) {
     setItemDelegate(m_delegate);
+    // A hidden row's icon faded (mitcad#4126).
+    m_delegate->setFadeHidden(true);
     if (chromeStyle() == ChromeStyle::Floating) {
       m_sidebar = static_cast<SidebarDelegate*>(m_delegate);
     }
@@ -1822,6 +1982,16 @@ public:
     return (selectionModel() != nullptr && selectionModel()->isSelected(index)) || m_delegate->isMenuRow(index);
   }
   bool shownSelected(QTreeWidgetItem* item) const { return shownSelected(indexFromItem(item, kName)); }
+  // The design policy's badges (mitcad#4042): the rows laid out and painted
+  // again with them or without them.
+  void setShowPolicy(bool on) {
+    if (on == m_delegate->showPolicy()) {
+      return;
+    }
+    m_delegate->setShowPolicy(on);
+    scheduleDelayedItemsLayout(); // the rows' size hints changed
+    viewport()->update();
+  }
   // The feature rows' sketch buttons (mitcad#3199): the rows laid out and
   // painted again with them or without them.
   void setSketchButtons(bool on) {
@@ -2450,7 +2620,10 @@ private:
   // as the timeline's band.
   void paintComponentBar(QPainter* painter, const QModelIndex& index) const {
     const QVariant barColour = index.data(kComponentColorRole);
-    if (!barColour.isValid()) {
+    // None chosen in Component colors (mitcad#4122): no bars; the role keeps
+    // the colour for the active component's tint and for the palette that
+    // comes after it.
+    if (!barColour.isValid() || !componentColorsShown()) {
       return;
     }
     // One painting for the Browser and the History list (mitcad#2427).
@@ -2989,6 +3162,38 @@ void BrowserPanel::setHighlightActive(bool on) {
                             .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
 }
 
+void BrowserPanel::setShowDesignPolicy(bool on) {
+  if (on == m_showDesignPolicy) {
+    return;
+  }
+  m_showDesignPolicy = on;
+  m_tree->setShowPolicy(on);
+  qDebug().noquote() << QStringLiteral("Browser design policy %1")
+                            .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  // The Rows background's boxes and the card's width follow, and the
+  // places are logged again.
+  queueRowsRegion();
+  TestSync::singleShot(0, this, [this] { logLayout(); });
+}
+
+QString BrowserPanel::policyBadge(const QString& path) const {
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if (nodeOf(*it).path == path) {
+      return m_showDesignPolicy ? browserPolicyText((*it)->data(kName, kPolicyRole).toString()) : QString();
+    }
+  }
+  return QString();
+}
+
+QString BrowserPanel::policyTip(const QString& path) const {
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if (nodeOf(*it).path == path) {
+      return (*it)->data(kName, kPolicyTipRole).toString();
+    }
+  }
+  return QString();
+}
+
 void BrowserPanel::setSketchButtons(bool on, SketchButtonClick click) {
   if (on == m_sketchButtons && click == m_sketchButtonClick) {
     return;
@@ -3212,6 +3417,7 @@ BrowserPanel::RowPlaces BrowserPanel::rowPlaces(const QString& path) const {
     found.elided = parts.elided;
     found.sketches = parts.sketches; // mitcad#3199
     found.sketchList = parts.sketchList;
+    found.policy = parts.policy; // mitcad#4042
     break;
   }
   return found;
@@ -3608,9 +3814,13 @@ void BrowserPanel::addCurveRows(QTreeWidgetItem* sketchRow) {
     const QString tip = curve.construction ? tr("%1 of %2, construction: click to pick it").arg(curve.name, sketch.name)
                                            : tr("%1 of %2: click to pick it").arg(curve.name, sketch.name);
     QTreeWidgetItem* row = addRow(sketchRow, node, curve.icon, tip);
-    // Gray as its sketch's row is (hidden, failed), or as construction.
+    // Gray as its sketch's row is (hidden, failed), or as construction;
+    // only the hidden one's icon faded (mitcad#4126).
     if (dimmed || curve.construction) {
       setNameRole(row, ColorRole::TextHidden);
+    }
+    if (!dimmed && curve.construction) {
+      row->setData(kName, kConstructionGrayRole, true);
     }
   }
 }
@@ -4550,7 +4760,12 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     node.component = component;
     node.featureType = feature->type;
     node.name = feature->name;
-    node.visible = origin ? snapshot.isShown(feature->uid) : true;
+    // A joint origin's eye is off too while its component's origins are
+    // hidden for it alone (mitcad#3997: a library component's mount
+    // frames); turned on, it shows them (BrowserController::toggleVisibility).
+    node.visible = origin ? snapshot.isShown(feature->uid) &&
+                                snapshot.folderShown(component, DocumentSnapshot::Folder::Origins)
+                          : true;
     node.hasEye = origin;
     const bool failed = feature->status == QStringLiteral("error");
     QTreeWidgetItem* row = addRow(jointRows, node, featureIcon(feature->type),
@@ -5448,6 +5663,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     }
     item->setData(kName, kRadioRole, snapshot.activeComponent == occurrence.component);
     markLinkedControl(item, occurrence.component); // mitcad#3617
+    markPolicy(item, def);                         // mitcad#4042
     // A configurable component's gear (mitcad#2778): on the rows whose
     // menu offers Edit Options… (a library part, a linked design).
     if (def != nullptr && (def->library || def->linked)) {
@@ -5577,6 +5793,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   m_hiddenParents.clear();
   place(rootItem, snapshot.occurrences, true, QString(), rootNode.uid);
   rootItem->setData(kName, kRadioRole, snapshot.activeComponent == rootNode.uid);
+  markPolicy(rootItem, snapshot.component(rootNode.uid)); // mitcad#4042
 
   // The analyses kept in the document (mitcad#41), one shown at a time.
   m_analysisRows.clear();
@@ -5753,6 +5970,9 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     // UI tests (mitcad#2891): "Browser CAM error rows: Root/CAM/B2/P1
     // (P1: Generate could not compute it: …)", or none.
     QStringList errorRows;
+    // The setups marked for a changed crib, for the UI tests: "Browser CAM
+    // crib changed: Setup 1 (T3)", or none.
+    QStringList cribLogged;
     const auto logError = [&](QTreeWidgetItem* item) {
       errorRows << QStringLiteral("%1 (%2)").arg(m_nodes.value(item).path, item->toolTip(kName));
     };
@@ -5773,13 +5993,34 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       const QString error = mitcad::modelMessage(
           setupError.isString() ? setupError.toString()
                                 : setup.value(QStringLiteral("work")).toObject().value(QStringLiteral("error")).toString());
-      const QString tooltip = !error.isEmpty()
-                                  ? QStringLiteral("%1: %2").arg(row.name, error)
-                                  : tr("%1: %n operation(s)", nullptr, static_cast<int>(operations.size())).arg(row.name);
+      // Tools its operations cut with whose machine's crib now has other
+      // values (Tool Library…, "crib changed"): the setup and those
+      // operations in the warning's color until Update Tools from Crib….
+      const QList<int> cribChanged =
+          snapshot.camCribChanged.value(setup.value(QStringLiteral("machine")).toString());
+      QStringList changedUsed;
+      for (const QJsonValue& op : operations) {
+        const int tool = op.toObject().value(QStringLiteral("tool")).toInt();
+        const QString word = QStringLiteral("T%1").arg(tool);
+        if (cribChanged.contains(tool) && !changedUsed.contains(word)) {
+          changedUsed << word;
+        }
+      }
+      QString tooltip = !error.isEmpty()
+                            ? QStringLiteral("%1: %2").arg(row.name, error)
+                            : tr("%1: %n operation(s)", nullptr, static_cast<int>(operations.size())).arg(row.name);
+      if (!changedUsed.isEmpty()) {
+        tooltip += QStringLiteral("\n") + tr("The machine's crib has other values for %1: Update Tools from Crib… "
+                                             "in its menu shows them; the toolpaths change only then.")
+                                              .arg(changedUsed.join(QStringLiteral(", ")));
+        cribLogged << QStringLiteral("%1 (%2)").arg(row.name, changedUsed.join(QLatin1Char(' ')));
+      }
       QTreeWidgetItem* setupItem = addRow(cam, row, QStringLiteral("cnc-setup"), tooltip);
       if (!error.isEmpty()) {
         setNameRole(setupItem, ColorRole::ErrorText);
         logError(setupItem);
+      } else if (!changedUsed.isEmpty()) {
+        setNameRole(setupItem, ColorRole::WarningText);
       } else if (!row.visible) {
         setNameRole(setupItem, ColorRole::TextHidden);
       }
@@ -5819,6 +6060,9 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         op.name = operation.value(QStringLiteral("name")).toString();
         op.camSetup = row.uid;
         op.camState = operation.value(QStringLiteral("state")).toString();
+        // Its eye (S4b): its toolpath drawn or not, as its setup's.
+        op.hasEye = true;
+        op.visible = operation.value(QStringLiteral("visible")).toBool(true);
         const bool suppressed = op.camState == QStringLiteral("suppressed");
         // An operation the last Generate could not compute, while its
         // inputs are as they were then (mitcad#2841): red, the model's
@@ -5840,18 +6084,31 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         // main spindle after the sub-spindle's): red, the problem in words
         // in its tooltip.
         const QString problem = mitcad::modelMessage(operation.value(QStringLiteral("problem")).toString());
-        QTreeWidgetItem* opItem = addRow(setupItem, op, icon,
-                                         QStringLiteral("%1: %2").arg(op.name, problem.isEmpty() ? words : problem));
+        const int opTool = operation.value(QStringLiteral("tool")).toInt();
+        const bool toolChanged = cribChanged.contains(opTool);
+        QString opTip = QStringLiteral("%1: %2").arg(op.name, problem.isEmpty() ? words : problem);
+        if (toolChanged) {
+          opTip += QStringLiteral("\n") + tr("Its tool T%1 has other values in the machine's crib: Update Tools "
+                                             "from Crib… on its setup.")
+                                              .arg(opTool);
+        }
+        QTreeWidgetItem* opItem = addRow(setupItem, op, icon, opTip);
         if (suppressed) {
           setNameRole(opItem, ColorRole::TextHidden);
         } else if (!problem.isEmpty() || failed) {
           setNameRole(opItem, ColorRole::ErrorText);
           logError(opItem);
+        } else if (toolChanged) {
+          setNameRole(opItem, ColorRole::WarningText);
+        } else if (!op.visible || !row.visible) {
+          // Hidden, or its setup hidden: greyed as a hidden body.
+          setNameRole(opItem, ColorRole::TextHidden);
         }
         const QString reason = !problem.isEmpty() ? operation.value(QStringLiteral("problem")).toString()
                                                   : operation.value(QStringLiteral("error")).toString();
-        states << (reason.isEmpty() ? QStringLiteral("%1 %2").arg(op.name, op.camState)
-                                    : QStringLiteral("%1 %2 (%3)").arg(op.name, op.camState, reason));
+        const QString shownState = op.visible ? op.camState : op.camState + QStringLiteral(" hidden");
+        states << (reason.isEmpty() ? QStringLiteral("%1 %2").arg(op.name, shownState)
+                                    : QStringLiteral("%1 %2 (%3)").arg(op.name, shownState, reason));
         addManual(at + 1);
       }
       logged << QStringLiteral("%1 [%2]").arg(row.name, states.join(QStringLiteral(", ")));
@@ -5902,6 +6159,12 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     if (errorsLine != m_loggedCamErrors) {
       m_loggedCamErrors = errorsLine;
       qDebug().noquote() << errorsLine;
+    }
+    const QString cribLine = QStringLiteral("Browser CAM crib changed: %1")
+                                 .arg(cribLogged.isEmpty() ? QStringLiteral("none") : cribLogged.join(QStringLiteral(", ")));
+    if (cribLine != m_loggedCamCrib) {
+      m_loggedCamCrib = cribLine;
+      qDebug().noquote() << cribLine;
     }
   }
 
@@ -6515,14 +6778,16 @@ void BrowserPanel::logRowColours() {
 
 void BrowserPanel::logComponentColors() {
   // In the tree's order: the component and occurrence rows and the body
-  // rows, each with its bar's colour.
+  // rows, each with its bar's colour ("none" for every row while None is
+  // chosen in Component colors, mitcad#4122: no bar is drawn).
   QStringList rows;
+  const bool shown = componentColorsShown();
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     const BrowserNode node = m_nodes.value(*it);
     if (node.type != BrowserNode::Type::Component && node.type != BrowserNode::Type::Body) {
       continue;
     }
-    const QColor bar = (*it)->data(kName, kComponentColorRole).value<QColor>();
+    const QColor bar = shown ? (*it)->data(kName, kComponentColorRole).value<QColor>() : QColor();
     rows << QStringLiteral("%1 %2").arg(node.path, bar.isValid() ? bar.name() : QStringLiteral("none"));
   }
   const QString line = QStringLiteral("Browser colors: %1")

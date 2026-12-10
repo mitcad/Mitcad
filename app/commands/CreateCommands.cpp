@@ -71,6 +71,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // Composite Curve (mitcad#3866): its place is the layout's (the Curves
   // submenu, after Blend Curve).
   registry.add(compositeCurveCommand(context));
+  // Print Regions (mitcad#3837): its place is the layout's (3D Print's
+  // Prepare group, after Split for Print Bed).
+  registry.add(printRegionsCommand(context));
 }
 
 } // namespace mitcad

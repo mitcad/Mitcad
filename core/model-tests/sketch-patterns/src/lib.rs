@@ -28,3 +28,6 @@ mod sketch_circular_pattern_2693_tests;
 // The sketch Rectangular Pattern's Guide Curve and Size Increment
 // (mitcad#3525).
 mod sketch_pattern_guide_3525_tests;
+// The sketch Rectangular Pattern's Distance Type: Extent and Fit to
+// Extent (mitcad#3957).
+mod sketch_pattern_fit_3957_tests;

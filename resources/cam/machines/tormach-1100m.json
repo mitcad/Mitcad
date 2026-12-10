@@ -1,0 +1,31 @@
+{
+  "format": "mitcad-cam-machine",
+  "version": 1,
+  "id": "tormach-1100m",
+  "machine": {
+    "name": "Tormach 1100M",
+    "controller": "linuxcnc",
+    "travel": {
+      "min": [-457.2, -279.4, -412.75],
+      "max": [0.0, 0.0, 0.0]
+    },
+    "spindle": {
+      "min_rpm": 70.0,
+      "max_rpm": 7500.0,
+      "spin_up_seconds": 2.0,
+      "nose_diameter": 100.0,
+      "nose_length": 100.0,
+      "power_kw": 1.49
+    },
+    "max_feed": 2794.0,
+    "rapid_feed": 2794.0,
+    "rigidity": "small",
+    "zones": [],
+    "tool_changer": {
+      "kind": "manual"
+    }
+  },
+  "tools": {
+    "tools": []
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "format": "solidcraft/63",
+  "name": "Sketch offset band",
+  "units": "mm",
+  "params": [
+    {"name": "wall", "expr": "3 mm", "unit": "mm"},
+    {"name": "d1", "expr": "10", "unit": "mm", "model": true},
+    {"name": "d2", "expr": "wall", "unit": "mm", "model": true}
+  ],
+  "features": [
+    {
+      "id": 1, "name": "Sketch1", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "c1", "pos": [0.0, 0.0]},
+          {"id": "c2", "pos": [40.0, 0.0]},
+          {"id": "p3", "pos": [0.0, -10.0]},
+          {"id": "p4", "pos": [40.0, -10.0]},
+          {"id": "p5", "pos": [40.0, 10.0]},
+          {"id": "p6", "pos": [0.0, 10.0]},
+          {"id": "p7", "pos": [0.0, -13.0], "fixed": true},
+          {"id": "p8", "pos": [40.0, -13.0], "fixed": true},
+          {"id": "p9", "pos": [40.0, 13.0], "fixed": true},
+          {"id": "p10", "pos": [0.0, 13.0], "fixed": true}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 3, "b": 4},
+          {"id": "a2", "type": "arc", "c": 2, "a": 4, "b": 5},
+          {"id": "l3", "type": "line", "a": 5, "b": 6},
+          {"id": "a4", "type": "arc", "c": 1, "a": 6, "b": 3},
+          {"id": "l5", "type": "line", "a": 7, "b": 8},
+          {"id": "a6", "type": "arc", "c": 2, "a": 8, "b": 9},
+          {"id": "l7", "type": "line", "a": 9, "b": 10},
+          {"id": "a8", "type": "arc", "c": 1, "a": 10, "b": 7}
+        ],
+        "constraints": [
+          {"id": "k1", "type": "coincident", "p": 0, "q": 1},
+          {"id": "k2", "type": "horizontal", "l": 0},
+          {"id": "k3", "type": "parallel", "a": 0, "b": 4},
+          {"id": "k4", "type": "parallel", "a": 2, "b": 6},
+          {"id": "k5", "type": "radius", "c": 1, "value": 10.0, "param": "d1"},
+          {"id": "k6", "type": "offset_distance", "output": "l5", "value": 3.0, "reverse": true, "param": "d2"}
+        ],
+        "offsets": [
+          {"sources": [["l1", true], ["a2", true], ["l3", true], ["a4", true]],
+           "outputs": ["l5", "a6", "l7", "a8"], "distance": -3.0, "closed": true,
+           "topology": {"version": 1, "id": "o20", "roles": [
+             {"output": "l5", "kind": "line", "start": "p7", "end": "p8", "retired": false},
+             {"output": "a6", "kind": "arc", "start": "p8", "end": "p9", "retired": false},
+             {"output": "l7", "kind": "line", "start": "p9", "end": "p10", "retired": false},
+             {"output": "a8", "kind": "arc", "start": "p10", "end": "p7", "retired": false}
+           ]}}
+        ]
+      }
+    },
+    {
+      "id": 2, "name": "Band", "type": "extrude", "body_names": ["Band"],
+      "param_names": ["d3"],
+      "sketch": 1, "profiles": {"type": "offset_boundaries", "associations": ["o20"]},
+      "extent": {"distance": "5 mm", "direction": "positive"},
+      "operation": "new_body"
+    }
+  ],
+  "next_id": 3
+}

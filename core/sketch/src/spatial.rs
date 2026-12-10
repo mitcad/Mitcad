@@ -862,7 +862,8 @@ impl SpatialCurvePoint {
 /// `{"body": "F2.b0", "vertex": "V{...}"}`, `{"body": "F2.b0", "edge":
 /// "E{...}", "at": "middle"}`, `{"body": "F2.b0", "face": "F2:end(r0)"}`,
 /// `{"sketch": "F3", "point": "p2"}`, `{"sketch": "F3", "curve": "c4",
-/// "at": "end"}`, `{"feature": "F5"}`; each with `"link": {"source": "O1",
+/// "at": "end"}`, `{"feature": "F5"}`, `{"datum": "F7"}` (a construction
+/// point, mitcad#3953: a point); each with `"link": {"source": "O1",
 /// "target": ""}` for another component's geometry.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SpatialSource {
@@ -893,6 +894,12 @@ pub enum SpatialSource {
         face: Box<FaceName>,
         link: Option<OccurrenceLink>,
     },
+    /// A construction point (mitcad#3953): a point, which the model finds
+    /// as the feature's datum.
+    Datum {
+        feature: FeatureUid,
+        link: Option<OccurrenceLink>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -917,9 +924,10 @@ struct EdgeSource {
 }
 
 const SOURCE_FORMS: &str = "a source is \"origin\", {\"body\", \"vertex\"}, {\"body\", \"edge\"}, \
-                            {\"body\", \"face\"}, {\"sketch\", \"point\" or \"curve\"} or \
-                            {\"feature\"} (an Intersection Curve), with \"at\" (the start, end \
-                            or middle of a curve) and \"link\" where they apply";
+                            {\"body\", \"face\"}, {\"sketch\", \"point\" or \"curve\"}, \
+                            {\"feature\"} (an Intersection Curve) or {\"datum\"} (a construction \
+                            point), with \"at\" (the start, end or middle of a curve) and \"link\" \
+                            where they apply";
 
 impl Serialize for SpatialSource {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -957,6 +965,10 @@ impl Serialize for SpatialSource {
             Self::Face { body, face, link } => {
                 map.insert("body".to_owned(), text(body));
                 map.insert("face".to_owned(), text(face));
+                (None, link)
+            }
+            Self::Datum { feature, link } => {
+                map.insert("datum".to_owned(), text(feature));
                 (None, link)
             }
         };
@@ -1045,6 +1057,20 @@ impl SpatialSource {
                 .map_err(|e| e.to_string())?;
             return Ok(Self::Curve { feature, at, link });
         }
+        if map.contains_key("datum") {
+            if map.len() != 1 {
+                return Err(SOURCE_FORMS.to_owned());
+            }
+            if at.is_some() {
+                return Err("a construction point is a point: it takes no \"at\"".to_owned());
+            }
+            let feature = map["datum"]
+                .as_str()
+                .ok_or("\"datum\" is a construction point's uid like \"F7\"")?
+                .parse::<FeatureUid>()
+                .map_err(|e| e.to_string())?;
+            return Ok(Self::Datum { feature, link });
+        }
         Err(SOURCE_FORMS.to_owned())
     }
 
@@ -1065,7 +1091,7 @@ impl SpatialSource {
             Self::Sketch { entity, .. } => {
                 features.insert(entity.sketch);
             }
-            Self::Curve { feature, .. } => {
+            Self::Curve { feature, .. } | Self::Datum { feature, .. } => {
                 features.insert(*feature);
             }
             Self::Face { body, face, .. } => {
@@ -1082,7 +1108,7 @@ impl SpatialSource {
             Self::Vertex { body, .. } | Self::Edge { body, .. } | Self::Face { body, .. } => {
                 Some(*body)
             }
-            Self::Origin | Self::Sketch { .. } | Self::Curve { .. } => None,
+            Self::Origin | Self::Sketch { .. } | Self::Curve { .. } | Self::Datum { .. } => None,
         }
     }
 
@@ -1094,7 +1120,8 @@ impl SpatialSource {
             | Self::Edge { link, .. }
             | Self::Sketch { link, .. }
             | Self::Curve { link, .. }
-            | Self::Face { link, .. } => link.as_ref(),
+            | Self::Face { link, .. }
+            | Self::Datum { link, .. } => link.as_ref(),
         }
     }
 
@@ -1102,7 +1129,7 @@ impl SpatialSource {
     pub fn at(&self) -> Option<SpatialCurvePoint> {
         match self {
             Self::Edge { at, .. } | Self::Sketch { at, .. } | Self::Curve { at, .. } => *at,
-            Self::Origin | Self::Vertex { .. } | Self::Face { .. } => None,
+            Self::Origin | Self::Vertex { .. } | Self::Face { .. } | Self::Datum { .. } => None,
         }
     }
 
@@ -1111,7 +1138,7 @@ impl SpatialSource {
     /// points (an attachment's source) or faces.
     pub fn is_curve(&self) -> bool {
         match self {
-            Self::Origin | Self::Vertex { .. } | Self::Face { .. } => false,
+            Self::Origin | Self::Vertex { .. } | Self::Face { .. } | Self::Datum { .. } => false,
             Self::Edge { at, .. } | Self::Curve { at, .. } => at.is_none(),
             Self::Sketch { entity, at, .. } => !entity.entity.is_point() && at.is_none(),
         }
@@ -1146,7 +1173,9 @@ impl SpatialSource {
             Self::Vertex { body, vertex, .. } => (NoticePlace::vertex(vertex.to_string()), body),
             Self::Edge { body, edge, .. } => (NoticePlace::edge(edge.to_string()), body),
             Self::Face { body, face, .. } => (NoticePlace::face(face.to_string()), body),
-            Self::Origin | Self::Sketch { .. } | Self::Curve { .. } => return None,
+            Self::Origin | Self::Sketch { .. } | Self::Curve { .. } | Self::Datum { .. } => {
+                return None;
+            }
         };
         Some(place.in_body(&body.to_string()))
     }
@@ -1182,6 +1211,7 @@ impl fmt::Display for SpatialSource {
             }
             Self::Curve { feature, .. } => write!(f, "the curve of {feature}")?,
             Self::Face { body, face, .. } => write!(f, "face {face} of {body}")?,
+            Self::Datum { feature, .. } => write!(f, "construction point {feature}")?,
         }
         if let Some(link) = self.link() {
             write!(f, " (seen at occurrence {})", link.source)?;

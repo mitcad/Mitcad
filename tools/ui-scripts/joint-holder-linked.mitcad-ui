@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: MIT
+# The holder question with the picks in a linked design (mitcad#4005,
+# GitHub mitcad/Mitcad#1365), on a new design holding Switch.mitcad linked
+# whole as Switch:1, rigid (tools/ui-scripts/joint-holder-linked-switch.json:
+# Base and Slider, and Cap with Top, Core and Pad in it, none joined), the
+# root active. A pick on a part placed in Switch (a path of two
+# occurrences) and one inside Cap (three) lie in Switch, which this design
+# cannot change. The preference is "Use the component that holds both":
+# it never decides for a linked design.
+#   1. Constraint Set in the panel, Switch:1 rigid: the question offers
+#      Switch:1 Flexible, never Make it in Switch; Make Switch:1 Flexible
+#      runs outside the panel's undo range, the constraint stays in the
+#      root and OK adds it there.
+#   2. Switch:1 Flexible: the same picks ask nothing, in the panel and
+#      selected before the command.
+#   3. Both undone (Switch:1 rigid again): the picks selected before the
+#      command ask before the panel opens; Leave It Rigid keeps the root,
+#      whose refusal points to Flexible on Switch:1's row.
+# Run by tools/ui-joint-holder-linked-test.sh. All geometry is synthetic.
+expect-ever 'View area'
+wait-idle
+set-setting assembly/jointComponent holder
+command view.fit
+wait-idle
+capture-undo-depth start
+
+# 1. In the panel, rigid: Flexible offered; taken.
+mark
+command assemble.constraint
+expect-log '^Command Constraint Set started'
+wait-log '^Pick places:' 20
+wait-idle
+click-pick 'face .+ in O[0-9]+/O[0-9]+ at '
+wait-log '^Constraint Set Geometry 1: 1 face' 30
+wait-idle 30
+click-pick 'face .+ in O[0-9]+/O[0-9]+/O[0-9]+ at '
+wait-log '^Constraint Set component asked: The two picks are in .+ and in Cap[.] Switch is a linked design and changes only in its own file[.] A constraint made in .+ moves Switch:1 only as a whole while it is rigid[.] Make Switch:1 Flexible, so that its parts move apart, for this placement alone[?] [[]Make Switch:1 Flexible, Leave It Rigid[]]$' 30
+expect-no-log 'component by the preference'
+focus-dialog '^Component for the Constraint Set$|^The two picks are in '
+button '^Make Switch:1 Flexible$'
+wait-log '^Constraint Set component answer: make Switch:1 Flexible$'
+wait-log '^Switch:1 Flexible for Constraint Set$' 30
+focus-main
+wait-log '^Panel Constraint Set notice: Switch:1 is Flexible now; Constraint Set moves its parts in .+[.]$' 30
+wait-log '^Constraint Set Geometry 2: 1 face' 30
+wait-log '^Preview Constraint Set: ok' 60
+wait-idle 30
+expect-no-log '^Panel Constraint Set error: '
+expect-no-log '^Panel Constraint Set holder: '
+mark
+button '^OK$'
+wait-log '^Added constraint Constraint[0-9]+: ' 30
+wait-idle
+expect-no-log 'made in Switch'
+# Make Switch:1 Flexible and the constraint: two steps.
+expect-undo-depth ${start} 2
+
+# 2. Flexible now: nothing asked, in the panel ...
+mark
+command assemble.constraint
+expect-log '^Command Constraint Set started'
+wait-log '^Pick places:' 20
+wait-idle
+click-pick 'face .+ in O[0-9]+/O[0-9]+ at '
+wait-log '^Constraint Set Geometry 1: 1 face' 30
+wait-idle 30
+click-pick 'face .+ in O[0-9]+/O[0-9]+/O[0-9]+ at '
+wait-log '^Constraint Set component: .+ joins the free parts of Flexible Switch:1$' 30
+wait-log '^Constraint Set Geometry 2: 1 face' 30
+wait-idle 30
+expect-no-log '^Constraint Set component asked'
+expect-no-log '^Panel Constraint Set holder: '
+mark
+key Escape
+wait-log '^Command Constraint Set cancelled'
+wait-idle
+# ... nor for the selection made before the command. With no command, the
+# places are logged again first (click-pick would aim at the cancelled
+# command's).
+mark
+idle-pick-places
+wait-log '^Pick places:' 20
+click-pick 'face .+ in O[0-9]+/O[0-9]+ at '
+wait-log '^Selected: 1 face' 30
+wait-idle
+click-pick 'face .+ in O[0-9]+/O[0-9]+/O[0-9]+ at ' ctrl
+wait-log '^Selected: 2 faces' 30
+wait-idle
+mark
+command assemble.constraint
+wait-log '^Constraint Set component of the selection made before it: 2 pick[(]s[)]$' 30
+wait-log '^Constraint Set component: .+ joins the free parts of Flexible Switch:1$' 30
+wait-log '^Command Constraint Set started' 30
+wait-idle 30
+expect-no-log '^Constraint Set component asked'
+mark
+key Escape
+wait-log '^Command Constraint Set cancelled'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 3. Rigid again; the selection made before the command: asked before the
+#    panel opens; Leave It Rigid, and the root's refusal points to Flexible.
+mark
+command edit.undo
+expect-log '^Undo: '
+wait-idle
+mark
+command edit.undo
+expect-log '^Undo: '
+wait-idle
+expect-undo-depth ${start} 0
+# The undo put the parts back where the design places them: their places
+# are logged again before the click.
+mark
+idle-pick-places
+wait-log '^Pick places:' 20
+click-pick 'face .+ in O[0-9]+/O[0-9]+ at '
+wait-log '^Selected: 1 face' 30
+wait-idle
+click-pick 'face .+ in O[0-9]+/O[0-9]+/O[0-9]+ at ' ctrl
+wait-log '^Selected: 2 faces' 30
+wait-idle
+mark
+command assemble.constraint
+wait-log '^Constraint Set component of the selection made before it: 2 pick[(]s[)]$' 30
+wait-log '^Constraint Set component asked: The two picks are in .+ Make Switch:1 Flexible, so that its parts move apart, for this placement alone[?] [[]Make Switch:1 Flexible, Leave It Rigid[]]$' 30
+focus-dialog '^Component for the Constraint Set$|^The two picks are in '
+button '^Leave It Rigid$'
+wait-log '^Constraint Set component answer: leave Switch:1 rigid$'
+focus-main
+wait-log '^Command Constraint Set started' 30
+wait-log '^Panel Constraint Set error: .*both are in Switch:1, which is rigid; select Flexible on its row in the Browser' 60
+wait-idle 30
+expect-no-log '^Panel Constraint Set holder: '
+expect-no-log '^Switch:1 Flexible for '
+mark
+key Escape
+wait-log '^Command Constraint Set cancelled'
+wait-idle
+expect-undo-depth ${start} 0
+expect-never 'TestDriver: FAIL'

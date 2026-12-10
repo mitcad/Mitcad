@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Irish ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: ga [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Tús Solad Dromchla 'Páirteanna leatháin' Cóimeáil Tógáil 'Priontáil 3T' Léasar CNC Bainistigh
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Sainroghanna$'
+qt-choice preferencesLanguage 'Gaeilge'
+expect-widget-property preferencesLanguage currentText 'Gaeilge'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Sainroghanna$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error níl gné ann$' 10

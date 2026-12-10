@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-space-mouse-orbit-selection-test.sh (mitcad#4007): a large 200 x 200 x 40 box of the root (F1.b0, 0 to 200 in x and y), its middle at (100, 100, 20), its top edge at x 200 E{F1:side1|F1:top} from (200, 0, 40) to (200, 200, 40) and its corner V{F1:side0|F1:side1|F1:top} at (200, 0, 40); Detail:1 (O1) turned 90 degrees about Z and moved to (170, 150, 40), with a 20 x 20 x 10 box F2.b0 that lies at 150 to 170 in x and y and 40 to 50 in z where it is placed, its top F2:top at z 50 and its corner V{F2:side0|F2:side1|F2:top} (20, 0, 10 in Detail) at (170, 170, 50)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 200, "width": 200, "height": 40, "operation": "new_body"}},
+  {"cmd": "create_component", "name": "Detail", "transform": [[0, -1, 0, 170], [1, 0, 0, 150], [0, 0, 1, 40]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 20, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"expect": {"bodies": 2, "world_volume": 1604000}}
+]

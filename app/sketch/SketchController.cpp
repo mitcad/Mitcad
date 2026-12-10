@@ -30,6 +30,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../view/ViewToolTip.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
@@ -3354,7 +3355,7 @@ void SketchController::logDimensionTexts() const {
   qDebug().noquote() << QStringLiteral("Dimension texts: %1").arg(texts.join(QStringLiteral(", ")));
 }
 
-void SketchController::showDimensionTooltip(const QString& dimension, const QPointF& at) {
+void SketchController::showDimensionTooltip(const QString& dimension, const QPointF& at, const QRectF& area) {
   if (dimension == m_tooltipDimension) {
     return;
   }
@@ -3369,7 +3370,9 @@ void SketchController::showDimensionTooltip(const QString& dimension, const QPoi
     QToolTip::hideText();
     return;
   }
-  QToolTip::showText(m_viewer.mapToGlobal(at.toPoint()), text, &m_viewer);
+  // Closed once the pointer leaves the text or the symbol, and never in
+  // the way of a click (mitcad#4105).
+  showViewToolTip(m_viewer.mapToGlobal(at.toPoint()), text, &m_viewer, area.toAlignedRect());
   qDebug().noquote() << QStringLiteral("%1 tooltip %2: %3")
                             .arg(d != nullptr ? QStringLiteral("Dimension") : QStringLiteral("Constraint"),
                                  dimension, text);
@@ -4825,7 +4828,7 @@ bool SketchController::viewerEvent(QEvent* event) {
     const SketchOverlay::Hit under = m_overlay->hitTest(e->position());
     const bool annotation =
         under.kind == SketchOverlay::Hit::Kind::Dimension || under.kind == SketchOverlay::Hit::Kind::Constraint;
-    showDimensionTooltip(annotation ? under.id : QString(), e->position());
+    showDimensionTooltip(annotation ? under.id : QString(), e->position(), under.area);
     // A revealed symbol or value under the pointer holds the reveal
     // (mitcad#3205), whatever the selection filter lets a click take.
     m_pointerOut = false;

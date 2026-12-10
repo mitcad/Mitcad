@@ -325,10 +325,13 @@ fn mechanism_joints(source: &DocState, failing: &BTreeSet<FeatureUid>) -> BTreeS
         .map(|o| o.uid)
         .collect();
     for f in active() {
+        // Groups of occurrences placed in their component (not of the parts
+        // of a Flexible placement, mitcad#4009).
         if let FeatureDef::RigidGroup(g) = &f.def
-            && g.occurrences.iter().any(|o| fixed.contains(o))
+            && let Some(members) = g.joined_in_component()
+            && members.iter().any(|o| fixed.contains(o))
         {
-            fixed.extend(g.occurrences.iter().copied());
+            fixed.extend(members);
         }
     }
     for f in active() {
@@ -346,11 +349,7 @@ fn mechanism_joints(source: &DocState, failing: &BTreeSet<FeatureUid>) -> BTreeS
             FeatureDef::AsBuiltJoint(j) => {
                 [top(&j.a.0), top(&j.b.0)].into_iter().flatten().collect()
             }
-            FeatureDef::RigidGroup(g) => g
-                .occurrences
-                .iter()
-                .filter_map(|o| top(std::slice::from_ref(o)))
-                .collect(),
+            FeatureDef::RigidGroup(g) => g.occurrences.iter().filter_map(|p| top(&p.0)).collect(),
             FeatureDef::ConstraintSet(set) => set
                 .rows
                 .iter()
@@ -1018,8 +1017,8 @@ fn tree_feature_def(f: &ReadFeature, placed: &PlacedTree) -> Option<FeatureDef<V
             }
         }
         FeatureDef::RigidGroup(g) => {
-            for uid in &mut g.occurrences {
-                map(std::slice::from_mut(uid))?;
+            for member in &mut g.occurrences {
+                map(&mut member.0)?;
             }
         }
         FeatureDef::ConstraintSet(set) => {
@@ -1126,6 +1125,25 @@ impl<K: Kernel> Document<K> {
                 .or_default()
                 .push(Variant(index));
         }
+        // The chosen root bodies the link holds now, each with its number
+        // and first face (mitcad#3958).
+        let before_root: Vec<BaseBody> = match existing {
+            Some((component, _)) if parts.is_some() => self
+                .state
+                .assembly
+                .component(component)
+                .and_then(|c| c.link.as_ref())
+                .and_then(
+                    |link| match self.state.entry(link.feature).map(|e| &e.def) {
+                        Some(FeatureDef::Base(base)) => {
+                            Some(self.numbered_bodies(link.feature, &base.bodies))
+                        }
+                        _ => None,
+                    },
+                )
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
         // A component's own visible bodies, in its coordinates.
         let own =
             |selected: &SelectedComponent| -> Result<(Vec<BaseBody>, Vec<SourceLook>), ModelError> {
@@ -1151,15 +1169,18 @@ impl<K: Kernel> Document<K> {
                     } else {
                         selected.own
                     };
-                    let index = (number, first_face);
+                    let place = number;
+                    let place_face = first_face;
                     number += 1;
+                    let mut faces = None;
                     if c.is_root() && parts.is_some() {
-                        first_face = first_face.and_then(|first| {
-                            first.checked_add(
-                                u32::try_from(kernel.face_count(&shape.value).ok()?).ok()?,
-                            )
-                        });
+                        faces = kernel
+                            .face_count(&shape.value)
+                            .ok()
+                            .and_then(|count| u32::try_from(count).ok());
+                        first_face = first_face.zip(faces).and_then(|(f, n)| f.checked_add(n));
                     }
+                    let index = (place, place_face, faces);
                     if !take_body {
                         continue;
                     }
@@ -1200,10 +1221,10 @@ impl<K: Kernel> Document<K> {
                 // Each records where its faces come from (mitcad#3643).
                 super::linked_faces::give_sources(&mut bodies, sources);
                 if c.is_root() && parts.is_some() {
-                    for (body, (index, first_face)) in bodies.iter_mut().zip(numbers) {
-                        body.number = Some(index);
-                        body.first_face = first_face;
-                    }
+                    // By their places, a body the link held keeping its
+                    // number (mitcad#3958: a preset that hides or
+                    // suppresses another body renumbers nothing).
+                    super::linked_numbers::keep_chosen_numbers(&before_root, &mut bodies, &numbers);
                 }
                 Ok((bodies, looks))
             };
@@ -1230,7 +1251,10 @@ impl<K: Kernel> Document<K> {
                 });
             }
         }
-        if root.is_empty() && components.iter().all(|c| c.bodies.is_empty()) {
+        // A new link whose chosen part the design does not have (in its
+        // preset, mitcad#3958) is refused by its caller, which names it.
+        let chosen_gone = existing.is_none() && parts.iter().flatten().any(|part| part.gone);
+        if root.is_empty() && components.iter().all(|c| c.bodies.is_empty()) && !chosen_gone {
             return Err(invalid(format!("{path} has no bodies to show")));
         }
         let mut selected_occurrences = selection.occurrences;

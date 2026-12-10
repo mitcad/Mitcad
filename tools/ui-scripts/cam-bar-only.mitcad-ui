@@ -9,8 +9,8 @@
 #      Z -25, Ø26 to -40);
 #   2. Turn Facing, and Turn Roughing and Turn Finishing following Pin;
 #   3. Generate: every operation up to date;
-#   4. Simulate: the turned section compared with Pin, and the whole
-#      program cut out of the bar in 3D and drawn, nothing cut into the
+#   4. Simulate in the player: the turned section compared with Pin,
+#      played to the end and drawn revolved, nothing cut into the
 #      profile; cleared on closing.
 wait-idle
 command view.fit
@@ -42,15 +42,16 @@ wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Turn Roughing 1 up_to_
 wait-log '^CAM toolpaths drawn: 3 operation\(s\), [1-9][0-9]* moves$' 30
 expect-never 'CAM generate .* failed'
 
-# 4. Simulate: the section against Pin and the 3D stock cut out of the bar
-#    and drawn, no gouge in either.
+# 4. Simulate in the player: the section against Pin, no gouge; the
+#    section played to the end and drawn revolved.
 mark
 command make.cam_simulate
-wait-log '^CAM simulate: Setup 1, 3 operations, [1-9][0-9]* points$' 60
+wait-log '^CAM player: Setup 1, 3 operations, [1-9][0-9]* moves, [0-9.]+ s, [1-9][0-9]* tool change\(s\)$' 60
 wait-log '^CAM turned stock: Setup 1: left [0-9.]+, 0 gouge\(s\), 0 rapid cut\(s\)$' 120
-wait-log '^CAM mill-turn stock: Setup 1: [1-9][0-9]* triangles, milled 0, left [0-9.]+, gouge 0, 0 rapid cut\(s\)$' 120
-wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, plain$' 30
-focus-dialog '^Simulate$'
+wait-log '^CAM turned stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles$' 30
+focus-widget camPlayerSlider
+key End
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'

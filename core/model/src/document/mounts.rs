@@ -46,7 +46,7 @@ use crate::kernel::{BoundingBox, Cylinder, Kernel};
 use crate::recompute::{Cache, Recomputed, recompute};
 use crate::transform::Transform;
 use mitcad_vec3::dot;
-use mitcad_vec3::{add, scale, unit};
+use mitcad_vec3::{add, distance, scale, sub, unit};
 
 /// A mount frame of a design: its joint origin and where it is in the
 /// design's root coordinates.
@@ -99,6 +99,26 @@ pub struct Inserted {
     /// this one (mitcad#2909), each a component of its own; empty for any
     /// other insert.
     pub others: Vec<Inserted>,
+}
+
+impl Inserted {
+    /// The components the insert made (mitcad#3997): its own unless it is
+    /// another occurrence of one the design had, and those of the parts
+    /// inserted with it.
+    pub fn made(&self) -> Vec<ComponentUid> {
+        let mut made: Vec<ComponentUid> = Vec::new();
+        if !self.reused {
+            made.push(self.component);
+        }
+        for other in &self.others {
+            for component in other.made() {
+                if !made.contains(&component) {
+                    made.push(component);
+                }
+            }
+        }
+        made
+    }
 }
 
 /// Where `insert_component`'s `mount` places the part: by its frame
@@ -170,6 +190,53 @@ pub struct MountPlan {
     pub rotate: Option<ValueInput>,
     pub offset: Option<ValueInput>,
     pub grid: Option<GridPlace>,
+    /// An edge placement's (mitcad#3997): the target's edge frame and the
+    /// cell along its edge.
+    pub edge: Option<EdgePlace>,
+}
+
+/// An edge placement (mitcad#3997): a part with a grid placed beside a
+/// part with a grid of its pitch, by the face frame of its edge that faces
+/// the target's edge frame on the face clicked, keeping the target's
+/// orientation. The target's frame: its name, its joint origin and the
+/// occurrences from the active component to its component; the cell of the
+/// target's grid along the edge the part's first edge cell goes on, the
+/// edge's cells, and how many whole cells that is from the target's frame.
+/// Where the edge's cells are, for the zones Place Component draws: the
+/// centre of the first at the frame's height, the way along the edge, the
+/// way across the face into the part from its front, and the pitch along
+/// the edge (in the active component's coordinates).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EdgePlace {
+    pub frame: String,
+    pub feature: FeatureUid,
+    pub path: Vec<OccurrenceUid>,
+    pub cell: u32,
+    pub cells: u32,
+    pub shift: i64,
+    pub start: Vec3,
+    pub along: Vec3,
+    pub across: Vec3,
+    pub pitch: f64,
+}
+
+/// What an edge placement takes (mitcad#3997): the part's frame, side b,
+/// the target's frame there (in the target component), the angle about it
+/// that keeps the target's orientation, and the place.
+struct EdgeAim<'m> {
+    own: &'m SourceMount,
+    b: JointOrigin,
+    at: Transform,
+    angle: f64,
+    place: EdgePlace,
+}
+
+/// A transform's turn alone, without its translation.
+fn turn_of(t: &Transform) -> Transform {
+    Transform {
+        linear: t.linear,
+        translation: [0.0; 3],
+    }
 }
 
 /// A mount frame of the design at the marker below a component: the
@@ -191,6 +258,44 @@ pub struct MountPreview {
     pub frames: Vec<(MountSpec, Transform)>,
     pub plan: Option<Result<MountPlan, String>>,
     pub host: Transform,
+    /// A foot aimed at a grid (mitcad#3997): the grid's cells, fitting or
+    /// not, for Place Component to draw.
+    pub zones: Option<GridZones>,
+}
+
+/// What Place Component draws of a grid a foot is aimed at (mitcad#3997):
+/// the grid's frame (in the active component's coordinates), its pitch and
+/// cells, the first cell and the footprint (as turned) the foot would
+/// take, the cells parts stand on, why it does not fit there (none: it
+/// does), and whether the grid's system fits the foot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GridZones {
+    pub frame: Transform,
+    pub pitch: [f64; 2],
+    pub cells: [u32; 2],
+    pub cell: [u32; 2],
+    pub footprint: [u32; 2],
+    pub taken: Vec<[u32; 2]>,
+    pub problem: Option<String>,
+    pub fits_system: bool,
+}
+
+/// A foot's cells on a grid before they are checked (mitcad#3997): the
+/// grid, its pitch and cells, the first cell under the pick for the
+/// footprint as turned, the turns, the occurrences from the active
+/// component to the grid's component, the cells taken (each with who
+/// stands there), and the grid's free height and the part's.
+struct FootCells {
+    grid: FrameAt,
+    pitch: [f64; 2],
+    cells: [u32; 2],
+    cell: [u32; 2],
+    footprint: [u32; 2],
+    turns: u32,
+    full: Vec<OccurrenceUid>,
+    taken: Vec<([u32; 2], String)>,
+    room: Option<f64>,
+    tall: Option<f64>,
 }
 
 /// The part a mount placement's preview reads: a library's component or a
@@ -408,6 +513,22 @@ fn over_grid(g: &FrameAt, point: Vec3) -> bool {
         && (-py / 2.0..=f64::from(ny) * py + py / 2.0).contains(&q[1])
 }
 
+/// Where a pick looks at a grid's plane (mitcad#3997): the click moved along
+/// the way towards the viewer onto the plane, so that a click through a
+/// hole, on a side face or on a part already standing there takes the cell
+/// seen; the click itself without that way, or with it along the plane.
+fn on_grid_plane(g: &FrameAt, point: Vec3, toward: Option<Vec3>) -> Vec3 {
+    let [origin, _, _, z] = frame_parts(&g.at);
+    let Some(way) = toward else {
+        return point;
+    };
+    let across = dot(way, z);
+    if across.abs() < 1e-6 {
+        return point;
+    }
+    add(point, scale(way, dot(sub(origin, point), z) / across))
+}
+
 /// A fixed plane with a frame's origin, z and x.
 pub(crate) fn fixed_plane(at: &Transform) -> GeomRef {
     let [origin, x_axis, _, z_axis] = frame_parts(at);
@@ -598,6 +719,95 @@ pub(crate) fn attach_mount(
         .uid)
 }
 
+/// Why a foot does not fit its cells on a grid (mitcad#3997; the checks of
+/// mitcad#525, mitcad#2912, mitcad#3005 in their order): another pitch,
+/// another system, a footprint larger than the grid, a part taller than the
+/// grid's free height, cells taken; None when it fits.
+fn foot_problem(aim: &Aim<'_>, own: &SourceMount, found: &FootCells) -> Option<String> {
+    let foot = &own.spec;
+    let (pitch, cells, footprint) = (found.pitch, found.cells, found.footprint);
+    if let Some(mine) = foot.pitch_mm() {
+        let mine = if found.turns % 2 == 1 {
+            [mine[1], mine[0]]
+        } else {
+            mine
+        };
+        if (mine[0] - pitch[0]).abs() > 1e-6 || (mine[1] - pitch[1]).abs() > 1e-6 {
+            return Some(format!(
+                "{} stands on a grid of {} × {} mm; {}'s grid is {} × {} mm",
+                aim.label,
+                number(mine[0]),
+                number(mine[1]),
+                aim.target_name,
+                number(pitch[0]),
+                number(pitch[1])
+            ));
+        }
+    }
+    // The systems (mitcad#3997): refused only when both name theirs and the
+    // foot's do not include the grid's.
+    if !foot.fits_system_of(&found.grid.frame.spec) {
+        return Some(
+            "This component is made for another grid system than the grid it is placed on."
+                .to_owned(),
+        );
+    }
+    if footprint[0] > cells[0] || footprint[1] > cells[1] {
+        return Some(format!(
+            "{} takes {} × {} cells, more than {}'s grid of {} × {} cells",
+            aim.label, footprint[0], footprint[1], aim.target_name, cells[0], cells[1]
+        ));
+    }
+    // The grid's ceiling (mitcad#2912): the part with its gap.
+    if let (Some(room), Some(tall)) = (found.room, found.tall)
+        && tall + aim.offset > room + 1e-6
+    {
+        return Some(if aim.offset > 1e-9 {
+            format!(
+                "{} is {} mm tall and lifted {} mm; {}'s grid has room for {} mm",
+                aim.label,
+                number(tall),
+                number(aim.offset),
+                aim.target_name,
+                number(room)
+            )
+        } else {
+            format!(
+                "{} is {} mm tall; {}'s grid has room for {} mm",
+                aim.label,
+                number(tall),
+                aim.target_name,
+                number(room)
+            )
+        });
+    }
+    let wanted = block(found.cell, footprint);
+    let mut taken: Vec<[u32; 2]> = Vec::new();
+    let mut by: Vec<String> = Vec::new();
+    for (c, occupant) in &found.taken {
+        if wanted.contains(c) {
+            if !taken.contains(c) {
+                taken.push(*c);
+            }
+            if !by.contains(occupant) {
+                by.push(occupant.clone());
+            }
+        }
+    }
+    if taken.is_empty() {
+        return None;
+    }
+    taken.sort_unstable();
+    by.sort();
+    // One whole message for one cell and for several (mitcad#3005).
+    let (cells, grid, occupants) = (cells_text(&taken), &aim.target_name, and_list(&by));
+    Some(if taken.len() == 1 {
+        format!("the cell {cells} of {grid}'s grid is taken by {occupants}")
+    } else {
+        format!("the cells {cells} of {grid}'s grid are taken by {occupants}")
+    })
+}
+
 /// The cells of a block from `cell`, `size` cells each way.
 fn block(cell: [u32; 2], size: [u32; 2]) -> Vec<[u32; 2]> {
     (cell[0]..cell[0] + size[0])
@@ -620,10 +830,12 @@ fn quarter_turns(angle: f64) -> Option<u32> {
 }
 
 /// "(1, 0)", "(1, 0) and (2, 0)", "(0, 0), (1, 0) and (2, 0)".
+/// The cells as a person reads them: counted from 1, as Place
+/// Component's card says them (the `cell` fields count from 0).
 fn cells_text(cells: &[[u32; 2]]) -> String {
     let parts: Vec<String> = cells
         .iter()
-        .map(|c| format!("({}, {})", c[0], c[1]))
+        .map(|c| format!("({}, {})", c[0] + 1, c[1] + 1))
         .collect();
     and_list(&parts)
 }
@@ -853,52 +1065,40 @@ impl<K: Kernel> Document<K> {
                 .first()
                 .ok_or_else(|| invalid(format!("{label} has no mount frames to place it by")))?,
         };
-        let a = &self.state.assembly;
-        let host = a.active;
-        let path = find_path_from(a, host, &input.at.occurrence).ok_or_else(|| {
-            invalid(format!(
-                "no occurrence {} in {}",
-                input.at.occurrence,
-                a.name(host)
-            ))
-        })?;
-        let target = path_component(a, host, &path).map_err(invalid)?;
-        if let Some(owner) = self.owner_of(&input.at.geometry)
-            && owner != target
+        let (aim, placement) = self.mount_aim(input, label)?;
+        let (rotate, offset) = (aim.rotate, aim.offset);
+        // Beside a part with a grid of the same pitch (mitcad#3997): a click
+        // on its edge's side face takes the part's facing edge frame, unless
+        // a frame, a turn or a flip was chosen by hand.
+        if input.frame.is_none()
+            && !input.flip
+            && rotate.abs() < 1e-12
+            && let Some(edge) = self.edge_target(mounts, &aim, &input.at.geometry)
         {
-            return Err(invalid(format!(
-                "{} is in {}, not in {}",
-                input.at.geometry,
-                a.name(owner),
-                a.name(target)
-            )));
+            let at = placement.after(&edge.at);
+            let placed = at
+                .after(&alignment(edge.angle, offset, true))
+                .after(&inverse(&edge.own.frame));
+            let angle = (edge.angle.abs() > 1e-12).then_some(ValueInput::Number(edge.angle));
+            // The zones in the active component's coordinates.
+            let mut place = edge.place;
+            place.start = placement.apply_point(place.start);
+            place.along = placement.apply_vector(place.along);
+            place.across = placement.apply_vector(place.across);
+            return Ok(MountPlan {
+                frame: edge.own.spec.name.clone(),
+                kind: edge.own.spec.kind,
+                joint: JointKind::Rigid,
+                target: edge.b,
+                target_name: aim.target_name,
+                at,
+                placement: placed,
+                rotate: angle,
+                offset: input.offset.clone(),
+                grid: None,
+                edge: Some(place),
+            });
         }
-        let placement = self.path_transform(&path);
-        let back = inverse(&placement);
-        let rotate = match &input.rotate {
-            Some(value) => value_in(self, value, Unit::DEG)?,
-            None => 0.0,
-        };
-        let offset = match &input.offset {
-            Some(value) => value_in(self, value, Unit::MM)?,
-            None => 0.0,
-        };
-        let aim = Aim {
-            label,
-            host,
-            target_name: if path.is_empty() {
-                a.name(host)
-            } else {
-                a.path_name(&path)
-            },
-            point: input.at.point.map(|p| back.apply_point(p)),
-            toward: input.at.toward.and_then(unit).map(|t| back.apply_vector(t)),
-            path,
-            target,
-            rotate,
-            offset,
-            flip: input.flip,
-        };
         // A foot away from a baseplate grid stands by the part's face frame
         // when it has one (a bin's base: its foot frame is at the height it
         // seats in a socket, so on a flat face the bin would sink by that).
@@ -948,6 +1148,229 @@ impl<K: Kernel> Document<K> {
             rotate: input.rotate.clone(),
             offset: input.offset.clone(),
             grid,
+            edge: None,
+        })
+    }
+
+    /// A placement's context (mitcad#525): the target the pick is in, the
+    /// click and the way towards the viewer in its coordinates, the inputs'
+    /// values; and where the target is in the active component.
+    fn mount_aim<'a>(
+        &self,
+        input: &MountInput,
+        label: &'a str,
+    ) -> Result<(Aim<'a>, Transform), ModelError> {
+        let a = &self.state.assembly;
+        let host = a.active;
+        let path = find_path_from(a, host, &input.at.occurrence).ok_or_else(|| {
+            invalid(format!(
+                "no occurrence {} in {}",
+                input.at.occurrence,
+                a.name(host)
+            ))
+        })?;
+        let target = path_component(a, host, &path).map_err(invalid)?;
+        if let Some(owner) = self.owner_of(&input.at.geometry)
+            && owner != target
+        {
+            return Err(invalid(format!(
+                "{} is in {}, not in {}",
+                input.at.geometry,
+                a.name(owner),
+                a.name(target)
+            )));
+        }
+        let placement = self.path_transform(&path);
+        let back = inverse(&placement);
+        let rotate = match &input.rotate {
+            Some(value) => value_in(self, value, Unit::DEG)?,
+            None => 0.0,
+        };
+        let offset = match &input.offset {
+            Some(value) => value_in(self, value, Unit::MM)?,
+            None => 0.0,
+        };
+        let aim = Aim {
+            label,
+            host,
+            target_name: if path.is_empty() {
+                a.name(host)
+            } else {
+                a.path_name(&path)
+            },
+            point: input.at.point.map(|p| back.apply_point(p)),
+            toward: input.at.toward.and_then(unit).map(|t| back.apply_vector(t)),
+            path,
+            target,
+            rotate,
+            offset,
+            flip: input.flip,
+        };
+        Ok((aim, placement))
+    }
+
+    /// An edge placement's target (mitcad#3997), when the pick is a flat
+    /// face of a part with a grid and the face carries one of that part's
+    /// edge frames: a face frame whose origin lies in the face's plane, its
+    /// z the face's outward normal, across the grid of the frame's own
+    /// occurrence. The new part keeps the target's orientation (its grid's z
+    /// the target grid's, turned about it by the first quarter turn, none
+    /// first, that makes its pitch the target's) and goes by its face frame
+    /// whose z then meets the target frame's (the opposite edge); along the
+    /// edge the click picks a cell, the offset from the target frame in
+    /// whole pitches, kept on the target's cells. None: the face click works
+    /// as any other.
+    fn edge_target<'m>(
+        &self,
+        mounts: &'m [SourceMount],
+        aim: &Aim<'_>,
+        geometry: &GeomRef,
+    ) -> Option<EdgeAim<'m>> {
+        let new_grid = mounts.iter().find(|m| m.spec.kind == MountKind::Grid)?;
+        let pitch = new_grid.spec.pitch_mm()?;
+        let frames = self.frames_under(aim.target);
+        // One of the target's edge frames picked itself (its joint origin
+        // lies in the side face, so a click there may take it): as the face
+        // it is on, by that frame.
+        let picked = match geometry {
+            GeomRef::Datum(uid) => frames
+                .iter()
+                .find(|f| f.frame.feature == *uid && f.frame.spec.kind == MountKind::Face),
+            _ => None,
+        };
+        let (face_origin, normal) = match picked {
+            Some(frame) => {
+                let [origin, _, _, z] = frame_parts(&frame.at);
+                (origin, z)
+            }
+            None => {
+                if !matches!(geometry, GeomRef::Face { .. })
+                    || !matches!(self.target_class(geometry), TargetClass::Plane)
+                {
+                    return None;
+                }
+                let face = origin_frame(&mut self.resolver(), geometry).ok()?;
+                let [origin, _, _, normal] = frame_parts(&face);
+                (origin, normal)
+            }
+        };
+        let point = aim.point.unwrap_or(face_origin);
+        // The target's edge frames on the face, each with the grid of its
+        // own occurrence across it; the nearest to the click.
+        let mut found: Option<(f64, &FrameAt, &FrameAt)> = None;
+        for edge in frames
+            .iter()
+            .filter(|f| f.frame.spec.kind == MountKind::Face)
+        {
+            if picked.is_some_and(|p| p.frame.feature != edge.frame.feature) {
+                continue;
+            }
+            let [origin, _, _, z] = frame_parts(&edge.at);
+            if dot(sub(origin, face_origin), normal).abs() > 1e-6 || dot(z, normal) < 1.0 - 1e-6 {
+                continue;
+            }
+            let Some(grid) = frames.iter().find(|g| {
+                g.frame.spec.kind == MountKind::Grid
+                    && g.frame.path == edge.frame.path
+                    && dot(frame_parts(&g.at)[3], z).abs() < 1e-6
+            }) else {
+                continue;
+            };
+            let far = distance(point, origin);
+            if found.is_none_or(|(d, _, _)| far < d) {
+                found = Some((far, edge, grid));
+            }
+        }
+        let (_, edge, grid) = found?;
+        let [edge_origin, edge_x, edge_y, edge_z] = frame_parts(&edge.at);
+        let [grid_origin, grid_x, grid_y, grid_z] = frame_parts(&grid.at);
+        let target_pitch = grid.frame.spec.pitch_mm()?;
+        let cells = grid.frame.spec.cell_counts()?;
+        // Along the edge: the grid's axis across the edge frame's z.
+        let (along, step, count) = if dot(grid_x, edge_z).abs() < dot(grid_y, edge_z).abs() {
+            (grid_x, target_pitch[0], cells[0])
+        } else {
+            (grid_y, target_pitch[1], cells[1])
+        };
+        // Whole cells from the target's frame to the click, kept on the
+        // grid's cells.
+        let mut shift = (dot(sub(point, edge_origin), along) / step).round() as i64;
+        let from = (dot(sub(edge_origin, grid_origin), along) / step).floor() as i64;
+        let last = i64::from(count) - 1;
+        if (0..=last).contains(&from) {
+            shift = shift.clamp(-from, last - from);
+        }
+        let cell = u32::try_from((from + shift).clamp(0, last.max(0))).unwrap_or(0);
+        // The new part turned as the target: its grid's z the target's, its
+        // grid's x the target's turned by the first quarter turn (none
+        // first) whose pitch, so turned, is the target's and that gives it a
+        // face frame meeting the target frame.
+        let fits = |turns: u32| {
+            let own = if turns % 2 == 1 {
+                [pitch[1], pitch[0]]
+            } else {
+                pitch
+            };
+            (own[0] - target_pitch[0]).abs() < 1e-6 && (own[1] - target_pitch[1]).abs() < 1e-6
+        };
+        let (turn, own) = (0..4u32).filter(|t| fits(*t)).find_map(|turns| {
+            let turn = turn_of(&grid.at)
+                .after(&alignment(f64::from(turns) * FRAC_PI_2, 0.0, false))
+                .after(&inverse(&turn_of(&new_grid.frame)));
+            let own = mounts
+                .iter()
+                .filter(|m| m.spec.kind == MountKind::Face)
+                .find(|m| {
+                    let z = turn.apply_vector(frame_parts(&m.frame)[3]);
+                    dot(z, edge_z) < -1.0 + 1e-6
+                })?;
+            Some((turn, own))
+        })?;
+        // The angle about the target frame's z that turns the part so: the
+        // joint flips the frames face to face (half a turn about x).
+        let about = inverse(&turn_of(&edge.at))
+            .after(&turn)
+            .after(&turn_of(&own.frame))
+            .after(&alignment(0.0, 0.0, true));
+        if about.linear[2][2] < 1.0 - 1e-6 {
+            return None;
+        }
+        let angle = about.linear[1][0].atan2(about.linear[0][0]);
+        let moved = scale(along, shift as f64 * step);
+        let over = FrameOverride {
+            shift: (shift != 0)
+                .then(|| [dot(moved, edge_x), dot(moved, edge_y), dot(moved, edge_z)]),
+            ..FrameOverride::default()
+        };
+        let at = edge
+            .at
+            .after(&inverse(&edge.local))
+            .after(&apply_override(&edge.local, &over).ok()?);
+        let path: Vec<OccurrenceUid> = aim.path.iter().chain(&edge.frame.path).copied().collect();
+        let b = JointOrigin {
+            occurrence: OccurrencePath(path.clone()),
+            geometry: GeomRef::Datum(edge.frame.feature),
+            direction: None,
+            frame_override: (over != FrameOverride::default()).then_some(over),
+        };
+        Some(EdgeAim {
+            own,
+            b,
+            at,
+            angle,
+            place: EdgePlace {
+                frame: edge.frame.spec.name.clone(),
+                feature: edge.frame.feature,
+                path,
+                cell,
+                cells: count,
+                shift,
+                // The first cell's centre: the frame's, `from` cells back.
+                start: add(edge_origin, scale(along, -(from as f64) * step)),
+                along,
+                across: scale(grid_z, -1.0),
+                pitch: step,
+            },
         })
     }
 
@@ -1085,7 +1508,9 @@ impl<K: Kernel> Document<K> {
         let Some(point) = aim.point else {
             return true;
         };
-        grids.iter().any(|g| over_grid(g, point))
+        grids
+            .iter()
+            .any(|g| over_grid(g, on_grid_plane(g, point, aim.toward)))
     }
 
     /// A foot's target: a grid of the picked part (its joint origin when
@@ -1100,126 +1525,22 @@ impl<K: Kernel> Document<K> {
         geometry: &GeomRef,
         own: &SourceMount,
     ) -> Result<(JointOrigin, Transform, GridPlace), ModelError> {
-        let foot = &own.spec;
-        let grids: Vec<FrameAt> = self
-            .frames_under(aim.target)
-            .into_iter()
-            .filter(|f| f.frame.spec.kind == MountKind::Grid)
-            .collect();
-        let picked = match geometry {
-            GeomRef::Datum(uid) => grids.iter().find(|g| g.frame.feature == *uid),
-            _ => None,
-        };
-        let score = |g: &FrameAt| -> (u8, f64) {
-            let Some(point) = aim.point else {
-                return (0, 0.0);
-            };
-            let q = inverse(&g.at).apply_point(point);
-            (u8::from(!over_grid(g, point)), q[2].abs())
-        };
-        let grid = picked
-            .or_else(|| {
-                grids
-                    .iter()
-                    .min_by(|a, b| score(a).partial_cmp(&score(b)).unwrap_or(Ordering::Equal))
-            })
-            .ok_or_else(|| {
-                invalid(format!(
-                    "{} has no baseplate grid for {} to stand on",
-                    aim.target_name, aim.label
-                ))
-            })?;
-        let pitch = grid.frame.spec.pitch_mm().unwrap_or([1.0, 1.0]);
-        let cells = grid.frame.spec.cell_counts().unwrap_or([1, 1]);
-        let turns = quarter_turns(aim.rotate).ok_or_else(|| {
-            invalid(format!(
-                "on a grid {} turns in quarter turns (0, 90, 180 or 270 deg)",
-                aim.label
-            ))
-        })?;
-        let odd = turns % 2 == 1;
-        let swap = |v: [u32; 2]| if odd { [v[1], v[0]] } else { v };
-        let footprint = swap(foot.footprint_counts().unwrap_or([1, 1]));
-        if let Some(own) = foot.pitch_mm() {
-            let own = if odd { [own[1], own[0]] } else { own };
-            if (own[0] - pitch[0]).abs() > 1e-6 || (own[1] - pitch[1]).abs() > 1e-6 {
-                return Err(invalid(format!(
-                    "{} stands on a grid of {} × {} mm; {}'s grid is {} × {} mm",
-                    aim.label,
-                    number(own[0]),
-                    number(own[1]),
-                    aim.target_name,
-                    number(pitch[0]),
-                    number(pitch[1])
-                )));
-            }
+        let found = self.foot_cells(aim, geometry, own)?;
+        if let Some(problem) = foot_problem(aim, own, &found) {
+            return Err(invalid(problem));
         }
-        if footprint[0] > cells[0] || footprint[1] > cells[1] {
-            return Err(invalid(format!(
-                "{} takes {} × {} cells, more than {}'s grid of {} × {} cells",
-                aim.label, footprint[0], footprint[1], aim.target_name, cells[0], cells[1]
-            )));
-        }
-        // The grid's ceiling (mitcad#2912): the part with its gap.
-        let room = grid.frame.spec.height_mm();
-        let tall = own.reach();
-        if let (Some(room), Some(tall)) = (room, tall)
-            && tall + aim.offset > room + 1e-6
-        {
-            return Err(invalid(if aim.offset > 1e-9 {
-                format!(
-                    "{} is {} mm tall and lifted {} mm; {}'s grid has room for {} mm",
-                    aim.label,
-                    number(tall),
-                    number(aim.offset),
-                    aim.target_name,
-                    number(room)
-                )
-            } else {
-                format!(
-                    "{} is {} mm tall; {}'s grid has room for {} mm",
-                    aim.label,
-                    number(tall),
-                    aim.target_name,
-                    number(room)
-                )
-            }));
-        }
-        let cell = match aim.point {
-            Some(point) => {
-                let q = inverse(&grid.at).apply_point(point);
-                [
-                    first_cell(q[0], pitch[0], footprint[0], cells[0]),
-                    first_cell(q[1], pitch[1], footprint[1], cells[1]),
-                ]
-            }
-            None => [0, 0],
-        };
-        let full: Vec<OccurrenceUid> = aim.path.iter().chain(&grid.frame.path).copied().collect();
-        let wanted = block(cell, footprint);
-        let mut taken: Vec<[u32; 2]> = Vec::new();
-        let mut by: Vec<String> = Vec::new();
-        for (c, occupant) in self.grid_taken(aim.host, &full, grid.frame.feature, pitch) {
-            if wanted.contains(&c) {
-                if !taken.contains(&c) {
-                    taken.push(c);
-                }
-                if !by.contains(&occupant) {
-                    by.push(occupant);
-                }
-            }
-        }
-        if !taken.is_empty() {
-            taken.sort_unstable();
-            by.sort();
-            // One whole message for one cell and for several (mitcad#3005).
-            let (cells, grid, occupants) = (cells_text(&taken), &aim.target_name, and_list(&by));
-            return Err(invalid(if taken.len() == 1 {
-                format!("the cell {cells} of {grid}'s grid is taken by {occupants}")
-            } else {
-                format!("the cells {cells} of {grid}'s grid are taken by {occupants}")
-            }));
-        }
+        let FootCells {
+            grid,
+            pitch,
+            cells,
+            cell,
+            footprint,
+            turns,
+            full,
+            room,
+            tall,
+            ..
+        } = found;
         let shift = [
             (f64::from(cell[0]) + f64::from(footprint[0]) / 2.0) * pitch[0],
             (f64::from(cell[1]) + f64::from(footprint[1]) / 2.0) * pitch[1],
@@ -1251,6 +1572,122 @@ impl<K: Kernel> Document<K> {
             part_height: tall,
         };
         Ok((b, at, place))
+    }
+
+    /// A foot's cells on a grid of the picked part (mitcad#3997; its joint
+    /// origin when that was picked, else the one the pick looks at), the
+    /// cells under the pick's way to the grid's plane for the footprint as
+    /// `rotate` turns it (quarter turns only), not checked yet.
+    fn foot_cells(
+        &self,
+        aim: &Aim<'_>,
+        geometry: &GeomRef,
+        own: &SourceMount,
+    ) -> Result<FootCells, ModelError> {
+        let foot = &own.spec;
+        let grids: Vec<FrameAt> = self
+            .frames_under(aim.target)
+            .into_iter()
+            .filter(|f| f.frame.spec.kind == MountKind::Grid)
+            .collect();
+        let picked = match geometry {
+            GeomRef::Datum(uid) => grids.iter().find(|g| g.frame.feature == *uid),
+            _ => None,
+        };
+        let score = |g: &FrameAt| -> (u8, f64) {
+            let Some(point) = aim.point else {
+                return (0, 0.0);
+            };
+            let q = inverse(&g.at).apply_point(point);
+            let seen = on_grid_plane(g, point, aim.toward);
+            (u8::from(!over_grid(g, seen)), q[2].abs())
+        };
+        let grid = picked
+            .or_else(|| {
+                grids
+                    .iter()
+                    .min_by(|a, b| score(a).partial_cmp(&score(b)).unwrap_or(Ordering::Equal))
+            })
+            .ok_or_else(|| {
+                invalid(format!(
+                    "{} has no baseplate grid for {} to stand on",
+                    aim.target_name, aim.label
+                ))
+            })?;
+        let pitch = grid.frame.spec.pitch_mm().unwrap_or([1.0, 1.0]);
+        let cells = grid.frame.spec.cell_counts().unwrap_or([1, 1]);
+        let turns = quarter_turns(aim.rotate).ok_or_else(|| {
+            invalid(format!(
+                "on a grid {} turns in quarter turns (0, 90, 180 or 270 deg)",
+                aim.label
+            ))
+        })?;
+        let odd = turns % 2 == 1;
+        let swap = |v: [u32; 2]| if odd { [v[1], v[0]] } else { v };
+        let footprint = swap(foot.footprint_counts().unwrap_or([1, 1]));
+        // The cells under the pick's way to the grid's plane (mitcad#3997).
+        let cell = match aim.point {
+            Some(point) => {
+                let seen = on_grid_plane(grid, point, aim.toward);
+                let q = inverse(&grid.at).apply_point(seen);
+                [
+                    first_cell(q[0], pitch[0], footprint[0], cells[0]),
+                    first_cell(q[1], pitch[1], footprint[1], cells[1]),
+                ]
+            }
+            None => [0, 0],
+        };
+        let full: Vec<OccurrenceUid> = aim.path.iter().chain(&grid.frame.path).copied().collect();
+        let taken = self.grid_taken(aim.host, &full, grid.frame.feature, pitch);
+        Ok(FootCells {
+            grid: grid.clone(),
+            pitch,
+            cells,
+            cell,
+            footprint,
+            turns,
+            full,
+            taken,
+            room: grid.frame.spec.height_mm(),
+            tall: own.reach(),
+        })
+    }
+
+    /// A foot aimed at a grid (mitcad#3997): the grid's cells, fitting or
+    /// not, in the active component's coordinates; None when the placement
+    /// is no foot's on a grid.
+    pub(crate) fn foot_zones(
+        &self,
+        mounts: &[SourceMount],
+        input: &MountInput,
+        label: &str,
+    ) -> Option<GridZones> {
+        let own = match &input.frame {
+            Some(name) => mounts.iter().find(|m| m.spec.name == *name)?,
+            None => mounts.first()?,
+        };
+        if own.spec.kind != MountKind::Foot {
+            return None;
+        }
+        let (aim, placement) = self.mount_aim(input, label).ok()?;
+        if !self.foot_on_grid(&aim, &input.at.geometry) {
+            return None;
+        }
+        let found = self.foot_cells(&aim, &input.at.geometry, own).ok()?;
+        let problem = foot_problem(&aim, own, &found);
+        let mut taken: Vec<[u32; 2]> = found.taken.iter().map(|(c, _)| *c).collect();
+        taken.sort_unstable();
+        taken.dedup();
+        Some(GridZones {
+            frame: placement.after(&found.grid.at),
+            pitch: found.pitch,
+            cells: found.cells,
+            cell: found.cell,
+            footprint: found.footprint,
+            taken,
+            problem,
+            fits_system: own.spec.fits_system_of(&found.grid.frame.spec),
+        })
     }
 
     /// The cells of a grid that parts placed on it take: the joints in
@@ -1339,11 +1776,13 @@ impl<K: Kernel> Document<K> {
             self.plan_mount(&mounts, input, &name)
                 .map_err(|e| e.to_string())
         });
+        let zones = input.and_then(|input| self.foot_zones(&mounts, input, &name));
         Ok(MountPreview {
             name,
             frames: mounts.iter().map(|m| (m.spec.clone(), m.frame)).collect(),
             plan,
             host: self.host_world(),
+            zones,
         })
     }
 

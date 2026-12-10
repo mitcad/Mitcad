@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! The manifests of libraries and indexes (mitcad#64, mitcad#63): what a
-//! library repository's `mitcad-library.json` and a community index's
-//! `mitcad-index.json` and `libraries/<id>.json` say, and what is wrong
-//! with them. The format is documented in `docs/libraries.md`.
+//! The manifests of libraries (mitcad#64, mitcad#63): what a library
+//! repository's `mitcad-library.json` says, and what is wrong with it. The
+//! format is documented in `docs/libraries.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,19 +11,15 @@ pub use mitcad_model::library::{DesignPart, LibraryRow, NON_STANDARD, SupplierPa
 
 /// The manifest at a library repository's root.
 pub const LIBRARY_MANIFEST: &str = "mitcad-library.json";
-/// The manifest at a community index's root.
-pub const INDEX_MANIFEST: &str = "mitcad-index.json";
-/// The folder of an index's entries, one file per library.
-pub const INDEX_ENTRIES: &str = "libraries";
-/// The largest manifest or index entry read.
+/// The largest manifest read.
 pub const MAX_MANIFEST: usize = 4 << 20;
 /// The largest preview image.
 pub const MAX_PREVIEW: usize = 512 << 10;
 /// The largest component design read from a library.
 pub const MAX_COMPONENT: usize = 64 << 20;
 
-/// Licences a community index accepts, with what a user of such a part
-/// should know (not legal advice).
+/// Licences MitCad accepts for shared libraries, with what a user of such
+/// a part should know (not legal advice).
 pub const ACCEPTED_LICENSES: [(&str, &str); 10] = [
     ("CC0-1.0", "No conditions."),
     (
@@ -407,8 +402,8 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suppliers: Vec<Supplier>,
     /// The ids this library had before (mitcad#949: `mitcad-fasteners`,
-    /// which became `mitcad-parts`): a library of such an id that an index
-    /// offers, or a clone of it, is not listed beside this one.
+    /// which became `mitcad-parts`): a fetched library of such an id is
+    /// not listed beside this one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replaces: Vec<String>,
     /// Not for print services (mitcad#2214): every component's bodies must
@@ -443,66 +438,7 @@ fn millimetres() -> String {
     "mm".to_owned()
 }
 
-/// `mitcad-index.json` at an index's root.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IndexManifest {
-    pub format: String,
-    pub version: u32,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
-}
-
-/// A component an index entry lists, so that it can be found before its
-/// library is fetched.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IndexComponent {
-    pub id: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub standard: String,
-    #[serde(default, alias = "keywords", skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<String>,
-}
-
-/// A version of a library an index's maintainers have looked at.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Reviewed {
-    pub rev: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub label: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub date: String,
-}
-
-/// `libraries/<id>.json` in an index: one library.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IndexEntry {
-    pub format: String,
-    pub version: u32,
-    pub id: String,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
-    pub url: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub homepage: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub license: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub maintainers: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub components: Vec<IndexComponent>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub reviewed: Vec<Reviewed>,
-}
-
 pub const LIBRARY_FORMAT: &str = "mitcad-library";
-pub const INDEX_FORMAT: &str = "mitcad-index";
-pub const ENTRY_FORMAT: &str = "mitcad-index-entry";
 
 /// What is wrong with a manifest: errors make it unusable, warnings are
 /// told.
@@ -726,7 +662,7 @@ impl Manifest {
                 }
             }
             Some(license) if license_note(license).is_none() => out.warn(format!(
-                "the license {license} is not one a community index accepts"
+                "the license {license} is not one MitCad accepts for shared libraries"
             )),
             Some(_) => {}
         }
@@ -791,7 +727,8 @@ impl Manifest {
                 && license_note(license).is_none()
             {
                 out.warn(format!(
-                    "{label}: the license {license} is not one a community index accepts"
+                    "{label}: the license {license} is not one MitCad accepts for shared \
+                     libraries"
                 ));
             }
             if !c.supplier_url.is_empty() && !c.supplier_url.starts_with("https://") {
@@ -975,41 +912,6 @@ impl Manifest {
             .iter()
             .chain(&self.printers)
             .chain(&self.processes)
-    }
-}
-
-impl IndexEntry {
-    pub fn problems(&self) -> Problems {
-        let mut out = Problems::default();
-        if self.format != ENTRY_FORMAT || self.version != 1 {
-            out.error(format!(
-                "not an index entry of a format this MitCad reads ({ENTRY_FORMAT}, version 1)"
-            ));
-        }
-        if !valid_id(&self.id) {
-            out.error(format!("{} is no library id", self.id));
-        }
-        if self.url.trim().is_empty() {
-            out.error("the entry has no URL");
-        } else if let Err(e) = crate::remote::check_url(&self.url) {
-            out.error(e.message);
-        }
-        match self.license.as_deref() {
-            None => out.warn("the entry names no license"),
-            Some(license) if license_note(license).is_none() => out.warn(format!(
-                "the license {license} is not one the index accepts"
-            )),
-            Some(_) => {}
-        }
-        for reviewed in &self.reviewed {
-            if reviewed.rev.len() != 40 || !reviewed.rev.bytes().all(|b| b.is_ascii_hexdigit()) {
-                out.error(format!(
-                    "reviewed version {} is no commit id (40 hex digits)",
-                    reviewed.rev
-                ));
-            }
-        }
-        out
     }
 }
 

@@ -6,6 +6,7 @@
 
 class QEvent;
 class QObject;
+class QRect;
 class QWidget;
 
 namespace mitcad {
@@ -49,6 +50,12 @@ enum class FitMode {
 // to it), still within the screen.
 void fitWindowToContents(QWidget* window, FitMode mode = FitMode::Fit, const QSize& preferred = QSize());
 
+// fitWindowToContents for a window that works out the size it wants itself
+// (Send Feedback's form, as tall as its contents' minimum, mitcad#3968):
+// `wanted`, at most what the screen's available area leaves beside the
+// window frame, the window moved inside that area once shown.
+void fitWindowToSize(QWidget* window, const QSize& wanted);
+
 // Makes a shown top-level window no larger than its screen's available
 // area minus the window frame, and moves it inside that area (mitcad#818);
 // a window that fits keeps its size and place. Never makes it larger.
@@ -66,5 +73,10 @@ void capNewWindowToScreen(QWidget* window);
 // window moves to another screen, capWindowToScreen. Call it once the
 // window has its native window (from showEvent); further calls do nothing.
 void keepWindowOnScreen(QWidget* window);
+
+// Tests only: the functions above take `available` as every screen's
+// available area (a low screen whatever the test platform's screen is,
+// mitcad#3968); a null QRect gives the screens' own back.
+void setScreenRoomForTests(const QRect& available);
 
 } // namespace mitcad

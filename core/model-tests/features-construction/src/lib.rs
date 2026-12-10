@@ -25,3 +25,6 @@ mod move_along_tests;
 // Coordinate System to Coordinate System: bodies and curves moved from a
 // frame onto a frame (mitcad#3223).
 mod frame_move_tests;
+// Point Offset from Plane or Face and Points from Coordinates, and the
+// Flex items and 3D sketch routes through them (mitcad#3953).
+mod point_offset_tests;

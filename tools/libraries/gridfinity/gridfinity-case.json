@@ -888,7 +888,7 @@
   {"cmd": "suppress_feature", "uid": "F57", "expression": "Part <> 'lid'"},
   {"comment": "The base mount frame, first so that Place Component puts the case on a face by it: in the middle of the underside, z out of the bottom, free on the face (planar)."},
   {"cmd": "add_feature", "uid": "F58", "name": "Base frame", "def": {"type": "joint_origin", "geometry": "xy", "flip": true, "mount": {"name": "base", "kind": "face", "joint": "planar"}}},
-  {"comment": "The grid mount frame: at the first cell's corner on the grid's top inside the case, its cells and pitch the case's, so that bins go on it with Place Component as on a baseplate."},
+  {"comment": "The grid mount frame: at the first cell's corner on the grid's top inside the case, its cells, pitch and system the case's, so that bins go on it with Place Component as on a baseplate."},
   {"cmd": "add_feature", "uid": "F59", "name": "Grid corner", "def": {"type": "sketch", "plane": "xy",
     "entities": [
       {"id": "p1", "type": "point", "at": [0, 0], "fixed": true},
@@ -896,7 +896,7 @@
     "dimensions": [
       {"id": "k3", "type": "horizontal_distance", "a": "p1", "b": "p2", "signed": true, "value": "-Width * Pitch / 2"},
       {"id": "k4", "type": "vertical_distance", "a": "p1", "b": "p2", "signed": true, "value": "-Depth * Pitch / 2"}]}},
-  {"cmd": "add_feature", "uid": "F60", "name": "Grid frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F59", "point": "p2"}, "offset": "Plate_Top", "mount": {"name": "grid", "kind": "grid", "joint": "rigid", "pitch": ["Pitch", "Pitch"], "cells": ["Width", "Depth"]}}},
+  {"cmd": "add_feature", "uid": "F60", "name": "Grid frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F59", "point": "p2"}, "offset": "Plate_Top", "mount": {"name": "grid", "kind": "grid", "joint": "rigid", "pitch": ["Pitch", "Pitch"], "cells": ["Width", "Depth"], "system": {"param": "System"}}}},
   {"cmd": "suppress_feature", "uid": "F60", "expression": "Part == 'lid'"},
   {"cmd": "set_parameter", "name": "Width", "type": "integer", "label": "Width", "help": "Cells along X (42 mm each) inside the case."},
   {"cmd": "set_parameter", "name": "Depth", "type": "integer", "label": "Depth", "help": "Cells along Y (42 mm each) inside the case."},

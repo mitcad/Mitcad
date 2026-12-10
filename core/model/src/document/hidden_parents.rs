@@ -13,9 +13,15 @@
 //! shown, the outermost first. One that follows a Show When condition
 //! (mitcad#800) keeps it: setting its value by hand would drop the
 //! condition, which the user set on purpose.
+//!
+//! An isolation hides the same way (mitcad#4050, Cloud #1527): new content
+//! outside the isolated occurrences and bodies would not be drawn, so
+//! [`Document::isolate_new_content`] adds it to the isolation, also in the
+//! command's undo step.
 
 use std::collections::BTreeSet;
 
+use super::display::{Isolated, isolation_shows, path_uids};
 use super::{Document, ModelError};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -96,5 +102,100 @@ impl<K: Kernel> Document<K> {
     /// the ones it did not have before (mitcad#1995).
     pub fn body_uids(&self) -> BTreeSet<BodyUid> {
         self.result.owners.keys().copied().collect()
+    }
+
+    /// New content joins an active isolation (mitcad#4050): of the new
+    /// occurrences and bodies a command made, those the isolation leaves
+    /// out of the view on every placement are added to it, in one undo
+    /// step (`Isolate an item`), and returned as the isolation names them:
+    /// an occurrence by its first path from the root, a body in the
+    /// occurrence of its first placement (empty for the root's). Outer new
+    /// occurrences go first, so that what is in them comes with them, and
+    /// the bodies after the occurrences. None (and no step) while nothing
+    /// is isolated or all of it is shown already.
+    pub fn isolate_new_content(
+        &mut self,
+        occurrences: &[OccurrenceUid],
+        bodies: &[BodyUid],
+    ) -> Result<Vec<Isolated>, ModelError> {
+        let mut items = self.isolation();
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut added: Vec<Isolated> = Vec::new();
+        {
+            let a = self.assembly();
+            let joined = |path: &[OccurrenceUid]| {
+                path.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("/")
+            };
+            // Each new occurrence with its paths from the root, the outer
+            // ones (shorter first paths) first.
+            let mut placed: Vec<Vec<Vec<OccurrenceUid>>> = occurrences
+                .iter()
+                .filter_map(|o| a.occurrence(*o).map(|occurrence| (*o, occurrence.parent)))
+                .map(|(o, parent)| {
+                    a.paths_to(parent)
+                        .into_iter()
+                        .map(|mut path| {
+                            path.push(o);
+                            path
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .filter(|paths| !paths.is_empty())
+                .collect();
+            placed.sort_by_key(|paths| paths[0].len());
+            for paths in placed {
+                let shown = paths.iter().any(|path| {
+                    items.iter().any(|item| {
+                        item.body.is_none()
+                            && path_uids(&item.occurrence)
+                                .is_ok_and(|uids| !uids.is_empty() && path.starts_with(&uids))
+                    })
+                });
+                if !shown {
+                    let item = Isolated {
+                        body: None,
+                        occurrence: joined(&paths[0]),
+                    };
+                    items.push(item.clone());
+                    added.push(item);
+                }
+            }
+            for body in bodies {
+                let Some(component) = self.body_component(*body) else {
+                    continue;
+                };
+                let paths = a.paths_to(component);
+                let Some(first) = paths.first() else {
+                    continue;
+                };
+                if !paths
+                    .iter()
+                    .any(|path| isolation_shows(&items, *body, path))
+                {
+                    let item = Isolated {
+                        body: Some(*body),
+                        occurrence: joined(first),
+                    };
+                    items.push(item.clone());
+                    added.push(item);
+                }
+            }
+        }
+        if added.is_empty() {
+            return Ok(added);
+        }
+        let list = added.clone();
+        self.apply_with(move |state| {
+            state.display.isolated.extend(list);
+            state.display.isolated.sort();
+            state.display.isolated.dedup();
+            Ok(("Isolate an item".to_owned(), (), false))
+        })?;
+        Ok(added)
     }
 }

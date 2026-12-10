@@ -79,8 +79,10 @@ QString drawnAt(const DocumentSnapshot& snapshot) {
 bool rootOriginAside(const DocumentSnapshot& snapshot) { return !drawnAt(snapshot).isEmpty(); }
 
 bool drawnFor(const DocumentSnapshot& snapshot, const QString& component, const QString& occurrence) {
+  // Not while its origins are hidden for it alone (mitcad#3997).
   return componentActive(snapshot) && activeOf(snapshot) == component && !occurrence.isEmpty() &&
-         snapshot.firstOccurrence(component) == occurrence;
+         snapshot.firstOccurrence(component) == occurrence &&
+         snapshot.folderShown(component, DocumentSnapshot::Folder::Origins);
 }
 
 QString originComponent(const DocumentSnapshot& snapshot, const SelectionItem& item) {

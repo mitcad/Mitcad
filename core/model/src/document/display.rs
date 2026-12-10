@@ -70,6 +70,10 @@ pub enum Folder {
     Sketches,
     Construction,
     Annotations,
+    /// The component's origin and its joint origins (mitcad#3997: a
+    /// library component's mount frames), hidden for it alone; what Place
+    /// Component and Joint use of them works hidden too.
+    Origins,
 }
 
 /// The folders of one component hidden by their eyes (mitcad#1771): the
@@ -92,6 +96,9 @@ pub struct HiddenFolders {
     /// The design's annotations (mitcad#2041): the root's only.
     #[serde(default, skip_serializing_if = "is_false")]
     pub annotations: bool,
+    /// The component's origin and joint origins (mitcad#3997).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub origins: bool,
 }
 
 impl HiddenFolders {
@@ -106,6 +113,7 @@ impl HiddenFolders {
             Folder::Sketches => self.sketches,
             Folder::Construction => self.construction,
             Folder::Annotations => self.annotations,
+            Folder::Origins => self.origins,
         }
     }
 
@@ -115,6 +123,7 @@ impl HiddenFolders {
             Folder::Sketches => self.sketches = hidden,
             Folder::Construction => self.construction = hidden,
             Folder::Annotations => self.annotations = hidden,
+            Folder::Origins => self.origins = hidden,
         }
     }
 }
@@ -436,6 +445,8 @@ impl<K: Kernel> Document<K> {
             (Folder::Construction, false) => "Hide Construction",
             (Folder::Annotations, true) => "Show Annotations",
             (Folder::Annotations, false) => "Hide Annotations",
+            (Folder::Origins, true) => "Show Origins",
+            (Folder::Origins, false) => "Hide Origins",
         };
         self.apply_with(|state| {
             let mut hidden = state
@@ -457,6 +468,28 @@ impl<K: Kernel> Document<K> {
     /// Whether a component's folder is shown by its eye (mitcad#1771).
     pub fn folder_shown(&self, component: ComponentUid, folder: Folder) -> bool {
         self.state.display.folder_shown(component, folder)
+    }
+
+    /// The origins of components an insert just made hidden or shown
+    /// (mitcad#3997), as part of the insert's own undo step: the state is
+    /// changed in place, no step of its own. A library component's are
+    /// hidden unless asked for; see [`super::InsertOptions::show_origins`].
+    pub(crate) fn set_inserted_origins(&mut self, components: &[ComponentUid], shown: bool) {
+        for component in components {
+            let mut hidden = self
+                .state
+                .display
+                .folders
+                .get(component)
+                .copied()
+                .unwrap_or_default();
+            hidden.set(Folder::Origins, !shown);
+            if hidden.is_default() {
+                self.state.display.folders.remove(component);
+            } else {
+                self.state.display.folders.insert(*component, hidden);
+            }
+        }
     }
 
     // Show Dimensions of a sketch's row (mitcad#1772): display state as View

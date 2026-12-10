@@ -158,70 +158,15 @@ Region offset_region(const Frame& frame, const Region& region, double distance) 
       names.push_back(name);
     }
   }
-  std::vector<TopoDS_Wire> loops{BRepTools::OuterWire(profile.face)};
-  for (TopExp_Explorer w(profile.face, TopAbs_WIRE); w.More(); w.Next()) {
-    if (!w.Current().IsSame(loops.front())) {
-      loops.push_back(TopoDS::Wire(w.Current()));
-    }
-  }
-  // The loop each edge of the face lies on.
-  ShapeMap loop_edges;
-  std::vector<int> edge_loop;
-  for (std::size_t i = 0; i < loops.size(); ++i) {
-    for (TopExp_Explorer e(loops[i], TopAbs_EDGE); e.More(); e.Next()) {
-      if (loop_edges.FindIndex(e.Current()) == 0) {
-        loop_edges.Add(e.Current());
-        edge_loop.push_back(static_cast<int>(i));
-      }
-    }
-  }
-  ShapeMap offset_edges;
-  std::vector<TopoDS_Shape> origin;
-  std::vector<std::pair<int, TopoDS_Wire>> outlines;
-  try {
-    outlines = detail::offset_outlines(profile.face, loops, distance, offset_edges, origin);
-  } catch (const Cancelled&) {
-    throw;
-  } catch (const std::runtime_error&) {
-    throw std::invalid_argument(distance < 0.0 ? kNothingLeft : kCannot);
-  } catch (const Standard_Failure&) {
-    throw std::invalid_argument(distance < 0.0 ? kNothingLeft : kCannot);
-  }
+  const detail::OffsetArea area = detail::offset_area(profile.face, distance, kSplit);
   // The face edge an offset edge comes from, if any.
   const auto source_of = [&](const TopoDS_Shape& edge) -> std::optional<TopoDS_Shape> {
-    const int index = offset_edges.FindIndex(edge);
+    const int index = area.offset_edges.FindIndex(edge);
     if (index <= 0) {
       return std::nullopt;
     }
-    return origin[static_cast<std::size_t>(index - 1)];
+    return area.origin[static_cast<std::size_t>(index - 1)];
   };
-  // An outline with an edge of the outer loop is the outer one; holes that
-  // run into the outline as the inward offset grows them become part of
-  // it, holes that run into each other one hole.
-  std::vector<TopoDS_Wire> outer;
-  std::vector<TopoDS_Wire> holes;
-  for (const auto& outline : outlines) {
-    std::set<int> from;
-    for (TopExp_Explorer e(outline.second, TopAbs_EDGE); e.More(); e.Next()) {
-      if (const auto source = source_of(e.Current())) {
-        const int index = loop_edges.FindIndex(*source);
-        if (index > 0) {
-          from.insert(edge_loop[static_cast<std::size_t>(index - 1)]);
-        }
-      }
-    }
-    if (from.count(0) > 0) {
-      outer.push_back(outline.second);
-    } else {
-      holes.push_back(outline.second);
-    }
-  }
-  if (outer.empty()) {
-    throw std::invalid_argument(distance < 0.0 ? kNothingLeft : kCannot);
-  }
-  if (outer.size() > 1) {
-    throw std::invalid_argument(kSplit);
-  }
   // Each outline as a loop of segments in order around it, each named
   // after the segment its edge comes from; an edge the offset made of no
   // edge of the face (none is expected) after the one before it.
@@ -257,14 +202,79 @@ Region offset_region(const Frame& frame, const Region& region, double distance) 
   };
   Region result;
   result.name = region.name;
-  result.loops.push_back(loop_of(outer.front()));
-  for (const TopoDS_Wire& hole : holes) {
+  result.loops.push_back(loop_of(area.outer));
+  for (const TopoDS_Wire& hole : area.holes) {
     result.loops.push_back(loop_of(hole));
   }
   return result;
 }
 
 } // namespace
+
+namespace detail {
+
+OffsetArea offset_area(const TopoDS_Face& face, double distance, const char* split) {
+  std::vector<TopoDS_Wire> loops{BRepTools::OuterWire(face)};
+  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+    if (!w.Current().IsSame(loops.front())) {
+      loops.push_back(TopoDS::Wire(w.Current()));
+    }
+  }
+  // The loop each edge of the face lies on.
+  ShapeMap loop_edges;
+  std::vector<int> edge_loop;
+  for (std::size_t i = 0; i < loops.size(); ++i) {
+    for (TopExp_Explorer e(loops[i], TopAbs_EDGE); e.More(); e.Next()) {
+      if (loop_edges.FindIndex(e.Current()) == 0) {
+        loop_edges.Add(e.Current());
+        edge_loop.push_back(static_cast<int>(i));
+      }
+    }
+  }
+  OffsetArea area;
+  std::vector<std::pair<int, TopoDS_Wire>> outlines;
+  try {
+    outlines = offset_outlines(face, loops, distance, area.offset_edges, area.origin);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::runtime_error&) {
+    throw std::invalid_argument(distance < 0.0 ? kNothingLeft : kCannot);
+  } catch (const Standard_Failure&) {
+    throw std::invalid_argument(distance < 0.0 ? kNothingLeft : kCannot);
+  }
+  // An outline with an edge of the outer loop is the outer one; holes that
+  // run into the outline as the inward offset grows them become part of
+  // it, holes that run into each other one hole.
+  std::vector<TopoDS_Wire> outer;
+  for (const auto& outline : outlines) {
+    std::set<int> from;
+    for (TopExp_Explorer e(outline.second, TopAbs_EDGE); e.More(); e.Next()) {
+      const int offset = area.offset_edges.FindIndex(e.Current());
+      if (offset <= 0) {
+        continue;
+      }
+      const int index = loop_edges.FindIndex(area.origin[static_cast<std::size_t>(offset - 1)]);
+      if (index > 0) {
+        from.insert(edge_loop[static_cast<std::size_t>(index - 1)]);
+      }
+    }
+    if (from.count(0) > 0) {
+      outer.push_back(outline.second);
+    } else {
+      area.holes.push_back(outline.second);
+    }
+  }
+  if (outer.empty()) {
+    throw std::invalid_argument(distance < 0.0 ? kNothingLeft : kCannot);
+  }
+  if (outer.size() > 1) {
+    throw std::invalid_argument(split);
+  }
+  area.outer = outer.front();
+  return area;
+}
+
+} // namespace detail
 
 std::vector<Region> offset_regions(const Frame& frame, const std::vector<Region>& regions, double distance) {
   if (!std::isfinite(distance)) {

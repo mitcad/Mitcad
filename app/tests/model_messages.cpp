@@ -477,16 +477,13 @@ int modelMessageTests() {
   }
 
 #ifdef MITCAD_TEST_TRANSLATIONS_DIR
-  // Every model template has Finnish, Italian, Simplified Chinese,
-  // Brazilian Portuguese (mitcad#2652), Spanish (mitcad#2654), German
-  // (mitcad#2653), French (mitcad#2651) and pseudo-language text in the
-  // catalogues the build made: no model message is left English.
+  // Every tested catalogue translates every model template.
   const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
   const ModelMessageCatalogue all(mitcad::kModelMessageTemplates, mitcad::kModelMessageTemplateCount);
   const struct {
     const char* file;
     bool marked;
-    // Italian, Brazilian Portuguese and Spanish share ordinary words, such
+    // Italian, Portuguese and Spanish share ordinary words, such
     // as "a", "file", "do", "no", "Spline" and "error", with English;
     // German shares "an", "Spline", "Name"; French "a", "face", "point",
     // "distance", "direction".
@@ -496,6 +493,20 @@ int modelMessageTests() {
                    {"mitcad_uk.qm", false, true}, {"mitcad_pt_BR.qm", false, false},
                    {"mitcad_es.qm", false, false}, {"mitcad_de.qm", false, false},
                    {"mitcad_fr.qm", false, false}, {"mitcad_pl.qm", false, false},
+                   {"mitcad_hu.qm", false, false}, {"mitcad_cs.qm", false, false},
+                   {"mitcad_ko.qm", false, false}, {"mitcad_pt_PT.qm", false, false},
+                   {"mitcad_bg.qm", false, false}, {"mitcad_ro.qm", false, false},
+                   {"mitcad_hr.qm", false, false}, {"mitcad_el.qm", false, false},
+                   {"mitcad_nl.qm", false, false},
+                   {"mitcad_ga.qm", false, false},
+                   {"mitcad_lv.qm", false, false},
+                   {"mitcad_mt.qm", false, false},
+                   {"mitcad_lt.qm", false, false},
+                   {"mitcad_sv.qm", false, false},
+                   {"mitcad_sk.qm", false, false},
+                   {"mitcad_sl.qm", false, false},
+                   {"mitcad_da.qm", false, false},
+                   {"mitcad_et.qm", false, false},
                    {"mitcad_xx.qm", true, false}};
   for (const auto& language : languages) {
     QTranslator translator;
@@ -669,9 +680,11 @@ int modelMessageTests() {
         ++failures;
       }
     }
-    const char* const files[] = {"mitcad_fi.qm",    "mitcad_it.qm", "mitcad_ja.qm", "mitcad_zh_CN.qm",
-                                 "mitcad_uk.qm",    "mitcad_pt_BR.qm", "mitcad_es.qm", "mitcad_de.qm",
-                                 "mitcad_fr.qm",    "mitcad_pl.qm"};
+    const char* const files[] = {"mitcad_fi.qm", "mitcad_it.qm", "mitcad_ja.qm", "mitcad_zh_CN.qm",
+                                 "mitcad_uk.qm", "mitcad_pt_BR.qm", "mitcad_es.qm", "mitcad_de.qm",
+                                 "mitcad_fr.qm", "mitcad_pl.qm", "mitcad_hu.qm", "mitcad_cs.qm",
+                                 "mitcad_ko.qm", "mitcad_pt_PT.qm", "mitcad_bg.qm", "mitcad_ro.qm",
+                                 "mitcad_hr.qm", "mitcad_el.qm", "mitcad_nl.qm", "mitcad_ga.qm", "mitcad_lv.qm", "mitcad_mt.qm", "mitcad_lt.qm", "mitcad_sv.qm", "mitcad_sk.qm", "mitcad_sl.qm", "mitcad_da.qm", "mitcad_et.qm"};
     for (const char* file : files) {
       QTranslator translator;
       CHECK(translator.load(folder.filePath(QString::fromLatin1(file))));
@@ -684,6 +697,22 @@ int modelMessageTests() {
         }
       }
     }
+    QTranslator hungarian;
+    CHECK(hungarian.load(folder.filePath(QStringLiteral("mitcad_hu.qm"))));
+    CHECK(withPlurals.translate(QStringLiteral("Removed 2 triangles from the mesh"),
+                                [&hungarian](const char* source, int count) {
+                                  return hungarian.translate("ModelMessage", source, nullptr, count);
+                                }) == QStringLiteral("2 háromszög eltávolítva a hálóból"));
+    // European Portuguese uses the plural for zero and the singular for one.
+    QTranslator europeanPortuguese;
+    CHECK(europeanPortuguese.load(folder.filePath(QStringLiteral("mitcad_pt_PT.qm"))));
+    const char* meshTriangles = "Removed %n triangles from the mesh";
+    CHECK(europeanPortuguese.translate("ModelMessage", meshTriangles, nullptr, 0) ==
+          QStringLiteral("Foram removidos %n triângulos da malha"));
+    CHECK(europeanPortuguese.translate("ModelMessage", meshTriangles, nullptr, 1) ==
+          QStringLiteral("Foi removido %n triângulo da malha"));
+    CHECK(europeanPortuguese.translate("ModelMessage", meshTriangles, nullptr, 2) ==
+          QStringLiteral("Foram removidos %n triângulos da malha"));
     // Polish's three forms, through the matching: the count put in, the
     // form for it (1; 2-4; 5 and more).
     QTranslator polish;

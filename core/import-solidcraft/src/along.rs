@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Paths of the reference forms of format 80 (mitcad#3969): a Plane or
-//! Point Along Path with Tangent chain (`chain`), and a Plane Along Path
-//! that lies along its path (`lie_along`).
+//! Paths of the reference forms of format 80 (mitcad#3969, mitcad#3981): a
+//! Plane or Point Along Path with Tangent chain (`chain`), and a Plane
+//! Along Path that lies along its path (`lie_along`).
 //!
 //! - **A chain of edges** is MitCad's path of the edges, in order: the
 //!   group of the kernel's tangent chains (the edges a fillet's tangent
@@ -9,43 +9,77 @@
 //!   picked edge, from the far end behind it, through it the way it runs,
 //!   to the far end ahead; a closed chain from the picked edge's start.
 //! - **A chain of sketch curves** is MitCad's path of the curves, walked
-//!   in the file's sketch as SolidCraft walks it: the curves of the picked
-//!   curve's kind (drawn or construction; infinite lines and centerlines
-//!   left out) whose ends meet with their directions within 2 degrees.
-//!   A chain that branches is refused, as SolidCraft refuses it; a fit
-//!   spline in the chain is not walked (its end directions are its fit's).
-//! - **A plane lying along a sketch path** holds the path's tangent and
-//!   stands square to the sketch's plane, facing out of the way the path
-//!   turns in all (SolidCraft's `plane_along_path`): MitCad's Plane
-//!   Perpendicular to Face at Point on the sketch's plane, through a hidden
-//!   Point Along Path, its x axis the tangent (a hidden Plane Along Path at
-//!   the same position as the reference), reversed where the turn faces
-//!   the other way. Lines, arcs and conics give the turn exactly; a path
-//!   along an edge of the model, or through a spline, is not resolved.
+//!   as SolidCraft walks it: the curves of the picked curve's kind (drawn
+//!   or construction; infinite lines and centerlines left out), with drawn
+//!   ones the sketch's 3D curves, whose ends meet with their directions
+//!   within 2 degrees. A chain that branches is refused, as SolidCraft
+//!   refuses it. Lines, arcs, conics and control splines give their ends
+//!   and directions from the file's points; a fit spline's and a 3D
+//!   curve's are read from the MitCad sketch's curve (mitcad#3981), whose
+//!   fit runs through the same points. A chain of curves is a sketch's
+//!   path of the curves, a chain of 3D curves the 3D sketch's; a chain
+//!   that runs from the curves on into the 3D curves is refused, as one
+//!   MitCad path takes the curves of one sketch.
+//! - **A plane lying along a path** (mitcad#3981) is MitCad's Plane Lying
+//!   Along Path on the same path at the same position
+//!   (`construction_plane` `lying_along_path`): it holds the path's
+//!   tangent, stands square to the plane the path turns in and faces out
+//!   of its turn, or out of the material where a face beside an edge of
+//!   the model decides it, worked out from the path on every recompute as
+//!   SolidCraft's `plane_along_path` works it out; along any path the
+//!   import takes (a sketch's lines, arcs, conics, ellipses and splines, a
+//!   3D curve, an edge, a chain of them).
 
-use mitcad_model::{BodyUid, ComponentUid, Datum, EdgeName, Kernel};
+use mitcad_model::datum::PathParameter;
+use mitcad_model::{BodyUid, ComponentUid, EdgeName, Kernel, PathRef};
 use mitcad_solidcraft::kinds::{Expr, GeoRef};
 use mitcad_solidcraft::sketch::{CurveKind, Sketch};
 use serde_json::{Value, json};
 
 use super::Importer;
 use super::planes::{Frame, PlaneMade};
-use mitcad_import_base::geom::{distance, dot, scale};
+use super::sketch::SketchMade;
+use mitcad_import_base::geom::{distance, dot, scale, unit};
 
 /// SolidCraft's Tangent chain angle (`solidcraft_geom::TANGENT_CHAIN`).
 const TANGENT_CHAIN: f64 = 2.0 * std::f64::consts::PI / 180.0;
 
-/// Sketch points closer than this meet (mm).
-const MEET: f64 = 1e-6;
+/// Curve ends closer than this meet (mm): the file's own points, and the
+/// MitCad curves' ends, which its sketches solve onto them.
+const MEET: f64 = 1e-5;
 
-/// Where a sketch curve starts and ends and which way it runs there (unit
-/// directions; none where the import does not know it: a fit spline's).
+type Vec3 = [f64; 3];
+
+/// Where a curve of a chain starts and ends, in its component's
+/// coordinates, and which way it runs there (unit directions).
 #[derive(Debug, Clone, Copy)]
 struct Ends {
-    start: [f64; 2],
-    end: [f64; 2],
-    leave: Option<[f64; 2]>,
-    arrive: Option<[f64; 2]>,
+    start: Vec3,
+    end: Vec3,
+    leave: Vec3,
+    arrive: Vec3,
+}
+
+impl Ends {
+    fn reversed(self) -> Self {
+        Ends {
+            start: self.end,
+            end: self.start,
+            leave: scale(self.arrive, -1.0),
+            arrive: scale(self.leave, -1.0),
+        }
+    }
+}
+
+/// What the file's points tell of a sketch curve's ends.
+enum FileEnds {
+    /// A closed curve, its own path.
+    Closed,
+    Known(Ends),
+    /// A fit spline from `start`: its directions are its fit's.
+    Fit {
+        start: Vec3,
+    },
 }
 
 impl<K: Kernel> Importer<'_, '_, K> {
@@ -65,26 +99,34 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 Ok(json!({"body": body.to_string(), "edges": edges}))
             }
             GeoRef::SketchCurve { sketch, curve } => {
+                let chain = self.curve_chain(*sketch, curve)?;
+                if chain.len() < 2 {
+                    return self.path_of(g, component, notes);
+                }
                 let s = self
                     .sketches
                     .get(sketch)
                     .ok_or("the sketch did not come in")?;
-                if s.spatial
-                    .as_ref()
-                    .is_some_and(|sp| sp.wire(curve).is_some())
-                {
+                let spatial = |id: &str| s.spatial.as_ref().is_some_and(|sp| sp.wire(id).is_some());
+                let ids: Vec<String> = chain.iter().map(|(id, _)| id.clone()).collect();
+                if ids.iter().all(|id| spatial(id)) {
+                    // A 3D sketch's path runs through its first curve the
+                    // way that curve runs, the other way when reversed.
+                    let sp = s.spatial.as_ref().ok_or("the 3D curves did not come in")?;
+                    let mut path = sp.path(&ids)?;
+                    if chain[0].1 {
+                        path["reversed"] = json!(true);
+                    }
+                    return Ok(path);
+                }
+                if ids.iter().any(|id| spatial(id)) {
                     return Err(
-                        "a tangent chain of 3D curves, which this import does not walk".to_owned(),
+                        "a tangent chain that runs from the sketch's curves on into its 3D curves, which one MitCad path does not hold"
+                            .to_owned(),
                     );
                 }
-                let chain = sketch_chain(&s.sketch, curve)?;
-                if chain.len() < 2 {
-                    return self.path_of(g, component, notes);
-                }
-                let curves: Vec<String> = chain
-                    .iter()
-                    .map(|(id, _)| s.curve(id))
-                    .collect::<Result<_, _>>()?;
+                let curves: Vec<String> =
+                    ids.iter().map(|id| s.curve(id)).collect::<Result<_, _>>()?;
                 Ok(json!({"sketch": s.uid.to_string(), "curves": curves}))
             }
             other => Err(format!("{other:?} is not a path")),
@@ -128,6 +170,104 @@ impl<K: Kernel> Importer<'_, '_, K> {
             .into_iter()
             .map(|(i, _)| pieces[i].0.clone())
             .collect())
+    }
+
+    /// The curves of the chain the sketch's curve or 3D curve `curve`
+    /// starts, in walking order, each with whether the walk runs against
+    /// its own direction: the curve alone where nothing continues it.
+    fn curve_chain(&self, sketch: u64, curve: &str) -> Result<Vec<(String, bool)>, String> {
+        let s = self
+            .sketches
+            .get(&sketch)
+            .ok_or("the sketch did not come in")?;
+        let picked = s.sketch.curves.iter().find(|c| c.id == curve);
+        if picked.is_some_and(|c| c.infinite || c.centerline) {
+            return Ok(vec![(curve.to_owned(), false)]);
+        }
+        let Some(own) = self.chain_ends(s, curve)? else {
+            // A closed curve is its own path.
+            return Ok(vec![(curve.to_owned(), false)]);
+        };
+        let construction = picked.is_some_and(|c| c.construction);
+        let mut ids = vec![curve.to_owned()];
+        let mut ends = vec![own];
+        let mut others: Vec<&str> = s
+            .sketch
+            .curves
+            .iter()
+            .filter(|c| !c.infinite && !c.centerline && c.construction == construction)
+            .map(|c| c.id.as_str())
+            .collect();
+        if !construction && let Some(sp) = &s.spatial {
+            others.extend(sp.wires.iter().map(|w| w.id.as_str()));
+        }
+        for id in others {
+            if id == curve {
+                continue;
+            }
+            // A curve that cannot be read is no part of the chain.
+            if let Ok(Some(e)) = self.chain_ends(s, id) {
+                ids.push(id.to_owned());
+                ends.push(e);
+            }
+        }
+        let order = walk_smooth(&ends)?;
+        Ok(order
+            .into_iter()
+            .map(|(i, r)| (ids[i].clone(), r))
+            .collect())
+    }
+
+    /// The ends of a sketch's curve or 3D curve for a chain; none for a
+    /// closed one.
+    fn chain_ends(&self, s: &SketchMade, id: &str) -> Result<Option<Ends>, String> {
+        if let Some(sp) = &s.spatial
+            && let Some(w) = sp.wire(id)
+        {
+            let read = self.read_ends(&sp.path(&[id.to_owned()])?)?;
+            if distance(read.start, read.end) <= MEET {
+                return Ok(None);
+            }
+            return Ok(Some(match w.pts.first() {
+                Some(first) => from_start(read, *first),
+                None => read,
+            }));
+        }
+        let c = s
+            .sketch
+            .curves
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| format!("the sketch has no curve {id}"))?;
+        match file_ends(&s.sketch, &s.frame, &c.kind) {
+            FileEnds::Closed => Ok(None),
+            FileEnds::Known(e) => Ok(Some(e)),
+            FileEnds::Fit { start } => {
+                let path = json!({"sketch": s.uid.to_string(), "curve": s.curve(id)?});
+                Ok(Some(from_start(self.read_ends(&path)?, start)))
+            }
+        }
+    }
+
+    /// The ends of a MitCad path and its directions there, as the
+    /// document reads them now.
+    fn read_ends(&self, path: &Value) -> Result<Ends, String> {
+        let path: PathRef = serde_json::from_value(path.clone()).map_err(|e| e.to_string())?;
+        let a = self
+            .doc
+            .resolve_path_point(&path, PathParameter::Fraction(0.0))?;
+        let b = self
+            .doc
+            .resolve_path_point(&path, PathParameter::Fraction(1.0))?;
+        let (Some(leave), Some(arrive)) = (unit(a.tangent), unit(b.tangent)) else {
+            return Err("a curve of the chain has no direction at an end".to_owned());
+        };
+        Ok(Ends {
+            start: a.point,
+            end: b.point,
+            leave,
+            arrive,
+        })
     }
 
     /// The plane reference of the sketch the file's feature `sketch` made
@@ -179,143 +319,69 @@ impl<K: Kernel> Importer<'_, '_, K> {
         final_name: Option<&str>,
         mut notes: Vec<String>,
     ) -> Result<PlaneMade, String> {
-        let GeoRef::SketchCurve { sketch, curve } = path else {
-            return Err(match path {
-                GeoRef::Edge { .. } => {
-                    "a plane lying along an edge of the model, which this import does not resolve"
-                        .to_owned()
-                }
-                other => format!("{other:?} is not a path"),
-            });
-        };
-        let s = self
-            .sketches
-            .get(sketch)
-            .ok_or("the sketch did not come in")?;
-        let curves = if chain {
-            sketch_chain(&s.sketch, curve)?
-        } else {
-            vec![(curve.clone(), false)]
-        };
-        let turn = path_turn(&s.sketch, &curves)?;
-        let up = scale(s.frame.normal(), turn.signum());
-        let sketch_plane = self.sketch_plane_geom(*sketch)?;
         let path_ref = if chain {
             self.chain_path_of(path, component, &mut notes)?
         } else {
             self.path_of(path, component, &mut notes)?
         };
         let slot = self.params.slot(self.doc, t_name, t.as_str())?;
-        let point = self.add_helper(
-            &json!({"type": "construction_point", "definition": {"type": "along_path",
-                "path": path_ref, "distance": slot, "physical": false}}),
+        self.constructed(
+            json!({"type": "lying_along_path", "path": path_ref, "distance": slot,
+                "physical": false}),
             component,
-        )?;
-        // The same position: the parameter the point's slot made.
-        let again = slot
-            .split_once('=')
-            .map_or_else(|| slot.clone(), |(n, _)| n.trim().to_owned());
-        let across = self.add_helper(
-            &json!({"type": "construction_plane", "definition": {"type": "along_path",
-                "path": path_ref, "distance": again, "physical": false}}),
-            component,
-        )?;
-        let face_normal = self.mitcad_frame(&sketch_plane)?.normal();
-        let mut def = json!({"type": "construction_plane", "definition": {
-            "type": "perpendicular_at_point", "face": sketch_plane,
-            "point": point.to_string(), "reference": across.to_string()}});
-        if dot(up, face_normal) < 0.0 {
-            def["flip"] = json!(true);
-        }
-        let uid = self.add_plane(&def, component, final_name)?;
-        let world = self
-            .doc
-            .datum(uid.parse().map_err(|_| "a feature id")?)
-            .and_then(|d| match d {
-                Datum::Plane(p) => Some(Frame {
-                    o: p.origin,
-                    x: p.x_axis,
-                    y: p.y_axis,
-                }),
-                _ => None,
-            });
-        notes.push("the side the plane faces is the one the path's turn gives now".to_owned());
-        Ok(PlaneMade {
-            geom: json!(uid),
-            world,
+            final_name,
             notes,
-        })
+        )
     }
 }
 
-/// The curves of the chain `curve` starts in `sketch`, in walking order,
-/// each with whether the walk runs against its own direction: the curve
-/// alone where nothing continues it.
-fn sketch_chain(sketch: &Sketch, curve: &str) -> Result<Vec<(String, bool)>, String> {
-    let picked = sketch
-        .curves
-        .iter()
-        .find(|c| c.id == curve)
-        .ok_or_else(|| format!("the sketch has no curve {curve}"))?;
-    if picked.infinite || picked.centerline {
-        return Ok(vec![(curve.to_owned(), false)]);
+/// `e` running from the end nearer `start`.
+fn from_start(e: Ends, start: Vec3) -> Ends {
+    if distance(e.end, start) < distance(e.start, start) {
+        e.reversed()
+    } else {
+        e
     }
-    let Some(own) = curve_ends(sketch, &picked.kind) else {
-        // A closed curve is its own path.
-        return Ok(vec![(curve.to_owned(), false)]);
-    };
-    let mut ids = vec![curve.to_owned()];
-    let mut ends = vec![own];
-    for c in &sketch.curves {
-        if c.id == curve || c.infinite || c.centerline || c.construction != picked.construction {
-            continue;
-        }
-        if let Some(e) = curve_ends(sketch, &c.kind) {
-            ids.push(c.id.clone());
-            ends.push(e);
-        }
-    }
-    let order = walk_smooth(&ends)?;
-    Ok(order
-        .into_iter()
-        .map(|(i, r)| (ids[i].clone(), r))
-        .collect())
 }
 
-/// The ends of an open sketch curve; none for a closed one or a curve
-/// whose points are missing.
-fn curve_ends(sketch: &Sketch, kind: &CurveKind) -> Option<Ends> {
+/// What the file's points tell of a sketch curve's ends, in component
+/// coordinates through the sketch's `frame`.
+fn file_ends(sketch: &Sketch, frame: &Frame, kind: &CurveKind) -> FileEnds {
     let at = |i: usize| sketch.points.get(i).map(|p| p.pos);
-    let along = |a: [f64; 2], b: [f64; 2]| unit2([b[0] - a[0], b[1] - a[1]]);
+    let along = |a: [f64; 2], b: [f64; 2]| unit(frame.direction([b[0] - a[0], b[1] - a[1]]));
+    let known =
+        |a: [f64; 2], b: [f64; 2], leave: Option<Vec3>, arrive: Option<Vec3>| match (leave, arrive)
+        {
+            (Some(leave), Some(arrive)) => FileEnds::Known(Ends {
+                start: frame.point(a),
+                end: frame.point(b),
+                leave,
+                arrive,
+            }),
+            // Points missing or on each other: no curve to walk.
+            _ => FileEnds::Closed,
+        };
+    let missing = FileEnds::Closed;
     match kind {
         CurveKind::Line { a, b } => {
-            let (a, b) = (at(*a)?, at(*b)?);
-            Some(Ends {
-                start: a,
-                end: b,
-                leave: along(a, b),
-                arrive: along(a, b),
-            })
+            let (Some(a), Some(b)) = (at(*a), at(*b)) else {
+                return missing;
+            };
+            known(a, b, along(a, b), along(a, b))
         }
         CurveKind::Arc { c, a, b } => {
-            let (c, a, b) = (at(*c)?, at(*a)?, at(*b)?);
+            let (Some(c), Some(a), Some(b)) = (at(*c), at(*a), at(*b)) else {
+                return missing;
+            };
             // Counter-clockwise: the radius turned a quarter.
-            let ccw = |p: [f64; 2]| unit2([c[1] - p[1], p[0] - c[0]]);
-            Some(Ends {
-                start: a,
-                end: b,
-                leave: ccw(a),
-                arrive: ccw(b),
-            })
+            let ccw = |p: [f64; 2]| unit(frame.direction([c[1] - p[1], p[0] - c[0]]));
+            known(a, b, ccw(a), ccw(b))
         }
         CurveKind::Conic { a, b, apex, .. } => {
-            let (a, b, apex) = (at(*a)?, at(*b)?, at(*apex)?);
-            Some(Ends {
-                start: a,
-                end: b,
-                leave: along(a, apex),
-                arrive: along(apex, b),
-            })
+            let (Some(a), Some(b), Some(apex)) = (at(*a), at(*b), at(*apex)) else {
+                return missing;
+            };
+            known(a, b, along(a, apex), along(apex, b))
         }
         CurveKind::Spline {
             pts,
@@ -323,79 +389,48 @@ fn curve_ends(sketch: &Sketch, kind: &CurveKind) -> Option<Ends> {
             periodic,
             ..
         } if !*periodic && pts.len() >= 2 => {
-            let first = at(pts[0])?;
-            let last = at(*pts.last()?)?;
+            let (Some(first), Some(last)) = (at(pts[0]), pts.last().and_then(|i| at(*i))) else {
+                return missing;
+            };
             if !*control {
-                return Some(Ends {
-                    start: first,
-                    end: last,
-                    leave: None,
-                    arrive: None,
-                });
+                return FileEnds::Fit {
+                    start: frame.point(first),
+                };
             }
             // A clamped spline leaves along its first leg and arrives
             // along its last.
-            let second = at(pts[1])?;
-            let before = at(pts[pts.len() - 2])?;
-            Some(Ends {
-                start: first,
-                end: last,
-                leave: along(first, second),
-                arrive: along(before, last),
-            })
+            let (Some(second), Some(before)) = (at(pts[1]), at(pts[pts.len() - 2])) else {
+                return missing;
+            };
+            known(first, last, along(first, second), along(before, last))
         }
-        _ => None,
+        _ => FileEnds::Closed,
     }
 }
 
-fn unit2(v: [f64; 2]) -> Option<[f64; 2]> {
-    let l = v[0].hypot(v[1]);
-    (l > 1e-12).then(|| [v[0] / l, v[1] / l])
-}
-
-fn meets(a: [f64; 2], b: [f64; 2]) -> bool {
-    (a[0] - b[0]).hypot(a[1] - b[1]) <= MEET
-}
-
-/// The chain of sketch curves from curve 0, walked where the next curve
-/// goes on within [`TANGENT_CHAIN`] of the way the walk runs.
+/// The chain of curves from curve 0, walked where the next curve goes on
+/// within [`TANGENT_CHAIN`] of the way the walk runs: in walking order,
+/// each with whether the walk runs against its own direction.
 fn walk_smooth(ends: &[Ends]) -> Result<Vec<(usize, bool)>, String> {
     let n = ends.len();
     let mut used = vec![false; n];
     used[0] = true;
-    // From a point running along a direction: the curves that go on.
-    let step = |used: &[bool],
-                at: [f64; 2],
-                way: Option<[f64; 2]>|
-     -> Result<Option<(usize, bool)>, String> {
-        let Some(way) = way else {
-            return Err(
-                "a tangent chain through a fit spline, which this import does not walk".to_owned(),
-            );
-        };
+    let meets = |a: Vec3, b: Vec3| distance(a, b) <= MEET;
+    // From a point running along a direction: the curve that goes on.
+    let step = |used: &[bool], at: Vec3, way: Vec3| -> Result<Option<(usize, bool)>, String> {
         let mut found = None;
         for (j, e) in ends.iter().enumerate() {
             if used[j] {
                 continue;
             }
-            let goes = if meets(e.start, at) {
-                Some((false, e.leave))
+            let (reversed, dir) = if meets(e.start, at) {
+                (false, e.leave)
             } else if meets(e.end, at) {
-                Some((true, e.arrive.map(|d| [-d[0], -d[1]])))
+                (true, scale(e.arrive, -1.0))
             } else {
-                None
-            };
-            let Some((reversed, dir)) = goes else {
                 continue;
             };
-            let Some(dir) = dir else {
-                return Err(
-                    "a tangent chain through a fit spline, which this import does not walk"
-                        .to_owned(),
-                );
-            };
-            let cos = (way[0] * dir[0] + way[1] * dir[1]).clamp(-1.0, 1.0);
-            if cos.acos() <= TANGENT_CHAIN {
+            if dot(way, dir).clamp(-1.0, 1.0).acos() <= TANGENT_CHAIN {
                 if found.is_some() {
                     return Err(
                         "the tangent chain branches at a point, so it has no one way round"
@@ -407,6 +442,13 @@ fn walk_smooth(ends: &[Ends]) -> Result<Vec<(usize, bool)>, String> {
         }
         Ok(found)
     };
+    let onward = |e: &Ends, reversed: bool| {
+        if reversed {
+            (e.start, scale(e.leave, -1.0))
+        } else {
+            (e.end, e.arrive)
+        }
+    };
     // Ahead, from the picked curve's end.
     let mut ahead = Vec::new();
     let (mut at, mut way) = (ends[0].end, ends[0].arrive);
@@ -414,12 +456,7 @@ fn walk_smooth(ends: &[Ends]) -> Result<Vec<(usize, bool)>, String> {
     while let Some((j, reversed)) = step(&used, at, way)? {
         used[j] = true;
         ahead.push((j, reversed));
-        let e = ends[j];
-        (at, way) = if reversed {
-            (e.start, e.leave.map(|d| [-d[0], -d[1]]))
-        } else {
-            (e.end, e.arrive)
-        };
+        (at, way) = onward(&ends[j], reversed);
         if meets(at, ends[0].start) {
             closed = true;
             break;
@@ -428,17 +465,12 @@ fn walk_smooth(ends: &[Ends]) -> Result<Vec<(usize, bool)>, String> {
     let mut behind = Vec::new();
     if !closed {
         // Behind, from the picked curve's start, the other way.
-        let (mut at, mut way) = (ends[0].start, ends[0].leave.map(|d| [-d[0], -d[1]]));
+        let (mut at, mut way) = (ends[0].start, scale(ends[0].leave, -1.0));
         while let Some((j, reversed)) = step(&used, at, way)? {
             used[j] = true;
             // The path runs the other way from this walk.
             behind.push((j, !reversed));
-            let e = ends[j];
-            (at, way) = if reversed {
-                (e.start, e.leave.map(|d| [-d[0], -d[1]]))
-            } else {
-                (e.end, e.arrive)
-            };
+            (at, way) = onward(&ends[j], reversed);
         }
     }
     behind.reverse();
@@ -453,12 +485,12 @@ fn walk_smooth(ends: &[Ends]) -> Result<Vec<(usize, bool)>, String> {
 fn walk(
     picked: usize,
     n: usize,
-    ends: impl Fn(usize) -> ([f64; 3], [f64; 3]),
-    meet: impl Fn([f64; 3], [f64; 3]) -> bool,
+    ends: impl Fn(usize) -> (Vec3, Vec3),
+    meet: impl Fn(Vec3, Vec3) -> bool,
 ) -> Result<Vec<(usize, bool)>, String> {
     let mut used = vec![false; n];
     used[picked] = true;
-    let next = |used: &[bool], at: [f64; 3]| -> Result<Option<(usize, bool)>, String> {
+    let next = |used: &[bool], at: Vec3| -> Result<Option<(usize, bool)>, String> {
         let mut found = None;
         for (j, done) in used.iter().enumerate() {
             if *done {
@@ -513,105 +545,26 @@ fn walk(
     Ok(behind)
 }
 
-/// How far a sketch path of `curves` (in walking order, each reversed or
-/// not) turns in all about the sketch's normal (radians, counter-clockwise
-/// positive): the side SolidCraft's plane along the path faces. A path
-/// that turns as much each way takes its first turn's; a straight one is
-/// refused, as SolidCraft refuses it.
-fn path_turn(sketch: &Sketch, curves: &[(String, bool)]) -> Result<f64, String> {
-    let mut turns = Vec::new();
-    let mut last: Option<[f64; 2]> = None;
-    for (id, reversed) in curves {
-        let c = sketch
-            .curves
-            .iter()
-            .find(|c| &c.id == id)
-            .ok_or_else(|| format!("the sketch has no curve {id}"))?;
-        let at = |i: usize| {
-            sketch
-                .points
-                .get(i)
-                .map(|p| p.pos)
-                .ok_or("a curve of the path has a point the sketch does not have")
-        };
-        let sign = if *reversed { -1.0 } else { 1.0 };
-        let (turn, leave, arrive) = match &c.kind {
-            CurveKind::Line { a, b } => {
-                let (a, b) = (at(*a)?, at(*b)?);
-                let d = unit2([b[0] - a[0], b[1] - a[1]]).ok_or("a line of no length")?;
-                (0.0, d, d)
-            }
-            CurveKind::Arc { c: m, a, b } => {
-                let (m, a, b) = (at(*m)?, at(*a)?, at(*b)?);
-                let from = (a[1] - m[1]).atan2(a[0] - m[0]);
-                let to = (b[1] - m[1]).atan2(b[0] - m[0]);
-                let mut sweep = (to - from).rem_euclid(std::f64::consts::TAU);
-                if sweep <= 1e-12 {
-                    sweep = std::f64::consts::TAU;
-                }
-                let ccw = |p: [f64; 2]| unit2([m[1] - p[1], p[0] - m[0]]);
-                (
-                    sweep,
-                    ccw(a).ok_or("an arc of no radius")?,
-                    ccw(b).ok_or("an arc of no radius")?,
-                )
-            }
-            CurveKind::Circle { .. } => (std::f64::consts::TAU, [1.0, 0.0], [1.0, 0.0]),
-            CurveKind::Conic { a, b, apex, .. } => {
-                let (a, b, apex) = (at(*a)?, at(*b)?, at(*apex)?);
-                let leave = unit2([apex[0] - a[0], apex[1] - a[1]]).ok_or("a conic of no size")?;
-                let arrive = unit2([b[0] - apex[0], b[1] - apex[1]]).ok_or("a conic of no size")?;
-                (angle_between(leave, arrive), leave, arrive)
-            }
-            _ => {
-                return Err(
-                    "a plane lying along a spline or an ellipse, which this import does not resolve"
-                        .to_owned(),
-                );
-            }
-        };
-        let (leave, arrive) = if *reversed {
-            ([-arrive[0], -arrive[1]], [-leave[0], -leave[1]])
-        } else {
-            (leave, arrive)
-        };
-        if let Some(before) = last {
-            turns.push(angle_between(before, leave));
-        }
-        turns.push(sign * turn);
-        last = Some(arrive);
-    }
-    let total: f64 = turns.iter().sum();
-    let sense = if total.abs() > 1e-9 {
-        total
-    } else {
-        turns
-            .iter()
-            .copied()
-            .find(|a| a.abs() > 1e-9)
-            .unwrap_or(0.0)
-    };
-    if sense == 0.0 {
-        return Err(
-            "a plane lying along a straight path, which turns in no plane for the plane to lie in"
-                .to_owned(),
-        );
-    }
-    Ok(sense)
-}
-
-/// The signed angle from `a` to `b` (unit directions; counter-clockwise
-/// positive).
-fn angle_between(a: [f64; 2], b: [f64; 2]) -> f64 {
-    (a[0] * b[1] - a[1] * b[0]).atan2(a[0] * b[0] + a[1] * b[1])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn sketch(json: serde_json::Value) -> Sketch {
         serde_json::from_value(json).unwrap()
+    }
+
+    /// The ends of the curves of `s` by id, in the sketch's own plane;
+    /// none for a fit spline.
+    fn ends_of(s: &Sketch, ids: &[&str]) -> Vec<Ends> {
+        ids.iter()
+            .map(|id| {
+                let c = s.curves.iter().find(|c| c.id == *id).unwrap();
+                match file_ends(s, &Frame::XY, &c.kind) {
+                    FileEnds::Known(e) => e,
+                    _ => panic!("{id} has no known ends"),
+                }
+            })
+            .collect()
     }
 
     /// A line, a quarter arc going on from it and a line going on from
@@ -631,15 +584,10 @@ mod tests {
                 {"id": "l2", "type": "line", "a": 4, "b": 5},
                 {"id": "l3", "type": "line", "a": 1, "b": 6}]
         }));
-        let chain = sketch_chain(&s, "a1").unwrap();
-        let ids: Vec<&str> = chain.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(ids, ["l1", "a1", "l2"]);
-        // The arc turns a quarter counter-clockwise: the plane along it
-        // faces out of that turn.
-        let turn = path_turn(&s, &chain).unwrap();
-        assert!((turn - std::f64::consts::FRAC_PI_2).abs() < 1e-9, "{turn}");
-        // A straight line turns in no plane.
-        assert!(path_turn(&s, &[("l1".to_owned(), false)]).is_err());
+        let ids = ["a1", "l1", "l2", "l3"];
+        let order = walk_smooth(&ends_of(&s, &ids)).unwrap();
+        let walked: Vec<&str> = order.iter().map(|(i, _)| ids[*i]).collect();
+        assert_eq!(walked, ["l1", "a1", "l2"]);
     }
 
     /// Three pieces meeting at one point are a branch.
@@ -655,6 +603,23 @@ mod tests {
                 {"id": "l2", "type": "line", "a": 2, "b": 3},
                 {"id": "l3", "type": "line", "a": 2, "b": 4}]
         }));
-        assert!(sketch_chain(&s, "l1").unwrap_err().contains("branches"));
+        let ends = ends_of(&s, &["l1", "l2", "l3"]);
+        assert!(walk_smooth(&ends).unwrap_err().contains("branches"));
+    }
+
+    /// A fit spline's ends come from the MitCad curve, which may run the
+    /// other way: it is turned to run from the file's first point.
+    #[test]
+    fn read_ends_run_from_the_files_first_point() {
+        let read = Ends {
+            start: [10.0, 0.0, 0.0],
+            end: [0.0, 0.0, 0.0],
+            leave: [-1.0, 0.0, 0.0],
+            arrive: [0.0, -1.0, 0.0],
+        };
+        let e = from_start(read, [0.0, 0.0, 0.0]);
+        assert_eq!(e.start, [0.0, 0.0, 0.0]);
+        assert_eq!(e.leave, [0.0, 1.0, 0.0]);
+        assert_eq!(e.arrive, [1.0, 0.0, 0.0]);
     }
 }

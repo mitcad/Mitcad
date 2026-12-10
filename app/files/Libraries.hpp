@@ -2,8 +2,8 @@
 #pragma once
 
 // Component libraries in the application (mitcad#64, mitcad#63): the
-// settings (the sources the user chose: libraries and community indexes by
-// URL or folder, each on or off), where fetched libraries are kept, and
+// settings (the sources the user chose: libraries by URL or folder, each
+// on or off), where fetched libraries are kept, and
 // the library commands (core/model-api/src/commands.md, "Component
 // libraries"). Local commands (list, show, search, preview, diff) run at
 // once; fetches run on a thread of their own with progress and Cancel, and
@@ -61,25 +61,16 @@ struct LibrarySettings {
 // trailing slashes and ".git"; '/' for a backslash; in lower case.
 QString repositoryKey(const QString& url);
 
-// The default sources: Mitcad's parts library and the community index.
+// The default sources: Mitcad's parts library.
 QList<LibrarySource> defaultLibrarySources();
+// The community index of the earlier defaults (mitcad#4070): LibrarySettings::load
+// drops it from the saved sources once, logged "Library sources: the
+// community index removed (<url>)".
+QString retiredCommunityIndex();
 
 // A source's URL compared as written, without a trailing slash, the
 // separators of a folder as '/'.
 QString normalLibraryUrl(const QString& url);
-
-// The libraries of the community indexes a library browser lists from a
-// `library_search` answer (mitcad#949): Insert from Library those not
-// fetched, the Community Library all. The answer leaves out a library an
-// index offers whose repository an enabled source has (`sources`) or whose
-// id a fetched library replaces (`left_out`); an entry whose URL is an
-// enabled source's while its id is not fetched is left out here too.
-// `leftOut` gets one text per library left out ("<id> left out: same
-// repository as <source>").
-QJsonArray browserLibraries(const QJsonObject& answer, const QStringList& sources, bool community,
-                            QStringList* leftOut = nullptr);
-// Logs "Library index: <text>" for each text, once in a session.
-void logLeftOutLibraries(const QStringList& texts);
 
 // The clones a library_search or library_build_candidates answer read and
 // left out (its `clones`, mitcad#1436) as one text: "<url> (<folder>), …;
@@ -124,7 +115,7 @@ void logLibraryFetch(const QString& url, const QJsonObject& answer);
 // licence is not one of the accepted ones.
 QString licenseNote(const QString& license);
 
-// The licences a community index accepts.
+// The licences the browsers accept without asking (Accepted licenses).
 QStringList acceptedLicenses();
 
 } // namespace mitcad

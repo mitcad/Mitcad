@@ -1,0 +1,14 @@
+{
+  "id": "sketch-extrude-ko",
+  "title": "첫 부품 만들기: 스케치와 돌출",
+  "language": "ko",
+  "version": "1.0",
+  "min_mitcad": "0.68.0",
+  "license": "CC0-1.0",
+  "description": "XY 평면에 사각형을 그리고 20 mm 돌출하여 블록을 만듭니다.",
+  "start": "index.html",
+  "duration": 5,
+  "level": "beginner",
+  "picture": "images/result.png",
+  "order": 1
+}

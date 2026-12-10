@@ -34,6 +34,16 @@ QString inList(const QStringList& names) {
       .arg(inFront.join(QCoreApplication::translate("JointHolder", ", in ")), names.last());
 }
 
+// "Bottom:1", "Bottom:1 and Top:1", "A:1, B:1 and C:1": the placements the
+// Flexible offer names (mitcad#4005).
+QString andList(const QStringList& names) {
+  if (names.size() < 2) {
+    return names.value(0);
+  }
+  const QStringList inFront = names.mid(0, names.size() - 1);
+  return QCoreApplication::translate("JointHolder", "%1 and %2").arg(inFront.join(QStringLiteral(", ")), names.last());
+}
+
 } // namespace
 
 QString jointHolderChoiceId(JointHolderChoice choice) {
@@ -84,17 +94,51 @@ QStringList jointHolderInputs(const QString& command) {
   return {};
 }
 
+JointHolderOffer jointHolderOffer(const QJsonObject& answer, bool editInPlace) {
+  // Answers without the field (a model before mitcad#4005): as before.
+  if (answer.value(QStringLiteral("editable")).toBool(true)) {
+    return JointHolderOffer::Holder;
+  }
+  const QJsonObject flexible = answer.value(QStringLiteral("flexible")).toObject();
+  // A rigid group too (mitcad#4009): its members reach the free parts of
+  // Flexible placements as a joint's sides do.
+  if (!flexible.isEmpty() && !flexible.contains(QStringLiteral("held")) &&
+      !flexible.value(QStringLiteral("make")).toArray().isEmpty()) {
+    return JointHolderOffer::Flexible;
+  }
+  if (editInPlace && !answer.value(QStringLiteral("linked")).toString().isEmpty()) {
+    return JointHolderOffer::EditInPlace;
+  }
+  return JointHolderOffer::Nothing;
+}
+
 JointHolderStep jointHolderStep(const QJsonObject& answer, const QString& held, const QString& kept,
-                                JointHolderChoice preference, bool agent) {
+                                JointHolderChoice preference, bool agent, JointHolderOffer offer) {
   // The active component holds them as it should, or no component joins
   // them (the panel's refusal says why): the active one, as before.
   if (answer.value(QStringLiteral("relation")).toString() == QLatin1String("same") ||
       answer.contains(QStringLiteral("error"))) {
     return held.isEmpty() ? JointHolderStep::None : JointHolderStep::Clear;
   }
+  // The placements between them Flexible and the picks free there
+  // (mitcad#4005): the active component's feature moves them as they are.
+  // A rigid group joins them so too (mitcad#4009).
+  if (answer.value(QStringLiteral("flexible")).toObject().value(QStringLiteral("free")).toBool(false)) {
+    return held.isEmpty() ? JointHolderStep::None : JointHolderStep::Clear;
+  }
   const QString component = answer.value(QStringLiteral("component")).toString();
   if (held == component || kept == component) {
     return JointHolderStep::None; // answered for this component already
+  }
+  // A holder this design cannot change is never where the feature goes,
+  // whatever the preference: a person is asked about Flexible or Edit in
+  // Place; an agent's request and nothing to offer stay in the active
+  // component, whose refusal says why.
+  if (offer == JointHolderOffer::Nothing) {
+    return held.isEmpty() ? JointHolderStep::None : JointHolderStep::Clear;
+  }
+  if (offer != JointHolderOffer::Holder) {
+    return agent ? JointHolderStep::None : JointHolderStep::Ask;
   }
   switch (preference) {
   case JointHolderChoice::Holder:
@@ -133,8 +177,19 @@ QString madeWhat(const QString& command) {
   return QString();
 }
 
-JointHolderQuestion jointHolderQuestion(const QJsonObject& answer, const QString& command) {
+JointHolderQuestion jointHolderQuestion(const QJsonObject& answer, const QString& command, JointHolderOffer offer) {
   JointHolderQuestion question;
+  question.offer = offer;
+  question.linked = answer.value(QStringLiteral("linked")).toString();
+  question.linkedName = answer.value(QStringLiteral("linked_name")).toString();
+  const QJsonObject flexible = answer.value(QStringLiteral("flexible")).toObject();
+  for (const QJsonValue& value : flexible.value(QStringLiteral("make")).toArray()) {
+    question.flexible << value.toString();
+  }
+  for (const QJsonValue& value : flexible.value(QStringLiteral("make_names")).toArray()) {
+    question.flexibleNames << value.toString();
+  }
+  question.held = flexible.value(QStringLiteral("held")).toString();
   question.component = answer.value(QStringLiteral("component")).toString();
   question.holder = answer.value(QStringLiteral("name")).toString();
   question.active = answer.value(QStringLiteral("active_name")).toString();
@@ -179,6 +234,54 @@ QString JointHolderQuestion::text() const {
   } else {
     where = QCoreApplication::translate("JointHolder", "The picks are in %1.").arg(inList(picked));
   }
+  // A linked holder (mitcad#4005): never made there.
+  if (offer == JointHolderOffer::Flexible) {
+    const QString placements = andList(flexibleNames);
+    const bool one = flexibleNames.size() == 1;
+    // A rigid group joins (mitcad#4009) where the others move.
+    QString why;
+    if (joins) {
+      why = one ? QCoreApplication::translate("JointHolder", "%1 is a linked design and changes only in its own "
+                                                             "file. %2 made in %3 joins %4 only as a whole while it "
+                                                             "is rigid.")
+                : QCoreApplication::translate("JointHolder", "%1 is a linked design and changes only in its own "
+                                                             "file. %2 made in %3 joins %4 only as a whole while "
+                                                             "they are rigid.");
+    } else {
+      why = one ? QCoreApplication::translate("JointHolder", "%1 is a linked design and changes only in its own "
+                                                             "file. %2 made in %3 moves %4 only as a whole while it "
+                                                             "is rigid.")
+                : QCoreApplication::translate("JointHolder", "%1 is a linked design and changes only in its own "
+                                                             "file. %2 made in %3 moves %4 only as a whole while "
+                                                             "they are rigid.");
+    }
+    why = why.arg(linkedName, made, active, placements);
+    const QString offerText =
+        one ? QCoreApplication::translate("JointHolder", "Make %1 Flexible, so that its parts move apart, for this "
+                                                         "placement alone?")
+                  .arg(placements)
+            : QCoreApplication::translate("JointHolder", "Make %1 Flexible, so that their parts move apart, for "
+                                                         "these placements alone?")
+                  .arg(placements);
+    return where + QLatin1Char(' ') + why + QLatin1Char(' ') + offerText;
+  }
+  if (offer == JointHolderOffer::EditInPlace) {
+    QString why = joins ? QCoreApplication::translate("JointHolder", "%1 made in %2 can join only %2's own parts, "
+                                                                     "and %3 is a linked design that changes only "
+                                                                     "in its own file.")
+                              .arg(made, active, linkedName)
+                        : QCoreApplication::translate("JointHolder", "%1 made in %2 cannot move them, and %3 is a "
+                                                                     "linked design that changes only in its own "
+                                                                     "file.")
+                              .arg(made, active, linkedName);
+    if (!held.isEmpty()) {
+      why += QLatin1Char(' ') +
+             QCoreApplication::translate("JointHolder", "Flexible would not free them: %1.").arg(held);
+    }
+    const QString offerText =
+        QCoreApplication::translate("JointHolder", "Edit %1 in place to join them there?").arg(linkedName);
+    return where + QLatin1Char(' ') + why + QLatin1Char(' ') + offerText;
+  }
   QString why;
   if (relation == QLatin1String("above")) {
     // The active component holds them, but only inside one of its
@@ -207,11 +310,41 @@ QString JointHolderQuestion::text() const {
 }
 
 QString JointHolderQuestion::makeButton() const {
+  switch (offer) {
+  case JointHolderOffer::Flexible:
+    return QCoreApplication::translate("JointHolder", "&Make %1 Flexible").arg(literal(andList(flexibleNames)));
+  case JointHolderOffer::EditInPlace:
+    return QCoreApplication::translate("JointHolder", "&Edit in Place");
+  case JointHolderOffer::Holder:
+  case JointHolderOffer::Nothing:
+    break;
+  }
   return QCoreApplication::translate("JointHolder", "&Make it in %1").arg(literal(holder));
 }
 
 QString JointHolderQuestion::keepButton() const {
+  if (offer == JointHolderOffer::Flexible) {
+    return flexibleNames.size() == 1
+               ? QCoreApplication::translate("JointHolder", "&Leave It Rigid")
+               : QCoreApplication::translate("JointHolder", "&Leave Them Rigid");
+  }
   return QCoreApplication::translate("JointHolder", "&Keep %1").arg(literal(active));
+}
+
+QString JointHolderQuestion::flexibleNotice(const QString& command) const {
+  // A rigid group joins the parts (mitcad#4009).
+  if (joins) {
+    return flexibleNames.size() == 1
+               ? QCoreApplication::translate("JointHolder", "%1 is Flexible now; %2 joins its parts in %3.")
+                     .arg(andList(flexibleNames), command, active)
+               : QCoreApplication::translate("JointHolder", "%1 are Flexible now; %2 joins their parts in %3.")
+                     .arg(andList(flexibleNames), command, active);
+  }
+  return flexibleNames.size() == 1
+             ? QCoreApplication::translate("JointHolder", "%1 is Flexible now; %2 moves its parts in %3.")
+                   .arg(andList(flexibleNames), command, active)
+             : QCoreApplication::translate("JointHolder", "%1 are Flexible now; %2 moves their parts in %3.")
+                   .arg(andList(flexibleNames), command, active);
 }
 
 QString JointHolderQuestion::notice(const QString& command) const {
@@ -229,16 +362,23 @@ JointHolderAnswer askJointHolder(QWidget* parent, const JointHolderQuestion& que
   box.setObjectName(QStringLiteral("jointComponentQuestion"));
   QPushButton* make = box.addButton(question.makeButton(), QMessageBox::AcceptRole);
   QPushButton* keep = box.addButton(question.keepButton(), QMessageBox::RejectRole);
-  auto* again = new QCheckBox(QCoreApplication::translate("JointHolder", "&Don't ask again"), &box);
-  again->setToolTip(QCoreApplication::translate("JointHolder", "The Assembly page of Tools › Preferences asks again"));
-  box.setCheckBox(again);
+  // The preference decides only where the feature goes among components
+  // this design changes (mitcad#4005): Flexible and Edit in Place are
+  // always asked.
+  QCheckBox* again = nullptr;
+  if (question.offer == JointHolderOffer::Holder) {
+    again = new QCheckBox(QCoreApplication::translate("JointHolder", "&Don't ask again"), &box);
+    again->setToolTip(
+        QCoreApplication::translate("JointHolder", "The Assembly page of Tools › Preferences asks again"));
+    box.setCheckBox(again);
+  }
   box.setDefaultButton(make);
   box.setEscapeButton(keep);
   prepareModal(&box);
   execDialog(&box);
   JointHolderAnswer answer;
   answer.useHolder = box.clickedButton() == make;
-  answer.dontAskAgain = again->isChecked();
+  answer.dontAskAgain = again != nullptr && again->isChecked();
   return answer;
 }
 

@@ -5,6 +5,9 @@
 //! paths. This crate owns protocol envelopes, discovery and tool argument shapes.
 //! The live profile defers tool execution to the application's document owner.
 //! Calls run synchronously; cancellation of an active kernel call is not offered.
+// The drawing commands' schemas are one `json!` each, past the macro's
+// default depth (mitcad#3892).
+#![recursion_limit = "256"]
 
 pub mod assistant_setup;
 mod catalog;

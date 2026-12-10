@@ -817,7 +817,7 @@ mod ffi {
     }
 
     // Component libraries (mitcad#64, mitcad#63, libraries.rs): libraries
-    // and community indexes in git repositories, fetched into a cache;
+    // in git repositories, fetched into a cache;
     // documents read library parts from it (commands.md "Component
     // libraries").
 
@@ -832,8 +832,8 @@ mod ffi {
         fn configure_libraries(json: &str) -> Result<String>;
         /// Runs a library command (library_fetch, library_list,
         /// library_show, library_search, library_preview, library_diff,
-        /// library_check, library_init, library_add, index_entry,
-        /// licenses); a fetch reports its progress to `control`.
+        /// library_check, library_init, library_add, licenses); a fetch
+        /// reports its progress to `control`.
         fn library_command(json: &str, control: &SyncControl) -> Result<String>;
         /// A library command's JSON answer as text for people.
         fn describe_library(command: &str, answer: &str) -> Result<String>;

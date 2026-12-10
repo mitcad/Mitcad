@@ -151,6 +151,27 @@ void setBrowserHighlightActive(bool on) {
   }
 }
 
+// The design policy's badges (mitcad#4042).
+namespace {
+const char* const kShowDesignPolicySetting = "browser/showDesignPolicy";
+} // namespace
+
+bool browserShowDesignPolicy() {
+  return QSettings().value(QLatin1String(kShowDesignPolicySetting), false).toBool();
+}
+
+void setBrowserShowDesignPolicy(bool on) {
+  const QString key = QLatin1String(kShowDesignPolicySetting);
+  if (QSettings().contains(key) && browserShowDesignPolicy() == on) {
+    return;
+  }
+  const bool changed = browserShowDesignPolicy() != on;
+  QSettings().setValue(key, on);
+  if (changed) {
+    emit BrowserPreferencesNotifier::instance().showDesignPolicyChanged();
+  }
+}
+
 // The sketch buttons on feature rows (mitcad#3199).
 namespace {
 const char* const kSketchButtonsSetting = "browser/sketchButtons";

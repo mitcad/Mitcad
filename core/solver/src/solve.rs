@@ -374,19 +374,153 @@ pub(crate) fn drag(
     work: &mut Work,
     goals: &[(usize, f64)],
 ) -> Run {
+    drag_toward(ctx, comp, params, work, Pull::Points(goals))
+}
+
+/// What a drag pulls the goal unknowns toward ([`drag_toward`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Pull<'a> {
+    /// Each goal unknown (a column of the component and its target) toward
+    /// its target.
+    Points(&'a [(usize, f64)]),
+    /// Three goal unknowns (a point's coordinates, columns of the
+    /// component) toward a line (mitcad#4053: the pointer's ray): `origin`
+    /// a point of it, `direction` a unit vector along it. The point goes
+    /// where the constraints let it lie nearest the line; where they let
+    /// it go along at the same distance (a line parallel to the plane it
+    /// moves in), it moves there as little as possible.
+    Line {
+        cols: [usize; 3],
+        origin: [f64; 3],
+        direction: [f64; 3],
+    },
+}
+
+impl Pull<'_> {
+    /// The goal columns.
+    fn columns(&self) -> Vec<usize> {
+        match self {
+            Pull::Points(goals) => goals.iter().map(|&(c, _)| c).collect(),
+            Pull::Line { cols, .. } => cols.to_vec(),
+        }
+    }
+
+    /// How far the goals are from their targets: the points' distance to
+    /// their targets, or the point's to the line.
+    fn distance(&self, comp: &Component, params: &[f64]) -> f64 {
+        match self {
+            Pull::Points(goals) => goals
+                .iter()
+                .map(|&(c, t)| (t - params[comp.vars[c]]).powi(2))
+                .sum::<f64>()
+                .sqrt(),
+            Pull::Line {
+                cols,
+                origin,
+                direction,
+            } => norm2(&line_gap(comp, params, cols, origin, direction)).sqrt(),
+        }
+    }
+}
+
+/// `v` without its part along the unit vector `d`.
+fn across(v: [f64; 3], d: &[f64; 3]) -> [f64; 3] {
+    let along = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+    std::array::from_fn(|i| v[i] - along * d[i])
+}
+
+/// The way from the point at `cols` to the nearest point of the line
+/// through `origin` along the unit vector `direction`.
+fn line_gap(
+    comp: &Component,
+    params: &[f64],
+    cols: &[usize; 3],
+    origin: &[f64; 3],
+    direction: &[f64; 3],
+) -> [f64; 3] {
+    across(
+        std::array::from_fn(|i| origin[i] - params[comp.vars[cols[i]]]),
+        direction,
+    )
+}
+
+/// The eigenvalues of a symmetric 3 x 3 `m` and its eigenvectors (the
+/// columns of the second matrix), by Jacobi rotations.
+fn eigen3(mut m: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
+    let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for _ in 0..50 {
+        let off = m[0][1] * m[0][1] + m[0][2] * m[0][2] + m[1][2] * m[1][2];
+        let diag = m[0][0] * m[0][0] + m[1][1] * m[1][1] + m[2][2] * m[2][2];
+        if off <= 1e-32 * diag || !off.is_finite() {
+            break;
+        }
+        for (p, q) in [(0, 1), (0, 2), (1, 2)] {
+            if m[p][q] == 0.0 {
+                continue;
+            }
+            // The rotation in the (p, q) plane that zeroes m[p][q].
+            let theta = (m[q][q] - m[p][p]) / (2.0 * m[p][q]);
+            let sign = if theta >= 0.0 { 1.0 } else { -1.0 };
+            let t = sign / (theta.abs() + (theta * theta + 1.0).sqrt());
+            let c = 1.0 / (t * t + 1.0).sqrt();
+            let s = t * c;
+            for row in m.iter_mut().chain(v.iter_mut()) {
+                let (a, b) = (row[p], row[q]);
+                row[p] = c * a - s * b;
+                row[q] = s * a + c * b;
+            }
+            let (a, b) = (m[p], m[q]);
+            for k in 0..3 {
+                m[p][k] = c * a[k] - s * b[k];
+                m[q][k] = s * a[k] + c * b[k];
+            }
+        }
+    }
+    ([m[0][0], m[1][1], m[2][2]], v)
+}
+
+/// The eigenvalue of [`line_step`]'s matrix, relative to its largest,
+/// below which its direction counts as one the constraints do not let the
+/// point go (what is left there is rounding, mitcad#4053).
+const LINE_RANK: f64 = 1e-8;
+
+/// Solves `m u = rhs` for a symmetric positive semidefinite 3 x 3 `m` in
+/// the directions of its eigenvalues above [`LINE_RANK`] of the largest;
+/// `u` has no part in the others (a least-squares solution of least
+/// length).
+fn solve3(m: [[f64; 3]; 3], rhs: [f64; 3]) -> [f64; 3] {
+    let (values, vectors) = eigen3(m);
+    let largest = values.iter().fold(0.0, |a: f64, &b| a.max(b));
+    let mut u = [0.0; 3];
+    if !(largest > 0.0 && largest.is_finite()) {
+        return u;
+    }
+    for (k, &value) in values.iter().enumerate() {
+        if value <= LINE_RANK * largest {
+            continue;
+        }
+        let along = (0..3).map(|i| vectors[i][k] * rhs[i]).sum::<f64>() / value;
+        for (i, x) in u.iter_mut().enumerate() {
+            *x += along * vectors[i][k];
+        }
+    }
+    u
+}
+
+/// [`drag`] toward points or a line ([`Pull`], mitcad#4053).
+pub(crate) fn drag_toward(
+    ctx: &Ctx,
+    comp: &Component,
+    params: &mut [f64],
+    work: &mut Work,
+    goal: Pull,
+) -> Run {
     let first = lm(ctx, comp, params, work);
     if !first.converged {
         return first;
     }
-    let distance = |params: &[f64]| -> f64 {
-        goals
-            .iter()
-            .map(|&(c, t)| (t - params[comp.vars[c]]).powi(2))
-            .sum::<f64>()
-            .sqrt()
-    };
-    let from = distance(params);
-    let (mut iterations, reached) = pull(ctx, comp, params, work, goals);
+    let from = goal.distance(comp, params);
+    let (mut iterations, reached) = pull(ctx, comp, params, work, goal);
     iterations += first.iterations;
     if from > ctx.tol && from - reached <= 1e-6 * from {
         let kept: Vec<f64> = comp.vars.iter().map(|&v| params[v]).collect();
@@ -395,7 +529,7 @@ pub(crate) fn drag(
         iterations += settled.iterations;
         let mut better = false;
         if settled.converged {
-            let (more, again) = pull(ctx, comp, params, work, goals);
+            let (more, again) = pull(ctx, comp, params, work, goal);
             iterations += more;
             better = again < reached - 0.01 * from;
         }
@@ -432,6 +566,81 @@ pub(crate) fn nudge(comp: &Component, params: &mut [f64], delta: f64) {
     }
 }
 
+/// The step of [`pull`] toward a line ([`Pull::Line`], mitcad#4053) into
+/// `work.dx`, with the factor of the current Jacobian, and its predicted
+/// reduction `(a, b)` of the squared distance (`2 k a - k^2 b` for `k`
+/// times the step).
+///
+/// The step is affine in the pull it is given (`work.step`): the point's
+/// part of it is `s0 + B u` for a pull `u` of the point's columns, `B` (3
+/// x 3) how far the linearized constraints let the point follow a pull
+/// along each axis. The pull is the one whose step takes the point nearest
+/// the line, the Gauss-Newton step of the distance: `u` minimizes
+/// `|W (r - s0 - B u)|`, `W = I - d dᵀ` (no distance along the line) and
+/// `r` the way to the line's origin, so that a line the point can reach
+/// in one linear step (a planar or slider joint) is reached in one. The
+/// pull has no part in the directions of `Bᵀ W B`'s eigenvalues below
+/// [`LINE_RANK`] of its largest: where the point may go along the line at
+/// the same distance (the line parallel to the plane it moves in), it
+/// stays where it was along it; where the constraints do not let it go,
+/// the rounding left in `B` would otherwise be pulled up into a step across
+/// them, which the restore takes back while its predicted gain stops the
+/// drag short (a turn stopped 3e-4 rad short of the angle nearest the line,
+/// mitcad#4053).
+fn line_step(
+    comp: &Component,
+    params: &[f64],
+    work: &mut Work,
+    dcol: &[f64],
+    g: &mut [f64],
+    goal: &Pull,
+) -> (f64, f64) {
+    let Pull::Line {
+        cols,
+        origin,
+        direction,
+    } = goal
+    else {
+        unreachable!("a line goal");
+    };
+    // The step without a pull (the constraints' own correction), and each
+    // axis's pull's part of the step beyond it.
+    work.step(comp, dcol, None);
+    let base = work.dx.clone();
+    let mut basis: [Vec<f64>; 3] = Default::default();
+    for (i, &c) in cols.iter().enumerate() {
+        g.iter_mut().for_each(|x| *x = 0.0);
+        g[c] = 1.0;
+        work.step(comp, dcol, Some(g));
+        basis[i] = work.dx.iter().zip(&base).map(|(x, b)| x - b).collect();
+    }
+    let s0: [f64; 3] = std::array::from_fn(|r| base[cols[r]]);
+    // `W B`'s columns, and the way to the line after `s0`.
+    let wb: [[f64; 3]; 3] =
+        std::array::from_fn(|i| across(std::array::from_fn(|r| basis[i][cols[r]]), direction));
+    let rest: [f64; 3] = std::array::from_fn(|r| origin[r] - params[comp.vars[cols[r]]] - s0[r]);
+    let dot3 = |x: &[f64; 3], y: &[f64; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+    // `Bᵀ W B u = Bᵀ W rest` (`W` symmetric and `W W = W`), only in the
+    // directions the point may go across the line: a way along the line
+    // at the same distance, and one the constraints do not allow (where
+    // `B` holds only rounding), are left out.
+    let m: [[f64; 3]; 3] = std::array::from_fn(|i| std::array::from_fn(|j| dot3(&wb[i], &wb[j])));
+    let rhs: [f64; 3] = std::array::from_fn(|i| dot3(&wb[i], &rest));
+    let u = solve3(m, rhs);
+    for (k, x) in work.dx.iter_mut().enumerate() {
+        *x = base[k] + (0..3).map(|i| u[i] * basis[i][k]).sum::<f64>();
+    }
+    // `|W (r - k s)|^2 = |W r|^2 - 2 k (W r).(W s) + k^2 |W s|^2`, and
+    // for the least-squares step `(W r).(W s) = |W s|^2`: written with
+    // `|W s|^2` only, as the points' pull is, the prediction leaves out
+    // the rounding in `s` across the constraints, which the distance
+    // across the line (30 mm to a turn's nearest angle) would multiply into
+    // a gain no step reaches (a turn stopped 1e-7 rad short, mitcad#4053).
+    let ws = across(std::array::from_fn(|r| work.dx[cols[r]]), direction);
+    let b = dot3(&ws, &ws);
+    (b, b)
+}
+
 /// The steps of [`drag`] from where the geometry is: the iterations they
 /// took and how far the goals are from their targets after them.
 fn pull(
@@ -439,22 +648,16 @@ fn pull(
     comp: &Component,
     params: &mut [f64],
     work: &mut Work,
-    goals: &[(usize, f64)],
+    goal: Pull,
 ) -> (usize, f64) {
     let sym = &comp.plan.sym;
     let mut iterations = 0;
     let n = comp.vars.len();
     let mut dcol = comp.dcol.clone();
-    for &(c, _) in goals {
+    for c in goal.columns() {
         dcol[c] *= 1e-6;
     }
-    let goal_dist = |params: &[f64]| -> f64 {
-        goals
-            .iter()
-            .map(|&(c, t)| (t - params[comp.vars[c]]).powi(2))
-            .sum::<f64>()
-            .sqrt()
-    };
+    let goal_dist = |params: &[f64]| goal.distance(comp, params);
     let mut g = vec![0.0; n];
     let mut good: Vec<f64> = comp.vars.iter().map(|&v| params[v]).collect();
     let mut good_dist = goal_dist(params);
@@ -462,10 +665,6 @@ fn pull(
     for _ in 0..60 {
         if good_dist <= ctx.tol {
             break;
-        }
-        g.iter_mut().for_each(|x| *x = 0.0);
-        for &(c, t) in goals {
-            g[c] = t - params[comp.vars[c]];
         }
         let mut f = std::mem::take(&mut work.f);
         ctx.eqs
@@ -482,7 +681,24 @@ fn pull(
         // A tiny shift: the goals' weights make parts of the Gram matrix
         // small, and a larger shift would bend the projection.
         work.factor.factor(sym, 1e-15 * max_diag, 1e-14);
-        work.step(comp, &dcol, Some(&g));
+        // The step, and `(a, b)`: the reduction of the squared goal
+        // distance predicted for `k` times it is `2 k a - k^2 b`.
+        let (a, b) = match goal {
+            Pull::Points(goals) => {
+                g.iter_mut().for_each(|x| *x = 0.0);
+                for &(c, t) in goals {
+                    g[c] = t - params[comp.vars[c]];
+                }
+                work.step(comp, &dcol, Some(&g));
+                // A projected gradient step `s = k P g`: `2 g.s - |s|^2 =
+                // (2k - k^2) |P g|^2`. (Written with `|P g|^2` only, it
+                // does not depend on the part of `g` that the constraints
+                // cannot follow.)
+                let pg2: f64 = goals.iter().map(|&(c, _)| work.dx[c] * work.dx[c]).sum();
+                (pg2, pg2)
+            }
+            Pull::Line { .. } => line_step(comp, params, work, &dcol, &mut g, &goal),
+        };
         // Limit the step so that the linearization stays meaningful.
         let len = max_abs(&work.dx);
         let limit = 0.25 * ctx.scale;
@@ -490,12 +706,7 @@ fn pull(
         if k * len <= ctx.tol {
             break;
         }
-        // Reduction of the squared goal distance predicted for a projected
-        // gradient step `s = k P g`: `2 g.s - |s|^2 = (2k - k^2) |P g|^2`.
-        // (Written with `|P g|^2` only, it does not depend on the part of
-        // `g` that the constraints cannot follow.)
-        let pg2: f64 = goals.iter().map(|&(c, _)| work.dx[c] * work.dx[c]).sum();
-        let pred = (2.0 * k - k * k) * pg2;
+        let pred = 2.0 * k * a - k * k * b;
         for (i, &v) in comp.vars.iter().enumerate() {
             params[v] += k * work.dx[i];
         }
@@ -504,7 +715,16 @@ fn pull(
         iterations += run.iterations + 1;
         let d = goal_dist(params);
         // Sufficient decrease; an overshooting (oscillating) step is halved.
-        if run.converged && good_dist * good_dist - d * d > 0.25 * pred {
+        // Toward a line the point may stay far from it (a turn's nearest
+        // angle): there the restore's error, up to the tolerance across the
+        // constraints, changes the squared distance by up to `2 d tol`, more
+        // than the last steps gain, and is not counted against a step
+        // (mitcad#4053: a turn stopped 5e-7 rad short of the nearest angle).
+        let noise = match goal {
+            Pull::Line { .. } => 2.0 * good_dist * ctx.tol,
+            Pull::Points(_) => 0.0,
+        };
+        if run.converged && good_dist * good_dist - d * d > 0.25 * pred - noise {
             for (i, &v) in comp.vars.iter().enumerate() {
                 good[i] = params[v];
             }

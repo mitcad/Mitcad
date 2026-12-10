@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: MIT
+# A placed section's line dragged with no tool active (mitcad#4103, the
+# drags of mitcad#3954), and an offset section made by its clicks, on
+# drawing-section-drag.json: a plate with five staggered holes and its top
+# view at 2:1 (view 1), the holes' centres at A (150, 130), B (210, 170),
+# C (270, 130), D (280, 180) and E (240, 150) on the sheet; a straight
+# section (view 2, its line from (210, 110) to (210, 190)) and an angled
+# one (view 3, its corners (180, 110), (180, 165), (230, 195)).
+# Run by tools/ui-drawing-section-drag-test.sh in the Docked and the
+# Floating layout.
+#   1. Section View with Cut Offset Section: a click near A snaps onto it,
+#      one at (210, 130), one near B onto it, one at (270, 170), one near C
+#      onto it, one at (290, 130), the last corner again ends the line (six
+#      corners, three legs along it), a click places the view (view 4).
+#   2. No tool: view 2 selected, its first corner dragged near A snaps onto
+#      it (the crash of mitcad#4103: the drag asked the pick for the tool,
+#      and there was none); its second dragged with Shift held from the
+#      press on near B stays where it is dropped (the Shift press drags
+#      the corner, it does not toggle the parent view's selection).
+#   3. View 3 selected, its last corner dragged near B snaps onto it.
+#   4. View 4 selected, its last corner dragged near D snaps there and
+#      slides along its leg to (280, 130); its middle leg dragged near E
+#      moves across itself onto E (y 150), the jogs beside it following.
+# Each edit is the model's: the section's corners as dragged, nothing
+# refused.
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 3 at '
+wait-idle
+
+# 1. An offset section of three legs by its clicks.
+mark
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-idle
+qt-choice drawingOption_cut 'Offset Section'
+wait-log '^Drawing option cut: offset$'
+wait-idle
+mark
+drawing-sheet-click 150.4 130.3
+wait-log '^Drawing point 1 at 150\.0,130\.0 \(snapped\)$'
+drawing-sheet-click 210 130
+wait-log '^Drawing point 2 at '
+drawing-sheet-click 210.4 170.3
+wait-log '^Drawing point 3 at 210\.0,170\.0 \(snapped\)$'
+drawing-sheet-click 270 170
+wait-log '^Drawing point 4 at '
+drawing-sheet-click 270.4 130.3
+wait-log '^Drawing point 5 at 270\.0,130\.0 \(snapped\)$'
+drawing-sheet-click 290 130
+wait-log '^Drawing point 6 at '
+expect-no-log '^Drawing placing view'
+drawing-sheet-click 290 130
+wait-log '^Drawing line ended: 6 corners on view 1$'
+wait-log '^Drawing placing view'
+expect-no-log '^Drawing point 7 at '
+drawing-sheet-click 210 250
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"section")(?=.*"path")(?=.*"cut":"offset")(?=.*"parent":1)'
+wait-log '^Drawing sheet drawn: 4 views'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text ${Q} sheets.0.views.3.cut '^"?offset"?$'
+expect-model-text ${Q} sheets.0.views.3.cut_line.corners '^\[(\[[^]]*\],){5}\[[^]]*\]\]$'
+# The tool ended (Esc ends it if it is still on).
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-log '^Drawing view 4 at '
+wait-idle
+
+# 2. The straight section's corners dragged with no tool active.
+mark
+click-logged '^Drawing view 2 at '
+wait-log '^Drawing view 2 selected$'
+wait-idle
+mark
+drawing-sheet-drag 210 110 150.5 130.4
+wait-log '^Drawing view 2 section line corner 0 dragged to 150\.0,130\.0$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"line")'
+expect-log '^Drawing point snapped to '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.1.cut_line.corners.0.0 '^(150|149[.]9{6,}[0-9]*|150[.]0{6,}[0-9]*)$'
+expect-model-text ${Q} sheets.0.views.1.cut_line.corners.0.1 '^(130|129[.]9{6,}[0-9]*|130[.]0{6,}[0-9]*)$'
+# Shift held: where it is dropped, though B is within reach; view 2 stays
+# the selection alone.
+mark
+drawing-sheet-drag 210 190 211.5 171.2 shift
+wait-log '^Drawing view 2 section line corner 1 dragged to '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":2)(?=.*"line")'
+expect-no-log '^Drawing point snapped to '
+expect-no-log '^Drawing view 2 section line corner 1 dragged to 210\.0,170\.0$'
+expect-no-log '^Drawing selection: '
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 3. The angled section's last corner.
+mark
+click-logged '^Drawing view 3 at '
+wait-log '^Drawing view 3 selected$'
+wait-idle
+mark
+drawing-sheet-drag 230 195 210.4 170.3
+wait-log '^Drawing view 3 section line corner 2 dragged to 210\.0,170\.0$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":3)(?=.*"path")'
+expect-log '^Drawing point snapped to '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.2.cut '^"?angled"?$'
+expect-model-text ${Q} sheets.0.views.2.cut_line.corners.2.0 '^(210|209[.]9{6,}[0-9]*|210[.]0{6,}[0-9]*)$'
+expect-model-text ${Q} sheets.0.views.2.cut_line.corners.2.1 '^(170|169[.]9{6,}[0-9]*|170[.]0{6,}[0-9]*)$'
+
+# 4. The offset section's last corner and its middle leg.
+mark
+click-logged '^Drawing view 4 at '
+wait-log '^Drawing view 4 selected$'
+wait-idle
+mark
+drawing-sheet-drag 290 130 280.5 180.4
+wait-log '^Drawing view 4 section line corner 5 dragged to 280\.0,180\.0$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":4)(?=.*"path")'
+expect-log '^Drawing point snapped to '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.3.cut '^"?offset"?$'
+expect-model-text ${Q} sheets.0.views.3.cut_line.corners.5.0 '^(280|279[.]9{6,}[0-9]*|280[.]0{6,}[0-9]*)$'
+expect-model-text ${Q} sheets.0.views.3.cut_line.corners.5.1 '^(130|129[.]9{6,}[0-9]*|130[.]0{6,}[0-9]*)$'
+mark
+drawing-sheet-drag 240 170 240.4 150.3
+wait-log '^Drawing view 4 section line leg 2 dragged to 240\.0,150\.0$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":4)(?=.*"path")'
+expect-log '^Drawing point snapped to '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text ${Q} sheets.0.views.3.cut_line.corners '^\[(\[[^]]*\],){5}\[[^]]*\]\]$'
+expect-model-text ${Q} sheets.0.views.3.cut_line.corners.2.1 '^(150|149[.]9{6,}[0-9]*|150[.]0{6,}[0-9]*)$'
+expect-model-text ${Q} sheets.0.views.3.cut_line.corners.3.1 '^(150|149[.]9{6,}[0-9]*|150[.]0{6,}[0-9]*)$'
+expect-never 'Recompute failed'
+quit

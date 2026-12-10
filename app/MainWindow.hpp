@@ -119,6 +119,7 @@ class ImageCalibration;
 struct PrintImport;
 struct PrintBedChoices;
 struct MeshPlan;
+struct JointHolderQuestion;
 struct MeshInsertChoice;
 struct DesignImportBatch;
 class FloatingLayout;
@@ -126,7 +127,6 @@ class GlassCard;
 class LockController;
 class CloudController;
 class CloudLinkPanel;
-struct CommunityLibraryChoice; // files/LibraryDialogs.hpp (mitcad#2776)
 namespace community {
 struct Meta;
 struct Publication;
@@ -162,6 +162,7 @@ class RepeatKeyFilter;
 class StartPage;
 class PaintWatch; // whether the widgets over the view reach the screen (mitcad#2031)
 class CamSimulateDialog;
+class CamPlayerDock;
 class FormCageOverlay; // a Form's cage over the view (mitcad#1757)
 class RenderWorkspace; // the Render tab's workspace (mitcad#2013)
 class TutorialGuide;   // the in-app tutorials' guide step (mitcad#2012)
@@ -993,6 +994,12 @@ private:
   // The corners of the boxes of entities as the view shows them; false with
   // `missing` naming one that must be in the model and is not.
   bool mcpItemCorners(const Selection& items, std::vector<gp_Pnt>& corners, QString* missing) const;
+  // The 3D mouse's Orbit center Selection (mitcad#4007,
+  // MainWindowSpaceMouseOrbit.cpp): the selected faces, edges, points,
+  // bodies and components where the view shows them, as Object mode turns
+  // about them; none outside the idle mode, while a job computes the model,
+  // or when nothing selected has a place.
+  std::optional<SpaceMouseSelectionCenter> spaceMouseSelectionCenter() const;
   // View > Fit (mitcad#405): the selection when something with a shape is
   // selected outside commands and sketches, the shown bodies when the
   // design isolates some, otherwise everything shown.
@@ -1184,8 +1191,10 @@ private:
   void noteKeptParameters(const QJsonObject& result);
   // Hidden occurrences a command showed so that what it added can be seen
   // (mitcad#1995, the reply's `shown_parents`): said in words as a hint,
-  // also when its command finishes, and logged. `command`: the model
-  // command's name (a body or a component was added).
+  // also when its command finishes, and logged. New content an isolation
+  // left out added to it (mitcad#4050, the reply's `isolated_added`): said
+  // the same way. `command`: the model command's name (a body or a
+  // component was added).
   void noteShownParents(const QString& command, const QJsonObject& result);
   // What the feature's panel pointed out, said once more when the feature
   // is added or edited (mitcad#2810, the reply's `remarks`: a Combine that
@@ -1288,8 +1297,8 @@ private:
   // when a drag would move it.
   void showDragHint(const SelectionItem& item);
   void occurrenceDragStarted(const SelectionItem& item, const gp_Pnt& grabbed);
-  void occurrenceDragged(const gp_Pnt& target);
-  void occurrenceDragFinished(const gp_Pnt& target, bool cancelled);
+  void occurrenceDragged(const OccurrencePointer& pointer);
+  void occurrenceDragFinished(const OccurrencePointer& pointer, bool cancelled);
   // Animate Joint: the joint selected in the timeline that has free
   // motions, else the newest one; Animate Joint while one plays stops it.
   void animateSelectedJoint();
@@ -1442,6 +1451,13 @@ private:
   // hidden inputs. True when the panel's notice changes to `notice`
   // (empty: taken away).
   bool decideJointHolder(CommandSession& session, const QJsonArray& paths, QString& notice);
+  // A holder this design cannot change (mitcad#4005): the question's
+  // Flexible or Edit in Place offer asked and taken (Flexible as steps
+  // outside the panel's undo range, Edit in Place once the panel ended);
+  // the feature stays in the active component. `held` is the panel's
+  // "holder" before; as decideJointHolder.
+  bool answerLinkedHolder(CommandSession& session, const JointHolderQuestion& question, const QString& name,
+                          const QString& held, QString& notice);
   // The same for the selection made before such a command: all of its body
   // picks of one other component activate that component before the panel
   // opens (its own undo step); the notice to show once the panel is there,
@@ -2298,13 +2314,15 @@ private:
   void registerLibraryCommands();
   void prepareLibraryMenuActions();
   void logLibraryMenu(QMenu* menu);
-  // Browse Components (mitcad#1283) on its Installed view, or (`community`)
-  // on Community: Insert from Library and Community Library open it so;
-  // (`cloud`) on MitCad Cloud, Insert from Community's (mitcad#2360), while
-  // MitCad Cloud is on.
-  void browseComponents(bool community, bool cloud = false);
+  // Insert from Library (mitcad#4070, Browse Components of mitcad#1283
+  // before), with the Source Community when `community` (Community
+  // Library's).
+  void browseComponents(bool community);
+  // Insert from Community's window (mitcad#4070, cloud/CommunityInsertDialog.hpp)
+  // while MitCad Cloud is on; its choice inserted by insertCommunityPart.
+  void insertFromCommunity();
   // Insert from Community (mitcad#2360, cloud/MainWindowCommunityInsert.cpp):
-  // the part chosen on Browse Components' MitCad Cloud tab fetched into the
+  // the part chosen in Insert from Community's window fetched into the
   // cache of Community parts (forked with `licence`) and inserted into this
   // design linked, as one undo step with its origin, license and
   // attribution in its component's properties. `design`: its path in the
@@ -3504,8 +3522,12 @@ private:
   // <component>, which is linked from <file>"), and `target`, its uid when
   // known, the component Edit in Place makes active in the linked design
   // (empty: the linked design is edited as a whole).
+  // `more`: the model's sentence after its refusal (mitcad#4005: Pose
+  // Component on a part of a linked design points to Flexible), added to
+  // the notice.
   void showLinkedNotice(const QString& component, const QString& path, const QString& owner = QString(),
-                        const QString& part = QString(), const QString& target = QString());
+                        const QString& part = QString(), const QString& target = QString(),
+                        const QString& more = QString());
   // Opens the file a link's path names (relative to this design's folder)
   // in a tab of its own, or brings its tab forward.
   void openLinkedFile(const QString& path);
@@ -3725,14 +3747,19 @@ private:
     // A pose's drag (mitcad#3494): the occurrence follows the pointer
     // freely, shown moved at once, and the release poses it.
     bool pose = false;
+    // The pointer's ray in the parent's coordinates (mitcad#4053): a joint
+    // drag keeps the grabbed point on it where the joints let it; and the
+    // pointer in the view (logical pixels), for the log.
+    std::optional<std::pair<gp_Pnt, gp_Dir>> ray;
+    QPointF pointer;
   };
   std::optional<OccurrenceDragState> m_drag;
   quint64 m_dragSerial = 0;
   // A drag's preview as a `joint_drag` query in a job off the UI thread
   // (mitcad#3048), the mouse moves that came meanwhile merged into the next
-  // one; and the answer shown.
+  // one; and the answer shown, for the pointer at `pointer`.
   void queryDragPreview();
-  void showDragAnswer(const QJsonObject& answer);
+  void showDragAnswer(const QJsonObject& answer, const QPointF& pointer);
   QString m_dragHint; // the hover's drag hint shown (mitcad#150)
   // A joint being animated (mitcad#55): its definition, the motion and the
   // values to show; the document stays as it is. Its frames are the
@@ -4430,6 +4457,8 @@ private:
   // Select Chain (mitcad#3013): whether the right-clicked item is an edge
   // the open Contour panel's Outlines take, and adding the loop of edges
   // round the level face beside it (the `cam_edge_chain` query) to them.
+  // Save as Holder… (TL6b): a body saved as a holder of the user's own.
+  void saveBodyAsHolder(const QString& body) override;
   bool camChainOffered(const SelectionItem& item) const;
   void selectCamEdgeChain(const SelectionItem& item);
   CommandDef camSetupCommand();
@@ -4524,18 +4553,30 @@ private:
   void editCamPointsProfile(int setup, int profile) override;
   void runCamAction(const QString& action, int setup) override;
   void postCamOperations(int setup, const QList<int>& operations) override;
+  void simulateCamOperations(int setup, const QList<int>& operations, bool raw) override;
   void setCurrentCamOperation(int operation) override;
   // Generate: cam_generate of a setup (0: every one), its result per
   // operation logged ("CAM generate Setup 1: Contour 1 up_to_date, 40
   // moves, …"), failures and the machine check's findings in words.
   void generateCam(int setup);
   // After each refresh: the states logged ("CAM states: Setup 1: Facing 1
-  // up_to_date, …"), the toolpaths read again (cam_toolpaths of the shown
-  // setups' generated operations, "CAM toolpaths drawn: …") when the
-  // setups or their eyes (the model's `visible`) changed, and drawn (the
-  // current operation's highlighted, Simulate's tool).
+  // up_to_date, …"), the toolpaths drawn again ("CAM toolpaths drawn: …")
+  // when the setups or their eyes (the model's `visible`) changed, and
+  // drawn (the current operation's highlighted, Simulate's tool).
   void followCam();
+  // The shown setups' toolpaths as the last Generate made them (S4b): the
+  // lines kept for each operation by the fingerprint Generate recorded
+  // (`generated`), up to date drawn, out of date drawn muted (its old
+  // toolpath), none kept (an opened file) not drawn. Nothing is computed
+  // here except, while Generate asks (m_camComputeSetup), its up-to-date
+  // operations' lines (cam_toolpaths), kept.
   void updateCamToolpaths();
+  // Post Process and Simulate (S4b, user 2026-12-08): the operations they
+  // would use (`operations`, else all, with those before them unless
+  // `raw`) that are out of date or not generated, named in a question
+  // that offers Generate (then true when it brings them up to date) or
+  // Cancel (false). True at once when there are none.
+  bool camToolpathsReady(const QString& action, int setup, const QList<int>& operations, bool raw);
   // The visible setups' work zeros with the setup panel's (its setup as
   // the panel has it, while it is open) to the view.
   void showCamWorkZeros();
@@ -4547,8 +4588,60 @@ private:
   void drawCamScene();
   // Simulate: a setup's toolpaths played back in CamSimulateDialog, the
   // tool drawn at the place its slider gives.
-  void simulateCam(int setup);
+  // Simulate of a setup, or of some of its operations (`operations`, from
+  // the stock the earlier ones leave or from the raw stock, `raw`).
+  void simulateCam(int setup, const QList<int>& operations = {}, bool raw = false);
   void camSimulateAt(int index);
+  // Simulate of a milling setup (docs/cam.md "Simulation playback";
+  // cam/MainWindowCamPlayer.cpp): the player dock under the 3D view
+  // (CamPlayerDock) over the setup's timeline (`cam_timeline`), the stock
+  // at its time from the model's playback session (`cam_playback`, built
+  // in a job with Cancel, then only the nodes changed), the tool where the
+  // time has it and the readouts ("CAM player: …", "CAM player at …").
+  // A lathe setup keeps CamSimulateDialog.
+  void playCam(int setup, const QJsonObject& setupJson, const QJsonObject& toolpaths, const cam::WorkFrame& frame,
+               const QList<int>& operations = {}, bool raw = false);
+  void camPlayerAt(double seconds);
+  void clearCamPlayer();
+  struct CamPlayerStock {
+    int setup = 0;
+    QString name;
+    // Some of the setup's operations (none: the whole setup), from the raw
+    // stock or from what the earlier ones leave: asked with every request.
+    QJsonArray operations;
+    bool raw = false;
+    // The grid asked (Stock Detail when Simulate began, S4c): the same in
+    // every request, so the session stays the one built.
+    double resolution = 0.0;
+    int maxNodes = 150000;
+    cam::StockGrid grid;
+    // The grid in tiles for drawing: a frame draws again only the tiles
+    // its cut touched.
+    cam::StockTiling tiling;
+    cam::WorkFrame frame;
+    quint64 session = 0;
+    int moves = 0;
+    std::vector<float> heights; // the stock shown
+    std::vector<float> part;    // empty: the setup has no bodies
+    QJsonObject remaining;
+    QHash<int, double> diameters; // by operation id
+    // What is drawn of each operation's tool (`cam_tool_bodies`, S4a), by
+    // operation id; the solid shown: its operation and Display choices.
+    QHash<int, QJsonObject> bodies;
+    QString solidKey;
+    bool solid = false;
+    bool shaded = false;
+    bool remainingLogged = false;
+    // A lathe setup's turned section (two axes for now): the nodes along
+    // the work Z and the radii shown; what is left at the end in words.
+    bool turning = false;
+    QJsonArray section;
+    std::vector<float> inner;
+    std::vector<float> outer;
+    QString turnedSummary;
+  };
+  std::optional<CamPlayerStock> m_camPlayerStock;
+  QPointer<CamPlayerDock> m_camPlayer;
   // Simulate's stock (mitcad#1013, phase 3; cam/MainWindowCamStock.cpp):
   // cam_simulate read once with snapshots at places along the playback
   // ("CAM stock: …"), the stock as cut drawn at the slider's place
@@ -4635,6 +4728,24 @@ private:
   // over a sketch or a command, through a model of its own that holds no
   // design, LibraryItemsHost).
   void openCamMachineLibrary();
+  // The Setup and operation panels' library picks (ML3): a library machine
+  // copied into the design (its id, empty: none), a standard library's
+  // tool into the design's machine `machine` and its crib (its number, 0:
+  // none), the Libraries window on the design's machine `machine`.
+  QString pickCamLibraryMachine();
+  int pickCamLibraryTool(const QString& machine, const QString& type, const QString& side);
+  void editCamDesignMachine(const QString& machine);
+  // Tool Library… (CNC › Setup, Tools › Libraries): standard tool
+  // libraries, tool cribs and the design's copies (CamToolLibraryDialog).
+  // Tool Library…; on a design machine (`machine`), its Update from Crib…
+  // asked at once with `update` (a setup's Update Tools from Crib…).
+  void openCamToolLibrary(const QString& machine = QString(), bool update = false);
+  // The design's tools whose crib changed (DocumentSnapshot::camCribChanged),
+  // read again when the design's machines are not those last read
+  // (`force`: a library window closed).
+  void readCribChanges(bool force);
+  QHash<QString, QList<int>> m_cribChanged;
+  QByteArray m_cribChangedFor;
   struct CamLines {
     int setup = 0;
     int operation = 0;
@@ -4659,6 +4770,23 @@ private:
     double toolLength = 0.0;
   };
   std::vector<CamLines> m_camLines;
+  // The toolpath lines Generate made, per operation id, by the fingerprint
+  // it recorded (newest first, at most 3: an undo of a Generate draws the
+  // one before). Lines of a setup, so the rapids between operations stay.
+  struct CamKeptLines {
+    QString generated;
+    cam::PathLines lines;
+  };
+  QHash<int, QList<CamKeptLines>> m_camKeptLines;
+  // The setup whose generated toolpaths updateCamToolpaths computes and
+  // keeps: 0 every setup, -1 none (only while Generate runs).
+  int m_camComputeSetup = -1;
+  // updateCamToolpaths runs while Generate asks (Generate draws itself only
+  // when its refresh did not).
+  int m_camComputeDraws = 0;
+  // Whether the hint that Generate draws the toolpaths was given while
+  // some are not drawn (said again once all are and some are not again).
+  bool m_camUndrawnSaid = false;
   // The Points Profile panel's contour while it is open (previewCamPointsProfile).
   cam::PathLines m_camPointsPreview;
   // The shown lathe setups' shown points profiles, drawn faint
@@ -5075,15 +5203,13 @@ private:
   // The Library Manager and Submit to Community Library (mitcad#2776,
   // files/MainWindowLibraryManager.cpp): Library Manager… on Manage ›
   // Libraries and in Tools › Libraries, Submit to Community Library… in
-  // Tools › Libraries (the manager, then its Submit dialog); a Community
-  // library's component chosen in Browse Components fetched into the
-  // library cache and inserted, pinned as every library component is.
+  // Tools › Libraries (the manager, then its Submit dialog). (A Community
+  // library's component is got in Insert from Library since mitcad#4070.)
   void registerLibraryManagerCommands();
   // `libraryDir`: the library to show first (Publish to Library's Library
   // Manager button, mitcad#2907); `parent`: the dialog it opens over, null
   // the window.
   void showLibraryManager(bool submit, const QString& libraryDir = QString(), QWidget* parent = nullptr);
-  void insertCommunityLibraryComponent(const CommunityLibraryChoice& choice);
   // The Docked layout's Command dock shown for a command's panel
   // (mitcad#2857, GitHub mitcad/Mitcad#918; MainWindowCommandDock.cpp).
   // watchCommandDock: the dock, and the user's own showing or hiding of it

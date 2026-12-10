@@ -69,7 +69,7 @@ the probe cannot use the document's tools or replace its conversation.
 | `core/serp` (`mitcad-serp`) | Rust | `.serp` files, format versions 1 to 9 (mitcad#1870): the bare JSON scene or its zip, units, layers with their paths and colours, objects with their B-rep data (OCCT's binary format, read by the kernel's `import_brep`) or meshes, blocks, and the kinds the import leaves out, counted; a newer version refused in words. The model makes the bodies, folders and block components (`exchange/serp_import.rs`) ([README](../core/serp/README.md)). No geometry. |
 | `core/pcb` (`mitcad-pcb`) | Rust | Printed circuit boards from `.kicad_pcb` files (mitcad#2648): the S-expressions, the board's outline joined into loops and areas, its thickness, the holes a choice drills, the footprints with their placements (the bottom side turned over), properties, 3D models and courtyards, each outer side's copper, silkscreen and solder mask artwork with their texts, knockout texts and text boxes laid out from a font's outlines as the board program lays them out (mitcad#2847, mitcad#3141, mitcad#3192), the footprints that are only artwork, the fonts the file embeds (Zstandard, `ruzstd`), the project file's text variables put in, and where a 3D model's path leads; the model builds the linked board's design from it (`document/board_design.rs`, `board_link.rs`) ([README](../core/pcb/README.md)). No geometry. |
 | `core/usdz` (`mitcad-usdz`) | Rust | USDZ writer: the binary USD layer (crate format 0.8.0, LZ4 and USD's integer coding written here, no USD library) of a scene of meshes, `Xform`s and `UsdPreviewSurface` materials, packed with its textures 64-byte aligned; time-sampled transforms of an animated scene (mitcad#1597); a checking reader for tests (mitcad#123). |
-| `core/vcs` (`mitcad-vcs`) | Rust | Version history of projects in git (gitoxide, only here); remotes through the system's git; component libraries and community indexes in git repositories ([libraries.md](libraries.md)), a library of one's own edited for the Library Manager and a Community library's version kept as a clone (mitcad#2776). |
+| `core/vcs` (`mitcad-vcs`) | Rust | Version history of projects in git (gitoxide, only here); remotes through the system's git; component libraries in git repositories ([libraries.md](libraries.md)), a library of one's own edited for the Library Manager and a Community library's version kept as a clone (mitcad#2776). |
 | `core/cloud` (`mitcad-cloud`) | Rust | MitCad Cloud projects (mitcad#1957): the REST client of the MitCad Cloud service (blocking reqwest with rustls, as `core/vcs`), written against a copy of the service's OpenAPI document; OAuth sign-in with PKCE and a loopback redirect; working copies with their upload queue; edit locks, rights and the live events' WebSocket (tungstenite frames over rustls); feedback reports (mitcad#1961); the installed app as an identity (mitcad-cloud#36: an Ed25519 key of this computer signing the service's challenges, `ring`); the community's gallery and forks (mitcad#2335) and Insert from Community's cache of Community parts (mitcad#2360); the Community library's tree, catalogue, versions sent for review and fetched into the library cache (mitcad#2776); the spaces with their plan and storage, and moving, renaming, deleting and making projects private (mitcad#2336); the app's version and platform on every request (`X-MitCad-App`, mitcad#2354); JSON commands for the app; an in-process stand-in for the service for tests (`fake`). |
 | `core/update` (`mitcad-update`) | Rust | Release manifest, signatures, version selection; the `mitcad-release` tool. No network ([updates.md](updates.md)). |
 | `core/mcp` (`mitcad-mcp`) | Rust | MCP lifecycle, JSON-RPC envelopes, tool schemas, the command-reference resource and `model_reference`, the reference in sections (mitcad#714); the guides for agents (`core/mcp/guide/`, Agent Skills layout, behind `model_reference {"guide": …}` and `mitcad://guide/<id>`, mitcad#1508); headless stdio and live application profiles. No geometry dependency; its tests read the model API's permitted names ([mcp.md](mcp.md)). |
@@ -2020,6 +2020,20 @@ design in a project.
   `PropertyStore` entry (`PropertyOwner::Body`) is copied to each new body
   made from it in the same step and dropped for the removed body
   (mitcad#3764, `carry_properties`).
+- **Clone Body** (mitcad#3834, `core/model/src/document/body_clone.rs`):
+  no kernel method, no new feature type and no new state. One
+  `Document::apply_checked` adds an existing `move` with `copy` and the
+  identity and a `component_from_bodies` on its copy at the marker in
+  the body's component (refused, nothing kept, when the copy did not
+  build); a second, recompute-free step names the component after the
+  new body and is merged into the first (`merge_undo`). A body's own
+  timeline (`Document::body_timeline`, the `body_timeline` query of the
+  application's body filter) reuses the final-bodies classification of
+  what each feature may change (`recompute::writes`, re-exported
+  `pub(crate)`), walked forward from the body's creator and following it
+  into the component a `component_from_bodies` makes, plus a worklist
+  backwards over `FeatureInfo::references` (a referenced feature that
+  makes bodies brings its bodies' steps before the referencing one).
 - **Envelope** (mitcad#1271, `core/model/src/features/envelope.rs`,
   `features/envelope/wrap.rs`, `document/envelope.rs`): no kernel method
   of its own. The kernel tessellates the source (`Kernel::triangle_mesh`);
@@ -2120,7 +2134,15 @@ the `Shape` type.
   leaves inside a face of its result, bounding no face (an edge of one
   operand lying on a face of the other, which OCCT's fuse keeps as an
   internal edge), are taken out of it (mitcad#1371): a later fillet over
-  such a face gave self-intersecting wires.
+  such a face gave self-intersecting wires. An edge whose two curves on a
+  face's surface lie on each other (a seam of no width) keeps one of them
+  (mitcad#3982, `single_curve_seams` in `geometry/src/boolean.cpp`): OCCT's
+  merge leaves such an edge where a face on a periodic surface is bounded
+  along its seam line from one side only (a tube's cylinder with a web
+  joined along its seam line, the web's flat face tangent to it there),
+  and OCCT then takes the edge for the face's seam; the face's sections
+  with other faces were lost along it, and every later cut of the tube
+  removed nothing.
 - Faces on one surface (mitcad#1261, `join_same_surfaces` in
   `geometry/src/face_join.hpp`): OCCT's merge after a boolean takes its
   linear tolerance from the fuzzy value, none for an exact operation, so
@@ -2708,6 +2730,25 @@ the `Shape` type.
   and the slabs fused. Where the old construction fails and this one
   cannot build either, the error says so in words (`the taper closes part
   of the profile on its way, …`; `taper_events.cpp`).
+- Taper Edges (mitcad#3910): an extrusion's side may lean only listed
+  walls, each by its own angle (`ExtrudeSide::walls`,
+  `FaceExtrudeSpec::walls1`/`walls2`, whole face names with their
+  angles; the model makes them from the feature's `taper_edges`, sketch
+  curves' `side`/`outer`/`inner` walls or a body face's `side(<edge>)`).
+  `geometry/src/wall_taper.cpp` `tapered_walls` drafts each listed wall
+  about its line on the start plane (`BRepOffsetAPI_DraftAngle`, one
+  angle per face) and leaves the others straight, the draft meeting them
+  where the leaned planes cross them; walls that all lean alike go to
+  `tapered` (the taper of all walls, its events and fallbacks unchanged).
+  Planes, cylinders and cones only; a failed or invalid draft is refused
+  in words (`KernelError::TAPER_EDGES_*`), never built otherwise.
+  Thin Extrude of body geometry and along sketch curves, and a profile
+  offset (mitcad#4001): the model maps a picked body edge to the wall
+  curve `c<k>` it stands for (the face's boundary order or the listed
+  edges' order, `taper_edges::body_picks`) and lists that curve's
+  `outer`/`inner` walls; chain walls are named `outer(<curve>)` and
+  `inner(<curve>)` by the geometry, offset segments keep their source
+  keys. The kernel side is unchanged.
 - Checks where a boolean changed the body (mitcad#121, `geometry/src/
   util.hpp`, `is_valid_where_changed`): a shape the checker found valid
   says so (`Shape::checked_valid`: boolean results, roundings and
@@ -2839,6 +2880,25 @@ the `Shape` type.
   (`run` in `geometry/src/util.hpp`) and on OCCT's own threads while one
   runs; any other fault goes to the filter installed before them, the
   crash report, with the stack from the fault.
+  A crash deep inside OCCT's frames (mitcad#4095: a distance between two
+  bodies faulted in the knot search of an edge's curve under the
+  classification of a point in a solid, and 0.84.0 aborted) is the
+  operation's error on Linux and macOS too, also where the exception
+  OCCT's handler makes of it cannot reach the operation:
+  `detail::call_recoverable` sets an error handler of OCCT's where the
+  operation's work starts and a recovery point (`sigsetjmp`), and the
+  terminate handler and the SIGABRT handler `catch_occt_crashes` puts in
+  front of the crash report's take the thread back there when a crash was
+  being turned into an exception in the operation (OCCT's handlers in the
+  frames left behind are unlinked first); every other termination and
+  abort goes to the crash report as before (`geometry.guard_occt_frames_*`
+  fault in an edge's curve under the distance, under a noexcept frame,
+  and abort after a converted crash). The distance between two bodies
+  first refuses broken spline definitions in words
+  (`analysis::require_evaluable`: knots not finite and increasing, a
+  number of knots that does not fit, control points or weights not
+  finite), read from the stored curves and surfaces without computing
+  any.
 - C++ exceptions never cross the bridge (mitcad#937). Every
   `#[cxx::bridge]` with an `extern "C++"` block includes
   `core/cpp/bridge/trycatch.hpp` (`include!("bridge/trycatch.hpp")`; a
@@ -2968,7 +3028,10 @@ the `Shape` type.
   boundary's own lines, arcs and Bézier
   curves when it is freehand, a spline or sketched (mitcad#3589; the
   drawing draws the boundary as a thin line over the view),
-  `ViewSpec::local`; an offset or angled section, mitcad#3954, cut by
+  `ViewSpec::local`; a cross-section, mitcad#3892, `CutPlane::cross_section`:
+  the sides of the cut faces alone, no hidden-line removal, along a line
+  of more than one leg each leg's (mitcad#4013), a revolved one in narrow
+  lines (`LinePens::narrow`); an offset or angled section, mitcad#3954, cut by
   `ViewSpec::section_path`: an offset section's legs each by
   `analysis::clip_within` within their stretch at their own depth, an
   angled section's two sides of the plane halving its bend each by its
@@ -3041,7 +3104,7 @@ them through operations and derives edge names.
 | Extrude, revolve, sweep, loft | `side(<segment>)`, `start(<region>)`, `end(<region>)`; a parallel sweep turning back `turn(<region>)` |
 | Thin extrude | `outer(<segment>)`, `inner(<segment>)`, `mid(<region>)`; along curves (mitcad#463) `outer(<curve>)`, `inner(<curve>)`, `tip0(<curve>)`, `tip1(<curve>)`, caps `start(r{<curves>})`, `end(r{<curves>})` |
 | Extrude of a body face (mitcad#535) | `side(<edge of the face>)`, `start(<face>)`, `end(<face>)` |
-| Fillet, chamfer | `fillet(<edge>)`, `chamfer(<edge>)`, `corner(<vertex>)` |
+| Fillet, chamfer | `fillet(<edge>)`, `chamfer(<edge>)`, `corner(<vertex>)`; a chamfer's vertex form (mitcad#3943) `vertex(<vertex>)` |
 | Hole | `hole<i>.wall`, `.tip`, `.cbore_wall`, `.cbore_floor`, `.csink`, `.top`; thread `thread(<face>)` |
 | Shell | `offset(<face>)`, `offset_cap(<removed face>)` |
 | Replace face, split | `replace(<face>)`, `split`, `split(<tool face>)` |
@@ -3271,7 +3334,15 @@ constraints (a conflict is an error, the last geometry is still shown);
 cut profile regions from the planar arrangement of non-construction
 curves (half-edge structure, leftmost turn; islands are separate regions;
 overlapping pieces and curves on each other, such as a circle drawn twice,
-count once).
+count once). Where two curves meet nearly parallel and the pair has no
+closed form (an ellipse with a circle, a line or a spline), the
+intersection finds the point where their tangents are parallel
+(`intersect.rs`, `near_contact`, mitcad#3744): within the arrangement's
+tolerance of each other there they touch, one vertex at that point with
+both curves leaving it in the same direction, so that the pieces about it
+sort by curvature; farther apart, the crossings on both sides of it are
+each refined, so two shallow crossings on one pair of sampled pieces are
+two vertices.
 
 For a sketch on a planar body face, evaluation additionally obtains the
 face's named boundary curves (`Kernel::face_boundary`) and projects them
@@ -3501,7 +3572,16 @@ entities and constraints, shared by the UI and the imports.
   A rectangular pattern's guide curve binds each copy's guided point by
   `Slid` (moved by the pitch, then along the second direction) and
   `PointOnCurve`, and its size increment binds the sized circle's copies
-  by `RadiusStep` (mitcad#3525).
+  by `RadiusStep` (mitcad#3525). A rectangular direction's Distance Type
+  (`sketch/pattern_fit.rs`, mitcad#3957) turns its value into the step
+  the bindings use: the value (Spacing), the value over the count minus
+  one (Extent), or the originals' width in the placement basis plus the
+  Minimum Gap (Fit to Extent), whose count the sync computes from the
+  geometry and stores. The width comes from the positions before the
+  solve, so an edit whose solve changes it syncs and solves again, and an
+  evaluation with other parameter values remakes the definition for that
+  evaluation (as an offset is retrimmed) when the count or the width
+  changed.
 - **Offsets** (`sketch/offset.rs`): lines, arcs and circles are offset
   exactly with constraints. Chains with ellipses or splines are derived
   after each solve as a C1 cubic B-spline within 1e-4 mm; they are not
@@ -3633,7 +3713,9 @@ regions and commands are unchanged.
   every point put on it with a Point on Curve or Midpoint relation), each
   with a `SpatialSource` (the origin, a vertex, an edge, an edge's start,
   end or middle, another sketch's point or curve, planar or 3D, an
-  Intersection Curve's curve, or a point of such a curve; with an
+  Intersection Curve's curve, or a point of such a curve, a construction
+  point (`SpatialSource::Datum`, mitcad#3953: its datum read on every
+  evaluation, so that a route through it follows it); with an
   `OccurrenceLink` for another component's geometry, as a planar
   projection's) and a mode: included in true 3D, or projected along the
   sketch's normal onto its plane (`projected`, through `project.rs` as a
@@ -4063,7 +4145,14 @@ it and compares the two.
   preview's items (`setPickCovers`), so a face of the same name on the
   preview does not take the click meant for the selected face or its
   edges (mitcad#672). Opposing edges of a narrow face win only where one is
-  clearly nearer the cursor; hover and clicks use the same ordering. The
+  clearly nearer the cursor; hover and clicks use the same ordering. Where
+  an input takes faces and bodies (Unstitch, Reverse Normal, Shell, Fair
+  Surface), a body's face under the cursor ranks before the body picked as
+  a whole (`facesBeforeTheirBody`, mitcad#4102): OCCT gives a whole shell
+  (a surface body) the same selection priority as a face, and with the
+  same triangles hit the two tied, so a click on some faces took the
+  whole body. The body is picked where the input refuses its face, or by
+  its Browser row. The
   pick places UI tests click (`OcctViewer::pickPoints`) are the camera's
   projection rounded to the nearest logical pixel. If a selected source
   face's projected centre misses after a preview, adjacent pixels are
@@ -5230,6 +5319,14 @@ it and compares the two.
   Recording permission, Wayland) or gives it blank (mitcad#3961), from the
   main window's own picture with the 3D view's frame in it; a picture
   blank even then is not attached, and the form offers Try Again.
+  The form (`FeedbackDialog`) holds everything above Preview… and Cancel
+  in a `FittingScrollArea` (mitcad#3968) and sizes itself with
+  `fitWindowToSize` (`app/framework/FitToScreen.hpp`) to its contents'
+  minimum height at its width, at most the screen's available area beside
+  the window frame, again whenever its contents change (the crop view
+  shown, similar reports, the route's strip) and once shown: on a low
+  screen the body scrolls, the buttons stay in sight and the window moves
+  up into the screen.
 - **3D view** (`app/OcctViewer`): an OCCT `V3d_View` in a
   `QOpenGLWidget`; OCCT renders into FBOs and needs a native drawable to
   make Qt's context current on. Linux (mitcad#2031): OCCT's port is built
@@ -6341,9 +6438,10 @@ client, never the service's code; the service's address is a preference
 - **Insert from Community** (mitcad#2360,
   `core/cloud/src/community_parts.rs`, `app/cloud/CommunityPicker.*`,
   `app/cloud/CommunityPart.*`, `app/cloud/MainWindowCommunityInsert.cpp`):
-  Browse Components (`LibraryBrowser`) has a MitCad Cloud tab while the
-  cloud is on, the Community's published projects from Explore over
-  projects (Show drafts for the drafts; a published one's details are its
+  a window of its own, Insert from Community (a tab of Browse Components,
+  `LibraryBrowser`, until mitcad#4070, which keeps Insert from Library to
+  library components), while the cloud is on: the Community's published
+  projects from Explore over projects (Show drafts for the drafts; a published one's details are its
   publication's, a draft's its public page's). Insert is a fork, as every
   import of a Community part is: the core's `publication_part` forks the
   publication (a draft: the project, `POST /projects/{id}/fork`) with
@@ -7033,10 +7131,12 @@ expressions). Formats: [libraries.md](libraries.md).
   also read the older CLI `mitcad/libraries` cache as an extra source;
   explicit root overrides do not. Existing caches are never moved or deleted
   during configuration.
-- **Community index:** a repository with `mitcad-index.json` and an entry
-  per library (URL, licence, components, reviewed versions); search runs
-  over the fetched indexes and libraries locally, with a licence filter;
-  items without a licence are hidden unless asked for.
+- **Search:** runs over the fetched libraries locally, with a licence
+  filter; items without a licence are hidden unless asked for. The git
+  community index (`mitcad-index.json`) was removed in mitcad#4070: the
+  Community library of MitCad Cloud takes its place, its catalogue read
+  from the service and a library fetched only when one of its components
+  is inserted.
 - **Publishing:** a library of one's own is a MitCad project folder with
   version history; the library commands write its manifest and items, and
   the version history and remote commands record and push it.

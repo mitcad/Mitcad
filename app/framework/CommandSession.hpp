@@ -1357,6 +1357,22 @@ private:
   quint64 m_clickTaken = 0;
   std::optional<QPointF> m_pointer;
   bool m_pointerWaits = false;
+  // A left drag the command takes on a plane of its own (CommandDef::
+  // dragPlane, planeDragged; mitcad#3997; CommandSessionHover.cpp): the
+  // view's press, moves and release (OcctViewer::PlaneDrag), the plane and
+  // the press's point on it while the drag is held, the view it is hooked
+  // into; and the command's lines over the view (CommandDef::viewZones),
+  // drawn again without a preview.
+  void hookPlaneDrag();
+  bool planeDragPressed(const QPointF& position);
+  void planeDragMoved(const QPointF& position);
+  void planeDragReleased(const QPointF& position);
+  void planeDragCancelled();
+  void finishPlaneDrag(const gp_Pnt& from, const gp_Pnt& to);
+  void updateViewZones();
+  QPointer<OcctViewer> m_planeDragViewer;
+  std::optional<gp_Ax3> m_planeDragPlane;
+  std::optional<gp_Pnt> m_planeDragFrom;
 
   // Visibility changes while the panel is open (mitcad#295;
   // CommandSessionVisibility.cpp), in their order, to run again where the

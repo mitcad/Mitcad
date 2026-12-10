@@ -375,6 +375,27 @@ mod offset_construction_3835_tests;
 // cap is on (mitcad#3971).
 #[cfg(test)]
 mod tangent_circle_cap_3971_tests;
+// A spline leaving a line tangentially at their shared end meets it once,
+// and the profile regions keep the spline whole (mitcad#3888).
+#[cfg(test)]
+mod tangent_touch_3888_tests;
+// Profile regions where a circle touches an ellipse, crosses it shallowly
+// or keeps apart (mitcad#3744, GitHub mitcad/Mitcad#1304).
+#[cfg(test)]
+mod ellipse_contact_3744_tests;
+// Derived offsets with sharp outer corners, a spline's offset run on along
+// its end tangent, as imported offsets of chains with a spline have them
+// (mitcad#3977).
+#[cfg(test)]
+mod offset_sharp_3977_tests;
+// Rectangular Pattern's Distance Type: Spacing, Extent and Fit to Extent
+// with a Minimum Gap (mitcad#3957, GitHub mitcad/Mitcad#1360).
+pub mod pattern_fit;
+#[cfg(test)]
+mod pattern_fit_3957_tests;
+// Sharp derived offsets of a chain with an elliptical arc (mitcad#4014).
+#[cfg(test)]
+mod offset_sharp_4014_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;

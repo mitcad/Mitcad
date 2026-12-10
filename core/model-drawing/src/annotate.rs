@@ -49,6 +49,8 @@ use super::compose::{
 };
 // ASME's elbows and arrows outside (mitcad#2621).
 use super::compose::{ASME_SHOULDER, arrows_outside, dimension_arrows, elbow_line, elbowed};
+// Arrows outside a small circle and by choice (mitcad#4120).
+use super::compose::too_short_for_arrows;
 use super::sheet::{Anchor, Group, Item, Pen, text_width};
 // Edge break symbols (mitcad#3793).
 pub use super::edge_break::EDGE_BREAK_SHIFT;
@@ -219,6 +221,11 @@ pub struct BodyGeometry {
     /// sphere, a cone, a free-form face), whose silhouettes a view's picks
     /// are found on.
     pub curved: Vec<CurvedFace>,
+    /// Points along the curves that are no lines and no circles bounding
+    /// its round faces (mitcad#4047: a cross hole meeting a turned part's
+    /// round outside or a bore), by the face, in its own coordinates: how
+    /// far such a face reaches along its axis and round it.
+    pub round_ends: Vec<(FaceName, Vec<Vec3>)>,
 }
 
 /// A curved face that is no cylinder (mitcad#1909): its name (and its
@@ -1576,8 +1583,10 @@ fn dimension_line(
         return;
     }
     g.line(Pen::Thin, fa, fb);
-    // Too short: the arrows outside, pointing in.
-    dimension_arrows(g, fa, fb, towards, arrows_outside(fa, fb, None));
+    // Too short: the arrows outside, pointing in; or where its own choice
+    // puts them (mitcad#4120).
+    let outside = annotation.outside_arrows(arrows_outside(fa, fb, None));
+    dimension_arrows(g, fa, fb, towards, outside);
     // The text moves along the way it reads (as a drag and a place keep
     // it), whichever way the picks run.
     let [u, v] = annotation.text_offset.unwrap_or([0.0, 0.0]);
@@ -1602,7 +1611,8 @@ fn dimension_line(
 /// following it while it sits on the line; moved past an end the line
 /// runs on to it. Returns whether the arrows go outside: when the line is
 /// too short for them, or its value in line leaves them no room
-/// ([`arrows_outside`], mitcad#2621).
+/// ([`arrows_outside`], mitcad#2621); else where the annotation's own
+/// choice puts them (mitcad#4120).
 ///
 /// An upright line too short for its value between its feet
 /// ([`elbowed`], mitcad#2621) has its arrows outside and the value on an
@@ -1643,7 +1653,24 @@ fn unidirectional_text(
         let beside = sideways.abs() - half[0] - TEXT_GAP;
         let c = elbow_line(g, fa, fb, along, u, side, beside, half);
         words.write_level(g, c, h);
-        return true;
+        // Inside by its own choice (mitcad#4120): the line from its end to
+        // where the elbow's run starts, which the arrow outside draws.
+        let outside = annotation.outside_arrows(true);
+        if !outside {
+            let reach = length / 2.0 + ARROW_LENGTH + 2.0;
+            let out = if u.is_some_and(|u| u < -reach) {
+                mul2(along, -1.0)
+            } else {
+                along
+            };
+            let m = mid(fa, fb);
+            g.line(
+                Pen::Thin,
+                add2(m, mul2(out, length / 2.0)),
+                add2(m, mul2(out, reach)),
+            );
+        }
+        return outside;
     }
     let c = match annotation.text_offset {
         Some([u, v]) => add2(add2(mid(fa, fb), mul2(along, u)), mul2(across, v)),
@@ -1659,7 +1686,7 @@ fn unidirectional_text(
         broken_line(g, end, on, c, half);
     }
     words.write_level(g, c, h);
-    arrows_outside(fa, fb, Some((c, half)))
+    annotation.outside_arrows(arrows_outside(fa, fb, Some((c, half))))
 }
 
 /// An ordinate dimension: a thin line from the point across to the level
@@ -1830,9 +1857,30 @@ fn angle(
     // the arc on whatever the radius.
     let on_arc = |a: f64| add2(center, mul2([a.cos(), a.sin()], radius));
     let back = 2.0 * (ARROW_LENGTH / (2.0 * radius)).clamp(-1.0, 1.0).asin();
+    // Outside by its own choice (mitcad#4120), where the arc run on past
+    // both arrows stays short of a whole circle: the arrows beyond its
+    // ends pointing in, the arc run on an arrow and 2 mm beyond each.
+    let run = (ARROW_LENGTH + 2.0) / radius;
+    let out = annotation.outside_arrows(false) && sweep + 2.0 * run < TAU - 1e-9;
+    if out {
+        for from_angle in [start - run, start + sweep] {
+            g.items.push(Item::Arc {
+                pen: Pen::Thin,
+                center,
+                radius,
+                start: from_angle,
+                end: from_angle + run,
+            });
+        }
+    }
+    let (first, last) = if out {
+        (on_arc(start - back), on_arc(start + sweep + back))
+    } else {
+        (on_arc(start + back), on_arc(start + sweep - back))
+    };
     for (tip, base) in [
-        (add2(center, mul2(from, radius)), on_arc(start + back)),
-        (add2(center, mul2(to, radius)), on_arc(start + sweep - back)),
+        (add2(center, mul2(from, radius)), first),
+        (add2(center, mul2(to, radius)), last),
     ] {
         arrow(g, tip, sub2(tip, base));
     }
@@ -1936,7 +1984,11 @@ fn round(
             let side = if shift[0] >= 0.0 { 1.0 } else { -1.0 };
             let width = words.width(frame.text) + 1.0;
             if diameter {
-                diameter_end_on(g, c, r, toward, arc, outside.then_some(text_at));
+                // Its arrows outside the rim, pointing in, where the circle
+                // is too small for two inside, or by its own choice
+                // (mitcad#4120).
+                let arrows_out = annotation.outside_arrows(too_short_for_arrows(2.0 * r));
+                diameter_end_on(g, c, r, toward, arc, outside.then_some(text_at), arrows_out);
             } else {
                 radius_end_on(g, c, r, toward, arc, outside.then_some(text_at));
             }
@@ -2137,6 +2189,12 @@ fn radius_end_on(
 /// nearer end, the leader run out radially from there [`RADIAL_LEADER`]
 /// before it bends to the text, so that it runs on along the line across
 /// (mitcad#1694).
+///
+/// With `arrows_out` (a circle too small for two arrows inside, or the
+/// annotation's choice, mitcad#4120) the arrows sit outside the rim at
+/// both ends, pointing in, the line run on beyond each end past its arrow:
+/// at the text's end along the leader as far as it runs that way, then on
+/// its own.
 fn diameter_end_on(
     g: &mut Group,
     c: P2,
@@ -2144,6 +2202,7 @@ fn diameter_end_on(
     toward: P2,
     arc: Option<(f64, f64)>,
     text: Option<P2>,
+    arrows_out: bool,
 ) {
     let angle = toward[1].atan2(toward[0]);
     let mut u = toward;
@@ -2158,8 +2217,28 @@ fn diameter_end_on(
     let rim = add2(c, mul2(u, r));
     let opposite = sub2(c, mul2(u, r));
     g.line(Pen::Thin, opposite, rim);
-    arrow(g, opposite, mul2(u, -1.0));
-    arrow(g, rim, u);
+    if arrows_out {
+        let run = ARROW_LENGTH + 2.0;
+        g.line(Pen::Thin, opposite, sub2(opposite, mul2(u, run)));
+        // How far beyond the rim the leader runs on along the line.
+        let leader = match (text, elbow) {
+            (Some(_), Some(_)) => RADIAL_LEADER,
+            (Some(text_at), None) => (len2(sub2(text_at, c)) - r).max(0.0),
+            (None, _) => 0.0,
+        };
+        if leader < run {
+            g.line(
+                Pen::Thin,
+                add2(rim, mul2(u, leader)),
+                add2(rim, mul2(u, run)),
+            );
+        }
+        arrow(g, opposite, u);
+        arrow(g, rim, mul2(u, -1.0));
+    } else {
+        arrow(g, opposite, mul2(u, -1.0));
+        arrow(g, rim, u);
+    }
     if let Some(text_at) = text {
         match elbow {
             Some(elbow) => {
@@ -2929,13 +3008,7 @@ fn edge_extension(
             Ok(())
         }
         [(a1, b1), (a2, b2)] => {
-            let (d1, d2) = (sub2(*b1, *a1), sub2(*b2, *a2));
-            let det = vec2::cross(d1, d2);
-            if det.abs() < 1e-9 * len2(d1).max(1e-9) * len2(d2).max(1e-9) {
-                return Err("the edges are parallel: their lines do not meet".to_owned());
-            }
-            let t = vec2::cross(sub2(*a2, *a1), d2) / det;
-            let corner = add2(*a1, mul2(d1, t));
+            let corner = extension_crossing([*a1, *b1], [*a2, *b2])?;
             for (a, b) in [(*a1, *b1), (*a2, *b2)] {
                 let d = unit2(sub2(b, a));
                 let (ta, tb) = (dot2(sub2(a, corner), d), dot2(sub2(b, corner), d));
@@ -2955,6 +3028,23 @@ fn edge_extension(
         }
         _ => Err("an edge extension takes one or two straight edges".to_owned()),
     }
+}
+
+/// Where the lines of two straight edges cross (mitcad#729): the corner an
+/// edge extension of the two runs its lines on to, the theoretical sharp
+/// corner of a corner rounded or chamfered away; a dimension picks it
+/// (mitcad#4117, [`Drawn::EdgeExtension`]). In the coordinates of the
+/// edges' ends (view or sheet mm: a view's map keeps where lines cross).
+/// Refused for parallel edges.
+pub fn extension_crossing(first: [P2; 2], second: [P2; 2]) -> Result<P2, String> {
+    let ([a1, b1], [a2, b2]) = (first, second);
+    let (d1, d2) = (sub2(b1, a1), sub2(b2, a2));
+    let det = vec2::cross(d1, d2);
+    if det.abs() < 1e-9 * len2(d1).max(1e-9) * len2(d2).max(1e-9) {
+        return Err("the edges are parallel: their lines do not meet".to_owned());
+    }
+    let t = vec2::cross(sub2(a2, a1), d2) / det;
+    Ok(add2(a1, mul2(d1, t)))
 }
 
 /// Where a leader's arrow points (sheet): the pick's point nearest where
@@ -6133,3 +6223,7 @@ mod multiline_tests;
 #[cfg(test)]
 #[path = "annotate_side_on_drag_tests.rs"]
 mod side_on_drag_tests;
+
+#[cfg(test)]
+#[path = "annotate_arrows_tests.rs"]
+mod arrows_tests;

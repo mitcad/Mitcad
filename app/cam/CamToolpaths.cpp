@@ -365,6 +365,8 @@ QString ToolpathScene::log() const {
       break;
     case Look::Entry:
     case Look::Ramp: // counted with the entries: the log lines read as before
+    case Look::CurrentEntry:
+    case Look::CurrentRamp:
       entry += count;
       break;
     case Look::Stale:

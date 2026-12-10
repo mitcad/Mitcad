@@ -353,6 +353,7 @@ fn extrude<K: Kernel>(
                 end: SideEnd::Distance(distance),
                 taper: 0.0,
                 thin: None,
+                walls: None,
             },
             side2: None,
         })

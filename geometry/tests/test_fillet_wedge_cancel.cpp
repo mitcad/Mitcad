@@ -25,6 +25,20 @@
 // application's wait for it (the kernel call given up, kernel/abandon.rs).
 // The times are written for a plain build; they are multiplied by
 // MITCAD_TEST_TIME_SCALE.
+//
+// The strips the bottom's rounding 0.1 % smaller leaves (9.99: a strip
+// 0.01 high of each side face between the two roundings), as the 0.1 %
+// smaller retry finds them where the kernel fails the rounding with 10
+// (detail::strips_to_remove, given the rounding's contact as the retry
+// gives it). The 9.99 rounding's corner pieces beside them are spindle
+// tori whose hole is narrower than a strip (major radius 0.01, minor
+// 9.99): OCCT's defeaturing grows them into the whole torus, passing
+// through itself at its axis, and its intersections against them did not
+// end (up to 14 s in one edge-face intersection and over 500 s in one
+// face-face intersection without a cancel check). Since mitcad#3973 the
+// strip removal does not hand it those strips: they stay
+// (strips_to_remove counts them as left), and without_strips has nothing
+// to remove and returns null at once, within kReach.
 
 #include <algorithm>
 #include <atomic>
@@ -33,6 +47,7 @@
 #include <cstdio>
 #include <exception>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -40,16 +55,22 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRep_Tool.hxx>
 #include <GC_MakeSegment.hxx>
+#include <GProp_GProps.hxx>
 #include <Geom_Circle.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Torus.hxx>
 #include <gp_Vec.hxx>
 
+#include "../src/dressup_strips.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/dressup.hpp"
@@ -68,6 +89,18 @@ constexpr double kReach = 5.0;
 // The first run of a fillet stops itself after this many seconds: the
 // questions up to there are what the cancels are spread over.
 constexpr double kRunLimit = 30.0;
+// How far from its edges the rounding touches its faces, as the 0.1 %
+// smaller retry gives it to the strips' removal: the rounding's own
+// contact (largest_contact: the radius, the faces meeting at right
+// angles). strips_to_remove takes the faces narrower than 2e-3 of it
+// (0.02; the strips are 0.01 wide) that were at least twice that wide in
+// the input (the side faces were 6.2 to 9.1 wide): the six strips, in one
+// group, which stays beside the spindle tori (mitcad#3973).
+constexpr double kStripContact = 10.0;
+// A strip's width at that contact (strips_to_remove's `narrow`, twice 1 -
+// kShrink of the contact, kShrink 0.999 in dressup.cpp): the corner
+// pieces' holes (major radius 0.01) are narrower.
+constexpr double kStripWidth = 2.0 * (1.0 - 0.999) * kStripContact;
 
 double seconds_of(Clock::duration duration) { return std::chrono::duration<double>(duration).count(); }
 
@@ -287,6 +320,127 @@ void test_wider_than_half() { check_cancels("the bottom rounded with 10.5", 10.5
 // side left between the roundings.
 void test_narrower_than_half() { check_cancels("the bottom rounded with 9.99", 9.99); }
 
+// Twice a face's area over the length of its boundary (as dressup.cpp
+// measures a strip's width).
+double width_of(const TopoDS_Face& face) {
+  GProp_GProps area;
+  BRepGProp::SurfaceProperties(face, area);
+  double boundary = 0.0;
+  for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
+    if (!BRep_Tool::Degenerated(TopoDS::Edge(ex.Current()))) {
+      GProp_GProps length;
+      BRepGProp::LinearProperties(ex.Current(), length);
+      boundary += length.Mass();
+    }
+  }
+  return boundary > 0.0 ? 2.0 * area.Mass() / boundary : 0.0;
+}
+
+// Each face of `smaller`: its surface type, its width and names, and for
+// those narrower than 1 mm the input faces of its first name with their
+// widths and the faces beside it (what strips_to_remove weighs).
+void print_narrow_faces(const Shape& smaller, const Shape& input) {
+  std::printf("the strips: %d faces, %d in the input\n", smaller.face_count(), input.face_count());
+  const detail::Strips found = detail::strips_to_remove(smaller, input, kStripContact);
+  for (int f = 0; f < smaller.face_count(); ++f) {
+    const double width = width_of(smaller.face(f));
+    const auto& names = smaller.face_names(f);
+    const BRepAdaptor_Surface surface(smaller.face(f));
+    std::printf("  face %d: type %d, width %.4f, made %d, names:", f, static_cast<int>(surface.GetType()), width,
+                static_cast<int>(found.made[static_cast<std::size_t>(f)]));
+    for (const auto& name : names) {
+      std::printf(" %s", name.c_str());
+    }
+    if (width < 1.0 && !names.empty()) {
+      std::printf("; in the input:");
+      for (const int g : input.find_faces(names.front())) {
+        std::printf(" %d (width %.4f)", g, width_of(input.face(g)));
+      }
+      std::printf("; beside:");
+      for (const int g : found.beside[static_cast<std::size_t>(f)]) {
+        std::printf(" %d%s", g, found.made[static_cast<std::size_t>(g)] != 0 ? "(made)" : "");
+      }
+    }
+    std::printf("\n");
+  }
+}
+
+// The strips of the bottom rounded with 9.99, as the 0.1 % smaller retry
+// gives them to the strip removal: beside the rounding's corner pieces,
+// spindle tori whose hole is narrower than a strip, they stay, and their
+// removal (without_strips) returns at once with nothing removed, its
+// source asked within kReach all the way (mitcad#3973).
+void test_strips_removal_within_reach() {
+  const ShapePtr body = wedge(120.0, 10.0);
+  FilletSet set;
+  set.faces = {flat_face_at(*body, 20.0)};
+  set.radius = 10.0;
+  ShapePtr first;
+  ShapePtr smaller;
+  try {
+    first = fillet("F2", *body, {set});
+    set.faces = {first ? flat_face_at(*first, 0.0) : std::string()};
+    set.radius = 9.99;
+    smaller = first ? fillet("F3", *first, {set}) : nullptr;
+  } catch (const std::exception& error) {
+    std::printf("the strips: the roundings failed: %s\n", error.what());
+  }
+  CHECK(first != nullptr);
+  CHECK(smaller != nullptr);
+  if (!first || !smaller) {
+    return;
+  }
+  const detail::Strips found = detail::strips_to_remove(*smaller, *first, kStripContact);
+  // The faces beside the strips on a torus through its own axis with a
+  // hole narrower than a strip: the 9.99 rounding's three corner pieces
+  // (major radius 10 - 9.99) at least.
+  std::set<int> beside;
+  for (const int f : found.left) {
+    for (const int g : found.beside[static_cast<std::size_t>(f)]) {
+      beside.insert(g);
+    }
+  }
+  int spindles = 0;
+  for (const int g : beside) {
+    const BRepAdaptor_Surface surface(smaller->face(g), false);
+    if (surface.GetType() == GeomAbs_Torus && surface.Torus().MajorRadius() < surface.Torus().MinorRadius() &&
+        surface.Torus().MajorRadius() < kStripWidth) {
+      ++spindles;
+    }
+  }
+  std::printf("the strips: %zu to remove, %zu left, %d spindle tori beside them\n", found.faces.size(),
+              found.left.size(), spindles);
+  CHECK(found.faces.empty());
+  CHECK(found.left.size() == 6);
+  CHECK(spindles >= 3);
+  if (found.faces.size() + found.left.size() != 6) {
+    print_narrow_faces(*smaller, *first);
+  }
+  // Their removal: nothing to remove, back within kReach, never cancelled.
+  const CancelAt counting(0, kRunLimit);
+  const Clock::time_point start = Clock::now();
+  Outcome outcome = Outcome::Refused;
+  std::string said;
+  try {
+    const CancelScope scope(counting);
+    outcome = detail::without_strips(*smaller, *first, kStripContact) ? Outcome::Built : Outcome::Refused;
+  } catch (const Cancelled&) {
+    outcome = Outcome::Cancelled;
+  } catch (const std::exception& error) {
+    said = error.what();
+  }
+  const Clock::time_point back = Clock::now();
+  const double gap = std::max(counting.longest_gap(), counting.since_last(back));
+  std::printf("the strips' removal: %s after %lld questions in %.3f s, the longest time between two %.3f s%s%s\n",
+              outcome_text(outcome), counting.asked(), seconds_of(back - start), gap, said.empty() ? "" : ": ",
+              said.c_str());
+  CHECK(outcome == Outcome::Refused);
+  CHECK(said.empty());
+  CHECK(!counting.said_yes());
+  CHECK(mitcad::test_time::within(seconds_of(back - start), kReach, "the strips' removal"));
+  CHECK(mitcad::test_time::within(gap, kReach, "the strips' removal: the longest time between two questions"));
+}
+
 } // namespace
 } // namespace test
 
@@ -294,6 +448,7 @@ MITCAD_BUNDLED_TEST(fillet_wedge_cancel) {
   test::guarded("test_reported_step", test::test_reported_step);
   test::guarded("test_wider_than_half", test::test_wider_than_half);
   test::guarded("test_narrower_than_half", test::test_narrower_than_half);
+  test::guarded("test_strips_removal_within_reach", test::test_strips_removal_within_reach);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

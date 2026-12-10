@@ -2934,8 +2934,8 @@ poses instead:
   queued since the frame before, at once and without an animation: poses
   sent faster than the view draws never build a backlog. The first move
   stops a camera animation and View › Turntable; while the stream runs the
-  view moves as during a 3D mouse motion, so Perspective with
-  Orthographic Faces stays perspective (outside a 2D sketch).
+  view moves as during a 3D mouse motion that turns it, so Perspective
+  with Orthographic Faces stays perspective (outside a 2D sketch).
 - The reply comes at once and is compact: `pose`, this pose's number in
   the stream (1, 2, …); `applied_pose`, the number of the last pose a
   frame applied; `coalesced`, how many poses were replaced before a frame

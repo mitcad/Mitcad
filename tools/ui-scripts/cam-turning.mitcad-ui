@@ -15,8 +15,9 @@
 #      thread from Z 0 to -8) and Parting Off from their panels, each with
 #      the tool its kind needs by default;
 #   3. Generate: every operation up to date, its toolpath drawn;
-#   4. Simulate: the playback, the turned stock drawn as its section
-#      revolved about the spindle axis and its summary, cleared on closing;
+#   4. Simulate in the player: the turned stock drawn as its section
+#      revolved about the spindle axis, played to the end, cleared on
+#      closing;
 #   5. Post Process… to the Fanuc turning dialect (the wrappers read the
 #      file).
 wait-idle
@@ -106,14 +107,28 @@ wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Turn Roughing 1 up_to_
 wait-log '^CAM toolpaths drawn: 5 operation\(s\), [1-9][0-9]* moves$' 30
 expect-never 'CAM generate .* failed'
 
-# 4. Simulate: the turned section, nothing cut into the part.
+# 4. Simulate in the player: the turned section revolved, nothing cut
+#    into the part; the readouts as the program writes them (X a
+#    diameter, feeds per revolution); to the end and closed.
 mark
 command make.cam_simulate
-wait-log '^CAM simulate: Setup 1, 5 operations, [1-9][0-9]* points$' 30
-wait-log '^CAM turned stock: Setup 1: left [0-9.]+, 0 gouge\(s\), 0 rapid cut\(s\)$' 30
+wait-log '^CAM player: Setup 1, 5 operations, [1-9][0-9]* moves, [0-9.]+ s, [1-9][0-9]* tool change\(s\)$' 30
+wait-log '^CAM stock: Setup 1, turned section of [1-9][0-9]* nodes, [0-9]+ keyframes [1-9][0-9]* moves apart$' 30
+wait-log '^CAM turned stock: Setup 1: left [0-9.]+, 0 gouge\(s\), 0 rapid cut\(s\)$'
 wait-log '^CAM turned stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles$'
 wait-log '^CAM uncut stock: 1 setup\(s\): bar; .*, under the cut stock$'
-focus-dialog '^Simulate$'
+wait-log '^CAM player at 0.0 s of [0-9.]+: Turn Facing 1, '
+# Facing starts the program at once (no spin-up on this lathe), so the
+# next operation is Turn Roughing 1 (its first move, the rapid to where
+# the tool already is, takes no time), then Turn Finishing 1's.
+focus-widget camPlayerSlider
+key PageDown
+wait-log '^CAM player at [0-9.]+ s of [0-9.]+: Turn Roughing 1, move [0-9]+ of [0-9]+$'
+key PageDown
+wait-log '^CAM player at [0-9.]+ s of [0-9.]+: Turn Finishing 1, move [0-9]+ of [0-9]+$'
+key End
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
+wait-log '^CAM toolpath overlay: .*; tool at '
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'

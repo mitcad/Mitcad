@@ -107,6 +107,14 @@ inline int spacedBrowserRowHeight(BrowserRowSpacing spacing, int standard, int c
 // once (BrowserPanel::setHighlightActive); Restore Defaults turns it off.
 bool browserHighlightActive();
 void setBrowserHighlightActive(bool on);
+// The design policy's badges on the Browser's component rows (mitcad#4042,
+// Preferences > General > "Show design policy in the Browser"; settings
+// "browser/showDesignPolicy"), off by default: while on, each component's
+// row and the Root row show its design policy (Hybrid, Component, Assembly,
+// Custom). Every window's Browser follows a change at once
+// (BrowserPanel::setShowDesignPolicy); Restore Defaults turns it off.
+bool browserShowDesignPolicy();
+void setBrowserShowDesignPolicy(bool on);
 
 // Sketch buttons on feature rows (mitcad#3199, GitHub mitcad/Mitcad#676,
 // Preferences > General > "Show sketch buttons on feature rows"; settings
@@ -208,6 +216,9 @@ signals:
   // The active component's highlight was turned on or off (mitcad#2618),
   // read again with browserHighlightActive().
   void highlightActiveChanged();
+  // The design policy's badges were turned on or off (mitcad#4042), read
+  // again with browserShowDesignPolicy().
+  void showDesignPolicyChanged();
   // The sketch buttons were turned on or off, or their click changed
   // (mitcad#3199): both read again with browserSketchButtons() and
   // browserSketchButtonClick().

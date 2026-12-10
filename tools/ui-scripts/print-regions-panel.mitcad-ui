@@ -1,0 +1,321 @@
+# SPDX-License-Identifier: MIT
+# The Print Regions panel (mitcad#4002, follow-up of mitcad#3837;
+# app/COMMANDS.md "Print Regions") on the design print-regions-panel.json
+# makes: the mesh body cube (F2.b0, 20 on a side, corner at the origin) and
+# two small boxes far to its sides, seen from the front (the cube's front
+# face y = 0 faces the view).
+#   1. Cancel writes nothing: the cube picked, an angle growth clicked on
+#      its front face, the preview shown; Cancel leaves no feature, the
+#      undo depth as it was and the cube shown.
+#   2. Split into Pieces: a height band from 5 to 10 mm (the band being set
+#      is the pick), Result Split into Pieces: three closed pieces, the
+#      band's 20 x 20 x 5; undone, the cube shown again.
+#   3. Colors, three regions merged into two:
+#      - Region 1 (Red): an angle growth clicked on the front face, the
+#        band from 5 to 10 mm kept with Keep Band, then in Remove a lasso
+#        round the whole cube (its points beside the cube) taking the
+#        triangles facing the view out again.
+#      - Region 2 (New Region, Blue): a lasso round the cube in Add, then
+#        in Remove a brush click (radius 8 mm) on the front face's middle,
+#        Ctrl held so that the click lands on the cube, not the preview.
+#      - Region 3 (New Region, Green): a brush stroke of two clicks on the
+#        front face's middle in Add, Ctrl held.
+#      - Merge with Previous: Region 3's picks go to the end of Region 2's,
+#        Region 2 (Blue) chosen.
+#      OK: one print_regions feature with the two regions' colors and picks
+#      in order (angle, height, lasso removed; lasso, brush removed, brush
+#      of two points), the brush's radius 8 mm, the colors' appearances,
+#      the cube hidden and the colored body made.
+# The panel logs each pick ("Print Regions: region 2 has 2 picks") and a
+# merge ("Print Regions: merged into region 2"); the feature's definition
+# is read back from the model.
+# Run by tools/ui-print-regions-panel-test.sh (Linux, Floating and Docked)
+# and tools/ui-windows-print-regions-panel-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.front
+wait-idle 30
+command view.fit
+wait-idle 30
+
+# 1. Cancel writes nothing.
+capture-undo-depth start
+mark
+command make.print_regions
+wait-log '^Command Print Regions started' 30
+wait-idle
+click-logged '^Browser Root/Bodies/cube at '
+wait-log '^Print Regions Body: 1 body [[]body F2[.]b0[]]' 30
+wait-idle 30
+mark
+click-view-point 10,0,10
+wait-log '^Print Regions: region 1 has 1 picks$' 30
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+mark
+click-logged '^Panel Print Regions Cancel at '
+wait-log '^Command Print Regions cancelled' 30
+wait-idle 30
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"timeline"}' 'features.name=PrintRegions1.uid' '^null$'
+expect-model-text '{"query":"bodies"}' 'name=cube.visible' '^null$'
+
+# 2. Split into Pieces: the band from 5 to 10 mm, three closed pieces.
+mark
+command make.print_regions
+wait-log '^Command Print Regions started' 30
+wait-idle
+click-logged '^Browser Root/Bodies/cube at '
+wait-log '^Print Regions Body: 1 body [[]body F2[.]b0[]]' 30
+wait-idle 30
+qt-choice input_tool 'Height'
+expect-choice-text tool '^Height$'
+wait-idle 30
+mark
+type-in '^Panel Print Regions input from at ' '5 mm'
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+mark
+qt-choice input_result 'Split into Pieces'
+expect-choice-text result '^Split into Pieces$'
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/print-regions-split-preview.png'
+mark
+click-logged '^Panel Print Regions OK at '
+wait-log '^Added print regions of F2[.]b0: 1 regions, split$' 60
+wait-idle 60
+capture-model-text split '{"query":"timeline"}' 'features.name=PrintRegions1.uid'
+expect-model-text '{"query":"timeline"}' 'features.name=PrintRegions1.status' '^ok$'
+expect-model-text '{"query":"feature","uid":"${split}"}' def.split '^true$'
+expect-model-text '{"query":"feature","uid":"${split}"}' def.regions.0.picks.0.height.from '^5$'
+expect-model-text '{"query":"feature","uid":"${split}"}' def.regions.0.picks.0.height.to '^10$'
+expect-model-text '{"query":"feature","uid":"${split}"}' def.regions.1 '^null$'
+expect-model-text '{"query":"mesh_stats","body":"${split}.b0"}' closed '^true$'
+expect-model-text '{"query":"mesh_stats","body":"${split}.b1"}' closed '^true$'
+expect-model-text '{"query":"mesh_stats","body":"${split}.b2"}' closed '^true$'
+# No fourth piece: six bodies in all (the hidden cube, the two small
+# boxes, the three pieces). A body that is not there is not asked of
+# mesh_stats, which refuses it.
+expect-model-text '{"query":"bodies"}' 5.uid '^F[0-9]+[.]b[0-9]+$'
+expect-model-text '{"query":"bodies"}' 6.uid '^null$'
+capture-model-number band '{"query":"mesh_stats","body":"${split}.b0"}' volume
+expect-near ${band} 2000 0.001 0.5
+expect-model-text '{"query":"bodies"}' 'name=cube.visible' '^false$'
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle 30
+expect-model-text '{"query":"bodies"}' 'name=cube.visible' '^null$'
+expect-model-text '{"query":"timeline"}' 'features.name=PrintRegions1.uid' '^null$'
+
+# 3. Colors: three regions, the third merged into the second.
+mark
+command make.print_regions
+wait-log '^Command Print Regions started' 30
+wait-idle
+click-logged '^Browser Root/Bodies/cube at '
+wait-log '^Print Regions Body: 1 body [[]body F2[.]b0[]]' 30
+wait-idle 30
+expect-choice-text region '^Region 1$'
+expect-choice-text color '^Red$'
+expect-choice-text tool '^Angle$'
+expect-choice-text mode '^Add$'
+expect-choice-text result '^Colors$'
+
+# Region 1: an angle growth on the front face.
+mark
+click-view-point 10,0,10
+wait-log '^Print Regions: region 1 has 1 picks$' 30
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+# The band from 5 to 10 mm, kept with the mark in To.
+qt-choice input_tool 'Height'
+expect-choice-text tool '^Height$'
+wait-idle 30
+mark
+type-in '^Panel Print Regions input from at ' '5 mm'
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+# Keeping the band changes no definition (the preview already had the band
+# being set), so no new preview comes: the pick is waited for alone.
+mark
+click-logged '^Panel Print Regions mark to at '
+wait-log '^Print Regions: region 1 has 2 picks$' 30
+wait-idle 60
+# In Remove, a lasso round the cube: five clicks beside it, closed by a
+# click on the first one. The preview takes the lasso from its third
+# point on; closing it keeps the same lasso, with no new preview. Its
+# top right corner is cut (26,18 to 16,30) so that no click lands on the
+# orientation cube's corner, which covers the cube's top right in the
+# Docked layout's narrow view of the 1024 x 737 Windows window (a click at
+# 26,0,26 hit its Zoom control there).
+qt-choice input_tool 'Lasso'
+expect-choice-text tool '^Lasso$'
+qt-choice input_mode 'Remove'
+expect-choice-text mode '^Remove$'
+wait-idle 30
+click-view-point -6,0,-6
+wait-idle 30
+click-view-point 26,0,-6
+wait-idle 30
+click-view-point 26,0,18
+wait-idle 30
+click-view-point 16,0,30
+wait-idle 30
+mark
+click-view-point -6,0,26
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+mark
+click-view-point -6,0,-6
+wait-log '^Print Regions: region 1 has 3 picks$' 30
+wait-idle 60
+
+# Region 2: a new region, Blue; the brush's radius 8 mm set first (Brush
+# shows it), then a lasso round the cube in Add. The lasso's clicks in the
+# view take the keyboard out of the radius's field, where Ctrl would edit
+# the text instead of hiding the preview.
+mark
+qt-choice input_region 'New Region'
+expect-choice-text region '^Region 2$'
+qt-choice input_color 'Blue'
+expect-choice-text color '^Blue$'
+qt-choice input_mode 'Add'
+expect-choice-text mode '^Add$'
+qt-choice input_tool 'Brush'
+expect-choice-text tool '^Brush$'
+wait-idle 30
+type-in '^Panel Print Regions input radius at ' '8 mm'
+wait-idle 60
+qt-choice input_tool 'Lasso'
+expect-choice-text tool '^Lasso$'
+wait-idle 30
+click-view-point -6,0,-6
+wait-idle 30
+click-view-point 26,0,-6
+wait-idle 30
+click-view-point 26,0,18
+wait-idle 30
+click-view-point 16,0,30
+wait-idle 30
+mark
+click-view-point -6,0,26
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+mark
+click-view-point -6,0,-6
+wait-log '^Print Regions: region 2 has 1 picks$' 30
+wait-idle 60
+# In Remove, a brush click on the front face's middle; Ctrl held hides the
+# preview, so that the click is on the cube itself.
+qt-choice input_tool 'Brush'
+expect-choice-text tool '^Brush$'
+wait-idle 30
+qt-choice input_mode 'Remove'
+expect-choice-text mode '^Remove$'
+wait-idle 60
+mark
+key-down ctrl
+wait-log '^Preview hidden [(]Ctrl held[)]$' 20
+wait-idle 30
+mark
+click-view-point 10,0,10 left ctrl
+wait-log '^Print Regions: region 2 has 2 picks$' 30
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+mark
+key-up ctrl
+wait-log '^Preview shown [(]Ctrl released[)]$' 20
+wait-idle 60
+
+# Region 3: a new region, Green; a brush stroke of two clicks in Add.
+mark
+qt-choice input_region 'New Region'
+expect-choice-text region '^Region 3$'
+qt-choice input_color 'Green'
+expect-choice-text color '^Green$'
+qt-choice input_mode 'Add'
+expect-choice-text mode '^Add$'
+expect-choice-text tool '^Brush$'
+wait-idle 60
+mark
+key-down ctrl
+wait-log '^Preview hidden [(]Ctrl held[)]$' 20
+wait-idle 30
+mark
+click-view-point 10,0,10 left ctrl
+wait-log '^Print Regions: region 3 has 1 picks$' 30
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+# The second click goes on the same stroke: no new pick.
+mark
+click-view-point 11,0,9 left ctrl
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+expect-no-log '^Print Regions: region 3 has 2 picks'
+mark
+key-up ctrl
+wait-log '^Preview shown [(]Ctrl released[)]$' 20
+wait-idle 60
+
+# Merge with Previous: Region 3's picks join Region 2's; Region 2 chosen.
+mark
+qt-choice input_region 'Merge with Previous'
+wait-log '^Print Regions: merged into region 2$' 30
+expect-choice-text region '^Region 2$'
+expect-choice-text color '^Blue$'
+wait-log '^Preview Print Regions: ok' 60
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/print-regions-colors-preview.png'
+
+# OK: the feature with the two regions.
+mark
+click-logged '^Panel Print Regions OK at '
+wait-log '^Added print regions of F2[.]b0: 2 regions$' 60
+wait-idle 60
+capture-model-text regions '{"query":"timeline"}' 'features.name=PrintRegions1.uid'
+expect-model-text '{"query":"timeline"}' 'features.name=PrintRegions1.status' '^ok$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.body '^F2[.]b0$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.split '^null$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.2 '^null$'
+# Region 1, Red: the angle growth, the band, the lasso taken out.
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.color '^\[0[.]86[0-9]*,0[.]16[0-9]*,0[.]16[0-9]*\]$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.0.angle.seed '^\['
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.0.remove '^null$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.1.height.from '^5$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.1.height.to '^10$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.1.remove '^null$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.2.lasso.points.4 '^\['
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.2.lasso.points.5 '^null$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.2.remove '^true$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.0.picks.3 '^null$'
+# Region 2, Blue: the lasso, the brush click taken out, then Region 3's
+# stroke of two clicks merged in.
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.color '^\[0[.]16[0-9]*,0[.]36[0-9]*,0[.]86[0-9]*\]$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.0.lasso.points.4 '^\['
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.0.remove '^null$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.1.brush.0 '^\['
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.1.brush.1 '^null$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.1.remove '^true$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.2.brush.1 '^\['
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.2.brush.2 '^null$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.2.remove '^null$'
+expect-model-text '{"query":"feature","uid":"${regions}"}' def.regions.1.picks.3 '^null$'
+capture-model-text radius '{"query":"feature","uid":"${regions}"}' def.radius
+expect-model-parameter ${radius} 8 model
+# The colors' appearances, the cube hidden, the colored body made.
+expect-model-text '{"query":"appearances"}' 'name=Print color 219 41 41.library' '^false$'
+expect-model-text '{"query":"appearances"}' 'name=Print color 41 92 219.library' '^false$'
+expect-model-text '{"query":"bodies"}' 'name=cube.visible' '^false$'
+# (A path part key=value cannot hold a dot, so the colored body is read by
+# its uid through mesh_stats: closed, the cube's whole volume.)
+expect-model-text '{"query":"mesh_stats","body":"${regions}.b0"}' closed '^true$'
+capture-model-number colored '{"query":"mesh_stats","body":"${regions}.b0"}' volume
+expect-near ${colored} 8000 0.001 0.5
+# One colored body: four bodies in all (the hidden cube, the two small
+# boxes, the colored body).
+expect-model-text '{"query":"bodies"}' 3.uid '^F[0-9]+[.]b[0-9]+$'
+expect-model-text '{"query":"bodies"}' 4.uid '^null$'
+expect-ever '^Timeline PrintRegions1 at ' 30
+expect-never 'Print Regions: the click is not on the body|Print Regions On Body: .* not taken|Recompute failed|The document was read while a job computes it|TestDriver: FAIL'

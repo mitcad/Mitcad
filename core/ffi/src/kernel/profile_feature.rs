@@ -38,6 +38,13 @@ pub mod ffi {
         wall_location: u8,
         wall_thickness: f64,
         wall_thickness2: f64,
+        /// Walls leaned one by one (Taper Edges, mitcad#3910;
+        /// `ExtrudeSide::walls`): with `walls_selected` only the faces
+        /// `wall_faces` lean, each by the angle of the same place in
+        /// `wall_tapers`.
+        walls_selected: bool,
+        wall_faces: Vec<String>,
+        wall_tapers: Vec<f64>,
     }
 
     #[derive(Clone, Debug)]
@@ -349,6 +356,7 @@ fn side(
             wall.thickness,
         ),
     };
+    let (walls_selected, wall_faces, wall_tapers) = wall_tapers(side.walls.as_deref());
     Ok(ffi::ExtrudeSideInput {
         target,
         distance,
@@ -357,7 +365,25 @@ fn side(
         wall_location,
         wall_thickness,
         wall_thickness2: side.thin.map_or(0.0, |w| w.thickness2),
+        walls_selected,
+        wall_faces,
+        wall_tapers,
     })
+}
+
+/// A side's walls leaned one by one (Taper Edges, mitcad#3910) as the
+/// bridge takes them: whether they are, the faces and their angles.
+pub fn wall_tapers(
+    walls: Option<&[mitcad_model::kernel::WallTaper]>,
+) -> (bool, Vec<String>, Vec<f64>) {
+    match walls {
+        None => (false, Vec::new(), Vec::new()),
+        Some(walls) => (
+            true,
+            walls.iter().map(|w| w.face.clone()).collect(),
+            walls.iter().map(|w| w.taper).collect(),
+        ),
+    }
 }
 
 pub fn extrude_input(

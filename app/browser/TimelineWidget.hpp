@@ -92,12 +92,19 @@ public:
   // with its subcomponents by default (mitcad#1662); a choice of all or the
   // active component is saved (`timeline/filter`, `timeline/subcomponents`)
   // when `remember`, one named component is this window's only.
+  // A body's filter (mitcad#3834, Show in Timeline Only on a body row):
+  // the steps of the body's own history (the model's body_timeline) and
+  // the joints that place its component's occurrences; this window's only,
+  // never saved. A body that is gone shows everything again.
   void setFilter(const QString& filter, bool subcomponents, bool remember = true);
   QString filter() const { return m_filter; }
+  static QString bodyFilter(const QString& body) { return kBodyFilterPrefix + body; }
+  bool filtersBody() const { return m_filter.startsWith(kBodyFilterPrefix); }
   bool filterSubcomponents() const { return m_subcomponents; }
   // Whether the filter hides any feature now (its button highlighted).
   bool hidesFeatures() const { return m_hiddenCount > 0; }
   static const QString kActiveFilter;
+  static const QString kBodyFilterPrefix; // "body:" before the body's uid
   // Shared presentation metadata and menu for native timeline adapters.
   QSet<QString> filteredFeatures() const;
   QString filterLabel() const;
@@ -282,6 +289,13 @@ private:
   QSet<QString> filteredComponents() const;
   bool passesFilter(const DocumentSnapshot::Feature& feature, const QSet<QString>& components,
                     const QHash<QString, QString>& occurrenceComponents) const;
+  // A joint or rigid group that places occurrences of one of the
+  // components (its sides' paths or its members).
+  bool jointReaches(const DocumentSnapshot::Feature& feature, const QSet<QString>& components,
+                    const QHash<QString, QString>& occurrenceComponents) const;
+  // A body's filter (mitcad#3834): its steps and component read again from
+  // the model; false when the body is gone (the filter then clears).
+  bool readBodySteps();
   void showFilterMenu();
   void updateFilterButton();
   // The choice of all or the active component saved (mitcad#1662).
@@ -338,8 +352,13 @@ private:
   QString m_editing; // the feature being renamed
   QString m_loggedEditor; // placeEditor's last log line
   QString m_logged;
-  QString m_filter; // empty: all components; kActiveFilter or a component's uid
+  QString m_filter; // empty: all components; kActiveFilter, a component's uid or bodyFilter()
   bool m_subcomponents = true;
+  // A body's filter (mitcad#3834): the steps it shows, the component the
+  // body ends in, and its name for the filter's label.
+  QSet<QString> m_bodySteps;
+  QString m_bodyComponent;
+  QString m_bodyName;
   int m_featureCount = 0; // the timeline's features
   int m_hiddenCount = 0;  // of them, the ones the filter hides
   QToolButton* m_filterButton = nullptr;

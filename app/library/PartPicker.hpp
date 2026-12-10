@@ -68,6 +68,7 @@ class QToolButton;
 namespace mitcad {
 
 class OptionChooser;
+class TypingPause;
 
 namespace build {
 struct Part;
@@ -99,8 +100,11 @@ struct PickerPart {
   QString license;      // SPDX id, empty for none
   bool nonPrintable = false; // its library says: not for print services (mitcad#2214)
   QString sizes;       // the main sizes under the name ("30x30", "M5x16")
-  QString system;       // the slot system(s) of a BUILD part ("B8 30")
+  QString system;       // its systems: a BUILD part's slot systems ("B8 30"), its mount frames' (mitcad#3997)
   bool preview = true;  // the library has a picture of it
+  // Its picture as a file on this computer, read in place of the library's
+  // (a Community component before its library is fetched, mitcad#4070).
+  QString previewFile;
   bool rowPreview = false; // `config` has a picture of its own (library_preview with it, mitcad#484)
   bool defaultRow = false; // `config` is its component's default row (an old star marks it, mitcad#491)
   // Its configuration table as the library gives it: an open one is chosen
@@ -232,6 +236,11 @@ public:
   // the parts whose fields have every word.
   void setExternalSearch(bool external) { m_externalSearch = external; }
   QLineEdit* searchField() const { return m_search; }
+  // The search runs once the typing pauses (TypingPause, mitcad#3997):
+  // the grid's refill and searchChanged once per pause, not per key;
+  // Return, Up and Down in the field run a waiting one first. flushSearch
+  // runs a waiting one now (before an Insert reads the current tile).
+  void flushSearch();
   // A widget beside the search (the browser's licence filter).
   void addFilter(QWidget* widget);
   QListView* view() const { return m_view; }
@@ -292,9 +301,19 @@ private:
   // so that the click finds its row), else only their counts; logs the
   // groups when they changed.
   void updateGroups();
+  void updateGroups(const QHash<QString, int>& counts);
   // The parts each row would show under the search and the filters, by the
   // row's key (kFavourites, ..., a group's key with its subgroups').
   QHash<QString, int> countGroups() const;
+  // The same from the parts that pass the filters (passing(), mitcad#3997:
+  // worked out once per refill, not again for the counts).
+  QHash<QString, int> countGroups(const QList<bool>& passing) const;
+  // Whether each part (m_parts' order) passes the Supplier and System
+  // filters and the search.
+  QList<bool> passing() const;
+  // The search's lower-case fields of each part (m_parts' order), made
+  // once when the parts are set rather than on every key.
+  void makeHaystacks();
   // The keys of the rows shown with these counts.
   QSet<QString> shownGroups(const QHash<QString, int>& counts) const;
   // A row's name with its count, and the count for the log and the grey.
@@ -337,18 +356,20 @@ private:
   QString groupName(const QString& group) const;
   // The name on the group's row (without its count).
   QString rowName(const QString& group) const;
-  bool passes(const PickerPart& part) const;
   // Whether the part is listed in the group (kFavourites, ..., or a group's
   // key with its subgroups), before the search and the filters.
   bool inGroupOf(const PickerPart& part, const QString& group) const;
-  // Whether the part passes the Supplier and System filters and the search.
-  bool passesFilters(const PickerPart& part) const;
+  // Whether the part passes the Supplier and System filters and the search
+  // (`haystack` its lower-case fields, `words` the search's lower-case words).
+  bool passesFilters(const PickerPart& part, const QString& haystack, const QStringList& words) const;
   // The design's uses of the part: of its configuration row for a tile of
   // one (mitcad#518; the default row's include the uses placed without a
   // row), else of its component.
   int countOf(const PickerPart& part) const;
 
   QList<PickerPart> m_parts;
+  QStringList m_haystacks; // makeHaystacks
+  TypingPause* m_typing = nullptr;
   UsedCounts m_used;
   QString m_group;
   // The shown group's names and order, so that it stays while a search

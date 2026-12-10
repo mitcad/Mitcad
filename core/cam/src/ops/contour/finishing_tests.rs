@@ -40,6 +40,8 @@ fn op(side: Side) -> ContourOp {
         finishing_stepdowns: None,
         finish_at_final_depth: false,
         order_by_depth: false,
+        lead_out: None,
+        entry_points: Vec::new(),
     }
 }
 

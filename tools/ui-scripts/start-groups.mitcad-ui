@@ -63,8 +63,11 @@ wait-log '^Start page cloud project Terrace at ' 10
 wait-log '^Start page add public at ' 10
 
 # 3. A free account's menu: no Make Private…; Open shows the project.
+# Wait for the settled window after the sign-in dialog returns focus.
 wait-idle
-sleep 300
+mark
+window-resize 1240 780
+wait-log '^View resize: [0-9]+ size step.*the view.s size$' 30
 mark
 context-menu-logged '^Start page cloud project Terrace at ' 'Open'
 expect-log '^Context menu: Open \| Rename… \| Move to Folder… \| New Folder \| Rights… \| View on the Web \| Download a Copy… \| Remove from This Computer \(off\) \| Delete from MitCad Cloud…$'

@@ -45,6 +45,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
@@ -629,6 +630,11 @@ QString pickWords(const QString& seen, const QJsonObject& answer, const QString&
   const QString of = body.isEmpty() ? DrawingWorkspace::tr("a body") : body;
   const QString feature = answer.value(QStringLiteral("feature")).toString();
   const QString roundOf = feature.isEmpty() ? of : feature;
+  // Where the lines of an Edge Extension of two edges cross (mitcad#4117):
+  // a point of the annotation, not of the body.
+  if (answer.value(QStringLiteral("extension_crossing")).toBool()) {
+    return DrawingWorkspace::tr("Intersection of Edge Extension");
+  }
   // A seam, which the view never draws, and a circle's rim point
   // (mitcad#3175): only a held press's list offers them.
   if (answer.value(QStringLiteral("seam")).toBool()) {
@@ -800,6 +806,12 @@ bool sketchedBoundary(const QHash<QString, QString>& options) {
   return options.value(QStringLiteral("local_boundary")) == QStringLiteral("sketched");
 }
 
+// Whether Section View's options revolve a cross-section onto its line
+// (mitcad#3892): nothing placed after the line.
+bool revolvedSection(const QHash<QString, QString>& options) {
+  return options.value(QStringLiteral("placement")) == QStringLiteral("revolved");
+}
+
 // The sheet's pick for a local section: one click on a drawn line or arc,
 // or the corners of a boundary.
 SheetPick localSectionPick(const QHash<QString, QString>& options) {
@@ -813,6 +825,48 @@ SheetPick localSectionPick(const QHash<QString, QString>& options) {
 int sectionLineCorners(const QHash<QString, QString>& options) {
   const QString cut = options.value(QStringLiteral("cut"));
   return cut == QStringLiteral("angled") ? 3 : cut == QStringLiteral("offset") ? 0 : 2;
+}
+
+// Whether a section's Cut is Straight (Section View's options, or a section
+// view's `cut` from the drawing query): a revolved cross-section is turned
+// about a straight line, so Placement offers Revolved only then
+// (mitcad#4032; the model refuses one along an offset or angled line).
+bool straightCut(const QString& cut) { return cut.isEmpty() || cut == QStringLiteral("straight"); }
+
+// The Placement choices offered with the Cut: Revolved only with a Straight
+// one.
+QList<QPair<QString, QString>> placementChoices(QList<QPair<QString, QString>> choices, bool straight) {
+  if (!straight) {
+    choices.erase(std::remove_if(choices.begin(), choices.end(),
+                                 [](const QPair<QString, QString>& c) { return c.first == QStringLiteral("revolved"); }),
+                  choices.end());
+  }
+  return choices;
+}
+
+// The Placement choices a combo offers, logged for the UI tests.
+void logPlacements(const QComboBox* placement) {
+  QStringList offered;
+  for (int i = 0; i < placement->count(); ++i) {
+    offered << placement->itemData(i).toString();
+  }
+  qDebug().noquote() << QStringLiteral("Drawing Section View placements: %1").arg(offered.join(QStringLiteral(", ")));
+}
+
+// Section View's Placement following its Cut (mitcad#4032): Revolved offered
+// (as `label`) with a Straight Cut alone. A Revolved chosen gives way to
+// Removed first, which runs as that choice made by hand does.
+void offerRevolved(QComboBox* placement, const QString& label, bool offered) {
+  const int at = placement->findData(QStringLiteral("revolved"));
+  if (offered && at < 0) {
+    placement->addItem(label, QStringLiteral("revolved"));
+  } else if (!offered && at >= 0) {
+    if (placement->currentIndex() == at) {
+      placement->setCurrentIndex(placement->findData(QStringLiteral("removed")));
+    }
+    placement->removeItem(at);
+  }
+  logPlacements(placement);
 }
 
 } // namespace
@@ -1865,7 +1919,8 @@ void DrawingWorkspace::setTool(const DrawingToolDef* tool) {
   m_sheetView->setPick(local                ? localSectionPick(m_options.value(tool->id))
                        : tool != nullptr ? tool->pick
                                          : SheetPick::None,
-                       !local && tool != nullptr && tool->place);
+                       !local && tool != nullptr && tool->place &&
+                           !(tool->id == QStringLiteral("drawing.section_view") && revolvedSection(m_options.value(tool->id))));
   // An offset or an angled section's corners (mitcad#3954).
   if (tool != nullptr && tool->id == QStringLiteral("drawing.section_view") && !local) {
     m_sheetView->setLineCorners(sectionLineCorners(m_options.value(tool->id)));
@@ -2167,6 +2222,25 @@ void DrawingWorkspace::fillPanel() {
       }
     });
     m_form->addRow(tr("Standard"), standard);
+    // Decimal Separator (mitcad#4118): every number the drawing writes
+    // with a point or a comma, on the sheet, in print and in its files.
+    const QString ownSeparator =
+        m_answer.value(QStringLiteral("decimal_separator")).toString(QStringLiteral("point"));
+    QComboBox* separator =
+        comboOf({{QStringLiteral("point"), tr("Point")}, {QStringLiteral("comma"), tr("Comma")}}, ownSeparator);
+    separator->setObjectName(QStringLiteral("drawingDefaultDecimalSeparator"));
+    separator->setToolTip(tr("The drawing's numbers written with a decimal point (12.5) or comma (12,5)"));
+    connect(separator, &QComboBox::currentIndexChanged, this, [this, separator, ownSeparator] {
+      const QString chosen = separator->currentData().toString();
+      if (chosen == ownSeparator) {
+        return;
+      }
+      const QJsonObject command = drawingDefaultsEdit(m_drawing, QStringLiteral("decimal_separator"), chosen);
+      if (!command.isEmpty()) {
+        QTimer::singleShot(0, this, [this, command] { run(command); });
+      }
+    });
+    m_form->addRow(tr("Decimal Separator"), separator);
     fillDrawingSettings();
     // The section's rows shown or hidden with its heading (mitcad#3466).
     const int settingsTo = m_form->rowCount();
@@ -2212,6 +2286,10 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
   // Base View's Shows and Orient In (mitcad#3661), which follows it.
   QComboBox* showsBox = nullptr;
   QComboBox* orientInBox = nullptr;
+  // Section View's Placement, which follows its Cut (mitcad#4032), and its
+  // Revolved's label.
+  QPointer<QComboBox> placementBox;
+  QString revolvedLabel;
   for (const ToolOption& option : tool.options) {
     const QString id = option.id;
     const QString value = optionValue(tool, m_options.value(toolId), id);
@@ -2256,7 +2334,29 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
           m_options[toolId].insert(id, chosen);
         }
       }
+      // Section View's Placement (mitcad#4032): Revolved only with a
+      // Straight Cut; a Revolved chosen before, Removed with another.
+      const bool sectionPlacement =
+          toolId == QStringLiteral("drawing.section_view") && id == QStringLiteral("placement");
+      if (sectionPlacement) {
+        for (const QPair<QString, QString>& entry : choices) {
+          if (entry.first == QStringLiteral("revolved")) {
+            revolvedLabel = entry.second;
+          }
+        }
+        if (!straightCut(m_options.value(toolId).value(QStringLiteral("cut")))) {
+          choices = placementChoices(choices, false);
+          if (chosen == QStringLiteral("revolved")) {
+            chosen = QStringLiteral("removed");
+            m_options[toolId].insert(id, chosen);
+          }
+        }
+      }
       QComboBox* combo = comboOf(choices, chosen);
+      if (sectionPlacement) {
+        placementBox = combo;
+        logPlacements(combo);
+      }
       if (toolId == QStringLiteral("drawing.base_view")) {
         if (id == QStringLiteral("subject")) {
           showsBox = combo;
@@ -2282,9 +2382,14 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
         field = combo;
         break;
       }
-      connect(combo, &QComboBox::currentIndexChanged, this, [this, combo, toolId, id] {
+      connect(combo, &QComboBox::currentIndexChanged, this, [this, combo, toolId, id, placementBox, revolvedLabel] {
         m_options[toolId].insert(id, combo->currentData().toString());
         qDebug().noquote() << QStringLiteral("Drawing option %1: %2").arg(id, combo->currentData().toString());
+        // Section View's Placement offers Revolved with a Straight Cut alone
+        // (mitcad#4032): another Cut takes it away, Removed chosen instead.
+        if (id == QStringLiteral("cut") && placementBox != nullptr) {
+          offerRevolved(placementBox, revolvedLabel, straightCut(combo->currentData().toString()));
+        }
         // A local section's boundary (mitcad#3589): a sketched one is one
         // click on a drawn line or arc, the others corners; the clicks so
         // far dropped.
@@ -2305,6 +2410,15 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
           if (!(m_localIndex >= 0 && m_localDepthOnly)) {
             m_sheetView->setPick(localSectionPick(m_options.value(toolId)), false);
           }
+          showHint();
+        }
+        // A revolved cross-section (mitcad#3892) lies on its line: no
+        // click places it; the clicks so far dropped.
+        if (id == QStringLiteral("placement") && m_tool != nullptr && m_tool->id == toolId &&
+            !localSectionOn(m_options.value(toolId))) {
+          m_sheetView->setPick(m_tool->pick, m_tool->place && !revolvedSection(m_options.value(toolId)));
+          // An offset or an angled line's corners kept (mitcad#3954).
+          m_sheetView->setLineCorners(sectionLineCorners(m_options.value(toolId)));
           showHint();
         }
       });
@@ -2332,7 +2446,9 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
           m_localView = 0;
           m_localIndex = -1;
           m_localDepthOnly = false;
-          m_sheetView->setPick(on ? localSectionPick(m_options.value(toolId)) : m_tool->pick, !on && m_tool->place);
+          // A revolved cross-section needs no placing click (mitcad#3892).
+          m_sheetView->setPick(on ? localSectionPick(m_options.value(toolId)) : m_tool->pick,
+                               !on && m_tool->place && !revolvedSection(m_options.value(toolId)));
           if (!on) {
             m_sheetView->setLineCorners(sectionLineCorners(m_options.value(toolId)));
           }
@@ -2913,6 +3029,36 @@ void DrawingWorkspace::fillViewPanel(int id) {
     m_form->addRow(tr("Letter"), named(letter, "drawingViewLetter"));
   }
   if (type == QStringLiteral("section")) {
+    // A section view or a cross-section (mitcad#3892), changed in place;
+    // a cross-section removed beside its parent or revolved onto its line
+    // (one with its line on a parent view). One undo step each.
+    const QString sectionType = json.value(QStringLiteral("section_type")).toString(QStringLiteral("view"));
+    QComboBox* typeBox = comboOf({{QStringLiteral("view"), tr("Section View")},
+                                  {QStringLiteral("cross_section"), tr("Cross-Section")}},
+                                 sectionType);
+    typeBox->setToolTip(tr("A section view also shows what lies behind the plane; a cross-section only the cut faces"));
+    connect(typeBox, &QComboBox::currentIndexChanged, this, [edit, typeBox, sectionType] {
+      const QString chosen = typeBox->currentData().toString();
+      if (chosen != sectionType) {
+        edit(QStringLiteral("section_type"), chosen);
+      }
+    });
+    m_form->addRow(tr("Section Type"), named(typeBox, "drawingViewSectionType"));
+    const QString placement = json.value(QStringLiteral("placement")).toString(QStringLiteral("removed"));
+    // Revolved only for a section along a straight line (mitcad#4032).
+    QComboBox* placementBox =
+        comboOf(placementChoices({{QStringLiteral("removed"), tr("Removed")}, {QStringLiteral("revolved"), tr("Revolved")}},
+                                 straightCut(json.value(QStringLiteral("cut")).toString())),
+                placement);
+    placementBox->setEnabled(json.value(QStringLiteral("parent")).isDouble());
+    placementBox->setToolTip(tr("Beside the view, or turned onto its line on the view"));
+    connect(placementBox, &QComboBox::currentIndexChanged, this, [edit, placementBox, placement] {
+      const QString chosen = placementBox->currentData().toString();
+      if (chosen != placement) {
+        edit(QStringLiteral("placement"), chosen);
+      }
+    });
+    m_form->addRow(tr("Placement"), named(placementBox, "drawingViewPlacement"));
     auto* hatch = new QCheckBox;
     hatch->setChecked(json.value(QStringLiteral("hatch")).toBool(true));
     connect(hatch, &QCheckBox::toggled, this,
@@ -3965,8 +4111,10 @@ void DrawingWorkspace::hoverPick() {
 }
 
 void DrawingWorkspace::addWanted(QJsonObject& query, const QHash<QString, QString>& options) const {
-  if (snapsToPoints(m_tool)) {
-    // A line's or an arc's click snaps to a point (mitcad#1272).
+  // A line's or an arc's click snaps to a point (mitcad#1272); so does a
+  // selected section's corner or leg dragged, as Section View's clicks do,
+  // with no tool active (mitcad#3954, mitcad#4103).
+  if (snapsToPoints(m_tool) || m_sheetView->draggingCutLine()) {
     query.insert(QStringLiteral("want"), QStringLiteral("snap"));
     return;
   }
@@ -4000,7 +4148,9 @@ std::optional<QJsonObject> DrawingWorkspace::askPick(int view, QPointF at) {
                     {QStringLiteral("sheet"), m_sheet},
                     {QStringLiteral("view"), view},
                     {QStringLiteral("at"), QJsonArray{at.x(), at.y()}}};
-  addWanted(query, m_options.value(m_tool->id));
+  // No tool is active while a selected section's corner or leg is dragged
+  // (snapPoint, mitcad#4103): no tool's options then.
+  addWanted(query, m_tool != nullptr ? m_options.value(m_tool->id) : QHash<QString, QString>());
   try {
     return m_host.model().queryObject(query);
   } catch (const std::exception& e) {
@@ -4880,8 +5030,32 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
     line(QStringLiteral("length"), reach.isDouble() ? QString::number(reach.toDouble(), 'g', 6) : QString(),
          tr("Length (mm)"), "drawingAnnotationLength");
   }
+  // A linear's, a diameter's or an angle's arrows (mitcad#4120): Auto
+  // (outside, pointing in, where they have no room inside), Inside or
+  // Outside; Auto sends null.
+  if (type == QStringLiteral("linear") || type == QStringLiteral("diameter") || type == QStringLiteral("angle")) {
+    const QString shownArrows = json.value(QStringLiteral("arrows")).toString();
+    qDebug().noquote() << QStringLiteral("Drawing panel Arrows: %1")
+                              .arg(shownArrows.isEmpty() ? QStringLiteral("auto") : shownArrows);
+    QComboBox* arrows = comboOf({{QString(), tr("Auto")},
+                                 {QStringLiteral("inside"), tr("Inside")},
+                                 {QStringLiteral("outside"), tr("Outside")}},
+                                shownArrows);
+    arrows->setToolTip(tr("Auto puts the arrows outside where they have no room inside"));
+    connect(arrows, &QComboBox::currentIndexChanged, this, [this, id, arrows, shownArrows] {
+      const QString chosen = arrows->currentData().toString();
+      if (chosen != shownArrows) {
+        editAnnotation(
+            {{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+             {QStringLiteral("drawing"), m_drawing},
+             {QStringLiteral("annotation"), id},
+             {QStringLiteral("arrows"), chosen.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(chosen)}});
+      }
+    });
+    m_form->addRow(tr("Arrows"), named(arrows, "drawingAnnotationArrows"));
+  }
   // Its own letters' height over the drawing's (mitcad#729): what writes.
-  const bool writes = type != QStringLiteral("line") && type != QStringLiteral("arc") &&
+  const bool writes =type != QStringLiteral("line") && type != QStringLiteral("arc") &&
                       type != QStringLiteral("hatch") && type != QStringLiteral("center_mark") &&
                       type != QStringLiteral("centerline") && type != QStringLiteral("center_pattern") &&
                       type != QStringLiteral("edge_extension");
@@ -6022,6 +6196,11 @@ void DrawingWorkspace::editSheet() {
   // block's fields; their values stay in the design. The sheet's own
   // template at first (its copy may have the block turned off in the
   // title block editor), another one chosen as the libraries give it.
+  // Named for the UI tests (mitcad#4011: a Hangul title typed in Korean).
+  title->setObjectName(QStringLiteral("drawingSheetTitle"));
+  number->setObjectName(QStringLiteral("drawingSheetNumber"));
+  author->setObjectName(QStringLiteral("drawingSheetAuthor"));
+  date->setObjectName(QStringLiteral("drawingSheetDate"));
   const QList<QLineEdit*> blockFields{title, number, author, date};
   bool blockShown = ownTemplate.value(QStringLiteral("show_title_block")).toBool(true);
   const auto showBlockFields = [form, blockFields, &blockShown](bool shown, bool initial) {

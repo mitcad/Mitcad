@@ -17,6 +17,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QFileInfo>
@@ -57,6 +58,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "../commands/SurfaceAnalysis.hpp"
+#include "../files/FileDialogs.hpp"
 #include "../files/Libraries.hpp"
 #include "../files/LibraryDialogs.hpp"
 #include "../cam/CamManualCode.hpp"
@@ -369,6 +371,11 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   m_browser->setHighlightActive(browserHighlightActive());
   connect(&BrowserPreferencesNotifier::instance(), &BrowserPreferencesNotifier::highlightActiveChanged, this,
           [this] { m_browser->setHighlightActive(browserHighlightActive()); });
+  // The design policy's badges (mitcad#4042): as Preferences has them, and
+  // every change at once.
+  m_browser->setShowDesignPolicy(browserShowDesignPolicy());
+  connect(&BrowserPreferencesNotifier::instance(), &BrowserPreferencesNotifier::showDesignPolicyChanged, this,
+          [this] { m_browser->setShowDesignPolicy(browserShowDesignPolicy()); });
   // The feature rows' sketch buttons and their click (mitcad#3199): as
   // Preferences has them, and every window's rows laid out again at once
   // when they change.
@@ -1049,6 +1056,8 @@ bool BrowserController::visibilityInEveryMode(const BrowserNode& node) {
   case BrowserNode::Type::CamSetup:
   // mitcad#2767: a lathe setup's points profile, as its setup.
   case BrowserNode::Type::CamPointsProfile:
+  // S4b: an operation's toolpath, as its setup's.
+  case BrowserNode::Type::CamOperation:
   // mitcad#1802: a folder of a Bodies folder, its bodies' light bulbs.
   case BrowserNode::Type::BodyFolder:
   // mitcad#2103: a folder of a component's occurrences, theirs.
@@ -1097,6 +1106,18 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
   if (showHiddenParents(node)) {
     return;
   }
+  // A joint origin of a component whose origins are hidden for it alone
+  // (mitcad#3997): its eye shows them, as the occurrence's Show Origins.
+  if (show && node.type == BrowserNode::Type::Datum && node.featureType == QStringLiteral("joint_origin") &&
+      !m_snapshot.folderShown(node.component, DocumentSnapshot::Folder::Origins)) {
+    if (m_host.runModelCommand(cmd("set_folder_visible", {{QStringLiteral("component"), node.component},
+                                                          {QStringLiteral("folder"), QStringLiteral("origins")},
+                                                          {QStringLiteral("visible"), true}}))) {
+      qDebug().noquote() << QStringLiteral("Show Origins of %1 from %2's eye")
+                                .arg(m_snapshot.componentName(node.component), node.name);
+    }
+    return;
+  }
   bool done = false;
   // The light bulbs of every mode: one undo step, outside a command's.
   QJsonArray commands;
@@ -1107,6 +1128,13 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
     // one undo step (Hide Setup 1) as a body's.
     commands.append(cmd("cam_setup_edit", {{QStringLiteral("setup"), node.uid.toInt()},
                                            {QStringLiteral("changes"), QJsonObject{{QStringLiteral("visible"), show}}}}));
+    break;
+  case BrowserNode::Type::CamOperation:
+    // Its toolpath in the view (S4b): the eye kept in the design, one undo
+    // step (Hide Adaptive 1); it still posts and simulates.
+    commands.append(cmd("cam_operation_edit",
+                        {{QStringLiteral("operation"), node.uid.toInt()},
+                         {QStringLiteral("changes"), QJsonObject{{QStringLiteral("visible"), show}}}}));
     break;
   case BrowserNode::Type::CamPointsProfile: {
     // Its faint contour in the view (mitcad#2767): the profile's `visible`
@@ -3969,6 +3997,13 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       qDebug().noquote() << QStringLiteral("Export disabled: %1").arg(exportReason);
     }
     menu.separator();
+    // Save as Holder… (TL6b): a body's row alone, modelled as a tool holder
+    // sits in the spindle, into the user's CAM library; before Export… so
+    // that Save as Mesh… stays the last entry before Collapse All.
+    if (own.kind == SelectKind::Body && meshItems.size() == 1 && !own.owner.isEmpty()) {
+      const QString body = own.owner;
+      menu.add(QStringLiteral("export"), tr("Save as Holder…"), [this, body] { m_host.saveBodyAsHolder(body); });
+    }
     menu.add(QStringLiteral("export"), tr("Export…"), [this, meshItems] { m_host.exportItems(meshItems); },
              exportReason);
     menu.add(QStringLiteral("export"), tr("Save as Mesh…"), [this, meshItems] { m_host.saveAsMesh(meshItems); },
@@ -4140,6 +4175,24 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         seeThroughEntry(SeeThroughGroup::inOccurrence(node.occurrence));
       }
       selectableEntry();
+      // Its origins (mitcad#3997): the component's origin and joint origins
+      // (a library component's mount frames), hidden or shown for it
+      // alone, in every occurrence; one undo step.
+      {
+        const bool originsShown = m_snapshot.folderShown(node.uid, DocumentSnapshot::Folder::Origins);
+        menu.add(QStringLiteral("origin"), originsShown ? tr("Hide Origins") : tr("Show Origins"),
+                 [this, node, originsShown] {
+                   if (canChange() &&
+                       m_host.runModelCommand(cmd("set_folder_visible",
+                                                  {{QStringLiteral("component"), node.uid},
+                                                   {QStringLiteral("folder"), QStringLiteral("origins")},
+                                                   {QStringLiteral("visible"), !originsShown}}))) {
+                     qDebug().noquote() << QStringLiteral("%1 Origins of %2")
+                                               .arg(originsShown ? QStringLiteral("Hide") : QStringLiteral("Show"),
+                                                    node.name);
+                   }
+                 });
+      }
       // Flexible (mitcad#1793): an occurrence of a component with joints
       // of its own moves them in its parent, for it alone; one of a
       // component with components in it, joints of its own or not, lets
@@ -4526,6 +4579,16 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("delete"), bodies.size() > 1 ? tr("Delete Bodies") : tr("Delete Body"),
              [this, node] { deleteNode(node); });
     timelineEntry(feature);
+    // The timeline's filter on the body's own steps (mitcad#3834): this
+    // window's view, the strip's and the History list's; Show All in
+    // Timeline clears it, as a component's.
+    menu.add(QStringLiteral("filter"), tr("Show in Timeline Only"), [this, node] {
+      m_timeline->setFilter(TimelineWidget::bodyFilter(node.uid), m_timeline->filterSubcomponents());
+    });
+    if (m_timeline->hidesFeatures()) {
+      menu.add(QString(), tr("Show All in Timeline"),
+               [this] { m_timeline->setFilter(QString(), m_timeline->filterSubcomponents()); });
+    }
     // A comment for an AI agent on the body (mitcad#1119), before Save as
     // Mesh…, which stays the last entry before Collapse All.
     menu.add(QStringLiteral("comment"), tr("Add Comment…"), [this, node] {
@@ -5135,6 +5198,10 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("cnc-simulate"), tr("Simulate"),
              [this, id] { m_host.runCamAction(QStringLiteral("simulate"), id); });
     menu.add(QStringLiteral("cnc-post"), tr("Post Process…"), [this, id] { m_host.runCamAction(QStringLiteral("post"), id); });
+    // Its machine's tools against their crib (Tool Library…): the changes
+    // shown, the design's tools updated when agreed.
+    menu.add(QStringLiteral("cnc-tool-library"), tr("Update Tools from Crib…"),
+             [this, id] { m_host.runCamAction(QStringLiteral("update_tools"), id); });
     menu.separator();
     const int index = camIndex(node);
     const int count = static_cast<int>(m_snapshot.camSetups.size());
@@ -5189,9 +5256,8 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("cnc-generate"), tr("Generate"), [this, node] {
       m_host.runCamAction(QStringLiteral("generate"), node.camSetup.toInt());
     });
-    // A program of its own (mitcad#2806): the operations of its setup
-    // selected with it, else it alone.
-    menu.add(QStringLiteral("cnc-post"), tr("Post Process…"), [this, node] {
+    // The operations of its setup selected with it, else it alone.
+    const auto chosen = [this, node] {
       QList<int> operations;
       bool withIt = false;
       for (const BrowserNode& selected : m_browser->selectedNodes()) {
@@ -5200,11 +5266,19 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
           withIt = withIt || selected.uid == node.uid;
         }
       }
-      if (!withIt) {
-        operations = {node.uid.toInt()};
-      }
-      m_host.postCamOperations(node.camSetup.toInt(), operations);
+      return withIt ? operations : QList<int>{node.uid.toInt()};
+    };
+    // Simulate of them in the player: from the stock the operations left
+    // out before them leave (as Post takes it), or from the raw stock.
+    menu.add(QStringLiteral("cnc-simulate"), tr("Simulate"), [this, node, chosen] {
+      m_host.simulateCamOperations(node.camSetup.toInt(), chosen(), false);
     });
+    menu.add(QStringLiteral("cnc-simulate"), tr("Simulate from Raw Stock"), [this, node, chosen] {
+      m_host.simulateCamOperations(node.camSetup.toInt(), chosen(), true);
+    });
+    // A program of its own (mitcad#2806).
+    menu.add(QStringLiteral("cnc-post"), tr("Post Process…"),
+             [this, node, chosen] { m_host.postCamOperations(node.camSetup.toInt(), chosen()); });
     menu.add(QStringLiteral("suppress"), suppressed ? tr("Unsuppress") : tr("Suppress"), [this, node, suppressed] {
       if (canChange() &&
           m_host.runModelCommand(cmd("cam_operation_edit",
@@ -5224,6 +5298,9 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("view-arrow-down"), tr("Move Down"),
              [this, node, index] { moveCamOperation(node, node.camSetup.toInt(), index + 1); },
              index + 1 < count ? QString() : tr("It is the setup's last operation"));
+    menu.separator();
+    // Its eye's Show or Hide (S4b).
+    visibility();
     // A copy right below it, to change and use again (mitcad#3019).
     menu.add(QStringLiteral("copy"), tr("Duplicate"), [this, node] {
       if (canChange() &&
@@ -7650,12 +7727,33 @@ void BrowserController::openReplaceComponent(const QString& path) {
   setup.occurrences = std::max(1, occurrencesOf(m_snapshot.occurrences, replaced));
   setup.base = m_host.documentFolder();
   const QString start = m_host.projectFolder().isEmpty() ? m_host.documentFolder() : m_host.projectFolder();
+  // A design, a STEP or IGES file or a circuit board (mitcad#4113).
   setup.chooseFile = [this, start] {
-    return dialogOpenFileName(m_window, tr("Replacement Design"), start, tr("MitCad designs (*.mitcad)"));
+    return dialogOpenFileName(m_window, tr("Replacement File"), start, ReplaceComponentDialog::fileFilter());
+  };
+  // A STEP assembly comes in as Import asks (mitcad#4113), without Find
+  // Repeated Parts.
+  setup.chooseStructure = [this, folder = setup.base](const QString& file) -> std::optional<QString> {
+    const QString path = folder.isEmpty() ? QFileInfo(file).absoluteFilePath() : QDir(folder).absoluteFilePath(file);
+    bool assembly = false;
+    try {
+      assembly = m_host.model()
+                     .queryObject({{QStringLiteral("query"), QStringLiteral("file_structure")},
+                                   {QStringLiteral("path"), path}})
+                     .value(QStringLiteral("assembly"))
+                     .toBool();
+    } catch (const std::exception& e) {
+      // The replacement's preview says what is wrong with the file.
+      qDebug().noquote() << QStringLiteral("file_structure of %1: %2").arg(path, QString::fromUtf8(e.what()));
+    }
+    if (!assembly) {
+      return QString();
+    }
+    return askStepStructure(m_window, path, nullptr);
   };
   // A library part from the component browser of Insert from Library.
   setup.chooseLibrary = [this] {
-    LibraryBrowser browser(LibraryBrowser::View::Installed, m_window);
+    LibraryBrowser browser(m_window);
     prepareModal(&browser);
     if (execDialog(&browser) != QDialog::Accepted || !browser.choice()) {
       return QJsonObject();

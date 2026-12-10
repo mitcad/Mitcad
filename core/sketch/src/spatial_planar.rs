@@ -766,6 +766,13 @@ fn projection_of(source: &SpatialSource, entities: Vec<Ref>) -> Option<Projectio
             Some(*body),
             link.clone(),
         ),
+        // A construction point (mitcad#3953): projected as a planar
+        // sketch projects one (mitcad#3238).
+        SpatialSource::Datum { feature, link } => (
+            ProjectionSource::Datum(crate::datum_project::DatumSource::Feature(*feature)),
+            None,
+            link.clone(),
+        ),
     };
     Some(Projection {
         source,

@@ -7,7 +7,8 @@
 # log line naming it and giving the motion's duration, frame rate, longest
 # frame and grid rebuilds (mitcad#1023), and the spin's axes line naming
 # what the model did (mitcad#1720); Preferences > Navigation's 3D
-# Mouse tab has the Navigation mode and Lock horizon (mitcad#978). Lock
+# Mouse tab has the Navigation mode and Lock horizon (mitcad#978) and
+# Orbit center, Model by default (mitcad#4007). Lock
 # Rotation (mitcad#1910): the second button chosen to run it locks and
 # frees the rotation outside a sketch, the tab's Lock rotation following;
 # in a sketch the rotation starts locked, the button frees it for that
@@ -47,6 +48,8 @@ expect-widget-property navigationSpaceMouseMode currentIndex 0
 expect-widget-property navigationSpaceMouseMode currentText Object
 expect-widget-property navigationSpaceMouseLockHorizon checked false
 expect-widget-property navigationSpaceMouseLockHorizon text 'Lock horizon'
+expect-widget-property navigationSpaceMouseOrbitCenter count 2
+expect-widget-property navigationSpaceMouseOrbitCenter currentText Model
 focus-widget navigationScheme
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Settings|Preferences)$'

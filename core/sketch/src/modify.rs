@@ -3953,6 +3953,25 @@ impl SketchEdit<'_> {
         round: bool,
         keep_construction: bool,
     ) -> Result<(ConstraintUid, Vec<EntityUid>), String> {
+        self.offset_cornered_as(curves, distance, round, keep_construction, false)
+    }
+
+    /// [`SketchEdit::offset_cornered_keeping`] with its curves
+    /// `construction` geometry (mitcad#3860, Offset's Geometry Type:
+    /// Construction): every result and corner arc gets the construction
+    /// flag, whatever Maintain Source Construction Mode gives, so none of
+    /// them bounds a profile, and an offset outward around the automatic
+    /// face outline leaves the outline's profile participation as it was.
+    /// Edit Offset and a source change that make the offset again keep the
+    /// flag ([`super::offset`]'s `build_again`).
+    pub fn offset_cornered_as(
+        &mut self,
+        curves: &[EntityUid],
+        distance: &ValueInput,
+        round: bool,
+        keep_construction: bool,
+        construction: bool,
+    ) -> Result<(ConstraintUid, Vec<EntityUid>), String> {
         let d = self.value_of(distance, crate::expr::Unit::MM)?;
         if !(d.is_finite() && d != 0.0) {
             return Err("the offset distance must not be zero".to_owned());
@@ -3964,12 +3983,36 @@ impl SketchEdit<'_> {
         let band = self.automatic_loop_offset_outward(curves, d);
         let made = self.offset_with(curves, &magnitude, d, round)?;
         self.keep_source_construction(made.0, keep_construction);
+        if construction {
+            self.make_offset_construction(made.0);
+        }
         if let Some(source) = band
             && !self.offset_all_construction(made.0)
         {
             self.set_profile_boundary(&source, true)?;
         }
         Ok(made)
+    }
+
+    /// Gives every curve offset `id` made (its results and corner arcs) the
+    /// construction flag (mitcad#3860); its helper lines are construction
+    /// lines already.
+    pub(crate) fn make_offset_construction(&mut self, id: ConstraintUid) {
+        let made = self
+            .def
+            .offsets
+            .iter()
+            .find(|o| o.id == id)
+            .map(super::offset::SketchOffset::made)
+            .unwrap_or_default();
+        for c in made {
+            if let Some(e) = self.def.entity_mut(c) {
+                e.construction = true;
+                if let EntityKind::Line { centerline, .. } = &mut e.kind {
+                    *centerline = false;
+                }
+            }
+        }
     }
 
     /// [`SketchEdit::offset_cornered`] to both sides of the chain at once
@@ -4002,8 +4045,23 @@ impl SketchEdit<'_> {
         round: bool,
         keep_construction: bool,
     ) -> Result<([ConstraintUid; 2], Vec<EntityUid>), String> {
+        self.offset_both_sides_as(curves, distance, distance2, round, keep_construction, false)
+    }
+
+    /// [`SketchEdit::offset_both_sides_keeping`] with both sides' curves
+    /// `construction` geometry (mitcad#3860,
+    /// [`SketchEdit::offset_cornered_as`]).
+    pub fn offset_both_sides_as(
+        &mut self,
+        curves: &[EntityUid],
+        distance: &ValueInput,
+        distance2: Option<&ValueInput>,
+        round: bool,
+        keep_construction: bool,
+        construction: bool,
+    ) -> Result<([ConstraintUid; 2], Vec<EntityUid>), String> {
         let (one, mut made) = self
-            .offset_cornered_keeping(curves, distance, round, keep_construction)
+            .offset_cornered_as(curves, distance, round, keep_construction, construction)
             .map_err(|e| super::offset::on_side(false, e))?;
         let (two, more) = self.add_other_side(one, distance2, distance2.is_none())?;
         made.extend(more);
@@ -4055,14 +4113,19 @@ impl SketchEdit<'_> {
                 );
             }
         };
-        // The other side: the first one's turned.
+        // The other side: the first one's turned, construction geometry as
+        // the first one is (mitcad#3860).
         let signed = if offset.left { d2 } else { -d2 };
+        let construction = self.offset_all_construction(id);
         let band = self.automatic_loop_offset_outward(&offset.curves, signed);
         let (two, made) = self
             .offset_with(&offset.curves, &magnitude, signed, offset.round)
             .map_err(second)?;
         // The first side's Maintain Source Construction Mode (mitcad#3835).
         self.keep_source_construction(two, offset.keep_construction);
+        if construction {
+            self.make_offset_construction(two);
+        }
         if let Some(source) = band
             && !self.offset_all_construction(two)
         {
@@ -4130,7 +4193,7 @@ impl SketchEdit<'_> {
             }),
         };
         if !exact {
-            return self.derived_offset(&chain.curves, chain.closed, distance, d);
+            return self.derived_offset(&chain.curves, chain.closed, distance, d, false);
         }
         let mut sources: Vec<(Curve2, bool)> = Vec::new();
         for (id, forward) in &chain.curves {
@@ -4432,6 +4495,7 @@ impl SketchEdit<'_> {
             helpers,
             derived: false,
             round,
+            sharp: false,
             shifts: Vec::new(),
             pair: None,
             symmetric: false,

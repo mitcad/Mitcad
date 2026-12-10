@@ -1351,7 +1351,8 @@ bool corner_patch(const std::string& feature, const Shape& rounded, const G2Corn
 
 } // namespace
 
-G2Corner g2_corner(const Shape& body, int vertex, const std::vector<CornerLeg>& legs, double setback) {
+G2Corner g2_corner(const Shape& body, int vertex, const std::vector<CornerLeg>& legs, double setback,
+                   bool listing) {
   G2Corner corner;
   corner.vertex = body.vertex_name(vertex);
   const std::string& name = corner.vertex;
@@ -1440,22 +1441,68 @@ G2Corner g2_corner(const Shape& body, int vertex, const std::vector<CornerLeg>& 
   }
   if (corner.asked) {
     corner.distance = setback;
-    if (corner.distance < corner.least) {
+    if (corner.distance < corner.least && !listing) {
       refuse(name, "where the roundings reach past the setback (Rolling Ball corners set them back far enough)");
     }
-    if (corner.distance > kMostOfEdge * shortest) {
+    if (corner.distance > kMostOfEdge * shortest && !listing) {
       refuse(name, "where an edge is shorter than the setback");
     }
   } else {
     corner.distance = std::min(kSetbackFactor * least, kWorkedOutOfEdge * shortest);
-    if (corner.distance < corner.least) {
+    if (corner.distance < corner.least && !listing) {
       refuse(name, "where an edge is shorter than the setback the corner needs");
     }
   }
   return corner;
 }
 
-void share_edges(std::vector<G2Corner>& corners) {
+void ask_setbacks(std::vector<G2Corner>& corners, const std::vector<CornerSetback>& asked) {
+  for (G2Corner& corner : corners) {
+    const auto listed = std::find_if(asked.begin(), asked.end(),
+                                     [&corner](const CornerSetback& s) { return s.vertex == corner.vertex; });
+    if (listed == asked.end()) {
+      continue;
+    }
+    corner.distance = listed->distance;
+    corner.asked = true;
+    if (corner.distance < corner.least) {
+      refuse(corner.vertex, "where the roundings reach past the setback (Rolling Ball corners set them back far enough)");
+    }
+    for (const G2Corner::Leg& leg : corner.legs) {
+      if (corner.distance > kMostOfEdge * leg.length) {
+        const std::string said = "unsupported: curvature continuous fillets that meet at a corner where an edge is "
+                                 "shorter than the setback";
+        throw std::invalid_argument(placed_error(said,
+                                                 "unsupported: curvature continuous fillets that meet at vertex " +
+                                                     corner.vertex + " where edge " + leg.edge +
+                                                     " is shorter than the setback",
+                                                 {vertex_place(corner.vertex), edge_place(leg.edge)}));
+      }
+    }
+  }
+  // Every edge with corners at both ends, as share_edges checks it.
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    for (std::size_t j = 0; j < i; ++j) {
+      const G2Corner& x = corners[i];
+      const G2Corner& y = corners[j];
+      for (const G2Corner::Leg& a : x.legs) {
+        for (const G2Corner::Leg& b : y.legs) {
+          if (a.edge == b.edge &&
+              (x.distance < x.least || y.distance < y.least || x.distance + y.distance > kMostOfEdge * a.length)) {
+            throw std::invalid_argument(placed_error(
+                "unsupported: curvature continuous fillets that meet at corners at both ends of an edge shorter "
+                "than their setbacks",
+                "unsupported: curvature continuous fillets that meet at corners at both ends of edge " + a.edge +
+                    ", shorter than their setbacks",
+                {edge_place(a.edge), vertex_place(x.vertex), vertex_place(y.vertex)}));
+          }
+        }
+      }
+    }
+  }
+}
+
+void share_edges(std::vector<G2Corner>& corners, bool strict) {
   for (std::size_t i = 0; i < corners.size(); ++i) {
     for (std::size_t j = 0; j < i; ++j) {
       G2Corner& x = corners[i];
@@ -1474,7 +1521,8 @@ void share_edges(std::vector<G2Corner>& corners) {
           } else if (!y.asked) {
             y.distance = room - x.distance;
           }
-          if (x.distance < x.least || y.distance < y.least || x.distance + y.distance > kMostOfEdge * a.length) {
+          if (strict &&
+              (x.distance < x.least || y.distance < y.least || x.distance + y.distance > kMostOfEdge * a.length)) {
             throw std::invalid_argument(placed_error(
                 "unsupported: curvature continuous fillets that meet at corners at both ends of an edge shorter "
                 "than their setbacks",

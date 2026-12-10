@@ -56,7 +56,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the options card driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the options card driver failed'; exit 1; }
 ui_expect_log 'Placing options form of test-cards/bin' "Place Component's card shows the bin's form"
-ui_expect_log 'cells (0, 0) and (1, 0)' 'the pick stays and the preview covers the new cells'
+ui_expect_log 'on Baseplate:1, cells 1–2 of row 1; grid zones 2 x 1 cells' 'the pick stays and the preview covers the new cells'
 ui_expect_log "with options Size = 'double' (row Double)" "placed with the card's options"
 ui_expect_log 'Browser gear click Root/' "the Browser's gear opens the options' card"
 ui_expect_log 'Edit Options closed without a change' 'Cancel puts the component back'

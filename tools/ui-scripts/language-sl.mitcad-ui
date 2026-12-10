@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Slovenian ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: sl [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Začetek Telesa Površine 'Pločevinasti deli' Sestav Gradnja '3D-tisk' Laser CNC Upravljanje
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Nastavitve$'
+qt-choice preferencesLanguage 'Slovenščina'
+expect-widget-property preferencesLanguage currentText 'Slovenščina'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Nastavitve$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error značilka ne obstaja$' 10

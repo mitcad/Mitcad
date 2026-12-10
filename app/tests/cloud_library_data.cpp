@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The Community library as plain data (mitcad#2776, cloud/CloudLibraryData.hpp):
-// the commands the Library Manager, the group picker and Browse Components
+// the commands the Library Manager, the group picker and Insert from Library
 // send; the tree, the catalogue's components, the review states, the changes
 // against the last approved version and the curated placement read from the
 // core's answers; the review in words with the curator's reasons per
 // component named by the components' names; refusals in words; Publish to
-// Library's ids made from names and its version step (mitcad#2907).
+// Library's ids made from names and its version step (mitcad#2907); a
+// catalogue component's picture and rows, and library_info's versions with
+// their sizes (mitcad#4070).
 #include "UnitTests.hpp"
 #include "cloud/CloudLibraryData.hpp"
 
@@ -74,12 +76,50 @@ void readTests() {
                                  "version": "1.0.0"},
                      "key": "hex-bolt", "name": "Hex bolt", "standard": "ISO 4017", "category": "Screws",
                      "group": {"id": "g2", "name": "Screws", "path": "Fasteners/Screws"},
-                     "licence": "MIT", "tags": ["bolt"], "verified": true},
+                     "licence": "MIT", "tags": ["bolt"], "verified": true, "rows": 12,
+                     "preview_url": "/api/v1/libraries/example-bolts/components/hex-bolt/preview"},
                     {"library": {"key": "x"}, "key": ""}]})"));
   CHECK(components.size() == 1);
   CHECK(components[0].libraryName == QStringLiteral("Example bolts"));
   CHECK(components[0].groupPath == QStringLiteral("Fasteners/Screws"));
   CHECK(components[0].verified);
+  // Its picture and its rows before the library is fetched (mitcad#4070).
+  CHECK(components[0].rows == 12);
+  CHECK(components[0].previewUrl == QStringLiteral("/api/v1/libraries/example-bolts/components/hex-bolt/preview"));
+  CHECK(cloudlibrary::previewAddress(QStringLiteral("https://cloud.example.invalid/"), components[0].previewUrl) ==
+        QStringLiteral("https://cloud.example.invalid/api/v1/libraries/example-bolts/components/hex-bolt/preview"));
+  CHECK(cloudlibrary::previewAddress(QStringLiteral("http://127.0.0.1:8080/base"), QStringLiteral("/p.png")) ==
+        QStringLiteral("http://127.0.0.1:8080/p.png"));
+  CHECK(cloudlibrary::previewAddress(QStringLiteral("https://a.invalid"), QStringLiteral("https://b.invalid/p.png")) ==
+        QStringLiteral("https://b.invalid/p.png"));
+  CHECK(cloudlibrary::previewAddress(QStringLiteral("https://a.invalid"), QString()).isEmpty());
+  // One kept file per service, library, version and component.
+  const QString kept = cloudlibrary::previewPath(QStringLiteral("/cache"), QStringLiteral("https://a.invalid"),
+                                                 QStringLiteral("example-bolts"), QStringLiteral("1.0.0"),
+                                                 QStringLiteral("hex-bolt"));
+  CHECK(kept.startsWith(QStringLiteral("/cache/library-previews/")) && kept.endsWith(QStringLiteral(".png")));
+  CHECK(kept != cloudlibrary::previewPath(QStringLiteral("/cache"), QStringLiteral("https://a.invalid"),
+                                          QStringLiteral("example-bolts"), QStringLiteral("1.0.1"),
+                                          QStringLiteral("hex-bolt")));
+  // library_info's versions newest first; hidden ones and those not
+  // approved left out.
+  const QList<cloudlibrary::LibraryVersion> versions = cloudlibrary::readVersions(json(
+      R"({"library": {"key": "example-bolts", "versions": [
+            {"version": "1.2.0", "state": "in_review", "size_bytes": 900, "hidden": false},
+            {"version": "1.1.0", "state": "approved", "size_bytes": 2400000, "components": 3, "hidden": false},
+            {"version": "1.0.1", "state": "approved", "size_bytes": 10, "hidden": true},
+            {"version": "1.0.0", "state": "approved", "size_bytes": 830000, "hidden": false}]},
+          "approved": "1.1.0"})"));
+  CHECK(versions.size() == 2);
+  if (versions.size() == 2) {
+    CHECK(versions[0].version == QStringLiteral("1.1.0"));
+    CHECK(versions[0].sizeBytes == 2400000);
+    CHECK(versions[0].components == 3);
+    CHECK(versions[1].version == QStringLiteral("1.0.0"));
+  }
+  CHECK(cloudlibrary::sizeText(512) == QStringLiteral("512 bytes"));
+  CHECK(cloudlibrary::sizeText(830000) == QStringLiteral("830 kB"));
+  CHECK(cloudlibrary::sizeText(2400000) == QStringLiteral("2.4 MB"));
   const cloudlibrary::Changes changes = cloudlibrary::readChanges(json(
       R"({"base_version": "1.0.0", "version": "1.1.0", "added": ["plate"], "removed": [], "changed": ["angle"],
           "fields": ["description"], "missing": [], "published": true,

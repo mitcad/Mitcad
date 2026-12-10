@@ -22,6 +22,13 @@
 //! step. The joint origins on a part no longer chosen keep the frames they
 //! had (`ExternalLink::unlinked`), with a warning in words on their joint;
 //! choosing the part again lets them follow it again.
+//!
+//! Chosen parts in a preset or options (mitcad#3958): `insert_component`
+//! with `parts` and `config` or `parameters` links the design with its
+//! components and options (`link_tree_options.rs`), configured first, the
+//! chosen parts taken from it. `set_link_parts` of such a link reads the
+//! file in its options. [`Document::link_part_rows`] gives the rows to
+//! offer for chosen parts: the default row and those that change one.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -107,7 +114,32 @@ pub struct LinkPartsTree {
     /// Only these rows (mitcad#2691): the rows are the only combinations;
     /// else they are presets.
     pub closed: bool,
+    /// The row or preset the linked component's chosen parts are read in
+    /// (mitcad#3958); None without one, or with `path`.
+    pub config: Option<String>,
 }
+
+/// A configuration row of a design offered for chosen parts of it
+/// (mitcad#3958, [`Document::link_part_rows`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkPartRow {
+    pub name: String,
+    /// The design's default row: offered whatever it changes.
+    pub default: bool,
+    /// The chosen parts it gives other geometry, appearance, visibility or
+    /// placement than the default row does, by their names.
+    pub affected: Vec<String>,
+    /// The chosen parts it takes out of the design, by their names: they
+    /// cannot be linked in it.
+    pub removed: Vec<String>,
+    /// The chosen parts it hides, by their names: they bring nothing in it.
+    pub hidden: Vec<String>,
+}
+
+/// What a row of a design gives each chosen part: per part, None when the
+/// design does not have it there, else its bodies (their shapes' data, as
+/// placed) with what the design gives each.
+type PartLooks = Vec<Option<Vec<(Vec<u8>, SourceLook)>>>;
 
 /// An occurrence of a design to choose from, with those in it.
 #[derive(Debug, Clone, PartialEq)]
@@ -466,6 +498,14 @@ impl<K: Kernel> Document<K> {
             })
             .collect();
         let table = &source.configurations;
+        // The row its chosen parts are read in (mitcad#3958).
+        let config = component
+            .and_then(|uid| self.state.assembly.component(uid))
+            .and_then(|c| c.link.as_ref())
+            .filter(|link| link.parts.is_some())
+            .and_then(|link| link.tree.as_ref())
+            .and_then(|tree| tree.options.as_ref())
+            .and_then(|options| options.config.clone());
         Ok(LinkPartsTree {
             file: file_label(&label),
             occurrences: part_nodes(&source.assembly, ComponentUid::ROOT, &[], 0),
@@ -474,7 +514,135 @@ impl<K: Kernel> Document<K> {
             rows: table.rows.iter().map(|row| row.name.clone()).collect(),
             default_row: table.default_row().map(|row| row.name.clone()),
             closed: table.closed,
+            config,
         })
+    }
+
+    /// The rows of the design file `path` (against `base`, the design
+    /// file's folder; None: the folder it was read from) to offer for the
+    /// chosen parts `input` (mitcad#3958, Insert Component's Choose
+    /// Parts…): in the table's order, the default row whatever it
+    /// changes, and every other row the design can be read in (one whose
+    /// values break the design's rules is left out) that gives a chosen
+    /// part other geometry, appearance, visibility or placement than the
+    /// default row does, or takes it out. A row that changes only parts
+    /// not chosen is left out. Each row is read as an insert reads it: the
+    /// design configured in it, then the chosen parts taken. Empty for a
+    /// design without rows. Nothing changes.
+    pub fn link_part_rows(
+        &self,
+        path: &str,
+        base: Option<&Path>,
+        input: &LinkPartsInput,
+    ) -> Result<Vec<LinkPartRow>, ModelError> {
+        let base = base
+            .map(Path::to_path_buf)
+            .or_else(|| self.source_directory());
+        let file = linked_file(path, base.as_deref())?;
+        let label = file.to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&file)
+            .map_err(|e| invalid(format!("cannot read {}: {e}", file_label(&label))))?;
+        let (source, _) = crate::file::load_state_at(&text, &file)
+            .map_err(|e| invalid(format!("{}: {e}", file_label(&label))))?;
+        let table = source.configurations.clone();
+        if table.rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let parts = resolve_parts(&source, input)?;
+        let origin = CopySource::Document(file.parent());
+        let name = file_label(&label);
+        let default = table.default_row().map(|row| row.name.clone());
+        // Each row read: None for one the design cannot be read in.
+        let mut reads: Vec<Option<PartLooks>> = Vec::with_capacity(table.rows.len());
+        let mut names: Vec<String> = vec![String::new(); parts.len()];
+        for row in &table.rows {
+            let made = match super::link_tree_options::configure_tree(
+                &self.state.parameters,
+                &source,
+                &name,
+                Some(&row.name),
+                &std::collections::BTreeMap::new(),
+            ) {
+                Ok(made) if made.configured.broken.is_none() => made,
+                _ => {
+                    reads.push(None);
+                    continue;
+                }
+            };
+            let shapes = self.design_shapes_chosen(
+                &made.configured.state,
+                &label,
+                Some(&origin),
+                Some(&parts),
+            )?;
+            for (k, found) in shapes.found.iter().enumerate() {
+                if *found && names[k].is_empty() {
+                    names[k] = shapes.names.get(k).cloned().unwrap_or_default();
+                }
+            }
+            let mut looks: PartLooks = shapes.found.iter().map(|f| f.then(Vec::new)).collect();
+            for (i, body) in shapes.bodies.iter().enumerate() {
+                let mut data = self
+                    .kernel
+                    .brep_data(&body.shape)
+                    .map_err(|e| invalid(format!("{name}: {e}")))?;
+                // Its extent too: a kernel's data need not hold every size.
+                if let Ok(Some(b)) = self.kernel.bounding_box(&body.shape) {
+                    for v in b.min.iter().chain(&b.max) {
+                        data.extend_from_slice(format!(" {v:.6}").as_bytes());
+                    }
+                }
+                let look = shapes.looks.get(i).cloned().unwrap_or_default();
+                if let Some(Some(list)) = looks.get_mut(shapes.part_of[i]) {
+                    list.push((data, look));
+                }
+            }
+            reads.push(Some(looks));
+        }
+        // A part no row has: named in words.
+        for (k, part) in parts.iter().enumerate() {
+            if names[k].is_empty() {
+                names[k] = match part.body {
+                    Some(_) => "A chosen body".to_owned(),
+                    None => source.assembly.path_name(&part.occurrence),
+                };
+            }
+        }
+        let baseline = table
+            .rows
+            .iter()
+            .zip(&reads)
+            .find(|(row, _)| Some(&row.name) == default.as_ref())
+            .and_then(|(_, read)| read.clone());
+        let mut offered = Vec::new();
+        for (row, read) in table.rows.iter().zip(reads) {
+            let Some(read) = read else {
+                continue;
+            };
+            let is_default = Some(&row.name) == default.as_ref() && baseline.is_some();
+            let mut found = LinkPartRow {
+                name: row.name.clone(),
+                default: is_default,
+                affected: Vec::new(),
+                removed: Vec::new(),
+                hidden: Vec::new(),
+            };
+            for (k, part) in read.iter().enumerate() {
+                let then = baseline.as_ref().and_then(|b| b.get(k));
+                match part {
+                    None => found.removed.push(names[k].clone()),
+                    Some(bodies) if bodies.is_empty() => found.hidden.push(names[k].clone()),
+                    Some(_) => {}
+                }
+                if then != Some(part) {
+                    found.affected.push(names[k].clone());
+                }
+            }
+            if found.default || !found.affected.is_empty() || baseline.is_none() {
+                offered.push(found);
+            }
+        }
+        Ok(offered)
     }
 
     /// The link of a component linked from a design file as it is (not a
@@ -532,13 +700,6 @@ impl<K: Kernel> Document<K> {
     ) -> Result<LinkPartsSet, ModelError> {
         let link = self.plain_design_link(component)?;
         let name = self.state.assembly.name(component);
-        // Read in its options (mitcad#2695): the whole design.
-        if link.tree.as_ref().is_some_and(|t| t.options.is_some()) {
-            return Err(invalid(format!(
-                "{name} is linked with options, which take the whole design; insert the design \
-                 again to link chosen parts"
-            )));
-        }
         let folder = base
             .map(Path::to_path_buf)
             .or_else(|| self.source_directory());
@@ -547,6 +708,23 @@ impl<K: Kernel> Document<K> {
             .map_err(|e| invalid(format!("cannot read {} ({e})", link.path)))?;
         let (source, _) = crate::file::load_state_at(&text, &file)
             .map_err(|e| invalid(format!("{}: {e}", link.path)))?;
+        // Linked in a preset or options (mitcad#2695, mitcad#3958): the
+        // file read now becomes the source it keeps, configured in them as
+        // Update Link reads it, and its parts are taken from that.
+        let (source, refresh) = match link.tree.as_ref().and_then(|t| t.options.as_ref()) {
+            Some(options) => match self.tree_file_options(&link.path, &source, options)? {
+                super::link_tree_options::FileOptions::Read(configured, read) => {
+                    (*configured, Some(read))
+                }
+                super::link_tree_options::FileOptions::Kept(_, why) => {
+                    return Err(invalid(format!(
+                        "{name} cannot be read in its options now ({why}); change its options \
+                         first"
+                    )));
+                }
+            },
+            None => (source, None),
+        };
         // Linked with its sketches and construction geometry (mitcad#3537,
         // mitcad#3800): the whole design.
         if parts.is_some() && link.references.is_some() {
@@ -646,7 +824,7 @@ impl<K: Kernel> Document<K> {
                     read.top.as_ref(),
                 )?,
                 read: Some(read),
-                options: None,
+                options: refresh,
             };
             let messages = self.apply_checked(
                 |state| {

@@ -55,7 +55,11 @@
 //! numbered with the joints ([`JointId`]), their rows and targets are in
 //! the same runs, rank analysis and dependencies. Before iterating, a
 //! constraint moves its free side as little as it can so that each part
-//! holds (directions first, about a's origin), joining nothing; a solve
+//! holds (directions first, about a's origin), joining nothing; between
+//! two free sides the side that a joint or constraint before it relates
+//! first stays and the other moves, a's when neither is related before
+//! (mitcad#4006: a part not yet placed moves onto a frame that earlier
+//! constraints place, not the frame off them); a solve
 //! that ends with z or x axes the wrong way turns the side over.
 
 use std::f64::consts::{PI, TAU};
@@ -656,6 +660,27 @@ impl Default for RigidOptions {
             tolerance: 1e-10,
             max_iterations: 100,
             place: true,
+        }
+    }
+}
+
+/// Where a drag pulls the grabbed point: toward a point, or toward a line
+/// (a point of it and a unit vector along it; mitcad#4053).
+#[derive(Clone, Copy, Debug)]
+enum Toward {
+    Point(Vec3),
+    Line(Vec3, Vec3),
+}
+
+impl Toward {
+    /// The point, or the line's point nearest `p`.
+    fn nearest(&self, p: Vec3) -> Vec3 {
+        match *self {
+            Toward::Point(target) => target,
+            Toward::Line(origin, direction) => {
+                let along = dot(sub(p, origin), direction);
+                add(origin, direction.map(|v| v * along))
+            }
         }
     }
 }
@@ -1957,19 +1982,39 @@ impl RigidSystem {
 
     /// One Levenberg-Marquardt run (or a drag with `goal`: a body, a point
     /// on it and where the point should go) from where the bodies are.
-    fn run(&mut self, mode: Mode, goal: Option<(BodyId, Vec3, Vec3)>, opts: &RigidOptions) -> Run {
-        let points: Vec<Vec3> = goal.iter().flat_map(|(_, g, t)| [*g, *t]).collect();
+    fn run(
+        &mut self,
+        mode: Mode,
+        goal: Option<(BodyId, Vec3, Toward)>,
+        opts: &RigidOptions,
+    ) -> Run {
+        let points: Vec<Vec3> = goal
+            .iter()
+            .flat_map(|(_, g, t)| [*g, t.nearest(*g)])
+            .collect();
         let scale = self.size(&points);
         let layout = self.layout();
         let mut centres = self.centres();
         let mut goals = Vec::new();
-        if let Some((body, grab, target)) = goal
+        let mut line = None;
+        if let Some((body, grab, toward)) = goal
             && let Some(col) = layout.body_col[body.0 as usize]
         {
             // Turning about the grabbed point, the body's translation is
             // the point's.
             centres[body.0 as usize] = grab;
-            goals.extend((0..3).map(|i| (col + i, target[i] - grab[i])));
+            match toward {
+                Toward::Point(target) => {
+                    goals.extend((0..3).map(|i| (col + i, target[i] - grab[i])));
+                }
+                Toward::Line(origin, direction) => {
+                    line = Some(solve::Pull::Line {
+                        cols: [col, col + 1, col + 2],
+                        origin: sub(origin, grab),
+                        direction,
+                    });
+                }
+            }
         }
         let eqs = self.equations(&layout, &centres, mode);
         let comp = eqs.component(layout.n, self.weights(&layout, scale));
@@ -1981,7 +2026,9 @@ impl RigidSystem {
             max_iterations: opts.max_iterations,
         };
         let mut work = Work::new(&comp);
-        let run = if goals.is_empty() {
+        let run = if let Some(line) = line {
+            solve::drag_toward(&ctx, &comp, &mut params, &mut work, line)
+        } else if goals.is_empty() {
             solve::lm(&ctx, &comp, &mut params, &mut work)
         } else {
             solve::drag(&ctx, &comp, &mut params, &mut work, &goals)
@@ -2044,6 +2091,16 @@ impl RigidSystem {
         };
         let released = self.released();
         self.unwrap_drivers();
+        // The first joint or constraint (in order) each body is a side of.
+        let mut first = vec![usize::MAX; n];
+        for (j, rec) in self.joints.iter().enumerate() {
+            for side in [rec.def.a, rec.def.b].into_iter().flatten() {
+                let b = side.0 as usize;
+                if b < n {
+                    first[b] = first[b].min(j);
+                }
+            }
+        }
         for j in 0..self.joints.len() {
             self.joints[j].values = self.start_values(j);
             self.follow_couplings(j, &released);
@@ -2058,16 +2115,30 @@ impl RigidSystem {
             }
             let (fixed_a, fixed_b) = (is_fixed(&cluster, ra), is_fixed(&cluster, rb));
             if let Some(parts) = &self.joints[j].parts {
-                // A constraint moves the free side (a's between two free
-                // ones) as little as it can so that it holds, and joins
-                // nothing: what it leaves free is left to the iteration.
+                // A constraint moves the free side as little as it can so
+                // that it holds, and joins nothing: what it leaves free is
+                // left to the iteration. Between two free sides the side a
+                // joint or constraint before it relates already stays and
+                // the other moves (mitcad#4006: a constraint between a
+                // frame that earlier constraints place and a part not yet
+                // placed moved the frame off them, and the iteration then
+                // moved both part of the way); a's side when neither or
+                // both are, the one related first when both are.
                 if fixed_a && fixed_b {
                     continue;
                 }
                 let (fa, fb) = self.side_frames(j);
                 let delta =
                     constraint_delta(parts, &fa, &fb, self.joints[j].values.first().copied());
-                let (root, delta) = if !fixed_a {
+                let since = |root: Option<usize>| {
+                    (0..n)
+                        .filter(|b| Some(find(&cluster, *b)) == root)
+                        .map(|b| first[b])
+                        .min()
+                        .unwrap_or(usize::MAX)
+                };
+                let move_a = !fixed_a && (fixed_b || since(ra) >= since(rb));
+                let (root, delta) = if move_a {
                     (ra, delta)
                 } else {
                     (rb, delta.inverse())
@@ -2342,13 +2413,46 @@ impl RigidSystem {
     ) -> RigidResult {
         let saved = (self.bodies.clone(), self.joints.clone());
         self.place(false);
-        self.finish(Mode::Joints, Some((body, grab, target)), opts, saved)
+        self.finish(
+            Mode::Joints,
+            Some((body, grab, Toward::Point(target))),
+            opts,
+            saved,
+        )
+    }
+
+    /// Pulls `grab` (a point of `body` where it is now) to where the
+    /// joints let it lie nearest the line through `origin` along
+    /// `direction` (mitcad#4053: the pointer's ray, so that the point stays
+    /// under the pointer where the joints let it), moving the other bodies
+    /// as little as possible, as [`RigidSystem::drag`] pulls it toward a
+    /// point: a line crossing the plane a planar joint lets the point move
+    /// in takes it to the crossing; one along that plane moves it across
+    /// the line only, not along it. A direction that is zero or not finite
+    /// pulls nowhere (the joints are solved where the bodies are).
+    pub fn drag_to_line(
+        &mut self,
+        body: BodyId,
+        grab: Vec3,
+        origin: Vec3,
+        direction: Vec3,
+        opts: &RigidOptions,
+    ) -> RigidResult {
+        let length = norm(direction);
+        let toward = if length > 0.0 && length.is_finite() && origin.iter().all(|v| v.is_finite()) {
+            Toward::Line(origin, direction.map(|v| v / length))
+        } else {
+            Toward::Point(grab)
+        };
+        let saved = (self.bodies.clone(), self.joints.clone());
+        self.place(false);
+        self.finish(Mode::Joints, Some((body, grab, toward)), opts, saved)
     }
 
     fn finish(
         &mut self,
         mode: Mode,
-        goal: Option<(BodyId, Vec3, Vec3)>,
+        goal: Option<(BodyId, Vec3, Toward)>,
         opts: &RigidOptions,
         saved: (Vec<BodyRec>, Vec<JointRec>),
     ) -> RigidResult {
@@ -2382,7 +2486,22 @@ impl RigidSystem {
                 at_limits: self.at_limits(scale, opts),
             };
         }
-        let (_, _, _, conflicts) = self.rank(mode, Hold::None);
+        let (_, _, redundant, conflicts) = self.rank(mode, Hold::None);
+        // Redundant rows that agree within the conflict tolerance are
+        // consistent: the rows hold as well as they agree, and the
+        // iteration's least-squares place is their solution once it is
+        // within that tolerance too (mitcad#3988: three planes of a part
+        // aligned with three of another, the parts' faces 5e-8 rad from
+        // square, came in as a failed solve though no row conflicted).
+        if conflicts.is_empty() && !redundant.is_empty() && residual <= CONFLICT_TOL * scale {
+            return RigidResult {
+                status: SolveStatus::Converged,
+                iterations,
+                residual,
+                conflicts: Vec::new(),
+                at_limits: self.at_limits(scale, opts),
+            };
+        }
         (self.bodies, self.joints) = saved;
         RigidResult {
             status: if conflicts.is_empty() {

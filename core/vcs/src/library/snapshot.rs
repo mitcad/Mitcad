@@ -20,7 +20,7 @@ use gix::objs::tree::EntryKind;
 use gix::refs::Target;
 use gix::refs::transaction::{Change, LogChange, PreviousValue, RefLog};
 
-use super::manifest::{LIBRARY_MANIFEST, valid_path};
+use super::manifest::{LIBRARY_MANIFEST, Manifest, valid_path};
 use super::{LibraryCache, LibraryRepo, reference_edit, version_order};
 use crate::VcsError;
 use crate::remote::{check_url, https};
@@ -37,6 +37,17 @@ pub struct KeptSnapshot {
     pub rev: String,
     /// The version's tag (`v1.2.0`).
     pub tag: String,
+}
+
+/// A Community library's version found in the cache (mitcad#4070): kept
+/// before, so it is not downloaded again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CachedVersion {
+    pub kept: KeptSnapshot,
+    /// The version's manifest.
+    pub manifest: Manifest,
+    /// How many files the version's commit holds.
+    pub files: usize,
 }
 
 impl LibraryCache {
@@ -140,6 +151,59 @@ impl LibraryCache {
             rev: id.to_string(),
             tag,
         })
+    }
+}
+
+impl LibraryCache {
+    /// The version `version` of the library at `url` when it was kept
+    /// before ([`LibraryCache::keep_snapshot`]: the clone's tag
+    /// `v<version>`); None when it was not, or the clone cannot be read.
+    pub fn kept_snapshot(&self, url: &str, version: &str) -> Option<CachedVersion> {
+        let url = check_url(url).ok()?;
+        let version = version.trim();
+        if version.is_empty() {
+            return None;
+        }
+        let dir = self.dir_for(&url);
+        if !dir.join("HEAD").is_file() {
+            return None;
+        }
+        let repo = LibraryRepo::open(&dir).ok()?;
+        let tag = format!("v{version}");
+        let name = format!("refs/tags/{tag}");
+        let mut reference = repo.repo.try_find_reference(name.as_str()).ok()??;
+        let id = reference.peel_to_id().ok()?.detach();
+        let manifest = repo.manifest(id).ok()?;
+        let files = repo.blob_count(id).ok()?;
+        Some(CachedVersion {
+            kept: KeptSnapshot {
+                dir,
+                rev: id.to_string(),
+                tag,
+            },
+            manifest,
+            files,
+        })
+    }
+}
+
+impl LibraryRepo {
+    /// How many files commit `commit` holds, in all its folders.
+    fn blob_count(&self, commit: ObjectId) -> Result<usize, VcsError> {
+        let mut trees = vec![self.repo.find_commit(commit)?.tree()?.id];
+        let mut count = 0;
+        while let Some(id) = trees.pop() {
+            let tree = self.repo.find_tree(id)?;
+            for entry in tree.iter() {
+                let entry = entry.map_err(|e| VcsError::Git(e.to_string()))?;
+                if entry.mode().is_tree() {
+                    trees.push(entry.object_id());
+                } else if entry.mode().is_blob() {
+                    count += 1;
+                }
+            }
+        }
+        Ok(count)
     }
 }
 

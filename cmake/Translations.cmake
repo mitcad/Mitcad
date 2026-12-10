@@ -79,18 +79,39 @@ foreach(code IN LISTS MITCAD_UI_LANGUAGES)
   if(code STREQUAL "en")
     continue()
   endif()
-  if(EXISTS "${mitcad_qt_translations}/qtbase_${code}.qm")
+  set(qt_qm "${mitcad_qm_dir}/qtbase_${code}.qm")
+  set(qt_base "${mitcad_qt_translations}/qtbase_${code}.qm")
+  set(qt_dialogs "${mitcad_ts_dir}/qt_dialogs_${code}.ts")
+  if(EXISTS "${qt_base}")
     add_custom_command(
-      OUTPUT "${mitcad_qm_dir}/qtbase_${code}.qm"
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${mitcad_qt_translations}/qtbase_${code}.qm"
-              "${mitcad_qm_dir}/qtbase_${code}.qm"
-      DEPENDS "${mitcad_qt_translations}/qtbase_${code}.qm"
+      OUTPUT "${qt_qm}"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${qt_base}" "${qt_qm}"
+      DEPENDS "${qt_base}"
       VERBATIM)
-    list(APPEND mitcad_catalogues "${mitcad_qm_dir}/qtbase_${code}.qm")
-    list(APPEND mitcad_shipped "${mitcad_qm_dir}/qtbase_${code}.qm")
+  elseif(EXISTS "${qt_dialogs}")
+    # Compile MitCad's standard dialog translations when Qt has no qtbase
+    # catalogue. Legacy Qt catalogues contribute additional strings. The
+    # supplement supplies the current standard dialog and button keys.
+    set(qt_legacy "${mitcad_qt_translations}/qt_${code}.qm")
+    if((code STREQUAL "lt" OR code STREQUAL "pt_PT" OR code STREQUAL "sl") AND EXISTS "${qt_legacy}")
+      add_custom_command(
+        OUTPUT "${qt_qm}"
+        COMMAND Qt6::lconvert -i "${qt_legacy}" "${qt_dialogs}" -o "${qt_qm}"
+        DEPENDS "${qt_legacy}" "${qt_dialogs}"
+        VERBATIM)
+    else()
+      add_custom_command(
+        OUTPUT "${qt_qm}"
+        COMMAND Qt6::lrelease -silent -nounfinished "${qt_dialogs}" -qm "${qt_qm}"
+        DEPENDS "${qt_dialogs}"
+        VERBATIM)
+    endif()
   else()
     message(STATUS "Qt has no qtbase_${code}.qm in ${mitcad_qt_translations}: Qt's own texts stay English in ${code}")
+    continue()
   endif()
+  list(APPEND mitcad_catalogues "${qt_qm}")
+  list(APPEND mitcad_shipped "${qt_qm}")
 endforeach()
 
 # The pseudo-language of the tests (docs/translations.md): every text of the

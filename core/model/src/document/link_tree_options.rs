@@ -361,6 +361,12 @@ impl<K: Kernel> Document<K> {
             .map(|(name, value)| (name.clone(), option_text(design, name, value)))
             .collect();
         let config = options.config.clone();
+        // Chosen parts only (mitcad#3958): named in the design as the
+        // file has it, taken from it configured.
+        let chosen = match &options.parts {
+            Some(input) => Some(super::link_parts::resolve_parts(design, input)?),
+            None => None,
+        };
         let made = configure_tree(
             &self.state.parameters,
             design,
@@ -368,7 +374,18 @@ impl<K: Kernel> Document<K> {
             config.as_deref(),
             &texts,
         )?;
-        if reuse {
+        // A value that breaks the design's rules gives chosen parts nothing
+        // to read them from.
+        if let (Some(_), Some(broken)) = (&chosen, &made.configured.broken) {
+            return Err(invalid(format!(
+                "{} cannot be linked in these options: {}",
+                file_label(path),
+                broken.text
+            )));
+        }
+        // Chosen parts make a component of their own: another insert of
+        // the file may hold other parts or the whole design.
+        if reuse && chosen.is_none() {
             let bound: BTreeSet<String> = made
                 .parameters
                 .iter()
@@ -394,10 +411,58 @@ impl<K: Kernel> Document<K> {
             }
         }
         let configured = &made.configured.state;
-        // As its one component (mitcad#2429) when it has that shape.
-        let single = single_component(configured);
+        // As its one component (mitcad#2429) when it has that shape; chosen
+        // parts are named from its root.
+        let single = if chosen.is_some() {
+            None
+        } else {
+            single_component(configured)
+        };
         let origin = CopySource::Document(resolved.parent());
-        let mut read = self.design_tree(configured, path, &origin, None, None, single.as_ref())?;
+        let mut read = self.design_tree(
+            configured,
+            path,
+            &origin,
+            chosen.as_deref(),
+            None,
+            single.as_ref(),
+        )?;
+        // A chosen part the row or the values take out of the design is
+        // said in words (mitcad#3958): nothing else stands in for it.
+        if let Some(part) = read.parts.iter().flatten().find(|p| p.gone) {
+            let file = file_label(path);
+            let what = match part.body {
+                Some(_) => None,
+                None => Some(design.assembly.path_name(&part.occurrence)),
+            };
+            let closed = design.configurations.closed;
+            return Err(invalid(match (what, &config) {
+                (Some(name), Some(row)) if closed => format!(
+                    "{name} is not in {file} in the configuration row {row}: choose another row \
+                     or untick it"
+                ),
+                (None, Some(row)) if closed => format!(
+                    "A chosen body is not in {file} in the configuration row {row}: choose \
+                     another row or untick it"
+                ),
+                (Some(name), Some(row)) => format!(
+                    "{name} is not in {file} in the preset {row}: choose another preset or \
+                     untick it"
+                ),
+                (None, Some(row)) => format!(
+                    "A chosen body is not in {file} in the preset {row}: choose another preset \
+                     or untick it"
+                ),
+                (Some(name), None) => format!(
+                    "{name} is not in {file} in these options: choose other values or untick it"
+                ),
+                (None, None) => format!(
+                    "A chosen body is not in {file} in these options: choose other values or \
+                     untick it"
+                ),
+            }));
+        }
+        let chosen_parts = read.parts.clone();
         let bodies = std::mem::take(&mut read.root);
         let looks = std::mem::take(&mut read.root_looks);
         let mounts = std::mem::take(&mut read.mounts);
@@ -479,7 +544,8 @@ impl<K: Kernel> Document<K> {
                 frames: Vec::new(),
                 looks: true,
                 given: Vec::new(),
-                parts: None,
+                // Its chosen parts (mitcad#3958), each with its name now.
+                parts: chosen_parts,
                 unlinked: Vec::new(),
                 tree: Some(tree),
                 board: None,
@@ -882,12 +948,8 @@ impl<K: Kernel> Document<K> {
         if change.parameters.is_empty() && change.config.is_none() {
             return Err(invalid("set_component_parameters: nothing to change"));
         }
-        if link.parts.is_some() {
-            return Err(invalid(format!(
-                "{name} links chosen parts of its design; a design linked with options takes \
-                 the whole design"
-            )));
-        }
+        // Chosen parts (mitcad#3958) are read again in the new options,
+        // each keeping its place in the link.
         let old = tree.options.clone();
         // The source kept, or the file read now for its first options.
         let (source, fresh, digest) = match &old {
@@ -971,7 +1033,7 @@ impl<K: Kernel> Document<K> {
                 state,
                 &link.path,
                 &origin.copy_source(),
-                None,
+                link.parts.as_deref(),
                 Some((component, &tree)),
                 top.as_ref(),
             )?;
@@ -1193,7 +1255,8 @@ impl<K: Kernel> Document<K> {
                     state,
                     &link.path,
                     &origin.copy_source(),
-                    None,
+                    // Its chosen parts (mitcad#3958).
+                    link.parts.as_deref(),
                     Some((component, &tree)),
                     top.as_ref(),
                 )

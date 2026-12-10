@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# Wall boards edge to edge in Place Component (mitcad#3997), in a design
+# (place-edge.json) with a grounded 10 x 2 Heavy board Target (13.8 mm,
+# its front at z = 0, its right side F1:side1 at x = 280) and View > Show
+# > Origins off, with the 3 x 2 Lite board of place-edge-board.json (4 mm,
+# its grid of openGrid Lite, its edge frames at the front) in the test's
+# library.
+#   1. Insert from Library: Place Component starts, Mount Frame Automatic.
+#   2. The pointer on the Target's right side face before a click: the edge's
+#      two cells as zones, the preview on the row under the pointer, cell 1
+#      then cell 2 of 2 as the pointer moves (mitcad#3997).
+#   3. A click on that face: the Lite board beside it by its LeftEdge frame
+#      on the Target's RightEdge, on the row clicked; the edge highlighted,
+#      the origins still hidden. A second click on the same face picks it
+#      again (another cell), never clears it nor takes the edge frame that
+#      lies in the face.
+#   4. Place: a rigid joint, the board where the preview showed it, fronts
+#      flush (its origin at x = 280, z = 0), one undo step; its origin and
+#      mount frames hidden (Show Origins off).
+# Run by tools/ui-place-edge-test.sh (Linux) and
+# tools/ui-macos-place-edge-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+capture-undo-depth start
+
+# 1. Insert from Library: Place Component with Mount Frame Automatic.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Lite board'
+wait-log '^Library browser selected test-edge/board-lite: version '
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-edge/board-lite$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Place Part Lite board from test-edge .*: frames openGrid [(]a grid, fixed[)], .*LeftEdge [(]on a face, fixed[)]'
+wait-log '^Inspect Place Component: place part Lite board: no pick, shown at the origin' 30
+wait-idle
+
+# 2. The pointer over the right side face, first row then second: the
+#    preview follows cell by cell, the zones drawn. The view zoomed out
+#    about the Target's left end first, so that its right end is not under
+#    the command panel.
+wheel-view-point 0,0,0 -3
+wait-idle
+mark
+move-view-point 280,14,-7
+wait-log '^Place Component pointer on edge RightEdge of 2 cells$' 20
+wait-log '^Inspect Place Component: place part Lite board [(]pointer[)]: frame LeftEdge [(]face[)], rigid joint, on Target:1, edge RightEdge, cell 1 of 2; target edge RightEdge highlighted, zones [(]1 of 2 cells, 0 from the frame[)]$' 30
+mark
+move-view-point 280,42,-7
+wait-log '^Inspect Place Component: place part Lite board [(]pointer[)]: frame LeftEdge [(]face[)], rigid joint, on Target:1, edge RightEdge, cell 2 of 2; target edge RightEdge highlighted, zones [(]2 of 2 cells, 1 from the frame[)]$' 30
+expect-undo-depth ${start} 0
+wait-idle
+
+# 3. The Target's right side face clicked: the board beside it, the edge
+#    highlighted; clicked again, still the face and the edge.
+mark
+click-pick 'face F1[.]b0/F1:side1'
+wait-log '^Place Component Place On: 1 face' 20
+wait-log '^Inspect Place Component: place part Lite board: frame LeftEdge [(]face[)], rigid joint, on Target:1, edge RightEdge, cell [12] of 2; target edge RightEdge highlighted, zones [(][12] of 2 cells, [01] from the frame[)]$' 30
+# The preview marker of the first click (a second click on the same
+# place shows the same preview and logs no new marker).
+capture ex '^Preview marker Place Component LeftEdge world ([-0-9.e]+),'
+capture ez '^Preview marker Place Component LeftEdge world [-0-9.e]+,[-0-9.e]+,([-0-9.e]+)'
+expect-near ${ex} 280 0 0.01
+expect-near ${ez} 0 0 0.01
+mark
+click-pick 'face F1[.]b0/F1:side1'
+wait-log '^Place Component Place On: 1 face' 20
+wait-log '^Inspect Place Component: place part Lite board: frame LeftEdge [(]face[)], rigid joint, on Target:1, edge RightEdge, cell [12] of 2; target edge RightEdge highlighted, zones' 30
+expect-no-log '^Inspect Place Component: place part Lite board: frame openGrid|^Inspect Place Component: place part Lite board: no pick'
+expect-no-log '^Inspect Place Component: failed'
+expect-undo-depth ${start} 0
+wait-idle
+
+# 4. Place: a rigid joint on the edge frames, the board at the Target's
+#    right edge, fronts flush.
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Lite board [(]linked[)] from test-edge .* by its frame LeftEdge on Target:1, edge RightEdge, cell [12] of 2: rigid joint .* at [(]280, (14|42), 0[)]' 30
+wait-idle
+expect-model-bodies 2 235200
+expect-undo-depth ${start} 1
+expect-no-log '^Visibility Root/Origin: shown$'
+key Escape
+wait-idle

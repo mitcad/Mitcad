@@ -15,6 +15,8 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-feedback-region-test.sh
+# MITCAD_UI_VISIBLE=1 MITCAD_FEEDBACK_REGION_DUMP=/abs/path/region.png also
+# writes the two region pictures (region.png, region-2.png) to look at.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$here/.." && pwd)
@@ -42,12 +44,30 @@ ui_expect_log ', screenshot private' 'the region screenshot is private'
 ui_expect_log 'Feedback region: canceled (Esc)' 'Esc cancels'
 ui_expect_log 'Feedback region: canceled (a click without a drag)' 'a click without a drag cancels'
 # Device pixel ratio 1 on Xvfb: each picture is as large as its region, from
-# the screen.
+# the screen. On a visible display (MITCAD_UI_VISIBLE=1) the screen's picture
+# may be blank (a compositor, the 3D view drawn by the graphics card) and the
+# picture comes from the window (mitcad#3961); its size is still the region's.
 regions=$(grep -o 'Feedback region: [0-9]*x[0-9]* at ' "$UI_LOG" | sed 's/^Feedback region: //; s/ at $//')
-images=$(grep -o 'Feedback region image: [0-9]*x[0-9]* from the screen$' "$UI_LOG" |
-  sed 's/^Feedback region image: //; s/ from the screen$//')
+if [ "${MITCAD_UI_VISIBLE:-0}" = 1 ]; then
+  source_re='from the \(screen\|window ([^)]*)\)'
+else
+  source_re='from the screen'
+fi
+images=$(grep -o "Feedback region image: [0-9]*x[0-9]* $source_re\$" "$UI_LOG" |
+  sed 's/^Feedback region image: //; s/ from .*$//')
+sources=$(grep -o "Feedback region image: [0-9]*x[0-9]* $source_re\$" "$UI_LOG" |
+  sed 's/^Feedback region image: [0-9]*x[0-9]* //')
 [ "$(wc -l <<< "$regions")" = 2 ] || ui_fail "two regions expected: $regions"
 [ "$regions" = "$images" ] || ui_fail "the pictures ($images) are not the regions' size ($regions)"
-echo "ok   the pictures from the screen at the regions' sizes: $(tr '\n' ' ' <<< "$images")"
+echo "ok   the pictures at the regions' sizes: $(tr '\n' ' ' <<< "$images")($(paste -sd ';' <<< "$sources"))"
+# MITCAD_FEEDBACK_REGION_DUMP=<path.png> (test only, mitcad#3961): the app
+# writes each region's picture there (the second to <path>-2.png), to look at
+# after a visible run. Put it outside build/ui-feedback-region.*, which is
+# removed at the end.
+if [ -n "${MITCAD_FEEDBACK_REGION_DUMP:-}" ]; then
+  written=$(grep -o 'Feedback region image written: .*$' "$UI_LOG" | sed 's/^Feedback region image written: //')
+  [ "$(wc -l <<< "$written")" = 2 ] || ui_fail "two region pictures written expected: $written"
+  echo "ok   the region pictures written: $(tr '\n' ' ' <<< "$written")"
+fi
 ui_expect_log 'TestDriver: done' 'Send Feedback on a Region'
 ui_finish 'UI feedback region'

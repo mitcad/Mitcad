@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.85.0
+  VERSION 0.86.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -474,6 +474,11 @@ if(BUILD_TESTING)
     add_test(NAME repo.ui-test-fail
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-test-fail.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/ui-test-fail-self-test")
+    # The Linux UI test library chooses a toolbar group menu's entry by its
+    # row, a submenu counting as one row (mitcad#4010).
+    add_test(NAME repo.ui-ribbon-menu
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-ribbon-menu.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/ui-ribbon-menu-self-test")
   endif()
 endif()
 

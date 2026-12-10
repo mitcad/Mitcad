@@ -20,6 +20,7 @@
 #include <BRep_Tool.hxx>
 #include <TopExp.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <gp_Pnt.hxx>
 
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/OpeningEdges.hpp"
@@ -674,33 +675,86 @@ bool loftEdgesMeet(const geometry::Shape& body, const std::vector<int>& a, const
   return false;
 }
 
+// The ends of an open sketch curve in its sketch's component (the model's
+// `sketch_curve_ends`); none for a closed curve or one the model cannot
+// give ends of.
+std::vector<gp_Pnt> loftCurveEnds(const SelectionItem& item, const CommandContext& context) {
+  if (item.geometry == QStringLiteral("circle") || item.geometry == QStringLiteral("ellipse")) {
+    return {};
+  }
+  try {
+    const QJsonObject ends = context.queryObject(
+        {{QStringLiteral("query"), QStringLiteral("sketch_curve_ends")}, {QStringLiteral("curve"), item.reference()}});
+    std::vector<gp_Pnt> points;
+    for (const QString& key : {QStringLiteral("start"), QStringLiteral("end")}) {
+      const QJsonArray p = ends.value(key).toArray();
+      if (p.size() != 3) {
+        return {};
+      }
+      points.emplace_back(p.at(0).toDouble(), p.at(1).toDouble(), p.at(2).toDouble());
+    }
+    return points;
+  } catch (const std::exception&) {
+    return {}; // the model's own message comes with the preview
+  }
+}
+
+// Whether ends of two sets of sketch curves meet.
+bool loftCurvesMeet(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b) {
+  return std::any_of(a.begin(), a.end(), [&b](const gp_Pnt& p) {
+    return std::any_of(b.begin(), b.end(), [&p](const gp_Pnt& q) { return p.Distance(q) <= kLoftEdgesMeet; });
+  });
+}
+
 // The sections of the Sections input's picks: each pick a section of its
 // own, but an edge that meets the edges of the section before it, of the
 // same body, joins that section, a chain of the body's edges
-// (`{"type": "edges"}`), as a path's edges make one path.
-QVector<Selection> loftSectionGroups(const Selection& picks, const CommandContext& context) {
+// (`{"type": "edges"}`), as a path's edges make one path. Without `chain`
+// (Chain Selection off, mitcad#4049) a sketch curve takes only itself, so
+// a curve that meets an end of the curves of the section before it, of
+// the same sketch, joins that section likewise: the picked curves of one
+// sketch joined end to end; with it, each curve is a section of its own,
+// which brings the curves joined to it.
+QVector<Selection> loftSectionGroups(const Selection& picks, const CommandContext& context, bool chain = true) {
   QVector<Selection> groups;
   std::shared_ptr<geometry::Shape> shape; // the last section's body, for edges
-  std::vector<int> chain;                 // the last section's edges
+  std::vector<int> edgeChain;             // the last section's edges
+  std::vector<gp_Pnt> curveEnds;          // the ends of the last section's sketch curves
   for (const SelectionItem& item : picks) {
     if (item.kind == SelectKind::Edge && shape && !groups.isEmpty()) {
       const SelectionItem& before = groups.last().last();
       if (before.kind == SelectKind::Edge && before.owner == item.owner && before.occurrence == item.occurrence) {
         const std::vector<int> edges = loftPickedEdges(*shape, item);
-        if (loftEdgesMeet(*shape, chain, edges)) {
+        if (loftEdgesMeet(*shape, edgeChain, edges)) {
           groups.last().append(item);
-          chain.insert(chain.end(), edges.begin(), edges.end());
+          edgeChain.insert(edgeChain.end(), edges.begin(), edges.end());
+          continue;
+        }
+      }
+    }
+    // Chain Selection off: the curve joins the section before it where
+    // they meet (mitcad#4049).
+    std::vector<gp_Pnt> ends;
+    if (!chain && item.kind == SelectKind::SketchCurve) {
+      ends = loftCurveEnds(item, context);
+      if (!groups.isEmpty()) {
+        const SelectionItem& before = groups.last().last();
+        if (before.kind == SelectKind::SketchCurve && before.owner == item.owner &&
+            before.occurrence == item.occurrence && loftCurvesMeet(curveEnds, ends)) {
+          groups.last().append(item);
+          curveEnds.insert(curveEnds.end(), ends.begin(), ends.end());
           continue;
         }
       }
     }
     groups.append(Selection{item});
-    chain.clear();
+    curveEnds = ends;
+    edgeChain.clear();
     shape.reset();
     if (item.kind == SelectKind::Edge) {
       shape = context.bodyShape(item.owner);
       if (shape) {
-        chain = loftPickedEdges(*shape, item);
+        edgeChain = loftPickedEdges(*shape, item);
       }
     }
   }
@@ -838,9 +892,16 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                      })
                      .withFreeEdges()},
                 QObject::tr("Add Rail"), QObject::tr("Rail %1"), 0),
+      // Sections of sketch curves and rails alike (mitcad#4049): off, a
+      // section is the picked curves of one sketch, joined end to end.
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
           .withTooltip(QObject::tr("Also take the curves joined to the selected ones"))
-          .withVisible([](const CommandState& state) { return state.rows(kLoftRails) > 0; }),
+          .withVisible([](const CommandState& state) {
+            const Selection& sections = state.items(QStringLiteral("sections"));
+            return state.rows(kLoftRails) > 0 ||
+                   std::any_of(sections.begin(), sections.end(),
+                               [](const SelectionItem& item) { return item.kind == SelectKind::SketchCurve; });
+          }),
       checkInput(QStringLiteral("closed"), QObject::tr("Closed"), false)
           .withTooltip(QObject::tr("From the last section back to the first")),
       checkInput(QStringLiteral("ruled"), QObject::tr("Ruled"), false)
@@ -858,7 +919,9 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     QJsonArray sections;
     bool curves = false;
     bool profiles = false;
-    for (const Selection& group : loftSectionGroups(state.items(QStringLiteral("sections")), model)) {
+    // One Chain Selection for sections and rails alike (mitcad#4049).
+    const bool chain = state.checked(QStringLiteral("chain"));
+    for (const Selection& group : loftSectionGroups(state.items(QStringLiteral("sections")), model, chain)) {
       const SelectionItem& item = group.first();
       if (item.kind == SelectKind::Edge) {
         // A chain of a body's edges, named and free (mitcad#2395).
@@ -888,12 +951,17 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                                     {QStringLiteral("body"), item.owner},
                                     {QStringLiteral("face"), item.name}});
       } else if (item.kind == SelectKind::SketchCurve) {
-        // A planar or a 3D sketch's curve, its chain the section.
+        // A planar or a 3D sketch's curve, its chain the section; with
+        // Chain Selection off the picked curves alone, joined end to end
+        // (mitcad#4049).
         curves = true;
-        sections.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("curves")},
-                                    {QStringLiteral("sketch"), item.owner},
-                                    {QStringLiteral("curves"), QJsonArray{item.name}},
-                                    {QStringLiteral("chain"), true}});
+        QJsonObject section{{QStringLiteral("type"), QStringLiteral("curves")},
+                            {QStringLiteral("sketch"), item.owner},
+                            {QStringLiteral("curves"), names(group, SelectKind::SketchCurve)}};
+        if (chain) {
+          section.insert(QStringLiteral("chain"), true);
+        }
+        sections.append(section);
       } else {
         // A point at the start or the end (mitcad#2345).
         profiles = true;
@@ -907,7 +975,6 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                             QStringLiteral("sections"));
     }
     QJsonArray rails;
-    const bool chain = state.checked(QStringLiteral("chain"));
     for (int i = 0; i < state.rows(kLoftRails); ++i) {
       const QString key = CommandState::rowKey(kLoftRails, i, QStringLiteral("path"));
       const Selection picked = state.row(kLoftRails, i).items(QStringLiteral("path"));
@@ -974,6 +1041,16 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
       keepPathDirection(rails[i], state, key);
       chain = chain || chained;
     }
+    // One Chain Selection for sections and rails alike (mitcad#4049): a
+    // section of sketch curves tells it where there is one (canEdit takes
+    // only rails that agree), else the rails.
+    for (const QJsonValue& value : feature.value(QStringLiteral("sections")).toArray()) {
+      const QJsonObject section = value.toObject();
+      if (str(section, "type") == QStringLiteral("curves")) {
+        chain = section.value(QStringLiteral("chain")).toBool();
+        break;
+      }
+    }
     state.setChecked(QStringLiteral("chain"), chain);
     state.setChecked(QStringLiteral("closed"), feature.value(QStringLiteral("closed")).toBool());
     state.setChecked(QStringLiteral("ruled"), feature.value(QStringLiteral("ruled")).toBool());
@@ -982,10 +1059,11 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                                            ? QStringLiteral("merge")
                                            : QStringLiteral("keep"));
   };
-  // Sections of one curve each (chained), or profiles, faces and points
-  // that can be shown, and rails of curves or edges chained alike (one
-  // Chain Selection holds them), with end conditions (mitcad#2345) and
-  // without a centre line.
+  // Sections of one curve each (chained), or of curves of one sketch
+  // joined end to end (not chained, mitcad#4049), or profiles, faces and
+  // points that can be shown, and rails of curves or edges, sections and
+  // rails chained alike (one Chain Selection holds them), with end
+  // conditions (mitcad#2345) and without a centre line.
   def.canEdit = [&context](const QJsonObject& feature) {
     if (!feature.value(QStringLiteral("surface")).toBool() || feature.contains(QStringLiteral("centerline"))) {
       return false;
@@ -1005,14 +1083,18 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     }
     const QJsonArray all = feature.value(QStringLiteral("sections")).toArray();
     bool edges = false;
+    bool unchained = false; // sections of picked curves joined end to end
     for (const QJsonValue& value : all) {
       const QJsonObject section = value.toObject();
       const QString type = str(section, "type");
       if (type == QStringLiteral("curves")) {
-        if (section.value(QStringLiteral("curves")).toArray().size() != 1 ||
-            !section.value(QStringLiteral("chain")).toBool()) {
+        const bool chain = section.value(QStringLiteral("chain")).toBool();
+        const auto count = section.value(QStringLiteral("curves")).toArray().size();
+        if (count < 1 || (chain && count != 1) || (chained && *chained != chain)) {
           return false;
         }
+        chained = chain;
+        unchained = unchained || !chain;
       } else if (type == QStringLiteral("point")) {
         if (!isShowable(section.value(QStringLiteral("point")), context)) {
           return false;
@@ -1023,11 +1105,12 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
         return false;
       }
     }
-    if (!edges) {
+    if (!edges && !unchained) {
       return true;
     }
-    // Chains of edges the panel shows as picks that make the same sections
-    // again: no two neighbouring chains of one body that meet.
+    // Chains of edges, and curves joined end to end, the panel shows as
+    // picks that make the same sections again: no two neighbouring chains
+    // of one body, or sections of one sketch, that meet.
     const auto groups = loftSectionItems(feature, context);
     if (!groups) {
       return false;
@@ -1036,12 +1119,15 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     for (const Selection& group : *groups) {
       picks += group;
     }
-    return loftSectionGroups(picks, context).size() == all.size();
+    return loftSectionGroups(picks, context, !unchained).size() == all.size();
   };
-  // The sections, a chain of edges one (mitcad#2395).
+  // The sections, a chain of edges one, curves joined end to end one with
+  // Chain Selection off (mitcad#2395, mitcad#4049).
   def.describe = [](const CommandState& state, const CommandContext& context) {
     return QStringLiteral("Added surface loft through %1 sections")
-        .arg(loftSectionGroups(state.items(QStringLiteral("sections")), context).size());
+        .arg(loftSectionGroups(state.items(QStringLiteral("sections")), context,
+                               state.checked(QStringLiteral("chain")))
+                 .size());
   };
   return def;
 }

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Component colors › None (mitcad#4122, GitHub
+# mitcad/Mitcad#1387), on the design of
+# tools/ui-scripts/browser-component-colors.json: a body in the root, Bolt
+# placed twice (Bolt:1, Bolt:2), Plate:1, the root active.
+#   1. Default: the timeline's bands and the Browser's bars in the
+#      components' colors.
+#   2. None chosen: listed after Custom, the swatches disabled; saved as
+#      "none"; the timeline logs no band color, the Browser no bar color on
+#      any row, at once, without a restart.
+#   3. Restore Defaults of the Display group: Default again, the swatches
+#      enabled, the same colors as in 1 back on the rows and the bands.
+# Preferences is a dialog on Linux (applied with OK).
+wait-idle
+
+# 1. Default: the bands' and the bars' colors.
+capture bolt '^Timeline component colors: Bolt (#[0-9a-f]{6}), Plate #[0-9a-f]{6}$'
+capture plate '^Timeline component colors: Bolt #[0-9a-f]{6}, Plate (#[0-9a-f]{6})$'
+expect-log '^Browser colors: Root #f29e1a, Root/Bodies/[^,]+ #f29e1a, Root/Bolt:1 ${bolt}, Root/Bolt:1/Bodies/[^,]+ ${bolt}, Root/Bolt:2 ${bolt}, Root/Bolt:2/Bodies/[^,]+ ${bolt}, Root/Plate:1 ${plate}, Root/Plate:1/Bodies/[^,]+ ${plate}$'
+expect-no-log '^Browser colors: .* none'
+
+# 2. None in Preferences.
+mark
+command tools.preferences.display
+focus-dialog '^Preferences$'
+wait-idle
+expect-widget-property componentPalette currentText 'Default'
+expect-widget-property componentColor1 enabled true
+qt-choice componentPalette 'None'
+expect-widget-property componentPalette currentText 'None'
+expect-widget-property componentColor1 enabled false
+expect-widget-property componentColor8 enabled false
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+expect-log '^Preferences: component colors none$' 10
+wait-log '^Timeline component colors: Bolt none, Plate none$'
+wait-log '^Browser colors: Root none, Root/Bodies/[^,]+ none, Root/Bolt:1 none, Root/Bolt:1/Bodies/[^,]+ none, Root/Bolt:2 none, Root/Bolt:2/Bodies/[^,]+ none, Root/Plate:1 none, Root/Plate:1/Bodies/[^,]+ none$'
+wait-log '^Timeline feature colors: '
+expect-no-log '^Timeline feature colors: .*#[0-9a-f]{6}'
+wait-idle
+expect-setting appearance/componentPalette none
+screenshot-widget modelBrowserTree '${MITCAD_TEST_WORK}/component-colors-none-browser.png'
+screenshot-widget timelineStrip '${MITCAD_TEST_WORK}/component-colors-none-timeline.png'
+
+# 3. Restore Defaults of the Display group: Default and its colors again.
+mark
+command tools.preferences.display
+focus-dialog '^Preferences$'
+wait-idle
+expect-widget-property componentPalette currentText 'None'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Display)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: display$'
+focus-dialog '^Preferences$'
+wait-idle
+expect-widget-property componentPalette currentText 'Default'
+expect-widget-property componentColor1 enabled true
+key Escape
+focus-main
+wait-log '^Timeline component colors: Bolt ${bolt}, Plate ${plate}$'
+wait-log '^Browser colors: Root #f29e1a, Root/Bodies/[^,]+ #f29e1a, Root/Bolt:1 ${bolt}, Root/Bolt:1/Bodies/[^,]+ ${bolt}, Root/Bolt:2 ${bolt}, Root/Bolt:2/Bodies/[^,]+ ${bolt}, Root/Plate:1 ${plate}, Root/Plate:1/Bodies/[^,]+ ${plate}$'
+wait-idle
+expect-setting appearance/componentPalette default
+expect-never 'Recompute failed|TestDriver: FAIL'

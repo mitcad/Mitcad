@@ -9,6 +9,7 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDir>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -30,6 +31,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QShowEvent>
 #include <QStyle>
 #include <QStyleOption>
 #include <QStyleOptionGroupBox>
@@ -39,6 +42,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "framework/FitToScreen.hpp"
 #include "framework/GlassCard.hpp"
 #include "framework/Icons.hpp"
 #include "framework/NoticeLevel.hpp"
@@ -288,17 +292,6 @@ void clearLayout(QLayout* layout) {
     }
     delete item;
   }
-}
-
-// The dialog as high as its content at its width.
-void fitHeight(QWidget* dialog) {
-  if (dialog->layout() == nullptr) {
-    return;
-  }
-  dialog->layout()->activate();
-  const int width = dialog->width();
-  const int height = std::max(dialog->minimumSizeHint().height(), dialog->heightForWidth(width));
-  dialog->resize(width, height);
 }
 
 // A box of the control radius: a faint fill (the strip that says where the
@@ -558,9 +551,32 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
       m_cloud(std::move(cloud)) {
   const bool region = start == FeedbackStart::Region;
   setObjectName(QStringLiteral("feedbackDialog"));
-  auto* layout = new QVBoxLayout(this);
+  // Everything above Preview… and Cancel in one scrolling body
+  // (mitcad#3968): on a screen too low for the form (a screenshot's crop
+  // view shown, similar reports found) the body scrolls and the buttons
+  // stay in sight below it (fitForm). Where the screen has room it looks
+  // as before: the body's margins and spacing are the form's, and the
+  // scroll bar is not shown.
+  auto* outer = new QVBoxLayout(this);
+  outer->setContentsMargins(0, 0, 0, 0);
+  outer->setSpacing(0);
+  auto* scroll = new FittingScrollArea(this);
+  scroll->setObjectName(QStringLiteral("feedbackBody"));
+  scroll->setWidgetResizable(true);
+  scroll->setFrameShape(QFrame::NoFrame);
+  // Never sideways: fitForm keeps the body's width beside the scroll bar.
+  scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  m_scroll = scroll;
+  m_body = new QWidget;
+  auto* layout = new QVBoxLayout(m_body);
   layout->setContentsMargins(20, 16, 20, 16);
   layout->setSpacing(16);
+  scroll->setWidget(m_body);
+  // The dialog's own background under the form, as without the scroll
+  // area (setWidget turns the filling on).
+  m_body->setAutoFillBackground(false);
+  scroll->viewport()->setAutoFillBackground(false);
+  outer->addWidget(scroll, 1);
 
   // The header: the icon, the title and one line under it.
   auto* header = new QHBoxLayout;
@@ -811,7 +827,7 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
 
   connect(m_screenshot, &QAbstractButton::toggled, this, [this](bool on) {
     m_viewRow->setVisible(on);
-    fitHeight(this);
+    fitForm();
     if (on) {
       TestSync::singleShot(100, this, [this] {
         m_view->logPlace(QStringLiteral("Feedback screenshot"));
@@ -842,7 +858,15 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   // Preview keeps the form open; it closes once the report is sent.
   connect(buttons, &QDialogButtonBox::accepted, this, &FeedbackDialog::preview);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-  layout->addWidget(buttons);
+  // Below the scrolling body, as far from the form above as the form's
+  // spacing (the body's bottom margin) and from the dialog's edges as its
+  // margins.
+  m_buttonRow = new QWidget(this);
+  m_buttonRow->setObjectName(QStringLiteral("feedbackButtons"));
+  auto* buttonLayout = new QVBoxLayout(m_buttonRow);
+  buttonLayout->setContentsMargins(20, 0, 20, 16);
+  buttonLayout->addWidget(buttons);
+  outer->addWidget(m_buttonRow);
   if (region) {
     // A region's report (mitcad#2616): a bug, with the region's screenshot
     // shown, and the description ready for what is wrong there.
@@ -856,7 +880,53 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
     m_summary->setFocus();
   }
   resize(600, 1);
-  fitHeight(this);
+  fitForm();
+}
+
+void FeedbackDialog::fitForm() {
+  if (m_body == nullptr || m_buttonRow == nullptr) {
+    return;
+  }
+  // The layout changes not handled yet (a row just shown or hidden) count.
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+  const int bar = m_scroll->verticalScrollBar()->sizeHint().width();
+  // Twice at most: once more when the body starts or stops scrolling, as
+  // the scroll bar takes its width from the body.
+  for (int pass = 0; pass < 2; ++pass) {
+    const int beside = m_scrolls ? bar : 0;
+    // Never narrower than the body's contents (the kinds' tiles side by
+    // side), the scroll bar beside them while it shows.
+    m_scroll->setMinimumWidth(m_body->minimumSizeHint().width() + beside);
+    m_body->layout()->activate();
+    layout()->activate();
+    const int width = this->width();
+    const int body = std::max(m_body->minimumSizeHint().height(), m_body->heightForWidth(width - beside));
+    const int wanted = body + m_buttonRow->sizeHint().height();
+    fitWindowToSize(this, QSize(width, wanted));
+    const bool scrolls = height() < wanted;
+    if (scrolls == m_scrolls) {
+      break;
+    }
+    m_scrolls = scrolls;
+    qInfo().noquote() << (scrolls ? QStringLiteral("Send Feedback: the form scrolls to fit the screen")
+                                  : QStringLiteral("Send Feedback: the whole form fits the screen"));
+  }
+}
+
+void FeedbackDialog::showEvent(QShowEvent* event) {
+  QDialog::showEvent(event);
+  if (testAttribute(Qt::WA_DontShowOnScreen)) {
+    return;
+  }
+  // The window frame is known once shown (before, room is kept for a
+  // typical one), and on some systems only a moment later.
+  fitForm();
+  keepWindowOnScreen(this);
+  TestSync::singleShot(100, this, [this] {
+    if (isVisible()) {
+      fitForm();
+    }
+  });
 }
 
 void FeedbackDialog::kindChosen(const QString& kind) {
@@ -957,7 +1027,7 @@ void FeedbackDialog::fieldChanged() {
   }
   m_refineNote->hide();
   qInfo().noquote() << QStringLiteral("Feedback: AI note gone after an edit");
-  fitHeight(this);
+  fitForm();
 }
 
 QJsonObject FeedbackDialog::refine(const QJsonObject& arguments, QString* error) {
@@ -976,7 +1046,7 @@ QJsonObject FeedbackDialog::refine(const QJsonObject& arguments, QString* error)
   m_note.fillDone();
   m_aiRefined = true;
   m_refineNote->show();
-  fitHeight(this);
+  fitForm();
   qInfo().noquote() << feedback_refine::filledLine(filled);
   return filled.result();
 }
@@ -1030,7 +1100,7 @@ void FeedbackDialog::setUpCloud(const QString& account) {
     }
   }
   showRoute();
-  fitHeight(this);
+  fitForm();
 }
 
 void FeedbackDialog::setUpTracker() {
@@ -1049,7 +1119,7 @@ void FeedbackDialog::setUpTracker() {
   }
   m_similarAsked.clear();
   showRoute();
-  fitHeight(this);
+  fitForm();
 }
 
 void FeedbackDialog::showAudience() {
@@ -1111,7 +1181,7 @@ void FeedbackDialog::setCloud(FeedbackCloud cloud) {
     // The same route: the strip again with what MitCad Cloud offers now
     // (Sign In… again after a sign-in that did not finish).
     showRoute();
-    fitHeight(this);
+    fitForm();
   }
   const QString now = routeWords();
   if (now == before) {
@@ -1223,7 +1293,7 @@ void FeedbackDialog::showRoute() {
       // In… again.
       qInfo().noquote() << QStringLiteral("Feedback: the sign-in did not finish; the form keeps its draft");
       showRoute();
-      fitHeight(this);
+      fitForm();
     });
   }
   QPushButton* without = nullptr;
@@ -1258,7 +1328,7 @@ void FeedbackDialog::setScreenshot(const QImage& screenshot, bool empty) {
   m_screenshot->setEnabled(!screenshot.isNull());
   m_screenshot->setChecked(!screenshot.isNull() && !empty);
   m_emptyRow->setVisible(empty && m_start == FeedbackStart::Region);
-  fitHeight(this);
+  fitForm();
   if (empty) {
     qInfo().noquote() << QStringLiteral("Feedback screenshot came out empty: not attached, Try Again offered");
   } else {
@@ -1426,7 +1496,7 @@ void FeedbackDialog::showSimilar(const QJsonArray& items) {
     });
   }
   m_similar->setVisible(shown > 0);
-  fitHeight(this);
+  fitForm();
   qInfo().noquote() << QStringLiteral("Feedback similar: %1%2").arg(shown).arg(
       titles.isEmpty() ? QString() : QStringLiteral(": ") + titles.join(QStringLiteral("; ")));
 }

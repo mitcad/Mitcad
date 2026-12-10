@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# Surface Loft's Chain Selection on sections (mitcad#4049), on
+# surface-loft-chain.json (Sketch1 F1: a line from (0, 0) to (40, 0) with
+# a second line joined to its end; Sketch2 F2: a line from (0, 30) to
+# (40, 30)):
+#   1. Surface Loft: the first line of Sketch1 picked; Chain Selection,
+#      shown now that a sketch curve is a section, turned off; the line of
+#      Sketch2 picked. Two sections, and the first is the picked line
+#      alone, not its chain: the surface is one flat face, and the
+#      definition's first section names one curve and is not chained.
+#   2. The loft (Loft1, F3) opens in its panel again with Chain Selection
+#      off and is saved with the same sections.
+# Run by tools/ui-surface-loft-chain-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The first line of Sketch1 (its middle at (20, 0, 0)).
+mark
+command surface.loft
+wait-log '^Command Surface Loft started'
+wait-idle
+click-view-point 20,0,0
+wait-log '^Surface Loft Sections: 1 sketch curve' 20
+expect-no-log ' not taken: '
+wait-idle
+# Chain Selection, on by default, turned off.
+expect-ever '^Panel Surface Loft input chain at ' 20
+mark
+click-logged '^Panel Surface Loft input chain at '
+wait-log '^Surface Loft: Chain Selection = off$' 10
+wait-idle
+# The line of Sketch2 (its middle at (20, 30, 0)).
+mark
+click-view-point 20,30,0
+wait-log '^Surface Loft Sections: 2 sketch curves' 20
+expect-no-log ' not taken: '
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Loft error: '
+mark
+key Return
+wait-log '^Added surface loft through 2 sections' 60
+wait-log '^Timeline Loft1 at ' 30
+wait-idle
+# The picked line alone: one face, a section of one curve without chain.
+capture-model-number faces '{"query":"properties","bodies":["F3.b0"]}' total.faces
+expect-near ${faces} 1 0 0
+expect-model-text '{"query":"feature","uid":"F3"}' def.sections.0.curves '^\["c[0-9]+"\]$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.sections.0.chain '^null$'
+
+# 2. Opened in its panel again: Chain Selection off kept.
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F3 with Surface Loft$'
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Surface Loft error: '
+mark
+key Return
+wait-log '^Edited F3$' 60
+wait-idle
+capture-model-number faces '{"query":"properties","bodies":["F3.b0"]}' total.faces
+expect-near ${faces} 1 0 0
+expect-model-text '{"query":"feature","uid":"F3"}' def.sections.0.curves '^\["c[0-9]+"\]$'
+expect-model-text '{"query":"feature","uid":"F3"}' def.sections.0.chain '^null$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

@@ -947,6 +947,9 @@ impl<'a> SketchEdit<'a> {
         self.def
             .check_values(&|id| params.value(id).unwrap_or(f64::NAN))?;
         if self.solve {
+            // The widths the solve places Fit to Extent copies with
+            // (mitcad#3957).
+            let fitted = super::pattern_fit::fit_widths(&self.def);
             // A drag just solved this very definition with these values
             // and stored its solution (mitcad#679): solving it again gives
             // the same. Derived offsets refit first, which solves anyway,
@@ -964,6 +967,13 @@ impl<'a> SketchEdit<'a> {
                 None => self.settle_offsets().map_err(|e| self.narrowed(e))?,
             };
             solved.store(&mut self.def.entities);
+            // Fit to Extent patterns (mitcad#3957) whose originals the
+            // solve gave another width: synced and solved again.
+            let solved = if fitted.is_empty() {
+                solved
+            } else {
+                self.refit_solved(fitted, solved)?
+            };
             // Guided copies stay within their guide line or arc
             // (mitcad#3525).
             self.check_guides()?;

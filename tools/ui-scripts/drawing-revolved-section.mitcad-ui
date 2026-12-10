@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+# A revolved cross-section made with the Section View tool (mitcad#4013,
+# follow-up of mitcad#3892), on drawing-revolved-section.json: a block
+# 60 x 40 x 30 and its front view (view 1).
+# tools/ui-drawing-revolved-section-test.sh gives the sheet points (mm) from
+# the drawing query: S1 and S2, the ends of an upright line across the
+# block's front at x = 30 (z 5 and z 25).
+#   1. Section View, Placement Revolved: the hint asks for the line's two
+#      clicks; the two clicks make the section at once, no click places it
+#      (no "Drawing placing view"): a cross-section revolved onto its line
+#      on the front view, the sheet drawn with two views. Before the
+#      clicks (mitcad#4032): Cut Offset Section and Angled Section leave
+#      Revolved out of Placement (Removed chosen instead), Straight offers
+#      it again.
+#   2. Undone: the front view alone again.
+# Run by tools/ui-drawing-revolved-section-test.sh.
+set Q '{"query":"drawing","drawing":"D1","geometry":false}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. Section View, Revolved: two clicks on the front view.
+mark
+command drawing.section_view
+wait-log '^Drawing tool: Section View'
+wait-log '^Drawing Section View placements: removed, revolved$'
+wait-idle
+qt-choice drawingOption_placement 'Revolved'
+wait-log '^Drawing option placement: revolved$'
+wait-idle
+
+# Revolved only with a Straight Cut (mitcad#4032): Offset Section and
+# Angled Section take it away from Placement, Removed chosen in its
+# place; Straight offers it again.
+mark
+qt-choice drawingOption_cut 'Offset Section'
+wait-log '^Drawing option cut: offset$'
+wait-log '^Drawing option placement: removed$'
+wait-log '^Drawing Section View placements: removed$'
+wait-idle
+mark
+qt-choice drawingOption_cut 'Angled Section'
+wait-log '^Drawing option cut: angled$'
+wait-log '^Drawing Section View placements: removed$'
+expect-no-log '^Drawing option placement: '
+wait-idle
+mark
+qt-choice drawingOption_cut 'Straight'
+wait-log '^Drawing option cut: straight$'
+wait-log '^Drawing Section View placements: removed, revolved$'
+wait-idle
+qt-choice drawingOption_placement 'Revolved'
+wait-log '^Drawing option placement: revolved$'
+wait-idle
+mark
+drawing-sheet-click ${S1_X} ${S1_Y}
+wait-log '^Drawing point 1 at '
+expect-no-log '^Drawing command: '
+drawing-sheet-click ${S2_X} ${S2_Y}
+wait-log '^Drawing point 2 at '
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"section")(?=.*"placement":"revolved")(?=.*"section_type":"cross_section")(?=.*"parent":1)'
+wait-log '^Drawing sheet drawn: 2 views'
+expect-no-log '^Drawing placing view'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-model-text ${Q} sheets.0.views.1.placement '^"?revolved"?$'
+expect-model-text ${Q} sheets.0.views.1.section_type '^"?cross_section"?$'
+
+# 2. Undone: the front view alone.
+mark
+command edit.undo
+wait-log '^Drawing sheet drawn: 1 views'
+wait-idle

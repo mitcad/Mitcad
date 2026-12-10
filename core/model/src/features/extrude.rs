@@ -37,6 +37,9 @@ use mitcad_vec3::dot;
 // Thin Extrude of a body face or of body edges (mitcad#3535).
 mod thin_source;
 pub use thin_source::WallEdges;
+// Taper Edges: walls of picked profile edges leaned (mitcad#3910).
+mod taper_edges;
+pub use taper_edges::{TaperEdgeSet, TaperEdges};
 
 /// A profile region of a sketch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -335,8 +338,11 @@ pub struct ExtrudeDef<P = ParamId> {
     /// The sketch profiles offset in their sketch plane before the solid
     /// is built (mitcad#3211, [`super::profile_offset`]): outward, or
     /// inward; the sketch keeps its curves. Only with sketch profiles of a
-    /// solid extrusion on a planar sketch (no thin walls, surface, wrap or
-    /// body face). None, or a distance of zero: the profiles as they are.
+    /// solid extrusion on a planar sketch, or a planar `profile_face`
+    /// (mitcad#3903: the face's area offset in its plane before the sweep,
+    /// its holes shrinking outward and growing inward), not with thin
+    /// walls, a surface or wrap. None, or a distance of zero: the profiles
+    /// as they are.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub profile_offset: Option<super::profile_offset::ProfileOffset<P>>,
     /// A profile of sketch curves of one sketch or several instead of
@@ -356,6 +362,12 @@ pub struct ExtrudeDef<P = ParamId> {
     /// counter-clockwise (as thin walls). Only with `surface` and `curves`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub curves_as_drawn: bool,
+    /// Taper Edges (mitcad#3910, [`TaperEdges`]): the walls of picked
+    /// profile edges lean, each set by the side's taper or its own angle,
+    /// the other walls stay straight. None, or None for a side: all of the
+    /// side's walls lean by its taper.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub taper_edges: Option<TaperEdges<P>>,
 }
 
 /// The walls an ordinary cut leaves in a folded sheet's material
@@ -520,6 +532,11 @@ impl<P> ExtrudeDef<P> {
                 .transpose()?,
             profile_curves: self.profile_curves.clone(),
             curves_as_drawn: self.curves_as_drawn,
+            taper_edges: self
+                .taper_edges
+                .as_ref()
+                .map(|edges| edges.map_params(f))
+                .transpose()?,
         })
     }
 
@@ -883,6 +900,16 @@ impl FeatureInfo for ExtrudeDef {
         if let Some(face) = &self.profile_face {
             face.add_references(&mut references);
         }
+        // Taper Edges' body edges (mitcad#3910), of the face's body or of
+        // the body whose edges thin walls follow (mitcad#4001).
+        if let Some(edges) = &self.taper_edges {
+            let body = self
+                .profile_face
+                .as_ref()
+                .map(|f| f.body)
+                .or_else(|| self.wall_edges().map(|e| e.body));
+            edges.add_references(body, &mut references);
+        }
         references
     }
 
@@ -897,13 +924,17 @@ impl FeatureInfo for ExtrudeDef {
         if let Some(edges) = self.wall_edges() {
             thin_source::check_wall_edges(self, ctx, edges)?;
         }
-        // A profile offset (mitcad#3211): sketch profiles of a solid only.
+        // Taper Edges (mitcad#3910).
+        if let Some(edges) = &self.taper_edges {
+            taper_edges::check(self, ctx, edges)?;
+        }
+        // A profile offset (mitcad#3211): sketch profiles of a solid, or
+        // its planar body face (mitcad#3903).
         if self.profile_offset.is_some()
             && (self.thin.is_some()
                 || self.surface
                 || self.wrap.is_some()
-                || self.profile_face.is_some()
-                || self.profiles.is_empty())
+                || (self.profiles.is_empty() && self.profile_face.is_none()))
         {
             return Err(super::profile_offset::SOLID_PROFILES_ONLY.to_owned());
         }
@@ -1626,6 +1657,7 @@ impl ExtrudeDef {
             feature,
             None,
             None,
+            None,
         )
     }
 
@@ -1635,6 +1667,9 @@ impl ExtrudeDef {
     /// `edge_pieces` thin walls along those body edges' curves (mitcad#3535,
     /// model space where the original found them, moved by `placement`
     /// with the frame) instead of the sketch curves `thin.curves` names.
+    /// `taper_picks`: Taper Edges' picks of body edges as the walls' curves
+    /// name them (mitcad#4001, [`taper_edges::body_picks`]) in place of the
+    /// feature's own.
     #[allow(clippy::too_many_arguments)]
     fn tool_with<K: Kernel>(
         &self,
@@ -1646,6 +1681,7 @@ impl ExtrudeDef {
         feature: FeatureUid,
         sheet: Option<Sheet<'_>>,
         edge_pieces: Option<&[crate::sweeps::PathCurve]>,
+        taper_picks: Option<&taper_edges::TaperPicks>,
     ) -> Result<K::Shape, String> {
         let frame = placement.apply_frame(sketch_frame);
         // The sketch normal moved with the profile. A mirror's reflection
@@ -1762,6 +1798,27 @@ impl ExtrudeDef {
             }
         };
 
+        // Body edges' curves (mitcad#3535) where the original found them,
+        // moved with the frame as a sketch's curves are (a pattern's copy,
+        // a mirror's reflection), then chained in the moved frame. (Before
+        // the sides: Taper Edges leans walls of their pieces, mitcad#4001.)
+        let chains = match (edge_pieces, self.wall_curves()) {
+            (Some(pieces), _) => {
+                let moved = pieces
+                    .iter()
+                    .map(|p| crate::sweeps::PathCurve {
+                        name: p.name.clone(),
+                        curve: super::rib::moved_curve(placement, &p.curve),
+                    })
+                    .collect();
+                Some(path::wall_chains(moved, &frame)?)
+            }
+            (None, Some(curves)) => {
+                Some(path::wall_chains(curves.curves_on(ctx, &frame)?, &frame)?)
+            }
+            (None, None) => None,
+        };
+
         let origin: [f64; 3] = std::array::from_fn(|i| frame.origin[i] + start_offset * normal[i]);
         let mut sides = Vec::new();
         // The sides' distances as given (not through all's lengths).
@@ -1850,10 +1907,29 @@ impl ExtrudeDef {
                 }
             };
             let taper = taper.map(|id| ctx.param(id)).transpose()?.unwrap_or(0.0);
+            // Taper Edges (mitcad#3910): only the picked curves' walls; a
+            // thin extrusion of body geometry's picks as its walls' curves
+            // (mitcad#4001).
+            let sets = match taper_picks {
+                Some(picks) => picks[k].as_deref(),
+                None => self.taper_sets(k),
+            };
+            let leaned = match sets {
+                Some(sets) => Some(taper_edges::sketch_walls(
+                    ctx,
+                    sets,
+                    regions,
+                    chains.as_deref().unwrap_or_default(),
+                    feature,
+                    taper,
+                )?),
+                None => None,
+            };
             sides.push(ExtrudeSide {
                 end,
                 taper,
                 thin: if k == 0 { walls.0 } else { walls.1 },
+                walls: leaned,
             });
         }
         // Signed ends that meet or cross leave nothing between them; a
@@ -1898,25 +1974,6 @@ impl ExtrudeDef {
             // A profile of curves' chains (mitcad#3212), where they lie.
             Some(Sheet::Chains(chains)) => Some(path::wall_chains(chains.concat(), &frame)?),
             None => None,
-        };
-        // Body edges' curves (mitcad#3535) where the original found them,
-        // moved with the frame as a sketch's curves are (a pattern's copy,
-        // a mirror's reflection), then chained in the moved frame.
-        let chains = match (edge_pieces, self.wall_curves()) {
-            (Some(pieces), _) => {
-                let moved = pieces
-                    .iter()
-                    .map(|p| crate::sweeps::PathCurve {
-                        name: p.name.clone(),
-                        curve: super::rib::moved_curve(placement, &p.curve),
-                    })
-                    .collect();
-                Some(path::wall_chains(moved, &frame)?)
-            }
-            (None, Some(curves)) => {
-                Some(path::wall_chains(curves.curves_on(ctx, &frame)?, &frame)?)
-            }
-            (None, None) => None,
         };
         let spec = ExtrudeFeatureSpec {
             feature,
@@ -1978,6 +2035,7 @@ impl ExtrudeDef {
                 uid,
                 Some(Sheet::Curves(curves)),
                 None,
+                None,
             )?);
         }
         // A profile of curves of one sketch or several (mitcad#3212): its
@@ -1993,6 +2051,7 @@ impl ExtrudeDef {
                 &Transform::IDENTITY,
                 uid,
                 Some(Sheet::Chains(&chains)),
+                None,
                 None,
             )?);
         }
@@ -2196,17 +2255,26 @@ impl ExtrudeDef {
                 (a, Some(b), t1, t2)
             }
         };
+        // Each side's Taper Edges (mitcad#3910), which go with it.
+        let mut sets1 = self.taper_sets(0);
+        let mut sets2 = if two.is_some() {
+            self.taper_sets(1)
+        } else {
+            None
+        };
         // A side of length zero leaves the other side alone.
         let zero = |side: &FaceSide<'_>| matches!(side, FaceSide::Distance(d) if *d == 0.0);
         if two.as_ref().is_some_and(zero) {
             two = None;
             taper2 = None;
+            sets2 = None;
         } else if zero(&one)
             && let Some(other) = two.take()
         {
             reversed = !reversed;
             one = other;
             taper1 = taper2.take();
+            sets1 = sets2.take();
         }
         if zero(&one) {
             return Err("the two extrude distances must add up to more than zero".to_owned());
@@ -2215,6 +2283,16 @@ impl ExtrudeDef {
             taper1.map(|id| ctx.param(id)).transpose()?.unwrap_or(0.0),
             taper2.map(|id| ctx.param(id)).transpose()?.unwrap_or(0.0),
         );
+        // Only the walls of the picked edges (mitcad#3910).
+        let mut leaned = [None, None];
+        for (k, (sets, taper)) in [(sets1, taper1), (sets2, taper2)].into_iter().enumerate() {
+            if let Some(sets) = sets {
+                leaned[k] = Some(taper_edges::face_walls(
+                    ctx, sets, face.body, &body, &found, feature, taper,
+                )?);
+            }
+        }
+        let [walls1, walls2] = leaned;
         // A direction of its own (mitcad#541), as a unit vector, moved with
         // a pattern's copy.
         let direction = self
@@ -2291,6 +2369,10 @@ impl ExtrudeDef {
         let mut ends = ends.into_iter();
         let side1 = ends.next().expect("side one");
         let side2 = ends.next();
+        // The face grown or shrunk in its plane first (mitcad#3903); the
+        // kernel trims the offset face at a target or To Next's bodies.
+        let profile_offset =
+            super::profile_offset::signed_distance(ctx, self.profile_offset.as_ref())?;
         let spec = FaceExtrudeSpec {
             feature,
             body: &body,
@@ -2303,6 +2385,9 @@ impl ExtrudeDef {
             direction,
             taper1,
             taper2,
+            walls1,
+            walls2,
+            profile_offset,
         };
         ctx.kernel
             .extrude_face(&spec)

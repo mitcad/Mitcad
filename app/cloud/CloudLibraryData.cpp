@@ -142,6 +142,8 @@ QList<Component> readComponents(const QJsonObject& answer) {
     component.licence = str(item, "licence");
     component.tags = strings(item.value(QStringLiteral("tags")));
     component.verified = item.value(QStringLiteral("verified")).toBool();
+    component.previewUrl = str(item, "preview_url");
+    component.rows = item.value(QStringLiteral("rows")).toInt();
     if (!component.library.isEmpty() && !component.key.isEmpty()) {
       components << component;
     }
@@ -188,6 +190,63 @@ QList<Placed> readPlacement(const QJsonObject& answer) {
     }
   }
   return placement;
+}
+
+QList<LibraryVersion> readVersions(const QJsonObject& answer) {
+  QList<LibraryVersion> versions;
+  const QJsonObject library = answer.value(QStringLiteral("library")).toObject();
+  for (const QJsonValue& value : library.value(QStringLiteral("versions")).toArray()) {
+    const QJsonObject item = value.toObject();
+    LibraryVersion version;
+    version.version = str(item, "version");
+    version.state = str(item, "state");
+    version.sizeBytes = static_cast<qint64>(item.value(QStringLiteral("size_bytes")).toDouble());
+    version.components = item.value(QStringLiteral("components")).toInt();
+    const bool approved = version.state.isEmpty() || version.state == QLatin1String("approved");
+    if (!version.version.isEmpty() && approved && !item.value(QStringLiteral("hidden")).toBool()) {
+      versions << version;
+    }
+  }
+  return versions;
+}
+
+QString sizeText(qint64 bytes) {
+  if (bytes < 1000) {
+    return tr("%1 bytes").arg(std::max<qint64>(bytes, 0));
+  }
+  if (bytes < 1000 * 1000) {
+    return tr("%1 kB").arg(qRound(static_cast<double>(bytes) / 1000.0));
+  }
+  return tr("%1 MB").arg(QString::number(static_cast<double>(bytes) / (1000.0 * 1000.0), 'f', 1));
+}
+
+QString previewAddress(const QString& service, const QString& previewUrl) {
+  const QString url = previewUrl.trimmed();
+  if (url.isEmpty()) {
+    return {};
+  }
+  if (url.startsWith(QLatin1String("https://")) || url.startsWith(QLatin1String("http://"))) {
+    return url;
+  }
+  QString base = service.trimmed();
+  while (base.endsWith(QLatin1Char('/'))) {
+    base.chop(1);
+  }
+  // The service's address may name a path of its own; the preview's path
+  // is from the host's root.
+  const int scheme = static_cast<int>(base.indexOf(QStringLiteral("://")));
+  const int path = scheme < 0 ? -1 : static_cast<int>(base.indexOf(QLatin1Char('/'), scheme + 3));
+  if (path >= 0 && url.startsWith(QLatin1Char('/'))) {
+    base = base.left(path);
+  }
+  return url.startsWith(QLatin1Char('/')) ? base + url : base + QLatin1Char('/') + url;
+}
+
+QString previewPath(const QString& folder, const QString& service, const QString& library, const QString& version,
+                    const QString& component) {
+  const QByteArray text = QStringList{service, library, version, component}.join(QLatin1Char('\n')).toUtf8();
+  const QString key = QString::fromLatin1(QCryptographicHash::hash(text, QCryptographicHash::Sha1).toHex());
+  return QDir(folder).filePath(QStringLiteral("library-previews/%1.png").arg(key));
 }
 
 bool placementChangesPlaces(const QList<Placed>& placement) {

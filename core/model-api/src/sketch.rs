@@ -23,7 +23,8 @@ use mitcad_model::sketch::inputs::{DrawnInputs, InputPoints};
 use mitcad_model::sketch::modify::{DragTarget, Item, Map2, point_input};
 use mitcad_model::sketch::offset::derived_entities;
 use mitcad_model::sketch::pattern::{
-    CircularOptions, PatternChange, PatternGuide, PatternKind, RectangularOptions, SizeIncrement,
+    CircularOptions, PatternChange, PatternDistance, PatternGuide, PatternKind, RectangularOptions,
+    SizeIncrement,
 };
 use mitcad_model::sketch::regions::Region;
 use mitcad_model::sketch::scale::{ScaleDimensions, ScaleMap};
@@ -528,6 +529,15 @@ named_enum! {
             /// false: every result an ordinary curve.
             #[serde(default)]
             keep_construction: bool,
+            /// Constrain to Source (mitcad#3860): true (default) keeps the
+            /// curves an offset of the source; false makes the same curves
+            /// plain, freely editable sketch geometry in the same step.
+            #[serde(default = "yes")]
+            constrained: bool,
+            /// Geometry Type: Construction (mitcad#3860): the curves made
+            /// are construction geometry; false (default) Normal.
+            #[serde(default)]
+            construction: bool,
         },
         "sketch.mirror" => Mirror {
             sketch: FeatureUid,
@@ -572,6 +582,12 @@ named_enum! {
             guide: Option<PatternGuide>,
             #[serde(default)]
             size_increment: Option<SizeIncrement<ValueInput>>,
+            // Per direction: Spacing, Extent or Fit to Extent, and the
+            // Minimum Gaps of Fit to Extent (mitcad#3957).
+            #[serde(default)]
+            distance_type: [PatternDistance; 2],
+            #[serde(default)]
+            gap: Option<[ValueInput; 2]>,
         },
         // Sketch patterns and offsets edited afterwards (P4).
         "sketch.edit_pattern" => EditPattern {
@@ -607,6 +623,12 @@ named_enum! {
             guide: Option<Option<PatternGuide>>,
             #[serde(default, deserialize_with = "crate::annotations::present")]
             size_increment: Option<Option<SizeIncrement<ValueInput>>>,
+            // A rectangular pattern's Distance Types and Minimum Gaps
+            // (mitcad#3957).
+            #[serde(default)]
+            distance_type: Option<[PatternDistance; 2]>,
+            #[serde(default)]
+            gap: Option<[ValueInput; 2]>,
         },
         "sketch.edit_offset" => EditOffset {
             sketch: FeatureUid,
@@ -4935,30 +4957,48 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     direction,
                     distance2,
                     keep_construction,
+                    constrained,
+                    construction,
                     ..
                 } => {
                     // Both sides at once (mitcad#3215), the sources'
-                    // construction mode kept when asked (mitcad#3835).
+                    // construction mode kept when asked (mitcad#3835);
+                    // construction geometry, and unlinked from the source
+                    // in the same step (mitcad#3860).
                     let round = corners.round();
                     let keep = keep_construction;
-                    let made = match (direction, &distance2) {
+                    let (ids, made) = match (direction, &distance2) {
                         (OffsetDirection::OneSide, None) => {
-                            edit.offset_cornered_keeping(&curves, &distance, round, keep)?
-                                .1
+                            let (id, made) = edit.offset_cornered_as(
+                                &curves,
+                                &distance,
+                                round,
+                                keep,
+                                construction,
+                            )?;
+                            (vec![id], made)
                         }
                         (OffsetDirection::TwoSides, Some(d2)) => {
-                            edit.offset_both_sides_keeping(
+                            let (ids, made) = edit.offset_both_sides_as(
                                 &curves,
                                 &distance,
                                 Some(d2),
                                 round,
                                 keep,
-                            )?
-                            .1
+                                construction,
+                            )?;
+                            (ids.to_vec(), made)
                         }
                         (OffsetDirection::Symmetric, None) => {
-                            edit.offset_both_sides_keeping(&curves, &distance, None, round, keep)?
-                                .1
+                            let (ids, made) = edit.offset_both_sides_as(
+                                &curves,
+                                &distance,
+                                None,
+                                round,
+                                keep,
+                                construction,
+                            )?;
+                            (ids.to_vec(), made)
                         }
                         (OffsetDirection::TwoSides, None) => {
                             return Err(
@@ -4970,6 +5010,9 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                                 .to_owned());
                         }
                     };
+                    if !constrained {
+                        edit.unlink_new_offsets(&ids)?;
+                    }
                     *made_ref = curve_list(made);
                 }
                 C::Mirror { entities, axis, .. } => {
@@ -5019,11 +5062,15 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     symmetric,
                     guide,
                     size_increment,
+                    distance_type,
+                    gap,
                     ..
                 } => {
                     let options = RectangularOptions {
                         guide,
                         size_increment: size_increment.as_ref().map(|s| (s.dimension, &s.step)),
+                        distance_type,
+                        gap: gap.as_ref().map(|[a, b]| [a, b]),
                     };
                     let id = edit.rectangular_pattern_with(
                         &entities,
@@ -5050,6 +5097,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     radial_spacing,
                     guide,
                     size_increment,
+                    distance_type,
+                    gap,
                     ..
                 } => {
                     let held = center.as_ref().is_some_and(written_as_text);
@@ -5071,6 +5120,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         radial_spacing,
                         guide,
                         size_increment,
+                        distance_type,
+                        gap,
                     };
                     edit.edit_pattern(pattern, &change)?;
                     if held {
@@ -6366,6 +6417,7 @@ mod notice_tests {
             helpers: Vec::new(),
             derived: false,
             round: false,
+            sharp: false,
             shifts: Vec::new(),
             pair: None,
             symmetric: false,

@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the construction points UI test (mitcad#3999; tools/ui-construct-points-test.sh, tools/ui-windows-construct-points-test.ps1): a 60 x 40 x 20 box on XY at the origin (F1, its body F1.b0, its top face F1:top at z = 20); a cylinder of diameter 20 and height 30 about (100, 0) (F2, F2.b0, its side F2:side0); Plane1 (F3), a construction plane 30 below XY, under the bodies; CoordinateSystem1 (F4) at (10, 20, 30) turned 90 degrees about Z and moved 4 along its Z (its X along +Y, its Y along -X, its origin at z = 34). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 60, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [100, 0], "diameter": 20,
+    "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": -30}}},
+  {"cmd": "add_feature", "def": {"type": "coordinate_system", "origin": {"point": [10, 20, 30]},
+    "angle": "90 deg", "offset": 4}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"query": {"query": "datum", "uid": "F3"}, "result": {"normal": [0, 0, 1]}}},
+  {"expect": {"query": {"query": "datum", "uid": "F4"}, "result": {"x_axis": [0, 1, 0], "y_axis": [-1, 0, 0]}}}
+]

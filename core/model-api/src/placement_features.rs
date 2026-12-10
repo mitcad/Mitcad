@@ -85,7 +85,12 @@ fn matches(a: &Assembly, entry: &FeatureEntry, pick: &Pick) -> bool {
         FeatureDef::Move(m) => pick.body.is_some_and(|body| m.bodies.contains(&body)),
         FeatureDef::MoveOccurrence(m) => m.occurrences.iter().any(places),
         FeatureDef::CapturePosition(c) => c.positions.iter().any(|p| places(&p.occurrence)),
-        FeatureDef::RigidGroup(g) => g.occurrences.iter().any(places),
+        // A member by its path, through Flexible placements too
+        // (mitcad#4009).
+        FeatureDef::RigidGroup(g) => g
+            .occurrences
+            .iter()
+            .any(|member| reaches(a, component, path, &member.0, false)),
         FeatureDef::Joint(j) => [&j.a, &j.b]
             .into_iter()
             .any(|side| side_uses(side, pick, &uses)),

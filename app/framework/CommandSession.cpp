@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <set>
 #include <string>
 #include <memory>
@@ -22,6 +23,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QPointF>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSet>
@@ -401,9 +403,15 @@ CommandSession::CommandSession(const CommandDef& def, CommandHost& host, const Q
     connect(&m_host.viewer(), &OcctViewer::pointerLeft, this, [this] { pointerMoved(std::nullopt); });
     connect(&m_host.viewer(), &OcctViewer::clickedAt, this, &CommandSession::clickedAt, Qt::QueuedConnection);
   }
+  // A left drag on a plane of the command's own (CommandDef::dragPlane,
+  // mitcad#3997).
+  hookPlaneDrag();
 }
 
 CommandSession::~CommandSession() {
+  if (m_planeDragViewer) {
+    m_planeDragViewer->clearPlaneDrag(this); // a drag held is dropped untold
+  }
   if (m_proxyShown && m_proxyViewer) {
     // Gone without finishing (the window closes): no proxy stays drawn.
     m_proxyViewer->setProvisional(nullptr, {});
@@ -1567,6 +1575,20 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
           if (slot && slot->def->onButton) {
             qDebug().noquote() << QStringLiteral("%1: %2 button").arg(m_def.name, slot->def->label);
             slot->def->onButton(scopeOf(*slot), m_host);
+          } else if (slot && slot->def->onButtonEdit) {
+            // A button that fills in fields: the values it typed are
+            // evaluated as typed ones are, and shown.
+            qDebug().noquote() << QStringLiteral("%1: %2 button").arg(m_def.name, slot->def->label);
+            slot->def->onButtonEdit(m_state, m_host);
+            for (const Slot& other : slotsOf(true)) {
+              if (other.def->type == InputDef::Type::Value) {
+                evaluate(other.key);
+              }
+            }
+            if (m_presenter) {
+              m_presenter->refresh(m_state);
+            }
+            inputsChanged();
           }
         },
         false);
@@ -1703,7 +1725,7 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
   }
   bool handles = static_cast<bool>(m_def.previewMarkers) || static_cast<bool>(m_def.previewMarkersIn) ||
                  static_cast<bool>(m_def.viewLines) || static_cast<bool>(m_def.pickMarkers) ||
-                 static_cast<bool>(m_def.hoverMarker);
+                 static_cast<bool>(m_def.hoverMarker) || static_cast<bool>(m_def.viewZones);
   for (const Slot& slot : slotsOf(false)) {
     handles = handles || static_cast<bool>(slot.def->manipulator) || static_cast<bool>(slot.def->manipulators) ||
               static_cast<bool>(slot.def->previewManipulator) || static_cast<bool>(slot.def->toggles);
@@ -2082,7 +2104,7 @@ void CommandSession::applyPickFilter(const InputDef* input) {
   // a Fillet edge clicked meanwhile was lost without a word). Not a click
   // a command takes on its plane or sketch at once.
   viewer.setKeepsBusyClicks(input->type == InputDef::Type::Selection && !m_def.sketchCommand &&
-                            !m_def.cursorPlane && !m_def.sketchPointer.event);
+                            !(m_def.cursorPlane && m_def.cursorPlaneClicked) && !m_def.sketchPointer.event);
   if (scope == nullptr) {
     viewer.setPickFilter(kinds, [this, input](const SelectionItem& item) {
       return acceptsNow(input, item) && isReferable(item);
@@ -3174,6 +3196,7 @@ void CommandSession::updateManipulators() {
     }
   }
   m_manipulators->setHandles(std::move(handles));
+  updateViewZones(); // the command's lines in colours of their own (mitcad#3997)
 }
 
 bool CommandSession::fieldTakesKeyboard(const QString& key) const {
@@ -6833,6 +6856,12 @@ bool CommandSession::askBeforeComponent(const Built& built, bool& done) {
         makes = true;
         request.kind = ComponentRequest::Kind::FromBodies;
         request.bodies = command.value(QStringLiteral("bodies")).toArray();
+      } else if (name == QStringLiteral("clone_body")) {
+        // Clone Body (mitcad#3834) makes a component in the active one,
+        // where its body is: asked as New Component is, so that Continue
+        // as Is keeps the source's features where they are.
+        makes = true;
+        request.kind = ComponentRequest::Kind::NewComponent;
       }
     }
   } else {

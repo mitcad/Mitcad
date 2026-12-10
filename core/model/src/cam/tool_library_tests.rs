@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: MIT
+
+use serde_json::{Value, json};
+
+use super::*;
+use mitcad_model_testkit::temp::{remove_temp, unique_temp_dir};
+
+fn tool(extra: Value) -> CamTool {
+    let mut value = json!({
+        "number": 3, "name": "10 mm flat", "shape": {"kind": "flat"}, "diameter": 10,
+        "flute_length": 22, "length": 35
+    });
+    for (k, v) in extra.as_object().unwrap() {
+        value[k] = v.clone();
+    }
+    serde_json::from_value(value).expect("a tool")
+}
+
+fn library_tool(version: u32, extra: Value) -> LibraryTool {
+    LibraryTool {
+        id: "t-abc123".to_owned(),
+        version,
+        tool: as_library_tool(&tool(extra)),
+    }
+}
+
+/// A crib entry from version 1 of the library tool, with `extra` values and
+/// `own` fields.
+fn entry(own: &[&str], extra: Value) -> CamTool {
+    let t = crib_entry(&library_tool(1, json!({})), CamLibrary::User, "shop", 3);
+    let mut v = serde_json::to_value(&t).unwrap();
+    for (k, x) in extra.as_object().unwrap() {
+        v[k] = x.clone();
+    }
+    let mut t: CamTool = serde_json::from_value(v).unwrap();
+    t.own = own.iter().map(|s| (*s).to_owned()).collect();
+    t
+}
+
+#[test]
+fn ids_are_new_each_time_and_well_formed() {
+    let a = new_tool_id();
+    let b = new_tool_id();
+    assert_ne!(a, b);
+    assert!(valid_tool_id(&a) && a.len() == 14, "{a}");
+    assert!(!valid_tool_id("x-1") && !valid_tool_id("t-") && !valid_tool_id("t-a b"));
+}
+
+#[test]
+fn a_crib_entry_names_its_library_tool() {
+    let t = crib_entry(&library_tool(4, json!({})), CamLibrary::Project, "shop", 9);
+    assert_eq!(t.number, 9);
+    assert_eq!(
+        t.source,
+        Some(ToolSource {
+            library: "project".into(),
+            file: "shop".into(),
+            tool: "t-abc123".into(),
+            version: 4
+        })
+    );
+    let (status, changes) = crib_status(&t, Some(&library_tool(4, json!({}))));
+    assert_eq!((status, changes.len()), (CribStatus::UpToDate, 0));
+    assert_eq!(crib_status(&t, None).0, CribStatus::LibraryToolGone);
+    assert_eq!(crib_status(&tool(json!({})), None).0, CribStatus::CribOnly);
+}
+
+/// A changed library tool marks the entry; an update copies what the entry
+/// does not keep, takes away what the library has not got, and leaves the
+/// number and own fields.
+#[test]
+fn an_update_copies_all_but_the_entrys_own_fields() {
+    let e = entry(
+        &["length"],
+        json!({"length": 40, "neck": {"diameter": 8, "length": 5}}),
+    );
+    let lib = library_tool(2, json!({"diameter": 12, "length": 50, "flutes": 3}));
+    let (status, changes) = crib_status(&e, Some(&lib));
+    assert_eq!(status, CribStatus::LibraryChanged);
+    let fields: Vec<(&str, bool)> = changes.iter().map(|c| (c.field.as_str(), c.own)).collect();
+    assert_eq!(
+        fields,
+        [
+            ("diameter", false),
+            ("flutes", false),
+            ("neck", false),
+            ("length", true)
+        ]
+    );
+    let up = updated_entry(&e, &lib).unwrap();
+    assert_eq!(
+        (up.number, up.diameter, up.flutes, up.length),
+        (3, 12.0, 3, 40.0)
+    );
+    assert_eq!(up.neck, None);
+    assert_eq!(up.own, ["length"]);
+    assert_eq!(up.source.as_ref().unwrap().version, 2);
+    // Only own differences left: up to date.
+    assert_eq!(crib_status(&up, Some(&lib)).0, CribStatus::UpToDate);
+}
+
+/// What an edit changed becomes the entry's own, unless it is the
+/// library's value again; the rest keeps what it was.
+#[test]
+fn an_edit_makes_the_fields_it_changed_own() {
+    let lib = library_tool(1, json!({}));
+    let previous = entry(&["holder"], json!({"holder": "ER32"}));
+    // The editor sends no source.
+    let edited = tool(json!({"holder": "ER32", "length": 45}));
+    let out = edited_entry(&previous, edited, Some(&lib));
+    assert_eq!(out.own, ["holder", "length"]);
+    assert_eq!(out.source, previous.source);
+    // The stick-out typed back to the library's: no longer own.
+    let mut back = out.clone();
+    back.length = 35.0;
+    let out = edited_entry(&out, back, Some(&lib));
+    assert_eq!(out.own, ["holder"]);
+    // A tool of the machine only stays one.
+    let plain = edited_entry(&tool(json!({})), tool(json!({"length": 50})), None);
+    assert!(plain.source.is_none() && plain.own.is_empty());
+}
+
+#[test]
+fn a_field_goes_back_to_the_library() {
+    let lib = library_tool(3, json!({"diameter": 12}));
+    let e = entry(
+        &["length", "holder"],
+        json!({"length": 40, "holder": "ER32"}),
+    );
+    let out = entry_back_to_library(&e, &lib, "length").unwrap();
+    assert_eq!(out.length, 35.0);
+    assert_eq!(out.own, ["holder"]);
+    // Nothing else follows the library by it.
+    assert_eq!(out.diameter, 10.0);
+    assert_eq!(out.holder.as_deref(), Some("ER32"));
+    assert!(entry_back_to_library(&e, &lib, "number").is_err());
+}
+
+#[test]
+fn own_names_only_tool_fields() {
+    let mut t = tool(json!({}));
+    t.own = vec!["number".into()];
+    assert!(t.check().unwrap_err().contains("no tool field"));
+    t.own = vec!["length".into()];
+    assert!(t.check().is_ok());
+}
+
+/// A save names the version it read: one made elsewhere refuses it.
+#[test]
+fn a_library_file_refuses_a_save_over_another() {
+    let dir = unique_temp_dir("tool-library-file");
+    let tools = vec![library_tool(1, json!({}))];
+    let (path, v) = write_tool_library(&dir, "shop", "Shop library", &tools, Some(0)).unwrap();
+    assert_eq!(v, 1);
+    assert!(
+        write_tool_library(&dir, "shop", "Shop library", &tools, Some(0))
+            .unwrap_err()
+            .contains("exists already")
+    );
+    assert_eq!(
+        write_tool_library(&dir, "shop", "Shop", &tools, Some(1))
+            .unwrap()
+            .1,
+        2
+    );
+    let stale = write_tool_library(&dir, "shop", "Shop", &tools, Some(1)).unwrap_err();
+    assert!(
+        stale.contains("changed elsewhere") && stale.contains("version 2"),
+        "{stale}"
+    );
+    let (found, problems) = read_tool_libraries(CamLibrary::User, &dir);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(found[0].name, "Shop");
+    assert_eq!(found[0].version, 2);
+    assert_eq!(found[0].path, path);
+    // Two tools of one id are refused, a lathe tool too.
+    let twice = vec![library_tool(1, json!({})), library_tool(1, json!({}))];
+    assert!(write_tool_library(&dir, "x", "X", &twice, None).is_err());
+    let lathe = vec![LibraryTool {
+        id: "t-1".into(),
+        version: 1,
+        tool: serde_json::from_value(json!({"number": 0, "shape": {"kind": "turning"},
+            "diameter": 20, "flute_length": 4, "length": 30}))
+        .unwrap(),
+    }];
+    assert!(
+        write_tool_library(&dir, "x", "X", &lathe, None)
+            .unwrap_err()
+            .contains("milling tools only")
+    );
+    remove_tool_library(&dir, "shop").unwrap();
+    assert!(remove_tool_library(&dir, "shop").is_err());
+    remove_temp(&dir);
+}
+
+/// A library tool without speeds and feeds or a holder leaves the crib's:
+/// no change shown, none made by an update; one with them is followed.
+#[test]
+fn a_library_tool_without_machine_defaults_leaves_the_cribs() {
+    let e = entry(
+        &[],
+        json!({"holder": "ER32", "cutting": {"spindle_rpm": 9000, "feed": 900, "plunge_feed": 300}}),
+    );
+    let lib = library_tool(2, json!({}));
+    assert_eq!(crib_status(&e, Some(&lib)).0, CribStatus::UpToDate);
+    let changed = library_tool(3, json!({"diameter": 11}));
+    let up = updated_entry(&e, &changed).unwrap();
+    assert_eq!(up.holder.as_deref(), Some("ER32"));
+    assert!(up.cutting.is_some());
+    assert_eq!(up.diameter, 11.0);
+    let with = library_tool(4, json!({"holder": "BT40 ER32"}));
+    let (status, changes) = crib_status(&e, Some(&with));
+    assert_eq!(status, CribStatus::LibraryChanged);
+    assert_eq!(changes[0].field, "holder");
+}
+
+#[test]
+fn the_same_tool_in_two_cribs_makes_one_library_tool() {
+    // Within a thousandth: the same tool; another diameter is not.
+    let a = tool(json!({"holder": "ER32", "length": 35}));
+    let b = tool(json!({"diameter": 10.0004, "holder": "ER32", "length": 40, "name": "ten"}));
+    let c = tool(json!({"holder": "ER25", "name": "ten"}));
+    assert_eq!(same_tool_key(&a), same_tool_key(&b));
+    assert_ne!(
+        same_tool_key(&a),
+        same_tool_key(&tool(json!({"diameter": 10.01})))
+    );
+    // The name most of them have; the holder they do not share is left to
+    // each crib, the first one's stick-out kept.
+    let made = group_library_tool(&[&a, &b, &c]);
+    assert_eq!(made.name, "ten");
+    assert_eq!(made.holder, None);
+    assert_eq!(made.length, 35.0);
+    assert_eq!(made.number, 0);
+    let shared = group_library_tool(&[&a, &b]);
+    assert_eq!(shared.holder.as_deref(), Some("ER32"));
+    // Linked: the values as they were, the differences its own.
+    let lib = LibraryTool {
+        id: "t-1".to_owned(),
+        version: 1,
+        tool: shared,
+    };
+    let linked = linked_entry(&b, &lib, CamLibrary::User, "shop");
+    assert_eq!(linked.own, vec!["name", "diameter", "length"]);
+    assert_eq!(linked.length, 40.0);
+    assert_eq!(linked.source.as_ref().map(|s| s.tool.as_str()), Some("t-1"));
+}

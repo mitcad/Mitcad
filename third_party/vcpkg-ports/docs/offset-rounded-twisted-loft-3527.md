@@ -18,8 +18,10 @@ open failed). Back to the [port's README](../README.md).
 - Round 2: with the bottom rim rounded too (the reported design) the wall
   is built at 2 mm (the rim's own radius) and 3 mm, and the same cup
   neither turned nor scaled at 1 and 2 mm; see *Round 2*. A wall thinner
-  than the rim's rounding on the twisted cup is still invalid; see *What
-  it does not do*.
+  than the rim's rounding on the twisted cup is invalid where the split
+  also cuts edges at their curves' creases, valid where it splits the
+  surfaces alone (MitCad's Shell since mitcad#3984); see *What it does not
+  do*.
 
 ## The case
 
@@ -212,11 +214,21 @@ at vprops' default precision. 2415, 2433-rounded-top-open and
 ## What it does not do
 
 The twisted cup with its rim rounded, at a wall thinner than the rim's
-rounding (1 mm, where nothing vanishes): the offsets of the two pieces the
-rim's rounding is split into at its crease meet in a cluster of tiny edges
-(a dozen edges within 0.5 mm of one point, the side rounding's edge to the
-rim there cut into as many pieces), and the wall is invalid (two faces
-whose wires do not close). The straight cup builds at 1 mm.
+rounding (1 mm, where nothing vanishes), split with
+`ShapeUpgrade_ShapeDivideContinuity`'s default criteria: the offsets of
+the two pieces the rim's rounding is split into at its crease meet in a
+cluster of tiny edges, and the wall is invalid (two faces whose wires do
+not close). The cluster is the split's own (mitcad#3984): the rounded
+body has 60 edges, none under 0.05 mm; split with its curves at C1 too it
+has 79, the edge between each piece and the side's rounding cut at its
+curves' C0 knots into nine pieces each half the last (0.3 mm down to
+5e-6). Split at the surfaces' creases alone (curve criteria C0, as
+MitCad's Shell splits since mitcad#3984: 63 edges) the wall is valid at
+1, 1.5, 2 and 3 mm (26187.5, 38940.7, 51468.9 and 75838.7 mm3 measured on
+a copy split where it is not C2; integrated whole the 1 mm wall reads
+26170.4 at vprops' default precision and 26298.7 at 1e-9; lab case
+3984-twisted-cup-thin-wall); this patch needs no change for it. The
+straight cup builds at 1 mm either way.
 
 ## Reports and tests
 

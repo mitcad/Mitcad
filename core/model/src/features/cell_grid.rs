@@ -338,6 +338,7 @@ impl Sweep {
             end: SideEnd::Distance(self.depth),
             taper: 0.0,
             thin: None,
+            walls: None,
         };
         ExtrudeFeatureSpec {
             feature: self.feature,

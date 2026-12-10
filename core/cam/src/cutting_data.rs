@@ -1,0 +1,857 @@
+// SPDX-License-Identifier: MIT
+//! The speeds and feeds calculator (docs/cam.md, "Speeds and feeds
+//! calculator"): conservative starting values (spindle speed, feed, plunge
+//! feed, and where the cut has them a stepdown and a stepover) for a tool
+//! cutting a work material on a machine, wet (flood or mist).
+//!
+//! The relations are the textbook milling ones: n = Vc x 1000 / (pi D),
+//! vf = fz x z x n, the radial chip thinning of a light stepover
+//! hex / fz = 2 sqrt(ae/D - (ae/D)^2), the mean chip thickness
+//! hm = fz (2 ae/D) / phi with phi = acos(1 - 2 ae/D), the specific
+//! cutting force kc = kc1.1 x hm^-mc and the power
+//! Pc = ae ap vf kc / (60e6 x 0.8); a drill's Pc = f vc D kc / 240e3.
+//! Every number in the table is MitCad's own conservative starting value,
+//! at the low side of what public machining handbooks print for the
+//! material; no vendor or other program's table was copied.
+//!
+//! Nothing here is stored or read by an operation: the model writes what
+//! the user accepts into the tool or the operation, so a program never
+//! changes when this table does.
+
+use serde::{Deserialize, Serialize};
+use std::f64::consts::PI;
+
+/// A work material of the table, as a file writes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkMaterial {
+    #[serde(rename = "steel_1040")]
+    Steel1040,
+    #[serde(rename = "steel_4140")]
+    Steel4140,
+    #[serde(rename = "stainless_304")]
+    Stainless304,
+    #[serde(rename = "stainless_316")]
+    Stainless316,
+    #[serde(rename = "aluminium_6061")]
+    Aluminium6061,
+    #[serde(rename = "aluminium_7075")]
+    Aluminium7075,
+    Plastic,
+    Softwood,
+    Hardwood,
+    Mdf,
+    Plywood,
+}
+
+impl WorkMaterial {
+    pub const ALL: [WorkMaterial; 11] = [
+        WorkMaterial::Steel1040,
+        WorkMaterial::Steel4140,
+        WorkMaterial::Stainless304,
+        WorkMaterial::Stainless316,
+        WorkMaterial::Aluminium6061,
+        WorkMaterial::Aluminium7075,
+        WorkMaterial::Plastic,
+        WorkMaterial::Softwood,
+        WorkMaterial::Hardwood,
+        WorkMaterial::Mdf,
+        WorkMaterial::Plywood,
+    ];
+
+    /// The word a file writes (`steel_4140`).
+    pub fn word(self) -> &'static str {
+        match self {
+            WorkMaterial::Steel1040 => "steel_1040",
+            WorkMaterial::Steel4140 => "steel_4140",
+            WorkMaterial::Stainless304 => "stainless_304",
+            WorkMaterial::Stainless316 => "stainless_316",
+            WorkMaterial::Aluminium6061 => "aluminium_6061",
+            WorkMaterial::Aluminium7075 => "aluminium_7075",
+            WorkMaterial::Plastic => "plastic",
+            WorkMaterial::Softwood => "softwood",
+            WorkMaterial::Hardwood => "hardwood",
+            WorkMaterial::Mdf => "mdf",
+            WorkMaterial::Plywood => "plywood",
+        }
+    }
+
+    pub fn from_word(word: &str) -> Option<WorkMaterial> {
+        WorkMaterial::ALL.into_iter().find(|m| m.word() == word)
+    }
+
+    /// The name people read ("Alloy steel 4140").
+    pub fn label(self) -> &'static str {
+        match self {
+            WorkMaterial::Steel1040 => "Mild steel 1040",
+            WorkMaterial::Steel4140 => "Alloy steel 4140",
+            WorkMaterial::Stainless304 => "Stainless 304",
+            WorkMaterial::Stainless316 => "Stainless 316",
+            WorkMaterial::Aluminium6061 => "Aluminum 6061",
+            WorkMaterial::Aluminium7075 => "Aluminum 7075",
+            WorkMaterial::Plastic => "Plastic (POM, nylon, PE)",
+            WorkMaterial::Softwood => "Softwood",
+            WorkMaterial::Hardwood => "Hardwood",
+            WorkMaterial::Mdf => "MDF",
+            WorkMaterial::Plywood => "Plywood",
+        }
+    }
+
+    /// Wood and wood boards: chip loads by the router curve.
+    pub fn wood(self) -> bool {
+        matches!(
+            self,
+            WorkMaterial::Softwood
+                | WorkMaterial::Hardwood
+                | WorkMaterial::Mdf
+                | WorkMaterial::Plywood
+        )
+    }
+
+    /// The tough materials, which take 70 % of the stepover.
+    fn tough(self) -> bool {
+        matches!(
+            self,
+            WorkMaterial::Steel4140 | WorkMaterial::Stainless304 | WorkMaterial::Stainless316
+        )
+    }
+
+    /// The material's row of the table.
+    pub fn row(self) -> &'static MaterialRow {
+        TABLE
+            .iter()
+            .find(|r| r.material == self)
+            .expect("every material has its row")
+    }
+}
+
+/// What a cutting edge is made of (the model's tool material).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CutterMaterial {
+    Hss,
+    Cobalt,
+    Carbide,
+    Insert,
+}
+
+/// How stiff a machine is: how deep and wide its suggested cuts go. Not
+/// its speed: the rpm and the feed come from the machine's own limits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rigidity {
+    /// A CNC router: ER collets, a light frame.
+    Router,
+    /// A small mill: Tormach-size, BT30.
+    Small,
+    /// A medium machining centre (a Haas VF-size machine).
+    Medium,
+    /// A heavy mill (BT50).
+    Heavy,
+}
+
+impl Rigidity {
+    pub fn word(self) -> &'static str {
+        match self {
+            Rigidity::Router => "router",
+            Rigidity::Small => "small",
+            Rigidity::Medium => "medium",
+            Rigidity::Heavy => "heavy",
+        }
+    }
+}
+
+/// A cutting speed (m/min) and a feed per tooth at a 10 mm tool (mm).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Speeds {
+    pub vc: f64,
+    pub fz10: f64,
+}
+
+/// One work material's starting values.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialRow {
+    pub material: WorkMaterial,
+    pub carbide: Speeds,
+    pub hss: Speeds,
+    /// Specific cutting force at a 1 mm x 1 mm chip (N/mm^2).
+    pub kc11: f64,
+    /// A drill's feed per revolution at 10 mm (mm/rev): carbide, HSS;
+    /// none for wood (not drilled with the table's numbers).
+    pub drill_f10: Option<(f64, f64)>,
+    /// A peck's depth as a share of the drill's diameter.
+    pub peck: f64,
+    /// An HSS tap's cutting speed (m/min).
+    pub tap_vc: f64,
+}
+
+const fn row(
+    material: WorkMaterial,
+    carbide: (f64, f64),
+    hss: (f64, f64),
+    kc11: f64,
+    drill_f10: Option<(f64, f64)>,
+    peck: f64,
+    tap_vc: f64,
+) -> MaterialRow {
+    MaterialRow {
+        material,
+        carbide: Speeds {
+            vc: carbide.0,
+            fz10: carbide.1,
+        },
+        hss: Speeds {
+            vc: hss.0,
+            fz10: hss.1,
+        },
+        kc11,
+        drill_f10,
+        peck,
+        tap_vc,
+    }
+}
+
+/// The table: MitCad's own conservative numbers for wet cutting. With
+/// carbide the steels sit at the low end of 90-180 m/min.
+pub const TABLE: [MaterialRow; 11] = [
+    row(
+        WorkMaterial::Steel1040,
+        (120.0, 0.05),
+        (25.0, 0.04),
+        1700.0,
+        Some((0.20, 0.15)),
+        1.0,
+        10.0,
+    ),
+    row(
+        WorkMaterial::Steel4140,
+        (90.0, 0.04),
+        (15.0, 0.03),
+        2000.0,
+        Some((0.15, 0.10)),
+        1.0,
+        6.0,
+    ),
+    row(
+        WorkMaterial::Stainless304,
+        (80.0, 0.04),
+        (12.0, 0.025),
+        2200.0,
+        Some((0.12, 0.08)),
+        0.75,
+        5.0,
+    ),
+    row(
+        WorkMaterial::Stainless316,
+        (70.0, 0.035),
+        (10.0, 0.025),
+        2300.0,
+        Some((0.12, 0.08)),
+        0.75,
+        4.0,
+    ),
+    row(
+        WorkMaterial::Aluminium6061,
+        (300.0, 0.07),
+        (90.0, 0.05),
+        800.0,
+        Some((0.25, 0.20)),
+        1.5,
+        20.0,
+    ),
+    row(
+        WorkMaterial::Aluminium7075,
+        (250.0, 0.06),
+        (75.0, 0.05),
+        900.0,
+        Some((0.25, 0.20)),
+        1.5,
+        15.0,
+    ),
+    row(
+        WorkMaterial::Plastic,
+        (250.0, 0.08),
+        (150.0, 0.06),
+        300.0,
+        Some((0.25, 0.20)),
+        1.5,
+        15.0,
+    ),
+    row(
+        WorkMaterial::Softwood,
+        (400.0, 0.25),
+        (250.0, 0.18),
+        100.0,
+        None,
+        2.0,
+        0.0,
+    ),
+    row(
+        WorkMaterial::Hardwood,
+        (350.0, 0.20),
+        (200.0, 0.14),
+        150.0,
+        None,
+        2.0,
+        0.0,
+    ),
+    row(
+        WorkMaterial::Mdf,
+        (400.0, 0.25),
+        (250.0, 0.17),
+        130.0,
+        None,
+        2.0,
+        0.0,
+    ),
+    row(
+        WorkMaterial::Plywood,
+        (350.0, 0.22),
+        (200.0, 0.15),
+        130.0,
+        None,
+        2.0,
+        0.0,
+    ),
+];
+
+/// The Kienzle exponent, one for every material of the table.
+const MC: f64 = 0.25;
+/// The spindle drive's efficiency the power is divided by.
+const EFFICIENCY: f64 = 0.8;
+/// The share of the spindle's power a suggestion may take.
+const POWER_SHARE: f64 = 0.8;
+/// The most a light stepover may raise the feed.
+const MAX_THINNING: f64 = 2.0;
+/// Below this stepover (share of D) the thinning stays at its value here.
+const MIN_THINNING_LOAD: f64 = 0.05;
+
+/// A metal or plastic chip load's scale by diameter, relative to 10 mm:
+/// small tools take thinner chips. MitCad's own conservative points,
+/// straight lines between them, held from 32 mm up.
+const METAL_CURVE: [(f64, f64); 7] = [
+    (0.0, 0.0),
+    (3.0, 0.3),
+    (6.0, 0.6),
+    (10.0, 1.0),
+    (12.0, 1.0),
+    (20.0, 1.4),
+    (32.0, 1.7),
+];
+
+/// Wood's chip load by diameter (router bits), held from 12 mm up.
+const WOOD_CURVE: [(f64, f64); 5] = [
+    (0.0, 0.0),
+    (3.0, 0.3),
+    (6.0, 0.65),
+    (10.0, 1.0),
+    (12.0, 1.1),
+];
+
+fn curve(points: &[(f64, f64)], d: f64) -> f64 {
+    for pair in points.windows(2) {
+        let ((d0, s0), (d1, s1)) = (pair[0], pair[1]);
+        if d <= d1 {
+            return s0 + (d - d0) / (d1 - d0) * (s1 - s0);
+        }
+    }
+    points[points.len() - 1].1
+}
+
+/// The chip-load scale for a tool of diameter `d` in `material`.
+pub fn chip_scale(material: WorkMaterial, d: f64) -> f64 {
+    if !(d.is_finite() && d > 0.0) {
+        return 0.0;
+    }
+    if material.wood() {
+        curve(&WOOD_CURVE, d)
+    } else {
+        curve(&METAL_CURVE, d)
+    }
+}
+
+/// How much a light stepover (ae/D under a half) raises the feed for the
+/// same chip: 1 / (2 sqrt(r - r^2)), at most [`MAX_THINNING`].
+pub fn thinning(load: f64) -> f64 {
+    if load >= 0.5 {
+        return 1.0;
+    }
+    let r = load.max(MIN_THINNING_LOAD);
+    (1.0 / (2.0 * (r - r * r).sqrt())).min(MAX_THINNING)
+}
+
+/// The mean chip thickness (mm) of a side cut at feed per tooth `fz` and
+/// stepover `load` (ae/D, at most 1).
+fn mean_chip(fz: f64, load: f64) -> f64 {
+    let r = load.clamp(1e-6, 1.0);
+    let phi = (1.0 - 2.0 * r).clamp(-1.0, 1.0).acos();
+    fz * 2.0 * r / phi
+}
+
+fn kc(row: &MaterialRow, hm: f64) -> f64 {
+    row.kc11 * hm.max(1e-4).powf(-MC)
+}
+
+/// The kind of tool, as far as the calculator tells them apart.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CalcToolKind {
+    /// Flat, bull nose and ball end mills, and straight router bits.
+    EndMill,
+    /// A face mill (inserts): ae 70 % of D, shallow.
+    FaceMill,
+    /// A chamfer mill, countersink or engraving cutter: a light chip at
+    /// its full diameter.
+    Chamfer,
+    Drill,
+    SpotDrill,
+    /// A tap of this pitch (mm).
+    Tap {
+        pitch: f64,
+    },
+    Reamer,
+}
+
+/// The tool the calculator works for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CalcTool {
+    pub kind: CalcToolKind,
+    pub diameter: f64,
+    pub flutes: u32,
+    /// How deep it can cut (mm): the flute length.
+    pub flute_length: f64,
+    /// None: carbide is assumed and said.
+    pub material: Option<CutterMaterial>,
+}
+
+/// The machine's limits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CalcMachine {
+    pub min_rpm: f64,
+    pub max_rpm: f64,
+    pub max_feed: f64,
+    /// Spindle power (kW); none: no power check.
+    pub power_kw: Option<f64>,
+    /// None: cuts sized for a small machine, and said.
+    pub rigidity: Option<Rigidity>,
+}
+
+/// What the cut is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CutKind {
+    /// Full width (a slot, a pocket's first cut).
+    Slot,
+    /// Down the side of a wall (Contour roughing).
+    SideCut,
+    /// Adaptive clearing: deep and light.
+    Adaptive,
+    /// Pocket clearing.
+    Pocket,
+    /// A finishing pass.
+    Finish,
+    /// Facing (a face mill or an end mill across the top).
+    Face,
+    /// Drilling, tapping or reaming (by the tool).
+    Hole,
+}
+
+/// The question.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CalcRequest {
+    pub material: WorkMaterial,
+    pub tool: CalcTool,
+    pub machine: CalcMachine,
+    pub cut: CutKind,
+    /// The operation's own stepover / stepdown (mm), kept as they are.
+    pub stepover: Option<f64>,
+    pub stepdown: Option<f64>,
+}
+
+/// The answer: what to run, and why in words.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CalcResult {
+    pub spindle_rpm: f64,
+    pub feed: f64,
+    pub plunge_feed: f64,
+    /// Axial depth per level, or a peck's depth (mm); none for a cut
+    /// without levels.
+    pub stepdown: Option<f64>,
+    /// Radial width (mm); none for a cut without one.
+    pub stepover: Option<f64>,
+    /// The cutting speed the rpm gives (m/min).
+    pub vc: f64,
+    /// The feed per tooth (a drill's, a reamer's or a tap's: per
+    /// revolution), mm.
+    pub chip_load: f64,
+    /// The power the cut takes (kW), where it is worked out.
+    pub power_kw: Option<f64>,
+    /// The caps and cut-backs, in words.
+    pub notes: Vec<String>,
+}
+
+/// (slot stepdown, side cut stepdown, side cut stepover, adaptive
+/// stepdown, adaptive stepover, pocket stepover, face depth mm) as shares
+/// of D, by rigidity.
+fn shares(rigidity: Rigidity) -> [f64; 7] {
+    match rigidity {
+        Rigidity::Router => [0.25, 0.5, 0.1, 1.0, 0.08, 0.35, 0.5],
+        Rigidity::Small => [0.4, 1.0, 0.15, 1.5, 0.10, 0.4, 1.0],
+        Rigidity::Medium => [0.5, 1.5, 0.2, 2.0, 0.12, 0.45, 2.0],
+        Rigidity::Heavy => [0.75, 2.0, 0.25, 2.5, 0.15, 0.5, 3.0],
+    }
+}
+
+/// `value` rounded down to a whole number of `step`s (10 rpm, 1 mm/min,
+/// 0.1 mm), as a clean decimal.
+fn floor_to(value: f64, step: f64) -> f64 {
+    if step >= 1.0 {
+        (value / step + 1e-9).floor() * step
+    } else {
+        let per = (1.0 / step).round();
+        (value * per + 1e-9).floor() / per
+    }
+}
+
+fn rpm_text(v: f64) -> String {
+    let n = v.round() as i64;
+    if n >= 1_000 {
+        format!("{},{:03}", n / 1000, n % 1000)
+    } else {
+        n.to_string()
+    }
+}
+
+fn short(v: f64) -> String {
+    let t = format!("{v:.2}");
+    t.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// Works out the starting values, or says in words why it cannot.
+pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
+    let CalcRequest {
+        material,
+        tool,
+        machine,
+        cut,
+        ..
+    } = *request;
+    let d = tool.diameter;
+    if !(d.is_finite() && d > 0.0) {
+        return Err("The tool's diameter must be more than zero.".into());
+    }
+    if !(machine.max_rpm.is_finite() && machine.max_rpm > 0.0) {
+        return Err("The machine's top spindle speed must be more than zero.".into());
+    }
+    if !(machine.max_feed.is_finite() && machine.max_feed > 0.0) {
+        return Err("The machine's fastest feed must be more than zero.".into());
+    }
+    let hole = matches!(
+        tool.kind,
+        CalcToolKind::Drill
+            | CalcToolKind::SpotDrill
+            | CalcToolKind::Tap { .. }
+            | CalcToolKind::Reamer
+    );
+    if hole != (cut == CutKind::Hole) {
+        return Err(if hole {
+            "A drill, a tap or a reamer makes holes: calculate it for a hole.".into()
+        } else {
+            "Only drills, taps and reamers are calculated for a hole.".into()
+        });
+    }
+    if !hole && tool.flutes == 0 {
+        return Err("The tool's number of flutes must be given.".into());
+    }
+    let row = material.row();
+    let mut notes = Vec::new();
+    let cutter = tool.material.unwrap_or_else(|| {
+        notes.push("The tool's material is not given: worked out as carbide.".into());
+        CutterMaterial::Carbide
+    });
+    let base = match cutter {
+        CutterMaterial::Carbide | CutterMaterial::Insert => row.carbide,
+        CutterMaterial::Hss => row.hss,
+        CutterMaterial::Cobalt => Speeds {
+            vc: row.hss.vc * 1.15,
+            fz10: row.hss.fz10,
+        },
+    };
+    if hole {
+        return hole_values(request, row, cutter, base, notes);
+    }
+    let rigidity = machine.rigidity.unwrap_or_else(|| {
+        notes.push("The machine's rigidity is not given: cuts sized for a small machine.".into());
+        Rigidity::Small
+    });
+    let [
+        slot_ap,
+        side_ap,
+        side_ae,
+        adaptive_ap,
+        adaptive_ae,
+        pocket_ae,
+        face_ap,
+    ] = shares(rigidity);
+    let tough = if material.tough() { 0.7 } else { 1.0 };
+    let face_mill = tool.kind == CalcToolKind::FaceMill;
+    if face_mill && material.wood() {
+        return Err("A face mill is not calculated for wood.".into());
+    }
+    // The cut's size before the flutes and the power: (ae, ap), mm.
+    let (ae, ap) = match (cut, face_mill) {
+        (CutKind::Face, true) => (0.7 * d, face_ap),
+        (CutKind::Face, false) => (0.6 * d * tough, face_ap.min(0.25 * d)),
+        (_, true) => return Err("A face mill is calculated for facing.".into()),
+        (CutKind::Slot, _) => (d, slot_ap * d),
+        (CutKind::SideCut, _) => (side_ae * d * tough, side_ap * d),
+        // A light stepover the whole flute deep (at most 3 x D), the way a
+        // mill cuts with chip thinning (the user, 2026-12-07: a small mill
+        // like a Tormach roughs so, almost never full slots); the power
+        // check below holds it to what the spindle gives. A router's from
+        // its share.
+        (CutKind::Adaptive, _) => {
+            let deep = if rigidity != Rigidity::Router && tool.flute_length > 0.0 {
+                tool.flute_length.min(3.0 * d)
+            } else {
+                adaptive_ap * d
+            };
+            (adaptive_ae * d * tough, deep)
+        }
+        (CutKind::Pocket, _) => (pocket_ae * d * tough, slot_ap * d),
+        (CutKind::Finish, _) => (0.05 * d, side_ap * d),
+        (CutKind::Hole, _) => unreachable!("holes are worked out above"),
+    };
+    let ae = request.stepover.unwrap_or(ae).min(d);
+    let mut ap = request.stepdown.unwrap_or(ap);
+    if tool.flute_length > 0.0 && ap > tool.flute_length && !face_mill {
+        if request.stepdown.is_some() {
+            return Err(format!(
+                "The stepdown {} mm is deeper than the tool's {} mm flutes.",
+                short(ap),
+                short(tool.flute_length)
+            ));
+        }
+        ap = tool.flute_length;
+        notes.push(format!(
+            "The stepdown is held at the flute length, {} mm.",
+            short(tool.flute_length)
+        ));
+    }
+
+    // The spindle speed, in the machine's range.
+    let wanted_rpm = base.vc * 1000.0 / (PI * d);
+    let mut rpm = wanted_rpm;
+    if rpm > machine.max_rpm {
+        rpm = machine.max_rpm;
+        notes.push(format!(
+            "{} rpm is the machine's top speed: this {} mm tool runs at {} m/min instead of {}; the feed follows.",
+            rpm_text(machine.max_rpm),
+            short(d),
+            short((PI * d * rpm / 1000.0).round()),
+            short(base.vc)
+        ));
+    } else if rpm < machine.min_rpm {
+        rpm = machine.min_rpm;
+        notes.push(format!(
+            "{} rpm is the machine's slowest speed: this {} mm tool runs at {} m/min instead of {}, so it wears faster.",
+            rpm_text(machine.min_rpm),
+            short(d),
+            short((PI * d * rpm / 1000.0).round()),
+            short(base.vc)
+        ));
+    }
+    let rpm = floor_to(rpm, 10.0).max(10.0);
+
+    // The chip and the feed.
+    let mut fz = base.fz10 * chip_scale(material, d);
+    if tool.kind == CalcToolKind::Chamfer {
+        fz *= 0.5;
+    }
+    let load = ae / d;
+    let raise = if cut == CutKind::Finish {
+        0.7
+    } else {
+        thinning(load)
+    };
+    let mut fz_run = fz * raise;
+    let mut feed = fz_run * f64::from(tool.flutes) * rpm;
+    if feed > machine.max_feed {
+        feed = machine.max_feed;
+        fz_run = feed / (f64::from(tool.flutes) * rpm);
+        notes.push(format!(
+            "{} mm/min is the machine's fastest feed: the chip is thinner than the table's.",
+            rpm_text(machine.max_feed)
+        ));
+    }
+
+    // The power: the stepdown comes down first, then the feed when the
+    // stepdown is the operation's own.
+    let hm = mean_chip(fz_run, load);
+    let power = |ap: f64, feed: f64| ae * ap * feed * kc(row, hm) / (60.0e6 * EFFICIENCY);
+    let mut used = power(ap, feed);
+    if let Some(kw) = machine.power_kw.filter(|k| *k > 0.0) {
+        let limit = POWER_SHARE * kw;
+        if used > limit {
+            if request.stepdown.is_none() && !face_mill {
+                ap *= limit / used;
+                notes.push(format!(
+                    "The stepdown is cut back to {} mm to stay within the spindle's {} kW.",
+                    short(floor_to(ap, 0.1)),
+                    short(kw)
+                ));
+            } else {
+                feed *= limit / used;
+                fz_run = feed / (f64::from(tool.flutes) * rpm);
+                notes.push(format!(
+                    "The feed is cut back to stay within the spindle's {} kW.",
+                    short(kw)
+                ));
+            }
+            used = power(ap, feed);
+        }
+    }
+    let feed = floor_to(feed, 1.0).max(1.0);
+    let plunge_share = if material.wood() { 0.5 } else { 0.3 };
+    let plunge_feed = floor_to(feed * plunge_share, 1.0).max(1.0);
+    let levels = cut != CutKind::Finish;
+    Ok(CalcResult {
+        spindle_rpm: rpm,
+        feed,
+        plunge_feed,
+        stepdown: levels.then(|| floor_to(ap, 0.1).max(0.1)),
+        stepover: (!matches!(cut, CutKind::Slot | CutKind::Finish))
+            .then(|| floor_to(ae, 0.1).max(0.1)),
+        vc: (PI * d * rpm / 1000.0 * 10.0).round() / 10.0,
+        chip_load: (fz_run * 10_000.0).round() / 10_000.0,
+        power_kw: Some((used * 100.0).round() / 100.0),
+        notes,
+    })
+}
+
+/// Drills, spot drills, taps and reamers.
+fn hole_values(
+    request: &CalcRequest,
+    row: &MaterialRow,
+    cutter: CutterMaterial,
+    base: Speeds,
+    mut notes: Vec<String>,
+) -> Result<CalcResult, String> {
+    let CalcRequest {
+        material,
+        tool,
+        machine,
+        ..
+    } = *request;
+    let d = tool.diameter;
+    let carbide = matches!(cutter, CutterMaterial::Carbide | CutterMaterial::Insert);
+    let Some((f_carbide, f_hss)) = row.drill_f10 else {
+        return Err(format!(
+            "Holes in {} are not in the table: give the speeds by hand.",
+            material.label()
+        ));
+    };
+    let f10 = if carbide { f_carbide } else { f_hss };
+    let f_drill = f10 * (d / 10.0).clamp(0.3, 2.0);
+    let (vc, per_rev, peck) = match tool.kind {
+        CalcToolKind::Drill => (0.7 * base.vc, f_drill, Some(row.peck * d)),
+        CalcToolKind::SpotDrill => (0.7 * base.vc, 0.5 * f_drill, None),
+        CalcToolKind::Reamer => (0.35 * base.vc, 2.5 * f_drill, None),
+        CalcToolKind::Tap { pitch } => {
+            if !(pitch.is_finite() && pitch > 0.0) {
+                return Err("The tap's pitch must be more than zero.".into());
+            }
+            let scale = match cutter {
+                CutterMaterial::Hss => 1.0,
+                CutterMaterial::Cobalt => 1.15,
+                CutterMaterial::Carbide | CutterMaterial::Insert => 2.0,
+            };
+            (row.tap_vc * scale, pitch, None)
+        }
+        _ => unreachable!("only hole tools come here"),
+    };
+    let tap = matches!(tool.kind, CalcToolKind::Tap { .. });
+    let mut rpm = vc * 1000.0 / (PI * d);
+    if rpm > machine.max_rpm {
+        rpm = machine.max_rpm;
+        notes.push(format!(
+            "{} rpm is the machine's top speed: this {} mm tool runs at {} m/min instead of {}; the feed follows.",
+            rpm_text(machine.max_rpm),
+            short(d),
+            short((PI * d * rpm / 1000.0).round()),
+            short(vc.round())
+        ));
+    } else if rpm < machine.min_rpm {
+        if tap {
+            return Err(format!(
+                "This tap should run at {} rpm, under the machine's slowest speed, {} rpm.",
+                rpm_text(rpm.round()),
+                rpm_text(machine.min_rpm)
+            ));
+        }
+        rpm = machine.min_rpm;
+        notes.push(format!(
+            "{} rpm is the machine's slowest speed: this {} mm tool runs faster than the table's {} m/min, so it wears faster.",
+            rpm_text(machine.min_rpm),
+            short(d),
+            short(vc.round())
+        ));
+    }
+    let rpm = floor_to(rpm, 10.0).max(10.0);
+    // A tap's feed is its pitch times the speed exactly: anything else
+    // breaks it.
+    let mut feed = if tap {
+        per_rev * rpm
+    } else {
+        floor_to(per_rev * rpm, 1.0).max(1.0)
+    };
+    let mut per_rev = per_rev;
+    if feed > machine.max_feed {
+        if tap {
+            return Err(format!(
+                "This tap needs {} mm/min, more than the machine's fastest feed.",
+                rpm_text(feed.round())
+            ));
+        }
+        feed = machine.max_feed;
+        per_rev = feed / rpm;
+        notes.push(format!(
+            "{} mm/min is the machine's fastest feed: the feed per turn is less than the table's.",
+            rpm_text(machine.max_feed)
+        ));
+    }
+    let power = (!tap).then(|| {
+        let vc_run = PI * d * rpm / 1000.0;
+        let hm = per_rev / 2.0 * (59.0_f64).to_radians().sin();
+        f_power(per_rev, vc_run, d, kc(row, hm))
+    });
+    if let (Some(p), Some(kw)) = (power, machine.power_kw.filter(|k| *k > 0.0))
+        && p > POWER_SHARE * kw
+    {
+        notes.push(format!(
+            "This takes {} kW, more than {} % of the spindle's {} kW: drill a smaller hole first.",
+            short((p * 10.0).round() / 10.0),
+            (POWER_SHARE * 100.0).round(),
+            short(kw)
+        ));
+    }
+    Ok(CalcResult {
+        spindle_rpm: rpm,
+        feed,
+        plunge_feed: feed,
+        stepdown: peck.map(|p| floor_to(p, 0.1).max(0.1)),
+        stepover: None,
+        vc: (PI * d * rpm / 1000.0 * 10.0).round() / 10.0,
+        chip_load: (per_rev * 10_000.0).round() / 10_000.0,
+        power_kw: power.map(|p| (p * 100.0).round() / 100.0),
+        notes,
+    })
+}
+
+/// A drill's power (kW): f vc D kc / 240e3.
+fn f_power(per_rev: f64, vc: f64, d: f64, kc: f64) -> f64 {
+    per_rev * vc * d * kc / (240.0e3 * EFFICIENCY)
+}
+
+#[cfg(test)]
+#[path = "cutting_data_tests.rs"]
+mod tests;

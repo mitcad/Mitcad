@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# Rigid Group with the picks in a linked design (mitcad#4009, follow-up of
+# mitcad#4005), on the fixture of tools/ui-joint-holder-linked-test.sh: a
+# new design holding Switch.mitcad linked whole as Switch:1, rigid (Base
+# and Slider, and Cap with Top, Core and Pad in it, none joined), the root
+# active. A pick on a body of a part placed in Switch (a path of two
+# occurrences) and one inside Cap (three) lie in Switch, which this design
+# cannot change. The preference is "Use the component that holds both": it
+# never decides for a linked design.
+#   1. Rigid Group, Switch:1 rigid: the question offers Switch:1 Flexible
+#      as it does for Joint, never Make it in Switch; Make Switch:1
+#      Flexible runs outside the panel's undo range, the group stays in the
+#      root and OK adds it there.
+#   2. Switch:1 Flexible: the same picks ask nothing.
+# Run by tools/ui-joint-holder-rigid-group-test.sh. All geometry is
+# synthetic.
+expect-ever 'View area'
+wait-idle
+set-setting assembly/jointComponent holder
+command view.fit
+wait-idle
+capture-undo-depth start
+
+# 1. Rigid: Flexible offered; taken.
+mark
+command assemble.rigid_group
+expect-log '^Command Rigid Group started'
+wait-idle 60
+click-logged '^Body [^ ]+ in O[0-9]+/O[0-9]+ at '
+wait-log '^Rigid Group Components: 1 ' 30
+wait-idle 30
+click-logged '^Body [^ ]+ in O[0-9]+/O[0-9]+/O[0-9]+ at '
+wait-log '^Rigid Group component asked: The two picks are in .+[.] Switch is a linked design and changes only in its own file[.] A rigid group made in .+ joins Switch:1 only as a whole while it is rigid[.] Make Switch:1 Flexible, so that its parts move apart, for this placement alone[?] [[]Make Switch:1 Flexible, Leave It Rigid[]]$' 30
+expect-no-log 'component by the preference'
+focus-dialog '^Component for the Rigid Group$|^The two picks are in '
+button '^Make Switch:1 Flexible$'
+wait-log '^Rigid Group component answer: make Switch:1 Flexible$'
+wait-log '^Switch:1 Flexible for Rigid Group$' 30
+focus-main
+wait-log '^Panel Rigid Group notice: Switch:1 is Flexible now; Rigid Group joins its parts in .+[.]$' 30
+wait-log '^Rigid Group Components: 2 ' 30
+wait-log '^Preview Rigid Group: ok' 60
+wait-idle 30
+expect-no-log '^Panel Rigid Group error: '
+expect-no-log '^Panel Rigid Group holder: '
+mark
+button '^OK$'
+wait-log '^Added rigid group [^:]+: ' 30
+wait-idle
+expect-no-log 'made in Switch'
+# Make Switch:1 Flexible and the group: two steps.
+expect-undo-depth ${start} 2
+
+# 2. Flexible now: nothing asked.
+mark
+command assemble.rigid_group
+expect-log '^Command Rigid Group started'
+wait-idle 60
+click-logged '^Body [^ ]+ in O[0-9]+/O[0-9]+ at '
+wait-log '^Rigid Group Components: 1 ' 30
+wait-idle 30
+click-logged '^Body [^ ]+ in O[0-9]+/O[0-9]+/O[0-9]+ at '
+wait-log '^Rigid Group component: .+ joins the free parts of Flexible Switch:1$' 30
+wait-log '^Rigid Group Components: 2 ' 30
+wait-idle 30
+expect-no-log '^Rigid Group component asked'
+expect-no-log '^Panel Rigid Group holder: '
+mark
+key Escape
+wait-log '^Command Rigid Group cancelled'
+wait-idle
+expect-undo-depth ${start} 2
+expect-never 'TestDriver: FAIL'

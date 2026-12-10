@@ -27,11 +27,19 @@ expect-shown-body F5.b0 - 8000.125 2 2 0 22 22 20.5
 # the close-up's room beside the list in a small window.
 wheel-view-point 12,12,10 -3
 wait-idle
-# Panned left and up (middle button): the list, and the close-up below
-# it, clear of the command card at the view's right (Windows: a list or a
-# close-up under the card takes no hover; with the tip lower, only a
-# close-up under the card had room).
-drag-view-point 12,12,10 -250 -120 middle
+# The Browser's card hidden and the view panned left and up by a share of
+# its size (middle button): the tip near the view's left, the list and the
+# close-up to its right clear of the command card (Windows: a list or a
+# close-up under a card takes no hover). In pixels the pan fitted one
+# window only: at ratio 1.25 the Windows VM's window is 819 x 583, the room
+# between the Browser and the command card too narrow for the list and the
+# close-up side by side and too low for the close-up below the list
+# (0.86.0-rc1: "Pick close-up: no room").
+mark
+menu View/Panels/Browser
+wait-idle
+expect-log '^Floating cards: (?!.*browserDock)' 10
+drag 68 55 17 40 middle
 wait-idle
 
 # --- Move/Copy on the body, Point to Point, Origin Point active.

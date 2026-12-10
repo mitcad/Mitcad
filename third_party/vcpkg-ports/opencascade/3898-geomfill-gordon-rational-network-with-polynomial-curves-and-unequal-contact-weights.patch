@@ -1,0 +1,440 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+GeomFill_Gordon: a network whose families mix arcs (rational) with straight
+lines or other polynomial curves is built, and a rational network whose
+weights at the contacts disagree meets its curves exactly (mitcad#3898).
+
+The case: a Boundary Surface network over a block, three curves each way.
+One way runs an arc on the front side, a straight line across the top and
+an arc on the back side; the crossing curves are an arc on the left side,
+a straight line across the top and an arc on the right side. The arcs meet
+at the corners, each line runs from the top of one arc to the top of the
+opposite one, and the lines cross in the middle. Each curve crosses every
+curve of the other family once, exactly up to rounding. GeomFill_Gordon
+stopped with CurveCompatibilityFailed at the exact construction (read
+from the code; the port test shows it).
+
+Two causes, one after the other:
+
+1. GeomFill_NetworkSurface::prepareCurveFamily makes a polynomial family
+   compatible with GeomFill_Profiler, but a family holding a rational
+   curve it only checks (isCompatibleCurveFamily): every curve rational,
+   one degree, one knot sequence. Here each family is arc (rational,
+   degree 2), line (polynomial, degree 1), arc: refused. Yet the skins
+   already read a polynomial curve's poles with weight 1 (poleWeight), so
+   only the degree and the knots must agree. Now a rational family that is
+   not compatible as it stands is brought to one degree and one knot
+   sequence (unifyRationalFamily: each curve raised to the highest degree
+   and given every inner knot of the others at the highest multiplicity;
+   the curves' shapes, weights and parameters unchanged), and the check no
+   longer asks every curve to be rational.
+
+2. The exact construction (profile skin + guide skin - reference grid)
+   meets the curves only where, along each curve, the homogeneous contact
+   points of the skin of the other family are proportional to the
+   reference grid's. The grid takes the profiles' weights at the contacts
+   when both families hold rational curves, else weights 1. Here the front
+   arc (one span) has weight 0.735 where the top line ends on it, and the
+   line has weight 1 there; the left and right arcs (two spans each) have
+   weight 1 at their tops. The weights along the middle crossing line are
+   then not proportional, and the surface would have left the middle
+   curves although the network itself is exact. Now, after the
+   parameters are equalized, GeomFill_Gordon::Perform checks that
+   condition (NetworkPreparation::UnifyContactWeights,
+   hasProportionalContactWeights). Where it fails, every rational curve
+   gets weight 1 at its contacts (makeUnitContactWeights): the contact
+   parameters become knots, every inner knot is raised to the degree, and
+   each span, a rational Bezier arc, is reparametrized by the linear
+   fractional map that turns its weights w_i into w_i * r^i / w_0 with
+   r = (w_0 / w_n)^(1/n). The poles, the span's ends and the curve's shape
+   stay as they are; only the parameter inside each span changes. With
+   weight 1 at every contact, the condition holds for any reference grid.
+   A network that meets the condition keeps its curves as they were, so
+   the networks that were built before are built the same. A periodic
+   curve cannot be split into spans this way: the network is then refused
+   with RationalReparametrizationFailed, as an exact reparametrization of
+   a rational curve that cannot be done is refused already.
+
+The weight ratios are compared with PConfusion relative. Where the curves
+agree, their contact weights are sums of products of the curves' own
+weights, equal to a few rounding errors (about 1e-15 relative). The
+reported disagreement is 0.36 relative. PConfusion keeps clear of both.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3898.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_Gordon.cxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_Gordon.cxx
+index ec7c8fc..5841e9a 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_Gordon.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_Gordon.cxx
+@@ -37,6 +37,7 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <cmath>
+ 
+ #include "GeomFill_GordonUtilities.pxx"
+ 
+@@ -518,6 +519,15 @@ void GeomFill_Gordon::Perform()
+   }
+   myIsUClosed = myIsUClosed || areClosedCurves(myProfiles, myTolerance);
+ 
++  // A rational network meets its curves exactly only where the curves'
++  // weights at the contacts are proportional; otherwise every rational
++  // curve is given weight 1 at its contacts (its shape kept).
++  if (!aNetwork.UnifyContactWeights())
++  {
++    setStatus(myReport, ResultStatus::RationalReparametrizationFailed, BuildStage::Reparametrization);
++    return;
++  }
++
+   math_Matrix aProfileParamMatrix = GordonUtilities::toMatrix(myProfileParams);
+   math_Matrix aGuideParamMatrix   = GordonUtilities::toMatrix(myGuideParams);
+ 
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_GordonUtilities.pxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_GordonUtilities.pxx
+index ed53abe..cae622e 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_GordonUtilities.pxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_GordonUtilities.pxx
+@@ -1614,6 +1614,175 @@ NCollection_Array2<double> contactWeightGrid(
+   return aWeights;
+ }
+ 
++//! Returns true if any curve of the family is rational.
++bool hasRationalFamilyCurve(const NCollection_Array1<occ::handle<Geom_BSplineCurve>>& theCurves)
++{
++  for (size_t aCurveIdx = 0; aCurveIdx < theCurves.Size(); ++aCurveIdx)
++  {
++    if (!theCurves.At(aCurveIdx).IsNull() && theCurves.At(aCurveIdx)->IsRational())
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//! Whether two ratios of contact weights are one: the weights are sums of
++//! products of the curves' own weights, equal to a few rounding errors
++//! (about 1e-15 relative) where they agree, and PConfusion relative keeps
++//! clear of both that and the smallest real difference of two curves.
++bool isSameWeightRatio(const double theRatio1, const double theRatio2)
++{
++  return std::abs(theRatio1 - theRatio2)
++         <= Precision::PConfusion() * std::max(std::abs(theRatio1), std::abs(theRatio2));
++}
++
++//! Returns true if the exact construction meets every curve with the
++//! weights at the contacts as they are. GeomFill_NetworkSurface takes the
++//! profiles' weights at the contacts for its reference grid when both
++//! families hold rational curves, and weights 1 otherwise. The skin of one
++//! family equals the reference grid along a curve of the other family only
++//! where their homogeneous contact points along that curve are
++//! proportional: the ratio of a curve's weight to the grid's weight must
++//! be the same at every contact along each curve of the other family.
++bool hasProportionalContactWeights(
++  const NCollection_Array1<occ::handle<Geom_BSplineCurve>>& theProfiles,
++  const NCollection_Array1<occ::handle<Geom_BSplineCurve>>& theGuides,
++  const NCollection_Array2<double>&                         theProfileParams,
++  const NCollection_Array2<double>&                         theGuideParams)
++{
++  const bool isProfileRational = hasRationalFamilyCurve(theProfiles);
++  const bool isGuideRational   = hasRationalFamilyCurve(theGuides);
++  if (!isProfileRational && !isGuideRational)
++  {
++    return true;
++  }
++
++  const bool   isGridRational = isProfileRational && isGuideRational;
++  const size_t aNbProfiles    = theProfiles.Size();
++  const size_t aNbGuides      = theGuides.Size();
++  const auto   gridWeight     = [&](const size_t theProfileIdx, const size_t theGuideIdx) {
++    return isGridRational ? curveWeightAt(theProfiles.At(theProfileIdx),
++                                          theProfileParams.At(theProfileIdx, theGuideIdx))
++                                : 1.0;
++  };
++
++  // Along each guide: the profiles' weights there against the grid's.
++  for (size_t aGuideIdx = 0; aGuideIdx < aNbGuides; ++aGuideIdx)
++  {
++    double aFirstRatio = 0.0;
++    for (size_t aProfileIdx = 0; aProfileIdx < aNbProfiles; ++aProfileIdx)
++    {
++      const double aRatio = curveWeightAt(theProfiles.At(aProfileIdx),
++                                          theProfileParams.At(aProfileIdx, aGuideIdx))
++                            / gridWeight(aProfileIdx, aGuideIdx);
++      if (aProfileIdx == 0)
++      {
++        aFirstRatio = aRatio;
++      }
++      else if (!isSameWeightRatio(aRatio, aFirstRatio))
++      {
++        return false;
++      }
++    }
++  }
++
++  // Along each profile: the guides' weights there against the grid's.
++  for (size_t aProfileIdx = 0; aProfileIdx < aNbProfiles; ++aProfileIdx)
++  {
++    double aFirstRatio = 0.0;
++    for (size_t aGuideIdx = 0; aGuideIdx < aNbGuides; ++aGuideIdx)
++    {
++      const double aRatio =
++        curveWeightAt(theGuides.At(aGuideIdx), theGuideParams.At(aProfileIdx, aGuideIdx))
++        / gridWeight(aProfileIdx, aGuideIdx);
++      if (aGuideIdx == 0)
++      {
++        aFirstRatio = aRatio;
++      }
++      else if (!isSameWeightRatio(aRatio, aFirstRatio))
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
++//! Rewrites a rational curve so that its weight is 1 at each of the given
++//! parameters and at every knot, keeping its shape and its parameter at
++//! each knot. The parameters become knots and every inner knot is raised
++//! to the degree (the curve unchanged: its spans become rational Bezier
++//! arcs that share only their end poles). Each span then takes the weights
++//! w_i * r^i / w_0 with r = (w_0 / w_n)^(1/n), n the degree: a linear
++//! fractional reparametrization of the span that keeps its poles and its
++//! ends, after which both its end weights are 1. A polynomial curve has
++//! weight 1 everywhere and is left as it is.
++bool makeUnitContactWeights(occ::handle<Geom_BSplineCurve>&   theCurve,
++                            const NCollection_Array1<double>& theParams)
++{
++  if (theCurve.IsNull() || theCurve->IsPeriodic())
++  {
++    return false;
++  }
++  if (!theCurve->IsRational())
++  {
++    return true;
++  }
++
++  occ::handle<Geom_BSplineCurve> aCurve = occ::down_cast<Geom_BSplineCurve>(theCurve->Copy());
++  const int                      aDegree = aCurve->Degree();
++  const double                   aFirst  = aCurve->FirstParameter();
++  const double                   aLast   = aCurve->LastParameter();
++  for (size_t aParamIdx = 0; aParamIdx < theParams.Size(); ++aParamIdx)
++  {
++    const double aParam = theParams.At(aParamIdx);
++    if (aParam > aFirst + Precision::PConfusion() && aParam < aLast - Precision::PConfusion())
++    {
++      aCurve->InsertKnot(aParam, aDegree, Precision::PConfusion(), false);
++    }
++  }
++  for (int aKnotIdx = 2; aKnotIdx < aCurve->NbKnots(); ++aKnotIdx)
++  {
++    if (aCurve->Multiplicity(aKnotIdx) < aDegree)
++    {
++      aCurve->IncreaseMultiplicity(aKnotIdx, aDegree);
++    }
++  }
++
++  const int aNbSpans = aCurve->NbKnots() - 1;
++  if (aNbSpans < 1 || aCurve->NbPoles() != aNbSpans * aDegree + 1)
++  {
++    return false;
++  }
++
++  NCollection_Array1<double> aWeights(1, aCurve->NbPoles());
++  for (int aSpanIdx = 0; aSpanIdx < aNbSpans; ++aSpanIdx)
++  {
++    const int    aStart     = aSpanIdx * aDegree + 1;
++    const double aStartWeight = aCurve->Weight(aStart);
++    const double anEndWeight  = aCurve->Weight(aStart + aDegree);
++    if (aStartWeight <= gp::Resolution() || anEndWeight <= gp::Resolution())
++    {
++      return false;
++    }
++    const double aRatio  = std::pow(aStartWeight / anEndWeight, 1.0 / aDegree);
++    double       aFactor = 1.0 / aStartWeight;
++    for (int aPoleIdx = 0; aPoleIdx <= aDegree; ++aPoleIdx)
++    {
++      aWeights.ChangeValue(aStart + aPoleIdx) = aCurve->Weight(aStart + aPoleIdx) * aFactor;
++      aFactor *= aRatio;
++    }
++  }
++
++  theCurve = new Geom_BSplineCurve(aCurve->Poles(),
++                                   aWeights,
++                                   aCurve->Knots(),
++                                   aCurve->Multiplicities(),
++                                   aDegree);
++  return true;
++}
++
+ } // namespace
+ 
+ //! Performs the preparatory network operations required before Gordon surface construction.
+@@ -1694,6 +1863,47 @@ public:
+                               myMaxReparametrizationDeviation);
+   }
+ 
++  //! Gives every rational curve weight 1 at its contacts when the weights
++  //! there are not proportional as the exact construction needs
++  //! (hasProportionalContactWeights, makeUnitContactWeights); the curves'
++  //! shapes and their parameters at the contacts stay as they are.
++  bool UnifyContactWeights()
++  {
++    if (hasProportionalContactWeights(myProfiles, myGuides, myProfileParams, myGuideParams))
++    {
++      return true;
++    }
++
++    const size_t aNbProfiles = myProfiles.Size();
++    const size_t aNbGuides   = myGuides.Size();
++    NCollection_Array1<double> aProfileContacts(1, static_cast<int>(aNbGuides));
++    for (size_t aProfileIdx = 0; aProfileIdx < aNbProfiles; ++aProfileIdx)
++    {
++      for (size_t aGuideIdx = 0; aGuideIdx < aNbGuides; ++aGuideIdx)
++      {
++        aProfileContacts.ChangeAt(aGuideIdx) = myProfileParams.At(aProfileIdx, aGuideIdx);
++      }
++      if (!makeUnitContactWeights(myProfiles.ChangeAt(aProfileIdx), aProfileContacts))
++      {
++        return false;
++      }
++    }
++
++    NCollection_Array1<double> aGuideContacts(1, static_cast<int>(aNbProfiles));
++    for (size_t aGuideIdx = 0; aGuideIdx < aNbGuides; ++aGuideIdx)
++    {
++      for (size_t aProfileIdx = 0; aProfileIdx < aNbProfiles; ++aProfileIdx)
++      {
++        aGuideContacts.ChangeAt(aProfileIdx) = myGuideParams.At(aProfileIdx, aGuideIdx);
++      }
++      if (!makeUnitContactWeights(myGuides.ChangeAt(aGuideIdx), aGuideContacts))
++      {
++        return false;
++      }
++    }
++    return true;
++  }
++
+   //! Returns the largest best-contact gap found during contact discovery.
+   double MaxContactGap() const { return myMaxContactGap; }
+ 
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_NetworkSurface.cxx b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_NetworkSurface.cxx
+index 8bc1f1f..3d15b04 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_NetworkSurface.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/GeomFill/GeomFill_NetworkSurface.cxx
+@@ -112,13 +112,15 @@ bool isCompatibleCurveFamily(const NCollection_Array1<occ::handle<Geom_BSplineCu
+     return false;
+   }
+ 
++  // A polynomial curve beside rational ones is the rational curve of
++  // weights 1 (poleWeight), so the family's curves need only share their
++  // degree and knots.
+   const occ::handle<Geom_BSplineCurve>& aReference = theCurves.First();
+-  const bool                            isRational = aReference->IsRational();
+   for (size_t aCurveIdx = 1; aCurveIdx < theCurves.Size(); ++aCurveIdx)
+   {
+     const occ::handle<Geom_BSplineCurve>& aCurve = theCurves.At(aCurveIdx);
+-    if (aCurve.IsNull() || aCurve->IsRational() != isRational
+-        || aCurve->Degree() != aReference->Degree() || aCurve->NbPoles() != aReference->NbPoles()
++    if (aCurve.IsNull() || aCurve->Degree() != aReference->Degree()
++        || aCurve->NbPoles() != aReference->NbPoles()
+         || aCurve->NbKnots() != aReference->NbKnots())
+     {
+       return false;
+@@ -136,11 +138,93 @@ bool isCompatibleCurveFamily(const NCollection_Array1<occ::handle<Geom_BSplineCu
+   return true;
+ }
+ 
++//! An inner knot of a curve family with the highest multiplicity it has.
++struct FamilyKnot
++{
++  double Parameter    = 0.0;
++  int    Multiplicity = 0;
++};
++
++//! Brings a family holding rational curves to one degree and one knot
++//! sequence, every curve's weights kept (a polynomial curve's are 1): each
++//! curve raised to the family's highest degree and given every inner knot
++//! of the others, at the highest multiplicity any curve has there. The
++//! curves' shapes and parameters do not change.
++bool unifyRationalFamily(NCollection_Array1<occ::handle<Geom_BSplineCurve>>& theCurves)
++{
++  int aDegree = 0;
++  for (size_t aCurveIdx = 0; aCurveIdx < theCurves.Size(); ++aCurveIdx)
++  {
++    const occ::handle<Geom_BSplineCurve>& aCurve = theCurves.At(aCurveIdx);
++    if (aCurve.IsNull() || aCurve->IsPeriodic())
++    {
++      return false;
++    }
++    aDegree = std::max(aDegree, aCurve->Degree());
++  }
++
++  NCollection_Array1<occ::handle<Geom_BSplineCurve>> aCurves(theCurves.Lower(), theCurves.Upper());
++  NCollection_LinearVector<FamilyKnot>               aKnots;
++  for (size_t aCurveIdx = 0; aCurveIdx < theCurves.Size(); ++aCurveIdx)
++  {
++    occ::handle<Geom_BSplineCurve> aCurve =
++      occ::down_cast<Geom_BSplineCurve>(theCurves.At(aCurveIdx)->Copy());
++    if (aCurve->Degree() < aDegree)
++    {
++      aCurve->IncreaseDegree(aDegree);
++    }
++    for (int aKnotIdx = 2; aKnotIdx < aCurve->NbKnots(); ++aKnotIdx)
++    {
++      const double aKnot = aCurve->Knot(aKnotIdx);
++      const int    aMult = aCurve->Multiplicity(aKnotIdx);
++      bool         isKnown = false;
++      for (size_t anEntryIdx = 0; anEntryIdx < aKnots.Size(); ++anEntryIdx)
++      {
++        FamilyKnot& anEntry = aKnots.ChangeValue(anEntryIdx);
++        if (std::abs(anEntry.Parameter - aKnot) <= Precision::PConfusion())
++        {
++          anEntry.Multiplicity = std::max(anEntry.Multiplicity, aMult);
++          isKnown              = true;
++          break;
++        }
++      }
++      if (!isKnown)
++      {
++        FamilyKnot anEntry;
++        anEntry.Parameter    = aKnot;
++        anEntry.Multiplicity = aMult;
++        aKnots.Append(anEntry);
++      }
++    }
++    aCurves.ChangeAt(aCurveIdx) = aCurve;
++  }
++
++  for (size_t aCurveIdx = 0; aCurveIdx < aCurves.Size(); ++aCurveIdx)
++  {
++    const occ::handle<Geom_BSplineCurve>& aCurve = aCurves.At(aCurveIdx);
++    for (size_t anEntryIdx = 0; anEntryIdx < aKnots.Size(); ++anEntryIdx)
++    {
++      const FamilyKnot& anEntry = aKnots.Value(anEntryIdx);
++      aCurve->InsertKnot(anEntry.Parameter, anEntry.Multiplicity, Precision::PConfusion(), false);
++    }
++  }
++
++  if (!isCompatibleCurveFamily(aCurves))
++  {
++    return false;
++  }
++  for (size_t aCurveIdx = 0; aCurveIdx < theCurves.Size(); ++aCurveIdx)
++  {
++    theCurves.ChangeAt(aCurveIdx) = aCurves.At(aCurveIdx);
++  }
++  return true;
++}
++
+ bool prepareCurveFamily(NCollection_Array1<occ::handle<Geom_BSplineCurve>>& theCurves)
+ {
+   if (hasRationalCurve(theCurves))
+   {
+-    return isCompatibleCurveFamily(theCurves);
++    return isCompatibleCurveFamily(theCurves) || unifyRationalFamily(theCurves);
+   }
+ 
+   GeomFill_Profiler aProfiler;

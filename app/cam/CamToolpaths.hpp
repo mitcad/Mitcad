@@ -176,18 +176,24 @@ struct ToolpathScene {
     CurrentRapid, // its rapids
     Profile,      // a lathe setup's points profile shown (mitcad#2767): faint, dash-dot, geometry not a cut
     Ramp,         // solid, the ramps' colour: cuts going down along the way (mitcad#3017)
+    CurrentEntry, // the current operation's plunges: the entries' colour, over its cuts (S4b)
+    CurrentRamp,  // the current operation's ramps: the ramps' colour, over its cuts (S4b)
   };
   struct Group {
     Look look = Look::Feed;
     std::vector<float> segments;
   };
   // The tool as a cylinder: its tip, its axis (up, out of the material),
-  // its diameter and the length drawn.
+  // its diameter and the length drawn. Not drawn as lines when Simulate
+  // draws it as solids (`lines` false, S4a); its tip marked with a cross
+  // when the programmed point is shown (`point`).
   struct Tool {
     Point3 tip{0.0, 0.0, 0.0};
     Point3 axis{0.0, 0.0, 1.0};
     double diameter = 0.0;
     double length = 0.0;
+    bool lines = true;
+    bool point = false;
   };
   std::vector<Group> groups;
   std::optional<Tool> tool;

@@ -182,6 +182,12 @@ impl AnnotationType {
             )
     }
 
+    /// Whether its arrows go inside or outside by choice (mitcad#4120): a
+    /// linear (an aligned one too), a diameter or an angle dimension.
+    pub fn takes_arrows(self) -> bool {
+        matches!(self, Self::Linear | Self::Diameter | Self::Angle)
+    }
+
     /// The kind of #702's dimensions whose words it takes: its prefix (Ø,
     /// R), whether its value is a length or an angle.
     pub fn measure_kind(self) -> MeasureKind {
@@ -285,6 +291,13 @@ pub enum Drawn {
     /// The line of the centreline annotation `centerline` of the same
     /// view; the pick its first.
     Centerline { centerline: u32 },
+    /// The point where the two lines of the edge extension annotation
+    /// `extension` of the same view cross (mitcad#4117): the theoretical
+    /// sharp corner of its two straight edges, a corner rounded or
+    /// chamfered away, picked as a point; the pick its first edge. Found
+    /// again on every draw from the extension's edges, so it follows the
+    /// model.
+    EdgeExtension { extension: u32 },
 }
 
 /// Which line of a centre mark, from the circle's centre: toward the
@@ -369,7 +382,11 @@ pub struct ViewPick {
     /// (mitcad#1361), in the face's own coordinates as `on_face`: the pick
     /// is then the piece of the cut line under it (the cut edges joined end
     /// to end that it lies on), not the line across the face's gaps; its
-    /// `point` that piece's start, end or middle.
+    /// `point` that piece's start, end or middle. On a round face the
+    /// section's plane cuts along its axis (mitcad#4047: a cross hole), a
+    /// point of one of its two cut lines in the face's own coordinates: mm
+    /// along its axis from its axis point, and its angle round the axis in
+    /// radians from the first of [`face_axes`]`(axis)` towards the second.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_cut: Option<[f64; 2]>,
     /// A centre line or a centre pattern's circle the view draws for this
@@ -446,6 +463,16 @@ impl ViewPick {
                 return Err("a bend line is picked alone: no edge or face with it".to_owned());
             }
             return Ok(());
+        }
+        // Where an edge extension's lines cross (mitcad#4117) is a point
+        // of its own, not of its first edge.
+        if matches!(self.drawn, Some(Drawn::EdgeExtension { .. }))
+            && (self.point.is_some() || self.on_face.is_some() || self.on_cut.is_some())
+        {
+            return Err(
+                "where an edge extension's lines cross is picked by its first edge alone"
+                    .to_owned(),
+            );
         }
         if self.drawn.is_some()
             && (self.point.is_some() || self.on_face.is_some() || self.on_cut.is_some())
@@ -1093,6 +1120,32 @@ pub struct ViewAnnotation {
     /// mitcad#3793).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge_break: Option<EdgeBreak>,
+    /// A linear (aligned too), a diameter's or an angle's arrows inside or
+    /// outside by choice (mitcad#4120, [`AnnotationType::takes_arrows`]).
+    /// None (Auto, older files): outside, pointing in, where the line is
+    /// too short for two arrows (a circle's diameter too), else inside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrows: Option<ArrowSide>,
+}
+
+/// Where a dimension's arrows are drawn (mitcad#4120): inside, between its
+/// extension lines or a circle's rim, pointing out, or outside them,
+/// pointing in, the dimension line run on beyond each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArrowSide {
+    Inside,
+    Outside,
+}
+
+impl ArrowSide {
+    /// Its name in commands and files.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Inside => "inside",
+            Self::Outside => "outside",
+        }
+    }
 }
 
 fn is_false(value: &bool) -> bool {
@@ -1343,6 +1396,7 @@ impl ViewAnnotation {
             reach: CenterReach::default(),
             pattern: None,
             edge_break: None,
+            arrows: None,
         }
     }
 
@@ -1372,6 +1426,17 @@ impl ViewAnnotation {
         drawn.reach = self.reach.run_on(more);
         drawn.pattern = pattern;
         std::borrow::Cow::Owned(drawn)
+    }
+
+    /// Whether its arrows go outside, pointing in (mitcad#4120): by its own
+    /// choice where its kind takes one, else as `auto` says (the layout's
+    /// rule: a line too short for two arrows).
+    pub fn outside_arrows(&self, auto: bool) -> bool {
+        match self.arrows.filter(|_| self.kind.takes_arrows()) {
+            Some(ArrowSide::Outside) => true,
+            Some(ArrowSide::Inside) => false,
+            None => auto,
+        }
     }
 
     /// A datum label's terminator: its own, else a dot on a face picked
@@ -1406,6 +1471,14 @@ impl ViewAnnotation {
                     .to_owned(),
             );
         }
+        // Its arrows inside or outside by choice (mitcad#4120).
+        if self.arrows.is_some() && !kind.takes_arrows() {
+            return Err(
+                "only a linear, a diameter or an angle dimension has its arrows inside or \
+                 outside by choice"
+                    .to_owned(),
+            );
+        }
         // Its own reach and pattern (mitcad#3466).
         if !self.takes_reach() && (!self.reach.is_default() || self.pattern.is_some()) {
             return Err(
@@ -1431,6 +1504,22 @@ impl ViewAnnotation {
             return Err(
                 "this kind of annotation is of the model's edges and faces, not of a \
                  center line or a center pattern's circle"
+                    .to_owned(),
+            );
+        }
+        // The crossing of an edge extension's lines is a point
+        // (mitcad#4117): what measures from or to points takes it.
+        if matches!(
+            kind,
+            AnnotationType::Angle | AnnotationType::Radius | AnnotationType::Diameter
+        ) && self
+            .picks
+            .iter()
+            .any(|p| matches!(p.drawn, Some(Drawn::EdgeExtension { .. })))
+        {
+            return Err(
+                "where an edge extension's lines cross is a point: an angle, a radius or a \
+                 diameter does not measure to it"
                     .to_owned(),
             );
         }

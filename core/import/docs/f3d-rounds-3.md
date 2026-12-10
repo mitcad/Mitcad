@@ -475,7 +475,13 @@ file's 43.92.
   Where the closer definitions end past the 60 s (61.4 s in one run), the
   import does not take the first definition again, and the item falls
   back. Where they end before (57.4 s), it is parametric. So the slow
-  measurement itself takes the item's time. The likely cause is the
+  measurement itself takes the item's time. (Since mitcad#3765 a first
+  definition that matched approximately is built again within a time of
+  its own when the closer definitions used up the item's time: twice the
+  seconds it evaluated in when it matched, and 5 s more,
+  `loose_retake_seconds` in `core/import-replay`. Before, it was cut at
+  once, the item's time being over, and the item fell back with its match
+  in hand.) The likely cause is the
   boundary index's large-spline path (`analysis.cpp`), which lets go of a
   projection grid after each point; this was read from the code, not
   profiled.

@@ -11,7 +11,7 @@
 # background, read from the view's pixels at model points: each stock
 # drawn see-through over the background and over the block, its outline
 # readable on the background, its faces shaded alike from either side;
-# each setup's eye hiding its own stock only; Simulate's stock as cut with
+# each setup's eye hiding its own stock only; the player's stock at the end with
 # the bore shaded alike on its face and back, the uncut stock set aside
 # and back when Simulate closes; the block picked through its stock.
 #

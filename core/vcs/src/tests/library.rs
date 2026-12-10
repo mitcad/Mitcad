@@ -3,9 +3,9 @@
 //! in temporary folders: a library made with the publishing commands,
 //! recorded with git and tagged, fetched from its folder and by a file://
 //! URL into a cache, its versions listed and read, its parts inserted and
-//! updated through the resolver, versions compared, and a community index
-//! searched. Nothing goes over the network; without git these tests are
-//! skipped.
+//! updated through the resolver, versions compared, and searched (a git
+//! community index refused). Nothing goes over the network; without git
+//! these tests are skipped.
 
 use serde_json::{Value, json};
 
@@ -586,14 +586,14 @@ fn manifests_and_library_folders_are_checked() {
     );
     let warnings = answer["warnings"].to_string();
     assert!(
-        warnings.contains("the license Proprietary is not one a community index accepts"),
+        warnings.contains("the license Proprietary is not one MitCad accepts for shared libraries"),
         "{warnings}"
     );
     assert!(warnings.contains("no LICENSE file"), "{warnings}");
 }
 
 #[test]
-fn a_community_index_lists_libraries_to_fetch() {
+fn a_community_index_is_no_library_source() {
     let Some(cli) = system_git() else {
         return;
     };
@@ -601,19 +601,9 @@ fn a_community_index_lists_libraries_to_fetch() {
     let cache = LibraryCache::new(scratch.join("cache"));
     let library = make_library(&scratch, &cache);
     let url = file_url(&library);
-    // The entry the library's maintainers propose to an index.
-    let entry = library_command(
-        &cache,
-        None,
-        json!({"cmd": "index_entry", "dir": library, "url": url}),
-    );
-    assert_eq!(entry["path"], "libraries/test-pins.json", "{entry}");
-    assert_eq!(entry["labels"], json!(["v1.1.0"]));
-    assert_eq!(
-        entry["entry"]["components"][0]["tags"],
-        json!(["dowel", "square"])
-    );
-    // An index with it and with a library without a licence.
+    // A git community index (gone with mitcad#4070: MitCad Cloud's
+    // Community library took its place) is refused, and nothing of it is
+    // kept in the cache.
     let index = scratch.join("index");
     fs::create_dir_all(index.join("libraries")).unwrap();
     fs::write(
@@ -621,9 +611,6 @@ fn a_community_index_lists_libraries_to_fetch() {
         json!({"format": "mitcad-index", "version": 1, "name": "Test index"}).to_string(),
     )
     .unwrap();
-    let mut reviewed = entry["entry"].clone();
-    reviewed["reviewed"] = json!([{"rev": tip(&library, "v1.1.0^{}"), "label": "v1.1.0"}]);
-    fs::write(index.join("libraries/test-pins.json"), reviewed.to_string()).unwrap();
     fs::write(
         index.join("libraries/brackets.json"),
         json!({"format": "mitcad-index-entry", "version": 1, "id": "brackets", "name": "Brackets",
@@ -631,52 +618,19 @@ fn a_community_index_lists_libraries_to_fetch() {
         .to_string(),
     )
     .unwrap();
-    fs::write(index.join("libraries/broken.json"), "{").unwrap();
     git(&index, &["init", "-q"]).unwrap();
     git(&index, &["add", "-A"]).unwrap();
     git(&index, &["commit", "-q", "-m", "Index"]).unwrap();
+    let before = cache.repos().len();
     let fetched = library_command(
         &cache,
         Some(&cli),
         json!({"cmd": "library_fetch", "url": slashes(&index)}),
     );
-    assert_eq!(
-        (fetched["error"].clone(), fetched["kind"].clone()),
-        (Value::Null, json!("index")),
-        "{fetched}"
-    );
-    assert_eq!(fetched["name"], "Test index");
-    assert!(
-        fetched["problems"]["warnings"][0]
-            .as_str()
-            .unwrap()
-            .contains("broken.json"),
-        "{fetched}"
-    );
-    let shown = library_command(
-        &cache,
-        None,
-        json!({"cmd": "library_show", "url": slashes(&index)}),
-    );
-    assert_eq!(shown["entries"].as_array().unwrap().len(), 2, "{shown}");
-
-    let search = |command: Value| library_command(&cache, None, command)["libraries"].clone();
-    // Items without a licence are hidden unless asked for.
-    let found = search(json!({"cmd": "library_search", "text": ""}));
-    assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
-    assert_eq!(
-        (found[0]["id"].as_str(), found[0]["fetched"].as_bool()),
-        (Some("test-pins"), Some(false))
-    );
-    assert_eq!(found[0]["license_note"], "No conditions.");
-    let found = search(json!({"cmd": "library_search", "text": "bracket", "unlicensed": true}));
-    assert_eq!(found[0]["id"], "brackets", "{found}");
-    // Words match the components an entry lists.
-    assert_eq!(
-        search(json!({"cmd": "library_search", "text": "dowel"}))[0]["id"],
-        "test-pins"
-    );
-    // Fetched, the entry says so and its components are found too.
+    assert_eq!(fetched["error"]["class"], "not_a_project", "{fetched}");
+    assert_eq!(cache.repos().len(), before, "nothing kept of the index");
+    // A fetched library's components are found; the search offers no
+    // libraries to fetch.
     library_command(
         &cache,
         Some(&cli),
@@ -687,10 +641,16 @@ fn a_community_index_lists_libraries_to_fetch() {
         None,
         json!({"cmd": "library_search", "text": "dowel"}),
     );
-    assert_eq!(answer["libraries"][0]["fetched"], true, "{answer}");
     assert_eq!(answer["components"][0]["id"], "pin", "{answer}");
-    let repo = LibraryRepo::open(&cache.dir_for(&url)).unwrap();
-    assert_eq!(repo.versions().unwrap().len(), 2);
+    assert!(answer.get("libraries").is_none(), "{answer}");
+    // The index entry command is gone with it.
+    let entry = api::command(
+        &json!({"cmd": "index_entry", "dir": library, "url": url}).to_string(),
+        &cache,
+        None,
+        None,
+    );
+    assert!(entry.is_err(), "{entry:?}");
 }
 
 /// A library whose id changed in a later version (Mitcad's fastener

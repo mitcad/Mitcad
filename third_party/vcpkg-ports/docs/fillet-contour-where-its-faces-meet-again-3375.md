@@ -52,7 +52,12 @@ cylinder's face), and `PerformIntersectionAtEnd` cuts the blend with the
 end face it touches. The end needs the blend prolonged and cut by the
 nut's cylinder and by the concave rounding, which meet only at a vertex
 of four faces (with the rim's rounding and the end face): a corner the
-fillet code does not have (mitcad#3375).
+fillet code does not have (mitcad#3375). Measured against the file's end
+(the import's notes, "Eighth round"), the cut by the concave rounding lies
+inside that face, but the cut by the cylinder lies on its surface up to
+0.19 mm outside its face, under a strip of the fin's side and the end face
+at most 26 µm thick: the end takes that strip away and the cylinder's face
+grows over it, a face extension none of the fillet's ends makes.
 
 ## Reports and tests
 

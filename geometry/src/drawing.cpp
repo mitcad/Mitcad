@@ -2576,6 +2576,57 @@ void add_cuts(const TopoDS_Shape& shape, const DrawingSection& section,
   add_cut_faces(cut, frame, deflection, source, view);
 }
 
+// A cut of a shape in a cross-section (mitcad#3892): the sides of the
+// faces where a plane cuts it, or the curves where the plane meets its
+// faces when it cuts no solid, as the view sees them, seen and sharp, each
+// with `source`; with `faces`, the faces as cut faces. They lie in a plane
+// square to the eye: nothing hides them. A cut of a leg of a cutting line
+// of more than one leg (mitcad#4013) lies in its own plane, parallel to the
+// others or turned into the first's.
+void add_cross_section_cut(const analysis::Section& cut, const gp_Ax2& axes, const ViewFrame& frame,
+                           double deflection, int source, bool faces, DrawnView& view) {
+  if (faces) {
+    add_cut_faces(cut, frame, deflection, source, view);
+  }
+  // The cut faces' sides where the plane cuts solids (also where a strip
+  // ends inside them), else the curves where it meets the faces (a surface
+  // body, a mesh whose triangles do not close).
+  bool solid = false;
+  if (!cut.faces.IsNull()) {
+    const TopExp_Explorer any(cut.faces, TopAbs_FACE);
+    solid = any.More();
+  }
+  const TopoDS_Shape& outline = solid ? cut.faces : cut.curves;
+  if (outline.IsNull()) {
+    return;
+  }
+  // Into the view's axes, so that its x and y are the view's
+  // (add_projected's curves lie in the view's plane); a location only.
+  gp_Trsf into;
+  into.SetTransformation(gp_Ax3(axes));
+  const TopoDS_Shape seen = outline.Moved(TopLoc_Location(into));
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(seen, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const std::size_t before = view.curves.size();
+    add_projected(TopoDS::Edge(edges(i)), true, DrawnKind::Sharp, deflection, view);
+    for (std::size_t k = before; k < view.curves.size(); ++k) {
+      view.curves[k].source = source;
+    }
+  }
+}
+
+// A shape in a cross-section (mitcad#3892): where the plane cuts it
+// (within the bound when it has one), as add_cross_section_cut draws it.
+// The shape is not changed.
+void add_cross_section(const TopoDS_Shape& shape, const DrawingSection& section,
+                       const std::optional<DrawingSectionBound>& bound, const gp_Ax2& axes, const ViewFrame& frame,
+                       double deflection, int source, bool faces, DrawnView& view) {
+  const analysis::Section cut = bound ? analysis::section_within(shape, analysis_plane(section), analysis_strip(*bound))
+                                      : analysis::section(shape, analysis_plane(section));
+  add_cross_section_cut(cut, axes, frame, deflection, source, faces, view);
+}
+
 // The front of the shapes seen along the view (mitcad#3519): the greatest
 // distance of their points towards the eye from the plane through the
 // origin square to it, their tight box in the view's axes; 0 when they are
@@ -2892,6 +2943,10 @@ Side side_of(const Axis& axis, const Wall& drill, bool high, const std::vector<b
 } // namespace
 
 DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpec& spec) {
+  // The faces a cross-section along a path cuts of the shapes it leaves
+  // whole (mitcad#4032): drawn by their outlines, not hatched, yet their
+  // transitions draw no line across them either.
+  std::vector<CutFace> unhatched;
   DrawnView drawn = detail::run("drawing view", [&] {
     if (std::abs(spec.toward_eye.Dot(spec.x_axis)) > 1e-9) {
       throw std::invalid_argument("a view's x axis must be at right angles to its direction");
@@ -2939,6 +2994,34 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
       // (mitcad#3135), unless it lies wholly on the side the section takes
       // away, where a cut one would be gone too (mitcad#3228).
       const bool uncut = std::find(spec.uncut.begin(), spec.uncut.end(), i) != spec.uncut.end();
+      if (spec.section && spec.cross_section && spec.section_path) {
+        // A cross-section along a cutting line of more than one leg
+        // (mitcad#4013): each leg's cut faces within its stretch (an
+        // aligned section's second turned into the first's plane), no part
+        // projected; a shape the section leaves whole by its outlines
+        // there, not hatched. The lines its transitions draw across the
+        // cut go below (drop_transition_lines), on a shape left whole too
+        // (mitcad#4032): its faces' loops are kept aside for that.
+        const section_path::PathCut cut =
+            section_path::cut(part, *spec.section, *spec.section_path, true, false);
+        for (const analysis::Section& faces : cut.cuts) {
+          add_cross_section_cut(faces, axes, frame, spec.deflection, static_cast<int>(i), !uncut, view);
+          if (uncut) {
+            DrawnView loops;
+            add_cut_faces(faces, frame, spec.deflection, static_cast<int>(i), loops);
+            unhatched.insert(unhatched.end(), loops.cuts.begin(), loops.cuts.end());
+          }
+        }
+        continue;
+      }
+      if (spec.section && spec.cross_section) {
+        // A cross-section (mitcad#3892): what lies in the plane alone, no
+        // part projected; a shape the section leaves whole by its outline
+        // in the plane, not hatched.
+        add_cross_section(part, *spec.section, spec.section_bound, axes, frame, spec.deflection,
+                          static_cast<int>(i), !uncut, view);
+        continue;
+      }
       if (spec.section && spec.section_path && !uncut) {
         // A cutting line of more than one leg (mitcad#3954): each leg's
         // cut, an aligned section's second turned into the first's plane.
@@ -3074,8 +3157,9 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
     }
     return view;
   });
-  // A path's transitions draw no line across the cut (mitcad#3954).
-  section_path::drop_transition_lines(drawn, spec);
+  // A path's transitions draw no line across the cut (mitcad#3954), nor
+  // across a cross-section's unhatched faces (mitcad#4032).
+  section_path::drop_transition_lines(drawn, spec, unhatched);
   return drawn;
 }
 

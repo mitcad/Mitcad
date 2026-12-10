@@ -45,7 +45,9 @@
 //! copy that a pattern of components or Pattern at Points places stays as
 //! a grounded one does too (mitcad#3594, [`stays_in_solve`]): its pattern
 //! places it, as a pattern of bodies places copies that are the
-//! component's own geometry. The
+//! component's own geometry. Constraint rows a later Move or captured
+//! position moved off (mitcad#3727) are left out of the solve
+//! (mitcad#4006): that feature keeps its effect. The
 //! occurrences that moved get placement changes of the joint feature
 //! (`PlacementChange::Set`, applied as other features' are); their own
 //! transforms stay the starting placements. Joints that contradict each
@@ -87,7 +89,9 @@ use crate::datum::{Datum, Vec3};
 use crate::document::DocState;
 use crate::features::constraint_set::row_label;
 use crate::features::geom_ref::{self, GeomRef, Resolver};
-use crate::features::joint::{FrameOverride, JointOrigin, RelativeFrame};
+use crate::features::joint::{
+    FrameOverride, JointOrigin, OccurrencePath, RelativeFrame, RigidGroupDef,
+};
 use crate::features::{FeatureDef, FeatureEntry, PlacementChange, SketchOutput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -1016,7 +1020,12 @@ pub(crate) fn occurrences_used(def: &FeatureDef) -> Vec<OccurrenceUid> {
             }
             used
         }
-        FeatureDef::RigidGroup(g) => g.occurrences.clone(),
+        // Its members' paths (mitcad#4009).
+        FeatureDef::RigidGroup(g) => g
+            .occurrences
+            .iter()
+            .flat_map(|p| p.0.iter().copied())
+            .collect(),
         FeatureDef::ConstraintSet(set) => set
             .rows
             .iter()
@@ -1191,7 +1200,11 @@ pub(crate) fn remap_occurrences(
                 path(&mut origin.occurrence.0);
             }
         }
-        FeatureDef::RigidGroup(g) => path(&mut g.occurrences),
+        FeatureDef::RigidGroup(g) => {
+            for member in &mut g.occurrences {
+                path(&mut member.0);
+            }
+        }
         FeatureDef::BoundLength(b) => {
             path(&mut b.from.occurrence.0);
             path(&mut b.to.occurrence.0);
@@ -1272,6 +1285,7 @@ pub(crate) fn leads_through(def: &FeatureDef, through: OccurrenceUid) -> bool {
             | FeatureDef::ConstraintSet(_)
             | FeatureDef::MotionLink(_)
             | FeatureDef::Envelope(_)
+            | FeatureDef::RigidGroup(_)
     ) {
         return false;
     }
@@ -1414,7 +1428,20 @@ fn follow(
                 }
             }
         }
-        // A rigid group names occurrences of its own component only.
+        // A rigid group's members through Flexible placements
+        // (mitcad#4009): those that reach into the occurrence. A member
+        // that is the occurrence itself does not.
+        FeatureDef::RigidGroup(g) => {
+            for member in &mut g.occurrences {
+                let into = member
+                    .0
+                    .split_last()
+                    .is_some_and(|(_, chain)| chain.contains(&f.through));
+                if into {
+                    f.path(&mut member.0);
+                }
+            }
+        }
         _ => {}
     }
     (f.changed, f.found)
@@ -1594,9 +1621,17 @@ impl ActiveJoint {
 pub struct JointsState {
     pub joints: BTreeMap<FeatureUid, JointResult>,
     /// Rigid groups in effect, in timeline order: the feature, its
-    /// component and the occurrences.
+    /// component and the occurrences. A group across levels (mitcad#4012)
+    /// has its members placed in the component here, its parts of each
+    /// Flexible placement in `flex_groups`, and the rows that hold the
+    /// levels to each other in `active`.
     pub groups: Vec<(FeatureUid, ComponentUid, Vec<OccurrenceUid>)>,
-    /// Joints and constraint rows in effect, in timeline order.
+    /// Rigid groups in effect whose members are the parts of Flexible
+    /// placements (mitcad#4009), in timeline order ([`FlexGroup`]).
+    pub flex_groups: Vec<FlexGroup>,
+    /// Joints and constraint rows in effect, in timeline order; with the
+    /// rigid relations that hold a rigid group's levels to each other
+    /// (mitcad#4012, under the group's uid, rigid and without motions).
     pub active: Vec<ActiveJoint>,
     /// Constraint sets (mitcad#148).
     pub constraints: BTreeMap<FeatureUid, ConstraintSetResult>,
@@ -1623,7 +1658,31 @@ pub struct JointsState {
     /// `recompute/moved_off.rs`); those that hold again at the marker are
     /// left out of the warnings.
     pub moved_off: BTreeMap<(FeatureUid, usize), MovedOff>,
+    /// Rigid groups in effect whose members lie at more than one level
+    /// (mitcad#4012), in timeline order ([`LevelGroup`]): a Move of one
+    /// member carries the members of the other levels along (mitcad#4036,
+    /// `with_groups`, `carry_levels`).
+    pub level_groups: Vec<LevelGroup>,
 }
+
+/// A rigid group across levels (mitcad#4012): the feature, its component
+/// and its members' whole paths from that component, in the group's
+/// order.
+pub type LevelGroup = (FeatureUid, ComponentUid, Vec<OccurrencePath>);
+
+/// A rigid group of the parts of Flexible placements (mitcad#4009): the
+/// feature, its component, the chain of Flexible placements from that
+/// component (outermost first, the first placed in it) and the members,
+/// occurrences placed in the component of the chain's last placement. It
+/// joins them wherever a solve sees them through that chain
+/// ([`group_within`]): for each placement of its component alone, as its
+/// joints on such parts move them.
+pub type FlexGroup = (
+    FeatureUid,
+    ComponentUid,
+    Vec<OccurrenceUid>,
+    Vec<OccurrenceUid>,
+);
 
 /// A later feature that moved a side of a constraint row off it
 /// (mitcad#3727): the feature and the paths (from the set's component,
@@ -2155,15 +2214,37 @@ pub(crate) fn apply<K: Kernel>(
         return crate::motion_links::apply(kernel, state, entry, link, components, done);
     }
     if let FeatureDef::RigidGroup(group) = &entry.def {
-        for o in &group.occurrences {
-            path_component(assembly, component, &[*o])?;
+        for member in &group.occurrences {
+            path_component(assembly, component, &member.0)?;
         }
-        // The carriages after the first follow it (mitcad#2274).
-        let released = release_followers(state, entry.uid, &mut done.joints);
+        // Parts of Flexible placements (mitcad#4009): joined where the
+        // chain is Flexible; through a rigid placement they move with it
+        // as one, and the group joins nothing more. Each level's chain of
+        // a group across levels (mitcad#4012).
+        let levels = group.levels();
+        if let Some(rigid) = levels.iter().flat_map(|(chain, _)| chain.iter()).find(|o| {
+            assembly
+                .occurrence(**o)
+                .is_some_and(|o| o.flexible.is_none())
+        }) {
+            return Ok(vec![format!(
+                "{} is not Flexible, so its parts move only with it as a whole: select \
+                 Flexible on its row for the group to join them",
+                assembly.occurrence_name(*rigid)
+            )]);
+        }
+        // The carriages after the first follow it (mitcad#2274): those
+        // placed in the component, of a group across levels too
+        // (mitcad#4036; `follow::pairs`).
+        let released = if group.joined_in_component().is_some() {
+            release_followers(state, entry.uid, &mut done.joints)
+        } else {
+            Vec::new()
+        };
         // Members the features before it moved apart go back together
         // (mitcad#2946), in the component and in each of its flexible
         // occurrences (mitcad#3272).
-        let warnings = match &group.relative {
+        let mut warnings = match &group.relative {
             None => Vec::new(),
             Some(relative) => match hold_group(state, entry, &group.occurrences, relative, done) {
                 Ok(warnings) => warnings,
@@ -2175,9 +2256,30 @@ pub(crate) fn apply<K: Kernel>(
                 }
             },
         };
-        done.joints
-            .groups
-            .push((entry.uid, component, group.occurrences.clone()));
+        // Each level joins its members as one unit there.
+        for (chain, members) in &levels {
+            let members: Vec<OccurrenceUid> = members
+                .iter()
+                .filter_map(|i| group.occurrences[*i].0.last().copied())
+                .collect();
+            if chain.is_empty() {
+                done.joints.groups.push((entry.uid, component, members));
+            } else {
+                done.joints
+                    .flex_groups
+                    .push((entry.uid, component, chain.to_vec(), members));
+            }
+        }
+        // Across levels (mitcad#4012): the units of the levels held to each
+        // other where the group recorded them, by rigid relations kept in
+        // effect as a rigid joint's.
+        if levels.len() > 1 {
+            warnings.extend(hold_levels(state, entry, group, &levels, done));
+            // A Move of one member carries the others along (mitcad#4036).
+            done.joints
+                .level_groups
+                .push((entry.uid, component, group.occurrences.clone()));
+        }
         return Ok(warnings);
     }
     // What the geometry found under other names after a sketch change
@@ -2572,7 +2674,7 @@ fn release_followers(
 fn hold_group<S>(
     state: &DocState,
     entry: &FeatureEntry,
-    members: &[OccurrenceUid],
+    members: &[OccurrencePath],
     relative: &[Transform],
     done: &mut Recomputed<S>,
 ) -> Result<Vec<String>, String> {
@@ -2587,8 +2689,8 @@ fn hold_group<S>(
             component: entry.component,
             kind: JointKind::Rigid,
             slide: SlideAxis::Z,
-            a: vec![*member],
-            b: vec![*first],
+            a: member.0.clone(),
+            b: first.0.clone(),
             local_a: inverse(relative),
             local_b: Transform::IDENTITY,
             alignment: Transform::IDENTITY,
@@ -2670,6 +2772,62 @@ fn hold_group_flexed<S>(
     }
     done.joints.active.truncate(in_effect);
     warnings
+}
+
+/// A rigid group across levels (mitcad#4012): the first member of each
+/// level after the first ([`RigidGroupDef::levels`]) held to the group's
+/// first member where the group recorded it (`relative`, mitcad#2946;
+/// without it, where it is at the group's point of the timeline), as a
+/// rigid as-built joint holds its sides. [`hold_group`] has put the
+/// members there already; each level's members are one unit of their
+/// own. The rows stay in effect under the group's uid, as a rigid joint's
+/// relation: the joints of the component then move the levels together,
+/// DOF counts the rows and a drag takes the levels along. They are
+/// brought into the solves of the parents of the component's flexible
+/// placements as a joint is ([`flex_into_parents`]), whose warnings it
+/// returns.
+fn hold_levels<S>(
+    state: &DocState,
+    entry: &FeatureEntry,
+    group: &RigidGroupDef,
+    levels: &[(&[OccurrenceUid], Vec<usize>)],
+    done: &mut Recomputed<S>,
+) -> Vec<String> {
+    let members = &group.occurrences;
+    let Some(first) = members.first() else {
+        return Vec::new();
+    };
+    let at = |p: &OccurrencePath| path_placement(&done.placements, &done.joints.flexed, &p.0);
+    let rows: Vec<ActiveJoint> = levels
+        .iter()
+        .skip(1)
+        .filter_map(|(_, indices)| {
+            let i = *indices.first()?;
+            let relative = group
+                .relative
+                .as_ref()
+                .and_then(|r| r.get(i.checked_sub(1)?).copied())
+                .unwrap_or_else(|| inverse(&at(first)).after(&at(&members[i])));
+            Some(ActiveJoint {
+                uid: entry.uid,
+                component: entry.component,
+                kind: JointKind::Rigid,
+                slide: SlideAxis::Z,
+                a: members[i].0.clone(),
+                b: first.0.clone(),
+                local_a: inverse(&relative),
+                local_b: Transform::IDENTITY,
+                alignment: Transform::IDENTITY,
+                motions: Vec::new(),
+                row: None,
+                parts: None,
+                under: Vec::new(),
+                parallel: None,
+            })
+        })
+        .collect();
+    done.joints.active.extend(rows.iter().cloned());
+    flex_into_parents(state, entry, &rows, done)
 }
 
 /// After recompute: each joint's frames and values where the occurrences
@@ -2800,9 +2958,13 @@ pub(crate) fn solve_in<S>(
         // Nothing the solver can move: it holds or fails, saying in words
         // what holds each side, with its places (mitcad#1745).
         let still = match (&ua, &ub) {
-            (Some(x), Some(y)) if x == y => {
-                Some(one_unit(assembly, component, &joint.a, &x.members))
-            }
+            (Some(x), Some(y)) if x == y => Some(one_unit(
+                assembly,
+                joints,
+                component,
+                (&joint.a, &joint.b),
+                &x.members,
+            )),
             _ => match (
                 held_side(state, joints, component, &joint.a, joint.uid),
                 held_side(state, joints, component, &joint.b, joint.uid),
@@ -2839,10 +3001,20 @@ pub(crate) fn solve_in<S>(
     // The joints and constraints in effect that share moving units with
     // these, through each other and through motion links.
     let new_count = solving.len();
+    // Rows a later Move or captured position moved off (mitcad#3727) are
+    // left out: that feature keeps its effect, and a new joint or
+    // constraint does not move the occurrences back onto them
+    // (mitcad#4006: a set placing a nut housing pulled a frame and its
+    // profiles millimetres back onto earlier rows a captured position had
+    // moved them off).
     let mine: Vec<&ActiveJoint> = joints
         .active
         .iter()
         .filter(|j| j.component == component)
+        .filter(|j| {
+            j.row
+                .is_none_or(|r| !joints.moved_off.contains_key(&(j.uid, r)))
+        })
         .chain(solving)
         .collect();
     let first_new = mine.len() - new_count;
@@ -2976,13 +3148,7 @@ pub(crate) fn solve_in<S>(
     }
     let result = mechanism.system.solve(&RigidOptions::default());
     if !result.is_ok() {
-        return Err(solve_error(
-            state,
-            &mechanism,
-            &result,
-            component,
-            &joints.groups,
-        ));
+        return Err(solve_error(state, &mechanism, &result, component, joints));
     }
     let (mut changes, flexed) = mechanism.changes(&done.placements, &joints.flexed);
     for h in &hanging {
@@ -3338,8 +3504,9 @@ pub(crate) fn unit_of(
 /// The unit of `inner`, placed in the component of the last of `within`,
 /// a chain of flexible occurrences each placed in the one before's
 /// component (mitcad#1793, nested mitcad#1805), when that component's
-/// joints move it: with those the component's rigid groups join to it.
-/// None when an occurrence of the chain is not flexible, when the unit is
+/// joints move it: with those the component's rigid groups join to it,
+/// and the rigid groups of components above on parts of the chain
+/// (mitcad#4009, [`group_within`]). None when an occurrence of the chain is not flexible, when the unit is
 /// grounded in the component or holds a copy a pattern of the component
 /// places (it stays with the flexible occurrence, [`stays_in_solve`]) and
 /// when no joint of the component in effect has a side on it, unless the
@@ -3362,7 +3529,9 @@ pub(crate) fn flex_unit(
         return None;
     }
     let o = assembly.occurrence(*within.last()?)?;
-    let members = group_of(&joints.groups, o.component, inner);
+    // With the rigid groups of components above on parts of the chain
+    // (mitcad#4009).
+    let members = group_within(joints, within, o.component, inner);
     // A grounded unit, or one with a pattern's copy (mitcad#3594).
     if members
         .iter()
@@ -3684,7 +3853,7 @@ fn solve_error(
     mechanism: &Mechanism,
     result: &RigidResult,
     component: ComponentUid,
-    groups: &[(FeatureUid, ComponentUid, Vec<OccurrenceUid>)],
+    in_effect: &JointsState,
 ) -> String {
     let name = |j: JointId| {
         let (uid, row) = mechanism.relation(j);
@@ -3727,7 +3896,7 @@ fn solve_error(
             })
             .collect();
         let (mut names, mut places) = fighting(state, mechanism, joints.iter().copied());
-        for (name, more) in tying_groups(state, mechanism, component, groups, &joints) {
+        for (name, more) in tying_groups(state, mechanism, component, in_effect, &joints) {
             if !names.contains(&name) {
                 involved.push(name.clone());
                 names.push(name);
@@ -3761,7 +3930,7 @@ fn solve_error(
     } else {
         let all: BTreeSet<JointId> = mechanism.joints.iter().map(|(_, _, _, id)| *id).collect();
         let (mut names, mut places) = fighting(state, mechanism, all.iter().copied());
-        for (name, more) in tying_groups(state, mechanism, component, groups, &all) {
+        for (name, more) in tying_groups(state, mechanism, component, in_effect, &all) {
             if !names.contains(&name) {
                 names.push(name);
             }
@@ -3805,7 +3974,7 @@ fn tying_groups(
     state: &DocState,
     mechanism: &Mechanism,
     component: ComponentUid,
-    groups: &[(FeatureUid, ComponentUid, Vec<OccurrenceUid>)],
+    in_effect: &JointsState,
     joints: &BTreeSet<JointId>,
 ) -> Vec<(String, Vec<crate::notice::NoticePlace>)> {
     let assembly = &state.assembly;
@@ -3831,8 +4000,22 @@ fn tying_groups(
                 None => continue,
             },
         };
-        for (uid, c, members) in groups {
-            if *c != holder || !members.iter().any(|m| unit.members.contains(m)) {
+        // The holder's own groups, and those of components above on parts
+        // of the unit's chain (mitcad#4009).
+        let groups = in_effect
+            .groups
+            .iter()
+            .filter(|(_, c, _)| *c == holder)
+            .map(|(uid, _, members)| (uid, members))
+            .chain(
+                in_effect
+                    .flex_groups
+                    .iter()
+                    .filter(|(_, _, chain, _)| !chain.is_empty() && unit.under.ends_with(chain))
+                    .map(|(uid, _, _, members)| (uid, members)),
+            );
+        for (uid, members) in groups {
+            if !members.iter().any(|m| unit.members.contains(m)) {
                 continue;
             }
             let Some(entry) = state.features.iter().find(|f| f.uid == *uid) else {
@@ -4316,32 +4499,253 @@ pub(crate) fn group_of(
     }
 }
 
+/// The occurrence placed in `component`, seen through `within` (a chain of
+/// flexible occurrences from a solve's component, the last of them
+/// placing `component`), with those rigid groups join it to there:
+/// `component`'s own ([`group_of`]) and the groups of components above
+/// whose members are parts of the end of that chain (mitcad#4009,
+/// [`FlexGroup`]: its chain is the end of `within`), each for that chain
+/// alone.
+pub(crate) fn group_within(
+    joints: &JointsState,
+    within: &[OccurrenceUid],
+    component: ComponentUid,
+    occurrence: OccurrenceUid,
+) -> BTreeSet<OccurrenceUid> {
+    let mut members = BTreeSet::from([occurrence]);
+    loop {
+        let before = members.len();
+        for (_, c, group) in &joints.groups {
+            if *c == component && group.iter().any(|o| members.contains(o)) {
+                members.extend(group.iter().copied());
+            }
+        }
+        for (_, _, chain, group) in &joints.flex_groups {
+            if !chain.is_empty()
+                && within.ends_with(chain)
+                && group.iter().any(|o| members.contains(o))
+            {
+                members.extend(group.iter().copied());
+            }
+        }
+        if members.len() == before {
+            return members;
+        }
+    }
+}
+
+/// A rigid group's members from picked occurrence paths (from its
+/// component, none empty), as Rigid Group makes them (mitcad#4009): each
+/// pick goes down through the Flexible placements it lies in, and its
+/// member is the occurrence it reaches in the component the last of them
+/// places (the occurrence placed in the group's component when it lies in
+/// none; a rigid sub-assembly moves whole). Each pick keeps its own path
+/// (mitcad#4012): picks that lie apart (one placed in the component, one
+/// in a Flexible placement, or in two of them) give members at different
+/// levels, which the group holds together. Two picks in one occurrence
+/// give one member.
+pub fn rigid_group_members(
+    assembly: &Assembly,
+    picks: &[Vec<OccurrenceUid>],
+) -> Vec<OccurrencePath> {
+    // How far a pick goes through Flexible placements: the length of its
+    // chain (each one Flexible, the pick going on below it).
+    let depth = |pick: &[OccurrenceUid]| {
+        pick.iter()
+            .take(pick.len().saturating_sub(1))
+            .take_while(|o| {
+                assembly
+                    .occurrence(**o)
+                    .is_some_and(|o| o.flexible.is_some())
+            })
+            .count()
+    };
+    let mut members: Vec<OccurrencePath> = Vec::new();
+    for pick in picks {
+        let Some(member) = pick.get(..=depth(pick)) else {
+            continue;
+        };
+        let member = OccurrencePath(member.to_vec());
+        if !members.contains(&member) {
+            members.push(member);
+        }
+    }
+    members
+}
+
 /// A feature's placement changes with its rigid groups: a move of an
 /// occurrence moves the occurrences its groups join to it by the same
-/// motion (once each).
+/// motion (once each). A group across levels of the component
+/// (`levels`, mitcad#4012) one of whose members' paths starts at a moved
+/// occurrence moves its members placed in the component the same way
+/// (mitcad#4036); its members inside Flexible placements follow by
+/// [`carry_levels`].
 pub(crate) fn with_groups(
     groups: &[(FeatureUid, ComponentUid, Vec<OccurrenceUid>)],
+    levels: &[LevelGroup],
     component: ComponentUid,
     changes: &[PlacementChange],
 ) -> Vec<PlacementChange> {
-    let listed: BTreeSet<OccurrenceUid> = changes
+    let mut seen: BTreeSet<OccurrenceUid> = changes
         .iter()
         .map(|c| match c {
             PlacementChange::Move(o, _) | PlacementChange::Set(o, _) => *o,
         })
         .collect();
-    let mut seen = listed.clone();
     let mut out = changes.to_vec();
-    for change in changes {
-        if let PlacementChange::Move(o, by) = change {
-            for member in group_of(groups, component, *o) {
+    // The moves added reach further groups across levels.
+    let mut i = 0;
+    while i < out.len() {
+        if let PlacementChange::Move(o, by) = &out[i] {
+            let (o, by) = (*o, *by);
+            let mut reached = group_of(groups, component, o);
+            for (_, c, members) in levels {
+                if *c != component || !members.iter().any(|p| p.0.first() == Some(&o)) {
+                    continue;
+                }
+                for member in members {
+                    if let [m] = member.0.as_slice() {
+                        reached.extend(group_of(groups, component, *m));
+                    }
+                }
+            }
+            for member in reached {
                 if seen.insert(member) {
-                    out.push(PlacementChange::Move(member, *by));
+                    out.push(PlacementChange::Move(member, by));
                 }
             }
         }
+        i += 1;
     }
     out
+}
+
+/// Where each member of the groups across levels in effect
+/// ([`JointsState::level_groups`]) is, in its group's component's
+/// coordinates: before a Move, for [`carry_levels`].
+pub(crate) fn level_members_at(
+    joints: &JointsState,
+    placements: &BTreeMap<OccurrenceUid, Transform>,
+) -> Vec<Vec<Transform>> {
+    joints
+        .level_groups
+        .iter()
+        .map(|(_, _, members)| {
+            members
+                .iter()
+                .map(|p| path_placement(placements, &joints.flexed, &p.0))
+                .collect()
+        })
+        .collect()
+}
+
+/// Whether two placements are the same to rounding.
+fn same_at(a: &Transform, b: &Transform) -> bool {
+    let scale = a
+        .translation
+        .iter()
+        .chain(&b.translation)
+        .fold(1.0_f64, |m, v| m.max(v.abs()));
+    (0..3).all(|r| (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= 1e-9))
+        && (0..3).all(|i| (a.translation[i] - b.translation[i]).abs() <= 1e-9 * scale)
+}
+
+/// A Move feature's motions carried across the levels of the rigid groups
+/// in effect (mitcad#4036, [`JointsState::level_groups`]): where a Move
+/// moved some members of such a group (`before`, [`level_members_at`],
+/// against where they are now) and left others, those others move by the
+/// same motion in the group's component. A member placed in the component
+/// moves its own placement there (a grounded one refuses, as a rigid
+/// group's member does); a part of a Flexible placement moves for that
+/// placement alone (its placement in [`JointsState::flexed`]), its motion
+/// kept in [`JointsState::free_moves`] as a Move of it is (mitcad#2025),
+/// so that a drag keeps it where it is before the Move. So a Move of the
+/// bracket of the root moves the part of Switch:1 the group holds it to,
+/// and a Move of the Switch's own that moves that part (or a Move of the
+/// root that moves Switch:1) moves the bracket. Members carried in one
+/// group carry those of the others they are in. Nothing changes when the
+/// Move refuses.
+pub(crate) fn carry_levels(
+    assembly: &Assembly,
+    joints: &mut JointsState,
+    placements: &mut BTreeMap<OccurrenceUid, Transform>,
+    before: &[Vec<Transform>],
+) -> Result<(), String> {
+    if joints.level_groups.is_empty() {
+        return Ok(());
+    }
+    let groups = joints.level_groups.clone();
+    let mut at = placements.clone();
+    let mut flexed = joints.flexed.clone();
+    let mut free_moves = joints.free_moves.clone();
+    let mut carried_any = false;
+    // Each round may reach one more group through the members it carries.
+    for _ in 0..=groups.len() {
+        let mut carried = false;
+        for ((_, _, members), was) in groups.iter().zip(before) {
+            if members.len() != was.len() {
+                continue;
+            }
+            let now: Vec<Transform> = members
+                .iter()
+                .map(|p| path_placement(&at, &flexed, &p.0))
+                .collect();
+            let moved: Vec<bool> = now.iter().zip(was).map(|(n, w)| !same_at(n, w)).collect();
+            let Some(first) = moved.iter().position(|m| *m) else {
+                continue;
+            };
+            if moved.iter().all(|m| *m) {
+                continue;
+            }
+            // The motion of the first member moved, in the component.
+            let by = now[first].after(&inverse(&was[first]));
+            for (member, moved) in members.iter().zip(&moved) {
+                if *moved {
+                    continue;
+                }
+                match member.0.split_last() {
+                    None => {}
+                    Some((o, [])) => {
+                        let Some(placed) = assembly.occurrence(*o) else {
+                            continue;
+                        };
+                        if placed.grounded {
+                            return Err(format!("{} is grounded", assembly.occurrence_name(*o)));
+                        }
+                        let current = at.get(o).copied().unwrap_or(placed.transform);
+                        at.insert(*o, by.after(&current));
+                    }
+                    Some((part, chain)) => {
+                        let Some(placed) = assembly.occurrence(*part) else {
+                            continue;
+                        };
+                        if placed.grounded {
+                            return Err(format!("{} is grounded", assembly.occurrence_name(*part)));
+                        }
+                        // The motion in the coordinates of the component the
+                        // chain's last placement places.
+                        let chain_at = path_placement(&at, &flexed, chain);
+                        let inside = inverse(&chain_at).after(&by).after(&chain_at);
+                        let current = step_placement(&at, &flexed, chain, *part);
+                        flexed.insert((chain.to_vec(), *part), inside.after(&current));
+                        let moves = free_moves.get(part).copied().unwrap_or(Transform::IDENTITY);
+                        free_moves.insert(*part, inside.after(&moves));
+                    }
+                }
+                carried = true;
+            }
+        }
+        if !carried {
+            break;
+        }
+        carried_any = true;
+    }
+    if carried_any {
+        *placements = at;
+        joints.flexed = flexed;
+        joints.free_moves = free_moves;
+    }
+    Ok(())
 }
 
 /// Where an occurrence of `component` (a path in it) is in the design, as
@@ -4426,17 +4830,33 @@ pub(crate) fn listed(names: &[String]) -> String {
 
 /// Why both sides of a joint move as one unit (mitcad#1745), in words, and
 /// the places of the unit's occurrences: a rigid group joins them, or both
-/// are in one occurrence.
+/// are in one occurrence. When that occurrence is a rigid placement that
+/// Flexible would free the sides in ([`flexible_would_free`]), it says so
+/// (mitcad#4005).
 fn one_unit(
     assembly: &Assembly,
+    joints: &JointsState,
     component: ComponentUid,
-    path: &[OccurrenceUid],
+    (path, other): (&[OccurrenceUid], &[OccurrenceUid]),
     unit: &BTreeSet<OccurrenceUid>,
 ) -> (String, Vec<crate::notice::NoticePlace>) {
     let places = unit
         .iter()
         .filter_map(|o| occurrence_place(assembly, component, &[*o]))
         .collect();
+    if unit.len() == 1 && flexible_would_free(assembly, joints, component, path, other) {
+        let at = path
+            .first()
+            .map(|o| assembly.occurrence_name(*o))
+            .unwrap_or_default();
+        return (
+            format!(
+                "both sides move as one (both are in {at}, which is rigid; select Flexible on \
+                 its row in the Browser so that its parts move apart)"
+            ),
+            places,
+        );
+    }
     let why = if unit.len() > 1 {
         let members: Vec<String> = unit.iter().map(|o| assembly.occurrence_name(*o)).collect();
         format!(
@@ -4451,6 +4871,50 @@ fn one_unit(
         format!("both sides move as one (both are in {at})")
     };
     (why, places)
+}
+
+/// Whether the two sides `a` and `b` of a joint of `component` (paths from
+/// it) lie on different parts of one rigid occurrence placed in it, which
+/// this design can make Flexible, and Flexible would let them move apart
+/// (mitcad#4005): the parts are in no one rigid group of its component and
+/// not both grounded there.
+fn flexible_would_free(
+    assembly: &Assembly,
+    joints: &JointsState,
+    component: ComponentUid,
+    a: &[OccurrenceUid],
+    b: &[OccurrenceUid],
+) -> bool {
+    let (Some(&o), Some(&x), Some(&y)) = (a.first(), a.get(1), b.get(1)) else {
+        return false;
+    };
+    if b.first() != Some(&o) || x == y {
+        return false;
+    }
+    let Some(placed) = assembly.occurrence(o) else {
+        return false;
+    };
+    // A component this design changes: not a linked design, nor a part of
+    // one, nor the assembly around a design edited in place.
+    let changeable = component == ComponentUid::ROOT
+        || (assembly
+            .component(component)
+            .is_some_and(|c| c.link.is_none() && !c.in_place)
+            && assembly.linked_in(component).is_none());
+    if placed.flexible.is_some() || placed.parent != component || !changeable {
+        return false;
+    }
+    let inside = placed.component;
+    let ux = group_of(&joints.groups, inside, x);
+    if ux.contains(&y) {
+        return false;
+    }
+    let uy = group_of(&joints.groups, inside, y);
+    let fixed = |u: &BTreeSet<OccurrenceUid>| {
+        u.iter()
+            .any(|m| assembly.occurrence(*m).is_some_and(stays_in_solve))
+    };
+    !(fixed(&ux) && fixed(&uy))
 }
 
 /// Why a side of joint `joint` cannot move (mitcad#1745), in words with
@@ -4657,27 +5121,29 @@ pub struct Dragged {
 /// dragged in the flexible occurrence's parent instead, the points still
 /// in its own parent's coordinates; inside flexible occurrences nested in
 /// each other (mitcad#1805), in the parent of the outermost one.
+///
+/// Toward a ray ([`DragTarget::Ray`], mitcad#4053), `grab` goes where the
+/// joints let it lie nearest the ray. The answer's `reached` is where
+/// `grab` went (in its parent's coordinates).
 pub(crate) fn drag(
     assembly: &Assembly,
     joints: &JointsState,
     placements: &BTreeMap<OccurrenceUid, Transform>,
     path: &[OccurrenceUid],
     grab: Vec3,
-    target: Vec3,
+    target: DragTarget,
     held: &BTreeSet<FeatureUid>,
 ) -> Result<Dragged, String> {
     let occurrence = *path.last().ok_or("no occurrence to drag")?;
     let (component, within) = drag_component(assembly, joints, path)?;
-    let (under, grab, target) = match within {
-        Some(within) => {
-            let outer = path_placement(placements, &joints.flexed, within);
-            (
-                within.to_vec(),
-                outer.apply_point(grab),
-                outer.apply_point(target),
-            )
-        }
-        None => (Vec::new(), grab, target),
+    let outer = within.map(|within| path_placement(placements, &joints.flexed, within));
+    let (under, grab, target) = match (within, &outer) {
+        (Some(within), Some(outer)) => (
+            within.to_vec(),
+            outer.apply_point(grab),
+            target.transformed(outer),
+        ),
+        _ => (Vec::new(), grab, target),
     };
     // A held joint's driven motions keep their values: their limits are
     // pinned there for the drag.
@@ -4738,12 +5204,24 @@ pub(crate) fn drag(
         }
         return Err(format!("{} is grounded", names(assembly, members)));
     }
-    let result = mechanism
-        .system
-        .drag(body, grab, target, &RigidOptions::default());
+    let before = mechanism.system.body_pose(body);
+    let options = RigidOptions::default();
+    let result = match target {
+        DragTarget::Point(target) => mechanism.system.drag(body, grab, target, &options),
+        DragTarget::Ray { origin, direction } => mechanism
+            .system
+            .drag_to_line(body, grab, origin, direction, &options),
+    };
     if !result.is_ok() {
         return Err("the joints do not hold where the occurrences are".to_owned());
     }
+    // Where the grabbed point went, in the coordinates it was given in.
+    let moved = mechanism.system.body_pose(body).after(&before.inverse());
+    let reached = moved.apply_point(grab);
+    let reached = match &outer {
+        Some(outer) => inverse(outer).apply_point(reached),
+        None => reached,
+    };
     let (changes, flexed) = mechanism.changes(placements, &joints.flexed);
     let placements = changes
         .into_iter()
@@ -4757,8 +5235,44 @@ pub(crate) fn drag(
         contact: None,
         flexed,
         flex_values: mechanism.flex_values(&active),
-        reached: None,
+        reached: Some(reached),
     })
+}
+
+/// Where a drag pulls the grabbed point (mitcad#4053), in the coordinates
+/// of the dragged occurrence's parent.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DragTarget {
+    /// Toward a point: as near to it as the joints let it go.
+    Point(Vec3),
+    /// Toward the pointer's ray (a point of it and a vector along it): to
+    /// where the joints let it lie nearest the ray, so that it stays under
+    /// the pointer where they let it.
+    Ray { origin: Vec3, direction: Vec3 },
+}
+
+impl DragTarget {
+    /// Whether its numbers are finite, and a ray's direction not zero.
+    pub fn is_valid(&self) -> bool {
+        match self {
+            DragTarget::Point(p) => p.iter().all(|v| v.is_finite()),
+            DragTarget::Ray { origin, direction } => {
+                origin.iter().chain(direction).all(|v| v.is_finite())
+                    && direction.iter().any(|v| *v != 0.0)
+            }
+        }
+    }
+
+    /// The same target in other coordinates.
+    pub fn transformed(&self, t: &Transform) -> DragTarget {
+        match self {
+            DragTarget::Point(p) => DragTarget::Point(t.apply_point(*p)),
+            DragTarget::Ray { origin, direction } => DragTarget::Ray {
+                origin: t.apply_point(*origin),
+                direction: t.apply_vector(*direction),
+            },
+        }
+    }
 }
 
 /// The component a drag of the occurrence `path` ends in is solved in
@@ -4845,7 +5359,15 @@ pub(crate) fn drag_start_conflict(
     if loose.is_empty() {
         return Ok(loose);
     }
-    let still = drag(assembly, joints, placements, path, grab, grab, held)?;
+    let still = drag(
+        assembly,
+        joints,
+        placements,
+        path,
+        grab,
+        DragTarget::Point(grab),
+        held,
+    )?;
     let moved = still.placements.iter().any(|(o, t)| {
         !same_pose(
             &placements.get(o).copied().unwrap_or(Transform::IDENTITY),

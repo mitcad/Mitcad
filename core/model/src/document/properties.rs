@@ -14,6 +14,7 @@
 use serde_json::{Value, json};
 
 use super::{DocState, Document, MaterialSource, ModelError, PartsListRow, invalid};
+use crate::drawing::DecimalSeparator;
 use crate::ids::ComponentUid;
 use crate::kernel::Kernel;
 use crate::properties::{
@@ -1301,52 +1302,70 @@ impl<K: Kernel> Document<K> {
     /// shows it (mitcad#3370): a mass, area or volume number (its Mass
     /// column) with the design's decimals of physical quantities when it
     /// has them, as a title block shows it; a stored text (a weighed note)
-    /// and other values as they are.
+    /// and other values as they are. A number value with the drawing's
+    /// decimal `separator` (mitcad#4118), a text as typed.
     pub fn component_property_text_for_list(
         &self,
         component: ComponentUid,
         row: &PartsListRow,
         key: &str,
+        separator: DecimalSeparator,
     ) -> Option<String> {
-        self.component_property_with(component, Some(row), key, self.physical_decimals())
+        self.component_property_with(
+            component,
+            Some(row),
+            key,
+            self.physical_decimals(),
+            separator,
+        )
     }
 
     /// A mass in kilograms as the design's properties write it (its mass
     /// unit), for a drawing's title block (mitcad#707 phase 4): with the
     /// design's decimals of physical quantities when it has them
-    /// (mitcad#3189).
-    pub fn mass_text(&self, kg: f64) -> String {
-        format_value_with_decimals(
+    /// (mitcad#3189) and the drawing's decimal `separator` (mitcad#4118).
+    pub fn mass_text(&self, kg: f64, separator: DecimalSeparator) -> String {
+        separator.write(&format_value_with_decimals(
             BaseType::Mass,
             &PropertyValue::Number(kg),
             self.property_unit(BaseType::Mass.as_str()),
             None,
             self.physical_decimals(),
-        )
+        ))
     }
 
     /// [`Document::component_property_of`] as a drawing's title block
     /// shows it (mitcad#3189): a mass, area or volume number with the
     /// design's decimals of physical quantities when it has them; text
-    /// (a weighed note) and other values as they are.
+    /// (a weighed note) and other values as they are. A number value with
+    /// the drawing's decimal `separator` (mitcad#4118), a text as typed.
     pub fn component_property_for_title(
         &self,
         component: ComponentUid,
         key: &str,
+        separator: DecimalSeparator,
     ) -> Option<String> {
-        self.component_property_with(component, None, key, self.physical_decimals())
+        self.component_property_with(component, None, key, self.physical_decimals(), separator)
     }
 
     /// [`Document::component_stored_property`] as a drawing's title block
     /// shows it, as [`Document::component_property_for_title`] does: a
-    /// stored `Mass` number with the design's decimals, a stored text as
-    /// written.
+    /// stored `Mass` number with the design's decimals and the drawing's
+    /// decimal `separator`, a stored text as written.
     pub fn component_stored_property_for_title(
         &self,
         component: ComponentUid,
         key: &str,
+        separator: DecimalSeparator,
     ) -> Option<String> {
-        self.component_level_text_with(component, None, key, false, self.physical_decimals())
+        self.component_level_text_with(
+            component,
+            None,
+            key,
+            false,
+            self.physical_decimals(),
+            separator,
+        )
     }
 
     /// The text of a component's property, `Key` or `Set/Key`: stored,
@@ -1358,22 +1377,24 @@ impl<K: Kernel> Document<K> {
         row: Option<&PartsListRow>,
         key: &str,
     ) -> Option<String> {
-        self.component_property_with(component, row, key, None)
+        self.component_property_with(component, row, key, None, DecimalSeparator::Point)
     }
 
     /// [`Document::component_property_of`] with a mass, area or volume
-    /// number given `decimals` (none: its text as the queries give it).
+    /// number given `decimals` (none: its text as the queries give it),
+    /// a number value written with `separator`.
     fn component_property_with(
         &self,
         component: ComponentUid,
         row: Option<&PartsListRow>,
         key: &str,
         decimals: Option<u8>,
+        separator: DecimalSeparator,
     ) -> Option<String> {
         let (set, name) = set_and_key(key);
         let computed = set.is_none_or(|s| same_name(s, COMPUTED_SET))
             && COMPUTED_KEYS.iter().any(|k| same_name(k, name));
-        self.component_level_text_with(component, row, key, computed, decimals)
+        self.component_level_text_with(component, row, key, computed, decimals, separator)
     }
 
     /// The text of a component's own property, `Key` or `Set/Key`: stored
@@ -1391,11 +1412,13 @@ impl<K: Kernel> Document<K> {
         key: &str,
         computed: bool,
     ) -> Option<String> {
-        self.component_level_text_with(component, row, key, computed, None)
+        self.component_level_text_with(component, row, key, computed, None, DecimalSeparator::Point)
     }
 
     /// [`Document::component_level_text`] with a mass, area or volume
-    /// number given `decimals` (none: its text as the queries give it).
+    /// number given `decimals` (none: its text as the queries give it);
+    /// a number value written with a drawing's decimal `separator`
+    /// (mitcad#4118), a text, a whole number or a yes/no as it is.
     fn component_level_text_with(
         &self,
         component: ComponentUid,
@@ -1403,6 +1426,7 @@ impl<K: Kernel> Document<K> {
         key: &str,
         computed: bool,
         decimals: Option<u8>,
+        separator: DecimalSeparator,
     ) -> Option<String> {
         let (set, name) = set_and_key(key);
         let owner = PropertyOwner::Component(component);
@@ -1415,7 +1439,7 @@ impl<K: Kernel> Document<K> {
             .map(|s| {
                 let p = &s.property;
                 let base = store.base_of(&p.ty).unwrap_or(BaseType::Text);
-                match (&p.value, decimals) {
+                let text = match (&p.value, decimals) {
                     (PropertyValue::Number(_), Some(_)) if is_physical_quantity(base) => {
                         format_value_with_decimals(
                             base,
@@ -1429,6 +1453,10 @@ impl<K: Kernel> Document<K> {
                         .as_str()
                         .unwrap_or("")
                         .to_owned(),
+                };
+                match p.value {
+                    PropertyValue::Number(_) => separator.write(&text),
+                    _ => text,
                 }
             })
     }

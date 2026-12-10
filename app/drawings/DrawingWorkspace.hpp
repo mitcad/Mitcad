@@ -439,7 +439,8 @@ private:
   QString sheetKey() const;
   // A `drawing_pick` query's `type` (or `want`) for the active tool: its
   // annotation type's; anything for a dimension whose picks choose its
-  // type; a point to snap to for a line or an arc (mitcad#1272).
+  // type; a point to snap to for a line or an arc (mitcad#1272), and for a
+  // selected section's corner or leg dragged with no tool (mitcad#4103).
   void addWanted(QJsonObject& query, const QHash<QString, QString>& options) const;
   // A pick the model found (its `drawing_pick` answer) added to the
   // tool's picks on `view`, marked and logged ("Drawing picked line (2):

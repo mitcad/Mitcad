@@ -11,6 +11,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include <QLineEdit>
@@ -396,21 +397,27 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
   });
   connect(m_job, &render::FinalRender::finished, this,
           [this](const QString& path, const QSize& size, int samples, double seconds) {
-            m_image = path;
             setRendering(false);
-            m_progress->setRange(0, std::max(1, samples));
-            m_progress->setValue(samples);
-            m_status->setText(tr("Done: %1 × %2 pixels, %3 samples in %4.")
-                                  .arg(size.width())
-                                  .arg(size.height())
-                                  .arg(samples)
-                                  .arg(duration(seconds)));
-            showPreview(m_dir ? m_dir->filePath(QStringLiteral("preview.png")) : QString());
             qInfo().noquote() << QStringLiteral("Render image done: %1 x %2, %3 samples in %4 s")
                                      .arg(size.width())
                                      .arg(size.height())
                                      .arg(samples)
                                      .arg(seconds, 0, 'f', 2);
+            // The design's newest render now, for both panels (mitcad#4089):
+            // showFinished() shows it here and in the other panel.
+            render::FinishedImage image;
+            image.folder = m_dir;
+            image.path = path;
+            image.preview = m_dir ? m_dir->filePath(QStringLiteral("preview.png")) : QString();
+            image.format = m_imageFormat;
+            image.view = m_finalView;
+            image.size = size;
+            image.samples = samples;
+            image.seconds = seconds;
+            image.finished = QDateTime::currentDateTime();
+            if (m_last) {
+              m_last->set(std::move(image));
+            }
             if (!m_batchShot.isEmpty()) {
               // Render All Shots: saved into the folder, then the next one.
               const QString name = m_documentName.isEmpty() ? tr("Render") : m_documentName;
@@ -419,7 +426,11 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
                       .arg(fileNamePart(name), fileNamePart(shotName(m_batchShot)),
                            render::outputExtension(m_imageFormat)));
               QString error;
-              if (writeImage(target, error)) {
+              const render::FinishedImage* shot = offered();
+              if (shot == nullptr) {
+                error = QStringLiteral("there is no finished render");
+              }
+              if (shot != nullptr && writeImage(*shot, target, error)) {
                 qInfo().noquote() << QStringLiteral("Render all shots: %1 saved as %2").arg(m_batchShot, target);
                 finishShot(tr("saved as %1").arg(QDir::toNativeSeparators(target)));
               } else {
@@ -470,7 +481,12 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
     }
   });
   m_viewerFilter.install(&m_viewer);
+  // The design window's newest render, shared with its other panel
+  // (mitcad#4089): a render finished in either shows in both.
+  m_last = &render::LastRender::of(m_viewer);
+  m_last->watch(this, [this] { showFinished(); });
   setRendering(false);
+  showFinished(); // a render the other panel finished before this one was made
   // The places are logged again when the panel moves in its window: in the
   // Render workspace the Ready to Render findings above it grow with the
   // check's words and push it down (the UI tests click the logged places).
@@ -717,9 +733,53 @@ void RenderImagePanel::updateFrame() {
 void RenderImagePanel::setRendering(bool rendering) {
   m_render->setEnabled(!rendering);
   m_cancel->setEnabled(rendering);
-  m_save->setEnabled(!rendering && !m_image.isEmpty());
+  m_save->setEnabled(!rendering && offered() != nullptr);
   updateEnabled();
   emit renderingChanged(rendering);
+}
+
+const render::FinishedImage* RenderImagePanel::offered() const {
+  if (!m_last || m_shown == 0 || m_last->image().number != m_shown) {
+    return nullptr;
+  }
+  return &m_last->image();
+}
+
+void RenderImagePanel::updateSave() { m_save->setEnabled(!isRendering() && offered() != nullptr); }
+
+void RenderImagePanel::showFinished() {
+  // A render of this panel's own runs: it shows that one (and offers it
+  // once it is done).
+  if (!m_last || isRendering()) {
+    return;
+  }
+  const render::FinishedImage& image = m_last->image();
+  if (image.number == 0 || image.number == m_shown) {
+    return;
+  }
+  m_shown = image.number;
+  const bool own = m_dir != nullptr && image.folder == m_dir;
+  m_progress->setRange(0, std::max(1, image.samples));
+  m_progress->setValue(image.samples);
+  m_status->setText(tr("Done: %1 × %2 pixels, %3 samples in %4.")
+                        .arg(image.size.width())
+                        .arg(image.size.height())
+                        .arg(image.samples)
+                        .arg(duration(image.seconds)));
+  if (own) {
+    showPreview(image.preview); // in the view, in the Render workspace
+  } else {
+    // The other panel's render: in the preview of the window, never over
+    // the view (the Render workspace is closed while Render Image shows).
+    m_message->clear();
+    if (!m_inView) {
+      showPreview(image.preview);
+    }
+  }
+  updateSave();
+  qDebug().noquote() << QStringLiteral("Render image shows %1%2")
+                            .arg(render::describeRender(image),
+                                 own ? QString() : QStringLiteral(" (made in the other render panel)"));
 }
 
 void RenderImagePanel::startRender() {
@@ -727,7 +787,7 @@ void RenderImagePanel::startRender() {
     return;
   }
   m_message->clear();
-  m_image.clear();
+  m_shown = 0; // the render to come is shown, not the last one
   m_waiting = true;
   setRendering(true);
   m_status->setText(tr("Waiting for the design…"));
@@ -783,7 +843,7 @@ void RenderImagePanel::renderScene() {
   }
   // A folder of its own for each render (a finished image stays until the
   // next one).
-  m_dir = std::make_unique<QTemporaryDir>();
+  m_dir = std::make_shared<QTemporaryDir>();
   if (!m_dir->isValid()) {
     setRendering(false);
     m_message->setText(tr("No temporary folder for the render: %1.").arg(m_dir->errorString()));
@@ -933,13 +993,13 @@ void RenderImagePanel::clearViewImage() {
   }
 }
 
-bool RenderImagePanel::writeImage(const QString& target, QString& error) {
+bool RenderImagePanel::writeImage(const render::FinishedImage& rendered, const QString& target, QString& error) {
   // The shown measurements over it (mitcad#649), through the render's
   // camera; OpenEXR (linear light) as it is.
   const std::vector<MeasurementDisplay>& shown = m_viewer.measurements();
-  if (m_measurements->isChecked() && !shown.empty() && m_imageFormat != QLatin1String("exr")) {
-    QImage image(m_image);
-    const MeasurementProjection project = renderViewProjection(m_finalView);
+  if (m_measurements->isChecked() && !shown.empty() && rendered.format != QLatin1String("exr")) {
+    QImage image(rendered.path);
+    const MeasurementProjection project = renderViewProjection(rendered.view);
     if (!image.isNull() && m_viewer.height() > 0) {
       // Labels and arrows in proportion to the picture, as in the view.
       const double scale = std::clamp(static_cast<double>(image.height()) / m_viewer.height(), 0.75, 8.0);
@@ -957,36 +1017,42 @@ bool RenderImagePanel::writeImage(const QString& target, QString& error) {
         paintMeasurements(painter, shapes, tone.isValid() ? tone : m_viewer.sketchHaloColor(),
                           measurementFont(font(), scale), scale, &backdrop);
       }
-      const int quality = m_imageFormat == QLatin1String("jpeg") ? value(QStringLiteral("quality")).toInt(90) : -1;
+      const int quality = rendered.format == QLatin1String("jpeg") ? value(QStringLiteral("quality")).toInt(90) : -1;
       if (!image.save(target, nullptr, quality)) {
         error = QStringLiteral("the image cannot be written");
         return false;
       }
-      qInfo().noquote() << QStringLiteral("Render image saved %1 with %2 measurement(s)")
+      // Which render it was (mitcad#4089): its size and when it finished.
+      qInfo().noquote() << QStringLiteral("Render image saved %1 with %2 measurement(s) (%3)")
                                .arg(target)
-                               .arg(static_cast<int>(shown.size()));
+                               .arg(static_cast<int>(shown.size()))
+                               .arg(render::describeRender(rendered));
       return true;
     }
   }
-  QFile source(m_image);
+  QFile source(rendered.path);
   if (!source.open(QIODevice::ReadOnly) || !copyToFileAtomically(source, target, error)) {
     if (error.isEmpty()) {
       error = source.errorString();
     }
     return false;
   }
-  qInfo().noquote() << QStringLiteral("Render image saved %1").arg(target);
+  qInfo().noquote() << QStringLiteral("Render image saved %1 (%2)").arg(target, render::describeRender(rendered));
   return true;
 }
 
 void RenderImagePanel::save() {
-  if (m_image.isEmpty() || !QFileInfo::exists(m_image)) {
+  // A copy: it keeps the render's folder while the file dialog is open,
+  // whatever finishes meanwhile.
+  const render::FinishedImage* newest = offered();
+  if (newest == nullptr || !QFileInfo::exists(newest->path)) {
     return;
   }
-  const QString extension = render::outputExtension(m_imageFormat);
-  const QString filter = m_imageFormat == QLatin1String("jpeg") ? tr("JPEG images (*.jpg *.jpeg)")
-                         : m_imageFormat == QLatin1String("exr") ? tr("OpenEXR images (*.exr)")
-                                                                  : tr("PNG images (*.png)");
+  const render::FinishedImage rendered = *newest;
+  const QString extension = render::outputExtension(rendered.format);
+  const QString filter = rendered.format == QLatin1String("jpeg") ? tr("JPEG images (*.jpg *.jpeg)")
+                         : rendered.format == QLatin1String("exr") ? tr("OpenEXR images (*.exr)")
+                                                                    : tr("PNG images (*.png)");
   const QString name = (m_documentName.isEmpty() ? tr("Render") : m_documentName) + QLatin1Char('.') + extension;
   const QString folder = dialogStartFolder(DialogGroup::Export, m_documentFolder);
   const QString start = folder.isEmpty() ? name : QDir(folder).filePath(name);
@@ -1000,7 +1066,7 @@ void RenderImagePanel::save() {
     path += QLatin1Char('.') + extension;
   }
   QString error;
-  if (!writeImage(path, error)) {
+  if (!writeImage(rendered, path, error)) {
     m_message->setText(tr("The image cannot be saved as %1.").arg(QDir::toNativeSeparators(path)));
     qWarning().noquote() << QStringLiteral("Render image not saved: %1: %2").arg(path, error);
     return;

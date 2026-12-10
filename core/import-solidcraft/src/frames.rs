@@ -1145,7 +1145,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 (
                     json!({"type": "sketch", "plane": plane.to_string(),
                         "entities": t.entities, "constraints": t.constraints,
-                        "dimensions": t.dimensions, "equations": t.equations}),
+                        "dimensions": t.dimensions, "equations": t.equations,
+                        "offsets": t.offsets}),
                     matches!(profiles, ProfileSel::All),
                 )
             }
@@ -1161,6 +1162,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 let mut bare = def.clone();
                 bare["constraints"] = json!([]);
                 bare["dimensions"] = json!([]);
+                bare["offsets"] = json!([]);
                 self.add(&bare, Some(&sketch_name), component)
                     .map_err(|e2| format!("its section: {e}; without its relations: {e2}"))?
             }

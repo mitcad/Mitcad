@@ -227,43 +227,48 @@ void test_rounding_ends_on_a_pads_split_foot() {
 void test_closed_rounding_rolling_from_a_seam_vertex() {
   // A disc of radius 6.95, 1 high, under a 45-degree bevel to radius 5.95
   // and a neck, fused from a cylinder, a cone and a cylinder (their seams at
-  // one angle). The disc's bottom edge rounded with 2: the side and the
-  // bevel are too narrow, the ball rolls on the bevel's top edge (centre at
-  // radius 3.95, 2 up) all round; the start of the closed rounding lies at
-  // that edge's vertex, where the neck's seam starts too. The section
-  // removed is the polygon foot - side - bevel less the circle's segment
-  // over the quarter arc, revolved (Pappus).
+  // one angle). The disc's bottom edge rounded with 2: the side is too
+  // narrow, the ball rolls on the side's top edge, a sharp edge to the
+  // bevel (centre at radius 6.95 - sqrt(3), 2 up), all round, the bevel
+  // kept, as a stored design of this geometry has it (mitcad#3990; when
+  // this test was written OCCT rolled on the bevel's top edge, the bevel
+  // gone); the start of the closed rounding lies at that edge's vertex,
+  // where the bevel's seam starts too. The section removed is the triangle
+  // foot - side's bottom - side's top less the circle's segment over the
+  // 60-degree arc, revolved (Pappus).
   const gp_Dir up(0, 0, 1);
   const TopoDS_Shape disc = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), up), 6.95, 1).Shape();
   const TopoDS_Shape bevel = BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(0, 0, 1), up), 6.95, 5.95, 1).Shape();
   const TopoDS_Shape neck = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 2), up), 5.95, 3).Shape();
   const TopoDS_Shape body = BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(disc, bevel).Shape(), neck).Shape();
   CHECK(BRepCheck_Analyzer(body).IsValid());
-  // The polygon (3.95, 0) (6.95, 0) (6.95, 1) (5.95, 2): area and moment
-  // about the axis.
-  const double pr[4] = {3.95, 6.95, 6.95, 5.95}, pz[4] = {0, 0, 1, 2};
+  // The triangle (c, 0) (6.95, 0) (6.95, 1), c = 6.95 - sqrt(3): area and
+  // moment about the axis.
+  const double c = 6.95 - std::sqrt(3.0);
+  const double pr[3] = {c, 6.95, 6.95}, pz[3] = {0, 0, 1};
   double twice = 0.0, moment6 = 0.0;
-  for (int i = 0; i < 4; ++i) {
-    const int j = (i + 1) % 4;
+  for (int i = 0; i < 3; ++i) {
+    const int j = (i + 1) % 3;
     const double cross = pr[i] * pz[j] - pr[j] * pz[i];
     twice += cross;
     moment6 += (pr[i] + pr[j]) * cross;
   }
   const double polygon_moment = moment6 / 6.0;
-  // The segment of the circle of radius 2 round (3.95, 2) over the quarter
-  // arc from (3.95, 0) to (5.95, 2).
-  const double theta = kPi / 2.0;
+  // The segment of the circle of radius 2 round (c, 2) over the arc of 60
+  // degrees from (c, 0) to (6.95, 1); its centroid lies on the bisector,
+  // 60 degrees below the horizontal, d from the centre.
+  const double theta = kPi / 3.0;
   const double segment = 2.0 * (theta - std::sin(theta));
   const double d = 4.0 * 2.0 * std::pow(std::sin(theta / 2.0), 3) / (3.0 * (theta - std::sin(theta)));
-  const double segment_moment = segment * (3.95 + d * std::sqrt(0.5));
+  const double segment_moment = segment * (c + d * std::cos(kPi / 3.0));
   const double removed = 2.0 * kPi * (polygon_moment - segment_moment);
   CHECK(twice > 0.0);
   const TopoDS_Shape rounded = occt_fillet(body, {gp_Pnt(-6.95, 0, 0)}, 2.0);
   CHECK(!rounded.IsNull());
   if (!rounded.IsNull()) {
     CHECK_NEAR_TOL(exact_volume_of(rounded), exact_volume_of(body) - removed, 1e-7);
-    // The side and the bevel gone, the rounding added.
-    CHECK(faces_of(rounded) == faces_of(body) - 1);
+    // The side gone, the rounding added, the bevel kept.
+    CHECK(faces_of(rounded) == faces_of(body));
   }
 }
 

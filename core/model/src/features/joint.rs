@@ -960,6 +960,80 @@ fn counts_out<P: Serialize, S: serde::Serializer>(
     out.end()
 }
 
+/// A text of a mount frame (mitcad#3997): a grid's system or one of the
+/// systems a foot fits. A name as written (`"openGrid Lite"`,
+/// `"Gridfinity"`), compared without case, or a text of the design's
+/// parameters (`{"param": "System"}`: a text parameter or a text
+/// expression of them, read again with them at each recompute; in
+/// commands a plain string that is such an expression is taken as one
+/// too, `Document::resolve`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MountText<P = ValueInput> {
+    Param { param: P },
+    Name(String),
+}
+
+/// The most characters of a system's name.
+pub const MAX_SYSTEM_NAME: usize = 64;
+
+impl<P> MountText<P> {
+    /// The name when it is one (always, once evaluated).
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Name(name) => Some(name),
+            Self::Param { .. } => None,
+        }
+    }
+
+    fn map_param<Q, E>(
+        &self,
+        slot: &str,
+        f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+    ) -> Result<MountText<Q>, E> {
+        Ok(match self {
+            Self::Name(name) => MountText::Name(name.clone()),
+            Self::Param { param } => MountText::Param {
+                param: f(slot, param)?,
+            },
+        })
+    }
+
+    /// The text as a name, a parameter's read by `text`.
+    fn value(
+        &self,
+        text: &mut dyn FnMut(&P) -> Result<String, String>,
+    ) -> Result<MountText, String> {
+        Ok(MountText::Name(match self {
+            Self::Name(name) => name.clone(),
+            Self::Param { param } => text(param)?,
+        }))
+    }
+}
+
+/// Whether two system names are the same system: compared without case
+/// and the spaces around them (mitcad#3997).
+pub fn same_system(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// What is wrong with a system's name, when it is one: 1 to
+/// [`MAX_SYSTEM_NAME`] characters, not only spaces.
+fn check_system<P>(text: &MountText<P>) -> Result<(), String> {
+    let Some(name) = text.name() else {
+        return Ok(());
+    };
+    if name.trim().is_empty() {
+        return Err("a system's name is empty".to_owned());
+    }
+    if name.chars().count() > MAX_SYSTEM_NAME {
+        return Err(format!(
+            "a system's name has at most {MAX_SYSTEM_NAME} characters"
+        ));
+    }
+    Ok(())
+}
+
 /// The most cells of a grid or a foot each way.
 pub const MAX_MOUNT_CELLS: u32 = 10_000;
 
@@ -1040,6 +1114,15 @@ pub struct MountSpec<P = ValueInput> {
     /// the design's parameters, as the pitch (mitcad#2949).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub height: Option<MountValue<P>>,
+    /// A grid's system (mitcad#3997): the name of what its cells are made
+    /// for (`openGrid Lite`), so that a foot of another system is refused;
+    /// a name or a text of the design's parameters ([`MountText`]).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub system: Option<MountText<P>>,
+    /// The systems a foot fits (mitcad#3997): a foot without them fits any
+    /// grid of its pitch, as before.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub systems: Option<Vec<MountText<P>>>,
 }
 
 /// Whether `name` can name a mount frame: 1 to 64 of letters, digits, `_`,
@@ -1067,6 +1150,8 @@ impl MountSpec {
             })
         };
         let pair = |values: &Option<[MountValue; 2]>| values.as_ref().map(|[x, y]| [x, y].map(one));
+        // A read frame's texts are names (mitcad#3997).
+        let text = |t: &MountText| t.name().map(|n| MountText::Name(n.to_owned()));
         MountSpec {
             name: self.name.clone(),
             kind: self.kind,
@@ -1075,6 +1160,11 @@ impl MountSpec {
             cells: pair(&self.cells),
             footprint: pair(&self.footprint),
             height: self.height.as_ref().map(one),
+            system: self.system.as_ref().and_then(text),
+            systems: self
+                .systems
+                .as_ref()
+                .map(|list| list.iter().filter_map(text).collect()),
         }
     }
 }
@@ -1090,6 +1180,33 @@ impl<P> MountSpec<P> {
             cells: None,
             footprint: None,
             height: None,
+            system: None,
+            systems: None,
+        }
+    }
+
+    /// A grid's system's name, when it gives one as a name (always, once
+    /// evaluated; mitcad#3997).
+    pub fn system_name(&self) -> Option<&str> {
+        self.system.as_ref().and_then(MountText::name)
+    }
+
+    /// The names of the systems a foot fits (mitcad#3997); empty: any.
+    pub fn system_names(&self) -> Vec<&str> {
+        self.systems
+            .iter()
+            .flatten()
+            .filter_map(MountText::name)
+            .collect()
+    }
+
+    /// Whether this foot fits a grid's system (mitcad#3997): unless both
+    /// name systems and the foot's do not include the grid's.
+    pub fn fits_system_of<Q>(&self, grid: &MountSpec<Q>) -> bool {
+        let own = self.system_names();
+        match grid.system_name() {
+            Some(system) if !own.is_empty() => own.iter().any(|s| same_system(s, system)),
+            _ => true,
         }
     }
 
@@ -1123,6 +1240,11 @@ impl<P> MountSpec<P> {
             .flatten()
             .chain(&self.height)
             .any(|v| matches!(v, MountValue::Param(_)))
+            || self
+                .system
+                .iter()
+                .chain(self.systems.iter().flatten())
+                .any(|t| matches!(t, MountText::Param { .. }))
     }
 
     /// Converts the values; `f` gets each one's slot (`mount.pitch_x`,
@@ -1147,15 +1269,46 @@ impl<P> MountSpec<P> {
                 .as_ref()
                 .map(|h| h.map_param("mount.height", f))
                 .transpose()?,
+            // Texts (mitcad#3997): `mount.system`, `mount.systems[0]`, ...
+            system: self
+                .system
+                .as_ref()
+                .map(|t| t.map_param("mount.system", f))
+                .transpose()?,
+            systems: match &self.systems {
+                None => None,
+                Some(list) => {
+                    let mut out = Vec::with_capacity(list.len());
+                    for (i, t) in list.iter().enumerate() {
+                        out.push(t.map_param(&format!("mount.systems[{i}]"), f)?);
+                    }
+                    Some(out)
+                }
+            },
         })
     }
 
-    /// The frame with its values as numbers, the parameters' read by
-    /// `value`, not checked.
+    /// The frame with its values as numbers and its texts as names, the
+    /// parameters' read by `value` and `text`, not checked.
     pub fn values(
         &self,
         value: &mut dyn FnMut(&P) -> Result<f64, String>,
+        text: &mut dyn FnMut(&P) -> Result<String, String>,
     ) -> Result<MountSpec, String> {
+        let system = match &self.system {
+            None => None,
+            Some(t) => Some(t.value(text)?),
+        };
+        let systems = match &self.systems {
+            None => None,
+            Some(list) => {
+                let mut out = Vec::with_capacity(list.len());
+                for t in list {
+                    out.push(t.value(text)?);
+                }
+                Some(out)
+            }
+        };
         Ok(MountSpec {
             name: self.name.clone(),
             kind: self.kind,
@@ -1168,6 +1321,8 @@ impl<P> MountSpec<P> {
                 Some(MountValue::Number(n)) => Some(MountValue::Number(*n)),
                 Some(MountValue::Param(p)) => Some(MountValue::Number(value(p)?)),
             },
+            system,
+            systems,
         })
     }
 
@@ -1176,8 +1331,9 @@ impl<P> MountSpec<P> {
     pub fn evaluate(
         &self,
         value: &mut dyn FnMut(&P) -> Result<f64, String>,
+        text: &mut dyn FnMut(&P) -> Result<String, String>,
     ) -> Result<MountSpec, String> {
-        let spec = self.values(value)?;
+        let spec = self.values(value, text)?;
         spec.check()?;
         Ok(spec)
     }
@@ -1234,6 +1390,21 @@ impl<P> MountSpec<P> {
                 return Err("the height is a length above 0".to_owned());
             }
         }
+        // A grid's system and a foot's systems (mitcad#3997).
+        if let Some(system) = &self.system {
+            if self.kind != MountKind::Grid {
+                return Err(format!("a {kind} frame has no system (a grid's)"));
+            }
+            check_system(system)?;
+        }
+        if let Some(systems) = &self.systems {
+            if self.kind != MountKind::Foot {
+                return Err(format!("a {kind} frame has no systems (a foot's)"));
+            }
+            for system in systems {
+                check_system(system)?;
+            }
+        }
         match (self.kind, &self.footprint) {
             (MountKind::Foot, None) => Err("a foot gives its footprint in cells".to_owned()),
             (MountKind::Foot, Some(footprint)) => check_counts(self.kind, footprint),
@@ -1256,7 +1427,21 @@ fn check_counts<P>(kind: MountKind, values: &[MountValue<P>; 2]) -> Result<(), S
 impl MountSpec<ParamId> {
     /// The frame with its values from the document's parameters, checked.
     pub fn evaluated(&self, params: &Parameters) -> Result<MountSpec, String> {
-        self.evaluate(&mut |id| param_number(params, *id))
+        self.evaluate(&mut |id| param_number(params, *id), &mut |id| {
+            param_text(params, *id)
+        })
+    }
+}
+
+/// A text parameter's text, for a mount frame's system (mitcad#3997).
+pub fn param_text(params: &Parameters, id: ParamId) -> Result<String, String> {
+    match (params.get(id), params.text(id)) {
+        (_, Some(text)) => Ok(text.to_owned()),
+        (Some(_), None) => Err(format!(
+            "parameter {} is a number, not a text",
+            params.name(id)
+        )),
+        (None, None) => Err(format!("parameter {} does not exist", params.name(id))),
     }
 }
 
@@ -1271,6 +1456,60 @@ pub fn param_number(params: &Parameters, id: ParamId) -> Result<f64, String> {
     params
         .value(id)
         .ok_or_else(|| format!("parameter {} does not exist", params.name(id)))
+}
+
+/// Whether a system name a command gives is a text of the design's
+/// parameters (mitcad#3997): an expression that refers to them and gives
+/// a text (`System`, `System & ' Heavy'`). A name that is no expression
+/// (`openGrid Lite`), names no parameter (`Gridfinity` in a design without
+/// one of that name) or gives no text is a name.
+fn is_text_expression(text: &str, params: &Parameters) -> bool {
+    let Ok(expr) = crate::expr::Expr::parse(text) else {
+        return false;
+    };
+    let refers = expr
+        .references()
+        .iter()
+        .any(|name| params.find(name).is_some());
+    refers && params.table().evaluate_text(text).is_ok()
+}
+
+/// A joint origin of a command whose mount names a system by a text of
+/// the design's parameters as a plain string (`"system": "System"`) with
+/// that string as the parameters' text (`{"param": "System"}`), so that
+/// the system follows them (mitcad#3997); None when it has none.
+pub fn settle_mount_texts(
+    def: &super::FeatureDef<ValueInput>,
+    params: &Parameters,
+) -> Option<super::FeatureDef<ValueInput>> {
+    let super::FeatureDef::JointOrigin(origin) = def else {
+        return None;
+    };
+    let mount = origin.mount.as_ref()?;
+    let settle = |t: &MountText| match t {
+        MountText::Name(name) if is_text_expression(name, params) => Some(MountText::Param {
+            param: ValueInput::Name(name.clone()),
+        }),
+        _ => None,
+    };
+    let system = mount.system.as_ref().and_then(settle);
+    let systems: Vec<Option<MountText>> = mount.systems.iter().flatten().map(settle).collect();
+    if system.is_none() && systems.iter().all(Option::is_none) {
+        return None;
+    }
+    let mut settled = origin.clone();
+    let spec = settled.mount.as_mut().expect("has a mount");
+    if let Some(system) = system {
+        spec.system = Some(system);
+    }
+    if let Some(list) = spec.systems.as_mut() {
+        for (slot, new) in list.iter_mut().zip(systems) {
+            if let Some(new) = new {
+                *slot = new;
+            }
+        }
+    }
+    Some(super::FeatureDef::JointOrigin(settled))
 }
 
 fn map_mount<P, Q, E>(
@@ -1323,8 +1562,10 @@ impl FeatureInfo for JointOriginDef {
     /// (mitcad#2691): cells of 2.5 are refused.
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         if let Some(mount) = &self.mount {
+            // A text (a system, mitcad#3997) is not checked here: any
+            // text is a name.
             mount
-                .evaluate(&mut |id| Ok(value(*id)))
+                .evaluate(&mut |id| Ok(value(*id)), &mut |_| Ok("text".to_owned()))
                 .map_err(|e| format!("mount: {e}"))?;
         }
         Ok(())
@@ -1335,9 +1576,13 @@ impl<K: Kernel> Evaluate<K> for JointOriginDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         // A mount frame's values read again with the parameters
         // (mitcad#2691): one that a change makes wrong fails the frame.
+        // Its system's text too (mitcad#3997), read through the one context.
         if let Some(mount) = &self.mount {
+            let reader = std::cell::RefCell::new(&mut *ctx);
             mount
-                .evaluate(&mut |id| ctx.param(*id))
+                .evaluate(&mut |id| reader.borrow_mut().param(*id), &mut |id| {
+                    reader.borrow_mut().param_text(*id)
+                })
                 .map_err(|e| format!("mount: {e}"))?;
         }
         let mut frame = joints::origin_frame(ctx, &self.geometry)?;
@@ -1398,8 +1643,17 @@ mod relative_list_rows {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RigidGroupDef<P = ParamId> {
-    /// Occurrences placed in the feature's component.
-    pub occurrences: Vec<OccurrenceUid>,
+    /// Its members: occurrence paths from the feature's component. A
+    /// member of one level is an occurrence placed in the component (saved
+    /// as its uid, `"O3"`, as before mitcad#4009). Longer ones reach the
+    /// parts of Flexible placements (mitcad#4009, `"O1/O4"`): members
+    /// through the same chain of Flexible placements (all but their last
+    /// level) are joined for that chain alone ([`RigidGroupDef::within`]).
+    /// Members at different levels (mitcad#4012: placed in the component
+    /// and parts of Flexible placements in it, or parts of different
+    /// ones) are joined per level, and the levels held to each other where
+    /// the group recorded them ([`RigidGroupDef::levels`]).
+    pub occurrences: Vec<OccurrencePath>,
     /// Where each occurrence after the first was in the first's
     /// coordinates when the group was made (rows of a rotation and a
     /// translation, mitcad#2946): the group holds them there, also when
@@ -1419,7 +1673,7 @@ impl<P> RigidGroupDef<P> {
     pub const TYPE: &'static str = "rigid_group";
     pub const BASE_NAME: &'static str = "RigidGroup";
 
-    pub fn new(occurrences: Vec<OccurrenceUid>) -> Self {
+    pub fn new(occurrences: Vec<OccurrencePath>) -> Self {
         Self {
             occurrences,
             relative: None,
@@ -1427,13 +1681,98 @@ impl<P> RigidGroupDef<P> {
         }
     }
 
+    /// A group of occurrences placed in its component (each a path of
+    /// one level).
+    pub fn of_occurrences(occurrences: Vec<OccurrenceUid>) -> Self {
+        Self::new(
+            occurrences
+                .into_iter()
+                .map(|o| OccurrencePath(vec![o]))
+                .collect(),
+        )
+    }
+
+    /// The chain of Flexible placements its members lie in (mitcad#4009):
+    /// all but the last level of a member path, outermost first; empty
+    /// for a group of occurrences placed in its own component. For a group
+    /// across levels (mitcad#4012) the first member's chain.
+    pub fn within(&self) -> &[OccurrenceUid] {
+        match self.occurrences.first().and_then(|p| p.0.split_last()) {
+            Some((_, chain)) => chain,
+            None => &[],
+        }
+    }
+
+    /// The members' occurrences, each placed in the component its chain
+    /// ([`RigidGroupDef::within`] for a group of one level, mitcad#4012)
+    /// ends in (the group's own component when the chain is empty).
+    pub fn placed(&self) -> Vec<OccurrenceUid> {
+        self.occurrences
+            .iter()
+            .filter_map(|p| p.0.last().copied())
+            .collect()
+    }
+
+    /// The occurrences of a group of its own component's occurrences
+    /// (every member one level); None for a group of the parts of
+    /// Flexible placements (mitcad#4009).
+    pub fn own(&self) -> Option<Vec<OccurrenceUid>> {
+        self.occurrences
+            .iter()
+            .map(|p| match p.0.as_slice() {
+                [o] => Some(*o),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Its members by level (mitcad#4012): per chain of Flexible
+    /// placements they lie in (all but the last of a member path; empty
+    /// for the occurrences placed in its component), in the order the
+    /// members first name the chains, the indices of its members there.
+    /// One level for a group of its component's occurrences and for one of
+    /// the parts of one Flexible placement.
+    pub fn levels(&self) -> Vec<(&[OccurrenceUid], Vec<usize>)> {
+        let mut levels: Vec<(&[OccurrenceUid], Vec<usize>)> = Vec::new();
+        for (i, member) in self.occurrences.iter().enumerate() {
+            let chain = member.0.split_last().map_or(&[][..], |(_, chain)| chain);
+            match levels.iter_mut().find(|(c, _)| *c == chain) {
+                Some((_, members)) => members.push(i),
+                None => levels.push((chain, vec![i])),
+            }
+        }
+        levels
+    }
+
+    /// Whether its members lie at more than one level (mitcad#4012,
+    /// [`RigidGroupDef::levels`]).
+    pub fn across_levels(&self) -> bool {
+        self.levels().len() > 1
+    }
+
+    /// The members placed in its component that it joins to each other
+    /// there: those of one level (mitcad#4012: of a group across levels
+    /// too); None when fewer than two are (a group of the parts of a
+    /// Flexible placement, mitcad#4009).
+    pub fn joined_in_component(&self) -> Option<Vec<OccurrenceUid>> {
+        let members: Vec<OccurrenceUid> = self
+            .occurrences
+            .iter()
+            .filter_map(|p| match p.0.as_slice() {
+                [o] => Some(*o),
+                _ => None,
+            })
+            .collect();
+        (members.len() > 1).then_some(members)
+    }
+
     /// The group of these of its members, in this order, with their
     /// recorded placements when it has them (mitcad#2946); without them
     /// when a member is not one of its own.
-    pub fn of_members(&self, members: Vec<OccurrenceUid>) -> Self {
+    pub fn of_members(&self, members: Vec<OccurrencePath>) -> Self {
         let relative = self.relative.as_ref().and_then(|relative| {
             // Each member in the first member's coordinates.
-            let at = |o: &OccurrenceUid| -> Option<Transform> {
+            let at = |o: &OccurrencePath| -> Option<Transform> {
                 match self.occurrences.iter().position(|x| x == o)? {
                     0 => Some(Transform::IDENTITY),
                     i => relative.get(i - 1).copied(),
@@ -1468,7 +1807,12 @@ impl FeatureInfo for RigidGroupDef {
         if self.occurrences.len() < 2 {
             return Err("a rigid group has at least two occurrences".to_owned());
         }
+        // Members at different levels are joined per level and the levels
+        // held to each other (mitcad#4012).
         for (i, o) in self.occurrences.iter().enumerate() {
+            if o.is_empty() {
+                return Err("a rigid group's member is a component placed in it".to_owned());
+            }
             if self.occurrences[..i].contains(o) {
                 return Err(format!("occurrence {o} is listed more than once"));
             }

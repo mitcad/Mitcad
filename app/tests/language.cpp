@@ -114,12 +114,112 @@ int languageTests() {
     CHECK(choice.code == QStringLiteral("fi"));
   }
 
+  // The two Portuguese variants each match their own system and explicit locale.
+  {
+    const QStringList portuguese{QStringLiteral("pt_BR"), QStringLiteral("pt_PT")};
+    CHECK(chooseLanguage({}, {}, {}, {QStringLiteral("pt-PT")}, portuguese).code == QStringLiteral("pt_PT"));
+    CHECK(chooseLanguage({}, {}, {}, {QStringLiteral("pt-BR")}, portuguese).code == QStringLiteral("pt_BR"));
+    CHECK(chooseLanguage(QStringLiteral("pt-pt"), {}, {}, englishSystem, portuguese).code == QStringLiteral("pt_PT"));
+    CHECK(chooseLanguage(QStringLiteral("pt-br"), {}, {}, englishSystem, portuguese).code == QStringLiteral("pt_BR"));
+  }
+
   const QStringList withJapanese{QStringLiteral("fi"), QStringLiteral("ja")};
   choice = chooseLanguage({}, {}, {}, {QStringLiteral("ja-JP")}, withJapanese);
   CHECK(choice.code == QStringLiteral("ja"));
 
+  const QStringList withCzech{QStringLiteral("fi"), QStringLiteral("cs")};
+  choice = chooseLanguage(QStringLiteral("cs_CZ"), {}, {}, englishSystem, withCzech);
+  CHECK(choice.code == QStringLiteral("cs") && choice.reason == QStringLiteral("--language"));
+  choice = chooseLanguage({}, {}, {}, {QStringLiteral("cs-CZ")}, withCzech);
+  CHECK(choice.code == QStringLiteral("cs") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+
+  const QStringList withKorean{QStringLiteral("fi"), QStringLiteral("ko")};
+  choice = chooseLanguage({}, {}, {}, {QStringLiteral("ko-KR")}, withKorean);
+  CHECK(choice.code == QStringLiteral("ko") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+  choice = chooseLanguage(QStringLiteral("ko_KR"), {}, {}, englishSystem, withKorean);
+  CHECK(choice.code == QStringLiteral("ko") && choice.reason == QStringLiteral("--language"));
+
+  const QStringList withDutch{QStringLiteral("fi"), QStringLiteral("nl")};
+  for (const char* locale : {"nl-NL", "nl-BE"}) {
+    const QString tag = QString::fromLatin1(locale);
+    choice = chooseLanguage({}, {}, {}, {tag}, withDutch);
+    CHECK(choice.code == QStringLiteral("nl") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+    choice = chooseLanguage(tag, {}, {}, englishSystem, withDutch);
+    CHECK(choice.code == QStringLiteral("nl") && choice.reason == QStringLiteral("--language"));
+  }
+
+  const QStringList withSwedish{QStringLiteral("fi"), QStringLiteral("sv")};
+  for (const char* locale : {"sv-SE", "sv-FI"}) {
+    const QString tag = QString::fromLatin1(locale);
+    choice = chooseLanguage({}, {}, {}, {tag}, withSwedish);
+    CHECK(choice.code == QStringLiteral("sv") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+    choice = chooseLanguage(tag, {}, {}, englishSystem, withSwedish);
+    CHECK(choice.code == QStringLiteral("sv") && choice.reason == QStringLiteral("--language"));
+  }
+
+  const QStringList withDanish{QStringLiteral("fi"), QStringLiteral("da")};
+  const QString danishTag = QStringLiteral("da-DK");
+  choice = chooseLanguage({}, {}, {}, {danishTag}, withDanish);
+  CHECK(choice.code == QStringLiteral("da") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+  choice = chooseLanguage(danishTag, {}, {}, englishSystem, withDanish);
+  CHECK(choice.code == QStringLiteral("da") && choice.reason == QStringLiteral("--language"));
+
+  const QStringList withEstonian{QStringLiteral("fi"), QStringLiteral("et")};
+  const QString estonianTag = QStringLiteral("et-EE");
+  choice = chooseLanguage({}, {}, {}, {estonianTag}, withEstonian);
+  CHECK(choice.code == QStringLiteral("et") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+  choice = chooseLanguage(estonianTag, {}, {}, englishSystem, withEstonian);
+  CHECK(choice.code == QStringLiteral("et") && choice.reason == QStringLiteral("--language"));
+
+  const QStringList regionalLanguages{QStringLiteral("bg"), QStringLiteral("el"), QStringLiteral("hr"),
+                                      QStringLiteral("hu"), QStringLiteral("ro")};
+  for (const char* locale : {"bg-BG", "el-GR", "hr-HR", "hu-HU", "ro-RO"}) {
+    const QString tag = QString::fromLatin1(locale);
+    choice = chooseLanguage({}, {}, {}, {tag}, regionalLanguages);
+    CHECK(choice.code == tag.left(2) && choice.reason.startsWith(QStringLiteral("automatic: ")));
+  }
+
+  const QStringList withIrish{QStringLiteral("fi"), QStringLiteral("ga")};
+  choice = chooseLanguage(QStringLiteral("ga_IE"), {}, {}, englishSystem, withIrish);
+  CHECK(choice.code == QStringLiteral("ga") && choice.reason == QStringLiteral("--language"));
+  choice = chooseLanguage({}, {}, {}, {QStringLiteral("ga-IE")}, withIrish);
+  CHECK(choice.code == QStringLiteral("ga") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+
+  const QStringList withLatvian{QStringLiteral("fi"), QStringLiteral("lv")};
+  choice = chooseLanguage(QStringLiteral("lv_LV"), {}, {}, englishSystem, withLatvian);
+  CHECK(choice.code == QStringLiteral("lv") && choice.reason == QStringLiteral("--language"));
+  choice = chooseLanguage({}, {}, {}, {QStringLiteral("lv-LV")}, withLatvian);
+  CHECK(choice.code == QStringLiteral("lv") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+
+  const QStringList withMaltese{QStringLiteral("fi"), QStringLiteral("mt")};
+  choice = chooseLanguage(QStringLiteral("mt_MT"), {}, {}, englishSystem, withMaltese);
+  CHECK(choice.code == QStringLiteral("mt") && choice.reason == QStringLiteral("--language"));
+  choice = chooseLanguage({}, {}, {}, {QStringLiteral("mt-MT")}, withMaltese);
+  CHECK(choice.code == QStringLiteral("mt") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+
+  const QStringList withLithuanian{QStringLiteral("fi"), QStringLiteral("lt")};
+  choice = chooseLanguage(QStringLiteral("lt_LT"), {}, {}, englishSystem, withLithuanian);
+  CHECK(choice.code == QStringLiteral("lt") && choice.reason == QStringLiteral("--language"));
+  choice = chooseLanguage({}, {}, {}, {QStringLiteral("lt-LT")}, withLithuanian);
+  CHECK(choice.code == QStringLiteral("lt") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+
+  const QStringList withSlovak{QStringLiteral("fi"), QStringLiteral("sk")};
+  choice = chooseLanguage(QStringLiteral("sk_SK"), {}, {}, englishSystem, withSlovak);
+  CHECK(choice.code == QStringLiteral("sk") && choice.reason == QStringLiteral("--language"));
+  choice = chooseLanguage({}, {}, {}, {QStringLiteral("sk-SK")}, withSlovak);
+  CHECK(choice.code == QStringLiteral("sk") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+
+  const QStringList withSlovenian{QStringLiteral("fi"), QStringLiteral("sl")};
+  choice = chooseLanguage(QStringLiteral("sl_SI"), {}, {}, englishSystem, withSlovenian);
+  CHECK(choice.code == QStringLiteral("sl") && choice.reason == QStringLiteral("--language"));
+  choice = chooseLanguage({}, {}, {}, {QStringLiteral("sl-SI")}, withSlovenian);
+  CHECK(choice.code == QStringLiteral("sl") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+
   checkGlyphs(QFontDatabase::Japanese, QStringLiteral("日本語ひらがなカタカナ"), "Japanese");
   checkGlyphs(QFontDatabase::SimplifiedChinese, QStringLiteral("简体中文拉伸草图俯视图"), "Simplified Chinese");
+  checkGlyphs(QFontDatabase::Korean, QStringLiteral("한국어스케치도면"), "Korean");
+  checkGlyphs(QFontDatabase::Cyrillic, QStringLiteral("БългарскиЧертежЩъ"), "Bulgarian");
+  checkGlyphs(QFontDatabase::Greek, QStringLiteral("ΕλληνικάΣχέδιοΌψη"), "Greek");
 
   // A status line composed of the catalogue's own texts is in the
   // interface language already, not a model message left English
@@ -268,6 +368,386 @@ int languageTests() {
     CHECK(plural.translate("ModelMessage", lost, nullptr, 7) ==
           QStringLiteral("%n wiązań utraciło geometrię podczas edycji bloku"));
   }
+  // Hungarian (mitcad#3299): its own name, exact contexts and one plural form for every count.
+  {
+    const QString hungarian = folder.filePath(QStringLiteral("mitcad_hu.qm"));
+    CHECK(QFileInfo::exists(hungarian));
+    QTranslator plain;
+    CHECK(plain.load(hungarian));
+    CHECK(plain.translate("LanguageName", "English") == QStringLiteral("Magyar"));
+    CHECK(plain.translate("QObject", "Extrude") == QStringLiteral("Kihúzás"));
+    CHECK(plain.translate("RibbonName", "Sketch") == QStringLiteral("Vázlat"));
+    CHECK(plain.translate("Choice", "Profile Plane") == QStringLiteral("Profilsík"));
+    CHECK(plain.translate("QFileDialog", "Files of &type:") == QStringLiteral("Fájl&típus:"));
+    CHECK(plain.translate("NoSuchContext", "Extrude").isEmpty());
+    CHECK(mitcad::catalogueText(hungarian, "NoSuchContext", "Extrude") == QStringLiteral("Kihúzás"));
+    for (const int count : {0, 1, 2, 17}) {
+      CHECK(plain.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, count) ==
+            QStringLiteral("%n jegyzet"));
+    }
+  }
+  // Czech (mitcad#3805): its name and Qt's forms for 1, 2–4, and other counts.
+  {
+    const QString czech = folder.filePath(QStringLiteral("mitcad_cs.qm"));
+    CHECK(QFileInfo::exists(czech));
+    CHECK(mitcad::catalogueText(czech, "LanguageName", "English") == QStringLiteral("Čeština"));
+    QTranslator plural;
+    CHECK(plural.load(czech));
+    CHECK(plural.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, 1) ==
+          QStringLiteral("%n poznámka"));
+    for (const int count : {2, 4}) {
+      CHECK(plural.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, count) ==
+            QStringLiteral("%n poznámky"));
+    }
+    for (const int count : {0, 5, 22}) {
+      CHECK(plural.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, count) ==
+            QStringLiteral("%n poznámek"));
+    }
+  }
+  // European Portuguese: the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_pt_PT.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Português (Portugal)"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    CHECK(catalogue.translate("mitcad::DocumentFrame", "Close Tab") == QStringLiteral("Fechar separador"));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) ==
+          QStringLiteral("%n anotação"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 0) ==
+          QStringLiteral("%n anotações"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 2) ==
+          QStringLiteral("%n anotações"));
+    // The Qt catalogue must contain modern dialog keys even when the
+    // package uses the supplement to Qt's legacy European Portuguese file.
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_pt_PT.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    CHECK(qt.translate("QPlatformTheme", "Cancel") == QStringLiteral("Cancelar"));
+    CHECK(qt.translate("CloseButton", "Close Tab") == QStringLiteral("Fechar separador"));
+    CHECK(qt.translate("QLocalSocket", "%1: Invalid name") == QStringLiteral("%1: Nome inválido"));
+    const QString save = qt.translate("QPlatformTheme", "Save");
+    CHECK(!save.isEmpty() && save != QStringLiteral("Save"));
+  }
+  // Bulgarian: the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_bg.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Български"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) ==
+          QStringLiteral("%n анотация"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 0) ==
+          QStringLiteral("%n анотации"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 2) ==
+          QStringLiteral("%n анотации"));
+  }
+  // Romanian: the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_ro.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Română"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) ==
+          QStringLiteral("%n adnotare"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 0) ==
+          QStringLiteral("%n adnotări"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 19) ==
+          QStringLiteral("%n adnotări"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 20) ==
+          QStringLiteral("%n de adnotări"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 21) ==
+          QStringLiteral("%n de adnotări"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 101) ==
+          QStringLiteral("%n adnotări"));
+    // Qt's own catalogue takes precedence when available; the Romanian
+    // supplement supplies these modern file dialog and button keys otherwise.
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_ro.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    const QString cancel = qt.translate("QPlatformTheme", "Cancel");
+    CHECK(!cancel.isEmpty() && cancel != QStringLiteral("Cancel"));
+    const QString save = qt.translate("QPlatformTheme", "Save");
+    CHECK(!save.isEmpty() && save != QStringLiteral("Save"));
+  }
+  // Croatian: the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_hr.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Hrvatski"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) ==
+          QStringLiteral("%n napomena"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 2) ==
+          QStringLiteral("%n napomene"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 5) ==
+          QStringLiteral("%n napomena"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 11) ==
+          QStringLiteral("%n napomena"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 21) ==
+          QStringLiteral("%n napomena"));
+  }
+  // Greek: the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_el.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Ελληνικά"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) ==
+          QStringLiteral("%n σημείωση"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 0) ==
+          QStringLiteral("%n σημειώσεις"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 2) ==
+          QStringLiteral("%n σημειώσεις"));
+    // Greek supplies a Qt dialog catalogue when QtBase has none.
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_el.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    CHECK(qt.translate("QPlatformTheme", "Cancel") == QStringLiteral("Ακύρωση"));
+    const QString save = qt.translate("QPlatformTheme", "Save");
+    CHECK(!save.isEmpty() && save != QStringLiteral("Save"));
+  }
+  // Dutch (mitcad#4056): the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_nl.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Nederlands"));
+    CHECK(mitcad::catalogueText(file, "QObject", "Extrude") == QStringLiteral("Extruderen"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) == QStringLiteral("%n annotatie"));
+    for (const int count : {0, 2, 17}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) == QStringLiteral("%n annotaties"));
+    }
+  }
+  // Irish (mitcad#4057): the displayed name, Qt's three forms and native file dialogs.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_ga.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Gaeilge"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) == QStringLiteral("%n anótáil"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 2) == QStringLiteral("%n anótáil san iomlán"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 0) == QStringLiteral("Anótálacha: %n"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 5) == QStringLiteral("Anótálacha: %n"));
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_ga.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    CHECK(qt.translate("QPlatformTheme", "Cancel") == QStringLiteral("Cealaigh"));
+    CHECK(qt.translate("QPlatformTheme", "Save") == QStringLiteral("Sábháil"));
+  }
+  // Latvian distinguishes zero from positive counts and treats 11 as plural.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_lv.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Latviešu"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    for (const int count : {1, 21}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) ==
+            QStringLiteral("%n anotācija"));
+    }
+    for (const int count : {2, 10, 11}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) ==
+            QStringLiteral("%n anotācijas"));
+    }
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 0) ==
+          QStringLiteral("%n anotāciju"));
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_lv.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    CHECK(qt.translate("QPlatformTheme", "Cancel") == QStringLiteral("Atcelt"));
+  }
+  // Maltese (mitcad#4060): the displayed name, Qt's four forms and native file dialogs.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_mt.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Malti"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) == QStringLiteral("%n annotazzjoni"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 2) == QStringLiteral("%n annotazzjonijiet"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 0) == QStringLiteral("%n annotazzjonijiet"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 5) == QStringLiteral("%n annotazzjonijiet"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 11) == QStringLiteral("Annotazzjonijiet: %n"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 20) == QStringLiteral("%n annotazzjoni b’kollox"));
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_mt.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    CHECK(qt.translate("QPlatformTheme", "Cancel") == QStringLiteral("Ikkanċella"));
+    CHECK(qt.translate("QPlatformTheme", "Save") == QStringLiteral("Issejvja"));
+  }
+  // Lithuanian uses the genitive plural with zero, tens and counts ending in 11–19.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_lt.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Lietuvių"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    for (const int count : {1, 21}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) ==
+            QStringLiteral("%n anotacija"));
+    }
+    for (const int count : {2, 9, 22}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) ==
+            QStringLiteral("%n anotacijos"));
+    }
+    for (const int count : {0, 10, 11, 12, 19, 20}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) ==
+            QStringLiteral("%n anotacijų"));
+    }
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_lt.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    CHECK(qt.translate("QPlatformTheme", "Cancel") == QStringLiteral("Atšaukti"));
+  }
+  // Swedish (mitcad#4061): the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_sv.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Svenska"));
+    CHECK(mitcad::catalogueText(file, "QObject", "Extrude") == QStringLiteral("Extrudera"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) == QStringLiteral("%n annotering"));
+    for (const int count : {0, 2, 17}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) == QStringLiteral("%n annoteringar"));
+    }
+  }
+  // Slovak uses a separate plural form for the counts 2–4.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_sk.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Slovenčina"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) ==
+          QStringLiteral("%n poznámka"));
+    for (const int count : {2, 3, 4}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) ==
+            QStringLiteral("%n poznámky"));
+    }
+    for (const int count : {0, 5, 11, 21}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) ==
+            QStringLiteral("%n poznámok"));
+    }
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_sk.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    CHECK(qt.translate("QDialogButtonBox", "Cancel") == QStringLiteral("Zrušiť"));
+  }
+  // Slovenian (mitcad#4063): the displayed name, Qt's four forms and native file dialogs.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_sl.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Slovenščina"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) == QStringLiteral("%n oznaka"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 2) == QStringLiteral("%n oznaki"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 4) == QStringLiteral("%n oznake"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 0) == QStringLiteral("%n oznak"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 11) == QStringLiteral("%n oznak"));
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 102) == QStringLiteral("%n oznaki"));
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_sl.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    CHECK(qt.translate("QPlatformTheme", "Cancel") == QStringLiteral("Prekliči"));
+    CHECK(qt.translate("QPlatformTheme", "Save") == QStringLiteral("Shrani"));
+  }
+  // Danish (mitcad#4064): the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_da.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Dansk"));
+    CHECK(mitcad::catalogueText(file, "QObject", "Extrude") == QStringLiteral("Ekstrudér"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n annotation(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) == QStringLiteral("%n annotering"));
+    for (const int count : {0, 2, 17}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) == QStringLiteral("%n annoteringer"));
+    }
+  }
+  // Estonian (mitcad#4065): the displayed language name and representative Qt plural forms.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_et.qm"));
+    CHECK(QFileInfo::exists(file));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Eesti"));
+    CHECK(mitcad::catalogueText(file, "QObject", "Extrude") == QStringLiteral("Ekstrudeeri"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    const char* text = "%n point(s)";
+    CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, 1) == QStringLiteral("%n punkt"));
+    for (const int count : {0, 2, 17}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", text, nullptr, count) == QStringLiteral("%n punkti"));
+    }
+    // The pinned Qt release has no Estonian QtBase catalogue. The bundled
+    // supplement provides the standard dialog keys where Qt has no catalogue.
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_et.qm"))));
+    CHECK(!qt.translate("QFileDialog", "File &name:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty() ||
+          !qt.translate("QFileDialog", "&Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
+          !qt.translate("QFileDialog", "Files of &type:").isEmpty());
+    const QString cancel = qt.translate("QPlatformTheme", "Cancel");
+    CHECK(!cancel.isEmpty() && cancel != QStringLiteral("Cancel"));
+  }
   // English's plural forms (mitcad#1756): a count says "1 degree of
   // freedom" and "17 degrees of freedom", never "degree(s)"; the other
   // texts are not in it (English already).
@@ -321,6 +801,18 @@ int languageTests() {
     for (const int count : {1, 2, 17}) {
       CHECK(plain.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, count) ==
             QStringLiteral("%n件の注釈"));
+    }
+  }
+  // Korean (mitcad#3806): its own name and one Qt plural form for every count.
+  {
+    const QString korean = folder.filePath(QStringLiteral("mitcad_ko.qm"));
+    CHECK(QFileInfo::exists(korean));
+    CHECK(mitcad::catalogueText(korean, "LanguageName", "English") == QStringLiteral("한국어"));
+    QTranslator plain;
+    CHECK(plain.load(korean));
+    for (const int count : {0, 1, 2, 17}) {
+      CHECK(plain.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, count) ==
+            QStringLiteral("주석 %n개"));
     }
   }
   // Simplified Chinese (mitcad#2650): its own name, as Preferences lists it,

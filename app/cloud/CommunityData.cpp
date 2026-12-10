@@ -115,6 +115,19 @@ QJsonObject pictureCommand(const QString& service, const QString& ref, int ord, 
   return cmd;
 }
 
+QJsonObject projectPictureCommand(const QString& service, const Card& card, const QString& path) {
+  QJsonObject cmd = command("project_picture", service);
+  cmd.insert(QStringLiteral("project"), card.pictureProject);
+  if (!card.pictureId.isEmpty()) {
+    cmd.insert(QStringLiteral("picture"), card.pictureId);
+  }
+  if (!card.pictureVersion.isEmpty()) {
+    cmd.insert(QStringLiteral("version"), card.pictureVersion);
+  }
+  cmd.insert(QStringLiteral("path"), path);
+  return cmd;
+}
+
 QJsonObject forkCommand(const QString& service, const QString& ref, const QString& licence) {
   QJsonObject cmd = command("publication_fork", service);
   cmd.insert(QStringLiteral("ref"), ref);
@@ -285,9 +298,16 @@ Page readProjectPage(const QJsonObject& answer) {
     card.summary = item.value(QStringLiteral("summary")).toString();
     card.tags = strings(item.value(QStringLiteral("tags")));
     const QJsonValue ord = item.value(QStringLiteral("thumbnail_ord"));
-    // A thumbnail is fetched as its publication's file only.
+    // A thumbnail is its publication's file, or else (a draft's) its
+    // project's own picture (mitcad#3997).
     card.thumbnailOrd =
         !card.publicationRef.isEmpty() && ord.isDouble() && ord.toInt(-1) >= 0 ? ord.toInt() : -1;
+    const QJsonObject picture = item.value(QStringLiteral("thumbnail_picture")).toObject();
+    if (card.thumbnailOrd < 0 && !picture.value(QStringLiteral("project")).toString().isEmpty()) {
+      card.pictureProject = picture.value(QStringLiteral("project")).toString();
+      card.pictureId = picture.value(QStringLiteral("picture")).toString();
+      card.pictureVersion = picture.value(QStringLiteral("version")).toString();
+    }
     card.draft = item.value(QStringLiteral("state")).toString() == QLatin1String("draft");
     page.cards << card;
   }
@@ -430,7 +450,8 @@ QJsonObject offAnswer() {
           {QStringLiteral("session"), QJsonValue()}};
 }
 
-QString picturePath(const QString& service, const QString& ref, int ord) {
+// "community/<SHA-1 of the key>.png" in the previews' folder ("" none).
+static QString keptPicture(const QString& key) {
   QString folder = qEnvironmentVariable("MITCAD_THUMBNAIL_DIR"); // tests
   if (folder.isEmpty()) {
     const QString data = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
@@ -438,12 +459,113 @@ QString picturePath(const QString& service, const QString& ref, int ord) {
       folder = QDir(data).filePath(QStringLiteral("thumbnails"));
     }
   }
-  if (folder.isEmpty() || ref.isEmpty() || ord < 0) {
+  if (folder.isEmpty()) {
     return {};
   }
-  const QString key = QStringLiteral("%1\n%2\n%3").arg(service, ref).arg(ord);
   const QByteArray hash = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex();
   return QDir(folder).filePath(QStringLiteral("community/%1.png").arg(QString::fromLatin1(hash)));
+}
+
+QString picturePath(const QString& service, const QString& ref, int ord) {
+  if (ref.isEmpty() || ord < 0) {
+    return {};
+  }
+  return keptPicture(QStringLiteral("%1\n%2\n%3").arg(service, ref).arg(ord));
+}
+
+QString projectPicturePath(const QString& service, const Card& card) {
+  if (card.pictureProject.isEmpty()) {
+    return {};
+  }
+  // A newer preview (another version) is another file.
+  return keptPicture(QStringLiteral("%1\nproject\n%2\n%3\n%4")
+                         .arg(service, card.pictureProject, card.pictureId, card.pictureVersion));
+}
+
+bool hasThumbnail(const Card& card) {
+  return (!card.publicationRef.isEmpty() && card.thumbnailOrd >= 0) || !card.pictureProject.isEmpty();
+}
+
+QString designName(const QString& path) {
+  QString name = path.section(QLatin1Char('/'), -1);
+  if (name.endsWith(QLatin1String(".mitcad"), Qt::CaseInsensitive)) {
+    name.chop(7);
+  }
+  name.replace(QLatin1Char('-'), QLatin1Char(' '));
+  name.replace(QLatin1Char('_'), QLatin1Char(' '));
+  name = name.simplified();
+  if (!name.isEmpty() && name == name.toLower()) {
+    name[0] = name.at(0).toUpper();
+  }
+  return name.isEmpty() ? path : name;
+}
+
+QVector<DesignChoice> designChoices(const Publication& publication) {
+  QVector<DesignChoice> choices;
+  for (const QString& path : publication.designPaths) {
+    if (path.endsWith(QLatin1String(".mitcad"), Qt::CaseInsensitive)) {
+      choices.append({path, designName(path)});
+    }
+  }
+  // Two designs of one name: each with its folder.
+  QVector<DesignChoice> named = choices;
+  for (qsizetype i = 0; i < choices.size(); ++i) {
+    const QString& name = choices.at(i).name;
+    const auto same = std::count_if(choices.cbegin(), choices.cend(), [&name](const DesignChoice& other) {
+      return other.name.compare(name, Qt::CaseInsensitive) == 0;
+    });
+    const QString folder = choices.at(i).path.section(QLatin1Char('/'), -2, -2);
+    if (same > 1 && !folder.isEmpty()) {
+      named[i].name += QStringLiteral(" (%1)").arg(folder);
+    }
+  }
+  return named;
+}
+
+bool isLibrary(const Publication& publication) {
+  return std::any_of(publication.designPaths.cbegin(), publication.designPaths.cend(), [](const QString& path) {
+    return path.section(QLatin1Char('/'), -1).compare(QLatin1String("mitcad-library.json"), Qt::CaseInsensitive) == 0;
+  });
+}
+
+// "A, B and C".
+static QString listed(const QStringList& names) {
+  if (names.size() <= 1) {
+    return names.value(0);
+  }
+  return tr("%1 and %2").arg(names.mid(0, names.size() - 1).join(QStringLiteral(", ")), names.constLast());
+}
+
+QString contentsText(const Publication& publication) {
+  const QVector<DesignChoice> choices = designChoices(publication);
+  QStringList names;
+  for (const DesignChoice& choice : choices) {
+    names << choice.name;
+  }
+  if (choices.isEmpty()) {
+    return tr("No MitCad design to insert.");
+  }
+  if (isLibrary(publication)) {
+    return choices.size() == 1 ? tr("A component library of one design: %1.").arg(names.constFirst())
+                               : tr("A component library of %1 designs: %2.").arg(choices.size()).arg(listed(names));
+  }
+  return choices.size() == 1 ? tr("One design.") : tr("%1 designs: %2.").arg(choices.size()).arg(listed(names));
+}
+
+QString cardNote(const Card& card, const Publication* details) {
+  QStringList notes;
+  if (card.draft) {
+    notes << tr("Draft");
+  }
+  if (details != nullptr) {
+    const qsizetype designs = designChoices(*details).size();
+    if (isLibrary(*details)) {
+      notes << tr("Component library");
+    } else if (designs > 1) {
+      notes << tr("%1 designs").arg(designs);
+    }
+  }
+  return notes.join(QStringLiteral(" · "));
 }
 
 QString cardsLine(const QVector<Card>& cards, qint64 total) {

@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -57,6 +59,13 @@ using Ancestors = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<Topo
 constexpr double kPatchGap = 1.0e-4;
 constexpr double kPatchAngle = 1.0e-2;
 constexpr double kHalfTurn = 3.14159265358979323846;
+
+// A length for an error's detail ("8 mm").
+std::string mm(double value) {
+  char text[64];
+  std::snprintf(text, sizeof text, "%.9g mm", value);
+  return text;
+}
 
 // The images of a face of the input in the split shape: its pieces, or
 // itself when the split left it.
@@ -225,7 +234,11 @@ ShapePtr setback_corners(const std::string& feature, const char* role, const Sha
     std::vector<int> around;
     // The faces between the bevels cut by the corner's plane.
     std::vector<int> trimmed;
+    // The body's edges at the vertex that it cuts across, by name, with
+    // their lengths (mitcad#3952: the setbacks at both ends of one).
+    std::vector<std::pair<std::string, double>> edges;
   };
+  const char* dressups = tangent ? "roundings" : "bevels";
   std::vector<Corner> found(corners.size());
   std::vector<std::pair<int, TopoDS_Edge>> cuts;
   for (std::size_t c = 0; c < corners.size(); ++c) {
@@ -275,6 +288,32 @@ ShapePtr setback_corners(const std::string& feature, const char* role, const Sha
       gp_Pnt p;
       gp_Vec along;
       curve.D1(at.Parameter(), p, along);
+      found[c].edges.emplace_back(edge_name, GCPnts_AbscissaPoint::Length(curve));
+      if (corner.asked) {
+        // A setback asked for (mitcad#3952) past where the roundings or
+        // bevels meet each other: the corner faces reach the plane across
+        // the edge at the setback, or past it (away from the vertex).
+        const gp_Dir away = from_first ? gp_Dir(along) : gp_Dir(along.Reversed());
+        double reach = -std::numeric_limits<double>::infinity();
+        for (int f : found[c].faces) {
+          for (TopExp_Explorer it(dressed.face(f), TopAbs_VERTEX); it.More(); it.Next()) {
+            reach = std::max(reach, gp_Vec(p, BRep_Tool::Pnt(TopoDS::Vertex(it.Current()))).Dot(gp_Vec(away)));
+          }
+          for (TopExp_Explorer it(dressed.face(f), TopAbs_EDGE); it.More(); it.Next()) {
+            const BRepAdaptor_Curve side(TopoDS::Edge(it.Current()));
+            const gp_Pnt middle = side.Value((side.FirstParameter() + side.LastParameter()) / 2.0);
+            reach = std::max(reach, gp_Vec(p, middle).Dot(gp_Vec(away)));
+          }
+        }
+        if (reach > -kPatchGap) {
+          throw std::invalid_argument(placed_error(
+              std::string("the setback at a corner is too small: the ") + dressups +
+                  " meet each other farther from the vertex",
+              "the setback of " + mm(corner.distance) + " at vertex " + corner.vertex + " is too small: the " +
+                  dressups + " meet each other farther from it along edge " + edge_name,
+              {vertex_place(corner.vertex), edge_place(edge_name)}));
+        }
+      }
       BRepAlgoAPI_Section section(dressed.face(g), gp_Pln(p, gp_Dir(along)), false);
       section.ComputePCurveOn1(true);
       section.Approximation(true);
@@ -302,6 +341,32 @@ ShapePtr setback_corners(const std::string& feature, const char* role, const Sha
         cuts.emplace_back(face, edge);
         if (std::find(found[c].trimmed.begin(), found[c].trimmed.end(), face) == found[c].trimmed.end()) {
           found[c].trimmed.push_back(face);
+        }
+      }
+    }
+  }
+
+  // An edge with a set back corner at both ends, one of them asked for
+  // (mitcad#3952): the two setbacks must leave some of it between them,
+  // more than the patches' gap. (An end without such a corner counts 0:
+  // the cut across the edge above found it longer than the setback.)
+  for (std::size_t c = 0; c < corners.size(); ++c) {
+    for (std::size_t d = 0; d < c; ++d) {
+      if (!corners[c].asked && !corners[d].asked) {
+        continue;
+      }
+      for (const auto& setback_edge : found[c].edges) {
+        const auto& edge = setback_edge.first;
+        const double length = setback_edge.second;
+        const bool shared = std::any_of(found[d].edges.begin(), found[d].edges.end(),
+                                        [&edge](const auto& other) { return other.first == edge; });
+        if (shared && corners[c].distance + corners[d].distance > length - kPatchGap) {
+          throw std::invalid_argument(placed_error(
+              "the setbacks at the two ends of an edge leave none of it between them",
+              "the setbacks at vertices " + corners[d].vertex + " and " + corners[c].vertex + " (" +
+                  mm(corners[d].distance) + " and " + mm(corners[c].distance) +
+                  ") leave none of edge " + edge + " between them",
+              {edge_place(edge), vertex_place(corners[d].vertex), vertex_place(corners[c].vertex)}));
         }
       }
     }

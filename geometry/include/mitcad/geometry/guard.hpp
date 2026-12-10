@@ -31,7 +31,12 @@ namespace mitcad::geometry {
 // macOS the handlers are the process's: a crash outside an operation that
 // catches it (OCC_CATCH_SIGNALS, on any thread) goes to the handler
 // installed before the first call (the application's crash report,
-// mitcad#62), or crashes as without OCCT's.
+// mitcad#62), or crashes as without OCCT's. There a crash in an operation
+// whose exception cannot be unwound to it, or that aborts the process while
+// it is turned into one (std::terminate, SIGABRT), takes the thread back to
+// the operation as its error too (mitcad#4095): the first call also puts a
+// handler of SIGABRT and a terminate handler in front of the ones installed
+// before it, which get every other abort and termination as before.
 void catch_occt_crashes();
 
 // Runs `work`, which calls OCCT's algorithms from outside this library (the

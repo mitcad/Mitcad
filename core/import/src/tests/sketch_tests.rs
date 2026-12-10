@@ -950,6 +950,97 @@ fn an_offset_listed_out_of_chain_order_keeps_its_side() {
     );
 }
 
+/// An offset whose sources include curves that vanish at its distance
+/// (mitcad#4004: a rounded outline offset inward by more than its corner
+/// radius; the file lists every source, but only the lines have a curve of
+/// their own, meeting at sharp corners). The offset keeps the whole chain,
+/// the corner arcs as dropped: given the lines alone, MitCad's offset took
+/// lines that do not meet for neighbours and seeded the results' corners
+/// and sides wrongly, and the sketch came in with its constraints inactive.
+#[test]
+fn an_offset_keeps_the_sources_that_vanish_at_its_distance() {
+    // A fixed 20 mm square with 1 mm corner arcs (cm in the IR), counter-
+    // clockwise; its offset 2 mm inside: a 16 mm square.
+    let points = vec![
+        gfixed("p0", 0.1, 0.0),
+        gfixed("p1", 1.9, 0.0),
+        gfixed("p2", 1.9, 0.1),
+        gfixed("p3", 2.0, 0.1),
+        gfixed("p4", 2.0, 1.9),
+        gfixed("p5", 1.9, 1.9),
+        gfixed("p6", 1.9, 2.0),
+        gfixed("p7", 0.1, 2.0),
+        gfixed("p8", 0.1, 1.9),
+        gfixed("p9", 0.0, 1.9),
+        gfixed("p10", 0.0, 0.1),
+        gfixed("p11", 0.1, 0.1),
+        gpoint("p20", 0.2, 0.2),
+        gpoint("p21", 1.8, 0.2),
+        gpoint("p22", 1.8, 1.8),
+        gpoint("p23", 0.2, 1.8),
+    ];
+    let arc = |id: &str, center: &str, start: &str, end: &str| {
+        json!({"id": id, "type": "SketchArc", "centerSketchPoint": center,
+               "startSketchPoint": start, "endSketchPoint": end})
+    };
+    let curves = vec![
+        gline("c0", "p0", "p1"),
+        arc("c1", "p2", "p1", "p3"),
+        gline("c2", "p3", "p4"),
+        arc("c3", "p5", "p4", "p6"),
+        gline("c4", "p6", "p7"),
+        arc("c5", "p8", "p7", "p9"),
+        gline("c6", "p9", "p10"),
+        arc("c7", "p11", "p10", "p0"),
+        gline("c10", "p20", "p21"),
+        gline("c11", "p21", "p22"),
+        gline("c12", "p22", "p23"),
+        gline("c13", "p23", "p20"),
+    ];
+    let sources = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"];
+    let results = ["c10", "c11", "c12", "c13"];
+    let entities: Vec<&str> = sources.iter().chain(&results).copied().collect();
+    let dump = group_sketch_dump(
+        vec![json!({"name": "d1", "expression": "-2 mm", "value": -0.2, "unit": "mm"})],
+        points,
+        curves,
+        json!([{"id": "k0", "type": "OffsetConstraint", "refs": {"entities": entities},
+                "props": {"distance": -0.2, "dimension": "d0",
+                          "parentCurves": sources, "childCurves": results}}]),
+        json!([{"id": "d0", "type": "SketchOffsetCurvesDimension",
+                "parameter": param("d1", "-2 mm", -0.2, "mm"), "refs": {"entities": ["c0"]}}]),
+    );
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_parametric(&report);
+    let note = report.items[0].note.as_deref().unwrap_or("");
+    assert!(
+        !note.contains("inactive") && !note.contains("left out"),
+        "{}",
+        report.text()
+    );
+    let s = sketch_query(&doc);
+    let offsets = s["offsets"].as_array().unwrap();
+    assert_eq!(offsets.len(), 1, "{s}");
+    let count = |k: &str| offsets[0][k].as_array().map_or(0, Vec::len);
+    assert_eq!(
+        (count("curves"), count("results"), count("dropped")),
+        (8, 4, 4),
+        "{s}"
+    );
+    // Inside the counter-clockwise outline: its left.
+    assert_eq!(offsets[0]["left"], true, "{s}");
+    // The distance drives the offset: the inner square's corner moves in.
+    let corner = point_at(&s, [2.0, 2.0]);
+    doc.set_parameter_expression("d1", "-3 mm", None).unwrap();
+    let s = sketch_query(&doc);
+    let p = at(&s, &corner);
+    assert!(
+        (p[0] - 3.0).abs() < 1e-6 && (p[1] - 3.0).abs() < 1e-6,
+        "{p:?}"
+    );
+}
+
 /// The flags the decoder reads from the sketch curves (mitcad#186): a
 /// linked curve is a fixed reference entity, a fixed one is fixed, and
 /// the three spline kinds come in with their stored NURBS data.
@@ -1369,4 +1460,109 @@ fn a_linked_curve_on_an_earlier_sketchs_curve_follows_it() {
         (p[0] - 60.0).abs() < 1e-6 && (p[1] - 20.0).abs() < 1e-6,
         "{p:?}"
     );
+}
+
+/// An offset of a chain with a spline (mitcad#3977): a line up x = 7.5 mm
+/// and, from its end, a fitted spline that is a quarter circle of 10 mm
+/// leaving at 45 degrees (a rational quadratic), offset 3 mm to the left
+/// by a negative offset dimension. The file's offset curves: the line's
+/// offset up x = 4.5 mm, and a spline that runs on straight from where that
+/// line ends, along the circle's tangent, to the offset circle of 13 mm and
+/// round it (the outer corner sharp). The offset is MitCad's derived one
+/// with sharp corners: the curves are the file's, the spline made anew by
+/// the offset, the corner shared, and the distance drives it.
+#[test]
+fn an_offset_of_a_chain_with_a_spline_is_a_sharp_derived_offset() {
+    use std::f64::consts::{FRAC_1_SQRT_2 as H, SQRT_2};
+    // The circle's centre and points on circles about it (mm).
+    let c = [7.5 + 10.0 * H, 20.0 - 10.0 * H];
+    let on = |r: f64, x: f64, y: f64| [c[0] + r * x, c[1] + r * y];
+    let apex = |r: f64| [c[0], c[1] + r * SQRT_2];
+    let corner = [4.5, 17.0 + 3.0 * SQRT_2];
+    let start = on(13.0, -H, H);
+    let middle = [(corner[0] + start[0]) / 2.0, (corner[1] + start[1]) / 2.0];
+    let end = on(13.0, H, H);
+    // The file's centimetres.
+    let cm = |p: [f64; 2]| json!([p[0] / 10.0, p[1] / 10.0, 0.0]);
+    let point = |id: &str, p: [f64; 2]| gpoint(id, p[0] / 10.0, p[1] / 10.0);
+    let points = vec![
+        point("p0", [7.5, 5.0]),
+        point("p1", [7.5, 20.0]),
+        point("p2", on(10.0, H, H)),
+        point("p3", [4.5, 5.0]),
+        point("p4", corner),
+        point("p5", end),
+    ];
+    let curves = vec![
+        gline("c0", "p0", "p1"),
+        json!({"id": "c1", "type": "SketchFittedSpline", "fitPoints": ["p1", "p2"],
+               "startSketchPoint": "p1", "endSketchPoint": "p2",
+               "geometry": {"type": "NurbsCurve3D", "nurbs": {
+                   "degree": 2, "isRational": true, "isPeriodic": false,
+                   "controlPointCount": 3, "knots": [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                   "weights": [1.0, H, 1.0],
+                   "controlPoints": [cm([7.5, 20.0]), cm(apex(10.0)), cm(on(10.0, H, H))]}}}),
+        gline("c2", "p3", "p4"),
+        json!({"id": "c3", "type": "SketchControlPointSpline",
+               "startSketchPoint": "p4", "endSketchPoint": "p5",
+               "geometry": {"type": "NurbsCurve3D", "nurbs": {
+                   "degree": 2, "isRational": true, "isPeriodic": false,
+                   "controlPointCount": 5,
+                   "knots": [0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+                   "weights": [1.0, 1.0, 1.0, H, 1.0],
+                   "controlPoints": [cm(corner), cm(middle), cm(start), cm(apex(13.0)),
+                                     cm(end)]}}}),
+    ];
+    let dump = group_sketch_dump(
+        vec![json!({"name": "d1", "expression": "-3 mm", "value": -0.3, "unit": "mm"})],
+        points,
+        curves,
+        json!([{"id": "k0", "type": "OffsetConstraint",
+                "refs": {"entities": ["c1", "c3", "c0", "c2"]},
+                "props": {"distance": -0.3, "dimension": "d0",
+                          "parentCurves": ["c0", "c1"],
+                          "childCurves": ["c2", "c3"]}}]),
+        json!([{"id": "d0", "type": "SketchOffsetCurvesDimension",
+                "parameter": param("d1", "-3 mm", -0.3, "mm"), "refs": {"entities": ["c1"]}}]),
+    );
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_parametric(&report);
+    assert_eq!(report.items[0].note, None, "{}", report.text());
+    let s = sketch_query(&doc);
+    assert!(s["error"].is_null(), "{s}");
+    let offsets = s["offsets"].as_array().unwrap();
+    assert_eq!(offsets.len(), 1, "{s}");
+    let o = &offsets[0];
+    assert_eq!(o["derived"], true, "{s}");
+    assert_eq!(o["sharp"], true, "{s}");
+    assert_eq!(o["left"], true, "{s}");
+    assert!(o["corners"].as_array().is_none_or(Vec::is_empty), "{s}");
+    let results = o["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2, "{s}");
+    let line = entity(&s, results[0].as_str().unwrap());
+    let spline = entity(&s, results[1].as_str().unwrap());
+    assert_eq!(line["type"], "line", "{s}");
+    assert_eq!(spline["type"], "spline", "{s}");
+    // The corner, the file's point, ends the line and starts the spline;
+    // the spline ends at the file's point at the end of the offset circle.
+    let shared = point_at(&s, corner);
+    assert_eq!(line["end"], shared, "{s}");
+    assert_eq!(spline["control"][0], shared, "{s}");
+    let last = spline["control"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(last, point_at(&s, end), "{s}");
+    // The source spline starts at the line's end, which the file's curves
+    // share.
+    let source = entity(&s, o["curves"][1].as_str().unwrap());
+    assert_eq!(source["control"][0], point_at(&s, [7.5, 20.0]), "{s}");
+    // The distance drives the offset: at 4 mm the corner is 4 from the
+    // line, on the run on from the offset circle's start.
+    doc.set_parameter_expression("d1", "-4 mm", None).unwrap();
+    let s = sketch_query(&doc);
+    point_at(&s, [3.5, 16.0 + 4.0 * SQRT_2]);
 }

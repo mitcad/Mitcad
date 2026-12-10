@@ -425,6 +425,16 @@ impl World {
         )
     }
 
+    /// A draft's thumbnail (mitcad#3997): the project's preview picture,
+    /// which MitCad writes with each save, by the newest save's version.
+    fn preview_url(&self, project: &str, version: &str) -> String {
+        let v: String = version.chars().take(8).collect();
+        format!(
+            "{}/api/v1/projects/{project}/preview?v={v}&size=thumb",
+            self.public_url
+        )
+    }
+
     fn card_json(&self, p: &PublicationRow) -> Value {
         let summary: String = p.description.chars().take(140).collect();
         json!({"id": p.id, "short_id": p.short_id, "title": p.title, "licence": p.licence,
@@ -567,6 +577,19 @@ impl World {
                 let me = self.caller(request);
                 self.public_project(me.as_deref(), project)
             }
+            // A project's preview picture (mitcad#3997): every saved
+            // project of a personal space has one here.
+            ("GET", ["projects", project, "preview"]) => {
+                let public = self
+                    .resources
+                    .get(*project)
+                    .is_some_and(|r| r.kind == "project" && !self.private.contains(&r.id));
+                if public && !self.design_files(project).is_empty() {
+                    Response::bytes(picture(96, 72, 9))
+                } else {
+                    not_found()
+                }
+            }
             ("GET", ["publications", reference, "files", ord]) => {
                 let ord: Option<u32> = ord.parse().ok();
                 match (self.publication_index(reference), ord) {
@@ -649,10 +672,15 @@ impl World {
                 continue;
             }
             // From its first save.
-            let Some(saved) = self
+            let Some((saved, newest)) = self
                 .design_files(&res.id)
                 .iter()
-                .filter_map(|f| self.versions.get(f)?.last().map(|v| v.created))
+                .filter_map(|f| {
+                    self.versions
+                        .get(f)?
+                        .last()
+                        .map(|v| (v.created, v.id.clone()))
+                })
                 .max()
             else {
                 continue;
@@ -697,7 +725,9 @@ impl World {
                        "publication_short_id": current.map(|p| p.short_id.clone()),
                        "owner": {"handle": handle,
                                  "name": maker.map_or_else(String::new, |a| a.name.clone())},
-                       "thumbnail_url": current.map(|p| self.file_url(&p.short_id, 0)),
+                       "thumbnail_url": current.map_or_else(
+                           || self.preview_url(&res.id, &newest),
+                           |p| self.file_url(&p.short_id, 0)),
                        "summary": summary, "likes": 0,
                        "remixes": current.map_or(0, |p| p.remixes),
                        "downloads": current.map_or(0, |p| p.downloads)}),

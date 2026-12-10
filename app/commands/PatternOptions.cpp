@@ -62,8 +62,17 @@ void setDirectionType(QJsonObject& holder, const QString& type) {
 bool flipApplies(const QString& directionType, bool flip) { return flip && directionType != symmetricDirection(); }
 
 QString lengthLabel(const QString& distanceType, const QString& suffix) {
-  const QString name = distanceType == QStringLiteral("extent") ? QObject::tr("Extent") : QObject::tr("Spacing");
+  // A sketch Rectangular Pattern's Fit to Extent (mitcad#3957) has an
+  // extent too.
+  const bool extent = distanceType == QStringLiteral("extent") || distanceType == QStringLiteral("fit");
+  const QString name = extent ? QObject::tr("Extent") : QObject::tr("Spacing");
   return suffix.isEmpty() ? name : QStringLiteral("%1 %2").arg(name, suffix);
+}
+
+QString lengthDragHint(const QString& distanceType, const QString& suffix) {
+  // The row the arrow drags, as the panel labels it (mitcad#4021).
+  return QObject::tr("Drag: the %1 follows in steps of the grid (Shift or Alt: freely).")
+      .arg(lengthLabel(distanceType, suffix));
 }
 
 QString patternOptionsText(const QJsonObject& def) {

@@ -12,6 +12,16 @@
     </message>
 </context>
 <context>
+    <name>CamPlayer</name>
+    <message numerus="yes">
+        <source>+ %n tool change(s)</source>
+        <translation>
+            <numerusform>+ %n tool change</numerusform>
+            <numerusform>+ %n tool changes</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ChatReferences</name>
     <message numerus="yes">
         <source>The PDF file has no page %1; it has %n page(s).</source>
@@ -659,6 +669,27 @@
             <numerusform>OK adds a chamfer to each of the %n bodies, a Timeline feature each.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n cells chosen: %1</source>
+        <translation>
+            <numerusform>%n cell chosen: %1</numerusform>
+            <numerusform>%n cells chosen: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n places chosen, each %2 × %3 cells: %1</source>
+        <translation>
+            <numerusform>%n place chosen, each %2 × %3 cells: %1</numerusform>
+            <numerusform>%n places chosen, each %2 × %3 cells: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Placed %n × %1 on the chosen cells of %2.</source>
+        <translation>
+            <numerusform>Placed %n × %1 on the chosen cells of %2.</numerusform>
+            <numerusform>Placed %n × %1 on the chosen cells of %2.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -1212,6 +1243,86 @@
     </message>
 </context>
 <context>
+    <name>mitcad::CamToolLibraryDialog</name>
+    <message numerus="yes">
+        <source>%n tool(s)</source>
+        <translation>
+            <numerusform>%n tool</numerusform>
+            <numerusform>%n tools</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete the standard library %1 and its %n tool(s)? Tool cribs that took tools from it keep them, marked “Library tool gone”.</source>
+        <translation>
+            <numerusform>Delete the standard library %1 and its %n tool? Tool cribs that took tools from it keep them, marked “Library tool gone”.</numerusform>
+            <numerusform>Delete the standard library %1 and its %n tools? Tool cribs that took tools from it keep them, marked “Library tool gone”.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Duplicated %n tool(s).</source>
+        <translation>
+            <numerusform>Duplicated %n tool.</numerusform>
+            <numerusform>Duplicated %n tools.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Deleted %n tool(s) from the library.</source>
+        <translation>
+            <numerusform>Deleted %n tool from the library.</numerusform>
+            <numerusform>Deleted %n tools from the library.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): choose a machine under This Design and Paste (Ctrl+V).</source>
+        <translation>
+            <numerusform>Copied %n tool: choose a machine under This Design and Paste (Ctrl+V).</numerusform>
+            <numerusform>Copied %n tools: choose a machine under This Design and Paste (Ctrl+V).</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed %n tool(s) from the crib.</source>
+        <translation>
+            <numerusform>Removed %n tool from the crib.</numerusform>
+            <numerusform>Removed %n tools from the crib.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Made %n library tool(s) from your machines&apos; tools</source>
+        <translation>
+            <numerusform>Made %n library tool from your machines&apos; tools</numerusform>
+            <numerusform>Made %n library tools from your machines&apos; tools</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>linked %n machine tool(s) to them</source>
+        <translation>
+            <numerusform>linked %n machine tool to them</numerusform>
+            <numerusform>linked %n machine tools to them</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Not read (%n):</source>
+        <translation>
+            <numerusform>Not read (%n):</numerusform>
+            <numerusform>Not read (%n):</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Add %n tool(s) of %1 to %2?</source>
+        <translation>
+            <numerusform>Add %n tool of %1 to %2?</numerusform>
+            <numerusform>Add %n tools of %1 to %2?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Imported %n tool(s) from %1 into %2.</source>
+        <translation>
+            <numerusform>Imported %n tool from %1 into %2.</numerusform>
+            <numerusform>Imported %n tools from %1 into %2.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CloudController</name>
     <message numerus="yes">
         <source>Signed out: %n saves wait</source>
@@ -1331,6 +1442,16 @@
         <translation>
             <numerusform>%1; %n source could not be fetched</numerusform>
             <numerusform>%1; %n sources could not be fetched</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::LibraryBrowser</name>
+    <message numerus="yes">
+        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s) to choose from&lt;/p&gt;</source>
+        <translation>
+            <numerusform>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row to choose from&lt;/p&gt;</numerusform>
+            <numerusform>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n rows to choose from&lt;/p&gt;</numerusform>
         </translation>
     </message>
 </context>
@@ -1722,6 +1843,34 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>Exported %n sheet of %1 to %2.</numerusform>
             <numerusform>Exported %n sheets of %1 to %2.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n operation(s)</source>
+        <translation>
+            <numerusform>%1: %n operation</numerusform>
+            <numerusform>%1: %n operations</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n earlier operation(s) of %1 left out: they are not cut here.</source>
+        <translation>
+            <numerusform>%n earlier operation of %1 left out: it is not cut here.</numerusform>
+            <numerusform>%n earlier operations of %1 left out: they are not cut here.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The stock as the %n earlier operation(s) of %1 left out leave it, as Post Process takes it.</source>
+        <translation>
+            <numerusform>The stock as the %n earlier operation of %1 left out leaves it, as Post Process takes it.</numerusform>
+            <numerusform>The stock as the %n earlier operations of %1 left out leave it, as Post Process takes it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The simulation found %n problem(s), marked red on Simulate&apos;s time slider. The first: %1</source>
+        <translation>
+            <numerusform>The simulation found %n problem, marked red on Simulate&apos;s time slider. The first: %1</numerusform>
+            <numerusform>The simulation found %n problems, marked red on Simulate&apos;s time slider. The first: %1</numerusform>
         </translation>
     </message>
 </context>
@@ -2425,6 +2574,44 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n MitCad window is open</numerusform>
             <numerusform>%n MitCad windows are open</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::moving</name>
+    <message numerus="yes">
+        <source>%1 with its %n folders is one project: one license, one history, one card in the gallery</source>
+        <translation>
+            <numerusform>%1 with its %n folder is one project: one license, one history, one card in the gallery</numerusform>
+            <numerusform>%1 with its %n folders is one project: one license, one history, one card in the gallery</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>A folder %1 with one project for each of its %n top-level folders</source>
+        <translation>
+            <numerusform>A folder %1 with one project for its %n top-level folder</numerusform>
+            <numerusform>A folder %1 with one project for each of its %n top-level folders</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n designs</source>
+        <translation>
+            <numerusform>%1: %n design</numerusform>
+            <numerusform>%1: %n designs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more projects</source>
+        <translation>
+            <numerusform>and %n more project</numerusform>
+            <numerusform>and %n more projects</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>“%1” is in MitCad Cloud as a folder with %n projects.</source>
+        <translation>
+            <numerusform>“%1” is in MitCad Cloud as a folder with %n project.</numerusform>
+            <numerusform>“%1” is in MitCad Cloud as a folder with %n projects.</numerusform>
         </translation>
     </message>
 </context>

@@ -59,7 +59,7 @@ bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feat
     same.places = places; // where it is now (mitcad#3273)
     ++same.count;
   } else {
-    m_entries.push_front({time, level, text, feature, 1, action, source, subject, false, places});
+    m_entries.push_front({time, level, text, feature, 1, action, source, subject, false, places, ++m_numbered});
     while (static_cast<int>(m_entries.size()) > kMaxEntries) {
       m_entries.pop_back();
     }

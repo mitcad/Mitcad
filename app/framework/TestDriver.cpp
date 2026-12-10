@@ -1877,9 +1877,9 @@ void TestDriver::queueClick(const QPoint& at, Qt::MouseButton button, Qt::Keyboa
 // it is now (revealedPanelPlace: a 3D Sketch Palette field or control, a
 // panel row or palette box scrolled into view): aimed at again right
 // before the move and the first press, as a person aims where the widget
-// is. The Floating layout can move it after the step read its place: a
-// hint that fades frees the message band's row (mitcad#3203) and the
-// scrolled Command card's rows move down with the room it gains (0.81.0
+// is. For buttons, the release follows the control too. A fading hint
+// can free the message band's row between pointer events (mitcad#3203),
+// and the scrolled Command card's rows move down with the room it gains (0.81.0
 // on macOS, sketch3d line 640: the hint faded after the step read
 // Center Diameter Circle's Radius at 1134,625, the field moved to
 // 1134,677, the press toggled Show Handles there and the typed 8 went
@@ -1893,8 +1893,8 @@ void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt
       *point = now;
     }
   };
-  static const QRegularExpression panelButton(QStringLiteral("^Panel .* button_\\S+ at "));
-  const bool reaimRelease = panelButton.match(logged).hasMatch();
+  static const QRegularExpression movingButton(QStringLiteral("^(?:Panel .* button_\\S+|3D sketch control .+) at "));
+  const bool reaimRelease = movingButton.match(logged).hasMatch();
   queue([this, aim, point, modifiers] {
     aim();
     sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, modifiers);
@@ -1907,7 +1907,7 @@ void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt
       }
       sendMouse(press, *point, button, button, modifiers);
     });
-    // A panel's button aimed at again for the release too: the band's row
+    // Aim at the button again for the release: the message band's row
     // freed between the press and the release moves a Command card
     // scrolled to its end, and a release off the button is no click
     // (0.83.0 on Windows: Joint's Play moved from 968,581 to 968,633).

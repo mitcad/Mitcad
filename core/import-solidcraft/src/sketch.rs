@@ -16,7 +16,17 @@
 //!   distances from the origin. Left out, with the reason in the report:
 //!   pattern relations (the copies stay where they are), the angle of a
 //!   line from the x axis and an arc's sweep (other than level or upright
-//!   lines), a slot's overall length and offset distances.
+//!   lines) and a slot's overall length.
+//! - Offsets ([`super::sketch_offsets`], mitcad#3980): an offset of lines
+//!   and arcs, or of a circle, as the sketch's offset record, its distance
+//!   the file's parameter; a driven one's curves held by relations, its
+//!   distance a driven dimension. Offsets of splines, ellipses and conics,
+//!   and those whose corner arcs come and go, are left out with the reason.
+//!   An outline's corner roles of a newer format (none of them retired)
+//!   are read as its curves, a profile selected by an offset's outline is
+//!   the region it bounds, and a sketch refused with its offset records
+//!   comes in with them left out, the rest of its relations kept
+//!   (mitcad#3985).
 //! - Equation curves (format 44, mitcad#2237): the sketch's own equation
 //!   curves on their fit point splines, the formulas kept; one whose
 //!   variable takes its range's unit (format 46) gets that unit
@@ -121,6 +131,7 @@ fn only_3d(s: &Sketch) -> bool {
         && s.patterns.is_empty()
         && s.offsets.is_empty()
         && s.freeform_offsets.is_empty()
+        && s.freeform_chain_offsets.is_empty()
         && s.equations.is_empty()
         && s.links.iter().all(|l| {
             l.get("id")
@@ -153,6 +164,9 @@ pub(super) struct Translated {
     /// The formulas of its equation curves (mitcad#2237), as the sketch
     /// definition keeps them.
     pub equations: Vec<Value>,
+    /// Its offsets as the sketch's offset records (mitcad#3980,
+    /// [`super::sketch_offsets`]).
+    pub offsets: Vec<Value>,
 }
 
 impl<K: Kernel> Importer<'_, '_, K> {
@@ -313,19 +327,35 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         let mut names = f.param_names.iter().map(String::as_str);
         let plane = self.plane_for_sketch(&s.plane, &mut names, component)?;
-        let t = self.translate_sketch(&s.sketch)?;
-        let mut def = json!({
-            "type": "sketch",
-            "plane": plane.geom,
-            "entities": t.entities,
-            "constraints": t.constraints,
-            "dimensions": t.dimensions,
-            "equations": t.equations,
-        });
-        if let Some(frame) = &plane.frame {
-            def["frame"] = json!({"origin": frame.0, "x_axis": frame.1, "y_axis": frame.2});
+        let mark = self.params.pending_mark();
+        let mut t = self.translate_sketch(&s.sketch)?;
+        let definition = |t: &Translated| {
+            let mut def = json!({
+                "type": "sketch",
+                "plane": plane.geom,
+                "entities": t.entities,
+                "constraints": t.constraints,
+                "dimensions": t.dimensions,
+                "equations": t.equations,
+                "offsets": t.offsets,
+            });
+            if let Some(frame) = &plane.frame {
+                def["frame"] = json!({"origin": frame.0, "x_axis": frame.1, "y_axis": frame.2});
+            }
+            def
+        };
+        let mut def = definition(&t);
+        let mut added = self.add(&def, Some(&f.name), component);
+        // A sketch the solver refuses with its offset records comes in with
+        // them left out (their curves where the file solved them) and the
+        // rest of its relations kept (mitcad#3985).
+        if added.is_err() && !t.offsets.is_empty() {
+            self.params.forget_pending_since(mark);
+            t = self.translate_sketch_with(&s.sketch, Some(super::sketch_offsets::NOT_SOLVED))?;
+            def = definition(&t);
+            added = self.add(&def, Some(&f.name), component);
         }
-        let uid = match self.add(&def, Some(&f.name), component) {
+        let uid = match added {
             Ok(uid) => uid,
             Err(e) => {
                 self.params.forget_pending();
@@ -334,6 +364,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 let mut bare = def.clone();
                 bare["constraints"] = json!([]);
                 bare["dimensions"] = json!([]);
+                bare["offsets"] = json!([]);
                 let uid = self.add(&bare, Some(&f.name), component).map_err(|e2| {
                     NotMapped::Failed(format!("{e}; without its constraints: {e2}"))
                 })?;
@@ -457,6 +488,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     pub(super) fn translate_sketch(&mut self, s: &Sketch) -> Result<Translated, NotMapped> {
+        self.translate_sketch_with(s, None)
+    }
+
+    /// [`Self::translate_sketch`]; with `without_offsets`, every offset of
+    /// lines, arcs and circles is left out for that reason (the sketch was
+    /// refused with them, mitcad#3985).
+    pub(super) fn translate_sketch_with(
+        &mut self,
+        s: &Sketch,
+        without_offsets: Option<&'static str>,
+    ) -> Result<Translated, NotMapped> {
         let mut t = Translated {
             entities: Vec::new(),
             constraints: Vec::new(),
@@ -468,6 +510,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             constraints_mapped: 0,
             dimensions_mapped: 0,
             equations: Vec::new(),
+            offsets: Vec::new(),
         };
         // Which points something uses (the origin only then).
         let mut used = vec![false; s.points.len()];
@@ -665,6 +708,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     t.constraints_mapped += 1;
                     continue;
                 }
+                // With its offset (mitcad#3980, `sketch_offsets`).
+                C::OffsetDistance { .. } => continue,
                 _ => None,
             };
             if let Some(mut con) = constraint {
@@ -750,7 +795,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             if c.driven {
                 d["driven"] = json!(true);
                 if let Some(n) = &c.param {
-                    d["reference"] = json!(self.params.mitcad_name(n));
+                    d["reference"] = json!(self.params.reference(self.doc, n));
                 }
             } else {
                 let expr = c
@@ -815,16 +860,20 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 "{plural_count} sketch patterns are left out of the sketch"
             )),
         }
-        let plural_count = s.offsets.len() + s.freeform_offsets.len();
-        match plural_count {
-            0 => {}
-            1 => t
-                .counted_out
-                .push("an offset is left out of the sketch".to_owned()),
-            _ => t
-                .counted_out
-                .push(format!("{plural_count} offsets are left out of the sketch")),
-        }
+        // Offsets as the sketch's offset records, or left out with the
+        // reason (mitcad#3980).
+        self.sketch_offsets(
+            s,
+            &mut t,
+            &mut super::sketch_offsets::Numbering {
+                next: &mut next,
+                next_k: &mut next_k,
+                points: &point_ids_of,
+                curves: &curve_ids_of,
+                fixed_by_constraint: &fixed_by_constraint,
+            },
+            without_offsets,
+        )?;
         // Equation curves keep their formulas (mitcad#2237); one that cannot
         // stays the spline it placed.
         for q in &s.equations {
@@ -952,9 +1001,32 @@ impl<K: Kernel> Importer<'_, '_, K> {
                         .ok_or_else(|| format!("no profile holds the point {p:?}"))
                 })
                 .collect::<Result<_, _>>()?,
-            ProfileSel::OffsetBoundaries { .. } => {
-                return Err("profiles of offset boundaries are not translated".to_owned());
-            }
+            // The outline of an offset's curves (mitcad#3985): the profile
+            // whose outer loop they are (what lies inside it its holes, as
+            // the sketch has them): of the profiles bounded by all of them,
+            // the one with the smallest outer loop (a larger one has the
+            // outline as a hole).
+            ProfileSel::OffsetBoundaries { associations } => associations
+                .iter()
+                .map(|a| {
+                    let outputs = super::sketch_offsets::boundary_outputs(&made.sketch, a)
+                        .ok_or("an offset outline the sketch does not have")?;
+                    let want: Vec<String> = outputs
+                        .iter()
+                        .map(|c| made.curve(c))
+                        .collect::<Result<_, _>>()?;
+                    all.iter()
+                        .filter(|r| {
+                            let have = outer_curves(r);
+                            want.iter().all(|c| have.contains(c))
+                        })
+                        .min_by(|x, y| {
+                            polygon_area(&x.outline).total_cmp(&polygon_area(&y.outline))
+                        })
+                        .map(|r| r.profile.key.to_string())
+                        .ok_or_else(|| "no profile is bounded by an offset's outline".to_owned())
+                })
+                .collect::<Result<_, String>>()?,
         };
         let mut seen = Vec::new();
         Ok(picked

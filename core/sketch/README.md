@@ -12,7 +12,7 @@ commands make (`SketchEdit`). It sits below the model's core, on
 |---|---|
 | `lib.rs` | Entities, constraints, dimensions, projections, texts and their file forms |
 | `def` | The sketch feature's definition (`SketchDef`, `SketchPlane`, `FrameDef`), its checks and solve, and its evaluated output (`SketchOutput`) |
-| `geometry`, `intersect`, `regions` | 2D curves, their intersections, the profile regions |
+| `geometry`, `intersect`, `regions` | 2D curves, their intersections (a touching pair one point where their tangents are parallel, mitcad#3744), the profile regions |
 | `solve` | The solve and its status |
 | `edit`, `modify`, `tools`, `points`, `cleanup`, `stale`, `convert`, `axes` | Sketch edits (`SketchEdit`) |
 | `fillet` | The tangent circle of a sketch fillet at a corner of a circular arc with a line or an arc (mitcad#1192), of a conic (mitcad#2255) or of an elliptical arc (mitcad#3233) |

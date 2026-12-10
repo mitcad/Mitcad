@@ -1178,11 +1178,15 @@ impl<K: Kernel> Document<K> {
             .map(|b| if design { placed_at(b.uid) } else { Vec::new() })
             .collect();
         // STEP and IGES write the faces' appearances as their colours
-        // (mitcad#2313).
+        // (mitcad#2313), OBJ as the faces' materials (mitcad#3837: Print
+        // Regions' colours).
         let face_colors: Vec<Vec<FaceColor>> = chosen
             .iter()
             .map(|b| {
-                if matches!(format, ExportFormat::Step | ExportFormat::Iges) {
+                if matches!(
+                    format,
+                    ExportFormat::Step | ExportFormat::Iges | ExportFormat::Obj
+                ) {
                     self.face_colors(b.uid)
                 } else {
                     Vec::new()
@@ -1492,13 +1496,11 @@ impl<K: Kernel> Document<K> {
         on_bed: Option<&mut OnBed>,
     ) -> Result<Exported, ModelError> {
         let mut meshes = Vec::with_capacity(chosen.len());
+        let mut colored = Vec::with_capacity(chosen.len());
         for body in chosen {
-            let mesh = self.export_mesh(body, tolerance)?;
-            let shape = self
-                .kernel()
-                .triangle_body(&mesh.vertices, &mesh.triangles)
-                .map_err(|e| invalid(format!("{}: {e}", body.name)))?;
+            let (mesh, shape, faces) = self.obj_mesh_body(body, tolerance, color(body.uid))?;
             meshes.push((mesh, shape));
+            colored.push(faces);
         }
         let mut placed = placed.to_vec();
         // On the print bed (mitcad#731): every placement moved alike, as
@@ -1538,13 +1540,14 @@ impl<K: Kernel> Document<K> {
             .iter()
             .zip(&meshes)
             .zip(&placed)
-            .map(|((body, (_, shape)), placements)| ExportBody {
+            .zip(&colored)
+            .map(|(((body, (_, shape)), placements), faces)| ExportBody {
                 name: &body.name,
                 color: color(body.uid),
                 shape,
                 placements,
-                // Meshes: the body's colour only.
-                face_colors: &[],
+                // The faces' own colours as materials (mitcad#3837).
+                face_colors: faces,
             })
             .collect();
         self.kernel()
@@ -1554,6 +1557,76 @@ impl<K: Kernel> Document<K> {
             bodies: chosen.iter().map(|b| b.uid).collect(),
             ..Exported::default()
         })
+    }
+
+    /// A body's mesh for an OBJ file made a mesh body: one face, or, where
+    /// faces have appearances of their own whose display colours are not
+    /// the body's `color` (Print Regions' colours, mitcad#3837), a face for
+    /// the body's colour and one for each such colour, written as the
+    /// faces' materials; with those faces' colours (by their index).
+    fn obj_mesh_body(
+        &self,
+        body: &BodyView<'_, K::Shape>,
+        tolerance: &MeshTolerance,
+        color: Option<[f64; 3]>,
+    ) -> Result<(TriangleMesh, K::Shape, Vec<FaceColor>), ModelError> {
+        let failed = |e: crate::kernel::KernelError| invalid(format!("{}: {e}", body.name));
+        let key = |c: [f64; 3]| c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        let own = color.map(key);
+        let by_face: BTreeMap<usize, [f64; 3]> = self
+            .face_colors(body.uid)
+            .into_iter()
+            .filter(|f| Some(key(f.color)) != own)
+            .map(|f| (f.face, f.color))
+            .collect();
+        if by_face.is_empty() {
+            let mesh = self.export_mesh(body, tolerance)?;
+            let shape = self
+                .kernel()
+                .triangle_body(&mesh.vertices, &mesh.triangles)
+                .map_err(failed)?;
+            return Ok((mesh, shape, Vec::new()));
+        }
+        let (mesh, faces) = self.export_mesh_with_faces(body, tolerance, true)?;
+        // The triangles by colour, the body's first.
+        type Group = (Option<[f64; 3]>, Vec<[u32; 3]>);
+        let mut groups: BTreeMap<Option<[u8; 3]>, Group> = BTreeMap::new();
+        for (triangle, face) in mesh.triangles.iter().zip(&faces) {
+            let face_color = by_face.get(&(*face as usize)).copied();
+            groups
+                .entry(face_color.map(key))
+                .or_insert_with(|| (face_color, Vec::new()))
+                .1
+                .push(*triangle);
+        }
+        let mut shapes = Vec::with_capacity(groups.len());
+        let mut colors = Vec::new();
+        for (face, (face_color, triangles)) in groups.into_values().enumerate() {
+            let part = crate::mesh_tools::submesh(
+                &TriangleMesh {
+                    vertices: mesh.vertices.clone(),
+                    triangles,
+                },
+                |_| true,
+            );
+            shapes.push(
+                self.kernel()
+                    .triangle_body(&part.vertices, &part.triangles)
+                    .map_err(failed)?,
+            );
+            if let Some(face_color) = face_color {
+                colors.push(FaceColor {
+                    face,
+                    color: face_color,
+                });
+            }
+        }
+        let shape = if shapes.len() == 1 {
+            shapes.pop().expect("one face")
+        } else {
+            self.kernel().compound(&shapes).map_err(failed)?
+        };
+        Ok((mesh, shape, colors))
     }
 
     /// A 3MF file of the bodies (mitcad#13): each body's triangle mesh a

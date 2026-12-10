@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Boundary Surface's Network through arcs and straight lines (mitcad#3898, GitHub mitcad/Mitcad#1347) on the reported design (opened with --open, never committed; tools/cli/boundary-network-arcs-reported-test.cmake). A block 100 x 70 x 60 (Extrude1, F2: x from -50 to 50, y from -35 to 35, z from 0 to 60) with a sketch on each side and one on the top. Sketch2 (F3, front, y = -35) and Sketch5 (F6, back, y = 35): an arc c9 from x = 50 to -50, z = 30 at its ends and 60 at its top. Sketch3 (F4, left, x = -50) and Sketch4 (F5, right, x = 50): an arc c9 from y = 35 to -35, the same heights. Sketch6 (F17, the top, z = 60): the line c9 from (-50, 0) to (50, 0) and the line c12 from (0, 35) to (0, -35), each from the top of one arc to the top of the opposite one, crossing in the middle. The arcs meet at the corners. The reporter's selection: Curves One Way Sketch2 c9, Sketch6 c9, Sketch5 c9; Crossing Curves Sketch3 c9, Sketch6 c12, Sketch4 c9. It failed with 'the curves cross, but no surface runs through them' (the fit refused each family, an arc and a line mixed; port patch 3898)."},
+  {"expect": {"bodies": 1}},
+  {"comment": "The panel's preview, then the feature, which commits what the preview computed: one valid face whose four edges are the four arcs, from corner to corner (the fit refuses a surface that leaves a curve by more than 1e-3 mm, so its status ok says it runs through all six)."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "boundary_surface",
+    "u": [{"sketch": "F3", "curves": ["c9"]}, {"sketch": "F17", "curves": ["c9"]}, {"sketch": "F6", "curves": ["c9"]}],
+    "v": [{"sketch": "F4", "curves": ["c9"]}, {"sketch": "F17", "curves": ["c12"]}, {"sketch": "F5", "curves": ["c9"]}]}}},
+  {"cmd": "add_feature", "def": {"type": "boundary_surface",
+    "u": [{"sketch": "F3", "curves": ["c9"]}, {"sketch": "F17", "curves": ["c9"]}, {"sketch": "F6", "curves": ["c9"]}],
+    "v": [{"sketch": "F4", "curves": ["c9"]}, {"sketch": "F17", "curves": ["c12"]}, {"sketch": "F5", "curves": ["c9"]}]}},
+  {"expect": {"feature": "F18", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F18.b0", "faces": 1, "edges": 4, "has_face": "F18:boundary"}},
+  {"comment": "The curves stay references of the feature, in the order given."},
+  {"expect": {"query": {"query": "feature", "uid": "F18"}, "result": {"def": {
+    "u": [{"sketch": "F3", "curves": ["c9"]}, {"sketch": "F17", "curves": ["c9"]}, {"sketch": "F6", "curves": ["c9"]}],
+    "v": [{"sketch": "F4", "curves": ["c9"]}, {"sketch": "F17", "curves": ["c12"]}, {"sketch": "F5", "curves": ["c9"]}]}}}}
+]

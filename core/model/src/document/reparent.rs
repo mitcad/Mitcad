@@ -525,7 +525,8 @@ impl Rewrite<'_> {
                     changed |= self.relative(&mut path.0)?;
                 }
             }
-            FeatureDef::RigidGroup(g) if g.occurrences.contains(&o) => {
+            // Also a member through Flexible placements (mitcad#4009).
+            FeatureDef::RigidGroup(g) if g.occurrences.iter().any(|p| p.0.contains(&o)) => {
                 return Err(format!(
                     "it holds {} rigidly to other occurrences of its component",
                     self.name()
@@ -985,7 +986,9 @@ fn places(def: &FeatureDef, uid: OccurrenceUid) -> bool {
         FeatureDef::CapturePosition(c) => c.positions.iter().any(|p| p.occurrence == uid),
         FeatureDef::Joint(j) => first(&j.a.occurrence) || first(&j.b.occurrence),
         FeatureDef::AsBuiltJoint(j) => first(&j.a) || first(&j.b),
-        FeatureDef::RigidGroup(g) => g.occurrences.contains(&uid),
+        // A member through Flexible placements (mitcad#4009) by the first
+        // of its path, as a joint's side.
+        FeatureDef::RigidGroup(g) => g.occurrences.iter().any(first),
         FeatureDef::ConstraintSet(set) => set
             .rows
             .iter()
@@ -1348,8 +1351,16 @@ impl Carry<'_> {
                 })
             }
             FeatureDef::RigidGroup(g) => {
-                let (mine, others): (Vec<OccurrenceUid>, Vec<OccurrenceUid>) =
-                    g.occurrences.iter().copied().partition(|x| self.mine(*x));
+                // Each member by the first of its path: the members through
+                // Flexible placements (mitcad#4009) share it, and go whole
+                // with it.
+                let ours = |p: &OccurrencePath| p.0.first().is_some_and(|x| self.mine(*x));
+                let (mine_paths, other_paths): (Vec<OccurrencePath>, Vec<OccurrencePath>) =
+                    g.occurrences.iter().cloned().partition(ours);
+                let firsts = |paths: &[OccurrencePath]| -> Vec<OccurrenceUid> {
+                    paths.iter().filter_map(|p| p.0.first().copied()).collect()
+                };
+                let (mine, others) = (firsts(&mine_paths), firsts(&other_paths));
                 let subject = mine.first().copied().unwrap_or(self.moved[0]);
                 if others.is_empty() {
                     // All its members move (mitcad#1847): it goes whole and
@@ -1392,14 +1403,20 @@ impl Carry<'_> {
                     let members = g
                         .occurrences
                         .iter()
-                        .map(|x| if self.mine(*x) { *x } else { top })
+                        .map(|p| {
+                            if ours(p) {
+                                p.clone()
+                            } else {
+                                OccurrencePath(vec![top])
+                            }
+                        })
                         .collect();
                     return Ok(whole(FeatureDef::RigidGroup(RigidGroupDef::new(members))));
                 }
-                let mut held = mine;
-                held.push(top);
+                let mut held = mine_paths;
+                held.push(OccurrencePath(vec![top]));
                 Ok(CarriedChange {
-                    def: FeatureDef::RigidGroup(g.of_members(others)),
+                    def: FeatureDef::RigidGroup(g.of_members(other_paths)),
                     component: None,
                     split: Some(FeatureDef::RigidGroup(RigidGroupDef::new(held))),
                     params: Vec::new(),
@@ -1771,16 +1788,27 @@ impl<K: Kernel> Document<K> {
         loop {
             let mut grew = false;
             for f in &self.state.features {
+                // Each member by the first of its path, the occurrence
+                // placed in the parent, as a carried group takes it: the
+                // parts of a Flexible placement (mitcad#4009) go with
+                // their placement, and a group across levels (mitcad#4012)
+                // offers the placement with the other members.
                 let FeatureDef::RigidGroup(g) = &f.def else {
                     continue;
                 };
+                let mut members: Vec<OccurrenceUid> = Vec::new();
+                for x in g.occurrences.iter().filter_map(|p| p.0.first()) {
+                    if !members.contains(x) {
+                        members.push(*x);
+                    }
+                }
                 if f.component != parent
                     || f.suppressed
-                    || !g.occurrences.iter().any(|x| held.contains(x))
+                    || !members.iter().any(|x| held.contains(x))
                 {
                     continue;
                 }
-                for x in &g.occurrences {
+                for x in &members {
                     if !held.contains(x) {
                         held.push(*x);
                         grew = true;

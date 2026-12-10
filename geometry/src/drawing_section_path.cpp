@@ -48,17 +48,18 @@ std::pair<double, double> reach(const TopoDS_Shape& shape, const gp_Pnt& origin,
 
 // What a leg of plane `p` takes of `shape`, within `from` to `to` along
 // `along` (measured from the plane's origin) when `limited`, else of the
-// whole plane; its cut faces into `cuts` with `faces`.
+// whole plane; its cut faces into `cuts` with `faces`. Without `keep` only
+// the cut faces: a null shape.
 TopoDS_Shape leg_cut(const TopoDS_Shape& shape, const analysis::Plane& p, const gp_Dir& along, double from, double to,
-                     bool limited, bool faces, analysis::Section* cut) {
+                     bool limited, bool faces, bool keep, analysis::Section* cut) {
   if (!limited) {
     if (faces) {
       *cut = analysis::section(shape, p);
     }
-    return analysis::clip(shape, p);
+    return keep ? analysis::clip(shape, p) : TopoDS_Shape();
   }
   if (!(to > from)) {
-    return shape;
+    return keep ? shape : TopoDS_Shape();
   }
   analysis::Strip strip;
   strip.along = vec(along.XYZ());
@@ -67,11 +68,11 @@ TopoDS_Shape leg_cut(const TopoDS_Shape& shape, const analysis::Plane& p, const 
   if (faces) {
     *cut = analysis::section_within(shape, p, strip);
   }
-  return analysis::clip_within(shape, p, strip);
+  return keep ? analysis::clip_within(shape, p, strip) : TopoDS_Shape();
 }
 
 PathCut offset_cut(const TopoDS_Shape& shape, const DrawingSection& section, const DrawingSectionPath& path,
-                   bool faces) {
+                   bool faces, bool keep) {
   PathCut out;
   out.kept = shape;
   if (!has_faces(shape)) {
@@ -90,7 +91,9 @@ PathCut offset_cut(const TopoDS_Shape& shape, const DrawingSection& section, con
     // The legs' stretches follow one another: each takes what lies in
     // front of its own plane within its own stretch, its cut faces those
     // of the shape as it was.
-    out.kept = leg_cut(out.kept, plane(at, section.normal), path.along, from, to, true, false, nullptr);
+    if (keep) {
+      out.kept = leg_cut(out.kept, plane(at, section.normal), path.along, from, to, true, false, true, nullptr);
+    }
     if (faces) {
       analysis::Strip strip;
       strip.along = vec(path.along.XYZ());
@@ -98,7 +101,7 @@ PathCut offset_cut(const TopoDS_Shape& shape, const DrawingSection& section, con
       strip.to = to;
       out.cuts.push_back(analysis::section_within(shape, plane(at, section.normal), strip));
     }
-    if (!has_faces(out.kept)) {
+    if (keep && !has_faces(out.kept)) {
       break; // nothing left to cut
     }
   }
@@ -106,7 +109,7 @@ PathCut offset_cut(const TopoDS_Shape& shape, const DrawingSection& section, con
 }
 
 PathCut aligned_cut(const TopoDS_Shape& shape, const DrawingSection& section, const DrawingSectionPath& path,
-                    bool faces) {
+                    bool faces, bool keep) {
   PathCut out;
   out.kept = shape;
   if (!has_faces(shape)) {
@@ -133,7 +136,7 @@ PathCut aligned_cut(const TopoDS_Shape& shape, const DrawingSection& section, co
     }
     analysis::Section cut;
     const TopoDS_Shape left = leg_cut(first_side, plane(path.bend, section.normal), path.first, -path.before, to,
-                                      limited, faces, &cut);
+                                      limited, faces, keep, &cut);
     if (has_faces(left)) {
       builder.Add(kept, left);
     }
@@ -152,7 +155,7 @@ PathCut aligned_cut(const TopoDS_Shape& shape, const DrawingSection& section, co
     }
     analysis::Section cut;
     const TopoDS_Shape left =
-        leg_cut(second_side, plane(path.bend, path.normal), path.second, from, path.after, limited, faces, &cut);
+        leg_cut(second_side, plane(path.bend, path.normal), path.second, from, path.after, limited, faces, keep, &cut);
     const gp_Vec n2(path.normal);
     const gp_Vec n1(section.normal);
     gp_Trsf turn;
@@ -202,13 +205,14 @@ bool on_cut(const std::vector<CutFace>& cuts, const Point2& p) {
 
 } // namespace
 
-PathCut cut(const TopoDS_Shape& shape, const DrawingSection& section, const DrawingSectionPath& path, bool faces) {
-  return path.kind == DrawingSectionPath::Kind::Offset ? offset_cut(shape, section, path, faces)
-                                                       : aligned_cut(shape, section, path, faces);
+PathCut cut(const TopoDS_Shape& shape, const DrawingSection& section, const DrawingSectionPath& path, bool faces,
+            bool keep) {
+  return path.kind == DrawingSectionPath::Kind::Offset ? offset_cut(shape, section, path, faces, keep)
+                                                       : aligned_cut(shape, section, path, faces, keep);
 }
 
-void drop_transition_lines(DrawnView& view, const DrawingViewSpec& spec) {
-  if (!spec.section || !spec.section_path || view.cuts.empty()) {
+void drop_transition_lines(DrawnView& view, const DrawingViewSpec& spec, const std::vector<CutFace>& unhatched) {
+  if (!spec.section || !spec.section_path || (view.cuts.empty() && unhatched.empty())) {
     return;
   }
   const DrawingSection& section = *spec.section;
@@ -254,6 +258,11 @@ void drop_transition_lines(DrawnView& view, const DrawingViewSpec& spec) {
       const Point2 before{middle[0] - u[0] * kBeside, middle[1] - u[1] * kBeside};
       const Point2 after{middle[0] + u[0] * kBeside, middle[1] + u[1] * kBeside};
       if (on_cut(view.cuts, before) && on_cut(view.cuts, after)) {
+        return true;
+      }
+      // Across a cross-section's faces of a shape it leaves whole
+      // (mitcad#4032).
+      if (on_cut(unhatched, before) && on_cut(unhatched, after)) {
         return true;
       }
     }

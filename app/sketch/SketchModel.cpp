@@ -500,6 +500,18 @@ bool SketchModel::load(const QJsonObject& sketch) {
     p.guideCurve = guide.value(QStringLiteral("curve")).toString();
     p.guidePoint = guide.value(QStringLiteral("point")).toString();
     p.sizeDimension = k.value(QStringLiteral("size_increment")).toObject().value(QStringLiteral("dimension")).toString();
+    // The Distance Types and the Minimum Gaps (mitcad#3957): the gaps'
+    // values follow the spacings and the size increment's step.
+    const QJsonArray distanceTypes = k.value(QStringLiteral("distance_type")).toArray();
+    if (distanceTypes.size() == 2) {
+      p.distanceType1 = distanceTypes.at(0).toString(QStringLiteral("spacing"));
+      p.distanceType2 = distanceTypes.at(1).toString(QStringLiteral("spacing"));
+    }
+    if (k.contains(QStringLiteral("gap"))) {
+      const int at = p.sizeDimension.isEmpty() ? 2 : 3;
+      p.gap1 = p.values.value(at);
+      p.gap2 = p.values.value(at + 1);
+    }
     for (const QJsonValue& c : k.value(QStringLiteral("copies")).toArray()) {
       const QJsonObject map = c.toObject().value(QStringLiteral("entities")).toObject();
       for (auto it = map.begin(); it != map.end(); ++it) {

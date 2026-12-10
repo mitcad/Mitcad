@@ -643,6 +643,7 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("cam_post_record", Model),
     ("cam_my_post_from_library", FileIo),
     ("cam_my_post_to_library", FileIo),
+    ("cam_holder_save", FileIo),
     // Trace Image: an image reference traced into a sketch's curves
     // (mitcad#2674).
     ("trace_image_reference", Model),
@@ -653,6 +654,17 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("cam_library_tool_put", FileIo),
     ("cam_library_tool_delete", FileIo),
     ("cam_machines_put", Model),
+    // Standard tool libraries and tool cribs, by their folders' files; the
+    // design's tools updated from their cribs.
+    ("cam_tool_library_put", FileIo),
+    ("cam_tool_library_delete", FileIo),
+    ("cam_tool_library_tool_put", FileIo),
+    ("cam_tool_library_tool_delete", FileIo),
+    ("cam_crib_add", FileIo),
+    ("cam_crib_update", FileIo),
+    ("cam_crib_back_to_library", FileIo),
+    ("cam_tool_library_from_cribs", FileIo),
+    ("cam_design_tool_update", FileIo),
     // Panel joints: BUILD panels cut and grown (mitcad#2604).
     ("build_panel_joint", Model),
     // A planar sketch pasted as a sketch of its own (mitcad#2904).
@@ -745,6 +757,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // A drawing template read from a file and saved to a library
     // (mitcad#3855).
     ("import_drawing_template", FileIo),
+    // Clone Body (mitcad#3834).
+    ("clone_body", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1070,6 +1084,11 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // A lathe tool's insert and holder worked out without keeping the tool
     // (mitcad#2502).
     ("cam_tool_shape", Model),
+    // The holder library (TL6a): tables, nothing read or kept.
+    ("cam_holders", Model),
+    ("cam_holder_from_body", Model),
+    // Simulate's tool bodies (S4a): outlines, nothing computed.
+    ("cam_tool_bodies", Model),
     // Minimum Radius (mitcad#2518).
     ("min_radius_analysis", Model),
     // Construction sets (mitcad#2514).
@@ -1122,6 +1141,13 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_library_machine", FileIo),
     ("cam_tools_read", FileIo),
     ("cam_tool_uses", Model),
+    ("cam_tool_libraries", FileIo),
+    ("cam_crib_changes", FileIo),
+    ("cam_crib_groups", FileIo),
+    ("cam_design_tool_changes", FileIo),
+    ("cam_cutting_calculate", Model),
+    ("cam_timeline", Model),
+    ("cam_playback", Model),
     ("cam_tools_place", Model),
     ("cam_tools_export", Model),
     // Purchased items of a design (mitcad#2913).
@@ -1191,6 +1217,11 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("discard_history", Model),
     // Symmetry Check (mitcad#3867).
     ("symmetry_check", Model),
+    // The rows offered for chosen parts of a design (mitcad#3958): reads
+    // the design file.
+    ("link_part_rows", FileIo),
+    // A body's own timeline (mitcad#3834).
+    ("body_timeline", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

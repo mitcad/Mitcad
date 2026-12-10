@@ -14,6 +14,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QPair>
 #include <QString>
 #include <QStringList>
@@ -44,6 +45,7 @@ struct Part {
   QString partNumber;
   QString supplierUrl;
   QJsonObject build;  // the manifest's `build`
+  QJsonValue mounts;  // the manifest's `mounts`, when it has one (mitcad#3997: their systems)
   bool ownPreview = false; // the row has a picture of its own (`row_previews`, mitcad#484)
   bool defaultRow = false; // `config` is its component's default row (mitcad#491)
   // The component's configuration table as the library gives it; an open

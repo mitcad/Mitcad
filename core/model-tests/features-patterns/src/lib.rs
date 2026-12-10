@@ -49,3 +49,6 @@ mod mirror_edges_by_name_tests;
 // gone because of that; one between faces that never met keeps the general
 // refusal (mitcad#3673).
 mod edge_faces_apart_3673_tests;
+// Patterns and mirrors of a surface loft: a surface body per copy
+// (mitcad#4049).
+mod surface_loft_pattern_4049_tests;

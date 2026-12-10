@@ -19,10 +19,15 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QKeySequence>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QString>
 
+#include <BRep_Tool.hxx>
+#include <TopExp.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Shape.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
@@ -498,6 +503,148 @@ QString bodiesText(const CommandState& state) {
   return bodies > 1 ? QStringLiteral(" of %1 bodies").arg(bodies) : QString();
 }
 
+// --- Setback Corners (mitcad#3952): rows of a vertex and its setback.
+
+const QString kSetbacks = QStringLiteral("setbacks");
+// The corners the last preview set back, each with its worked-out setback
+// in mm (the report's `setback_corners`): {"V{…}": 4.5, …}.
+const QString kSetbackCorners = QStringLiteral("setback_corners");
+
+QString setbackKey(int row, const char* id) { return CommandState::rowKey(kSetbacks, row, QString::fromLatin1(id)); }
+
+// Whether a fillet sets corners back: Corner Type Setback, or a set of
+// Curvature (G2) roundings, whose corners are patches with either type.
+bool filletSetsBack(const CommandState& state) {
+  if (state.choice(QStringLiteral("corner")) == QStringLiteral("setback")) {
+    return true;
+  }
+  for (int i = 0; i < state.rows(kSets); ++i) {
+    const CommandState row = state.row(kSets, i);
+    if (!fullRound(row) && row.choice(QStringLiteral("continuity")) == QStringLiteral("curvature")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether a chamfer sets corners back: Corner Type Blend, of Type Edge (a
+// vertex chamfer, mitcad#3943, has no corner type).
+bool chamferSetsBack(const CommandState& state) {
+  return state.choice(QStringLiteral("form")) != QStringLiteral("vertex") &&
+         state.choice(QStringLiteral("corner")) == QStringLiteral("blend");
+}
+
+// The Setback Corners list: a vertex and the distance from it at which
+// the roundings or bevels stop; shown while the feature sets corners back.
+InputDef setbacksInput(const QString& vertexTip, const QString& distanceTip,
+                       bool (*shown)(const CommandState&)) {
+  return listInput(kSetbacks, QObject::tr("Setback Corners"),
+                   {selectionInput(QStringLiteral("vertex"), QObject::tr("Vertex"), SelectKind::Vertex, 1, 1)
+                        .withTooltip(vertexTip),
+                    valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QString())
+                        .withStepMinimum(0.0, true)
+                        .withTooltip(distanceTip)},
+                   QObject::tr("Add Corner"), QObject::tr("Corner %1"), 0)
+      .withVisible(shown);
+}
+
+// A Setback Corners row's vertex on no body the panel's edges are on.
+std::optional<Built> setbacksOffBodies(const CommandState& state, bool shown) {
+  if (!shown) {
+    return std::nullopt;
+  }
+  const QStringList bodies = pickedBodies(state);
+  for (int k = 0; k < state.rows(kSetbacks); ++k) {
+    const Selection& vertex = state.items(setbackKey(k, "vertex"));
+    if (!vertex.isEmpty() && !bodies.isEmpty() && !bodies.contains(vertex.first().owner)) {
+      return Built::failure(QObject::tr("Pick the setback corner on a body whose edges are picked."),
+                            setbackKey(k, "vertex"));
+    }
+  }
+  return std::nullopt;
+}
+
+// The Setback Corners on `body` into the definition (`setbacks`): each
+// row with a distance; a row whose distance is still empty waits for the
+// preview's worked-out setback (takeSetbackCorners), its corner worked out
+// until then. Nothing while the list is hidden.
+std::optional<Built> addSetbacks(QJsonObject& def, const CommandState& state, const QString& body, bool shown) {
+  if (!shown) {
+    return std::nullopt;
+  }
+  const QJsonObject known = state.object(kSetbackCorners);
+  const bool oneBody = pickedBodies(state).size() <= 1;
+  QJsonArray list;
+  for (int k = 0; k < state.rows(kSetbacks); ++k) {
+    const Selection& vertex = state.items(setbackKey(k, "vertex"));
+    if (vertex.isEmpty() || vertex.first().owner != body) {
+      continue;
+    }
+    const QString distance = state.expression(setbackKey(k, "distance"));
+    if (distance.isEmpty()) {
+      // (The preview lists the corners of the first body only.)
+      if (oneBody && !known.isEmpty() && !known.contains(vertex.first().name)) {
+        return Built::failure(QObject::tr("Setback corner %1 is not a corner the feature sets back: pick a "
+                                          "vertex where three or more of its edges meet.")
+                                  .arg(k + 1),
+                              setbackKey(k, "vertex"));
+      }
+      continue;
+    }
+    list.append(QJsonObject{{QStringLiteral("vertex"), vertex.first().name}, {QStringLiteral("distance"), distance}});
+  }
+  if (!list.isEmpty()) {
+    def.insert(kSetbacks, list);
+  }
+  return std::nullopt;
+}
+
+// A preview's corners with their worked-out setbacks (mitcad#3952): kept
+// for the rows, and each row whose distance is empty starts at its
+// corner's, exactly; true when one did, so that the preview is computed
+// with it (the same corner, so the same shape).
+bool takeSetbackCorners(QJsonObject& report, CommandState& state) {
+  if (!report.contains(kSetbackCorners)) {
+    return false;
+  }
+  QJsonObject known;
+  for (const QJsonValue& value : report.value(kSetbackCorners).toArray()) {
+    const QJsonObject corner = value.toObject();
+    known.insert(corner.value(QStringLiteral("vertex")).toString(), corner.value(QStringLiteral("distance")));
+  }
+  state.setObject(kSetbackCorners, known);
+  bool filled = false;
+  const CommandState& now = state;
+  for (int k = 0; k < now.rows(kSetbacks); ++k) {
+    const Selection vertex = now.items(setbackKey(k, "vertex"));
+    const QString key = setbackKey(k, "distance");
+    if (vertex.isEmpty() || !state.expression(key).isEmpty() || !known.contains(vertex.first().name)) {
+      continue;
+    }
+    const double distance = known.value(vertex.first().name).toDouble();
+    const QString text =
+        QStringLiteral("%1 mm").arg(QString::number(distance, 'g', QLocale::FloatingPointShortest));
+    state.setText(key, text);
+    state.setExpression(key, text);
+    state.setValue(key, distance);
+    filled = true;
+  }
+  return filled;
+}
+
+// The Setback Corners of a fillet or chamfer being edited.
+void loadSetbacks(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+  const QString body = str(feature, "body");
+  const QJsonArray list = feature.value(kSetbacks).toArray();
+  state.setRows(kSetbacks, static_cast<int>(list.size()));
+  for (int k = 0; k < list.size(); ++k) {
+    const QJsonObject setback = list[k].toObject();
+    state.setItems(setbackKey(k, "vertex"),
+                   {{SelectKind::Vertex, body, str(setback, "vertex"), QStringLiteral("point")}});
+    loadValue(state, setbackKey(k, "distance"), setback.value(QStringLiteral("distance")), feature, context);
+  }
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -653,6 +800,10 @@ CommandDef filletCommand(const CommandContext& context) {
             }
             return QString();
           }),
+      // The setback asked for at chosen corners (mitcad#3952).
+      setbacksInput(QObject::tr("A corner the fillet sets back, where three or more rounded edges meet"),
+                    QObject::tr("How far from the corner the roundings stop; starts at the worked-out distance"),
+                    filletSetsBack),
   };
   def.enabled = [&context] { return hasBodies(context); };
 
@@ -816,9 +967,15 @@ CommandDef filletCommand(const CommandContext& context) {
     if (!rolling) {
       result.def.insert(QStringLiteral("rolling_ball_corners"), false);
     }
+    if (const std::optional<Built> failed = addSetbacks(result.def, state, body, filletSetsBack(state))) {
+      return *failed;
+    }
     return result;
   };
   def.build = [bodyBuild](const CommandState& state, const CommandContext& context) {
+    if (const std::optional<Built> failed = setbacksOffBodies(state, filletSetsBack(state))) {
+      return *failed;
+    }
     return eachBody(state, context, bodyBuild, [](const CommandState& row) -> QString {
       // A Start Vertex of a variable or spline radius, a Reference Face of
       // an asymmetric one.
@@ -919,7 +1076,11 @@ CommandDef filletCommand(const CommandContext& context) {
                     feature.value(QStringLiteral("rolling_ball_corners")).toBool(true)
                         ? QStringLiteral("rolling_ball")
                         : QStringLiteral("setback"));
+    loadSetbacks(feature, state, context);
   };
+  // The corners the preview sets back start the Setback Corners rows
+  // (mitcad#3952).
+  def.previewReported = takeSetbackCorners;
 
   // The tangent chain is one setting for all sets in the panel.
   def.canEdit = [](const QJsonObject& feature) { return sameChain(setsOf(feature)); };
@@ -946,13 +1107,243 @@ CommandDef filletCommand(const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // Chamfer
 
+// ---------------------------------------------------------------------------
+// Chamfer's vertex form (mitcad#3943): Type Vertex cuts corners off. Each
+// row picks a vertex and gives it an Equal Distance or Three Distances, D1,
+// D2 and D3 along the vertex's edges in the order of the edges' names, each
+// with its arrow and its label at its edge in the view.
+
+namespace {
+
+const QString kVertices = QStringLiteral("vertices");
+
+QString vertexKey(int row, const char* id) {
+  return CommandState::rowKey(kVertices, row, QString::fromLatin1(id));
+}
+
+const Choices kChamferForms = {{QStringLiteral("edge"), QStringLiteral("Edge")},
+                               {QStringLiteral("vertex"), QStringLiteral("Vertex")}};
+const Choices kVertexSizes = {{QStringLiteral("equal"), QStringLiteral("Equal Distance")},
+                              {QStringLiteral("three"), QStringLiteral("Three Distances")}};
+
+// The labels the lists above add, in the panel's context (lupdate reads
+// them here; the panel translates every choice label in "Choice").
+[[maybe_unused]] const char* const kVertexChoiceLabels[] = {
+    QT_TRANSLATE_NOOP("Choice", "Edge"), QT_TRANSLATE_NOOP("Choice", "Vertex"),
+    QT_TRANSLATE_NOOP("Choice", "Equal Distance"), QT_TRANSLATE_NOOP("Choice", "Three Distances")};
+
+// The value inputs of Three Distances, D1 to D3.
+const std::array<const char*, 3> kEdgeDistances = {"d1", "d2", "d3"};
+
+bool vertexForm(const CommandState& state) {
+  return state.choice(QStringLiteral("form")) == QStringLiteral("vertex");
+}
+bool edgeForm(const CommandState& state) { return !vertexForm(state); }
+bool threeDistances(const CommandState& row) {
+  return row.choice(QStringLiteral("distances")) == QStringLiteral("three");
+}
+bool equalDistance(const CommandState& row) { return !threeDistances(row); }
+
+// An edge at a picked vertex: its name, the way it runs from the vertex
+// (to its other end) and its length, placed as the view shows the body.
+struct VertexEdge {
+  QString name;
+  gp_Pnt from;
+  gp_Dir along;
+  double length = 0.0;
+};
+
+// The edges at a picked vertex in the order D1, D2 and D3 take them (by
+// name); none when the vertex is not found.
+std::vector<VertexEdge> vertexEdges(const SelectionItem& item, const CommandContext& model) {
+  std::vector<VertexEdge> edges;
+  if (item.kind != SelectKind::Vertex) {
+    return edges;
+  }
+  const auto body = model.bodyShape(item.owner);
+  if (!body) {
+    return edges;
+  }
+  const std::vector<int> found = body->find_vertices(item.name.toStdString());
+  if (found.size() != 1) {
+    return edges;
+  }
+  const TopoDS_Vertex& vertex = body->vertex(found.front());
+  const gp_Pnt at = BRep_Tool::Pnt(vertex);
+  const gp_Trsf placement = model.itemShape(item).Location().Transformation();
+  for (int i = 0; i < body->edge_count(); ++i) {
+    const TopoDS_Edge& edge = body->edge(i);
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(edge, first, last);
+    const bool atFirst = !first.IsNull() && first.IsSame(vertex);
+    const bool atLast = !last.IsNull() && last.IsSame(vertex);
+    if (atFirst == atLast) {
+      // Not at the vertex, or closed there.
+      continue;
+    }
+    const gp_Pnt end = BRep_Tool::Pnt(atFirst ? last : first);
+    const double length = at.Distance(end);
+    if (!(length > 0.0)) {
+      continue;
+    }
+    edges.push_back(VertexEdge{QString::fromStdString(body->edge_name(i)), at.Transformed(placement),
+                               gp_Dir(gp_Vec(at, end)).Transformed(placement), length});
+  }
+  std::sort(edges.begin(), edges.end(), [](const VertexEdge& a, const VertexEdge& b) { return a.name < b.name; });
+  return edges;
+}
+
+// The arrow of a row's distance along the vertex's edge `edge` (the Equal
+// Distance's along the first), its knob where the cut meets the edge.
+std::optional<Manipulator> vertexHandle(const CommandState& row, const CommandContext& model, std::size_t edge) {
+  const Selection& picked = row.items(QStringLiteral("vertex"));
+  if (picked.isEmpty()) {
+    return std::nullopt;
+  }
+  const std::vector<VertexEdge> edges = vertexEdges(picked.first(), model);
+  if (edge >= edges.size()) {
+    return std::nullopt;
+  }
+  Manipulator handle = arrow(edges[edge].from, edges[edge].along);
+  handle.minimum = 0.0;
+  handle.maximum = edges[edge].length;
+  handle.scale = edges[edge].length;
+  return handle;
+}
+
+// A value input of a vertex row: a distance along an edge from the vertex.
+InputDef vertexDistance(const char* id, const QString& label, const QString& tip, std::size_t edge,
+                        bool (*shown)(const CommandState&)) {
+  return valueInput(QString::fromLatin1(id), label, ValueKind::Length, QStringLiteral("1 mm"))
+      .withStepMinimum(0.0, true)
+      .withTooltip(tip)
+      .withRemembered()
+      .withDefaultDistance()
+      .withVisible(shown)
+      .withManipulator([edge](const CommandState& row, const CommandContext& model) {
+        return vertexHandle(row, model, edge);
+      });
+}
+
+// The vertex form's definition: the rows' vertices, all of one body.
+Built vertexBuild(const CommandState& state, const CommandContext& context) {
+  QString body;
+  QJsonArray vertices;
+  for (int i = 0; i < state.rows(kVertices); ++i) {
+    const CommandState row = state.row(kVertices, i);
+    const Selection& picked = row.items(QStringLiteral("vertex"));
+    if (picked.isEmpty()) {
+      continue;
+    }
+    const SelectionItem& item = picked.first();
+    if (body.isEmpty()) {
+      body = item.owner;
+    } else if (item.owner != body) {
+      return Built::failure(QObject::tr("The vertices must be on one body."), vertexKey(i, "vertex"));
+    }
+    QJsonObject corner{{QStringLiteral("vertex"), item.name}};
+    if (threeDistances(row)) {
+      const std::vector<VertexEdge> edges = vertexEdges(item, context);
+      if (edges.size() != 3) {
+        return Built::failure(QObject::tr("Three Distances needs a corner where three edges meet."),
+                              vertexKey(i, "distances"));
+      }
+      QJsonArray distances;
+      for (std::size_t k = 0; k < edges.size(); ++k) {
+        distances.append(QJsonObject{{QStringLiteral("edge"), edges[k].name},
+                                     {QStringLiteral("distance"),
+                                      row.expression(QString::fromLatin1(kEdgeDistances[k]))}});
+      }
+      corner.insert(QStringLiteral("distances"), distances);
+    } else {
+      corner.insert(QStringLiteral("distance"), row.expression(QStringLiteral("distance")));
+    }
+    vertices.append(corner);
+  }
+  if (vertices.isEmpty()) {
+    // Nothing picked yet: no definition.
+    return Built();
+  }
+  return Built::of({{QStringLiteral("type"), QStringLiteral("chamfer")},
+                    {QStringLiteral("body"), body},
+                    {kVertices, vertices}});
+}
+
+// The view's labels of Three Distances: D1, D2 and D3 where each row's cut
+// meets its edges (a third of the way along while a distance is not set).
+std::vector<PreviewMarker> vertexMarkers(const CommandState& state, const CommandContext& model) {
+  std::vector<PreviewMarker> markers;
+  if (!vertexForm(state)) {
+    return markers;
+  }
+  for (int i = 0; i < state.rows(kVertices); ++i) {
+    const CommandState row = state.row(kVertices, i);
+    const Selection& picked = row.items(QStringLiteral("vertex"));
+    if (!threeDistances(row) || picked.isEmpty()) {
+      continue;
+    }
+    const std::vector<VertexEdge> edges = vertexEdges(picked.first(), model);
+    for (std::size_t k = 0; k < edges.size() && k < kEdgeDistances.size(); ++k) {
+      const double value = row.value(QString::fromLatin1(kEdgeDistances[k]));
+      const double along =
+          std::isfinite(value) && value > 0.0 ? std::min(value, edges[k].length) : edges[k].length / 3.0;
+      markers.push_back(PreviewMarker{QObject::tr("D%1").arg(static_cast<int>(k + 1)),
+                                      edges[k].from.Translated(gp_Vec(edges[k].along) * along)});
+    }
+  }
+  return markers;
+}
+
+// Fills the vertex rows from a definition of the vertex form.
+void loadVertices(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+  const QString body = str(feature, "body");
+  const QJsonArray vertices = feature.value(kVertices).toArray();
+  state.setChoice(QStringLiteral("form"), QStringLiteral("vertex"));
+  state.setRows(kVertices, static_cast<int>(vertices.size()));
+  for (int i = 0; i < vertices.size(); ++i) {
+    const QJsonObject corner = vertices[i].toObject();
+    const SelectionItem item =
+        itemOf(QJsonObject{{QStringLiteral("body"), body}, {QStringLiteral("vertex"), corner.value(QStringLiteral("vertex"))}},
+               context);
+    state.setItems(vertexKey(i, "vertex"), {item});
+    if (!corner.contains(QStringLiteral("distances"))) {
+      state.setChoice(vertexKey(i, "distances"), QStringLiteral("equal"));
+      loadValue(state, vertexKey(i, "distance"), corner.value(QStringLiteral("distance")), feature, context);
+      continue;
+    }
+    state.setChoice(vertexKey(i, "distances"), QStringLiteral("three"));
+    // Each stored distance into the field of its edge (D1 to D3 by name).
+    const std::vector<VertexEdge> edges = vertexEdges(item, context);
+    const QJsonArray distances = corner.value(QStringLiteral("distances")).toArray();
+    for (int k = 0; k < distances.size(); ++k) {
+      const QJsonObject distance = distances[k].toObject();
+      std::size_t field = static_cast<std::size_t>(k);
+      for (std::size_t e = 0; e < edges.size(); ++e) {
+        if (edges[e].name == str(distance, "edge")) {
+          field = e;
+        }
+      }
+      if (field < kEdgeDistances.size()) {
+        loadValue(state, vertexKey(i, kEdgeDistances[field]), distance.value(QStringLiteral("distance")), feature,
+                  context);
+      }
+    }
+  }
+}
+
+} // namespace
+
 CommandDef chamferCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("solid.chamfer");
   def.name = QObject::tr("Chamfer");
   def.icon = QStringLiteral("chamfer");
   def.tooltip = QObject::tr("Bevels edges, each set of edges with its own size");
-  def.keywords = {QStringLiteral("bevel")};
+  def.keywords = {QStringLiteral("bevel"), QStringLiteral("corner"), QStringLiteral("vertex")};
   def.featureType = QStringLiteral("chamfer");
   def.describeBefore = true;
   const auto typeIs = [](const char* type) {
@@ -964,6 +1355,11 @@ CommandDef chamferCommand(const CommandContext& context) {
     return row.choice(QStringLiteral("type")) != QStringLiteral("equal_distance");
   };
   def.inputs = {
+      // Edge bevels edge sets, Vertex cuts corners off (mitcad#3943); an
+      // edit keeps the feature's type.
+      choiceInput(QStringLiteral("form"), QObject::tr("Type"), kChamferForms, QStringLiteral("edge"))
+          .withTooltip(QObject::tr("Edge bevels edges; Vertex cuts off corners where three edges meet"))
+          .withEnabled([](const CommandState& state) { return state.startsNewFeature(); }),
       listInput(kSets, QObject::tr("Edge Sets"),
                 {allEdgesInput(QObject::tr("Bevel every edge of a body, also the edges a later edit adds")),
                  selectionInput(QStringLiteral("edges"), QObject::tr("Edges"),
@@ -1011,15 +1407,42 @@ CommandDef chamferCommand(const CommandContext& context) {
                  flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
                      .withTooltip(QObject::tr("Measure the first distance on the other face"))
                      .withVisible(notEqual)},
-                QObject::tr("Add Set"), QObject::tr("Set %1")),
-      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true),
+                QObject::tr("Add Set"), QObject::tr("Set %1"))
+          .withVisible(edgeForm),
+      checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true).withVisible(edgeForm),
       choiceInput(QStringLiteral("corner"), QObject::tr("Corner Type"),
                   {{QStringLiteral("chamfer"), QStringLiteral("Chamfer")},
                    {QStringLiteral("miter"), QStringLiteral("Miter")},
                    {QStringLiteral("blend"), QStringLiteral("Blend")}},
                   QStringLiteral("chamfer"))
-          .withTooltip(QObject::tr("How three bevelled edges meet: a corner face, a miter or a smooth blend")),
+          .withTooltip(QObject::tr("How three bevelled edges meet: a corner face, a miter or a smooth blend"))
+          .withVisible(edgeForm),
+      // The setback asked for at chosen blend corners (mitcad#3952).
+      setbacksInput(QObject::tr("A blend corner of the chamfer, where three or more bevelled edges meet"),
+                    QObject::tr("How far from the corner the bevels stop; starts at the worked-out distance"),
+                    chamferSetsBack),
+      // After the edge form's inputs (hidden in Vertex, so the panel shows
+      // Type and then Vertices): the first selection stays Edge Sets'
+      // Edges, which a selection made before the command fills and the
+      // view's context menu offers Chamfer for (primarySelection).
+      listInput(kVertices, QObject::tr("Vertices"),
+                {selectionInput(QStringLiteral("vertex"), QObject::tr("Vertex"), SelectKind::Vertex, 1, 1)
+                     .withTooltip(QObject::tr("A corner of three straight edges and three flat faces")),
+                 choiceInput(QStringLiteral("distances"), QObject::tr("Distances"), kVertexSizes,
+                             QStringLiteral("equal")),
+                 vertexDistance("distance", QObject::tr("Distance"),
+                                QObject::tr("Along each of the vertex's three edges; its arrow drags it"), 0,
+                                equalDistance),
+                 vertexDistance("d1", QObject::tr("D1"), QObject::tr("Along the edge labelled D1 in the view"), 0,
+                                threeDistances),
+                 vertexDistance("d2", QObject::tr("D2"), QObject::tr("Along the edge labelled D2 in the view"), 1,
+                                threeDistances),
+                 vertexDistance("d3", QObject::tr("D3"), QObject::tr("Along the edge labelled D3 in the view"), 2,
+                                threeDistances)},
+                QObject::tr("Add Vertex"), QObject::tr("Vertex %1"))
+          .withVisible(vertexForm),
   };
+  def.pickMarkers = vertexMarkers;
   def.enabled = [&context] { return hasBodies(context); };
 
   // A chamfer of the sets on one body: the sets that reach it, with their
@@ -1083,9 +1506,18 @@ CommandDef chamferCommand(const CommandContext& context) {
     if (corner != QStringLiteral("chamfer")) {
       result.def.insert(QStringLiteral("corner"), corner);
     }
+    if (const std::optional<Built> failed = addSetbacks(result.def, state, body, chamferSetsBack(state))) {
+      return *failed;
+    }
     return result;
   };
   def.build = [bodyBuild](const CommandState& state, const CommandContext& context) {
+    if (vertexForm(state)) {
+      return vertexBuild(state, context);
+    }
+    if (const std::optional<Built> failed = setbacksOffBodies(state, chamferSetsBack(state))) {
+      return *failed;
+    }
     return eachBody(state, context, bodyBuild, [](const CommandState& row) -> QString {
       // A Reference Face of two distances or a distance and an angle.
       return row.choice(QStringLiteral("type")) != QStringLiteral("equal_distance") &&
@@ -1096,10 +1528,15 @@ CommandDef chamferCommand(const CommandContext& context) {
   };
   // A chamfer on each body of the picks (mitcad#3829).
   def.note = [](const CommandState& state, const CommandContext&) {
-    return eachBodyNote(state, QStringLiteral("chamfer"));
+    return vertexForm(state) ? QString() : eachBodyNote(state, QStringLiteral("chamfer"));
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    if (feature.contains(kVertices)) {
+      loadVertices(feature, state, context);
+      return;
+    }
+    state.setChoice(QStringLiteral("form"), QStringLiteral("edge"));
     const QString body = str(feature, "body");
     const QJsonArray sets = setsOf(feature);
     state.setRows(kSets, static_cast<int>(sets.size()));
@@ -1124,11 +1561,18 @@ CommandDef chamferCommand(const CommandContext& context) {
       state.setChecked(QStringLiteral("tangent_chain"), set.value(QStringLiteral("tangent_chain")).toBool(true));
     }
     state.setChoice(QStringLiteral("corner"), feature.value(QStringLiteral("corner")).toString(QStringLiteral("chamfer")));
+    loadSetbacks(feature, state, context);
   };
+  // The blend corners the preview sets back start the Setback Corners
+  // rows (mitcad#3952).
+  def.previewReported = takeSetbackCorners;
 
   def.canEdit = [](const QJsonObject& feature) { return sameChain(setsOf(feature)); };
 
   def.describe = [](const CommandState& state, const CommandContext& context) {
+    if (vertexForm(state)) {
+      return QStringLiteral("Added vertex chamfer on %1 vertex(es)").arg(state.rows(kVertices));
+    }
     if (firstAllEdges(state)) {
       return QStringLiteral("Added chamfer (%1) on all edges")
           .arg(label(kChamferTypes, state.choice(rowKey(0, "type"))));

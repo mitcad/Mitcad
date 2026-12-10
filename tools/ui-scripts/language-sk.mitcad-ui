@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Slovak ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: sk [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Úvod Telesá Plochy 'Plechové diely' Zostava Výstavba '3D tlač' Laser CNC Správa
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Nastavenia$'
+qt-choice preferencesLanguage 'Slovenčina'
+expect-widget-property preferencesLanguage currentText 'Slovenčina'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Nastavenia$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error prvok neexistuje$' 10

@@ -18,6 +18,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../view/ViewToolTip.hpp"
 #include "ClearOfOrigin.hpp"
 #include "Diagnostics.hpp"
 #include "HandleStep.hpp"
@@ -523,6 +524,14 @@ void ManipulatorOverlay::setLines(std::vector<std::vector<gp_Pnt>> lines) {
   update();
 }
 
+void ManipulatorOverlay::setZones(std::vector<ViewZone> zones) {
+  if (zones == m_zones) {
+    return; // the pointer moved within the same cell: nothing to draw again
+  }
+  m_zones = std::move(zones);
+  update();
+}
+
 void ManipulatorOverlay::setHandles(std::vector<Handle> handles) {
   const auto retained = [&](int index) {
     if (index < 0) { return -1; }
@@ -862,7 +871,8 @@ void ManipulatorOverlay::showArrowTip(int index, const QPoint& global) {
     const double reach = sizeOf(handle.manipulator).grab;
     area = QRectF(drawn.handle, drawn.tip).normalized().adjusted(-reach, -reach, reach, reach).toAlignedRect();
   }
-  QToolTip::showText(global, text, &m_viewer, area);
+  // Through the 3D view's tips: never in the way of a click (mitcad#4105).
+  showViewToolTip(global, text, &m_viewer, area);
   if (handle.key != m_tipShown || text != m_tipText) {
     qDebug().noquote() << QStringLiteral("Handle tooltip %1 %2: %3").arg(m_command, handle.key, text);
   }
@@ -1037,10 +1047,11 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
       showArrowTip(arrow, help->globalPos());
       return true;
     }
-    QToolTip::showText(help->globalPos(),
-                       tr("%1: click to type a value; Enter keeps it, Esc cancels")
-                           .arg(m_handles[static_cast<std::size_t>(box)].label),
-                       &m_viewer, m_boxes[static_cast<std::size_t>(box)].toAlignedRect());
+    // Through the 3D view's tips: never in the way of a click (mitcad#4105).
+    showViewToolTip(help->globalPos(),
+                    tr("%1: click to type a value; Enter keeps it, Esc cancels")
+                        .arg(m_handles[static_cast<std::size_t>(box)].label),
+                    &m_viewer, m_boxes[static_cast<std::size_t>(box)].toAlignedRect());
     return true;
   }
   case QEvent::Leave:
@@ -1297,6 +1308,29 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
     }
     painter.drawPolyline(points);
   }
+  // And in colours of their own (mitcad#3997: a grid's cells under the
+  // pointer or a drag), a filled one faintly filled.
+  for (const ViewZone& zone : m_zones) {
+    QPolygonF points;
+    for (const gp_Pnt& point : zone.points) {
+      points << m_viewer.toWidgetF(point);
+    }
+    const QColor color = viewColor(zone.role, false);
+    painter.setPen(QPen(color, 2.0));
+    if (zone.filled && zone.closed) {
+      QColor fill = color;
+      fill.setAlphaF(0.22F);
+      painter.setBrush(fill);
+    } else {
+      painter.setBrush(Qt::NoBrush);
+    }
+    if (zone.closed) {
+      painter.drawPolygon(points);
+    } else {
+      painter.drawPolyline(points);
+    }
+  }
+  painter.setBrush(Qt::NoBrush);
   for (std::size_t i = 0; i < m_handles.size(); ++i) {
     Drawn drawn;
     Drawn snapped;

@@ -925,6 +925,12 @@ const ModelCheck kLoftModels[] = {
     // The join was left out (the spline ended at a point of its own) and
     // the sketch came in partly.
     {"con_smooth", 1e-6, "Sketch"},
+    // Two 5 mm circles 20 mm apart with a 10 mm tangent distance between
+    // them, their near sides (mitcad#3962): a tangent circle distance, so
+    // the sketch (the last item) is parametric. The dimension was taken
+    // only between a circle and a line, left out here, and the sketch came
+    // in partly.
+    {"diff_dim_kind_tangent_distance", 1e-6, "Sketch"},
 };
 
 fs::path default_models() {

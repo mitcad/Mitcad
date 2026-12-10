@@ -95,3 +95,7 @@ mod far_projection_paths_3555_tests;
 // with the projected curve as one chain (mitcad#3832, GitHub
 // mitcad/Mitcad#1336).
 mod offset_coincident_3832_tests;
+// A circle tangent inside an ellipse off its axes: two profiles that
+// extrude each by itself and keep their references when reopened
+// (mitcad#3744).
+mod ellipse_contact_profiles_3744_tests;

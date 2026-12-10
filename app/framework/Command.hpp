@@ -8,6 +8,7 @@
 // treat the same way.
 
 #include <array>
+#include <cstddef>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -278,6 +279,9 @@ struct SketchHandle {
   std::array<bool, 2> hidden{};    // an arrow that drags nothing: not drawn, takes no press
   bool snapsToGeometry = true;     // a drag snaps onto points and curves, else to the grid only
   QString dragHint;                // the hint while it is dragged; empty: Move/Copy's
+  // An arrow's own hint while it is dragged (mitcad#4021: the row it
+  // drags); empty: dragHint.
+  std::array<QString, 2> arrowHints{};
 };
 
 // A sketch command's own use of the pointer in the sketch that sketch mode
@@ -358,6 +362,35 @@ struct PreviewMarker {
 // An InputNote action's "icon" that shows it as a link (mitcad#655): after
 // the text buttons on their line, else on a row of its own.
 inline QString linkActionIcon() { return QStringLiteral("__link"); }
+
+// A line a command draws over the view (CommandDef::viewZones, mitcad#3997:
+// Place Component's cells under the pointer and under a drag): its points
+// in the design, in the colour of `role` as the view shows it; `closed`
+// joins the last point to the first, `filled` also fills it faintly.
+struct ViewZone {
+  std::vector<gp_Pnt> points;
+  ColorRole role = ColorRole::Hover;
+  bool closed = true;
+  bool filled = false;
+  friend bool operator==(const ViewZone& a, const ViewZone& b) {
+    if (a.role != b.role || a.closed != b.closed || a.filled != b.filled || a.points.size() != b.points.size()) {
+      return false;
+    }
+    for (std::size_t i = 0; i < a.points.size(); ++i) {
+      if (!a.points[i].IsEqual(b.points[i], 1e-9)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  friend bool operator!=(const ViewZone& a, const ViewZone& b) { return !(a == b); }
+};
+
+// Where a left drag a command takes on its own plane is
+// (CommandDef::planeDragged, mitcad#3997): pressed (whether it takes the
+// drag), moved past the click distance and on, let go, or cut off
+// (Escape, another window taking the mouse, a release without a drag).
+enum class PlaneDragPhase { Pressed, Moved, Finished, Cancelled };
 
 // What a note row shows (InputDef::Type::Note, mitcad#655): a short text,
 // wrapped, never clipped, and the buttons under it by their texts (3D
@@ -795,6 +828,10 @@ struct InputDef {
   QString buttonText;
   QString buttonTooltip;
   std::function<void(const CommandState&, const CommandContext&)> onButton;
+  // Or a button that fills in the panel's fields: called with the panel's
+  // state to change (the speeds and feeds calculator's Calculate… writes
+  // an operation's speeds); its values are evaluated and shown again.
+  std::function<void(CommandState&, const CommandContext&)> onButtonEdit;
   // The button as a small icon (its name in app/icons) instead of its text,
   // the text then its accessible name (mitcad#655; Send to Slicer's Edit
   // pencil until mitcad#1134).
@@ -1383,6 +1420,13 @@ struct InputDef {
     buttonText = text;
     buttonTooltip = tip;
     onButton = std::move(call);
+    return *this;
+  }
+  InputDef& withButtonEdit(const QString& text, const QString& tip,
+                           std::function<void(CommandState&, const CommandContext&)> call) {
+    buttonText = text;
+    buttonTooltip = tip;
+    onButtonEdit = std::move(call);
     return *this;
   }
   InputDef& withChoiceTile(std::function<ChoiceTile(const CommandState&)> tile, int imageSize = 40) {
@@ -2290,6 +2334,31 @@ struct CommandDef {
   // straight or turned before the click, mitcad#417). Not while the model
   // computes or the view is navigated.
   std::function<bool(const SelectionItem&, CommandState&, const CommandContext&)> hoverPreview;
+  // A left drag in the view that the command takes on a plane of its own
+  // (mitcad#3997: Place Component's block of cells of a grid), instead of
+  // the view's window selection. While `dragPlane` gives a plane (in the
+  // design), a left press without keys in the view (not on the orientation
+  // cube, a handle or a panel over it, not a press the navigation scheme
+  // takes) asks `planeDragged` with Pressed and the point where the
+  // pointer's ray meets the plane (from and to alike): true takes the
+  // press. The view then draws no rubber band and picks nothing; each move
+  // past the click distance gives Moved with the press's point and the
+  // pointer's (true redraws `viewZones`; it must not query the model and
+  // runs while the model computes); the release gives Finished (taken once
+  // the model is idle; true: the state changed, the inputs are shown and the
+  // preview computed again); Escape, the pointer cut off or a release
+  // without a drag gives Cancelled (a release without a drag is then the
+  // click it was, for the pick input). The navigation's drags (other
+  // buttons, keys) stay the view's.
+  std::function<std::optional<gp_Ax3>(const CommandState&)> dragPlane;
+  std::function<bool(const gp_Pnt& from, const gp_Pnt& to, PlaneDragPhase, CommandState&, const CommandContext&)>
+      planeDragged;
+  // Lines the command draws over the view in colours of their own
+  // (mitcad#3997: the cells of a grid under the pointer and under a drag),
+  // in the design, without a preview: asked again with the handles, after
+  // each move `cursorPlaneMoved` takes and each step of a drag on the
+  // command's plane. It must not query the model.
+  std::function<std::vector<ViewZone>(const CommandState&, const CommandContext&)> viewZones;
   // A point on a plane wherever the mouse is in the view (mitcad#1196:
   // BUILD's first part on a chosen origin or construction plane). While
   // `cursorPlane` gives a plane (in the design's coordinates), each move of
@@ -2300,8 +2369,11 @@ struct CommandDef {
   // that point; a Shift + click is then also OK. Both return true when they
   // changed the state, so that the preview is computed again. The command's
   // pick input should take nothing from the view meanwhile: the click
-  // still reaches it. Not while the model computes or the view is navigated
-  // (a move then is taken once the model is idle).
+  // still reaches it. Without `cursorPlaneClicked` the clicks stay the pick
+  // input's as without a plane (mitcad#3997: Place Component follows the
+  // pointer over a grid's plane between the faces under it). Not while the
+  // model computes or the view is navigated (a move then is taken once the
+  // model is idle).
   std::function<std::optional<gp_Ax3>(const CommandState&)> cursorPlane;
   std::function<bool(const std::optional<gp_Pnt>&, CommandState&, const CommandContext&)> cursorPlaneMoved;
   std::function<bool(const gp_Pnt&, CommandState&, const CommandContext&)> cursorPlaneClicked;

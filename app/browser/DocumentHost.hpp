@@ -266,6 +266,8 @@ public:
   // body among them), empty when it can.
   virtual void saveAsMesh(const Selection& /*items*/) {}
   virtual QString saveAsMeshBlocked(const Selection& /*items*/) const { return {}; }
+  // Save as Holder… (TL6b): a body saved as a holder of the user's own.
+  virtual void saveBodyAsHolder(const QString& /*body*/) {}
   // Export… (mitcad#2298): File › Export's dialog with the bodies of the
   // items (as Save As Mesh takes them) as its selected bodies; why it
   // cannot (they stand for no body), empty when it can.
@@ -385,6 +387,10 @@ public:
   // Post Process… of some of a setup's operations (their Browser rows,
   // mitcad#2806).
   virtual void postCamOperations(int /*setup*/, const QList<int>& /*operations*/) {}
+  // Simulate of some of a setup's operations (their Browser rows): from the
+  // stock the operations left out before the last of them leave, or from
+  // the raw stock (`raw`).
+  virtual void simulateCamOperations(int /*setup*/, const QList<int>& /*operations*/, bool /*raw*/) {}
   virtual void setCurrentCamOperation(int /*operation*/) {}
 
   // Forms (mitcad#1757, MainWindowForm.cpp): whether a body carries a

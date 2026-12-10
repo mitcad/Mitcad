@@ -541,6 +541,83 @@ fn a_tangent_distance_dimension_is_the_gap_between_a_circle_and_a_line() {
     }
 }
 
+#[test]
+fn a_tangent_distance_from_a_point_inside_a_circle_is_the_ring_s_wall() {
+    // A ring's wall (mitcad#3765, a reported design's sketch reduced): a circle
+    // of 9.38 mm about the fixed origin and a polygon's corner 7.38 mm from
+    // it, the file's tangent distance of 2 mm between them, from the
+    // circle's side inwards to the corner (the entities in either order).
+    let points = vec![gfixed("p0", 0.0, 0.0), gpoint("p1", -0.369, -0.639)];
+    let corner = 0.369_f64.hypot(0.639) * 10.0;
+    let radius = corner + 2.0;
+    let curves = vec![gcircle("c0", "p0", radius / 10.0)];
+    for order in [["p1", "c0"], ["c0", "p1"]] {
+        let dump = group_sketch_dump(
+            vec![json!({"name": "d1", "expression": "2 mm", "value": 0.2, "unit": "mm"})],
+            points.clone(),
+            curves.clone(),
+            json!([]),
+            json!([{"id": "d0", "type": "SketchTangentDistanceDimension",
+                    "parameter": param("d1", "2 mm", 0.2, "mm"),
+                    "refs": {"entities": order}}]),
+        );
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        assert_parametric(&report);
+        let s = sketch_query(&doc);
+        let dimension = &s["dimensions"][0];
+        assert_eq!(dimension["type"], "tangent_point_distance", "{s}");
+        assert_eq!(dimension["side"], "inside", "{s}");
+        assert!(
+            (dimension["measured"].as_f64().unwrap() - 2.0).abs() < 1e-6,
+            "{s}"
+        );
+        // The parameter drives the wall: 2.4 mm.
+        doc.set_parameter_expression("d1", "2.4 mm", None).unwrap();
+        let s = sketch_query(&doc);
+        assert!(
+            (s["dimensions"][0]["measured"].as_f64().unwrap() - 2.4).abs() < 1e-6,
+            "{s}"
+        );
+    }
+}
+
+#[test]
+fn a_tangent_distance_between_two_circles_takes_the_file_s_side() {
+    // A circle of 12 mm about the fixed origin; another of 5 mm, 30 mm away
+    // (a gap of 13 mm between their near sides) or 4 mm away inside it (a
+    // gap of 5 mm from its side to the large circle's).
+    for (x, value, side) in [(3.0_f64, 13.0_f64, None), (0.4, 5.0, Some("inside"))] {
+        let points = vec![gfixed("p0", 0.0, 0.0), gfixed("p1", x, 0.0)];
+        let radius = if side.is_some() { 0.3 } else { 0.5 };
+        let curves = vec![gcircle("c0", "p0", 1.2), gcircle("c1", "p1", radius)];
+        let expression = format!("{value} mm");
+        let dump = group_sketch_dump(
+            vec![
+                json!({"name": "d1", "expression": expression, "value": value / 10.0,
+                        "unit": "mm"}),
+            ],
+            points,
+            curves,
+            json!([]),
+            json!([{"id": "d0", "type": "SketchTangentDistanceDimension",
+                    "parameter": param("d1", &expression, value / 10.0, "mm"),
+                    "refs": {"entities": ["c0", "c1"]}}]),
+        );
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        assert_parametric(&report);
+        let s = sketch_query(&doc);
+        let dimension = &s["dimensions"][0];
+        assert_eq!(dimension["type"], "tangent_circle_distance", "{s}");
+        assert_eq!(dimension["side"].as_str(), side, "{s}");
+        assert!(
+            (dimension["measured"].as_f64().unwrap() - value).abs() < 1e-6,
+            "{s}"
+        );
+    }
+}
+
 /// Reference curves the file locks that do not meet exactly: two elliptical
 /// arcs share their ends, which lie on one of them and a tenth of a micrometre off the other.
 /// No solution keeps both in place, so they are imported free.
@@ -1272,4 +1349,192 @@ fn a_smooth_join_of_an_arc_and_a_fitted_spline_is_kept() {
     point_at(&s, [30.0, 10.0]);
     let arc = of("arc")["id"].as_str().unwrap();
     assert!((radius(&s, arc) - 10.0).abs() < 1e-6, "{s}");
+}
+
+/// The id of the circle about the point at `centre` (sketch mm).
+fn circle_about(s: &Value, centre: [f64; 2]) -> String {
+    let p = point_at(s, centre);
+    s["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["type"] == "circle" && e["center"] == p.as_str())
+        .unwrap_or_else(|| panic!("a circle about {centre:?}: {s}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// A tangent distance dimension between two circles (mitcad#3962): the gap
+/// between their near sides, 10 mm between two 5 mm circles 20 mm apart,
+/// with the circles in either order; the parameter drives the gap.
+#[test]
+fn a_tangent_distance_dimension_between_two_circles_is_their_gap() {
+    let points = vec![gfixed("p1", 2.0, 1.5), gpoint("p2", 4.0, 1.5)];
+    let curves = vec![gcircle("c0", "p1", 0.5), gcircle("c1", "p2", 0.5)];
+    let order = [
+        json!({"circleOrArc": "c1", "entityOne": "c0"}),
+        json!({"entities": ["c0", "c1"]}),
+    ];
+    for refs in order {
+        let dump = group_sketch_dump(
+            vec![json!({"name": "d5", "expression": "10 mm", "value": 1.0, "unit": "mm"})],
+            points.clone(),
+            curves.clone(),
+            json!([]),
+            json!([{"id": "d0", "type": "SketchTangentDistanceDimension",
+                    "parameter": param("d5", "10 mm", 1.0, "mm"), "refs": refs}]),
+        );
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        assert_parametric(&report);
+        assert_eq!(report.items[0].note, None, "{}", report.text());
+        let s = sketch_query(&doc);
+        assert!(s["error"].is_null(), "{s}");
+        let dimension = &s["dimensions"][0];
+        assert_eq!(dimension["type"], "tangent_circle_distance", "{s}");
+        assert!(dimension["side"].is_null(), "{s}");
+        assert!(dimension["driven"] != true, "{s}");
+        assert!(
+            (dimension["measured"].as_f64().unwrap() - 10.0).abs() < 1e-6,
+            "{s}"
+        );
+        // The circles stay where the file has them.
+        let (a, b) = (
+            circle_about(&s, [20.0, 15.0]),
+            circle_about(&s, [40.0, 15.0]),
+        );
+        assert!((radius(&s, &a) - 5.0).abs() < 1e-6, "{s}");
+        assert!((radius(&s, &b) - 5.0).abs() < 1e-6, "{s}");
+        // The parameter drives the gap.
+        doc.set_parameter_expression("d5", "15 mm", None).unwrap();
+        let s = sketch_query(&doc);
+        assert!((s["dimensions"][0]["measured"].as_f64().unwrap() - 15.0).abs() < 1e-6);
+    }
+}
+
+/// The side a tangent distance dimension measures comes from the file's
+/// geometry (mitcad#3962): between circles the near sides, one inside the
+/// other, the far sides or one's near side to the other's far side;
+/// between a circle and a point outside or inside it, or its far side.
+#[test]
+fn a_tangent_distance_dimension_takes_the_side_the_file_measures() {
+    // A 12 mm circle about the fixed origin, and the other circle or the
+    // point; the value (cm) and the side, with the circle measured from
+    // its near side first for `near_far`.
+    struct Case {
+        other: Value,
+        value: f64,
+        kind: &'static str,
+        side: Option<&'static str>,
+        near_first: bool,
+    }
+    let circle = |x: f64, r: f64| json!({"point": gpoint("p2", x, 0.0), "radius": r});
+    let point = |x: f64| json!({"point": gpoint("p2", x, 0.0)});
+    let cases = [
+        // Centres 50 mm apart, radii 12 and 5 mm.
+        Case {
+            other: circle(5.0, 0.5),
+            value: 3.3,
+            kind: "tangent_circle_distance",
+            side: None,
+            near_first: true,
+        },
+        Case {
+            other: circle(5.0, 0.5),
+            value: 6.7,
+            kind: "tangent_circle_distance",
+            side: Some("far"),
+            near_first: true,
+        },
+        // From the 12 mm circle's near side to the other's far side.
+        Case {
+            other: circle(5.0, 0.5),
+            value: 4.3,
+            kind: "tangent_circle_distance",
+            side: Some("near_far"),
+            near_first: true,
+        },
+        // From the other circle's near side to the 12 mm one's far side.
+        Case {
+            other: circle(5.0, 0.5),
+            value: 5.7,
+            kind: "tangent_circle_distance",
+            side: Some("near_far"),
+            near_first: false,
+        },
+        // A 3 mm circle 5 mm off the centre, within the 12 mm one.
+        Case {
+            other: circle(0.5, 0.3),
+            value: 0.4,
+            kind: "tangent_circle_distance",
+            side: Some("inside"),
+            near_first: true,
+        },
+        // A point 20 mm from the centre: 8 mm outside, 32 mm to the far
+        // side; one 5 mm from it, 7 mm inside.
+        Case {
+            other: point(2.0),
+            value: 0.8,
+            kind: "tangent_point_distance",
+            side: None,
+            near_first: true,
+        },
+        Case {
+            other: point(2.0),
+            value: 3.2,
+            kind: "tangent_point_distance",
+            side: Some("far"),
+            near_first: true,
+        },
+        Case {
+            other: point(0.5),
+            value: 0.7,
+            kind: "tangent_point_distance",
+            side: Some("inside"),
+            near_first: true,
+        },
+    ];
+    for case in cases {
+        let mut points = vec![gfixed("p1", 0.0, 0.0), case.other["point"].clone()];
+        let mut curves = vec![gcircle("c0", "p1", 1.2)];
+        let other = if let Some(r) = case.other["radius"].as_f64() {
+            curves.push(gcircle("c1", "p2", r));
+            "c1"
+        } else {
+            // The point is held where it is, so only the value's side is
+            // asked of the solve.
+            points[1]["isFixed"] = json!(true);
+            "p2"
+        };
+        let value = case.value;
+        let dump = group_sketch_dump(
+            vec![],
+            points,
+            curves,
+            json!([]),
+            json!([{"id": "d0", "type": "SketchTangentDistanceDimension", "value": value,
+                    "isDriving": false,
+                    "refs": {"circleOrArc": "c0", "entityOne": other}}]),
+        );
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        assert_parametric(&report);
+        let s = sketch_query(&doc);
+        let dimension = &s["dimensions"][0];
+        assert_eq!(dimension["type"], case.kind, "{value}: {s}");
+        match case.side {
+            Some(side) => assert_eq!(dimension["side"], side, "{value}: {s}"),
+            None => assert!(dimension["side"].is_null(), "{value}: {s}"),
+        }
+        assert!(
+            (dimension["measured"].as_f64().unwrap() - value * 10.0).abs() < 1e-6,
+            "{value}: {s}"
+        );
+        if case.kind == "tangent_circle_distance" {
+            let big = circle_about(&s, [0.0, 0.0]);
+            let first = if case.near_first { "a" } else { "b" };
+            assert_eq!(dimension[first], big.as_str(), "{value}: {s}");
+        }
+    }
 }

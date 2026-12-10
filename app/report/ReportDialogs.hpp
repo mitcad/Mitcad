@@ -32,6 +32,8 @@ class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
+class QScrollArea;
+class QShowEvent;
 class QTimer;
 class QVBoxLayout;
 
@@ -277,7 +279,19 @@ signals:
   // form's draft kept (ReportCenter hides the form meanwhile).
   void regionAgain();
 
+protected:
+  // The frame is known once shown: the form fitted to the screen again,
+  // and kept on it (mitcad#3968).
+  void showEvent(QShowEvent* event) override;
+
 private:
+  // The form as tall as its contents at its width (their minimum, as
+  // before mitcad#3968), at most the screen's available area beside the
+  // window frame: then the body scrolls and Preview… and Cancel stay in
+  // sight below it, the dialog moved up into the screen where it grew past
+  // it. Logs "Send Feedback: the form scrolls to fit the screen" and
+  // "Send Feedback: the whole form fits the screen" when that changes.
+  void fitForm();
   void preview();
   // The kind chosen: the description's label and placeholder follow it.
   void kindChosen(const QString& kind);
@@ -350,6 +364,12 @@ private:
   // The account whose report kinds were asked (mitcad#2725), asked again
   // for another account (mitcad#3295).
   QString m_kindsAccount;
+  // Everything above the buttons, in a scroll area (mitcad#3968), and the
+  // buttons' row below it; whether the body scrolls now.
+  QScrollArea* m_scroll = nullptr;
+  QWidget* m_body = nullptr;
+  QWidget* m_buttonRow = nullptr;
+  bool m_scrolls = false;
 };
 
 // The preview's MitCad Cloud part (mitcad#1961): who sees each part. With

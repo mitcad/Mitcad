@@ -10,7 +10,10 @@
 #      a 2 x 1 bin turned 90 degrees refused on (2, 0) and (2, 1) (one is
 #      taken) and placed on (0, 0) and (0, 1), a 1 x 1 bin on (1, 0);
 #      saved, the bins where their
-#      cells are. With MITCAD_GRIDFINITY_LIBRARY (a ready-made model of the
+#      cells are. The steps name the cells counted from 0; the app's
+#      messages (Inspect, the taken-cell error) count them from 1, as the
+#      card does, so cell (2, 1) of a step is "cell (3, 2)" in the log.
+#      With MITCAD_GRIDFINITY_LIBRARY (a ready-made model of the
 #      test files as a library with its frames) its parts too; skipped
 #      without.
 #   2. Free on a face: a lamp Shift+clicked onto the plate's top, a planar
@@ -207,7 +210,7 @@ function Close-Libraries {
 function Insert([string]$Search, [string]$Id, [switch]$Copy) {
   Ui-Mark
   Ui-Step 'Insert from Library (F3)'       { Ui-Key 'F3' }
-  Ui-FocusDialog '^Browse Components$'
+  Ui-FocusDialog '^Insert from Library$'
   Ui-Step "search $Search"                 { Ui-Key 'alt+s'; Ui-Type $Search }
   Ui-ExpectNew "Library search '$Search': 1 components" 'the search finds it'
   Ui-ExpectNew "Library browser selected test-mounts/${Id}: version " 'the part selected'
@@ -270,8 +273,7 @@ Write-Host '--- 0. Library Sources: the synthetic parts'' library only'
 Ui-Mark
 Ui-Step 'Library Sources (F8)'             { Ui-Key 'F8' }
 Ui-FocusDialog '^Library Sources$'
-Ui-Step 'remove a default (Alt+R)'         { Ui-Key 'alt+r' }
-Ui-Step 'and the other (Alt+R)'            { Ui-Key 'alt+r' }
+Ui-Step 'remove the default (Alt+R)'       { Ui-Key 'alt+r' }
 Add-Source $library
 Ui-Step 'Fetch All (Alt+F)'                { Ui-Key 'alt+f' }
 Ui-ExpectNew "Library fetched: library Test mounts (test-mounts) from $library" 'fetched' 30
@@ -300,11 +302,11 @@ Insert 'Bin 1x1' 'bin1x1'
 Ui-ExpectNew ': frames foot (on a grid, fixed)' "the bin's foot frame"
 Ui-Mark
 Ui-Step 'click cell (2, 1)'                { Ui-ClickPick (Cell $cellBodies[5]) }
-Ui-ExpectNew 'Inspect Place Component: place part Bin 1x1: frame foot (foot), rigid joint, on Baseplate:1, cell (2, 1)' `
+Ui-ExpectNew 'Inspect Place Component: place part Bin 1x1: frame foot (foot), rigid joint, on Baseplate:1, cell (3, 2)' `
   'the foot snaps to the cell clicked' 20
 Ui-Mark
 Ui-Step 'Place (Enter)'                    { Ui-Key 'Return' }
-Ui-ExpectNew 'by its frame foot on Baseplate:1, cell (2, 1): rigid joint' 'the bin placed on its cell' 30
+Ui-ExpectNew 'by its frame foot on Baseplate:1, cell (3, 2): rigid joint' 'the bin placed on its cell' 30
 $bin1 = (Bodies-Of 'Placed part Bin 1x1')[0]
 Ui-Step 'close (Escape)'                   { Ui-Key 'Escape' }
 
@@ -312,11 +314,12 @@ Insert 'Bin 2x1' 'bin2x1'
 Ui-Step 'Rotate 90'                        { Ui-TypeIn 'Panel Place Component input rotate' '90' }
 Ui-Mark
 Ui-Step 'click cell (2, 0)'                { Ui-ClickPick (Cell $cellBodies[2]) }
-Ui-ExpectNew "the cell (2, 1) of Baseplate:1's grid is taken by Bin 1x1:1" `
+Ui-ExpectNew "the cell (3, 2) of Baseplate:1's grid is taken by Bin 1x1:1" `
   'a taken cell is refused with who stands there' 20
 Ui-Mark
 Ui-Step 'click cell (0, 1)'                { Ui-ClickPick (Cell $cellBodies[3]) }
-Ui-ExpectNew 'on Baseplate:1, cells (0, 0) and (0, 1)' 'turned, it takes two cells along Y' 20
+Ui-ExpectNew 'on Baseplate:1, cells 1' 'turned, it takes two cells along Y' 20
+Ui-ExpectNew '2 of column 1; grid zones' 'the two cells of the first column, its zones drawn' 20
 Ui-Mark
 Ui-Step 'Place (Enter)'                    { Ui-Key 'Return' }
 Ui-ExpectNew 'Placed part Bin 2x1 (linked) from test-mounts' 'the long bin placed' 30
@@ -326,7 +329,7 @@ Ui-Step 'close (Escape)'                   { Ui-Key 'Escape' }
 Insert 'Bin 1x1' 'bin1x1'
 Ui-Mark
 Ui-Step 'click cell (1, 0)'                { Ui-ClickPick (Cell $cellBodies[1]) }
-Ui-ExpectNew 'on Baseplate:1, cell (1, 0)' 'a free cell' 20
+Ui-ExpectNew 'on Baseplate:1, cell (2, 1)' 'a free cell' 20
 Ui-Mark
 Ui-Step 'Place (Enter)'                    { Ui-Key 'Return' }
 Ui-ExpectNew 'Placed part Bin 1x1 (linked) from test-mounts' 'the second bin placed' 30
@@ -353,7 +356,7 @@ if ($env:MITCAD_GRIDFINITY_LIBRARY -and (Test-Path (Join-Path $env:MITCAD_GRIDFI
   Close-Libraries
   Ui-Mark
   Ui-Step 'Insert from Library (F3)'       { Ui-Key 'F3' }
-  Ui-FocusDialog '^Browse Components$'
+  Ui-FocusDialog '^Insert from Library$'
   Ui-Step "search $($gridPart.name)"       { Ui-Key 'alt+s'; Ui-Type $gridPart.name }
   Ui-Step 'a copy (Alt+P)'                 { Ui-Key 'alt+p' }
   Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
@@ -366,7 +369,7 @@ if ($env:MITCAD_GRIDFINITY_LIBRARY -and (Test-Path (Join-Path $env:MITCAD_GRIDFI
   Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
   Ui-Mark
   Ui-Step 'Insert from Library (F3)'       { Ui-Key 'F3' }
-  Ui-FocusDialog '^Browse Components$'
+  Ui-FocusDialog '^Insert from Library$'
   Ui-Step "search $($footPart.name)"       { Ui-Key 'alt+s'; Ui-Type $footPart.name }
   Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
   Ui-FocusMain
@@ -463,7 +466,7 @@ Ui-ExpectNew "Library fetched: library My screws (my-screws) from $mine" 'the ow
 Close-Libraries
 Ui-Mark
 Ui-Step 'Insert from Library (F3)'         { Ui-Key 'F3' }
-Ui-FocusDialog '^Browse Components$'
+Ui-FocusDialog '^Insert from Library$'
 Ui-Step 'search Screw M8'                  { Ui-Key 'alt+s'; Ui-Type 'Screw M8' }
 Ui-ExpectNew 'Library browser selected my-screws/screw-m8' 'the own screw'
 Ui-Step 'Insert (Alt+I)'                   { Ui-Key 'alt+i' }
@@ -550,7 +553,7 @@ Ui-Step "select the rim"                   { Ui-ClickPick "$rim at" }
 Ui-ExpectNew 'Selected: 1 edge' "the hole's rim selected"
 Ui-Mark
 Ui-Step 'Insert from Library (F3)'         { Ui-Key 'F3' }
-Ui-FocusDialog '^Browse Components$'
+Ui-FocusDialog '^Insert from Library$'
 Ui-Step 'search 4762'                      { Ui-Key 'alt+s'; Ui-Type '4762' }
 Ui-ExpectNew "Library search '4762': 1 components" 'the search finds the screw'
 Ui-ExpectNew 'Library browser selected test-iso/iso4762: version ' 'the screw selected'

@@ -995,6 +995,7 @@ std::optional<AnnotationEdit> editAnnotation(QWidget* parent, const QJsonObject&
   const QString ownOn = annotation.value(QStringLiteral("on")).toString();
   if (note) {
     text = new QPlainTextEdit(annotation.value(QStringLiteral("text")).toString(), &dialog);
+    text->setObjectName(QStringLiteral("annotationNoteText"));
     text->setTabChangesFocus(true);
     text->setFixedHeight(text->fontMetrics().lineSpacing() * 4 + 12);
     form->addRow(QObject::tr("&Text:"), text);

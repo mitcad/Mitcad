@@ -364,7 +364,7 @@ ui_icons_only() {
 }
 
 ui_start_app() {
-  local options=(--no-recovery) before window
+  local options=(--no-recovery) before=" " window pid
   # Never on the caller's desktop: a test that forgot ui_start_display
   # would show the window there and type its keys into whatever has focus.
   if [ -z "$UI_XVFB_PID" ] && [ "${MITCAD_UI_VISIBLE:-0}" != 1 ]; then
@@ -379,8 +379,12 @@ ui_start_app() {
     # groups wider and fold more of them.
     ui_icons_only
   fi
-  # The windows of other instances (ui_instance) are not this one's.
-  before=" $(xdotool search --onlyvisible --name ' - MitCad [^ ]+$' 2> /dev/null | tr '\n' ' ')"
+  # Ignore windows from other instances. Xvfb can reuse a closed window's
+  # XID when the next AppImage process opens, so record the PID too.
+  for window in $(xdotool search --onlyvisible --name ' - MitCad [^ ]+$' 2> /dev/null); do
+    pid=$(xdotool getwindowpid "$window" 2> /dev/null) || continue
+    before+="$window:$pid "
+  done
   if [ "${UI_GDB:-0}" = 1 ] && command -v gdb > /dev/null; then
     # gdb's status is the app's (mitcad#1665): the backtrace only while the
     # app is stopped (on a signal), since a bt after a normal exit fails and
@@ -398,8 +402,9 @@ ui_start_app() {
   UI_WINDOW=""
   for _ in $(seq 1 $((${UI_WINDOW_WAIT:-20} * 20))); do
     for window in $(xdotool search --onlyvisible --name ' - MitCad [^ ]+$' 2> /dev/null); do
-      case "$before " in
-      *" $window "*) ;;
+      pid=$(xdotool getwindowpid "$window" 2> /dev/null) || continue
+      case "$before" in
+      *" $window:$pid "*) ;;
       *)
         UI_WINDOW=$window
         break
@@ -966,6 +971,35 @@ ui_drawing_tool_place() {
   fi
 }
 
+# ui_ribbon_menu_rows ENTRIES: the rows of a menu as the ribbon logs its
+# entries ("A | Mirror > [Plane | Line] | B", menuEntries in
+# app/framework/Ribbon.cpp), one name a line ("A", "Mirror", "B"; a
+# separator is "-"). A submenu is one row, named without its entries: the
+# bracketed part after " > [" is left out, with the submenus nested in it,
+# whose entries are joined by " | " too (mitcad#4010: each of them was
+# counted as a row, and every entry below the submenu got too many Down
+# presses).
+ui_ribbon_menu_rows() {
+  local rest=$1 row="" depth=0
+  while [ -n "$rest" ]; do
+    if [[ $rest == " > ["* ]]; then
+      depth=$((depth + 1))
+      rest=${rest:4}
+    elif [ "$depth" -gt 0 ]; then
+      [[ $rest == "]"* ]] && depth=$((depth - 1))
+      rest=${rest:1}
+    elif [[ $rest == " | "* ]]; then
+      printf '%s\n' "$row"
+      row=""
+      rest=${rest:3}
+    else
+      row+=${rest:0:1}
+      rest=${rest:1}
+    fi
+  done
+  printf '%s\n' "$row"
+}
+
 # ui_ribbon_menu_choose ENTRY TAB/GROUP: the entry ENTRY of the toolbar
 # group TAB/GROUP's menu ("Add Revision…" DRAWING/SHEET): a click on the
 # group's caption ("Ribbon DRAWING/SHEET at", the caption under its
@@ -973,7 +1007,8 @@ ui_drawing_tool_place() {
 # keys, by its place in the menu as logged ("Ribbon menu DRAWING/SHEET:
 # Sheet… | Add Revision…"). A name another command shares has its place
 # after it in the menu: "Bill of Materials (Drawing)" is ENTRY "Bill of
-# Materials" too.
+# Materials" too. A submenu is one row of its menu, as the keys see it
+# (ui_ribbon_menu_rows, mitcad#4010).
 ui_ribbon_menu_choose() {
   local before menu entry downs=0 found=0 disabled
   before=$(grep -c "^Ribbon menu $2: " "$UI_LOG")
@@ -988,14 +1023,16 @@ ui_ribbon_menu_choose() {
   # The entries that cannot be chosen now, logged just before the menu's
   # line ("Ribbon menu disabled DRAWING/CREATE: Flat Pattern View",
   # mitcad#2446): the Down key passes over them, so they are not counted.
+  # Both lists are split into rows the same way, so a disabled row matches
+  # its menu row by its whole name.
   disabled=$(grep -E "^Ribbon menu (disabled )?$2: " "$UI_LOG" | tail -2 | head -1)
   case "$disabled" in
-  "Ribbon menu disabled $2: "*) disabled=" | ${disabled#"Ribbon menu disabled $2: "} | " ;;
+  "Ribbon menu disabled $2: "*) disabled=$'\n'$(ui_ribbon_menu_rows "${disabled#"Ribbon menu disabled $2: "}")$'\n' ;;
   *) disabled="" ;;
   esac
   while IFS= read -r entry; do
     [ "$entry" = "-" ] && continue
-    [ -n "$disabled" ] && [[ $disabled == *" | ${entry%% > \[*} | "* ]] && continue
+    [ -n "$disabled" ] && [[ $disabled == *$'\n'"$entry"$'\n'* ]] && continue
     downs=$((downs + 1))
     # (A single ellipsis and three dots match each other, mitcad#645.)
     entry=${entry//…/...}
@@ -1003,7 +1040,7 @@ ui_ribbon_menu_choose() {
       found=1
       break
     fi
-  done < <(printf '%s\n' "${menu// | /$'\n'}")
+  done < <(ui_ribbon_menu_rows "$menu")
   [ "$found" = 1 ] || ui_fail "$1 is not in the $2 menu: $menu"
   xdotool key --delay 80 --repeat "$downs" Down
   ui_key Return

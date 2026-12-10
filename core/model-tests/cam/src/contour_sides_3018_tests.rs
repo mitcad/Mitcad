@@ -322,7 +322,10 @@ fn wrong_flipped_outlines_are_refused() {
                    "flipped_outlines": [1]}),
         ),
     );
-    assert!(e.contains("Only a Contour's outlines are flipped"), "{e}");
+    assert!(
+        e.contains("Only a Contour's or a 2D Chamfer's outlines are flipped"),
+        "{e}"
+    );
     // The query says it in words beside the arrows.
     let answer = query(
         &doc,

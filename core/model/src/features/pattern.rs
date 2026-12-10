@@ -59,7 +59,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::base::{Joined, body_lumps, join_pieces};
-use super::bodies::{BodySet, apply_tool, apply_tool_strays};
+use super::bodies::{BodySet, apply_tool, apply_tool_strays, boolean_op, is_sheet};
 use super::dressup_copies::{copied_features, is_dressup, repeat_dressup};
 use super::extrude_scope::ReplayRefusal;
 use super::face_refs::UNSUPPORTED;
@@ -4180,8 +4180,14 @@ impl Copying<'_> {
         let draft = ctx
             .feature_entry(place.feature)
             .is_ok_and(|e| matches!(e.def, FeatureDef::Draft(_)));
+        // A vertex chamfer (mitcad#4022) cuts corners off, not edges.
+        let corners = ctx
+            .feature_entry(place.feature)
+            .is_ok_and(|e| matches!(&e.def, FeatureDef::Chamfer(c) if !c.vertices.is_empty()));
         if self.dressups.contains(&place.feature) && draft {
             format!("no copy of the faces {name} drafts is on a body")
+        } else if self.dressups.contains(&place.feature) && corners {
+            format!("no copy of the corners {name} cuts off is on a body")
         } else if self.dressups.contains(&place.feature) {
             format!("no copy of the edges of {name} is on a body")
         } else {
@@ -4241,6 +4247,8 @@ impl Copying<'_> {
         let mut reached = false;
         // The bodies the copies make from here on (mitcad#3158).
         let first_new = ctx.next_body;
+        // Whether there were copies to make (mitcad#4049).
+        let mut any_copy = false;
         clock.step("tool");
         if self.compute == ComputeOption::Adjust {
             let mut copies = adjust_copies(ctx, set, &entry, place, stored.as_ref(), elements)?;
@@ -4248,6 +4256,7 @@ impl Copying<'_> {
             if matches!(tool_use.operation, Operation::Cut | Operation::Join) {
                 copies = reaching(ctx, set, &participants, copies);
             }
+            any_copy = !copies.is_empty();
             clock.step("copies");
             match all_at_once(ctx, set, tool_use.operation, &participants, &copies) {
                 Some(r) => reached = r,
@@ -4271,6 +4280,7 @@ impl Copying<'_> {
             let cut = tool_use.operation == Operation::Cut;
             let reach = cut.then_some((&*set, participants.as_slice()));
             let copies = reached_copies(ctx, stored, &place.steps, elements, reach)?;
+            any_copy = !copies.is_empty();
             clock.step("copies");
             // Free-form copies that may cross free-form faces are cut one
             // after another, without their union (mitcad#2849).
@@ -4279,11 +4289,27 @@ impl Copying<'_> {
             clock.step("crossings");
             if one_by_one {
                 reached = cut_each(ctx, set, &participants, &copies)?;
+            } else if boolean_op(tool_use.operation).is_none() && is_sheet(ctx.kernel, stored) {
+                // Copies of a surface feature (a surface loft, mitcad#4049)
+                // are surface bodies of their own, one per copy, as Adjust
+                // makes them: their union would join sheets that cross into
+                // one body, or leave no solid to make bodies of.
+                for copy in &copies {
+                    reached |= apply_tool(ctx, set, tool_use.operation, &participants, copy)?;
+                }
             } else if let Some(tool) = united(ctx, &copies)? {
                 clock.step("union");
                 reached = apply_tool(ctx, set, tool_use.operation, &participants, &tool)?;
             }
             clock.step("operation");
+        }
+        // Copies of a new body that made no body end the pattern with
+        // words, never silently without them (mitcad#4049).
+        if any_copy && boolean_op(tool_use.operation).is_none() && ctx.next_body == first_new {
+            return Err(
+                "the copies of a feature that makes a new body hold no material to make bodies of"
+                    .to_owned(),
+            );
         }
         record_copies_source(ctx, place.feature, tool_use.operation, first_new);
         clock.step("sources");

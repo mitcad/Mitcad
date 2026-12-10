@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Bulgarian ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: bg [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Начало 'Твърди тела' Повърхнини 'Листови детайли' 'Сглобена единица' Изработка '3D печат' Лазер CNC Управление
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Настройки$'
+qt-choice preferencesLanguage 'Български'
+expect-widget-property preferencesLanguage currentText 'Български'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Настройки$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error операцията не съществува$' 10

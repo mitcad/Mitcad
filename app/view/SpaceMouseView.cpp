@@ -5,12 +5,16 @@
 // Navigation mode and with its Lock horizon (mitcad#978), each frame's
 // step paced and the motion's timing logged by SpaceMouseTiming.hpp
 // (mitcad#1023). The wheel is ignored during a motion and shortly after it
-// (SpaceMouseWheelGuard.hpp, mitcad#1981).
+// (SpaceMouseWheelGuard.hpp, mitcad#1981). With Orbit center Selection,
+// Object mode turns about the selection (mitcad#4007,
+// SpaceMouseOrbitCenter.hpp).
 #include "../OcctViewer.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <exception>
+#include <optional>
 
 #include <QDebug>
 
@@ -38,14 +42,64 @@ void OcctViewer::setSpaceMouseRates(const SpaceMouseRates& rates) {
     stopTurntable(QStringLiteral("the 3D mouse")); // the user navigates (mitcad#3249)
     m_spaceMouseClock.invalidate();
     m_spaceMousePivot.reset();
+    m_spaceMouseSelectionAsked = false;
     m_spaceMousePacer.reset();
     m_spaceMouseTiming = SpaceMouseTiming();
     m_spaceMouseGridRebuilds = m_gridRebuilds;
     m_spaceMouseTurned = 0.0;
     m_spaceMousePanned = 0.0;
     m_spaceMouseStartScale = 0.0;
+    m_spaceMouseTurnsView = false;
+  }
+  // Orbit center Selection (mitcad#4007): the selection's centre taken as
+  // the motion's first turn begins, here rather than in the frame's paint
+  // (the selected shapes come from the model), and held to the motion's
+  // end as the model's middle is; the next motion takes it again.
+  if (next.turning() && !m_spaceMousePivot && !m_spaceMouseSelectionAsked) {
+    takeSpaceMouseSelectionPivot();
   }
   requestFrame();
+}
+
+void OcctViewer::takeSpaceMouseSelectionPivot() {
+  m_spaceMouseSelectionAsked = true;
+  const SpaceMouseSettings& settings = m_navigation.spaceMouse;
+  // Object mode's only: Camera and Fly keep their own centre, and a 2D
+  // sketch's picks are its inputs.
+  if (settings.mode != SpaceMouseMode::Object || settings.orbitCenter != SpaceMouseOrbitCenter::Selection ||
+      m_editingSketch2d) {
+    return;
+  }
+  std::optional<SpaceMouseSelectionCenter> center;
+  if (m_spaceMouseSelectionCenter) {
+    try {
+      center = m_spaceMouseSelectionCenter();
+    } catch (const Standard_Failure& failure) {
+      qWarning().noquote() << QStringLiteral("3D mouse orbit center: the selection has no place: %1")
+                                  .arg(QString::fromUtf8(failure.what()));
+      center.reset();
+    } catch (const std::exception& failure) {
+      qWarning().noquote() << QStringLiteral("3D mouse orbit center: the selection has no place: %1")
+                                  .arg(QString::fromUtf8(failure.what()));
+      center.reset();
+    }
+  }
+  if (!center || !spaceMouseOrbitFinite(center->center)) {
+    // As Orbit center Model: the middle of what is shown (stepSpaceMouse).
+    qDebug().noquote() << QStringLiteral("3D mouse orbit center: the model, nothing selected has a place");
+    return;
+  }
+  m_spaceMousePivot = center->center;
+  const gp_Pnt& at = center->center;
+  const QString where =
+      QStringLiteral("%1 %2 %3").arg(at.X(), 0, 'f', 6).arg(at.Y(), 0, 'f', 6).arg(at.Z(), 0, 'f', 6);
+  if (center->point) {
+    qDebug().noquote() << QStringLiteral("3D mouse orbit center: the selected point at %1").arg(where);
+  } else {
+    qDebug().noquote() << QStringLiteral("3D mouse orbit center: the middle of %1 selected item(s) at %2")
+                              .arg(center->picks)
+                              .arg(where);
+  }
 }
 
 void OcctViewer::spaceMouseInput(bool deflected) {
@@ -62,6 +116,7 @@ std::int64_t OcctViewer::spaceMouseNow() {
 void OcctViewer::endSpaceMouse() {
   m_spaceMouseClock.invalidate();
   m_spaceMousePivot.reset();
+  m_spaceMouseSelectionAsked = false;
   if (m_spaceMouseTiming.frames > 0) {
     // The last frame's grid rebuild (it comes after the frame's step).
     m_spaceMouseTiming.gridRebuilds += m_gridRebuilds - m_spaceMouseGridRebuilds;
@@ -84,9 +139,10 @@ void OcctViewer::endSpaceMouse() {
                                    settings.lockHorizon ? QStringLiteral(", horizon locked") : QString());
   }
   m_spaceMouseTiming = SpaceMouseTiming();
+  m_spaceMouseTurnsView = false;
   // At rest, Perspective with Orthographic Faces gives the camera its
   // projection again (mitcad#2473): orthographic where it looks along a
-  // face.
+  // face. A motion that never turned the view kept it (mitcad#4106).
   if (m_orthographicFaces) {
     // ui_navigate's motion settles as its connection's (mitcad#3226).
     if (m_spaceMouseConnection) {
@@ -119,11 +175,13 @@ void OcctViewer::stepSpaceMouse() {
     const occ::handle<Graphic3d_Camera>& camera = m_view->Camera();
     if (m_spaceMouseTiming.frames == 0) {
       AbortViewAnimation(); // the device takes over from an animated move
-      // Outside a 2D sketch the hybrid mode uses perspective during 3D
-      // mouse motion. Apply it before the first step, preserving height.
-      if (m_orthographicFaces && !m_anaglyph && !m_editingSketch2d) {
-        mitcad::setProjectionKeepingHeight(*camera, false);
-      }
+    }
+    // Outside a 2D sketch the hybrid mode is perspective once the motion
+    // turns the view (mitcad#4106): switched before the step that turns
+    // it, keeping the height at the target, so that a pan or a push with
+    // Lock Rotation keeps a face's orthographic view.
+    followSpaceMouseTurn(*camera, m_spaceMouse.turning());
+    if (m_spaceMouseTiming.frames == 0) {
       m_spaceMouseStartScale = camera->Scale();
     }
     SpaceMouseStyle style;
@@ -134,10 +192,18 @@ void OcctViewer::stepSpaceMouse() {
       // The orbit's centre, taken as the motion begins, as a mouse orbit
       // takes it when its drag begins (Fly turns about the eye instead);
       // OCCT's own, the middle of what is shown: the mouse's fixed or
-      // cursor center (mitcad#1791) is not the 3D mouse's.
+      // cursor center (mitcad#1791) is not the 3D mouse's. Orbit center
+      // Selection's centre, when the selection gave one, is taken already
+      // (setSpaceMouseRates, mitcad#4007).
       m_spaceMousePivot = AIS_ViewController::GravityPoint(m_context, m_view);
     }
+    if (m_spaceMousePivot) {
+      m_lastSpaceMousePivot = m_spaceMousePivot;
+    }
     moveSpaceMouseCamera(*camera, m_spaceMousePivot.value_or(camera->Center()), m_spaceMouse, seconds, style);
+    // A step that took the direction off the face without a turn of its
+    // rates goes perspective too (the rule asks the direction as well).
+    followSpaceMouseTurn(*camera, false);
   } catch (const Standard_Failure& failure) {
     qWarning().noquote() << QStringLiteral("3D mouse motion failed: %1").arg(QString::fromUtf8(failure.what()));
     m_spaceMouse = SpaceMouseRates();
@@ -164,6 +230,16 @@ void OcctViewer::stepSpaceMouse() {
   // (ViewNavigation's quiet time, docs/rendering.md).
   navigationStep();
   requestFrame(); // the next frame goes on with the motion
+}
+
+void OcctViewer::followSpaceMouseTurn(Graphic3d_Camera& camera, bool turning) {
+  if (!m_orthographicFaces || m_anaglyph || m_editingSketch2d || m_spaceMouseTurnsView) {
+    return;
+  }
+  m_spaceMouseTurnsView = mitcad::spaceMouseMotionTurns(false, turning, camera.Direction());
+  if (m_spaceMouseTurnsView) {
+    followFaces(camera); // perspective, keeping the height at the target
+  }
 }
 
 } // namespace mitcad

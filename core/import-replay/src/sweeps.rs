@@ -21,6 +21,26 @@ use crate::{Candidate, Importer, refs};
 /// At most this many choices of loft sections' regions are tried.
 const SECTION_CHOICES: usize = 12;
 
+/// Most placements of a component a construction plane on one of its faces
+/// is tried in ([`Importer::plane_link_options`]).
+const PLANE_PLACEMENTS: usize = 16;
+
+/// The bodies (`"body"` strings) a definition names, at any depth.
+fn named_bodies<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
+    match v {
+        Value::Object(m) => {
+            for (key, value) in m {
+                match (key.as_str(), value) {
+                    ("body", Value::String(s)) => out.push(s),
+                    _ => named_bodies(value, out),
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| named_bodies(x, out)),
+        _ => {}
+    }
+}
+
 /// Choices of one option per section, those of the first options first
 /// (by the sum of the options' positions), at most `limit`.
 fn choices(options: &[Vec<Value>], limit: usize) -> Vec<Vec<Value>> {
@@ -469,23 +489,81 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         own: ComponentUid,
         def: &Value,
     ) -> Result<Map<String, Value>, String> {
-        fn bodies<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
-            match v {
-                Value::Object(m) => {
-                    for (key, value) in m {
-                        match (key.as_str(), value) {
-                            ("body", Value::String(s)) => out.push(s),
-                            _ => bodies(value, out),
-                        }
-                    }
-                }
-                Value::Array(a) => a.iter().for_each(|x| bodies(x, out)),
-                _ => {}
+        let mut names = Vec::new();
+        named_bodies(&def["definition"], &mut names);
+        self.links_of(own, names.into_iter(), "its faces are")
+    }
+
+    /// The links a construction plane may take (mitcad#3988): its
+    /// [`Importer::plane_links`]; where those fail because the component of
+    /// the one body of another component it names is placed more than once
+    /// and the file's reference does not tell in which occurrence it was
+    /// picked, one set of links per occurrence of that component (at most
+    /// [`PLANE_PLACEMENTS`]), for `datum_item` to keep the one that puts
+    /// the plane where the file has it. Empty when there is nothing to link.
+    pub(crate) fn plane_link_options(
+        &self,
+        own: ComponentUid,
+        def: &Value,
+    ) -> Vec<Map<String, Value>> {
+        let error = match self.plane_links(own, def) {
+            Ok(links) if links.is_empty() => return Vec::new(),
+            Ok(links) => return vec![links],
+            Err(e) => e,
+        };
+        let mut names = Vec::new();
+        named_bodies(&def["definition"], &mut names);
+        // The bodies of other components the definition names.
+        let mut named: Vec<(&str, ComponentUid)> = Vec::new();
+        for name in names {
+            let Some(c) = name
+                .parse::<BodyUid>()
+                .ok()
+                .and_then(|uid| self.doc.body_component(uid))
+            else {
+                continue;
+            };
+            if c != own && !named.iter().any(|(n, _)| *n == name) {
+                named.push((name, c));
             }
         }
-        let mut names = Vec::new();
-        bodies(&def["definition"], &mut names);
-        self.links_of(own, names.into_iter(), "its faces are")
+        let [(body, component)] = named.as_slice() else {
+            return Vec::new();
+        };
+        let assembly = self.doc.assembly();
+        let join = |path: &[mitcad_model::OccurrenceUid]| {
+            path.iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("/")
+        };
+        let Some(target) = assembly
+            .paths_to(own)
+            .iter()
+            .min()
+            .map(|p| join(p.as_slice()))
+        else {
+            return Vec::new();
+        };
+        let paths = assembly.paths_to(*component);
+        if crate::tracing() {
+            eprintln!(
+                "import: construction plane links: {error}; trying its {} placements",
+                paths.len().min(PLANE_PLACEMENTS)
+            );
+        }
+        paths
+            .iter()
+            .take(PLANE_PLACEMENTS)
+            .map(|path| {
+                let mut links = Map::new();
+                links.insert(
+                    (*body).to_owned(),
+                    json!({"source": join(path), "target": target}),
+                );
+                links
+            })
+            .collect()
     }
 
     /// The links of `bodies` of other components than `own`: the occurrence

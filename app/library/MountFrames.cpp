@@ -84,6 +84,68 @@ QString mountCellsText(const QJsonArray& cells) {
   return parts.join(QStringLiteral(", ")) + QStringLiteral(" and ") + last;
 }
 
+namespace {
+
+// Adds a system's name once, case aside.
+void addSystem(QStringList& systems, const QString& name) {
+  const QString trimmed = name.trimmed();
+  if (trimmed.isEmpty()) {
+    return;
+  }
+  for (const QString& known : systems) {
+    if (known.compare(trimmed, Qt::CaseInsensitive) == 0) {
+      return;
+    }
+  }
+  systems << trimmed;
+}
+
+} // namespace
+
+bool insertPlacesByFrames(const QJsonValue& mounts) { return !mountFramesOf(mounts).isEmpty(); }
+
+QStringList mountSystemsOf(const QJsonValue& mounts) {
+  QStringList systems;
+  for (const QJsonValue& value : mounts.toArray()) {
+    const QJsonObject entry = value.toObject();
+    addSystem(systems, entry.value(QStringLiteral("system")).toString());
+    for (const QJsonValue& one : entry.value(QStringLiteral("systems")).toArray()) {
+      addSystem(systems, one.toString());
+    }
+    for (const QJsonValue& one : entry.value(QStringLiteral("system_options")).toArray()) {
+      addSystem(systems, one.toString());
+    }
+  }
+  return systems;
+}
+
+QString pickerSystems(const QString& buildSystems, const QStringList& mountSystems) {
+  QStringList systems;
+  for (const QString& one : buildSystems.split(QStringLiteral(", "), Qt::SkipEmptyParts)) {
+    addSystem(systems, one);
+  }
+  for (const QString& one : mountSystems) {
+    addSystem(systems, one);
+  }
+  return systems.join(QStringLiteral(", "));
+}
+
+bool systemChoiceShows(const QString& systems, const QString& chosen) {
+  if (chosen.isEmpty()) {
+    return true;
+  }
+  const QStringList listed = systems.split(QStringLiteral(", "), Qt::SkipEmptyParts);
+  if (listed.isEmpty()) {
+    return true;
+  }
+  for (const QString& one : listed) {
+    if (one.trimmed().compare(chosen.trimmed(), Qt::CaseInsensitive) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 QVector<DesignPartInfo> designPartsOf(const QJsonValue& parts) {
   QVector<DesignPartInfo> out;
   QSet<QString> seen;

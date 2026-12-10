@@ -1,0 +1,380 @@
+# SPDX-License-Identifier: MIT
+# Point Offset from Plane or Face and Points from Coordinates (mitcad#3999,
+# the panels of mitcad#3953, GitHub mitcad/Mitcad#1352) through the real UI,
+# and a 3D sketch line linked to construction points by picking them, on
+# construct-points.json: Box1 (F1.b0, its top face F1:top at z = 20), a
+# cylinder (F2.b0, its side F2:side0, radius 10 about (100, 0)), Plane1
+# (F3) 30 below XY, CoordinateSystem1 (F4) at (10, 20, 34) with its X along
+# +Y and its Y along -X.
+#   1. Point Offset from Plane or Face on the origin plane XY (its Browser
+#      row), Offset left at 0 mm: Point1 where the placement put the base
+#      (the "(point ...)" of the Place line), on XY.
+#   2. On Plane1, clicked in the view, Offset 5 mm: Point2 5 above the base.
+#   3. On Box1's top face, clicked, Offset -5 mm: Point3 5 below the face.
+#   4. On the cylinder's side (a curved face), clicked, Offset 5 mm: Point4
+#      5 mm off the face. Each OK one undo step.
+#   5. Points from Coordinates: two rows typed, then Cancel adds nothing.
+#   6. Three rows in the component's frame, one value not a length: OK is
+#      off; Enter offers Add User Parameter, whose Cancel adds nothing; the value corrected, OK adds Point5,
+#      Point6 and Point7 at the rows as one undo step.
+#   7. Two rows in CoordinateSystem1 (its Browser row): Point8 and Point9
+#      along its turned axes.
+#   8. A new 3D sketch on XY, Line: the pointer over Point5 offers it as a
+#      linked point (the snap names it) and paints it; a click there and
+#      one on Point6 make a line whose ends follow the two points (the
+#      sources {"datum": ...}); Finish.
+# Run by tools/ui-construct-points-test.sh in the Docked and the Floating
+# layout, and by tools/ui-windows-construct-points-test.ps1.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 57424.77796
+command view.fit
+wait-idle 30
+capture-undo-depth start
+expect-ever 'Browser arrow Root/Origin at' 30
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 30
+wait-idle
+
+# 1. On the origin plane XY, Offset 0 mm.
+mark
+command construct.point_offset_face
+wait-log '^Command Point Offset from Plane or Face started' 30
+wait-log '^Panel Point Offset from Plane or Face OK at ' 30
+wait-idle
+expect-widget-property commandOk enabled false
+mark
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Point Offset from Plane or Face Place On: 1 plane' 20
+wait-log '^Place Point Offset from Plane or Face: face .*[(]point ' 20
+wait-log '^Preview Point Offset from Plane or Face: ok' 30
+wait-idle 30
+capture bx '^Place Point Offset from Plane or Face: face .*[(]point ([-0-9.e+]+), [-0-9.e+]+, [-0-9.e+]+[)]'
+capture by '^Place Point Offset from Plane or Face: face .*[(]point [-0-9.e+]+, ([-0-9.e+]+), [-0-9.e+]+[)]'
+capture bz '^Place Point Offset from Plane or Face: face .*[(]point [-0-9.e+]+, [-0-9.e+]+, ([-0-9.e+]+)[)]'
+expect-near ${bz} 0
+expect-input-text offset '^0 mm$'
+expect-widget-property commandOk enabled true
+mark
+click-logged '^Panel Point Offset from Plane or Face OK at '
+wait-log '^Added point Point1: point [(]' 30
+wait-log '^Added Point Offset from Plane or Face as F[0-9]+$' 30
+capture p1 '^Added Point Offset from Plane or Face as (F[0-9]+)$'
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number x '{"query":"datum","uid":"${p1}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${p1}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${p1}"}' point.2
+expect-near ${x} ${bx}
+expect-near ${y} ${by}
+expect-near ${z} 0
+
+# 2. On the construction plane Plane1, clicked in the view, Offset 5 mm.
+expect-ever '^Datum F3 at ' 30
+mark
+command construct.point_offset_face
+wait-log '^Command Point Offset from Plane or Face started' 30
+wait-idle
+mark
+click-logged '^Datum F3 at '
+wait-log '^Point Offset from Plane or Face Place On: 1 plane' 20
+wait-log '^Place Point Offset from Plane or Face: face .*[(]point ' 20
+wait-log '^Preview Point Offset from Plane or Face: ok' 30
+wait-idle 30
+capture bx '^Place Point Offset from Plane or Face: face .*[(]point ([-0-9.e+]+), [-0-9.e+]+, [-0-9.e+]+[)]'
+capture by '^Place Point Offset from Plane or Face: face .*[(]point [-0-9.e+]+, ([-0-9.e+]+), [-0-9.e+]+[)]'
+capture bz '^Place Point Offset from Plane or Face: face .*[(]point [-0-9.e+]+, [-0-9.e+]+, ([-0-9.e+]+)[)]'
+expect-near ${bz} -30
+mark
+type-in '^Panel Point Offset from Plane or Face input offset at ' '5 mm'
+wait-log '^Preview Point Offset from Plane or Face: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel Point Offset from Plane or Face OK at '
+wait-log '^Added point Point2: point [(]' 30
+wait-log '^Added Point Offset from Plane or Face as F[0-9]+$' 30
+capture p2 '^Added Point Offset from Plane or Face as (F[0-9]+)$'
+wait-idle 30
+expect-undo-depth ${start} 2
+capture-model-number x '{"query":"datum","uid":"${p2}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${p2}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${p2}"}' point.2
+expect-near ${x} ${bx}
+expect-near ${y} ${by}
+expect-near ${z} -25
+
+# 3. On Box1's top face, clicked, Offset -5 mm: below the face.
+mark
+command construct.point_offset_face
+wait-log '^Command Point Offset from Plane or Face started' 30
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Point Offset from Plane or Face Place On: 1 face' 20
+wait-log '^Place Point Offset from Plane or Face: face .*F1:top.*[(]point ' 20
+wait-log '^Preview Point Offset from Plane or Face: ok' 30
+wait-idle 30
+capture bx '^Place Point Offset from Plane or Face: face .*[(]point ([-0-9.e+]+), [-0-9.e+]+, [-0-9.e+]+[)]'
+capture by '^Place Point Offset from Plane or Face: face .*[(]point [-0-9.e+]+, ([-0-9.e+]+), [-0-9.e+]+[)]'
+capture bz '^Place Point Offset from Plane or Face: face .*[(]point [-0-9.e+]+, [-0-9.e+]+, ([-0-9.e+]+)[)]'
+expect-near ${bz} 20
+mark
+type-in '^Panel Point Offset from Plane or Face input offset at ' '-5 mm'
+wait-log '^Preview Point Offset from Plane or Face: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel Point Offset from Plane or Face OK at '
+wait-log '^Added point Point3: point [(]' 30
+wait-log '^Added Point Offset from Plane or Face as F[0-9]+$' 30
+capture p3 '^Added Point Offset from Plane or Face as (F[0-9]+)$'
+wait-idle 30
+expect-undo-depth ${start} 3
+capture-model-number x '{"query":"datum","uid":"${p3}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${p3}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${p3}"}' point.2
+expect-near ${x} ${bx}
+expect-near ${y} ${by}
+expect-near ${z} 15
+
+# 4. On the cylinder's side, a curved face, clicked, Offset 5 mm: along the
+# face's normal where it was clicked, 5 mm off the face.
+mark
+command construct.point_offset_face
+wait-log '^Command Point Offset from Plane or Face started' 30
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:side0 at '
+wait-log '^Point Offset from Plane or Face Place On: 1 face' 20
+wait-log '^Point Offset from Plane or Face: on the curved face face F2:side0 of F2[.]b0' 20
+wait-log '^Preview Point Offset from Plane or Face: ok' 30
+wait-idle 30
+expect-no-log '^Place Point Offset from Plane or Face: face '
+mark
+type-in '^Panel Point Offset from Plane or Face input offset at ' '5 mm'
+wait-log '^Preview Point Offset from Plane or Face: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel Point Offset from Plane or Face OK at '
+wait-log '^Added point Point4: point [(]' 30
+wait-log '^Added Point Offset from Plane or Face as F[0-9]+$' 30
+capture p4 '^Added Point Offset from Plane or Face as (F[0-9]+)$'
+wait-idle 30
+expect-undo-depth ${start} 4
+capture-model-number d '{"query":"measure","a":{"datum":"${p4}"},"b":{"body":"F2.b0","face":"F2:side0"}}' between.distance
+expect-near ${d} 5
+capture-model-number z '{"query":"datum","uid":"${p4}"}' point.2
+expect-less 0 ${z}
+expect-less ${z} 30
+
+# 5. Points from Coordinates: two rows typed, then Cancel adds nothing.
+mark
+command construct.points_coordinates
+wait-log '^Command Points from Coordinates started' 30
+wait-log '^Panel Points from Coordinates input points[.]0[.]x at ' 30
+wait-log '^Panel Points from Coordinates add points at ' 30
+wait-idle
+type-in '^Panel Points from Coordinates input points[.]0[.]x at ' '1 mm'
+type-in '^Panel Points from Coordinates input points[.]0[.]y at ' '2 mm'
+type-in '^Panel Points from Coordinates input points[.]0[.]z at ' '3 mm'
+mark
+click-logged '^Panel Points from Coordinates add points at '
+wait-log '^Panel Points from Coordinates input points[.]1[.]x at ' 30
+wait-idle 30
+type-in '^Panel Points from Coordinates input points[.]1[.]x at ' '4 mm'
+type-in '^Panel Points from Coordinates input points[.]1[.]y at ' '5 mm'
+type-in '^Panel Points from Coordinates input points[.]1[.]z at ' '6 mm'
+wait-idle 30
+mark
+click-logged '^Panel Points from Coordinates Cancel at '
+wait-log '^Command Points from Coordinates cancelled' 30
+wait-idle 30
+expect-no-log '^Added |features added as one undo step'
+expect-undo-depth ${start} 4
+
+# 6. Three rows in the component's frame; one value is not a length.
+mark
+command construct.points_coordinates
+wait-log '^Command Points from Coordinates started' 30
+wait-log '^Panel Points from Coordinates input points[.]0[.]x at ' 30
+wait-log '^Panel Points from Coordinates add points at ' 30
+wait-idle
+type-in '^Panel Points from Coordinates input points[.]0[.]x at ' '10 mm'
+type-in '^Panel Points from Coordinates input points[.]0[.]y at ' '-5 mm'
+type-in '^Panel Points from Coordinates input points[.]0[.]z at ' '45 mm'
+mark
+click-logged '^Panel Points from Coordinates add points at '
+wait-log '^Panel Points from Coordinates input points[.]1[.]x at ' 30
+wait-idle 30
+type-in '^Panel Points from Coordinates input points[.]1[.]x at ' '-20 mm'
+type-in '^Panel Points from Coordinates input points[.]1[.]y at ' '30 mm'
+type-in '^Panel Points from Coordinates input points[.]1[.]z at ' '40 mm'
+mark
+click-logged '^Panel Points from Coordinates add points at '
+wait-log '^Panel Points from Coordinates input points[.]2[.]x at ' 30
+wait-idle 30
+type-in '^Panel Points from Coordinates input points[.]2[.]x at ' '80 mm'
+type-in '^Panel Points from Coordinates input points[.]2[.]z at ' '50 mm'
+mark
+type-in '^Panel Points from Coordinates input points[.]2[.]y at ' 'abc'
+wait-log '^Points from Coordinates .*abc is invalid: ' 20
+wait-idle 30
+expect-widget-property commandOk enabled false
+# Enter on a name that is not a parameter offers to make it one (the
+# field's Add User Parameter); its Cancel leaves the row invalid and the
+# command open with nothing added.
+mark
+key Return
+wait-log '^Add User Parameter opened for Points from Coordinates Y: name abc, unit mm$' 20
+focus-dialog '^Add User Parameter$'
+key Escape
+wait-log '^Add User Parameter cancelled for Points from Coordinates Y: abc$' 20
+focus-main
+wait-idle 30
+expect-widget-property commandOk enabled false
+expect-no-log '^Added |features added as one undo step|^Command Points from Coordinates (cancelled|finished)'
+expect-undo-depth ${start} 4
+mark
+type-in '^Panel Points from Coordinates input points[.]2[.]y at ' '20 mm'
+wait-log '^Preview Points from Coordinates: ok' 30
+wait-idle 30
+expect-widget-property commandOk enabled true
+mark
+click-logged '^Panel Points from Coordinates OK at '
+wait-log '^Points from Coordinates: 3 features added as one undo step$' 60
+wait-idle 30
+expect-undo-depth ${start} 5
+capture-model-text u5 '{"query":"datums"}' name=Point5.uid
+capture-model-text u6 '{"query":"datums"}' name=Point6.uid
+capture-model-text u7 '{"query":"datums"}' name=Point7.uid
+capture-model-number x '{"query":"datum","uid":"${u5}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${u5}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${u5}"}' point.2
+expect-near ${x} 10
+expect-near ${y} -5
+expect-near ${z} 45
+capture-model-number x '{"query":"datum","uid":"${u6}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${u6}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${u6}"}' point.2
+expect-near ${x} -20
+expect-near ${y} 30
+expect-near ${z} 40
+capture-model-number x '{"query":"datum","uid":"${u7}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${u7}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${u7}"}' point.2
+expect-near ${x} 80
+expect-near ${y} 20
+expect-near ${z} 50
+
+# 7. Two rows along CoordinateSystem1's turned axes.
+# In a short window (the Windows VM's) the Browser's rows overflow once
+# Origin is open and Point1 to Point7 are listed, and CoordinateSystem1's
+# row can be out of sight: its last logged place then shows another row
+# (Point8 was put along a plane with the world's axes). The rows scrolled
+# to the top and Origin folded bring it into sight, its place logged anew.
+wheel-logged '^Browser Root/Origin at ' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Construction/CoordinateSystem1 at ' 20
+wait-idle
+mark
+command construct.points_coordinates
+wait-log '^Command Points from Coordinates started' 30
+wait-log '^Panel Points from Coordinates input frame at ' 30
+wait-idle
+click-logged '^Panel Points from Coordinates input frame at '
+wait-idle
+mark
+click-logged '^Browser Root/Construction/CoordinateSystem1 at '
+wait-log '^Points from Coordinates Origin: 1 plane' 20
+wait-idle 30
+type-in '^Panel Points from Coordinates input points[.]0[.]x at ' '10 mm'
+type-in '^Panel Points from Coordinates input points[.]0[.]y at ' '-5 mm'
+type-in '^Panel Points from Coordinates input points[.]0[.]z at ' '0 mm'
+mark
+click-logged '^Panel Points from Coordinates add points at '
+wait-log '^Panel Points from Coordinates input points[.]1[.]x at ' 30
+wait-idle 30
+type-in '^Panel Points from Coordinates input points[.]1[.]x at ' '-20 mm'
+type-in '^Panel Points from Coordinates input points[.]1[.]y at ' '30 mm'
+type-in '^Panel Points from Coordinates input points[.]1[.]z at ' '7.5 mm'
+wait-log '^Preview Points from Coordinates: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel Points from Coordinates OK at '
+wait-log '^Points from Coordinates: 2 features added as one undo step$' 60
+wait-idle 30
+expect-undo-depth ${start} 6
+capture-model-text u8 '{"query":"datums"}' name=Point8.uid
+capture-model-text u9 '{"query":"datums"}' name=Point9.uid
+capture-model-number x '{"query":"datum","uid":"${u8}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${u8}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${u8}"}' point.2
+expect-near ${x} 15
+expect-near ${y} 30
+expect-near ${z} 34
+capture-model-number x '{"query":"datum","uid":"${u9}"}' point.0
+capture-model-number y '{"query":"datum","uid":"${u9}"}' point.1
+capture-model-number z '{"query":"datum","uid":"${u9}"}' point.2
+expect-near ${x} -20
+expect-near ${y} 0
+expect-near ${z} 41.5
+
+# 8. A 3D sketch line from Point5 to Point6, each end picked on the point.
+mark
+command sketch.create
+wait-log '^Create Sketch kind 3D at '
+wait-idle
+click-logged '^Create Sketch kind 3D at '
+wait-log '^Create Sketch kind: 3D$'
+wait-idle
+# XY from its Browser row: where the view shows the plane, the box covers it.
+# Origin, folded in step 7, opened again at the top of the rows.
+wheel-logged '^Browser Root/Origin at ' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 20
+wait-idle
+mark
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^3D sketch started on xy' 20
+wait-log '^View banner: 3D Sketch 3DSketch[0-9]+'
+wait-idle
+command view.fit
+wait-idle 30
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started'
+wait-idle
+expect-ever '^Datum ${u5} at '
+expect-ever '^Datum ${u6} at '
+mark
+hover-logged '^Datum ${u5} at '
+wait-log '^3D sketch snap: Linked Point: construction point Point5 [(]${u5}[)] at [(]10[.]000, -5[.]000, 45[.]000[)]' 20
+wait-log '^3D sketch snap places: datum ${u5}$' 20
+wait-log '^Notice hover highlighted: 3D sketch snap: datum ${u5} [(]1 drawn[)]$' 20
+mark
+click-logged '^Datum ${u5} at '
+wait-log '^3D sketch Line: pending point 1 at [(]10[.]000, -5[.]000, 45[.]000[)]' 20
+wait-idle
+mark
+hover-logged '^Datum ${u6} at '
+wait-log '^3D sketch snap: Linked Point: construction point Point6 [(]${u6}[)] at ' 20
+wait-log '^Notice hover highlighted: 3D sketch snap: datum ${u6} [(]1 drawn[)]$' 20
+mark
+click-logged '^Datum ${u6} at '
+wait-log '^3D sketch command: .*"start_source":[{]"datum":"${u5}"[}]' 20
+wait-log '^3D sketch command: .*"end_source":[{]"datum":"${u6}"[}]' 20
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+' 20
+mark
+key Escape
+wait-log '^3D sketch Line: chain ended'
+key Escape
+wait-log '^3D sketch tool Line: stopped'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle 30
+expect-never 'Recompute failed|TestDriver: FAIL'

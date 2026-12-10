@@ -54,8 +54,8 @@ use mitcad_model_drawing::compose::{
 };
 use mitcad_model_drawing::def::{
     ARROW_REACH, Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView,
-    LocalSection, SectionPath, SectionPathKind, Side, StandardView, Subject, ViewBreak,
-    ViewDirection, ViewFrame, ViewKind, ViewStyle, section_plane,
+    LocalSection, SectionPath, SectionPathKind, SectionPlacement, SectionType, Side, StandardView,
+    Subject, ViewBreak, ViewDirection, ViewFrame, ViewKind, ViewStyle, section_plane,
 };
 use mitcad_model_drawing::internal::{LinkedDrawn, Shading};
 use mitcad_model_drawing::local_boundary::{
@@ -158,6 +158,9 @@ pub(super) struct EditDrawingCommand {
     sections_along_line: Option<bool>,
     #[serde(default)]
     drag_box: Option<bool>,
+    /// Its Decimal Separator (mitcad#4118): `point` or `comma`.
+    #[serde(default)]
+    decimal_separator: Option<mitcad_model_drawing::DecimalSeparator>,
 }
 
 impl EditDrawingCommand {
@@ -172,6 +175,7 @@ impl EditDrawingCommand {
             || self.letter_gap.is_some()
             || self.sections_along_line.is_some()
             || self.drag_box.is_some()
+            || self.decimal_separator.is_some()
     }
 }
 
@@ -261,6 +265,12 @@ pub(super) struct AddViewCommand {
     letter: Option<String>,
     #[serde(default)]
     hatch: Option<bool>,
+    /// A section view (left out) or a cross-section (mitcad#3892).
+    #[serde(default)]
+    section_type: Option<SectionType>,
+    /// A cross-section removed (left out) or revolved onto its line.
+    #[serde(default)]
+    placement: Option<SectionPlacement>,
     /// A detail's circle on its parent: its centre and radius on the sheet.
     #[serde(default)]
     center: Option<P2>,
@@ -491,6 +501,12 @@ pub(super) struct EditViewCommand {
     /// A section limited to its line, or of the whole plane (mitcad#2479).
     #[serde(default)]
     bounded: Option<bool>,
+    /// A section view or a cross-section (mitcad#3892).
+    #[serde(default)]
+    section_type: Option<SectionType>,
+    /// A cross-section removed or revolved onto its line (mitcad#3892).
+    #[serde(default)]
+    placement: Option<SectionPlacement>,
     /// A detail's circle: its centre and radius on the sheet.
     #[serde(default)]
     center: Option<P2>,
@@ -1131,6 +1147,11 @@ pub(super) fn view_key(tag: &str, shown: &[(BodyUid, u128, Transform)], spec: &V
                 fp.f64(*v);
             }
         }
+        // A cross-section (mitcad#3892); nothing for a section view,
+        // whose key stays as it was.
+        if plane.cross_section {
+            fp.str("cross-section");
+        }
     });
     // A cutting line of more than one leg (mitcad#3954); nothing for a
     // straight one, whose key stays as it was.
@@ -1543,12 +1564,82 @@ fn follow_turns(before: &DrawingSheet, after: &mut DrawingSheet) -> Result<(), A
 fn align(sheet: &mut DrawingSheet) {
     for i in 0..sheet.views.len() {
         let id = sheet.views[i].id;
+        if place_revolved_at(sheet, i) {
+            continue;
+        }
         let Some(k) = sheet.aligned_axis(id) else {
             continue;
         };
         if let Some(p) = aligned_place(sheet, id, k) {
             sheet.views[i].place[k] = p;
         }
+    }
+}
+
+/// Puts the view at index `i` on its line if it is a revolved
+/// cross-section (mitcad#3892): its anchor (its plane's origin) where the
+/// parent draws that point. Whether it is one.
+fn place_revolved_at(sheet: &mut DrawingSheet, i: usize) -> bool {
+    let id = sheet.views[i].id;
+    let Some((parent, at)) = sheet.revolved_anchor_on_parent(id) else {
+        return false;
+    };
+    if let Some(p) = sheet.view(parent) {
+        let place = view_map(sheet, p).at(at);
+        sheet.views[i].place = place;
+    }
+    true
+}
+
+/// Every revolved cross-section of the sheet on its line, parents first
+/// (mitcad#3892).
+fn place_revolved(sheet: &mut DrawingSheet) {
+    for i in 0..sheet.views.len() {
+        place_revolved_at(sheet, i);
+    }
+}
+
+/// A revolved cross-section's axis moved, along the parent's direction to
+/// the eye, into the middle of its cut faces' depth as `placed` shows them
+/// (mitcad#3892): it then turns about its own middle onto its line, not
+/// about the plane through the model's origin. Its plane and its line on
+/// the parent stay. The outline's when it has no cut faces (a surface
+/// body); nothing when it shows nothing.
+fn centre_revolved(sheet: &mut DrawingSheet, id: u32, placed: &PlacedView) {
+    let Some(parent) = sheet.view(id).and_then(|v| v.kind.parent()) else {
+        return;
+    };
+    let Ok((pe, _)) = sheet.axes(parent) else {
+        return;
+    };
+    let (x, y) = (placed.spec.x_axis, placed.spec.y_axis());
+    let (dx, dy) = (dot(x, pe), dot(y, pe));
+    let mut points: Vec<P2> = placed
+        .projection
+        .cuts
+        .iter()
+        .flatten()
+        .flatten()
+        .copied()
+        .collect();
+    if points.is_empty() && !placed.bounds.is_empty() {
+        let b = &placed.bounds;
+        points = vec![b.min, b.max, [b.min[0], b.max[1]], [b.max[0], b.min[1]]];
+    }
+    let depths = points.iter().map(|p| p[0] * dx + p[1] * dy);
+    let (low, high) = depths.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), d| {
+        (l.min(d), h.max(d))
+    });
+    if !(low.is_finite() && high.is_finite()) {
+        return;
+    }
+    let middle = (low + high) / 2.0;
+    let Some(i) = sheet.view_index(id) else {
+        return;
+    };
+    if let ViewKind::Section { origin, .. } = &mut sheet.views[i].kind {
+        let shift = middle - dot(*origin, pe);
+        *origin = std::array::from_fn(|k| origin[k] + shift * pe[k]);
     }
 }
 
@@ -1893,6 +1984,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if let Some(shown) = c.drag_box {
                     changed.defaults.drag_box = shown;
                 }
+                // Its Decimal Separator (mitcad#4118): every number it
+                // writes follows.
+                if let Some(separator) = c.decimal_separator {
+                    changed.defaults.decimal_separator = separator;
+                }
                 let label = if c.changes_defaults() {
                     format!("Edit {}", old.name)
                 } else {
@@ -2037,6 +2133,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         || c.hatch.is_some()
                         || c.flip
                         || c.bounded.is_some()
+                        || c.section_type.is_some()
+                        || c.placement.is_some()
                         || c.center.is_some()
                         || c.radius.is_some()
                         || c.breaks.is_some()
@@ -2089,6 +2187,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.hatch.is_some()
                     || c.flip
                     || c.bounded.is_some()
+                    || c.section_type.is_some()
+                    || c.placement.is_some()
                     || c.center.is_some()
                     || c.radius.is_some()
                     || c.breaks.is_some()
@@ -2749,9 +2849,13 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // The threads of its bodies by convention, before a
                 // detail's circle or a break cuts the lines; a Flat
                 // Pattern's blank has none drawn.
+                // A cross-section (mitcad#3892) draws what lies in its plane
+                // alone: no thread conventions, trails, weld beads or
+                // shading over it.
+                let cross = spec.section.is_some_and(|plane| plane.cross_section);
                 let folded: Vec<Shown> = shown.iter().filter(|s| !s.flat).cloned().collect();
                 let placed = super::drawing::placed_threads(&threads, &folded);
-                if !placed.is_empty() {
+                if !placed.is_empty() && !cross {
                     projection = Arc::new(mitcad_model_drawing::convention::with_threads(
                         &projection,
                         &spec,
@@ -2760,7 +2864,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 }
                 // An explode's trail lines (mitcad#2113): thin phantom
                 // lines, before a detail's circle or a break cuts them.
-                if !trails.is_empty() {
+                if !trails.is_empty() && !cross {
                     projection = Arc::new(with_trails(&projection, &spec, &trails));
                 }
                 // Its local sections' boundaries (mitcad#3589): thin lines
@@ -2773,7 +2877,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // the parts hide them, before a detail's circle or a break
                 // cuts the lines.
                 let beads = super::drawing_weld_beads::placed_beads(self, &folded);
-                if !beads.is_empty() {
+                if !beads.is_empty() && !cross {
                     projection = Arc::new(super::drawing_weld_beads::with_beads(
                         self,
                         &projection,
@@ -2806,7 +2910,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         (n.at[0] - center[0]).hypot(n.at[1] - center[1]) <= *radius
                     });
                 }
-                let mut shading = if style.shaded {
+                let mut shading = if style.shaded && !cross {
                     Some(self.shaded(&shown, &spec)?)
                 } else {
                     None
@@ -2886,7 +2990,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         projection: shown_projection,
                         map,
                         bounds,
-                        label: sheet.label(view.id),
+                        // A detail's scale with the drawing's decimal
+                        // separator (mitcad#4118).
+                        label: sheet.label_in(view.id, drawing.defaults.decimal_separator),
                         label_offset: view.label_offset.unwrap_or([0.0, 0.0]),
                         hatch,
                         shading: shading_shown,
@@ -2954,13 +3060,14 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
     ) -> Result<SheetDrawn, ApiError> {
         let mut phases = Phases::new(|| format!("draw sheet {si} of {}", drawing.name));
         let sheet = &drawing.sheets[si];
-        // In its drawing's standard (mitcad#2047).
+        // In its drawing's standard (mitcad#2047), with its decimal
+        // separator (mitcad#4118).
         let units = match &sheet.units {
             Some(symbol) => Units::by_symbol(symbol)
                 .ok_or_else(|| ApiError(format!("unknown length unit “{symbol}”")))?,
             None => Units::of(self.parameters().context().default_length_unit),
         }
-        .under(drawing.defaults.standard);
+        .for_drawing(&drawing.defaults);
         let mut evaluated = self.evaluate_views(drawing, si);
         phases.mark("views");
         let mut warnings: Vec<String> = evaluated
@@ -3002,6 +3109,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         let mut details = Vec::new();
         for view in sheet.views.iter().filter(|v| !v.hidden) {
             match &view.kind {
+                // A revolved cross-section lies on its line: the line is
+                // not marked (mitcad#3892).
+                ViewKind::Section { .. } if view.kind.is_revolved() => {}
                 ViewKind::Section {
                     parent,
                     origin,
@@ -3016,6 +3126,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         origin: *origin,
                         normal: *normal,
                         bound: None,
+                        cross_section: false,
                     };
                     // A line of more than one leg (mitcad#3954): through its
                     // corners, an angled one's arrow at its end square to
@@ -3563,6 +3674,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             "letter_gap": drawing.defaults.letter_gap,
             "sections_along_line": drawing.defaults.sections_along_line,
             "drag_box": drawing.defaults.drag_box,
+            // Its Decimal Separator (mitcad#4118): `point` or `comma`.
+            "decimal_separator": drawing.defaults.decimal_separator,
         });
         if missed {
             let mut answer = answer;
@@ -3939,6 +4052,16 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         hatch: c.hatch.unwrap_or(true),
                         bounded: c.bounded.unwrap_or(old.defaults.sections_along_line),
                         path,
+                        // Revolved: a cross-section when its type is left
+                        // out (mitcad#3892).
+                        section_type: c.section_type.unwrap_or(
+                            if c.placement == Some(SectionPlacement::Revolved) {
+                                SectionType::CrossSection
+                            } else {
+                                SectionType::View
+                            },
+                        ),
+                        placement: c.placement.unwrap_or_default(),
                     },
                     None,
                 )
@@ -4046,37 +4169,47 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             // rejects the command.
             let placed = self.placed_view(&changed, si, id);
             self.drawing_stop()?;
-            let b = placed?.bounds;
+            let placed = placed?;
+            let b = placed.bounds;
             phases.mark("project");
             if b.is_empty() {
                 return Err(ApiError(format!("view {id} would show nothing")));
             }
-            let sheet = &mut changed.sheets[si];
-            if fit_later {
-                let fit = fitting_scale(sheet, &b);
-                sheet.views.last_mut().expect("added").scale = Some(fit);
-            }
-            let s = sheet.scale(id);
-            let size = [b.width() * s, b.height() * s];
-            let target = match middle {
-                Some(m) => match away {
-                    Some(d) => clear(m, size, d, true),
-                    None => m,
-                },
-                None => {
-                    let (target, d) = self.beside_parent(&changed, si, id, size)?;
-                    clear(target, size, d, false)
+            // A revolved cross-section (mitcad#3892) is turned about the
+            // middle of its cut faces; `align` below puts it on its line.
+            let revolved = changed.sheets[si]
+                .view(id)
+                .is_some_and(|v| v.kind.is_revolved());
+            if revolved {
+                centre_revolved(&mut changed.sheets[si], id, &placed);
+            } else {
+                let sheet = &mut changed.sheets[si];
+                if fit_later {
+                    let fit = fitting_scale(sheet, &b);
+                    sheet.views.last_mut().expect("added").scale = Some(fit);
                 }
-            };
-            // The box's middle at the target: place + s * (centre - anchor).
-            let sheet = &mut changed.sheets[si];
-            let anchor = sheet.anchor(id);
-            let center = b.center();
-            let view = sheet.views.last_mut().expect("added");
-            view.place = [
-                target[0] - s * (center[0] - anchor[0]),
-                target[1] - s * (center[1] - anchor[1]),
-            ];
+                let s = sheet.scale(id);
+                let size = [b.width() * s, b.height() * s];
+                let target = match middle {
+                    Some(m) => match away {
+                        Some(d) => clear(m, size, d, true),
+                        None => m,
+                    },
+                    None => {
+                        let (target, d) = self.beside_parent(&changed, si, id, size)?;
+                        clear(target, size, d, false)
+                    }
+                };
+                // The box's middle at the target: place + s * (centre - anchor).
+                let sheet = &mut changed.sheets[si];
+                let anchor = sheet.anchor(id);
+                let center = b.center();
+                let view = sheet.views.last_mut().expect("added");
+                view.place = [
+                    target[0] - s * (center[0] - anchor[0]),
+                    target[1] - s * (center[1] - anchor[1]),
+                ];
+            }
         }
         phases.mark("place");
         align(&mut changed.sheets[si]);
@@ -4450,7 +4583,29 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                     hatch,
                     bounded,
                     path,
+                    section_type,
+                    placement,
                 } => {
+                    // A section view or a cross-section, removed or
+                    // revolved (mitcad#3892): a section view is removed,
+                    // a revolved section a cross-section.
+                    if let Some(t) = c.section_type {
+                        *section_type = t;
+                        if t == SectionType::View && c.placement.is_none() {
+                            *placement = SectionPlacement::Removed;
+                        }
+                    }
+                    if let Some(p) = c.placement {
+                        if p == SectionPlacement::Revolved && parent.is_none() {
+                            return Err(ApiError(format!(
+                                "view {id} has no line on a parent view to revolve onto"
+                            )));
+                        }
+                        *placement = p;
+                        if p == SectionPlacement::Revolved && c.section_type.is_none() {
+                            *section_type = SectionType::CrossSection;
+                        }
+                    }
                     // Its cutting line drawn again on its parent
                     // (mitcad#3954): the same view, so that its details and
                     // annotations stay with it (a pick that is gone is
@@ -4580,6 +4735,11 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 && !matches!(view.kind, ViewKind::Section { .. })
             {
                 return Err(wrong("section line"));
+            }
+            if (c.section_type.is_some() || c.placement.is_some())
+                && !matches!(view.kind, ViewKind::Section { .. })
+            {
+                return Err(wrong("section type"));
             }
             if (c.center.is_some() || c.radius.is_some())
                 && !matches!(view.kind, ViewKind::Detail { .. })
@@ -4839,6 +4999,38 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             sheet.views[i].scale = Some(s);
             align(sheet);
         }
+        // A section made a revolved cross-section turns about the middle
+        // of its cut faces, and one made removed again goes beside its
+        // parent (mitcad#3892); so does a revolved one whose line is drawn
+        // again (mitcad#3954).
+        let revolved = |d: &Drawing| d.sheets[si].view(id).is_some_and(|v| v.kind.is_revolved());
+        let (was_revolved, now_revolved) = (revolved(&old), revolved(&changed));
+        if now_revolved && (!was_revolved || c.flip || c.bounded.is_some() || c.line.is_some()) {
+            let placed = self.placed_view(&changed, si, id);
+            self.drawing_stop()?;
+            centre_revolved(&mut changed.sheets[si], id, &placed?);
+        } else if was_revolved && !now_revolved {
+            let placed = self.placed_view(&changed, si, id);
+            self.drawing_stop()?;
+            let b = placed?.bounds;
+            if !b.is_empty() {
+                let s = changed.sheets[si].scale(id);
+                let size = [b.width() * s, b.height() * s];
+                let (target, _) = self.beside_parent(&changed, si, id, size)?;
+                let sheet = &mut changed.sheets[si];
+                let anchor = sheet.anchor(id);
+                let center = b.center();
+                let i = sheet.view_index(id).expect("found");
+                sheet.views[i].place = [
+                    target[0] - s * (center[0] - anchor[0]),
+                    target[1] - s * (center[1] - anchor[1]),
+                ];
+                align(sheet);
+            }
+        }
+        // Every revolved cross-section on its line, whatever moved, turned
+        // or was scaled (mitcad#3892).
+        place_revolved(&mut changed.sheets[si]);
         // Hidden or shown again, nothing else changed (mitcad#2620).
         let only_hidden = c.hidden.is_some() && {
             let mut back = changed.clone();
@@ -5362,6 +5554,8 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
             span,
             bounded,
             path,
+            section_type,
+            placement,
             ..
         } => {
             value["letter"] = json!(letter);
@@ -5372,6 +5566,10 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
             // Its cutting line's kind (mitcad#3954): straight, offset or
             // angled.
             value["cut"] = json!(path.as_ref().map_or("straight", |p| p.kind.key()));
+            // A section view or a cross-section, removed or revolved
+            // (mitcad#3892).
+            value["section_type"] = json!(section_type.key());
+            value["placement"] = json!(placement.key());
         }
         ViewKind::Detail {
             letter,

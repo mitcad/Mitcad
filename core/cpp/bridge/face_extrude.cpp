@@ -43,6 +43,11 @@ std::shared_ptr<geometry::Shape> extrude_face(rust::Str feature, const geometry:
   }
   spec.taper1 = extrusion.taper1;
   spec.taper2 = extrusion.taper2;
+  // Each side's walls leaned one by one (Taper Edges, mitcad#3910).
+  spec.walls1 = wall_tapers(extrusion.walls1_selected, extrusion.wall_faces1, extrusion.wall_tapers1);
+  spec.walls2 = wall_tapers(extrusion.walls2_selected, extrusion.wall_faces2, extrusion.wall_tapers2);
+  // A profile offset (mitcad#3903).
+  spec.profile_offset = extrusion.profile_offset;
   return geometry::extrude_face(body, spec);
 }
 

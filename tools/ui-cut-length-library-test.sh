@@ -83,7 +83,7 @@ ui_step "fit (F6)"                         ui_key F6
 echo "--- 1. Insert from Library: the profile's length an option"
 ui_mark
 ui_step "Insert from Library"              ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "search the profile"               xdotool type --delay 40 "Profile 20x20 cut test"
 ui_expect_new "Library search 'Profile 20x20 cut test': 1 components" "the search finds it"
 ui_expect_new "Library browser selected mitcad-parts/p20x20-cut-test: version v1.0.0 (" "the profile selected"
@@ -119,7 +119,7 @@ ui_focus_main
 echo "--- 3. The rail: a stock length sets its length"
 ui_mark
 ui_step "Insert from Library"              ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "search the rail"                  xdotool type --delay 40 "Rail cut test"
 ui_expect_new "Library search 'Rail cut test': 1 components" "the search finds the rail"
 ui_expect_new "Library browser selected mitcad-parts/rail-cut-test: version v1.0.0 (" "the rail selected"
@@ -140,7 +140,7 @@ expect_volume_new "New body [^(]* ([^)]*): volume \([0-9.]*\) mm3" 108000 "the r
 echo "--- 4. A board of sizes: L beside its closed rows"
 ui_mark
 ui_step "Insert from Library"              ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "search the board"                 xdotool type --delay 40 "Board cut test"
 ui_expect_new "Library search 'Board cut test': 1 components" "the search finds the board"
 ui_expect_new "Library browser selected mitcad-parts/board-cut-test: version v1.0.0 (" "the board selected"

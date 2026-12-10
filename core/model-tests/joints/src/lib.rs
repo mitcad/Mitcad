@@ -109,3 +109,26 @@ mod slide_direction_3856_tests;
 // root on a component inside a linked design placed twice, and on a linked
 // block (mitcad#3763).
 mod constraint_moved_off_linked_3763_tests;
+// Systems on mount frames, and grid boards placed edge to edge by Place
+// Component's click on a board's edge (mitcad#3997).
+mod mount_system_3997_tests;
+// Joints, constraints and the holder question on parts of a linked design
+// placed rigid or Flexible, and Pose Component's pointer to Flexible
+// (mitcad#4005).
+mod linked_flexible_holder_4005_tests;
+// A later constraint set keeps the rows a Move moved off where the Move put
+// them (mitcad#4006).
+mod moved_off_later_solve_4006_tests;
+// A rigid group of the root on the free parts of a Flexible placement of a
+// linked design, for that placement alone; DOF and drag with it (mitcad#4009).
+mod rigid_group_flexible_parts_4009_tests;
+// A rigid group of the root across levels: a free part of a Flexible linked
+// placement with a component of the root, or parts of two placements; DOF,
+// drag and Move to Component with it (mitcad#4012).
+mod rigid_group_across_levels_4012_tests;
+// Drags toward the pointer's ray: the grabbed point where the joints let it
+// lie nearest the ray (mitcad#4053).
+mod pointer_ray_drag_4053_tests;
+// Rigid groups across levels act as one: Move features carry their levels, and
+// the holder question counts them by whole paths (mitcad#4036).
+mod rigid_group_across_levels_4036_tests;

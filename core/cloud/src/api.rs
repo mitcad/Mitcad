@@ -225,6 +225,8 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         // The community's gallery and the fork (mitcad#2335).
         "community" | "publications" | "community_projects" | "publication"
         | "publication_file" | "publication_fork" => crate::community::command(name, command),
+        // A draft's thumbnail: its project's own picture (mitcad#3997).
+        "project_picture" => crate::community::command(name, command),
         // The spaces and reorganizing in them (mitcad#2336).
         "spaces" | "resource_rename" | "resource_move" | "folder_create" | "resource_delete"
         | "resource_private" | "resource_tags" | "tags_suggest" | "resource_restore" => {

@@ -376,6 +376,180 @@ fn items_after_the_file_marker_come_in_as_features_after_the_marker() {
 }
 
 #[test]
+fn a_rolled_back_fillet_without_history_finds_its_edge_by_its_stored_curve() {
+    // (mitcad#3987) A design that keeps no history states: the decoder
+    // finds the edge of a fillet after the file's marker in no state, so
+    // the input has no middle or length, only the curve it stores.
+    let block_items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(block_items.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let (a, b) = shapes(&reference)[0].edges[0].clone();
+    let p = edge_point(&a, &b);
+    // The mock's edge: 1 mm long along X about its point (cm stored).
+    let line = json!({"type": "Line3D",
+        "startPoint": [(p[0] - 0.5) / 10.0, p[1] / 10.0, p[2] / 10.0],
+        "endPoint": [(p[0] + 0.5) / 10.0, p[1] / 10.0, p[2] / 10.0]});
+    let entities = json!([[{"tag": "3", "kind": 0, "ops": [301]}],
+                          [{"tag": "4", "kind": 0, "ops": [301]}]]);
+    let import = |curves: Value| {
+        let edge = json!({"kind": "edge", "_f3d": {"object_id": 77, "recipe": "edge",
+            "entities": entities,
+            "found": "suppressed in the file: no ASM history of its component holds a state before it",
+            "curves": curves}});
+        let set = json!({"_type": "ConstantRadiusFilletEdgeSet",
+            "radius": param("d5", "2 mm", 0.2, "mm"), "isTangentChain": false,
+            "continuity": "TangentSurfaceContinuityType", "edges": [edge]});
+        let fillet = json!({"index": 2, "name": "Fillet1", "objectType": "FilletFeature",
+            "isRolledBack": true,
+            "detail": {"isRollingBallCorner": true, "edgeSets": [set]}});
+        let mut items = block_items.clone();
+        items.push(fillet);
+        let mut doc = Document::new(TestKernel {
+            edge_points: true,
+            ..TestKernel::default()
+        });
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report)
+    };
+    // With the stored curve: the fillet with its definition, after the
+    // marker, its edge read.
+    let (doc, report) = import(json!([line]));
+    let text = report.text();
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(item.verified, None, "{text}");
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read), "{text}");
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.starts_with(ROLLED_BACK_UNCHECKED)),
+        "{text}"
+    );
+    assert_eq!(
+        report.suppressed,
+        SuppressedReport {
+            rolled_back_as_features: 1,
+            ..SuppressedReport::default()
+        },
+        "{text}"
+    );
+    let entry = timeline_item(&doc, "Fillet1");
+    assert_eq!(entry["type"], "fillet", "{entry}");
+    assert_eq!(entry["status"], "rolled_back", "{entry}");
+    assert_eq!(doc.marker(), 2, "{text}");
+    // Without it the decoder's failure stays the reason of a placeholder.
+    let (doc, report) = import(json!([]));
+    let text = report.text();
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Skipped, "{text}");
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.contains("edge set 0, input 0: decoder_unresolved")),
+        "{text}"
+    );
+    assert_eq!(timeline_item(&doc, "Fillet1")["type"], "placeholder");
+}
+
+#[test]
+fn a_rolled_back_fillet_without_history_finds_its_edge_by_its_side_faces() {
+    // (mitcad#3998) A design without history states whose sketch was
+    // edited after the fillet was last computed: the curve the fillet's
+    // input stores lies where the body has no edge any more. Its two faces
+    // are named by tags of the extrusion's operation 301, which the
+    // extrusion's side face names give as the faces swept from the
+    // sketch's c0 and c1.
+    let import = |names: bool| {
+        let mut extrusion = extrude(1, 0, "NewBodyFeatureOperation", "d2");
+        if names {
+            extrusion["_f3d"]["ops"] = json!([301]);
+            extrusion["detail"]["_f3d_side_faces"] = json!([
+                {"tag": "3", "id": "c0", "sketch_timeline_index": 0},
+                {"tag": "4", "id": "c1", "sketch_timeline_index": 0},
+                {"tag": "5", "id": "c2", "sketch_timeline_index": 0},
+                {"tag": "6", "id": "c3", "sketch_timeline_index": 0}
+            ]);
+        }
+        // The edge as it was: 1 mm along X, far from the block (cm).
+        let line = json!({"type": "Line3D", "startPoint": [10.0, 10.0, 10.0],
+                          "endPoint": [10.1, 10.0, 10.0]});
+        let edge = json!({"kind": "edge", "_f3d": {"object_id": 77, "recipe": "edge",
+            "entities": [[{"tag": "3", "kind": 0, "ops": [301]}],
+                         [{"tag": "4", "kind": 0, "ops": [301]}]],
+            "found": "suppressed in the file: no ASM history of its component holds a state before it",
+            "producer": 1, "body_index": 0,
+            "curves": [line]}});
+        let set = json!({"_type": "ConstantRadiusFilletEdgeSet",
+            "radius": param("d5", "2 mm", 0.2, "mm"), "isTangentChain": false,
+            "continuity": "TangentSurfaceContinuityType", "edges": [edge]});
+        let fillet = json!({"index": 2, "name": "Fillet1", "objectType": "FilletFeature",
+            "isRolledBack": true,
+            "detail": {"isRollingBallCorner": true, "edgeSets": [set]}});
+        let items = vec![rectangle_sketch(0), extrusion, fillet];
+        let mut doc = Document::new(TestKernel {
+            edge_points: true,
+            ..TestKernel::default()
+        });
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report)
+    };
+    // By the names: the edge between the side faces of c0 and c1 (the
+    // sketch's c5 and c6 in MitCad), read, after the marker.
+    let (doc, report) = import(true);
+    let text = report.text();
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read), "{text}");
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.starts_with(ROLLED_BACK_UNCHECKED)),
+        "{text}"
+    );
+    let entry = timeline_item(&doc, "Fillet1");
+    assert_eq!(entry["type"], "fillet", "{entry}");
+    assert_eq!(entry["status"], "rolled_back", "{entry}");
+    let query = json!({"query": "feature", "uid": "F3"}).to_string();
+    let answer: Value = serde_json::from_str(&doc.query(&query).unwrap()).unwrap();
+    assert_eq!(
+        answer["def"]["sets"][0]["edges"],
+        json!(["E{F2:side(c5[c8,c6])|F2:side(c6[c5,c7])}"]),
+        "{answer}"
+    );
+    // Without the names only the stored curve is left, and the replay has
+    // no edge there.
+    let (doc, report) = import(false);
+    let text = report.text();
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Skipped, "{text}");
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.contains("edge set 0, input 0: missing_in_replay")),
+        "{text}"
+    );
+    assert_eq!(timeline_item(&doc, "Fillet1")["type"], "placeholder");
+}
+
+#[test]
 fn a_rolled_back_item_before_an_item_that_is_not_comes_in_as_before() {
     // (A component inserted from another design comes after the root's last
     // item, which is not rolled back: no marker.)
@@ -395,4 +569,120 @@ fn a_rolled_back_item_before_an_item_that_is_not_comes_in_as_before() {
     let text = report.text();
     assert_eq!(report.suppressed, SuppressedReport::default(), "{text}");
     assert_eq!(doc.marker(), doc.features().count(), "{text}");
+}
+
+#[test]
+fn a_rolled_back_fillet_whose_stored_curve_is_stale_finds_its_edge_by_its_names() {
+    // (mitcad#4003) A design without history states whose fillets after
+    // the marker store the curves they had when last computed: one of them
+    // no longer lies on the body (the design was edited before the marker
+    // afterwards). Its names are read against the replay: the other
+    // fillets' curves pair the block's faces with the file's names.
+    let block_items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(block_items.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference)[0].clone();
+    let role = |r: &str| block.faces.iter().find(|f| f.role == r).unwrap().clone();
+    let (start, end) = (role("start"), role("end"));
+    // The sides in their order round the profile.
+    let sides: Vec<mitcad_model::FaceName> = block
+        .faces
+        .iter()
+        .filter(|f| f.role == "side")
+        .cloned()
+        .collect();
+    assert_eq!(sides.len(), 4);
+    // The mock's edge between two faces: 1 mm long along X about its point
+    // (cm stored).
+    let line = |a: &mitcad_model::FaceName, b: &mitcad_model::FaceName| {
+        let p = edge_point(a, b);
+        json!({"type": "Line3D",
+            "startPoint": [(p[0] - 0.5) / 10.0, p[1] / 10.0, p[2] / 10.0],
+            "endPoint": [(p[0] + 0.5) / 10.0, p[1] / 10.0, p[2] / 10.0]})
+    };
+    // A curve nowhere on the block.
+    let stale = json!({"type": "Line3D", "startPoint": [100.0, 100.0, 100.0],
+        "endPoint": [100.1, 100.0, 100.0]});
+    // The file's names of the block's faces: start 1, end 2, the sides 3 to 6.
+    let fillet = |index: i64, n: u32, tags: [&str; 2], curve: Value| {
+        let entities = json!([[{"tag": tags[0], "kind": 0, "ops": [301]}],
+                              [{"tag": tags[1], "kind": 0, "ops": [301]}]]);
+        let edge = json!({"kind": "edge", "_f3d": {"object_id": 70 + index, "recipe": "edge",
+            "entities": entities,
+            "found": "suppressed in the file: no ASM history of its component holds a state before it",
+            "curves": [curve]}});
+        let set = json!({"_type": "ConstantRadiusFilletEdgeSet",
+            "radius": param(&format!("d{}", 4 + index), "2 mm", 0.2, "mm"),
+            "isTangentChain": false,
+            "continuity": "TangentSurfaceContinuityType", "edges": [edge]});
+        json!({"index": index, "name": format!("Fillet{n}"), "objectType": "FilletFeature",
+            "isRolledBack": true,
+            "detail": {"isRollingBallCorner": true, "edgeSets": [set]}})
+    };
+    let import = |with_caps: bool| {
+        let mut items = block_items.clone();
+        items.push(fillet(2, 1, ["3", "4"], line(&sides[0], &sides[1])));
+        // The stale one: between the sides 5 and 6.
+        items.push(fillet(3, 2, ["5", "6"], stale.clone()));
+        items.push(fillet(4, 3, ["4", "5"], line(&sides[1], &sides[2])));
+        if with_caps {
+            items.push(fillet(5, 4, ["1", "3"], line(&start, &sides[0])));
+            items.push(fillet(6, 5, ["2", "3"], line(&end, &sides[0])));
+        }
+        let mut doc = Document::new(TestKernel {
+            edge_points: true,
+            ..TestKernel::default()
+        });
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report)
+    };
+    // 3 is the side both of its pairs share, 4 and 5 follow, 1 and 2 are
+    // the caps: 6 is the one face of the extrusion left next to 5.
+    let (doc, report) = import(true);
+    let text = report.text();
+    let item = &report.items[3];
+    assert_eq!(item.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read), "{text}");
+    let entry = doc.features().find(|f| f.name == "Fillet2").unwrap();
+    let mitcad_model::FeatureDef::Fillet(def) = &entry.def else {
+        panic!("Fillet2 is no fillet: {text}");
+    };
+    assert_eq!(
+        def.sets[0].edges,
+        vec![mitcad_model::EdgeName::new(
+            sides[2].clone(),
+            sides[3].clone()
+        )],
+        "{text}"
+    );
+    assert_eq!(timeline_item(&doc, "Fillet2")["status"], "rolled_back");
+    for k in [2, 4, 5, 6] {
+        assert_eq!(report.items[k].outcome, Outcome::Parametric, "{text}");
+    }
+    // Without the caps' pairs, 6 may be a cap or the next side: the stale
+    // fillet stays a placeholder with its reason.
+    let (doc, report) = import(false);
+    let text = report.text();
+    let item = &report.items[3];
+    assert_eq!(item.outcome, Outcome::Skipped, "{text}");
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.contains("edge set 0, input 0: missing_in_replay")),
+        "{text}"
+    );
+    assert_eq!(timeline_item(&doc, "Fillet2")["type"], "placeholder");
 }

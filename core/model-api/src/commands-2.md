@@ -1475,20 +1475,19 @@ with `error` (`class`, `message`, `detail`, as the remote commands') and
 
 | Command | Fields | Result |
 |---|---|---|
-| `library_fetch` | `url` (https, ssh, a file:// URL or a folder; never with credentials), `use_git` (default false, mitcad#1224: every address through the installed git program; off, https:// and http:// are fetched without git, folders and file:// with git, and an SSH address is `unsupported`, "needs the installed git program") | `kind` (`library`, `index`), `id`, `name`, `url`, `dir`, `cloned`, `head`, `versions`, `problems` (`errors`, `warnings`), `transport` (`built_in` or `git`), `error`, `log`: a bare clone into the cache (as `git clone --bare` makes it), or new branches and tags fetched into it; a repository that is neither, or larger than 200 MB, is refused and leaves nothing. An update that would make the clone larger than 200 MB is `too_large` and is not taken: its references (fetched to `refs/incoming/` first) and new object files are removed, the versions fetched before stay (mitcad#938) |
-| `library_list` | | `root`, `libraries`: `dir`, `url`, `kind`, `versions`, and a library's `id`, `name`, `description`, `license`, `authors`, `components` (count), `problems`, an index's `name`, `entries` |
-| `library_show` | `url` or `id`, `rev` (default: the newest version) | `dir`, `url`, `rev`, `labels`, `versions`; a library's `manifest`, `problems` and `components` (`id`, `name`, `path`, `category` (its home category), `categories` (every one, the home first), `groups` (per category `{"category", "path", "order"}`: the group's names from the top and each name's place in the manifest's list, [Groups](../../../docs/libraries.md#groups), mitcad#527), `standard`, `description`, `keywords`, `license`, `license_note`, `preview`, `designation`, `supplier`, `part_number`, `supplier_url`, `build` (as the manifest has it, or null), `mounts` (likewise, mitcad#525), `configurations`: `selectors`, `selector_values`, `default`, `rows` with `name`, `select` and, when the row has them, its own `part_number`, `supplier_url` and `designation`); an index's `name`, `description`, `entries` |
-| `library_search` | `text` (words that must all match name, id, standard, description, categories, keywords, supplier, part number, the library), `role` and `system` (BUILD parts only, [BUILD parts](../../../docs/libraries.md#build-components): the role, and the slot system as `{"type", "slot", "grid"}` or text `B/8/30`, a series left out matching any; a linear part's `kind` and `size`), `supplier` (the same, without case), `part_number` (the component's or a row's own, without case), `licenses` (SPDX ids an item may have; left out: any), `unlicensed` (default false: items without a licence are hidden), `category` (any of a component's categories), `libraries` (ids or URLs) | `components` (of fetched libraries at their newest versions: as `library_show`'s with `library`, `library_name`, `url`, `rev`, `version`, `authors`), `libraries` (index entries with `index`, `index_url`, `fetched`, `license_note`), `hidden` (left out for their licence) |
+| `library_fetch` | `url` (https, ssh, a file:// URL or a folder; never with credentials), `use_git` (default false, mitcad#1224: every address through the installed git program; off, https:// and http:// are fetched without git, folders and file:// with git, and an SSH address is `unsupported`, "needs the installed git program") | `kind` (`library`, `tutorials`), `id`, `name`, `url`, `dir`, `cloned`, `head`, `versions`, `problems` (`errors`, `warnings`), `transport` (`built_in` or `git`), `error`, `log`: a bare clone into the cache (as `git clone --bare` makes it), or new branches and tags fetched into it; a repository that is neither, or larger than 200 MB, is refused and leaves nothing (a git community index, `mitcad-index.json`, is refused as `not_a_project` since mitcad#4070: MitCad Cloud's Community library took its place). An update that would make the clone larger than 200 MB is `too_large` and is not taken: its references (fetched to `refs/incoming/` first) and new object files are removed, the versions fetched before stay (mitcad#938) |
+| `library_list` | | `root`, `libraries`: `dir`, `url`, `kind`, `versions`, and a library's `id`, `name`, `description`, `license`, `authors`, `components` (count), `problems`; a clone that is no library or tutorials repository (an old community index's) has `kind` `unknown` |
+| `library_show` | `url` or `id`, `rev` (default: the newest version) | `dir`, `url`, `rev`, `labels`, `versions`; a library's `manifest`, `problems` and `components` (`id`, `name`, `path`, `category` (its home category), `categories` (every one, the home first), `groups` (per category `{"category", "path", "order"}`: the group's names from the top and each name's place in the manifest's list, [Groups](../../../docs/libraries.md#groups), mitcad#527), `standard`, `description`, `keywords`, `license`, `license_note`, `preview`, `designation`, `supplier`, `part_number`, `supplier_url`, `build` (as the manifest has it, or null), `mounts` (likewise, mitcad#525), `configurations`: `selectors`, `selector_values`, `default`, `rows` with `name`, `select` and, when the row has them, its own `part_number`, `supplier_url` and `designation`) |
+| `library_search` | `text` (words that must all match name, id, standard, description, categories, keywords, supplier, part number, the library), `role` and `system` (BUILD parts only, [BUILD parts](../../../docs/libraries.md#build-components): the role, and the slot system as `{"type", "slot", "grid"}` or text `B/8/30`, a series left out matching any; a linear part's `kind` and `size`), `supplier` (the same, without case), `part_number` (the component's or a row's own, without case), `licenses` (SPDX ids an item may have; left out: any), `unlicensed` (default false: items without a licence are hidden), `category` (any of a component's categories), `libraries` (ids or URLs) | `components` (of fetched libraries at their newest versions: as `library_show`'s with `library`, `library_name`, `url`, `rev`, `version`, `authors`), `hidden` (left out for their licence), `left_out`, `clones`. No `libraries` since mitcad#4070 (the community index's entries are gone) |
 | `library_preview` | `url` or `id`, `rev`, `component`, `config` (a row: its own preview when it has one, `row_previews`, mitcad#484) | `png` (base64) or null |
 | `library_diff` | `id`, `url`, `from`, `to`, `parts` ([{`component`, `config`}]) | `from`, `to` (commits), `from_labels`, `to_labels`, `library` (licence and version changes), `parts`: `changed`, `missing` (the component or row is not in `to`), `lines` (the row's value changes), `text`, `design` (the comparison of the design without its table) |
 | `library_check` | `dir` (a library folder) | `id`, `components`, `ok`, `errors`, `warnings`: the manifest, the files it names (there, no symbolic links, designs that open and link no other files, PNG previews of at most 512 KB), a licence file; for BUILD parts the block's rules ([BUILD parts](../../../docs/libraries.md#build-components)), the design's parameters and `mount:<name>` joint origins, a profile's layout, and library references that resolve (in the folder, else in the fetched libraries; one not fetched is a warning); a component's `mounts` against its rules and the design's mount frames ([Mount frames](../../../docs/libraries.md#mount-frames)) |
 | `library_init` | `dir`, `id`, `name`, `description`, `license`, `authors`, `homepage` | `dir`, `id`, `written`: the manifest, a `LICENSE` note naming the licence, a README, and a MitCad project with a git repository (no version yet) |
 | `library_add` | `dir`, `text` (a single-file design), `id`, `name`, `category` (an id, or a list of them, the first its home; `categories` adds more), `category_name` and `category_parent` (a new home category's name, which may be a path, `Wood/Boards`, and its parent's id; the other new categories are named by their ids), `standard`, `description`, `keywords`, `license`, `designation`, `preview` (a PNG, base64), `path` (default `<category>/<id>.mitcad`), `supplier`, `part_number`, `supplier_url`, `build` (left out: those of the component it replaces), `mounts` (left out: the design's mount frames for a part without `build`, [Mount frames](#mount-frames)) | `component`, `written`, `errors`, `warnings` (a check of the folder); a component of the same id is replaced |
-| `index_entry` | `dir`, `url` (where the library is published), `rev` (default HEAD) | `path` (`libraries/<id>.json`), `rev`, `labels`, `entry`, `text` |
-| `licenses` | | `licenses`: the SPDX ids a community index accepts with a `note` for users |
+| `licenses` | | `licenses`: the SPDX ids MitCad accepts for shared libraries, with a `note` for users |
 | `library_build_candidates` | `junction` (one of the `build_junctions` query's: `kind`, `systems` of its profiles, `space`), or `role` with `system` (for Profile, Panel and Linear Component pickers; a part made for no system fits any) with a linear part's `kind` and `size` (a carriage for a rail's size; a part without a size fits any), `text`, `libraries`, `licenses`, `unlicensed` | `components` (as `library_search`'s, with `build`, `supplier`, `part_number`, `supplier_url`, and its `configurations` as `library_show` gives them, each row with `preview: true` when it has a picture of its own: every row a part of the pickers, mitcad#484) that fit, best first: a connector's `junctions`, `systems` and `space` against the junction's ([BUILD](#build-profile-assemblies)); `refused` (those that nearly fit, one thing wrong, for the picker's dimmed rows: each `{"id", "name", "library", "reason"}`), `hidden`. A connector fits more closely when it names the profiles' series and goes on one junction kind only; a connector with an `envelope` needs that room in the junction's inner corner |
 
-`mitcad-cli library fetch|list|show|search|candidates|diff|init|add|check|index-entry`
+`mitcad-cli library fetch|list|show|search|candidates|diff|init|add|check`
 and `mitcad-cli parts <file>` (the parts list); inserting and updating
 parts are the commands above in a script (`run --open --save`). The
 parts library (`mitcad-parts`, the fastener library `mitcad-fasteners`
@@ -1504,7 +1503,7 @@ server without a git program, plain errors, SSH refused, `use_git`),
 `core/vcs/src/remote/https.rs` (routing, error classes, progress),
 `core/vcs/src/tests/library.rs`
 (libraries made, tagged and fetched from folders and file:// URLs,
-versions, the resolver, comparisons, checks, an index, parts recorded
+versions, the resolver, comparisons, checks, a community index refused, parts recorded
 under a library's old id and address; skipped without git), ctest `cli.library` (`tools/cli/library-test.cmake`: the generator,
 fetch, insert, parts list, diff, update, every fastener size M1.6 to M24
 with the smallest and largest rows inserted; needs git and Python),
@@ -1577,11 +1576,11 @@ A library without them answers as before.
 - **`library_search`**: a component's `standards` and `suppliers` as
   above; `supplier` also finds a component whose rows a supplier sells
   (its id or name), `part_number` a supplier's article number. With
-  `sources` (the enabled sources' URLs), a library an index offers, or a
-  fetched clone of one, is left out when an enabled source has its
-  repository under another id (the same URL, or the source's clone has
-  its newest commit or a version the index reviewed) or when a fetched
-  library's `replaces` names its id; `left_out` lists them (`id`, `url`,
+  `sources` (the enabled sources' URLs), a fetched clone that is no
+  enabled source is left out when an enabled source has its repository
+  under another id (the same URL, or the source's clone has its newest
+  commit), and any fetched library when another fetched library's
+  `replaces` names its id; `left_out` lists them (`id`, `url`,
   `reason`, `text`: `mitcad-fasteners left out: same repository as
   https://github.com/mitcad/parts.git`). Without `sources` every fetched
   library counts as a source.
@@ -1604,7 +1603,7 @@ component's `standard` as before.
 
 Tests: `core/vcs/src/tests/library_rows.rs` (the manifest read and
 checked, `library_show`, `library_configure` with `standard`,
-`library_search` by supplier, the index's library left out),
+`library_search` by supplier, the clone of a source's repository left out),
 `core/model-tests/links/src/library_tests.rs`
 (`library_parts_follow_the_rows_standards_and_list_supplier_parts`,
 `library_parts_without_row_blocks_read_as_before`) and
@@ -10867,9 +10866,11 @@ turns (`on a grid Bin 1x1 turns in quarter turns (0, 90, 180 or 270
 deg)`); its first cell is the one that centres the footprint nearest the
 click, kept within the grid ((0, 0) without a point). The cells another
 foot's joint to the same grid covers (its `shift`, `angle` and footprint)
-are taken: a placement onto one is refused (`the cell (0, 1) of
-Baseplate:1's grid is taken by Bin 2x1:1`; several: `the cells (0, 0)
-and (1, 0) ... are taken by A and B`). A foot whose `pitch` is not the
+are taken: a placement onto one is refused (`the cell (1, 2) of
+Baseplate:1's grid is taken by Bin 2x1:1`; several: `the cells (1, 1)
+and (2, 1) ... are taken by A and B`). The message counts the cells from
+1, as Place Component's card does; the `cell` fields count from 0
+(mitcad#3997). A foot whose `pitch` is not the
 grid's (`Bin 1x1 stands on a grid of 40 × 40 mm; Baseplate:1's grid is 42
 × 42 mm`), a footprint larger than the grid, a part that reaches above a
 grid's `height`, its `offset` (a gap) added (`Bin 2x1x9 is 63 mm tall;
@@ -13866,7 +13867,7 @@ that share an axis share a coordinate of their places at the same scale.
 |---|---|---|
 | `base` | `direction` (`front` (default, from -Y), `back`, `top` (+Z), `bottom`, `left`, `right` (+X), `iso` (front, right, above), `iso_top_left`, `iso_bottom_right`, `iso_bottom_left`; `{"toward_eye", "x_axis"}`; or `{"toward_eye", "up"}`: the application's camera), `subject`, `at` (where its box's middle goes; the sheet's middle, moved right clear of the other views; a view placed for itself is moved on while it overlaps another, then the other way, never out of the sheet's area for views, and stays where it would go, overlapping, when there is no room), `scale` (`"fit"` or left out: the largest ISO 5455 scale at which it takes two fifths of the sheet at most each way) | the subject from that direction |
 | `projected` | `parent`, `side` (`right`, `left`, `above`, `below`, or a corner `above_right`, …; from `at` when left out), `at` (where its box's middle goes; beside its parent, moved away from it clear of the other views, never back past it: with no room that way it stays beside its parent, overlapping) | an orthographic view seen from that side of its parent (third angle) or from the opposite one (first angle); at a corner, the view from that corner (an isometric view of a standard one) |
-| `section` | `parent`, `line` (two sheet points on the parent), `flip` (look the other way), `bounded` (false: the whole plane; true: limited to the line, mitcad#2479), `letter` (the next free: A, B, … without I, O, Q), `hatch` (true), `at` (where its box's middle goes; beside its parent on the side it is seen from in third angle, on the other side in first angle, clear of the other views, moved away from its parent only) | the parent's subject cut by the plane through the line and the parent's direction; what lies on the normal's side (left of the line as drawn, `flip`: right) goes and the view looks at the cut along -normal; the line, its arrows and letters are drawn on the parent |
+| `section` | `parent`, `line` (two sheet points on the parent), `flip` (look the other way), `bounded` (false: the whole plane; true: limited to the line, mitcad#2479), `section_type` (`view`: what lies in the plane and behind it; `cross_section`: only what lies in the plane, mitcad#3892), `placement` (`removed`; `revolved`: a cross-section turned onto its line on the parent, its `at` not used, mitcad#3892), `letter` (the next free: A, B, … without I, O, Q), `hatch` (true), `at` (where its box's middle goes; beside its parent on the side it is seen from in third angle, on the other side in first angle, clear of the other views, moved away from its parent only) | the parent's subject cut by the plane through the line and the parent's direction; what lies on the normal's side (left of the line as drawn, `flip`: right) goes and the view looks at the cut along -normal; the line, its arrows and letters are drawn on the parent |
 | `detail` | `parent`, `center` (a sheet point on the parent), `radius` (sheet millimetres on the parent, 10), `letter`, `at` (where its centre goes; right of its parent, clear of the other views, moved away from its parent only) | what the parent shows inside the circle, projected in the detail's own style as its parent looks (a detail of a section cut by the section's plane), at twice the parent's scale unless given; the circle and its letter are drawn on the parent |
 
 Every view also takes `scale` (`"1:2"`, `"2:1"`, a number; a projected
@@ -14126,7 +14127,10 @@ the projection draws as a visible line first, then the one nearest the
 eye. An arc is where it is (seen end on its range of angles, from the
 side its reach), and a whole circle has no start or end to pick. A round
 face reaches between the circles of its own edges (not those of another
-face on its axis). Whenever the
+face on its axis); one bounded by curves that are no circles reaches
+between the points of all its edges, and a section cuts it along its
+axis in cut lines of its own (mitcad#4047, *A cross hole's cut lines and
+round face on drawings* in `commands.md`). Whenever the
 sheet is drawn each pick is found again by its name
 (`Kernel::edge_geometry`, `Kernel::face_geometry`), so the annotation
 follows the model; one that is gone (its body no longer shown by the
@@ -14139,7 +14143,7 @@ gone`.
 | Command | Fields | Result |
 |---|---|---|
 | `add_drawing_annotation` | `drawing`, `view`, `type` (below), `picks` (picks or sheet points), `along`, `at` (a sheet point: a dimension's line and text there, a leader's text, a symbol), `format`, `tolerance`, `text`, `letter`, `frame`, `finish`, `weld` (a weld symbol's, mitcad#2350), `series`, `terminator` (a datum label's, mitcad#1296); a text note: `"type": "text"`, `sheet` (0), `at`, `text`, `height` (3.5 mm) | `annotation` (its id), `annotations` (all of a series); undo step `Add dimension 3 to Drawing1`, `Add note 4 to Drawing1`, `Add 2 dimensions to Drawing1` |
-| `edit_drawing_annotation` | `drawing`, `annotation`, and what changes: `move` (`[dx, dy]`, a drag on the sheet), `slide` (`[dx, dy]`, a drag of a datum label's triangle, a frame's arrow, or a note's or a balloon's arrowhead: its tip slides along its pick, below; mitcad#1295, mitcad#3186), `at`, `picks` (drawn afresh), `along`, `format` (the fields that change; `null` back to the default), `tolerance` (`null`: none), `text`, `letter`, `frame`, `finish`, `weld`, `line_offset`, `text_offset` (`null`: the default); a text note's `text`, `at`, `move`, `height` | undo step `Move dimension 3 of Drawing1` (a move alone) or `Edit dimension 3 of Drawing1` |
+| `edit_drawing_annotation` | `drawing`, `annotation`, and what changes: `move` (`[dx, dy]`, a drag on the sheet), `slide` (`[dx, dy]`, a drag of a datum label's triangle, a frame's arrow, or a note's or a balloon's arrowhead: its tip slides along its pick, below; mitcad#1295, mitcad#3186), `at`, `picks` (drawn afresh), `along`, `format` (the fields that change; `null` back to the default), `tolerance` (`null`: none), `text`, `letter`, `frame`, `finish`, `weld`, `line_offset`, `text_offset` (`null`: the default), `arrows` (`inside`, `outside`; `null`: Auto, mitcad#4120); a text note's `text`, `at`, `move`, `height` | undo step `Move dimension 3 of Drawing1` (a move alone) or `Edit dimension 3 of Drawing1` |
 | `delete_drawing_annotation` | `drawing`, `annotation` or `annotations` | `deleted`; undo step `Delete annotation 3 of Drawing1` |
 
 | `type` | Picks | Shows |
@@ -14213,6 +14217,10 @@ the model).
   `edit_drawing_annotation` (`null`: back to the default); left out, a
   dot on a face picked face on and a triangle on anything else. Only a
   datum label has one.
+- `arrows` (mitcad#4120): a linear's, a diameter's or an angle's arrows
+  `"inside"` or `"outside"`, set by `edit_drawing_annotation` (`null`:
+  Auto, outside where the line or a circle's diameter is too short for
+  two arrows); see *Dimension arrows inside or outside* in commands.md.
 
 Tests: `core/model-drawing/src/annotate.rs` (a datum a quarter past its
 edge's end with its extension line, on an edge twice as long and before
@@ -18283,6 +18291,7 @@ Dimension tool sends it with its Type Auto, the default):
 | one arc | `radius` |
 | one straight edge | `linear` from its `start` to its `end` (two picks of it are kept: its length) |
 | one piece of a section's cut line (`on_cut`, mitcad#1361) | `linear` from the piece's `start` to its `end`, as a straight edge's |
+| one or both cut lines of a round face cut along its axis (`on_cut` on a round face, mitcad#4047), or one and the face | `diameter` of the face picked whole |
 | two straight edges that are not parallel (on a view seen from an angle: none) | `angle` |
 | any other two | `linear` |
 
@@ -22161,11 +22170,18 @@ step that recomputes nothing (none when nothing changes).
   "side": "outside" | "inside" | "on"}`, `{"type": "pocket"}`, `{"type":
   "drill", "peck", "chip_break", "canned_cycle"}`, `{"type": "adaptive",
   "max_engagement" | "optimal_load", "transition_type", "min_cutting_radius", "no_engagement_feed", "lift_height"}` (mitcad#2824), `{"type":
-  "rest", "from_tool", "source"}` (`source` below); `tool` the number in the setup's machine's
+  "rest", "from_tool", "source"}` (`source` below), `{"type": "chamfer_2d", "side": "outside" |
+  "inside", "width", "tip_offset", "clearance"}` (2D Chamfer: lengths, the Chamfer Width more
+  than 0, 0.5 mm when left out; the Chamfer Tip Offset 0 or more, left out 0.5 mm for a sharp tip
+  and 0 for a flat one; the Chamfer Clearance 0 or more, 0 when left out; Contour's inputs,
+  `flipped_outlines`, `lead` and `tangential_extension`; no `depths.bottom`, `depths.step_down`,
+  `stock_to_leave` or ramp or helix `entry`; mills only; `cam_operation_auto` gives
+  `chamfer_width`, `chamfer_tip_offset` and `chamfer_clearance` with the source `set`,
+  `default`, `sharp_tip` or `flat_tip`; docs/cam.md "Operations"); `tool` the number in the setup's machine's
   library (generating refuses a cutter the kind does not take: a flat
   or bull nose end mill, Drill any; a contour with `side` `on` also an
   engraving cutter or a chamfer mill, its tip on the outlines,
-  mitcad#2589); `inputs`: `{"kind": "stock"}`, `{"kind": "face", "body",
+  mitcad#2589; a 2D Chamfer only these); `inputs`: `{"kind": "stock"}`, `{"kind": "face", "body",
   "face"}` (a planar face level with the work plane: its loops at its
   height), `{"kind": "region", "sketch", "region"}` (a sketch profile),
   `{"kind": "edges", "body", "edges"}`, `{"kind": "curves", "sketch",
@@ -22232,7 +22248,12 @@ step that recomputes nothing (none when nothing changes).
   (`cw`, `ccw`), `coolant` (`off`, `flood`, `mist`, `air`), `entry`
   (`{"kind": "plunge"}`, `{"kind": "ramp", "angle"}`, `{"kind": "helix",
   "radius", "angle"}`), `tabs` `{count, width, height}` (contours), `lead`
-  `{radius}`, `tangential_extension` (a Contour's, mm; see [A Contour
+  `{radius, linear, kind}` (`linear`: the Linear Lead-In Distance, none
+  0; `kind` `arc` (default), `perpendicular` or `straight`, LK5a),
+  `lead_out` (a Contour's or 2D Chamfer's lead out of its own, the same
+  fields; none: Same as Lead-In), `entry_positions` (a Contour's or 2D
+  Chamfer's Entry Positions: `point` inputs; Generate's operation `notes`
+  says when one is not used), `tangential_extension` (a Contour's, mm; see [A Contour
   beside an open outline](commands.md#a-contour-beside-an-open-outline-mitcad3016)),
   `flipped_outlines` (a Contour's outlines cut on the other
   side of their line, by number:
@@ -22315,16 +22336,16 @@ step that recomputes nothing (none when nothing changes).
 | `cam_setup_delete` | `setup` | `{}`; with its operations; undo `Delete CAM Setup` |
 | `cam_setup_move` | `setup`, `index` | `{}`; undo `Move CAM Setup` |
 | `cam_operation_add` | `setup`, `operation` (`kind` and `tool` needed; the fields above), `index` (last when left out) | `{"operation": id}`; named `Pocket 2` and the like unless `name`; undo `Add CAM Operation`. Refused: a tool the setup's machine lacks, an input whose body or sketch is not at the marker, tabs on another than a contour, a ramp or helix on facing or drilling |
-| `cam_operation_edit` | `operation`, `changes` (its fields; the optional values null to clear) | `{}`; undo `Edit CAM Operation` |
+| `cam_operation_edit` | `operation`, `changes` (its fields; the optional values null to clear) | `{}`; undo `Edit CAM Operation`. `{"visible"}` alone is the operation's eye (S4b; default true, the file writes it only when false): its toolpath drawn in the view, one undo step named as a body's eye (`Hide Adaptive 1`, `Show Adaptive 1`), nothing checked and no toolpath out of date; a hidden operation still posts and simulates; `cam_setups` reports it when false |
 | `cam_operation_delete` | `operation` | `{}`; undo `Delete CAM Operation` |
 | `cam_operation_move` | `operation`, `index`, `setup` (another setup to move it into) | `{}`; undo `Move CAM Operation` |
 | `cam_operation_duplicate` | `operation` | `{"operation": id}`: a copy right after it, named with the next free number, not generated yet; undo `Duplicate CAM Operation` ([its section](commands.md#cam-duplicate-an-operation-mitcad3019)) |
 | `cam_machine_put` | `machine`: `{id, machine: {name, controller, travel, spindle, max_feed, rapid_feed, zones, tool_changer, park}, tools: {tools}}` | `{"machine": id}`; replaces the machine of its id; undo `Set CAM Machine`. Refused: a controller MitCad does not write for ("The machine Router has a controller MitCad does not write for."), a dialect of the other kind of machine ("The machine Router is a milling machine; Fanuc (turning) writes for lathes.", "The lathe Lathe needs a lathe controller; grbl writes for milling machines.", mitcad#2119), two tools of one number. A design file's machine whose controller MitCad does not write for (a design made in another build) is read and kept as it is: the design opens with its setups and toolpaths, and `cam_post` refuses in words (mitcad#2531) |
 | `cam_machine_delete` | `machine` | `{}`; refused while a setup uses it; undo `Delete CAM Machine` |
-| `cam_tool_put` | `machine`, `tool`: `{number (1-999), name, shape: {"kind": "flat" \| "ball" \| "bull" (corner_radius) \| "drill" (point_angle) \| "chamfer" (angle, tip_diameter) \| "engraver" (angle, tip_diameter) \| "router" (profile, radius, angle, quirk, bearing, points: see "Router Edge and router bits")}, diameter, shank_diameter, flute_length (three diameters), length (stick-out: the flutes and 5 mm), flutes, holder, cutting: {spindle_rpm, feed, plunge_feed}}`, lengths as values with units | `{"tool"}` as kept, in mm and degrees; replaces the tool of its number; undo `Set CAM Tool` |
+| `cam_tool_put` | `machine`, `tool`: `{number (1-999), name, shape: {"kind": "flat" \| "ball" \| "bull" (corner_radius) \| "drill" (point_angle) \| "chamfer" (angle, tip_diameter) \| "engraver" (angle, tip_diameter) \| "spot_drill" (point_angle) \| "countersink" (angle, tip_diameter) \| "tapered" (taper_angle, tip, tip_diameter) \| "face_mill" (corner_radius) \| "slot_mill" (corner_radius) \| "dovetail_mill" (angle) \| "lollipop" \| "tap" (pitch, left_hand, forming, tap_drill) \| "thread_mill" (angle, pitch) \| "reamer" \| "counterbore" (pilot_diameter, pilot_length) \| "boring_head" (min_diameter, max_diameter) \| "probe" (see docs/cam.md "More milling kinds") \| "router" (profile, radius, angle, quirk, bearing, points: see "Router Edge and router bits")}, diameter, shank_diameter, flute_length (three diameters), length (stick-out: the flutes and 5 mm), flutes, holder, cutting: {spindle_rpm, feed, plunge_feed}, neck: {diameter, length}, tool_material ("hss" \| "cobalt" \| "carbide" \| "insert"), catalog: {vendor, part_number, notes}}`, lengths as values with units | `{"tool"}` as kept, in mm and degrees; replaces the tool of its number; undo `Set CAM Tool` |
 | `cam_tool_delete` | `machine`, `number` | `{}`; undo `Delete CAM Tool` |
 | `cam_generate` | `setup` (every setup when left out) | `{"setups": [{id, name, operations: [{id, name, state (up_to_date, failed, suppressed), cut_length (mm), duration (minutes), moves, error}], findings, spatial_checks_skipped, error}]}`; undo `Generate Toolpaths` when a fingerprint changed |
-| `cam_generate` | `setup` (every setup when left out) | `{"setups": [{id, name, operations: [{id, name, state (up_to_date, failed, suppressed), cut_length (mm), duration (minutes), moves, error}], findings, error (the setup's own: its work frame, or no machine)}]}`; undo `Generate Toolpaths` when a fingerprint changed; an operation's failure stays in `cam_setups` until its inputs change (mitcad#2841) |
+| `cam_generate` | `setup` (every setup when left out) | `{"setups": [{id, name, operations: [{id, name, state (up_to_date, failed, suppressed), cut_length (mm), duration (minutes), moves, error}], findings (the machine check's; then per operation whose rapids cut the uncut stock when it runs on its own, LK0: `{kind: alone, message, operation (index in the program), move, at}`), error (the setup's own: its work frame, or no machine)}]}`; undo `Generate Toolpaths` when a fingerprint changed; an operation's failure stays in `cam_setups` until its inputs change (mitcad#2841) |
 | `cam_machine_from_library` | `library` (`user`, `project`), `id`, `project` (the project's folder), `as_id` | `{"machine": id}`: the library's machine with its tools copied into the design, with its `origin`; undo `Set CAM Machine` |
 | `cam_machine_to_library` | `machine`, `library`, `project`, `as_id` | `{path, version}`: the design's machine written as the next version of its file; the copy names it as its `origin` (undo `Save CAM Machine`; the file stays) |
 
@@ -22391,7 +22412,7 @@ stock left where the part is not.
 
 | Query | Fields | Result |
 |---|---|---|
-| `cam_simulate` | `setup`, `until` (`{operation (id), move (index in its toolpath)}`; the end when left out), `frames` (moves to take snapshots after, at most 1000), `resolution` (mm), `max_nodes`, `tolerance` (thicknesses up to it count as none; 0.01 mm), `result` (`heights`, the default, or `remaining`) | `{setup, work, grid: {origin, step, nx, ny, bottom, top}, until (the last move cut), rapid_cuts: [{message, operation, move, leg, depth, at}], removed (mm³), lowest}`; with `heights`: `initial` and `heights` (runs before and after), `frames: [{operation, move, runs}]` (each the changes since the snapshot before, the first since `initial`) and `part` (runs; with bodies); with bodies: `remaining: {tolerance, max, mean, volume, area, thickest: [{at, model, thickness}], gouge, gouges, beside, beside_volume, part_nodes, beside_nodes}` (the places in work coordinates and in the model, the thickest first, apart by the smallest tool's diameter). Refused while an operation fails |
+| `cam_simulate` | `setup`, `until` (`{operation (id), move (index in its toolpath)}`; the end when left out), `frames` (moves to take snapshots after, at most 1000), `resolution` (mm), `max_nodes`, `tolerance` (thicknesses up to it count as none; 0.01 mm), `result` (`heights`, the default, or `remaining`), `alone` (LK0: also each operation run on its own from the uncut stock; false) | `{setup, work, grid: {origin, step, nx, ny, bottom, top}, until (the last move cut), rapid_cuts: [{message, operation, move, leg, depth, at}], removed (mm³), lowest}`; with `alone`: `rapid_cuts_alone` (the same fields: each rapid that cuts the stock when its operation is the program's only one, from the uncut stock); with `heights`: `initial` and `heights` (runs before and after), `frames: [{operation, move, runs}]` (each the changes since the snapshot before, the first since `initial`) and `part` (runs; with bodies); with bodies: `remaining: {tolerance, max, mean, volume, area, thickest: [{at, model, thickness}], gouge, gouges, beside, beside_volume, part_nodes, beside_nodes}` (the places in work coordinates and in the model, the thickest first, apart by the smallest tool's diameter). Refused while an operation fails |
 
 The collision check of the spindle assembly (`mitcad_cam::check_collisions`)
 takes the stock as cut by the same simulation unless its options ask for
@@ -22623,7 +22644,7 @@ command in `core/model-api/src/dispatch.rs` (`sketch::step_kind`,
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_folder_visible` | `component` (an id such as `C1` or a component's name; left out: the root, `C0`), `folder` (`bodies`, `sketches`, `construction`, or the root's `annotations`, mitcad#2041), `visible` | undo step `Hide Sketches` / `Show Bodies` / `Hide Construction` / `Hide Annotations` unless nothing changes; nothing recomputed; a component that is not there is refused, and `annotations` of another component than the root (`only the root has an Annotations folder`) |
+| `set_folder_visible` | `component` (an id such as `C1` or a component's name; left out: the root, `C0`), `folder` (`bodies`, `sketches`, `construction`, `origins` (the component's origin and joint origins, mitcad#3997), or the root's `annotations`, mitcad#2041), `visible` | undo step `Hide Sketches` / `Show Bodies` / `Hide Construction` / `Hide Annotations` / `Show Origins` unless nothing changes; nothing recomputed; a component that is not there is refused, and `annotations` of another component than the root (`only the root has an Annotations folder`) |
 
 - The eye of each component's Bodies, Sketches and Construction folder in
   the Browser (GitHub mitcad/Mitcad#292): display state as View › Show's
@@ -22654,8 +22675,9 @@ command in `core/model-api/src/dispatch.rs` (`sketch::step_kind`,
   folder leaves a drawing's bodies as they are. Kept in the file as
   `"display": {"folders": {"C0": {"annotations": true}}}`.
 - The `document` query's `display` has `"folders": {"C0": {"bodies":
-  bool, "sketches": bool, "construction": bool, "annotations": bool}}`
-  (true: shown; `annotations` only in the root's) for each component with
+  bool, "sketches": bool, "construction": bool, "annotations": bool,
+  "origins": bool}}` (true: shown; `annotations` only in the root's;
+  `origins` in every component's, mitcad#3997) for each component with
   a hidden folder (left out while every folder is shown).
 
 Tests: `core.model.api` (`folder_eye_tests.rs`: two of five sketches and
@@ -24197,15 +24219,52 @@ a hidden parent stayed invisible with no word why).
   new body for `add_feature`) and logs `Hidden parents shown: Fairlead:1
   (by insert_component)`.
 
+**New content joins an active isolation** (mitcad#4050, Cloud #1527: a
+part from Component from Web stayed out of the view after Move/Copy's
+OK, because six other components were isolated). An isolation
+(`set_isolation`, the document's `display.isolated`) hides the same way:
+the same commands add what they made to it when it would leave it out.
+
+- Only while something is isolated (the items there at the marker,
+  `Document::isolation`); without an isolation nothing changes.
+- A new occurrence is in the isolation when one of its paths from the
+  root starts with an isolated occurrence's path; else it is added by its
+  first path (`{"occurrence": "O3"}`, `O1/O4/O9` inside). Outer new
+  occurrences go first, so an import's own parts, in the new occurrence,
+  come with it.
+- A new body is in the isolation when the isolation shows it on one of
+  its placements (the body isolated there, or the placement in an
+  isolated occurrence); else it is added in the occurrence of its first
+  placement (`{"body": "F7.b0", "occurrence": "O1"}`; none for the
+  root's).
+- The isolation is joined, never removed: Unisolate stays the user's.
+- One undo step: the command's, with its label, together with the
+  hidden parents shown; undo takes the isolation back with what was
+  added.
+- The reply's `isolated_added` lists each added item: `occurrence` (the
+  item's occurrence path of uids, empty for a root body), `body` (for a
+  body), `name` (`Bracket:1`, or the body's name) and `path` (names from
+  the root, `Fairlead:1/Bracket:1`, `Fairlead:1/Body2`). The application
+  says it in the status bar ("Bracket:1 was outside the isolation; added
+  to it so the new component can be seen."; Component from Web again as
+  its Move starts and when it closes) and logs `Isolation joined:
+  Bracket:1 (by create_component)`.
+- Component from Web keeps making the component active before the
+  insert active again afterwards, as documented in app/COMMANDS.md.
+
 Code: `core/model/src/document/hidden_parents.rs`
 (`Document::component_in_sight`, `hiding_occurrences`,
-`show_hiding_occurrences`), `core/model-api/src/hidden_parents.rs` (the
-commands it applies to, run from `run_checked_action`). Tests:
+`show_hiding_occurrences`, `isolate_new_content`),
+`core/model-api/src/hidden_parents.rs` (the commands it applies to, run
+from `run_checked_action`). Tests:
 `core/model-tests/assembly/src/hidden_parents_tests.rs`,
+`core/model-tests/assembly/src/isolated_new_content_4050_tests.rs`,
 `tools/ui-hidden-parent-insert-test.sh` (the shared
 `tools/ui-scripts/hidden-parent-insert.mitcad-ui`, also
 `app.ui-windows-hidden-parent-insert` and
-`app.ui-macos-hidden-parent-insert`).
+`app.ui-macos-hidden-parent-insert`), `tools/ui-isolated-insert-test.sh`
+(the shared `tools/ui-scripts/isolated-insert.mitcad-ui`, also
+`app.ui-windows-isolated-insert` and `app.ui-macos-isolated-insert`).
 
 ## Sheet process profiles (mitcad#1939)
 
@@ -25956,3 +26015,666 @@ file, undo, a kept model callout),
 DXF and DWG), `app/tests/drawing_tools.cpp` and the UI test
 `tools/ui-scripts/drawing-hole-callout.mitcad-ui` (Linux, Windows, macOS).
 
+## In-app tutorials (mitcad#2012)
+
+Tutorials are packages in git repositories, fetched with `library_fetch`
+as libraries are ([docs/tutorials.md](../../../docs/tutorials.md)): a
+repository with `mitcad-tutorials.json` at its root is `kind`
+`tutorials`, its tutorials folders in `tutorials/<id>/` with a
+`tutorial.json` each. `library_list` lists such a clone with `name`,
+`description` and the number of `tutorials`; `library_show` gives its
+`tutorials` (their manifests). The library pickers and the search leave
+them out.
+
+| Command | Fields | Answer |
+|---|---|---|
+| `tutorial_list` | `urls` (optional: only the clones of these sources, matched by `repository_key`) | `sources`: for each fetched tutorials repository its `url`, `rev` (its default branch's tip), `dir`, `name`, `description`, `tutorials` (the manifests: `id`, `title`, `language`, `version`, `min_mitcad`, `license`, `description`, `start`, `designs`, and where the tutorial gives them `duration` (minutes), `level` (`beginner`, `intermediate`, `advanced`), `picture` and `order`; in the recommended order: by `order`, those without one after, each by title, mitcad#2346) and `problems` (the tutorials left out and why) |
+| `tutorial_install` | `url` (a fetched source), `id`, `folder` (where the installed tutorials are) | `id`, `folder` (`folder`/`id`), `start` (the first page's path), `files`, `tutorial` (its manifest), `rev`: the tutorial's folder at the source's tip written anew (an earlier one replaced once all is written), with `.mitcad-tutorial-source.json` (`url`, `rev`, `version`) beside it. Symbolic links and submodules are refused, and so is a tutorial over 2000 files or 100 MB |
+| `tutorial_picture` | `url` (a fetched source), `id`, `file` (where to write it) | `id`, `file`, `bytes`, `rev`: the tutorial's `picture` at the source's tip written to `file` (its folder made), for the Start page's card before the tutorial is installed (mitcad#2346). A tutorial without a picture, a picture not in the repository and one over 4 MB are refused |
+
+Code: `core/vcs/src/library/tutorials.rs`. Tests:
+`core/vcs/src/tests/tutorials_tests.rs`.
+## Make Driven and Make Driving on a sketch dimension (mitcad#2055)
+
+`sketch.set_driven` (`dimension`, `driven`, default true) is one undo step
+named by the switch: **Make Driven in Sketch1** when it makes a driving
+dimension driven, **Make Driving in Sketch1** when it makes a driven one
+driving (before, both were "Change Dimension in Sketch1"), as
+`sketch3d.set_driven` names its steps. Driving again keeps the measured
+value; a driving dimension that would over-constrain the sketch is refused
+in words and the dimension stays driven. The sketch's context menu on one
+selected dimension sends it (app/COMMANDS.md, Sketch Dimension).
+
+Code: `core/model-api/src/sketch.rs` (`edit_command`'s label). Tests:
+`core/model-tests/sketch-constraints/src/sketch_driven_switch_2055_tests.rs`, and
+steps 3 and 4 of `tools/ui-scripts/sketch-tangent-dimension.mitcad-ui`.
+
+## BUILD: drags and travel limits (mitcad#2088)
+
+A frame BUILD placed stays put when something is dragged, follows its
+parameters and Placement's edits, and a carriage slides on its rail
+within limits (GitHub mitcad/Mitcad#411).
+
+**Drags leave placed parts at their Offset.** The joint BUILD places a
+part with (on a side, an end, a plane or a face; a connector's and its
+fasteners') keeps its driven values under a drag: its Offset, From and
+Rotate change only through Placement (`build_edit`).
+
+- `joint_drag` and `drag_occurrence` solve those joints with each driven
+  motion held at its value (its limits pinned there for the drag), so a
+  drag of anything else moves no part of the frame, and a drag past a
+  carriage's limit does not push its rail along its slot.
+- A drag of a part BUILD joined (any but a carriage), or of a frame's
+  grounded first part, is refused in words that say to use Placement:
+  `Arm:1 stays where it was placed: move it with Placement`. A part freed
+  of a removed part (no joint, not grounded, mitcad#1811) drags as any
+  other.
+- The `joints` query's degrees-of-freedom units and `joint_dof` carry the
+  refusal as `held` (the application's drag hint shows it before a drag
+  starts).
+- Nothing is grounded to hold a frame: a Placement edit of a lower profile
+  moves it and every part placed on it, and a length change of a target
+  keeps a part placed from its end B at its offset from there.
+
+**Travel limits for a carriage.** A part placed by its `linear.mate` (a
+carriage on its rail, a slider in a slot) whose joint slides along a part
+cut to length gets `limits` on its slide (`limits.tx`). A part whose slide
+is along its target frame's z (a bearing on a shaft: a slider along z, or
+a cylindrical joint) gets them the same way on that slide (`limits.tz`,
+from the shaft's end A along the shaft, mitcad#2317):
+
+- by default from where it is flush with the target's end A (its frame
+  its reach behind the frame from end A, a number) to where it is flush
+  with end B (an expression of the target's length parameter, `d12 - 20`
+  for a carriage 40 long about its frame), so that they follow the
+  target's length;
+- `build_place`'s and `build_edit`'s `limits` (`{"min", "max"}`, lengths
+  from end A to the part's frame, each left out or null for its default)
+  set them; `limits` for a part that does not slide on another is refused
+  (`… does not slide along another part: it has no travel limits`), Min
+  greater than Max too;
+- its slide stays draggable (the one exception to the rule above), within
+  them: a drag past a limit stops it there; two carriages joined by a
+  Rigid joint or a Rigid Group drag and move together (*BUILD: carriages
+  that move together*, mitcad#2274);
+- a placement offset outside them is refused in words (`the offset puts
+  Carriage beyond its travel on Rail: it goes between Min and Max of its
+  travel limits`); a click past them puts the part at the nearer one; a
+  `build_edit` of the limits that leaves the part outside them is refused;
+- a turn (`build_edit`'s `rotate`) takes the new reach's default for each
+  limit that was its default.
+
+`build_parts` gives such a part `slides` and `limits` (`min`, `max` and
+the defaults, in mm); BUILD's Placement shows them as Min and Max (empty
+while a limit is its default), and Linear Component offers them for a
+carriage.
+
+**Joint names.** A joint BUILD makes is named `<part> on <target>`, after
+the components on its two sides (`MGN12H on MGN12 L400`; a connector's
+after the connector and profile a; a part on the host's own geometry after
+the host). It follows their names (the automatic ones of mitcad#2030 and a
+rename) in the step that changes them, while the joint has the name BUILD
+gave it; a joint renamed by the user keeps its name. Names need not be
+unique (feature names are not). A design saved before keeps its joints'
+`Joint<n>` names.
+
+Code: `core/model/src/build/held.rs` (which joints a drag holds, the
+refusal), `core/model/src/joints.rs` (`drag`), `core/model-build/src/travel.rs`
+(the limits), `core/model/src/build/auto_name.rs`
+(`DocState::follow_build_joint_names`, called from `Document::apply`).
+Tests: `core/model-tests/build-frames/src/drag_travel_tests.rs` (a
+bearing's along z:
+`bearings_on_a_shaft_have_travel_limits_and_a_coupled_drag_stops_at_the_first`
+in `carriages_together_tests.rs`), and the UI test
+`tools/ui-scripts/build-drag-travel.mitcad-ui` (Linux, Windows and
+macOS).
+
+## Blend Curve in a sketch (mitcad#2107)
+
+`sketch.blend_curve` (`sketch/blend.rs`) joins the ends of two curves with
+a smooth spline that stays attached to them. One undo step,
+`Blend Curve in <sketch>`; the work step's kind is `blend_curve`.
+
+| command | fields | result |
+|---|---|---|
+| `sketch.blend_curve` | `sketch`; `curve1`, `at1` [x, y]; `curve2`, `at2` [x, y] (the end of each curve nearest its pick is joined; `curve2` may be `curve1`, its two ends then joined across the gap); `continuity` (`tangent`, the default, or `curvature`) | the editing commands' fields, `made` (the spline) and `constraints` (a `tangent` or `smooth` at each end, after a `coincident` for an end held at a projected point) |
+
+```json
+{"cmd": "sketch.blend_curve", "sketch": "F1", "curve1": "c3", "at1": [9, 0],
+ "curve2": "c4", "at2": [20, 11], "continuity": "curvature"}
+```
+
+- **The spline:** one Bézier span by control points, degree 3 for
+  `tangent` and degree 5 for `curvature`, so that each end has free
+  control points to meet its conditions. Its first and last control points
+  are the curves' end points themselves (the existing points, not new ones
+  beside them). The inner ones leave each end along the curve's direction
+  outward from the end, a fifth (`curvature`) or a third (`tangent`) of
+  the distance between the ends apart; for `curvature` the third control
+  point from each end is set off to the side so that the blend's curvature
+  there is the curve's. The blend so runs on from each curve smoothly, never
+  in a cusp back over it.
+- **Attached:** a `tangent` (G1) or `smooth` (G2) constraint with `at` the
+  end point holds each joint, so when a curve moves, is dimensioned again
+  or the sketch is edited, the solve keeps the blend joined with its
+  continuity. A curve deleted later takes its constraint with it, as any
+  constraint.
+- **Which ends:** lines, arcs, elliptical arcs and open splines (by
+  control points or fitted), sketch or projected. The solver holds a
+  `tangent` or `smooth` between a spline's end and an elliptical arc's end
+  (the spline's leg along the arc's tangent there, and for `smooth` the
+  curvature `|A| b / |E'(t)|^3` of the arc at that end; mitcad#2107). A projected end (or a pattern's point) is
+  held, not moved: the blend ends at a new point with a point-to-point
+  `coincident` on it.
+- **Refused in words:** a circle, an ellipse or a closed spline (no end),
+  a curve a derived offset computes (it takes no constraints), two picks at the same end of
+  one curve, and ends that already meet. The message names no ids; its
+  detail does for agents.
+
+## Sketch blocks
+
+A sketch block (mitcad#2110) is sketch geometry saved as a named block of
+the design; instances of it go into any sketch of the design, each a
+rigid copy placed and turned by the sketch's constraints and dimensions,
+and an edit of the block remakes every instance. Code:
+`core/sketch/src/block.rs` (the block, the instances' solve, Create,
+Insert, Explode and Edit Block in a sketch),
+`core/model/src/document/sketch_blocks.rs` (the design's blocks, each
+command one undo step) and `core/model-api/src/sketch_blocks.rs`.
+
+```json
+{"sketch_blocks": [{"id": 1, "name": "Slot",
+  "content": {"version": 1, "base": [0, 0], "entities": [], "constraints": [], "dimensions": []}}]}
+{"blocks": [{"id": "k9", "block": 1, "base": "p20", "direction": "c22",
+  "entities": {"p3": "p3", "c1": "c1"}, "shape": []}]}
+```
+
+- **The block** (the design file's `sketch_blocks`): its `name` (unique),
+  and its `content`, a copied fragment (*Copy and paste of sketch
+  geometry*) in the block's own frame: the base point at the origin, the
+  base direction along +x; its points and curves, the constraints and
+  dimensions between them (a dimension keeps its value and, where it uses
+  other parameters, its expression). Its `instances` are instances of
+  other blocks inside it (nested blocks), in the content's ids; a block
+  holding itself, directly or through others, is refused. Projected and
+  intersected geometry and texts cannot go into a block (refused in
+  words); the sketch's origin and axes are not taken.
+- **An instance** (a sketch's `blocks`, `k<n>` with the constraints,
+  dimensions, patterns and offsets): the block's points and curves as
+  ordinary sketch entities (`entities` maps the block's ids to the
+  sketch's), a base point (`base`) and a base direction (`direction`, a
+  construction line from the base point). It keeps the block's entities
+  as it was made from them (`shape`), so the sketch solves on its own:
+  each solve holds every point of the block at its distance and direction
+  from the base point (an arc's end by its direction from its centre),
+  circles and ellipses at their sizes, and the direction line at its
+  length. The instance therefore has three degrees of freedom: where its
+  base point is and its turn. The block's own constraints and dimensions
+  are not in the sketch.
+- **Placing it:** its points and curves (its base point and direction
+  line among them) are picked for constraints and dimensions with the
+  sketch's own geometry: a coincident of its base point with a corner, a
+  distance, an angle of its direction line. A constraint or dimension
+  between its own points and curves is refused in words (it keeps its
+  block's shape: explode it first, or edit the block); horizontal and
+  vertical constraints and distances, which turn or place it, are not its
+  own. Trim, Extend, Fillet and Chamfer of its curves are refused the
+  same way. Deleting any of its entities deletes the whole instance.
+  `sketch.remove` with its id (`k9`) deletes it too. Its curves bound
+  profiles and regions as any curves do.
+- **Edits of a block** remake every instance, in every sketch and in the
+  blocks that hold it, where each is: the entities it keeps (by the
+  block's ids) keep their sketch ids and the constraints on them; new
+  ones get new ids. A constraint or dimension of a sketch on what the edit
+  removed goes, and the instance keeps it as lost (`lost`: its type and
+  where its geometry was): the sketch warns "a constraint lost its
+  geometry when its block was edited" with those places, and still
+  solves.
+- **Edit Block** opens the block: in place (`sketch` and `instance`), its
+  geometry free, the block's constraints and dimensions in the sketch (a
+  turned instance has the block's horizontals and verticals parallel and
+  perpendicular to its direction line; its horizontal and vertical
+  alignments and distances are left out, said in a warning), or, without
+  them, in a sketch made for the edit ("Block Slot", on XY, the base point
+  at the origin). Everything drawn while it is open joins the block;
+  `finish_sketch_block` takes the open geometry, with the constraints and
+  dimensions between it, as the block (instances of other blocks among it
+  nest), and every instance follows; `cancel` leaves the block as it was.
+  A sketch made for the edit goes when it ends. One block is open at a
+  time.
+- **Explode Block** (`sketch.explode_block`) turns an instance into plain
+  sketch geometry with its block's constraints and dimensions; nested
+  instances stay instances. Its base point and direction line go unless
+  the sketch's constraints use them.
+- **Copy and paste:** a copy of a whole instance (`sketch_fragment`)
+  keeps it as an instance (the fragment's `instances`) and brings the
+  blocks it uses (`blocks`, with those they hold). A paste into the same
+  design makes instances of the same block; into another design, a block
+  of the same name and content is that block, another of the name takes
+  the copy renamed `Slot (2)`, and a missing block is added, in the
+  paste's undo step.
+- **Steps:** Create Block, Insert Block, Explode Block and Edit Block are
+  steps of the sketch (`create_block`, `insert_block`, `explode_block`,
+  `edit_block`).
+
+| Command | Fields | Notes |
+|---|---|---|
+| `add_sketch_block` | `sketch`, `items` (points and curves), `name` (default `Block<n>`), `base` [x, y] (default the first item's first point), `angle` (radians, default 0) | Create Block: the selection becomes block `name` and an instance of it in place, keeping its ids and the sketch's constraints that place it (dropped when the sketch would not solve with them); undo step `Create Block Slot`; result as a sketch edit, with `block`, `name`, `sketch`, `instance` |
+| `rename_sketch_block` | `block` (a name or a number), `name` | a name another block has is refused |
+| `remove_sketch_block` | `block` | refused in words while it has instances in sketches or blocks |
+| `sketch.insert_block` | `sketch`, `block`, `at` ([x, y] or a point, default the origin), `angle` (radians) | Insert Block: an instance, its base point at `at`; refused into the block being edited or a block that holds it; result with `instance` |
+| `sketch.explode_block` | `sketch`, `instance` (`k9`) | Explode Block |
+| `edit_sketch_block` | `block`, `sketch` and `instance` (in place) | Edit Block: opens it; result with the `sketch` it is open in and the `instance` |
+| `finish_sketch_block` | `cancel` (default false) | Finish Block: the open block taken (every instance follows; `warnings` count lost constraints) or left as it was |
+
+| Query | Fields | Notes |
+|---|---|---|
+| `sketch_blocks` | | `blocks`: `id`, `name`, `instances` (in sketches and blocks), `holds` (the blocks it holds), `entities`, `outline` (its curves as polylines in its frame, for a preview), `bounds` [x0, y0, x1, y1]; `open`: `sketch`, `instance`, `block` while a block is being edited |
+
+Tests: `core/sketch/src/block_tests.rs` (a block from a selection, exact
+geometry of an inserted instance, placing by a coincident and an angle,
+an edited block followed, a lost constraint, explode, refusals, nesting,
+an edit in place, copy and paste), `core/model/src/sketch_block_tests.rs`
+(two sketches, an edit in place and in a sketch of its own, the lost
+constraint's warning, explode, removal, the cycle, the file, an
+instance's region extruded), and the UI test
+`tools/ui-scripts/sketch-blocks.mitcad-ui` (Linux, Windows and macOS).
+
+## Folders of a component's occurrences (mitcad#2103)
+
+An occurrence can be listed in a folder of its parent component's
+occurrences in the browser, as a body can in a folder of its component's
+Bodies folder ([Folders of the Bodies folder](#folders-of-the-bodies-folder-mitcad1802)):
+organization only, like a name. It changes no geometry, timeline, bill of
+materials, joint, drawing or export; it is kept with the occurrence in the
+design file (`"folder": "Frame"` on its entry of `occurrences`, left out
+when in none; a file saved before has none) and restored by undo.
+
+| Command | Fields | Effect |
+|---|---|---|
+| `set_occurrence_folder` | `occurrence` (uid, name or path), `folder` (a name; null or left out: in no folder) | undo step `Move Rail:1 to Frame` / `Take Rail:1 out of its Folder` unless nothing changes; nothing recomputed; result `folder` |
+| `rename_occurrence_folder` | `component` (uid or name), `folder`, `name` | every occurrence of the component in the folder takes the name; undo step `Rename Frame to Profiles`, none for the same name; nothing recomputed |
+| `rename_body_folder` | `component` (uid or name), `folder`, `name` | the same for a folder of the component's Bodies folder: every body of the component at the marker in it takes the name |
+
+- A folder is a name: the occurrences of one parent with the same
+  `folder` share it, and a folder no occurrence names any more is gone.
+  Folders do not nest. Names are trimmed.
+- **Refused:** an empty name; an occurrence whose parent is linked from
+  another file (its occurrences come from that file); a rename of a
+  folder the component does not have, or to a name another of its folders
+  of the same kind has.
+- **Reparenting** an occurrence (`reparent_occurrence`, Move to
+  Component) leaves its folder: it comes into its new parent in none.
+- The `components` query lists `"folder"` on an occurrence in one (left
+  out otherwise).
+- Several occurrences or bodies go into a folder by an array of these
+  commands, one undo step (the application names it `Move 3 Components to
+  Frame`; Ungroup on a folder's row is such an array with no `folder`,
+  `Ungroup Frame`).
+- The application's browser lists a component's folders among its
+  occurrences, before the occurrences in no folder, in the order of their
+  first occurrences, each with its occurrences under it in the model's
+  order; a folder's eye shows whether an occurrence in it is shown and
+  shows or hides them all (their light bulbs, one undo step: `Hide
+  Frame`; occurrences that follow Show When stay as they are).
+
+Code: `core/model/src/document/occurrence_folders.rs`
+(`Document::set_occurrence_folder`, `rename_occurrence_folder`,
+`rename_body_folder`), `core/model/src/document/reparent.rs` (`take`), the
+browser's rows in `app/browser/BrowserPanel.cpp` and
+`app/browser/BrowserOrder.cpp`. Tests: `core.model`
+(`core/model-tests/assembly/src/occurrence_folder_tests.rs`), `app.unit`
+(`browser_roles.cpp`, `browser_order.cpp`), the UI test
+`tools/ui-browser-folders-test.sh`.
+
+## The order of occurrences among their siblings (mitcad#2104)
+
+A parent component's occurrences are kept in an order: the order the
+browser and the queries (`components`, `instances`) list them in, kept
+in the design file by the order of
+`occurrences` (a file saved before opens as it is). A new occurrence comes
+last.
+
+| Command | Fields | Effect |
+|---|---|---|
+| `reorder_occurrence` | `occurrence` (uid, name or path), `index` (its new place among the occurrences of its parent, counted without those moved; 0: first), `with` (other occurrences of the same parent that follow it, in this order; default none) | undo step `Reorder Arm:2` (several: `Reorder 3 Components`) unless the order does not change; nothing recomputed; result `index` (its place now) |
+
+- Placements, joints, rigid groups and the timeline stay as they are; only
+  the order changes. The occurrences of other parents keep their places
+  in `occurrences`.
+- **Refused:** an `index` past the end (more than the number of the
+  parent's other occurrences); occurrences of different parents; a parent
+  linked from another file (its order is the file's).
+- The browser's folders (mitcad#2103) keep their places: the application
+  moves a row within its folder by placing the folder's occurrences
+  together where its first one is (`with`), so that the folders stay in
+  the order of their first occurrences.
+
+Code: `core/model/src/document/occurrence_order.rs`
+(`Document::reorder_occurrences`, `occurrence_index`), the browser's drag
+and Move Up / Move Down in `app/browser/BrowserOrder.cpp` (`moveCommands`)
+and `app/browser/BrowserController.cpp` (`reorderOccurrences`). Tests:
+`core.model` (`core/model-tests/assembly/src/occurrence_order_tests.rs`),
+`app.unit` (`browser_order.cpp`, `browser_roles.cpp`), the UI test
+`tools/ui-browser-reorder-test.sh`.
+
+## Assembly cuts (mitcad#2131)
+
+A Cut made in an assembly may machine occurrences of components whose
+definition it may not change: a **linked** component (or one inside a
+linked component) and a component **placed more than once**. The cut
+changes each such occurrence it reaches, there only: a weldment drilled
+as a whole while each part's own design keeps its undersized hole.
+
+- **Which features:** Extrude (Operation Cut), Revolve (Operation Cut)
+  and Hole, with a `cut_scope` (*Assembly scope for Extrude Cut* above;
+  `revolve` and `hole` take the same field, mitcad#2131). A hole with a
+  scope cuts no modelled or taper thread (refused: `holes with a
+  cut_scope cut no modelled or taper thread; make the thread cosmetic`);
+  a surface revolution takes no scope.
+- **Opt in, by name:** an occurrence is machined when an `explicit` scope
+  `includes` it. An `automatic` scope leaves such occurrences out, as
+  before: their rows in `cut_targets` have `eligible: false`, a `reason`
+  (`Linked component, so it is left out; check it to machine this
+  occurrence in this assembly only. Its design stays as it is.` or
+  `Placed more than once, so it is left out; check it to machine this
+  occurrence only. The other occurrences stay as they are.`) and
+  `"assembly_cut": true`; the Affected components list lets such a row be
+  checked, which turns the scope explicit with it, as a row that moves
+  through joints (mitcad#1789). So every saved cut keeps what it cut. An
+  included occurrence to machine is a row with `eligible: true` and the
+  `note` `Machined in this assembly; its own design stays as it is.`
+- **Where the cut lies on the part** is kept with the scope:
+  `cut_scope.frames`, one `{"component", "occurrence", "transform"}` per
+  included occurrence it machines, the transform from the cut's
+  coordinates (its component's at the context occurrence) into the
+  machined component's. `add_feature` and `edit_feature` fill in the
+  frames missing from where the occurrences are at the cut's place in the
+  timeline (an edit: where its last evaluation saw them) and drop those of
+  occurrences no longer included. The removed material then stays where
+  it is on the part whatever moves the part afterwards: joints and Drive
+  Joint, drags, motion studies. A scope without frames (written by hand)
+  machines where the occurrences are at the cut.
+- **What the cut makes:** for each body of an occurrence it machines, the
+  pieces left, each a body of its own made by the cut (its uid is
+  `F<cut>.b<n>` with `n` from 2^30 up, the same whatever else the cut
+  reaches), in the machined component's coordinates. The definition and
+  the linked design's file stay as they are, and so do the occurrences the
+  cut does not reach: two occurrences of one part may differ in this
+  assembly. A later cut that reaches the occurrence cuts its pieces and
+  replaces them.
+- **What shows them:** the `instances` query lists, for a machined
+  occurrence, its pieces in place of the bodies they stand for, each with
+  `machined_from` (that body's uid); its `name`, look and visibility are
+  that body's. Everything that goes by the instances uses them: the view,
+  drawings of the assembly, STEP, mesh and 3MF exports, mass properties,
+  interference and contact sets. The `bodies` query and a component's
+  bodies list the definition only; the Bill of Materials counts the
+  occurrence as the part it machines (one row per part, as before).
+  `body_component` of a piece is the component it machines; joints and
+  references to a face the cut made name it on its piece.
+- **Queries:** the `components` query's occurrence tree has, for a
+  machined occurrence, `machined`: `{"cuts": [feature uids, timeline
+  order], "bodies": [the definition bodies machined], "note": "Machined in
+  this assembly; its own design stays as it is."}`.
+- **Update Link** reads the part's new geometry and the timeline applies
+  each cut again by its own definition. A cut that no longer reaches an
+  occurrence it machines leaves it as it is with the warning `The cut no
+  longer reaches a component it machines in this assembly; that component
+  is left as it is.`; a cut that then machines nothing and includes no
+  other target succeeds with that warning instead of failing.
+- **Copy and paste, Save Component as Design** (mitcad#2160): the scope
+  of an Extrude, a Revolve or a Hole follows the copy as an extrusion's
+  always did: its context is the copy's component, its targets, excluded
+  bodies and frames in the copied subtree name the copy's occurrences (a
+  copy of an assembly whose cut machines its own part machines the copy's
+  part), the others stay as they were (refused when copied into another
+  design). Save Component as Design leaves out the targets and frames
+  outside the component, as before for an extrusion.
+- **Not followed (yet):** features of a multiply placed component's own
+  definition later in the timeline than the cut do not reach the pieces
+  of its machined occurrences (put them before the cut).
+
+Code: `core/model/src/assembly_cut.rs` (`Machined`, `MachinedChange`,
+`MACHINED_HOLDER`, `piece_uid`), `core/model/src/features/extrude_scope.rs`
+(`CutScope::discover`, `apply`, `keep_frames`, `machines`),
+`EvalContext::bodies_at`, the recompute's `Recomputed::machined`,
+`Document::instances`, `machined_occurrences`, `body_component`. Tests:
+`core.model` (`core/model-tests/assembly/src/assembly_cut_tests.rs`,
+`core/model-tests/features-extrude/src/extrude_scope_tests.rs`), the real
+kernel's `core/tests/test_bridge.cpp`
+(`test_assembly_cut_through_two_linked_plates`), the UI tests
+`tools/ui-cut-linked-assembly-test.sh`, `app.ui-windows-cut-linked-assembly`
+and `app.ui-macos-cut-linked-assembly`.
+
+## Linked parts of a design (mitcad#2130)
+
+A linked insert takes the whole design (as before), or only chosen
+parts of it: occurrences of the design, each by its path from the
+design's root (the form `reparent_occurrence` uses: `O1/O4`, or names:
+`Arm:1/Pin:2`), and bodies of the design's root by their uids.
+
+```json
+{"cmd": "insert_component", "path": "board.mitcad", "base": "/project/designs",
+ "parts": {"occurrences": ["Bracket:1", "Frame:1/Chip:1"], "bodies": ["F3.b0"]}}
+```
+
+- **What comes in.** Each chosen occurrence comes in as the design places
+  it, in the design's coordinates, with the components in it. A component
+  the design places twice comes in once for each chosen occurrence: one
+  of its two occurrences chosen brings that one only. An occurrence chosen
+  inside a parent that is not chosen comes in alone, where the parent's
+  placement puts it. A body lies in the most particular chosen part it is
+  in. Only visible bodies come in, as a whole-design link takes them; a
+  chosen occurrence the design hides brings nothing while it is hidden.
+- **The link records them** (`ExternalLink::parts`, in the design file as
+  the component link's `parts`: each `occurrence` (uids from the design's
+  root) or `body`, its `name` there and the numbers of the bodies it gave,
+  `bodies`). A design file without `parts` links the whole design, so
+  designs saved before do not change.
+- **With `copy_into_project`** (mitcad#2137): the parts are resolved
+  against the copy, which has the file's occurrences and body uids, so
+  the `link_parts` query of the file asked for (before anything is
+  copied) gives the paths and uids to send; the link records them with
+  the copy's path. A part the file does not have is refused after the
+  copy is made, as any refused insert is (the copy stays).
+- **Reading the file again** (`update_links` on opening, `update_link`:
+  Update Link, Update All Links and the changed-file notice) takes only the
+  chosen parts' visible bodies; a change elsewhere in the design changes
+  nothing in the link. Show as Envelope (`set_link_envelope`) makes the
+  envelope of what the link holds; another component shown so is one that
+  links the same parts of the same file.
+- **A chosen part the design no longer has** keeps its saved bodies, and
+  the read's messages say so in words, with no ids or paths:
+  `Bracket:1 is no longer in board.mitcad; its saved shape is kept`.
+- **Body ids stay.** Each part's bodies keep their numbers in the base
+  feature (`<feature>.b<number>`) and their face names where they can, so
+  that what uses one part keeps working when another part is taken out or
+  added; a whole-design link switched to parts gives each part's bodies
+  the ids they had in the whole design (while the file is unchanged).
+- **Refused:** `parts` with `"link": false` (a copy takes the whole design),
+  with `library`; no part at all (with `config` or `parameters` the parts
+  are read in a preset or options:
+  [Chosen parts in a preset](commands.md#chosen-parts-of-a-design-linked-in-a-preset-mitcad3958)); an occurrence the design does not have; a body uid that is
+  not a body of the design's root.
+
+| Command | Fields | Result |
+|---|---|---|
+| `insert_component` | `parts` (`occurrences`: paths, `bodies`: uids) besides its other fields | as without, plus `parts` (below) |
+| `set_link_parts` | `component` (a linked component: uid or name), `parts` (as `insert_component`'s; null or left out: the whole design), `base` (the folder of a relative link path; left out: the design file's) | `component`, `changed` (false: it linked those parts already, no undo step), `parts`, `messages` (a line per chosen part the design no longer has), `bodies` (the component's bodies now) |
+
+| Query | Fields | Result |
+|---|---|---|
+| `link_parts` | `component` (a linked component), or `path` (a design file, against `base`), `base` | `file` (the file's name), `occurrences` (the design's tree from its root: `uid`, `name`, `path` (uids, `O1/O4`), `visible`, `children`), `bodies` (the root's bodies at its marker: `uid`, `name`, `visible`), `chosen` (the component's `parts`; null for the whole design or with `path`), `rows` (the design's configuration rows' names in its table's order; empty without a table), `default_row` (null without rows), which Insert Component offers (mitcad#2695), and `closed` (Only these rows; else the rows are presets, mitcad#2691) |
+
+`parts` in a result: `{"occurrences": ["O1", "O3/O4"], "bodies":
+["F3.b0"], "names": ["Bracket:1", "Chip:1", "Body1"]}` (names in the
+order of the parts: occurrences first, then bodies), or null for the whole
+design. The `components` query lists a linked component's `link_parts`
+in the same form.
+
+**Choosing again** (`set_link_parts`, Choose Linked Parts...) reads the
+file from the link's path, as Show as Envelope does, and changes the
+choice in one undo step, `Choose Linked Parts of <component>`; nothing
+changes when the component links those parts already. A part chosen
+before keeps its bodies' ids; one the design no longer has keeps its
+saved bodies with the message; a new one must be in the design. A design
+linked with options is read in its options (mitcad#3958); a library part
+is refused.
+
+**What used a part no longer chosen.** A joint whose origin is on a body
+of a part no longer chosen keeps the place it had there (its frame,
+`ExternalLink::unlinked`, kept with the link in the design file) and gets
+the warning "the geometry it joins to is in a part of the linked design
+that is no longer linked; it keeps the place it had there" (in words, no
+names, ids or paths; the place shows on hover); choosing the part again
+lets it follow the part again. Sketches and features that used its
+geometry behave as with any reference to geometry that is gone (a
+projection keeps its last curves).
+
+Code: `core/model/src/document/link_parts.rs` (`Document::chosen_parts`,
+`set_link_parts`, `link_parts_tree`), `components.rs`
+(`design_shapes_chosen`), `link_updates.rs`, `envelope.rs`, `joints.rs`
+(`EnvelopeSide::Unlinked`); the dialogs in `app/files/FileDialogs.cpp`
+(`askLinked`, `chooseLinkParts`). Tests: `core.model`
+(`core/model-tests/links/src/link_parts_tests.rs`), the UI tests
+`tools/ui-link-parts-test.sh`, `app.ui-windows-link-parts` and
+`app.ui-macos-link-parts`.
+
+## A union holds every body it joins (mitcad#2053)
+
+Every union a union of bodies would return (a Combine's join, a
+pattern's `combine`; the exact one and each fuzzy one of
+[Unions of many bodies](#unions-of-many-bodies-and-empty-results-mitcad1273))
+is checked to hold each of its bodies, whether the geometry kernel warned
+or not: a point inside each solid of each body (halfway along the inward
+normal of one of its faces to where the line leaves it; the two deepest
+of a few such points) must lie in or on the union. A body of which both
+points lie outside is missing, and the union is wrong. The bodies it
+holds and the bodies it misses are then united each on their own (each
+union checked and mended the same way) and the two together, exactly; a
+union of two that still misses one tries the fuzzy values from 1e-4 mm up
+to 1e-3 mm (or the join tolerance), and where none holds both the union
+fails with `the union lost material of the shapes it joins`. Combine then
+fails as for any failing union, with that message in the panel and the
+timeline: the target keeps its shape and the tools stay. The check of the
+volume against the largest body stays as before.
+
+Before that, a wrong union whose bodies include some that lie wholly
+inside another body is made again without them, exactly: they add
+nothing to the union. A body counts as inside another when its box lies
+in the other's (1e-3 mm around) and the geometry kernel's solid
+classifier puts its inside points, its vertices, points along its edges
+and points across its faces all in or on the other (within 1e-6 mm); not
+by a boolean's volume, which the kernel got wrong for the reported
+bodies below. That union is taken only where it holds every body, those
+left out too.
+
+Before, only a union that came out with no solid, or that held less
+volume than the largest of its bodies where the kernel warned, was
+wrong. Found on a reported design (GitHub mitcad/Mitcad#463): a STEP
+file of 31 bodies (a hub, blades, triangles, rods and a ring around them
+that the triangles and rods run into), joined with the hub as the target,
+kept the hub and the six blades on it and reported Done; the other 24
+bodies were removed with the tools. The cause: six of the bodies are each
+a rod with three thin fins, two of which touch at their tips along one
+short edge (an edge on four faces), and five more are each the bare rod
+of one of them, lying wholly inside it. The kernel's exact union of such
+a rod and its finned rod gives nothing of either, without a warning (its
+intersection of the two is empty, its cut the whole rod, its general
+fuse loses a piece of the rod); the union of all gave the hub and the six
+flat blades that touch none of them, and nothing of the 24 others. Left
+out, the rods add nothing, and the kernel's exact union of the other 26
+holds every body, but it was not valid: each finned rod's side face (its
+cylinder) has an inner wire that touches its outer wire at a vertex
+(where the third fin's knife edge grazes the rod), and the union of such
+a rod with a body that trims that face (the ring, a triangle) left a face
+the kernel could not orient, with an open wire. No fuzzy value and no
+shape healing (of the finned rods or of the union) mended it. This
+design's Join therefore failed in words and kept its bodies, instead of
+removing 24 of them; the kernel's split of such a face is mended by
+mitcad#2170 (below), and the Join gives one body.
+
+Code: `geometry/src/union_groups.cpp` (`points_inside`,
+`missing_inputs`, `lies_inside`, `contained_inputs`),
+`geometry/src/pattern.cpp` (`MaterialCheck::missing`, `united`). Tests:
+`geometry.join_holds_inputs` (candidates that miss bodies and unions that
+hold them all; blocks inside and overlapping others, a bare rod inside a
+finned rod, a bare rod's common with finned rods holding it; from
+`MITCAD_MITCAD_REPORTED` the reported join: the five rods found inside
+the finned rods, the union of the others holding every body, the union
+never returning a result without some of them, and each of the 31
+bodies' common with the union holding its volume, mitcad#2217).
+
+## Texts in a sketch's DXF and Explode Text (mitcad#2163)
+
+A sketch text (and a QR code, a text with `code`) is no sketch geometry:
+the sketch keeps it in `texts` and lays its outlines out at every solve.
+Its glyph contours bound profiles, but they are no entities that Trim,
+Offset and the other sketch tools take. The outline pieces are straight
+lines and quadratic or cubic Bézier curves; each is exactly a sketch
+`line` or a `spline` of degree 2 or 3 by its control points with the
+default clamped knots on [0, 1], so both of the following lose nothing.
+The mapping is one (`core/sketch/src/text_explode.rs`, `piece`).
+
+**The DXF export.** `export_sketch` writes each text's and QR code's
+outlines with the sketch's curves: every piece a LINE or a SPLINE (degree
+2 or 3) on the layer `0`, so a cutting file has the letters and Insert
+DXF (`sketch.import_dxf`) reads them back as curves. `entities` counts
+them. A sketch that holds only a text is no longer an empty drawing.
+
+**Explode Text.** `sketch.explode_text` replaces a text by plain sketch
+curves where it is laid out now:
+
+| Command | Fields | Result |
+|---|---|---|
+| `sketch.explode_text` | `sketch`, `text` (`t5`; a text or a QR code) | the editing commands' fields (`entities`: the new points and curves; `removed`: the text), `made` (the new curves in order: contour by contour, piece by piece), `rewritten` (`{"uid", "name"}` of each later feature whose names of the text's pieces were rewritten), `warnings` |
+
+- One `line` per straight piece and one `spline` per Bézier piece (its
+  control points as points). The pieces of a contour share their end
+  points, so each contour stays a closed chain and the same profile
+  regions come out (the same areas). The curves are unconstrained and
+  not construction. A text's frame rectangle or path curve stays as it
+  is. A contour whose pieces do not join (the sketch's "not closed"
+  warning, mitcad#1993) is left out, with a warning.
+- A text that follows a text parameter is exploded with its current
+  string; the parameter stays in the design (only the text's link to it
+  goes).
+- One undo step `Explode Text in Sketch1` and a work step `explode_text`
+  ([work steps](#the-work-steps-of-a-sketch)). The app logs `Exploded
+  text t2 in Sketch1: 46 curves`.
+- **Later features keep working.** The names later features use for the
+  text's pieces are rewritten to the new curves' ids, as the 3D sketch
+  conversion rewrites later features' paths: a profile region whose key
+  names the text's contours (`r{t5.g2.c0}`, in a feature's profile of
+  this sketch) takes the key of the region with the same area and centre
+  after the explode; the faces, edges and vertices of the features that
+  sweep the sketch's profiles take the new segments (`F3:side(t5.g2.c0)`
+  becomes `F3:side(c12[c11,c13])`, `F3:end(r{t5.g2.c0})` the new region's
+  cap; names in keys, a fillet's edge, the same way). A side face
+  numbered `#k` among the pieces of one contour (the pieces of a split
+  face are numbered in geometric order) takes the piece whose middle it
+  passes nearest to, on the bodies before the explode. A face without
+  `#k` means every piece: in a list (a fillet's `edges`) it becomes every
+  piece's, and an edge numbered `#k` between such faces is the k-th
+  piece's, in the order the old loop ran. The result's `rewritten` lists
+  the features changed; the rewrite is part of the one undo step.
+- A name that cannot be mapped stays as it was and is a warning, as for
+  the other sketch edits that change the name of a region a later feature
+  uses: `Fillet2 uses the edge E{…}, whose name changes: check it`;
+  nothing is refused for it.
+- Refused in words for a text that does not exist or has no outlines (a
+  text of spaces).
+
+A stencil font needs no bridges; with another font, lines drawn across an
+exploded text and trimmed (or a text left whole with bridges drawn over
+it) split its letters into separate profiles.
+
+Code: `core/sketch/src/text_explode.rs` (`SketchEdit::explode_text`,
+`outline_pieces`), `core/model/src/document/sketch_explode_text.rs`
+(`Document::explode_sketch_text`, the rewrite), `core/model/src/exchange.rs`
+(`export_sketch_dxf`). Tests: `core.model.sketch-text`
+(`core/model-tests/sketch-text/src/sketch_explode_text_2163_tests.rs`), the
+rewrite's own in `core.model`, the UI tests
+`tools/ui-sketch-explode-text-test.sh`, `app.ui-windows-sketch-explode-text`
+and `app.ui-macos-sketch-explode-text`.

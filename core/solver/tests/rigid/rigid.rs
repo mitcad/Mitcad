@@ -888,3 +888,87 @@ fn placing_from_frames_a_little_off_keeps_the_poses_rigid() {
         assert_rigid(&s, &format!("drag {step}"));
     }
 }
+
+#[test]
+fn drags_toward_a_line_put_the_point_nearest_it() {
+    // mitcad#4053. A block on a planar joint (tx, ty, rz in the xy plane),
+    // the line at 60 degrees to the plane: the point goes to where the line
+    // crosses the plane it moves in.
+    let mut s = RigidSystem::new();
+    let block = s.add_body(false);
+    let j = s
+        .add_joint(joint(
+            Some(block),
+            at([0.0; 3]),
+            None,
+            at([0.0; 3]),
+            &[Tx, Ty, Rz],
+        ))
+        .unwrap();
+    let grab = [5.0, 5.0, 10.0];
+    let (sin60, cos60) = FRAC_PI_3.sin_cos();
+    let direction = [cos60 * 0.8, cos60 * 0.6, -sin60];
+    let crossing = [35.0, 25.0, 10.0];
+    let origin: V = std::array::from_fn(|i| crossing[i] - 80.0 * direction[i]);
+    let r = s.drag_to_line(block, grab, origin, direction, &opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert!(
+        near(moved(&s, block, grab), crossing, 1e-6),
+        "{:?}",
+        moved(&s, block, grab)
+    );
+    assert_holds(&s, &[j]);
+    // Along the plane, 5 above it: across the line only.
+    let r = s.drag_to_line(block, crossing, [0.0, 40.0, 15.0], [1.0, 0.0, 0.0], &opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert!(
+        near(moved(&s, block, grab), [35.0, 40.0, 10.0], 1e-6),
+        "{:?}",
+        moved(&s, block, grab)
+    );
+
+    // A slider along x and a line across it (its direction not a unit
+    // vector): the point of the slide nearest the line.
+    let mut s = RigidSystem::new();
+    let slide = s.add_body(false);
+    s.add_joint(joint(Some(slide), at([0.0; 3]), None, at([0.0; 3]), &[Tx]))
+        .unwrap();
+    let r = s.drag_to_line(slide, [0.0; 3], [10.0, 5.0, 0.0], [0.0, 0.0, 2.0], &opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert!(
+        near(moved(&s, slide, [0.0; 3]), [10.0, 0.0, 0.0], 1e-6),
+        "{:?}",
+        moved(&s, slide, [0.0; 3])
+    );
+
+    // A bar turning about z at the origin, a line straight down through
+    // (0, 80): its end goes a quarter turn round.
+    let mut s = RigidSystem::new();
+    let bar = s.add_body(false);
+    let j = s
+        .add_joint(joint(Some(bar), at([0.0; 3]), None, at([0.0; 3]), &[Rz]))
+        .unwrap();
+    let r = s.drag_to_line(
+        bar,
+        [50.0, 0.0, 0.0],
+        [0.0, 80.0, 20.0],
+        [0.0, 0.0, -1.0],
+        &opts(),
+    );
+    assert!(r.is_ok(), "{r:?}");
+    // The distance to the line is flattest there (30 mm, plus 67 mm per
+    // rad² off the angle), less than the restore's error after the last
+    // steps: those still go on to the angle.
+    assert!(
+        near(moved(&s, bar, [50.0, 0.0, 0.0]), [0.0, 50.0, 0.0], 1e-6),
+        "{:?} {r:?}",
+        moved(&s, bar, [50.0, 0.0, 0.0])
+    );
+    assert!((s.joint_values(j)[0] - FRAC_PI_2).abs() < 1e-6);
+    // A line without a direction pulls nowhere: the end stays where the
+    // drag above left it.
+    let end = moved(&s, bar, [50.0, 0.0, 0.0]);
+    let r = s.drag_to_line(bar, end, [0.0; 3], [0.0; 3], &opts());
+    assert!(r.is_ok(), "{r:?}");
+    assert!(near(moved(&s, bar, [50.0, 0.0, 0.0]), end, 1e-9));
+}

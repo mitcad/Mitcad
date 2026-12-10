@@ -4,7 +4,9 @@
 //! shows a folder as display state, one undo step that changes no light
 //! bulb; a shown folder lets each item follow its own light bulb again, and
 //! the design keeps the folder's eye when it is saved and opened. The
-//! root's Annotations folder has the same eye (mitcad#2041).
+//! root's Annotations folder has the same eye (mitcad#2041). The `document`
+//! query's entry of a component also tells whether its origins are shown
+//! (mitcad#3997; hidden and shown in `mount_system_3997_tests`).
 
 use serde_json::{Value, json};
 
@@ -137,7 +139,7 @@ fn the_sketches_folder_keeps_the_sketches_own_eyes() {
     assert_eq!(
         display(&doc)["folders"],
         json!({"C0": {"bodies": true, "sketches": false, "construction": true,
-                      "annotations": true}})
+                      "annotations": true, "origins": true}})
     );
     assert_eq!(sketch_bulbs(&doc), bulbs, "no light bulb changes");
 
@@ -318,7 +320,8 @@ fn each_component_has_folders_of_its_own() {
     );
     assert_eq!(
         display(&doc)["folders"],
-        json!({"C1": {"bodies": false, "sketches": true, "construction": true}})
+        json!({"C1": {"bodies": false, "sketches": true, "construction": true,
+                      "origins": true}})
     );
     assert_eq!(
         drawn_bodies(&doc),
@@ -337,7 +340,8 @@ fn each_component_has_folders_of_its_own() {
     );
     assert_eq!(
         display(&doc)["folders"],
-        json!({"C1": {"bodies": true, "sketches": true, "construction": false}})
+        json!({"C1": {"bodies": true, "sketches": true, "construction": false,
+                      "origins": true}})
     );
     // A component that is not there is refused.
     assert!(
@@ -421,7 +425,7 @@ fn the_annotations_folder_keeps_the_annotations_own_eyes() {
     assert_eq!(
         display(&doc)["folders"],
         json!({"C0": {"bodies": true, "sketches": true, "construction": true,
-                      "annotations": false}})
+                      "annotations": false, "origins": true}})
     );
     assert_eq!(annotation_bulbs(&doc), bulbs, "no light bulb changes");
 
@@ -497,7 +501,7 @@ fn the_annotations_folder_is_the_roots_own() {
     assert_eq!(
         display(&doc)["folders"],
         json!({"C0": {"bodies": true, "sketches": true, "construction": true,
-                      "annotations": false}})
+                      "annotations": false, "origins": true}})
     );
     // Another component has no Annotations folder: refused, and its entry
     // has no annotations.
@@ -524,6 +528,6 @@ fn the_annotations_folder_is_the_roots_own() {
     );
     assert_eq!(
         display(&doc)["folders"]["C1"],
-        json!({"bodies": true, "sketches": false, "construction": true})
+        json!({"bodies": true, "sketches": false, "construction": true, "origins": true})
     );
 }

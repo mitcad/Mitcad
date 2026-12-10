@@ -24,6 +24,10 @@ struct LinkedRefusal {
   // (mitcad#3894: the component Edit in Place makes active); empty for the
   // linked design itself.
   QString part;
+  // The sentence the model adds after "…; it changes only with that file."
+  // (mitcad#4005: "To move its parts in this design, select Flexible on
+  // sub:1's row in the Browser …"), empty when none: the notice shows it.
+  QString more;
 };
 std::optional<LinkedRefusal> linkedRefusal(const QString& message);
 

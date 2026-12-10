@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+# A plain click on a face takes the face in an input that takes faces and
+# bodies (mitcad#4102, GitHub mitcad/Mitcad#1409), on the reported design
+# with the marker before its last feature (faces-body-pick-reported.json),
+# run by tools/ui-faces-body-pick-reported-test.sh. Body1 (F2.b0) is a
+# surface body: a stadium-shaped plate's half and its mirrored, tilted
+# copy, joined by a loft. Seen from the top, its top face F2:end, the
+# loft's top side F28:side(E{F24:patch|F2:end…}) and the copy's top face
+# F15:inst1(F2:end…) show. OCCT ranks the whole shell's pick with the
+# same priority as a face's, and on the reported third face the body came
+# first: the click took Body1 instead of the face (Ctrl+click, which shows
+# the bodies without the preview, took the face).
+#   1. Translucent: Unstitch, the three faces clicked one by one, each
+#      after the preview of the ones before: three faces, never the body,
+#      and no place in the view picks Body1 as a whole (it is picked by its
+#      Browser row).
+#   2. Shaded: the same.
+#   3. Reverse Normal, Shaded: the same three faces.
+#   4. Shell, Translucent: the copy's top face (the reported one) clicked
+#      takes faces, not the body.
+expect-ever 'View area'
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Unstitch in Translucent.
+command view.style.translucent
+wait-idle
+mark
+command surface.unstitch
+wait-log '^Command Unstitch started' 30
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:end\('
+wait-log '^Unstitch Faces/Body: 1 face \[face F2:end\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+wait-log '^Preview Unstitch: ' 60
+wait-idle 60
+mark
+click-pick 'face F2[.]b0/F28:side\('
+wait-log '^Unstitch Faces/Body: 2 faces \[face F2:end\([^;]*; face F28:side\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+wait-log '^Preview Unstitch: ' 60
+wait-idle 60
+mark
+click-pick 'face F2[.]b0/F15:inst1\(F2:end\('
+wait-log '^Unstitch Faces/Body: 3 faces \[face F2:end\([^;]*; face F28:side\([^;]*; face F15:inst1\(F2:end\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+expect-no-log '^Unstitch Faces/Body: .*body F2[.]b0'
+wait-idle 60
+mark
+click-logged '^Panel Unstitch Cancel at '
+wait-log '^Command Unstitch cancelled' 20
+wait-idle
+
+# 2. Unstitch in Shaded.
+command view.style.shaded
+wait-idle
+mark
+command surface.unstitch
+wait-log '^Command Unstitch started' 30
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:end\('
+wait-log '^Unstitch Faces/Body: 1 face \[face F2:end\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+wait-log '^Preview Unstitch: ' 60
+wait-idle 60
+mark
+click-pick 'face F2[.]b0/F28:side\('
+wait-log '^Unstitch Faces/Body: 2 faces \[face F2:end\([^;]*; face F28:side\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+wait-log '^Preview Unstitch: ' 60
+wait-idle 60
+mark
+click-pick 'face F2[.]b0/F15:inst1\(F2:end\('
+wait-log '^Unstitch Faces/Body: 3 faces \[face F2:end\([^;]*; face F28:side\([^;]*; face F15:inst1\(F2:end\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+expect-no-log '^Unstitch Faces/Body: .*body F2[.]b0'
+wait-idle 60
+mark
+click-logged '^Panel Unstitch Cancel at '
+wait-log '^Command Unstitch cancelled' 20
+wait-idle
+
+# 3. Reverse Normal in Shaded.
+mark
+command surface.reverse_normal
+wait-log '^Command Reverse Normal started' 30
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:end\('
+wait-log '^Reverse Normal Faces/Body: 1 face \[face F2:end\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+wait-log '^Preview Reverse Normal: ' 60
+wait-idle 60
+mark
+click-pick 'face F2[.]b0/F28:side\('
+wait-log '^Reverse Normal Faces/Body: 2 faces \[face F2:end\([^;]*; face F28:side\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+wait-log '^Preview Reverse Normal: ' 60
+wait-idle 60
+mark
+click-pick 'face F2[.]b0/F15:inst1\(F2:end\('
+wait-log '^Reverse Normal Faces/Body: 3 faces \[face F2:end\([^;]*; face F28:side\([^;]*; face F15:inst1\(F2:end\(' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+expect-no-log '^Reverse Normal Faces/Body: .*body F2[.]b0'
+wait-idle 60
+mark
+click-logged '^Panel Reverse Normal Cancel at '
+wait-log '^Command Reverse Normal cancelled' 20
+wait-idle
+
+# 4. Shell in Translucent: the reported face (with Tangent Chain, the
+# faces tangent to it may come too).
+command view.style.translucent
+wait-idle
+mark
+command solid.shell
+wait-log '^Command Shell started' 30
+wait-idle
+mark
+click-pick 'face F2[.]b0/F15:inst1\(F2:end\('
+wait-log '^Shell Faces/Body: [0-9]+ faces? \[face ' 20
+expect-no-log '^Pick body F2[.]b0/ at '
+expect-no-log '^Shell Faces/Body: .*body F2[.]b0'
+wait-idle 60
+mark
+click-logged '^Panel Shell Cancel at '
+wait-log '^Command Shell cancelled' 20
+wait-idle

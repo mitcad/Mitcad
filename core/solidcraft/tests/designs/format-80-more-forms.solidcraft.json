@@ -1,0 +1,93 @@
+{
+  "format": "solidcraft/80",
+  "name": "Format 80 more reference forms",
+  "units": "mm",
+  "params": [],
+  "features": [
+    {
+      "id": 1, "name": "Curves", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [0.0, 0.0]},
+          {"id": "p2", "pos": [0.0, 10.0]},
+          {"id": "p3", "pos": [20.0, 10.0]},
+          {"id": "p4", "pos": [20.0, 0.0]},
+          {"id": "p5", "pos": [40.0, 0.0]},
+          {"id": "p6", "pos": [50.0, 0.0]},
+          {"id": "p7", "pos": [0.0, -20.0]},
+          {"id": "p8", "pos": [10.0, -20.0]},
+          {"id": "p9", "pos": [20.0, -20.0]},
+          {"id": "p10", "pos": [30.0, -20.0]},
+          {"id": "p11", "pos": [40.0, -20.0]},
+          {"id": "p12", "pos": [40.0, -10.0]}
+        ],
+        "curves": [
+          {"id": "s1", "type": "spline", "pts": [1, 2, 3, 4], "control": true, "degree": 3},
+          {"id": "e1", "type": "ellipse", "c": 5, "m": 6, "r": 5.0},
+          {"id": "l1", "type": "line", "a": 7, "b": 8},
+          {"id": "f1", "type": "spline", "pts": [8, 9, 10]},
+          {"id": "l2", "type": "line", "a": 10, "b": 11},
+          {"id": "l3", "type": "line", "a": 11, "b": 12}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": 2, "name": "LyingSpline", "type": "construction_plane",
+      "param_names": ["d1"],
+      "plane": {"type": "along_path",
+        "path": {"type": "sketch_curve", "sketch": 1, "curve": "s1"},
+        "t": "0.5", "lie_along": true}
+    },
+    {
+      "id": 3, "name": "LyingEllipse", "type": "construction_plane",
+      "param_names": ["d2"],
+      "plane": {"type": "along_path",
+        "path": {"type": "sketch_curve", "sketch": 1, "curve": "e1"},
+        "t": "0.3", "lie_along": true}
+    },
+    {
+      "id": 4, "name": "ChainFit", "type": "construction_plane",
+      "param_names": ["d3"],
+      "plane": {"type": "along_path",
+        "path": {"type": "sketch_curve", "sketch": 1, "curve": "l1"},
+        "t": "0.5", "chain": true}
+    },
+    {
+      "id": 5, "name": "Axis1", "type": "construction_axis",
+      "def": {"type": "two_points",
+        "a": {"type": "point", "p": [0.0, 0.0, 0.0]},
+        "b": {"type": "point", "p": [0.0, 0.0, 10.0]}}
+    },
+    {
+      "id": 6, "name": "SquareToAxis", "type": "construction_plane",
+      "plane": {"type": "square_to_line",
+        "line": {"type": "axis", "name": "Axis1"},
+        "point": {"type": "point", "p": [3.0, 4.0, 6.0]}}
+    },
+    {
+      "id": 7, "name": "Route", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}],
+        "curves": [],
+        "constraints": [],
+        "wires": [
+          {"id": "w1", "space": "component", "fit": [[0, 0, 30], [100, 0, 30]], "pts": [[0, 0, 30], [100, 0, 30]]},
+          {"id": "w2", "space": "component", "fit": [[100, 0, 30], [200, 0, 30]], "pts": [[100, 0, 30], [200, 0, 30]]},
+          {"id": "w3", "space": "component", "fit": [[200, 0, 30], [200, 0, 80]], "pts": [[200, 0, 30], [200, 0, 80]]}
+        ]
+      }
+    },
+    {
+      "id": 8, "name": "Chain3D", "type": "construction_plane",
+      "param_names": ["d4"],
+      "plane": {"type": "along_path",
+        "path": {"type": "sketch_curve", "sketch": 7, "curve": "w1"},
+        "t": "0.5", "chain": true}
+    }
+  ],
+  "next_id": 9
+}

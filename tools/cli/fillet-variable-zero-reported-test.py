@@ -16,33 +16,40 @@ long), which the reporter could not make.
 
 The test finds the pocket's two rim edges by their geometry (the
 `edges` query: the curved edges of the oval's length that lie in the plane
-of the plate's face, not on the pocket's floor), and for each of them:
+of the plate's face, not on the pocket's floor). Each rim and floor edge is
+a spline whole (33.965 mm), and Body1 has no edge shorter than 0.1 mm
+(mitcad#3888: Sketch2's splines start at corners of its own outline offset
+1 mm inward, tangent to its lines; the sketch's profile regions cut each
+spline 0.0177 mm from such a corner, where it is still within 2e-7 mm of
+the line, and SplitFace1 and the pocket carried a straight piece of
+0.0177 mm at each end of each rim edge). For each rim edge, with Tangent
+Chain off and then on (the default):
 
 - previews the fillet (Variable, Radius 0, End Radius 0, a Mid Radius of
-  1 mm at Position 0.5) with Tangent Chain off, then adds it: one valid
-  solid, the rounding's face there and the rim edge gone, Body2 kept;
+  1 mm at Position 0.5), then adds it: one valid solid, the rounding's
+  face there and the rim edge gone, Body2 kept;
 - the rounding narrows to the tips: the other rim edge keeps its whole
   length;
 - it takes material: more than half and less than twice the volume of a
   rounding whose radius rises evenly to 1 mm and falls back,
-  (1 - pi / 4) L / 3 for a rim edge of length L;
-- a Mid Radius of 0.8 recomputes, and 1 again gives the same body;
+  (1 - pi / 4) L / 3 for a rim edge of length L; with Tangent Chain on the
+  chain takes in no other edge (the tips are sharp): the same volume as
+  with it off;
+- a Mid Radius of 0.8 recomputes, and 1 again; with Tangent Chain on, an
+  End Radius of 0.5 is refused in words, and 0 again gives the same body;
 - saved and opened again, the fillet recomputes as saved and after the
   same Mid Radius edits.
 
-Tangent Chain stays off: each rim spline is not one edge in this design.
-Sketch2's splines start at corners of its own outline offset 1 mm inward,
-tangent to its lines, and the sketch's profile regions take the first
-0.0177 mm of each spline, where it stays within 2e-7 mm of the line, as a
-stretch along the line (`collapse_overlaps` in core/sketch/src/intersect.rs
-keeps the far end of the run of hits as a vertex). So SplitFace1 and the
-pocket carry a straight piece 0.0177 mm long at each end of each rim edge,
-continuing it tangentially. With Tangent Chain on the fillet's chain takes
-those pieces in and the rounding fails on them (the sketch's regions:
-mitcad#3888); with it off the rounding stops at
-the spline's own ends, where its radius is 0. An End Radius above 0 would
-have to end where the spline runs on into such a piece, which a variable
-fillet with Tangent Chain off refuses, so the edits change the Mid Radius.
+An End Radius above 0 cannot be built on this design: SplitFace1 splits
+the plate's face along Sketch2's regions, and the piece beside each rim
+edge lies between the spline and the outline's line it leaves
+tangentially, so it narrows to no width at the oval's tips. A rounding of
+0.5 mm there is wider than that piece and would take it away, and it
+cannot meet the faces beyond it; the fillet says so in words (`is wider
+than face`). Each edit's status is checked before its faces, so that a
+failing edit says why. With Tangent Chain off the same edit fails as well
+(a bundle check saw no rounding face after it); its words are checked
+with the chain on only.
 
 Skipped when the folder or the design is not there.
 
@@ -66,20 +73,24 @@ UID = "F20"  # the fillet's uid, past the design's own
 FEATURES = ["Sketch1", "Extrude1", "Sketch2", "SplitFace1", "Extrude2", "Sketch3",
             "BoundarySurface1"]
 RIM_LENGTH = (33.5, 34.5)  # the oval's edges, some 34 mm
+SPLINE = (33.96, 33.97)  # a spline of Sketch2 whole, 33.965 mm (33.9296 when cut)
+SHORT = 0.1  # mm: no edge of Body1 this short (the cut left 0.0177 mm pieces)
 FLAT = 1e-4  # mm: an edge's box this thin along an axis lies in a plane square to it
 SECTION = 1.0 - math.pi / 4.0  # a rounding's section per square mm of radius
+END = 0.5  # the End Radius edit, refused: the face beside the rim narrows to the tip
+WIDER = "is wider than face"  # the refusal's words
 BODIES = {"query": "bodies", "properties": True}
 
 
-def size(mid):
-    return {"type": "variable", "start": 0, "end": 0,
+def size(mid, end):
+    return {"type": "variable", "start": 0, "end": end,
             "mid": [{"position": 0.5, "radius": mid}]}
 
 
-def fillet(edge, mid=1):
-    """The reported fillet on `edge`, Tangent Chain off."""
+def fillet(edge, chain, mid=1, end=0):
+    """The reported fillet on `edge`, Tangent Chain `chain`."""
     return {"type": "fillet", "body": BODY,
-            "sets": [{"edges": [edge], "tangent_chain": False, "size": size(mid)}]}
+            "sets": [{"edges": [edge], "tangent_chain": chain, "size": size(mid, end)}]}
 
 
 def items(answer, key):
@@ -112,8 +123,12 @@ def flat_axis(box):
 def rim_edges(answer, depth):
     """The pocket's rim edges: the curved edges of the oval's length lying
     in a plane at the body's outside (the plate's face), each with its
-    length; the floor's two edges lie `depth` inside."""
+    length; the floor's two edges lie `depth` inside. Each is a spline of
+    Sketch2 whole, and no edge of the body is short (mitcad#3888)."""
     edges = items(answer, "edges")
+    short = [e for e in edges if float(e.get("length", SHORT)) < SHORT]
+    check(not short, "the body has short edges (a spline of Sketch2 cut near its ends): "
+          + ", ".join(f"{e['name']} {e['length']}" for e in short))
     boxes = [e["bbox"] for e in edges if e.get("bbox")]
     check(boxes, "the body's edges have no boxes")
     low = [min(b["min"][a] for b in boxes) for a in range(3)]
@@ -124,6 +139,8 @@ def rim_edges(answer, depth):
     for e in long:
         axis, at = flat_axis(e["bbox"])
         check(axis is not None, f"the oval's edge {e['name']} lies in no plane square to an axis")
+        check(SPLINE[0] < float(e["length"]) < SPLINE[1],
+              f"the oval's edge {e['name']} is {e['length']} mm long, not a spline of Sketch2 whole")
         if min(abs(at - low[axis]), abs(at - high[axis])) < FLAT:
             rims.append((e, axis, at))
         else:
@@ -166,47 +183,74 @@ def main():
     _, answer = run(options.cli, work, "plain", design, [], query=BODIES)
     plain = volume("plain", answer)
     print(f"ok   Body1 {plain:.4f} mm3, the pocket's rim edges "
-          + ", ".join(f"{name} ({length:.4f} mm)" for name, length in rims))
+          + ", ".join(f"{name} ({length:.4f} mm)" for name, length in rims)
+          + ", each a spline whole, no short edges")
 
     for i, (edge, length) in enumerate(rims):
         other, other_length = rims[1 - i]
         rounding = f"{UID}:fillet({edge})"
-        edits = []
-        for mid in (0.8, 1):
-            edits.append({"cmd": "edit_feature", "uid": UID, "def": fillet(edge, mid)})
-            edits.append({"expect": {"feature": UID, "status": "ok", "bodies": 2, "body": BODY,
-                                     "has_face": rounding}})
-        steps = [
-            {"comment": f"The rim edge {edge}: the fillet previewed, then added (Tangent Chain off)."},
-            {"expect": {"body": BODY, "has_edge": edge}},
-            {"preview": {"cmd": "add_feature", "def": fillet(edge)}},
-            {"cmd": "add_feature", "def": fillet(edge), "uid": UID},
-            {"expect": {"feature": UID, "status": "ok", "bodies": 2}},
-            {"expect": {"body": BODY, "has_face": rounding, "no_edge": edge, "keep": "rounded"}},
-            {"comment": "The rounding narrows to the tips: the other rim edge keeps its whole length."},
-            {"expect": {"query": {"query": "measure", "a": {"body": BODY, "edge": other}},
-                        "result": {"a": {"length": other_length}}, "tolerance": 1e-5}},
-            {"comment": "Mid Radius 0.8, then 1 again: the same body."},
-        ] + edits + [{"expect": {"body": BODY, "volume_kept": "rounded", "tolerance": 1e-7}}]
-        saved = os.path.join(work, f"rounded-{i}.mitcad")
-        _, answer = run(options.cli, work, f"rounded-{i}", design, steps, query=BODIES, save=saved)
-        rounded = volume(f"rounded-{i}", answer)
-        taken = plain - rounded
-        even = SECTION * length / 3.0
-        check(0.5 * even < taken < 2.0 * even,
-              f"the fillet on {edge} takes {taken} mm3, not between {0.5 * even} and {2.0 * even}")
-        print(f"ok   {edge}: the fillet previews, is added and takes {taken:.4f} mm3, "
-              "narrows to the tips, recomputes after Mid Radius edits")
+        volumes = {}
+        for chain in (False, True):
+            case = f"{'on' if chain else 'off'}-{i}"
+            words = f"Tangent Chain {'on' if chain else 'off'}"
 
-        steps = [
-            {"comment": "The saved fillet opened again, then Mid Radius 0.8 and 1 again."},
-            {"expect": {"feature": UID, "status": "ok", "bodies": 2}},
-            {"expect": {"body": BODY, "has_face": rounding, "no_edge": edge,
-                        "volume": rounded, "tolerance": 1e-7}},
-        ] + edits + [{"expect": {"body": BODY, "volume": rounded, "tolerance": 1e-7}}]
-        _, answer = run(options.cli, work, f"reopened-{i}", saved, steps, query=BODIES)
-        volume(f"reopened-{i}", answer)
-        print(f"ok   {edge}: the saved fillet opened again recomputes as saved and after Mid Radius edits")
+            def edit(mid=1, chain=chain):
+                # The status first, so that a failing edit says why.
+                return [{"cmd": "edit_feature", "uid": UID, "def": fillet(edge, chain, mid)},
+                        {"expect": {"feature": UID, "status": "ok"}},
+                        {"expect": {"bodies": 2, "body": BODY, "has_face": rounding}}]
+
+            # An End Radius above 0: wider than the face beside the rim at
+            # the tip, refused in words.
+            refused = [{"cmd": "edit_feature", "uid": UID, "def": fillet(edge, chain, 1, END)},
+                       {"expect": {"feature": UID, "status": "error", "error_contains": WIDER}}]
+
+            steps = [
+                {"comment": f"The rim edge {edge}: the fillet previewed, then added ({words})."},
+                {"expect": {"body": BODY, "has_edge": edge}},
+                {"preview": {"cmd": "add_feature", "def": fillet(edge, chain)}},
+                {"cmd": "add_feature", "def": fillet(edge, chain), "uid": UID},
+                {"expect": {"feature": UID, "status": "ok", "bodies": 2}},
+                {"expect": {"body": BODY, "has_face": rounding, "no_edge": edge, "keep": "rounded"}},
+                {"comment": "The rounding narrows to the tips: the other rim edge keeps its whole length."},
+                {"expect": {"query": {"query": "measure", "a": {"body": BODY, "edge": other}},
+                            "result": {"a": {"length": other_length}}, "tolerance": 1e-5}},
+                {"comment": "Mid Radius 0.8, then 1 again"
+                            + (f"; End Radius {END} refused in words, then 0 again" if chain else "")
+                            + ": the same body."},
+            ] + edit(0.8) + edit(1) + (refused + edit(1) if chain else []) + [
+                {"expect": {"body": BODY, "volume_kept": "rounded", "tolerance": 1e-7}}]
+            saved = os.path.join(work, f"rounded-{case}.mitcad")
+            _, answer = run(options.cli, work, f"rounded-{case}", design, steps, query=BODIES,
+                            save=saved)
+            rounded = volume(f"rounded-{case}", answer)
+            taken = plain - rounded
+            even = SECTION * length / 3.0
+            check(0.5 * even < taken < 2.0 * even,
+                  f"the fillet on {edge} ({words}) takes {taken} mm3, "
+                  f"not between {0.5 * even} and {2.0 * even}")
+            volumes[chain] = rounded
+            if chain:
+                check(abs(rounded - volumes[False]) <= 1e-4,
+                      f"the fillet on {edge} takes {plain - rounded} mm3 with Tangent Chain on and "
+                      f"{plain - volumes[False]} mm3 with it off: the chain took in other edges")
+            print(f"ok   {edge} ({words}): the fillet previews, is added and takes {taken:.4f} mm3, "
+                  "narrows to the tips, recomputes after Mid Radius"
+                  + (f" edits, refuses End Radius {END} in words and recomputes after it"
+                     if chain else " edits"))
+
+            steps = [
+                {"comment": "The saved fillet opened again, Mid Radius 0.8 and 1 again."},
+                {"expect": {"feature": UID, "status": "ok", "bodies": 2}},
+                {"expect": {"body": BODY, "has_face": rounding, "no_edge": edge,
+                            "volume": rounded, "tolerance": 1e-7}},
+            ] + edit(0.8) + edit(1) + [
+                {"expect": {"body": BODY, "volume": rounded, "tolerance": 1e-7}}]
+            _, answer = run(options.cli, work, f"reopened-{case}", saved, steps, query=BODIES)
+            check(abs(volume(f"reopened-{case}", answer) - rounded) <= 1e-7 * abs(rounded),
+                  f"the fillet on {edge} ({words}) opened again takes another volume")
+            print(f"ok   {edge} ({words}): the saved fillet opened again recomputes as saved and "
+                  "after Mid Radius edits")
     return 0
 
 

@@ -60,16 +60,29 @@ impl<K: Kernel> Document<K> {
             .chain(levels)
             .map(|z| z + PART_TOLERANCE)
             .collect();
+        self.cam_part_sections(setup, sf, &heights, UNCUT)
+    }
+
+    /// The setup's bodies cut level with the work plane at each of
+    /// `heights` (work Z), their section curves chained into outlines in the
+    /// work plane; `uncut` the words when a body cannot be cut.
+    pub(super) fn cam_part_sections(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        heights: &[f64],
+        uncut: &str,
+    ) -> Result<Vec<PartLevel>, String> {
         let bodies = self.cam_setup_bodies(setup)?;
         let mut out = Vec::new();
-        for z in heights {
+        for &z in heights {
             let mut segs = Vec::new();
             for (body, placement) in &bodies {
                 let Some(shape) = self.body_shape(*body) else {
                     continue;
                 };
                 if !placement.is_orthogonal() {
-                    return Err(UNCUT.to_owned());
+                    return Err(uncut.to_owned());
                 }
                 let at = mitcad_vec3::sub(sf.frame.to_model([0.0, 0.0, z]), placement.translation);
                 let plane = DatumPlane::from_normal(
@@ -80,7 +93,7 @@ impl<K: Kernel> Document<K> {
                 let curves: Vec<crate::Curve3> = self
                     .kernel()
                     .section_curves(shape, None, &plane)
-                    .map_err(|_| UNCUT.to_owned())?
+                    .map_err(|_| uncut.to_owned())?
                     .into_iter()
                     .map(|c| c.curve)
                     .collect();

@@ -15,9 +15,12 @@
 #      total drawn); Setup 1's eye hides its toolpaths (one undo step,
 #      kept in the design) and Undo shows them again;
 #   4. h changed: every operation out of date, drawn muted;
-#   5. Simulate played to its end, the tool drawn, the stock as cut drawn
+#   5. Simulate (the player dock) to the next operation and its end, the
+#      tool drawn, the stock as cut drawn
 #      and at the end shaded by the material left over the block (its
 #      summary logged), cleared when Simulate closes;
+#   5b. Simulate of Pocket 1 alone from its Browser row: from the stock the
+#      earlier operations leave, then from the raw stock;
 #   6. Post Process… to grbl in millimeters (the wrappers read the file's
 #      first lines);
 #   7. Machines and Tools…: the router with its two tools, a third added;
@@ -109,6 +112,8 @@ wait-log '^CAM toolpaths drawn: 4 operation\(s\), [1-9][0-9]* moves$' 30
 wait-log '^CAM toolpath overlay: [0-9]+ groups, [1-9][0-9]* segments \(rapid [1-9][0-9]*, feed [1-9][0-9]*, entry [1-9][0-9]*, stale 0\)$'
 wait-log '^Status info: Generated 4 toolpath.* Travel and keep-out checks were skipped where work zero has no machine position[.]( |$)'
 expect-no-log '^CAM finding Setup 1:'
+# Generate draws what it made at once (S4b): never "not drawn" on the way.
+expect-no-log '^CAM toolpaths not drawn until Generate'
 expect-never 'CAM generate .* failed'
 
 # 3b. Setup 1's eye: kept in the design (cam_setup_edit's visible), one
@@ -133,67 +138,65 @@ mark
 model-command '{"cmd":"set_parameter","name":"h","value":12}'
 wait-log '^CAM states: Setup 1: Facing 1 out_of_date, Contour 1 out_of_date, Pocket 1 out_of_date, Drill 1 out_of_date$' 30
 wait-log '^CAM toolpath overlay: [0-9]+ groups, [1-9][0-9]* segments \(rapid 0, feed 0, entry 0, stale [1-9][0-9]*\)$' 30
+# Drawn as last generated (S4b): their old toolpaths, nothing computed.
+wait-log '^CAM toolpath Facing 1: .* \(out of date: as last generated\)$'
+
 
 # 5. Simulate to the end: the last operation's last move, the tool drawn.
+#    Every operation is out of date, so Simulate asks to Generate first
+#    (S4b: generated toolpaths only), then plays.
 mark
 command make.cam_simulate
-wait-log '^CAM simulate: Setup 1, 4 operations, [1-9][0-9]* points$' 30
-wait-log '^CAM stock: Setup 1, [1-9][0-9]* x [1-9][0-9]* nodes, [1-9][0-9]* snapshots$' 30
+wait-log '^CAM Simulate of Setup 1 waits for Generate: Facing 1 \(out of date: changed since it was generated\); Contour 1 \(out of date: changed since it was generated\); Pocket 1 \(out of date: changed since it was generated\); Drill 1 \(out of date: changed since it was generated\)$'
+focus-dialog '^Simulate$'
+button '^Generate$'
+wait-log '^CAM Simulate of Setup 1 goes on after Generate$' 30
+wait-log '^CAM player: Setup 1, 4 operations, [1-9][0-9]* moves, [0-9.]+ s, [1-9][0-9]* tool change\(s\)$' 30
+wait-log '^CAM stock: Setup 1, [1-9][0-9]* x [1-9][0-9]* nodes, [0-9]+ keyframes [1-9][0-9]* moves apart$' 30
+# The problems on the timeline (S5).
+wait-log '^CAM problems: [0-9]+$'
 wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, plain$'
 # The stock as cut shown by itself: the uncut stock set aside.
 wait-log '^CAM uncut stock: 1 setup\(s\): box; 24 vertices, 12 triangles, 12 edge\(s\), under the cut stock$'
-# The run time of the four operations, none failed (mitcad#3629); the
-# readouts at the start: the setup's G54, the first move a rapid.
-wait-log '^CAM simulate run time: Setup 1: [0-9.]+ min; holder (yes|no), zones no$'
-wait-log '^CAM simulate readout: G54 main; tip [-0-9.]+, [-0-9.]+, [-0-9.]+; rpm [0-9]+; feed rapid$'
-focus-dialog '^Simulate$'
-expect-dialog-fits
-# Next Move (mitcad#3629): from the start to the end of the second move.
-mark
-button '^Next Move$' camSimulateNextMove
-wait-log '^CAM simulate next move from 0 to [1-9][0-9]*$'
-wait-log '^CAM simulate at [0-9]+ of [0-9]+: Facing 1, move 2$'
-wait-log '^CAM simulate readout: G54 main; tip [-0-9.]+, [-0-9.]+, [-0-9.]+; rpm [0-9]+; feed ([0-9.]+|rapid)$'
-# Play at 10× to the end; Next Move there stays at the end.
-mark
-qt-choice camSimulateRate '10×'
-wait-log '^CAM simulate playback speed: 10$'
-button '^Play$' camSimulatePlay
-wait-log '^CAM simulate playing from [0-9]+ at 10×$'
-wait-log '^CAM simulate played to the end$' 60
-button '^Next Move$' camSimulateNextMove
-wait-log '^CAM simulate next move from ([0-9]+) to \1$'
-focus-widget camSimulateSlider
+wait-log '^CAM player at 0.0 s of [0-9.]+: Facing 1, '
+# The player's transport: at the start the machine loads and spins up
+# Facing 1's tool, so the next operation is Facing 1's first move, the
+# one after it Contour 1; then the end.
+focus-widget camPlayerSlider
+key PageDown
+wait-log '^CAM player at [0-9.]+ s of [0-9.]+: Facing 1, move [0-9]+ of [0-9]+$'
+key PageDown
+wait-log '^CAM player at [0-9.]+ s of [0-9.]+: Contour 1, move 1 of [0-9]+$'
 key End
-wait-log '^CAM simulate at ([0-9]+) of \1: Drill 1, move [0-9]+$'
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
 wait-log '^CAM toolpath overlay: .*; tool at '
 wait-log '^CAM remaining material: Setup 1: max [0-9.]+, mean [0-9.]+, gouge [0-9.]+, beside [0-9.]+, [0-9]+ place\(s\)$'
 wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, by the material left$'
-# The graphics (mitcad#3629): the tool hidden and back; the stock hidden
-# with the uncut stock, and back as it was at the end.
-mark
-button '^Tool$' camSimulateShowTool
-wait-log '^CAM simulate graphics: tool off, holder on, zones on, stock on$'
-wait-log '^CAM toolpath overlay: [0-9]+ groups, [0-9]+ segments \([^;]*\)$'
-mark
-button '^Tool$' camSimulateShowTool
-wait-log '^CAM toolpath overlay: .*; tool at '
-mark
-button '^Stock$' camSimulateShowStock
-wait-log '^CAM simulate graphics: tool on, holder on, zones on, stock off$'
-wait-log '^CAM stock overlay: none$'
-wait-log '^CAM uncut stock: none$'
-mark
-button '^Stock$' camSimulateShowStock
-wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, by the material left$'
-wait-log '^CAM uncut stock: 1 setup\(s\): box; 24 vertices, 12 triangles, 12 edge\(s\), under the cut stock$'
-mark
-focus-dialog '^Simulate$'
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'
 wait-log '^CAM uncut stock: 1 setup\(s\): box; 24 vertices, 12 triangles, 12 edge\(s\)$'
 wait-log '^CAM toolpath overlay: [0-9]+ groups, [0-9]+ segments \([^;]*\)$'
+
+# 5b. Simulate of Pocket 1 alone (its Browser row): from the stock Facing 1
+#     and Contour 1 leave, then from the raw stock; the player titled with
+#     it, its timeline the pocket's only.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Pocket 1 at ' 'Simulate'
+wait-log '^CAM player: Setup 1, 1 operations, [1-9][0-9]* moves, [0-9.]+ s, 1 tool change\(s\)$' 30
+wait-log '^CAM player selection: Setup 1: Pocket 1; from earlier, 2 earlier operation\(s\) cut first$'
+wait-log '^CAM player at 0.0 s of [0-9.]+: Pocket 1, '
+focus-widget camPlayerSlider
+key End
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
+key Escape
+wait-log '^CAM simulate closed$'
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Pocket 1 at ' 'Simulate from Raw Stock'
+wait-log '^CAM player selection: Setup 1: Pocket 1; from raw stock, 0 earlier operation\(s\) cut first$' 30
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
 
 # 6. Post Process… to grbl in millimeters.
 mark

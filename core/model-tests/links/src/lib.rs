@@ -142,3 +142,10 @@ mod skeleton_switch_3874_tests;
 // Old plain links of a skeleton showing sketches, chosen parts linked whole
 // again, and the not-a-design line in words (mitcad#3920).
 mod skeleton_switch_3920_tests;
+// Chosen parts of a design linked in one of its presets: the rows offered,
+// ids through Edit Options, Choose Linked Parts, Update Link and reopening
+// (mitcad#3958).
+mod link_part_rows_3958_tests;
+// Replace Component with a STEP, IGES or .kicad_pcb file: a STEP copy
+// moved in its file, a board whose file moved (mitcad#4113).
+mod replace_component_files_4113_tests;

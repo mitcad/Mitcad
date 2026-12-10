@@ -51,6 +51,15 @@
 //! stores beside the timeline (drawings' recorded picks, comments, print
 //! plate items, decals) follow the bodies and faces. The whole is one undo
 //! step, `Replace Bracket with Bracket_v2`.
+//!
+//! A STEP or IGES file (mitcad#4113, [`ReplaceWith::Import`]) comes in as
+//! Import's New Component brings it in: a copy in a new component named
+//! after the file, a STEP assembly as components or as one base feature
+//! as asked. A `.kicad_pcb` file ([`ReplaceWith::Board`]) comes in as
+//! Insert Board links it, with the replaced component's board options when
+//! it was a board, else Insert Board's defaults; its link records the new
+//! path, so a board whose file moved is linked to it again. What held the
+//! old component moves to them as to a design: by name, else by place.
 
 mod picks;
 
@@ -60,12 +69,14 @@ use std::sync::Arc;
 
 use picks::{Landed, Picked, Picks, Through};
 
+use super::board_link::BoardInsert;
 use super::components::InsertOptions;
 use super::follow_paths::Follow;
 use super::library_parts::LibraryPart;
 use super::{DocState, Document, ModelError, invalid};
-use crate::assembly::{Assembly, Flex};
+use crate::assembly::{Assembly, BoardLink, Flex};
 use crate::datum::{CurveGeometry, SurfaceGeometry, Vec3};
+use crate::exchange::{ImportStructure, ReadOptions};
 use crate::features::constraint_set::row_label;
 use crate::features::{FeatureDef, FeatureEntry, GeomRef, JointOrigin, OccurrencePath, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
@@ -92,6 +103,30 @@ pub enum ReplaceWith {
     Library { part: LibraryPart, link: bool },
     /// Another component of this design.
     Component(ComponentUid),
+    /// A STEP or IGES file (mitcad#4113), always copied: imported as
+    /// Import's New Component imports it, a STEP assembly as `structure`
+    /// says.
+    Import {
+        path: String,
+        structure: ImportStructure,
+    },
+    /// A circuit board's `.kicad_pcb` file (mitcad#4113), always linked, as
+    /// Insert Board links it.
+    Board { path: String },
+}
+
+/// Whether Replace Component takes the file at `path` as a copy of a STEP
+/// or IGES file ([`ReplaceWith::Import`], mitcad#4113): `.step`, `.stp`,
+/// `.iges` or `.igs`, in any case.
+pub fn is_import_replacement_path(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| {
+            ["step", "stp", "iges", "igs"]
+                .iter()
+                .any(|known| e.eq_ignore_ascii_case(known))
+        })
 }
 
 /// What [`Document::replace_component`] replaces and with what.
@@ -241,6 +276,17 @@ impl<K: Kernel> Document<K> {
                  the design",
             ));
         }
+        if options.parameters.is_some()
+            && matches!(
+                options.with,
+                ReplaceWith::Import { .. } | ReplaceWith::Board { .. }
+            )
+        {
+            return Err(invalid(
+                "options are for a design file or a library part, not for a STEP, IGES or \
+                 circuit board file",
+            ));
+        }
         let a = &self.state.assembly;
         let picked = a
             .occurrence(options.occurrence)
@@ -267,9 +313,11 @@ impl<K: Kernel> Document<K> {
         }
         let old_name = a.name(old);
         let old_kind = kind_of(a, old);
+        // A board replaced by a board keeps its options (mitcad#4113).
+        let old_board = self.board_options(old);
         let before: BTreeSet<FeatureUid> = self.state.features.iter().map(|f| f.uid).collect();
         self.as_one_step(|doc| {
-            let (new, inserted) = doc.replacement(options)?;
+            let (new, inserted) = doc.replacement(options, old_board)?;
             check_replacement(&doc.state.assembly, old, new, &targets, options.all)?;
             let new_name = doc.state.assembly.name(new);
             let keep_name = options.all
@@ -292,10 +340,13 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The replacement: a file or library part inserted (its component and
-    /// the occurrence the insert made), or the component given.
+    /// the occurrence the insert made), or the component given. A board
+    /// file is read with `old_board`, the replaced component's options when
+    /// it was a board.
     fn replacement(
         &mut self,
         options: &ReplaceOptions,
+        old_board: Option<BoardLink>,
     ) -> Result<(ComponentUid, Option<OccurrenceUid>), ModelError> {
         // Relative paths from the design file's folder when no other is
         // given.
@@ -324,6 +375,29 @@ impl<K: Kernel> Document<K> {
                 Ok((inserted.component, Some(inserted.occurrence)))
             }
             ReplaceWith::Component(component) => Ok((*component, None)),
+            // As Import's New Component (mitcad#4113): a copy in a component
+            // named after the file, placed in the active component.
+            ReplaceWith::Import { path, structure } => {
+                let file = super::components::resolve_path(path, base.as_deref());
+                let file = file.to_string_lossy().into_owned();
+                let (_, wrapper) =
+                    self.import_file_wrapped(&file, &ReadOptions::default(), None, *structure)?;
+                if let Some(name) = &options.name {
+                    self.rename_component(wrapper.component, name)?;
+                }
+                Ok((wrapper.component, Some(wrapper.occurrence)))
+            }
+            // As Insert Board (mitcad#4113): linked by the new path.
+            ReplaceWith::Board { path } => {
+                let board = BoardInsert {
+                    options: old_board.unwrap_or_default(),
+                    name: options.name.clone(),
+                    base: base.clone(),
+                    ..BoardInsert::default()
+                };
+                let inserted = self.insert_board(path, &board)?;
+                Ok((inserted.component, Some(inserted.occurrence)))
+            }
         }
     }
 

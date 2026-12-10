@@ -360,13 +360,35 @@ fn start_label(at: &At, result: Option<i32>) -> String {
 /// blob.
 fn no_start(at: &At, result: Option<i32>) -> String {
     match result.filter(|&r| r > 0) {
-        Some(r) => format!("no ASM history holds state {r}"),
-        None if at.suppressed => {
-            "suppressed in the file: no ASM history of its component holds a state before it"
-                .to_owned()
-        }
-        None => "the item has no ASM state".to_owned(),
+        Some(r) => no_state_held(r),
+        None if at.suppressed => NO_STATE_SUPPRESSED.to_owned(),
+        None => NO_STATE_ITEM.to_owned(),
     }
+}
+
+/// [`no_start`]'s notes (`_f3d.found`): no ASM history holds the item's
+/// state `r`, ...
+fn no_state_held(r: i32) -> String {
+    format!("no ASM history holds state {r}")
+}
+/// ... an item suppressed in the file (or rolled back) whose component's
+/// history holds no state before it, ...
+const NO_STATE_SUPPRESSED: &str =
+    "suppressed in the file: no ASM history of its component holds a state before it";
+/// ... an item without an ASM state.
+const NO_STATE_ITEM: &str = "the item has no ASM state";
+
+/// Whether an input's `_f3d.found` says that no state of the file's
+/// history was there to look for it in ([`no_start`]): the input was never
+/// looked for by its names, so the import may find it by what else the
+/// input stores (an edge input's curve, mitcad#3987).
+pub fn found_in_no_state(found: &str) -> bool {
+    found == NO_STATE_SUPPRESSED
+        || found == NO_STATE_ITEM
+        || found
+            .rsplit_once(' ')
+            .and_then(|(_, r)| r.parse::<i32>().ok())
+            .is_some_and(|r| r > 0 && found == no_state_held(r))
 }
 
 /// An item's own result number.

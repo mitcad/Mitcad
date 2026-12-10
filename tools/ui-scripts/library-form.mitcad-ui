@@ -27,7 +27,7 @@ capture-undo-depth start
 # 1. Insert from Library: the form in place of the size.
 mark
 command insert.library_component
-focus-dialog '^Browse Components$'
+focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 type 'Cable box'
 wait-log '^Library browser selected test-forms/cable-box: version '
@@ -63,7 +63,7 @@ expect-undo-depth ${start} 1
 # 4. The same values again: the component is reused.
 mark
 command insert.library_component
-focus-dialog '^Browse Components$'
+focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 key ctrl+a
 type 'Cable box'

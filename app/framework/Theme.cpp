@@ -495,6 +495,13 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_ROLE(SymmetrySymmetric, hex(0x128c7e), hex(0x4ccbbd), View, SymmetrySymmetric),
       MITCAD_ROLE(SymmetryAsymmetric, hex(0x7b4fd0), hex(0xb398f2), View, SymmetryAsymmetric),
       MITCAD_ROLE(SymmetryUnique, hex(0xad1457), hex(0xf06292), View, SymmetryUnique),
+      // Simulate's tool as solids (S4a): lit steel greys stepping darker from
+      // the shank to the holder to the spindle nose, and a carbide gold for a
+      // lathe insert; the same on either background (lit solids, not lines).
+      MITCAD_SAME(CamToolShank, hex(0xb4bac2), View),
+      MITCAD_SAME(CamToolHolder, hex(0x7d8590), View),
+      MITCAD_SAME(CamToolSpindle, hex(0x5f6670), View),
+      MITCAD_SAME(CamToolInsert, hex(0xd4a017), View),
   };
   return table;
 }
@@ -596,6 +603,8 @@ QString componentPaletteId(ComponentPalette palette) {
     return QStringLiteral("monochrome");
   case ComponentPalette::Custom:
     return QStringLiteral("custom");
+  case ComponentPalette::None:
+    return QStringLiteral("none");
   case ComponentPalette::Default:
     break;
   }
@@ -614,7 +623,8 @@ ComponentPalette componentPaletteFromId(const QString& id) {
 const std::vector<ComponentPalette>& allComponentPalettes() {
   static const std::vector<ComponentPalette> palettes = {
       ComponentPalette::Default,    ComponentPalette::Deuteranopia, ComponentPalette::Protanopia,
-      ComponentPalette::Tritanopia, ComponentPalette::Monochrome,   ComponentPalette::Custom};
+      ComponentPalette::Tritanopia, ComponentPalette::Monochrome,   ComponentPalette::Custom,
+      ComponentPalette::None};
   return palettes;
 }
 
@@ -639,6 +649,7 @@ QColor componentPaletteColor(ComponentPalette palette, int index, bool dark) {
     const std::size_t at = static_cast<std::size_t>(slot);
     return at < custom.size() && custom[at].isValid() ? custom[at] : defaultComponentColor(slot);
   }
+  case ComponentPalette::None: // Default's where a color is still drawn
   case ComponentPalette::Default:
     break;
   }
@@ -664,6 +675,8 @@ void setComponentPalette(ComponentPalette palette, const std::vector<QColor>& cu
 }
 
 ComponentPalette componentPalette() { return paletteState().palette; }
+
+bool componentColorsShown() { return paletteState().palette != ComponentPalette::None; }
 
 std::vector<QColor> customComponentColors() {
   std::vector<QColor> colors = paletteState().custom;

@@ -1349,6 +1349,127 @@ void test_a_network_names_the_pair_that_does_not_meet() {
   }
 }
 
+// --- A network of arcs and straight lines (mitcad#3898, GitHub #1347)
+
+// An arc of radius `r` about `center` in the plane square to `normal`, from
+// the angle `first` to `last` measured from `x_axis` (the plane's y axis
+// normal x x_axis).
+g::BoundaryCurve network_arc(const std::string& name, gp_Pnt center, gp_Dir normal, gp_Dir x_axis, double r,
+                             double first, double last) {
+  g::PathCurve piece;
+  piece.name = name;
+  piece.curve.kind = g::ModelCurveKind::Conic;
+  piece.curve.center = center;
+  piece.curve.normal = normal;
+  piece.curve.x_axis = x_axis;
+  piece.curve.major = r;
+  piece.curve.minor = r;
+  piece.curve.first = first;
+  piece.curve.last = last;
+  g::BoundaryCurve curve;
+  curve.kind = g::BoundaryCurve::Kind::Curves;
+  curve.curves = {piece};
+  curve.plane = gp_Pln(center, normal);
+  return curve;
+}
+
+// A straight line of a sketch on the plane z = 60.
+g::BoundaryCurve top_line(const std::string& name, gp_Pnt a, gp_Pnt b) {
+  g::BoundaryCurve curve = sketch_curve(name, a, b);
+  curve.plane = gp_Pln(gp_Pnt(0, 0, 60), gp_Dir(0, 0, 1));
+  return curve;
+}
+
+// The reported network over a block 100 x 70 x 60 (x from -50 to 50, y
+// from -35 to 35), z = 30 at the block's side corners and 60 on its top.
+// One way: the arcs on the front (y = -35, c1) and back (y = 35, c3) sides
+// from x = 50 to -50 (radius 170/3 about z = 10/3: z = 30 at their ends,
+// 60 at their tops) and between them the line across the top (c2, y = 0,
+// z = 60) from x = -50 to 50. Crossing them: the arcs on the left (x = -50,
+// c4) and right (x = 50, c6) sides from y = 35 to -35 (radius 425/12 about
+// z = 295/12) and the line across the top (c5, x = 0, z = 60) from y = 35
+// to -35. The arcs meet at the corners; each line runs from the top of one
+// arc to the top of the opposite one, and the lines cross in the middle.
+struct ArcsAndLines {
+  double long_radius = 170.0 / 3.0;
+  double long_centre = 10.0 / 3.0;
+  double long_start = std::asin(8.0 / 17.0);
+  double short_radius = 425.0 / 12.0;
+  double short_centre = 295.0 / 12.0;
+  double short_start = std::asin(13.0 / 85.0);
+
+  g::BoundaryCurve long_arc(const std::string& name, double y) const {
+    return network_arc(name, gp_Pnt(0, y, long_centre), gp_Dir(0, -1, 0), gp_Dir(1, 0, 0), long_radius, long_start,
+                       kPi - long_start);
+  }
+  g::BoundaryCurve short_arc(const std::string& name, double x) const {
+    return network_arc(name, gp_Pnt(x, 0, short_centre), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), short_radius,
+                       short_start, kPi - short_start);
+  }
+  std::vector<g::BoundaryCurve> one_way() const {
+    return {long_arc("c1", -35.0), top_line("c2", gp_Pnt(-50, 0, 60), gp_Pnt(50, 0, 60)), long_arc("c3", 35.0)};
+  }
+  std::vector<g::BoundaryCurve> crossing() const {
+    return {short_arc("c4", -50.0), top_line("c5", gp_Pnt(0, 35, 60), gp_Pnt(0, -35, 60)), short_arc("c6", 50.0)};
+  }
+  // Points along the six curves, `steps` + 1 along each.
+  std::vector<gp_Pnt> along(int steps) const {
+    std::vector<gp_Pnt> points;
+    for (int i = 0; i <= steps; ++i) {
+      const double t = static_cast<double>(i) / steps;
+      const double a = long_start + (kPi - 2.0 * long_start) * t;
+      const double b = short_start + (kPi - 2.0 * short_start) * t;
+      for (const double y : {-35.0, 35.0}) {
+        points.emplace_back(long_radius * std::cos(a), y, long_centre + long_radius * std::sin(a));
+      }
+      for (const double x : {-50.0, 50.0}) {
+        points.emplace_back(x, short_radius * std::cos(b), short_centre + short_radius * std::sin(b));
+      }
+      points.emplace_back(-50.0 + 100.0 * t, 0.0, 60.0);
+      points.emplace_back(0.0, 35.0 - 70.0 * t, 60.0);
+    }
+    return points;
+  }
+};
+
+void test_a_network_of_arcs_and_lines_runs_through_every_curve() {
+  const ArcsAndLines network;
+  const g::ShapePtr grid = g::boundary_network("F7", network.one_way(), network.crossing());
+  CHECK(named(*grid, "F7:boundary") == 1);
+  const TopoDS_Shape& face = grid->occt();
+  CHECK(BRepCheck_Analyzer(face).IsValid());
+  // It ends at the outer crossings: four edges, its corners the block's
+  // side corners at z = 30.
+  int edges = 0;
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    ++edges;
+  }
+  CHECK(edges == 4);
+  for (TopExp_Explorer e(face, TopAbs_VERTEX); e.More(); e.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current()));
+    CHECK(std::abs(std::abs(p.X()) - 50.0) < 1e-3 && std::abs(std::abs(p.Y()) - 35.0) < 1e-3 &&
+          std::abs(p.Z() - 30.0) < 1e-3);
+  }
+  // Each of the six curves lies on the face.
+  double worst = 0.0;
+  for (const gp_Pnt& p : network.along(20)) {
+    worst = std::max(worst, distance_to_shape(p, face));
+  }
+  CHECK(worst <= 1e-3);
+  if (worst > 1e-3) {
+    std::fprintf(stderr, "a curve lies %g mm off the network's face\n", worst);
+  }
+  // The crossing curves listed the other way round and the middle line
+  // one way reversed: the same face.
+  std::vector<g::BoundaryCurve> one_way = network.one_way();
+  one_way[1] = top_line("c2", gp_Pnt(50, 0, 60), gp_Pnt(-50, 0, 60));
+  std::vector<g::BoundaryCurve> crossing = network.crossing();
+  std::reverse(crossing.begin(), crossing.end());
+  const g::ShapePtr again = g::boundary_network("F7", one_way, crossing);
+  CHECK(named(*again, "F7:boundary") == 1);
+  CHECK_NEAR_TOL(area(*again), area(*grid), 1e-6);
+}
+
 } // namespace
 } // namespace test
 
@@ -1387,6 +1508,8 @@ MITCAD_BUNDLED_TEST(surface_modelling) {
   test::guarded("test_a_rounded_rim_is_extended_past_its_curved_corners",
                 test::test_a_rounded_rim_is_extended_past_its_curved_corners);
   test::guarded("test_a_plane_is_extended_past_a_curved_edge", test::test_a_plane_is_extended_past_a_curved_edge);
+  test::guarded("test_a_network_of_arcs_and_lines_runs_through_every_curve",
+                test::test_a_network_of_arcs_and_lines_runs_through_every_curve);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());
     ++test::failures;

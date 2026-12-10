@@ -18,6 +18,18 @@
 //!
 //! Only untapered one-sided distance extents from the profile plane, of
 //! solid profiles whose edges are lines, circles and circular arcs.
+//!
+//! The same holds for an extrusion whose profile is sketch texts the file
+//! no longer has (mitcad#4030: texts deleted from their sketch after the
+//! extrusions that use them were made; the sketch itself is still there,
+//! the texts' objects are not, and nothing in the file keeps their string,
+//! font or glyphs). Its profile plane is known then: the plane of that
+//! sketch, where the extrusion starts. The cap is read from the item's
+//! result as above and moved into that plane along the direction (a cut
+//! that deepens an earlier pocket of the same letters removes only the
+//! part below the pocket's floor, but starts where the file's extrusion
+//! starts), and the regions there are extruded by the file's own distance
+//! and operation; no other start is tried.
 
 use mitcad_dump::{ExtrudeDetail, TimelineItem};
 use mitcad_model::datum::SurfaceGeometry;
@@ -461,15 +473,56 @@ fn moved(curves: &[Curve3], by: Vec3) -> Vec<Curve3> {
 /// moved into the cap's plane (the sketch's).
 type CapPlane = (Value, SketchFrame, SketchFrame);
 
+/// The heights along `axis` the caps of the pieces `along` are moved to and
+/// which of their caps: for an extrusion whose profile plane is known
+/// (`plane`, the frame of the sketch whose texts the file no longer has),
+/// that plane alone, with the caps nearer to it (the extrusion runs from
+/// it towards the pieces); else from the low caps' plane up and from the
+/// high caps' down, and where the pieces are shorter than the extent
+/// (`length`, mm) also from where the distance ends at the far caps. Each
+/// start is `(low, height)`: `low` the low caps moved there, running along
+/// `axis`. None when the profile plane is not at right angles to `axis`.
+pub(crate) fn cap_starts(
+    along: &[&Prism],
+    axis: Vec3,
+    length: f64,
+    plane: Option<&SketchFrame>,
+) -> Option<Vec<(bool, f64)>> {
+    let lowest = along.iter().map(|p| p.low).fold(f64::INFINITY, f64::min);
+    let highest = along
+        .iter()
+        .map(|p| p.high)
+        .fold(f64::NEG_INFINITY, f64::max);
+    if let Some(frame) = plane {
+        if !parallel(geom::normal(frame), axis) {
+            return None;
+        }
+        let h = geom::dot(frame.origin, axis);
+        return Some(vec![((h - lowest).abs() <= (h - highest).abs(), h)]);
+    }
+    let short = highest - lowest < length - 1e-6;
+    let starts = [
+        (true, lowest),
+        (false, highest),
+        (true, highest - length),
+        (false, lowest + length),
+    ];
+    Some(starts.into_iter().take(if short { 4 } else { 2 }).collect())
+}
+
 impl<K: crate::ImportKernel> Importer<'_, K> {
     /// The extrusion's definitions with its profile read from its result
     /// in the file's history (see the module); none where the history does
-    /// not show a prism of the item's extent.
+    /// not show a prism of the item's extent. `texts_plane`: the frame of
+    /// the sketch whose texts the profile names where the file no longer
+    /// has them (mitcad#4030), the plane the extrusion starts from; None
+    /// for an extrusion whose sketch the file no longer has.
     pub(crate) fn history_profiles(
         &mut self,
         index: i64,
         item: &TimelineItem,
         d: &ExtrudeDetail,
+        texts_plane: Option<SketchFrame>,
     ) -> Vec<Candidate> {
         let name = crate::item_name(item);
         let raw = item.f3d.as_ref().and_then(|f| f.extrude.as_ref());
@@ -478,7 +531,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .as_deref()
                 .or(raw.and_then(|r| r.operation.clone().flatten()).as_deref()),
         );
-        match self.history_profiles_or(index, d, operation) {
+        match self.history_profiles_or(index, d, operation, texts_plane.as_ref()) {
             Ok(c) => {
                 if crate::tracing() {
                     eprintln!(
@@ -502,6 +555,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         index: i64,
         d: &ExtrudeDetail,
         operation: &str,
+        texts_plane: Option<&SketchFrame>,
     ) -> Result<Vec<Candidate>, String> {
         if !self.oracle.enabled {
             return Err("no history".to_owned());
@@ -679,6 +733,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             options.push(Vec::new());
         }
         let sign = if operation == "cut" { -1.0 } else { 1.0 };
+        let note = if texts_plane.is_some() {
+            "the profile read from its result in the file's history (the file no longer has the \
+             sketch texts it was made of)"
+        } else {
+            "the profile read from its result in the file's history (the file no longer has its \
+             sketch)"
+        };
         let mut first = Vec::new();
         let mut second = Vec::new();
         for (_, _, along) in &axes {
@@ -687,20 +748,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // From the low caps' plane up, and from the high caps' down;
             // where the pieces are shorter than the distance (a cut whose
             // profile lay off the material), also from where the distance
-            // ends at the far caps.
-            let lowest = along.iter().map(|p| p.low).fold(f64::INFINITY, f64::min);
-            let highest = along
-                .iter()
-                .map(|p| p.high)
-                .fold(f64::NEG_INFINITY, f64::max);
-            let short = highest - lowest < length - 1e-6;
-            let starts = [
-                (true, lowest),
-                (false, highest),
-                (true, highest - length),
-                (false, lowest + length),
-            ];
-            for (low, h) in starts.into_iter().take(if short { 4 } else { 2 }) {
+            // ends at the far caps; from the profile's plane alone where
+            // the file still has it ([`cap_starts`]).
+            let Some(starts) = cap_starts(along, axis, length, texts_plane) else {
+                continue;
+            };
+            for (low, h) in starts {
                 let curves: Vec<Curve3> = along
                     .iter()
                     .flat_map(|p| {
@@ -735,11 +788,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                    "extent": {"type": "distance", "distance": distance},
                                    "flip": f, "operation": operation}),
                         ]),
-                        note: Some(
-                            "the profile read from its result in the file's history (the file no \
-                             longer has its sketch)"
-                                .to_owned(),
-                        ),
+                        note: Some(note.to_owned()),
                         guess: true,
                         predicted: Some(sign * change),
                         input_provenance: InputProvenance::Inferred,
@@ -1119,6 +1168,79 @@ mod tests {
         );
         // Off the plane: none.
         assert!(sketch_entities(&rectangle(40.0, 30.0, 1.0), &frame).is_none());
+    }
+
+    /// A prism along z between two heights, as the history's piece of an
+    /// item gives it.
+    fn piece(low: f64, high: f64) -> Prism {
+        Prism {
+            axis: [0.0, 0.0, 1.0],
+            low,
+            high,
+            area: 2.0,
+            low_curves: Vec::new(),
+            high_curves: Vec::new(),
+            sides: Vec::new(),
+        }
+    }
+
+    /// A sketch on a body's bottom face at z = -15.6, its normal pointing
+    /// down out of the body.
+    fn bottom() -> SketchFrame {
+        SketchFrame {
+            origin: [0.0, 0.0, -15.6],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis: [0.0, -1.0, 0.0],
+        }
+    }
+
+    #[test]
+    fn letters_whose_texts_are_gone_start_in_their_sketchs_plane() {
+        // A 3 mm cut of two letters whose pockets an earlier 0.5 mm cut of
+        // the same letters made (mitcad#4030): the history shows the
+        // material between the pockets' floor and 3 mm, 2.5 mm high, and
+        // the cut starts in the plane of the sketch the texts were in.
+        let (a, b) = (piece(-15.1, -12.6), piece(-15.1, -12.6));
+        let along = [&a, &b];
+        let starts = cap_starts(&along, [0.0, 0.0, 1.0], 3.0, Some(&bottom())).unwrap();
+        assert_eq!(starts.len(), 1);
+        let (low, h) = starts[0];
+        assert!(low, "the low caps, moved down into the sketch's plane");
+        assert!((h + 15.6).abs() < 1e-12, "{h}");
+        // A new body of the letters 2 mm high from the plane: its low caps
+        // lie in it already.
+        let c = piece(-15.6, -13.6);
+        let starts = cap_starts(&[&c], [0.0, 0.0, 1.0], 2.0, Some(&bottom())).unwrap();
+        assert_eq!(starts, vec![(true, -15.6)]);
+        // A sketch above the pieces: they run down from it.
+        let top = SketchFrame {
+            origin: [0.0, 0.0, -10.0],
+            ..bottom()
+        };
+        let starts = cap_starts(&[&c], [0.0, 0.0, 1.0], 2.0, Some(&top)).unwrap();
+        assert_eq!(starts, vec![(false, -10.0)]);
+        // A sketch not at right angles to the axis gives no start along it.
+        let side = SketchFrame {
+            origin: [0.0, 0.0, 0.0],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis: [0.0, 0.0, 1.0],
+        };
+        assert_eq!(cap_starts(&[&c], [0.0, 0.0, 1.0], 2.0, Some(&side)), None);
+    }
+
+    #[test]
+    fn without_a_profile_plane_both_caps_start_and_short_pieces_the_far_ends() {
+        let full = piece(0.0, 2.5);
+        assert_eq!(
+            cap_starts(&[&full], [0.0, 0.0, 1.0], 2.5, None).unwrap(),
+            vec![(true, 0.0), (false, 2.5)]
+        );
+        // Shorter than the distance: also from where the distance ends.
+        let short = piece(0.0, 2.0);
+        assert_eq!(
+            cap_starts(&[&short], [0.0, 0.0, 1.0], 3.0, None).unwrap(),
+            vec![(true, 0.0), (false, 2.0), (true, -1.0), (false, 3.0)]
+        );
     }
 
     #[test]

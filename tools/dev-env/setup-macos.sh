@@ -296,7 +296,7 @@ fi
 # The interface languages (mitcad#1460) need Qt's Linguist tools (lrelease,
 # lupdate) and Qt's translations (qtbase_<code>.qm), which aqt's base
 # install has (qttools, qttranslations).
-for file in bin/lrelease bin/lupdate translations/qtbase_fi.qm translations/qtbase_it.qm translations/qtbase_ja.qm translations/qtbase_zh_CN.qm translations/qtbase_uk.qm translations/qtbase_pt_BR.qm translations/qtbase_es.qm translations/qtbase_de.qm translations/qtbase_fr.qm translations/qtbase_pl.qm; do
+for file in bin/lrelease bin/lupdate translations/qtbase_fi.qm translations/qtbase_it.qm translations/qtbase_ja.qm translations/qtbase_zh_CN.qm translations/qtbase_uk.qm translations/qtbase_pt_BR.qm translations/qtbase_es.qm translations/qtbase_de.qm translations/qtbase_fr.qm translations/qtbase_pl.qm translations/qtbase_hu.qm translations/qtbase_cs.qm translations/qtbase_ko.qm translations/qtbase_bg.qm translations/qtbase_hr.qm translations/qtbase_nl.qm translations/qtbase_lv.qm translations/qt_lt.qm translations/qtbase_sv.qm translations/qtbase_sk.qm translations/qt_sl.qm translations/qtbase_da.qm; do
   [ -e "$HOME/Qt/$QT_VERSION/macos/$file" ] || { echo "Qt $QT_VERSION has no $file" >&2; exit 1; }
 done
 # Qt's macOS binaries are universal: the same Qt serves both builds, and an

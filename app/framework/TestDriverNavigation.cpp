@@ -91,6 +91,12 @@ void TestDriver::testNavigationControls(const QString& mode) {
                  spaceMode->findData(int(SpaceMouseMode::Camera)) >= 0 &&
                  spaceMode->findData(int(SpaceMouseMode::Fly)) >= 0,
              QStringLiteral("the 3D Mouse tab has no Navigation mode or Lock horizon"))) return;
+  // Its Orbit center (mitcad#4007): Model and Selection.
+  auto* spaceCenter = controls->findChild<QComboBox*>(QStringLiteral("navigationSpaceMouseOrbitCenter"));
+  if (!check(spaceCenter && spaceCenter->count() == 2 &&
+                 spaceCenter->findData(int(SpaceMouseOrbitCenter::Model)) >= 0 &&
+                 spaceCenter->findData(int(SpaceMouseOrbitCenter::Selection)) >= 0,
+             QStringLiteral("the 3D Mouse tab has no Orbit center"))) return;
   if (mode == QStringLiteral("mouse-gestures")) {
     // The Mouse Gestures tab (mitcad#3225): off and unassigned at first,
     // turned on, Top View to the right and Front View up, the others left
@@ -188,6 +194,10 @@ void TestDriver::testNavigationControls(const QString& mode) {
     if (!check(scheme->currentData().toInt() == int(NavigationScheme::Custom),
                QStringLiteral("editing a preset did not select Custom"))) return;
     for (std::size_t i = 0; i < sliders.size(); ++i) sliders[i]->setValue(125 + int(i) * 25);
+    // Orbit center Selection while Object is chosen (mitcad#4007), kept
+    // when Camera then makes it wait.
+    if (!check(spaceCenter->isEnabled(), QStringLiteral("the 3D mouse's Orbit center is unavailable in Object mode"))) return;
+    spaceCenter->setCurrentIndex(spaceCenter->findData(int(SpaceMouseOrbitCenter::Selection)));
     spaceMode->setCurrentIndex(spaceMode->findData(int(SpaceMouseMode::Camera)));
     lockHorizon->setChecked(true);
   } else if (mode == QStringLiteral("reset")) {
@@ -226,6 +236,12 @@ void TestDriver::testNavigationControls(const QString& mode) {
                  chosen.spaceMouse.mode == expectedMode && live.spaceMouse.mode == expectedMode &&
                  chosen.spaceMouse.lockHorizon == chosenSpace && live.spaceMouse.lockHorizon == chosenSpace,
              QStringLiteral("the 3D mouse's Navigation mode or Lock horizon was not applied or restored"))) return;
+  const SpaceMouseOrbitCenter expectedCenter =
+      chosenSpace ? SpaceMouseOrbitCenter::Selection : SpaceMouseOrbitCenter::Model;
+  if (!check(spaceCenter->currentData().toInt() == int(expectedCenter) &&
+                 chosen.spaceMouse.orbitCenter == expectedCenter && live.spaceMouse.orbitCenter == expectedCenter &&
+                 spaceCenter->isEnabled() == (expectedMode == SpaceMouseMode::Object),
+             QStringLiteral("the 3D mouse's Orbit center was not applied or restored"))) return;
   const std::array<double, 4> actual{{live.orbitSpeed, live.panSpeed, live.zoomSpeed, live.trackpadSpeed}};
   for (std::size_t i = 0; i < sliders.size(); ++i) {
     const int expected = mode == QStringLiteral("configure") || mode == QStringLiteral("restored")

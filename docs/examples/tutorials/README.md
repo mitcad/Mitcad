@@ -18,8 +18,15 @@ tutorials/
     tutorial.json          the tutorial's manifest
     index.html             its first page
     images/result.png      the picture of its result on its card
+  sketch-extrude-ko/       the same lesson in Korean ("language": "ko")
 tools/check-tutorials.py   checks every manifest (run by the CI)
 ```
+
+A lesson in another language is a tutorial of its own, with its own id
+and its `language`: MitCad's Start page shows the tutorials in its
+interface language first and offers the choice of language. Its page and
+its guide steps' texts (the callouts beside the controls) are in that
+language; its steps name the same command ids and inputs.
 
 The format of the manifests, the pages, the bridge `window.mitcad` and
 the guide steps is described in MitCad's

@@ -43,6 +43,8 @@ DrawingProjection project_view(const ShapeList& shapes, const DrawingView& view)
       bound.to = view.section_to;
       spec.section_bound = bound;
     }
+    // A cross-section: only what lies in the plane (mitcad#3892).
+    spec.cross_section = view.section_cross;
     // A cutting line of more than one leg (mitcad#3954).
     if (view.path_kind == 1) {
       geometry::DrawingSectionPath path;

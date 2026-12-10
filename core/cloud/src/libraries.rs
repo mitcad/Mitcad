@@ -572,12 +572,42 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
 /// `community_library_fetch`: a version of a Community library (`version`, else the
 /// current one) fetched into the library cache `cache` as a commit of the
 /// clone of its address; the answer names what a design pins (`url`,
-/// `rev`) and the version.
+/// `rev`) and the version. A version kept before is answered from the
+/// cache without downloading its files again (mitcad#4070, `cached`);
+/// the current one is asked of the library's page first.
 fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
     let library = needed(command, "library")?;
     let cache = PathBuf::from(needed(command, "cache")?);
-    let version = text(command, "version").unwrap_or("latest");
-    let snapshot = snapshot(service, library, version)?;
+    let asked = text(command, "version").unwrap_or("latest");
+    let url = library_url(service, library);
+    let wanted = if asked == "latest" {
+        approved_version(&self::library(service, library)?)
+    } else {
+        version_segment(asked)?;
+        asked.to_owned()
+    };
+    if let Some(cached) = LibraryCache::new(&cache).kept_snapshot(&url, &wanted) {
+        return Ok(json!({
+            "library": library,
+            "name": cached.manifest.name,
+            "licence": cached.manifest.license.unwrap_or_default(),
+            "version": wanted,
+            "url": url,
+            "rev": cached.kept.rev,
+            "tag": cached.kept.tag,
+            "files": cached.files,
+            "cached": true,
+        }));
+    }
+    let snapshot = snapshot(
+        service,
+        library,
+        if wanted.is_empty() {
+            asked
+        } else {
+            wanted.as_str()
+        },
+    )?;
     let version = snapshot["version"]["version"]
         .as_str()
         .filter(|v| !v.is_empty())
@@ -608,7 +638,6 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
             }
         }
     }
-    let url = library_url(service, library);
     let kept = LibraryCache::new(&cache)
         .keep_snapshot(&url, &version, time, &files)
         .map_err(|e| CloudError::new(ErrorClass::Other, e.to_string()))?;
@@ -621,6 +650,7 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
         "rev": kept.rev,
         "tag": kept.tag,
         "files": files.len(),
+        "cached": false,
     }))
 }
 

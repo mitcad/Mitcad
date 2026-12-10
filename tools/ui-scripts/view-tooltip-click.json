@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/view-tooltip-click.mitcad-ui (mitcad#4105): Sketch1 on XY holds a line c1 from (0, 0) to (40, 0) whose length k1 = 40 has its value at (20, -10), below the line, and a line c4 from that value's place (20, -10) to (100, -50), down to the right at a slope of one half: a 3D view tooltip shows down to the right of the pointer, so c4 runs under the tip of k1 at any zoom."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [40, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [20, -10], "end": [100, -50]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c1"}, "value": 40, "text": [20, -10]}
+]

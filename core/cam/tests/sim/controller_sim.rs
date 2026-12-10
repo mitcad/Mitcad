@@ -51,7 +51,7 @@ use std::time::{Duration, Instant};
 use mitcad_cam::machine::{Bounds, MacroChanger, RackSlot, Spindle};
 use mitcad_cam::ops::{
     self, Adaptive, ContourOp, ContourRamp, Depths, Direction, DrillOp, Entry, FaceOp, Heights,
-    Lead, PocketOp, RestOp, Side, TabLayout, Tabs,
+    Lead, LeadKind, PocketOp, RestOp, Side, TabLayout, Tabs,
 };
 use mitcad_cam::toolpath::arc_sweep;
 use mitcad_cam::{
@@ -231,6 +231,8 @@ fn plate() -> Program {
             finishing_stepdowns: None,
             finish_at_final_depth: false,
             order_by_depth: false,
+            lead_out: None,
+            entry_points: Vec::new(),
         },
         &t1,
     )
@@ -422,6 +424,7 @@ fn plate_of_many_ways() -> Program {
             lead: Some(Lead {
                 radius: 4.0,
                 length: 2.0,
+                kind: LeadKind::Arc,
             }),
             extension: 0.0,
             finishing: None,
@@ -432,6 +435,8 @@ fn plate_of_many_ways() -> Program {
             finishing_stepdowns: None,
             finish_at_final_depth: false,
             order_by_depth: false,
+            lead_out: None,
+            entry_points: Vec::new(),
         },
         &t1,
     )
@@ -491,6 +496,8 @@ fn ramped_down_the_contour() -> Program {
                 finishing_stepdowns: None,
                 finish_at_final_depth: false,
                 order_by_depth: false,
+                lead_out: None,
+                entry_points: Vec::new(),
             },
             &t1,
         )
@@ -502,6 +509,7 @@ fn ramped_down_the_contour() -> Program {
         Some(Lead {
             radius: 2.0,
             length: 0.0,
+            kind: LeadKind::Arc,
         }),
     );
     let mut p = Program::new("Ramped down the contour", 15.0);
@@ -526,9 +534,11 @@ fn machine(changer: ToolChanger, park: Option<P3>) -> Machine {
             spin_up_seconds: 1.5,
             nose_diameter: 40.0,
             nose_length: 60.0,
+            power_kw: None,
         },
         max_feed: 5000.0,
         rapid_feed: 8000.0,
+        rigidity: None,
         zones: vec![],
         tool_changer: changer,
         park,

@@ -46,6 +46,30 @@ bool mountTakesAxes(const QString& kind);
 // Cells as the answers give them ([[1, 0], [2, 0]]): "(1, 0) and (2, 0)".
 QString mountCellsText(const QJsonArray& cells);
 
+// Whether Insert from Library starts Place Component for a component with
+// this `mounts` block: when it lists a frame. A Build part without one (a
+// slot profile, its frames in `build.frames`) is dropped in at the origin
+// (mitcad#3997 keeps it so).
+bool insertPlacesByFrames(const QJsonValue& mounts);
+
+// The systems of a `mounts` block (mitcad#3997; docs/libraries.md, "Mount
+// frames"): each grid's `system`, each foot's `systems` and the
+// `system_options` of a frame whose system follows a parameter (every
+// system a configured part can be), each once (case does not count), in
+// the block's order.
+QStringList mountSystemsOf(const QJsonValue& mounts);
+
+// The systems the component picker lists a part under (mitcad#3997): its
+// Build systems ("B8 30, I5 20", Part::systemText) and its mount frames'
+// systems, each once (case does not count), joined with ", ".
+QString pickerSystems(const QString& buildSystems, const QStringList& mountSystems);
+
+// Whether the picker's System choice `chosen` shows a part listed under
+// `systems` (pickerSystems): any choice when the part names no system (a
+// part made for no system fits any), else when one of them is the choice,
+// case aside; every part when the choice is empty (All systems).
+bool systemChoiceShows(const QString& systems, const QString& chosen);
+
 // A part of a library design of several parts (mitcad#2909, mitcad#2947;
 // docs/libraries.md, "Parts"), as library_show gives a component's
 // `parts`: its id (insert_component's `library.part`), its name and the

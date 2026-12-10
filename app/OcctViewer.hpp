@@ -22,6 +22,7 @@
 #include <QOpenGLContext>
 #include <QOpenGLWidget>
 #include <QPoint>
+#include <QPointF>
 #include <QPointer>
 #include <QPolygonF>
 #include <QRect>
@@ -54,6 +55,7 @@
 #include <V3d_Viewer.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
@@ -80,6 +82,7 @@
 #include "view/AnchoredDashes.hpp"
 #include "view/ViewMatch.hpp"
 #include "view/ViewNavigation.hpp"
+#include "view/SpaceMouseOrbitCenter.hpp"
 #include "view/SpaceMouseTiming.hpp"
 #include "view/SpaceMouseWheelGuard.hpp"
 #include "view/Navigation.hpp"
@@ -127,6 +130,7 @@ struct PrintOverlay;
 struct ProxyMesh;
 namespace cam {
 struct ToolpathScene;
+struct ToolSolid;
 struct StockMesh;
 struct UncutStock;
 struct WorkZero;
@@ -375,14 +379,42 @@ enum class OccurrenceDragStart { Select, Drag, Refuse };
 // selection (a click there still picks); one it refuses is neither, and
 // `refused` is called once the pointer has moved. Points are in the
 // design's coordinates: where the press hit the body, and where the
-// pointer is on the plane through it that faces the viewer.
+// pointer is (OccurrencePointer).
+//
+// Where the pointer is during such a drag: the point on the plane through
+// the grabbed point that faces the viewer; the pointer's ray (mitcad#4053:
+// a point of it and its direction into the view; none where the view has
+// none), along which a joint drag keeps the grabbed point under the
+// pointer; and the pointer in the widget (logical pixels).
+struct OccurrencePointer {
+  gp_Pnt target;
+  std::optional<std::pair<gp_Pnt, gp_Dir>> ray;
+  QPointF position;
+};
 struct OccurrenceDrag {
   std::function<OccurrenceDragStart(const SelectionItem&)> accepts;
   std::function<void(const SelectionItem&)> refused;
   std::function<void(const SelectionItem&, const gp_Pnt&)> started;
-  std::function<void(const gp_Pnt&)> moved;
+  std::function<void(const OccurrencePointer&)> moved;
   // `cancelled`: a dialog took the mouse (P7), or the pointer left the plane.
-  std::function<void(const gp_Pnt&, bool cancelled)> finished;
+  std::function<void(const OccurrencePointer&, bool cancelled)> finished;
+};
+
+// A left drag a command takes on a plane of its own (mitcad#3997: Place
+// Component's block of grid cells; CommandDef::dragPlane, the owner a
+// CommandSession). A left press without keys that is not the navigation's,
+// not on the orientation cube, a handle or a panel over the view, asks
+// `pressed` with the press's place (widget pixels): true holds the press,
+// and the view starts no window selection and gives OCCT nothing. Each move
+// past the click distance and on gives `moved` the pointer's place, the
+// release `finished`; Escape, the pointer cut off (cancelPointerInteraction)
+// or a release without a drag gives `cancelled`, and such a release then
+// reaches the view as the click it was.
+struct PlaneDrag {
+  std::function<bool(const QPointF&)> pressed;
+  std::function<void(const QPointF&)> moved;
+  std::function<void(const QPointF&)> finished;
+  std::function<void()> cancelled;
 };
 
 // A camera that can be saved (named views): in design coordinates, mm.
@@ -500,6 +532,16 @@ public:
   // as it ends, as that connection's (CameraCause::Mcp) instead of the
   // user's navigation.
   void setSpaceMouseConnection(const std::optional<QString>& connection) { m_spaceMouseConnection = connection; }
+  // The selection's centre for the 3D mouse's Orbit center Selection in
+  // Object mode (mitcad#4007, view/SpaceMouseOrbitCenter.hpp): asked once
+  // as a turn begins, outside the frame's paint; none when nothing
+  // selected has a place, and the turn then goes about the middle of what
+  // is shown. MainWindow gives it.
+  void setSpaceMouseSelectionCenter(std::function<std::optional<SpaceMouseSelectionCenter>()> center) {
+    m_spaceMouseSelectionCenter = std::move(center);
+  }
+  // The point the last 3D mouse turn turned about (UI tests).
+  const std::optional<gp_Pnt>& lastSpaceMousePivot() const { return m_lastSpaceMousePivot; }
   // View › Turntable (mitcad#3249, view/LiveTurntableView.cpp): the view
   // turned on and on from where it is, about the design's Z axis through
   // the middle of the shown bodies' box (the view's target without
@@ -603,6 +645,25 @@ public:
   // a cut into the part CamGouge); never picked. An empty mesh clears it.
   // Logs "CAM stock overlay: …" when it changes.
   void setCamStock(const cam::StockMesh& mesh);
+  // The same in tiles (simulation S4c, cam::StockTiling): `setCamStockTiles`
+  // replaces them all (one mesh per tile, empty ones drawn as nothing),
+  // `updateCamStockTiles` only the tiles given (by number), so that a frame
+  // of the player draws again only what its cut touched. Logged as one
+  // stock ("CAM stock overlay: …", the tiles' sums).
+  void setCamStockTiles(const std::vector<cam::StockMesh>& tiles);
+  void updateCamStockTiles(const std::vector<std::pair<int, cam::StockMesh>>& changed);
+  // Simulate's tool as solids (simulation S4a, view/CamToolSolidOverlay.cpp,
+  // cam::toolSolid): its parts lit in their colours (the flutes in the
+  // handles' colour, the shank, holder and spindle nose in steel greys, a
+  // lathe insert gold), see-through when asked, in the stock's layer so
+  // the stock hides what is inside it; never picked. Built in the tool's
+  // frame once per tool, then moved by setCamToolPlace. An empty solid
+  // clears it. Logs "CAM tool solid overlay: …" when it changes.
+  void setCamToolSolid(const cam::ToolSolid& solid, bool seeThrough);
+  // Where the tool solid's frame is: its origin (the tip) and its X, Y and
+  // Z axes in the design.
+  void setCamToolPlace(const std::array<double, 3>& origin, const std::array<double, 3>& x,
+                       const std::array<double, 3>& y, const std::array<double, 3>& z);
   // The uncut stock (mitcad#2552, view/CamStockOverlay.cpp,
   // cam::uncutStockOfSetups): the shown setups' stock before any cut,
   // see-through in CamStock's colour with its edges thin in CamStockEdge's
@@ -1470,6 +1531,13 @@ public:
   bool inSight(const gp_Pnt& point) const { return !occluded(point); }
   // Dragging components (mitcad#55).
   void setOccurrenceDrag(OccurrenceDrag drag) { m_occurrenceDrag = std::move(drag); }
+  // A command's drag on a plane of its own (mitcad#3997), while `owner`
+  // set it: clearPlaneDrag leaves another owner's, and drops a drag held
+  // without telling the owner (it is going).
+  void setPlaneDrag(const QObject* owner, PlaneDrag drag);
+  void clearPlaneDrag(const QObject* owner);
+  // A command's drag on its plane is held (pressed, not let go).
+  bool planeDragHeld() const { return m_planeDragHeld; }
   // The move cursor over a body a drag would move (mitcad#150).
   void setDragCursor(bool shown);
   // A hand over a part taken in hand (the gravity tool, mitcad#1713): open
@@ -3217,6 +3285,14 @@ private:
   // Dragging components (mitcad#55): the body pressed on, where, and
   // whether the pointer has moved far enough to drag.
   OccurrenceDrag m_occurrenceDrag;
+  // A command's drag on a plane of its own (mitcad#3997, setPlaneDrag).
+  PlaneDrag m_planeDrag;
+  const QObject* m_planeDragOwner = nullptr;
+  bool m_planeDragHeld = false;      // its press taken, not let go
+  bool m_planeDragMoving = false;    // moved past the click distance
+  bool m_planeDragCancelled = false; // Escape: the rest of the press is swallowed
+  void endPlaneDrag(bool tellOwner);
+  void cancelPlaneDrag(const char* how);
   std::optional<SelectionItem> m_dragItem;
   gp_Pnt m_dragGrab;
   bool m_dragging = false;
@@ -3420,12 +3496,30 @@ private:
   // An explode view's trail lines (setExplodeTrails, mitcad#2113).
   occ::handle<AIS_InteractiveObject> m_explodeTrails;
   QString m_loggedExplodeTrails = QStringLiteral("Explode trails: none");
-  // CAM toolpaths and Simulate's tool (setCamToolpaths, mitcad#1013).
+  // CAM toolpaths and Simulate's tool (setCamToolpaths, mitcad#1013):
+  // the lines, drawn again only when they change, and what moves with the
+  // tool (its lines, its point, a lathe's parts), every frame (S4d).
   occ::handle<AIS_InteractiveObject> m_camToolpaths;
+  occ::handle<AIS_InteractiveObject> m_camToolpathTool;
   QString m_loggedCamToolpaths = QStringLiteral("CAM toolpath overlay: none");
   // Simulate's stock (setCamStock, mitcad#1013).
-  occ::handle<AIS_InteractiveObject> m_camStock;
+  // One object per tile (setCamStockTiles); null for an empty tile.
+  std::vector<occ::handle<AIS_InteractiveObject>> m_camStockTiles;
+  // Each tile's vertices and triangles, and whether it is shaded by the
+  // material left, for the log.
+  struct CamStockTileSize {
+    int vertices = 0;
+    int triangles = 0;
+    bool remaining = false;
+  };
+  std::vector<CamStockTileSize> m_camStockTileSizes;
+  bool camStockShown() const;
+  void showCamStockTile(std::size_t tile, const cam::StockMesh& mesh);
+  void camStockChanged();
   QString m_loggedCamStock = QStringLiteral("CAM stock overlay: none");
+  // Simulate's tool as solids (setCamToolSolid, S4a).
+  occ::handle<AIS_InteractiveObject> m_camToolSolid;
+  QString m_loggedCamToolSolid = QStringLiteral("CAM tool solid overlay: none");
   // The uncut stock (setCamUncutStock, mitcad#2552): its object, its log
   // line without the state, the line logged last; recolored for the
   // background's tone; logged again when Simulate's stock sets it aside or
@@ -3588,7 +3682,8 @@ private:
   bool m_orthographicFaces = false;
   bool m_editingSketch2d = false;
   // The projection the mode gives a mono camera with its height preserved.
-  // A 2D sketch edit stays orthographic. Elsewhere a 3D mouse motion uses
+  // A 2D sketch edit stays orthographic. Elsewhere a 3D mouse motion that
+  // turns the view (mitcad#4106) and live MCP's camera stream use
   // perspective. True when the projection changed.
   bool followFaces(Graphic3d_Camera& camera) const;
   // Apply the rule before a frame, including to the ends of an animation.
@@ -3712,9 +3807,21 @@ private:
   SpaceMouseTiming m_spaceMouseTiming; // its frames, as logged
   int m_spaceMouseGridRebuilds = 0; // m_gridRebuilds as its previous frame began
   std::optional<gp_Pnt> m_spaceMousePivot;
+  // Orbit center Selection (mitcad#4007): its hook, whether this motion
+  // asked it already, and the last turn's centre (UI tests).
+  std::function<std::optional<SpaceMouseSelectionCenter>()> m_spaceMouseSelectionCenter;
+  bool m_spaceMouseSelectionAsked = false;
+  std::optional<gp_Pnt> m_lastSpaceMousePivot;
+  void takeSpaceMouseSelectionPivot();
   double m_spaceMouseTurned = 0.0; // degrees
   double m_spaceMousePanned = 0.0; // view heights
   double m_spaceMouseStartScale = 0.0; // the camera's scale as it began (the zoom logged)
+  // The motion has turned the camera (spaceMouseMotionTurns, mitcad#4106):
+  // Perspective with Orthographic Faces is perspective until it rests.
+  bool m_spaceMouseTurnsView = false;
+  // Applies spaceMouseMotionTurns to the view's camera before and after a
+  // step (`turning`: the step's rates turn it).
+  void followSpaceMouseTurn(Graphic3d_Camera& camera, bool turning);
   std::optional<QString> m_spaceMouseConnection; // ui_navigate's connection (mitcad#3226)
   // The wheel ignored during a 3D mouse motion and shortly after it
   // (mitcad#1981: the driver's emulated wheel input zoomed against it),

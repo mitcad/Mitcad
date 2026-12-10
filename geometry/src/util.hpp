@@ -100,7 +100,16 @@ public:
 // inlined). The thread then comes back here without unwinding the frames
 // between, as OCCT's handler jumps back to OCC_CATCH_SIGNALS on Linux and
 // macOS, and this throws the crash's exception (a Standard_Failure with
-// OCCT's message) instead. Elsewhere it only calls.
+// OCCT's message) instead. On Linux and macOS (mitcad#4095) it sets an
+// error handler of OCCT's (OCC_CATCH_SIGNALS) where the work starts, which
+// OCCT's handler jumps to where the work has none of its own, and it is
+// the point the thread comes back to when the exception OCCT's handler
+// made of a crash still cannot reach the operation (it is thrown from a
+// handler of OCCT's own nearer the crash and meets a noexcept frame, or
+// the process aborts while the crash is turned into one): the C++
+// runtime's terminate and SIGABRT come back here, the handlers of OCCT's
+// in the frames left behind unlinked, and this throws a Standard_Failure
+// with the signal's message (guard.cpp).
 void call_recoverable(void (*call)(void*), void* work);
 
 template <class Work>
@@ -113,7 +122,9 @@ void recoverable(Work& work) {
 // operation is one too: OCC_CATCH_SIGNALS gives the handlers somewhere to
 // return to where OCCT has no handler of its own (on Linux; on Windows the
 // handlers throw, and where that exception cannot unwind to here the
-// thread comes back to call_recoverable). An operation asked to stop does not start, and one that
+// thread comes back to call_recoverable; on Linux and macOS it does so too
+// when the exception OCCT's handler made cannot reach here, mitcad#4095).
+// An operation asked to stop does not start, and one that
 // fails after the request was cancelled (cancel.hpp), unless an allocation
 // failed in it (the import stops on that). An allocation that
 // fails (OCCT's Standard_OutOfMemory, std::bad_alloc) is an error

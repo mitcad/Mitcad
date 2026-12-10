@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Korean language selection, English command search and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: ko [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels 시작 솔리드 곡면 '판재 부품' 조립품 제작 '3D 인쇄' 레이저 CNC 관리
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^설정$'
+qt-choice preferencesLanguage '한국어'
+expect-widget-property preferencesLanguage currentText '한국어'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^설정$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error 피처가 없습니다$' 10

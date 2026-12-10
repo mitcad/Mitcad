@@ -39,3 +39,6 @@ mod sketch_iges_3540_tests;
 // Every body of a STEP, IGES or OBJ export written in its look as the view
 // shows it, a body without an appearance in the default one (mitcad#3677).
 mod body_look_colors_3677_tests;
+// Print Regions' colours written to 3MF and OBJ files, a split's pieces
+// each in its colour (mitcad#3837).
+mod print_regions_3837_tests;

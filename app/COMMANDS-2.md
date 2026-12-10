@@ -5990,7 +5990,16 @@ asynchronous commands alike: "Fairlead:1 was hidden; shown so the new
 component can be seen." (a new body for a feature), as a hint again when
 a command's panel closes, an information when no panel is open; logged
 `Hidden parents shown: Fairlead:1 (by insert_component)`. Component from
-Web says it again when the Move it starts opens (`m_webMoveNote`).
+Web says it again when the Move it starts opens (`m_webMoveNote`). New
+content an isolation leaves out (mitcad#4050, Cloud #1527) joins the
+isolation in the command's undo step; the same function says it from the
+reply's `isolated_added`: "Bracket:1 was outside the isolation; added to
+it so the new component can be seen." (a new body for a body, several
+names "… were outside the isolation; added to it so they can be seen."),
+the names only, their paths in the log line `Isolation joined:
+Bracket:1 (by create_component)`. Test: `tools/ui-isolated-insert-test.sh`
+(the shared `tools/ui-scripts/isolated-insert.mitcad-ui`, also
+`app.ui-windows-isolated-insert` and `app.ui-macos-isolated-insert`).
 
 Move on a component hidden with its parent (mitcad#1995): a component
 row stands in the view for the bodies it places (`MainWindow::itemShape`);
@@ -8723,11 +8732,27 @@ build with a message.
   (`Cols`, Formula Editor; mitcad#2691, the heights mitcad#2949): a
   number with or without a unit is written as a number,
   anything else as typed, and edited again it shows as typed.
-  Logged as `Added joint
+  A grid's **System** and a foot's **Systems** (mitcad#3997,
+  [docs/libraries.md](../docs/libraries.md#systems-of-mount-frames)):
+  the name of the grid system its cells are made for, and the systems
+  the foot fits separated by commas; a text parameter of the design
+  (`System`) as typed follows it (the model takes a plain string that
+  refers to the design's parameters and gives a text as their text);
+  empty: none (any foot of the pitch fits); the mount's `system` and
+  `systems`. Logged as `Added joint
   origin JointOrigin1: origin (0, 0, 0), normal (0, 0, 1), mount head
   (shaft, cylindrical)`.
 - **Rigid Group** (`assemble.rigid_group`): two or more components; a pick
   inside a sub-assembly stands for the occurrence placed in the component.
+  A pick inside a Flexible placement (mitcad#4009) stands for its part
+  instead: each pick goes down through the Flexible placements it lies in
+  (the components query's `flexible`), and its member is a path through
+  them (`O1/O4`, the part placed in the last one's component). Each pick
+  keeps its own path (mitcad#4012): picks at different levels (a
+  component of the root and a part of a Flexible placement, or parts of
+  two placements) give a group across levels, which holds them together
+  (commands.md, "Rigid groups on the parts of Flexible placements" and
+  "Rigid groups across levels").
 - **Drive Joint** (`assemble.drive_joint`): a joint (a feature: the
   timeline, the Joints folder, or the newest drivable one), its Motion and
   the value (Angle or Distance, with a ring or an arrow on the joint's
@@ -9094,8 +9119,10 @@ build with a message.
   starts on a body moves the innermost occurrence of its path whose unit
   in its parent component has joints, is not grounded and can move (the
   `joints` query's unit: `dof` above 0, or `mobile`, as a link of a
-  four-bar linkage); a click on such a body still picks. The pointer's
-  point is on the plane through the grabbed point facing the viewer; per
+  four-bar linkage); a click on such a body still picks. The pointer is
+  its ray (mitcad#4053, COMMANDS.md "Joint drags that follow the
+  pointer"; the point on the plane through the grabbed point facing the
+  viewer where the view has no ray); per
   move the `joint_drag` query gives the occurrences' placements, which
   move the shown bodies; the release runs `drag_occurrence` (one undo
   step `Drag Pin:1`, after the mouse event: `whenIdle`). A dialog that
@@ -11652,8 +11679,17 @@ settings in the user's settings (`ViewSettings`, group `view`);
   camera keeps its eye where the perspective shows that height, so the
   perspective that comes back (also an orbit, which OCCT turns from the
   eye the camera had when the drag began) shows the model as large. A 3D
-  mouse motion outside a 2D sketch runs in perspective, including Fly
-  and Camera modes. The direction rule resumes when the motion stops.
+  mouse motion outside a 2D sketch goes perspective once it turns the
+  view, Fly and Camera turns included (mitcad#4106,
+  `spaceMouseMotionTurns`: its rates turn, or its direction has left the
+  face): switched before the step that turns, keeping the height at the
+  target, and perspective until the motion stops. A motion that does not
+  turn (a pan or a push with Lock Rotation, a pan or zoom-only motion)
+  keeps a face's orthographic view in every frame, and a push zooms as in
+  orthographic; a motion that begins as a pan switches at its first
+  turning frame. The direction rule resumes when the motion stops. Unit
+  test: `app/tests/face_projection_space_mouse.cpp` (OCCT's camera moved
+  by the motion's rates in each Navigation mode).
   Anaglyph 3D stays a
   stereo camera at every direction: choosing the mode keeps it on, as
   Perspective does, and the mode is the projection it goes back to. Named
@@ -17124,61 +17160,58 @@ SOLID tab's INSERT group (its ASSEMBLE group's until mitcad#1975).
 
 Tools › Libraries (`MainWindow::createLibraryMenu`, mitcad#1250, GitHub
 #132; mitcad#1283, GitHub #136) has four groups between separators:
-**Browse Components…**; **Components in This Design…**, **Publish to
-Library…**, and where MitCad Cloud is available (mitcad#2988) **Library
+**Insert from Library…** (Browse Components… until mitcad#4070, the
+same window as Insert from Library); **Components in This Design…**,
+**Publish to Library…**, and where MitCad Cloud is available (mitcad#2988) **Library
 Manager…** and **Submit to Community Library…** (mitcad#2776, N and C);
 **Material Library…**, **Printer Library…**, **Process Library…**,
 **Machine Library…** (mitcad#2839); **Library Sources…**. The menu sets
-the entries' texts with their underlines (`&Browse Components…`: B,
-`&Material Library…`: M, R for Printer, O for Process, H for Machine)
-and logs them as it opens (`Libraries menu:
-…`). The native macOS menu reads the same Qt menu, separators included
-(`MainWindow::refreshNativeActions`). Insert from Library and Community
-Library (mitcad#1283) are no longer in the menu: they stay as commands
-(ids, shortcuts, the command search, scripts and the MCP `ui_command`
-listing) that open Browse Components on Installed and on Community.
+the entries' texts with their underlines (`&Material Library…`: M, R
+for Printer, O for Process, H for Machine) and logs them as it opens
+(`Libraries menu: …`). The native macOS menu reads the same Qt menu, separators included
+(`MainWindow::refreshNativeActions`). Community Library (mitcad#1283)
+is no longer in the menu: it stays as a command (its id, shortcuts, the
+command search, scripts and the MCP `ui_command` listing) that opens
+Insert from Library with Source Community.
 
-**Browse Components** (`LibraryBrowser`, mitcad#1283): one window,
-titled Browse Components, whichever command opened it, with the views
-**Installed**, **Community** and **Favorites** as tabs above the grid
-(`libraryView`, underlines N, M, F; logged `Library browser view:
-Installed`). Choosing another view searches again with the same text and
-filters and keeps the selected item when the view lists it (`Library
-browser kept the selection …`). Installed lists the fetched libraries'
-components, then the libraries the fetched indexes name that are not
-fetched ("Libraries to get"); Community lists every library the indexes
-name first, each not fetched one followed by the components the index
-lists for it (tiles in "Libraries to get", `In <library>, to get` under
-the name; logged `Library browser: <n> components of libraries to
-get`), then the fetched components; Favorites lists the starred
-components (a star on any of a component's rows; `Library browser
-favorites: <n> of <m> components starred`; empty: how to star, `Library
-browser empty: no favorites`). The **primary button** follows the
-selected item (`libraryPrimary`, logged `Library browser button: Insert`,
-`… Get Library`, ` (off)` while disabled, when it changes): **Insert**
-while its library is here, **Get Library** while it is not (an index's
-library or one of its components: `Library browser selected
-<library>/<component> of a library to get (<url>), licence <id>: Get
-Library`). Get Library adds the library to the sources and fetches it
-after a question with its address and license; the search, the filters
-and the view stay, and a component chosen before the fetch is selected
-in the fetched library (`Library browser fetched <library>: selected
-<library>/<component>`), so Insert places it at once. **Library
-Sources…** (`libraryBrowserSources`, B) opens the same window as Tools ›
-Libraries › Library Sources… (`Library browser: Library Sources opened`)
-and searches again when it closes. Tests: `tools/ui-browse-components-test.sh`,
+**Insert from Library** (`LibraryBrowser`, mitcad#1283; one window
+without tabs since mitcad#4070, titled Browse Components until then):
+one window, titled Insert from Library whichever command opened it,
+listing library components only. The tree of groups and the **Source**
+filter (`librarySource`: All sources, Installed, My own, Community) are
+the only ways in; **Favorites** (the starred components, a star on any
+of a component's rows) is a group of the tree, and with no stars it
+says how to star one. The commands that opened a view before open the
+one window: Insert from Library, Tools › Libraries' entry and Replace
+Component's **Choose…**; Community Library (`tools.community_library`,
+its id kept for shortcuts and scripts) opens it with Source Community.
+The saved places (`libraryBrowser/view%1/`: the group and the selected
+component) keep working for the single view; the other views' keys are
+left unread. Designs published to MitCad Cloud are not listed: Insert
+from Community… opens them in a window of its own ([Insert from Community](COMMANDS.md#insert-from-community-mitcad2360)).
+There is no git community index any more (mitcad#4070: it left
+`defaultLibrarySources()`, an existing user's sources drop it once,
+and the index's libraries to get, Get Library and index tiles are gone).
+The **primary button** (`libraryPrimary`) is **Insert**; for a Community
+library component not fetched yet it gets the library first and then
+selects the component as an installed one, and a second Insert places
+it ([Community components in Insert from Library](COMMANDS.md#library-manager-mitcad2776)).
+**Library Sources…** (`libraryBrowserSources`, B) opens the same window
+as Tools › Libraries › Library Sources… (`Library browser: Library
+Sources opened`) and searches again when it closes. Tests:
+`tools/ui-browse-components-test.sh`,
 `tools/ui-windows-browse-components-test.ps1` (ctest
 `app.ui-windows-browse-components`).
 
 | Command | What it does | Model command / bridge |
 |---|---|---|
-| `tools.browse_components` Browse Components… (mitcad#1283) | Tools › Libraries' first entry, `Mode::Model`: Browse Components (above) on Installed; everything below for Insert from Library holds for each view | as Insert from Library |
-| `insert.library_component` Insert from Library | Browse Components on Installed (mitcad#1283; the Insert group's entry, its shortcut and scripts; while MitCad Cloud is on a fourth tab, MitCad Cloud, has the Community's published parts, [Insert from Community](COMMANDS.md#insert-from-community-mitcad2360)): `LibraryBrowser`: search (words, a license filter, items without a license only when asked), the results as the component picker's grid (`PartGrid`, [Component picker](#component-picker): groups with Favorites and In this design, the libraries' groups as a tree (mitcad#527), stars, the tiles' size, the hover's larger picture; an index's libraries not fetched in "Libraries to get"; a double click or Return inserts), details with the license and the attribution, the version (newest first) and the size (a closed table's cascaded combo boxes per option, `SizeChooser`; an open table's chooser per option filtered by the rules, mitcad#810, [Options of library components](#options-of-library-components)), the row's designation and its suppliers' articles behind Supplier Articles (n)… (mitcad#979), linked or a copy; **Update** fetches every enabled source (as Fetch All, one warning for the failures) and searches again, keeping the selected item; each library fetched is logged with its versions, newest first by their numbers, and the one Browse Components and the BUILD pickers now read (`Library fetched: library <name> (<id>) from <url>; versions v2.11.0 (…), v2.10.0 (…); the pickers read v2.11.0 (…)`, mitcad#1423); while no enabled source is fetched the empty list says to press Update (mitcad#317); a part whose manifest lists mount frames goes on to Place Component (below, mitcad#525), the selection made before the command its Place On where it takes it (mitcad#1197); any other is dropped in at the origin as before, and the message band says so (Information: `Inserted <name> at the origin: no mount frame; join it with Joint.`) | `library_search`, `library_show`, `library_preview`, `library_list`, `library_fetch`, `library_configure`; then `insert_component` with `library` (and `parameters`) |
-| `insert.mount_part` Place Component (mitcad#525, `commands/MountCommands.cpp`) | Insert from Library starts it for a part whose manifest lists mount frames (`mounts`, [docs/libraries.md](../docs/libraries.md#mount-frames): mitcad-parts' screws, nuts, washers and wood fasteners, mitcad#1197); not in the ribbon. What was selected before Insert from Library goes to Place On when it takes it (a hole's circular edge or round face, an axis; a flat face or a plane for a face or grid frame), with its click's place and the way towards the viewer then: the part shows there at once and Place (Enter) places it (mitcad#1197). Place On (a flat face or a plane for a face or grid frame; for a foot frame any face (of the part with the grid: the cell under the click) or the active component's own planes, and away from a grid a flat face or plane, where the part stands at the click turned by any angle, by its face frame when it has one; a round face, a circular edge or an axis for a shaft or hole frame; none: a drop-in), Mount Frame (the part's frames, the first chosen), Rotate (about the frame's z; on a grid quarter turns), Offset, Flip (a plane's other side, a hole's other end). A click snaps the frame to the pick face to face, its way towards the viewer kept with it (`towardViewer`: a hole's end); the preview shows the part there (`analysis_shape` `mount_preview`) with a marker on its frame, the panel the frame, where it goes (a grid's cells) and how it may move, or why it cannot (a taken cell). **Planes as in any command** (mitcad#2868): every frame but a hole's or a shaft's takes the origin's planes (shown during the command) and construction planes, a foot only the active component's own planes, so that the frames of the parts already placed leave the click to the face under them; a foot off a baseplate grid stands by the part's face frame when it has one (a Gridfinity bin's `base`). **Before a pick** the preview shows the part where Enter drops it, at the origin (`analysis_shape` `mount_preview` without `mount`), in the card's options, so that an option's change shows at once; the view's hint: *Click where <part> mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin* (a hole or shaft frame: *a hole or a shaft*). **Place** (Enter) places it and the panel stays for the next one; **Shift + click** places at once; Enter without a pick drops it in at the origin as before, to be joined later with Joint, whose origins take its frames (its component's joint origins, the browser's Joints rows); **Close** (Esc) keeps what was placed. A configurable part's options are on the card under the inputs, starting from the picker's choice; a change keeps the pick and previews again (mitcad#2778, "Edit Options as a tool card") | `mount_preview` while the inputs change; `insert_component` with `mount` (without: as before) |
+| `tools.browse_components` Insert from Library… (mitcad#4070; Browse Components… of mitcad#1283 before, the id and the old name as a keyword kept) | Tools › Libraries' first entry (`&Insert from Library…`), `Mode::Model`: the same window as Insert from Library (below), with the Source All sources | as Insert from Library |
+| `insert.library_component` Insert from Library | One window of library components, titled Insert from Library, without tabs (mitcad#4070; Browse Components on Installed of mitcad#1283 before; the Insert group's entry, its shortcut and scripts; the Community's published designs are [Insert from Community](COMMANDS.md#insert-from-community-mitcad2360)'s own window): `LibraryBrowser`: search (words, a license filter, items without a license only when asked), the results as the component picker's grid (`PartGrid`, [Component picker](#component-picker): groups with Favorites and In this design, the libraries' groups as a tree (mitcad#527), stars, the tiles' size, the hover's larger picture; Favorites a group of the tree, its empty list saying how to star; a double click or Return inserts), the **Source** filter (All sources, Installed, My own; Community while MitCad Cloud is on: the Community library's components (`library_components`) before their library is got, each with its picture (the catalog's `preview_url`, fetched once and kept in the app's cache folder), the catalog's version and its rows, the Version row only once `library_info` lists the library's approved versions; **Insert** on one asks first, naming the version's size, gets the library (`community_library_fetch`, said in the details while it runs), searches again and selects the component as an installed one to configure; a second Insert places it; a Community library got already is listed once, as installed), details with the license and the attribution, the version (newest first) and the size (a closed table's cascaded combo boxes per option, `SizeChooser`; an open table's chooser per option filtered by the rules, mitcad#810, [Options of library components](#options-of-library-components)), the row's designation and its suppliers' articles behind Supplier Articles (n)… (mitcad#979), linked or a copy; **Update** fetches every enabled source (as Fetch All, one warning for the failures) and searches again, keeping the selected item; each library fetched is logged with its versions, newest first by their numbers, and the one Insert from Library and the BUILD pickers now read (`Library fetched: library <name> (<id>) from <url>; versions v2.11.0 (…), v2.10.0 (…); the pickers read v2.11.0 (…)`, mitcad#1423); while no enabled source is fetched the empty list says to press Update (mitcad#317); a part whose manifest lists mount frames goes on to Place Component (below, mitcad#525), the selection made before the command its Place On where it takes it (mitcad#1197); any other is dropped in at the origin as before, and the message band says so (Information: `Inserted <name> at the origin: no mount frame; join it with Joint.`) | `library_search`, `library_show`, `library_preview`, `library_list`, `library_fetch`, `library_configure`; with MitCad Cloud on `library_components`, `library_info`, `community_library_fetch`; then `insert_component` with `library` (and `parameters`) |
+| `insert.mount_part` Place Component (mitcad#525, `commands/MountCommands.cpp`) | Insert from Library starts it for a part whose manifest lists mount frames (`mounts`, [docs/libraries.md](../docs/libraries.md#mount-frames): mitcad-parts' screws, nuts, washers and wood fasteners, mitcad#1197); not in the ribbon. What was selected before Insert from Library goes to Place On when it takes it (a hole's circular edge or round face, an axis; a flat face or a plane for a face or grid frame), with its click's place and the way towards the viewer then: the part shows there at once and Place (Enter) places it (mitcad#1197). Place On (a flat face or a plane for a face or grid frame; for a foot frame any face (of the part with the grid: the cell under the click) or the active component's own planes, and away from a grid a flat face or plane, where the part stands at the click turned by any angle, by its face frame when it has one; a round face, a circular edge or an axis for a shaft or hole frame; none: a drop-in), Mount Frame (Automatic first, then the part's frames: Automatic places by the first frame, or by the facing edge frame on a grid component's edge, below; a frame chosen by hand goes by it), Rotate (about the frame's z; on a grid quarter turns), Offset, Flip (a plane's other side, a hole's other end). A click snaps the frame to the pick face to face, its way towards the viewer kept with it (`towardViewer`: a hole's end); the preview shows the part there (`analysis_shape` `mount_preview`) with a marker on its frame, the panel the frame, where it goes (a grid's cells) and how it may move, or why it cannot (a taken cell). **Planes as in any command** (mitcad#2868): every frame but a hole's or a shaft's takes the origin's planes (shown during the command) and construction planes, a foot only the active component's own planes, so that the frames of the parts already placed leave the click to the face under them; a foot off a baseplate grid stands by the part's face frame when it has one (a Gridfinity bin's `base`). **Before a pick** the preview shows the part where Enter drops it, at the origin (`analysis_shape` `mount_preview` without `mount`), in the card's options, so that an option's change shows at once; the view's hint: *Click where <part> mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin* (a hole or shaft frame: *a hole or a shaft*). **Place** (Enter) places it and the panel stays for the next one; **Shift + click** places at once; Enter without a pick drops it in at the origin as before, to be joined later with Joint, whose origins take its frames (its component's joint origins, the browser's Joints rows); **Close** (Esc) keeps what was placed. A configurable part's options are on the card under the inputs, starting from the picker's choice; a change keeps the pick and previews again (mitcad#2778, "Edit Options as a tool card"). **Edge to edge** (mitcad#3997, [docs/libraries.md](../docs/libraries.md#boards-edge-to-edge)): with Mount Frame on Automatic and no Rotate or Flip, a part with a `grid` frame clicked on the side face of a placed part with a grid of its pitch that carries one of that part's edge `face` frames goes beside it, the target's orientation kept, by its own face frame that faces the target's, on the target cell under the click, fronts flush; the preview shows it there, the panel `On <target>, edge <frame>, cell <n> of <cells>` (from 1), the clicked face is highlighted (`Inspection::highlights`, also with the origins hidden), the edge's cells are drawn as zones along it (`Inspection::coloredEdges`: each a segment one pitch long at the front with its boundaries across the face in `PreviewTarget`, the cell taken outlined in `Hover`; from the plan's `edge.start`, `along`, `across`, `pitch`) and the log line ends `; target edge <frame> highlighted, zones (<cell> of <cells> cells, <shift> from the frame)`; Place makes a rigid joint on the two mount frames, the target's side shifted along its edge in whole cells; a component without a grid, a click on the front face (a snap on the cells) and Build's placement as before. **Before the click** the pointer over such an edge shows the zones and the preview on the cell under it (`hoverPreview`: one `mount_preview` when the pointer comes onto a face, logged `Place Component pointer on edge <frame> of <n> cells`, then a new preview only when the cell under the pointer changes, worked out from the edge's place; `Inspect Place Component: place part <name> (pointer): ...`, the card's *Click to place it on this cell*); the click locks it, and a click on the face picked already picks it again where it is now (Place On keeps its pick, `keepOnRepick`), never clears it. Place On takes a flat face or a plane of the active component itself only, so that a placed board's edge frames, whose joint origins lie in its side faces, leave the click to the face (mitcad#3997: every other click took the frame and laid the board on it as on a plane); the model also places by an edge frame picked itself as by its face. **Show Origins** (off) on the card: the new component's origin and mount frames shown in the design (`insert_component`'s `show_origins`); off, a library component's are hidden for it alone and still work for placing and Joint; the occurrence row's menu in the browser has **Show Origins** / **Hide Origins** for its component (`set_folder_visible` with `origins`, logged `Show Origins of <name>`); its joint origins' rows show their eyes off while they are hidden so, and turning one on shows the component's origins (`Show Origins of <component> from <row>'s eye`). **Grid zones** (mitcad#3997): placing a component by a foot, the pointer over a component with a grid draws all the grid's cells on its plane (`PreviewTarget`, dimmed in `TextHidden` when the grid's system does not fit the foot), the taken cells crossed (`DropRefused`) and the cells the footprint (turned by Rotate) would cover outlined (`Hover`, `ErrorBorder` when it does not fit there, the reason as the card's message before the click), from the model's `zones` (`mount_preview`, also with `problems`); the preview follows the pointer cell by cell (one `mount_preview` when the pointer comes onto a face, logged `Place Component pointer on a grid of <x> x <y> cells`, then the cell worked out where the pointer's way towards the viewer meets the grid's plane), and the click locks it. Once it shows a place it keeps following on the grid's plane (`CommandDef::cursorPlane` the grid's, the pointer's ray against it) whatever is under the pointer within the grid (another face of its tiles or of a component on it, an edge, a gap, a hole), without asking the model again for another face; off the grid, over no face or over a face that places nothing (asked once, logged `Place Component pointer on a face that places nothing: the preview stays`), it stays where it was shown last until another face places, so that the origin's preview shows only before any face that places was under the pointer; an edge's preview stays the same way. The cell is that of the pick's way to the grid's plane (`mount.at.toward`), not of the face under it, so a click through a hole, on a side face or on a component already there takes the cell seen. The card and the log name the cells from 1 (`cell (3, 1)`, `cells 3–4 of row 1`). **Several cells at once** (mitcad#3997, `commands/GridCells.hpp`): placing by a foot on a grid, a click on a free cell adds it to the chosen cells (`at_cells` in the state: the grid's component, its `zones`, each placement's first cell; logged `Place Component cells: added (3, 1); 2 chosen: (1, 1), (3, 1)`), a click on a chosen placement (any of its cells, the cell under the click) takes it out (`took out the cells over (x, y)`); a click on another grid starts its own list, a pick that is no grid's (another face, a component standing on the grid, a hole) leaves the cells and places as before. While the only chosen cell is the one Place On's click chose, the card, the preview and Place are as before (one click and Place places one). With more, or after a click took one out, the card lists them from 1 (`3 cells chosen: (1, 1), (2, 1), (3, 1)`, shortened past twelve; a larger footprint `places chosen, each 2 × 1 cells`) and says before Place when chosen placements overlap one another, cover a taken cell or no longer fit on the grid (Rotate or an option changed the footprint), in words with their cells, those outlined in `ErrorBorder`, the others in `Hover` over the grid's zones; the model is asked once per preview (`mount_preview` for the first chosen cell: the frame, the joint, the target, the footprint as turned now and the cells taken), the others are checked on the grid's cells, and the preview is the first placement's shape moved by whole cells. A **drag over the grid** (a left drag without keys pressed on the grid: the command's own on the grid's plane, `CommandDef::dragPlane`, `planeDragged`, no rubber band) holds the block of cells between the cell under the press and the cell under the pointer, along the grid's x and y, kept on the grid; while it moves the block is drawn over the grid without a model question (`viewZones`: the placements it would add filled in `Hover`, its cells where the footprint cannot go (taken, a chosen placement's, too few free beside them) outlined in `ErrorBorder`; logged `Place Component drag over cells (1, 2) to (2, 3)`); let go, it chooses the free cells of the block where the footprint fits, in rows from its first cell, beside those chosen (logged `Place Component drag: cells (1, 2) to (2, 3), a block of 2 x 2 cells`, then `a rectangle chose <n> more`), on the grid of the chosen cells or, before a click, the one the pointer was last over; a press and release without a move is the click it was, Escape (`Plane drag cancelled: Escape`) or the pointer cut off chooses nothing (`Place Component drag: dropped, no cells chosen`); the navigation's drags (other buttons, keys) are unchanged. **The pointer's cell** with cells chosen: the footprint where a click would add it (centered at the pointer on the grid's plane, as the model takes a click) is outlined over the grid in `Hover`, or in `ErrorBorder` where it does not fit (a taken cell, the chosen cells, off the grid, another system), redrawn as the pointer goes from cell to cell without a model question or a preview (`cursorPlane`, `cursorPlaneMoved`, `viewZones`; logged `Place Component pointer over cell (3, 2): it fits` or `…: not here, a cell there is taken`, over a chosen placement `Place Component pointer over the chosen cells (2, 1)`, off the grid `Place Component pointer off the grid`). **Fill Free Cells** on the card (shown once a grid is clicked) chooses every free cell the footprint fits on, without overlaps, in rows from the first cell; **Clear Cells** takes the chosen cells out (`Panel Place Component action cells_actions.0` / `.1`, through the hidden input `cells_action`). **Place** makes all the chosen cells as one model command array (an `insert_component` with `mount` per cell, aimed at the middle of its footprint on the grid's plane, `toward` the grid's z), one undo step named *Place <part>*; a refusal takes the whole array back (`DocumentHost::runModelCommands`); logged `Placed part <name> (<how>) from <library> <version> on <n> cells of <target> in one step: (…)`, the message band *Placed <n> × <part> on the chosen cells of <target>.*; the chosen cells are cleared and the panel stays. **Shift + click** still places the clicked cell alone at once and leaves the chosen cells. Faces, holes, shafts and edge-to-edge boards are unchanged. App unit test `tests/grid_cells.cpp`; UI test `tools/ui-scripts/place-cells.mitcad-ui` (Linux `tools/ui-place-cells-test.sh`, macOS `app.ui-macos-place-cells`; the driver's `drag-view-points` drags between two model points' places). UI test `tools/ui-scripts/place-edge.mitcad-ui` (Linux `tools/ui-place-edge-test.sh`, macOS `app.ui-macos-place-edge`) | `mount_preview` while the inputs change; `insert_component` with `mount` (without: as before) |
 | `tools.library_parts` Components in This Design… (Library Components… until mitcad#1250, the old name a search keyword; also Manage › Libraries, a button, mitcad#2774) | `LibraryPartsDialog` (its window titled as the command since mitcad#1250; its first tab Library Components): each part's recorded version and configuration row (the column Configuration Row, Size until mitcad#2691: it lists open tables' presets and closed tables' rows alike; the change `<name>: configuration row M5 -> M6`), with the Standard and Supplier filters (mitcad#949), the row's suppliers' articles behind Supplier Articles (n)… (mitcad#979, [Options of library components](#options-of-library-components)), another version or size, Show Changes, Update; Check for Newer Versions and Get Missing Libraries fetch (the latter after showing the addresses, which come from the design); the Bill of Materials tab (Copy as CSV; the column Supplier part numbers, `parts_list`'s `supplier_parts_text`) | `library_parts`, `parts_list`, `library_show`, `library_diff`, `library_fetch`; then `update_library_parts` |
 | `tools.libraries` Library Sources… (Libraries… until mitcad#1250, the old name a search keyword) | `LibrariesDialog` (its window titled Library Sources since mitcad#1250): the sources (settings `libraries/sources`: URL or folder, on or off, and Auto-update, mitcad#576; the defaults are MitCad's fastener library and the community index, both with Auto-update off), the columns On, Auto-update (tooltip "Fetch this library when MitCad starts"; grayed out, its state kept, while the source is off), Source, Library, Versions, License (a source's row shows its repository's clone fetched under any form of its URL); Add URL, Add Folder (another form of a listed source's repository's URL, `www.`, `.git`, a trailing slash, the host's case, is not added: its row is selected, `Library source not added: <url> is the repository of the source <listed>`; mitcad#1436), Remove (below, **Removing a source**), Fetch Selected, Fetch All; the advanced check box **Use the installed git program** (`libraryUseGit`, setting `libraries/useGit`, off by default, mitcad#1224): on, every fetch goes through git (SSH addresses, a sign-in with git's credential helper); off, `https://` libraries are fetched without git | `library_list`, `library_fetch` (with `use_git` when the box is on), `library_remove` (Remove and the adds, mitcad#1436) |
-| `tools.community_library` Community Library... | Browse Components on Community (mitcad#1283; not in the menu since then): the indexes' libraries first, with the components they list for a library not fetched; Get Library adds a library an index lists to the sources and fetches it after a question with its address and license | as Insert from Library |
-| `tools.publish_library` Publish to Library... (also Manage › Libraries, a button, mitcad#2774) | `PublishLibraryDialog`, MitCad Cloud first (mitcad#2907): the open design (a single file) added to a library of one's own and the library sent to the Community library of MitCad Cloud for review. Top to bottom: **Library** (the user's own libraries on this computer, settings `libraries/own`, by name; the account's libraries in MitCad Cloud, `my_libraries`, that are not on this computer listed but not chosen; **New library…** first when there are none, else last; the library the design was published to last chosen when it opens), for a new library only its **Library name** (its id made from the name, unique among the user's libraries, the account's and the folders there, shown read-only under it: `Id: garden-parts`) and **License** (the author is the account's name while signed in, else the version settings' name, never an address), its folder made by MitCad in the Mitcad documents folder, `Libraries/<id>` (`projectsDirectory()`; no folder field, no Browse); **Component**: **Name** (the design's at first; its id made from it, unique in the library, shown read-only: `Id: bench-2`), **Group** (a path of names, or **Choose…**, the tree placement picker of [Library Manager](COMMANDS.md#library-manager-mitcad2776), sent as `place`), Standard, Tags, the view as its preview; **Notes for the reviewers** (the submit's `notes`). **Publish** (the primary button): signed in first (MitCad Cloud off or signed out: turned on and the account's sign-in asked as Publish Design does; canceled, nothing is sent and the dialog says so), `library_init` for a new library, `library_add`, the library remembered with the design for the Library Manager, a version of its project recorded, then `library_changes` and, when the library's version was sent before, the version raised by a patch step (`library_edit` `library_version`, `cloudlibrary::versionToSend`), then `library_submit`; the result in words ("Sent Garden Parts 0.1.0 to MitCad Cloud: in review; it is public once a curator approves it.", the service's refusal, or what the Community library still needs from the refusal's `missing`). A component needs a name and a group before anything is done. **Save to Library Only** (a link button): `library_add` alone, nothing sent, no account needed. **Library Manager** opens the manager on the chosen library over the dialog; **Close**. **Git library (advanced)**, collapsed each time the dialog opens (its fields hidden and out of the tab order until opened): **Library folder** (Browse…), **Remote**, **Add to Folder** (a new library there takes the name and license given for New library), **Push** (`connect` with a remote URL, else `push`) and **Index Entry** (copied), with their log as before. Ids and paths are never in the default flow's messages. Logs `Publish to Library: library <id> (new\|own\|account)` (account: one the account has in MitCad Cloud), `Publish to Library: added <component> to <id>`, `Publish to Library: version <old> raised to <new>`, `Publish to Library: sent <id> <version>, <state>` or `Publish to Library: failed: <words>`, `Publish to Library: <n> libraries in MitCad Cloud`, `Publish to Library: Library Manager on <id>`, `Publish to Library: git section opened`; the git section's lines `Publish: <what it says>`. UI test `tools/ui-publish-library-cloud-test.sh` and its Windows and macOS wrappers against the stand-in's libraries scenario (`/fake/libraries`) | `library_init`, `library_add`, `library_manifest`, the project's `commit`, `my_libraries`, `library_changes`, `library_edit`, `library_submit`; git: `connect`/`push`, `index_entry` |
+| `tools.community_library` Community Library... | Insert from Library with the Source Community (mitcad#4070; not in the menu since mitcad#1283, the id kept for shortcuts, scripts and the command search); while MitCad Cloud is off, with All sources (logged `Community Library: MitCad Cloud is off, all sources shown`) | as Insert from Library |
+| `tools.publish_library` Publish to Library... (also Manage › Libraries, a button, mitcad#2774) | `PublishLibraryDialog`, MitCad Cloud first (mitcad#2907): the open design (a single file) added to a library of one's own and the library sent to the Community library of MitCad Cloud for review. Top to bottom: **Library** (the user's own libraries on this computer, settings `libraries/own`, by name; the account's libraries in MitCad Cloud, `my_libraries`, that are not on this computer listed but not chosen; **New library…** first when there are none, else last; the library the design was published to last chosen when it opens), for a new library only its **Library name** (its id made from the name, unique among the user's libraries, the account's and the folders there, shown read-only under it: `Id: garden-parts`) and **License** (the author is the account's name while signed in, else the version settings' name, never an address), its folder made by MitCad in the Mitcad documents folder, `Libraries/<id>` (`projectsDirectory()`; no folder field, no Browse); **Component**: **Name** (the design's at first; its id made from it, unique in the library, shown read-only: `Id: bench-2`), **Group** (a path of names, or **Choose…**, the tree placement picker of [Library Manager](COMMANDS.md#library-manager-mitcad2776), sent as `place`), Standard, Tags, the view as its preview; **Notes for the reviewers** (the submit's `notes`). **Publish** (the primary button): signed in first (MitCad Cloud off or signed out: turned on and the account's sign-in asked as Publish Design does; canceled, nothing is sent and the dialog says so), `library_init` for a new library, `library_add`, the library remembered with the design for the Library Manager, a version of its project recorded, then `library_changes` and, when the library's version was sent before, the version raised by a patch step (`library_edit` `library_version`, `cloudlibrary::versionToSend`), then `library_submit`; the result in words ("Sent Garden Parts 0.1.0 to MitCad Cloud: in review; it is public once a curator approves it.", the service's refusal, or what the Community library still needs from the refusal's `missing`). A component needs a name and a group before anything is done. **Save to Library Only** (a link button): `library_add` alone, nothing sent, no account needed. **Library Manager** opens the manager on the chosen library over the dialog; **Close**. **Git library (advanced)**, collapsed each time the dialog opens (its fields hidden and out of the tab order until opened): **Library folder** (Browse…), **Remote**, **Add to Folder** (a new library there takes the name and license given for New library), and **Push** (`connect` with a remote URL, else `push`), with their log as before (Index Entry went with the community index, mitcad#4070). Ids and paths are never in the default flow's messages. Logs `Publish to Library: library <id> (new\|own\|account)` (account: one the account has in MitCad Cloud), `Publish to Library: added <component> to <id>`, `Publish to Library: version <old> raised to <new>`, `Publish to Library: sent <id> <version>, <state>` or `Publish to Library: failed: <words>`, `Publish to Library: <n> libraries in MitCad Cloud`, `Publish to Library: Library Manager on <id>`, `Publish to Library: git section opened`; the git section's lines `Publish: <what it says>`. UI test `tools/ui-publish-library-cloud-test.sh` and its Windows and macOS wrappers against the stand-in's libraries scenario (`/fake/libraries`) | `library_init`, `library_add`, `library_manifest`, the project's `commit`, `my_libraries`, `library_changes`, `library_edit`, `library_submit`; git: `connect`/`push` |
 | `tools.library_manager` Library Manager… (also Manage › Libraries, a button labelled Manager, mitcad#2776) | `LibraryManagerDialog`: [Library Manager](COMMANDS.md#library-manager-mitcad2776) | `library_manifest`, `library_edit`; with MitCad Cloud on the cloud commands `community_groups`, `library_info` |
 | `tools.submit_community_library` Submit to Community Library… (mitcad#2776; Tools › Libraries only) | the Library Manager on the library, then its `SubmitLibraryDialog` | `library_changes`, `library_placement`, `library_placement_apply`, `library_submit` |
 | `tools.material_library` Material Library…, `tools.printer_library` Printer Library…, `tools.process_library` Process Library… (mitcad#1250) | `Mode::Any`, also in a sketch, not while a panel is open: `BrowserController::openLibrary` opens the Materials, Printers or Processes manager on My library (`openPlace("user")`: My library's group at the top of the list, its first item selected, logged `Materials on My library: Shop PETG` or `… nothing selected`; My library the place New, Duplicate and Import offer first until the manager is opened by its own command again). With no design open the manager works on the libraries alone (`ManagerHosts`, mitcad#1135): This design is no group, nothing errs and the window's design stays unchanged; with a design as Make › Edit Materials…, Printers… and Processes…, which are unchanged | the managers' (`library_items`, `create_material`, `edit_material`, `create_print_profile`, …) |
@@ -17329,8 +17362,11 @@ mitcad#525), `Insert from Library: <library>/<component> has mount frames
 mitcad#1197), `Place Component: Place On <item> from the selection`
 (mitcad#1197), `Place Part <name> from
 <library> <version>: frames ...`, `Inspect Place Component: place part <name>:
-frame <frame> (<kind>), <joint> joint, on <target>[, cell (1, 0)|, cells
-(0, 0) and (0, 1)]` (`Inspect Place Component: failed:
+frame <frame> (<kind>), <joint> joint, on <target>[, cell (2, 1)|, cells
+1–2 of column 1|, cells (1, 1) to (2, 2)][; grid zones <x> x <y> cells, <n> taken, <cells>[, other
+system]]` (the cells counted from 1, mitcad#3997; `place part <name>
+(pointer): ...` before a click; `place part <name>: refused: <why>[; grid
+zones ...]`; `Inspect Place Component: failed:
 <why>`, `place part <name>: no pick, shown at the origin|not shown with
 options <values> (<row>|no row), Enter drops it in`), `Placed part <name> (linked|copy)
 from <library> <version> as <component> (<occurrence>) by its frame
@@ -17411,8 +17447,23 @@ Profile, Panel, Linear Component and Connector).
   chosen), keeping the folds and the stars.
 - Above the grid: Search (Alt+S; the words `library_search`
   matches: name, id, standard, description, categories, keywords,
-  supplier, part number, library), the slot System (Alt+Y; only when a
-  part has one), the Supplier (Alt+R, mitcad#949, `library/PartSuppliers.*`:
+  supplier, part number, library; searched once the typing pauses for a
+  quarter of a second, `library/TypingPause.*`, mitcad#3997: the grid and
+  its groups, or Insert from Library's `library_search`, are made again
+  once per pause, not on every key, the log's `Part picker search '<text>'`
+  and `Library search '<text>': …` once with the text typed last; Return,
+  Up, Down and the browser's primary button run a waiting search first;
+  each part's search fields are made once when the parts are set and the
+  filters worked out once per refill for the tiles and the groups' counts;
+  the Community catalog's answer shows its components with the browser's
+  last `library_search` answer, not a second search; test
+  `tests/typing_pause.cpp`), the System (Alt+Y; only when a
+  part has one: a Build part's slot systems and, mitcad#3997, the systems
+  of the parts' mount frames, a grid's `system`, a foot's `systems` and a
+  configured part's `system_options`, from every library, each once
+  without regard to case, `mountSystemsOf`/`pickerSystems` in
+  `library/MountFrames.*`; a part listed under none shows under every
+  choice, `systemChoiceShows`; tests `tests/mount_systems.cpp`), the Supplier (Alt+R, mitcad#949, `library/PartSuppliers.*`:
   All suppliers, then each supplier of the parts listed, by name: the
   suppliers with articles on a part's rows, `library_search`'s
   `suppliers`, and a part's own `supplier`; a part none of whose rows the
@@ -18230,6 +18281,48 @@ put a new feature into the lowest component that holds all its picks:
   (Make it in → `holder`, Keep → `active`); the page shows it and sets it
   back to Ask. With `holder` the panel's notice and the status line say
   where the feature went without a question.
+- **A holder this design cannot change** (mitcad#4005, GitHub
+  mitcad/Mitcad#1365): a linked design or a component inside one (the
+  query's `editable` false, `linked` the linked design) is never offered,
+  whatever the entry point (a pick in the panel, the selection made
+  before the command) or the preference (`jointHolderOffer`):
+  - The active component above it, and the rigid placements between them
+    (the query's `flexible.make`) can be made Flexible and that frees the
+    picked parts: the question offers Flexible instead, the feature
+    staying in the active component ("The two picks are in Base and in
+    Cap. Switch is a linked design and changes only in its own file. A
+    constraint made in Root moves Switch:1 only as a whole while it is
+    rigid. Make Switch:1 Flexible, so that its parts move apart, for this
+    placement alone?", **Make Switch:1 Flexible** the default, **Leave It
+    Rigid** on Esc; no Don't ask again). Taken, `set_occurrence_flexible`
+    runs for each of them outside the panel's undo range
+    (`CommandSession::runActivation`: its own undo step, kept on Cancel),
+    `kept` is set and the panel says "Switch:1 is Flexible now; Constraint
+    moves its parts in Root.". Left rigid, the feature stays in the active
+    component, whose refusal ("both sides move as one (both are in
+    Switch:1, which is rigid; select Flexible on its row in the Browser so
+    that its parts move apart)") says the same. Rigid Group gets the same
+    offer (mitcad#4009: its members reach the free parts of Flexible
+    placements), in its own words: "A rigid group made in Root joins
+    Switch:1 only as a whole while it is rigid." and "Switch:1 is
+    Flexible now; Rigid Group joins its parts in Root.".
+  - Flexible would not free them (the query's `flexible.held`, in words:
+    the linked design's own rigid group or rigid joint holds them
+    together, both are grounded there, or a placement between them is
+    rigid inside the linked design), or the active component is not above
+    the holder: the question says why and
+    offers **Edit in Place** of the holder (mitcad#3894's command; the
+    panel ends first) or **Keep <active>**. Where Edit in Place is not
+    available (a library part, the window read-only, an Edit in Place
+    under way) nothing is asked and the panel's refusal says why.
+  - With the placements between them Flexible already and the picks free
+    parts there (`flexible.free`), nothing is asked: the feature stays in
+    the active component (logged `Constraint Set component: Root joins the
+    free parts of Flexible Switch:1`). The same for a Flexible placement
+    of a subassembly of this design. A rigid subassembly of this design
+    keeps its **Make it in …** offer.
+  - An agent's request (MCP) is never asked: the feature stays in the
+    active component, whose refusal says why.
 
 Logs: `Joint component asked: <the question> [Make it in <holder>, Keep
 <active>]`, `Joint component answer: make it in <holder>|keep
@@ -18244,7 +18337,16 @@ texts, what the panel does with the query's answer (`jointHolderStep`,
 `joint_holder_tests.rs`; `tools/ui-joint-holder-test.sh` with the shared
 `tools/ui-scripts/joint-holder.mitcad-ui` (also
 `app.ui-windows-joint-holder`, `app.ui-macos-joint-holder`), and on the
-reported design when `MITCAD_MITCAD_REPORTED` has it.
+reported design when `MITCAD_MITCAD_REPORTED` has it. A linked holder
+(mitcad#4005): `Constraint Set component answer: make <placements>
+Flexible|leave <placements> rigid|edit <design> in place`, `<placements>
+Flexible for Constraint Set`; tests `tests/joint_holder_linked_4005.cpp`
+(test_app: the offers, their texts, buttons and box, the steps without
+the preference, the linked notice's added sentence), the model's
+`linked_flexible_holder_4005_tests.rs` and
+`tools/ui-joint-holder-linked-test.sh` (input script
+`tools/ui-scripts/joint-holder-linked.mitcad-ui`: a linked design, rigid
+and Flexible, in the panel and selected before the command).
 
 ### Construction geometry of other components
 

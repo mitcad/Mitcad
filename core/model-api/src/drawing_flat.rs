@@ -383,7 +383,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             .as_deref()
             .and_then(Units::by_symbol)
             .unwrap_or_else(|| Units::of(self.parameters().context().default_length_unit))
-            .under(drawing.defaults.standard)
+            .for_drawing(&drawing.defaults)
     }
 
     fn flat_view_json(

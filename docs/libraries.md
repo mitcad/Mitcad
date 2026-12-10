@@ -1,10 +1,10 @@
 # Component libraries
 
 MitCad's component libraries hold fasteners and other standard components.
-Each component library and the community library are plain git
-repositories. No server is necessary. To publish a library, push it to a
-git host or to a shared folder. A community index is one more
-repository. It lists libraries.
+Each component library is a plain git repository. No server is
+necessary. To publish a library, push it to a git host or to a shared
+folder, or send it to the Community library of MitCad Cloud
+([The Library Manager and the Community library](#the-library-manager-and-the-community-library)).
 
 This page gives the formats, so that you can make and publish a library.
 The application's side is in the
@@ -76,7 +76,7 @@ A library holds data only:
 | `categories` | `id` and `name` of the groups that components belong to. Optional: `parent` ([Groups](#groups)) |
 | `components` | Required: `id`, `path` (a `.mitcad` file) and `name`. Optional: `category` (one id or a list, [Groups](#groups)), `categories`, `standard`, `description`, `keywords` (or `tags`), `preview` (a PNG), `row_previews`, `license` (instead of the library's), `non_printable` and `not_sectioned` (instead of the library's), `designation`, `supplier`, `part_number`, `supplier_url`, `rows` (the rows' standards and suppliers' articles, [Standards and suppliers of rows](#standards-and-suppliers-of-rows)), `build` and `mounts` ([Mount frames](#mount-frames)), `parts` ([Parts](#parts)) |
 | `suppliers` | Optional: the suppliers the rows' articles name, each `id`, `name` and `url` ([Standards and suppliers of rows](#standards-and-suppliers-of-rows)) |
-| `replaces` | Optional: the ids the library had before (`["mitcad-fasteners"]`). An index's library of such an id is not listed beside this one ([A community index](#a-community-index)) |
+| `replaces` | Optional: the ids the library had before (`["mitcad-fasteners"]`). `library check` refuses one that is no library id or the library's own id |
 | `materials`, `printers`, `processes` | Optional: the library's materials and print profiles, each `id` and `path` ([Materials and print profiles](#materials-and-print-profiles)) |
 
 Three fields tell who sells the component:
@@ -493,8 +493,8 @@ that name. It is fixed.
 | `face` | On the face that the component lies with. Its z points out of the component | A flat face or a plane, where you click, face to face | `rigid` (fixed), `planar` (free on the face: it slides and turns), `revolute` (it turns) |
 | `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
 | `hole` | On the axis of the component's hole. Its z points out of the face that goes on | A shaft: its round face or its end rim | As `shaft` |
-| `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above; like the others a number or an expression of the parameters) | Other components stand on it. With `height`, one that reaches higher is refused | `rigid` |
-| `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits) and optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
+| `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above; like the others a number or an expression of the parameters) and `system` (the name of the system its cells are made for, [Systems](#systems-of-mount-frames)) | Other components stand on it. With `height`, one that reaches higher is refused. Beside it, another component with a grid of its pitch, by an edge frame ([Boards edge to edge](#boards-edge-to-edge)) | `rigid` |
+| `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits), optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) and optionally `systems` (the grid systems that it fits) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
 
 **Values that follow the parameters.** A grid's `pitch`, `cells` and
 `height` and a foot's `footprint` and `height` can be expressions of
@@ -541,11 +541,15 @@ design's default). `library check` checks the block:
   are 1 or more.
 - No other kind has `cells` or `footprint`. Only a grid or a foot has
   `height`, a length above 0.
+- Only a grid has `system` and only a foot `systems`: names (a list of
+  them for `systems` and `system_options`).
 
 It also checks the design:
 
 - Every listed frame is a mount frame of the design that says the
-  same: kind, joint, cells, footprint, pitch and height.
+  same: kind, joint, cells, footprint, pitch, height, system and
+  systems (a system's name without regard to case), and the same
+  `system_options`.
 - Every mount of the design is a sound one.
 - A mount frame of the design that the block leaves out is a warning.
 
@@ -578,9 +582,21 @@ So a hole's rim or round face, selected or clicked, seats a screw with
 its head on the face, and a nut or a washer with its bearing face on it.
 The slot nuts and slot screws of the Build tab have none: Build places
 them in a profile's slot.
-On a grid, the foot goes on the cells under the click. Rotate turns
-its footprint in quarter turns. MitCad refuses a cell that another
-component stands on, and names that component. Away from a grid (on a
+On a grid, the foot goes on the cells the click looks at: where the way
+from the viewer through the click meets the grid's plane (mitcad#3997),
+so that a click through a hole or on a part already standing there takes
+the cell seen. While the pointer is over a part with a grid, Place
+Component draws the grid's cells, crosses the taken ones and outlines
+the cells the footprint would cover, in the error colour with the reason
+when it does not fit there; a grid of another system is drawn dimmed.
+The panel names the cells from 1 (`cell (3, 1)`, `cells 3–4 of row 1`).
+Rotate turns its footprint in quarter turns. MitCad refuses a cell that another
+component stands on, and names that component. Several cells can be
+chosen before Place (mitcad#3997): clicks add free cells and take chosen
+ones out, a drag over a block of cells adds the free cells in it,
+and Fill Free Cells adds every free cell the footprint fits on; Place
+makes them all as one undo step
+([app/COMMANDS-2.md](../app/COMMANDS-2.md#component-libraries)). Away from a grid (on a
 part's flat face or a plane) a part with a face frame stands by it (a
 Gridfinity bin by its `base` under its bottom, since its foot is at the
 height it seats in a socket); a part with only a foot stands by the foot
@@ -597,16 +613,94 @@ for it. Only where the bounds are not right (a handle that folds down,
 say) the foot frame gives its own `height`. Nothing of this is tied to
 one grid system.
 
+#### Systems of mount frames
+
+Grids of the same pitch are not always made for the same parts: a
+snap for openGrid Lite boards does not hold in an openGrid board,
+though both have 28 mm cells. A grid frame's `system` names what its
+cells are made for (`"openGrid Lite"`, `"Gridfinity"`), and a foot
+frame's `systems` lists the systems it fits (an openGrid snap:
+`["openGrid", "openGrid Heavy"]`) (mitcad#3997). Names are compared
+without regard to case. These are fields of their own, apart from the
+Build blocks' `system` objects (type, slot, grid), which stay as they
+are.
+
+- Place Component refuses a foot on a grid only when both name systems
+  and the foot's do not include the grid's, and says so in words: `This
+  component is made for another grid system than the grid it is placed
+  on.`
+- A grid without a system, or a foot without systems, keeps the pitch
+  and footprint rule, so a library without them places as before.
+- Like `pitch` and `cells`, a system can follow the design's parameters:
+  in the file `{"param": "System"}` (a text parameter, or a text
+  expression of them); in a command or the Mount Frame fields the
+  parameter's name (or the expression) as a plain string is taken as one
+  when it refers to the design's parameters and gives a text. A board
+  whose published choice `System` picks its kind gives its grid
+  `"system": "System"`.
+- `library_add` writes the names the design gives with its parameters
+  as saved. A system that follows a parameter also gets `system_options`:
+  every name the parameter's choices and the design's rows give it.
+
+```json
+{"id": "board", "path": "boards/board.mitcad", "name": "openGrid board",
+ "mounts": [{"name": "openGrid", "kind": "grid", "joint": "rigid", "pitch": [28, 28], "cells": [3, 2],
+             "system": "openGrid", "system_options": ["openGrid", "openGrid Lite", "openGrid Heavy"]}]}
+{"id": "snap", "path": "snaps/snap.mitcad", "name": "openGrid snap",
+ "mounts": [{"name": "Snap", "kind": "foot", "joint": "rigid", "footprint": [1, 1], "pitch": [28, 28],
+             "systems": ["openGrid", "openGrid Heavy"]}]}
+```
+
+The component picker's **System** list gathers these systems beside the
+Build systems, from every library: one choice shows the boards, the
+snaps and everything else made for that system, and a configured board
+under each system its `system_options` give. A component that names no
+system shows under every choice.
+
+#### Boards edge to edge
+
+Wall boards with a grid of cells (openGrid) join edge to edge. Each
+board design gives its edges `face` frames: on the side face of the edge,
+z out of it along the face's normal, at the front face and at the centre
+of the first cell along the edge (a board 3 x 2 cells of 28 mm with its
+front at z = 0: `LeftEdge` at (0, 14), `RightEdge` at (84, 14),
+`BottomEdge` at (14, 0), `TopEdge` at (14, 56)). Two such frames mated
+give flush fronts whatever the boards' thicknesses, and the pitch goes on
+across the seam.
+
+In Place Component with Mount Frame left on Automatic, a click on the
+side face of a placed component that carries one of its edge frames
+places the new component beside it (mitcad#3997): when both have a
+`grid` frame of the same pitch, the new one keeps the target's
+orientation (its grid's axes the target grid's; a board of cells that are
+not square turned a quarter where its pitch then fits) and goes by its own face
+frame that faces the target's frame (the target's `RightEdge` meets the
+new board's `LeftEdge`), chosen by where the frames are, not by their
+names. Along the edge, the click picks a cell of the target's grid: the
+new board's first edge cell goes on it. The joint is rigid, between the
+two mount frames, so a board on a target's right edge stays there when
+the target gets more columns. Systems do not keep boards of one pitch
+apart here: a Lite board goes beside a Heavy one. A frame, a Rotate or a
+Flip chosen by hand places as before, and so does a click on the front
+face (a snap on the cells) or on a component without such frames (a
+Gridfinity baseplate). Before the click, the edge under the pointer shows
+its cells as zones and the preview follows the pointer cell by cell; the
+panel shows the cell from 1 with the edge's count (`edge BottomEdge, cell
+3 of 3`). A component inserted from a library has its origin and mount
+frames hidden for it alone unless Place Component's **Show Origins** is
+checked; they still work for placing and Joint.
+
 **Gridfinity** is an open system of bins on baseplates, with 42 mm
 cells and 7 mm height units. MitCad's library has it as configurable
 designs ([The Gridfinity designs](#the-gridfinity-designs)): the
 baseplate's top has a `grid` frame at the corner of its first cell, with
-`pitch` [42, 42] and `cells` its size, both expressions of its options.
-Each bin has a `foot` frame in its middle, at the height of a baseplate's
-top when it stands in the sockets, with `footprint` its size in cells and
-`pitch` [42, 42]. The carry case has a `grid` frame like the baseplate's
-on the grid inside it. Ready-made Gridfinity models are third-party files.
-They stay out of MitCad's repositories.
+`pitch` [42, 42] and `cells` its size, both expressions of its options,
+and `system` its `System` parameter (`Gridfinity`). Each bin has a
+`foot` frame in its middle, at the height of a baseplate's top when it
+stands in the sockets, with `footprint` its size in cells, `pitch`
+[42, 42] and `systems` its `System`. The carry case has a `grid` frame
+like the baseplate's on the grid inside it. Ready-made Gridfinity models
+are third-party files. They stay out of MitCad's repositories.
 
 ### Parts
 
@@ -1293,56 +1387,19 @@ A library's versions are its commits. Released versions are tags
 (`v1.0.0`). MitCad lists the tags, newest first, and the default
 branch's tip as "latest, unreleased". The newest tag is found by its
 numbers, part by part: `v2.10.0` and `v2.11.0` are newer than `v2.9.0`, and
-a pre-release such as `v3.0.0-rc1` comes before `v3.0.0`. Browse
-Components, the BUILD pickers and Insert from Library read each library at
-its newest version; after Update the log says which one
-(`Library fetched: … ; the pickers read v2.11.0 (…)`).
+a pre-release such as `v3.0.0-rc1` comes before `v3.0.0`. Insert from
+Library and the BUILD pickers read each library at its newest version;
+after Update the log says which one (`Library fetched: … ; the pickers read v2.11.0 (…)`).
 
 A design records, for each component, the commit of the version that you
 selected. When you open the design, MitCad reads that commit, also after
 the library has moved on. Only Components in This Design › Update changes it. Keep
 old tags. Designs refer to their commits.
 
-## A community index
-
-```
-community-index/
-  mitcad-index.json              {"format": "mitcad-index", "version": 1, "name": "..."}
-  libraries/<id>.json            one entry per library
-```
-
-```json
-{
-  "format": "mitcad-index-entry", "version": 1,
-  "id": "my-parts", "name": "My parts", "description": "...",
-  "url": "https://example.org/you/my-parts.git",
-  "homepage": "", "license": "CC-BY-4.0", "maintainers": ["You"],
-  "tags": ["brackets"],
-  "components": [{"id": "bracket-20", "name": "Bracket 20", "tags": ["corner"]}],
-  "reviewed": [{"rev": "<40 hex digits>", "label": "v1.0.0", "date": "2026-10-05"}]
-}
-```
-
-`components` lets MitCad find a library before it is fetched.
-`reviewed` lists the versions that the index's maintainers looked at.
-
-MitCad does not list an index's library when an enabled source has its
-repository under another id, or when a fetched library `replaces` its
-id (mitcad#949). The same repository is the same URL, or a source whose
-clone has the library's newest commit or a version the index reviewed
-(an address that redirects to a source's repository). The log says so
-once: `Library index: mitcad-fasteners left out: same repository as
-https://github.com/mitcad/parts.git`. Thus an index that still names a
-library's former id shows no second group of the same parts.
-An index only lists. The libraries stay where their authors keep them.
-An index's checks, if it has any, only check entries.
-`mitcad-cli library index-entry <folder> --url <url>` writes an entry
-for a library.
-
 ## Licences
 
 Every item must have a licence. MitCad hides items without a licence,
-unless you ask for them. A community index accepts these licences. This
+unless you ask for them. `library check` accepts these licences. This
 is not legal advice.
 
 | SPDX | What you must know |
@@ -1379,8 +1436,7 @@ the Community library of MitCad Cloud first (mitcad#2907):
 
 Save to Library Only does steps 1 and 2 without an account. The git
 route is behind the dialog's Git library (advanced) section: a library
-folder that you select, pushed to a remote that you give, and the entry
-for a community index.
+folder that you select, pushed to a remote that you give.
 
 From the command line:
 
@@ -1392,7 +1448,6 @@ mitcad-cli library check my-parts
 mitcad-cli version save my-parts/mitcad-library.json my-parts/brackets/bracket-20.mitcad ...
 git -C my-parts tag v1.0.0
 mitcad-cli remote add my-parts https://example.org/you/my-parts.git
-mitcad-cli library index-entry my-parts --url https://example.org/you/my-parts.git
 ```
 
 Publish to Library's group is a place in the tree of groups: a path of
@@ -1431,14 +1486,36 @@ Library also sends the library's new version at once).
 - Publish Design to MitCad Cloud is different: it makes one design a
   project of its own, public at once.
 
-Browse Components shows the Community library's components in the same
-tree of groups as the installed ones, with the library's name and the
-badges Community and Verified, and has a Source filter (all, installed,
-my own, Community). A Community library is fetched only when one of its
-components is inserted: its version becomes a commit of a clone in the
-library cache at the library's address (`<MitCad Cloud>/libraries/<id>`,
-made the same on every computer), and the design pins it as it pins
-every library component.
+Insert from Library (one window with no tabs, mitcad#4070) lists the
+Community library's components in the same tree of groups as the
+installed ones, with the library's name and the badges Community and
+Verified, and has a Source filter (All sources, Installed, My own,
+Community). Designs published to MitCad Cloud are not library
+components: Insert from Community… shows them in a window of its own.
+
+A Community library component is shown before its library is fetched,
+from the catalogue (`GET /library-components`): its picture (the
+catalogue's `preview_url`), the library's version and its number of
+sizes (the rows of its configuration table). The Version row lists the
+library's versions from `library_info` (`GET /libraries/{ref}`, newest
+first, hidden versions left out). Nothing is fetched when a component is
+selected: a library's files need an account, count against the daily
+download limit and can be large. Insert fetches it:
+
+1. Insert asks whether to get the library, naming the version's size
+   (from `library_info`).
+2. The library's version is fetched with progress
+   (`community_library_fetch`): it becomes a commit of a clone in the
+   library cache at the library's address (`<MitCad Cloud>/libraries/<id>`,
+   made the same on every computer). A version whose tag is already in
+   the cache is not downloaded again.
+3. The library is then an installed library, and the same component is
+   selected as an installed one, with its picture, versions, size table
+   or options and mount frames. Its Community tile is gone.
+4. A second Insert places it with the chosen size or options as every
+   library component is placed (Place Component where it has mount
+   frames), and the design pins the version as it pins every library
+   component.
 
 ## MitCad's component library
 

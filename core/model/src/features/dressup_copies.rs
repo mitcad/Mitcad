@@ -52,13 +52,23 @@
 //! body on the body before the draft); the copies of one element are
 //! drafted in one operation, element after element, as each has a plane of
 //! its own.
+//!
+//! A vertex chamfer among the objects (mitcad#4022) is repeated alike on
+//! the copies of the corners it cuts off: each corner's vertex is named
+//! as its faces' copies are named (a corner of a copied box), else (a
+//! vertex chamfer patterned or mirrored without the features its corners
+//! are of) it is the body's vertex at the corner's place moved by the
+//! element's transform (within the same distance as an edge's middle). A
+//! Three Distances corner's edges are found as a fillet's edges are, each
+//! with its own distance. A corner found neither way is left out with a
+//! warning that says so; the copies are never dropped without a word.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::bodies::BodySet;
 use super::pattern::Element;
 use super::reference::FaceRef;
-use super::{ChamferSizeDef, EvalContext, FeatureDef, FilletSizeDef};
+use super::{ChamferSizeDef, ChamferVertexSizeDef, EvalContext, FeatureDef, FilletSizeDef};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{EdgeMiddle, Kernel};
 use crate::topo::{EdgeName, FaceName, RoleKey, VertexName};
@@ -96,6 +106,8 @@ pub(crate) fn copied_features(
 }
 
 /// The edges a fillet's or chamfer's sets name; a draft's fixed edges.
+/// (A vertex chamfer's Three Distances edges go with their corners,
+/// [`corner_edges_at`].)
 fn named_edges(def: &FeatureDef) -> Vec<EdgeName> {
     match def {
         FeatureDef::Fillet(f) => f.sets.iter().flat_map(|s| s.edges.clone()).collect(),
@@ -103,6 +115,109 @@ fn named_edges(def: &FeatureDef) -> Vec<EdgeName> {
         FeatureDef::Draft(d) => d.fixed_edges.clone(),
         _ => Vec::new(),
     }
+}
+
+/// The corners a vertex chamfer cuts off (mitcad#4022), each vertex with
+/// its Three Distances edges (none for Equal Distance); none for other
+/// features.
+fn named_corners(def: &FeatureDef) -> Vec<(VertexName, Vec<EdgeName>)> {
+    match def {
+        FeatureDef::Chamfer(c) => c
+            .vertices
+            .iter()
+            .map(|corner| {
+                let edges = match &corner.size {
+                    ChamferVertexSizeDef::Equal(_) => Vec::new(),
+                    ChamferVertexSizeDef::Edges(edges) => {
+                        edges.iter().map(|e| e.edge.clone()).collect()
+                    }
+                };
+                (corner.vertex.clone(), edges)
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A vertex chamfer's corner found at its place on a copy (mitcad#4022):
+/// the copy's vertex, and each Three Distances edge of the original with
+/// the copy's edge along it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlacedCorner {
+    pub vertex: VertexName,
+    pub edges: Vec<(EdgeName, EdgeName)>,
+}
+
+/// The edges at the copy `vertex` along the original corner's `edges`
+/// (`originals`: the edges' middles on the body before the chamfer), each
+/// moved by `transform`: of the body's edges between two of the vertex's
+/// faces (`middles`), the one whose direction is nearest the original's
+/// moved there, where no other one is as near (the edges at a corner run
+/// different ways; an edge the chamfer itself shortened keeps its
+/// direction, not its middle). None when an edge has no such copy.
+fn corner_edges_at(
+    vertex: &VertexName,
+    edges: &[EdgeName],
+    originals: &[EdgeMiddle],
+    transform: &Transform,
+    middles: &[EdgeMiddle],
+) -> Option<Vec<(EdgeName, EdgeName)>> {
+    let at_vertex = |name: &EdgeName| {
+        name.faces()
+            .iter()
+            .all(|f| vertex.faces().iter().any(|v| f.matches(v) || v.matches(f)))
+    };
+    let candidates: Vec<(EdgeName, [f64; 3])> = middles
+        .iter()
+        .filter_map(|m| Some((m.name.parse::<EdgeName>().ok()?, m.tangent)))
+        .filter(|(name, _)| at_vertex(name))
+        .collect();
+    let mut found = Vec::with_capacity(edges.len());
+    for edge in edges {
+        let original = originals.iter().find(|m| {
+            m.name
+                .parse::<EdgeName>()
+                .is_ok_and(|n| edge_matches(&n, edge))
+        })?;
+        let direction = transform.apply_vector(original.tangent);
+        let along = |tangent: &[f64; 3]| -> f64 {
+            (0..3).map(|i| tangent[i] * direction[i]).sum::<f64>().abs()
+        };
+        let mut ranked: Vec<(f64, &EdgeName)> = candidates
+            .iter()
+            .map(|(name, tangent)| (along(tangent), name))
+            .collect();
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+        match ranked.as_slice() {
+            [(best, name), rest @ ..]
+                if rest
+                    .first()
+                    .is_none_or(|(next, other)| *next < best - 1e-6 || other == name) =>
+            {
+                found.push((edge.clone(), (*name).clone()));
+            }
+            _ => return None,
+        }
+    }
+    Some(found)
+}
+
+/// A body's vertex as [`Kernel::vertex_positions`] gives it: its name
+/// (None without one) and its point.
+type VertexPosition = (Option<String>, [f64; 3]);
+
+/// The vertex of `positions` (a body's vertices with their names) at the
+/// place of `original` moved by `transform`, within [`PLACE`].
+fn vertex_at_place(
+    original: [f64; 3],
+    transform: &Transform,
+    positions: &[VertexPosition],
+) -> Option<VertexName> {
+    let point = transform.apply_point(original);
+    positions
+        .iter()
+        .filter(|(_, at)| mitcad_vec3::distance(*at, point) <= PLACE)
+        .find_map(|(name, _)| name.as_ref()?.parse().ok())
 }
 
 /// True when a body's edge `actual` is meant by the reference `reference`:
@@ -172,6 +287,9 @@ pub(crate) struct CopyNames<'a> {
     /// Copies of edges found by their place, by original edge, where the
     /// names do not find them.
     pub placed: HashMap<EdgeName, Vec<EdgeName>>,
+    /// Copies of a vertex chamfer's corners found by their place, by
+    /// original vertex, where the names do not find them (mitcad#4022).
+    pub placed_vertices: HashMap<VertexName, PlacedCorner>,
 }
 
 impl CopyNames<'_> {
@@ -255,6 +373,10 @@ impl CopyNames<'_> {
             FeatureDef::Fillet(fillet) => {
                 let mut copy = fillet.clone();
                 copy.sets = Vec::new();
+                // The copies' corners of listed setbacks (mitcad#3952).
+                for setback in &mut copy.setbacks {
+                    setback.vertex = self.vertex(&setback.vertex);
+                }
                 for set in &fillet.sets {
                     let sides = matches!(set.size, FilletSizeDef::Asymmetric { .. })
                         && set.reference_face.is_none();
@@ -284,6 +406,10 @@ impl CopyNames<'_> {
             FeatureDef::Chamfer(chamfer) => {
                 let mut copy = chamfer.clone();
                 copy.sets = Vec::new();
+                // The copies' corners of listed setbacks (mitcad#3952).
+                for setback in &mut copy.setbacks {
+                    setback.vertex = self.vertex(&setback.vertex);
+                }
                 for set in &chamfer.sets {
                     let sides = !matches!(set.size, ChamferSizeDef::EqualDistance { .. })
                         && set.reference_face.is_none();
@@ -303,7 +429,39 @@ impl CopyNames<'_> {
                         copy.sets.push(same);
                     }
                 }
-                (!copy.sets.is_empty()).then_some(FeatureDef::Chamfer(copy))
+                // The vertex form's corners (mitcad#4022): at the copies'
+                // vertices, a Three Distances corner's edges with their
+                // distances; a corner whose vertex has no copy is left out.
+                copy.vertices = Vec::new();
+                for corner in &chamfer.vertices {
+                    let placed = self.placed_vertices.get(&corner.vertex);
+                    let vertex = match placed {
+                        Some(placed) => placed.vertex.clone(),
+                        None => self.vertex(&corner.vertex),
+                    };
+                    if vertex == corner.vertex {
+                        continue;
+                    }
+                    let mut there = corner.clone();
+                    there.vertex = vertex;
+                    if let ChamferVertexSizeDef::Edges(edges) = &mut there.size {
+                        for edge in edges {
+                            let at_place = placed.and_then(|p| {
+                                p.edges
+                                    .iter()
+                                    .find(|(e, _)| *e == edge.edge)
+                                    .map(|(_, c)| c)
+                            });
+                            edge.edge = match at_place {
+                                Some(copy) => copy.clone(),
+                                None => self.edge(&edge.edge),
+                            };
+                        }
+                    }
+                    copy.vertices.push(there);
+                }
+                (!copy.sets.is_empty() || !copy.vertices.is_empty())
+                    .then_some(FeatureDef::Chamfer(copy))
             }
             // A thread on the copies of the faces it threads.
             FeatureDef::Thread(thread) => {
@@ -355,7 +513,7 @@ fn present<K: Kernel>(
     shape: &K::Shape,
     def: &FeatureDef,
 ) -> Option<(FeatureDef, bool)> {
-    use super::renamed::{find_edge, find_face};
+    use super::renamed::{find_edge, find_face, find_vertex};
     let edge_now = |e: &EdgeName| match find_edge(kernel, shape, e) {
         Ok(None) => Some(e.clone()),
         Ok(Some(found)) => Some(found),
@@ -398,7 +556,29 @@ fn present<K: Kernel>(
             let mut copy = chamfer.clone();
             copy.sets
                 .retain_mut(|s| keep(&mut s.edges, &mut s.faces, &mut s.reference_face));
-            (!copy.sets.is_empty()).then_some(FeatureDef::Chamfer(copy))
+            // A vertex chamfer's corner is kept with its vertex and, for
+            // Three Distances, its three edges found (mitcad#4022).
+            let corners = copy.vertices.len();
+            copy.vertices.retain_mut(|corner| {
+                let Ok(found) = find_vertex(kernel, shape, &corner.vertex) else {
+                    return false;
+                };
+                if let Some(found) = found {
+                    corner.vertex = found;
+                }
+                if let ChamferVertexSizeDef::Edges(edges) = &mut corner.size {
+                    for edge in edges {
+                        let Some(found) = edge_now(&edge.edge) else {
+                            return false;
+                        };
+                        edge.edge = found;
+                    }
+                }
+                true
+            });
+            lost |= copy.vertices.len() < corners;
+            (!copy.sets.is_empty() || !copy.vertices.is_empty())
+                .then_some(FeatureDef::Chamfer(copy))
         }
         FeatureDef::Thread(thread) => {
             let mut copy = thread.clone();
@@ -445,6 +625,7 @@ fn merged(copies: &[(u32, FeatureDef)]) -> FeatureDef {
             }
             (FeatureDef::Chamfer(all), FeatureDef::Chamfer(copy)) => {
                 all.sets.extend(copy.sets.iter().cloned());
+                all.vertices.extend(copy.vertices.iter().cloned());
             }
             (FeatureDef::Thread(all), FeatureDef::Thread(copy)) => {
                 all.faces.extend(copy.faces.iter().cloned());
@@ -708,6 +889,11 @@ pub(crate) fn repeat_dressup<K: Kernel>(
     let named = named_edges(&entry.def);
     let mut originals: Option<Vec<EdgeMiddle>> = None;
     let mut middles: BTreeMap<BodyUid, Vec<EdgeMiddle>> = BTreeMap::new();
+    // A vertex chamfer's corners, where they were before it and the
+    // bodies' vertices, for the copies found by their place (mitcad#4022).
+    let corners = named_corners(&entry.def);
+    let mut corner_points: Option<Vec<Option<[f64; 3]>>> = None;
+    let mut positions: BTreeMap<BodyUid, Vec<VertexPosition>> = BTreeMap::new();
     let at = steps
         .iter()
         .fold(Transform::IDENTITY, |done, (t, _)| t.after(&done));
@@ -730,6 +916,7 @@ pub(crate) fn repeat_dressup<K: Kernel>(
             dressups,
             instances,
             placed: HashMap::new(),
+            placed_vertices: HashMap::new(),
         };
         let transform = element.transform.after(&at);
         let mut unfound = false;
@@ -789,6 +976,76 @@ pub(crate) fn repeat_dressup<K: Kernel>(
                 unfound = true;
             } else {
                 names.placed.insert(edge.clone(), placed);
+            }
+        }
+        // A vertex chamfer's corners (mitcad#4022): by their names where a
+        // body the pattern changed or made has them, else by their places.
+        for (k, (vertex, corner_edges)) in corners.iter().enumerate() {
+            let copy = names.vertex(vertex);
+            let by_name = copy != *vertex
+                && changed.iter().any(|body| {
+                    set.get(*body)
+                        .is_some_and(|s| super::renamed::find_vertex(ctx.kernel, s, &copy).is_ok())
+                });
+            if by_name {
+                continue;
+            }
+            if by_name_only {
+                left_out = true;
+                continue;
+            }
+            let points = corner_points.get_or_insert_with(|| {
+                let before = input_shape(ctx, uid, home);
+                corners
+                    .iter()
+                    .map(|(v, _)| {
+                        before
+                            .as_ref()
+                            .and_then(|s| ctx.kernel.vertex_point(s, v).ok())
+                    })
+                    .collect()
+            });
+            let Some(original) = points[k] else {
+                unfound = true;
+                continue;
+            };
+            // The body's vertex there, then (Three Distances) its edges
+            // along the original's.
+            let found = bodies.iter().find_map(|body| {
+                let shape = set.get(*body)?;
+                let on = positions
+                    .entry(*body)
+                    .or_insert_with(|| ctx.kernel.vertex_positions(shape).unwrap_or_default());
+                let there = vertex_at_place(original, &transform, on).filter(|v| v != vertex)?;
+                Some((*body, there))
+            });
+            let placed = found.and_then(|(body, there)| {
+                if corner_edges.is_empty() {
+                    return Some(PlacedCorner {
+                        vertex: there,
+                        edges: Vec::new(),
+                    });
+                }
+                let originals = originals.get_or_insert_with(|| {
+                    input_shape(ctx, uid, home)
+                        .and_then(|s| ctx.kernel.edge_middles(&s).ok())
+                        .unwrap_or_default()
+                });
+                let shape = set.get(body)?;
+                let on = middles
+                    .entry(body)
+                    .or_insert_with(|| ctx.kernel.edge_middles(shape).unwrap_or_default());
+                let edges = corner_edges_at(&there, corner_edges, originals, &transform, on)?;
+                Some(PlacedCorner {
+                    vertex: there,
+                    edges,
+                })
+            });
+            match placed {
+                Some(placed) => {
+                    names.placed_vertices.insert(vertex.clone(), placed);
+                }
+                None => unfound = true,
             }
         }
         // A thread whose faces no copied feature made (a pattern of the
@@ -854,11 +1111,21 @@ pub(crate) fn repeat_dressup<K: Kernel>(
             .collect::<Vec<_>>()
             .join(", ");
         let name = &entry.name;
-        // One whole message for one element and for several (mitcad#3005).
-        ctx.warn(if missing.len() > 1 {
-            format!("{name} is not repeated where the copies lack its edges (elements {list})")
-        } else {
-            format!("{name} is not repeated where the copies lack its edges (element {list})")
+        // One whole message for one element and for several (mitcad#3005);
+        // a vertex chamfer's copies lack corners (mitcad#4022).
+        ctx.warn(match (corners.is_empty(), missing.len() > 1) {
+            (true, true) => {
+                format!("{name} is not repeated where the copies lack its edges (elements {list})")
+            }
+            (true, false) => {
+                format!("{name} is not repeated where the copies lack its edges (element {list})")
+            }
+            (false, true) => format!(
+                "{name} is not repeated where the copies lack the corners it cuts off (elements {list})"
+            ),
+            (false, false) => format!(
+                "{name} is not repeated where the copies lack the corners it cuts off (element {list})"
+            ),
         });
     }
     for (body, copies) in work {
@@ -923,6 +1190,7 @@ mod tests {
                 Instance::new(FeatureUid(9), 2),
             ],
             placed: HashMap::new(),
+            placed_vertices: HashMap::new(),
         };
         // A face of a copied feature, inner instance inside the outer one;
         // the plate's face stays.
@@ -951,6 +1219,7 @@ mod tests {
             dressups: &dressups,
             instances: vec![Instance::new(FeatureUid(6), 1)],
             placed: HashMap::new(),
+            placed_vertices: HashMap::new(),
         };
         let two = |edges: Vec<EdgeName>| ChamferSetDef {
             edges,
@@ -974,6 +1243,8 @@ mod tests {
             body: "F2.b0".parse().unwrap(),
             sets: vec![two(vec![swapped, kept, own.clone()])],
             corner: ChamferCorner::Chamfer,
+            vertices: Vec::new(),
+            setbacks: Vec::new(),
         });
         let FeatureDef::Chamfer(copy) = names.definition(&chamfer).unwrap() else {
             panic!("a chamfer");
@@ -1002,6 +1273,8 @@ mod tests {
             body: "F2.b0".parse().unwrap(),
             sets: vec![two(vec![own.clone()])],
             corner: ChamferCorner::Chamfer,
+            vertices: Vec::new(),
+            setbacks: Vec::new(),
         });
         assert!(names.definition(&plate).is_none());
         let there = edge("F2:end(r{c1})", "F2:side(c3)");
@@ -1049,5 +1322,197 @@ mod tests {
         assert!(edge_matches(&edge("F2:b#1", "F2:a"), &reference));
         assert!(edge_matches(&reference.clone().with_index(2), &reference));
         assert!(!edge_matches(&reference, &reference.clone().with_index(2)));
+    }
+
+    #[test]
+    fn a_vertex_chamfers_corners_follow_the_copies() {
+        // mitcad#4022: a vertex chamfer F3 of a box F2, patterned by F4.
+        use crate::features::{ChamferEdgeDistanceDef, ChamferVertexDef};
+        let vertex = |faces: &[&str]| VertexName::new(faces.iter().map(|f| name(f))).unwrap();
+        let top = "F2:end(r{c1})";
+        let (a, b) = ("F2:side(c2)", "F2:side(c3)");
+        let corner = vertex(&[top, a, b]);
+        let other = vertex(&["F2:start(r{c1})", a, b]);
+        let edges = [edge(a, b), edge(top, a), edge(top, b)];
+        let chamfer = FeatureDef::Chamfer(ChamferDef {
+            body: "F2.b0".parse().unwrap(),
+            sets: Vec::new(),
+            corner: ChamferCorner::Chamfer,
+            setbacks: Vec::new(),
+            vertices: vec![
+                ChamferVertexDef {
+                    vertex: corner.clone(),
+                    size: ChamferVertexSizeDef::Equal(ParamId::from_raw(1)),
+                },
+                ChamferVertexDef {
+                    vertex: other.clone(),
+                    size: ChamferVertexSizeDef::Edges(
+                        edges
+                            .iter()
+                            .enumerate()
+                            .map(|(k, e)| ChamferEdgeDistanceDef {
+                                edge: e.clone(),
+                                distance: ParamId::from_raw(2 + k as u32),
+                            })
+                            .collect(),
+                    ),
+                },
+            ],
+        });
+        let copied: BTreeSet<FeatureUid> = [FeatureUid(2), FeatureUid(3)].into();
+        let dressups: BTreeSet<FeatureUid> = [FeatureUid(3)].into();
+        let names = CopyNames {
+            pattern: FeatureUid(4),
+            copied: &copied,
+            dressups: &dressups,
+            instances: vec![Instance::new(FeatureUid(4), 1)],
+            placed: HashMap::new(),
+            placed_vertices: HashMap::new(),
+        };
+        // The box copied: each corner at its copy, the Three Distances
+        // edges with their distances.
+        let inst = |face: &str| format!("F4:inst1({face})");
+        let FeatureDef::Chamfer(copy) = names.definition(&chamfer).unwrap() else {
+            panic!("a chamfer");
+        };
+        assert!(copy.sets.is_empty());
+        assert_eq!(copy.vertices.len(), 2);
+        assert_eq!(
+            copy.vertices[0].vertex,
+            vertex(&[&inst(top), &inst(a), &inst(b)])
+        );
+        assert_eq!(
+            copy.vertices[0].size,
+            ChamferVertexSizeDef::Equal(ParamId::from_raw(1))
+        );
+        assert_eq!(
+            copy.vertices[1].vertex,
+            vertex(&[&inst("F2:start(r{c1})"), &inst(a), &inst(b)])
+        );
+        let ChamferVertexSizeDef::Edges(copied_edges) = &copy.vertices[1].size else {
+            panic!("three distances");
+        };
+        let expected: Vec<(EdgeName, ParamId)> = edges
+            .iter()
+            .enumerate()
+            .map(|(k, e)| (names.edge(e), ParamId::from_raw(2 + k as u32)))
+            .collect();
+        let got: Vec<(EdgeName, ParamId)> = copied_edges
+            .iter()
+            .map(|e| (e.edge.clone(), e.distance))
+            .collect();
+        assert_eq!(got, expected);
+        assert_ne!(got[0].0, edges[0]);
+
+        // The chamfer patterned alone: no corner copied by its name; a
+        // corner found at its place is taken there, the other left out.
+        let alone: BTreeSet<FeatureUid> = [FeatureUid(3)].into();
+        let names = CopyNames {
+            copied: &alone,
+            ..names
+        };
+        assert!(names.definition(&chamfer).is_none());
+        let there = vertex(&[top, "F2:side(c1)", a]);
+        let names = CopyNames {
+            placed_vertices: [(
+                corner.clone(),
+                PlacedCorner {
+                    vertex: there.clone(),
+                    edges: Vec::new(),
+                },
+            )]
+            .into(),
+            ..names
+        };
+        let FeatureDef::Chamfer(copy) = names.definition(&chamfer).unwrap() else {
+            panic!("a chamfer");
+        };
+        assert_eq!(copy.vertices.len(), 1);
+        assert_eq!(copy.vertices[0].vertex, there);
+        // A Three Distances corner found there takes the edges found along
+        // its own.
+        let near = vertex(&["F2:start(r{c1})", "F2:side(c1)", a]);
+        let along = [
+            edge("F2:side(c1)", a),
+            edge("F2:start(r{c1})", "F2:side(c1)"),
+            edge("F2:start(r{c1})", a),
+        ];
+        let names = CopyNames {
+            placed_vertices: [(
+                other.clone(),
+                PlacedCorner {
+                    vertex: near.clone(),
+                    edges: edges.iter().cloned().zip(along.iter().cloned()).collect(),
+                },
+            )]
+            .into(),
+            ..names
+        };
+        let FeatureDef::Chamfer(copy) = names.definition(&chamfer).unwrap() else {
+            panic!("a chamfer");
+        };
+        assert_eq!(copy.vertices.len(), 1);
+        assert_eq!(copy.vertices[0].vertex, near);
+        let ChamferVertexSizeDef::Edges(copied_edges) = &copy.vertices[0].size else {
+            panic!("three distances");
+        };
+        let got: Vec<EdgeName> = copied_edges.iter().map(|e| e.edge.clone()).collect();
+        assert_eq!(got, along);
+    }
+
+    #[test]
+    fn a_corners_edges_are_found_by_their_direction_at_the_copy() {
+        // A box corner at x = 40 mirrored to x = 0: the image's vertical
+        // edge, its edge along y, and the edge along x it shares with the
+        // original corner, which the original's chamfer shortened (its
+        // middle moved, its direction kept).
+        let middle = |a: &str, b: &str, point: [f64; 3], tangent: [f64; 3]| EdgeMiddle {
+            name: edge(a, b).to_string(),
+            point,
+            tangent,
+            length: 1.0,
+        };
+        let (top, c2, c3, c4) = ("F2:top", "F2:c2", "F2:c3", "F2:c4");
+        let originals = [
+            middle(c2, c3, [40.0, 30.0, 10.0], [0.0, 0.0, 1.0]),
+            middle(top, c3, [20.0, 30.0, 20.0], [1.0, 0.0, 0.0]),
+            middle(top, c2, [40.0, 15.0, 20.0], [0.0, 1.0, 0.0]),
+        ];
+        let now = [
+            middle(c3, c4, [0.0, 30.0, 10.0], [0.0, 0.0, -1.0]),
+            middle(top, c3, [19.0, 30.0, 20.0], [1.0, 0.0, 0.0]),
+            middle(top, c4, [0.0, 15.0, 20.0], [0.0, 1.0, 0.0]),
+            middle(top, "F2:c1", [20.0, 0.0, 20.0], [1.0, 0.0, 0.0]),
+        ];
+        let mirror = Transform::mirror([20.0, 0.0, 0.0], [1.0, 0.0, 0.0]).unwrap();
+        let image = VertexName::new([name(top), name(c3), name(c4)]).unwrap();
+        let wanted = [edge(c2, c3), edge(top, c3), edge(top, c2)];
+        let found = corner_edges_at(&image, &wanted, &originals, &mirror, &now).unwrap();
+        let copies: Vec<EdgeName> = found.into_iter().map(|(_, copy)| copy).collect();
+        assert_eq!(copies, [edge(c3, c4), edge(top, c3), edge(top, c4)]);
+        // Two edges at the vertex running the same way: no copy.
+        let twice = [
+            middle(c3, c4, [0.0, 30.0, 10.0], [0.0, 1.0, 0.0]),
+            now[2].clone(),
+        ];
+        assert!(corner_edges_at(&image, &wanted[2..], &originals, &mirror, &twice).is_none());
+    }
+
+    #[test]
+    fn vertices_are_found_by_their_place() {
+        let positions = [
+            (Some("V{F2:a|F2:b|F2:c}".to_owned()), [0.0, 0.0, 0.0]),
+            (None, [10.0, 0.0, 0.0]),
+            (Some("V{F2:a|F2:b|F2:d}".to_owned()), [20.0, 0.0, 0.0]),
+        ];
+        let moved = |x: f64| Transform::translation([x, 0.0, 0.0]);
+        let found = |x: f64| vertex_at_place([0.0, 0.0, 0.0], &moved(x), &positions);
+        assert_eq!(
+            found(20.0 + 5e-5).map(|v| v.to_string()),
+            Some("V{F2:a|F2:b|F2:d}".to_owned())
+        );
+        // A vertex without a name, or none there.
+        assert!(found(10.0).is_none());
+        assert!(found(20.001).is_none());
     }
 }

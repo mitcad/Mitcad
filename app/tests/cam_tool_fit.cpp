@@ -115,6 +115,9 @@ int camToolFitTests() {
   CHECK(toolFits(tool(1, "ball"), Cutters::Finishing));
   CHECK(!toolFits(tool(1, "engraver"), Cutters::EndMill));
   CHECK(toolFits(tool(1, "engraver"), Cutters::EndMillOrVBit));
+  CHECK(toolFits(tool(1, "countersink"), Cutters::VBit));
+  CHECK(!toolFits(tool(1, "face_mill"), Cutters::EndMill));
+  CHECK(!toolFits(tool(1, "tap"), Cutters::Finishing));
   CHECK(!toolFits(tool(1, "drill"), Cutters::Finishing));
   CHECK(!toolFits(QJsonObject(), Cutters::EndMill));
 

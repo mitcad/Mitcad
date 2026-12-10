@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# European Portuguese ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: pt_PT [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Início Sólido Superfície 'Peças de chapa' Montagem Construção 'Impressão 3D' Laser CNC Gerir
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Preferências$'
+qt-choice preferencesLanguage 'Português (Portugal)'
+expect-widget-property preferencesLanguage currentText 'Português (Portugal)'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Preferências$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error uma operação não existe$' 10

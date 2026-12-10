@@ -229,8 +229,11 @@ void test_cap() {
     if (t == 2.0) {
       CHECK(!has_note(*hollow, "the wall does not fit under faces " + std::string(kFlangeSide)));
     }
-    // The roundings and the chamfers round them: run past.
-    CHECK(has_note(*hollow, "the inside of the wall runs past faces F4:fillet("));
+    // The corners' roundings (2 mm, no larger than the wall) close up
+    // (mitcad#3984: said so, not that the inside runs past them).
+    CHECK(has_note(*hollow, "a rounding over faces F4:fillet("));
+    CHECK(has_note(*hollow, "closes up at this wall thickness, which is not less than its radius"));
+    CHECK(!has_note(*hollow, "the inside of the wall runs past faces F4:fillet("));
   }
   // A wall to both sides: the outside wall joins the inside one, which
   // keeps its notes.

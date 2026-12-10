@@ -23,6 +23,11 @@ pub struct CutPlane {
     /// The part of the plane the section is limited to; the whole plane
     /// when None (mitcad#2479).
     pub bound: Option<CutBound>,
+    /// A cross-section (mitcad#3892): only what lies in the plane is
+    /// drawn, the cut faces and their outlines; nothing behind it. A shape
+    /// the plane leaves whole (`ViewSpec::uncut`) shows only the outline
+    /// of where the plane meets it, not hatched.
+    pub cross_section: bool,
 }
 
 /// A section limited to the line drawn on its parent view (mitcad#2479):

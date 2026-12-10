@@ -161,11 +161,24 @@ void MessageCenter::post(const QString& text, NoticeLevel level, const QString& 
     return;
   }
   qDebug().noquote() << QStringLiteral("Message band: %1 %2").arg(noticeLevelName(level), text);
-  if (m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject, places)) {
+  const bool full = m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject, places);
+  logEntryNumber();
+  if (full) {
     qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), text);
     restartTimer();
   }
   emit changed();
+}
+
+void MessageCenter::logEntryNumber() const {
+  // The history entry's number (mitcad#4011): its row's tooltip names it,
+  // and this line has it with the message as it was shown, in the log
+  // among the lines of what led to it.
+  if (const MessageEntry* latest = m_log.latest()) {
+    qInfo().noquote() << QStringLiteral("Message log entry %1: %2 %3")
+                             .arg(latest->number)
+                             .arg(noticeLevelName(latest->level), latest->text);
+  }
 }
 
 void MessageCenter::postAction(const QString& text, NoticeLevel level, const QString& action,
@@ -184,7 +197,9 @@ void MessageCenter::postAction(const QString& text, NoticeLevel level, const QSt
     qDebug().noquote() << QStringLiteral("Message band action: %1").arg(m_lead.label);
   }
   qDebug().noquote() << QStringLiteral("Message band action: %1").arg(action);
-  if (m_log.add(text, level, QString(), QDateTime::currentDateTime(), action, source)) {
+  const bool full = m_log.add(text, level, QString(), QDateTime::currentDateTime(), action, source);
+  logEntryNumber();
+  if (full) {
     qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), text);
     restartTimer();
   }
@@ -727,6 +742,10 @@ void MessageHistory::fill() {
     if (!entry.feature.isEmpty()) {
       tip += QLatin1Char('\n') + tr("Click to select the feature.");
       row->setCursor(Qt::PointingHandCursor);
+    }
+    // Where the log has it (mitcad#4011): its line "Message log entry <n>".
+    if (entry.number > 0) {
+      tip += QLatin1Char('\n') + tr("Log entry %1").arg(entry.number);
     }
     row->setToolTip(tip);
     if (isProblem(entry.level)) {

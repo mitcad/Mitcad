@@ -276,16 +276,13 @@ if [ -e "$(dirname "$0")/../third_party/fonts/iso-lettering/lettering.ttf" ]; th
     [ -e "$DIR/$file" ] || ui_fail "the AppImage has no $file"
   done
 fi
-# The interface languages (mitcad#1460): the catalogue of each language of
-# app/translations/languages.txt, with Qt's catalogue for Finnish, Italian,
-# Japanese, Simplified Chinese, Ukrainian, Brazilian Portuguese, Spanish,
-# German, French and Polish. The pseudo-language is only for tests.
+# Check the shipped MitCad and Qt dialog catalogues.
 while read -r code _; do
   case $code in '' | '#'*) continue ;; esac
   [ -s "$DIR/usr/share/mitcad/translations/mitcad_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/mitcad_$code.qm"
 done < "$ROOT/app/translations/languages.txt"
-for code in fi it ja zh_CN uk pt_BR es de fr pl; do
+for code in fi it ja zh_CN uk pt_BR es de fr pl hu cs ko pt_PT bg ro hr el nl ga lv mt lt sv sk sl da et; do
   [ -s "$DIR/usr/share/mitcad/translations/qtbase_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/qtbase_$code.qm"
 done

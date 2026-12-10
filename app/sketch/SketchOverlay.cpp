@@ -1839,6 +1839,7 @@ SketchOverlay::Hit SketchOverlay::hitTest(const QPointF& position) const {
       if (dimensionShown(d.id) && d.textRect.adjusted(-2, -2, 2, 2).contains(position)) {
         hit.kind = Hit::Kind::Dimension;
         hit.id = d.id;
+        hit.area = d.textRect.adjusted(-2, -2, 2, 2);
         return hit;
       }
     }
@@ -1849,6 +1850,7 @@ SketchOverlay::Hit SketchOverlay::hitTest(const QPointF& position) const {
       if (glyphShown(g) && g.rect.adjusted(-1, -1, 1, 1).contains(position)) {
         hit.kind = g.constraint.isEmpty() ? Hit::Kind::Fixed : Hit::Kind::Constraint;
         hit.id = g.constraint.isEmpty() ? g.entity : g.constraint;
+        hit.area = g.rect.adjusted(-1, -1, 1, 1);
         return hit;
       }
     }

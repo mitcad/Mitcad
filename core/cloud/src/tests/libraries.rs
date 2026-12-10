@@ -225,3 +225,94 @@ fn a_library_goes_through_review_and_comes_back_placed() {
         .expect("the fetched version");
     assert_eq!(repo.manifest(commit).unwrap().name, "Ada's brackets");
 }
+
+/// How many blobs the stand-in has served.
+fn blob_reads(fake: &FakeService) -> usize {
+    fake.world()
+        .log
+        .iter()
+        .filter(|l| l.starts_with("GET ") && l.contains("/blobs/"))
+        .count()
+}
+
+#[test]
+fn a_version_fetched_before_comes_from_the_cache() {
+    let fake = FakeService::start(seeded_libraries());
+    let cache = scratch("library-fetch-cache").join("libraries");
+    let fetch = |version: Option<&str>| {
+        let mut command = json!({"cmd": "community_library_fetch", "service": fake.address,
+                                 "library": "example-bolts", "cache": cache.to_string_lossy()});
+        if let Some(version) = version {
+            command["version"] = json!(version);
+        }
+        ok(command)
+    };
+    let first = fetch(None);
+    assert_eq!(first["cached"], false, "{first}");
+    assert_eq!(first["version"], "1.0.0");
+    let downloaded = blob_reads(&fake);
+    assert!(downloaded > 0, "the first fetch downloads the files");
+    // The current version again: the library's page is asked for it, and
+    // the version kept before answers without a download (mitcad#4070).
+    let again = fetch(None);
+    assert_eq!(again["cached"], true, "{again}");
+    assert_eq!(again["url"], first["url"]);
+    for field in ["name", "licence", "version", "rev", "tag", "files"] {
+        assert_eq!(again[field], first[field], "{field}: {again} {first}");
+    }
+    assert_eq!(blob_reads(&fake), downloaded, "no blob downloaded again");
+    assert!(
+        fake.world()
+            .log
+            .iter()
+            .any(|l| l == "GET /api/v1/libraries/example-bolts"),
+        "the current version is asked of the library's page"
+    );
+    // By its version: the same, without asking the service at all.
+    let before = fake.world().log.len();
+    let named = fetch(Some("1.0.0"));
+    assert_eq!(named["cached"], true, "{named}");
+    assert_eq!(named["rev"], first["rev"]);
+    assert_eq!(
+        fake.world().log.len(),
+        before,
+        "nothing asked of the service"
+    );
+    // A version never kept is fetched from the service.
+    let missing = cmd(
+        json!({"cmd": "community_library_fetch", "service": fake.address,
+                             "library": "example-bolts", "version": "9.9.9",
+                             "cache": cache.to_string_lossy()}),
+    );
+    assert_eq!(missing["error"]["class"], "not_found", "{missing}");
+}
+
+#[test]
+fn a_catalogue_component_names_its_preview() {
+    let fake = FakeService::start(seeded_libraries());
+    let page = ok(json!({"cmd": "library_components", "service": fake.address, "q": "hex"}));
+    let url = page["items"][0]["preview_url"]
+        .as_str()
+        .unwrap_or_else(|| panic!("a preview: {page}"))
+        .to_owned();
+    assert_eq!(
+        url,
+        "/api/v1/libraries/example-bolts/components/hex-bolt/preview"
+    );
+    // Served as a PNG picture without a sign-in, as the service does.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let answer = reqwest::blocking::Client::new()
+        .get(format!("{}{url}", fake.address))
+        .send()
+        .expect("preview");
+    assert_eq!(answer.status().as_u16(), 200);
+    assert_eq!(answer.headers()["content-type"], "image/png");
+    let data = answer.bytes().expect("picture");
+    assert!(data.starts_with(b"\x89PNG\r\n\x1a\n"), "a PNG picture");
+    let nut = url.replace("hex-bolt", "nut");
+    let none = reqwest::blocking::Client::new()
+        .get(format!("{}{nut}", fake.address))
+        .send()
+        .expect("no preview");
+    assert_eq!(none.status().as_u16(), 404);
+}

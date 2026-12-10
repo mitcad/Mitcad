@@ -1094,6 +1094,71 @@ fn the_files_base_feature_is_its_stored_bodies() {
     assert_eq!(doc.import_note(uid), None, "{}", report.text());
 }
 
+/// A derive of another design that the file does not hold (mitcad#3993:
+/// `ExternalDerived`, whose bodies the file keeps in the derive's base
+/// feature) comes in as the file's own base feature does: a base feature
+/// of the bodies the file stores for it is its translation (nothing of
+/// this design drives them), so the item is parametric, read, and its
+/// feature gets no import note. The extrusion before it stays as it is.
+#[test]
+fn a_derive_of_a_design_the_file_does_not_hold_is_its_stored_bodies() {
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        json!({"index": 2, "name": "Derived from another design", "objectType": "ExternalDerived"}),
+    ];
+    // The file's states: nothing, the block, then the derived body beside it.
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(items[..2].to_vec()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference);
+    let mut derived = block.clone();
+    derived.push(MockShape::imported("derived body", 6));
+    let mut geometry = TestGeometry {
+        states: vec![Vec::new(), block, derived],
+        items: HashMap::from([(1, 1), (2, 2)]),
+        ..TestGeometry::default()
+    };
+    let mut doc = Document::new(TestKernel::default());
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut geometry,
+        &Options::default(),
+    );
+    assert_eq!(
+        report.items[1].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    let item = &report.items[2];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read));
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.starts_with("bodies derived from another design")),
+        "{}",
+        report.text()
+    );
+    let uid: FeatureUid = item.features[0].parse().unwrap();
+    assert_eq!(doc.feature(uid).unwrap().def.type_name(), "base");
+    assert_eq!(doc.import_note(uid), None, "{}", report.text());
+    // Only the derived body is in the base feature; the block stays the
+    // extrusion's.
+    assert_eq!(doc.bodies().len(), 2, "{}", report.text());
+    assert!(
+        report.items.iter().all(|i| i.outcome != Outcome::Fallback),
+        "{}",
+        report.text()
+    );
+}
+
 #[test]
 fn symptoms_and_kernel_failures_of_definitions() {
     // What only says the result is not the file's (mitcad#325) ...

@@ -21,44 +21,76 @@ rounding kept: 3.276 mm3).
 - ChFi3d_Builder::StartSolOverflow: a side that crossed a sharp convex far
   edge of the spine edge's own face (`convex`) remembers it (`cliff`) while
   it goes on across edges where the faces continue each other
-  tangentially; where its ball then touches a face further on, it rolls on
-  the cliff, as it did where the ball touched the face just beyond the
-  cliff. A side that crosses an edge where the faces do not continue each
-  other forgets the cliff (as before).
+  tangentially or turn back towards the ball (concave edges); where its
+  ball then touches a face further on, it rolls on the cliff, as it did
+  where the ball touched the face just beyond the cliff. A side that
+  crosses another sharp convex edge forgets the cliff (as before).
+- mitcad#3990: where the ball past the cliff touches no face, the side
+  rolls on the cliff, not on the last edge it crossed. The case: a flange
+  1 thick under a post, the post's foot chamfered 1 (the cone takes the
+  flange's top), the flange's bottom rim rounded with 2. The side crosses
+  its top edge (a cliff) onto the cone, the cone's concave far edge onto
+  the post's wall; the ball in that corner touches the wall only at the
+  edge, and the side rolled on the corner: the side and the cone taken
+  away, 89.949 mm3. The stored design's ball rolls on the side's top edge,
+  the cone kept: 20.7021 mm3. For that a cliff is kept across concave
+  edges too; past one (`cliffTurned`) a ball touching a face further on
+  is taken as before, not rolled on the cliff (a boss's foot on a ring
+  rounded wider than the ring's top, the ball on the plate beyond; a
+  window's strip whose face beyond turns back to a second strip).
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3689.
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 58aa9236..3bbaf7df 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-@@ -2611,6 +2611,14 @@
+@@ -2923,6 +2923,18 @@ int ChFi3d_Builder::StartSolOverflow(const occ::handle<ChFiDS_Stripe>&      Stri
      bool                           movedNow[2] = {false, false};
      // Whether the last edge a side crossed is a sharp convex edge.
      bool                           convex[2] = {false, false};
 +    // The sharp convex far edge of the edge's own face a side crossed (a
 +    // cliff: `cliffEntry` between `cliffBefore` and `cliffFace`, crossed at
 +    // `cliffWent`), kept while the side goes on past the face beyond it
-+    // across edges where the faces continue each other tangentially.
++    // across edges where the faces continue each other tangentially or turn
++    // back towards the ball (concave edges).
 +    bool                           cliff[2] = {false, false};
 +    TopoDS_Face                    cliffBefore[2], cliffFace[2];
 +    TopoDS_Edge                    cliffEntry[2];
 +    double                         cliffWent[2] = {0., 0.};
++    // Whether a side kept its cliff across a concave edge (the faces
++    // beyond turning back towards the ball).
++    bool                           cliffTurned[2] = {false, false};
      // Whether a side reached a face it may not overflow onto, where another
      // stripe's blend lies (RollsInsteadOfOverflow).
      bool                           mustRoll[2] = {false, false};
-@@ -2690,6 +2698,11 @@
+@@ -3002,6 +3014,25 @@ int ChFi3d_Builder::StartSolOverflow(const occ::handle<ChFiDS_Stripe>&      Stri
        {
          return false;
        }
-+      // (A cliff is kept only across tangent edges after it.)
++      // (A cliff is kept across tangent edges after it and across concave
++      // ones, where the faces beyond turn back towards the ball (a chamfer's
++      // cone past a flange's side, a post's wall past the cone, mitcad#3990):
++      // where the ball then touches no face, it rolls on the cliff. It is
++      // forgotten across another sharp convex edge. Past a concave edge a
++      // ball touching a face beyond is taken as before: a ring's top past
++      // its side and the plate beyond, a strip's far edge past a face
++      // turning back to a second strip, mitcad#3990's bundle check.)
 +      if (cliff[k] && !ChFi3d::IsTangentFaces(en, face[k], Fn))
 +      {
-+        cliff[k] = false;
++        if (convexAt(en, face[k], Fn, wn))
++        {
++          cliff[k] = false;
++        }
++        else
++        {
++          cliffTurned[k] = true;
++        }
 +      }
        passed.Append(face[k]);
        before[k] = face[k];
        face[k]   = Fn;
-@@ -2923,6 +2936,23 @@
+@@ -3235,6 +3266,25 @@ int ChFi3d_Builder::StartSolOverflow(const occ::handle<ChFiDS_Stripe>&      Stri
            roll(k);
            break;
          }
@@ -67,8 +99,10 @@ diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/M
 +        // tangentially, to a face further on that its ball touches (a strip
 +        // left of a chamfer beside a hole's rim, an earlier rounding going
 +        // on from it): the ball rolls on the cliff, as the stored designs'
-+        // roundings do, and does not run down over those faces (mitcad#3689).
-+        if (touches && (cliff[0] != cliff[1]))
++        // roundings do, and does not run down over those faces (mitcad#3689;
++        // not past a concave edge, where the ball touching a face beyond
++        // is the blend's).
++        if (touches && (cliff[0] != cliff[1]) && !cliffTurned[cliff[0] ? 0 : 1])
 +        {
 +          const int k    = cliff[0] ? 0 : 1;
 +          before[k]      = cliffBefore[k];
@@ -82,7 +116,29 @@ diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/M
          // (Computed again overflowing a face narrower than this rounding and
          // another stripe's, OverlappingStripes: the ball touches the face
          // across that stripe's edge and this edge's other face, no others; a
-@@ -3032,6 +3062,14 @@
+@@ -3265,6 +3315,21 @@ int ChFi3d_Builder::StartSolOverflow(const occ::handle<ChFiDS_Stripe>&      Stri
+           First = w;
+           return 0;
+         }
++        // Where the ball touches no face further on, a side that crossed a
++        // cliff and went on past it rolls on the cliff, not on the last edge
++        // it crossed (a flange's side 1 tall rounded with 2, its top taken
++        // by a chamfer's cone up to a post: the ball in the corner of the
++        // post and the cone touches neither; the stored design's ball rolls
++        // on the side's top edge, the cone kept, mitcad#3990).
++        if (lastMoved >= 0 && cliff[lastMoved])
++        {
++          const int k    = lastMoved;
++          before[k]      = cliffBefore[k];
++          face[k]        = cliffFace[k];
++          entry[k]       = cliffEntry[k];
++          went[k]        = cliffWent[k];
++          hasFallback[k] = false;
++        }
+         roll(lastMoved);
+         break;
+       }
+@@ -3344,6 +3409,15 @@ int ChFi3d_Builder::StartSolOverflow(const occ::handle<ChFiDS_Stripe>&      Stri
            // (Only the far edge of the edge's own face counts.)
            convex[k] = !rounded && before[k].IsSame(k == 0 ? f1 : f2)
                        && convexAt(en[k], before[k], face[k], wn[k]);
@@ -93,6 +149,7 @@ diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/M
 +            cliffFace[k]   = face[k];
 +            cliffEntry[k]  = en[k];
 +            cliffWent[k]   = wn[k];
++            cliffTurned[k] = false;
 +          }
          }
        }

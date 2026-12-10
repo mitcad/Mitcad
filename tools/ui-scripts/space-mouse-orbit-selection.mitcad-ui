@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+# The 3D mouse's Orbit center Selection (mitcad#4007, GitHub
+# mitcad/Mitcad#1359) on space-mouse-orbit-selection.json: a large box with
+# a small detail placed by a turned and moved occurrence, off the middle.
+# The test driver's simulated device motion (space-mouse) goes the path a
+# device's does, through the 3D view's shared viewport path:
+#   1. Preferences' 3D Mouse tab has Orbit center, Model by default.
+#   2. With Model a selected point does not change Object mode's turn.
+#   3. With Selection, Object mode turns about a selected point of the
+#      large body: its place on the screen stays through the whole motion
+#      while the body's middle moves.
+#   4. The next motion takes the selection again: an edge's middle, then a
+#      face, a point and the body of the placed occurrence where the
+#      occurrence puts them, then two picks' combined box.
+#   5. An empty selection turns about the middle of the model again.
+#   6. Camera mode keeps its own centre.
+# Run by tools/ui-space-mouse-orbit-selection-test.sh in the Floating and
+# the Docked layout, on a projection kept orthographic so that the motion's
+# start changes no projection.
+wait-idle
+command view.orthographic
+wait-idle
+mcp-tool ui_camera '{"eye": [400, -300, 340], "target": [100, 100, 25], "up": [0, 0, 1], "height": 500, "projection": "orthographic"}'
+wait-idle
+
+# 1. The 3D Mouse tab's Orbit center, beside Navigation mode.
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+expect-widget-property navigationSpaceMouseOrbitCenter count 2
+expect-widget-property navigationSpaceMouseOrbitCenter currentIndex 0
+expect-widget-property navigationSpaceMouseOrbitCenter currentText Model
+expect-widget-property navigationSpaceMouseOrbitCenter enabled true
+expect-widget-property navigationSpaceMouseMode currentText Object
+focus-widget navigationScheme
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+wait-idle
+
+# 2. Model (the default): the large body's corner selected, Object mode
+#    still turns about the middle of what is shown.
+mcp-tool ui_select '{"items": [{"kind": "vertex", "owner": "F1.b0", "name": "V{F1:side0|F1:side1|F1:top}"}], "reveal": "none"}'
+wait-idle
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, .*object mode$'
+expect-no-log '^3D mouse orbit center: '
+expect-space-mouse-pivot 200,0,40 away 1
+
+# 3. Selection: about the selected corner itself, its place kept on the
+#    screen through the motion while the body's middle moves.
+space-mouse-orbit-center selection object
+mark
+mcp-tool ui_camera '{"eye": [400, -300, 340], "target": [100, 100, 25], "up": [0, 0, 1], "height": 500, "projection": "orthographic"}'
+wait-idle
+capture-view-point corner 200,0,40
+capture-view-point middle 100,100,20
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse orbit center: the selected point at 200[.]0+ -?0[.]0+ 40[.]0+$'
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
+expect-space-mouse-pivot 200,0,40 same
+expect-view-point 200,0,40 ${corner} same 2
+expect-view-point 100,100,20 ${middle} moved 2
+
+# 4. Each next motion takes the selection again.
+# The large body's top edge at x 200: its middle.
+mcp-tool ui_select '{"items": [{"kind": "edge", "owner": "F1.b0", "name": "E{F1:side1|F1:top}"}], "reveal": "none"}'
+mark
+mcp-tool ui_camera '{"eye": [400, -300, 340], "target": [100, 100, 25], "up": [0, 0, 1], "height": 500, "projection": "orthographic"}'
+wait-idle
+capture-view-point edge 200,100,40
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse orbit center: the middle of 1 selected item\(s\) at '
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
+expect-space-mouse-pivot 200,100,40 same
+expect-view-point 200,100,40 ${edge} same 2
+# The placed occurrence's top face, where the occurrence puts it.
+mcp-tool ui_select '{"items": [{"kind": "face", "owner": "F2.b0", "name": "F2:top", "occurrence": "O1"}], "reveal": "none"}'
+mark
+mcp-tool ui_camera '{"eye": [400, -300, 340], "target": [100, 100, 25], "up": [0, 0, 1], "height": 500, "projection": "orthographic"}'
+wait-idle
+capture-view-point face 160,160,50
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse orbit center: the middle of 1 selected item\(s\) at '
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
+expect-space-mouse-pivot 160,160,50 same
+expect-view-point 160,160,50 ${face} same 2
+# The occurrence's corner (20, 0, 10 in Detail), turned and moved.
+mcp-tool ui_select '{"items": [{"kind": "vertex", "owner": "F2.b0", "name": "V{F2:side0|F2:side1|F2:top}", "occurrence": "O1"}], "reveal": "none"}'
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse orbit center: the selected point at 170[.]0+ 170[.]0+ 50[.]0+$'
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
+expect-space-mouse-pivot 170,170,50 same
+# The occurrence's whole body.
+mcp-tool ui_select '{"items": [{"kind": "body", "owner": "F2.b0", "occurrence": "O1"}], "reveal": "none"}'
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse orbit center: the middle of 1 selected item\(s\) at '
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
+expect-space-mouse-pivot 160,160,45 same
+# Two picks: the large body's corner and the occurrence's top face, the
+# middle of their combined box (150 to 200, 0 to 170, 40 to 50).
+mcp-tool ui_select '{"items": [{"kind": "vertex", "owner": "F1.b0", "name": "V{F1:side0|F1:side1|F1:top}"}, {"kind": "face", "owner": "F2.b0", "name": "F2:top", "occurrence": "O1"}], "reveal": "none"}'
+mark
+mcp-tool ui_camera '{"eye": [400, -300, 340], "target": [100, 100, 25], "up": [0, 0, 1], "height": 500, "projection": "orthographic"}'
+wait-idle
+capture-view-point both 175,85,45
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse orbit center: the middle of 2 selected item\(s\) at '
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
+expect-space-mouse-pivot 175,85,45 same
+expect-view-point 175,85,45 ${both} same 2
+
+# 5. Nothing selected: the middle of what is shown, as with Model.
+mcp-tool ui_select '{"items": [], "reveal": "none"}'
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse orbit center: the model, nothing selected has a place$'
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
+expect-space-mouse-pivot 175,85,45 away 1
+
+# 6. Camera mode keeps its own centre, whatever is selected.
+mcp-tool ui_select '{"items": [{"kind": "vertex", "owner": "F1.b0", "name": "V{F1:side0|F1:side1|F1:top}"}], "reveal": "none"}'
+space-mouse-orbit-center selection camera
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, .*camera mode$'
+expect-no-log '^3D mouse orbit center: '
+expect-space-mouse-pivot 200,0,40 away 1
+space-mouse-orbit-center model object
+expect-never 'TestDriver: FAIL'

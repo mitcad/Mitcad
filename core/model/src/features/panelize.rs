@@ -279,6 +279,9 @@ impl<K: Kernel> Evaluate<K> for PanelizeDef {
                 direction: None,
                 taper1: 0.0,
                 taper2: 0.0,
+                walls1: None,
+                walls2: None,
+                profile_offset: 0.0,
             };
             let slab = ctx
                 .kernel

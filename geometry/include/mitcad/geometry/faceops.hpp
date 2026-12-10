@@ -42,6 +42,15 @@ struct ShellSpec {
 //   <feature>:offset_cap(<face>)  the end of the wall where a removed face was
 //                                 (offset_cap(<edge>) when it comes from an edge)
 //   <feature>:offset(<edge>), <feature>:offset(<vertex>)  rounded joins
+// Where the faces left fall apart into groups once the removed faces are
+// gone (blind holes cut into a removed top: no edge joins their faces to
+// the sides), the geometry kernel's wall of each group is built on its own,
+// the other groups' faces left out without closing the wall there (port
+// patch 3991), and the walls are joined and kept within the body (outside
+// it for an outside wall); walls that do not meet in one piece are refused
+// in words, the body would come apart (mitcad#2968). A boss standing on a
+// removed face is such a group; its inside wall ends inside its rim
+// (mitcad#3991; sharp joins only).
 // Where the geometry kernel's offset fails (a crash inside it counts as a
 // failure, mitcad#2968; where the kernel fails or crashes inside the cavity
 // too, its first failure stands, in words), the inside wall is the body less

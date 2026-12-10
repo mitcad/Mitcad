@@ -25,7 +25,7 @@ use serde_json::Value;
 use crate::options::FREE_CAP;
 use crate::profile::Prediction;
 use crate::remote;
-use crate::schedule::{self, Candidate, Limits, Now, Running};
+use crate::schedule::{self, Candidate, Limits, Now, Refusal, Running};
 
 /// The switch: the cluster is used only while this file is in its folder.
 pub const SWITCH: &str = "enabled";
@@ -400,11 +400,13 @@ pub fn takes(c: &Candidate, m: &Movable, host: &Host, cap: u64) -> bool {
 ///    tests running that could take it takes nothing more until it is idle
 ///    (so a rerun waits for one node, not for a moment when one happens to
 ///    be idle).
-/// 3. The long entries kept from the busy machine of the run
-///    (`Movable::for_a_node`, mitcad#3963), the highest rank first: each on
-///    a node not held that takes it; for each that none takes, the node
-///    with the fewest tests running that could take it is held for it as
-///    for a rerun, until it admits it.
+/// 3. The long entries (`schedule::long_entry`, mitcad#3963, mitcad#4038;
+///    those kept from the busy machine of the run, `Movable::for_a_node`,
+///    among them), the highest rank first: each on a node not held that
+///    takes it; for each that none takes, a node is held for it as for a
+///    rerun (`drain_for`: one with tests running whose budget holds it once
+///    they end, the most memory free first), until it admits it; at most
+///    half of the nodes (at least one) are held so.
 /// 4. The other nodes in the order of their room (`room`, the most first;
 ///    of equal rooms the one with fewer tests running, then the first
 ///    listed), each taking the test `schedule::pick` chooses among those
@@ -463,11 +465,15 @@ pub fn place(
         }
     }
     order.retain(|(h, _)| !held.contains(h));
-    // 3. The long entries kept from the busy machine of the run.
+    // 3. The long entries.
     let mut long: Vec<usize> = (0..candidates.len())
-        .filter(|&k| movable[k].for_a_node && !movable[k].rerun)
+        .filter(|&k| {
+            (schedule::long_entry(&candidates[k]) || movable[k].for_a_node) && !movable[k].rerun
+        })
         .collect();
     long.sort_by(|&a, &b| candidates[b].rank.total_cmp(&candidates[a].rank));
+    let most = long_holds(order.len());
+    let mut drained = 0;
     for &k in &long {
         let on = order.iter().find(|&&(h, host)| {
             !held.contains(&h) && takes(&candidates[k], &movable[k], host, caps[h])
@@ -475,12 +481,11 @@ pub fn place(
         if let Some(&(h, _)) = on {
             return Some((k, evenly(k, h, candidates, movable, &order, caps)));
         }
-        let drain = order
-            .iter()
-            .filter(|&&(h, _)| !held.contains(&h) && may_leave(&movable[k], caps[h]))
-            .min_by(|(_, a), (_, b)| a.running.count.cmp(&b.running.count));
-        if let Some(&(h, _)) = drain {
+        if drained < most
+            && let Some(h) = drain_for(&candidates[k], &movable[k], &order, caps, &held)
+        {
             held.push(h);
+            drained += 1;
         }
     }
     order.retain(|(h, _)| !held.contains(h));
@@ -524,6 +529,64 @@ fn evenly(
         }
     }
     even.0
+}
+
+/// How many of `nodes` nodes may be held for long entries at once (`place`,
+/// the queue's `World::hold_for_long`): half of them, at least one, so that
+/// the other entries keep most of the nodes while several long ones wait.
+pub fn long_holds(nodes: usize) -> usize {
+    (nodes / 2).max(1)
+}
+
+/// The node held for a long entry that no node takes now (mitcad#4038,
+/// `place`; the queue's `World::hold_for_long`): of the nodes in `order`
+/// not `held` already that it may go to (`may_leave`), that have tests
+/// running and that refuse it for what their running tests free when they
+/// end (a slot, memory, the load or the memory floor; not a UI entry's
+/// room or a lock, which other tests do not take from it), those whose
+/// budget holds its prediction once their tests have ended (a node's budget
+/// counts its running tests' memory, `node_budget`), the one with the most
+/// memory free now (its budget less its running tests' predictions; of
+/// equal the one with fewer tests running, then the first in `order`). The
+/// node then takes nothing else until it admits the entry. Without that,
+/// each slot and each GiB a node freed went to a shorter entry that fitted
+/// (a big check's longest entry, 4.2 GiB predicted, waited minutes after
+/// the compile gate while hundreds of short ones started, and ended the
+/// run). None where no node qualifies: an idle node that does not take it,
+/// or one whose budget never holds it, gains nothing by waiting.
+pub fn drain_for(
+    c: &Candidate,
+    m: &Movable,
+    order: &[(usize, &Host)],
+    caps: &[u64],
+    held: &[usize],
+) -> Option<usize> {
+    let free = |host: &Host| host.limits.budget.saturating_sub(host.running.memory);
+    let mut best: Option<(usize, &Host)> = None;
+    for &(h, host) in order {
+        if held.contains(&h)
+            || host.running.count == 0
+            || !may_leave(m, caps[h])
+            || host.limits.budget < c.prediction.memory
+            || !matches!(
+                schedule::admit_node(c, &host.running, &host.now, &host.limits),
+                Err(Refusal::Parallel | Refusal::Memory | Refusal::Available | Refusal::Cpu)
+            )
+        {
+            continue;
+        }
+        let better = match best {
+            None => true,
+            Some((_, b)) => {
+                free(host) > free(b)
+                    || (free(host) == free(b) && host.running.count < b.running.count)
+            }
+        };
+        if better {
+            best = Some((h, host));
+        }
+    }
+    best.map(|(h, _)| h)
 }
 
 /// Whether a test can go to none of the nodes that take tests now (`caps`:
@@ -1425,10 +1488,11 @@ mod tests {
         };
         assert_eq!(here_first(&[calm], &[cap]), vec![0]);
 
-        // On the nodes: node 0 is full (all its threads run tests), node 1
-        // has a slot but not the long entry's memory.
+        // On the nodes: node 0 is full (all its threads run tests) and
+        // holds the long entry once one of them ends; node 1 has a slot but
+        // a budget that never holds the long entry's memory.
         let candidates = [test(650.0, 1.0, 8.0), test(60.0, 1.0, 1.0)];
-        let mut movable = [
+        let movable = [
             Movable {
                 for_a_node: true,
                 ..movable_of(&candidates[0])
@@ -1440,18 +1504,104 @@ mod tests {
         let (b, cap_b) = node(6.0, &full[..19]);
         let hosts = [a, b];
         let caps = [cap_a, cap_b];
-        // Node 1, the one with fewer tests running, is held for the long
-        // entry: the short one does not take its slot.
-        assert_eq!(place(&candidates, &movable, &hosts, &caps), None);
-        // Without the rule the short one went there.
-        movable[0].for_a_node = false;
+        // Node 0 is held for the long entry (mitcad#4038: not node 1, the
+        // one with fewer tests running, which would wait for nothing): the
+        // short one takes node 1's slot.
+        assert_eq!(place(&candidates, &movable, &hosts[..1], &caps[..1]), None);
         assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((1, 1)));
-        movable[0].for_a_node = true;
         // A node that takes it takes it first, before the short entry.
         let (idle, cap_idle) = node(14.0, &[]);
         let hosts = [hosts[0].clone(), idle];
         let caps = [cap_a, cap_idle];
         assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((0, 1)));
+    }
+
+    #[test]
+    fn a_node_is_held_for_a_long_entry_that_none_takes() {
+        // mitcad#4038: a big check's longest entry (4.2 GiB predicted) fit
+        // no node: each GiB a node freed went to a shorter entry, and it
+        // waited minutes after the compile gate and ended the run.
+        let long = test(700.0, 1.0, 4.2);
+        let short = test(60.0, 1.0, 1.0);
+        let candidates = [long.clone(), short.clone()];
+        let movable = [movable_of(&long), movable_of(&short)];
+        let five: Vec<Candidate> = (0..5).map(|_| test(100.0, 0.5, 1.0)).collect();
+        // Node 0: 5 GiB running, budget 7 GiB (2 free); node 1: 5 GiB
+        // running, budget 9 GiB (4 free). Neither takes the long entry now,
+        // both take the short one; both hold the long one once their tests
+        // have ended.
+        let (a, cap_a) = node(4.0, &five);
+        let (b, cap_b) = node(6.0, &five);
+        let caps = [cap_a, cap_b];
+        let hosts = [a.clone(), b.clone()];
+        for (h, host) in hosts.iter().enumerate() {
+            let host = host.as_ref().unwrap();
+            assert!(!takes(&long, &movable[0], host, caps[h]));
+            assert!(takes(&short, &movable[1], host, caps[h]));
+        }
+        // Node 1, with the most memory free, is held for the long entry:
+        // the short one goes to node 0, though node 1 has more room.
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((1, 0)));
+        assert_eq!(
+            drain_for(
+                &long,
+                &movable[0],
+                &[(0, hosts[0].as_ref().unwrap())],
+                &caps,
+                &[]
+            ),
+            Some(0)
+        );
+        // Before (an entry not long) the short one went to node 1.
+        let mut shorter = long.clone();
+        shorter.prediction.wall = 250.0;
+        let without = [shorter, short.clone()];
+        assert_eq!(place(&without, &movable, &hosts, &caps), Some((1, 1)));
+        // With node 1 alone, the short one waits rather than taking its
+        // memory.
+        let only = [None, b.clone()];
+        assert_eq!(place(&candidates, &movable, &only, &caps), None);
+        // Once a test there has ended the long entry fits: it starts there.
+        let (drained, _) = node(7.0, &five[..4]);
+        let hosts = [a.clone(), drained];
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((0, 1)));
+        // An idle node that does not take it, or one whose budget never
+        // holds it, is not held: the short one starts there.
+        let (idle_small, _) = node(5.0, &[]);
+        let hosts = [None, idle_small];
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((1, 1)));
+        let (small, _) = node(3.5, &five[..1]);
+        let hosts = [None, small];
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((1, 1)));
+        // At most half of the nodes (at least one) are held: of two long
+        // entries that wait, only one holds a node of the two.
+        let other_long = test(650.0, 1.0, 4.2);
+        let candidates = [long.clone(), other_long.clone(), short.clone()];
+        let movable = [
+            movable_of(&long),
+            movable_of(&other_long),
+            movable_of(&short),
+        ];
+        let hosts = [a, b];
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((2, 0)));
+        assert_eq!(long_holds(1), 1);
+        assert_eq!(long_holds(9), 4);
+        // A rerun keeps its own rule: it waits for its node to be idle, so
+        // the short one does not start there either.
+        let rerun = Movable {
+            rerun: true,
+            ..movable_of(&long)
+        };
+        let (c, cap_c) = node(6.0, &five);
+        assert_eq!(
+            place(
+                &[long.clone(), short.clone()],
+                &[rerun, movable_of(&short)],
+                &[c],
+                &[cap_c]
+            ),
+            None
+        );
     }
 
     #[test]

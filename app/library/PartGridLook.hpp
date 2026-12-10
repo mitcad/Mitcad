@@ -2,7 +2,7 @@
 #pragma once
 
 // The part grid's look (PartPicker.hpp's PartGrid, the component picker and
-// Browse Components; mitcad#2727), plain Qt Widgets so that the unit test
+// Insert from Library; mitcad#2727), plain Qt Widgets so that the unit test
 // part_grid_look paints and lays it out:
 //
 // A selected tile: the accent's inset translucent band behind the whole
@@ -14,7 +14,7 @@
 // accent under accentTextColor.
 //
 // The search rows: the search label and field on one row and the filters
-// (Browse Components' license and "Show items without a license") on a row
+// (Insert from Library's license and "Show items without a license") on a row
 // of their own under it, so that the field keeps room for its text at the
 // grid's smallest width; the grid's minimum width is at least what its
 // rows need (keepMinimumWidth), so that nothing in them is cut.

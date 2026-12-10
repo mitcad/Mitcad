@@ -10329,13 +10329,13 @@ bool OcctViewer::followFaces(Graphic3d_Camera& camera) const {
   if (!m_orthographicFaces || m_anaglyph) {
     return false;
   }
-  // Outside 2D sketch editing, the 3D mouse uses perspective for Fly
-  // and Camera motion, and so does live MCP's camera stream (mitcad#3224).
-  // The face rule resumes once it rests or the stream ends.
-  if (!m_editingSketch2d && (m_spaceMouseTiming.frames > 0 || m_cameraMotion.active)) {
-    return mitcad::setProjectionKeepingHeight(camera, false);
-  }
-  return mitcad::followFaceProjection(camera, m_editingSketch2d);
+  // Outside 2D sketch editing, a 3D mouse motion is perspective once it
+  // turns the view (mitcad#4106: a pan or a push with Lock Rotation keeps
+  // a face's orthographic view), Fly and Camera turns included, and so is
+  // live MCP's camera stream (mitcad#3224). The face rule resumes once the
+  // motion rests or the stream ends.
+  const bool turningMotion = m_spaceMouseTurnsView || m_cameraMotion.active;
+  return mitcad::followFaceProjection(camera, m_editingSketch2d, turningMotion);
 }
 
 void OcctViewer::followFacesInView() {
@@ -13620,11 +13620,13 @@ void OcctViewer::cancelPointerInteraction() {
   if (m_dragItem) {
     endOccurrenceDrag(QPointF(), true);
   }
+  endPlaneDrag(true); // a command's drag on its plane chooses nothing (mitcad#3997)
   requestFrame();
 }
 
 bool OcctViewer::pointerInteractionHeld() const {
-  return m_orbitKey || m_cubePress || m_f4Press || m_dragItem || m_scrollDragging || m_scrollRefused || m_pointerMove ||
+  return m_orbitKey || m_cubePress || m_f4Press || m_dragItem || m_planeDragHeld || m_scrollDragging ||
+         m_scrollRefused || m_pointerMove ||
          m_cubeNavigate || m_buttonKeys || m_navigationState.buttons() ||
          PressedMouseButtons() != Aspect_VKeyMouse_NONE || m_leftRight.engaged();
 }
@@ -13676,6 +13678,13 @@ bool OcctViewer::event(QEvent* event) {
   // Escape during a mouse gesture is the gesture's (mitcad#3225), before
   // any shortcut on it: keyPressEvent ends the gesture.
   if (event->type() == QEvent::ShortcutOverride && m_gesture.armed() &&
+      static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+    event->accept();
+    return true;
+  }
+  // And during a command's drag on its plane (mitcad#3997): keyPressEvent
+  // drops the drag, the command stays.
+  if (event->type() == QEvent::ShortcutOverride && m_planeDragHeld && !m_planeDragCancelled &&
       static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
     event->accept();
     return true;
@@ -13905,6 +13914,19 @@ void OcctViewer::mousePressEvent(QMouseEvent* event) {
     // Held still, the press lists what lies under it (mitcad#1703).
     if (!m_cubeClick) {
       armPickList(event->button(), event->buttons());
+    }
+    // A command's drag on a plane of its own (mitcad#3997: Place
+    // Component's block of grid cells): the press is held for it, so that
+    // no window selection starts; a release without a drag is passed on as
+    // a click. Not with keys, not where the navigation takes the left
+    // button, nor on a handle or a panel over the view.
+    if (!m_cubePress && !m_cubeClick && !(keys & anyKey) && event->buttons() == Qt::LeftButton &&
+        m_planeDrag.pressed && !isCovered(event->position()) &&
+        !navigationPress(event->position().toPoint(), Qt::LeftButton, keys) && m_planeDrag.pressed(event->position())) {
+      m_planeDragHeld = true;
+      m_planeDragMoving = false;
+      m_planeDragCancelled = false;
+      return;
     }
     // A press on a component the joints move may drag it (mitcad#55), or
     // on a body that cannot be dragged say why (mitcad#150): the button is
@@ -14245,6 +14267,54 @@ std::optional<std::pair<gp_Pnt, gp_Dir>> OcctViewer::pointerRay(const QPointF& p
   return std::make_pair(gp_Pnt(x, y, z), gp_Dir(direction));
 }
 
+void OcctViewer::setPlaneDrag(const QObject* owner, PlaneDrag drag) {
+  if (m_planeDragHeld) {
+    // Another owner's press: the rest of it is nobody's.
+    m_planeDragCancelled = true;
+    m_planeDragMoving = false;
+  }
+  m_planeDragOwner = owner;
+  m_planeDrag = std::move(drag);
+}
+
+void OcctViewer::clearPlaneDrag(const QObject* owner) {
+  if (owner == nullptr || owner != m_planeDragOwner) {
+    return;
+  }
+  if (m_planeDragHeld) {
+    m_planeDragCancelled = true; // its release swallowed, nothing told
+    m_planeDragMoving = false;
+  }
+  m_planeDragOwner = nullptr;
+  m_planeDrag = PlaneDrag();
+}
+
+// The press a command's drag on its plane held ends (mitcad#3997): the
+// pointer cut off; the owner is told unless Escape told it already.
+void OcctViewer::endPlaneDrag(bool tellOwner) {
+  const bool tell = tellOwner && m_planeDragHeld && !m_planeDragCancelled;
+  m_planeDragHeld = false;
+  m_planeDragMoving = false;
+  m_planeDragCancelled = false;
+  if (tell && m_planeDrag.cancelled) {
+    m_planeDrag.cancelled();
+  }
+}
+
+// Escape during a command's drag on its plane (mitcad#3997): nothing is
+// chosen, and the rest of the press (its moves, its release) does nothing.
+void OcctViewer::cancelPlaneDrag(const char* how) {
+  if (!m_planeDragHeld || m_planeDragCancelled) {
+    return;
+  }
+  m_planeDragCancelled = true;
+  m_planeDragMoving = false;
+  qDebug().noquote() << QStringLiteral("Plane drag cancelled: %1").arg(QLatin1String(how));
+  if (m_planeDrag.cancelled) {
+    m_planeDrag.cancelled();
+  }
+}
+
 void OcctViewer::endOccurrenceDrag(const QPointF& position, bool cancelled) {
   const bool dragging = m_dragging && !m_dragRefused;
   m_dragItem.reset();
@@ -14254,7 +14324,9 @@ void OcctViewer::endOccurrenceDrag(const QPointF& position, bool cancelled) {
     return;
   }
   const auto target = cancelled ? std::nullopt : viewPlanePoint(position, m_dragGrab);
-  m_occurrenceDrag.finished(target.value_or(m_dragGrab), !target);
+  const OccurrencePointer pointer{target.value_or(m_dragGrab), target ? pointerRay(position) : std::nullopt,
+                                  position};
+  m_occurrenceDrag.finished(pointer, !target);
 }
 
 void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
@@ -14285,8 +14357,9 @@ void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
   disarmPickList();
   if (m_pickListHeld && event->button() == Qt::LeftButton) {
     // The press that opened the pick list (mitcad#1703): its release is the
-    // list's, no click and no window.
+    // list's, no click and no window (nor a command's drag on its plane).
     m_pickListHeld = false;
+    endPlaneDrag(true);
     if (event->buttons() == Qt::NoButton) {
       resetOrbitWrap();
       m_buttonKeys.reset();
@@ -14349,6 +14422,37 @@ void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
                           (PressedMouseButtons() & Aspect_VKeyMouse_RightButton) != 0;
   const bool cube = m_cubePress && event->button() == Qt::LeftButton;
   if (m_sketchInput && event->button() == Qt::LeftButton && !cube) {
+    return;
+  }
+  if (m_planeDragHeld && event->button() == Qt::LeftButton) {
+    // A command's drag on its plane (mitcad#3997): let go, its end; after
+    // Escape, nothing; without a drag, the click it was.
+    const bool moving = m_planeDragMoving;
+    const bool cancelled = m_planeDragCancelled;
+    m_planeDragHeld = false;
+    m_planeDragMoving = false;
+    m_planeDragCancelled = false;
+    if (cancelled) {
+      return;
+    }
+    if (moving) {
+      if (m_planeDrag.finished) {
+        m_planeDrag.finished(event->position());
+      }
+      return;
+    }
+    if (m_planeDrag.cancelled) {
+      m_planeDrag.cancelled();
+    }
+    m_windowPick = false;
+    ResetPreviousMoveTo();
+    m_clickPosition = m_pressPosition;
+    m_clickDoubleClick = m_pressDoubleClick;
+    const Aspect_VKeyFlags pressFlags = viewFlags(m_pressModifiers);
+    m_pointerInputPending = true;
+    UpdateMouseButtons(toDevicePixels(m_pressPosition), Aspect_VKeyMouse_LeftButton, pressFlags, false);
+    UpdateMouseButtons(toDevicePixels(m_pressPosition), Aspect_VKeyMouse_NONE, pressFlags, false);
+    requestFrame();
     return;
   }
   if (m_dragItem && event->button() == Qt::LeftButton) {
@@ -14512,7 +14616,7 @@ void OcctViewer::mouseMoveEvent(QMouseEvent* event) {
   // never reaches this widget. OCCT does not reconcile buttons on motion;
   // discard the old gesture before hover motion can continue its orbit.
   if (event->buttons() == Qt::NoButton &&
-      (PressedMouseButtons() != Aspect_VKeyMouse_NONE || m_cubePress || m_dragItem)) {
+      (PressedMouseButtons() != Aspect_VKeyMouse_NONE || m_cubePress || m_dragItem || m_planeDragHeld)) {
     cancelPointerInteraction();
   }
   if (event->buttons() == Qt::NoButton && m_navigationState.buttons()) {
@@ -14525,6 +14629,19 @@ void OcctViewer::mouseMoveEvent(QMouseEvent* event) {
   // the move as before.
   if (m_gesture.armed()) {
     moveMouseGesture(event);
+  }
+  if (m_planeDragHeld) {
+    // A command's drag on its plane (mitcad#3997): the owner draws it; the
+    // view neither picks nor draws a rubber band. After Escape the rest of
+    // the press does nothing.
+    const QPointF moved = event->position() - m_pressPosition;
+    if (!m_planeDragCancelled && !m_planeDragMoving && std::hypot(moved.x(), moved.y()) > kDragPixels) {
+      m_planeDragMoving = true;
+    }
+    if (m_planeDragMoving && m_planeDrag.moved) {
+      m_planeDrag.moved(event->position());
+    }
+    return;
   }
   if (m_dragItem) {
     // A component dragged (mitcad#55): the owner moves it, the view only
@@ -14542,7 +14659,9 @@ void OcctViewer::mouseMoveEvent(QMouseEvent* event) {
     }
     if (m_dragging && !m_dragRefused && m_occurrenceDrag.moved) {
       if (const auto target = viewPlanePoint(event->position(), m_dragGrab)) {
-        m_occurrenceDrag.moved(*target);
+        // The pointer's ray too (mitcad#4053): a joint drag keeps the
+        // grabbed point on it where the joints let it.
+        m_occurrenceDrag.moved(OccurrencePointer{*target, pointerRay(event->position()), event->position()});
       }
     }
     return;
@@ -15393,6 +15512,11 @@ void OcctViewer::keyPressEvent(QKeyEvent* event) {
   // (mitcad#3225); the button's release then does nothing.
   if (event->key() == Qt::Key_Escape && m_gesture.armed()) {
     cancelMouseGesture("Escape");
+    event->accept();
+    return;
+  }
+  if (event->key() == Qt::Key_Escape && m_planeDragHeld && !m_planeDragCancelled) {
+    cancelPlaneDrag("Escape"); // mitcad#3997
     event->accept();
     return;
   }

@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/place-cells.mitcad-ui (mitcad#3997, several cells at once): a baseplate Baseplate of 4 x 3 cells of 42 mm, 5 mm thick, its top at z = 5 (168 x 126 x 5), grounded, with its grid frame on the top at the corner, and a hole of 8 mm through it at (52, 52) in cell (2, 2), where the pointer sees no face (an openGrid tile's gaps)."},
+  {"cmd": "create_component", "name": "Baseplate"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 168, "width": 126, "height": 5,
+    "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [52, 52], "diameter": 8, "height": 20, "operation": "cut"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 5], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [4, 3]}}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "ground_occurrence", "occurrence": "Baseplate:1"},
+  {"expect": {"bodies": 1}}
+]

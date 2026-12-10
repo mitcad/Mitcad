@@ -25,15 +25,22 @@ struct PathCut {
 
 // The shape cut along the path; with `faces` false no cut faces are made
 // (a shape the section leaves whole, mitcad#3135, asks only whether
-// anything of it is left). The shape itself is not modified. Throws
+// anything of it is left); with `keep` false only the cut faces are made,
+// and `kept` is not what is left (a cross-section, mitcad#4013, draws
+// nothing of the rest). The shape itself is not modified. Throws
 // analysis::Error as analysis::clip_within does (an offset section cuts
 // bodies with surfaces only).
-PathCut cut(const TopoDS_Shape& shape, const DrawingSection& section, const DrawingSectionPath& path, bool faces);
+PathCut cut(const TopoDS_Shape& shape, const DrawingSection& section, const DrawingSectionPath& path, bool faces,
+            bool keep = true);
 
 // Leaves out of a section view's visible lines those its path's transitions
 // draw across the cut (an offset section's jogs, an aligned section's
 // bend): straight lines lying on a transition's line in the view with cut
 // faces on both sides of their middle. Nothing for a view without a path.
-void drop_transition_lines(DrawnView& view, const DrawingViewSpec& spec);
+// `unhatched` are the faces a cross-section cuts of the shapes it leaves
+// whole (mitcad#4032), drawn by their outlines alone: a line with them on
+// both sides is left out too.
+void drop_transition_lines(DrawnView& view, const DrawingViewSpec& spec,
+                           const std::vector<CutFace>& unhatched = {});
 
 } // namespace mitcad::geometry::section_path

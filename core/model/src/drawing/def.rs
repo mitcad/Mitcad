@@ -176,6 +176,12 @@ pub struct DrawingDefaults {
     /// sheet shows its whole box as well as itself at its new place.
     #[serde(default, skip_serializing_if = "is_false")]
     pub drag_box: bool,
+    /// Decimal Separator (mitcad#4118): the numbers the drawing writes
+    /// (dimensions, tolerances, computed table cells, filled values) with
+    /// a point or a comma; a point when left out, so that drawings made
+    /// before keep their look.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub decimal_separator: super::DecimalSeparator,
 }
 
 /// How far a section's letter stands behind its arrow by default, paper
@@ -655,6 +661,16 @@ pub enum ViewKind {
         /// along the line. None: a straight line, as always.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<SectionPath>,
+        /// A section view (what lies in the plane and behind it, as
+        /// always) or a cross-section (what lies in the plane only,
+        /// mitcad#3892). Left out: a section view, as files from before it.
+        #[serde(default, skip_serializing_if = "SectionType::is_view")]
+        section_type: SectionType,
+        /// Where a cross-section is drawn (mitcad#3892): removed (a view
+        /// of its own, as a section view is) or revolved onto its line on
+        /// the parent. Left out: removed.
+        #[serde(default, skip_serializing_if = "SectionPlacement::is_removed")]
+        placement: SectionPlacement,
     },
     Detail {
         parent: u32,
@@ -666,7 +682,94 @@ pub enum ViewKind {
     },
 }
 
+/// What a section shows (mitcad#3892, ISO 128-44).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SectionType {
+    /// What lies in the cutting plane, hatched, and what is seen behind
+    /// it.
+    #[default]
+    View,
+    /// Only what lies in the cutting plane: the cut faces, hatched, and
+    /// their outlines; nothing behind the plane.
+    CrossSection,
+}
+
+impl SectionType {
+    pub fn is_view(&self) -> bool {
+        *self == Self::View
+    }
+
+    /// Its name in commands and files.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::View => "view",
+            Self::CrossSection => "cross_section",
+        }
+    }
+}
+
+/// Where a cross-section is drawn (mitcad#3892).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SectionPlacement {
+    /// A view of its own on the sheet, beside the view its line is drawn
+    /// on.
+    #[default]
+    Removed,
+    /// Turned a quarter about an axis along its line onto the parent view
+    /// and drawn there, at the parent's scale, over its line: the axis
+    /// runs through the plane's `origin`, which the application puts in
+    /// the middle of the cut faces' depth. It has no label and no section
+    /// line of its own; a cross-section with a line on a parent only.
+    Revolved,
+}
+
+impl SectionPlacement {
+    pub fn is_removed(&self) -> bool {
+        *self == Self::Removed
+    }
+
+    /// Its name in commands and files.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Removed => "removed",
+            Self::Revolved => "revolved",
+        }
+    }
+}
+
+/// The axes of a revolved cross-section (mitcad#3892) on a parent with
+/// these axes: the plane (its normal at right angles to the parent's eye)
+/// turned a quarter about the line's direction `normal x parent eye`, the
+/// side it is seen from towards the parent's eye, so that its x and y fall
+/// on the parent's. The eye is the plane's normal, as the kernel's section
+/// asks. None when the parent does not see the plane edge on.
+pub fn revolved_section_axes(normal: Vec3, parent: (Vec3, Vec3)) -> Option<(Vec3, Vec3)> {
+    let (pe, px) = parent;
+    if dot(normal, pe).abs() > 1e-6 {
+        return None;
+    }
+    let u = unit(cross(normal, pe))?;
+    // The turn back from the parent's plane: u stays, the parent's eye
+    // goes to the normal and the normal to minus the parent's eye.
+    let (a, b, c) = (dot(px, u), dot(px, normal), dot(px, pe));
+    let x = std::array::from_fn(|i| a * u[i] - b * pe[i] + c * normal[i]);
+    Some((normal, unit(x)?))
+}
+
 impl ViewKind {
+    /// A cross-section revolved onto its parent (mitcad#3892).
+    pub fn is_revolved(&self) -> bool {
+        matches!(
+            self,
+            Self::Section {
+                placement: SectionPlacement::Revolved,
+                ..
+            }
+        )
+    }
+
     pub fn parent(&self) -> Option<u32> {
         match self {
             Self::Base { .. } => None,
@@ -1766,7 +1869,12 @@ impl DrawingSheet {
     /// The direction to the eye and the x axis of a view, as it is turned
     /// on the sheet (its `rotation`, mitcad#729).
     pub fn axes(&self, id: u32) -> Result<(Vec3, Vec3), String> {
-        let rotation = self.view(id).map_or(0.0, |v| v.rotation);
+        // A revolved cross-section lies on its parent as its parent is
+        // turned (mitcad#3892): no turn of its own.
+        let rotation = self
+            .view(id)
+            .filter(|v| !v.kind.is_revolved())
+            .map_or(0.0, |v| v.rotation);
         self.own_axes(id).map(|axes| rotated_axes(axes, rotation))
     }
 
@@ -1782,6 +1890,15 @@ impl DrawingSheet {
             ViewKind::Base { direction } => direction.axes(),
             ViewKind::Projected { parent, side } => side.axes(self.axes(*parent)?, self.projection),
             ViewKind::Detail { parent, .. } => self.axes(*parent)?,
+            ViewKind::Section {
+                parent: Some(parent),
+                normal,
+                placement: SectionPlacement::Revolved,
+                ..
+            } => revolved_section_axes(*normal, self.axes(*parent)?).ok_or_else(|| {
+                "a revolved cross-section needs its plane seen edge on in the view its line is drawn on"
+                    .to_owned()
+            })?,
             ViewKind::Section { parent, normal, .. } => match parent {
                 Some(parent) => section_view_axes(*normal, self.axes(*parent)?),
                 None => section_axes(*normal),
@@ -1789,11 +1906,42 @@ impl DrawingSheet {
         })
     }
 
+    /// Where a revolved cross-section's anchor (its plane's origin, on the
+    /// axis it is turned about) lies in its parent's view coordinates
+    /// (mitcad#3892): the parent's sheet point of it is the section's
+    /// place. None for other views.
+    pub fn revolved_anchor_on_parent(&self, id: u32) -> Option<(u32, P2)> {
+        let view = self.view(id)?;
+        let ViewKind::Section {
+            parent: Some(parent),
+            origin,
+            placement: SectionPlacement::Revolved,
+            ..
+        } = &view.kind
+        else {
+            return None;
+        };
+        let (e, x) = self.axes(*parent).ok()?;
+        let y = cross(e, x);
+        Some((*parent, [dot(*origin, x), dot(*origin, y)]))
+    }
+
     /// A view's scale: its own, or after its parent's.
     pub fn scale(&self, id: u32) -> f64 {
         let Some(view) = self.view(id) else {
             return 1.0;
         };
+        // A revolved cross-section lies on its parent: at its scale
+        // (mitcad#3892).
+        if let ViewKind::Section {
+            parent: Some(parent),
+            placement: SectionPlacement::Revolved,
+            ..
+        } = &view.kind
+            && *parent != id
+        {
+            return self.scale(*parent);
+        }
         if let Some(scale) = view.scale {
             return scale;
         }
@@ -1860,6 +2008,16 @@ impl DrawingSheet {
     pub fn anchor(&self, id: u32) -> P2 {
         match self.view(id).map(|v| &v.kind) {
             Some(ViewKind::Detail { center, .. }) => *center,
+            // A revolved cross-section (mitcad#3892): its plane's origin,
+            // on the axis it is turned about, which lies at its place.
+            Some(ViewKind::Section {
+                origin,
+                placement: SectionPlacement::Revolved,
+                ..
+            }) => match self.axes(id) {
+                Ok((e, x)) => [dot(*origin, x), dot(*origin, cross(e, x))],
+                Err(_) => [0.0, 0.0],
+            },
             _ => [0.0, 0.0],
         }
     }
@@ -1898,6 +2056,11 @@ impl DrawingSheet {
             // parent (mitcad#729); one turned with its parent does.
             ViewKind::Projected { .. } if view.rotation != 0.0 => None,
             ViewKind::Projected { side, .. } => side.aligned_axis(),
+            // Held on its parent's line in both (mitcad#3892).
+            ViewKind::Section {
+                placement: SectionPlacement::Revolved,
+                ..
+            } => None,
             ViewKind::Section {
                 parent: Some(parent),
                 ..
@@ -1973,6 +2136,7 @@ impl DrawingSheet {
                 span,
                 bounded,
                 path,
+                section_type,
                 ..
             } => {
                 if let (Some(path), Some(parent)) = (path, parent) {
@@ -1999,6 +2163,8 @@ impl DrawingSheet {
                     origin: *origin,
                     normal: *normal,
                     bound,
+                    // Only what lies in the plane (mitcad#3892).
+                    cross_section: *section_type == SectionType::CrossSection,
                 })
             }
             _ => None,
@@ -2037,6 +2203,12 @@ impl DrawingSheet {
             return Some(label.clone());
         }
         match &view.kind {
+            // A revolved cross-section lies on its line: no label
+            // (mitcad#3892).
+            ViewKind::Section {
+                placement: SectionPlacement::Revolved,
+                ..
+            } => None,
             ViewKind::Section { letter, .. } => Some(format!("SECTION {letter}-{letter}")),
             ViewKind::Detail { letter, .. } => Some(format!(
                 "DETAIL {letter} ({})",
@@ -2044,6 +2216,15 @@ impl DrawingSheet {
             )),
             _ => None,
         }
+    }
+
+    /// [`DrawingSheet::label`] as the drawing writes it (mitcad#4118): a
+    /// detail's scale with the drawing's decimal separator; a label of the
+    /// user's as typed.
+    pub fn label_in(&self, id: u32, separator: super::DecimalSeparator) -> Option<String> {
+        let own = self.view(id)?.label.is_some();
+        let label = self.label(id)?;
+        Some(if own { label } else { separator.write(&label) })
     }
 
     fn check(&self) -> Result<(), String> {
@@ -2166,8 +2347,31 @@ impl DrawingSheet {
                     letter,
                     bounded,
                     path,
+                    section_type,
+                    placement,
                     ..
                 } => {
+                    // Revolved onto its line (mitcad#3892): a cross-section
+                    // whose plane its parent sees edge on.
+                    if *placement == SectionPlacement::Revolved {
+                        if *section_type != SectionType::CrossSection {
+                            return Err(format!(
+                                "{at}: only a cross-section is revolved onto its line"
+                            ));
+                        }
+                        let Some(parent) = parent else {
+                            return Err(format!(
+                                "{at}: a revolved cross-section has its line on a parent view"
+                            ));
+                        };
+                        if let Ok(axes) = self.axes(*parent)
+                            && revolved_section_axes(*normal, axes).is_none()
+                        {
+                            return Err(format!(
+                                "{at}: a revolved cross-section needs its plane seen edge on in its parent"
+                            ));
+                        }
+                    }
                     if *bounded && (parent.is_none() || span.is_none()) {
                         return Err(format!(
                             "{at}: a section limited to its line has its line on a parent view"
@@ -2176,6 +2380,15 @@ impl DrawingSheet {
                     // A cutting line of more than one leg (mitcad#3954) is
                     // drawn on its parent.
                     if let Some(path) = path {
+                        // A removed cross-section is cut along it too
+                        // (mitcad#4013): each leg's cut faces. A revolved
+                        // one is turned about its line, which is straight
+                        // (mitcad#3892).
+                        if *placement == SectionPlacement::Revolved {
+                            return Err(format!(
+                                "{at}: a revolved cross-section is cut along a straight line, not one of more than one leg"
+                            ));
+                        }
                         let Some(parent) = parent else {
                             return Err(format!(
                                 "{at}: a section line of more than one leg is drawn on a parent view"

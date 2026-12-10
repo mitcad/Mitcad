@@ -119,7 +119,15 @@ are listed again under [Open questions](#open-questions).
    model's recompute must not recompute toolpaths until asked. They
    follow the model through topological names (a pocket on
    `F7:top`), as drawings do, and are marked out of date when the bodies
-   they use change.
+   they use change. Toolpaths are computed only by Generate (S4b): OK on
+   an operation, opening a file, undo and the eyes compute none. The view
+   draws what Generate made (an out-of-date operation muted, as it was
+   last generated; after opening a file nothing until Generate), and Post
+   Process and Simulate name out-of-date or not generated operations they
+   would use and offer Generate first, so a program is only ever written
+   from generated toolpaths. Generate computes only the operations that
+   changed: computed toolpaths are kept by their fingerprints (what calls
+   an operation up to date), so editing one leaves the others kept.
 3. **The toolpath is the tool center's.** Tool radius compensation is
    done in our code (G40 in the program), so every controller cuts the
    same, the checks see the real path and no controller's G41/G42 quirks
@@ -204,7 +212,10 @@ design
   height, the machine and the post settings. A part machined from two
   sides is two setups. Its eye in the Browser (its toolpaths and its
   uncut stock drawn) is kept with it (`visible`).
-- **Operation:** its kind and inputs (faces, edges, sketch profiles,
+- **Operation:** each has its own eye in the Browser too (its toolpath
+  drawn, `visible`, display state: no toolpath goes out of date and a
+  hidden operation still posts and simulates; Suppress leaves one out).
+  Its kind and inputs (faces, edges, sketch profiles,
   points; by topological names and sketch references, each with the
   occurrence it was picked in: the outline is placed where that
   occurrence places its component, so a component placed twice gives an
@@ -228,15 +239,105 @@ design
 
 A tool (`Tool`) has a number (`T`, its place in a changer), a name, a
 shape (flat, ball, bull nose with a corner radius, drill with a point
-angle, V-bit with an angle and tip), the cutting diameter, the flute
+angle, V-bit with an angle and tip; the model's tools have more kinds,
+see *More milling kinds*), the cutting diameter, the flute
 length (the deepest pass), the stick-out from the holder (the length for
 the checks and the tool length offset), the number of flutes and default
 speeds and feeds (`Cutting`: spindle rpm, feed, plunge feed). A
 **tool library** (`ToolLibrary`) is a list of tools by number, kept as
 JSON: one per machine (the tools in its rack or drawer) and the project
 copies the tools its setups use, so a design machines the same after the
-library changes. Holders are a cylinder for now (the spindle's nose in
-the machine model); holders of their own come with the 3D phase.
+library changes. A tool's **holder** is named: a holder of the **holder
+library** (below) by its name, or any other holder in words (the spindle's
+nose in the machine model stands for it).
+
+### The holder library
+
+A holder turns with the spindle, so the room it sweeps is its largest
+radius at each height: a **revolved outline** (`[r, h]` from the holder's
+nose, where the stick-out is measured, up to the gauge line) is its true
+shape for the simulation's picture and the holder collision check. The
+library makes holders from a **spindle taper** (BT30, BT40, BT50,
+Tormach TTS) and a **nose system** (ER11, ER16, ER20, ER25, ER32, ER40,
+ER50 collet chucks, a DC16 slim collet chuck, APU13 and APU16 drill
+chucks) at a **gauge length** in millimetres: the name `BT40-ER32-70`
+gives one (any spelling: `bt40 er32 70mm`, `BT 40 ER 32`; without the
+gauge length the common one), any gauge length from the shortest its
+parts fit in up to 400 mm. The common holders are listed (Edit Tool's
+Holder › Library). The outlines are envelopes from the standards' and
+catalogues' sizes, never smaller than the steel: nut or sleeve at its
+outside diameter, the body as wide as it, 45° up to the flange, the
+flange whole up to the gauge line. Check them against your own holders.
+A name written so that the library
+cannot make it (ER50 on BT30, a gauge length too short) is refused in
+words; any other name is a holder named in words, kept as before. A
+shank the collet or chuck does not grip is said in Edit Tool, not
+refused. The holder changes no G-code. Code: `core/cam/src/holder.rs`,
+`CamTool::library_holder` (`core/model/src/cam/tool_profile.rs`); plan
+and numbers: MitCad notes `designs/MitCad holder library - plan.md`.
+
+**Holders of your own** (TL6b): model the holder as a body, as it sits
+in the spindle: its axis on Z, the gauge line on the XY plane, the holder
+down along −Z (a holder drawn standing nose up on XY is turned over). A
+body's **Save as Holder…** (the view's and the Browser's menu) saves it
+into the user's CAM library (`cam/holders/<id>.json`, format
+`mitcad-cam-holder`) under a name: its revolved outline below the gauge
+line (the largest radius at each height, for the checks) and the body's
+mesh for the picture (meshed at 0.01 mm, coarser up to 0.2 mm while it
+has more than 20,000 triangles; at most 100,000; packed as base64
+binary, as a point cloud's points), both up from the nose's face; the
+part above the gauge line is kept in the picture only. A body that is
+not round about Z or has nothing below the gauge line is refused in
+words. A tool whose holder names it (case and spaces free) uses it
+before the library's generated holders, and the design keeps a copy
+(`cam.holders`) from then on, so it simulates the same on another
+computer; the simulation never opens the design it was saved from. Edit Tool's Holder ›
+Library lists them under **My Holders**. Code:
+`core/cam/src/holder.rs` (`holder_from_mesh`),
+`core/model/src/document/cam/part_holders.rs`.
+
+### More milling kinds
+
+Besides flat, ball, bull nose, drill, chamfer mill and engraving cutter, a
+milling tool may be one of the other tool types tool library files bring (model `ToolKind`,
+`core/model/src/cam/mod.rs`; fields with their defaults):
+
+| Kind | Fields | The tool's diameter |
+|---|---|---|
+| `spot_drill` | `point_angle` (90) | its body |
+| `countersink` | `angle` (90), `tip_diameter` (0) | its largest |
+| `tapered` | `taper_angle` a side (3), `tip` `flat`/`ball`, `tip_diameter` | at the top of the flutes, at least the taper's width there |
+| `face_mill` | `corner_radius` (0) | cutting |
+| `slot_mill` (T-slot, keyseat) | `corner_radius` (0); the flute length is the head's height | the head |
+| `dovetail_mill` | `angle` between end and side (60); flute length = head height | its largest (at the end) |
+| `lollipop` | | the ball |
+| `tap` | `pitch`, `left_hand`, `forming`, `tap_drill` (a hint) | nominal |
+| `thread_mill` | `angle` (60), `pitch` (several rows of one pitch; none: single-form) | cutting |
+| `reamer` | | the finished bore |
+| `counterbore` | `pilot_diameter`, `pilot_length` | cutting |
+| `boring_head` | `min_diameter`, `max_diameter` | its setting, within them |
+| `probe` | (the flute length is the stylus) | the ball |
+
+Every milling tool may also have a `neck` (`diameter`, `length`: narrower,
+above the cutting end, within the stick-out), a `tool_material` (`hss`,
+`cobalt`, `carbide`, `insert`) and a `catalog` (`vendor`, `part_number`,
+`notes`); left out, a tool saves as before.
+
+Only the kinds the engine has an exact shape for are cut with: a spot
+drill (a drill), a countersink and a flat-tipped tapered mill (a cone with
+a flat tip, as a V-bit). Every operation refuses the others in words
+("Tool 3 is a tap: no milling operation uses taps yet.", "Tool 5 is a
+probe, which never cuts.") until the operation that uses them comes; a
+face mill waits for the centre-cutting rule. `CamTool::profile`
+(`tool_profile.rs`) gives each milling tool's revolved outline (cutting
+end, neck, shank) for drawing it; the simulation and the collision check
+do not read it yet.
+
+A tool library file brings face, slot and lollipop mills, spot drills,
+taps (with their pitch, `TP`), thread mills, reamers, tapered mills (whose
+diameter in the file is the tip's) and probes in as these kinds, not as end
+mills or drills; a counterbore (no pilot in the file), a tap without its
+pitch and a tapered mill with a corner radius are left out in words.
 
 ### Router bits
 
@@ -278,7 +379,57 @@ cutting length). A bit that narrows going up, such as a dovetail, cuts in
 one pass at its full depth: a pass above it would cut wider than the
 groove. The face the router sits on must face up the setup's Z.
 
-### Tool tables and files
+### Standard tool libraries and tool cribs
+
+`core/model/src/cam/tool_library.rs`, `core/model/src/document/cam/tool_libraries.rs`.
+
+- A **standard library** holds tools without numbers: `cam/tools/<id>.json` beside the machine
+  files, in the user's library folder (which may be a folder the shop shares) or a project's
+  `cam-library`. Several may exist (a shop library, router bits, a vendor's). Each tool has an
+  `id` (`t-` and 12 hexadecimal digits, made once) and a `version` counting its edits; lathe
+  tools are not kept there.
+- A **tool crib** is a library machine's numbered tools, as before. An entry added from a
+  standard library (`cam_crib_add`) names it in `source` (library, file, tool id, version) and
+  may keep fields as its own (`own`: `name`, `shape`, `diameter`, `shank_diameter`,
+  `flute_length`, `flutes`, `neck`, `tool_material`, `catalog`, `holder`, `length`, `cutting`).
+  Editing an entry (`cam_library_tool_put`) makes the fields the edit changed its own, unless
+  they then have the library tool's value; `cam_crib_back_to_library` gives one back. A tool
+  without `source` is the machine's only, as every tool was before.
+- **Library changed**: an entry whose library tool differs in a field it does not keep as its
+  own (`cam_crib_changes`, with each field's value now and after an update). Nothing follows
+  by itself: `cam_crib_update` copies those fields (the number and own fields stay) when asked.
+  A library tool without a holder or speeds and feeds leaves the crib's (they are machine values
+  a crib usually has its own of): no change is shown and an update keeps them.
+  An entry whose library or tool is gone works on (`library_tool_gone`).
+- **The design's copy** of a machine is compared with the crib it came from
+  (`cam_design_tool_changes`: `same`, `crib_changed`, `not_in_crib`, with the operations that
+  cut with each tool) and updated when asked (`cam_design_tool_update`, one undo step); only
+  then do its toolpaths and programs change.
+- Every save of a library or crib file may name the version it read (`expected_version`); a
+  save made elsewhere in between refuses it in words, for a library folder the shop shares.
+- **Tool Library…** (CNC › Setup, Tools › Libraries) shows all three: make libraries and
+  their tools, add them to a crib (menu or drag, with a number), see each crib tool's status
+  and own values, update a crib from its library or a design from its crib after seeing every
+  changed value, and give an own value back to the library. Machines and Tools… still edits
+  the cribs' tools as before.
+- In the Browser a setup is in the warning's color when a tool its operations cut with has other
+  values in the machine's crib now (and those operations too, the tool in their tooltips); its
+  menu's **Update Tools from Crib…** shows the changes and updates the design when agreed. Nothing
+  cuts differently until then.
+- **Build from Cribs…** makes library tools of your machines' tools: the same tool of the same
+  name in several machines becomes one library tool (never two tools of one machine: an up-cut
+  and a down-cut bit look alike), each machine's tool linked with its values unchanged and the
+  fields where it differs (stick-out, a name) kept as its own; a holder or speeds the machines do
+  not share stay each machine's. **Import Tools…** adds a file's milling tools (a tool
+  library, `.tools`, a tools or machine file) to the library shown.
+- Its **Add Tool / Edit Tool** (also Machines and Tools…') has tabs: Cutter, Insert (a
+  turning tool or boring bar: ISO insert and holder codes, angles, hand, back angle), Shaft,
+  Holder, Cutting Data and Info, with a live picture (a router bit's profile, a lathe tool's
+  insert on its holder); a machine's tool has its number, offset and live holder above the
+  tabs. A crib entry's own values are named and Library Value puts the library's back. A
+  field left as shown keeps the stored number exactly (a thread's 60 degrees, an insert's
+  angles), and insert angles or a hand that the codes do not give are kept as typed.
+
 
 Machines and Tools… works on a design's machines or, as *Machine
 Library*, on your library's or the project's (mitcad#2839, GitHub
@@ -344,6 +495,75 @@ the start and after a tool change, the first move is checked at its known
 endpoint. Each finding describes the problem in words
 (`"Contour 1: the tool runs into the front clamp."`) and identifies the
 operation. Spatial findings also give the point for the view.
+
+**Run alone (LK0).** Any program may be posted and run on its own, so
+Generate also checks each milling operation as if it were the program's
+only one: cut alone out of the setup's uncut stock (on the tools' grid,
+at most 250 000 nodes; `stock::rapid_cuts_alone`, the operations on
+threads), from above its first point at the safe height. A rapid that
+takes the cutter into that stock is a finding of `kind` `alone`, the
+first one per operation (`"Pocket 2: run on its own from uncut stock, a
+rapid move takes the cutter into the stock."`, with its `move` and
+`at`). It catches a retract height that is clear only after the earlier
+operations, for example an operation's Top set below the stock top
+(Retract Height is measured from the Top). Only Generate runs it (not
+`cam_toolpaths`); `cam_simulate` with `alone` gives every such rapid
+(`rapid_cuts_alone`); Simulate shows them as problems. Posting does not
+block yet (the post gate will).
+
+### Speeds and feeds calculator
+
+The calculator gives a beginner conservative starting values for wet
+cutting (flood or mist): spindle speed, feed, plunge feed and, for an
+operation, its stepover and step down (engine
+`core/cam/src/cutting_data.rs`, model
+`core/model/src/document/cam/cutting_calc.rs`, query
+`cam_cutting_calculate`). It never changes anything itself: what the user
+accepts is written into the tool or the operation, so a program does not
+change when the table does.
+
+- **Stock Material** on the setup (`stock_material`): Mild steel 1040,
+  Alloy steel 4140, Stainless 304 and 316, Aluminium 6061 and 7075,
+  Plastic (POM, nylon, PE), Softwood, Hardwood, MDF, Plywood. Left out,
+  everything is as before.
+- **A tool's speeds per material** (`cutting_data`: material, rpm, feed,
+  plunge feed): an operation of a setup of that stock material takes the
+  row for its empty speeds, else the tool's plain `cutting`. A row holds
+  only values safe in a full-width cut (the table's chip load, never
+  raised for a light stepover): every operation with the tool uses it. An
+  edit that does not send the rows keeps them. In a crib a row is a value
+  like the others: own, and updated from the library.
+- **The machine's Spindle Power** (`spindle.power_kw`) and **Rigidity**
+  (`rigidity`: router, small for Tormach-size and BT30 mills, medium for a
+  Haas VF-size machine, heavy for BT50): the power check and the size of
+  the suggested cuts. Not the speed: rpm and feed always come from the
+  machine's own top speed and fastest feed.
+
+The sums: rpm = Vc x 1000 / (pi D) from the table's cutting speed for the
+material and the tool's material (HSS, cobalt as HSS x 1.15, carbide,
+insert as carbide; carbide when not given, said), never above the
+machine's top speed (the feed follows the capped speed, said in words: "1,500
+rpm is the machine's top speed: this 10 mm tool runs at 47 m/min instead
+of 120; the feed follows."). Feed = fz x flutes x rpm, the feed per tooth
+scaled by diameter (thinner chips on small tools; wood by its own curve),
+raised for a stepover under half the diameter by
+1 / (2 sqrt(ae/D - (ae/D)^2)) (at most x2), never above the machine's
+fastest feed. Plunge feed 30 % of the feed (50 % in wood). The stepdown
+and stepover by rigidity and cut (slot, pocket, adaptive, facing; 70 % of
+the stepover in 4140 and stainless), never deeper than the flutes; with a
+known spindle power the stepdown is cut back to 80 % of it (the feed,
+when the step down is the operation's own). Drills: 70 % of the milling
+speed, a feed per turn by material and diameter, a peck by material.
+Taps: a slow speed and the feed exactly the pitch times the speed
+(refused when the machine can't run that slowly or that fast). Reamers:
+half the drilling speed, 2.5 times its feed per turn. A Contour is worked
+out as a slot (stock round the part may meet the full width), Rest
+Machining and 3D Roughing as a pocket, finishing as a light pass. Not
+worked out (said): slot, dovetail and lollipop mills, thread mills,
+counterbores, boring heads, probes, lathe tools and turning.
+
+The table is MitCad's own conservative numbers (steels with carbide at
+90-120 m/min).
 
 ## Tool changers
 
@@ -545,6 +765,34 @@ it); the step down must fit the flutes and the depth the stick-out.
   on its side, each with its leads and extension on its own cut side,
   and the panel's arrow on each says so. A flip follows its outline, not
   its number, when the picks change.
+- **2D Chamfer:** a chamfer mill (or an engraving cutter: a V-bit) breaks
+  the top edge of walls in one pass, its cone lying on the chamfer face.
+  The picks are Contour's (edges, faces, sketch profiles and curves),
+  cut Outside (a boss) or Inside (a hole), each outline flipped to its
+  other side as a Contour's, each at its own height (the edge's), with
+  Contour's leads and Tangential Extension. With the tool's half angle
+  *a* (a 90-degree tool cuts a 45-degree chamfer), its tip's radius
+  *rt*, the **Chamfer Width** *w* (across, from the edge; 0.5 mm when
+  left out) and the **Chamfer Tip Offset** *t* (how far the tip goes
+  below the chamfer, so that a sharp tip does not cut it; 0.5 mm when
+  left out with a sharp tip, 0 with a flat one), the tip runs
+  `w / tan(a) + t` below the edge and the tool's center `rt + t tan(a)`
+  from it on the waste side. A chamfer wider than the cone takes (with
+  that offset), deeper than the flutes, or with a tool that is no V-bit
+  is refused in words. Before anything is cut the cone and the shank
+  are checked against the setup's bodies, cut level at heights from just
+  above the tip up as far as the tool sticks out: below the edge the
+  part may touch the cone only where the chamfer itself takes it off
+  (the wall and, within the chamfer's reach, the part's own side of it:
+  the corners at an open edge's ends, a wall thinner than the chamfer),
+  everything else, and all of the part above the edge, is kept the
+  cone's radius at that height plus the **Chamfer Clearance** away (0
+  when left out), and the tip may not stand in material; else Generate
+  fails in words ("The chamfer mill would cut into the part beside the
+  chamfer. ...", "The tip of the chamfer mill would go into the part
+  below the chamfer. ...") with the place. It has no Bottom, Stepdown,
+  Stock to Leave or ramp entry: it comes down beside the edge at the
+  plunge feed.
 - **Pocket (offset):** loops at equal offsets from the walls and
   islands, from the middle outwards, each cutting at most the stepover;
   the last loop is the wall's. A pocket that falls into parts (a waist
@@ -632,6 +880,28 @@ floor.
   side where the leads fit; a lead that runs into the part everywhere is
   refused. Between passes the tool goes up to the retract height and
   back to the start of the lead in.
+- **Lead kinds and Lead-Out** (LK5a): a lead's `kind` is `arc` (the
+  above, the default), `perpendicular` (one straight line of `length`
+  square to the outline, from the waste side) or `straight` (one line of
+  `length` in line with the outline where the cut starts or ends, coming
+  along its direction); the two straight kinds need a `length` above 0.
+  `lead_out` gives the lead out its own kind and size; none: the same as
+  the lead in (Same as Lead-In). The model keeps a lead as `{radius,
+  linear (Linear Lead-In / Lead-Out Distance), kind}`. 2D Chamfer has
+  them too.
+- **Entry Positions** (LK5a, `entry_points`; the model's
+  `entry_positions`, picked points): each point belongs to the outline
+  (as drawn) it is nearest; that closed outline's cut starts at the place
+  of each pass's loop nearest the point (every depth and finishing pass,
+  the ramp down the contour, the tabs laid out from there), the lead in
+  coming in to it from the waste side. Where the leads do not fit there
+  the operation is refused in words with the place ("A lead at the entry
+  position runs into the part; …"), never moved; two points nearest one
+  outline are refused. A point nearest an open outline (it starts at its
+  end), or with the tool on the line, is not used: Generate gives the
+  operation's `notes` ("Entry position not used: an open outline starts
+  at its end."). Outlines without a point start as before, so old files
+  post the same.
 - **Finishing passes** (contours; the panel's Passes heading, mitcad#3020):
   `finishing` `{passes, stepover}` (Multiple Finishing Passes) cuts
   `passes` loops in all beside each outline (1 to 100), each `stepover`
@@ -733,8 +1003,13 @@ floor.
   finishing passes, finish feed and order by step as a pocket's.
   Refused besides: no boss nor wall at all, boss areas at different
   heights without a bottom, the part standing above the bottom inside
-  an open area but its islands (that place shown), an extension that
-  runs back into the pocket, crosses its walls or the other end's.
+  an open area but its islands (that place shown; a wall's point counts
+  only farther inside than the outline's and the mesh's tolerances, as a
+  curved wall's lines may stand that far off it), an extension that
+  runs back into the pocket (turned back across the open side and
+  entering it: from an end on the stock's edge, `closest_boundary` runs
+  straight out whichever way the open side faces), crosses its walls or
+  the other end's.
   Adaptive clearing clears the same areas from outside the stock in by
   its fronts (see "Adaptive clearing" below, GitHub #1110).
 
@@ -1218,6 +1493,14 @@ describes it. An NGC mill is not this dialect's. What it writes and why:
   classic control was found in an openly licensed source; programs
   contributed later are compared with the post's output the same way.
 
+**The example Tormach 1100M** (`resources/cam/machines/tormach-1100m.json`)
+is the second built-in example: a small R8 mill on LinuxCNC (PathPilot)
+as Tormach lists it, 457 x 279 x 413 mm of travel, 70-7500 rpm, 1.49 kW
+(2 hp), 2794 mm/min (110 in/min) in X and Y, tools changed by hand, with
+Rigidity Small and its spindle power for the speeds and feeds
+calculator (whose power check keeps its cuts small). Its Z feeds only
+90 in/min: the fastest feed is the X and Y one.
+
 **The example Haas Mini Mill (pre-NGC)** is MitCad's built-in example
 machine (`resources/cam/machines/haas-mini-mill-pre-ngc.json`, listed by
 `cam_library` with `library` `examples`): Import from Library in
@@ -1468,6 +1751,200 @@ the stored program, Write Anyway… writing it and advancing the record.
   checked.
 - **Later:** the machine model's bodies moved with the axes and checked
   against the zones.
+
+### Simulation timeline
+
+`core/cam/src/timeline.rs`, query `cam_timeline` (`setup`, optional
+`operations`): a milling setup's program as the playback runs it, in
+machine time. Every move has its start and duration in seconds, its kind
+(`rapid`, `line`, `plunge` = straight down, `arc` = arc or helix), its
+feed (a rapid's: the machine's rapid rate) and its end in work
+coordinates; machine coordinates are those plus `machine_origin` (the
+setup's work zero machine position; null when not set). Between the
+operations it has what the post writes: the **retract** to the safe
+height before a tool change and at the end, the **tool change** (`change`:
+`manual` = an operator stop, `controller`, or `program` for a rack the
+program drives), the spindle's **spin-up** (the machine's spin-up time,
+also on controllers that wait by themselves: the machine waits either
+way) and the **park** at the end (timed only with the work zero machine
+position). An operation's first move, the rapid from where the tool is,
+is its **link**; its other moves are its `duration`, equal to
+`cam_generate`'s `duration` (minutes there, seconds here).
+- **Time model** for now: length at feed, rapids at the rapid rate, no
+  acceleration; a tool change takes no time (counted in `tool_changes`,
+  the by-hand ones in `operator_stops`). After a tool change the tool is
+  taken as above the operation's first point at the safe height, as the
+  stock simulation takes it, so the link is the way down from there; the
+  retract before the first tool takes none (its place is not known). The
+  machine's acceleration and a tool change time come later (simulation
+  plan S7).
+- **Totals**: `total` (everything), per operation (`start`, `link`,
+  `duration`) and per tool (`duration`, `operations`). With `operations`
+  the timeline of that selection as Post Process writes it
+  (`earlier_left_out` says how many earlier operations it leaves out).
+- **Lathe setups** (`core/cam/src/turning/timeline.rs`, `turning: true`,
+  two axes for now: a live tool or the sub-spindle is refused in words
+  until mill-turn plays): moves end at `[x, 0, z]` (x a radius; the app
+  shows it as the diameter the program writes); kinds `rapid`, `line`,
+  `arc` and `thread`. A feed is per revolution: a move takes its length
+  at the feed times the spindle's speed at its mean radius (a constant
+  surface speed under its limit), as `cam_generate`'s `duration`; each
+  feed move's row adds that speed and the feed per revolution (a
+  thread's lead), null for a rapid. Between the operations: the
+  **reposition**, the rapid to the tool change position (`to`) before a
+  tool change and at the end; the turret's **tool change**
+  (`controller`); the **spin-up** when the spindle's speed changes.
+  `machine_origin` is null for now.
+
+### Simulation playback
+
+`core/cam/src/playback.rs`, query `cam_playback`: the stock of a setup's
+program at any place, forwards and backwards, for Simulate's player. The
+engine is the same for every kind of stock (`Cuts`: how a move cuts it,
+where the tip is, a keyframe of it); a milling setup's is the height
+map, a lathe setup's the turned section (below), a mill-turn's to come.
+- **Keyframes.** The program is cut once to its end; the stock is kept
+  every 32 moves, without loss, within 256 MB. When that is full they are
+  kept twice as far apart and every other one dropped. A place is reached
+  from the nearest keyframe at or before it, or from where the last one
+  was when that is nearer, cutting the moves in between: the stock is
+  bit for bit what a straight run of the player's cut to that place gives
+  (the same start of each operation as `stock::simulate`; the cut as
+  below, S4d). The move in flight is cut to its share (`fraction`)
+  on a copy: a line or an arc to the point that far along it, a rapid
+  along its legs as the posts write them.
+- **Session.** The model keeps one per document (a side cache) for the
+  document's revision, the setup and the grid asked. Its first answer
+  (`full: true`) is whole: grid, `initial`, `part`, `remaining` at the
+  end, `rapid_cuts`, `operations` (`first` move index, `moves`),
+  `keyframes` and `heights` at the place. Then, with `session`, only the
+  nodes changed since its last answer (`runs`, as `cam_simulate`'s
+  frames). Any change to the design makes a new session (a whole answer
+  again). Building it reports its progress to the document's job and
+  stops when the job is cancelled; nothing is kept then.
+- **Problems on the timeline** (simulation S5; milling setups). The first
+  answer's `problems`, in the program's order, each with `kind`,
+  `message` in words, `operation` (id), `move` (in its operation),
+  `index` and `last` (the program's moves it spans), `at` (work
+  coordinates, when known) and `depth` (mm, rapids and gouges):
+  `rapid` (each of `rapid_cuts`); `gouge`, the move that first takes a
+  node of the part more than the tolerance below the part's lowest height
+  round it (the rule of `remaining`'s gouge: the same nodes and depths),
+  found while the build's threads cut (`Playback::build_checked` with a
+  `GougeCheck` of `stock::gouge_heights`: after each move, the nodes it
+  lowered, each node once; the deepest of a move, first by row and column
+  on a tie, whatever the threads), runs of an operation's gouging moves
+  at most 10 moves apart as one problem at the deepest; and the machine
+  check's findings at their moves (`machine::check_with_moves`:
+  `spindle` at the operation's first move, `feed` at the first move too
+  fast, `travel` and `zone` at the move of the sample; the findings
+  themselves and `cam_generate`'s are unchanged); and `holder` (S5-2):
+  the first contact in an operation of each part of the tool that does
+  not cut (the shank, the holder of the holder library or the user's own
+  its holder text names, else the machine's spindle nose, as the player
+  draws them: `SpindleModel::from_holder` of the holder's outline) with
+  the stock as cut, by the exact check `check_collisions_per_operation`
+  (a spindle model per operation, the stock as cut from a height map
+  given: the setup's stock on the tools' grid with the earlier
+  operations of a selection cut out of it first); the cutter's own
+  contacts are the rapids above; and `alone` (LK0): each rapid that
+  takes the cutter into the uncut stock when its operation runs on its
+  own ("Run alone" under the machine check), except one already a
+  `rapid` problem. A lathe setup's answer has none yet.
+- **Places** are `done` (moves of the program cut, in operation order)
+  and `fraction` of the next; the answer's `tip` is the tool's tip there
+  (work coordinates). The app turns a time into a place with
+  `cam_timeline`, whose moves are the same ones in the same order.
+- **Some operations** (`operations`, ids, as `cam_post` and
+  `cam_timeline` take them; a session of their own): the moves are the
+  selection's, as Post writes it, and its start (`start`) is `earlier`
+  (the default): the stock as the setup's operations left out before the
+  last one chosen leave it (not suppressed, computed in the whole setup:
+  what Post takes as cut, those between the chosen ones too), cut
+  quietly first; or `raw`, the raw stock. The stock only loses material,
+  so cutting the left-out operations first and the chosen ones after
+  leaves what the whole setup leaves when nothing comes after the last
+  one chosen. The first answer's `selection` says so (`operations`,
+  `start`, `earlier` ids, `earlier_cut`). In the app: an operation's
+  Browser row, **Simulate** or **Simulate from Raw Stock**, with the
+  other operations of its setup selected.
+- **The tool as solids** (S4a, query `cam_tool_bodies`): each
+  operation's tool drawn as lit solids, built once per tool in its own
+  frame and only moved as it plays (no cost to the stock's cutting or to
+  the toolpaths). A milling tool: its revolved outline, the flutes in the
+  handles' color and the neck and shank in steel; above its stick-out
+  its holder of the holder library ("The holder library"), a holder of
+  your own drawn from its part's mesh, or, without one, the machine's
+  spindle nose. A turning tool or boring bar: its
+  insert (gold, the insert's thickness) and its holder (the holder's
+  size) from the outline Edit Tool draws, the insert codes' or an 80°
+  insert in a 95° holder. Other lathe tools are drawn as lines as before.
+  The player's **Display** menu, kept per user: **Show Tool**, **Show
+  Holder** (off: the cutter alone, a lathe tool's insert alone),
+  **See-Through Tool**, **Programmed Point** (a cross at the point the
+  program moves).
+- **The stock's detail** (S4c): Simulate's player asks for a finer grid
+  than the tools' (an eighth of the smallest tool): **Display ▸ Stock
+  Detail**, kept per user and read when Simulate begins: Coarse (the
+  tools' grid, at most 150,000 nodes, as before), Normal (the default:
+  down to 0.05 mm, at most a million nodes; 0.13 mm on a 150 x 100 mm
+  stock) or Fine (down to 0.02 mm, at most four million). Only the
+  player's grid changes: rest machining, the collision check and Post
+  Process keep the tools' grid, so no toolpath or program changes. The
+  surface is drawn with sharp walls: a node's normal does not lean into a
+  step beside it, and a triangle rising more than four of the grid's
+  steps across it is a wall with level normals of its own (turning
+  smoothly round a curved wall, from the heights round each node), so a
+  wall stands straight with crisp edges at its top and foot; cells split
+  along the diagonal nearer in height. It is drawn in tiles of 64 x 64
+  cells, built on the processor's cores side by side; a frame draws again
+  only the tiles its cut touched (and those whose normals it turned).
+- **Speed** (S4d; `cargo run --release -p mitcad-cam --example
+  sim_bench` measures it: a first picture, the whole build within 5 s, a
+  frame within 10 ms). The player's playback is built on the processor's
+  cores: the grid's bands of four rows are shared out among threads (at
+  most 16; `MITCAD_SIM_WORKERS` sets them, for measuring), each cutting
+  its own rows of every move from start to end without waiting for the
+  others, so the stock is the same whatever the threads. A keyframe is
+  kept in tiles of 4 x 256 nodes; a tile no move lowered since the
+  keyframe before is shared with it, not copied, so keyframes stay 32
+  moves apart for most programs. A node the tool cannot lower (the move's
+  lower end plus the end's height where it passes nearest is above the
+  node) is not searched; that skips nothing that would change. The
+  player finds the lowest the end reaches over a node directly for a
+  ball or a cone (V-bit, chamfer) end: where the node's vertical meets
+  the swept ball, or where the cone's side turns; within 1e-9 mm of the
+  search, which Simulate's report, rest machining, the collision check
+  and Post Process keep (`Search::Exact`), so no toolpath or program
+  changes. A frame's changes are found by comparing the heights' bits
+  first. On a 150 x 100 mm stock at 0.13 mm (a million nodes): a 3D
+  finish of 527,000 moves with a 6 mm ball builds in about 3.5 s (it
+  took 10 minutes) and plays at about 6 ms a frame; 2.5D programs build
+  in a fraction of a second. The view draws the toolpath lines again only
+  when they change; a frame moves the tool alone. The toolpaths computed
+  are kept while the design stays at the same revision (the setup, the
+  operation and its fingerprint too; failures are computed again), so
+  Simulate's timeline and playback, the toolpaths drawn and Post Process
+  compute an operation once between two changes, not once each.
+  The stock's surface draws flat areas (cells of one height, level, of
+  one shade) as large rectangles, each a fan through the nodes on its
+  edges where the triangles beside it meet it, so the surface stays
+  closed; an uncut 150 x 100 mm stock is about 70,000 triangles instead
+  of 2 million and draws in about 17 ms. A wall's normals come from the
+  heights 3 nodes round it, weighted by distance, and its triangles face
+  the way their normals do, so a curved wall on the grid's steps is lit
+  evenly instead of streaked.
+- **Lathe setups** (`core/cam/src/turning/playback.rs`, `turning: true`,
+  two axes for now as the timeline): the turned section, cut as
+  `cam_simulate` cuts it (nodes 0.05 mm apart along Z by default, the
+  same places along each move, each operation's first move not cut), so
+  the stock at the end is that simulation's to the bit. The first answer
+  has `section` (the nodes' Z), `initial` and `heights` as `inner` and
+  `outer` radii (runs, micrometres), `left`, `left_at` and `gouges`
+  against the part, `rapid_cuts`, and the turret and zones per operation
+  as `cam_simulate` draws them; later answers' `runs` have `inner` and
+  `outer`. The program starts at the tool change position and goes back
+  to it at each tool change, as the post writes it.
 
 ### Stock simulation
 

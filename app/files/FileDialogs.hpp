@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include <QJsonObject>
@@ -192,7 +193,8 @@ std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& fi
 // rows (`rows`, the `link_parts` query's, in order) linked whole is linked
 // in one of its rows (mitcad#2695): the Configuration row chooser under
 // Whole design, `defaultRow` (else the first row) chosen first, is enabled
-// for Linked > Whole design only. No rows: no chooser.
+// for Linked > Whole design only. No rows: no chooser. Choose parts… offers
+// its own under the parts' list (`chooseLinkParts`, mitcad#3958).
 enum class InsertLink { Whole, ChooseParts, Copy };
 struct InsertLinkChoice {
   InsertLink how = InsertLink::Whole;
@@ -212,14 +214,24 @@ std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file,
 // it, and one unticked inside a ticked one leaves that one partly ticked
 // (it then brings only what is ticked in it). With `offerWhole`, a Whole
 // Design button links the whole design again (`whole`).
+//
+// With `rowsFor` and a design with rows (Insert Component's Choose Parts…,
+// mitcad#3958), a Preset chooser under the list (Configuration row for a
+// design with Only these rows) offers the design's default row and the
+// rows that change a ticked part: `rowsFor` answers the `link_part_rows`
+// query for the ticked parts each time they change. A row that takes a
+// ticked part out of the design says so under it and leaves OK off.
 struct LinkPartsChoice {
   bool whole = false;
   // `parts` of insert_component and set_link_parts: occurrence paths and
   // root body uids.
   QJsonObject parts;
+  // The row chosen (`insert_component`'s `config`); empty: none offered.
+  QString row;
 };
+using LinkPartRowsQuery = std::function<QJsonObject(const QJsonObject& parts)>;
 std::optional<LinkPartsChoice> chooseLinkParts(QWidget* parent, const QString& title, const QJsonObject& tree,
-                                               bool offerWhole);
+                                               bool offerWhole, const LinkPartRowsQuery& rowsFor = {});
 
 // Insert Component of a file outside the design's project (mitcad#1719): a
 // link to it would not be followed when the design opens again. Copy into
@@ -234,7 +246,8 @@ std::optional<OutsideLinkChoice> askOutsideLink(QWidget* parent, const QString& 
 // as components with an occurrence per instance ("components", the
 // default) or one base feature ("base"); nothing when cancelled. Its
 // "Find repeated parts" box (mitcad#1277, off by default) goes to
-// `repeatedParts`.
+// `repeatedParts`; without one (Replace Component, mitcad#4113) the box is
+// not shown.
 std::optional<QString> askStepStructure(QWidget* parent, const QString& file, bool* repeatedParts = nullptr);
 
 // Import of a STEP, IGES or BRep file into a design with content

@@ -45,9 +45,12 @@ struct StockGrid {
 bool applyRuns(const QJsonArray& runs, std::vector<float>& heights);
 
 // The stock's surface for the 3D view: its top over each cell of the grid
-// that holds material (two triangles), and its sides down to its bottom
-// along the grid's edges; design coordinates, a normal and a shade per
-// vertex.
+// that holds material (two triangles, split along the diagonal nearer in
+// height), and its sides down to its bottom along the grid's edges;
+// design coordinates, a normal and a shade per vertex. Sharp walls (S4c):
+// a node's normal does not lean into a step beside it, and a triangle
+// steeper than four of the grid's steps is a wall, with vertices of its
+// own whose normals are level, turning smoothly round a curved wall.
 struct StockMesh {
   std::vector<float> points;  // x, y, z per vertex
   std::vector<float> normals; // x, y, z per vertex
@@ -73,6 +76,41 @@ struct StockMesh {
 // cut into the part.
 StockMesh stockMesh(const StockGrid& grid, const std::vector<float>& heights, const WorkFrame& frame,
                     const std::vector<float>* part = nullptr, double tolerance = 0.01, double thickest = 0.0);
+
+// The grid cut in square tiles of cells for drawing (simulation S4c): a
+// change of some nodes draws only the tiles it touches again, so a fine
+// grid plays as fast as a coarse one. Tiles are numbered across first.
+constexpr int kStockTile = 64; // cells a side
+struct StockTiling {
+  int nx = 0; // the grid's nodes
+  int ny = 0;
+  int size = kStockTile;
+  int across = 0; // tiles
+  int down = 0;
+
+  static StockTiling of(const StockGrid& grid, int size = kStockTile);
+  int count() const { return across * down; }
+  // Marks in `dirty` (one per tile) the tiles whose cells the nodes
+  // [first, last) (node order) touch, with the cells round them whose
+  // normals they turn.
+  void touch(std::size_t first, std::size_t last, std::vector<char>& dirty) const;
+};
+
+// The tiles a change's runs (applyRuns) touch, in order.
+std::vector<int> changedTiles(const QJsonArray& runs, const StockTiling& tiling);
+
+// The tiles given (by number; all of them when `tiles` is empty), built on
+// the processor's cores side by side, in the order given.
+std::vector<StockMesh> stockTileMeshes(const StockGrid& grid, const std::vector<float>& heights,
+                                       const WorkFrame& frame, const StockTiling& tiling,
+                                       const std::vector<int>& tiles, const std::vector<float>* part = nullptr,
+                                       double tolerance = 0.01, double thickest = 0.0);
+
+// One tile's part of stockMesh: its cells and the sides along the grid's
+// edges it reaches; the same surface stockMesh draws there.
+StockMesh stockTileMesh(const StockGrid& grid, const std::vector<float>& heights, const WorkFrame& frame,
+                        const StockTiling& tiling, int tile, const std::vector<float>* part = nullptr,
+                        double tolerance = 0.01, double thickest = 0.0);
 
 // A lathe setup's turned stock (mitcad#1869): the `stock` of its
 // `cam_simulate` (`{z, inner, outer}`: per node along the work Z the ring

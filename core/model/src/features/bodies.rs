@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use super::base::{Joined, body_lumps, join_pieces, warn_stray};
 use super::{BodyChange, EvalContext, FeatureEntry, Operation};
+use crate::exchange::BodyKind;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{BooleanOp, Kernel};
 use crate::recompute::{Change, ChangeHead, FeatureStatus, Read};
@@ -151,6 +152,12 @@ pub(crate) fn apply_tool<K: Kernel>(
     apply_tool_strays(ctx, bodies, operation, participants, tool, true)
 }
 
+/// Whether a tool is a sheet, a surface feature's open surface without
+/// solids (mitcad#4049). False where the kernel cannot tell.
+pub(crate) fn is_sheet<K: Kernel>(kernel: &K, shape: &K::Shape) -> bool {
+    matches!(kernel.body_kind(shape), Ok(BodyKind::Sheet))
+}
+
 /// [`apply_tool`]; without `strays` a Join's tool solids that touch
 /// nothing are left out instead of becoming bodies (a pattern's copies
 /// applied at once, as Adjust skips copies that reach no body).
@@ -163,7 +170,16 @@ pub(crate) fn apply_tool_strays<K: Kernel>(
     strays: bool,
 ) -> Result<bool, String> {
     let Some(op) = boolean_op(operation) else {
-        for solid in ctx.kernel.solids(tool).map_err(|e| e.to_string())? {
+        let solids = ctx.kernel.solids(tool).map_err(|e| e.to_string())?;
+        // A surface feature's tool is a sheet without solids (a pattern's
+        // copy of a surface loft, mitcad#4049): one surface body of the
+        // whole sheet, as the feature made its own, not none.
+        if solids.is_empty() && is_sheet(ctx.kernel, tool) {
+            let uid = ctx.new_body();
+            bodies.set(uid, tool.clone());
+            return Ok(true);
+        }
+        for solid in solids {
             let uid = ctx.new_body();
             bodies.set(uid, solid);
         }

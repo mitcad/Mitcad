@@ -4,7 +4,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
-#include <QFormLayout>
+#include <QFile>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
@@ -83,9 +83,32 @@ CommunityPicker::CommunityPicker(CloudCommunity* cloud, QWidget* parent) : QWidg
   leftLayout->addLayout(below);
   split->addWidget(left);
 
+  // The details: what it is at the top (the title, the maker, what it
+  // holds), the design to insert right under it when it has several
+  // (mitcad#3997), then its license and the rest.
   auto* right = new QWidget;
   auto* side = new QVBoxLayout(right);
   side->setContentsMargins(0, 0, 0, 0);
+  m_head = new QLabel;
+  m_head->setObjectName(QStringLiteral("communityHead"));
+  m_head->setWordWrap(true);
+  m_head->setTextFormat(Qt::RichText);
+  m_head->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+  m_head->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  m_head->setMinimumWidth(320);
+  side->addWidget(m_head);
+  m_designRow = new QWidget;
+  auto* designLayout = new QHBoxLayout(m_designRow);
+  designLayout->setContentsMargins(0, 0, 0, 0);
+  m_design = new QComboBox;
+  m_design->setObjectName(QStringLiteral("communityDesign"));
+  m_design->setAccessibleName(tr("Design to insert"));
+  m_design->setToolTip(tr("It holds several designs: Insert puts in the one chosen here"));
+  auto* designLabel = new QLabel(tr("Desi&gn to insert:"));
+  designLabel->setBuddy(m_design);
+  designLayout->addWidget(designLabel);
+  designLayout->addWidget(m_design, 1);
+  side->addWidget(m_designRow);
   m_details = new QLabel;
   m_details->setObjectName(QStringLiteral("communityDetails"));
   m_details->setWordWrap(true);
@@ -94,14 +117,6 @@ CommunityPicker::CommunityPicker(CloudCommunity* cloud, QWidget* parent) : QWidg
   m_details->setTextInteractionFlags(Qt::TextSelectableByMouse);
   m_details->setMinimumWidth(320);
   side->addWidget(m_details, 1);
-  auto* form = new QFormLayout;
-  m_design = new QComboBox;
-  m_design->setObjectName(QStringLiteral("communityDesign"));
-  m_design->setToolTip(tr("The design of the publication to insert"));
-  m_designLabel = new QLabel(tr("Desi&gn:"));
-  m_designLabel->setBuddy(m_design);
-  form->addRow(m_designLabel, m_design);
-  side->addLayout(form);
   m_line = new QLabel;
   m_line->setObjectName(QStringLiteral("communityLine"));
   m_line->setWordWrap(true);
@@ -116,7 +131,26 @@ CommunityPicker::CommunityPicker(CloudCommunity* cloud, QWidget* parent) : QWidg
   m_typing = new QTimer(this);
   m_typing->setSingleShot(true);
   m_typing->setInterval(350);
-  connect(m_typing, &QTimer::timeout, this, [this] { search(false); });
+  // Typed back to the text searched last: nothing new to ask.
+  connect(m_typing, &QTimer::timeout, this, [this] {
+    if (m_search->text().trimmed() != m_searched) {
+      search(false);
+    }
+  });
+  // A thumbnail that did not come (the service busy, the network away) is
+  // asked for again a little later, twice at most per card, and at the
+  // next search (mitcad#3997).
+  m_retry = new QTimer(this);
+  m_retry->setSingleShot(true);
+  m_retry->setInterval(8000);
+  connect(m_retry, &QTimer::timeout, this, [this] {
+    for (const community::Card& card : std::as_const(m_shown)) {
+      if (community::hasThumbnail(card) && !m_pictured.contains(card.shortId) && m_retries.value(card.shortId) < 2) {
+        ++m_retries[card.shortId];
+        askPicture(card);
+      }
+    }
+  });
   connect(m_search, &QLineEdit::textChanged, this, [this] { m_typing->start(); });
   connect(m_search, &QLineEdit::returnPressed, this, [this] {
     m_typing->stop();
@@ -130,7 +164,7 @@ CommunityPicker::CommunityPicker(CloudCommunity* cloud, QWidget* parent) : QWidg
   });
   connect(m_more, &QPushButton::clicked, this, [this] { search(true); });
   connect(m_cards, &QListWidget::currentRowChanged, this, [this] { select(); });
-  m_details->setText(tr("<p>Choose a part to see its license and details.</p>"));
+  m_head->setText(tr("<p>Choose one of the results to see what it holds, its license and details.</p>"));
 }
 
 void CommunityPicker::activate() {
@@ -177,6 +211,8 @@ void CommunityPicker::search(bool more) {
   query.includeDrafts = m_drafts->isChecked();
   if (more) {
     query.cursor = m_next;
+  } else {
+    m_searched = query.text.trimmed();
   }
   const int search = ++m_searches;
   QPointer<CommunityPicker> self(this);
@@ -197,40 +233,25 @@ void CommunityPicker::showPage(const community::Page& page, bool more) {
     const QSignalBlocker quiet(m_cards);
     m_cards->clear();
     m_shown.clear();
+    m_pictured.clear();
+    m_retry->stop();
   }
   m_total = page.total;
   m_next = page.nextCursor;
   for (const community::Card& card : page.cards) {
     m_shown << card;
-    QString text = card.title;
-    if (card.draft) {
-      text += QLatin1Char('\n') + tr("Draft");
-    }
-    auto* item = new QListWidgetItem(text);
+    const auto read = m_read.constFind(card.shortId);
+    const QString note = community::cardNote(card, read != m_read.cend() ? &read.value() : nullptr);
+    auto* item = new QListWidgetItem(note.isEmpty() ? card.title : card.title + QLatin1Char('\n') + note);
     item->setData(kShortId, card.shortId);
     item->setToolTip(tr("%1 by %2").arg(card.title, card.author));
     QPixmap empty(kThumbnail);
     empty.fill(Qt::transparent);
     item->setIcon(QIcon(empty));
     m_cards->addItem(item);
-    if (card.thumbnailOrd >= 0 && m_cloud != nullptr) {
-      QPointer<QListWidget> cards(m_cards);
-      const QString shortId = card.shortId;
-      m_cloud->picture(card.publicationRef, card.thumbnailOrd, [cards, shortId](const QString& path) {
-        if (cards == nullptr || path.isEmpty()) {
-          return;
-        }
-        const QPixmap picture(path);
-        if (picture.isNull()) {
-          return;
-        }
-        for (int row = 0; row < cards->count(); ++row) {
-          QListWidgetItem* each = cards->item(row);
-          if (each->data(kShortId).toString() == shortId) {
-            each->setIcon(QIcon(picture.scaled(kThumbnail, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-          }
-        }
-      });
+    // A draft's thumbnail is its project's picture (mitcad#3997).
+    if (community::hasThumbnail(card)) {
+      askPicture(card);
     }
   }
   m_more->setVisible(!m_next.isEmpty());
@@ -261,23 +282,33 @@ void CommunityPicker::select() {
   m_design->clear();
   showDesignChoice(false);
   m_line->clear();
+  m_details->clear();
   if (row < 0 || row >= m_shown.size() || m_cloud == nullptr) {
-    m_details->setText(tr("<p>Choose a part to see its license and details.</p>"));
+    m_head->setText(tr("<p>Choose one of the results to see what it holds, its license and details.</p>"));
     m_action = Action::None;
     emit actionChanged();
     return;
   }
   const community::Card card = m_shown.at(row);
-  m_details->setText(tr("<h3>%1</h3><p>%2</p>").arg(escaped(card.title), tr("Reading its details…")));
+  m_head->setText(tr("<h3>%1</h3><p>%2</p>").arg(escaped(card.title), tr("Reading its details…")));
   m_action = Action::None;
   emit actionChanged();
   QPointer<CommunityPicker> self(this);
-  const auto shown = [self, selection](const community::Publication& publication, const QString& error) {
-    if (self == nullptr || selection != self->m_selections) {
+  const QString key = card.shortId;
+  const auto shown = [self, selection, key](const community::Publication& publication, const QString& error) {
+    if (self == nullptr) {
+      return;
+    }
+    // What the card holds, also when another card is chosen meanwhile.
+    if (error.isEmpty()) {
+      self->m_read.insert(key, publication);
+      self->showCardNotes();
+    }
+    if (selection != self->m_selections) {
       return;
     }
     if (!error.isEmpty()) {
-      self->m_details->setText(QStringLiteral("<p>%1</p>").arg(escaped(error)));
+      self->m_head->setText(QStringLiteral("<p>%1</p>").arg(escaped(error)));
       self->setStatus(error, true);
       return;
     }
@@ -295,12 +326,28 @@ void CommunityPicker::select() {
 
 void CommunityPicker::showDetails() {
   const community::Publication& p = m_publication;
-  QStringList html{QStringLiteral("<h3>%1</h3>").arg(escaped(p.title))};
+  // What it is first (mitcad#3997): one design, several by name, or a
+  // component library.
   QString by = tr("by %1").arg(escaped(p.author.isEmpty() ? tr("an unknown maker") : p.author));
   if (p.draft) {
     by += QStringLiteral(" · <b>%1</b>").arg(tr("Draft"));
   }
-  html << QStringLiteral("<p>%1</p>").arg(by);
+  m_head->setText(QStringLiteral("<h3>%1</h3><p>%2</p><p><b>%3</b></p>")
+                      .arg(escaped(p.title), by, escaped(community::contentsText(p))));
+  const QVector<community::DesignChoice> designs = community::designChoices(p);
+  const bool library = community::isLibrary(p);
+  QStringList names;
+  m_design->clear();
+  for (const community::DesignChoice& choice : designs) {
+    m_design->addItem(choice.name, choice.path);
+    names << choice.name;
+  }
+  showDesignChoice(designs.size() > 1);
+  qInfo().noquote() << QStringLiteral("Insert from Community designs: %1 %2 designs%3: %4")
+                           .arg(p.shortId)
+                           .arg(designs.size())
+                           .arg(library ? QStringLiteral(", library") : QString(), names.join(QStringLiteral(" | ")));
+  QStringList html;
   const community::Licence* licence = m_meta.licence(p.licence);
   html << tr("<p><b>License:</b> %1</p>").arg(escaped(community::licenceName(m_meta, p.licence)));
   if (licence != nullptr && !licence->rule.isEmpty()) {
@@ -318,21 +365,12 @@ void CommunityPicker::showDetails() {
   if (!p.category.isEmpty()) {
     html << tr("<p><b>Category:</b> %1</p>").arg(escaped(p.category));
   }
+  if (library) {
+    html << tr("<p>Insert puts in one design of the library as a linked component, not the library itself.</p>");
+  }
   html << tr("<p>Inserted as a linked component; it keeps its license and attribution in the component's "
              "properties.</p>");
   m_details->setText(html.join(QString()));
-  // Design: only when the publication has several.
-  QStringList designs;
-  for (const QString& path : p.designPaths) {
-    if (path.endsWith(QLatin1String(".mitcad"), Qt::CaseInsensitive)) {
-      designs << path;
-    }
-  }
-  m_design->clear();
-  for (const QString& path : designs) {
-    m_design->addItem(path, path);
-  }
-  showDesignChoice(designs.size() > 1);
   readOffer();
 }
 
@@ -381,9 +419,50 @@ void CommunityPicker::readOffer() {
 
 QString CommunityPicker::design() const { return m_design->count() > 1 ? m_design->currentData().toString() : QString(); }
 
-void CommunityPicker::showDesignChoice(bool shown) {
-  m_design->setVisible(shown);
-  m_designLabel->setVisible(shown);
+void CommunityPicker::showDesignChoice(bool shown) { m_designRow->setVisible(shown); }
+
+void CommunityPicker::askPicture(const community::Card& card) {
+  if (m_cloud == nullptr) {
+    return;
+  }
+  QPointer<CommunityPicker> self(this);
+  const QString key = card.shortId;
+  m_cloud->cardPicture(card, [self, key](const QString& path) {
+    if (self == nullptr) {
+      return;
+    }
+    const QPixmap picture = path.isEmpty() ? QPixmap() : QPixmap(path);
+    if (picture.isNull()) {
+      // A kept file that does not read as a picture is fetched anew.
+      if (!path.isEmpty()) {
+        QFile::remove(path);
+      }
+      if (!self->m_retry->isActive()) {
+        self->m_retry->start();
+      }
+      return;
+    }
+    for (int row = 0; row < self->m_cards->count(); ++row) {
+      QListWidgetItem* each = self->m_cards->item(row);
+      if (each->data(kShortId).toString() == key) {
+        each->setIcon(QIcon(picture.scaled(kThumbnail, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        self->m_pictured.insert(key);
+      }
+    }
+  });
+}
+
+void CommunityPicker::showCardNotes() {
+  for (int row = 0; row < m_cards->count() && row < m_shown.size(); ++row) {
+    const community::Card& card = m_shown.at(row);
+    const auto read = m_read.constFind(card.shortId);
+    const QString note = community::cardNote(card, read != m_read.cend() ? &read.value() : nullptr);
+    const QString text = note.isEmpty() ? card.title : card.title + QLatin1Char('\n') + note;
+    QListWidgetItem* item = m_cards->item(row);
+    if (item->text() != text) {
+      item->setText(text);
+    }
+  }
 }
 
 void CommunityPicker::signIn() {

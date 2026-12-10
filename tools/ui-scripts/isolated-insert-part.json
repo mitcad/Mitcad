@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The download tools/ui-scripts/isolated-insert.mitcad-ui brings in with Component from Web's test command (mitcad#4050): a 10 x 10 x 10 box beside the design's, exported as a STEP file. The runners put the file's absolute path in place of @STEP@ in a copy of this script."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [30, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "export", "path": "@STEP@", "bodies": ["F1.b0"], "format": "step"}
+]

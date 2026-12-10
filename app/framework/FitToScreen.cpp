@@ -32,6 +32,17 @@ QSize frameOf(const QWidget* window) {
   return QSize(kFrameWidth, kFrameHeight);
 }
 
+// The available area tests set in place of the screen's (see
+// setScreenRoomForTests); null: the screen's own.
+QRect& roomForTests() {
+  static QRect room;
+  return room;
+}
+
+QRect availableOf(const QScreen* screen) {
+  return roomForTests().isValid() ? roomForTests() : screen->availableGeometry();
+}
+
 const QScreen* screenOf(const QWidget* window) {
   const QScreen* screen = window->screen();
   return screen != nullptr ? screen : QGuiApplication::primaryScreen();
@@ -106,7 +117,7 @@ void fitWindowToContents(QWidget* window, FitMode mode, const QSize& preferred) 
   // The layout changes of the contents not handled yet (a field just shown
   // or hidden) count in the hint.
   QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-  const QRect available = screen->availableGeometry();
+  const QRect available = availableOf(screen);
   QSize wanted = window->sizeHint().expandedTo(window->minimumSize());
   if (preferred.isValid()) {
     wanted = wanted.expandedTo(preferred);
@@ -122,6 +133,24 @@ void fitWindowToContents(QWidget* window, FitMode mode, const QSize& preferred) 
   moveInside(window, available);
 }
 
+void fitWindowToSize(QWidget* window, const QSize& wanted) {
+  if (window == nullptr) {
+    return;
+  }
+  // Not shown yet: the screen of the window it opens over.
+  const QWidget* over = window->isVisible() || window->parentWidget() == nullptr ? window : window->parentWidget()->window();
+  const QScreen* screen = screenOf(over);
+  if (screen == nullptr) {
+    return;
+  }
+  const QRect available = availableOf(screen);
+  const QSize target = fittedWindowSize(wanted, available.size(), frameOf(window));
+  if (target != window->size()) {
+    window->resize(target);
+  }
+  moveInside(window, available);
+}
+
 void capWindowToScreen(QWidget* window) {
   if (window == nullptr || !window->isVisible()) {
     return;
@@ -130,7 +159,7 @@ void capWindowToScreen(QWidget* window) {
   if (screen == nullptr) {
     return;
   }
-  const QRect available = screen->availableGeometry();
+  const QRect available = availableOf(screen);
   const QSize target = fittedWindowSize(window->size(), available.size(), frameOf(window));
   if (target != window->size()) {
     window->resize(target);
@@ -173,5 +202,7 @@ void keepWindowOnScreen(QWidget* window) {
   }
   QObject::connect(qGuiApp, &QGuiApplication::screenAdded, context, watch);
 }
+
+void setScreenRoomForTests(const QRect& available) { roomForTests() = available; }
 
 } // namespace mitcad

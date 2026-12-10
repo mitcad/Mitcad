@@ -257,6 +257,8 @@ fn sample() -> Drawing {
             hatch: true,
             bounded: false,
             path: None,
+            section_type: Default::default(),
+            placement: Default::default(),
         },
         place: [40.0, 120.0],
         scale: None,

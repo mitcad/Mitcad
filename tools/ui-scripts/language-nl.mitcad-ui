@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Dutch ribbon, English command search, language preference and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: nl [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Start Volumes Oppervlakken Plaatwerk Assemblage Bouwen '3D-printen' Laser CNC Beheren
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Voorkeuren$'
+qt-choice preferencesLanguage 'Nederlands'
+expect-widget-property preferencesLanguage currentText 'Nederlands'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Voorkeuren$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error een bewerking bestaat niet$' 10

@@ -335,6 +335,8 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         D::OffsetCurve(_) => Links::None,
         // A Composite Curve's sources are its component's (mitcad#3866).
         D::CompositeCurve(_) => Links::None,
+        // Print Regions' body is its component's (mitcad#3837).
+        D::PrintRegions(_) => Links::None,
     }
 }
 

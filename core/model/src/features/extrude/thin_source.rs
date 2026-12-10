@@ -25,6 +25,7 @@ use super::super::curve_loop;
 use super::super::path;
 use super::super::reference::FaceRef;
 use super::super::{CheckContext, EvalContext, References};
+use super::taper_edges;
 use super::{ExtrudeDef, Start};
 use crate::datum::{DatumPlane, SurfaceGeometry};
 use crate::ids::{BodyUid, FeatureUid};
@@ -32,7 +33,7 @@ use crate::kernel::{Curve3, Kernel};
 use crate::notice::{NoticePlace, placed, said};
 use crate::profile::SketchFrame;
 use crate::sweeps::PathCurve;
-use crate::topo::{EdgeName, FaceName, TopoName};
+use crate::topo::{EdgeName, FaceBoundaryRef, FaceName, TopoName};
 use crate::transform::Transform;
 use mitcad_model_base::curves::join_tolerance_of;
 use mitcad_vec3::{cross, dot, sub};
@@ -134,13 +135,19 @@ impl ExtrudeDef {
         let body = Self::source_body(ctx, face.body, feature, placement)?;
         let found = ctx.face_on(face.body, &body, &face.face)?;
         let frame = planar_face_frame(ctx, &body, &found)?;
-        let boundary: Vec<Curve3> = ctx
+        let (edges, boundary): (Vec<Option<EdgeName>>, Vec<Curve3>) = ctx
             .kernel
             .face_boundary(&body, &found)
             .map_err(super::super::face_refs::kernel_error)?
             .into_iter()
-            .map(|(_, curve)| curve)
-            .collect();
+            .map(|(edge, curve)| {
+                let edge = match edge {
+                    FaceBoundaryRef::Named(edge) => Some(edge),
+                    FaceBoundaryRef::Profile { .. } => None,
+                };
+                (edge, curve)
+            })
+            .unzip();
         if boundary.is_empty() {
             return Err(placed(
                 "the selected face has no boundary edges to follow",
@@ -149,6 +156,18 @@ impl ExtrudeDef {
             ));
         }
         let regions = curve_loop::boundary_regions(&frame, boundary)?;
+        // Taper Edges' picks as the boundary curves they stand for
+        // (mitcad#4001).
+        let picks = taper_edges::body_picks(
+            self,
+            ctx,
+            face.body,
+            &body,
+            &taper_edges::WallSource::Boundary {
+                edges: &edges,
+                face: &found,
+            },
+        )?;
         self.tool_with(
             ctx,
             &frame,
@@ -158,6 +177,7 @@ impl ExtrudeDef {
             feature,
             None,
             None,
+            picks.as_ref(),
         )
     }
 
@@ -209,6 +229,15 @@ impl ExtrudeDef {
             });
         }
         let frame = edge_frame(ctx, &body, &pieces)?;
+        // Taper Edges' picks as the walls' curves (mitcad#4001): the k-th
+        // edge followed is the curve `c<k>`.
+        let picks = taper_edges::body_picks(
+            self,
+            ctx,
+            edges.body,
+            &body,
+            &taper_edges::WallSource::Edges(&found),
+        )?;
         self.tool_with(
             ctx,
             &frame,
@@ -218,6 +247,7 @@ impl ExtrudeDef {
             feature,
             None,
             Some(pieces.as_slice()),
+            picks.as_ref(),
         )
     }
 }

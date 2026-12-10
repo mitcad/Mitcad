@@ -22,11 +22,19 @@ pub struct Sketch {
     /// texts).
     #[serde(default)]
     pub links: Vec<Value>,
-    /// Associative offsets.
+    /// Associative offsets of lines, arcs and circles, each read by
+    /// [`OffsetChain::read`].
     #[serde(default)]
     pub offsets: Vec<Value>,
+    /// Offsets of one spline, ellipse or conic, each read by
+    /// [`FreeformOffset::read`].
     #[serde(default)]
     pub freeform_offsets: Vec<Value>,
+    /// Trimmed offsets of chains with a spline, an ellipse or a conic
+    /// (format 63, `freeform-chain-offsets`), each read by
+    /// [`FreeformChainOffset::read`].
+    #[serde(default)]
+    pub freeform_chain_offsets: Vec<Value>,
     /// 3D curves, each read by [`Wire::read`] (one that does not read is
     /// left out alone).
     #[serde(default)]
@@ -298,9 +306,14 @@ pub enum ConstraintKind {
         l: usize,
         value: f64,
     },
+    /// The distance of the associative offset that owns curve `output`;
+    /// with `reverse`, a positive value keeps the offset on the side of a
+    /// negative distance (the offset's distance is `-value`).
     OffsetDistance {
         output: String,
         value: f64,
+        #[serde(default)]
+        reverse: bool,
     },
     /// From line `l` to the edge of circle or arc `c` (format 28); with
     /// `inside`, how far the edge reaches past the line.
@@ -435,6 +448,84 @@ pub struct Constraint {
     /// A driven (reference) dimension.
     #[serde(default)]
     pub driven: bool,
+}
+
+/// An associative offset (SolidCraft's `OffsetChain`, `crates/sketch/src/
+/// offset.rs`): its source curves in the order the chain is walked, each
+/// with whether it runs from its start (`a`) to its end (`b`), the curves it
+/// made in the same order, and its signed distance (the file's
+/// `offset_distance` constraint names it by one of its `outputs`). An
+/// offset with `topology` (convex boundaries whose corner arcs vanish and
+/// come back with the distance) lists its curves there by role.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct OffsetChain {
+    pub sources: Vec<(String, bool)>,
+    pub outputs: Vec<String>,
+    pub distance: f64,
+    #[serde(default)]
+    pub closed: bool,
+    #[serde(default)]
+    pub topology: Option<Value>,
+}
+
+impl OffsetChain {
+    /// An offset as the file stores it.
+    pub fn read(v: &Value) -> Result<OffsetChain, String> {
+        OffsetChain::deserialize(v).map_err(|e| format!("an offset that does not read: {e}"))
+    }
+
+    /// Whether it made curve `id` (a curve of its `topology` too).
+    pub fn owns_output(&self, id: &str) -> bool {
+        self.outputs.iter().any(|o| o == id)
+            || self
+                .topology
+                .as_ref()
+                .and_then(|t| t.get("roles"))
+                .and_then(Value::as_array)
+                .is_some_and(|roles| {
+                    roles
+                        .iter()
+                        .any(|r| r.get("output").and_then(Value::as_str) == Some(id))
+                })
+    }
+}
+
+/// An offset of one spline, ellipse or conic (SolidCraft's
+/// `FreeformOffset`): the curve it made is sampled from its source's exact
+/// offset.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct FreeformOffset {
+    pub source: String,
+    pub output: String,
+    #[serde(default = "yes")]
+    pub forward: bool,
+    pub distance: f64,
+}
+
+impl FreeformOffset {
+    pub fn read(v: &Value) -> Result<FreeformOffset, String> {
+        FreeformOffset::deserialize(v).map_err(|e| format!("an offset that does not read: {e}"))
+    }
+}
+
+/// A trimmed offset of a chain with a spline, an ellipse or a conic
+/// (SolidCraft's `FreeformChainOffset`, format 63).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct FreeformChainOffset {
+    pub sources: Vec<(String, bool)>,
+    pub outputs: Vec<String>,
+    pub distance: f64,
+}
+
+impl FreeformChainOffset {
+    pub fn read(v: &Value) -> Result<FreeformChainOffset, String> {
+        FreeformChainOffset::deserialize(v)
+            .map_err(|e| format!("an offset that does not read: {e}"))
+    }
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Sketch {

@@ -1,0 +1,414 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a chain's free end at a cut that breaks its edge's loop, the
+bevel wider than the cut reaches into the other face, is refused with a
+message that says so, instead of an invalid shape or a corner failure
+that names no cause (mitcad#3972).
+
+The case: the stress corpus' notched hole items (mitcad#3558), a closed
+spline outline of 30 extruded 25, holes of 3.2 at x = -26.8 (the one at
+y = -4.8 breaking the outline), a square notch on the top's +y edge,
+chamfered 3.2 across the top and 1.6 down along the outline's lower piece
+and the notch's edges, but not the upper left piece from the notch to the
+breaking hole. The lower piece's chain ends at the hole with a free end;
+its contact on the top passes beside the hole (the hole reaches 2.7 into
+the top). The corner failed ("Trying to intersect with NULL face"), and
+other partial loops (the upper left piece alone, a box cut breaking the
+outline instead of the hole) gave invalid shapes, one of volume 0.
+
+Past such a cut the bevel's edges have no edge of the body to follow.
+A hole's wall meets the bevel's contact on the top nowhere, so it cannot
+end the bevel. A plane wall met at a slant by a curved edge is met by
+that contact, walked on over the side's surface past the end, nowhere
+near the wall (tried in the OCCT lab: the contact of the outline's lower
+piece runs on beside the box's wall). No face at the vertex closes the
+bevel.
+
+- ChFi3d_EndAtCutWall: a chamfer's end whose contact on one face N ends
+  on the edge through the vertex into a cut's wall C, the other contact
+  ending inside its face Fo, not on an edge of C, where C breaks the
+  edge's loop: along Fo's boundary from the vertex over C's edge with Fo
+  and on past the cut's walls, within six edges, an edge comes whose
+  other face lies on N's surface and which is not the chain's (the rest
+  of the loop past the cut). A face beyond the end only (an earlier
+  bevel's, as in OCCT's chamfer sequence cases) does not lead back to
+  N's surface.
+- ChFi3d_EndPastCutWall: such an end where C is curved and the other
+  contact meets C's surface nowhere along the end piece, or C is a plane,
+  the spine's edge at the end a free-form curve (not a line or a circle,
+  whose bevel runs on as the edge's own prolongation and which OCCT's
+  sequence cases build), that the other contact, short of the plane and
+  heading for it, meets (along its tangent at the end) on the line of
+  C's edge with the other face past
+  that edge's far vertex, past the end of the wall, and no other chamfer
+  ends at that vertex (where the back of a notch narrower than the bevel
+  is chamfered, the bevels meet past the wall and build, 3781's case).
+- PerformOneCorner: such an end throws "the bevel runs on past the wall of
+  the cut it ends at" (a corner failure, which MitCad words).
+
+Ends that a cut's wall closes build as before: a bevel narrower than the
+cut reaches, a straight edge ending at a notch's plane wall (square,
+leaning away or back; the wall's plane caps the bevel past the wall,
+3863's cap), a notch whose back is chamfered too (3781), and the loop
+chamfered on both sides of the cut (joined over it, 3426). Fillets are
+not changed.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3972.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 77085b64..8c67698a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -9716,6 +9716,333 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapPastLedgeCorner(TopOpeBRepDS_DataStr
+   return corner;
+ }
+ 
++// (Here, not with the file's other headers: the port's later patches add
++// theirs there.)
++#include <BRepTools_WireExplorer.hxx>
++#include <GeomAPI_ExtremaCurveSurface.hxx>
++
++//=======================================================================
++// function : ChFi3d_EndAtCutWall
++// purpose  : A chamfer's end at a vertex Vtx whose contact on one face N
++//           (side ons of the end piece Fd) ends on the edge E through Vtx
++//           into the wall C of a cut that breaks the edge's loop, while its
++//           other contact ends inside its face Fo, short of C (not on an
++//           edge of C). C and Fo meet at Vtx (C is a cut's wall, not a face
++//           beyond Fo). Gives ons, C and Fo.
++//=======================================================================
++
++static bool ChFi3d_EndAtCutWall(const TopOpeBRepDS_DataStructure&   DStr,
++                                const occ::handle<ChFiDS_Spine>&    Spine,
++                                const occ::handle<ChFiDS_SurfData>& Fd,
++                                const bool                          isfirst,
++                                const TopoDS_Vertex&                Vtx,
++                                const ChFiDS_Map&                   EFMap,
++                                int&                                ons,
++                                TopoDS_Face&                        C,
++                                TopoDS_Face&                        Fo)
++{
++  if (occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull() || Fd->Index(1) <= 0 || Fd->Index(2) <= 0)
++  {
++    return false;
++  }
++  for (ons = 1; ons <= 2; ons++)
++  {
++    const ChFiDS_CommonPoint& CP = Fd->Vertex(isfirst, ons);
++    const ChFiDS_CommonPoint& CO = Fd->Vertex(isfirst, 3 - ons);
++    if (!CP.IsOnArc() || CP.IsVertex() || !EFMap.Contains(CP.Arc()))
++    {
++      continue;
++    }
++    bool atV = false;
++    for (TopExp_Explorer ex(CP.Arc(), TopAbs_VERTEX); ex.More() && !atV; ex.Next())
++    {
++      atV = ex.Current().IsSame(Vtx);
++    }
++    if (!atV)
++    {
++      continue;
++    }
++    const TopoDS_Face N = TopoDS::Face(DStr.Shape(Fd->Index(ons)));
++    Fo                  = TopoDS::Face(DStr.Shape(Fd->Index(3 - ons)));
++    C.Nullify();
++    for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(CP.Arc())); it.More(); it.Next())
++    {
++      if (!it.Value().IsSame(N))
++      {
++        C = TopoDS::Face(it.Value());
++      }
++    }
++    if (C.IsNull() || C.IsSame(Fo) || C.IsSame(N) || ChFi3d::IsTangentFaces(TopoDS::Edge(CP.Arc()), N, C))
++    {
++      continue;
++    }
++    // (The other contact ending on an edge of C: C closes the bevel.)
++    bool onC = false;
++    if (CO.IsOnArc())
++    {
++      for (TopExp_Explorer ex(C, TopAbs_EDGE); ex.More() && !onC; ex.Next())
++      {
++        onC = ex.Current().IsSame(CO.Arc());
++      }
++    }
++    if (onC)
++    {
++      continue;
++    }
++    // (C breaks the loop: along Fo's boundary from Vtx over C's edge with
++    // Fo and on past the cut's walls, within a few edges, an edge of Fo
++    // with a face on N's surface comes, not one of the spine's: the rest of
++    // the edge's loop, past the cut. A face C beyond the edge at the end
++    // only, an earlier bevel's say, does not lead back to N's surface.)
++    TopLoc_Location                  aLocN;
++    const occ::handle<Geom_Surface>& aSN = BRep_Tool::Surface(N, aLocN);
++    const auto                       onSpine = [&Spine](const TopoDS_Shape& E) {
++      for (int ie = 1; ie <= Spine->NbEdges(); ie++)
++      {
++        if (Spine->Edges(ie).IsSame(E))
++        {
++          return true;
++        }
++      }
++      return false;
++    };
++    const auto otherFace = [&EFMap, &Fo](const TopoDS_Shape& E) {
++      TopoDS_Face F;
++      if (EFMap.Contains(E))
++      {
++        for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++        {
++          if (!it.Value().IsSame(Fo))
++          {
++            F = TopoDS::Face(it.Value());
++          }
++        }
++      }
++      return F;
++    };
++    bool breaks = false;
++    for (TopExp_Explorer exW(Fo, TopAbs_WIRE); exW.More() && !breaks; exW.Next())
++    {
++      NCollection_Sequence<TopoDS_Shape> aLoop;
++      for (BRepTools_WireExplorer aWE(TopoDS::Wire(exW.Current()), Fo); aWE.More(); aWE.Next())
++      {
++        aLoop.Append(aWE.Current());
++      }
++      const int n = aLoop.Length();
++      for (int i = 1; i <= n && !breaks; i++)
++      {
++        // C's edge with Fo at Vtx, the spine's edge next to it on one side.
++        const TopoDS_Shape& Ec = aLoop(i);
++        if (!otherFace(Ec).IsSame(C))
++        {
++          continue;
++        }
++        bool atVc = false;
++        for (TopExp_Explorer exv(Ec, TopAbs_VERTEX); exv.More() && !atVc; exv.Next())
++        {
++          atVc = exv.Current().IsSame(Vtx);
++        }
++        if (!atVc)
++        {
++          continue;
++        }
++        const int iPrev = i == 1 ? n : i - 1, iNext = i == n ? 1 : i + 1;
++        int       aStep = 0;
++        if (onSpine(aLoop(iPrev)))
++        {
++          aStep = 1;
++        }
++        else if (onSpine(aLoop(iNext)))
++        {
++          aStep = -1;
++        }
++        for (int k = 1; k <= 6 && aStep != 0 && k < n; k++)
++        {
++          const int           j  = ((i - 1 + aStep * k) % n + n) % n + 1;
++          const TopoDS_Shape& Ej = aLoop(j);
++          if (onSpine(Ej))
++          {
++            break;
++          }
++          const TopoDS_Face Fj = otherFace(Ej);
++          if (Fj.IsNull())
++          {
++            break;
++          }
++          TopLoc_Location aLocj;
++          if (BRep_Tool::Surface(Fj, aLocj) == aSN && aLocj.IsEqual(aLocN))
++          {
++            breaks = true;
++          }
++        }
++      }
++    }
++    if (breaks)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : ChFi3d_EndPastCutWall
++// purpose  : A chamfer's end at the wall C of a cut that breaks its edge's
++//           loop (ChFi3d_EndAtCutWall), the rest of the loop past the cut
++//           not chamfered, where the bevel is wider than the cut reaches
++//           into the other face Fo, so that C does not end it:
++//           - C curved (a hole's wall): the other contact meets C's surface
++//             nowhere along the end piece; it runs on beside the hole.
++//           - C a plane: the other contact, short of C's plane at the end
++//             and heading for it, meets that plane (along its tangent at
++//             the end) on the line of C's edge with Fo past that edge's far
++//             vertex: past the end of the wall, where Fo goes on.
++//           Past the cut the bevel's edges have no edge of the body to
++//           follow (a curved edge's bevel continued on its face's surface
++//           does not meet the wall's plane there), and no face at the
++//           vertex closes the bevel; the end is refused (mitcad#3972).
++//           Where both ends of such a break are chamfered, the two are
++//           joined over it (JoinOverNarrowFaces) before the corners.
++//=======================================================================
++
++static bool ChFi3d_EndPastCutWall(const TopOpeBRepDS_DataStructure&   DStr,
++                                  const occ::handle<ChFiDS_Spine>&    Spine,
++                                  const occ::handle<ChFiDS_SurfData>& Fd,
++                                  const bool                          isfirst,
++                                  const TopoDS_Vertex&                Vtx,
++                                  const ChFiDS_Map&                   EFMap,
++                                  const ChFiDS_Map&                   VEMap,
++                                  const ChFiDS_StripeMap&             VDataMap,
++                                  const double                        tol)
++{
++  int         ons = 0;
++  TopoDS_Face C, Fo;
++  if (!ChFi3d_EndAtCutWall(DStr, Spine, Fd, isfirst, Vtx, EFMap, ons, C, Fo))
++  {
++    return false;
++  }
++  const ChFiDS_FaceInterference& FIo = Fd->Interference(3 - ons);
++  if (FIo.LineIndex() <= 0 || DStr.Curve(FIo.LineIndex()).Curve().IsNull())
++  {
++    return false;
++  }
++  const occ::handle<Geom_Curve>& Co = DStr.Curve(FIo.LineIndex()).Curve();
++  TopoDS_Face                    CF = C;
++  CF.Orientation(TopAbs_FORWARD);
++  const BRepAdaptor_Surface aBC(CF, false);
++  if (aBC.GetType() != GeomAbs_Plane)
++  {
++    // The other contact over the whole end piece against C's surface.
++    const occ::handle<Geom_Curve> aCo =
++      new Geom_TrimmedCurve(Co, std::min(FIo.FirstParameter(), FIo.LastParameter()),
++                            std::max(FIo.FirstParameter(), FIo.LastParameter()));
++    const occ::handle<Geom_Surface> SC = BRep_Tool::Surface(C);
++    if (SC.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_IntCS anInt(aCo, SC);
++    if (!anInt.IsDone() || anInt.NbPoints() > 0 || anInt.NbSegments() > 0)
++    {
++      return false;
++    }
++    GeomAPI_ExtremaCurveSurface anExt(aCo, SC);
++    return anExt.NbExtrema() == 0 || anExt.LowerDistance() > tol;
++  }
++  // C a plane, the spine's edge at the end a free-form curve (a line's or a
++  // circle's bevel runs on past the end as its edge's own prolongation, and
++  // the corners close it, 3863's cap among them).
++  {
++    const BRepAdaptor_Curve aSpE(Spine->Edges(isfirst ? 1 : Spine->NbEdges()));
++    if (aSpE.GetType() == GeomAbs_Line || aSpE.GetType() == GeomAbs_Circle)
++    {
++      return false;
++    }
++  }
++  // Its edge with Fo at Vtx, a line, and that edge's far vertex.
++  TopoDS_Edge Arcprol;
++  if (!VEMap.Contains(Vtx))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itE(VEMap(Vtx)); itE.More() && Arcprol.IsNull(); itE.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(itE.Value());
++    if (BRep_Tool::Degenerated(E) || !EFMap.Contains(E))
++    {
++      continue;
++    }
++    bool onC = false, onFo = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator itF(EFMap(E)); itF.More(); itF.Next())
++    {
++      onC  = onC || itF.Value().IsSame(C);
++      onFo = onFo || itF.Value().IsSame(Fo);
++    }
++    if (onC && onFo)
++    {
++      Arcprol = E;
++    }
++  }
++  if (Arcprol.IsNull() || BRepAdaptor_Curve(Arcprol).GetType() != GeomAbs_Line)
++  {
++    return false;
++  }
++  TopoDS_Vertex aA, aB;
++  TopExp::Vertices(Arcprol, aA, aB);
++  const TopoDS_Vertex V2 = Vtx.IsSame(aA) ? aB : (Vtx.IsSame(aB) ? aA : TopoDS_Vertex());
++  if (V2.IsNull())
++  {
++    return false;
++  }
++  // (Another chamfer ending at V2, the back of a notch narrower than the
++  // bevel: the bevels meet past the wall, 3781's case.)
++  for (int i = 1; i <= VDataMap.Extent(); i++)
++  {
++    if (VDataMap.FindKey(i).IsSame(V2))
++    {
++      return false;
++    }
++  }
++  const gp_Pnt PV = BRep_Tool::Pnt(Vtx), P2 = BRep_Tool::Pnt(V2);
++  const double L  = PV.Distance(P2);
++  if (L <= tol)
++  {
++    return false;
++  }
++  const gp_Vec aU(PV, P2);
++  // The other contact short of the plane all along the piece, heading for it
++  // at its end.
++  const gp_Pln aPc  = aBC.Plane();
++  const auto   side = [&aPc](const gp_Pnt& Q) {
++    return gp_Vec(aPc.Location(), Q).Dot(gp_Vec(aPc.Axis().Direction()));
++  };
++  const double tEnd = FIo.Parameter(isfirst), tIn = FIo.Parameter(!isfirst);
++  const double sEnd = side(Co->Value(tEnd)), sIn = side(Co->Value(tIn));
++  if (std::abs(sEnd) <= tol || sEnd * sIn <= 0.)
++  {
++    return false;
++  }
++  gp_Pnt pEnd;
++  gp_Vec dEnd;
++  Co->D1(tEnd, pEnd, dEnd);
++  if (isfirst)
++  {
++    dEnd.Reverse();
++  }
++  if (dEnd.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  dEnd.Normalize();
++  const double aRate = dEnd.Dot(gp_Vec(aPc.Axis().Direction()));
++  if (aRate * sEnd >= 0. || std::abs(aRate) <= 0.05)
++  {
++    return false;
++  }
++  const gp_Pnt Q = pEnd.Translated(dEnd * std::abs(sEnd / aRate));
++  return gp_Vec(PV, Q).Dot(aU) / L > L + tol;
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSame)
+@@ -9778,6 +10105,16 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     }
+   }
+ 
++  // (A chamfer's free end at the wall of a cut that breaks its edge's loop,
++  // the bevel wider than the cut reaches into the other face: no face at
++  // the vertex closes it, ChFi3d_EndPastCutWall, mitcad#3972.)
++  if (!thePrepareOnSame && anEndState != ChFiDS_OnSame && anEndState != ChFiDS_FreeBoundary
++      && ChFi3d_EndPastCutWall(DStr, spine, SeqFil.Value(num), isfirst, Vtx, myEFMap, myVEMap, myVDataMap,
++                               10. * tolapp3d))
++  {
++    throw Standard_Failure("OneCorner : the bevel runs on past the wall of the cut it ends at");
++  }
++
+   occ::handle<ChFiDS_SurfData>& Fd  = SeqFil.ChangeValue(num);
+   ChFiDS_CommonPoint&           CV1 = Fd->ChangeVertex(isfirst, 1);
+   ChFiDS_CommonPoint&           CV2 = Fd->ChangeVertex(isfirst, 2);

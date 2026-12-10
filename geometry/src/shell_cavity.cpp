@@ -1320,8 +1320,9 @@ struct CylinderCut {
   double span = 0.0;
 };
 
-// Half a turn, a little less (CylinderCut::span).
-constexpr double kHalfRound = 3.14159265358979323846 * (1.0 - 1.0e-6);
+// A quarter turn, a little more (CylinderCut::span): what a concave
+// rounding in a right-angled corner spans.
+constexpr double kQuarterRound = 0.5 * 3.14159265358979323846 * (1.0 + 1.0e-6);
 
 // Points along the face's edges, for its extent.
 std::vector<gp_Pnt> edge_points(const TopoDS_Shape& face) {
@@ -1453,11 +1454,16 @@ std::vector<CylinderCut> cylinder_cuts(const Shape& body, const std::set<int>& r
       }
     }
   }
-  // Only cuts at least half round: a concave rounding in a corner (a
+  // Only cuts more than a quarter round: a concave rounding in a corner (a
   // cylinder with the material outside it too, a quarter round) is no cut
-  // the filled body less its cylinder gives back, and is not tried.
+  // the filled body less its cylinder gives back, and is not tried. A notch
+  // whose axis lies on a rounded rim spans a little less than half a turn
+  // (mitcad#3787: before, only cuts at least half round were tried, and
+  // such a notch beside the rim's seam was left to the kernel's offset,
+  // which fails there); shell_by_filled_cuts takes a fill only where the
+  // filled body less the cylinders gives the body back exactly.
   cuts.erase(std::remove_if(cuts.begin(), cuts.end(),
-                            [](const CylinderCut& cut) { return cut.open || cut.span < kHalfRound; }),
+                            [](const CylinderCut& cut) { return cut.open || !(cut.span > kQuarterRound); }),
              cuts.end());
   return cuts;
 }
@@ -2389,6 +2395,62 @@ std::set<int> walls_to_openings(const Shape& body, const std::set<int>& removed,
   return out;
 }
 
+// Samples along each parameter for closes_up.
+constexpr int kRoundingSamples = 7;
+
+// (mitcad#3984) Whether a face is a rounding that closes up as a whole under
+// a wall of `wall`: at every sample inside it, it curves away from its
+// outside with a radius no larger than the wall (within a hundredth of it,
+// as wall_thinner: a rounding approximated on a lofted side is a little
+// off its radius). Its inside then shrinks to the line of its centres and
+// the inside of the wall meets in an edge there, not past a face too small
+// to follow (a rim rounding of 2 under a 2 mm wall).
+bool closes_up(const TopoDS_Face& face, double wall) {
+  const BRepAdaptor_Surface adaptor(face, false);
+  if (adaptor.GetType() == GeomAbs_Plane) {
+    return false;
+  }
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  if (surface.IsNull()) {
+    return false;
+  }
+  double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+  BRepTools::UVBounds(face, u1, u2, v1, v2);
+  const double outward = face.Orientation() == TopAbs_REVERSED ? -1.0 : 1.0;
+  const double reach = wall + std::max(kTolerance, 0.01 * wall);
+  const double tolerance = BRep_Tool::Tolerance(face);
+  BRepClass_FaceClassifier classifier;
+  GeomLProp_SLProps props(surface, 2, 1.0e-9);
+  int inside = 0;
+  for (int i = 0; i < kRoundingSamples; ++i) {
+    for (int j = 0; j < kRoundingSamples; ++j) {
+      const double u = u1 + (u2 - u1) * (i + 0.5) / kRoundingSamples;
+      const double v = v1 + (v2 - v1) * (j + 0.5) / kRoundingSamples;
+      classifier.Perform(face, gp_Pnt2d(u, v), tolerance);
+      if (classifier.State() != TopAbs_IN) {
+        continue;
+      }
+      props.SetParameters(u, v);
+      if (!props.IsCurvatureDefined()) {
+        return false;
+      }
+      // A positive curvature bends towards the surface's normal: the
+      // tighter of the two that bend away from the outside.
+      double tightest = 0.0;
+      for (const double k : {props.MaxCurvature(), props.MinCurvature()}) {
+        if (k * outward < 0) {
+          tightest = std::max(tightest, std::abs(k));
+        }
+      }
+      if (tightest <= 0.0 || 1.0 / tightest > reach) {
+        return false;
+      }
+      ++inside;
+    }
+  }
+  return inside > 0;
+}
+
 } // namespace
 
 void note_missing_walls(const std::string& feature, const Shape& body, const std::set<int>& removed,
@@ -2433,6 +2495,8 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
   }
   std::vector<std::string> solid;
   std::vector<std::string> past;
+  // (mitcad#3984) The roundings that close up at the wall (closes_up).
+  std::vector<std::string> closing;
   // The faces the wall is thinner than given beside, how thin it gets, and
   // by how much it is thinner than given (the largest given of them).
   std::vector<std::string> thinner;
@@ -2450,7 +2514,13 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
       }
     }
     if (whole_walls.count(f) == 0) {
-      (far ? solid : past).push_back(primary_name(body, f));
+      if (far) {
+        solid.push_back(primary_name(body, f));
+      } else if (closes_up(body.face(f), wall)) {
+        closing.push_back(primary_name(body, f));
+      } else {
+        past.push_back(primary_name(body, f));
+      }
     }
     if (hollowed) {
       const double distance = nearest_faces(body.face(f), inner).first;
@@ -2475,6 +2545,17 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
                         (past.size() == 1 ? ", which is" : ", which are") +
                         " too small or too tightly curved for it to follow",
                     face_places(past));
+  }
+  if (!closing.empty()) {
+    std::sort(closing.begin(), closing.end());
+    // (In plain words: a rounding's radius no larger than the wall.)
+    result.add_note(closing.size() == 1
+                        ? std::string("a rounding closes up at this wall thickness, which is not less than its radius;"
+                                      " the inside of the wall meets in an edge there")
+                        : "a rounding over " + faces_counted(closing) +
+                              " closes up at this wall thickness, which is not less than its radius;"
+                              " the inside of the wall meets in an edge there",
+                    face_places(closing));
   }
   if (!thinner.empty()) {
     std::sort(thinner.begin(), thinner.end());

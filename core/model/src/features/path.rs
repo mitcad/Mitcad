@@ -764,7 +764,8 @@ pub(crate) fn for_each_path(
         FeatureDef::PathPattern(pattern) => f("path", HeldPath::Ref(&mut pattern.path))?,
         FeatureDef::ConstructionPlane(plane) => match &mut plane.definition {
             PlaneDefinition::AlongPath { path, .. }
-            | PlaneDefinition::NormalAtPoint { path, .. } => f("path", HeldPath::Ref(path))?,
+            | PlaneDefinition::NormalAtPoint { path, .. }
+            | PlaneDefinition::LyingAlongPath { path, .. } => f("path", HeldPath::Ref(path))?,
             _ => {}
         },
         FeatureDef::ConstructionPoint(point) => {

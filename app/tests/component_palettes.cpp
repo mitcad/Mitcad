@@ -16,7 +16,10 @@
 // - a component's chosen color (the `components` query's `color`) taken
 //   before its automatic one, a variant's from its family;
 // - the active component's tint keeps the names at 4.5:1 with every
-//   palette's colors, at 25% with Default's.
+//   palette's colors, at 25% with Default's;
+// - None (mitcad#4122, GitHub mitcad/Mitcad#1387): "none" round-trips, no
+//   colors in the chrome (componentColorsShown), Default's where a color is
+//   still drawn, saved and told as the others; Default stays the default.
 #include "UnitTests.hpp"
 
 #include <algorithm>
@@ -151,6 +154,7 @@ Vision visionOf(ComponentPalette palette) {
     return Vision::Lightness;
   case ComponentPalette::Default:
   case ComponentPalette::Custom:
+  case ComponentPalette::None:
     break;
   }
   return Vision::Normal;
@@ -172,7 +176,7 @@ void defaultTests() {
   CHECK(componentPaletteColor(9) == themeColor(ColorRole::Component1, false));
   CHECK(componentPaletteColor(-1) == themeColor(ColorRole::Component7, false));
   // The ids round trip; an unknown one is Default.
-  CHECK(allComponentPalettes().size() == 6);
+  CHECK(allComponentPalettes().size() == 7);
   for (const ComponentPalette palette : allComponentPalettes()) {
     CHECK(componentPaletteFromId(componentPaletteId(palette)) == palette);
   }
@@ -362,6 +366,92 @@ void chosenColorTests() {
   setComponentPalette(ComponentPalette::Default, {});
 }
 
+// None (mitcad#4122): not a palette of colours of its own.
+void noneTests() {
+  // Its id round-trips; it is listed last, after Custom; Default stays the
+  // default of a choice and of an unknown or missing id.
+  CHECK(componentPaletteId(ComponentPalette::None) == QStringLiteral("none"));
+  CHECK(componentPaletteFromId(QStringLiteral("none")) == ComponentPalette::None);
+  CHECK(allComponentPalettes().back() == ComponentPalette::None);
+  CHECK(ComponentColorsChoice().palette == ComponentPalette::Default);
+  CHECK(componentPaletteFromId(QString()) == ComponentPalette::Default);
+
+  // Every other palette shows its colours in the chrome.
+  for (const ComponentPalette palette : allComponentPalettes()) {
+    setComponentPalette(palette, {});
+    CHECK_AT(componentColorsShown() == (palette != ComponentPalette::None), componentPaletteId(palette));
+  }
+
+  // With None: no colours in the chrome; where a colour is still drawn
+  // (View › Component Colors, the section caps, the active row's tint),
+  // Default's on both surfaces, whatever Custom keeps.
+  std::vector<QColor> mine = ComponentColorsChoice::defaultCustomComponentColors();
+  mine[0] = QColor(QStringLiteral("#123456"));
+  setComponentPalette(ComponentPalette::None, mine);
+  CHECK(!componentColorsShown());
+  for (int i = 0; i < kComponentPaletteSize; ++i) {
+    for (const bool dark : {false, true}) {
+      CHECK(componentPaletteColor(ComponentPalette::None, i, dark) ==
+            componentPaletteColor(ComponentPalette::Default, i, dark));
+      CHECK(componentPaletteColor(i, dark) == componentPaletteColor(ComponentPalette::Default, i, dark));
+    }
+  }
+  // Custom's colours are kept for when Custom is chosen again.
+  CHECK(customComponentColors()[0] == QColor(QStringLiteral("#123456")));
+  // A component's stored colour stays its colour index; its row's colour
+  // (the active tint's) is Default's.
+  const QVector<DocumentSnapshot::Component> components = {component(QStringLiteral("C0")),
+                                                           component(QStringLiteral("C1"), 5)};
+  CHECK(componentColorIndex(components, QStringLiteral("C1")) == 5);
+  CHECK(componentRowColor(components, QStringLiteral("C1"), true) == themeColor(ColorRole::Component5, false));
+  setComponentPalette(ComponentPalette::Default, {});
+  CHECK(componentColorsShown());
+
+  // Saved as "none", in effect, the windows told; Default again (Restore
+  // Defaults) tells them once more and shows the colours.
+  const QVariant paletteBefore = QSettings().value(kPaletteKey);
+  const QVariant customBefore = QSettings().value(kCustomKey);
+  QSettings().remove(kPaletteKey);
+  QSettings().remove(kCustomKey);
+  int told = 0;
+  const QMetaObject::Connection counting =
+      QObject::connect(&ComponentColorsNotifier::instance(), &ComponentColorsNotifier::changed, [&told] { ++told; });
+  ComponentColorsChoice choice;
+  choice.palette = ComponentPalette::None;
+  CHECK(saveComponentColors(choice));
+  CHECK(QSettings().value(kPaletteKey).toString() == QStringLiteral("none"));
+  CHECK(savedComponentColors().palette == ComponentPalette::None);
+  CHECK(savedComponentColors().describe() == QStringLiteral("none"));
+  CHECK(componentPalette() == ComponentPalette::None);
+  CHECK(!componentColorsShown());
+  CHECK(told == 1);
+  CHECK(!saveComponentColors(choice)); // no change
+  CHECK(told == 1);
+  // The next start: None in effect again, no window told.
+  setComponentPalette(ComponentPalette::Default, {});
+  applySavedComponentColors();
+  CHECK(!componentColorsShown());
+  CHECK(told == 1);
+  choice.palette = ComponentPalette::Default;
+  CHECK(saveComponentColors(choice));
+  CHECK(told == 2);
+  CHECK(componentColorsShown());
+  CHECK(QSettings().value(kPaletteKey).toString() == QStringLiteral("default"));
+
+  QObject::disconnect(counting);
+  if (paletteBefore.isValid()) {
+    QSettings().setValue(kPaletteKey, paletteBefore);
+  } else {
+    QSettings().remove(kPaletteKey);
+  }
+  if (customBefore.isValid()) {
+    QSettings().setValue(kCustomKey, customBefore);
+  } else {
+    QSettings().remove(kCustomKey);
+  }
+  setComponentPalette(ComponentPalette::Default, {});
+}
+
 void tintTests() {
   // Default's colours at the tint's one intensity, as before.
   for (int i = 0; i < kComponentPaletteSize; ++i) {
@@ -409,6 +499,7 @@ int componentPaletteTests() {
   customTests();
   preferenceTests();
   chosenColorTests();
+  noneTests();
   tintTests();
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);

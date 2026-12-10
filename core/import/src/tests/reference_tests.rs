@@ -2440,3 +2440,121 @@ fn what_a_design_hides_inside_a_component_of_another_document_is_hidden() {
         assert_eq!(pin.visible, pin.parent != first, "{}\n{text}", pin.uid);
     }
 }
+
+/// An assembly that inserts the part at its origin and keeps no placement
+/// of it but the insert's, with two relationships naming the pin inside
+/// it: the first one picks nothing with a context (it is the one that
+/// moved the part), the second picks a face of the pin whose context puts
+/// the pin `context` (cm, in the root component) before it.
+fn moved_by_relationships_dump(context: [f64; 3]) -> Dump {
+    let identity = json!([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0]
+    ]);
+    let [x, y, z] = context;
+    let at = json!([
+        [1.0, 0.0, 0.0, x],
+        [0.0, 1.0, 0.0, y],
+        [0.0, 0.0, 1.0, z],
+        [0.0, 0.0, 0.0, 1.0]
+    ]);
+    let side = json!({"kind": "occurrence", "_f3d": {
+        "path": [10, null],
+        "path_guids": ["c0ffee00-0000-4000-8000-0000000000a1",
+                       "C0FFEE00-0000-4000-8000-0000000000B1"],
+        "context_component": 1}});
+    let relationship = |index: i64, name: &str, entities: Value| {
+        json!({
+            "index": index, "name": name, "objectType": "GeometricRelationship",
+            "detail": {"rows": [{
+                "type": "align", "geometry": ["plane", "plane"],
+                "occurrenceOne": side, "entitiesOne": entities,
+                "occurrenceTwo": {"kind": "occurrence", "_f3d": {"path": [], "context_component": 1}},
+                "entitiesTwo": []
+            }]},
+            "_f3d": {"component": 1}
+        })
+    };
+    dump(json!({
+        "schema": "mitcad-f3d-dump", "schema_version": 2,
+        "source": {"mode": "f3d_stream", "file": "assembly.f3d"},
+        "document": {"name": "Assembly", "root_component": "Assembly"},
+        "components": [{"name": "Assembly", "is_root": true, "_f3d": {"object_id": 1}}],
+        "occurrences": [{
+            "transform": identity,
+            "isReferencedComponent": true,
+            "children": [],
+            "_f3d": {"object_id": 10, "component_object": 1, "external_key": "00000000000000aa",
+                     "external_document": PART_URN,
+                     "guids": ["c0ffee00-0000-4000-8000-0000000000a1"],
+                     "placements": [{"index": 0, "object_id": 50, "transform": identity}]}
+        }],
+        "timeline": {"items": [
+            {"index": 0, "name": "Component Insert1", "objectType": "ComponentInsert",
+             "_f3d": {"component": 1, "object_id": 50}},
+            relationship(1, "GeometricRelationship1", json!([{"kind": "face"}])),
+            relationship(2, "GeometricRelationship2",
+                         json!([{"kind": "face", "_f3d": {"context": at}}]))
+        ]},
+        "_f3d": {"external_documents": [{"key": "00000000000000aa", "urn": PART_URN, "version": 1}]}
+    }))
+}
+
+/// mitcad#3994: the relationships of an assembly move an inserted design's
+/// occurrence, and the file keeps no placement of it but its insert's; the
+/// placement a later relationship's picked face keeps of the occurrence it
+/// was picked in (`_f3d.context`) is where the file has it. With the
+/// part's file, that placement with the pin's 3 cm inside the part taken
+/// off is the part's: it ends 5 cm along x and 2 cm along y. In the
+/// reported cabinet's backup copy, an inserted assembly and an inserted
+/// housing stayed where their inserts put them, 347 mm and 145.1 mm from
+/// where the later relationships picked faces inside them, and those rows
+/// were left out. A context where the file stores the occurrence, and the
+/// design without the part's file, leave it at its insert's placement.
+#[test]
+fn an_occurrence_moved_by_relationships_is_where_their_contexts_have_it() {
+    let mut part = Document::new(MockKernel::default());
+    let part_report = import(&mut part, &part_dump());
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
+    let placed = |context: [f64; 3],
+                  sources: Option<&HashMap<String, Referenced<'_, MockKernel>>>| {
+        let mut doc = Document::new(MockKernel::default());
+        let report = crate::import_design_with(
+            &mut doc,
+            &moved_by_relationships_dump(context),
+            &mut NoGeometry,
+            &Options::default(),
+            sources,
+        );
+        let o = report.components.occurrence_objects[&10];
+        let t = doc
+            .placement(o)
+            .unwrap_or(doc.assembly().occurrence(o).unwrap().transform);
+        (t, report.text())
+    };
+    let (t, text) = placed([5.0, 2.0, 3.0], Some(&sources));
+    let want = [50.0, 20.0, 0.0];
+    assert!(
+        (0..3).all(|i| (t.translation[i] - want[i]).abs() < 1e-6),
+        "{t:?}\n{text}"
+    );
+    assert!(
+        (0..3).all(|i| (t.linear[i][i] - 1.0).abs() < 1e-9),
+        "{t:?}\n{text}"
+    );
+    // The pin where the part stores it: nothing moves.
+    let (t, text) = placed([0.0, 0.0, 3.0], Some(&sources));
+    assert!(
+        t.translation.iter().all(|v| v.abs() < 1e-6),
+        "{t:?}\n{text}"
+    );
+    // Without the part's file the pin's placement in it is not known.
+    let (t, text) = placed([5.0, 2.0, 3.0], None);
+    assert!(
+        t.translation.iter().all(|v| v.abs() < 1e-6),
+        "{t:?}\n{text}"
+    );
+}

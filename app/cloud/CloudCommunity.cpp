@@ -123,6 +123,20 @@ void CloudCommunity::publication(const QString& ref,
 
 void CloudCommunity::picture(const QString& ref, int ord, std::function<void(const QString&)> done) {
   const QString path = community::picturePath(service(), ref, ord);
+  keepPicture(community::pictureCommand(service(), ref, ord, path), path, std::move(done));
+}
+
+void CloudCommunity::cardPicture(const community::Card& card, std::function<void(const QString&)> done) {
+  if (!card.publicationRef.isEmpty() && card.thumbnailOrd >= 0) {
+    picture(card.publicationRef, card.thumbnailOrd, std::move(done));
+    return;
+  }
+  const QString path = community::projectPicturePath(service(), card);
+  keepPicture(community::projectPictureCommand(service(), card, path), path, std::move(done));
+}
+
+void CloudCommunity::keepPicture(const QJsonObject& command, const QString& path,
+                                 std::function<void(const QString&)> done) {
   if (path.isEmpty()) {
     done(QString());
     return;
@@ -146,8 +160,7 @@ void CloudCommunity::picture(const QString& ref, int ord, std::function<void(con
     }
   }
   PictureJob job;
-  job.ref = ref;
-  job.ord = ord;
+  job.command = command;
   job.path = path;
   job.done << std::move(done);
   m_pictures << job;
@@ -159,7 +172,7 @@ void CloudCommunity::nextPicture() {
     PictureJob job = m_pictures.takeFirst();
     const QString path = job.path;
     m_running << job;
-    send(community::pictureCommand(service(), job.ref, job.ord, path), [this, path](const QJsonObject& answer) {
+    send(job.command, [this, path](const QJsonObject& answer) {
       QList<std::function<void(const QString&)>> waiting;
       for (int i = 0; i < m_running.size(); ++i) {
         if (m_running.at(i).path == path) {

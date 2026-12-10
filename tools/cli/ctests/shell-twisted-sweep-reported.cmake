@@ -2,9 +2,11 @@
 # Shell on the reported design of GitHub mitcad/Mitcad#1187 (mitcad#3527)
 # under MITCAD_MITCAD_REPORTED in github-1187/: a twisted, flaring hexagonal
 # cup (Sweep1 turned 120 degrees and scaled to 2, Fillet1 4 mm on its six
-# side edges) shelled 2 mm inside, Sharp, its top open, at the marker before
-# Fillet2: the preview and the feature build one body, the top open and the
-# inside of the wall along the sides
+# side edges, Fillet2 2 mm on its bottom rim) shelled 2 mm inside, Sharp, its
+# top open: the preview and the feature build one body, the top open and the
+# inside of the wall along the sides, with a warning that the rim's rounding
+# closes up at this wall thickness (mitcad#3984); then 1 mm, thinner than the
+# rim's rounding, which builds without a warning (mitcad#3984)
 # (shell-twisted-sweep-reported-test.cmake; skipped without the archive; the
 # synthetic case is geometry.shell_twisted_sweep).
 add_test(NAME cli.shell_twisted_sweep_reported

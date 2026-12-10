@@ -1034,6 +1034,13 @@ occ::handle<Geom_BSplineSurface> network_surface(const std::vector<BoundaryCurve
     throw cannot(std::string("the surface fit stopped (") + gordon_status(report.Status) + " at " +
                  gordon_stage(report.FailedStage) + ", contacts up to " + mm_text(report.MaxContactGap) + " apart)");
   }
+  // The fit measures how far its surface lies from the curves along them
+  // (mitcad#3898): a face that leaves the selected curves is not made.
+  const GeomFill_Gordon::BuildReport& report = gordon.Report();
+  const double off = std::max(report.MaxProfileDeviation, report.MaxGuideDeviation);
+  if (report.IsApproximate || off > kNetwork) {
+    throw cannot("the surface fit leaves the curves by up to " + mm_text(off));
+  }
   return gordon.Surface();
 }
 

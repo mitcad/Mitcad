@@ -7,8 +7,9 @@
 # without a model"), the input script tools/ui-scripts/cam-bar-only.mitcad-ui
 # on an empty design holding only a lathe (tools/ui-scripts/cam-bar-only.json):
 # a setup on the bar alone with a stepped points profile, Turn Facing, Turn
-# Roughing and Turn Finishing following it, Generate, and Simulate showing
-# the program cut out of the bar in 3D with no gouge.
+# Roughing and Turn Finishing following it, Generate, and Simulate in the
+# player: the bar's turned section played to the end, compared with the
+# profile, no gouge.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-bar-only-test.sh
@@ -34,5 +35,5 @@ for _ in $(seq 1 1000); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "CAM bar-only driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' "the bar alone faced, roughed and finished to a points profile, simulated in 3D"
-ui_finish "UI CAM without a model: the bar alone simulated in 3D"
+ui_expect_log 'TestDriver: done' "the bar alone faced, roughed and finished to a points profile, simulated in the player"
+ui_finish "UI CAM without a model: the bar alone simulated in the player"

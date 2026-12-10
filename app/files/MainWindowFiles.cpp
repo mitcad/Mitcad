@@ -1985,11 +1985,31 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
         return;
       }
     }
-    const std::optional<LinkPartsChoice> choice = chooseLinkParts(this, tr("Choose Parts"), tree, false);
+    // A design with rows: the parts linked in one of them, the rows that
+    // change a ticked part offered (the `link_part_rows` query,
+    // mitcad#3958).
+    const LinkPartRowsQuery rowsFor = [this, &absolute, &base](const QJsonObject& parts) {
+      QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_part_rows")},
+                          {QStringLiteral("path"), absolute},
+                          {QStringLiteral("parts"), parts}};
+      if (!base.isEmpty()) {
+        request.insert(QStringLiteral("base"), base);
+      }
+      try {
+        return queryObject(request);
+      } catch (const std::exception& e) {
+        qWarning().noquote() << QStringLiteral("Choose Parts: the rows not read: %1").arg(errorText(e));
+        return QJsonObject();
+      }
+    };
+    const std::optional<LinkPartsChoice> choice = chooseLinkParts(this, tr("Choose Parts"), tree, false, rowsFor);
     if (!choice) {
       return;
     }
     command.insert(QStringLiteral("parts"), choice->parts);
+    if (!choice->row.isEmpty()) {
+      command.insert(QStringLiteral("config"), choice->row);
+    }
   }
   QJsonObject result;
   if (runModelCommand(command, &result)) {

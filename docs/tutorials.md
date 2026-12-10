@@ -1221,7 +1221,7 @@ the web browser component; MitCad offers its download when it is missing
 
 The model's commands `tutorial_list`, `tutorial_install` and
 `tutorial_picture` do the listing, the installing and the cards' pictures
-([commands.md](../core/model-api/src/commands.md#in-app-tutorials-mitcad2012)).
+([commands.md](../core/model-api/src/commands-2.md#in-app-tutorials-mitcad2012)).
 
 A course from MitCad Cloud is a source of its own kind (mitcad#2401):
 installed by its **Open in MitCad** link into `tutorials/_cloud/<course

@@ -46,6 +46,7 @@ void registerModifyCommands(CommandRegistry& registry, const CommandContext& con
   registry.add(meshPlaneCutCommand(context));
   // Moving bodies and components.
   registry.add(moveCommand(context));
+  registry.add(cloneBodyCommand(context)); // mitcad#3834
   registry.add(alignCommand(context));
   // Kerf Cuts, above Joinery (mitcad/Mitcad#964).
   registry.add(kerfCutsCommand(context));

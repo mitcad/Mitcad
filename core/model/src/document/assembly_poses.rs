@@ -156,7 +156,15 @@ impl<K: Kernel> Document<K> {
                  along them",
             ));
         }
-        self.state.editable(occurrence.parent)
+        // A part of a linked design (mitcad#4005): beside Edit in Place,
+        // which the app's notice offers, Flexible on the design's
+        // placement lets its parts move in this design.
+        self.state.editable(occurrence.parent).map_err(|e| {
+            match self.linked_flexible_pointer(uid) {
+                Some(pointer) => invalid(format!("{e}. {pointer}")),
+                None => e,
+            }
+        })
     }
 
     /// Where an occurrence at the end of `path` starts so that it shows

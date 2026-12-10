@@ -87,7 +87,7 @@ fn frame_cells<K: Kernel>(
         .as_deref()
         .and_then(Units::by_symbol)
         .unwrap_or_else(|| Units::of(doc.parameters().context().default_length_unit))
-        .under(drawing.defaults.standard);
+        .for_drawing(&drawing.defaults);
     let letters = doc.all_datum_letters();
     let datums: Vec<&str> = letters.iter().map(String::as_str).collect();
     frame_words(tolerance, WordUnits::of_sheet(units), &datums).0
@@ -266,9 +266,12 @@ fn snap_new<K: Kernel>(
         .find_view(view_id)
         .ok_or_else(|| ApiError(format!("{} has no view {view_id}", drawing.name)))?;
     let evaluated = doc.evaluate_views(drawing, si);
-    let view = doc
+    let mut view = doc
         .view_at(drawing, si, &evaluated, view_id)
         .map_err(ApiError)?;
+    // A dimension's clicks find where edge extensions' lines cross
+    // (mitcad#4117).
+    view.crossings = asked.kind().is_dimension();
     let (annotation, seen) =
         doc.placing_annotation(&view, c, asked, drawing.next_annotation_id())?;
     let frame = view.frame();

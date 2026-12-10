@@ -73,8 +73,9 @@ public:
   // idle); without it, never.
   void setEditAllowed(std::function<bool()> allowed) { m_editAllowed = std::move(allowed); }
   // The value under a view position, as "<sketch uid> <dimension id>"
-  // (empty: none).
-  QString valueAt(const QPointF& position) const;
+  // (empty: none); `area`, when given, gets the value's place with its
+  // reach (view pixels), where its tooltip stays (mitcad#4105).
+  QString valueAt(const QPointF& position, QRectF* area = nullptr) const;
 
 signals:
   // A double-click on dimension `dimension` (k5) of sketch `sketch` (F3).

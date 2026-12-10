@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4102, tools/ui-faces-body-pick-reported-test.sh: the reported design of GitHub mitcad/Mitcad#1409 with the timeline's marker before its last feature (the Unstitch the report made, its 12th), as it was when the faces were clicked: Body1 (F2.b0) is then a surface body (a shell) and the only one shown."},
+  {"cmd": "set_marker", "position": 11}
+]

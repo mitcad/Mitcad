@@ -166,6 +166,18 @@ struct DrawingViewSpec {
   // With `section`: the part of the plane the section is limited to; the
   // whole plane without it.
   std::optional<DrawingSectionBound> section_bound;
+  // With `section`: a cross-section (mitcad#3892, ISO 128-44): only what
+  // lies in the plane is drawn, nothing behind it. Each shape's curves are
+  // the sides of its cut faces (within `section_bound`; where the plane
+  // cuts no solid, the curves where it meets the faces), seen and sharp,
+  // lines and arcs staying lines and arcs; its cut faces as a section
+  // view's. A shape in `uncut` gives its curves but no cut faces. No
+  // hidden-line removal runs: all of it lies in one plane square to the
+  // eye. With `section_path` (mitcad#4013): each leg's cut faces within its
+  // stretch, in its own plane parallel to the first (an aligned section's
+  // second turned into the first's), the lines its transitions draw
+  // across the cut left out as a section view's are.
+  bool cross_section = false;
   // With `section`: its cutting line's legs when it has more than one
   // (mitcad#3954); `section_bound` is then not used.
   std::optional<DrawingSectionPath> section_path;

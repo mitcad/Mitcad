@@ -121,9 +121,13 @@ fn pairs(def: &FeatureDef) -> Vec<(OccurrenceUid, OccurrenceUid)> {
                 _ => Vec::new(),
             }
         }
-        FeatureDef::RigidGroup(g) => match g.occurrences.split_first() {
-            Some((first, rest)) => rest.iter().map(|o| (*first, *o)).collect(),
-            None => Vec::new(),
+        // Its members placed in its component: not a group of the parts of a
+        // Flexible placement (mitcad#4009); of a group across levels, those
+        // of its component's level (mitcad#4036), which it joins as one
+        // unit there.
+        FeatureDef::RigidGroup(g) => match g.joined_in_component().as_deref() {
+            Some([first, rest @ ..]) => rest.iter().map(|o| (*first, *o)).collect(),
+            _ => Vec::new(),
         },
         _ => Vec::new(),
     }

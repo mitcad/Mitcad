@@ -77,7 +77,7 @@ impl TurnStock {
     /// returns the deepest it went into material (radius). A turning tool
     /// or a boring bar covers its nose's circle and, behind it, its edge as
     /// far as it cuts deep; a grooving or parting insert its width.
-    fn cut(&mut self, tool: &TurningTool, tip: PXZ) -> f64 {
+    pub(super) fn cut(&mut self, tool: &TurningTool, tip: PXZ) -> f64 {
         let r = tool.nose_radius;
         let half = 0.5 * self.step();
         let round = r > half;
@@ -223,6 +223,28 @@ pub fn on_sub_spindle(program: &TurningProgram, stock: &mut TurnStock) {
     stock.turn_round(hand_over.back_z);
 }
 
+/// The places of the controlled point along a move from `from` where
+/// the simulation cuts: the move's points (arcs within a quarter of
+/// `step`), each stretch in pieces at most half `step` long; `from` left
+/// out.
+pub(super) fn move_samples(from: PXZ, m: &TurnMove, step: f64) -> Vec<PXZ> {
+    let mut out = Vec::new();
+    let mut prev = from;
+    for q in move_points(from, m, step / 4.0) {
+        let d = (q[0] - prev[0]).hypot(q[1] - prev[1]);
+        let n = ((d / (step / 2.0)).ceil() as usize).max(1);
+        for k in 1..=n {
+            let t = k as f64 / n as f64;
+            out.push([
+                prev[0] + (q[0] - prev[0]) * t,
+                prev[1] + (q[1] - prev[1]) * t,
+            ]);
+        }
+        prev = q;
+    }
+    out
+}
+
 /// Cuts one operation's toolpath out of the stock, its findings at the
 /// main spindle's work Z (`hand_over`: on the sub-spindle, mitcad#2319).
 fn cut_operation(
@@ -240,31 +262,17 @@ fn cut_operation(
             from = Some(m.to());
             continue;
         };
-        let mut prev = f;
-        for q in move_points(f, m, step / 4.0) {
-            let d = (q[0] - prev[0]).hypot(q[1] - prev[1]);
-            let n = ((d / (step / 2.0)).ceil() as usize).max(1);
-            for k in 1..=n {
-                let t = k as f64 / n as f64;
-                let p = [
-                    prev[0] + (q[0] - prev[0]) * t,
-                    prev[1] + (q[1] - prev[1]) * t,
-                ];
-                let depth = stock.cut(&op.tool, p);
-                if matches!(m, TurnMove::Rapid { .. }) && depth > 0.001 && !reported {
-                    reported = true;
-                    let z = hand_over.map_or(p[1], |h| h.main_z(p[1]));
-                    rapid_cuts.push(Finding {
-                        message: format!(
-                            "{}: a rapid move takes the tool into the stock.",
-                            op.name
-                        ),
-                        operation: index,
-                        at: Some([p[0], 0.0, z]),
-                    });
-                }
+        for p in move_samples(f, m, step) {
+            let depth = stock.cut(&op.tool, p);
+            if matches!(m, TurnMove::Rapid { .. }) && depth > 0.001 && !reported {
+                reported = true;
+                let z = hand_over.map_or(p[1], |h| h.main_z(p[1]));
+                rapid_cuts.push(Finding {
+                    message: format!("{}: a rapid move takes the tool into the stock.", op.name),
+                    operation: index,
+                    at: Some([p[0], 0.0, z]),
+                });
             }
-            prev = q;
         }
         from = Some(m.to());
     }
@@ -305,9 +313,27 @@ pub fn simulate_turning(
         }
         stock.turn_round(hand_over.back_z);
     }
-    // Compare with the part between its face and its back: at each node
-    // the part's lowest and highest radius round it (a node on a wall or
-    // the face is neither left material nor a gouge).
+    let (left, left_at, gouges) = compare_turned(part, &stock, tolerance);
+    TurnedStock {
+        stock,
+        left,
+        left_at,
+        gouges,
+        rapid_cuts,
+    }
+}
+
+/// The turned stock against the part within `tolerance`: the most
+/// material left over it (radius) and where, and where the tools cut into
+/// it (the first few places). Between the part's face and its back, at
+/// each node the part's lowest and highest radius round it (a node on a
+/// wall or the face is neither left material nor a gouge); in front of the
+/// face nothing should be left.
+pub fn compare_turned(
+    part: &TurnPart,
+    stock: &TurnStock,
+    tolerance: f64,
+) -> (f64, Option<PXZ>, Vec<PXZ>) {
     let (face, back) = (part.face_z(), part.back_z());
     let step = stock.step();
     let around = |chain: &[PV], z: f64, min: bool| -> [f64; 2] {
@@ -362,11 +388,5 @@ pub fn simulate_turning(
             left_at = Some([inner, z]);
         }
     }
-    TurnedStock {
-        stock,
-        left,
-        left_at,
-        gouges,
-        rapid_cuts,
-    }
+    (left, left_at, gouges)
 }

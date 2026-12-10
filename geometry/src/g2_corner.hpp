@@ -18,6 +18,7 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
+#include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/shape.hpp"
 
 namespace mitcad::geometry::detail {
@@ -65,12 +66,27 @@ struct G2Corner {
 // planar, an edge that is not straight, convex and concave edges together,
 // a face whose corner is a half turn or wider, a setback the roundings
 // reach past or an edge shorter than it.
-G2Corner g2_corner(const Shape& body, int vertex, const std::vector<CornerLeg>& legs, double setback);
+// `listing` (the corners a fillet sets back, mitcad#3952): the setback as
+// it is worked out or asked, not refused where the roundings reach past it
+// or an edge is shorter than it (a listed setback may then make the corner
+// work); the other refusals stand.
+G2Corner g2_corner(const Shape& body, int vertex, const std::vector<CornerLeg>& legs, double setback,
+                   bool listing = false);
 
 // The setbacks of corners at both ends of an edge brought within 0.9 of
 // it, the worked out ones shortened (not below their least); throws
-// std::invalid_argument in words where they cannot be.
-void share_edges(std::vector<G2Corner>& corners);
+// std::invalid_argument in words where they cannot be, unless not
+// `strict` (mitcad#3952: shared out alike, checked later).
+void share_edges(std::vector<G2Corner>& corners, bool strict = true);
+
+// The setbacks asked for at listed vertices (mitcad#3952) in place of the
+// worked-out ones of those corners, after share_edges (not strict): the
+// other corners keep theirs. Refused in words (std::invalid_argument)
+// where an asked setback is less than the corner's least (its roundings
+// reach past it) or longer than kMostOfEdge of an edge at it, and where
+// the setbacks at both ends of an edge leave less than its rest (today's
+// check of share_edges, for every edge).
+void ask_setbacks(std::vector<G2Corner>& corners, const std::vector<CornerSetback>& asked);
 
 // The body with each corner's notch taken away (convex) or filled (concave):
 // the region between the vertex and the planes across its edges, its new

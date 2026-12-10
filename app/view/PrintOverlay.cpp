@@ -23,8 +23,8 @@
 #include <QPen>
 #include <QPoint>
 #include <QRectF>
+#include <QRect>
 #include <QSizeF>
-#include <QToolTip>
 #include <QtLogging>
 
 #include <AIS_InteractiveContext.hxx>
@@ -63,6 +63,7 @@
 #include "../commands/SymmetryCheck.hpp"
 #include "../commands/ThicknessAnalysis.hpp"
 #include "../framework/LengthUnits.hpp"
+#include "ViewToolTip.hpp"
 
 namespace mitcad {
 namespace {
@@ -967,7 +968,12 @@ bool OcctViewer::deviationToolTip(const QPoint& at, const QPoint& global) {
   const QString tip = tr("Distance %1 (%2)").arg(distance, side);
   // For UI tests: what the hover says.
   qDebug().noquote() << QStringLiteral("Deviation hover: %1").arg(tip);
-  QToolTip::showText(global, tip, this);
+  // Closed once the pointer leaves the point's reach, never in the way of
+  // a click (mitcad#4105).
+  const float* v = m_deviationPlaces.data() + *found * 3;
+  const QPointF point = toWidgetF(gp_Pnt(v[0], v[1], v[2]));
+  showViewToolTip(global, tip, this,
+                  QRectF(point.x() - kReach, point.y() - kReach, 2.0 * kReach, 2.0 * kReach).toAlignedRect());
   return true;
 }
 
@@ -992,7 +998,9 @@ bool OcctViewer::thicknessToolTip(const QPoint& at, const QPoint& global) {
                                              QStringLiteral("%1 mm").arg(QString::number(*wall, 'f', 3))));
   // For UI tests: what the hover says.
   qDebug().noquote() << QStringLiteral("Thickness hover: %1").arg(tip);
-  QToolTip::showText(global, tip, this);
+  // The pointer's own place: a move closes it, the next rest asks for the
+  // face then under it; never in the way of a click (mitcad#4105).
+  showViewToolTip(global, tip, this, QRect());
   return true;
 }
 
@@ -1016,7 +1024,8 @@ bool OcctViewer::symmetryToolTip(const QPoint& at, const QPoint& global) {
   const QString tip = symmetryHoverText(*found);
   // For UI tests: what the hover says.
   qDebug().noquote() << QStringLiteral("Symmetry hover: %1").arg(tip);
-  QToolTip::showText(global, tip, this);
+  // The pointer's own place, as the thickness hover's (mitcad#4105).
+  showViewToolTip(global, tip, this, QRect());
   return true;
 }
 

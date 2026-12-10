@@ -674,7 +674,7 @@ fn bins_stand_on_the_grid_cells_turned_in_quarter_turns_and_taken_cells_are_refu
                "mount": {"at": on(json!([21, 63, 5]))}}),
     );
     assert!(
-        error.contains("the cell (0, 1) of Baseplate:1's grid is taken by Bin 2x1:1"),
+        error.contains("the cell (1, 2) of Baseplate:1's grid is taken by Bin 2x1:1"),
         "{error}"
     );
     let error = refused(
@@ -684,7 +684,7 @@ fn bins_stand_on_the_grid_cells_turned_in_quarter_turns_and_taken_cells_are_refu
     );
     assert!(
         error.contains(
-            "the cells (0, 0) and (1, 0) of Baseplate:1's grid are taken by Bin 1x1:1 and Bin \
+            "the cells (1, 1) and (2, 1) of Baseplate:1's grid are taken by Bin 1x1:1 and Bin \
              2x1:1"
         ),
         "{error}"

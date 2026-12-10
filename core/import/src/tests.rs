@@ -140,3 +140,6 @@ mod ipt_hole_tests;
 mod rib_patch_tests;
 // Holes up to an object: `OneSideToExtentDefinition` (mitcad#3960).
 mod f3d_hole_extent_tests;
+// Offsets of chains with an elliptical arc as sharp derived offsets
+// (mitcad#4014).
+mod ellipse_offset_4014_tests;

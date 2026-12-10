@@ -33,3 +33,9 @@ mod combine_clearance_tests;
 mod kerf_cuts_tests;
 // A Delete Face closed over on the same surfaces says so (mitcad#3795).
 mod delete_face_closed_over_tests;
+// Chamfer's vertex form: corners cut off (mitcad#3943).
+mod vertex_chamfer_3943_tests;
+// Setback distances per corner of a Fillet and a Chamfer (mitcad#3952).
+mod setback_distances_3952_tests;
+// Vertex chamfers among a pattern's features (mitcad#4022).
+mod vertex_chamfer_pattern_4022_tests;

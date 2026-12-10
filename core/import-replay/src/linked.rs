@@ -43,7 +43,9 @@ use mitcad_model::datum::CurveGeometry;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::sketch::EntityKind;
 use mitcad_model::sketch::geometry::{Curve2, Nurbs};
-use mitcad_model::sketch::project::{Projected, entities, project, transform_curve};
+use mitcad_model::sketch::project::{
+    Projected, entities, plane_crossings, project, transform_curve,
+};
 use mitcad_model::sketch::regions::{Region, RegionCurve, regions};
 use mitcad_model::{
     BodyUid, ComponentUid, Curve3, EntityUid, FaceName, OccurrenceUid, SketchFrame, TopoName,
@@ -183,8 +185,15 @@ pub(crate) fn notes(
 ) -> Vec<String> {
     let mut out = Vec::new();
     let relinked = if used { resolved.relinked } else { 0 };
+    // (Not the sections of earlier sketches' curves at lone points,
+    // mitcad#3765: those are points, noted on their own.)
     let made = if used {
-        resolved.projections.len().saturating_sub(relinked)
+        resolved
+            .projections
+            .iter()
+            .filter(|p| p["section"] != json!(true))
+            .count()
+            .saturating_sub(relinked)
     } else {
         0
     };
@@ -2552,7 +2561,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
     /// The curves of the item's component's sketches before the marker
     /// that a linked curve may follow (mitcad#3767, see
-    /// [`resolve_sketch_curves`]), each where its sketch last solved it.
+    /// [`resolve_sketch_curves`]), each where its sketch last solved it;
+    /// also the curves whose crossings with its plane its lone points may
+    /// be (mitcad#3765, see [`resolve_sketch_sections`]).
     pub(crate) fn sketch_curve_sources(&self, frame: &SketchFrame) -> Vec<SketchCurve> {
         let mut out = Vec::new();
         for entry in self.doc.features().take(self.doc.marker()) {
@@ -2582,6 +2593,176 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
         out
     }
+}
+
+/// How far (mm) a point of the sketch may lie from where an earlier
+/// sketch's curve crosses its plane and still be taken for that crossing
+/// ([`resolve_sketch_sections`]).
+const CROSSING: f64 = 1e-6;
+
+/// The points of the sketch that stand alone (no curve of it names them,
+/// not fixed, not reference geometry) and lie where one curve of an earlier
+/// sketch crosses the sketch's plane (mitcad#3765): each curve's such
+/// points made a linked section of it, its points following the fresh
+/// crossings, as `sketch.project` with `"section": true` and the curve as
+/// its `source` makes them. The file draws a revolution's profile on a
+/// plane through the axis and ends its outer line on the point where the
+/// wings' tip arc crosses that plane, its bore's line on the hole circle's
+/// crossing: so the profile follows the wings' radius and the hole. The
+/// file does not mark such points (its points carry no link), so the link
+/// is inferred from where they lie: a curve that crosses the plane is
+/// taken before a line lying in it (whose ends cross it too), and a point
+/// where several of either cross stays as it is. Returns how many points
+/// were made sections.
+pub(crate) fn resolve_sketch_sections(
+    parts: &mut SketchParts,
+    frame: &SketchFrame,
+    sources: &[SketchCurve],
+    resolved: &mut Resolved,
+) -> usize {
+    let lone = lone_points(parts, resolved);
+    if lone.is_empty() || sources.is_empty() {
+        return 0;
+    }
+    let normal = frame.normal();
+    let on_plane = |p: [f64; 3]| {
+        let d = [
+            p[0] - frame.origin[0],
+            p[1] - frame.origin[1],
+            p[2] - frame.origin[2],
+        ];
+        (d[0] * normal[0] + d[1] * normal[1] + d[2] * normal[2]).abs() <= CROSSING
+    };
+    // Each curve's crossings, and whether it lies in the plane.
+    let crossings: Vec<(Vec<[f64; 3]>, bool)> = sources
+        .iter()
+        .map(|s| {
+            let lying = matches!(s.geometry, Curve3::Line { start, end } if on_plane(start) && on_plane(end));
+            (plane_crossings(&s.geometry, frame.origin, normal), lying)
+        })
+        .collect();
+    // Per curve: (its crossing's index, the point's index among the entities).
+    let mut by_source: Vec<Vec<(usize, usize)>> = vec![Vec::new(); sources.len()];
+    for (i, id, at) in lone {
+        let p = frame.point(at);
+        let near = |c: &[f64; 3]| {
+            ((c[0] - p[0]).powi(2) + (c[1] - p[1]).powi(2) + (c[2] - p[2]).powi(2)).sqrt()
+                <= CROSSING
+        };
+        let candidates: Vec<(usize, usize, bool)> = crossings
+            .iter()
+            .enumerate()
+            .filter_map(|(k, (points, lying))| points.iter().position(near).map(|j| (k, j, *lying)))
+            .collect();
+        let across: Vec<&(usize, usize, bool)> = candidates.iter().filter(|c| !c.2).collect();
+        let chosen = match (across.as_slice(), candidates.as_slice()) {
+            ([one], _) => **one,
+            ([], [one]) => *one,
+            _ => {
+                if crate::tracing() && !candidates.is_empty() {
+                    eprintln!(
+                        "import:   point {id} is where {} curves of earlier sketches cross the plane: kept",
+                        candidates.len()
+                    );
+                }
+                continue;
+            }
+        };
+        by_source[chosen.0].push((chosen.1, i));
+    }
+    let mut count = 0;
+    for (k, mut points) in by_source.into_iter().enumerate() {
+        if points.is_empty() {
+            continue;
+        }
+        // In the curve's order, one point per crossing.
+        points.sort();
+        points.dedup_by_key(|(j, _)| *j);
+        let source = &sources[k];
+        let mut ids = Vec::new();
+        for (_, i) in &points {
+            let e = &mut parts.entities[*i];
+            e["fixed"] = json!(true);
+            e["reference"] = json!(true);
+            if let Some(id) = e["id"].as_str() {
+                ids.push(id.to_owned());
+            }
+        }
+        if crate::tracing() {
+            eprintln!(
+                "import:   points {ids:?} are where {}/{} crosses the plane",
+                source.sketch,
+                source.curve.curve_name()
+            );
+        }
+        count += ids.len();
+        resolved.projections.push(json!({
+            "source": {"sketch": source.sketch.to_string(), "curve": source.curve.curve_name()},
+            "entities": ids,
+            "section": true,
+            "by_geometry": true,
+        }));
+    }
+    count
+}
+
+/// The points of the sketch that stand alone: no curve of it and no
+/// projection made yet (`resolved`) names them, not fixed, not reference
+/// geometry; each with its index among the entities, its id and where it
+/// is (sketch mm). The points [`resolve_sketch_sections`] may make
+/// sections, asked first so that a sketch without them does not gather the
+/// earlier sketches' curves.
+pub(crate) fn lone_points(
+    parts: &SketchParts,
+    resolved: &Resolved,
+) -> Vec<(usize, String, [f64; 2])> {
+    // The points the sketch's curves name, and those projections hold.
+    let mut named: Vec<String> = Vec::new();
+    for e in &parts.entities {
+        if e["type"] == "point" {
+            continue;
+        }
+        for (key, value) in e.as_object().into_iter().flatten() {
+            if key == "id" || key == "type" {
+                continue;
+            }
+            match value {
+                Value::String(s) => named.push(s.clone()),
+                Value::Array(items) => {
+                    named.extend(items.iter().filter_map(Value::as_str).map(str::to_owned));
+                }
+                _ => {}
+            }
+        }
+    }
+    named.extend(
+        resolved
+            .projections
+            .iter()
+            .flat_map(|p| p["entities"].as_array().into_iter().flatten())
+            .filter_map(Value::as_str)
+            .map(str::to_owned),
+    );
+    let mut out = Vec::new();
+    for (i, e) in parts.entities.iter().enumerate() {
+        if e["type"] != "point" || e["fixed"] == json!(true) || e["reference"] == json!(true) {
+            continue;
+        }
+        let Some(id) = e["id"].as_str() else {
+            continue;
+        };
+        if named.iter().any(|n| n == id) {
+            continue;
+        }
+        let Some(at) = e["at"]
+            .as_array()
+            .and_then(|a| Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?]))
+        else {
+            continue;
+        };
+        out.push((i, id.to_owned(), at));
+    }
+    out
 }
 
 /// A curve of an earlier sketch a linked curve may follow (mitcad#3767):
@@ -3146,6 +3327,191 @@ mod tests {
             vec![json!({"source": "E3", "body": "F1.b0", "entities": ["p1", "p2", "c3"]})]
         );
         assert_eq!(p.entities[1]["at"], json!([10.0, 0.0083]));
+    }
+
+    /// A linked line of a sketch on a vertical plane that lies where a line
+    /// of an earlier sketch on the ground plane projects (mitcad#3765: a
+    /// revolution's profile linked to the radius line of the wings' sketch)
+    /// becomes a linked projection of that line, following it by geometry;
+    /// drawn the other way round, its ends are swapped. Where two earlier
+    /// lines project there it stays fixed.
+    #[test]
+    fn a_linked_line_on_an_earlier_sketch_s_line_becomes_its_projection() {
+        let frame = SketchFrame {
+            origin: [0.0, 0.0, 0.0],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis: [0.0, 0.0, 1.0],
+        };
+        let sketch_parts = |start: &str, end: &str| {
+            let mut p = parts(vec![
+                json!({"id": "p1", "type": "point", "at": [0.0, 0.0], "reference": true}),
+                json!({"id": "p2", "type": "point", "at": [-19.887, 0.0], "reference": true}),
+                json!({"id": "c3", "type": "line", "start": start, "end": end, "reference": true}),
+                json!({"id": "c4", "type": "line", "start": "p1", "end": "p2"}),
+            ]);
+            p.linked = 1;
+            p
+        };
+        let line = |sketch: u64, curve: u32, start: [f64; 3], end: [f64; 3]| {
+            SketchCurve::new(
+                mitcad_model::FeatureUid(sketch),
+                EntityUid(curve),
+                true,
+                Curve3::Line { start, end },
+                &frame,
+            )
+        };
+        let radius = line(1, 7, [0.0, 0.0, 0.0], [-19.887, 0.0, 0.0]);
+        let elsewhere = line(1, 8, [0.0, 5.0, 0.0], [10.0, 5.0, 0.0]);
+        let sources = vec![elsewhere.clone(), radius.clone()];
+        let expected = json!({"source": {"sketch": "F1", "curve": "c7"},
+                              "entities": ["p1", "p2", "c3"], "by_geometry": true});
+
+        let mut p = sketch_parts("p1", "p2");
+        let mut r = Resolved::default();
+        assert_eq!(resolve_sketch_curves(&mut p, &frame, &sources, &mut r), 1);
+        assert_eq!(r.projections, vec![expected.clone()]);
+
+        let mut p = sketch_parts("p2", "p1");
+        let mut r = Resolved::default();
+        assert_eq!(resolve_sketch_curves(&mut p, &frame, &sources, &mut r), 1);
+        assert_eq!(r.projections, vec![expected]);
+        assert_eq!(
+            (&p.entities[2]["start"], &p.entities[2]["end"]),
+            (&json!("p1"), &json!("p2"))
+        );
+
+        // The same line in a later sketch too: which one the file follows
+        // is not known.
+        let twice = vec![radius, line(2, 3, [0.0, 0.0, 0.0], [-19.887, 0.0, 0.0])];
+        let mut p = sketch_parts("p1", "p2");
+        let mut r = Resolved::default();
+        assert_eq!(resolve_sketch_curves(&mut p, &frame, &twice, &mut r), 0);
+        assert!(r.projections.is_empty());
+        // Nor a line that no earlier line lies on.
+        let mut p = sketch_parts("p1", "p2");
+        let mut r = Resolved::default();
+        assert_eq!(
+            resolve_sketch_curves(&mut p, &frame, &[elsewhere], &mut r),
+            0
+        );
+    }
+
+    /// Lone points of a sketch on a vertical plane through the axis where
+    /// curves of an earlier sketch on the ground plane cross it
+    /// (mitcad#3765: a revolution's profile ending on the wings' tip arc
+    /// and the hole circle) become linked sections of those curves: the tip
+    /// arc's crossing rather than the end of a line lying in the plane
+    /// there, both crossings of the hole circle in one record; a point
+    /// where two lines cross stays as it is, and so does a point a curve of
+    /// the sketch names.
+    #[test]
+    fn lone_points_where_earlier_curves_cross_the_plane_become_their_sections() {
+        let frame = SketchFrame {
+            origin: [0.0, 0.0, 0.0],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis: [0.0, 0.0, 1.0],
+        };
+        let point = |id: &str, x: f64| json!({"id": id, "type": "point", "at": [x, 0.0]});
+        let mut p = parts(vec![
+            point("p1", -19.887),
+            point("p2", -4.115),
+            point("p3", 4.115),
+            point("p4", -7.3785),
+            point("p5", 0.0),
+            point("p7", 4.115),
+            json!({"id": "p8", "type": "point", "at": [4.115, 3.0]}),
+            json!({"id": "c9", "type": "line", "start": "p7", "end": "p8"}),
+        ]);
+        p.linked = 0;
+        let source = |curve: u32, geometry: Curve3| {
+            SketchCurve::new(
+                mitcad_model::FeatureUid(1),
+                EntityUid(curve),
+                true,
+                geometry,
+                &frame,
+            )
+        };
+        let circle =
+            |center: [f64; 3], radius: f64, start: f64, end: f64, closed: bool| Curve3::Conic {
+                center,
+                normal: [0.0, 0.0, 1.0],
+                x_axis: [1.0, 0.0, 0.0],
+                major: radius,
+                minor: radius,
+                start,
+                end,
+                closed,
+            };
+        let pi = std::f64::consts::PI;
+        let tip = 19.887 - 3.217;
+        let sources = vec![
+            source(
+                10,
+                circle([-tip, 0.0, 0.0], 3.217, 0.8 * pi, 1.2 * pi, false),
+            ),
+            source(
+                11,
+                circle([0.0, 0.0, 0.0], 4.115, 0.3, 0.3 + 2.0 * pi, true),
+            ),
+            source(
+                12,
+                Curve3::Line {
+                    start: [-7.3785, 0.0, 0.0],
+                    end: [-5.0, 3.0, 0.0],
+                },
+            ),
+            source(
+                13,
+                Curve3::Line {
+                    start: [-7.3785, 0.0, 0.0],
+                    end: [-5.0, -3.0, 0.0],
+                },
+            ),
+            source(
+                14,
+                Curve3::Line {
+                    start: [0.0, 0.0, 0.0],
+                    end: [-19.887, 0.0, 0.0],
+                },
+            ),
+        ];
+        let mut r = Resolved::default();
+        assert_eq!(resolve_sketch_sections(&mut p, &frame, &sources, &mut r), 4);
+        let records: Vec<(String, Vec<String>)> = r
+            .projections
+            .iter()
+            .map(|record| {
+                assert_eq!(record["section"], json!(true));
+                assert_eq!(record["by_geometry"], json!(true));
+                assert_eq!(record["source"]["sketch"], json!("F1"));
+                let mut ids: Vec<String> =
+                    serde_json::from_value(record["entities"].clone()).unwrap();
+                ids.sort();
+                (record["source"]["curve"].as_str().unwrap().to_owned(), ids)
+            })
+            .collect();
+        let owned = |curve: &str, ids: &[&str]| {
+            (
+                curve.to_owned(),
+                ids.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(
+            records,
+            vec![
+                owned("c10", &["p1"]),
+                owned("c11", &["p2", "p3"]),
+                owned("c14", &["p5"])
+            ]
+        );
+        assert_eq!(
+            (&p.entities[0]["fixed"], &p.entities[0]["reference"]),
+            (&json!(true), &json!(true))
+        );
+        assert!(p.entities[3]["fixed"].is_null());
+        assert!(p.entities[5]["fixed"].is_null());
     }
 
     #[test]

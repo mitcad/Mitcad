@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The new design of tools/ui-joint-holder-linked-test.sh (mitcad#4005), run in the folder of Switch.mitcad (tools/ui-scripts/joint-holder-linked-switch.json): Switch.mitcad linked whole at the origin as Switch:1, rigid (its design has no joints), the root active."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "insert_component", "path": "Switch.mitcad", "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]},
+  {"cmd": "activate_component", "component": "C0"},
+  {"expect": {"bodies": 5, "world_volume": 14000}}
+]

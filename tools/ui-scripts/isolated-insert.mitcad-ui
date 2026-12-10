@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# Content added while Isolate is on (mitcad#4050, Cloud #1527), the shared
+# input script of tools/ui-isolated-insert-test.sh (Linux),
+# tools/ui-windows-isolated-insert-test.ps1 (Windows) and
+# tools/ui-macos-isolated-insert-test.sh (macOS), on the design
+# tools/ui-scripts/hidden-parent-insert.json makes: Fairlead:1 (O1) in the
+# root with Body1, Post:1 (O2) in Fairlead, the root active. The download
+# (MITCAD_TEST_WEB_FILE) is PB300_mount.step, a 10 mm box
+# (tools/ui-scripts/isolated-insert-part.json).
+#   1. Fairlead:1 isolated from its row (Browser › Isolate), the root
+#      active.
+#   2. Component from Web brings the download in (its test command, the
+#      same insert without the web browser): a new component of the root,
+#      PB300_mount:1 (O3), outside the isolation; it joins the isolation in
+#      the insert's undo step, said in the status bar and logged.
+#   3. OK in the Move/Copy it starts: the note is said again as Move
+#      closes, the new component's body is drawn, and its row is never
+#      left out by the isolation.
+#   4. Undo of the Move and of the insert: the isolation as it was.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-ever '^Browser Root/Fairlead:1 at ' 30
+
+# --- 1. Fairlead:1 isolated, the root active.
+mark
+context-menu-logged '^Browser Root/Fairlead:1 at ' 'Isolate'
+wait-log '^Isolated ' 20
+wait-idle
+capture-undo-depth baseline
+
+# --- 2. The download comes in as a new component of the root.
+mark
+command test.component_web_file
+wait-log '^Isolation joined: PB300_mount:1 [(]by create_component[)]$' 60
+wait-log 'PB300_mount:1 was outside the isolation; added to it so the new component can be seen[.]' 20
+wait-log '^Component from Web: inserted PB300_mount[.]step as component ' 60
+wait-log '^Command Move/Copy started' 30
+wait-idle 60
+expect-undo-depth ${baseline} 1
+
+# --- 3. OK in Move/Copy.
+type-in '^Panel Move/Copy input tx at ' '40 mm'
+wait-log '^Preview Move/Copy: ok' 60
+wait-idle 60
+mark
+key Return
+wait-log '^Moved 1 components [(]' 60
+wait-log 'PB300_mount:1 was outside the isolation; added to it so the new component can be seen[.]' 20
+wait-idle 60
+expect-shown-body F2.b0 O3 1000
+expect-undo-depth ${baseline} 2
+
+# --- 4. Undo takes the Move and then the insert with its isolation back.
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-never '^Browser eye Root/PB300_mount:1: isolated out$|Recompute failed|OCCT view event failed|TestDriver: FAIL'

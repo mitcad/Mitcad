@@ -1,0 +1,54 @@
+{
+  "format": "solidcraft/63",
+  "name": "Format 63 snap points",
+  "units": "mm",
+  "params": [],
+  "features": [
+    {
+      "id": 1, "name": "Block", "type": "box", "body_names": ["Block"],
+      "param_names": ["d1", "d2", "d3"],
+      "corner": [0, 0, 0], "length": "40", "width": "20", "height": "10",
+      "operation": "new_body"
+    },
+    {
+      "id": 2, "name": "Hole", "type": "hole",
+      "position": [20.0, 10.0, 10.0], "direction": [0.0, 0.0, -1.0],
+      "diameter": "6", "hole": {"type": "simple"}
+    },
+    {
+      "id": 3, "name": "Sketch1", "type": "sketch",
+      "plane": {"type": "origin", "name": "XY"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "c1.center", "pos": [20.0, 30.0], "fixed": true}
+        ],
+        "curves": [
+          {"id": "c1", "type": "circle", "c": 1, "r": 2.0}
+        ]
+      }
+    },
+    {
+      "id": 4, "name": "Plane1", "type": "construction_plane",
+      "plane": {
+        "type": "three_points",
+        "a": {"type": "snap", "kind": "centre", "of": {"type": "edge", "at": [23.0, 10.0, 0.0]},
+              "at": [20.0, 10.0, 0.0]},
+        "b": {"type": "snap", "kind": "centre", "of": {"type": "face", "at": [35.0, 15.0, 10.0]},
+              "at": [20.0, 10.0, 10.0]},
+        "c": {"type": "snap", "kind": "centre",
+              "of": {"type": "sketch_curve", "sketch": 3, "curve": "c1"}, "at": [20.0, 30.0, 0.0]}
+      }
+    },
+    {
+      "id": 5, "name": "Hole2", "type": "hole",
+      "position": [8.0, 5.0, 10.0], "direction": [0.0, 0.0, -1.0],
+      "diameter": "4", "hole": {"type": "simple"}
+    },
+    {
+      "id": 6, "name": "Mirror1", "type": "mirror", "features": [5],
+      "plane": {"type": "construction", "feature": 4}
+    }
+  ],
+  "next_id": 7
+}

@@ -52,6 +52,8 @@ pub fn edited_meshes<P>(def: &super::FeatureDef<P>) -> Vec<BodyUid> {
         F::MeshRemove(d) => vec![d.body],
         F::MeshSegment(d) => vec![d.body],
         F::MeshFitSurface(d) => vec![d.body],
+        // Print Regions, of a mesh or a solid body (mitcad#3837).
+        F::PrintRegions(d) => vec![d.body],
         // Smooth, Combine, Offset and Shell, Align, Plane Cut (mitcad#2515).
         other => super::mesh_shape_tools::edited_meshes(other),
     }

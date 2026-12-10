@@ -107,8 +107,8 @@ pub use reorient::ReorientReport;
 // Mount frames of any part and placing a part by one (mitcad#525).
 mod mounts;
 pub use mounts::{
-    FrameAt, GridPlace, Inserted, MountAt, MountFrame, MountInput, MountOptions, MountPlan,
-    MountPreview, MountSource,
+    EdgePlace, FrameAt, GridPlace, GridZones, Inserted, MountAt, MountFrame, MountInput,
+    MountOptions, MountPlan, MountPreview, MountSource,
 };
 // Materials as objects, component default materials (mitcad#640).
 mod materials;
@@ -746,6 +746,10 @@ impl DocState {
                 "Tear is no longer available for new bend reliefs. Choose Rectangular or Round.",
             ));
         }
+        // A mount frame's system given as a text of the parameters
+        // (`"system": "System"`) follows them (mitcad#3997).
+        let settled = crate::features::joint::settle_mount_texts(def, &self.parameters);
+        let def = settled.as_ref().unwrap_or(def);
         let mut old_slots = HashMap::new();
         if let Some(old) = old {
             let _ = old.map_params(&mut |slot, id: &ParamId| {
@@ -1538,6 +1542,8 @@ impl DocState {
         self.insert_resolved(entry)?;
         // A Panelize's panels: materials, components (mitcad#2005).
         self.sync_panels(uid, None)?;
+        // A Print Regions' colours as appearances (mitcad#3837).
+        self.sync_print_region_looks(uid);
         Ok(Added {
             uid,
             name,
@@ -1692,6 +1698,20 @@ impl DocState {
                 def.type_name()
             )));
         }
+        // A chamfer keeps its form (mitcad#3943): edge sets or vertices.
+        if let (FeatureDef::Chamfer(before), FeatureDef::Chamfer(after)) = (&old.def, def)
+            && before.vertices.is_empty() != after.vertices.is_empty()
+        {
+            let (was, would) = if before.vertices.is_empty() {
+                ("edge", "vertex")
+            } else {
+                ("vertex", "edge")
+            };
+            return Err(invalid(format!(
+                "a chamfer keeps its type: an edit cannot make the {was} chamfer {} a {would} chamfer",
+                old.name
+            )));
+        }
         let (def, created, kept) = self.resolve(def, uid, &old.name, Some(&old.def))?;
         let entry = FeatureEntry {
             def,
@@ -1723,6 +1743,8 @@ impl DocState {
         self.sync_made_component(uid)?;
         // A Panelize's panels: materials, components (mitcad#2005).
         self.sync_panels(uid, Some(&old.def))?;
+        // A Print Regions' colours as appearances (mitcad#3837).
+        self.sync_print_region_looks(uid);
         self.release_params(uid);
         Ok((created, kept))
     }
@@ -2048,6 +2070,10 @@ pub struct PreviewReport {
     /// Where a flange's sizes are drawn while its panel is open
     /// (mitcad#3717): its Angle, Length, offsets and relief.
     pub flange_sizes: Option<crate::features::sheet_folded::FlangeSizes>,
+    /// The corners a Fillet or Chamfer sets back with their worked-out
+    /// setbacks (mitcad#3952), also when it failed: its panel starts a
+    /// listed corner's distance at them.
+    pub setback_corners: Option<Vec<crate::kernel::CornerSetback>>,
     pub anchor: Option<crate::features::point_pattern::PatternAnchor>,
     /// Where a sweep's profile lies on its path (mitcad#795).
     pub sweep_place: Option<crate::features::sweep::SweepPlace>,
@@ -6316,6 +6342,10 @@ impl<K: Kernel> Document<K> {
                 .result(uid)
                 .and_then(|r| r.output.as_ref())
                 .and_then(|o| o.flange_sizes.clone()),
+            setback_corners: result
+                .result(uid)
+                .and_then(|r| r.output.as_ref())
+                .and_then(|o| o.setback_corners.clone()),
             anchor: result
                 .result(uid)
                 .and_then(|r| r.output.as_ref())
@@ -6743,7 +6773,7 @@ mod occurrence_folders;
 mod occurrence_order;
 // Linked parts of a design (mitcad#2130).
 mod link_parts;
-pub use link_parts::{LinkPartNode, LinkPartsInput, LinkPartsSet, LinkPartsTree};
+pub use link_parts::{LinkPartNode, LinkPartRow, LinkPartsInput, LinkPartsSet, LinkPartsTree};
 // Explode Text: a text as plain sketch curves, later features' names of its
 // pieces rewritten to them (mitcad#2163).
 mod sketch_explode_text;
@@ -6844,6 +6874,7 @@ pub use analyses::approach_json;
 mod replace_component;
 pub use replace_component::{
     ReplaceMatch, ReplaceOptions, ReplaceWith, ReplacedComponent, ReplacedReference,
+    is_import_replacement_path,
 };
 // Interference checks kept in the document (mitcad#2664).
 pub use analyses::{InterferenceAnalysis, InterferenceBody};
@@ -7082,3 +7113,16 @@ pub use symmetry_analysis::{
     DEFAULT_SYMMETRY_TOLERANCE, MIN_SYMMETRY_TOLERANCE, SymmetryAnalysis, SymmetryPlane,
     SymmetryPlaneMode, check_symmetry_tolerance,
 };
+
+// Print Regions' colours as appearances of the bodies it makes
+// (mitcad#3837).
+mod print_region_looks;
+
+// Clone Body and a body's own timeline (mitcad#3834).
+mod body_clone;
+pub use body_clone::{BodyTimeline, ClonedBody};
+
+// What the component that holds a joint's picks allows: a linked holder,
+// Flexible placements between it and the active component (mitcad#4005).
+mod joint_holder_reach;
+pub use joint_holder_reach::{FlexRoute, HolderReach, linked_owner};

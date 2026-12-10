@@ -1,0 +1,13 @@
+{
+  "comment": "Worked out by hand (mitcad#3967). Block 40 x 20 x 10 (8000) with a hole of 6 through it at (20, 10) (pi 9 10 = 282.743339). Plane1 runs through three snap points: the centre of the hole's bottom edge (20, 10, 0), the centre of the block's top face, the hole's edge there (20, 10, 10), and the centre of a sketch circle at (20, 30, 0): the plane x = 20. Hole2, of 4 through at (8, 5), mirrored about Plane1 to (32, 5): 2 pi 4 10 = 251.327412. All six features parametric: the plane is the snapped edges and the sketch's centre point, not fixed points. 8000 - 534.070751 = 7465.929249.",
+  "body_count": 1,
+  "total": {"volume_mm3": 7465.929249},
+  "bbox": {"min": [0, 0, 0], "max": [40, 20, 10]},
+  "bodies": [
+    {"name": "Block", "volume_mm3": 7465.929249, "bbox": {"min": [0, 0, 0], "max": [40, 20, 10]}}
+  ],
+  "timeline": [{"name": "Block"}, {"name": "Hole"}, {"name": "Sketch1"}, {"name": "Plane1"},
+               {"name": "Hole2"}, {"name": "Mirror1"}],
+  "valid": true,
+  "parametric": 6
+}

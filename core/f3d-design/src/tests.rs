@@ -4077,6 +4077,130 @@ fn extrusion_of_class_version_6_starting_on_a_face() {
     assert_eq!(one["entity"]["_f3d"]["object_id"], 752);
 }
 
+/// A thin extrusion up to a face whose profile slot (role 65) names a
+/// sketch curve instead of a profile (mitcad#3765: the circle a ring's
+/// wall follows): the curve comes as a `PathEntity` profile item, by its
+/// sketch and id.
+#[test]
+fn extrusion_of_a_sketch_curve() {
+    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
+    const SLOT_KEY: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
+    let mut d = sample();
+    for (g, v) in [
+        (BODY_INPUT, 1),
+        (FACE_REF, 1),
+        (RECIPE, 1),
+        (SLOT_KEY, 1),
+        (SKETCH_CURVE_ID, 0),
+        (SKETCH_POINT_ID, 0),
+    ] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| ![3, 50, 51, 52].contains(&o.0));
+    d.obj(
+        3,
+        TIMELINE,
+        cat(&[&[0, 0], &r(1), &u32b(3), &r(10), &r(20), &r(700)]),
+    );
+    // The sketch's line with the ids the input names it by.
+    let tag =
+        |key: &str, v: u64| cat(&[&s8(key), &s8("IntrinsicMetaTypeuint64"), &v.to_le_bytes()]);
+    for (id, x, t) in [(50, 0.0, 7), (51, 2.0, 8)] {
+        d.obj(
+            id,
+            SKETCH_POINT,
+            cat(&[
+                &[0, 1],
+                &u32b(1),
+                &tag("pt_tag", t),
+                &r(53),
+                &[0, 0, 0, 0, 1, 0, 1, 0],
+                &f64s(&[x, 0.0, 0.0]),
+                &r(40),
+            ]),
+        );
+    }
+    d.obj(
+        52,
+        SKETCH_LINE,
+        cat(&[
+            &[0, 1],
+            &u32b(2),
+            &tag("crv_primary_id", 103),
+            &tag("crv_secondary_id", 0),
+            &f64s(&[0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0]),
+            &r(51),
+            &r(50),
+            &r(40),
+        ]),
+    );
+    d.obj(
+        700,
+        EXTRUDE,
+        cat(&[
+            &[0, 0],
+            &[0, 0, 0],
+            &u32b(2),
+            &u32b(1),
+            &u32b(1),
+            &[1, 1],
+            &u32b(1),
+            &f64s(&[0.0, 0.0, 1.0]),
+            &[0, 0],
+            &r(730),
+            &r(740),
+            &r(741),
+            &tail(7, "Extrude", 2, "", [0, 0, 0], 701),
+        ]),
+    );
+    d.obj(701, HEALTH, vec![0, 0]);
+    d.obj(730, PARAMETER_HOLDER, cat(&[&[1], &u32b(1), &r(700), &[0]]));
+    let p = parameter(5, Some(730), "0 mm", "Side1Offset", "", "mm", "d5", 0.0);
+    d.obj(731, PARAMETER, p);
+    for (slot, input, key, role) in [(740, 750, 760, 17), (741, 112, 761, 65)] {
+        d.obj(
+            slot,
+            BODY_INPUT,
+            cat(&[
+                &[0, 0],
+                &u32b(1),
+                &r(input),
+                &[0; 6],
+                &r(key),
+                &u32b(0),
+                &u32b(role),
+                &[0; 4],
+            ]),
+        );
+        d.obj(key, SLOT_KEY, vec![0, 0]);
+    }
+    d.obj(750, FACE_REF, cat(&[&[0, 0], &r(751)]));
+    d.obj(751, RECIPE, face_recipe("9", &[5]));
+    d.obj(112, ENTITY_REF, cat(&[&[0, 0], &r(113)]));
+    d.obj(
+        113,
+        SKETCH_CURVE_ID,
+        cat(&[
+            &[0, 0],
+            &0u64.to_le_bytes(),
+            &40u64.to_le_bytes(),
+            &103u64.to_le_bytes(),
+        ]),
+    );
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let item = &v["timeline"]["items"][2];
+    assert_eq!(item["_f3d"]["extrude"]["slot_roles"], json!([17, 65]));
+    let curve = json!({"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Sketch1",
+                       "sketch_timeline_index": 0, "id": "c0"});
+    assert_eq!(
+        item["detail"]["profile"],
+        json!([{"_type": "PathEntity", "entity": curve}]),
+        "{item}"
+    );
+    assert_eq!(item["detail"]["extentOne"]["entity"]["kind"], "face");
+}
+
 /// A recipe naming entities by `(tag, ops)` names, one name each.
 fn recipe(kind: &str, entities: &[(&str, i32)], second: &[(&str, i32)]) -> Vec<u8> {
     let list = |es: &[(&str, i32)]| {
@@ -5906,6 +6030,188 @@ fn a_pattern_copys_placements_are_the_copys() {
         placements(85),
         json!([{"index": 3, "object_id": 140, "transform": rows(&copy)}])
     );
+}
+
+/// The moves of an occurrence of an inserted design that only the objects
+/// of the paths on inside it record (mitcad#3964): each object carries the
+/// inserted design's list (`03 | u32 n | n × u32`, the occurrence's number
+/// then the levels inside) 15 bytes before the component. After an item
+/// the occurrence's own object has no step for, every path inside that
+/// moves moving it alike, the occurrence is placed so; a captured position
+/// (moving one part inside) and a disagreeing item place it nowhere new. A
+/// pattern's copy is where the paths inside it put it, as the levels
+/// inside place them in the occurrence it copies (by those of its paths
+/// that move, where some do); a path inside starting at the occurrence's
+/// stored transform is still not its own.
+#[test]
+fn moves_only_the_paths_inside_an_occurrence_record_place_it() {
+    let mut d = sample();
+    for (g, v) in [
+        (OCCURRENCE_PLACEMENTS, 4),
+        (OCCURRENCE_ITEM, 2),
+        (OCCURRENCE_REF, 0),
+        (RECTANGULAR_OCCURRENCE_PATTERN, 1),
+        (GEOMETRIC_RELATIONSHIP, 1),
+        (SNAPSHOT, 6),
+    ] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(
+        3,
+        TIMELINE,
+        cat(&[
+            &[0, 0],
+            &r(1),
+            &u32b(6),
+            &r(10),
+            &r(20),
+            &r(100),
+            &r(120),
+            &r(125),
+            &r(140),
+        ]),
+    );
+    // The insert made occurrence 80 (Pin, at x = 10 cm); two relationships
+    // follow, then a pattern copying 80 to 85. A captured position (130)
+    // moved one part inside.
+    d.obj(
+        100,
+        OCCURRENCE_ITEM,
+        cat(&[&[0, 0], &r(101), &tail(-1, "", 1, "", [0, 0, 0], 102)]),
+    );
+    d.obj(101, OCCURRENCE_REF, cat(&[&[0, 0], &r(80), &r(100)]));
+    d.obj(102, HEALTH, vec![0, 0]);
+    for (id, health) in [(120, 121), (125, 126)] {
+        d.obj(
+            id,
+            GEOMETRIC_RELATIONSHIP,
+            cat(&[
+                &[0, 0],
+                &tail(-1, "GeometricRelationship", 1, "", [0, 0, 0], health),
+            ]),
+        );
+        d.obj(health, HEALTH, vec![0, 0]);
+    }
+    d.obj(130, SNAPSHOT, vec![0, 0]);
+    d.obj(
+        140,
+        RECTANGULAR_OCCURRENCE_PATTERN,
+        cat(&[
+            &[0, 0],
+            &r(141),
+            &tail(-1, "R-Pattern", 1, "", [0, 0, 0], 142),
+        ]),
+    );
+    d.obj(141, OCCURRENCE_REF, cat(&[&[0, 0], &r(80), &r(140)]));
+    d.obj(142, HEALTH, vec![0, 0]);
+    type M = [f64; 16];
+    let mul = |a: &M, b: &M| {
+        let mut out = [0.0; 16];
+        for (k, x) in out.iter_mut().enumerate() {
+            let (r, c) = (k / 4, k % 4);
+            *x = (0..4).map(|j| a[4 * r + j] * b[4 * j + c]).sum();
+        }
+        out
+    };
+    let at = |x: f64, y: f64| -> M {
+        [
+            1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, y, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ]
+    };
+    let own = at(10.0, 0.0);
+    // Two parts inside: 5 cm along y turned a quarter about z, and 2 cm
+    // along x; a sub-assembly level at the identity.
+    let one: M = [
+        0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 5.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+    let two = at(2.0, 0.0);
+    // The first relationship turns the occurrence a quarter about x and
+    // moves it; the second moves the parts apart (no one motion).
+    let turned: M = [
+        1.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 2.0, 0.0, 1.0, 0.0, 3.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+    let (a1, a2) = (mul(&own, &one), mul(&own, &two));
+    let (b1, b2) = (mul(&turned, &a1), mul(&turned, &a2));
+    let (c1, c2) = (mul(&at(0.0, 1.0), &b1), mul(&at(0.0, 2.0), &b2));
+    // The copy: occurrence 85 of Pin, stored 20 cm along y (where the
+    // pattern copied the stored transform), its parts at x = 30 cm.
+    let (copy_stored, copy) = (at(10.0, 20.0), at(30.0, 20.0));
+    d.obj(
+        85,
+        OCCURRENCE,
+        cat(&[&[0, 0], &r(5), &[0], &f64s(&copy_stored), &u32b(0), &r(86)]),
+    );
+    d.obj(86, OCCURRENCE_CONTAINER, cat(&[&[0, 0], &r(85), &r(2)]));
+    let listed = |numbers: &[u32], steps: &[(u64, M)]| {
+        let mut v = cat(&[&[0, 0], &[3], &u32b(numbers.len() as u32)]);
+        for n in numbers {
+            v.extend(u32b(*n));
+        }
+        v.extend([0; 15]);
+        v.extend(r(2));
+        v.extend(u32b(steps.len() as u32));
+        for (item, m) in steps {
+            v.extend(cat(&[&[1, 0], &r(*item), &[0], &f64s(m)]));
+        }
+        v
+    };
+    for (id, data) in [
+        // A path inside read before the occurrence's own.
+        (
+            93,
+            listed(
+                &[7, 1],
+                &[(100, a1), (120, b1), (130, at(50.0, 0.0)), (125, c1)],
+            ),
+        ),
+        (94, listed(&[7], &[(100, own)])),
+        (95, listed(&[7, 2], &[(100, a2), (120, b2), (125, c2)])),
+        (96, listed(&[7, 3], &[(100, own)])),
+        (97, listed(&[9], &[(140, copy_stored)])),
+        (98, listed(&[9, 1], &[(140, mul(&copy, &one))])),
+        (99, listed(&[9, 2], &[(140, mul(&copy, &two))])),
+        // The sub-assembly level, which 80's moves never reached, is
+        // where the pattern copied the stored transform: no say.
+        (92, listed(&[9, 3], &[(140, copy_stored)])),
+    ] {
+        d.obj(id, OCCURRENCE_PLACEMENTS, data);
+    }
+    let (m, b) = d.streams();
+    let design = Design::parse(&m, b).unwrap();
+    let v = serde_json::to_value(design.dump("assembly.f3d", "Design1")).unwrap();
+    let placements = |id: u64| -> Vec<(i64, M)> {
+        let node = v["occurrences"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["_f3d"]["object_id"] == id)
+            .unwrap_or_else(|| panic!("occurrence {id}"))
+            .clone();
+        node["_f3d"]["placements"]
+            .as_array()
+            .unwrap_or_else(|| panic!("placements of {id}"))
+            .iter()
+            .map(|s| {
+                let mut m = [0.0; 16];
+                for (k, x) in m.iter_mut().enumerate() {
+                    *x = s["transform"][k / 4][k % 4].as_f64().unwrap();
+                }
+                (s["index"].as_i64().unwrap(), m)
+            })
+            .collect()
+    };
+    let near = |a: &[(i64, M)], b: &[(i64, M)]| {
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(x, y)| {
+                x.0 == y.0 && x.1.iter().zip(&y.1).all(|(p, q)| (p - q).abs() < 1e-12)
+            })
+    };
+    let got = placements(80);
+    let want = [(2, own), (3, mul(&turned, &own))];
+    assert!(near(&got, &want), "occurrence 80: {got:?}");
+    let got = placements(85);
+    assert!(near(&got, &[(5, copy)]), "the copy: {got:?}");
 }
 
 /// An input slot's role key carries the placement of the occurrence the

@@ -54,12 +54,12 @@ use mitcad_model::assembly::Assembly;
 use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{BomStructure, Document, PartsListRow};
-use mitcad_model_drawing::Units;
 use mitcad_model_drawing::annotate::ViewAnnotation;
 use mitcad_model_drawing::internal::hole_text;
 use mitcad_model_drawing::tables::{
     Levels, TAG_TEXT, TableData, TableOrigin, TableSettings, TagStyle, compare_cells, header,
 };
+use mitcad_model_drawing::{DecimalSeparator, Units};
 
 /// A table's settings as `add_drawing_annotation` and
 /// `edit_drawing_annotation` take them: what is given changes; `null`
@@ -626,7 +626,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                 .get(index)
                 .map(|(part, _)| purchased_cell(part, column, quantity))
                 .unwrap_or_default(),
-            _ => self.parts_cell(key, column, quantity, &list),
+            _ => self.parts_cell(key, column, quantity, &list, view.separator),
         };
         let mut columns = settings.shown_columns(false);
         let shown = columns.len();
@@ -755,19 +755,28 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
 /// the model.
 trait DrawingTablesLocal<K: Kernel> {
     /// A parts list's cell: its own columns, or a property of the
-    /// component (none of a body's).
+    /// component (none of a body's). Its numbers worked out (a mass, a
+    /// material's property) with the drawing's decimal `separator`
+    /// (mitcad#4118); its texts as typed.
     fn parts_cell(
         &self,
         key: RowKey,
         column: &str,
         quantity: usize,
         list: &[PartsListRow],
+        separator: DecimalSeparator,
     ) -> String;
 
     /// A parts list's cell of a material's property (mitcad#1213: its key or
     /// name, `density`), in the design's units, temperatures in the
-    /// preferred unit; empty for another column or a value not given.
-    fn material_cell(&self, material: &mitcad_model::material::Material, column: &str) -> String;
+    /// preferred unit, with the drawing's decimal `separator`
+    /// (mitcad#4118); empty for another column or a value not given.
+    fn material_cell(
+        &self,
+        material: &mitcad_model::material::Material,
+        column: &str,
+        separator: DecimalSeparator,
+    ) -> String;
 
     /// The parts to buy a parts list lists (mitcad#2941), each with its
     /// quantity: those of the components of the bodies `seen` below the
@@ -805,6 +814,7 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
         column: &str,
         quantity: usize,
         list: &[PartsListRow],
+        separator: DecimalSeparator,
     ) -> String {
         match key {
             RowKey::Body(body) => match column {
@@ -832,7 +842,7 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
                 // A property of its material (mitcad#1213).
                 other => self
                     .body_material_named(body, None)
-                    .map(|m| self.material_cell(m, other))
+                    .map(|m| self.material_cell(m, other, separator))
                     .unwrap_or_default(),
             },
             RowKey::Component(component) => {
@@ -852,17 +862,18 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
                     // A property of the component, else of the material its
                     // bodies are made of (mitcad#1213); a mass, area or
                     // volume number with the design's decimals
-                    // (mitcad#3370).
+                    // (mitcad#3370); a number with the drawing's decimal
+                    // separator (mitcad#4118).
                     (key, Some(row)) => self
-                        .component_property_text_for_list(component, row, key)
+                        .component_property_text_for_list(component, row, key, separator)
                         .filter(|text| !text.is_empty())
                         .or_else(|| {
                             super::materials::component_made_of(self, component)
-                                .map(|m| self.material_cell(m, key))
+                                .map(|m| self.material_cell(m, key, separator))
                         })
                         .unwrap_or_default(),
                     (key, None) => super::materials::component_made_of(self, component)
-                        .map(|m| self.material_cell(m, key))
+                        .map(|m| self.material_cell(m, key, separator))
                         .unwrap_or_default(),
                 }
             }
@@ -926,12 +937,19 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
         out
     }
 
-    fn material_cell(&self, material: &mitcad_model::material::Material, column: &str) -> String {
+    fn material_cell(
+        &self,
+        material: &mitcad_model::material::Material,
+        column: &str,
+        separator: DecimalSeparator,
+    ) -> String {
         // Lengths, stresses and densities in the design's system,
-        // temperatures in the preferred unit (mitcad#1213).
+        // temperatures in the preferred unit (mitcad#1213); numbers all,
+        // with the drawing's decimal separator (mitcad#4118).
         let system = super::materials::MaterialsOps::material_system(self);
         let temperature = mitcad_model::material_units::preferred_temperature();
         super::materials::material_value_text(material, column, system, temperature)
+            .map(|text| separator.write(&text))
             .unwrap_or_default()
     }
 }

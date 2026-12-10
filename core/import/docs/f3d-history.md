@@ -364,7 +364,9 @@ just before the item (its `_f3d.result_no`) and finds them there
     `1e-9` mm in one body are refused (mitcad#106); coincident copies in
     different bodies of other items keep the existing first-body rule. Repeated aliases
     of the same body and edge name count once. Matcher failures distinguish
-    `decoder_unresolved` (no decoded edge geometry),
+    `decoder_unresolved` (no decoded edge geometry and no single stored
+    curve to take it from, mitcad#3987: [*Rolled-back fillets of a design
+    without history*](#rolled-back-fillets-of-a-design-without-history-by-their-stored-edge-curves-mitcad3987)),
     `missing_fingerprint` (no external fingerprint geometry),
     `missing_in_replay`, and `ambiguous_in_replay`. Decoder input failure
     notes retain the edge set, input position and decoder's `found` reason.
@@ -539,10 +541,47 @@ sketch tools make, each checked against the stored geometry:
   end, else the first, through shared end points), as the model takes
   them, not in the file's order (mitcad#2899: listed in the file's order,
   one source of a stepped outline ran the wrong way along the chain and
-  its result was solved 2 mm away on the other side). The file's
+  its result was solved 2 mm away on the other side). Sources whose
+  offset vanished at the distance (corners smaller than the distance;
+  the file lists them, with no curve of their own) stay in the chain,
+  listed as `dropped` (mitcad#4004: given only the sources with a
+  result, the model took two curves that do not meet for neighbours and
+  seeded the results 3 to 6 mm off, and the sketch came in with its
+  constraints inactive). The file's
   offset dimension, whose parameter is signed by the side, stands for the
   offset: a negative one gets a parameter of its own,
   `<name>_offset = -(<name>)`, which the sketch adopts.
+- **Offset of a chain with a spline, an ellipse or an elliptical arc**
+  (mitcad#3977, mitcad#4014; `sketch/groups/
+  spline_offset.rs`): MitCad computes such an offset itself, a derived
+  offset whose spline is its own cubic fit of the exact offset, so the
+  file's curves are not kept as they are. The import computes MitCad's
+  offset of the file's source chain at the file's distance, with sharp
+  outer corners (the offsets run on to where they cross, a spline's
+  straight along its end tangent, as the file's offset has them:
+  `"sharp": true`) or round ones, to either side, and takes the first
+  whose every curve is one of the file's offset curves within the
+  import's geometric tolerance (a spline sampled both ways). The file's
+  curves are then the offset's results: lines and arcs as they are (a
+  line turned to run along the chain), a spline with the knots and
+  control points the offset gives it (the stored curve's own control
+  points are left out). The source chain's curves and the offset curves
+  end at the file's sketch points where they meet (a fitted spline too,
+  which otherwise keeps points of its own), so the model follows the
+  chain by its shared points and the offset's corner is one point. What
+  vanishes at the distance (curves of the chain whose offsets the others
+  cross beyond) is the record's `dropped`; an offset that falls into
+  several outlines is left out. Before, such an offset was left out and
+  its curves came in as plain curves, the spline's start apart from the
+  line it was cut at (a revolution of the profile was not closed).
+  Chains with an elliptical arc and a whole ellipse are read the same way
+  (mitcad#4014): the arc's offset runs on straight along its end tangent
+  at a sharp outer corner as a spline's does, and a whole ellipse's offset
+  is one closed spline that starts and ends at one point (the file's
+  point where the file's curve starts at the same place, else a point of
+  its own; the record has no `sharp`, as it has no corners). Before, such
+  an offset was left out ("offsets of the kind ellipse are not
+  supported").
 - **Concentric circle dimension**, and the radius of an offset arc: a
   construction line along a radius from one circle to the other,
   horizontal or vertical toward the dimension's text, its ends on the
@@ -880,6 +919,30 @@ candidates against the next state:
   reported bracket's ten extrusions of deleted sketches (three new bodies
   of 2.5 to 10 mm, seven cuts) came in as the file's bodies before
   (`cli.f3d_reported_deleted_sketches`).
+- **Extrusions of sketch texts the file no longer has** (mitcad#4030,
+  `features/history_profiles.rs`, `cap_starts`). A text deleted from its
+  sketch after the extrusions that use it were made leaves those
+  extrusions' text profiles naming an object the file no longer has
+  (`_f3d_missing_texts`, mitcad#332): nothing in the file keeps the text's
+  string, font or glyphs, and the application that wrote the file reports
+  the items' references as failed and solves them from the geometry it
+  cached. The sketch is still there, and the extrusion starts in its plane
+  (the profile plane), so the profile is read from the item's result as for
+  an extrusion whose sketch is gone, with one difference: the caps are
+  moved into the sketch's plane alone (the caps nearer to it), not tried
+  from either end. A cut that deepens the pockets an earlier cut of the
+  same letters made removes only the part below their floors, a prism
+  shorter than its distance, but starts where the file's cut starts; from
+  the pockets' floors or from the far end it would build the same bodies
+  on another plane. The sketch of the letters is a sketch of their own on
+  that plane (the face there), the profile inferred, the distance and the
+  operation the file's. Where the history shows no prism, the item falls
+  back with "its profile is N sketch texts the file no longer has" as
+  before. The rank 47 corpus design of the other chain (34 items): two
+  signs of straight lines (12 and 4 of them) on a dial's bottom, cut
+  0.5 mm into it, cut 3 mm and made as 2 mm bodies of their own, came in
+  as the file's bodies before and are parametric now, each checked
+  against its history state (`f3d.corpus_designs`).
 - **A Move Face whose face the decoder does not find** (mitcad#3359): a
   face record without geometry that the history's state does not hold
   either. With one such face, each named face of the bodies of the item's
@@ -1216,8 +1279,10 @@ reached little of the design. Each cause and its fix, all general:
   directions and frames of faces) is not decoded, so the move does not
   follow it; its inputs count as inferred.
 - **A derive of another design** that the file does not hold is static in
-  the source too: its base feature's state stands in, and the report says
-  why.
+  the source too: like the file's own base feature, a base feature of the
+  bodies the file stores for it is its translation (mitcad#3993: the
+  item is parametric and read where those bodies alone come in from its
+  state; nothing of this design drives them), and the report says why.
 - **Pattern counts** are read from their parameters (`countU`, `CountV`;
   every pattern of the corpora has them), not from the integer the item
   stores: a count such as `ChuteElements = round(ChuteExtent /
@@ -1745,3 +1810,166 @@ object against the reference dumps' `toEntity`), and
 model of `MITCAD_F3D_MODELS` with a hole from a block's top down to a
 construction plane, fully parametric with its inputs read and the
 file's volume).
+
+## Rolled-back fillets of a design without history, by their stored edge curves (mitcad#3987)
+
+A design saved with its timeline marker early and kept without ASM history
+(no history state at all) leaves the decoder no state in which to find the
+edges of a fillet or chamfer after the marker by their names: the input has
+no middle point, length or ends (`found`: no ASM history of its component
+holds a state before it), and the matcher stopped at `decoder_unresolved`,
+so such items came in as placeholders. Each edge input still stores the
+curve of its edge as the input saw it (`_f3d.curves`, [*Stored edge
+curves*](f3d-learning.md#stored-edge-curves-mitcad306)), which is the edge
+of the body just before the item: the body the replay builds for it.
+
+- **Replayed** (`refs.rs`, `by_stored_curve`): where an input has neither
+  a middle nor a length, the decoder had no state to look for it in (its
+  `found` is one of the notes `inputs::found_in_no_state` names: no ASM
+  history holds the item's state, or a state before a suppressed or
+  rolled-back item, or the item has none; an edge looked for in a state
+  and not found there, such as one the file no longer has, keeps its
+  reason) and the input stores exactly one curve that decodes, its
+  fingerprint takes the curve's ends, the point where the curve's parameter
+  is half (half way round a bounded or full `Arc3D`, a `NurbsCurve3D`'s
+  middle as the decoder gives an edge's it found) and its length (exact for
+  a line or an arc, sampled for a spline or an ellipse), and the edge is
+  found as one found by its middle and length (`dressup_edge_match`, also
+  the pieces of one edge, `dressup_edge_parts`): the same uniqueness and
+  tolerance rules, so an edge that is ambiguous in the replay or missing
+  there stays a placeholder with that reason. The curve's tangent at its
+  middle tells a circle's plane only; whether the stored curve runs the way
+  the edge does in the file is not known, so no side of a two-distance
+  chamfer or asymmetric fillet is read from it (those sides stay
+  `unknown`). An input with no curve, or with several, keeps
+  `decoder_unresolved`. The inputs count as read
+  (`named_edges_read`).
+
+Tests: `a_revolutions_circle_the_decoder_found_in_no_state_is_found_by_its_stored_curve`
+and `a_spline_edge_the_decoder_found_in_no_state_is_found_by_its_stored_curve`
+(`mitcad-import-replay`, the matcher on a revolution's circles and a
+spline: found, ambiguous, missing, no curve or two, a decoder reason other
+than no state) and
+`a_rolled_back_fillet_without_history_finds_its_edge_by_its_stored_curve`
+(`mitcad-import`: a fillet after the marker of a design without history
+states comes in as a rolled-back fillet with its edge read; without the
+curve it stays a placeholder with `decoder_unresolved`).
+
+## Rolled-back fillets of an edited profile, by their side faces' names (mitcad#3998)
+
+The stored edge curve is the edge as the input saw it when the item was
+last computed. A design whose sketch was edited after its timeline marker
+was moved back (a line made longer, an offset added) keeps such curves
+where the replay's body no longer has an edge: the edge between a
+cylinder and the surface of the spline after it moved 5 mm along the axis,
+a hole now meets the outer surface elsewhere. Those inputs stayed
+`missing_in_replay`. The names still tell the edge: each of its two faces
+by a tag its operation chose and that operation's number (`tag 6, ops
+[301]`).
+
+- **Decoded** (`core/f3d-design/src/build/side_faces.rs`): a feature
+  manager's operation table (class `5D89B935`) numbers the operations of
+  its component's items (an extrusion can have two; a deleted item's
+  numbers are not used again): `_f3d.ops` of each item. An extrusion's or
+  revolution's health object (`B7F34D7B`, the last its main part refers
+  to) lists the names its operation gave, each entry with its tag; a side
+  face's entry (`335CC7BD`) refers to an object (`2DEE34BE`) that names the
+  profile curve the face was swept from by the ids a profile loop's record
+  names it with: `_f3d_side_faces` of the item (the tag, the curve's
+  sketch-local id, the sketch's index). A face swept from several curves
+  has another layout and is left out.
+- **Replayed** (`core/import-replay/src/side_faces.rs`): an input the
+  decoder found in no state (`inputs::found_in_no_state`) whose two faces
+  are each one tag of one operation is looked for by its names first:
+  the item whose operations include the face's (in the component of the
+  item that made the edge's body; exactly one), the side face that item
+  named with the tag, the MitCad curve of the file's curve in the
+  item's sketch, and the replay's side face of the item's feature swept
+  from it. The one replay edge between the two faces is the input's edge
+  (no side is read from it). Several edges between them are the input's
+  edge only as the pieces of one closed edge: the curve the input stores
+  is closed, none of them is closed by itself, and they join end to end
+  into one loop (the replay splits a hole's rim on a revolved face where
+  the faces' seams cross it); separate loops, no edge, or other pieces
+  leave the stored curve and then the names read against the replay to
+  find it as before (mitcad#3987, [below](#rolled-back-fillets-whose-stored-edge-curves-are-stale-by-their-names-on-the-replay-mitcad4003)).
+  Such inputs count as read, and the faces their names were found as are
+  kept for the later inputs as mitcad#4003's pairs.
+
+On the design of this ticket (a turned part saved with its marker after
+its first sketch, without history, its sketch edited after that) the
+revolution's side faces read as the profile's lines and its spline (tags 3
+to 7) and the inner offset spline (8); the face of the bore swept from two
+lines is left out. The operations 301, 307 and 312 its fillets name are
+the revolution's and the two holes' extrusions. The four fillets of the
+profile's corners and the fillet of the axial hole's rim (two halves of a
+circle in the replay) come in by their names.
+
+Tests: `an_operation_table_gives_each_items_operations`,
+`an_operation_table_whose_lists_disagree_is_not_read` and
+`a_side_face_key_names_its_profile_curve` (`mitcad-f3d-design`, the byte
+layouts), `an_input_no_state_held_names_its_two_side_faces` and
+`other_inputs_name_no_side_faces` (`mitcad-import-replay`) and
+`a_rolled_back_fillet_without_history_finds_its_edge_by_its_side_faces`
+(`mitcad-import`: a rolled-back fillet whose stored curve lies where the
+body has no edge comes in with the edge between the side faces its names
+give; without the operation numbers it stays a placeholder with
+`missing_in_replay`).
+
+## Rolled-back fillets whose stored edge curves are stale, by their names on the replay (mitcad#4003)
+
+The curve an edge input stores ([above](#rolled-back-fillets-of-a-design-without-history-by-their-stored-edge-curves-mitcad3987))
+is the edge the item had when it was last computed. A design edited before
+its timeline marker after that (a dimension of a sketch before the marker
+changed) keeps the old curves for the items
+after the marker: they no longer lie on the replay's body, while the two
+faces the input names still meet there. Such inputs were `missing_in_replay`
+and their items placeholders.
+
+- **Replayed** (`unstated_names.rs`, `Importer::match_dressup_edge` in
+  `producers.rs`): where an input the decoder found in no state is not found
+  by its stored curve (`missing_in_replay`, or `decoder_unresolved` without
+  one), its two names (each face's tag and the operations that made it) are
+  read against the replay. Every such input that is found on the replay as
+  one edge pairs its two names with that edge's two faces: the inputs found
+  so far in the import (kept in `suppressed::Run::unstated`) and the other
+  inputs of the design's fillets and chamfers whose stored curves lie on the
+  replay's body as it is now (`refs::one_edge_by_stored_curve`, without a
+  trace or a deviation note). From the pairs, a name is the face all its
+  pairs agree on, or the other face of a pair whose other name is known,
+  until nothing changes; pairs that contradict each other settle nothing
+  (`unstated_names::solve`). The input's edge is then the one replay edge
+  between the faces its names are: a known name's face, or for an unknown
+  name any face of its operation's feature that no known name is (the
+  feature of the known faces of that operation, or of the item whose
+  `_f3d.result_no` the operation is), with at least one name known
+  (`unstated_names::edge_between`), on the bodies of the item that made the
+  edge's body first. A rolled-back item keeps no result number (-1), so an
+  operation that no known name gives names no feature: its face is then one
+  whose surface carries the input's stored curve (nine points along it on
+  the face's analytic surface within 1e-3 mm, else within the geometric
+  tolerance; `refs::faces_carrying_stored_curve`: the edge lay on both its
+  faces when it was last computed, and a face whose feature has not changed
+  since, such as a hole's, still carries it), that no known name is, and
+  whose feature is no other operation's that known names give. A closed
+  edge in the file (its recipe names no faces at its ends, its stored curve
+  ends where it starts) may be several edges between the same two faces in
+  the replay, which splits a hole's circle where it meets a revolved face at
+  the faces' seams: the pieces are found together where they are on one
+  body and join into one closed loop (`unstated_names::one_loop`). No edge or more than one leaves the input as before,
+  with its reason. No side is read from names (as from a stored curve), and
+  the input counts as read.
+- A found input's pair is kept for the later items: an edge found by its
+  names makes its unknown name known.
+
+Tests: `names_are_settled_by_the_faces_their_pairs_share` and
+`an_edge_is_found_between_a_known_face_and_the_one_unknown_face_of_its_feature`
+(`mitcad-import-replay`, `unstated_names`: the pairs settled, contradicting
+pairs, both names known, one unknown, an operation whose feature is not
+known, a face that carries the stored curve, two edges between the faces,
+the pieces of a closed edge) and `pieces_of_a_closed_edge_join_into_one_loop` and
+`a_rolled_back_fillet_whose_stored_curve_is_stale_finds_its_edge_by_its_names`
+(`mitcad-import`: a block's fillets after the marker of a design without
+history states, one whose stored curve lies nowhere on the block comes in
+with its edge between the faces its names are; without the pairs of the
+caps it stays a placeholder with `missing_in_replay`).

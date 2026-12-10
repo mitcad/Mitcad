@@ -1197,8 +1197,8 @@ impl ThreadDef {
 
     /// How deep the modelled thread cuts into the material behind a face of
     /// `cylinder` (mitcad#3703): from the face to the profile's root (moved
-    /// by the radial clearance), or to the end chamfer's diameter where
-    /// that lies deeper. The Shell of a body whose last changes are
+    /// by the radial clearance), or to the end chamfer's or the undercut's
+    /// bottom diameter where that lies deeper. The Shell of a body whose last changes are
     /// modelled threads hollows the body before them and threads it again
     /// only where its wall is thicker than this.
     pub(crate) fn modelled_depth<K: Kernel>(
@@ -1228,6 +1228,11 @@ impl ThreadDef {
                 None => default_chamfer_diameter(&size, cylinder.internal, Some(root)),
             };
             depth = depth.max((chamfer / 2.0 - cylinder.radius).abs());
+        }
+        // An undercut's groove (mitcad#3787) to its bottom's diameter.
+        if let Some(undercut) = &self.undercut {
+            let groove = undercut.size_of(ctx, &size, cylinder.internal)?;
+            depth = depth.max((groove.diameter / 2.0 - cylinder.radius).abs());
         }
         Ok(depth)
     }

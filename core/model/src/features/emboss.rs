@@ -678,6 +678,7 @@ impl EmbossDef {
                 end: SideEnd::Distance(depth),
                 taper,
                 thin: None,
+                walls: None,
             },
             side2: None,
         };

@@ -99,6 +99,10 @@ pub struct Run {
     /// [`Importer::unbuilt_body`]): how many of its body inputs are such
     /// bodies.
     pub(crate) unbuilt: Option<std::cell::Cell<usize>>,
+    /// The names of the fillet and chamfer edges found so far that the
+    /// decoder had no state to look for in, with the replay's faces they
+    /// are (`unstated_names`, mitcad#4003).
+    pub(crate) unstated: std::cell::RefCell<crate::unstated_names::Learned>,
 }
 
 /// The timeline position of the first item after the timeline marker in

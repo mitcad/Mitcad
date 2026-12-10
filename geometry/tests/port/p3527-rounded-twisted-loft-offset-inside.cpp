@@ -53,12 +53,25 @@
 // wall, its volume within 0.5 % of the lab's (16958.1, 33099.7, 51482.3 and
 // 75829.7 mm3; the twisted 2 mm wall 69.3 under the wall without the rim's
 // rounding, which takes 71.0 off the body).
+//
+// mitcad#3984: the twisted cup at walls thinner than the rim's rounding (1
+// and 1.5) was invalid where its edges were split at their curves' C0
+// knots too: the edge between the rim's rounding and a side's rounding,
+// whose walk crowds its knots towards the crease, came out in 9 + 9 pieces
+// each half the last (down to ~5e-6), and the offset's sections met there in
+// a cluster of tiny edges (two faces whose wires do not close). Split at
+// the surfaces' creases alone (as MitCad's Shell now splits) the wall is
+// valid at each (lab case 3984-twisted-cup-thin-wall). Each volume is
+// measured on a copy split where it is not C2 (split_volume): 26187.5,
+// 38940.7, 51468.9 and 75838.7 mm3 at 1, 1.5, 2 and 3 in the lab, at the
+// default precision and at 1e-9 alike.
 
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <vector>
 
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepOffset_MakeOffset.hxx>
@@ -169,6 +182,30 @@ TopoDS_Shape inside(const char* label, const TopoDS_Shape& body, double wall,
   return maker.Shape();
 }
 
+// The volume of the shape measured on a copy split where its surfaces and
+// edges are less than C2 continuous (as MitCad's split_volume measures,
+// mitcad#2271). Integrated whole, the offset of a twisted side through
+// pieces of very different curvature is measured far off (mitcad#3984: the
+// twisted cup's 1 mm wall 26170.4 at the default precision, 26298.7 and
+// 26338.2 at 1e-9, 26187.5 split, as half its two sides' areas times the
+// wall gives); split, the precisions agree within 0.1 mm3.
+double split_volume(const TopoDS_Shape& shape) {
+  try {
+    OCC_CATCH_SIGNALS
+    ShapeUpgrade_ShapeDivideContinuity divide(BRepBuilderAPI_Copy(shape).Shape());
+    divide.SetTolerance(1e-6);
+    divide.SetBoundaryCriterion(GeomAbs_C2);
+    divide.SetPCurveCriterion(GeomAbs_C0);
+    divide.SetSurfaceCriterion(GeomAbs_C2);
+    divide.Perform();
+    const TopoDS_Shape split = divide.Result();
+    return port::volume_of(split.IsNull() ? shape : split);
+  } catch (const Standard_Failure& failure) {
+    std::fprintf(stderr, "the split for the volume raised '%s'\n", failure.what());
+  }
+  return port::volume_of(shape);
+}
+
 void check_offset(const char* label, const TopoDS_Shape& body, double wall, bool open_top, double expected) {
   NCollection_List<TopoDS_Shape> open;
   if (open_top) {
@@ -191,7 +228,7 @@ void check_offset(const char* label, const TopoDS_Shape& body, double wall, bool
   }
   const double tolerance = port::max_tolerance(result);
   CHECK(tolerance <= 0.05 * wall);
-  const double v = std::abs(port::volume_of(result));
+  const double v = std::abs(split_volume(result));
   std::printf("%s: %.4f mm3 (expected %.1f), tolerance %g\n", label, v, expected, tolerance);
   CHECK(std::abs(v - expected) <= 5e-3 * expected);
 }
@@ -222,6 +259,10 @@ TopoDS_Shape cup(const TopoDS_Shape& loft) {
     ShapeUpgrade_ShapeDivideContinuity divide(rounded_rim);
     divide.SetTolerance(1e-6);
     divide.SetSurfaceCriterion(GeomAbs_C1);
+    // (mitcad#3984) The surfaces alone, as MitCad's Shell splits since: the
+    // edges are not cut at their curves' C0 knots.
+    divide.SetBoundaryCriterion(GeomAbs_C0);
+    divide.SetPCurveCriterion(GeomAbs_C0);
     divide.Perform();
     return divide.Result();
   } catch (const Standard_Failure& failure) {
@@ -240,8 +281,10 @@ void test_rounded_cup_rim_offset_inside() {
   const TopoDS_Shape twisted = cup(twisted_loft());
   CHECK(!twisted.IsNull() && port::valid(twisted));
   if (!twisted.IsNull()) {
-    check_offset("twisted cup, top open, 2", twisted, 2.0, true, 51482.3);
-    check_offset("twisted cup, top open, 3", twisted, 3.0, true, 75829.7);
+    check_offset("twisted cup, top open, 1", twisted, 1.0, true, 26187.5);
+    check_offset("twisted cup, top open, 1.5", twisted, 1.5, true, 38940.7);
+    check_offset("twisted cup, top open, 2", twisted, 2.0, true, 51468.9);
+    check_offset("twisted cup, top open, 3", twisted, 3.0, true, 75838.7);
   }
 }
 

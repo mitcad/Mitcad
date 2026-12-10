@@ -1356,7 +1356,15 @@ one.
   render). The scene is read once the model is idle (as the rendered
   view's), then the application stays usable; the files go into a
   temporary folder of their own per render, and Save copies the image
-  (a file dialog filtered to the format). `render::FinalRender` starts
+  (a file dialog filtered to the format). Render Image's panel and the
+  Render workspace's Output stage (two `RenderImagePanel`s) share the
+  design window's newest finished render (`render::LastRender`, one per
+  3D view, mitcad#4089): a render finished in either is shown and offered
+  by both, its temporary folder kept while it is the newest, so Save
+  never writes an older render than the newest one; a panel that renders,
+  or whose render was cancelled or failed, offers none. The log line
+  `Render image saved <path> (render N of W x H pixels, finished
+  <date time>)` names the render that was written. `render::FinalRender` starts
   the process, checks its `hello`, and ends it if it does not stop within
   two seconds of a cancel.
 - **Command line** (`tools/cli/render.cpp`): `mitcad-cli render

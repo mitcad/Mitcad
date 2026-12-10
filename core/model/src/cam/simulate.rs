@@ -51,6 +51,10 @@ pub struct SimulateOptions {
     pub tolerance: Option<f64>,
     #[serde(default)]
     pub result: SimulateResult,
+    /// Also `rapid_cuts_alone`: the rapids that cut the stock when each
+    /// operation is run on its own from the uncut stock (LK0).
+    #[serde(default)]
+    pub alone: bool,
 }
 
 /// The material left up to this thick counts as none (mm).
@@ -58,3 +62,61 @@ pub const REMAINING_TOLERANCE: f64 = 0.01;
 
 /// The most snapshots one query gives.
 pub const MAX_FRAMES: usize = 1000;
+
+/// The `cam_playback` query (docs/cam.md "Simulation playback"): the
+/// stock at a place of a setup's program (or of some of its operations),
+/// from a session the
+/// model keeps (`session`: the one the caller has, whose stock it last
+/// gave; a new one when left out or no longer the model's).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackQuery {
+    pub setup: crate::cam::SetupRef,
+    /// The grid's step (mm); an eighth of the smallest tool's diameter
+    /// when left out.
+    #[serde(default)]
+    pub resolution: Option<f64>,
+    /// The most nodes of the grid.
+    #[serde(default)]
+    pub max_nodes: Option<usize>,
+    /// Thicknesses up to this count as none in the material left (mm).
+    #[serde(default)]
+    pub tolerance: Option<f64>,
+    #[serde(default)]
+    pub session: Option<u64>,
+    /// Where: the moves cut and the next one's share; the end when left
+    /// out.
+    #[serde(default)]
+    pub at: Option<PlaybackAt>,
+    /// Some of the setup's operations (ids), as Post Process writes them;
+    /// the whole setup when left out.
+    #[serde(default)]
+    pub operations: Option<Vec<u32>>,
+    /// The stock a selection starts from: as the setup's operations it
+    /// leaves out before its last one leave it (the default), or the raw
+    /// stock.
+    #[serde(default)]
+    pub start: PlaybackStart,
+}
+
+/// The stock a selection's playback starts from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackStart {
+    /// As the operations left out before the last one chosen leave it
+    /// (what Post takes as cut).
+    #[default]
+    Earlier,
+    /// The raw stock.
+    Raw,
+}
+
+/// A place of the playback: `done` moves of the program cut, the next
+/// one over `fraction` of its way.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackAt {
+    pub done: usize,
+    #[serde(default)]
+    pub fraction: f64,
+}

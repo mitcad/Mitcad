@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/library app/MainWindow.cpp tools/cli
-# Input-driven Windows UI test of Browse Components (mitcad#1283, GitHub
-# #136) in the build VM (tools/ui-windows-lib.ps1 says how the input is
-# posted), as tools/ui-browse-components-test.sh does on Linux. Local
-# folder sources only, no network; skipped where git is not installed
-# (fetching a folder needs it): a library of a block (a source) and a
-# community index that names a library of a plate (not a source).
-#   1. Tools > Libraries (Alt+T, L) lists Browse Components... once, as
-#      its first entry; it opens the one window, titled Browse Components,
-#      on Installed.
-#   2. The browser's Library Sources... opens the Library Sources window:
-#      the default sources removed, the block's library and the index
-#      added; back in the browser Update fetches both.
-#   3. Installed lists the block; Community keeps it selected; the search
-#      "plate" finds the index's library and its component Boss plate,
-#      whose library is not fetched: the primary button is Get Library. Get
-#      Library fetches it; Boss plate stays selected, the search kept, the
-#      button Insert, and Insert places it.
-#   4. Installed -> Community -> Favorites (no favorites yet) -> Installed,
-#      the block starred, then Favorites lists it, the selection kept.
-#      Insert from Library (F12) and Community Library (F7) open the same
-#      window on Installed and on Community.
+# Input-driven Windows UI test of Insert from Library as one window
+# (mitcad#4070; Browse Components of mitcad#1283 and GitHub #136 before) in
+# the build VM (tools/ui-windows-lib.ps1 says how the input is posted), as
+# tools/ui-browse-components-test.sh does on Linux. Local folder sources
+# only, no network, MitCad Cloud off; skipped where git is not installed
+# (fetching a folder needs it): a library of a block and one of a plate.
+#   1. Tools > Libraries (Alt+T, L) lists Insert from Library... once, as
+#      its first entry; it opens the one window, titled Insert from
+#      Library, without tabs: its Source filter offers All sources,
+#      Installed and My own.
+#   2. The window's Library Sources... opens the Library Sources window:
+#      the default source (the parts library alone) removed, the two
+#      libraries added; back in the window Update fetches both.
+#   3. Both components in the one view; the search "plate" selects Boss
+#      plate, and Insert places it.
+#   4. The Favorites group empty says how to star; the block starred, then
+#      Favorites lists it. Insert from Library (F12) and Community Library
+#      (F7) open the same window (All sources while MitCad Cloud is off).
 #   5. The Floating layout (--chrome=floating): Tools > Libraries lists
-#      Browse Components... once and opens the browser.
+#      Insert from Library... once and opens the window.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-browse-components-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -37,7 +34,7 @@ Ui-Init $App $Out $QtBin @{ 'insert.library_component' = 'F12'; 'tools.community
 $git = Get-Command git -ErrorAction SilentlyContinue
 if (-not $git) {
   Write-Host 'note: git is not installed; libraries cannot be fetched, nothing to test'
-  Write-Host 'PASS: UI Windows Browse Components test (skipped)'
+  Write-Host 'PASS: UI Windows Insert from Library test (skipped)'
   exit 0
 }
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
@@ -101,21 +98,9 @@ $blocks = Join-Path $work 'blocks'
 $plates = Join-Path $work 'plates'
 Make-Library $blocks 'test-blocks' 'Test blocks' 'block' 'Test block' 'blocks'
 Make-Library $plates 'test-plates' 'Test plates' 'boss-plate' 'Boss plate' 'plates'
-# The community index: the plates' library with its component, not fetched.
-$index = Join-Path $work 'index'
-New-Item -ItemType Directory -Force (Join-Path $index 'libraries') | Out-Null
-Set-Content -Encoding ascii (Join-Path $index 'mitcad-index.json') '{"format": "mitcad-index", "version": 1, "name": "Test index"}'
-$entry = [ordered]@{
-  format = 'mitcad-index-entry'; version = 1; id = 'test-plates'; name = 'Test plates'; url = $plates
-  license = 'CC0-1.0'; tags = @('plate')
-  components = @([ordered]@{ id = 'boss-plate'; name = 'Boss plate'; tags = @('plate') })
-}
-Set-Content -Encoding ascii (Join-Path $index 'libraries\test-plates.json') ($entry | ConvertTo-Json -Depth 5)
-Git-Record $index @('init', '-q')
-
-# Libraries-Menu: Tools > Libraries opened (Alt+T, L); Browse
-# Components... once, first; Insert from Library... and Community
-# Library... no longer in it.
+# Libraries-Menu: Tools > Libraries opened (Alt+T, L); Insert from
+# Library... once, first; Browse Components... and Community Library... not
+# in it.
 function Libraries-Menu {
   Ui-Mark
   Ui-Step 'the Tools menu (Alt+T)'       { Ui-Key 'alt+t' }
@@ -124,16 +109,22 @@ function Libraries-Menu {
   Ui-ExpectNew 'Libraries menu: ' 'the Libraries menu opened'
   $line = Ui-LoggedAfter 'Libraries menu: '
   $menu = $line.Substring($line.IndexOf('Libraries menu: ') + 'Libraries menu: '.Length)
-  $count = ([regex]::Matches($menu, [regex]::Escape("Browse Components$e"))).Count
-  if ($count -ne 1) { Ui-Fail "Browse Components... is $count times in the Libraries menu: '$menu'" }
-  if (-not $menu.StartsWith("Browse Components$e | - | ")) {
-    Ui-Fail "Browse Components... is not the menu's first entry: '$menu'"
+  $count = ([regex]::Matches($menu, [regex]::Escape("Insert from Library$e"))).Count
+  if ($count -ne 1) { Ui-Fail "Insert from Library... is $count times in the Libraries menu: '$menu'" }
+  if (-not $menu.StartsWith("Insert from Library$e | - | ")) {
+    Ui-Fail "Insert from Library... is not the menu's first entry: '$menu'"
   }
   # Submit to Community Library (mitcad#2776) is another command.
-  if ($menu.Contains('Insert from Library') -or $menu.Contains('| Community Library')) {
-    Ui-Fail "the Libraries menu still has Insert from Library or Community Library: '$menu'"
+  if ($menu.Contains('Browse Components') -or $menu.Contains('| Community Library')) {
+    Ui-Fail "the Libraries menu still has Browse Components or Community Library: '$menu'"
   }
-  Write-Host "ok   Browse Components... once, first"
+  Write-Host "ok   Insert from Library... once, first"
+}
+
+# Type-Ahead text: typed into the group tree after it has the focus.
+function Type-Ahead([string]$Text) {
+  Start-Sleep -Milliseconds 500
+  Ui-Type $Text
 }
 
 # Add-Source path: Add URL in Library Sources... (open), then back to it.
@@ -147,108 +138,81 @@ function Add-Source([string]$Path) {
 
 Ui-StartApp 'browse-components' @('--open', $block)
 
-Write-Host '--- 1. Tools > Libraries: Browse Components... once'
+Write-Host '--- 1. Tools > Libraries: Insert from Library... once'
 Ui-FocusMain
 Libraries-Menu
 Ui-Mark
-Ui-Step 'Browse Components... (B)'       { Ui-Key 'b' }
-Ui-FocusDialog '^Browse Components$'
-Ui-ExpectNew 'Library browser view: Installed' 'the browser opened on Installed'
-Ui-ExpectNew 'Part picker opened: 0 parts for Browse Components' 'one window, titled Browse Components'
+Ui-Step 'Insert from Library... (I)'     { Ui-Key 'i' }
+Ui-FocusDialog '^Insert from Library$'
+Ui-ExpectNew 'Library browser sources: All sources | Installed | My own' 'one window, the Source filter without Community while MitCad Cloud is off'
+Ui-ExpectNew 'Library browser source: all' 'All sources first'
+Ui-ExpectNew 'Part picker opened: 0 parts for Insert from Library' 'one window, titled Insert from Library'
 
-Write-Host '--- 2. Library Sources... from the browser'
+Write-Host '--- 2. Library Sources... from the window'
 Ui-Mark
 Ui-Step 'Library Sources... (Alt+B)'     { Ui-Key 'alt+b' }
 Ui-FocusDialog '^Library Sources$'
-Ui-ExpectNew 'Library browser: Library Sources opened' "the browser's button opened it"
-Ui-ExpectNew 'Library source https://github.com/mitcad/parts.git (on): not fetched' 'the default sources listed'
-Ui-Step 'remove a default (Alt+R)'       { Ui-Key 'alt+r' }
-Ui-Step 'and the other (Alt+R)'          { Ui-Key 'alt+r' }
-Ui-ExpectNew 'Library source removed: https://github.com/mitcad/community-index.git' 'the defaults removed'
+Ui-ExpectNew 'Library browser: Library Sources opened' "the window's button opened it"
+Ui-ExpectNew 'Library source https://github.com/mitcad/parts.git (on): not fetched' 'the default source listed'
+Ui-Step 'remove the default (Alt+R)'     { Ui-Key 'alt+r' }
+Ui-ExpectNew 'Library source removed: https://github.com/mitcad/parts.git' 'the default removed'
 Add-Source $blocks
-Add-Source $index
+Add-Source $plates
 Ui-Step 'close (Alt+C)'                  { Ui-Key 'alt+c' }
-Ui-FocusDialog '^Browse Components$'
+Ui-FocusDialog '^Insert from Library$'
 Ui-Mark
 Ui-Step 'Update (Alt+U)'                 { Ui-Key 'alt+u' }
 Ui-ExpectNew "Library fetched: library Test blocks (test-blocks) from $blocks" "the block's library fetched" 30
-Ui-ExpectNew "Library fetched: index Test index () from $index" 'the index fetched' 30
+Ui-ExpectNew "Library fetched: library Test plates (test-plates) from $plates" "the plate's library fetched" 30
 Ui-ExpectNew 'Library fetch of 2 source(s): 0 failed' 'no failures' 30
 
-Write-Host '--- 3. Installed, Community, Get Library in place'
-Ui-ExpectNew "Library search '': 1 components, 1 libraries" "Installed: the block and the plates' library to get"
-Ui-ExpectNew 'Library browser selected test-blocks/block: version ' 'the block selected'
-Ui-ExpectNew 'Library browser button: Insert' 'Insert for a component whose library is here'
-Ui-Mark
-Ui-Step 'Community (Alt+M)'              { Ui-Key 'alt+m' }
-Ui-ExpectNew 'Library browser view: Community' 'the Community view'
-Ui-ExpectNew 'Library browser: 1 components of libraries to get' "the index's component of a library to get"
-Ui-ExpectNew 'Library browser kept the selection component|' 'the block kept selected'
+Write-Host '--- 3. One view: both components, Insert'
+Ui-ExpectNew "Library search '': 2 components, 0 hidden by the licence" "both libraries' components in one view"
+Ui-ExpectNew 'Library browser button: Insert' 'Insert for a component'
 Ui-Mark
 Ui-Step 'search plate (Alt+S)'           { Ui-Key 'alt+s'; Ui-Type 'plate' }
-Ui-ExpectNew "Library search 'plate': 0 components, 1 libraries" "the search finds the index's library"
-Ui-ExpectNew "Library browser selected library test-plates ($plates), licence CC0-1.0, not fetched" "the plates' library first"
-Ui-ExpectNew 'Library browser button: Get Library' 'Get Library for a library that is not here'
-Ui-Mark
-Ui-Step 'its component (Down)'           { Ui-Key 'Down' }
-Ui-ExpectNew "Library browser selected test-plates/boss-plate of a library to get ($plates), licence CC0-1.0: Get Library" `
-  'a component of a library not fetched: the primary button is Get Library'
-Ui-Mark
-Ui-Step 'Get Library (Alt+G)'            { Ui-Key 'alt+g' }
-Ui-FocusDialog '^Get Library$'
-Ui-Step 'yes (Alt+Y)'                    { Ui-Key 'alt+y' }
-Ui-FocusDialog '^Browse Components$'
-Ui-ExpectNew "Library fetched: library Test plates (test-plates) from $plates" 'the library fetched' 30
-Ui-ExpectNew "Library search 'plate': 1 components, 1 libraries" 'the search kept, the fetched component listed'
-Ui-ExpectNew 'Library browser fetched test-plates: selected test-plates/boss-plate' 'the same component kept selected'
-Ui-ExpectNew 'Library browser selected test-plates/boss-plate: version ' 'Boss plate at its version'
-Ui-ExpectNew 'Library browser button: Insert' 'now Insert'
+Ui-ExpectNew "Library search 'plate': 1 components, 0 hidden by the licence" 'the search finds the plate'
+Ui-ExpectNew 'Library browser selected test-plates/boss-plate: version ' 'Boss plate selected'
 Ui-Mark
 Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
 Ui-FocusMain
-Ui-ExpectNew 'Part picker chose test-plates/boss-plate' 'chosen in the browser'
+Ui-ExpectNew 'Part picker chose test-plates/boss-plate' 'chosen in the window'
 Ui-ExpectNew 'Inserted component Boss plate (linked) from test-plates ' 'Boss plate inserted'
 
-Write-Host '--- 4. The views: Installed -> Community -> Favorites, and the old commands'
+Write-Host '--- 4. Favorites in the group tree, and the other commands'
 Libraries-Menu
 Ui-Mark
-Ui-Step 'Browse Components... (B)'       { Ui-Key 'b' }
-Ui-FocusDialog '^Browse Components$'
-Ui-ExpectNew 'Library browser view: Installed' 'Installed first'
+Ui-Step 'Insert from Library... (I)'     { Ui-Key 'i' }
+Ui-FocusDialog '^Insert from Library$'
 Ui-Mark
-Ui-Step 'Community (Alt+M)'              { Ui-Key 'alt+m' }
-Ui-ExpectNew 'Library browser view: Community' 'Community'
-Ui-Mark
-Ui-Step 'Favorites (Alt+F)'              { Ui-Key 'alt+f' }
-Ui-ExpectNew 'Library browser view: Favorites' 'Favorites'
-Ui-ExpectNew 'Library browser favorites: 0 of 2 components starred' 'nothing starred yet'
+Ui-Step 'Favorites (Alt+O, F)'           { Ui-Key 'alt+o'; Type-Ahead 'F' }
+Ui-ExpectNew 'Part picker group Favorites: 0 parts' 'nothing starred yet'
 Ui-ExpectNew 'Library browser empty: no favorites' 'its empty list says how to star'
 Ui-Mark
-Ui-Step 'Installed (Alt+N)'              { Ui-Key 'alt+n' }
-Ui-ExpectNew 'Library browser view: Installed' 'back to Installed'
-Ui-Mark
+Ui-Step 'All components (Alt+O, A)'      { Ui-Key 'alt+o'; Type-Ahead 'A' }
+Ui-ExpectNew 'Part picker group All components: ' 'every component'
 Ui-Step 'search block (Alt+S)'           { Ui-Key 'alt+s'; Ui-Type 'block' }
 Ui-ExpectNew 'Library browser selected test-blocks/block: version ' 'the block selected'
 Ui-Mark
 Ui-Step 'star it (Ctrl+D)'               { Ui-Key 'ctrl+d' }
 Ui-ExpectNew 'Part picker star block on' 'the block starred'
+Ui-Step 'clear the search'               { Ui-Key 'ctrl+a'; Ui-Key 'BackSpace' }
 Ui-Mark
-Ui-Step 'Favorites (Alt+F)'              { Ui-Key 'alt+f' }
-Ui-ExpectNew 'Library browser view: Favorites' 'Favorites again'
-Ui-ExpectNew 'Library browser favorites: 1 of 1 components starred' 'the starred block under the search'
-Ui-ExpectNew 'Library browser kept the selection component|' 'the block kept selected'
+Ui-Step 'Favorites (Alt+O, F)'           { Ui-Key 'alt+o'; Type-Ahead 'F' }
+Ui-ExpectNew 'Part picker group Favorites: 1 parts, first test-blocks/block' 'Favorites lists the starred block'
 Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
 Ui-FocusMain
 Ui-Mark
-Ui-Step 'Insert from Library (F12)'       { Ui-Key 'F12' }
-Ui-FocusDialog '^Browse Components$'
-Ui-ExpectNew 'Library browser view: Installed' 'Insert from Library opens it on Installed'
+Ui-Step 'Insert from Library (F12)'      { Ui-Key 'F12' }
+Ui-FocusDialog '^Insert from Library$'
+Ui-ExpectNew 'Library browser source: all' 'Insert from Library opens the same window'
 Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
 Ui-FocusMain
 Ui-Mark
 Ui-Step 'Community Library (F7)'         { Ui-Key 'F7' }
-Ui-FocusDialog '^Browse Components$'
-Ui-ExpectNew 'Library browser view: Community' 'Community Library opens it on Community'
+Ui-FocusDialog '^Insert from Library$'
+Ui-ExpectNew 'Community Library: MitCad Cloud is off, all sources shown' 'Community Library while MitCad Cloud is off'
+Ui-ExpectNew 'Library browser source: all' 'the same window with All sources'
 Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
 Ui-FocusMain
 
@@ -258,10 +222,10 @@ Ui-StartApp 'browse-components-floating' @('--open', $block, '--chrome=floating'
 Ui-FocusMain
 Libraries-Menu
 Ui-Mark
-Ui-Step 'Browse Components... (B)'       { Ui-Key 'b' }
-Ui-FocusDialog '^Browse Components$'
-Ui-ExpectNew 'Library browser view: Installed' 'the browser opened on Installed in the Floating layout'
+Ui-Step 'Insert from Library... (I)'     { Ui-Key 'i' }
+Ui-FocusDialog '^Insert from Library$'
+Ui-ExpectNew 'Library browser source: all' 'the window opened in the Floating layout'
 Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
 Ui-FocusMain
 
-Ui-Finish 'UI Windows Browse Components test'
+Ui-Finish 'UI Windows Insert from Library test'

@@ -75,3 +75,5 @@ mod weld_proposal_tests;
 mod connector_holes_tests;
 // A connector's side and slot: Flip and Slot (mitcad#3654).
 mod connector_side_slot_tests;
+// Carriages in a rigid group across levels follow the first (mitcad#4036).
+mod carriages_across_levels_4036_tests;

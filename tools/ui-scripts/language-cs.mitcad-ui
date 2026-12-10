@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Czech language selection, English command search and a model message.
+# Layouts: Docked and Floating
+expect-ever '^Language: cs [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Úvod Tělesa Plochy 'Plošné díly' Sestava Výroba '3D tisk' Laser CNC Správa
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^Nastavení$'
+qt-choice preferencesLanguage 'Čeština'
+expect-widget-property preferencesLanguage currentText 'Čeština'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^Nastavení$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error operace neexistuje$' 10

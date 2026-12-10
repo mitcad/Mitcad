@@ -203,34 +203,85 @@ private:
 
 } // namespace
 
-void OcctViewer::setCamStock(const cam::StockMesh& mesh) {
-  if (!m_camStock.IsNull()) {
-    m_context->Remove(m_camStock, false);
-    m_camStock.Nullify();
+bool OcctViewer::camStockShown() const {
+  return std::any_of(m_camStockTiles.begin(), m_camStockTiles.end(),
+                     [](const occ::handle<AIS_InteractiveObject>& tile) { return !tile.IsNull(); });
+}
+
+void OcctViewer::showCamStockTile(std::size_t tile, const cam::StockMesh& mesh) {
+  occ::handle<AIS_InteractiveObject>& shown = m_camStockTiles[tile];
+  if (!shown.IsNull()) {
+    m_context->Remove(shown, false);
+    shown.Nullify();
   }
+  m_camStockTileSizes[tile] = {mesh.vertices(), mesh.triangleCount(), mesh.remaining};
   if (!mesh.empty()) {
     // Over the bodies, as the toolpaths are: the part is inside the stock,
     // and the stock as cut is what Simulate shows.
-    m_camStock = new CamStock(mesh, m_backgroundDark);
-    m_context->Display(m_camStock, 0, -1, false);
-    m_context->SetZLayer(m_camStock, Graphic3d_ZLayerId_Topmost);
+    shown = new CamStock(mesh, m_backgroundDark);
+    m_context->Display(shown, 0, -1, false);
+    m_context->SetZLayer(shown, Graphic3d_ZLayerId_Topmost);
   }
+}
+
+void OcctViewer::camStockChanged() {
+  const bool stockShown = camStockShown();
   // The uncut stock steps aside while the stock as cut is shown and comes
   // back, as the setups are now, when that clears (mitcad#2552).
   if (!m_camUncutStock.IsNull()) {
-    if (m_camStock.IsNull()) {
-      m_context->Display(m_camUncutStock, 0, -1, false);
-    } else {
+    if (stockShown) {
       m_context->Erase(m_camUncutStock, false);
+    } else {
+      m_context->Display(m_camUncutStock, 0, -1, false);
     }
   }
-  const QString logged = mesh.log();
+  int vertices = 0;
+  int triangles = 0;
+  bool remaining = false;
+  for (const CamStockTileSize& size : m_camStockTileSizes) {
+    vertices += size.vertices;
+    triangles += size.triangles;
+    remaining = remaining || (size.triangles > 0 && size.remaining);
+  }
+  const QString logged = triangles == 0 ? QStringLiteral("CAM stock overlay: none")
+                                        : QStringLiteral("CAM stock overlay: %1 vertices, %2 triangles, %3")
+                                              .arg(vertices)
+                                              .arg(triangles)
+                                              .arg(remaining ? QStringLiteral("by the material left")
+                                                             : QStringLiteral("plain"));
   if (logged != m_loggedCamStock) {
     m_loggedCamStock = logged;
     qDebug().noquote() << logged;
   }
   logCamUncutStock();
   sceneChanged();
+}
+
+void OcctViewer::setCamStock(const cam::StockMesh& mesh) {
+  setCamStockTiles({mesh});
+}
+
+void OcctViewer::setCamStockTiles(const std::vector<cam::StockMesh>& tiles) {
+  for (occ::handle<AIS_InteractiveObject>& tile : m_camStockTiles) {
+    if (!tile.IsNull()) {
+      m_context->Remove(tile, false);
+    }
+  }
+  m_camStockTiles.assign(tiles.size(), occ::handle<AIS_InteractiveObject>());
+  m_camStockTileSizes.assign(tiles.size(), CamStockTileSize{});
+  for (std::size_t t = 0; t < tiles.size(); ++t) {
+    showCamStockTile(t, tiles[t]);
+  }
+  camStockChanged();
+}
+
+void OcctViewer::updateCamStockTiles(const std::vector<std::pair<int, cam::StockMesh>>& changed) {
+  for (const auto& [tile, mesh] : changed) {
+    if (tile >= 0 && static_cast<std::size_t>(tile) < m_camStockTiles.size()) {
+      showCamStockTile(static_cast<std::size_t>(tile), mesh);
+    }
+  }
+  camStockChanged();
 }
 
 void OcctViewer::setCamUncutStock(const cam::UncutStock& stock) {
@@ -244,7 +295,7 @@ void OcctViewer::setCamUncutStock(const cam::UncutStock& stock) {
     // selection mode), so the part is picked through it.
     // While Simulate's stock is shown it waits (setCamStock shows it).
     m_camUncutStock = new CamUncutStock(stock, m_backgroundDark);
-    if (m_camStock.IsNull()) {
+    if (!camStockShown()) {
       m_context->Display(m_camUncutStock, 0, -1, false);
     }
   }
@@ -261,7 +312,7 @@ void OcctViewer::recolorCamUncutStock() {
 }
 
 void OcctViewer::logCamUncutStock() {
-  const bool aside = !m_camUncutStock.IsNull() && !m_camStock.IsNull();
+  const bool aside = !m_camUncutStock.IsNull() && camStockShown();
   const QString logged =
       aside ? m_camUncutStockText + QStringLiteral(", under the cut stock") : m_camUncutStockText;
   if (logged != m_loggedCamUncutStock) {

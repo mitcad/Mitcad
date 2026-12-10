@@ -22,12 +22,12 @@
 #include <QPointer>
 #include <QSettings>
 #include <QStringList>
-#include <QToolTip>
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
+#include "ViewToolTip.hpp"
 
 namespace mitcad {
 namespace {
@@ -304,19 +304,28 @@ MeasureReadoutOverlay::Layout MeasureReadoutOverlay::layout() {
   return laid;
 }
 
-QString MeasureReadoutOverlay::hitAt(const QPointF& at, int* callout) const {
+QString MeasureReadoutOverlay::hitAt(const QPointF& at, int* callout, QRectF* area) const {
   *callout = -1;
   // The callouts are over the lines; the last drawn on top.
   for (auto c = m_laid.callouts.rbegin(); c != m_laid.callouts.rend(); ++c) {
-    if (!c->box.adjusted(-kRowReach, -kRowReach, kRowReach, kRowReach).contains(at)) {
+    const QRectF calloutReach = c->box.adjusted(-kRowReach, -kRowReach, kRowReach, kRowReach);
+    if (!calloutReach.contains(at)) {
       continue;
     }
     *callout = static_cast<int>(c->callout);
     const MeasureCallout& shownCallout = m_readout.callouts[c->callout];
     for (const LaidRow& row : c->rows) {
-      if (row.box.adjusted(-kRowReach, -kRowGap, kRowReach, kRowGap).contains(at)) {
+      const QRectF rowReach = row.box.adjusted(-kRowReach, -kRowGap, kRowReach, kRowGap);
+      if (rowReach.contains(at)) {
+        if (area != nullptr) {
+          // In the callout too: a row's reach may stand out of its box.
+          *area = rowReach.intersected(calloutReach);
+        }
         return shownCallout.rows[row.row].key;
       }
+    }
+    if (area != nullptr) {
+      *area = calloutReach;
     }
     return shownCallout.rows.empty() ? QString() : shownCallout.rows.front().key;
   }
@@ -469,13 +478,16 @@ bool MeasureReadoutOverlay::mouse(QEvent* event) {
     // The row's tooltip: what its value is (a Δ's subtraction order).
     auto* help = static_cast<QHelpEvent*>(event);
     int callout = -1;
-    const QString key = hitAt(QPointF(help->pos()), &callout);
+    QRectF area;
+    const QString key = hitAt(QPointF(help->pos()), &callout, &area);
     if (callout < 0) {
       return false;
     }
     for (const MeasureReadoutRow& row : m_readout.callouts[static_cast<std::size_t>(callout)].rows) {
       if (row.key == key && !row.tip.isEmpty()) {
-        QToolTip::showText(help->globalPos(), row.tip, m_viewer);
+        // Closed once the pointer leaves the row, never in the way of a
+        // click (mitcad#4105).
+        showViewToolTip(help->globalPos(), row.tip, m_viewer, area.toAlignedRect());
         return true;
       }
     }

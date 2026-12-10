@@ -335,7 +335,7 @@ pub fn bend_note_text(up: bool, angle_degrees: f64, radius: f64, units: Units) -
     format!(
         "{} {}° R{}",
         if up { "UP" } else { "DOWN" },
-        super::trim_number(angle_degrees.abs(), 2),
+        units.number(angle_degrees.abs(), 2),
         units.length(radius)
     )
 }
@@ -362,6 +362,10 @@ pub struct LinePens {
     /// How far (view mm) a projected line may lie from an edge and be one
     /// of its lines.
     pub tolerance: f64,
+    /// The view's wide lines narrow (mitcad#4013): a revolved
+    /// cross-section, which ISO 128-44 draws with continuous narrow lines
+    /// over the view it lies on. The view's own choices still apply.
+    pub narrow: bool,
 }
 
 /// Points that stand for a projected line: its ends and its middle, a
@@ -410,7 +414,11 @@ impl EdgeSeen {
 impl LinePens {
     /// The pen of a projected line of the view.
     pub fn pen(&self, edge: &super::ViewEdge) -> Pen {
-        let plain = edge_pen(edge.visible, edge.kind);
+        let plain = match edge_pen(edge.visible, edge.kind) {
+            // A revolved cross-section's outline (mitcad#4013).
+            Pen::Thick if self.narrow => Pen::Thin,
+            pen => pen,
+        };
         let Some(source) = edge.source.filter(|_| edge.visible) else {
             return plain;
         };
@@ -680,7 +688,7 @@ pub(crate) fn fits_in_line(fa: P2, fb: P2, towards: P2, half: P2) -> bool {
 /// the value stays in line and the line stays clear of both.
 pub(crate) fn arrows_outside(fa: P2, fb: P2, text: Option<(P2, P2)>) -> bool {
     let length = len2(sub2(fb, fa));
-    if length < 2.0 * ARROW_LENGTH + 1.0 {
+    if too_short_for_arrows(length) {
         return true;
     }
     let Some((c, half)) = text else {
@@ -693,6 +701,14 @@ pub(crate) fn arrows_outside(fa: P2, fb: P2, text: Option<(P2, P2)>) -> bool {
         }
         None => false,
     }
+}
+
+/// Whether a dimension line `length` long on the sheet (paper mm) is too
+/// short for its two arrows inside (an arrow's length each and 1 mm
+/// between): they go outside, pointing in ([`arrows_outside`]; a circle's
+/// diameter seen end on too, mitcad#4120).
+pub(crate) fn too_short_for_arrows(length: f64) -> bool {
+    length < 2.0 * ARROW_LENGTH + 1.0
 }
 
 /// A dimension line's arrows at its feet `fa` and `fb` (the line along
@@ -926,7 +942,7 @@ pub fn hole_text(h: &HoleInput, units: Units) -> HoleText {
         (None, Some((d, angle))) => Some(format!(
             "CSK Ø{} × {}°",
             units.length(d),
-            super::trim_number(angle.to_degrees(), 1)
+            units.number(angle.to_degrees(), 1)
         )),
         (None, None) => None,
     };
@@ -1009,12 +1025,12 @@ pub fn hole_callout(
         (None, Some((d, angle)), false) => Some(format!(
             "CSK Ø{} × {}°",
             units.length(d),
-            super::trim_number(angle.to_degrees(), 1)
+            units.number(angle.to_degrees(), 1)
         )),
         (None, Some((d, angle)), true) => Some(format!(
             "⌵ Ø{} × {}°",
             units.length(d),
-            super::trim_number(angle.to_degrees(), 1)
+            units.number(angle.to_degrees(), 1)
         )),
         (None, None, _) => None,
     };
@@ -2403,7 +2419,9 @@ fn title_block(
             g.text([from + 1.5, bottom + 2.0], h, 0.0, Anchor::Start, text);
         };
     cell("TITLE", &title.title, x0, split, row1, top, 5.0);
-    cell("SCALE", &scale_text(scale), split, right, row1, top, 5.0);
+    // With the drawing's decimal separator (mitcad#4118).
+    let scale = units.separator.write(&scale_text(scale));
+    cell("SCALE", &scale, split, right, row1, top, 5.0);
     let (label, value) = match &title.number {
         Some(number) => ("DRAWING NO.", number.clone()),
         None => ("BODY", title.bodies.join(", ")),
@@ -2534,6 +2552,7 @@ pub fn cut_plane(origin: Vec3, normal: Vec3) -> Option<CutPlane> {
         origin,
         normal,
         bound: None,
+        cross_section: false,
     })
 }
 

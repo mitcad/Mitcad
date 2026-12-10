@@ -4172,6 +4172,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // Per face, the chamfers at its ends its sizing moves with it
         // ([`end_chamfers`]).
         let mut chamfers: Vec<Vec<(FaceName, f64)>> = Vec::new();
+        // Per face, the roundings at its ends that keep their radius and
+        // move with it ([`end_roundings`]).
+        let mut roundings: Vec<Vec<EndRounding>> = Vec::new();
         for r in &faces {
             let Reference::Face(fp) = r else {
                 return Err("a threaded face of another kind".to_owned());
@@ -4197,8 +4200,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .filter(|m| (m - cylinder.radius).abs() > 1e-6);
             if target.is_some() {
                 chamfers.push(end_chamfers(self.doc.kernel(), shape, &cylinder));
+                roundings.push(end_roundings(self.doc.kernel(), shape, &face, &cylinder));
             } else {
                 chamfers.push(Vec::new());
+                roundings.push(Vec::new());
             }
             threaded.push((body, face.to_string(), low_end, cylinder, target));
             starts.push((file_axis, fp.f3d.as_ref().and_then(|f| f.seam)));
@@ -4219,6 +4224,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 threaded.push(piece);
                 starts.push((None, None));
                 chamfers.push(Vec::new());
+                roundings.push(Vec::new());
             }
         }
         let joined = threaded.len() > named;
@@ -4408,8 +4414,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // 1.3 s) or not build: it is given a few seconds
             // (`Importer::try_candidate`, mitcad#68).
             // The chamfers at the faces' ends move with them (mitcad#335).
+            // A rounding at a face's end keeps its radius and moves with the
+            // face as the file has it (mitcad#3924: the fillet under a
+            // screw's head): it is deleted, the face moved, and the edge it
+            // rounded rounded again with its radius.
             let mut offsets: Vec<Value> = Vec::new();
-            for ((body, face, _, c, target), cones) in threaded.iter().zip(&chamfers) {
+            let mut rounded: Vec<Value> = Vec::new();
+            for (((body, face, _, c, target), cones), rounds) in
+                threaded.iter().zip(&chamfers).zip(&roundings)
+            {
                 let Some(m) = *target else {
                     continue;
                 };
@@ -4418,13 +4431,26 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 } else {
                     m - c.radius
                 };
+                if !rounds.is_empty() {
+                    let faces: Vec<String> = rounds.iter().map(|r| r.face.to_string()).collect();
+                    offsets.push(json!({"type": "delete_face", "body": body.to_string(),
+                        "faces": faces}));
+                }
                 offsets.push(json!({"type": "offset_face", "body": body.to_string(),
                     "faces": [face], "distance": distance}));
                 for (cone, cos) in cones {
                     offsets.push(json!({"type": "offset_face", "body": body.to_string(),
                         "faces": [cone.to_string()], "distance": distance * cos}));
                 }
+                for r in rounds {
+                    rounded.push(json!({"type": "fillet", "body": body.to_string(),
+                        "rolling_ball_corners": true,
+                        "sets": [{"edges": [r.edge.to_string()],
+                            "size": {"type": "constant", "radius": r.radius},
+                            "tangent_chain": false}]}));
+                }
             }
+            offsets.extend(rounded);
             offsets.extend(plain.iter().cloned());
             candidates.push(Candidate {
                 core: CandidateCore::of(offsets),
@@ -5964,6 +5990,137 @@ fn end_chamfers<K: Kernel>(kernel: &K, shape: &K::Shape, seed: &Cylinder) -> Vec
     found
 }
 
+/// A rounding at an end of a threaded face ([`end_roundings`]).
+#[derive(Debug, Clone, PartialEq)]
+struct EndRounding {
+    /// The rounding's face.
+    face: FaceName,
+    /// The edge it rounds: between the threaded face and the rounding's
+    /// other neighbour.
+    edge: mitcad_model::EdgeName,
+    /// Its radius (mm).
+    radius: f64,
+}
+
+/// The roundings at the ends of a face (`seed`, named `name`) that its sizing
+/// to a thread's diameter moves with it keeping their radius (mitcad#3924:
+/// the fillet under a screw's head, which the file moves towards the axis
+/// with the shank): a torus about the face's axis, its tube centred in the
+/// plane of an end, whose tube meets the face's cylinder along the end
+/// circle (its major radius the face's radius plus or minus its minor
+/// radius), whose face holds that circle and which has one neighbour besides
+/// the face. With the edge between the face and that neighbour, rounded
+/// again after the face is moved.
+fn end_roundings<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    name: &FaceName,
+    seed: &Cylinder,
+) -> Vec<EndRounding> {
+    use mitcad_model::datum::SurfaceGeometry;
+    const TOLERANCE: f64 = 1e-5;
+    let Some(up) = geom::unit(seed.axis.direction) else {
+        return Vec::new();
+    };
+    let Some((reference, across)) = thread_reference(up) else {
+        return Vec::new();
+    };
+    let Ok(faces) = kernel.faces(shape) else {
+        return Vec::new();
+    };
+    let edges: Vec<mitcad_model::EdgeName> = kernel
+        .edges(shape)
+        .map(|edges| {
+            edges
+                .into_iter()
+                .filter_map(|e| e.name?.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut found = Vec::new();
+    for info in faces.iter().filter(|f| f.surface == "torus") {
+        let Some(face) = info.names.first().and_then(|n| n.parse::<FaceName>().ok()) else {
+            continue;
+        };
+        let Ok(SurfaceGeometry::Torus {
+            center,
+            axis,
+            major_radius,
+            minor_radius,
+        }) = kernel.face_geometry(shape, &face)
+        else {
+            continue;
+        };
+        let Some(axis) = geom::unit(axis) else {
+            continue;
+        };
+        // About the face's axis, its tube touching the face's cylinder.
+        let from = geom::sub(center, seed.axis.origin);
+        let along = geom::dot(from, up);
+        let off = geom::norm(geom::sub(from, geom::scale(up, along)));
+        if geom::dot(axis, up).abs() < 1.0 - 1e-9
+            || off > TOLERANCE
+            || ((major_radius - seed.radius).abs() - minor_radius).abs() > TOLERANCE
+        {
+            continue;
+        }
+        // Centred in the plane of an end, its face holding the end circle (at
+        // one of four points: it may be a part of a turn).
+        let Some(end) = [0.0, seed.length]
+            .into_iter()
+            .find(|end| (along - end).abs() <= TOLERANCE)
+        else {
+            continue;
+        };
+        let centre = geom::add(seed.axis.origin, geom::scale(up, end));
+        let meets = (0..4).any(|k| {
+            let theta = k as f64 * std::f64::consts::FRAC_PI_2;
+            let radial = geom::add(
+                geom::scale(reference, theta.cos()),
+                geom::scale(across, theta.sin()),
+            );
+            let point = geom::add(centre, geom::scale(radial, seed.radius));
+            kernel
+                .face_point_normal(shape, &face, point)
+                .is_ok_and(|near| geom::norm(geom::sub(near.point, point)) <= TOLERANCE)
+        });
+        if !meets {
+            continue;
+        }
+        // Its one other neighbour (not itself across a seam).
+        let mut others: Vec<&FaceName> = Vec::new();
+        for edge in &edges {
+            let [a, b] = edge.faces();
+            let other = if *a == face {
+                b
+            } else if *b == face {
+                a
+            } else {
+                continue;
+            };
+            if other != &face && other != name && !others.contains(&other) {
+                others.push(other);
+            }
+        }
+        let touches = edges.iter().any(|e| {
+            let [a, b] = e.faces();
+            (*a == face && b == name) || (*b == face && a == name)
+        });
+        let [other] = others[..] else {
+            continue;
+        };
+        if !touches {
+            continue;
+        }
+        found.push(EndRounding {
+            edge: mitcad_model::EdgeName::new(other.clone(), name.clone()),
+            face,
+            radius: (minor_radius * 1e6).round() / 1e6,
+        });
+    }
+    found
+}
+
 // Whether an axis points "up" as a modelled thread's helix takes it, and
 // its reference direction (the model's, mitcad#733).
 use mitcad_model::features::thread::{thread_reference, thread_upwards};
@@ -6750,6 +6907,203 @@ mod end_chamfer_tests {
         assert_eq!(found(vec![sink], true).len(), 1);
         let narrowing = ("F4:chamfer(c1)", 20.0, 5.0, 21.0, 4.0);
         assert!(found(vec![narrowing], true).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod end_rounding_tests {
+    use super::*;
+    use mitcad_model::datum::{SurfaceGeometry, SurfacePoint};
+    use mitcad_model::{
+        Axis, BooleanOp, BooleanOutput, EdgeInfo, EdgeName, ExtrudeSpec, FaceInfo, FeatureUid,
+        FilletSet, KernelError,
+    };
+
+    /// A torus about the Z axis: its face's name, the height of its centre,
+    /// its major and minor radius, and the face's extent along Z.
+    type Torus = (&'static str, f64, f64, f64, f64, f64);
+
+    /// A kernel that lists the tori and the edges (between the named faces)
+    /// as given.
+    struct Rounds(Vec<Torus>, Vec<(&'static str, &'static str)>);
+
+    impl Rounds {
+        fn torus(&self, face: &FaceName) -> Result<Torus, KernelError> {
+            self.0
+                .iter()
+                .find(|t| t.0 == face.to_string())
+                .copied()
+                .ok_or_else(|| KernelError::failed("no such face"))
+        }
+    }
+
+    fn named(name: &str) -> FaceName {
+        name.parse().expect("a face name")
+    }
+
+    impl Kernel for Rounds {
+        type Shape = ();
+
+        fn extrude(&self, _: &ExtrudeSpec<'_>) -> Result<(), KernelError> {
+            Err(KernelError::Unsupported("extrusions"))
+        }
+
+        fn boolean(
+            &self,
+            _: BooleanOp,
+            _: &[&()],
+            _: &(),
+        ) -> Result<BooleanOutput<()>, KernelError> {
+            Err(KernelError::Unsupported("booleans"))
+        }
+
+        fn fillet(
+            &self,
+            _: FeatureUid,
+            _: &(),
+            _: &[FilletSet<'_>],
+            _: bool,
+        ) -> Result<(), KernelError> {
+            Err(KernelError::Unsupported("fillets"))
+        }
+
+        fn solids(&self, _: &()) -> Result<Vec<()>, KernelError> {
+            Ok(vec![()])
+        }
+
+        fn count_edges(&self, _: &(), _: &EdgeName) -> usize {
+            0
+        }
+
+        fn faces(&self, _: &()) -> Result<Vec<FaceInfo>, KernelError> {
+            Ok(self
+                .0
+                .iter()
+                .map(|t| FaceInfo {
+                    names: vec![t.0.to_owned()],
+                    surface: "torus".to_owned(),
+                    area: 1.0,
+                })
+                .collect())
+        }
+
+        fn edges(&self, _: &()) -> Result<Vec<EdgeInfo>, KernelError> {
+            Ok(self
+                .1
+                .iter()
+                .map(|(a, b)| EdgeInfo {
+                    name: Some(EdgeName::new(named(a), named(b)).to_string()),
+                    curve: "circle".to_owned(),
+                    length: 1.0,
+                })
+                .collect())
+        }
+
+        fn face_geometry(&self, _: &(), face: &FaceName) -> Result<SurfaceGeometry, KernelError> {
+            let (_, z, major_radius, minor_radius, _, _) = self.torus(face)?;
+            Ok(SurfaceGeometry::Torus {
+                center: [0.0, 0.0, z],
+                axis: [0.0, 0.0, 1.0],
+                major_radius,
+                minor_radius,
+            })
+        }
+
+        /// The torus' point nearest `near`; an error where it lies outside
+        /// the face's extent.
+        fn face_point_normal(
+            &self,
+            _: &(),
+            face: &FaceName,
+            near: Vec3,
+        ) -> Result<SurfacePoint, KernelError> {
+            let (_, z, major, minor, low, high) = self.torus(face)?;
+            let across = near[0].hypot(near[1]);
+            let (dx, dy) = (near[0] / across, near[1] / across);
+            let centre = [dx * major, dy * major, z];
+            let normal = geom::unit(geom::sub(near, centre)).expect("off the tube's centre");
+            let point = geom::add(centre, geom::scale(normal, minor));
+            if point[2] < low - 1e-9 || point[2] > high + 1e-9 {
+                return Err(KernelError::failed("beyond the face"));
+            }
+            Ok(SurfacePoint { point, normal })
+        }
+    }
+
+    const SHANK: &str = "F2:side(c1[c2,c3])";
+    const SHOULDER: &str = "F2:side(c2[c1,c4])";
+    const TIP: &str = "F2:side(c3[c1,c5])";
+    const ROUND: &str = "F8:fillet(E{F2:side(c1[c2,c3])|F2:side(c2[c1,c4])})";
+
+    /// A shank of radius 5 about the Z axis from 0 to 20 (its face `SHANK`).
+    fn shank(internal: bool) -> Cylinder {
+        Cylinder {
+            axis: Axis {
+                origin: [0.0, 0.0, 0.0],
+                direction: [0.0, 0.0, 1.0],
+            },
+            radius: 5.0,
+            length: 20.0,
+            internal,
+        }
+    }
+
+    fn found(tori: Vec<Torus>, edges: Vec<(&'static str, &'static str)>) -> Vec<EndRounding> {
+        end_roundings(&Rounds(tori, edges), &(), &named(SHANK), &shank(false))
+    }
+
+    /// The rounding of radius 1 between the shank and a shoulder at height
+    /// 21 (a screw's head): centred at the shank's end, 6 from the axis.
+    const UNDER_HEAD: Torus = (ROUND, 20.0, 6.0, 1.0, 20.0, 21.0);
+
+    #[test]
+    fn the_rounding_under_a_head_moves_with_the_shank() {
+        let got = found(vec![UNDER_HEAD], vec![(SHANK, ROUND), (SHOULDER, ROUND)]);
+        assert_eq!(
+            got,
+            vec![EndRounding {
+                face: named(ROUND),
+                edge: EdgeName::new(named(SHOULDER), named(SHANK)),
+                radius: 1.0,
+            }]
+        );
+        // A rounded tip (its tube's centre inside the shank) as well.
+        let tip = (
+            "F9:fillet(E{F2:side(c1[c2,c3])|F2:side(c3[c1,c5])})",
+            0.0,
+            4.0,
+            1.0,
+            -1.0,
+            0.0,
+        );
+        let got = found(vec![tip], vec![(SHANK, tip.0), (TIP, tip.0)]);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].edge, EdgeName::new(named(TIP), named(SHANK)));
+    }
+
+    #[test]
+    fn only_roundings_at_the_faces_ends_move() {
+        let edges = vec![(SHANK, ROUND), (SHOULDER, ROUND)];
+        for torus in [
+            // Its tube off the shank's cylinder.
+            (ROUND, 20.0, 6.5, 1.0, 20.0, 21.0),
+            // Centred away from the shank's ends.
+            (ROUND, 10.0, 6.0, 1.0, 10.0, 11.0),
+            // On the torus through the end circle, but its face lies
+            // further on.
+            (ROUND, 20.0, 6.0, 1.0, 20.5, 21.0),
+        ] {
+            assert!(found(vec![torus], edges.clone()).is_empty(), "{torus:?}");
+        }
+        // Not next to the shank, or with two other neighbours.
+        assert!(found(vec![UNDER_HEAD], vec![(SHOULDER, ROUND)]).is_empty());
+        assert!(
+            found(
+                vec![UNDER_HEAD],
+                vec![(SHANK, ROUND), (SHOULDER, ROUND), (TIP, ROUND)]
+            )
+            .is_empty()
+        );
     }
 }
 

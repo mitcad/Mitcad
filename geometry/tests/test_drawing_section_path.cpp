@@ -4,7 +4,9 @@
 // one cut, its jogs drawing no line across it; an angled section through
 // two holes of different sizes shows the inclined leg's hole in its true
 // place and size, turned into the first leg's plane, the bend drawing no
-// line across the cut.
+// line across the cut. A cross-section along such a line (mitcad#4013)
+// draws each leg's cut faces alone, nothing behind them; a body marked to
+// stay uncut shows no jog line there either (mitcad#4032).
 
 #include <algorithm>
 #include <cmath>
@@ -155,6 +157,102 @@ void test_angled_section() {
   CHECK(!has_line(cut, 26.0 / std::sqrt(2.0), -10.0, 0.0));
   // The bend is a transition: no line across the cut.
   CHECK(!has_line(cut, 0.0, -10.0, 0.0));
+
+  // A cross-section along the same line (mitcad#4013): the same cut faces,
+  // the bend drawing no line across them either.
+  spec.cross_section = true;
+  const DrawnView cross = project_view({shape}, spec);
+  CHECK_NEAR_TOL(cut_area(cross), cut_area(cut), 1e-6);
+  CHECK(has_line(cross, 26.0, -10.0, 0.0) && has_line(cross, 34.0, -10.0, 0.0));
+  CHECK(!has_line(cross, 0.0, -10.0, 0.0));
+}
+
+// Whether any visible line of the view reaches above `y` (by more than a
+// micrometre).
+bool reaches_above(const DrawnView& drawn, double y) {
+  for (const DrawnCurve& c : drawn.curves) {
+    if (!c.visible) {
+      continue;
+    }
+    if (c.type == DrawnCurve::Type::Arc) {
+      if (c.center[1] + c.radius > y + 1e-6) {
+        return true;
+      }
+      continue;
+    }
+    for (const Point2& p : c.points) {
+      if (p[1] > y + 1e-6) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// A cross-section along an offset line (mitcad#4013): the plate of
+// test_offset_section cut along the same line, and a wall 30 high behind
+// every leg (y 35 to 40) that no leg reaches. The section view shows the
+// wall behind the cut; the cross-section shows each leg's cut faces alone,
+// hatched as the section view's are, its jogs drawing no line across them.
+void test_offset_cross_section() {
+  TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 100.0, 40.0, 10.0).Shape();
+  for (const auto& [x, y] : {std::pair{15.0, 10.0}, std::pair{40.0, 30.0}, std::pair{60.0, 10.0},
+                             std::pair{85.0, 30.0}}) {
+    plate = BRepAlgoAPI_Cut(plate, hole(x, y, 3.0)).Shape();
+  }
+  const ShapePtr shape = std::make_shared<Shape>(plate);
+  const ShapePtr wall =
+      std::make_shared<Shape>(BRepPrimAPI_MakeBox(gp_Pnt(0.0, 35.0, 0.0), 100.0, 5.0, 30.0).Shape());
+  DrawingViewSpec spec;
+  spec.toward_eye = gp_Dir(0.0, -1.0, 0.0);
+  spec.x_axis = gp_Dir(1.0, 0.0, 0.0);
+  spec.section = DrawingSection{gp_Pnt(0.0, 10.0, 0.0), gp_Dir(0.0, -1.0, 0.0)};
+  DrawingSectionPath path;
+  path.kind = DrawingSectionPath::Kind::Offset;
+  path.along = gp_Dir(1.0, 0.0, 0.0);
+  const double open = std::numeric_limits<double>::infinity();
+  path.legs = {{0.0, -open, 27.5}, {-20.0, 27.5, 50.0}, {0.0, 50.0, 72.5}, {-20.0, 72.5, open}};
+  spec.section_path = path;
+  // The view's y is z: the plate from 0 to 10, the wall to 30.
+  const DrawnView view = project_view({shape, wall}, spec);
+  CHECK(reaches_above(view, 10.0));
+
+  spec.cross_section = true;
+  const DrawnView cross = project_view({shape, wall}, spec);
+  // Each leg's cut faces: the plate's 100 x 10 less the four holes, in
+  // eight faces, as the section view's.
+  CHECK_NEAR_TOL(cut_area(cross), (100.0 - 4.0 * 6.0) * 10.0, 1e-6);
+  CHECK(cross.cuts.size() == 8);
+  CHECK_NEAR_TOL(cut_area(cross), cut_area(view), 1e-6);
+  // Their sides: the four holes' walls and the plate's ends.
+  for (const double x : {12.0, 18.0, 37.0, 43.0, 57.0, 63.0, 82.0, 88.0}) {
+    CHECK(has_line(cross, x, 0.0, 10.0));
+  }
+  CHECK(has_line(cross, 0.0, 0.0, 10.0) && has_line(cross, 100.0, 0.0, 10.0));
+  // The jogs are transitions: no line across the cut.
+  for (const double x : {27.5, 50.0, 72.5}) {
+    CHECK(!has_line(cross, x, 0.0, 10.0));
+  }
+  // Nothing behind the legs: not the wall.
+  CHECK(!reaches_above(cross, 10.0));
+  for (const DrawnCurve& c : cross.curves) {
+    CHECK(c.source == 0);
+  }
+
+  // The plate marked to stay uncut (mitcad#4032): its cut faces by their
+  // outlines alone, nothing hatched, and its jogs draw no line across them
+  // either.
+  spec.uncut = {0};
+  const DrawnView whole = project_view({shape, wall}, spec);
+  CHECK(whole.cuts.empty());
+  for (const double x : {12.0, 18.0, 37.0, 43.0, 57.0, 63.0, 82.0, 88.0}) {
+    CHECK(has_line(whole, x, 0.0, 10.0));
+  }
+  CHECK(has_line(whole, 0.0, 0.0, 10.0) && has_line(whole, 100.0, 0.0, 10.0));
+  for (const double x : {27.5, 50.0, 72.5}) {
+    CHECK(!has_line(whole, x, 0.0, 10.0));
+  }
+  CHECK(!reaches_above(whole, 10.0));
 }
 
 } // namespace
@@ -162,6 +260,7 @@ void test_angled_section() {
 MITCAD_BUNDLED_TEST(drawing_section_path) {
   test::guarded("an offset section through four staggered holes", test_offset_section);
   test::guarded("an angled section through holes of two sizes", test_angled_section);
+  test::guarded("a cross-section along an offset line", test_offset_cross_section);
   if (test::failures == 0) {
     std::puts("test_drawing_section_path: all checks passed");
   }

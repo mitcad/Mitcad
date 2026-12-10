@@ -186,10 +186,18 @@ pub fn exported_machine_text(machine: &CamMachine, version: u32) -> String {
 pub const EXAMPLES: &str = "examples";
 
 /// The example machines' files (`resources/cam/machines`), by id.
-const EXAMPLE_FILES: &[(&str, &str)] = &[(
-    "haas-mini-mill-pre-ngc",
-    include_str!("../../../../resources/cam/machines/haas-mini-mill-pre-ngc.json"),
-)];
+const EXAMPLE_FILES: &[(&str, &str)] = &[
+    (
+        "haas-mini-mill-pre-ngc",
+        include_str!("../../../../resources/cam/machines/haas-mini-mill-pre-ngc.json"),
+    ),
+    // A small mill (R8, 1.5 kW): the speeds and feeds calculator's Small
+    // rigidity, with its power check.
+    (
+        "tormach-1100m",
+        include_str!("../../../../resources/cam/machines/tormach-1100m.json"),
+    ),
+];
 
 /// The example machines, each with its file's version.
 pub fn example_machines() -> Vec<(u32, CamMachine)> {
@@ -279,6 +287,18 @@ pub fn write_machine(
     id: &str,
     machine: &CamMachine,
 ) -> Result<(PathBuf, u32), String> {
+    write_machine_expecting(folder, id, machine, None)
+}
+
+/// [`write_machine`], refused when the file's version is no longer
+/// `expected` (another save in between: a library folder the shop shares;
+/// 0 for a file that must be new).
+pub fn write_machine_expecting(
+    folder: &Path,
+    id: &str,
+    machine: &CamMachine,
+    expected: Option<u32>,
+) -> Result<(PathBuf, u32), String> {
     if !valid_id(id) {
         return Err(
             "A machine's id is 1 to 64 letters, digits, underscores or hyphens.".to_owned(),
@@ -287,11 +307,11 @@ pub fn write_machine(
     let dir = folder.join(MACHINES_DIR);
     std::fs::create_dir_all(&dir).map_err(|e| format!("The library folder cannot be made: {e}"))?;
     let path = dir.join(format!("{id}.json"));
-    let version = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| parse_machine(id, &text).ok())
-        .map_or(0, |(version, _)| version)
-        + 1;
+    let now = super::tool_library::current_version(&path, |text| {
+        parse_machine(id, text).ok().map(|(version, _)| version)
+    });
+    super::tool_library::check_expected(&format!("The machine {id}"), expected, now)?;
+    let version = now + 1;
     crate::file::write_atomically(&path, machine_text(machine, version).as_bytes())
         .map_err(|e| format!("The machine file cannot be written: {e}"))?;
     Ok((path, version))
@@ -366,6 +386,222 @@ pub fn write_post(folder: &Path, id: &str, post: &mitcad_cam::MyPost) -> Result<
     text.push('\n');
     crate::file::write_atomically(&path, text.as_bytes())
         .map_err(|e| format!("The post file cannot be written: {e}"))?;
+    Ok(path)
+}
+
+/// The holders' folder in a library (TL6b).
+pub const HOLDERS_DIR: &str = "cam/holders";
+/// The `format` of a holder file.
+pub const HOLDER_FORMAT: &str = "mitcad-cam-holder";
+/// The largest holder file read (its picture's mesh makes it bigger than
+/// a machine's).
+pub const MAX_HOLDER_FILE: u64 = 16 << 20;
+
+/// A holder of the user's own made from a part (TL6b, Save as Holder…):
+/// its name, the revolved outline below the gauge line and the part's
+/// mesh for the picture, both up from the nose's face
+/// ([`mitcad_cam::holder::PartHolder`]); the part it came from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HolderFile {
+    pub format: String,
+    #[serde(default)]
+    pub version: u32,
+    pub name: String,
+    pub gauge_length: f64,
+    pub outline: Vec<[f64; 2]>,
+    /// The picture's mesh, packed as a point cloud's points are: the
+    /// vertices' little-endian f32 and the triangles' u32, each base64.
+    #[serde(with = "packed_mesh")]
+    pub mesh: mitcad_cam::holder::HolderMesh,
+    /// The design and the body it was saved from (shown, not read).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<HolderSource>,
+}
+
+/// Where a holder file came from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HolderSource {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    pub body: String,
+}
+
+/// A holder's mesh in its file and the design: `{vertices, triangles}`,
+/// each base64 of little-endian f32 (x, y, h) or u32 (three corners).
+mod packed_mesh {
+    use mitcad_cam::holder::HolderMesh;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    struct Packed {
+        vertices: String,
+        triangles: String,
+    }
+
+    pub fn serialize<S: Serializer>(mesh: &HolderMesh, serializer: S) -> Result<S::Ok, S::Error> {
+        let vertices: Vec<u8> = mesh
+            .vertices
+            .iter()
+            .flatten()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let triangles: Vec<u8> = mesh
+            .triangles
+            .iter()
+            .flatten()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        Packed {
+            vertices: crate::base64::encode(&vertices),
+            triangles: crate::base64::encode(&triangles),
+        }
+        .serialize(serializer)
+    }
+
+    fn words(text: &str, per: usize) -> Result<Vec<[u8; 4]>, String> {
+        let bytes = crate::base64::decode(text)?;
+        if bytes.len() % (4 * per) != 0 {
+            return Err("its length is not whole".to_owned());
+        }
+        Ok(bytes.as_chunks::<4>().0.to_vec())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<HolderMesh, D::Error> {
+        use serde::de::Error;
+        let packed = Packed::deserialize(deserializer)?;
+        let v = words(&packed.vertices, 3)
+            .map_err(|e| D::Error::custom(format!("the mesh's vertices: {e}")))?;
+        let t = words(&packed.triangles, 3)
+            .map_err(|e| D::Error::custom(format!("the mesh's triangles: {e}")))?;
+        Ok(HolderMesh {
+            vertices: v
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|c| [0, 1, 2].map(|k| f32::from_le_bytes(c[k])))
+                .collect(),
+            triangles: t
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|c| [0, 1, 2].map(|k| u32::from_le_bytes(c[k])))
+                .collect(),
+        })
+    }
+}
+
+impl HolderFile {
+    /// The file read and checked: a holder MitCad can draw and check.
+    pub fn parse(value: &serde_json::Value) -> Result<HolderFile, String> {
+        let file: HolderFile = serde_json::from_value(value.clone())
+            .map_err(|e| format!("The holder file cannot be read: {e}"))?;
+        file.check()?;
+        Ok(file)
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.format != HOLDER_FORMAT {
+            return Err("The file is not a MitCad holder file.".to_owned());
+        }
+        if self.version > 1 {
+            return Err("The holder file was written by a newer MitCad.".to_owned());
+        }
+        if self.name.trim().is_empty() {
+            return Err("The holder has no name.".to_owned());
+        }
+        let ok_outline = self.outline.len() >= 3
+            && self.outline.iter().flatten().all(|v| v.is_finite())
+            && self.outline.iter().all(|p| p[0] >= 0.0);
+        if !(self.gauge_length.is_finite() && self.gauge_length > 0.0) || !ok_outline {
+            return Err("The holder's outline is not valid.".to_owned());
+        }
+        let n = self.mesh.vertices.len();
+        if self.mesh.triangles.len() > mitcad_cam::holder::MAX_PART_HOLDER_TRIANGLES
+            || self
+                .mesh
+                .triangles
+                .iter()
+                .flatten()
+                .any(|&i| i as usize >= n)
+            || self.mesh.vertices.iter().flatten().any(|v| !v.is_finite())
+        {
+            return Err("The holder's picture is not valid.".to_owned());
+        }
+        Ok(())
+    }
+
+    /// The name as tools write it, to compare: case and spaces free.
+    pub fn key(name: &str) -> String {
+        name.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+}
+
+/// A holder of a library.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LibraryHolder {
+    pub library: CamLibrary,
+    pub id: String,
+    pub path: PathBuf,
+    pub holder: HolderFile,
+}
+
+/// The holders of a library folder, and what could not be read (in
+/// words). Links are not followed; files larger than [`MAX_HOLDER_FILE`]
+/// are left out.
+pub fn read_holders(library: CamLibrary, folder: &Path) -> (Vec<LibraryHolder>, Vec<String>) {
+    let mut holders = Vec::new();
+    let mut problems = Vec::new();
+    let Ok(entries) = std::fs::read_dir(folder.join(HOLDERS_DIR)) else {
+        return (holders, problems);
+    };
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(id) = name.strip_suffix(".json") else {
+            continue;
+        };
+        if !valid_id(id) || !entry.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
+        if !entry.metadata().is_ok_and(|m| m.len() <= MAX_HOLDER_FILE) {
+            problems.push(format!("{}: {name} is too large", library.id()));
+            continue;
+        }
+        match std::fs::read_to_string(entry.path())
+            .map_err(|e| e.to_string())
+            .and_then(|text| serde_json::from_str(&text).map_err(|e| e.to_string()))
+            .and_then(|value| HolderFile::parse(&value))
+        {
+            Ok(holder) => holders.push(LibraryHolder {
+                library,
+                id: id.to_owned(),
+                path: entry.path(),
+                holder,
+            }),
+            Err(e) => problems.push(format!("{}: {name}: {e}", library.id())),
+        }
+    }
+    (holders, problems)
+}
+
+/// Writes a holder into a library folder as `id`; returns the file.
+pub fn write_holder(folder: &Path, id: &str, holder: &HolderFile) -> Result<PathBuf, String> {
+    if !valid_id(id) {
+        return Err("A holder's id is 1 to 64 letters, digits, underscores or hyphens.".to_owned());
+    }
+    let dir = folder.join(HOLDERS_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("The library folder cannot be made: {e}"))?;
+    let path = dir.join(format!("{id}.json"));
+    let mut text = serde_json::to_string(holder).expect("a holder always serializes");
+    text.push('\n');
+    crate::file::write_atomically(&path, text.as_bytes())
+        .map_err(|e| format!("The holder file cannot be written: {e}"))?;
     Ok(path)
 }
 

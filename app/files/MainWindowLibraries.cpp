@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Component libraries in the main window (mitcad#64, mitcad#63): Insert
 // from Library (the Assemble group), and Tools > Libraries (mitcad#1250),
-// grouped: Browse Components... (mitcad#1283: Installed, Community and
-// Favorites in one window; Insert from Library and Community Library stay
-// as commands that open it on Installed and on Community; its MitCad Cloud
-// tab, Insert from Community's, while MitCad Cloud is on, mitcad#2360); Components in
+// grouped: Insert from Library... (mitcad#4070: one window of library
+// components, Browse Components... of mitcad#1283 before; Community Library
+// opens it with the Source Community; Insert from Community has a window
+// of its own, cloud/CommunityInsertDialog.hpp); Components in
 // This Design... (versions, sizes, updates, the parts list) and Publish to
 // Library...; Material, Printer and Process Library... (the print managers
 // on My library, also without a design); Library Sources... (which
@@ -56,8 +56,8 @@ void MainWindow::registerLibraryCommands() {
     d.run = std::move(run);
     return d;
   };
-  // Browse Components on Installed (mitcad#1283): the Assemble group's
-  // button, its shortcut and scripts keep this id.
+  // Insert from Library (mitcad#4070): the Assemble group's button, its
+  // shortcut and scripts keep this id.
   CommandDef insert = def("insert.library_component", tr("Insert from Library"), "insert-library",
                           tr("Places a library component, linked or as a copy"),
                           [this] { browseComponents(false); });
@@ -66,18 +66,19 @@ void MainWindow::registerLibraryCommands() {
                      QStringLiteral("bolt"), QStringLiteral("nut"), QStringLiteral("washer"),
                      QStringLiteral("standard part"), QStringLiteral("iso")};
   m_registry->add(insert);
-  // One window to find, get and insert library components (mitcad#1283,
-  // GitHub #136): its views Installed, Community and Favorites, the menu's
-  // first entry in place of Insert from Library… and Community Library….
-  CommandDef browse = def("tools.browse_components", tr("Browse Components…"), "insert-library",
-                          tr("Finds, gets and inserts library components: installed, community and favorites"),
+  // The same window as Tools › Libraries' first entry (mitcad#4070; Browse
+  // Components… of mitcad#1283 and GitHub #136 before, the id and the old
+  // name as a keyword kept).
+  CommandDef browse = def("tools.browse_components", tr("Insert from Library…"), "insert-library",
+                          tr("Finds, gets and inserts library components, installed or from the Community"),
                           [this] { browseComponents(false); });
   browse.mode = CommandDef::Mode::Model;
   browse.keywords = {QStringLiteral("library"),       QStringLiteral("insert from library"),
                      QStringLiteral("community"),     QStringLiteral("community library"),
                      QStringLiteral("favorites"),     QStringLiteral("get library"),
                      QStringLiteral("download"),      QStringLiteral("fastener"),
-                     QStringLiteral("standard part"), QStringLiteral("components")};
+                     QStringLiteral("standard part"), QStringLiteral("components"),
+                     QStringLiteral("browse components")};
   m_registry->add(browse);
   // Named for what it shows, this design's library components (mitcad#1250:
   // once Library Components…, the id and the old name as a keyword kept).
@@ -88,21 +89,21 @@ void MainWindow::registerLibraryCommands() {
                     QStringLiteral("bill of materials"), QStringLiteral("bom"), QStringLiteral("parts"),
                     QStringLiteral("license"), QStringLiteral("licence"), QStringLiteral("attribution")};
   m_registry->add(parts);
-  // Which component libraries and community indexes to use (mitcad#1250:
-  // once Libraries…, the id and the old name as a keyword kept).
+  // Which component libraries to use (mitcad#1250: once Libraries…, the id
+  // and the old name as a keyword kept).
   CommandDef libraries = def("tools.libraries", tr("Library Sources…"), "library",
-                             tr("The component libraries and community indexes to use; fetch them"),
+                             tr("The component libraries to use; fetch them"),
                              [this] { manageLibraries(); });
   libraries.keywords = {QStringLiteral("libraries"), QStringLiteral("library"), QStringLiteral("fetch"),
                         QStringLiteral("git"), QStringLiteral("sources")};
   m_registry->add(libraries);
-  // Browse Components on Community (mitcad#1283): no longer in the menu,
-  // the id kept for shortcuts, scripts and the command search.
+  // Insert from Library with the Source Community (mitcad#4070): not in
+  // the menu, the id kept for shortcuts, scripts and the command search.
   CommandDef community = def("tools.community_library", tr("Community Library…"), "library",
-                             tr("Searches and inserts designs others share in git repositories"),
+                             tr("Finds and inserts components of the MitCad Cloud Community library"),
                              [this] { browseComponents(true); });
   community.keywords = {QStringLiteral("community"), QStringLiteral("share"), QStringLiteral("download"),
-                        QStringLiteral("index"), QStringLiteral("library")};
+                        QStringLiteral("library")};
   m_registry->add(community);
   CommandDef publish = def("tools.publish_library", tr("Publish to Library…"), "library",
                            tr("Adds this design to a library of your own and helps to publish it"),
@@ -159,13 +160,13 @@ void MainWindow::updateLibrariesAtStart() {
 void MainWindow::prepareLibraryMenuActions() {
   // Tools › Libraries (the command layout's, mitcad#1951; grouped since
   // mitcad#1250): what to place, this design's components and publishing,
-  // the print libraries, then where the libraries come from. Browse
-  // Components… (mitcad#1283) is the one entry to place: Insert from
-  // Library and Community Library open its views from the ribbon, the
-  // shortcuts and the command search. Their texts with the menu's
-  // underlined letters.
+  // the print libraries, then where the libraries come from. Insert from
+  // Library… (mitcad#4070, Browse Components… of mitcad#1283 before) is
+  // the one entry to place: the Assemble group's Insert from Library and
+  // Community Library open the same window from the ribbon, the shortcuts
+  // and the command search. Their texts with the menu's underlined letters.
   const std::pair<const char*, QString> entries[] = {
-      {"tools.browse_components", tr("&Browse Components…")},
+      {"tools.browse_components", tr("&Insert from Library…")},
       {"tools.library_parts", tr("Components in This &Design…")},
       {"tools.publish_library", tr("P&ublish to Library…")},
       {"tools.library_manager", tr("Library Ma&nager…")},
@@ -175,6 +176,8 @@ void MainWindow::prepareLibraryMenuActions() {
       {"tools.process_library", tr("Pr&ocess Library…")},
       // The CNC machines and their tools (mitcad#2839).
       {"tools.cam_machine_library", tr("Mac&hine Library…")},
+      // Standard tool libraries and tool cribs.
+      {"tools.cam_tool_library", tr("&Tool Library…")},
       {"tools.libraries", tr("Library &Sources…")}};
   for (const auto& [id, text] : entries) {
     if (QAction* action = m_registry->action(QString::fromLatin1(id))) {
@@ -199,7 +202,7 @@ void MainWindow::logLibraryMenu(QMenu* menu) {
   });
 }
 
-void MainWindow::browseComponents(bool community, bool cloud) {
+void MainWindow::browseComponents(bool community) {
   if (!canChangeModel()) {
     return;
   }
@@ -207,35 +210,31 @@ void MainWindow::browseComponents(bool community, bool cloud) {
   // Place On where it takes it (a hole's rim or round face, an axis, a
   // flat face or a plane).
   const Selection before = m_selection;
-  const LibraryBrowser::View view = cloud       ? LibraryBrowser::View::Cloud
-                                    : community ? LibraryBrowser::View::Community
-                                                : LibraryBrowser::View::Installed;
-  // The MitCad Cloud tab (mitcad#2360) only while MitCad Cloud is on.
+  // The Community library's components only while MitCad Cloud is on
+  // (mitcad#2776); Community Library opens with the Source Community, which
+  // is All sources while it is off (mitcad#4070).
   CloudCommunity* cloudCommunity = m_cloud != nullptr && m_cloud->enabled() ? m_cloud->community() : nullptr;
+  if (community && cloudCommunity == nullptr) {
+    qInfo().noquote() << QStringLiteral("Community Library: MitCad Cloud is off, all sources shown");
+  }
   // A library design's form (mitcad#2691): asked of this design's model,
   // which reads the library design in the values tried; given before the
   // browser selects its first component.
-  LibraryBrowser browser(view, this, cloudCommunity, [this](const QJsonObject& query) {
-    try {
-      return model().queryObject(query);
-    } catch (const std::exception& error) {
-      return QJsonObject{
-          {QStringLiteral("error"), QJsonObject{{QStringLiteral("message"), modelMessage(error.what())}}}};
-    }
-  });
+  LibraryBrowser browser(
+      this, cloudCommunity,
+      [this](const QJsonObject& query) {
+        try {
+          return model().queryObject(query);
+        } catch (const std::exception& error) {
+          return QJsonObject{
+              {QStringLiteral("error"), QJsonObject{{QStringLiteral("message"), modelMessage(error.what())}}}};
+        }
+      },
+      community ? QStringLiteral("community") : QString());
   // The picker's In this design (mitcad#418).
   browser.setUsedParts(usedLibraryParts(model()));
   prepareModal(&browser);
   if (execDialog(&browser) != QDialog::Accepted) {
-    return;
-  }
-  if (const std::optional<LibraryBrowser::CloudChoice> part = browser.cloudChoice()) {
-    insertCommunityPart(part->publication, part->meta, part->licence, part->design);
-    return;
-  }
-  // A Community library's component of the merged tree (mitcad#2776).
-  if (const std::optional<CommunityLibraryChoice> part = browser.communityChoice()) {
-    insertCommunityLibraryComponent(*part);
     return;
   }
   if (!browser.choice()) {
@@ -265,7 +264,7 @@ void MainWindow::browseComponents(bool community, bool cloud) {
   // selection made before is its Place On when it takes it, the part shown
   // there at once (mitcad#1197).
   const QVector<MountFrameInfo> frames = mountFramesOf(choice.mounts);
-  if (!frames.isEmpty()) {
+  if (insertPlacesByFrames(choice.mounts)) {
     MountPart chosen;
     chosen.library = library;
     // A part alone is named as its component will be: the whole, then the

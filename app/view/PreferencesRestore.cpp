@@ -239,6 +239,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     setBrowserRowSpacing(BrowserRowSpacing::Standard);
     // No highlight of the active component's row (mitcad#2618).
     setBrowserHighlightActive(false);
+    // The design policy's badges in the Browser (mitcad#4042).
+    setBrowserShowDesignPolicy(false);
     // The Default component colors (mitcad#3134); Custom's colours stay for
     // the next time Custom is chosen.
     {

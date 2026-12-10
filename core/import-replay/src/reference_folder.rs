@@ -7,7 +7,10 @@
 //! - the reference folder next to the design (`<design> vN.refs/`, or a
 //!   folder given with `references`): its `references.json` maps the
 //!   documents' version ids (the URNs the design names them by) to their
-//!   files, for the whole tree of references;
+//!   files, for the whole tree of references; the design the folder was
+//!   made for (the tree's root) is the file beside the folder (`<design>
+//!   vN.f3d`, mitcad#4004: the source of a derive of a design opened from
+//!   the folder);
 //! - another design of the same `.f3z` package: the one its
 //!   `DesignDescription.json` names for the document's URN (mitcad#229;
 //!   the same document at another version after that), else the one whose
@@ -264,6 +267,7 @@ impl Resolver {
                 Ok(f) if f.format.as_deref().is_none_or(is_reference_format) => {
                     if let Some(design) = &f.design {
                         self.read_node(&folder, design);
+                        self.read_folder_design(&folder, design);
                     }
                 }
                 Ok(f) => self.warnings.push(format!(
@@ -295,6 +299,28 @@ impl Resolver {
         }
         for child in &node.children {
             self.read_node(folder, child);
+        }
+    }
+
+    /// The file of the design a reference folder was made for (its tree's
+    /// root, which names no file): `<design> vN.f3d` beside the folder
+    /// `<design> vN.refs`, of the version the folder gives it where both
+    /// name one. A design of the folder finds it as a document it names
+    /// (mitcad#4004: a derive made in that design is placed by its
+    /// occurrence tree; without it, the derive of a design opened from the
+    /// folder had no placement).
+    fn read_folder_design(&mut self, folder: &Path, node: &Node) {
+        let Some(id) = &node.version_id else { return };
+        if node.file.is_some() || !folder.extension().is_some_and(|e| e == "refs") {
+            return;
+        }
+        let file = folder.with_extension("f3d");
+        let named = stem_version(&file.to_string_lossy());
+        if !file.is_file() || matches!((named, node.version), (Some(a), Some(b)) if a != b) {
+            return;
+        }
+        if let Some(entry) = self.entries.get_mut(id) {
+            entry.file.get_or_insert(file);
         }
     }
 
@@ -834,6 +860,38 @@ mod tests {
         let found = resolver.resolve(PART.urn, Some(PART.document_guid));
         assert_eq!(found.how, Some("beside the design"));
         assert_eq!(found.file, Some(refs.join(t::file_name(&PART))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A design opened from another design's reference folder finds that
+    /// design (the folder's root, which names no file) beside the folder
+    /// (mitcad#4004: the source design of its derive, read for the derive's
+    /// placement); not where the file beside it is of another version.
+    #[test]
+    fn a_design_of_a_reference_folder_finds_the_design_it_was_made_for() {
+        let dir = write_files("made-for");
+        let refs = dir.join("Assembly v1.refs");
+        let holder = refs.join(t::file_name(&HOLDER));
+        let mut resolver = Resolver::new(&holder, &[], &HashMap::new());
+        let found = resolver.resolve(ASSEMBLY.urn, Some(ASSEMBLY.document_guid));
+        assert_eq!(found.how, Some("reference folder"));
+        assert_eq!(found.file, Some(dir.join(t::file_name(&ASSEMBLY))));
+        assert_eq!(found.name.as_deref(), Some("Assembly"));
+        // The assembly opened itself: the same file for its own URN.
+        let assembly = dir.join(t::file_name(&ASSEMBLY));
+        let mut resolver = Resolver::new(&assembly, &[], &HashMap::new());
+        assert_eq!(
+            resolver.resolve(ASSEMBLY.urn, None).file,
+            Some(assembly.clone())
+        );
+
+        // A file beside the folder named for another version is not it.
+        let other = dir.join("Assembly v2.refs");
+        std::fs::rename(&refs, &other).unwrap();
+        std::fs::rename(&assembly, dir.join("Assembly v2.f3d")).unwrap();
+        let holder = other.join(t::file_name(&HOLDER));
+        let mut resolver = Resolver::new(&holder, &[], &HashMap::new());
+        assert_eq!(resolver.resolve(ASSEMBLY.urn, None).file, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

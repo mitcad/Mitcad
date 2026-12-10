@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// mitcad-cli library (mitcad#64, mitcad#63): component libraries and
-// community indexes in git repositories, fetched into the cache
+// mitcad-cli library (mitcad#64, mitcad#63): component libraries in git
+// repositories, fetched into the cache
 // (MITCAD_LIBRARIES_DIR, or --libraries), shown, searched and compared;
 // a library of one's own made, filled and checked. mitcad-cli parts: the
 // parts list of a design with the designations of its library parts.
@@ -14,10 +14,10 @@
 namespace mitcad::cli {
 
 const char* const kLibraryUsage = R"(  mitcad-cli library fetch <url> [--git] [--libraries DIR] [--json]
-      Fetches a component library or a community index (a git repository
-      with mitcad-library.json or mitcad-index.json at its root) into the
-      cache of libraries (--libraries, else MITCAD_LIBRARIES_DIR, else
-      the user's data folder): a bare clone, updated by later fetches
+      Fetches a component library (a git repository with
+      mitcad-library.json at its root) into the cache of libraries
+      (--libraries, else MITCAD_LIBRARIES_DIR, else the user's data
+      folder): a bare clone, updated by later fetches
       without removing versions. Lists its versions (tags, then the
       unreleased tip). https:// and http:// addresses need no git program;
       folders do, and --git fetches every address (SSH too) with the
@@ -25,13 +25,12 @@ const char* const kLibraryUsage = R"(  mitcad-cli library fetch <url> [--git] [-
   mitcad-cli library list [--libraries DIR] [--json]
   mitcad-cli library show <url|id> [--rev R] [--libraries DIR] [--json]
       A fetched library at a version (default the newest): its components
-      with their sizes, licence and versions; an index's libraries.
+      with their sizes, licence and versions.
   mitcad-cli library search [<words>] [--license SPDX]... [--unlicensed] [--role R] [--system T/S/G]
                             [--kind K] [--size S] [--mount M] [--supplier S] [--part-number N] [--libraries DIR]
                             [--json]
-      Components of the fetched libraries and libraries the fetched
-      indexes list, by words (also suppliers and part numbers), with the
-      given licences; items without a licence only with --unlicensed.
+      Components of the fetched libraries, by words (also suppliers and
+      part numbers), with the given licences; items without a licence only with --unlicensed.
       BUILD parts by their role (profile, connector, fastener, panel,
       linear, cap), slot system (B/8/30: type, slot width, series; B/8 any
       series), a linear part's kind (carriage, nut, ...) or a timber kind
@@ -62,8 +61,6 @@ const char* const kLibraryUsage = R"(  mitcad-cli library fetch <url> [--git] [-
       component of its own with the same options.
   mitcad-cli library check <folder> [--json]
       What is wrong with a library folder; exit status 1 on errors.
-  mitcad-cli library index-entry <folder> --url URL [--rev R]
-      The entry a community index takes for the library (libraries/<id>.json).
   mitcad-cli parts <file.mitcad> [--json]
       The parts list: each component with how many times the design places
       it, library parts with their designation, version and licence.
@@ -279,7 +276,7 @@ int library(const std::vector<std::string>& args) {
     return problem(error);
   }
   if (a.positional.empty()) {
-    return problem("library needs fetch, list, show, search, candidates, diff, init, add, check or index-entry");
+    return problem("library needs fetch, list, show, search, candidates, diff, init, add or check");
   }
   std::string root;
   if (const std::string* libraries = a.one("--libraries")) {
@@ -403,14 +400,6 @@ int library(const std::vector<std::string>& args) {
     const std::string answer(mitcad::library_command(command + "}", *control));
     std::cout << answer << "\n";
     return 0;
-  }
-  if (what == "index-entry" && count == 2) {
-    if (a.one("--url") == nullptr) {
-      return problem("library index-entry needs --url (where the library is published)");
-    }
-    return run(R"({"cmd": "index_entry", "dir": )" + json_text(a.positional[1]) + optional("--url", "url") +
-                   optional("--rev", "rev") + "}",
-               json);
   }
   return problem("library " + what + ": wrong arguments");
 }

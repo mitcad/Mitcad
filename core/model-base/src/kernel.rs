@@ -3007,6 +3007,109 @@ pub trait Kernel: Send {
     ) -> Result<[f64; 3], KernelError> {
         Err(KernelError::Unsupported("face centroids"))
     }
+
+    // Vertex chamfers: corners of a solid cut off (mitcad#3943, the
+    // chamfer's vertex form).
+
+    /// Cuts each corner ([`VertexChamfer`]) off the body: the tetrahedron
+    /// between the vertex and the points at its distances along its three
+    /// edges, measured on the body as given. Every corner is an outside
+    /// corner of three straight edges and three planar faces of one valid
+    /// closed solid; a cut that would reach any other face or edge of the
+    /// body, another corner's cut or the far end of its edge is refused,
+    /// and so is every corner when one is (an error in words whose places
+    /// name the vertex and the edge, face or other vertex). New faces are
+    /// `<feature>:vertex(<vertex>)`, the vertex named as the body names it;
+    /// the body's faces keep their names, so the shortened edges keep
+    /// theirs.
+    fn vertex_chamfer(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _corners: &[VertexChamfer<'_>],
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("vertex chamfer"))
+    }
+
+    // Setback distances per corner of fillets and chamfers (mitcad#3952,
+    // `features/fillet.rs`, `features/chamfer.rs`).
+
+    /// As [`Kernel::fillet`], with the setback asked for at each listed
+    /// vertex in place of the worked-out one there: a setback corner's
+    /// (without rolling ball corners) or a curvature continuous corner's.
+    /// The worked-out setbacks are all worked out (and shared out between
+    /// the two ends of an edge) first and kept at the vertices not listed.
+    /// Refused in words where a distance is not above zero, a vertex is
+    /// listed twice, is not of the body or no corner the fillet sets back,
+    /// where the roundings reach past the setback, an edge or rounding is
+    /// shorter than it, or an edge with a listed vertex at an end has none
+    /// of its length left between its two ends' setbacks.
+    fn fillet_with_setbacks(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _sets: &[FilletSet<'_>],
+        _rolling_ball_corners: bool,
+        _setbacks: &[CornerSetback],
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "setback distances of fillet corners",
+        ))
+    }
+
+    /// As [`Kernel::chamfer`] with blend corners, with the setback asked
+    /// for at each listed vertex, as [`Kernel::fillet_with_setbacks`].
+    fn chamfer_with_setbacks(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _sets: &[Chamfer<'_>],
+        _corner: ChamferCorner,
+        _setbacks: &[CornerSetback],
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "setback distances of chamfer corners",
+        ))
+    }
+
+    /// The corners the fillet of these sets sets back (its setback and
+    /// curvature continuous corners), each with the setback the fillet
+    /// works out there, also where its patch cannot be built at that
+    /// setback; in the body's order of the vertices.
+    fn fillet_setback_corners(
+        &self,
+        _body: &Self::Shape,
+        _sets: &[FilletSet<'_>],
+        _rolling_ball_corners: bool,
+    ) -> Result<Vec<CornerSetback>, KernelError> {
+        Err(KernelError::Unsupported(
+            "setback distances of fillet corners",
+        ))
+    }
+
+    /// The blend corners of the chamfer of these sets, as
+    /// [`Kernel::fillet_setback_corners`]; none for other corner types.
+    fn chamfer_setback_corners(
+        &self,
+        _body: &Self::Shape,
+        _sets: &[Chamfer<'_>],
+        _corner: ChamferCorner,
+    ) -> Result<Vec<CornerSetback>, KernelError> {
+        Err(KernelError::Unsupported(
+            "setback distances of chamfer corners",
+        ))
+    }
+}
+
+/// A corner's setback (mitcad#3952): the vertex and how far from it the
+/// roundings or bevels stop, millimetres; asked for at a listed vertex
+/// ([`Kernel::fillet_with_setbacks`]) or worked out
+/// ([`Kernel::fillet_setback_corners`]). Written `{"vertex": "V{…}",
+/// "distance": 4.5}`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct CornerSetback {
+    pub vertex: VertexName,
+    pub distance: f64,
 }
 
 /// A face's class about a plane ([`Kernel::symmetry_faces`], mitcad#3867).
@@ -3673,6 +3776,14 @@ impl KernelError {
     /// panel's fields to change.
     pub const TAPER_CLOSES_EMBOSS: &'static str = "the taper closes the whole profile before the emboss reaches its Depth; make the Depth smaller or the Taper Angle closer to zero";
 
+    /// The geometry kernel's refusals of walls leaned one by one (Taper
+    /// Edges, mitcad#3910; geometry/src/wall_taper.cpp): a picked edge
+    /// whose wall only the taper of all edges leans, a draft that fails,
+    /// and leaned walls that cross the straight ones beside them.
+    pub const TAPER_EDGES_NOT_DRAFTABLE: &'static str = "a selected taper edge is an ellipse or a spline, whose wall only the taper of all edges leans; select lines, arcs and circles, or set Taper Edges to All Edges";
+    pub const TAPER_EDGES_NOT_LEANED: &'static str = "the walls of the selected taper edges could not be leaned by their angles; make the angles smaller";
+    pub const TAPER_EDGES_CROSSING: &'static str = "the leaned walls of the selected taper edges cross the walls beside them before the end of the extrusion; make the angles or the distance smaller";
+
     /// The geometry kernel's message of a taper it could not lean
     /// (geometry/src/sweep.cpp taper_failure, mitcad#1851): the angle in
     /// degrees and the extrusion's length in millimetres as it writes them.
@@ -3804,6 +3915,31 @@ pub struct ExtrudeSide<S> {
     pub taper: f64,
     /// A thin extrusion's wall; both sides have one or neither.
     pub thin: Option<ThinWall>,
+    /// Walls leaned one by one (Taper Edges, mitcad#3910): only the faces
+    /// listed lean, each by its own angle, the others stay straight and
+    /// `taper` leans none. None: every wall leans by `taper`.
+    pub walls: Option<Vec<WallTaper>>,
+}
+
+/// A wall an extrusion leans by its own angle (Taper Edges, mitcad#3910):
+/// the faces named `face` (a whole face name, `F5:side(c1[c4,c2])`, its
+/// pieces `#k` with it) lean by `taper` radians, measured and signed as
+/// [`ExtrudeSide::taper`]: positive moves the wall away from the material
+/// as it runs away from the start.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WallTaper {
+    pub face: String,
+    pub taper: f64,
+}
+
+impl<S> ExtrudeSide<S> {
+    /// Whether any wall of the side leans.
+    pub fn leans(&self) -> bool {
+        match &self.walls {
+            Some(walls) => walls.iter().any(|w| w.taper != 0.0),
+            None => self.taper != 0.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -4218,7 +4354,7 @@ pub fn simple_extrude<K: Kernel + ?Sized>(
 ) -> Result<K::Shape, KernelError> {
     let unsupported = KernelError::Unsupported("this extrusion (targets, tapers or thin walls)");
     let distance = |side: &ExtrudeSide<K::Shape>| match side.end {
-        SideEnd::Distance(d) if side.taper == 0.0 && side.thin.is_none() => Ok(d),
+        SideEnd::Distance(d) if !side.leans() && side.thin.is_none() => Ok(d),
         _ => Err(unsupported.clone()),
     };
     let ExtrudeStart::Offset(offset) = spec.start else {
@@ -4454,6 +4590,19 @@ pub struct FaceExtrudeSpec<'a, S> {
     /// direction by `t tan(taper)` in the face's plane at distance `t`.
     pub taper1: f64,
     pub taper2: f64,
+    /// Each side's walls leaned one by one (Taper Edges, mitcad#3910), as
+    /// [`ExtrudeSide::walls`]: only the listed walls (`side(<edge>)`)
+    /// lean, each by its own angle; `taper1` or `taper2` then leans none.
+    pub walls1: Option<Vec<WallTaper>>,
+    pub walls2: Option<Vec<WallTaper>>,
+    /// The face's area offset in its plane before it is swept (mitcad#3903,
+    /// mm), as a sketch profile's profile offset ([`Kernel::offset_regions`]):
+    /// positive grows it (its holes shrink), negative shrinks it (its holes
+    /// grow), zero leaves it as it is. The sides keep the names of the
+    /// edges they come from; a target or To Next is reached by the offset
+    /// area. Only a planar face; an offset that leaves nothing of it or
+    /// splits it is an error.
+    pub profile_offset: f64,
 }
 
 // Revolutions of a planar body face (mitcad#539).
@@ -5078,4 +5227,21 @@ pub struct BodyGapsReport {
     /// Each body's openings as a definition names them, in the order of
     /// the bodies.
     pub openings: Vec<Vec<OpeningName>>,
+}
+
+/// A corner of a vertex chamfer ([`Kernel::vertex_chamfer`], mitcad#3943):
+/// the vertex and its distances along its edges, millimetres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VertexChamfer<'a> {
+    pub vertex: &'a VertexName,
+    pub distances: VertexChamferDistances<'a>,
+}
+
+/// How far a vertex chamfer's corner reaches along its three edges.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum VertexChamferDistances<'a> {
+    /// One distance along each of the vertex's three edges.
+    Equal(f64),
+    /// Each of the vertex's three edges with its own distance.
+    Edges(&'a [(EdgeName, f64)]),
 }

@@ -404,7 +404,7 @@
   {"cmd": "suppress_feature", "uid": "F19", "expression": "not(or(Holes == 'screws'; Holes == 'magnets_and_screws'))"},
   {"comment": "The base mount frame, first so that Place Component puts the plate on a face by it: at the plate's corner on its underside, z out of the bottom, free on the face (planar)."},
   {"cmd": "add_feature", "uid": "F20", "name": "Base frame", "def": {"type": "joint_origin", "geometry": "xy", "flip": true, "mount": {"name": "base", "kind": "face", "joint": "planar"}}},
-  {"comment": "The grid mount frame: at the first cell's corner on the plate's top, its cells and pitch the plate's."},
+  {"comment": "The grid mount frame: at the first cell's corner on the plate's top, its cells, pitch and system the plate's."},
   {"cmd": "add_feature", "uid": "F21", "name": "Grid corner", "def": {"type": "sketch", "plane": "xy",
     "entities": [
       {"id": "p1", "type": "point", "at": [0, 0], "fixed": true},
@@ -412,7 +412,7 @@
     "dimensions": [
       {"id": "k3", "type": "horizontal_distance", "a": "p1", "b": "p2", "signed": true, "value": "Pad_X"},
       {"id": "k4", "type": "vertical_distance", "a": "p1", "b": "p2", "signed": true, "value": "Pad_Y"}]}},
-  {"cmd": "add_feature", "uid": "F22", "name": "Grid frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F21", "point": "p2"}, "offset": "Plate_Top", "mount": {"name": "grid", "kind": "grid", "joint": "rigid", "pitch": ["Pitch", "Pitch"], "cells": ["Width", "Depth"]}}},
+  {"cmd": "add_feature", "uid": "F22", "name": "Grid frame", "def": {"type": "joint_origin", "geometry": {"sketch": "F21", "point": "p2"}, "offset": "Plate_Top", "mount": {"name": "grid", "kind": "grid", "joint": "rigid", "pitch": ["Pitch", "Pitch"], "cells": ["Width", "Depth"], "system": {"param": "System"}}}},
   {"cmd": "set_parameter", "name": "Drawer_W", "label": "Drawer width", "help": "The drawer's inside along X."},
   {"cmd": "set_parameter", "name": "Drawer_D", "label": "Drawer depth", "help": "The drawer's inside along Y."},
   {"cmd": "set_parameter", "name": "Drawer_H", "label": "Drawer height", "help": "The drawer's inside height, for the highest bin."},

@@ -267,6 +267,13 @@ the last piece the pointer gave, Enter is OK and Esc is Cancel, as in
 the drawing tools; what the command makes shows as its preview in the
 sketch at once.
 
+A sketch command that makes curves from other curves (Offset, mitcad#3860)
+names what it makes with **Geometry Type**, a choice of **Normal** (the
+default) and **Construction**, applying to the whole result, and whether
+the result stays tied to its source with the check box **Constrain to
+Source** (on by default; off, the result is ordinary editable geometry).
+Construction in these inputs is the same flag that Construction (X) sets.
+
 ### Configurations
 
 The configuration words were decided by the owner on 2 November 2026
@@ -999,6 +1006,32 @@ Where the window's messages are shown and kept (mitcad#1042,
   sketch also reaches what the Selection Filter's empty rows hold
   (mitcad#217); the two meanings go together, never one instead of the
   other. A running tool's Shift is the "at once" of the bullet above.
+- **A drag that chooses many places at once in a command** (mitcad#3997).
+  The view's window selection (a left drag past the click distance, where
+  the navigation scheme leaves the left drag free) gives the active
+  selection input the items inside, as before. Where the places to choose
+  lie on a plane of their own (a grid's cells), the command takes the left
+  drag on that plane instead (`CommandDef::dragPlane`): the block it holds
+  follows the plane's own directions, not the screen's, from what is under
+  the press to what is under the pointer, so that it never skews with the
+  view; no screen rubber band is drawn, and while the button is held the
+  block is drawn on the plane in the hover colour, with the places it
+  cannot take in the error colour, as the zones are drawn. Place
+  Component, placing by a foot, takes a drag pressed on a grid: let go,
+  the free cells of the block where the footprint fits are added to the
+  chosen cells. A press and release without a move stays a click; Escape
+  drops the drag without choosing. Such a drag only chooses; it never
+  makes anything by itself (Place does), and it adds no modifier or mode
+  of its own; orbit, pan and zoom keep their buttons and keys.
+- **Where the next one would go** (mitcad#3997). A command that chooses
+  several places by clicks shows, under the pointer, where a click would
+  add the next one, in the hover colour, or in the error colour where it
+  cannot go (the reason in the card or the log, in words), redrawn as the
+  pointer moves from place to place without a preview. A preview that
+  follows the pointer over a surface keeps following on that surface's
+  plane across its gaps, holes and small faces, and stays where it was
+  shown last when the pointer leaves it; it never jumps back to a default
+  place (the origin) once it has shown a real one.
 - **A running command's own key** (mitcad#3654, `InputDef::viewKey`): a
   command may give one of its check boxes a plain letter that reverses it
   while the pointer is over the 3D view and no field is being typed in
@@ -1168,7 +1201,10 @@ writes a color literal (see [The checks](#5-the-checks)).
    the paper and written to the files, not a status, and is always named
    in words beside its swatch; the command inputs' green and the
    components' green are categories with a legend (the panel's swatches,
-   the timeline's bands).
+   the timeline's bands); a lathe insert in Simulate's player is drawn in
+   carbide gold (`CamToolInsert`, mitcad#4008), a lit solid picture of the
+   insert on its holder that is never a status, told apart from a warning
+   by its shape.
 3. **One meaning, one role.** Selection and hover use the same role in
    the 3D view, sketch, drawings, dimension picker and Timeline.
 4. **Light, dark and the view background.** Every chrome role has light
@@ -1286,13 +1322,14 @@ dynamic value.
 | | `HiddenEdgeSolid` | #5f58a8 / #9f95ea | the edges behind faces drawn as a Solid Line (mitcad#3313, Preferences › Display › Hidden edge style): a muted indigo, a hint of the body's blue-grey `Edge` yet apart from it in hue and from the selection's blue; at least 3:1 on the body's faces and on every view background preset of its tone (`app.unit`'s color roles test). Its light value wherever Shaded with Hidden Edges draws it, over the body's light faces whatever the background; its dark value only on the dark paper of Wireframe with Hidden Edges. The dashed styles keep `HiddenEdge`, whose one grey-blue reads only 1.2:1 to 2:1 on the light backgrounds | |
 | Domain | `DesignTag0`–`DesignTag7` | #158993 / #19a4b0, #c16310 / #e77613, #7a33cc / #ad81df, #198d66 / #1ea97b, #d22da1 / #df6abc, #3939c6 / #8c8cde, #b56a4a / #c3866c, #b339c6 / #ca75d7 | the open designs' tag colors (mitcad#3634, GitHub mitcad/Mitcad#1232; `framework/DesignTags.hpp`): teal, orange, violet, sea green, magenta, indigo, brown, orchid, in the order designs take them; a dot on the design's document tab and on its floating panels beside the design's name, never alone. Off the status hues and the accent's blue, at least 3:1 on the chrome's surfaces (`app.unit`'s color roles test); on the chosen tab's accent block the dot has a ring in `AccentText`. Tab Color in the tab's menu chooses another by its name, or any color | |
 | Sketch | `SketchFree`, `SketchFixed`, `SketchCenterline`, `SketchConstruction`, `SketchProjected`, `SketchInactive`, `SketchDriven`, `SketchDimension`, `SketchAxis`, `SketchPicked`, `SketchPreview`, `SketchGuide`, `SketchTrim`, `SketchHalo` | one value for the view and the overlay, by the background | the sketch's states | |
-| Domain | `Component0`–`Component7` | #e0892a, #3aa35b, #8e5bd0, #2aa7a7, #5560c8, #8d6e63, #c45a9a, #3d8bd9 | the components: timeline bands, section caps, Component Colors (no red, no olive); the Default component palette. Preferences › Display › Component colors offers pre-made palettes beside it (Deuteranopia, Protanopia, Tritanopia, Monochrome; `ComponentPalette`, their values in `Theme.cpp`) and Custom (mitcad#3134): each pre-made color has a light-surface and a dark-surface value of one hue, at least 3:1 on its theme's surfaces, off the status hues and olive, the eight told apart under the palette's deficiency (unit test `component_palettes`); the chrome takes its palette's value, the 3D view its background's | |
+| Domain | `Component0`–`Component7` | #e0892a, #3aa35b, #8e5bd0, #2aa7a7, #5560c8, #8d6e63, #c45a9a, #3d8bd9 | the components: timeline bands, section caps, Component Colors (no red, no olive); the Default component palette. Preferences › Display › Component colors offers pre-made palettes beside it (Deuteranopia, Protanopia, Tritanopia, Monochrome; `ComponentPalette`, their values in `Theme.cpp`), Custom (mitcad#3134) and None (mitcad#4122: no component colors in the Browser and the timeline, Default's in the 3D view): each pre-made color has a light-surface and a dark-surface value of one hue, at least 3:1 on its theme's surfaces, off the status hues and olive, the eight told apart under the palette's deficiency (unit test `component_palettes`); the chrome takes its palette's value, the 3D view its background's | |
 | | `AxisX`, `AxisY`, `AxisZ` | #e84f4f, #4cb05e, #3f8cff | the axes: view cube, joint triad, Free Move's arrows and rings (mitcad#1581), the CAM setups' work zero arrows (mitcad#2762) | |
 | | `JointA`, `JointB`, `JointOrigin` | #f28c28, #2ab57d, #17a2b8 | a joint's sides and motion origin | |
 | | `PrintOverhang`, `PrintThin`, `PrintGap` | #7e3fd0 / #b48cff, #c2188b / #ff6ec7, #00897b / #4dd0c0 | Print Analysis' categories (violet, magenta, teal: narrow gaps, mitcad#1519), by the view's background, with the legend; `PrintThin` also Minimum Radius' marker and its faces under the limit (mitcad#2518: the place that is too tight, as a thin wall is) | |
 | | `RuleFrame` … `RuleAction`, `RuleText` | see [configurations.md](configurations.md) | the rule blocks' categories under white text | |
 | | `CamStock`, `CamLeftThin`, `CamLeftThick`, `CamGouge` | #b0aaa2 / #8c877f, #4fb3bf / #6fd0db, #5e35b1 / #9575cd, #d81b60 / #ff5c8d | Simulate's stock (mitcad#1013): the stock grey (nothing left over the part reads as the stock), the material left from teal (thin) to violet (thick), a cut into the part pink; by the view's background, with the legend in the Simulate window. `CamStock` is also the uncut stock of the setups shown (mitcad#2552): see-through (transparency 0.75) so the part reads inside it, its outline in thin solid `CamStockEdge` lines, never over the toolpaths | |
 | | `CamStockEdge` | #5c5650 / #c8c2b9 | the uncut stock's outline (mitcad#2569): the stock's own warm grey, darker on a light background and lighter on a dark one, at least 3:1 on every view background preset and over two of the stock's see-through faces (`app.unit`'s color roles test); apart in hue from the body's blue-grey edges. `HiddenEdge`'s one grey-blue on both backgrounds read only 1.2:1 to 2:1 on the light ones | |
+| | `CamToolShank`, `CamToolHolder`, `CamToolSpindle`, `CamToolInsert` | #b4bac2, #7d8590, #5f6670, #d4a017 | Simulate's tool drawn as lit solids in the simulation player (mitcad#4008, `view/CamToolSolidOverlay.cpp`): the flutes in the handles' orange (`Handle`), the shank a light steel grey, the holder a darker steel, the spindle nose darker still (each apart from the next, so that the stick-out and the gauge line read), a lathe insert carbide gold. One value on either background: lit solids, not lines. The steels are grey enough to read as no status; the insert's gold is a recorded exception (rule 2), the insert's picture told apart from a warning by its shape | |
 | | `DraftPositive`, `DraftUnder`, `DraftNegative` | #2b8cbe / #74c0e8, #c2185b / #ec6aa0, #7b5cc4 / #b59cf0 | Draft Analysis' classes (mitcad#2166): blue where a face has the draft towards the pull, raspberry where it needs more draft, violet where it has the draft only against the pull (the other mold half); by the view's background, with the legend; none of the status hues, each far in hue from the others. Also Accessibility Analysis' classes (mitcad#2638): blue where a tool reaches a face, violet where it reaches it in part, raspberry where it does not (the face that needs attention, as the draft that is too little) | |
 | | `DeviationInside`, `DeviationNeutral`, `DeviationOutside` | #2166ac / #6baed6, #a0a0a0 / #bdbdbd, #c51b7d / #e77fc0 | Point Cloud Deviation's diverging scale (mitcad#2240): a measured point blue inside the material, grey within the tolerance of the faces, magenta outside, shading from the grey at the tolerance to the full colour at the scale's limit; by the view's background, with the legend; none of the status hues, the two ends far apart in hue | |
 | | `DeviationUnmeasured` | #cfcfcf / #6e6e6e | the points of the cloud a shown Point Cloud Deviation did not measure (mitcad#2265: outside its sample, or failed): a grey between `DeviationNeutral` and the view's background, so the whole cloud stays in sight without reading as within tolerance; the legend's entry says how many were measured | |
@@ -1600,9 +1637,12 @@ were what left the arrows far from the names. A flat list has no arrows.
 **Browser rows** (mitcad#2223). A Browser row reads, from the left: its
 component's color bar, the fold arrow, the **Show** eye, the icon, the
 name (elided with "…" when the room ends, in full in its tooltip), then,
-for a component, the **Activate** radio button, and after them the Make
-tab's marker, the geometry link marker and the fx badge of a row with
-expressions. Two
+for a component, the **Activate** radio button and its design policy's
+badge (mitcad#4042: Hybrid, Component, Assembly or Custom, told apart by
+shape as well as word: solid, outlined, faintly filled, dashed; Preferences
+› General › Show design policy in the Browser, off by default), and after
+them the Make tab's marker, the geometry link marker and the fx badge of a
+row with expressions. Two
 preferences under Display move the two controls: **Browser Activate
 button** and **Browser Show eye**, each **Classic** (the places above, the
 default in every layout and background) or **Right**: one column at the
@@ -1610,8 +1650,8 @@ right edge of the visible row, 8 px in from it, the same x on every row
 whatever its depth or name, also with a horizontal scroll bar. When both
 are on the right, the eye is left of the radio button, and every row keeps
 the radio button's place so that the eyes line up. The name is elided a
-gap before the column; the fx badge and the Make marker stay after the
-name. With the Rows background every row's box reaches the column at the
+gap before the column; the design policy's badge, the fx badge and the
+Make marker stay after the name. With the Rows background every row's box reaches the column at the
 card's right edge, and the card's width counts the column in.
 
 **Rename's fx** (mitcad#3861). The rename editor of a component's row (an
@@ -1836,6 +1876,19 @@ parts stay centred on the row, the indentation and widths as they are. A
 change applies at once in every window; the row at the top of the view,
 the selection and the open folders stay. The History list keeps the
 Standard height.
+
+**A hidden row** (mitcad#1101, mitcad#4126): a Browser row whose item is
+not shown (a body, sketch, construction item, component or folder whose
+eye is off, or hidden with its folder or occurrence) has its name in
+`TextHidden` and its item icon faded to 40% opacity, as the dimmed eye
+of a row only Isolate or a hidden occurrence leaves out. The name cannot
+be dimmer (it keeps 4.5:1 on every card, see [the checks](#5-the-checks)),
+so the faded icon is what sets the row apart at a glance. The eye is not
+faded: it keeps its own on, off or dimmed state. A rolled-back or
+suppressed feature's row, gray as the hidden ones, has its icon faded
+too; a shown sketch's construction curve, gray for being construction,
+keeps its icon whole. The History list, which borrows the Browser's row
+painting, keeps its icons whole.
 
 **The active component's highlight** (mitcad#2618, Preferences ›
 Display › **Highlight the active component in the Browser**, off by
@@ -2069,7 +2122,11 @@ exceptions to these chapters.
   first, each in words that tell them apart (*Center of Hole1*, *Rim
   point of Hole1*, *Seam point of Hole1*); a row chosen is taken as the
   click's pick, Esc or a click elsewhere closes it, and the press's
-  release clicks nothing. Where only one thing lies there and a click
+  release clicks nothing. A point an annotation draws rather than the
+  model is named by the tool that drew it in its Title Case name, not by
+  a body (*Intersection of Edge Extension*: where the lines of an Edge
+  Extension of two edges cross, which a dimension picks, mitcad#4117).
+  Where only one thing lies there and a click
   takes it, the held press stays a click. Hidden points are reached this
   way, not with a modifier key: Shift and Alt place a drawing dimension
   freely (mitcad#1362), and *Modifiers in a running tool* (chapter 3)
@@ -2141,7 +2198,8 @@ so Text size scales them all.
 | Labels under icons, the workspace block's "Workspace ˅", the workspace list's lines under a name, section headings, dim secondary lines | 0.85 | Regular (headings DemiBold) |
 
 - **Dim text** is the `TextSecondary` role, never a lowered opacity of
-  `Text`; a hidden item's name is `TextHidden`.
+  `Text`; a hidden item's name is `TextHidden` (in the Browser its icon
+  faded too, [Lists and trees](#6-lists-and-trees)).
 - **Section headings** inside a card, a side panel or a dialog are flat
   headings with a folding arrow, no box around the section: the heading's
   own text in sentence case ([Text style](#2-text-style), rule 1), at
@@ -2605,8 +2663,10 @@ Library…).
   Printers (**Printers…**, **Processes…**), CNC › Setup (**Machines and
   Tools…**), Solid › Insert (**Insert from Library**), Assembly › Insert
   (**Insert from Library**, **Components in This Design…**, mitcad#2859).
-- In the Tools menu only: Tools › Libraries' **Browse Components…**,
-  **Submit to Community Library…**, **Material Library…**, **Printer
+  Tools › Libraries' **Insert from Library…** (Browse Components… until
+  mitcad#4070) opens the same window as these buttons.
+- In the Tools menu only: Tools › Libraries' **Submit to Community
+  Library…**, **Material Library…**, **Printer
   Library…**, **Process Library…** and **Library Sources…**; **Tools ›
   Preferences…**, the shortcuts, the macros.
 - A design-side command on the toolbar keeps its Tools menu entry when
@@ -2840,20 +2900,21 @@ anyway.
   reason in that line. A failed call is a quiet line with the warning
   icon and Retry in the column, never a dialog, in words without ids or
   addresses.
-- **A service's gallery as a tab of a picker window** (mitcad#2360,
-  Browse Components' MitCad Cloud tab): the tab exists only while the
-  service is turned on, is the last tab, and asks nothing of the service
-  until it is first chosen. It keeps the window's layout: the filters above
-  the results (the search field, a category choice with All first, and a
-  check box for what is hidden by default, such as Show drafts), the
-  results as the window's tiles with their pictures, the details beside
-  them, and the window's one primary button, whose text follows what the
-  chosen item allows (Insert, or Sign In… when an account is needed),
-  disabled with its reason in a dim line under the details when the item
-  allows nothing. Buttons that belong to the other tabs (sources, update)
-  are hidden on it. An item that is not final (a draft) says so on its
-  tile and in its details in words. A failed call is a quiet line under the
-  results, in words, never a dialog.
+- **A service's gallery in a picker window of its own** (mitcad#2360,
+  Insert from Community; a tab of Browse Components until mitcad#4070):
+  a window titled as its command, never a tab of a window that lists
+  other kinds of things (library components stay in Insert from
+  Library). Its command is offered only while the service is turned on,
+  and the window asks nothing of the service until it is shown. It has
+  a picker window's layout: the filters above the results (the search
+  field, a category choice with All first, and a check box for what is
+  hidden by default, such as Show drafts), the results as tiles with
+  their pictures, the details beside them, and one primary button, whose
+  text follows what the chosen item allows (Insert, or Sign In… when an
+  account is needed), disabled with its reason in a dim line under the
+  details when the item allows nothing. An item that is not final (a
+  draft) says so on its tile and in its details in words. A failed call
+  is a quiet line under the results, in words, never a dialog.
 - **Grouped navigation with per-group add rows** (mitcad#2336, the Start
   page's project groups): a page's navigation column that lists things
   by where they live has one group per place, each with a header in the
@@ -3380,7 +3441,7 @@ column of it (its default delegate too) paints its cells through
 fills a selected cell and colours its text in colours of its own, not
 the palette's, cannot hide a row's text under the band (mitcad#2955;
 `control_contrast` in app.unit checks it on such a style); a grid's
-selected tile (the component picker, Browse Components) is the same band
+selected tile (the component picker, Insert from Library) is the same band
 behind the whole tile, with its name in the text colour
 (`library/PartGridLook`).
 

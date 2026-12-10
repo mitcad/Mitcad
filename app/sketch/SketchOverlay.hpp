@@ -111,6 +111,9 @@ public:
     enum class Kind { None, Constraint, Fixed, Dimension };
     Kind kind = Kind::None;
     QString id; // k3; for Fixed the entity
+    // Where the hit is taken (view pixels): the text's or the symbol's box
+    // with its reach; the area a tooltip of the hit stays in (mitcad#4105).
+    QRectF area;
     bool valid() const { return kind != Kind::None; }
   };
   // Where a constraint's symbol is drawn (view pixels), its type and the

@@ -31,10 +31,13 @@
 #include <OSD_Parallel.hxx>
 #include <Precision.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Shell.hxx>
 #include <gp.hxx>
 #include <gp_Pnt2d.hxx>
 
@@ -115,15 +118,35 @@ MassProperties mass_properties(const Shape& shape) {
       return result;
     }
     // The analysis library's integrals, as every reported volume.
-    // A sheet (open shells, no solid) encloses nothing: only closed shells count
-    // when there is no solid.
-    bool sheet = !TopExp_Explorer(shape.occt(), TopAbs_SOLID).More();
-    if (sheet) {
-      bool open = false;
-      for (TopExp_Explorer it(shape.occt(), TopAbs_SHELL); it.More() && !open; it.Next()) {
-        open = !BRep_Tool::IsClosed(it.Current());
+    // A sheet (no solid, and an open shell or open faces outside any shell)
+    // encloses nothing: then only closed shells count. Closed shells without a
+    // solid, and mesh bodies (faces without a surface carrying triangles, no
+    // edges), keep their volume. A surface loft of two rings with Tangent
+    // Edges Merge is one face outside any shell with free boundary edges:
+    // counted as closed, it had a volume and that volume's centre instead of
+    // its area's (mitcad#3912).
+    bool sheet = false;
+    if (!TopExp_Explorer(shape.occt(), TopAbs_SOLID).More()) {
+      for (TopExp_Explorer it(shape.occt(), TopAbs_SHELL); it.More() && !sheet; it.Next()) {
+        sheet = !BRep_Tool::IsClosed(it.Current());
       }
-      sheet = open;
+      // The faces outside any shell that have a surface, taken together: their
+      // seams and shared edges pair up, an edge used once leaves them open.
+      TopoDS_Shell loose;
+      BRep_Builder builder;
+      builder.MakeShell(loose);
+      bool any_loose = false;
+      for (TopExp_Explorer it(shape.occt(), TopAbs_FACE, TopAbs_SHELL); it.More(); it.Next()) {
+        const TopoDS_Face& face = TopoDS::Face(it.Current());
+        TopLoc_Location location;
+        if (!BRep_Tool::Surface(face, location).IsNull()) {
+          builder.Add(loose, face);
+          any_loose = true;
+        }
+      }
+      if (!sheet && any_loose) {
+        sheet = !BRep_Tool::IsClosed(loose);
+      }
     }
     const GProp_GProps volume = analysis::volume_properties(shape.occt(), sheet);
     const GProp_GProps surface = analysis::surface_properties(shape.occt());

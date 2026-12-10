@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/hangul-text.mitcad-ui (mitcad#4011): a 40 x 30 x 20 block (Sketch1 F1, Extrude1 F2, its body F2.b0); Sketch2 (F3) on XY with a sketch text of Latin and Hangul in the bundled Droid Sans, which has no Hangul, so its syllables come from the system's fallback font (the sketch evaluates only when every character has a glyph); a 3D note named in Hangul on the block's top, its text running left over the block from above its arrow (placed on its own, it goes out past the bodies, beyond the right edge of the narrow Docked view, where its label takes no double-click); Drawing1 (D1, A3, the ISO template) with its front view, a text note of two lines, a Hangul title and author in its title block and revision A in its revision table."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_text", "sketch": "F3", "text": "M10 볼트 Bolt", "at": [-30, -25], "height": 5},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"query": {"query": "sketch", "uid": "F3"}, "result": {"texts": [{"text": "M10 볼트 Bolt", "lines": 1}]}}},
+  {"cmd": "add_annotation", "name": "체결 메모", "a": {"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}, "at": [20, 15, 30], "text_offset": [-6, 4], "text": "체결 토크 Torque 10"},
+  {"expect": {"query": {"query": "annotations"}, "some": {"name": "체결 메모", "kind": "note", "label": {"text": "체결 토크 Torque 10"}}}},
+  {"cmd": "add_drawing", "size": "A3", "template": "iso", "title_block": {"title": "브래킷 Bracket", "author": "김하늘"}},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "type": "text", "sheet": 0, "at": [250, 200], "text": "M10 볼트 체결\nBolt 4개"},
+  {"cmd": "add_drawing_revision", "drawing": "D1", "description": "최초 발행 Initial release", "author": "김하늘"}
+]

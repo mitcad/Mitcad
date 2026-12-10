@@ -44,6 +44,10 @@
 // mitcad#2229), and at exactly the body's width, the bottom and the back
 // beside the edge going whole, built at its size (mitcad#2329), as on a
 // ball swept over a square, whose bottom and back end in half circles.
+// A leg's tip 3 wide, its outer corner rounded with 2, rounded at its inner
+// corner with 2: the ball rolls over the tip's strip and the earlier
+// rounding onto the slanted side beyond, both consumed under the new
+// rounding although the earlier one reaches beyond its contact (mitcad#4029).
 
 #include <algorithm>
 #include <cmath>
@@ -1467,6 +1471,67 @@ void test_strip_between_a_parallel_plane_and_a_slope() {
   }
 }
 
+// A leg's tip (mitcad#4029): a prism 30 long over 0,0 / 3,0 / 3,8 / -3,8 /
+// -3,5, the tip y = 0 meeting the inner side x = 3 at 90 degrees and the
+// slanted side (from 0,0 to -3,5) at 121 degrees. The outer tip edge is
+// rounded with 2 first (its contact on the tip at x = 1.1324, a strip 1.87
+// wide left), then the inner tip edge with 2: the ball's contact on the tip
+// would lie past the strip, on the first rounding, which curves away as fast
+// as the ball and is touched at no point, so the ball touches the slanted
+// side (centre 1, 2.2206): the strip and the first rounding go, the first
+// rounding reaching 3.7 from the edge, beyond the contact of 2, but lying
+// outside the ball under the new rounding. The design's stored body has it
+// so. Valid, every face named, 7 faces, the volume the section's (the arc
+// from the slanted side to the inner side) within a millionth.
+void test_tip_rounded_over_its_strip_and_an_earlier_rounding() {
+  const ShapePtr body = extrude(
+      "F1", {polygon(1, {gp_Pnt2d(0, 0), gp_Pnt2d(3, 0), gp_Pnt2d(3, 8), gp_Pnt2d(-3, 8), gp_Pnt2d(-3, 5)})}, 0, 30);
+  const std::string outer = edge_at(*body, gp_Pnt(0, 0, 15));
+  CHECK(!outer.empty());
+  const ShapePtr first = fillet("F2", *body, {outer}, 2);
+  CHECK(valid(*first));
+  const std::string inner = edge_at(*first, gp_Pnt(3, 0, 15));
+  CHECK(!inner.empty());
+  ShapePtr rounded;
+  std::string error;
+  try {
+    rounded = fillet("F3", *first, {inner}, 2);
+  } catch (const std::runtime_error& failed) {
+    error = failed.what();
+  }
+  if (!rounded) {
+    std::fprintf(stderr, "tip rounded over its strip: %s\n", error_message(error).c_str());
+    CHECK(rounded != nullptr);
+    return;
+  }
+  CHECK(valid(*rounded));
+  CHECK(all_faces_named(*rounded));
+  CHECK(rounded->face_count() == 7);
+  // The ball: 2 from the inner side and from the slanted side (its outward
+  // normal n); the section from the inner side's contact round the walls to
+  // the slanted side's contact and along the arc back.
+  const double s = std::sqrt(34.0);
+  const double nx = -5.0 / s, ny = -3.0 / s;
+  const double cx = 1.0, cy = (-2.0 - nx * cx) / ny;
+  const double a1 = std::atan2(ny, nx);
+  std::vector<std::pair<double, double>> section{{3, cy}, {3, 8}, {-3, 8}, {-3, 5}};
+  const int n = 20000;
+  for (int i = 0; i < n; ++i) {
+    const double a = a1 - a1 * i / n;
+    section.emplace_back(cx + 2.0 * std::cos(a), cy + 2.0 * std::sin(a));
+  }
+  double area = 0;
+  for (std::size_t i = 0; i < section.size(); ++i) {
+    const auto& p = section[i];
+    const auto& q = section[(i + 1) % section.size()];
+    area += 0.5 * (p.first * q.second - q.first * p.second);
+  }
+  CHECK_NEAR_TOL(volume_of(*rounded), 30.0 * std::abs(area), 1e-6);
+  // Nothing of the tip or the first rounding is left below the ball.
+  CHECK(!inside(*rounded, gp_Pnt(1.1, 0.1, 15)));
+  CHECK(inside(*rounded, gp_Pnt(1.0, cy - 2.0 + 0.01, 15)));
+}
+
 void dressup_takes_face_tests() {
   guarded("octagon on disc", test_octagon_on_disc);
   guarded("step", test_step);
@@ -1496,6 +1561,8 @@ void dressup_takes_face_tests() {
   guarded("strip between a parallel plane and a slope", test_strip_between_a_parallel_plane_and_a_slope);
   guarded("stepped block's back edge past its end faces", test_stepped_block_back_edge_past_its_end_faces);
   guarded("ball-swept square rounded as wide as both faces", test_ball_swept_square_rounded_as_wide_as_both_faces);
+  guarded("tip rounded over its strip and an earlier rounding",
+          test_tip_rounded_over_its_strip_and_an_earlier_rounding);
 }
 
 } // namespace test

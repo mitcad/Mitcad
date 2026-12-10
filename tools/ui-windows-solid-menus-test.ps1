@@ -51,7 +51,8 @@ $construct = 'Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane T
   ' | Axis Through Two Planes | Axis Through Two Points | Axis Through Edge' +
   ' | Axis Perpendicular to Face at Point' +
   ' | - | Point at Vertex | Point Through Two Edges | Point Through Three Planes' +
-  ' | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path'
+  ' | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path' +
+  ' | Point Offset from Plane or Face | Points from Coordinates'
 $rules = 'Sheet Rules | Edit Sheet Rules'
 $assemble = ('New Component | Replace Component...' +
   ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set | Pocket Insert' +
@@ -64,7 +65,7 @@ $menus = [ordered]@{
     ' | - | Combine | Split Body | Panelize | Scale | Convert Mesh' +
     ' | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +
     ' | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]' +
-    ' | - | Move/Copy | Align' +
+    ' | - | Move/Copy | Clone Body | Align' +
     ' | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]' +
     ' | - | Material | Appearance'
   'SOLID/ASSEMBLE' = $assemble

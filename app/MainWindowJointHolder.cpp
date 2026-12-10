@@ -16,15 +16,26 @@
 // The selection made before the command (mitcad#1864) is decided the same
 // way, once its picks are in the panel's inputs and before the panel opens:
 // its first preview is computed in the component chosen.
+//
+// A holder this design cannot change (a linked design or a component inside
+// one, mitcad#4005) is never offered, whatever the preference: where making
+// the rigid placements between the active component and it Flexible frees
+// the picked parts, the question offers that (set_occurrence_flexible,
+// outside the panel's undo range) and the feature stays in the active
+// component; else it says why and offers Edit in Place. With those
+// placements Flexible already and the picks free in them, nothing is asked.
 #include "MainWindow.hpp"
 
 #include <exception>
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPointer>
+#include <QTimer>
 #include <QtLogging>
 
 #include "browser/JointHolderQuestion.hpp"
+#include "files/LinkedSource.hpp"
 
 namespace mitcad {
 
@@ -51,11 +62,32 @@ bool MainWindow::decideJointHolder(CommandSession& session, const QJsonArray& pa
     qDebug().noquote() << QStringLiteral("%1 component not found: %2").arg(name, QString::fromUtf8(e.what()));
     return false;
   }
+  // A rigid group's members reach the free parts of Flexible placements
+  // as a joint's sides do (mitcad#4009): the same offers.
+  // A linked holder (mitcad#4005): Edit in Place where the window offers it
+  // for that design, as the linked notice does (mitcad#3617).
+  const QString linked = answer.value(QStringLiteral("linked")).toString();
+  const bool editInPlace =
+      !linked.isEmpty() && !m_inPlaceHolder &&
+      linkedSourceCommands(m_snapshot, linked, windowReadOnly(), [this](const QString& link) {
+        return linkWithoutAccess(link);
+      }).editInPlace;
+  const JointHolderOffer offer = jointHolderOffer(answer, editInPlace);
   const QString component = answer.value(QStringLiteral("component")).toString();
   const QString held = session.state().text(kHolder);
   const JointHolderStep step = jointHolderStep(answer, held, session.state().text(kKept), jointHolderPreference(),
-                                               m_mcpRequestActive || m_mcpPicking);
+                                               m_mcpRequestActive || m_mcpPicking, offer);
   if (step == JointHolderStep::None) {
+    if (answer.value(QStringLiteral("flexible")).toObject().value(QStringLiteral("free")).toBool(false)) {
+      qDebug().noquote() << QStringLiteral("%1 component: %2 joins the free parts of Flexible %3")
+                                .arg(name, answer.value(QStringLiteral("active_name")).toString(),
+                                     answer.value(QStringLiteral("flexible"))
+                                         .toObject()
+                                         .value(QStringLiteral("names"))
+                                         .toVariant()
+                                         .toStringList()
+                                         .join(QStringLiteral(", ")));
+    }
     return false;
   }
   if (step == JointHolderStep::Clear) {
@@ -63,7 +95,10 @@ bool MainWindow::decideJointHolder(CommandSession& session, const QJsonArray& pa
     notice.clear();
     return true;
   }
-  const JointHolderQuestion question = jointHolderQuestion(answer, command);
+  const JointHolderQuestion question = jointHolderQuestion(answer, command, offer);
+  if (offer != JointHolderOffer::Holder) {
+    return answerLinkedHolder(session, question, name, held, notice);
+  }
   bool useHolder = step == JointHolderStep::UseHolder;
   if (step == JointHolderStep::UseHolder) {
     qDebug().noquote() << QStringLiteral("%1 component by the preference: %2 (holds the picks; %3 active)")
@@ -109,6 +144,67 @@ bool MainWindow::decideJointHolder(CommandSession& session, const QJsonArray& pa
     notice.clear();
     return true;
   }
+  return false;
+}
+
+bool MainWindow::answerLinkedHolder(CommandSession& session, const JointHolderQuestion& question,
+                                    const QString& name, const QString& held, QString& notice) {
+  const QPointer<CommandSession> guard(&session);
+  QString logged = question.text();
+  logged.replace(QLatin1Char('\n'), QLatin1Char(' '));
+  qDebug().noquote() << QStringLiteral("%1 component asked: %2 [%3, %4]")
+                            .arg(name, logged, question.makeButton(), question.keepButton())
+                            .remove(QLatin1Char('&'));
+  const JointHolderAnswer reply = askJointHolder(this, question, name);
+  const bool flexible = question.offer == JointHolderOffer::Flexible;
+  const QString placements = question.flexibleNames.join(QStringLiteral(", "));
+  if (!reply.useHolder) {
+    qDebug().noquote() << QStringLiteral("%1 component answer: %2")
+                              .arg(name, flexible ? QStringLiteral("leave %1 rigid").arg(placements)
+                                                  : QStringLiteral("keep %1").arg(question.active));
+  }
+  // The question's own event loop: the panel may have ended meanwhile.
+  if (!guard) {
+    return false;
+  }
+  // Answered for this component while the panel is open; the feature stays
+  // in the active component either way.
+  session.setHiddenText(kHolder, QString());
+  session.setHiddenText(kKept, question.component);
+  if (!reply.useHolder) {
+    if (!held.isEmpty()) {
+      notice.clear();
+      return true;
+    }
+    return false;
+  }
+  if (flexible) {
+    qDebug().noquote() << QStringLiteral("%1 component answer: make %2 Flexible").arg(name, placements);
+    // Inside the panel: outside its undo range, kept on Cancel, as an
+    // activation for a pick is (each placement its own undo step).
+    QJsonArray commands;
+    for (const QString& occurrence : question.flexible) {
+      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_occurrence_flexible")},
+                                  {QStringLiteral("occurrence"), occurrence},
+                                  {QStringLiteral("flexible"), true}});
+    }
+    if (!session.runActivation(commands, tr("Make %1 Flexible").arg(placements))) {
+      qDebug().noquote() << QStringLiteral("%1: making %2 Flexible refused: %3").arg(name, placements, m_lastError);
+      return false;
+    }
+    qDebug().noquote() << QStringLiteral("%1 Flexible for %2").arg(placements, name);
+    notice = question.flexibleNotice(name);
+    return true;
+  }
+  // Edit in Place of the linked holder (mitcad#3894's command): the panel
+  // ends first, once the pick or the start that asked has returned; then
+  // the linked design is edited here with the holder active.
+  qDebug().noquote() << QStringLiteral("%1 component answer: edit %2 in place").arg(name, question.linkedName);
+  const QString target = question.component;
+  QTimer::singleShot(0, this, [this, target] {
+    cancelCommands();
+    editInPlace(target);
+  });
   return false;
 }
 

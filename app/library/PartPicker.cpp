@@ -53,11 +53,13 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/WindowStyle.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "MountFrames.hpp"
 #include "OptionChooser.hpp"
 #include "PartFavourites.hpp"
 #include "PartOptions.hpp"
 #include "PartGridLook.hpp"
 #include "PartStar.hpp"
+#include "TypingPause.hpp"
 #include "../framework/UiSizes.hpp"
 
 namespace mitcad {
@@ -121,7 +123,7 @@ QString tileLabel(const PickerPart& part) {
 // row with a picture of its own (mitcad#484) by its row too.
 QString imageKey(const PickerPart& part) {
   const QString row = part.rowPreview ? part.config : QString();
-  return QStringList{part.library, part.component, part.rev, part.url, row}.join(QLatin1Char('|'));
+  return QStringList{part.library, part.component, part.rev, part.url, row, part.previewFile}.join(QLatin1Char('|'));
 }
 
 QHash<QString, QImage>& imageCache() {
@@ -140,7 +142,10 @@ QImage readImage(const PickerPart& part) {
     return found.value();
   }
   QImage image;
-  if (hasImage(part)) {
+  if (hasImage(part) && !part.previewFile.isEmpty()) {
+    // A picture kept on this computer (mitcad#4070).
+    image = QImage(part.previewFile);
+  } else if (hasImage(part)) {
     QJsonObject request{{QStringLiteral("cmd"), QStringLiteral("library_preview")},
                         {QStringLiteral("component"), part.component}};
     if (part.rowPreview) {
@@ -496,7 +501,9 @@ PickerPart pickerPart(const QJsonObject& component) {
   part.table = component.value(QStringLiteral("configurations")).toObject();
   build::Part shape;
   shape.build = component.value(QStringLiteral("build")).toObject();
-  part.system = shape.systemText();
+  // Its Build systems and its mount frames' (mitcad#3997): one System
+  // choice filters the boards, the snaps and all made for a system.
+  part.system = pickerSystems(shape.systemText(), mountSystemsOf(component.value(QStringLiteral("mounts"))));
   part.sizes = shape.sizeText();
   if (part.sizes.isEmpty()) {
     part.sizes = part.standard;
@@ -559,7 +566,9 @@ PickerPart pickerPart(const build::Part& source) {
   part.partNumber = source.partNumber;
   // A tile of one row: the suppliers of that row (mitcad#949).
   part.suppliers = rowPartSuppliers(source.table, source.config, source.supplier);
-  part.system = source.systemText();
+  // Its mount frames' systems beside its Build systems (mitcad#3997), as a
+  // library_search tile's.
+  part.system = pickerSystems(source.systemText(), mountSystemsOf(source.mounts));
   QStringList sizes;
   if (!source.sizeText().isEmpty()) {
     sizes << source.sizeText();
@@ -690,8 +699,8 @@ QVariant PartGridModel::data(const QModelIndex& index, int role) const {
     return shown->key;
   case kSizesRole:
     if (shown->libraryEntry) {
-      // A component of a library to get (Browse Components' Community,
-      // mitcad#1283): its library under its name.
+      // A component of a library to get (a library entry, mitcad#1283):
+      // its library under its name.
       if (!shown->component.isEmpty()) {
         return tr("In %1, to get").arg(shown->libraryName.isEmpty() ? shown->library : shown->libraryName);
       }
@@ -855,7 +864,7 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   auto* second = new QHBoxLayout;
   m_system = new QComboBox;
   m_system->setObjectName(QStringLiteral("partPickerSystem"));
-  m_system->setToolTip(tr("The slot system the components are made for"));
+  m_system->setToolTip(tr("The system the components are made for: a profile slot system or a grid system"));
   m_systemLabel = new QLabel(tr("S&ystem:"));
   m_systemLabel->setBuddy(m_system);
   second->addWidget(m_systemLabel);
@@ -998,13 +1007,18 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   });
   connect(m_groups, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem* item) { groupFolded(item, true); });
   connect(m_groups, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* item) { groupFolded(item, false); });
-  connect(m_search, &QLineEdit::textChanged, this, [this](const QString& text) {
-    if (!m_externalSearch) {
-      qInfo().noquote() << QStringLiteral("Part picker search '%1'").arg(text);
-      refill(true);
-    }
-    emit searchChanged(text);
-  });
+  // The search once the typing pauses (mitcad#3997): a whole refill, or the
+  // browser's library_search, on every key stalled the typing.
+  m_typing = new TypingPause(
+      [this](const QString& text) {
+        if (!m_externalSearch) {
+          qInfo().noquote() << QStringLiteral("Part picker search '%1'").arg(text);
+          refill(true);
+        }
+        emit searchChanged(text);
+      },
+      this);
+  connect(m_search, &QLineEdit::textChanged, this, [this](const QString& text) { m_typing->typed(text); });
   connect(m_system, &QComboBox::currentIndexChanged, this, [this] {
     if (m_filling) {
       return;
@@ -1067,6 +1081,7 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
 
 void PartGrid::setParts(const QList<PickerPart>& parts) {
   m_parts = parts;
+  makeHaystacks();
   // The filters first: the groups' counts are under them (mitcad#1015).
   fillSystems();
   fillSuppliers();
@@ -1373,7 +1388,9 @@ bool PartGrid::filtering() const {
          !m_system->currentData().toString().isEmpty();
 }
 
-QHash<QString, int> PartGrid::countGroups() const {
+QHash<QString, int> PartGrid::countGroups() const { return countGroups(passing()); }
+
+QHash<QString, int> PartGrid::countGroups(const QList<bool>& passing) const {
   QHash<QString, int> counts;
   QList<QList<PartGroupPath>> grouped;
   const auto count = [this, &counts](const PickerPart& part, const QString& group) {
@@ -1381,8 +1398,9 @@ QHash<QString, int> PartGrid::countGroups() const {
       ++counts[group];
     }
   };
-  for (const PickerPart& listed : m_parts) {
-    if (!passesFilters(listed)) {
+  for (qsizetype i = 0; i < m_parts.size(); ++i) {
+    const PickerPart& listed = m_parts.at(i);
+    if (!passing.value(i)) {
       continue;
     }
     count(listed, kFavourites);
@@ -1523,8 +1541,9 @@ void PartGrid::showGroups(const QHash<QString, int>& counts) {
   m_filling = filling;
 }
 
-void PartGrid::updateGroups() {
-  const QHash<QString, int> counts = countGroups();
+void PartGrid::updateGroups() { updateGroups(countGroups()); }
+
+void PartGrid::updateGroups(const QHash<QString, int>& counts) {
   if (shownGroups(counts) != m_groupRows) {
     if (m_choosingGroup) {
       // Not under the click that chooses a group: its row stays where the
@@ -1556,13 +1575,14 @@ void PartGrid::updateGroups() {
 void PartGrid::fillSystems() {
   QStringList systems;
   for (const PickerPart& listed : m_parts) {
+    // Each once, case aside (mitcad#3997: two libraries' "openGrid").
     for (const QString& one : listed.system.split(QStringLiteral(", "), Qt::SkipEmptyParts)) {
-      if (!systems.contains(one.trimmed())) {
+      if (!systems.contains(one.trimmed(), Qt::CaseInsensitive)) {
         systems << one.trimmed();
       }
     }
   }
-  systems.sort();
+  systems.sort(Qt::CaseInsensitive);
   const QString kept = m_system->currentData().toString();
   m_filling = true;
   m_system->clear();
@@ -1610,8 +1630,6 @@ void PartGrid::setSupplierFilter(const QString& supplier) {
   }
 }
 
-bool PartGrid::passes(const PickerPart& part) const { return inGroupOf(part, m_group) && passesFilters(part); }
-
 bool PartGrid::inGroupOf(const PickerPart& part, const QString& group) const {
   if (group == kAll) {
     return true;
@@ -1632,29 +1650,68 @@ bool PartGrid::inGroupOf(const PickerPart& part, const QString& group) const {
   return !part.libraryEntry && inGroup(part.groups, group);
 }
 
-bool PartGrid::passesFilters(const PickerPart& part) const {
+namespace {
+
+// The fields library_search matches, in lower case.
+QString searchFields(const PickerPart& part) {
+  return QStringList{part.name, part.component, part.standard, part.description, part.categories.join(QLatin1Char(' ')),
+                     part.keywords.join(QLatin1Char(' ')), part.supplier, part.partNumber, part.library,
+                     part.libraryName, part.designation, part.sizes, part.system, part.config}
+      .join(QLatin1Char(' '))
+      .toLower();
+}
+
+// The search's words in lower case (searchMatches' words).
+QStringList searchWords(const QString& text) {
+  static const QRegularExpression spaces(QStringLiteral("\\s+"));
+  return text.toLower().split(spaces, Qt::SkipEmptyParts);
+}
+
+} // namespace
+
+void PartGrid::makeHaystacks() {
+  m_haystacks.clear();
+  // The browser searches with library_search: no fields to match here.
+  if (m_externalSearch) {
+    return;
+  }
+  m_haystacks.reserve(m_parts.size());
+  for (const PickerPart& listed : std::as_const(m_parts)) {
+    m_haystacks << searchFields(listed);
+  }
+}
+
+QList<bool> PartGrid::passing() const {
+  const QStringList words = m_externalSearch ? QStringList() : searchWords(m_search->text());
+  QList<bool> out;
+  out.reserve(m_parts.size());
+  for (qsizetype i = 0; i < m_parts.size(); ++i) {
+    const PickerPart& listed = m_parts.at(i);
+    const bool made = m_externalSearch || i < m_haystacks.size();
+    out << passesFilters(listed, made ? m_haystacks.value(i) : searchFields(listed), words);
+  }
+  return out;
+}
+
+void PartGrid::flushSearch() { m_typing->flush(); }
+
+bool PartGrid::passesFilters(const PickerPart& part, const QString& haystack, const QStringList& words) const {
   // The supplier (mitcad#949): a library's entry has none to compare.
   if (!part.libraryEntry && !soldBy(part.suppliers, m_supplier->currentData().toString())) {
     return false;
   }
-  const QString system = m_system->currentData().toString();
-  if (!system.isEmpty()) {
-    // A part made for no system fits any (as library_build_candidates
-    // says): a linear part's carriage beside its rail of a system.
-    const QStringList systems = part.system.split(QStringLiteral(", "), Qt::SkipEmptyParts);
-    if (!systems.isEmpty() && !systems.contains(system)) {
-      return false;
-    }
+  // A part made for no system fits any (as library_build_candidates
+  // says): a linear part's carriage beside its rail of a system; its mount
+  // frames' systems count as its Build systems do (mitcad#3997).
+  if (!systemChoiceShows(part.system, m_system->currentData().toString())) {
+    return false;
   }
+  // The fields library_search matches (searchMatches), made once per part.
   if (!m_externalSearch) {
-    // The fields library_search matches.
-    const QString fields =
-        QStringList{part.name, part.component, part.standard, part.description, part.categories.join(QLatin1Char(' ')),
-                    part.keywords.join(QLatin1Char(' ')), part.supplier, part.partNumber, part.library,
-                    part.libraryName, part.designation, part.sizes, part.system, part.config}
-            .join(QLatin1Char(' '));
-    if (!searchMatches(fields, m_search->text())) {
-      return false;
+    for (const QString& word : words) {
+      if (!haystack.contains(word)) {
+        return false;
+      }
     }
   }
   return true;
@@ -1665,8 +1722,11 @@ void PartGrid::refill(bool notify) {
   QList<PickerPart> kept;
   QList<OrderedPart> order;
   QList<QStringList> groups;
-  for (const PickerPart& listed : m_parts) {
-    if (passes(listed)) {
+  // The filters once for the tiles and the groups' counts (mitcad#3997).
+  const QList<bool> filtered = passing();
+  for (qsizetype i = 0; i < m_parts.size(); ++i) {
+    const PickerPart& listed = m_parts.at(i);
+    if (filtered.value(i) && inGroupOf(listed, m_group)) {
       kept.append(listed);
       // Its groups by key, and its categories' ids (stars kept before
       // mitcad#527).
@@ -1699,7 +1759,7 @@ void PartGrid::refill(bool notify) {
   m_filling = false;
   // The groups' counts under the search and the filters (mitcad#1015),
   // logged before the tiles.
-  updateGroups();
+  updateGroups(countGroups(filtered));
   qInfo().noquote() << QStringLiteral("Part picker group %1: %2 parts, first %3")
                            .arg(groupName(m_group))
                            .arg(shown.size())
@@ -1907,6 +1967,10 @@ bool PartGrid::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_search && event->type() == QEvent::KeyPress) {
     // Up and Down in the search move through the tiles.
     const int key = static_cast<QKeyEvent*>(event)->key();
+    // The tiles of the text typed, not of the text before the pause.
+    if (key == Qt::Key_Down || key == Qt::Key_Up || key == Qt::Key_Return || key == Qt::Key_Enter) {
+      m_typing->flush();
+    }
     if ((key == Qt::Key_Down || key == Qt::Key_Up) && m_model->rowCount() > 0) {
       step(key == Qt::Key_Down ? 1 : -1);
       return true;

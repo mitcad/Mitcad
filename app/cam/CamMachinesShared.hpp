@@ -6,6 +6,9 @@
 // reading the model's JSON, the tools' shapes in words, and the host of a
 // window on a machine library.
 
+#include <functional>
+#include <optional>
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>

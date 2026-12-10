@@ -39,6 +39,18 @@ struct Component {
   QStringList tags;
   bool verified = false;
   bool official = false;
+  // Its picture (mitcad#4070): the service's address of the preview, ""
+  // none; and the rows of its size table, 0 none.
+  QString previewUrl;
+  int rows = 0;
+};
+
+// A version of a Community library as library_info lists it (mitcad#4070).
+struct LibraryVersion {
+  QString version;
+  QString state; // "approved", "in_review", "rejected"; "" not said
+  qint64 sizeBytes = 0;
+  int components = 0;
 };
 
 // A version's review: in review, approved or rejected with the curator's
@@ -85,6 +97,19 @@ QList<Component> readComponents(const QJsonObject& answer);
 Review readReview(const QJsonObject& review);
 Changes readChanges(const QJsonObject& answer);
 QList<Placed> readPlacement(const QJsonObject& answer);
+// library_info's versions (its `library.versions`, newest first) that can
+// be fetched: the hidden ones and those not approved left out.
+QList<LibraryVersion> readVersions(const QJsonObject& answer);
+// A download's size for people: "512 bytes", "830 kB", "2.4 MB".
+QString sizeText(qint64 bytes);
+// A component's preview address (`preview_url`): kept when it is a whole
+// address, else the service's address with its path ("/api/v1/…").
+QString previewAddress(const QString& service, const QString& previewUrl);
+// Where a component's preview is kept on this computer: one file per
+// service, library, version and component, under `folder` (the app's
+// cache folder).
+QString previewPath(const QString& folder, const QString& service, const QString& library, const QString& version,
+                    const QString& component);
 // The placement as library_placement_apply takes it: only the entries whose
 // group differs from the manifest's path.
 QJsonObject placementApplyCommand(const QString& dir, const QList<Placed>& placement);

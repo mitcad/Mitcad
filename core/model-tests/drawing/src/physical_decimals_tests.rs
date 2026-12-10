@@ -10,6 +10,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
+use mitcad_model::drawing::DecimalSeparator;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
@@ -237,7 +238,7 @@ fn a_title_fields_volume_takes_the_designs_decimals() {
     // A field naming the computed Volume: the same unit, the same value
     // rounded to exactly the decimals.
     let automatic = doc
-        .component_property_for_title(ComponentUid::ROOT, "Volume")
+        .component_property_for_title(ComponentUid::ROOT, "Volume", DecimalSeparator::Point)
         .unwrap();
     assert_eq!(
         Some(automatic.clone()),
@@ -245,23 +246,32 @@ fn a_title_fields_volume_takes_the_designs_decimals() {
     );
     set_decimals(&mut doc, json!(3));
     let titled = doc
-        .component_property_for_title(ComponentUid::ROOT, "Volume")
+        .component_property_for_title(ComponentUid::ROOT, "Volume", DecimalSeparator::Point)
         .unwrap();
     let (number, unit) = automatic.split_once(' ').unwrap();
     let value: f64 = number.parse().unwrap();
     assert_eq!(titled, format!("{value:.3} {unit}"));
     assert_eq!(decimals_of(&titled), 3);
-    // A text property is untouched.
+    // A drawing with a decimal comma (mitcad#4118): the same number with a
+    // comma.
+    assert_eq!(
+        doc.component_property_for_title(ComponentUid::ROOT, "Volume", DecimalSeparator::Comma)
+            .unwrap(),
+        format!("{value:.3} {unit}").replace('.', ",")
+    );
+    // A text property is untouched, with a decimal comma too.
     command(
         &mut doc,
         json!({"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Customer",
                "value": "1.23456"}),
     );
-    assert_eq!(
-        doc.component_property_for_title(ComponentUid::ROOT, "Customer")
-            .as_deref(),
-        Some("1.23456")
-    );
+    for separator in [DecimalSeparator::Point, DecimalSeparator::Comma] {
+        assert_eq!(
+            doc.component_property_for_title(ComponentUid::ROOT, "Customer", separator)
+                .as_deref(),
+            Some("1.23456")
+        );
+    }
 }
 
 #[test]

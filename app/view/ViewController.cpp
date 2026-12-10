@@ -2332,7 +2332,42 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   consumeSketches->setObjectName(QStringLiteral("browserConsumeSketches"));
   consumeSketches->setChecked(browserConsumeSketches());
   consumeSketches->setToolTip(tr("The Browser lists each component's features with the sketches they use"));
-  control(generalForm, consumeSketches);
+  // The design policy's badges on the Browser's component rows
+  // (mitcad#4042), off by default, in the same row (General fits a 768 px
+  // high screen, mitcad#3334). Saved when the dialog is accepted, at once in
+  // the Settings window; every window's Browser follows at once. No
+  // mnemonic: the page's letters are taken.
+  auto* showDesignPolicy = new QCheckBox(tr("Show design policy in the Browser"));
+  showDesignPolicy->setObjectName(QStringLiteral("browserShowDesignPolicy"));
+  showDesignPolicy->setChecked(browserShowDesignPolicy());
+  showDesignPolicy->setToolTip(
+      tr("Each component's row shows its design policy: Hybrid, Component, Assembly or Custom"));
+  auto* browserContentsRow = new QHBoxLayout;
+  browserContentsRow->addWidget(consumeSketches);
+  browserContentsRow->addSpacing(12);
+  browserContentsRow->addWidget(showDesignPolicy);
+  browserContentsRow->addStretch(1);
+  if (window != nullptr) {
+    // macOS sizes a check box a few pixels short of its text (as control()).
+    for (QCheckBox* box : {consumeSketches, showDesignPolicy}) {
+      box->ensurePolished();
+      box->setMinimumWidth(box->sizeHint().width() + 8);
+    }
+  }
+  control(generalForm, browserContentsRow);
+  const auto applyShowDesignPolicy = [showDesignPolicy] {
+    const bool on = showDesignPolicy->isChecked();
+    if (on == browserShowDesignPolicy()) {
+      return;
+    }
+    setBrowserShowDesignPolicy(on);
+    qDebug().noquote() << QStringLiteral("Preferences: show design policy in the Browser %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(showDesignPolicy, &QCheckBox::toggled, host, saving(applyShowDesignPolicy));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, showDesignPolicy, applyShowDesignPolicy);
+  }
   const auto applyConsumeSketches = [consumeSketches] {
     const bool on = consumeSketches->isChecked();
     if (on == browserConsumeSketches()) {
@@ -4716,7 +4751,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // palette every place that shows a component's colour takes (the Browser's
   // bars, the timeline's bands, the History list, the timeline's search,
   // View › Component Colors, the section caps): Default, one for each common
-  // colour vision deficiency, Monochrome, or Custom; its eight colours as
+  // colour vision deficiency, Monochrome, Custom, or None (mitcad#4122: no
+  // component colours in the Browser and the timeline); its eight colours as
   // swatches beside it, in this theme's values. A swatch clicked opens the
   // colour dialog: the colour picked makes the palette Custom, from the
   // colours shown. Saved when the dialog is accepted, at once in the
@@ -4731,6 +4767,10 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   componentPaletteChoice->addItem(tr("Tritanopia"), componentPaletteId(ComponentPalette::Tritanopia));
   componentPaletteChoice->addItem(tr("Monochrome"), componentPaletteId(ComponentPalette::Monochrome));
   componentPaletteChoice->addItem(tr("Custom"), componentPaletteId(ComponentPalette::Custom));
+  // None (mitcad#4122, GitHub mitcad/Mitcad#1387): no bars in the Browser
+  // and the History list, no bands in the timeline, no swatches in its
+  // search; View › Component Colors and the section caps take Default's.
+  componentPaletteChoice->addItem(tr("None"), componentPaletteId(ComponentPalette::None));
   componentPaletteChoice->setItemData(0, tr("The colors components have always had"), Qt::ToolTipRole);
   componentPaletteChoice->setItemData(1, tr("Told apart with little or no green sensitivity, the most common"),
                                       Qt::ToolTipRole);
@@ -4739,6 +4779,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   componentPaletteChoice->setItemData(4, tr("Told apart by lightness alone"), Qt::ToolTipRole);
   componentPaletteChoice->setItemData(5, tr("Eight colors of your own: click a swatch to change it"),
                                       Qt::ToolTipRole);
+  componentPaletteChoice->setItemData(6, tr("No component colors in the Browser and the timeline"), Qt::ToolTipRole);
   componentPaletteChoice->setCurrentIndex(
       std::max(0, componentPaletteChoice->findData(componentPaletteId(chosenComponentColors->palette))));
   componentPaletteChoice->setToolTip(tr("The colors of the components in the Browser, the timeline and the view"));
@@ -4805,9 +4846,13 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     }
     return componentPaletteColor(chosenComponentColors->palette, i, isDarkPalette(host->palette()));
   };
-  const auto showComponentSwatches = [componentSwatches, shownComponentColor] {
+  // Disabled while None is chosen (mitcad#4122): no colour of it to change;
+  // they show Default's, which View › Component Colors keeps.
+  const auto showComponentSwatches = [componentSwatches, shownComponentColor, chosenComponentColors] {
+    const bool none = chosenComponentColors->palette == ComponentPalette::None;
     for (std::size_t i = 0; i < componentSwatches->size(); ++i) {
       (*componentSwatches)[i]->setIcon(swatchIcon(shownComponentColor(static_cast<int>(i))));
+      (*componentSwatches)[i]->setEnabled(!none);
     }
   };
   showComponentSwatches();

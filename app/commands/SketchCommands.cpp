@@ -70,6 +70,8 @@
     QT_TRANSLATE_NOOP("Choice", "Top"),
     QT_TRANSLATE_NOOP("Choice", "Middle"),
     QT_TRANSLATE_NOOP("Choice", "Bottom"),
+    // Rectangular Pattern's Distance Type (mitcad#3957).
+    QT_TRANSLATE_NOOP("Choice", "Fit to Extent"),
 };
 
 namespace mitcad {
@@ -150,6 +152,11 @@ InputDef offsetCornersInput() {
 const QString kOffsetOneSide = QStringLiteral("one_side");
 const QString kOffsetTwoSides = QStringLiteral("two_sides");
 const QString kOffsetSymmetric = QStringLiteral("symmetric");
+
+// Offset's Geometry Type (mitcad#3860): the curves made are ordinary
+// (Normal) or construction geometry.
+const QString kOffsetNormal = QStringLiteral("normal");
+const QString kOffsetConstruction = QStringLiteral("construction");
 
 InputDef offsetDirectionInput() {
   const QVector<QPair<QString, QString>> directions = {
@@ -233,6 +240,15 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
         return s.choice(QStringLiteral("direction")) != kOffsetSymmetric;
       }),
       offsetCornersInput(),
+      // mitcad#3860: off, the same curves are made as plain sketch geometry
+      // that no longer follows the source, in the same step.
+      checkInput(QStringLiteral("constrained"), QObject::tr("Constrain to Source"), true)
+          .withTooltip(QObject::tr("Keeps the curves at the distance from the source; off: freely editable curves")),
+      // mitcad#3860: the whole result, its corner arcs included.
+      choiceInput(QStringLiteral("geometry_type"), QObject::tr("Geometry Type"),
+                  {{kOffsetNormal, QStringLiteral("Normal")}, {kOffsetConstruction, QStringLiteral("Construction")}},
+                  kOffsetNormal)
+          .withTooltip(QObject::tr("Construction: the curves are left out of profiles")),
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QStringList curves;
@@ -266,6 +282,14 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
     } else if (direction == kOffsetSymmetric) {
       cmd.insert(QStringLiteral("direction"), direction);
     }
+    // Sent only when not the default (mitcad#3860): the request of a
+    // linked normal offset stays as it was.
+    if (!s.checked(QStringLiteral("constrained"))) {
+      cmd.insert(QStringLiteral("constrained"), false);
+    }
+    if (s.choice(QStringLiteral("geometry_type")) == kOffsetConstruction) {
+      cmd.insert(QStringLiteral("construction"), true);
+    }
     return Built::of(cmd);
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
@@ -274,9 +298,13 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
                               ? QStringLiteral(" and %1 on the other side").arg(s.expression(QStringLiteral("distance2")))
                           : direction == kOffsetSymmetric ? QStringLiteral(" on both sides")
                                                           : QString();
-    return QStringLiteral("Offset %1 curve(s) by %2%3")
+    const QString kind = QStringLiteral("%1%2").arg(
+        s.choice(QStringLiteral("geometry_type")) == kOffsetConstruction ? QStringLiteral(", construction")
+                                                                          : QString(),
+        s.checked(QStringLiteral("constrained")) ? QString() : QStringLiteral(", unlinked"));
+    return QStringLiteral("Offset %1 curve(s) by %2%3%4")
         .arg(s.items(QStringLiteral("curves")).size())
-        .arg(s.expression(QStringLiteral("distance")), sides);
+        .arg(s.expression(QStringLiteral("distance")), sides, kind);
   };
   def.sketchPreviewShown = offsetPreviewLog(c, def.name);
   registry.add(def);
@@ -489,6 +517,81 @@ std::function<bool(const CommandState&)> notSymmetric(const QString& type) {
   return [type](const CommandState& s) { return s.choice(type) != symmetricDirection(); };
 }
 
+// A rectangular pattern direction's Distance Type (mitcad#3957; commands.md,
+// "Sketch Rectangular Pattern's Distance Type"): its length is the Spacing
+// from one copy to the next, the Extent from the first copy to the last,
+// or the extent to Fit to Extent, where the model computes the quantity:
+// as many complete copies of the objects as the extent holds, the Minimum
+// Gap between them.
+QString fitToExtent() { return QStringLiteral("fit"); }
+
+InputDef sketchDistanceType(const QString& id, const QString& name,
+                            const std::function<bool(const CommandState&)>& shown = alwaysShown) {
+  return choiceInput(id, name,
+                     {{QStringLiteral("spacing"), QStringLiteral("Spacing")},
+                      {QStringLiteral("extent"), QStringLiteral("Extent")},
+                      {fitToExtent(), QStringLiteral("Fit to Extent")}},
+                     QStringLiteral("spacing"))
+      .withTooltip(QObject::tr("Spacing: copy to copy; Extent: first copy to last; Fit to Extent: as many copies "
+                               "as the extent holds"))
+      .withVisible(shown);
+}
+
+// Whether direction `n` ("1" or "2") fits its quantity to its extent.
+bool fitsToExtent(const CommandState& s, const QString& n) {
+  return s.choice(QStringLiteral("distance_type") + n) == fitToExtent();
+}
+
+// A direction's length row, labelled after its Distance Type: Spacing
+// (`spacing`, the row's own translated name as before mitcad#3957), or
+// Extent for Extent and Fit to Extent (with the direction's suffix).
+InputDef sketchLengthInput(const QString& n, const QString& spacing, const QString& suffix,
+                           const std::function<bool(const CommandState&)>& shown = alwaysShown) {
+  return valueInput(QStringLiteral("distance") + n, spacing, ValueKind::Length, QStringLiteral("10"))
+      .withLabel([n, spacing, suffix](const CommandState& s) {
+        const QString type = s.choice(QStringLiteral("distance_type") + n);
+        return type.isEmpty() || type == QStringLiteral("spacing") ? spacing : cmd::lengthLabel(type, suffix);
+      })
+      .withVisible(shown);
+}
+
+// A Fit to Extent direction's Minimum Gap, shown for that type only.
+InputDef minimumGapInput(const QString& n, const QString& name,
+                         const std::function<bool(const CommandState&)>& shown = alwaysShown) {
+  return valueInput(QStringLiteral("gap") + n, name, ValueKind::Length, QStringLiteral("0"))
+      .withTooltip(QObject::tr("The space left between neighboring copies"))
+      .withVisible([n, shown](const CommandState& s) { return shown(s) && fitsToExtent(s, n); });
+}
+
+// The Distance Types and Minimum Gaps into a `sketch.rectangular_pattern`
+// or `sketch.edit_pattern` command (commands.md): `distance_type` when a
+// direction is not by Spacing, or always with `always` (Edit Pattern, so
+// that Spacing again is written), and `gap` with a Fit to Extent
+// direction. Fit to Extent measures plain copies: a refusal with a Guide
+// Curve or a Size Dimension picked.
+std::optional<Built> addDistanceTypes(const CommandState& s, QJsonObject& cmd, bool always) {
+  std::array<QString, 2> types;
+  for (std::size_t k = 0; k < 2; ++k) {
+    const QString type = s.choice(QStringLiteral("distance_type") + QString::number(k + 1));
+    types[k] = type.isEmpty() ? QStringLiteral("spacing") : type;
+  }
+  const bool fit = types[0] == fitToExtent() || types[1] == fitToExtent();
+  if (fit && (!s.items(QStringLiteral("guide")).isEmpty() || !s.items(QStringLiteral("size_dimension")).isEmpty())) {
+    return Built::failure(QObject::tr("Fit to Extent does not work with a Guide Curve or a Size Increment, which "
+                                      "change the size of each copy: use Spacing or Extent."),
+                          types[0] == fitToExtent() ? QStringLiteral("distance_type1")
+                                                    : QStringLiteral("distance_type2"));
+  }
+  if (always || types[0] != QStringLiteral("spacing") || types[1] != QStringLiteral("spacing")) {
+    cmd.insert(QStringLiteral("distance_type"), QJsonArray{types[0], types[1]});
+  }
+  if (fit) {
+    cmd.insert(QStringLiteral("gap"),
+               QJsonArray{s.expression(QStringLiteral("gap1")), s.expression(QStringLiteral("gap2"))});
+  }
+  return std::nullopt;
+}
+
 // The directions' Direction Types as the sketch pattern's `symmetric`
 // ([bool, bool]).
 std::array<bool, 2> symmetricDirections(const CommandState& s) {
@@ -535,7 +638,10 @@ QString acrossDirection() {
 // (or at right angles to Direction without it, mitcad#1969) at the first
 // copy of the second direction, which drags Spacing 2;
 // either against its direction while its Flip is on. An arrow whose
-// Quantity is 1 would move no copy: it is not drawn (mitcad#3895).
+// Quantity is 1 would move no copy: it is not drawn (mitcad#3895). With
+// Distance Type Extent or Fit to Extent (mitcad#3957) the same row is the
+// extent, which the arrow shows at its length from the originals and
+// drags; each arrow's drag hint names the row it drags (mitcad#4021).
 std::optional<SketchHandle> patternHandle(const CommandState& s, SketchController& c) {
   QStringList originals;
   for (const SelectionItem& item : s.items(QStringLiteral("entities"))) {
@@ -554,10 +660,13 @@ std::optional<SketchHandle> patternHandle(const CommandState& s, SketchControlle
   handle.moves = originals;
   handle.square = false;
   handle.snapsToGeometry = false;
-  handle.dragHint = QObject::tr("Drag: the spacing follows in steps of the grid (Shift or Alt: freely).");
   std::array<std::array<double, 2>, 2> starts{};
   for (std::size_t k = 0; k < 2; ++k) {
     const QString n = QString::number(k + 1);
+    // The hint names the row the arrow drags (mitcad#4021): Spacing, or
+    // Extent by Extent and Fit to Extent, as the panel labels it.
+    handle.arrowHints[k] =
+        cmd::lengthDragHint(s.choice(QStringLiteral("distance_type") + n), k == 0 ? QString() : n);
     const double value = s.value(QStringLiteral("distance") + n);
     const double spacing = std::isfinite(value) ? value : 0.0;
     const sketch::V2 way = flipApplies(s.choice(QStringLiteral("direction_type") + n),
@@ -568,10 +677,13 @@ std::optional<SketchHandle> patternHandle(const CommandState& s, SketchControlle
     handle.values[k] = spacing;
     handle.axes[k] = {way.x, way.y};
     starts[k] = {start.x, start.y};
+    // A Fit to Extent direction (mitcad#3957) has the quantity its extent
+    // holds, which its arrow drags.
     const double quantity = s.value(QStringLiteral("quantity") + n);
-    handle.hidden[k] = !(std::isfinite(quantity) && std::lround(quantity) > 1);
+    handle.hidden[k] = !fitsToExtent(s, n) && !(std::isfinite(quantity) && std::lround(quantity) > 1);
   }
   handle.starts = starts;
+  handle.dragHint = handle.arrowHints[0];
   return handle;
 }
 
@@ -656,8 +768,14 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
       lineOrAxisInput(QStringLiteral("direction"), QObject::tr("Direction"), 0, c)
           .withTooltip(QObject::tr("A line, or the sketch's x or y axis; the x axis when none is picked")),
       sketchDirectionType(QStringLiteral("direction_type1"), QObject::tr("Direction Type")),
-      valueInput(QStringLiteral("quantity1"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(1),
-      valueInput(QStringLiteral("distance1"), QObject::tr("Spacing"), ValueKind::Length, QStringLiteral("10")),
+      // The Distance Type (mitcad#3957): Spacing, Extent, or Fit to
+      // Extent, whose quantity the model computes (Quantity hidden).
+      sketchDistanceType(QStringLiteral("distance_type1"), QObject::tr("Distance Type")),
+      valueInput(QStringLiteral("quantity1"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3"))
+          .withStepMinimum(1)
+          .withVisible([](const CommandState& s) { return !fitsToExtent(s, QStringLiteral("1")); }),
+      sketchLengthInput(QStringLiteral("1"), QObject::tr("Spacing"), QString()),
+      minimumGapInput(QStringLiteral("1"), QObject::tr("Minimum Gap")),
       flipInput(QStringLiteral("flip1"), QObject::tr("Flip"))
           .withTooltip(QObject::tr("Copies against the direction"))
           .withVisible(notSymmetric(QStringLiteral("direction_type1"))),
@@ -671,11 +789,14 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
       sketchDirectionType(QStringLiteral("direction_type2"), QObject::tr("Direction Type 2"))
           .withTooltip(QObject::tr("Copies along the second direction; Symmetric: on both sides (an odd "
                                    "quantity)")),
+      sketchDistanceType(QStringLiteral("distance_type2"), QObject::tr("Distance Type 2")),
       valueInput(QStringLiteral("quantity2"), QObject::tr("Quantity 2"), ValueKind::Unitless, QStringLiteral("2"))
           .withStepMinimum(1)
+          .withTooltip(acrossDirection())
+          .withVisible([](const CommandState& s) { return !fitsToExtent(s, QStringLiteral("2")); }),
+      sketchLengthInput(QStringLiteral("2"), QObject::tr("Spacing 2"), QStringLiteral("2"))
           .withTooltip(acrossDirection()),
-      valueInput(QStringLiteral("distance2"), QObject::tr("Spacing 2"), ValueKind::Length, QStringLiteral("10"))
-          .withTooltip(acrossDirection()),
+      minimumGapInput(QStringLiteral("2"), QObject::tr("Minimum Gap 2")),
       flipInput(QStringLiteral("flip2"), QObject::tr("Flip 2"))
           .withTooltip(QObject::tr("Copies against the second direction"))
           .withVisible(notSymmetric(QStringLiteral("direction_type2"))),
@@ -709,9 +830,13 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
     qDebug().noquote() << QStringLiteral("Preview %1 sizes: %2").arg(commandName, curveSizes(c.model(), shown->copies));
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
-    const int n1 = static_cast<int>(std::lround(s.value(QStringLiteral("quantity1"))));
-    const int n2 = static_cast<int>(std::lround(s.value(QStringLiteral("quantity2"))));
-    if (n1 < 1 || n2 < 1 || n1 * n2 < 2) {
+    // A Fit to Extent direction's quantity is the model's (mitcad#3957):
+    // 1 is sent, which it does not read.
+    const bool fit1 = fitsToExtent(s, QStringLiteral("1"));
+    const bool fit2 = fitsToExtent(s, QStringLiteral("2"));
+    const int n1 = fit1 ? 1 : static_cast<int>(std::lround(s.value(QStringLiteral("quantity1"))));
+    const int n2 = fit2 ? 1 : static_cast<int>(std::lround(s.value(QStringLiteral("quantity2"))));
+    if (n1 < 1 || n2 < 1 || (!fit1 && !fit2 && n1 * n2 < 2)) {
       return Built::failure(QObject::tr("The quantities make no copies."), QStringLiteral("quantity1"));
     }
     // The originals are a symmetric direction's middle instance: an odd
@@ -739,23 +864,34 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
     if (symmetric[0] || symmetric[1]) {
       cmd.insert(QStringLiteral("symmetric"), QJsonArray{symmetric[0], symmetric[1]});
     }
+    if (const std::optional<Built> refused = addDistanceTypes(s, cmd, false)) {
+      return *refused;
+    }
     if (const std::optional<Built> refused = addGuideAndSize(s, cmd, n2)) {
       return *refused;
     }
     return Built::of(cmd);
   };
+  // "Rectangular pattern of 1 object(s), 3 x 2"; a Fit to Extent
+  // direction's quantity is "fit" (mitcad#3957), Extent is said.
   def.describe = [](const CommandState& s, const CommandContext&) {
     const std::array<bool, 2> symmetric = symmetricDirections(s);
     QStringList both;
+    QStringList quantities;
     for (int k = 0; k < 2; ++k) {
+      const QString n = QString::number(k + 1);
       if (symmetric[static_cast<std::size_t>(k)]) {
         both << QStringLiteral("direction %1 symmetric").arg(k + 1);
       }
+      if (s.choice(QStringLiteral("distance_type") + n) == QStringLiteral("extent")) {
+        both << QStringLiteral("direction %1 extent").arg(k + 1);
+      }
+      quantities << (fitsToExtent(s, n) ? QStringLiteral("fit")
+                                        : QString::number(std::lround(s.value(QStringLiteral("quantity") + n))));
     }
     return QStringLiteral("Rectangular pattern of %1 object(s), %2 x %3%4")
         .arg(s.items(QStringLiteral("entities")).size())
-        .arg(std::lround(s.value(QStringLiteral("quantity1"))))
-        .arg(std::lround(s.value(QStringLiteral("quantity2"))))
+        .arg(quantities.at(0), quantities.at(1))
         .arg(both.isEmpty() ? QString() : QStringLiteral(", ") + both.join(QStringLiteral(", ")));
   };
   registry.add(def);
@@ -2337,14 +2473,22 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
       selectionInput(QStringLiteral("entity"), QObject::tr("Pattern"), SelectKind::SketchCurve | SelectKind::SketchPoint,
                      1, 1)
           .withAccepts(editable(c, lookup)),
-      valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(1),
+      // A rectangular pattern's Distance Type (mitcad#3957), loaded from
+      // the pattern; Fit to Extent hides its quantity, which the model
+      // computes.
+      sketchDistanceType(QStringLiteral("distance_type1"), QObject::tr("Distance Type"), rectangular),
+      valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3"))
+          .withStepMinimum(1)
+          .withVisible([rectangular](const CommandState& s) {
+            return !(rectangular(s) && fitsToExtent(s, QStringLiteral("1")));
+          }),
   };
   // A circular pattern's Total Angle, Symmetric, Flip and radial rows
   // (mitcad#2693), as Circular Pattern has them.
   def.inputs += circularPatternInputs(circular);
   def.inputs += {
-      valueInput(QStringLiteral("distance1"), QObject::tr("Spacing"), ValueKind::Length, QStringLiteral("10"))
-          .withVisible(rectangular),
+      sketchLengthInput(QStringLiteral("1"), QObject::tr("Spacing"), QString(), rectangular),
+      minimumGapInput(QStringLiteral("1"), QObject::tr("Minimum Gap"), rectangular),
       flipInput(QStringLiteral("flip1"), QObject::tr("Flip"))
           .withTooltip(QObject::tr("Copies against the direction"))
           .withVisible(rectangular),
@@ -2355,12 +2499,15 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
           .withTooltip(QObject::tr("The second direction at right angles to the first; off: along Direction 2"))
           .withVisible(rectangular),
       direction2,
+      sketchDistanceType(QStringLiteral("distance_type2"), QObject::tr("Distance Type 2"), rectangular),
       valueInput(QStringLiteral("quantity2"), QObject::tr("Quantity 2"), ValueKind::Unitless, QStringLiteral("1")).withStepMinimum(1)
           .withTooltip(acrossDirection())
-          .withVisible(rectangular),
-      valueInput(QStringLiteral("distance2"), QObject::tr("Spacing 2"), ValueKind::Length, QStringLiteral("10"))
-          .withTooltip(acrossDirection())
-          .withVisible(rectangular),
+          .withVisible([rectangular](const CommandState& s) {
+            return rectangular(s) && !fitsToExtent(s, QStringLiteral("2"));
+          }),
+      sketchLengthInput(QStringLiteral("2"), QObject::tr("Spacing 2"), QStringLiteral("2"), rectangular)
+          .withTooltip(acrossDirection()),
+      minimumGapInput(QStringLiteral("2"), QObject::tr("Minimum Gap 2"), rectangular),
       flipInput(QStringLiteral("flip2"), QObject::tr("Flip 2"))
           .withTooltip(QObject::tr("Copies against the second direction"))
           .withVisible(rectangular),
@@ -2396,6 +2543,13 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
       s.setText(QStringLiteral("distance2"), p->values.value(1));
       s.setChecked(QStringLiteral("flip1"), false);
       s.setChecked(QStringLiteral("flip2"), false);
+      // The Distance Types and Minimum Gaps (mitcad#3957).
+      s.setChoice(QStringLiteral("distance_type1"), p->distanceType1);
+      s.setChoice(QStringLiteral("distance_type2"), p->distanceType2);
+      if (!p->gap1.isEmpty()) {
+        s.setText(QStringLiteral("gap1"), p->gap1);
+        s.setText(QStringLiteral("gap2"), p->gap2);
+      }
       // The guide and the size increment (mitcad#3525).
       const auto pick = [&c](SelectKind kind, const QString& name) {
         Selection picked;
@@ -2432,12 +2586,21 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
         return *refused;
       }
     } else {
-      const int n2 = static_cast<int>(std::lround(s.value(QStringLiteral("quantity2"))));
-      if (n1 < 1 || n2 < 1 || n1 * n2 < 2) {
+      // A Fit to Extent direction's quantity is the model's (mitcad#3957):
+      // the stored one is sent, which it does not read.
+      const bool fit1 = fitsToExtent(s, QStringLiteral("1"));
+      const bool fit2 = fitsToExtent(s, QStringLiteral("2"));
+      const int m1 = fit1 ? std::max(1, p->count) : n1;
+      const int n2 = fit2 ? std::max(1, p->count2)
+                          : static_cast<int>(std::lround(s.value(QStringLiteral("quantity2"))));
+      if (m1 < 1 || n2 < 1 || (!fit1 && !fit2 && m1 * n2 < 2)) {
         return Built::failure(QObject::tr("The quantities make no copies."), QStringLiteral("quantity"));
       }
-      cmd.insert(QStringLiteral("count"), QJsonArray{n1, n2});
+      cmd.insert(QStringLiteral("count"), QJsonArray{m1, n2});
       cmd.insert(QStringLiteral("spacing"), signedSpacings(s));
+      if (const std::optional<Built> refused = addDistanceTypes(s, cmd, true)) {
+        return *refused;
+      }
       if (s.checked(QStringLiteral("square2"))) {
         if (p->direction2) {
           cmd.insert(QStringLiteral("direction2"), QJsonValue::Null);

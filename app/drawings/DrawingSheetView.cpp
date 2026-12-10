@@ -2788,10 +2788,15 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
     }
     // A selected section's line on its parent (mitcad#3954): a drag on one
     // of its handles moves a corner or a leg of its cut, or an arrow along
-    // its end leg.
+    // its end leg. With Shift held a corner or a leg is dragged too, freely
+    // as with Alt, and toggles nothing (mitcad#4103); an arrow is not.
     int handleIndex = 0;
-    const Drag handle = m_shiftToggle ? Drag::None : cutHandleAt(at, &handleIndex);
+    Drag handle = cutHandleAt(at, &handleIndex);
+    if (m_shiftToggle && handle == Drag::Arrow) {
+      handle = Drag::None;
+    }
     if (handle != Drag::None) {
+      m_shiftToggle = false;
       m_drag = handle;
       m_dragView = m_selected;
       m_dragHandle = handleIndex;

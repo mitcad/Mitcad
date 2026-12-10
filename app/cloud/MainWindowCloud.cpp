@@ -200,12 +200,13 @@ void MainWindow::registerCloudCommands() {
   turnOn.disabledReason = [] { return tr("MitCad Cloud is on"); };
   turnOn.keywords << QStringLiteral("connect") << QStringLiteral("turn on") << QStringLiteral("terms");
   m_registry->add(turnOn);
-  // Insert from Community (mitcad#2360): Browse Components on its MitCad
-  // Cloud tab; with a design, only while MitCad Cloud is on.
+  // Insert from Community (mitcad#2360): the Community's published designs
+  // in a window of their own (mitcad#4070; a tab of Browse Components
+  // before); with a design, only while MitCad Cloud is on.
   CommandDef insertCommunity =
       def("cloud.insert_community", tr("Insert from Community…"), "insert-library",
           tr("Places a component from the MitCad Cloud Community in the design, linked"),
-          [this] { browseComponents(false, true); });
+          [this] { insertFromCommunity(); });
   insertCommunity.mode = CommandDef::Mode::Model;
   insertCommunity.keywords << QStringLiteral("community") << QStringLiteral("insert") << QStringLiteral("component")
                            << QStringLiteral("part") << QStringLiteral("published") << QStringLiteral("library");

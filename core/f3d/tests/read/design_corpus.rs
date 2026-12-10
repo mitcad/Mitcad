@@ -630,6 +630,11 @@ const DECODER_ONLY: &[&str] = &[
     ".occurrences[]._f3d.hidden_inside",
     ".occurrences[].children[]._f3d.hidden_inside",
     ".occurrences[].children[].children[]._f3d.hidden_inside",
+    // Each item's operations from its component's operation table and the
+    // side face names of extrusions and revolutions (mitcad#3998), which the
+    // reference decoder did not read.
+    ".timeline.items[]._f3d.ops",
+    ".timeline.items[].detail._f3d_side_faces",
 ];
 
 /// Fields this decoder fills where the reference decoder has an empty

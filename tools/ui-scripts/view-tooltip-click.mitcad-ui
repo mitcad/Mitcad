@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# A click on geometry under a 3D view tooltip (mitcad#4105, GitHub
+# mitcad/Mitcad#1418), on view-tooltip-click.json (a line c1 with its length
+# k1's value at (20, -10), and a line c4 from there down to the right):
+#   1. The pointer rests on k1's value: its tooltip shows.
+#   2. A single click on c4 where the tooltip covers it, at once after the
+#      move there: the press goes to the view, not to the tooltip, and the
+#      click selects c4.
+# Run by tools/ui-view-tooltip-click-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+# 1. The dimension's tooltip.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+wait-log '^Dimension k1 text at '
+mark
+hover-logged '^Dimension k1 text at '
+wait-log '^Dimension tooltip k1: '
+
+# 2. One click on c4 under the tooltip selects it: the pointer rests on the
+#    value again (its tip shows), then moves onto c4 under the tip and
+#    clicks at once.
+mark
+sketch-click-under-tooltip '^Dimension k1 text at ' 20 -10 100 -50
+wait-log '^Selected: 1 sketch curve \[sketch curve c4 of F1( in [^\]]+)?\]$' 10
+wait-idle

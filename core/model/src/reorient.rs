@@ -481,9 +481,9 @@ fn turn_fields(
             if let (Some(relative), Some((first, rest))) =
                 (&mut group.relative, group.occurrences.split_first())
             {
-                let b = ctx.end(component, &OccurrencePath(vec![*first]))?;
+                let b = ctx.end(component, first)?;
                 for (t, member) in relative.iter_mut().zip(rest) {
-                    let a = ctx.end(component, &OccurrencePath(vec![*member]))?;
+                    let a = ctx.end(component, member)?;
                     *t = ctx.between(a, b, t);
                 }
             }
@@ -517,11 +517,32 @@ fn turn_fields(
                 v(direction);
             }
         }
-        FeatureDef::ConstructionPoint(point) => {
-            if let PointDefinition::Fixed { point } = &mut point.definition {
-                v(point);
+        FeatureDef::ConstructionPoint(point) => match &mut point.definition {
+            PointDefinition::Fixed { point } => v(point),
+            // A point offset from a face (mitcad#3953): the picked point
+            // and the placement's sides.
+            PointDefinition::FaceOffset { at, near, .. } => {
+                some(near);
+                if let Some(at) = at {
+                    some(&mut at.near);
+                    some(&mut at.align_side);
+                }
             }
-        }
+            // Coordinates along the component's own axes go with them, as
+            // a Move's X, Y and Z (`turn_move`).
+            PointDefinition::Coordinates {
+                frame: GeomRef::Origin(OriginDatum::Origin),
+                x,
+                y,
+                z,
+            } => {
+                let old = [*x, *y, *z];
+                let new: [ParamId; 3] = std::array::from_fn(|r| old[turn.from[r]]);
+                negated.extend((0..3).filter(|&r| turn.sign[r]).map(|r| new[r]));
+                (*x, *y, *z) = (new[0], new[1], new[2]);
+            }
+            _ => {}
+        },
         FeatureDef::Hole(hole) => match &mut hole.placement {
             HolePlacement::Face { points, .. } | HolePlacement::Plane { points, .. } => {
                 points.iter_mut().for_each(v);

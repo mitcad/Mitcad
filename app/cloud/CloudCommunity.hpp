@@ -13,9 +13,10 @@
 // with the account's when signed in with one; the app's own identity
 // browses and has Sign In… for copying.
 //
-// Pictures are kept on this computer (community::picturePath): one kept
-// already is not fetched again; at most four are fetched at a time, in the
-// order they were asked for.
+// Pictures are kept on this computer (community::picturePath, a draft's
+// community::projectPicturePath): one kept already is not fetched again;
+// at most four are fetched at a time, in the order they were asked for; one
+// that failed is not kept, so the next ask fetches it again.
 //
 // Copy to My Projects forks the publication into the account's personal
 // space (`publication_fork`), opens the new project as a working copy in
@@ -92,6 +93,11 @@ public:
                    std::function<void(const community::Publication& publication, const QString& error)> done);
   // A picture's file on this computer ("" when it could not be fetched).
   void picture(const QString& ref, int ord, std::function<void(const QString& path)> done);
+  // A card's thumbnail on this computer: its publication's file, or a
+  // draft's project picture (`project_picture`, mitcad#3997); "" when it
+  // has none or it could not be fetched. One that failed is asked for
+  // again at the next call.
+  void cardPicture(const community::Card& card, std::function<void(const QString& path)> done);
   // Copy to My Projects with the copy's licence (ForkOffer::licence):
   // `done` with "" once the project opens, else the failure in words.
   void copyToProjects(const community::Publication& publication, const QString& licence,
@@ -122,11 +128,12 @@ private:
              std::function<void(const community::Part& part, const QString& error)> done);
 
   struct PictureJob {
-    QString ref;
-    int ord = 0;
+    QJsonObject command; // publication_file or project_picture
     QString path;
     QList<std::function<void(const QString&)>> done;
   };
+  // A picture kept at `path` by `command`, fetched unless it is kept.
+  void keepPicture(const QJsonObject& command, const QString& path, std::function<void(const QString&)> done);
 
   Host m_host;
   QList<PictureJob> m_pictures; // waiting, in order

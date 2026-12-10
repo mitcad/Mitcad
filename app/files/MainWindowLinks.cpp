@@ -105,19 +105,19 @@ bool MainWindow::showLinkedRefusal(const QString& message) {
   // none when no linked design or several match, never guessed.
   const QString owner = linkedRefusalOwner(m_snapshot, refusal->owner, refusal->path);
   if (refusal->part.isEmpty()) {
-    showLinkedNotice(refusal->component, refusal->path, owner);
+    showLinkedNotice(refusal->component, refusal->path, owner, QString(), QString(), refusal->more);
   } else {
     // A component inside a design linked with its components (mitcad#3894):
     // the notice names the linked design that owns it, and Edit in Place
     // makes it active there when it is the one component of that name.
     showLinkedNotice(refusal->owner, refusal->path, owner, refusal->part,
-                     linkedRefusalPart(m_snapshot, owner, refusal->part));
+                     linkedRefusalPart(m_snapshot, owner, refusal->part), refusal->more);
   }
   return true;
 }
 
 void MainWindow::showLinkedNotice(const QString& component, const QString& path, const QString& owner,
-                                  const QString& part, const QString& target) {
+                                  const QString& part, const QString& target, const QString& more) {
   const QString file = linkedFilePath(m_filePath, path);
   // The component Edit in Place starts with: the one inside the linked
   // design when it is known (mitcad#3894), else the linked design.
@@ -156,9 +156,15 @@ void MainWindow::showLinkedNotice(const QString& component, const QString& path,
                                 path);
   // A component inside a design linked with its components names the
   // linked design that owns it (mitcad#3894), as the model's refusal does.
-  const QString message = part.isEmpty()
-                              ? tr("%1 is linked from %2").arg(component, fileName(path))
-                              : tr("%1 is part of %2, which is linked from %3").arg(part, component, fileName(path));
+  QString message = part.isEmpty()
+                        ? tr("%1 is linked from %2").arg(component, fileName(path))
+                        : tr("%1 is part of %2, which is linked from %3").arg(part, component, fileName(path));
+  // The model's pointer after its refusal (mitcad#4005: Flexible on the
+  // linked design's placement lets its parts move in this design).
+  if (!more.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Linked notice adds: %1").arg(more);
+    message += QStringLiteral(". ") + more;
+  }
   showActionStatus(message, NoticeLevel::Information, tr("Open Linked Design"),
                    [this, target = file.isEmpty() ? path : file] { openLinkedFile(target); }, QString(), QString(),
                    std::move(edit));

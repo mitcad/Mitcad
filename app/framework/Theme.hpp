@@ -257,6 +257,14 @@ enum class ColorRole {
   SymmetrySymmetric,
   SymmetryAsymmetric,
   SymmetryUnique,
+  // Simulate's tool as solids (simulation S4a, view/CamToolSolidOverlay.cpp):
+  // the flutes are the handles' orange; the shank a light steel, the holder
+  // a darker steel, the spindle nose darker still (each apart from the next
+  // so the stick-out and the gauge line read), a lathe insert carbide gold.
+  CamToolShank,
+  CamToolHolder,
+  CamToolSpindle,
+  CamToolInsert,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.
@@ -313,19 +321,28 @@ QColor componentPaletteColor(int index, bool dark = false);
 // success's green) or an olive (docs/ui-conventions.md, "Colors"), and the
 // eight told apart under the deficiency it is made for (the unit test
 // component_palettes checks it). Custom's colors are the same on both.
-enum class ComponentPalette { Default, Deuteranopia, Protanopia, Tritanopia, Monochrome, Custom };
+// None (mitcad#4122, GitHub mitcad/Mitcad#1387): no component colors in
+// the chrome (componentColorsShown below); where a component's color is
+// still drawn (View › Component Colors, the section caps, the Browser's
+// Color ▸ menu, the active component's row tint), Default's.
+enum class ComponentPalette { Default, Deuteranopia, Protanopia, Tritanopia, Monochrome, Custom, None };
 inline constexpr int kComponentPaletteSize = 8;
 // The palette's settings value ("default", "deuteranopia", "protanopia",
-// "tritanopia", "monochrome", "custom") and back; an unknown value is
-// Default.
+// "tritanopia", "monochrome", "custom", "none") and back; an unknown value
+// is Default.
 QString componentPaletteId(ComponentPalette palette);
 ComponentPalette componentPaletteFromId(const QString& id);
 // Every palette, in the order Preferences lists them.
 const std::vector<ComponentPalette>& allComponentPalettes();
 // A palette's color of `index` (cycling) on a light or a dark surface,
 // whichever palette is in effect; Custom's are the colors in effect
-// (customComponentColors), Default's where it has none.
+// (customComponentColors), Default's where it has none; None's are
+// Default's.
 QColor componentPaletteColor(ComponentPalette palette, int index, bool dark);
+// Whether the chrome shows the components' colors (mitcad#4122): the
+// Browser's bars, the timeline's bands, the History list's bars and the
+// timeline search's swatches; false while None is in effect.
+bool componentColorsShown();
 // The palette in effect and Custom's eight colors (Default's until set;
 // opaque, a missing or invalid one Default's). The application sets them
 // from the settings at its start and on every change

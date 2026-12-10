@@ -68,6 +68,9 @@ const REFERENCE_SLACK: f64 = 0.05;
 /// (`piece_shift`, mitcad#235): on a coil whose cut gave the file's state
 /// only with its seams moved, shifts of 1/12 to 1/4 of a turn worked.
 const COIL_PIECE_SHIFT: f64 = 1.0 / 6.0;
+/// Most faces of other components' placed bodies an offset plane is tried
+/// on (`offset_bases`, mitcad#3988).
+const PLACED_FACES: usize = 16;
 
 fn param(r: &Option<Reference>) -> Option<&mitcad_dump::ParameterRef> {
     r.as_ref().and_then(Reference::parameter)
@@ -132,7 +135,10 @@ pub(crate) fn not_translated(object_type: &str) -> Option<&'static str> {
             "moves bodies into a new component: not translated (the stored bodies stand in)"
         }
         // (mitcad#641) The derive follows the other design, which the file
-        // does not hold, and none of this design's parameters.
+        // does not hold, and none of this design's parameters. Where its
+        // bodies alone come in from its state, the base feature of them is
+        // its translation (mitcad#3993, `stored_as_base` in lib.rs); this
+        // reason stays for a fallback that brings more than they.
         "ExternalDerived" => {
             "bodies derived from another design, which the file does not hold: static in the \
              source too, its stored bodies stand in"
@@ -341,10 +347,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // The others that are the projection of an earlier sketch's curve
         // (mitcad#3767): a label sketch tracing the rectangle a pocket was
         // cut from, whose edges a rounding shortened; a shaft's outline
-        // projected into the next sketch before any body (mitcad#3768).
+        // projected into the next sketch before any body (mitcad#3768); a
+        // revolution's profile linked to the radius line of the sketch the
+        // wings are drawn in (mitcad#3765).
+        let mut sketch_curves: Option<Vec<linked::SketchCurve>> = None;
         if target.is_some() && parts.linked > resolved.projections.len() {
-            let curves = self.sketch_curve_sources(&frame);
-            linked::resolve_sketch_curves(&mut parts, &frame, &curves, &mut resolved);
+            let curves = sketch_curves.get_or_insert_with(|| self.sketch_curve_sources(&frame));
+            linked::resolve_sketch_curves(&mut parts, &frame, curves, &mut resolved);
         }
         // Fixed curves on linked curves made projections of edges: copies of
         // earlier projections whose link the file lost, which follow the same
@@ -360,6 +369,22 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 &mut resolved,
                 &mut |e| self.edge_curves(e, t),
             );
+        }
+        // Its lone points where a curve of an earlier sketch crosses its
+        // plane, as linked sections of that curve (mitcad#3765: the
+        // profile's outer line ends on the wings' tip arc's crossing). The
+        // earlier sketches' curves are gathered only for a sketch with such
+        // points.
+        if target.is_some() && !linked::lone_points(&parts, &resolved).is_empty() {
+            let curves = sketch_curves.get_or_insert_with(|| self.sketch_curve_sources(&frame));
+            let sections =
+                linked::resolve_sketch_sections(&mut parts, &frame, curves, &mut resolved);
+            if sections > 0 {
+                notes.push(format!(
+                    "{sections} points where curves of earlier sketches cross its plane as their \
+                     linked sections (inferred from where they lie)"
+                ));
+            }
         }
         if crate::tracing() && parts.linked > 0 {
             eprintln!(
@@ -593,6 +618,19 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                             "import:   not kept by the file's positions: {}",
                                             violated.join(", ")
                                         );
+                                        for v in def["constraints"]
+                                            .as_array()
+                                            .into_iter()
+                                            .chain(def["dimensions"].as_array())
+                                            .flatten()
+                                            .filter(|v| {
+                                                v["id"].as_str().is_some_and(|id| {
+                                                    violated.iter().any(|k| k == id)
+                                                })
+                                            })
+                                        {
+                                            eprintln!("import:     {v}");
+                                        }
                                     }
                                     off = violated.into_iter().collect();
                                     continue;
@@ -1403,6 +1441,16 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 InputProvenance::Inferred
             };
         }
+        if crate::tracing() && candidates.is_empty() {
+            // What the file defines a plane by that gave no definition but
+            // the fixed one (mitcad#3988).
+            let text = serde_json::to_string(&detail.definition).unwrap_or_default();
+            eprintln!(
+                "import: {}: no definition from the file's {}",
+                item.name().unwrap_or("a plane"),
+                text.chars().take(2000).collect::<String>()
+            );
+        }
         let x = geometry
             .u_direction
             .and_then(geom::unit)
@@ -1713,6 +1761,60 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 && close(geom::dot(geom::sub(origin, p.origin), p.normal), distance)
             {
                 out.push(json!({"body": body.to_string(), "face": face.to_string()}));
+            }
+        }
+        // A face of another component's body where the design places it
+        // (mitcad#3988): the file's plane is in the item's component's
+        // coordinates, the face in its own component's, and the copies of
+        // other documents are not among the bodies above while the design is
+        // replayed (as for sketches on their faces, mitcad#3120). Each
+        // placed body's planar faces are looked at where the design places
+        // them (within the import's geometric tolerance and 1e-5 rad: the
+        // file's placements carry its solve's rounding), and
+        // `plane_link_options` tries the plane in each placement.
+        let Some(target) = self
+            .doc
+            .assembly()
+            .paths_to(self.component)
+            .into_iter()
+            .min()
+        else {
+            return out;
+        };
+        let into = inverse(&self.doc.path_transform(&target));
+        let tolerance = refs::geometric_tolerance();
+        let mut planes: HashMap<BodyUid, mitcad_import_base::planes::Planes> = HashMap::new();
+        // Coplanar faces of many placed bodies (a frame's profiles side by
+        // side) all give the plane: the first few are enough.
+        let most = out.len() + PLACED_FACES;
+        for instance in self.doc.instances() {
+            if instance.component == self.component || out.len() >= most {
+                continue;
+            }
+            let faces = planes
+                .entry(instance.body)
+                .or_insert_with(|| {
+                    mitcad_import_base::planes::body_planar_faces(self.doc, instance.body)
+                })
+                .clone();
+            let t = into.after(&instance.transform);
+            for (face, p) in faces.iter() {
+                let (o, n) = (t.apply_point(p.origin), t.apply_vector(p.normal));
+                if geom::norm(geom::cross(normal, n)) >= 1e-5 {
+                    continue;
+                }
+                let off = geom::dot(geom::sub(origin, o), n);
+                if crate::tracing() && (off - distance).abs() <= 1.0 {
+                    eprintln!(
+                        "import: offset plane: {} {face} in {} at {o:?} normal {n:?}: {off:.6} mm \
+                         from the file's plane, the offset {distance:.6} mm",
+                        instance.body, instance.path_name
+                    );
+                }
+                let base = json!({"body": instance.body.to_string(), "face": face.to_string()});
+                if (off - distance).abs() <= tolerance && !out.contains(&base) {
+                    out.push(base);
+                }
             }
         }
         out
@@ -2961,7 +3063,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     .ok_or("its extent's object was not found")?;
                 let mut v = json!({"type": "to_object", "object": object});
                 if !Self::is_zero(&def.offset) {
-                    v["offset"] = self.value_or(&def.offset, "offset")?;
+                    let offset = self.value_or(&def.offset, "offset")?;
+                    v["offset"] = if offset_against_sweep(def) {
+                        negated(offset)
+                    } else {
+                        offset
+                    };
                 }
                 v
             }
@@ -2993,19 +3100,37 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let surface = d.is_solid == Some(false);
         // Text profiles whose texts the file no longer has (mitcad#332): the
         // history keeps the extrusion's result, but no sketch has its
-        // profile, so no region of the sketch can stand in for it.
+        // profile, so no region of the sketch can stand in for it. The
+        // profile is read from the item's result in the history, in the
+        // plane of the sketch the texts were in (mitcad#4030), as for an
+        // extrusion whose sketch the file no longer has.
         if let Some(texts) = d
             .other
             .get("_f3d_missing_texts")
             .and_then(Value::as_array)
             .filter(|t| !t.is_empty())
         {
-            let sketch = profiles_of(&d.profile, &d.other)
+            let (sketch, sketch_index) = profiles_of(&d.profile, &d.other)
                 .into_iter()
                 .find_map(|p| match p {
-                    Reference::Profile(p) => p.sketch.flatten(),
+                    Reference::Profile(p) => Some((p.sketch.flatten(), p.sketch_timeline_index)),
                     _ => None,
-                });
+                })
+                .unwrap_or_default();
+            let plane = sketch_index
+                .flatten()
+                .and_then(|s| self.sketches.get(&s))
+                .and_then(|info| self.doc.sketch_output(info.uid))
+                .map(|output| output.frame);
+            if let Some(plane) = plane {
+                let read = self.history_profiles(index, item, d, Some(plane));
+                if !read.is_empty() {
+                    if let Some(g) = self.guesses.as_mut() {
+                        g.done = true;
+                    }
+                    return Ok(read);
+                }
+            }
             let deleted = sketch
                 .map(|s| format!(" (deleted from {s})"))
                 .unwrap_or_default();
@@ -3079,7 +3204,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let (sketch, last_sketch) = match self.profile_sketch(&profiles, index) {
             Ok(s) => s,
             Err(e) if deleted_sketch => {
-                let mut all = self.history_profiles(index, item, d);
+                let mut all = self.history_profiles(index, item, d, None);
                 if all.is_empty() && faces.is_empty() {
                     return Err(e);
                 }
@@ -3389,6 +3514,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     extents.push((v.clone(), flip, through_all && !through_all_read, swept));
                     if decoded_flip.is_some() || flip || through_all {
                         extents.push((v.clone(), !flip, true, swept));
+                    }
+                    // An offset up to an object on the other side of it (the
+                    // sign taken from the face's normal, mitcad#3765), as a
+                    // guess the history checks.
+                    if v["type"] == "to_object" && !v["offset"].is_null() {
+                        let mut other = v.clone();
+                        other["offset"] = negated(v["offset"].clone());
+                        extents.push((other, flip, true, swept));
                     }
                     if through_all {
                         let mut both = v.clone();
@@ -6306,7 +6439,19 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                 .unwrap_or_default();
                             format!("edge set {i}, input {j}: {e}{context}")
                         };
-                        match self.match_dressup_edge(replay, fp) {
+                        // (mitcad#3998) An edge no history state held, by
+                        // the side faces its names give, before its stored
+                        // curve (which keeps the body as it was when the
+                        // item was last computed). Its names' faces are
+                        // kept for the later inputs (mitcad#4003).
+                        let by_faces = self.dressup_edge_by_side_faces(replay, fp);
+                        if let Some(edges) = &by_faces {
+                            self.remember_unstated_names(fp, edges);
+                        }
+                        match by_faces
+                            .map(Ok)
+                            .unwrap_or_else(|| self.match_dressup_edge(replay, fp))
+                        {
                             Ok(edges) => edges,
                             Err(e @ refs::DressupEdgeFailure::MissingInReplay) => {
                                 missing.push((found_by_set.len(), *fp, error(e)));
@@ -6945,12 +7090,22 @@ fn without_stale_edges<'a>(
 /// set selects (a `bounded_face` recipe, which the decoder turned into
 /// the face's edges) is named by the face's recipe: the set input says it
 /// selects the face's edges (`edge_groups`, `set_selects` 16), so that
-/// every one of them is read.
+/// every one of them is read. An edge the decoder found in no state is
+/// read by the curve its input stores where it stores one
+/// ([`refs::by_stored_curve`], mitcad#3987), or by the two side faces its
+/// names give (mitcad#3998: the import found the edge between them, or
+/// there is no candidate).
 fn named_edges_read(edges: &Option<Vec<Reference>>) -> bool {
     edges.as_ref().is_some_and(|edges| {
         !edges.is_empty()
             && edges.iter().all(|r| match r {
+                Reference::Edge(fp) if crate::side_faces::side_face_names(fp).is_some() => fp
+                    .f3d
+                    .as_ref()
+                    .is_some_and(|f| f.object_id.is_some() && f.recipe.as_deref() == Some("edge")),
                 Reference::Edge(fp) => {
+                    let by_curve = refs::by_stored_curve(fp);
+                    let fp = by_curve.as_ref().unwrap_or(&**fp);
                     fp.mid_point
                         .is_some_and(|p| p.iter().all(|v| v.is_finite()))
                         && fp.length.is_some_and(|v| v.is_finite() && v > 0.0)
@@ -7386,6 +7541,32 @@ pub(crate) fn profiles_of(
     match other.get("profile") {
         Some(Value::Object(map)) => vec![Reference::from_map(map.clone())],
         _ => Vec::new(),
+    }
+}
+
+/// Whether the file's offset of an extent up to a face runs against the
+/// sweep (mitcad#3765): the file moves the face along its own outward
+/// normal, MitCad's offset is along the sweep (positive is longer), so a
+/// face facing back towards the profile (its normal against the sweep's
+/// direction) takes the offset negated. A ring extruded up to the ceiling
+/// of a pocket (a face facing down, the sweep going up) with 0.2 mm stops
+/// 0.2 mm short of it, as the file's body.
+pub(crate) fn offset_against_sweep(def: &Definition) -> bool {
+    let (Some(Reference::Face(face)), Some(along)) = (&def.entity, def.direction_hint) else {
+        return false;
+    };
+    let Some(normal) = face.normal_at_point else {
+        return false;
+    };
+    normal[0] * along[0] + normal[1] * along[1] + normal[2] * along[2] < -1e-9
+}
+
+/// A length negated: an expression as `-(…)`, a number by its sign.
+fn negated(v: Value) -> Value {
+    match v {
+        Value::String(s) => json!(format!("-({s})")),
+        Value::Number(n) => json!(-n.as_f64().unwrap_or(0.0)),
+        other => other,
     }
 }
 
@@ -8079,6 +8260,37 @@ mod tests {
         let mut outside = size(Some("V{F2:a|F2:b|F2:c}"));
         outside["mid"][0]["position"] = json!(1.5);
         assert!(!read_variable_fillet_inputs(&detail, &[outside]));
+    }
+
+    /// An extent up to a face with an offset (mitcad#3765): the file moves
+    /// the face along its outward normal, MitCad along the sweep, so a face
+    /// facing back towards the profile takes the offset negated; one
+    /// facing on along the sweep, or without a normal, keeps it.
+    #[test]
+    fn an_offset_up_to_a_face_facing_the_profile_runs_against_the_sweep() {
+        let definition = |normal: Option<[f64; 3]>, hint: Option<[f64; 3]>| Definition {
+            definition_type: Some("ToEntityExtentDefinition".into()),
+            entity: Some(Reference::Face(Box::new(Fingerprint {
+                normal_at_point: normal,
+                ..Fingerprint::default()
+            }))),
+            direction_hint: hint,
+            ..Definition::default()
+        };
+        let up = Some([0.0, 0.0, 1.0]);
+        let down = Some([0.0, 0.0, -1.0]);
+        assert!(offset_against_sweep(&definition(down, up)));
+        assert!(offset_against_sweep(&definition(up, down)));
+        assert!(!offset_against_sweep(&definition(up, up)));
+        // A side face, across the sweep: no side to take.
+        assert!(!offset_against_sweep(&definition(
+            Some([1.0, 0.0, 0.0]),
+            up
+        )));
+        assert!(!offset_against_sweep(&definition(None, up)));
+        assert!(!offset_against_sweep(&definition(down, None)));
+        assert_eq!(negated(json!("gap")), json!("-(gap)"));
+        assert_eq!(negated(json!(0.02)), json!(-0.02));
     }
 
     #[test]

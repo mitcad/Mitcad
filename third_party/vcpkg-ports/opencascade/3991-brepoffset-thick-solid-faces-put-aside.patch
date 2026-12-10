@@ -1,0 +1,675 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset), faces put aside (mitcad#2968, the
+follow-up mitcad#3991): where the faces left of a shape fall apart into
+groups once the closing faces are gone (blind holes cut into the removed
+top of a block: the holes' faces share no edge with the block's sides),
+the kernel refuses the thick solid (BRepOffset_NotConnectedShell), and
+MitCad's Shell builds each group's wall on its own, the faces of the other
+groups removed too. Removed as closing faces, those faces became caps:
+each cap's image is built from its edges and the offsets' sections with
+it, so a cap that no face left meets (a hole's wall and floor in the run
+of the block's sides) gave an image of its own that closed nothing, and
+the edges between a real cap and it (the hole's rim on the top) were taken
+as edges between two caps into the real cap's image: the block's wall got
+a hole in its end where the rim crossed it, and the thick solid was not
+done. The hole's group alone met the top past the top's edges (the hole's
+wall passing over the block's side or another hole's rim), outside the
+top's bounds, and found no section there.
+
+New: BRepOffset_MakeOffset::AddFaceApart(F) adds a face that is removed as
+a closing face is, but is no cap; no face left may share an edge with it.
+MakeOffsetShape takes those faces out of the caps after removing the corks
+(as the caps met only tangentially of patch 2462 are), and the caps' edges
+toward them stay out of the caps' images (BRepOffset_Inter3d's context
+intersections, by and across arcs). A cap holding such an edge is met by
+the offsets on its surface enlarged (BRepOffset_Tool::EnLargeFace, mode 2)
+instead of within its own bounds, which the faces put aside cut. Without
+AddFaceApart nothing changes: the set of those edges is empty. DRAW:
+offsetapart face1 face2 ... after offsetload.
+
+A boss standing on a removed face (mitcad#3991: a pin on the removed top
+of a block, a boss on the removed flat face of a half torus) is a group of
+its own; its rim is a hole of the cap whose edges are concave between the
+cap and the boss. With an inside offset the boss's offsets meet the cap's
+surface inside the rim, on the other side of it from the cap, and the
+wall's end lies there, facing the other way. Before, the section of the
+cap with each boss face's offset was oriented as at a convex edge, keeping
+the offset on the cap's inner side: the pin's inner side was cut on the
+wrong side and left unbounded, the end inside the rim was not built, and
+the thick solid was not done. New: BRepOffset_Tool::BossRimsOnCap finds
+such rims (a hole of the cap, every edge with a face left beside it and
+concave there, ChFi3d::DefineConnectType); ContextIntByInt meets the cap
+on its surface enlarged and orients those sections for the other side,
+noting them (BRepOffset_Inter3d::BossRimTraces); BuildOnContext builds the
+cap's own part without the rims and those sections, and the wall's end
+inside each rim from the rim and the sections on the cap's surface facing
+the other way (BRepOffset_MakeLoops::SetBossRimTraces). Only with an
+inside offset and sharp joins (GeomAbs_Intersection); joins by arcs and
+outside offsets are as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3991.
+
+Upstream: new.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_FeatureCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_FeatureCommands.cxx
+index 9c062314..1364f065 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_FeatureCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_FeatureCommands.cxx
+@@ -1380,6 +1380,28 @@ int offsetonface(Draw_Interpretor&, int n, const char** a)
+ 
+ //=================================================================================================
+ 
++// offsetapart face1 face2 ...: faces of the shape loaded by offsetload that
++// the thick solid leaves out without closing the wall there
++// (BRepOffset_MakeOffset::AddFaceApart, mitcad#2968).
++int offsetapart(Draw_Interpretor&, int n, const char** a)
++{
++  if (n < 2)
++  {
++    return 1;
++  }
++  for (int i = 1; i < n; ++i)
++  {
++    TopoDS_Shape SF = DBRep::Get(a[i], TopAbs_FACE);
++    if (!SF.IsNull())
++    {
++      TheOffset.AddFaceApart(TopoDS::Face(SF));
++    }
++  }
++  return 0;
++}
++
++//=================================================================================================
++
+ int offsetperform(Draw_Interpretor& theCommands, int theNArg, const char** a)
+ {
+   if (theNArg < 2)
+@@ -2937,6 +2959,13 @@ void BRepTest::FeatureCommands(Draw_Interpretor& theCommands)
+                   offsetonface,
+                   g);
+ 
++  theCommands.Add("offsetapart",
++                  "offsetapart face1 face2 ...: faces the thick solid leaves out without "
++                  "closing the wall there",
++                  __FILE__,
++                  offsetapart,
++                  g);
++
+   theCommands.Add("offsetperform", "offsetperform result", __FILE__, offsetperform, g);
+ 
+   theCommands.Add("glue",
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 6cd97359..339f4dd6 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -2569,6 +2569,31 @@ static NCollection_List<TopoDS_Shape> ownPieces(
+ 
+ //=================================================================================================
+ 
++//=======================================================================
++// function : toOtherSide
++// purpose  : The section of a cap with the offset of a boss's face standing
++//            on it (BRepOffset_Tool::BossRimsOnCap, mitcad#3991), oriented
++//            for the other side of the rim: the offset is kept on the cap's
++//            outer side, where the boss is, and the wall's end lies inside
++//            the rim. The sections on the cap are noted.
++//=======================================================================
++static void toOtherSide(NCollection_List<TopoDS_Shape>&                         theLInt1,
++                        NCollection_List<TopoDS_Shape>&                         theLInt2,
++                        NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theOnCap)
++{
++  for (NCollection_List<TopoDS_Shape>::Iterator aIt(theLInt1); aIt.More(); aIt.Next())
++  {
++    aIt.ChangeValue().Reverse();
++    theOnCap.Add(aIt.Value());
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator aIt(theLInt2); aIt.More(); aIt.Next())
++  {
++    aIt.ChangeValue().Reverse();
++  }
++}
++
++//=================================================================================================
++
+ void BRepOffset_Inter3d::ContextIntByInt(
+   const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& ContextFaces,
+   const bool                                                           ExtentContext,
+@@ -2594,6 +2619,9 @@ void BRepOffset_Inter3d::ContextIntByInt(
+   NCollection_List<TopoDS_Shape>::Iterator               it, itF;
+   int                                                    i, j, aNb, aNbVE;
+   bool                                                   bEdge;
++  // The caps' edges toward faces put aside (mitcad#2968): no part of the
++  // wall's end lies along them.
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& aTowardNoCap = myTowardApart;
+ 
+   aNb = ContextFaces.Extent();
+   for (i = 1; i <= aNb; i++)
+@@ -2624,6 +2652,14 @@ void BRepOffset_Inter3d::ContextIntByInt(
+     // The cap's section with the offset of each vanishing face beside it
+     // where the kept face's offset lies on the cap (mitcad#2698).
+     NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aSectionOnCap;
++    // The rims of bosses standing on the cap (mitcad#3991): the offsets of
++    // the boss's faces meet the cap's surface inside the rim, on the other
++    // side of it from the cap; their sections are oriented for that side.
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aRims;
++    if (!ExtentContext)
++    {
++      BRepOffset_Tool::BossRimsOnCap(CF, Analyse, aRims);
++    }
+     if (ExtentContext)
+     {
+       WCF = TopoDS::Face(MES(CF));
+@@ -2631,6 +2667,28 @@ void BRepOffset_Inter3d::ContextIntByInt(
+     else
+     {
+       WCF = CF;
++      // A cap with edges toward faces put aside is met by the offsets
++      // where its own bounds do not reach (the wall of a hole in it passing
++      // over another hole's rim or past its outer edge): enlarged, without
++      // those bounds (mitcad#2968).
++      bool bTowardNoCap = false;
++      for (exp.Init(CF, TopAbs_EDGE); exp.More() && !bTowardNoCap; exp.Next())
++      {
++        bTowardNoCap = aTowardNoCap.Contains(exp.Current());
++      }
++      // (and a cap with the rim of a boss standing on it, whose offsets
++      // meet the cap's surface inside the rim, mitcad#3991)
++      if (bTowardNoCap || !aRims.IsEmpty())
++      {
++        // (EnLargeFace tells whether it changed the surface; the face is
++        // made in any case)
++        TopoDS_Face aLarge;
++        BRepOffset_Tool::EnLargeFace(CF, aLarge, false, false, true, true, true, 2);
++        if (!aLarge.IsNull())
++        {
++          WCF = aLarge;
++        }
++      }
+     }
+ 
+     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> VEmap;
+@@ -2656,6 +2714,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
+         // faces connected by the edge
+         //
+         E = *(TopoDS_Edge*)&aS;
++        if (aTowardNoCap.Contains(E))
++        {
++          continue;
++        }
+         if (!Analyse.HasAncestor(E))
+         {
+           //----------------------------------------------------------------
+@@ -2834,6 +2896,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
+           LOE.Append(OE);
+           BRepOffset_Tool::Inter3D(WCF, NF, LInt1, LInt2, Side, E, CF, F);
+           SetDone(NF, CF);
++          if (bEdge && aRims.Contains(E))
++          {
++            toOtherSide(LInt1, LInt2, myBossRimTraces);
++          }
+           if (!EAcross.IsNull() && !LInt1.IsEmpty() && !SectionInsideCap(LInt1, CF, E))
+           {
+             LInt1.Clear();
+@@ -2958,6 +3024,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
+           {
+             NCollection_List<TopoDS_Shape> LInt1, LInt2;
+             BRepOffset_Tool::Inter3D(WCF, NF, LInt1, LInt2, Side, E, CF, F);
++            if (aRims.Contains(E))
++            {
++              toOtherSide(LInt1, LInt2, myBossRimTraces);
++            }
+             if (!LInt1.IsEmpty() && !sectionStoredOn(myAsDes, CF, LInt1))
+             {
+               Store(CF, NF, LInt1, LInt2);
+@@ -3020,6 +3090,8 @@ void BRepOffset_Inter3d::ContextIntByArc(
+     const TopoDS_Face& CF = TopoDS::Face(ContextFaces(j));
+     myTouched.Add(CF);
+   }
++  // (the caps' edges toward faces put aside, mitcad#2968)
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& aTowardNoCap = myTowardApart;
+ 
+   Message_ProgressScope aPS(theRange, "Intersecting with deepening faces", ContextFaces.Extent());
+   for (j = 1; j <= ContextFaces.Extent(); j++, aPS.Next())
+@@ -3033,6 +3105,10 @@ void BRepOffset_Inter3d::ContextIntByArc(
+     for (exp.Init(CF.Oriented(TopAbs_FORWARD), TopAbs_EDGE); exp.More(); exp.Next())
+     {
+       const TopoDS_Edge& E = TopoDS::Edge(exp.Current());
++      if (aTowardNoCap.Contains(E))
++      {
++        continue;
++      }
+       if (!Analyse.HasAncestor(E))
+       {
+         if (InSide)
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index 9dd5b6f4..cd6d00c6 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -140,6 +140,22 @@ public:
+   //! Returns new edges
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& NewEdges() { return myNewEdges; }
+ 
++  //! Sets the caps' edges toward faces put aside
++  //! (BRepOffset_MakeOffset::AddFaceApart, mitcad#2968): they stay out of
++  //! the caps' images, and a cap holding one is met on its surface enlarged.
++  void SetEdgesTowardApart(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++  {
++    myTowardApart = theEdges;
++  }
++
++  //! Returns the sections of the caps with the offsets of the faces of
++  //! bosses standing on them (BRepOffset_Tool::BossRimsOnCap), oriented
++  //! for the other side of the rim (mitcad#3991).
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& BossRimTraces() const
++  {
++    return myBossRimTraces;
++  }
++
+ private:
+   //! Stores the intersection results into AsDes
+   Standard_EXPORT void Store(const TopoDS_Face&                    F1,
+@@ -154,5 +170,9 @@ private:
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> myNewEdges;
+   TopAbs_State                                                  mySide;
+   double                                                        myTol;
++  // (SetEdgesTowardApart)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTowardApart;
++  // (BossRimTraces)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myBossRimTraces;
+ };
+ #endif // _BRepOffset_Inter3d_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
+index edd26694..836083b4 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.cxx
+@@ -25,6 +25,7 @@
+ #include <BRepAlgo_Loop.hxx>
+ #include <BRepOffset_Analyse.hxx>
+ #include <BRepOffset_MakeLoops.hxx>
++#include <BRepOffset_Tool.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+@@ -280,6 +281,16 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+     }
+     const TopoDS_Face&                                     F = TopoDS::Face(it.Value());
+     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> MBound;
++    // The rims of bosses standing on the cap and the sections inside them
++    // with the offsets of the boss's faces (mitcad#3991): the wall's end
++    // inside each rim, built apart from the cap's own part and facing the
++    // other way.
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aRims;
++    NCollection_List<TopoDS_Shape>                         aInsideRims;
++    if (InSide && !myBossRimTraces.IsEmpty())
++    {
++      BRepOffset_Tool::BossRimsOnCap(F, Analyse, aRims);
++    }
+     //-----------------------------------------------
+     // Initialisation of Loops.
+     // F is reversed it will be added in myOffC.
+@@ -302,6 +313,12 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+     {
+       TopoDS_Edge CE = TopoDS::Edge(exp.Current());
+       MBound.Add(CE);
++      if (aRims.Contains(CE))
++      {
++        // (the rim bounds the part inside it, mitcad#3991)
++        aInsideRims.Append(CE.Reversed());
++        continue;
++      }
+       if (Analyse.HasAncestor(CE))
+       {
+         // the stop of cups except for the connectivity stops between caps.
+@@ -327,6 +344,22 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+     for (itl.Initialize(LE); itl.More(); itl.Next())
+     {
+       TopoDS_Edge E = TopoDS::Edge(itl.Value());
++      if (!aRims.IsEmpty() && myBossRimTraces.Contains(E))
++      {
++        // (a section inside a rim, mitcad#3991)
++        if (Image.HasImage(E))
++        {
++          for (itLCE.Initialize(Image.Image(E)); itLCE.More(); itLCE.Next())
++          {
++            aInsideRims.Append(itLCE.Value().Oriented(E.Orientation()));
++          }
++        }
++        else
++        {
++          aInsideRims.Append(E);
++        }
++        continue;
++      }
+       if (Image.HasImage(E))
+       {
+         //-------------------------------------------
+@@ -418,12 +451,7 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+     //------------------------
+     // MAJ SD.
+     //------------------------
+-    const NCollection_List<TopoDS_Shape>& NF = Loops.NewFaces();
+-    //-----------------------
+-    // F => New faces;
+-    //-----------------------
+-    Image.Bind(F, NF);
+-
++    NCollection_List<TopoDS_Shape> NF = Loops.NewFaces();
+     NCollection_List<TopoDS_Shape>::Iterator itAdded;
+     for (itAdded.Initialize(AddedEdges); itAdded.More(); itAdded.Next())
+     {
+@@ -440,6 +468,27 @@ void BRepOffset_MakeLoops::BuildOnContext(const NCollection_List<TopoDS_Shape>&
+         Image.Bind(E, Loops.NewEdges(E));
+       }
+     }
++    if (!aInsideRims.IsEmpty())
++    {
++      // The wall's end inside the rims (mitcad#3991): on the cap's surface,
++      // facing the other way from the cap's own part (the wall stands on
++      // the cap's outer side there), bounded by the rims and the sections.
++      Loops.Init(F);
++      for (itl.Initialize(aInsideRims); itl.More(); itl.Next())
++      {
++        Loops.AddConstEdge(TopoDS::Edge(itl.Value()));
++      }
++      Loops.Perform();
++      Loops.WiresToFaces();
++      for (itl.Initialize(Loops.NewFaces()); itl.More(); itl.Next())
++      {
++        NF.Append(itl.Value());
++      }
++    }
++    //-----------------------
++    // F => New faces;
++    //-----------------------
++    Image.Bind(F, NF);
+   }
+   Loops.GetVerticesForSubstitute(myVerVerMap);
+   if (myVerVerMap.IsEmpty())
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
+index d8fa9dca..41aa1d68 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeLoops.hxx
+@@ -27,6 +27,7 @@
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_List.hxx>
++#include <NCollection_Map.hxx>
+ class BRepAlgo_AsDes;
+ class BRepAlgo_Image;
+ class BRepOffset_Analyse;
+@@ -56,8 +57,19 @@ public:
+                                   BRepAlgo_Image&                       Image,
+                                   const Message_ProgressRange&          theRange);
+ 
++  //! Sets the sections of the caps with the offsets of the faces of bosses
++  //! standing on them (BRepOffset_Tool::BossRimsOnCap): BuildOnContext
++  //! builds the wall's end inside each rim from the rim and those sections,
++  //! facing the other way from the cap's own part (mitcad#3991).
++  void SetBossRimTraces(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++  {
++    myBossRimTraces = theEdges;
++  }
++
+ private:
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> myVerVerMap;
++  // (SetBossRimTraces)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myBossRimTraces;
+ };
+ 
+ #endif // _BRepOffset_MakeLoops_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index c9d504ba..fc82dea5 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -843,6 +843,11 @@ void BRepOffset_MakeOffset::Clear()
+   myResMap.Clear();
+   // (the walls of an earlier run, mitcad#2462)
+   myWalls.Clear();
++  // (the faces put aside, mitcad#2968)
++  myFacesApart.Clear();
++  myEdgesTowardApart.Clear();
++  // (the sections inside the rims of bosses, mitcad#3991)
++  myBossRimTraces.Clear();
+ }
+ 
+ //=================================================================================================
+@@ -869,6 +874,15 @@ void BRepOffset_MakeOffset::SetOffsetOnFace(const TopoDS_Face& F, const double O
+ 
+ //=================================================================================================
+ 
++void BRepOffset_MakeOffset::AddFaceApart(const TopoDS_Face& F)
++{
++  // Removed as a closing face; MakeOffsetShape takes it out of the caps.
++  myOriginalFaces.Add(F);
++  myFacesApart.Add(F);
++}
++
++//=================================================================================================
++
+ static void RemoveCorks(TopoDS_Shape&                                                  S,
+                         NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& Faces)
+ {
+@@ -1015,6 +1029,41 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+     RemoveCorks(myFaceComp, myFaces);
+   }
+ 
++  //------------------------------------------
++  // The faces put aside (AddFaceApart, mitcad#2968): removed with the
++  // caps above, but no caps; no offset meets them, so they close nothing.
++  // The caps' edges toward them bound no part of the wall's end.
++  //------------------------------------------
++  myEdgesTowardApart.Clear();
++  // (the sections inside the rims of bosses of an earlier run, mitcad#3991)
++  myBossRimTraces.Clear();
++  if (!myFacesApart.IsEmpty())
++  {
++    // (SetFaces added myFaces in the order of myOriginalFaces)
++    NCollection_List<TopoDS_Shape> aLApart;
++    for (int i = 1; i <= myOriginalFaces.Extent() && i <= myFaces.Extent(); ++i)
++    {
++      if (myFacesApart.Contains(myOriginalFaces(i)))
++      {
++        aLApart.Append(myFaces(i));
++      }
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aIt(aLApart); aIt.More(); aIt.Next())
++    {
++      for (TopExp_Explorer aExpE(aIt.Value(), TopAbs_EDGE); aExpE.More(); aExpE.Next())
++      {
++        if (!BRep_Tool::Degenerated(TopoDS::Edge(aExpE.Current())))
++        {
++          myEdgesTowardApart.Add(aExpE.Current());
++        }
++      }
++      // (SetFaces made it its own image)
++      myFaces.RemoveKey(aIt.Value());
++      myInitOffsetFace.RemoveRoot(aIt.Value());
++      myImageOffset.RemoveRoot(aIt.Value());
++    }
++  }
++
+   Message_ProgressScope aPS(theRange, "Making offset shape", 100);
+ 
+   NCollection_Array1<double> aSteps(0, PIOperation_Last - 1);
+@@ -1162,6 +1211,8 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+                                            : "Connect offset faces by intersection");
+ 
+   BRepOffset_Inter3d Inter(myAsDes, Side, myTol);
++  // (the caps' edges toward faces put aside, mitcad#2968)
++  Inter.SetEdgesTowardApart(myEdgesTowardApart);
+   Intersection3D(Inter, aPSInter.Next(90), pVanished, &aLAcross);
+   if (myError != BRepOffset_NoError)
+   {
+@@ -2985,6 +3036,8 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+   }
+ 
+   BRepOffset_Inter3d Inter3(AsDes, Side, myTol);
++  // (the caps' edges toward faces put aside, mitcad#2968)
++  Inter3.SetEdgesTowardApart(myEdgesTowardApart);
+   // Intersection between parallel faces
+   Inter3.ConnexIntByInt(myFaceComp,
+                         MapSF,
+@@ -3449,6 +3502,12 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+     for (itLF.Initialize(LE); itLF.More(); itLF.Next())
+     {
+       const TopoDS_Edge& OE = TopoDS::Edge(itLF.Value());
++      // (the sections inside the rims of bosses, mitcad#3991)
++      const bool isRimTrace = Inter3.BossRimTraces().Contains(OE);
++      if (isRimTrace)
++      {
++        myBossRimTraces.Add(OE);
++      }
+       if (IMOE.HasImage(OE))
+       {
+         const NCollection_List<TopoDS_Shape>&    LOE = IMOE.Image(OE);
+@@ -3456,6 +3515,10 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+         for (; itLOE.More(); itLOE.Next())
+         {
+           const TopoDS_Edge& COE = TopoDS::Edge(itLOE.Value());
++          if (isRimTrace)
++          {
++            myBossRimTraces.Add(COE);
++          }
+           myAsDes->Add(Cork, COE.Oriented(OE.Orientation()));
+ 
+           if (!myAsDes->HasDescendant(COE))
+@@ -4940,6 +5003,8 @@ void BRepOffset_MakeOffset::MakeLoops(
+   {
+     InSide = false;
+   }
++  // (the sections inside the rims of bosses on the caps, mitcad#3991)
++  myMakeLoops.SetBossRimTraces(myBossRimTraces);
+   myMakeLoops.BuildOnContext(LC, myAnalyse, myAsDes, myImageOffset, InSide, aPS.Next(LC.Extent()));
+ 
+ #ifdef OCCT_DEBUG
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+index bedac086..9fad34bd 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -83,6 +83,15 @@ public:
+   //! set the offset <Off> on the Face <F>
+   Standard_EXPORT void SetOffsetOnFace(const TopoDS_Face& F, const double Off);
+ 
++  //! Adds a face of the initial shape that the thick solid leaves out
++  //! without closing the wall there: removed as a closing face is, but no
++  //! cap. No face left may share an edge with it: the wall of one group of
++  //! the faces left where they fall apart into groups once the closing faces
++  //! are gone, the faces of the other groups put aside (mitcad#2968). Where
++  //! the wall meets a cap past the cap's edges toward such faces, the cap is
++  //! met on its surface enlarged.
++  Standard_EXPORT void AddFaceApart(const TopoDS_Face& F);
++
+   Standard_EXPORT void MakeOffsetShape(
+     const Message_ProgressRange& theRange = Message_ProgressRange());
+ 
+@@ -288,6 +297,13 @@ private:
+   BRepAlgo_Image                                                     myImageOffset;
+   BRepAlgo_Image                                                     myImageVV;
+   NCollection_List<TopoDS_Shape>                                     myWalls;
++  // The faces put aside (AddFaceApart), and the caps' edges toward them
++  // (mitcad#2968).
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> myFacesApart;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>        myEdgesTowardApart;
++  // The sections of the caps with the offsets of the faces of bosses
++  // standing on them, inside the rims (mitcad#3991).
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myBossRimTraces;
+   occ::handle<BRepAlgo_AsDes>                                        myAsDes;
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+                        myEdgeIntEdges;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index c3ba056f..fce81f49 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -37,6 +37,7 @@
+ #include <Adaptor3d_CurveOnSurface.hxx>
+ #include <BRepOffset_Analyse.hxx>
+ #include <BRepOffset_Interval.hxx>
++#include <ChFi3d.hxx>
+ #include <NCollection_List.hxx>
+ #include <BRepTools.hxx>
+ #include <BSplCLib.hxx>
+@@ -7455,3 +7456,58 @@ static void UpdateVertexTolerances(const TopoDS_Face& theFace)
+     }
+   }
+ }
++
++//=================================================================================================
++
++void BRepOffset_Tool::BossRimsOnCap(const TopoDS_Face&                                      theCap,
++                                    const BRepOffset_Analyse&                               theAnalyse,
++                                    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++{
++  // (oriented as in the shape: the concavity depends on it)
++  const TopoDS_Face& aCap = theCap;
++  const TopoDS_Wire aOuter = BRepTools::OuterWire(aCap);
++  const double      aSinTol = std::abs(std::sin(Precision::Angular()));
++  for (TopoDS_Iterator aItW(aCap); aItW.More(); aItW.Next())
++  {
++    const TopoDS_Shape& aW = aItW.Value();
++    if (aW.ShapeType() != TopAbs_WIRE || aW.IsSame(aOuter))
++    {
++      continue;
++    }
++    NCollection_List<TopoDS_Shape> aLE;
++    bool                           isRim = true;
++    for (TopExp_Explorer aExpE(aW, TopAbs_EDGE); aExpE.More() && isRim; aExpE.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++      if (BRep_Tool::Degenerated(aE))
++      {
++        continue;
++      }
++      if (!theAnalyse.HasAncestor(aE) || theAnalyse.Ancestors(aE).IsEmpty())
++      {
++        isRim = false;
++        break;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator aItF(theAnalyse.Ancestors(aE)); aItF.More();
++           aItF.Next())
++      {
++        const TopoDS_Face& aF = TopoDS::Face(aItF.Value());
++        if (aF.IsSame(aCap)
++            || ChFi3d::DefineConnectType(aE, aCap, aF, aSinTol, false) != ChFiDS_Concave)
++        {
++          isRim = false;
++          break;
++        }
++      }
++      aLE.Append(aE);
++    }
++    if (!isRim)
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItE(aLE); aItE.More(); aItE.Next())
++    {
++      theEdges.Add(aItE.Value());
++    }
++  }
++}
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index 24e62783..84b4950d 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -222,6 +222,18 @@ public:
+   Standard_EXPORT static bool CheckPlanesNormals(const TopoDS_Face& theFace1,
+                                                  const TopoDS_Face& theFace2,
+                                                  const double       theTolAng = 1.e-8);
++
++  //! Adds to <theEdges> the edges of the holes of the cap <theCap> whose
++  //! edges all lie between the cap and faces kept (ancestors in
++  //! <theAnalyse>) and are concave there: the rim of a boss standing on
++  //! the cap. With an inside offset the offsets of the boss's faces meet
++  //! the cap's surface inside such a hole, on the other side of its edges
++  //! from the cap, and the wall's end lies there, facing the other way
++  //! (mitcad#3991).
++  Standard_EXPORT static void BossRimsOnCap(
++    const TopoDS_Face&                                      theCap,
++    const BRepOffset_Analyse&                               theAnalyse,
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges);
+ };
+ 
+ #endif // _BRepOffset_Tool_HeaderFile

@@ -33,6 +33,9 @@
 //! itself when the design has no such parameter); any other name is a property of the
 //! drawing's component (`Key` or `Set/Key`), empty when it has none (a
 //! mass, area or volume number with the design's decimals, mitcad#3189).
+//! The numbers filled in (a property's number value, a mass, a
+//! parameter's number, the scale) are written with the drawing's Decimal
+//! Separator (mitcad#4118); a text property or parameter as typed.
 
 use std::path::Path;
 
@@ -53,7 +56,7 @@ use mitcad_model_drawing::def::{Drawing, DrawingSheet};
 use mitcad_model_drawing::template::{
     self, BlockLayout, Filled, Revision, SheetTemplate, next_revision_letter,
 };
-use mitcad_model_drawing::{Projection, Units, scale_text, today};
+use mitcad_model_drawing::{DecimalSeparator, Projection, Units, scale_text, today};
 
 /// `add_drawing_revision` and `edit_drawing_revision`: what is given
 /// changes (`revision`: the one edited, by its letter).
@@ -271,14 +274,22 @@ pub(super) trait DrawingTemplatesOps<K: Kernel> {
     /// What a drawing's text shows for the design's parameter `name`
     /// (mitcad#2483): a number in its unit as Edit Parameters shows it
     /// (`120 mm`, an angle's degrees as `°`), a text parameter's text; none
-    /// when the design has no such parameter.
-    fn parameter_text(&self, name: &str) -> Option<String>;
+    /// when the design has no such parameter. A number with the drawing's
+    /// decimal `separator` (mitcad#4118), a text parameter's as typed.
+    fn parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String>;
 
     /// A note's or a text's words with their parameter references
     /// (`{param:Name}`) filled in, its other braces as they are; the
     /// parameters it refers to that the design lacks, each once, go to
-    /// `missing` (their references stay as written).
-    fn with_parameters(&self, text: &str, missing: &mut Vec<String>) -> String;
+    /// `missing` (their references stay as written). The values filled in
+    /// with the drawing's decimal `separator` (mitcad#4118); the words
+    /// typed around them as typed.
+    fn with_parameters(
+        &self,
+        text: &str,
+        missing: &mut Vec<String>,
+        separator: DecimalSeparator,
+    ) -> String;
 
     /// The parameters a sheet's title block refers to that the design
     /// lacks, each once; none when the sheet draws no title block.
@@ -516,7 +527,7 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         Ok(json!({"drawing": old.uid, "sheet": c.sheet}))
     }
 
-    fn parameter_text(&self, name: &str) -> Option<String> {
+    fn parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String> {
         let parameters = self.parameters();
         let parameter = parameters.get(parameters.find(name)?)?;
         if parameter.is_text() {
@@ -525,15 +536,21 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         let text = parameter.formatted_value(DEFAULT_DECIMALS);
         // An angle shown to a reader in degrees: `°`, not the expressions'
         // `deg`.
-        Some(match text.strip_suffix(" deg") {
+        let text = match text.strip_suffix(" deg") {
             Some(number) => format!("{number}°"),
             None => text,
-        })
+        };
+        Some(separator.write(&text))
     }
 
-    fn with_parameters(&self, text: &str, missing: &mut Vec<String>) -> String {
+    fn with_parameters(
+        &self,
+        text: &str,
+        missing: &mut Vec<String>,
+        separator: DecimalSeparator,
+    ) -> String {
         parameter_text::fill_references(text, &mut |name| {
-            let value = self.parameter_text(name);
+            let value = self.parameter_text(name, separator);
             if value.is_none() && !missing.iter().any(|m| m == name) {
                 missing.push(name.to_owned());
             }
@@ -572,20 +589,22 @@ trait DrawingTemplatesLocal<K: Kernel> {
 
     /// The mass of the bodies a drawing's component shows, each where an
     /// occurrence places it: their volumes (kept by shape version) times
-    /// their materials' densities; empty when none can be measured.
-    fn shown_mass(&self, drawing: &Drawing) -> String;
+    /// their materials' densities; empty when none can be measured. With
+    /// the drawing's decimal `separator` (mitcad#4118).
+    fn shown_mass(&self, drawing: &Drawing, separator: DecimalSeparator) -> String;
 
     /// A parameter's value as a title block shows it (mitcad#3370): an
     /// area or a volume with exactly the design's decimals of physical
     /// quantities when it has them, rounded in the parameter's unit;
     /// every other parameter, and every parameter with the automatic
     /// texts, as [`DrawingTemplatesOps::parameter_text`] gives it. None
-    /// when the design has no such parameter.
-    fn title_parameter_text(&self, name: &str) -> Option<String>;
+    /// when the design has no such parameter. A number with the drawing's
+    /// decimal `separator` (mitcad#4118).
+    fn title_parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String>;
 }
 
 impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
-    fn title_parameter_text(&self, name: &str) -> Option<String> {
+    fn title_parameter_text(&self, name: &str, separator: DecimalSeparator) -> Option<String> {
         let parameters = self.parameters();
         let parameter = parameters.get(parameters.find(name)?)?;
         let unit = parameter.unit();
@@ -595,9 +614,9 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 if !parameter.is_text() && matches!(unit.dims(), Dims::AREA | Dims::VOLUME) =>
             {
                 let number = fixed_decimals(parameter.value_in_unit(), usize::from(decimals));
-                Some(format!("{number} {unit}"))
+                Some(separator.write(&format!("{number} {unit}")))
             }
-            _ => self.parameter_text(name),
+            _ => self.parameter_text(name, separator),
         }
     }
 
@@ -605,9 +624,12 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         let sheet = &c.drawing.sheets[c.si];
         let block = &sheet.title_block;
         let component = c.drawing.component;
-        // A mass, area or volume with the design's decimals (mitcad#3189).
+        // A mass, area or volume with the design's decimals (mitcad#3189);
+        // a number with the drawing's decimal separator, a text as typed
+        // (mitcad#4118).
+        let separator = c.units.separator;
         let property = |key: &str| {
-            self.component_property_for_title(component, key)
+            self.component_property_for_title(component, key, separator)
                 .filter(|v| !v.trim().is_empty())
         };
         // The design's summary (mitcad#1088): the root's set Summary.
@@ -643,7 +665,7 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 .or_else(|| summary("Author"))
                 .unwrap_or_default(),
             "date" => block.date.clone().unwrap_or_else(today),
-            "scale" => scale_text(c.scale),
+            "scale" => separator.write(&scale_text(c.scale)),
             "sheet" => format!("{}/{}", c.si + 1, c.drawing.sheets.len()),
             "sheet_number" => (c.si + 1).to_string(),
             "sheets" => c.drawing.sheets.len().to_string(),
@@ -668,15 +690,16 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
             // the design's decimals, a stored text as written
             // (mitcad#3189).
             "mass" => self
-                .component_stored_property_for_title(component, "Mass")
+                .component_stored_property_for_title(component, "Mass", separator)
                 .filter(|v| !v.trim().is_empty())
-                .unwrap_or_else(|| self.shown_mass(c.drawing)),
+                .unwrap_or_else(|| self.shown_mass(c.drawing, separator)),
             // A parameter's value (mitcad#2483), its reference as written
             // when the design has no such parameter; an area or a volume
-            // with the design's decimals (mitcad#3370).
+            // with the design's decimals (mitcad#3370); a number with the
+            // drawing's decimal separator (mitcad#4118).
             other if parameter_text::referenced(other).is_some() => {
                 let name = parameter_text::referenced(other).unwrap_or_default();
-                self.title_parameter_text(name)
+                self.title_parameter_text(name, separator)
                     .unwrap_or_else(|| parameter_text::reference(name))
             }
             other => property(other).unwrap_or_default(),
@@ -701,7 +724,7 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         names.join(", ")
     }
 
-    fn shown_mass(&self, drawing: &Drawing) -> String {
+    fn shown_mass(&self, drawing: &Drawing, separator: DecimalSeparator) -> String {
         let shown = self.drawing_shown(drawing);
         let mut kg = 0.0;
         let mut measured = 0;
@@ -735,7 +758,7 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         if measured == 0 {
             String::new()
         } else {
-            self.mass_text(kg)
+            self.mass_text(kg, separator)
         }
     }
 }

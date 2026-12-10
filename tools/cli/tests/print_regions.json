@@ -1,0 +1,48 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Print Regions (mitcad#3837) through the OCCT kernel. A box 20 on a side (F1) written to cube.stl and read back as the mesh body cube (Base1 F2, F2.b0), and a cone (F3) 10 across at the bottom, 5 at the top and 20 high at x 50: a sloped solid. Files go to the working directory."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 20, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "export", "path": "cube.stl", "bodies": ["F1.b0"]},
+  {"cmd": "import_file", "path": "cube.stl"},
+  {"cmd": "add_feature", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]},
+    "center": [50.0, 0.0], "radius": 10.0, "top_radius": 5.0, "height": 20.0, "operation": "new_body"}},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F2.b0"}, "result": {"closed": true, "volume": 8000}}},
+
+  {"comment": "Colors (F4): the mesh's band from z 5 to z 10, an angle growth over the top added and the top taken out again, in red: one new mesh body."},
+  {"cmd": "add_feature", "def": {"type": "print_regions", "body": "F2.b0", "regions": [
+    {"color": [1, 0, 0], "picks": [
+      {"height": {"from": 5, "to": 10}},
+      {"angle": {"seed": [10, 10, 20], "angle": 0.35}},
+      {"angle": {"seed": [10, 10, 20], "angle": 0.35}, "remove": true}]}]}},
+  {"expect": {"feature": "PrintRegions1", "status": "ok"}},
+  {"expect": {"query": {"query": "appearances"}, "some": {"name": "Print color 255 0 0", "library": false}}},
+
+  {"comment": "Split (F5): the band's piece, 20 x 20 x 5, and the pieces below and above it, each closed."},
+  {"cmd": "add_feature", "def": {"type": "print_regions", "body": "F2.b0", "split": true, "regions": [
+    {"color": [1, 0, 0], "picks": [{"height": {"from": 5, "to": 10}}]}]}},
+  {"expect": {"feature": "PrintRegions2", "status": "ok"}},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F5.b0"}, "result": {"closed": true, "volume": 2000}}},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F5.b1"}, "result": {"closed": true}}},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F5.b2"}, "result": {"closed": true}}},
+
+  {"comment": "The sloped solid split (F6) by a band from z 5 to z 10: three closed pieces."},
+  {"cmd": "add_feature", "def": {"type": "print_regions", "body": "F3.b0", "split": true, "regions": [
+    {"color": [0, 0, 1], "picks": [{"height": {"from": 5, "to": 10}}]}]}},
+  {"expect": {"feature": "PrintRegions3", "status": "ok"}},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F6.b0"}, "result": {"closed": true}}},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F6.b1"}, "result": {"closed": true}}},
+  {"expect": {"query": {"query": "mesh_stats", "body": "F6.b2"}, "result": {"closed": true}}},
+
+  {"comment": "The sloped solid colored (F7) by the same band in blue."},
+  {"cmd": "add_feature", "def": {"type": "print_regions", "body": "F3.b0", "regions": [
+    {"color": [0, 0, 1], "picks": [{"height": {"from": 5, "to": 10}}]}]}},
+  {"expect": {"feature": "PrintRegions4", "status": "ok"}},
+
+  {"comment": "Round trips: the red mesh body written to a 3MF file and the blue cone to an OBJ file, each read back with its band's color as a face appearance."},
+  {"cmd": "export", "path": "band.3mf", "bodies": ["F4.b0"]},
+  {"cmd": "import_file", "path": "band.3mf"},
+  {"expect": {"query": {"query": "appearances"}, "some": {"name": "Imported color 255 0 0", "library": false}}},
+  {"cmd": "export", "path": "cone.obj", "bodies": ["F7.b0"]},
+  {"cmd": "import_file", "path": "cone.obj"},
+  {"expect": {"query": {"query": "appearances"}, "some": {"name": "Imported color 0 0 255", "library": false}}}
+]

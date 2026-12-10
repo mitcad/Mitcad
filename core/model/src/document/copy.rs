@@ -2172,6 +2172,8 @@ mod tests {
                 tangent_chain: true,
             }],
             corner: ChamferCorner::Chamfer,
+            vertices: Vec::new(),
+            setbacks: Vec::new(),
         });
         let uids = HashMap::from([
             (FeatureUid(2), FeatureUid(9)),

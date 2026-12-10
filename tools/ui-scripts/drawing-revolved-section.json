@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-revolved-section.mitcad-ui (mitcad#4013): a block 60 x 40 x 30 (F1.b0) and Drawing1 (D1, A3, third angle) with its front view at 1:1 (view 1, looking along +Y: the block's x and z on the sheet). tools/ui-drawing-revolved-section-test.sh reads where the view places the block from the drawing query. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40, "height": 30, "operation": "new_body"}},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3", "projection": "third_angle"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [150, 150], "scale": "1:1"}
+]

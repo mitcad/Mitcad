@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/library app/view
-# Component libraries (mitcad#64) and the community library (mitcad#63)
-# through the real UI, with local git repositories only (no network):
+# Component libraries (mitcad#64) through the real UI, with local git
+# repositories only (no network):
 #   1. Publish to Library's Git library (advanced) section (mitcad#2907):
 #      the demo block added to a new library of one's own in a folder
 #      chosen by hand (made, recorded as a version), pushed to a bare
-#      repository, and its entry for a community index.
-#   2. Library Sources: the default sources removed (they are not fetched), a
+#      repository (no index entry: the community index went, mitcad#4070).
+#   2. Library Sources: the default source removed (it is not fetched), a
 #      parts library's fasteners made by the generator (v1.0.0, then v1.1.0 with
-#      wider M5 heads) and a community index added by URL, not fetched;
-#      Auto-update is off and the start-up fetches nothing (mitcad#576).
+#      wider M5 heads) and a library of brackets without a licence added by
+#      URL, not fetched; Auto-update is off and the start-up fetches nothing
+#      (mitcad#576).
 #   2b. Insert from Library (mitcad#317): empty, its text says to press
 #      Update; Update fetches both sources and lists the parts.
 #   3. Insert from Library: a search for 4762, the default size M5x16's
@@ -22,9 +23,9 @@
 #      fetched, its articles' table (mitcad#979); v1.1.0 chosen, Show Changes names the wider head, Update:
 #      the new volume; then another size (M6x20): renamed, its volume; the
 #      parts list with the designations and licences.
-#   5. Community Library: the index's library without a licence hidden
-#      until asked for; Get Library fetches it after a question; its
-#      component inserted with no licence named.
+#   5. Community Library (MitCad Cloud off: All sources, mitcad#4070): the
+#      library without a licence hidden until asked for; its component
+#      inserted with no licence named.
 #   6. A source that is no library: Fetch All in Library Sources... and Update in
 #      the browser fetch the others and report it in one warning; Update
 #      searches again and keeps the selected part.
@@ -69,7 +70,6 @@ export GIT_AUTHOR_NAME="Library Tester" GIT_AUTHOR_EMAIL=tester@example.invalid
 export GIT_COMMITTER_NAME="Library Tester" GIT_COMMITTER_EMAIL=tester@example.invalid
 LIB=$WORK/fasteners
 OTHER=$WORK/brackets
-INDEX=$WORK/index
 MINE=$WORK/mine
 BARE=$WORK/mine-remote.git
 g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev/null; }
@@ -134,16 +134,6 @@ g "$LIB" tag v1.1.0
   --category brackets > /dev/null || ui_fail "library add"
 g "$OTHER" add -A
 g "$OTHER" commit -q -m "Brackets"
-# The community index: the parts library and the brackets.
-mkdir -p "$INDEX/libraries"
-printf '{"format": "mitcad-index", "version": 1, "name": "Test index"}\n' > "$INDEX/mitcad-index.json"
-"$CLI" library index-entry "$LIB" --url "$LIB" > "$INDEX/libraries/mitcad-parts.json" || ui_fail "index entry"
-printf '{"format": "mitcad-index-entry", "version": 1, "id": "test-brackets", "name": "Test brackets",
-  "url": "%s", "tags": ["bracket"], "components": [{"id": "boss-bracket", "name": "Boss bracket"}]}\n' \
-  "$OTHER" > "$INDEX/libraries/test-brackets.json"
-g "$INDEX" init -q
-g "$INDEX" add -A
-g "$INDEX" commit -q -m "Index"
 git init -q --bare "$BARE"
 
 ui_start_display
@@ -168,8 +158,6 @@ ui_expect_new "Publish: Added demo-block to the library, recorded as version " "
 ui_step "the remote"                       eval 'ui_key alt+r; ui_type_text "$BARE"'
 ui_step "Push (Alt+U)"                     ui_key alt+u
 ui_expect_new "Publish: Pushed the library." "pushed" 30
-ui_step "Index Entry (Alt+X)"              ui_key alt+x
-ui_expect_new "Publish: The index entry libraries/my-parts.json" "the index entry"
 ui_step "close (Escape)"                   ui_key Escape
 ui_focus_main
 "$CLI" library check "$MINE" > /dev/null || ui_fail "the published library has errors"
@@ -181,18 +169,19 @@ echo "--- 2. Library Sources"
 ui_mark
 ui_step "Library Sources (command search)" ui_command "Library Sources"
 ui_focus_dialog '^Library Sources$'
-ui_expect_new "Library source https://github.com/mitcad/parts.git (on): not fetched" "the default sources listed"
+ui_expect_new "Library source https://github.com/mitcad/parts.git (on): not fetched" "the default source listed"
 ui_expect_new "Library source https://github.com/mitcad/parts.git (on): not fetched; versions ; auto-update off" \
-  "Auto-update is off for the defaults (mitcad#576)"
-ui_step "remove the defaults (Alt+R twice)" eval 'ui_key alt+r; ui_sync; ui_key alt+r'
-ui_expect_new "Library source removed: https://github.com/mitcad/community-index.git" "the defaults removed"
-for url in "$LIB" "$INDEX"; do
+  "Auto-update is off for the default (mitcad#576)"
+grep -qF "community-index" "$UI_LOG" && ui_fail "the community index is still a default source (mitcad#4070)"
+ui_step "remove the default (Alt+R)"       ui_key alt+r
+ui_expect_new "Library source removed: https://github.com/mitcad/parts.git" "the default removed"
+for url in "$LIB" "$OTHER"; do
   ui_step "Add URL (Alt+A)"                ui_key alt+a
   ui_focus_dialog '^Add Library$'
   ui_step "the URL"                        eval 'ui_type_text "$url"; ui_key Return'
   ui_focus_dialog '^Library Sources$'
 done
-ui_expect_new "Library source added: $INDEX" "the sources added"
+ui_expect_new "Library source added: $OTHER" "the sources added"
 ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 # No source has Auto-update: the start-up did no fetch (mitcad#576).
@@ -202,15 +191,15 @@ echo "ok   no start-up fetch without Auto-update"
 echo "--- 2b. Insert from Library: empty until Update (mitcad#317)"
 ui_mark
 ui_step "Insert from Library (command search)" ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
-ui_expect_new "Library search '': 0 components, 0 libraries" "nothing listed before a fetch"
+ui_focus_dialog '^Insert from Library$'
+ui_expect_new "Library search '': 0 components, 0 hidden by the licence" "nothing listed before a fetch"
 ui_expect_new "Library browser empty: nothing fetched yet, press Update" "the empty list says to press Update"
 ui_mark
 ui_step "Update (Alt+U)"                   ui_key alt+u
 ui_expect_new "Library browser update: 2 enabled source(s)" "Update fetches the enabled sources"
 ui_expect_new "Library fetched: library Mitcad parts (mitcad-parts) from $LIB; versions v1.1.0 (" \
   "the parts library fetched" 30
-ui_expect_new "Library fetched: index Test index () from $INDEX" "the index fetched" 30
+ui_expect_new "Library fetched: library Test brackets (test-brackets) from $OTHER" "the brackets fetched" 30
 ui_expect_new "Library fetch of 2 source(s): 0 failed" "no failures"
 ui_expect_new "Library browser selected mitcad-parts/" "the results list the library's parts"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "^Library search '': [1-9][0-9]* components" ||
@@ -222,7 +211,7 @@ ui_focus_main
 echo "--- 3. Insert from Library"
 ui_mark
 ui_step "Insert from Library (command search)" ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "search 4762"                      xdotool type --delay 40 "4762"
 ui_expect_new "Library search '4762': 1 components" "the search"
 ui_expect_new "Library browser selected mitcad-parts/iso4762: version v1.1.0 (" "the newest version first"
@@ -247,7 +236,7 @@ ui_step "Open Link (Alt+L)"                ui_key alt+l
 ui_expect_new "Supplier link opened: https://" "the supplier's site"
 ui_expect_new "Open URL (test, not opened): https://" "opened in the browser (logged in the tests)"
 ui_step "close (Escape)"                   ui_key Escape
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "the older version (Alt+V, Down)"  eval 'ui_key alt+v; ui_sync; ui_key Down'
 ui_expect_new "Library browser selected mitcad-parts/iso4762: version v1.0.0 (" "v1.0.0 chosen"
 ui_step "Insert (Alt+I)"                   ui_key alt+i
@@ -258,7 +247,7 @@ ui_expect_volume "New body ISO 4762 M5x16 ([^)]*): volume \([0-9.]*\) mm3" 560.1
 closed
 ui_mark
 ui_step "Insert from Library again"        ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "search nut"                       xdotool type --delay 40 "hexagon nut"
 ui_expect_new "Library browser selected mitcad-parts/iso4032: version v1.1.0 (" "the nut"
 ui_step "a copy (Alt+P), Insert (Alt+I)"   eval 'ui_key alt+p; ui_sync; ui_key alt+i'
@@ -316,18 +305,13 @@ ui_focus_main
 echo "--- 5. Community Library"
 ui_mark
 ui_step "Community Library (command search)" ui_command "Community Library"
-ui_focus_dialog '^Browse Components$'
-ui_expect_new "Library search '': 2 components, 1 libraries, 1 hidden by the licence" "the unlicensed library hidden"
+ui_focus_dialog '^Insert from Library$'
+# MitCad Cloud is off: the Source is All sources (mitcad#4070).
+ui_expect_new "Library browser source: all" "All sources while MitCad Cloud is off"
+ui_expect_new "Library search '': 2 components, 1 hidden by the licence" "the unlicensed library hidden"
 ui_step "with items without a licence (Alt+W)" ui_key alt+w
-ui_expect_new "Library search '': 2 components, 2 libraries, 0 hidden by the licence" "shown when asked"
+ui_expect_new "Library search '': 3 components, 0 hidden by the licence" "shown when asked"
 ui_step "search bracket"                   eval 'ui_key alt+s; ui_type_text "bracket"'
-ui_expect_new "Library browser selected library test-brackets ($OTHER), licence none, not fetched" "the index's entry"
-ui_step "Get Library (Alt+G)"              ui_key alt+g
-ui_focus_dialog '^Get Library$'
-ui_step "yes (Alt+Y)"                      ui_key alt+y
-ui_focus_dialog '^Browse Components$'
-ui_expect_new "Library fetched: library Test brackets (test-brackets) from $OTHER" "the library fetched" 30
-ui_step "its component (Alt+S, Down)"      eval 'ui_key alt+s; ui_sync; ui_key Down'
 ui_expect_new "Library browser selected test-brackets/boss-bracket: version " "its component"
 ui_expect_new "licence none" "no licence named"
 ui_step "Insert (Alt+I)"                   ui_key alt+i
@@ -347,7 +331,7 @@ ui_focus_dialog '^Library Sources$'
 ui_expect_new "Library source added: $BROKEN" "the broken source added"
 ui_step "Fetch All (Alt+F)"                ui_key alt+f
 ui_expect_new "Library fetch failed: $BROKEN: " "its fetch fails" 30
-ui_expect_new "Library fetch of 4 source(s): 1 failed" "the others fetched" 30
+ui_expect_new "Library fetch of 3 source(s): 1 failed" "the others fetched" 30
 ui_expect_new "Library source $LIB (on): Mitcad parts (mitcad-parts); versions v1.1.0" \
   "the sources shown again"
 ui_focus_dialog '^Fetch Libraries$'
@@ -357,26 +341,26 @@ ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 ui_mark
 ui_step "Insert from Library (command search)" ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "search 4762"                      xdotool type --delay 40 "4762"
 ui_expect_new "Library browser selected mitcad-parts/iso4762: version v1.1.0 (" "the screw selected"
 ui_mark
 ui_step "Update (Alt+U)"                   ui_key alt+u
-ui_expect_new "Library browser update: 4 enabled source(s)" "Update fetches every enabled source"
+ui_expect_new "Library browser update: 3 enabled source(s)" "Update fetches every enabled source"
 ui_expect_new "Library fetch failed: $BROKEN: " "the broken one fails" 30
-ui_expect_new "Library fetch of 4 source(s): 1 failed" "one failure" 30
+ui_expect_new "Library fetch of 3 source(s): 1 failed" "one failure" 30
 ui_expect_new "Library search '4762': 1 components" "the search ran again"
 ui_expect_new "Library browser kept the selection component|" "the selection kept"
 ui_focus_dialog '^Fetch Libraries$'
 ui_step "close the warning (Return)"       ui_key Return
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "close (Escape)"                   ui_key Escape
 ui_focus_main
 
 echo "--- 7. The part picker in Insert from Library (mitcad#418)"
 ui_mark
 ui_step "Insert from Library (command search)" ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_expect_new "Part picker opened: " "the results as the picker's grid"
 ui_expect_new "Part picker in this design: " "the design's library parts read"
 ui_expect_new "mitcad-parts/iso4762 x1" "the inserted screw in this design, once"
@@ -414,7 +398,7 @@ ui_expect_new "Inserted component ISO 4032 M5 (1) (linked) from mitcad-parts " "
 closed
 ui_mark
 ui_step "Insert from Library again"        ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_expect_new "mitcad-parts/iso4032 x2" "the nut in this design after the placement: the copy and this one"
 ui_mark
 ui_step "In this design (Alt+O, I)"        eval 'ui_key alt+o; ui_sync; ui_type_ahead "I"'
@@ -469,7 +453,7 @@ ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 ui_mark
 ui_step "Insert from Library (command search)" ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_mark
 ui_step "Update (Alt+U)"                   ui_key alt+u
 ui_expect_new "Library fetched: library Test wood (test-wood) from $WOOD" "the wood library fetched" 30
@@ -477,7 +461,7 @@ ui_expect_new "Library fetched: library Test sheets (test-sheets) from $SHEETS" 
 ui_expect_new "source(s): 1 failed" "only the broken source fails" 30
 ui_focus_dialog '^Fetch Libraries$'
 ui_step "close the warning (Return)"       ui_key Return
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_expect_new ", Wood/Sheets" "the groups as a tree, the other library's Sheets in the same Wood"
 GROUPS_TREE=$(grep "^Part picker groups: " "$UI_LOG" | tail -1 | sed 's/^Part picker groups: //')
 # Each with its count (mitcad#1015): Wood with both libraries' parts, the
@@ -548,7 +532,7 @@ ui_step "close (Escape)"                   ui_key Escape
 ui_focus_main
 ui_mark
 ui_step "Insert from Library again"        ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_expect_new "Wood (2) (folded)" "the fold remembered"
 GROUPS_TREE=$(grep "^Part picker groups: " "$UI_LOG" | tail -1)
 [[ $GROUPS_TREE != *"Wood/Beams"* ]] || ui_fail "a folded group's subgroups are shown: '$GROUPS_TREE'"
@@ -565,7 +549,7 @@ echo "--- 9. The Standard filter (mitcad#949)"
 # that standard.
 ui_mark
 ui_step "Insert from Library (command search)" ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "All components (Alt+O, A)"             eval 'ui_key alt+o; ui_sync; ui_type_ahead "A"'
 ui_mark
 ui_step "search 4762"                      eval 'ui_key alt+s; ui_sync; xdotool type --delay 40 "4762"'
@@ -613,7 +597,7 @@ grep -q "^region=FI" "$UI_CONFIG/Mitcad/Mitcad.conf" || ui_fail "the settings do
 echo "ok   the settings keep the region"
 ui_mark
 ui_step "Insert from Library (command search)" ui_command "Insert from Library"
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_expect_new "Part picker supplier to start: wurth" "the grid's Supplier filter starts with the shop"
 ui_step "All components (Alt+O, A)"         eval 'ui_key alt+o; ui_sync; ui_type_ahead "A"'
 ui_mark
@@ -634,9 +618,9 @@ LINK=$(grep "^Supplier link opened: " "$UI_LOG" | tail -1)
 [[ $LINK == *"%20"*".sku/fi/FI/EUR/" ]] || ui_fail "not the shop's product address: '$LINK'"
 echo "ok   $LINK"
 ui_step "close (Escape)"                    ui_key Escape
-ui_focus_dialog '^Browse Components$'
+ui_focus_dialog '^Insert from Library$'
 ui_step "close (Escape)"                    ui_key Escape
 ui_focus_main
 
 ui_stop_app
-ui_finish "component libraries and the community library"
+ui_finish "component libraries"

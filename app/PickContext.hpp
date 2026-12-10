@@ -32,8 +32,13 @@ constexpr int kVertexSensitivity = 12; // vertices and points: 16 in all, 8 pixe
 // actually under the cursor comes before another body's surface found only
 // within its pick width beside the cursor (a cylinder's outline beside the
 // part of a cube's face that shows, mitcad#3583): the surfaces are tried
-// again a pixel around the cursor and the nearest there is first. The
-// highlight under the cursor and a click take the same first item.
+// again a pixel around the cursor and the nearest there is first. First of
+// all, where an input takes a body's faces and the whole body (Unstitch,
+// Shell), the body's face under the cursor comes before the whole body
+// (mitcad#4102: a surface body's whole-body owner ties with its faces in
+// OCCT's order); the whole body is picked where the input refuses that
+// face, or by its Browser row. The highlight under the cursor and a click
+// take the same first item.
 occ::handle<AIS_InteractiveContext> makePickContext(const occ::handle<V3d_Viewer>& viewer);
 
 // Selection overlays share a pick source with their original body in the

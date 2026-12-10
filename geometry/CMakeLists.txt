@@ -722,6 +722,9 @@ if(BUILD_TESTING)
     add_test(NAME geometry.port.${test_part} COMMAND test_port_patches --part ${test_part})
     set_tests_properties(geometry.port.${test_part} PROPERTIES TIMEOUT 300)
   endforeach()
+  # Keep the wall-clock check of the 40,000-edge face off the
+  # ordinary test lane, where concurrent work can exhaust its 8 s limit.
+  set_tests_properties(geometry.port.0007 PROPERTIES RUN_SERIAL TRUE LABELS timing)
 endif()
 
 if(BUILD_TESTING)
@@ -852,3 +855,15 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/drawing_section_path.cpp
   src/drawing_section_path.hpp)
+
+# Walls of an extrusion leaned one by one, each by its own angle (Taper
+# Edges, mitcad#3910).
+target_sources(mitcad_geometry PRIVATE
+  src/wall_taper.cpp
+  include/mitcad/geometry/wall_taper.hpp)
+
+# Vertex chamfers: corners of a solid cut off by the triangle through points
+# on their three edges, the rest of the edges left sharp (mitcad#3943).
+target_sources(mitcad_geometry PRIVATE
+  src/vertex_chamfer.cpp
+  include/mitcad/geometry/vertex_chamfer.hpp)

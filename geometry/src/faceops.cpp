@@ -617,14 +617,20 @@ void spread_own_offsets(const Shape& body, const std::set<int>& removed, double 
 // result's history (Modified, Generated) stays the thick solid's.
 class ThickSolidWithOwnOffsets : public BRepOffsetAPI_MakeThickSolid {
 public:
+  // `apart`: faces removed without closing the wall there (port patch 3991:
+  // the faces of the other groups where the faces left fall apart into
+  // groups, mitcad#2968).
   void make(const TopoDS_Shape& solid, const NCollection_List<TopoDS_Shape>& closing, double offset,
             GeomAbs_JoinType join, const std::vector<std::pair<TopoDS_Face, double>>& own,
-            const Message_ProgressRange& range) {
+            const Message_ProgressRange& range, const NCollection_List<TopoDS_Shape>& apart = {}) {
     NotDone();
     myLastUsedAlgo = OffsetAlgo_JOIN;
     myOffsetShape.Initialize(solid, offset, kTolerance, BRepOffset_Skin, false, false, join, false, false);
     for (const TopoDS_Shape& face : closing) {
       myOffsetShape.AddFace(TopoDS::Face(face));
+    }
+    for (const TopoDS_Shape& face : apart) {
+      myOffsetShape.AddFaceApart(TopoDS::Face(face));
     }
     for (const auto& [face, distance] : own) {
       myOffsetShape.SetOffsetOnFace(face, distance);
@@ -814,6 +820,15 @@ void cut_end_slivers(const TopoDS_Shape& shape) {
 // becomes the pieces of those faces, and so do the faces of `own` (offsets
 // of their own, mitcad#2443), each piece with its face's offset. `failure`
 // heads the error where the split itself raises one.
+//
+// Only the surfaces are split (mitcad#3984): an edge is cut where a face's
+// split meets it, not where its own curves are only C0, which the offset
+// takes as they are. Split at its curves' creases too, the edge between a
+// rim's rounding and a side's rounding on a twisted cup (the rounding's
+// walk approximated with its knots crowding towards the crease) came out
+// in nine pieces each half the last, down to a few micrometres, and the
+// offset's sections met there in a cluster of tiny edges: a wall thinner
+// than the rim's rounding was invalid (two faces whose loops do not close).
 ShapePtr split_at_creases(const Shape& body, std::set<int>& removed, FaceOffsets* own = nullptr,
                           const char* failure = "shell failed while splitting faces at their creases") {
   bool creased = false;
@@ -826,6 +841,8 @@ ShapePtr split_at_creases(const Shape& body, std::set<int>& removed, FaceOffsets
   }
   ShapeUpgrade_ShapeDivideContinuity divide(body.occt());
   divide.SetSurfaceCriterion(GeomAbs_C1);
+  divide.SetBoundaryCriterion(GeomAbs_C0);
+  divide.SetPCurveCriterion(GeomAbs_C0);
   step(failure, [&] { divide.Perform(); });
   const TopoDS_Shape split = divide.Result();
   if (split.IsNull()) {
@@ -1063,36 +1080,80 @@ ShapePtr with_wire_gaps_closed(const ShapePtr& made) {
   }
 }
 
-// The wall between the body's surface and its offset by `offset` (negative
-// inside), with the removed faces open. The outside of the wall keeps the
-// face names; the inside is offset(<face>). The faces of `own_offsets` (of
-// the input) are offset by their own offsets (spread_own_offsets). A wire
-// left open across a gap of at most kWireGap is closed
-// (with_wire_gaps_closed, mitcad#2699).
-ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
-                     double offset, GeomAbs_JoinType join, const FaceOffsets& own_offsets = {},
-                     bool tangent_chain = true) {
-  // OCCT's offset widens the tolerances of its input's sub-shapes.
-  const ShapePtr copy = detail::working_copy(input);
-  cut_end_slivers(copy->occt());
-  std::set<int> removed = removed_faces;
-  FaceOffsets own = own_offsets;
-  const ShapePtr split = split_at_creases(*copy, removed, &own);
-  const Shape& body = split ? *split : *copy;
-  spread_own_offsets(body, removed, offset, join == GeomAbs_Arc, tangent_chain, own);
+// The groups the body's faces other than `removed` fall apart into, faces
+// sharing an edge in one group (by face index, in the order of their first
+// faces). One group where the faces left hold together.
+std::vector<std::vector<int>> kept_groups(const Shape& body, const std::set<int>& removed) {
+  const int count = body.face_count();
+  std::vector<int> parent(static_cast<std::size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    parent[static_cast<std::size_t>(i)] = i;
+  }
+  const auto root = [&parent](int i) {
+    while (parent[static_cast<std::size_t>(i)] != i) {
+      const int up = parent[static_cast<std::size_t>(i)];
+      parent[static_cast<std::size_t>(i)] = parent[static_cast<std::size_t>(up)];
+      i = up;
+    }
+    return i;
+  };
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edge;
+  TopExp::MapShapesAndAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of_edge);
+  for (int e = 1; e <= faces_of_edge.Extent(); ++e) {
+    if (BRep_Tool::Degenerated(TopoDS::Edge(faces_of_edge.FindKey(e)))) {
+      continue;
+    }
+    int first = -1;
+    for (const TopoDS_Shape& face : faces_of_edge(e)) {
+      const int f = body.face_index(face);
+      if (f < 0 || removed.count(f) > 0) {
+        continue;
+      }
+      if (first < 0) {
+        first = root(f);
+      } else {
+        parent[static_cast<std::size_t>(root(f))] = first;
+        first = root(first);
+      }
+    }
+  }
+  std::map<int, std::size_t> group_of_root;
+  std::vector<std::vector<int>> groups;
+  for (int f = 0; f < count; ++f) {
+    if (removed.count(f) > 0) {
+      continue;
+    }
+    const auto [at, added] = group_of_root.emplace(root(f), groups.size());
+    if (added) {
+      groups.emplace_back();
+    }
+    groups[at->second].push_back(f);
+  }
+  return groups;
+}
+
+// The kernel's wall of the body (prepared by thick_solid) with the removed
+// faces open and the faces `apart` left out without closing the wall there
+// (port patch 3991), named as thick_solid says.
+ShapePtr thick_wall(const std::string& feature, const Shape& body, const std::set<int>& removed,
+                    const std::set<int>& apart, double offset, GeomAbs_JoinType join, const FaceOffsets& own) {
   NCollection_List<TopoDS_Shape> closing;
   for (int f : removed) {
     closing.Append(body.face(f));
+  }
+  NCollection_List<TopoDS_Shape> aside;
+  for (int f : apart) {
+    aside.Append(body.face(f));
   }
   ThickSolidWithOwnOffsets maker;
   detail::shell_dump("thick-input", body.occt());
   detail::interruptible([&](const Message_ProgressRange& range) {
     named_failure([&] {
-      if (own.empty()) {
+      if (own.empty() && apart.empty()) {
         maker.MakeThickSolidByJoin(body.occt(), closing, offset, kTolerance, BRepOffset_Skin, false,
                                    false, join, false, range);
       } else {
-        maker.make(body.occt(), closing, offset, join, own_faces(body, own), range);
+        maker.make(body.occt(), closing, offset, join, own_faces(body, own), range, aside);
       }
     });
   });
@@ -1104,7 +1165,7 @@ ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::
   const TopoDS_Shape result = single_solid(maker.Shape(), "the shell");
   detail::FaceNamer namer(result);
   for (int i = 0; i < body.face_count(); ++i) {
-    if (removed.count(i) > 0) {
+    if (removed.count(i) > 0 || apart.count(i) > 0) {
       continue;
     }
     const NameList& names = body.face_names(i);
@@ -1172,6 +1233,141 @@ ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::
   }
   namer.finish();
   return with_wire_gaps_closed(namer.shape());
+}
+
+// Refusal of a wall built group by group (wall_by_groups) whose walls do not
+// meet in one piece.
+constexpr const char* kWallsApart =
+    "shell failed; once the removed faces are gone, the faces left fall apart into groups whose walls do not "
+    "meet, so the body would come apart into separate pieces";
+
+// The wall of a body whose faces left fall apart into groups once the
+// removed faces are gone (blind holes cut into a removed top: their faces
+// share no edge with the sides), which the geometry kernel refuses as a
+// whole ("the body's faces are not connected", mitcad#2968): each group's
+// wall built on its own, the faces of the other groups left out without
+// closing the wall there (port patch 3991), the walls joined and kept
+// within the body (an inside wall) or outside it (an outside wall). The
+// wall of each face is where it would be in a wall built at once; where
+// walls of different groups overlap (a hole's wall reaching the side's)
+// they join. Refused in words where they do not meet in one piece (a tube
+// with both ends removed: two tubes). A boss standing on a removed face is
+// a group of its own whose wall ends inside its rim, a hole of the removed
+// face (the kernel builds that end with an inside wall and sharp joins,
+// port patch 3991, mitcad#3991).
+ShapePtr wall_by_groups(const std::string& feature, const Shape& body, const std::set<int>& removed,
+                        const std::vector<std::vector<int>>& groups, double offset, GeomAbs_JoinType join,
+                        const FaceOffsets& own) {
+  detail::shell_trace("the faces left fall apart into " + std::to_string(groups.size()) +
+                      " groups; their walls are built one group at a time");
+  std::vector<ShapePtr> walls;
+  for (std::size_t g = 0; g < groups.size(); ++g) {
+    std::set<int> apart;
+    for (std::size_t h = 0; h < groups.size(); ++h) {
+      if (h != g) {
+        apart.insert(groups[h].begin(), groups[h].end());
+      }
+    }
+    FaceOffsets own_here;
+    for (const int f : groups[g]) {
+      const auto it = own.find(f);
+      if (it != own.end()) {
+        own_here.emplace(f, it->second);
+      }
+    }
+    // (OCCT's offset widens the tolerances of its input's sub-shapes: each
+    // group's on a copy of its own, with the same face numbers.)
+    const ShapePtr copy = detail::working_copy(body);
+    walls.push_back(thick_wall(feature, *copy, removed, apart, offset, join, own_here));
+  }
+  BRepAlgoAPI_Fuse fuse;
+  NCollection_List<TopoDS_Shape> first;
+  first.Append(walls.front()->occt());
+  NCollection_List<TopoDS_Shape> rest;
+  for (std::size_t g = 1; g < walls.size(); ++g) {
+    rest.Append(walls[g]->occt());
+  }
+  fuse.SetArguments(first);
+  fuse.SetTools(rest);
+  fuse.SetNonDestructive(true);
+  detail::build(fuse);
+  if (!fuse.IsDone() || fuse.HasErrors()) {
+    throw std::runtime_error("shell failed; the walls of the groups of faces left could not be joined");
+  }
+  fuse.SimplifyResult();
+  detail::FaceNamer joined_names(fuse.Shape());
+  for (const ShapePtr& wall : walls) {
+    joined_names.carry(fuse, *wall);
+  }
+  const ShapePtr joined = joined_names.shape();
+  // Kept within the body (or outside it): the faces of the body bounding
+  // the wall there keep their names; a removed face's name is not carried
+  // (the ends of the walls lie on its surface).
+  std::vector<Shape::NamedFace> kept_names;
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (removed.count(f) == 0 && !body.face_names(f).empty()) {
+      kept_names.push_back({body.face(f), body.face_names(f)});
+    }
+  }
+  const Shape named_body(body.occt(), kept_names);
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(joined->occt());
+  NCollection_List<TopoDS_Shape> tools;
+  tools.Append(body.occt());
+  BRepAlgoAPI_Common common;
+  BRepAlgoAPI_Cut cut;
+  BRepAlgoAPI_BooleanOperation& keep = offset < 0.0 ? static_cast<BRepAlgoAPI_BooleanOperation&>(common)
+                                                    : static_cast<BRepAlgoAPI_BooleanOperation&>(cut);
+  keep.SetArguments(arguments);
+  keep.SetTools(tools);
+  keep.SetNonDestructive(true);
+  detail::build(keep);
+  if (!keep.IsDone() || keep.HasErrors()) {
+    throw std::runtime_error("shell failed; the walls of the groups of faces left could not be joined");
+  }
+  keep.SimplifyResult();
+  const TopoDS_Shape result = keep.Shape();
+  int solids = 0;
+  for (TopExp_Explorer it(result, TopAbs_SOLID); it.More(); it.Next()) {
+    ++solids;
+  }
+  if (solids == 0) {
+    throw std::runtime_error("the shell produced no solid");
+  }
+  if (solids > 1) {
+    throw std::runtime_error(kWallsApart);
+  }
+  detail::FaceNamer namer(single_solid(result, "the shell"));
+  namer.carry(keep, *joined);
+  namer.carry(keep, named_body);
+  namer.finish();
+  return with_wire_gaps_closed(namer.shape());
+}
+
+// The wall between the body's surface and its offset by `offset` (negative
+// inside), with the removed faces open. The outside of the wall keeps the
+// face names; the inside is offset(<face>). The faces of `own_offsets` (of
+// the input) are offset by their own offsets (spread_own_offsets). A wire
+// left open across a gap of at most kWireGap is closed
+// (with_wire_gaps_closed, mitcad#2699). Where the faces left fall apart
+// into groups, the wall is built group by group (wall_by_groups,
+// mitcad#2968).
+ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
+                     double offset, GeomAbs_JoinType join, const FaceOffsets& own_offsets = {},
+                     bool tangent_chain = true) {
+  // OCCT's offset widens the tolerances of its input's sub-shapes.
+  const ShapePtr copy = detail::working_copy(input);
+  cut_end_slivers(copy->occt());
+  std::set<int> removed = removed_faces;
+  FaceOffsets own = own_offsets;
+  const ShapePtr split = split_at_creases(*copy, removed, &own);
+  const Shape& body = split ? *split : *copy;
+  spread_own_offsets(body, removed, offset, join == GeomAbs_Arc, tangent_chain, own);
+  const std::vector<std::vector<int>> groups = kept_groups(body, removed);
+  if (groups.size() > 1) {
+    return wall_by_groups(feature, body, removed, groups, offset, join, own);
+  }
+  return thick_wall(feature, body, removed, {}, offset, join, own);
 }
 
 // The body offset by `offset` as a closed solid, with each face named after
@@ -1916,6 +2112,43 @@ struct WallCrossing : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+// The most faces of modelled threads (a thread's turns, named
+// <feature>:thread(...), :low_thread(...), :high_thread(...), and the
+// inside of an earlier wall along them) the kernel's offset of the whole
+// body is tried on (mitcad#3787). Its time grows with the turns: in the
+// stress runs a body of 2412 faces, most of them of a thread of 600 turns,
+// failed after 92 s, and bodies of 3208 faces ran past two minutes; a
+// single-start thread of about 330 turns has this many (three a turn: the
+// groove's root and flanks; the crests are pieces of the threaded face and
+// keep its name).
+constexpr int kMostThreadFaces = 1000;
+
+// Refuses in words the shell of a body with more faces of modelled threads
+// than kMostThreadFaces left after the removed faces (mitcad#3787): a long
+// modelled thread whose shell the model cannot build by hollowing the body
+// before the thread (a tapped hole, a feature after the thread, a wall
+// with an outside part, a tapered thread) instead of running the kernel's
+// offset for minutes.
+void refuse_long_threads(const Shape& body, const std::set<int>& removed) {
+  int threaded = 0;
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (removed.count(f) > 0) {
+      continue;
+    }
+    const NameList& names = body.face_names(f);
+    if (std::any_of(names.begin(), names.end(),
+                    [](const std::string& name) { return name.find("thread(") != std::string::npos; })) {
+      ++threaded;
+    }
+  }
+  if (threaded > kMostThreadFaces) {
+    throw std::invalid_argument(
+        "the shell cannot hollow a body with a modeled thread this long in a useful time: put the shell right "
+        "after the threads with its wall only inside, shell the body before the threads are cut, or make the "
+        "threads cosmetic");
+  }
+}
+
 } // namespace
 
 ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& spec) {
@@ -1947,6 +2180,7 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
     }
     carried = removing > picked && 2 * removing > static_cast<std::size_t>(body.face_count());
   }
+  refuse_long_threads(body, as_set(faces));
   // A shell that fails after Tangent Chain carried the removal on over most
   // of the body's faces says so (`failure` the error it failed with), the
   // faces left painted.

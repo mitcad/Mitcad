@@ -100,6 +100,7 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Sphere.hxx>
+#include <gp_Torus.hxx>
 #include <gp_Vec.hxx>
 #include <gp_XYZ.hxx>
 
@@ -346,6 +347,24 @@ double face_width(const TopoDS_Face& face) {
   return boundary > 0.0 ? 2.0 * area.Mass() / boundary : 0.0;
 }
 
+// A face on a torus that passes through its own axis (its major radius no
+// larger than its minor one) with a hole narrower than a strip (its major
+// radius below `narrow`): the corner piece of a rounding as round as the
+// corner it goes round, built 0.1 % smaller, nearly a sphere doubled over
+// itself. OCCT's defeaturing grows it by the strips' extent into the
+// whole torus, whose inner and outer sheets lie a strip's width apart, and
+// its intersections with that did not end (mitcad#3973: up to 14 s in one
+// edge-face and over 500 s in one face-face intersection without a cancel
+// check). A torus with a wider hole is grown as before.
+bool passes_through_its_axis(const TopoDS_Face& face, double narrow) {
+  const BRepAdaptor_Surface surface(face, false);
+  if (surface.GetType() != GeomAbs_Torus) {
+    return false;
+  }
+  const gp_Torus torus = surface.Torus();
+  return torus.MajorRadius() < torus.MinorRadius() + Precision::Confusion() && torus.MajorRadius() < narrow;
+}
+
 } // namespace
 
 // The strips of a dressup built 0.1 % smaller, removed (dressup_strips.hpp,
@@ -359,7 +378,10 @@ double face_width(const TopoDS_Face& face) {
 // names to the dressup's face there (name_consumed_faces). A connected
 // group of strips with more than kMostFacesBesideStrips faces beside it
 // stays (mitcad#1337: the defeaturing intersects all of them, grown by the
-// group's extent).
+// group's extent), and so does a group beside a face on a torus that passes
+// through its own axis with a hole narrower than a strip
+// (passes_through_its_axis, mitcad#3973: grown into the whole torus, it is
+// a surface the defeaturing's intersections do not end on).
 detail::Strips detail::strips_to_remove(const Shape& smaller, const Shape& input, double contact) {
   const double narrow = 2.0 * (1.0 - kShrink) * contact;
   const int face_count = smaller.face_count();
@@ -430,7 +452,9 @@ detail::Strips detail::strips_to_remove(const Shape& smaller, const Shape& input
         }
       }
     }
-    if (static_cast<int>(around.size()) > kMostFacesBesideStrips) {
+    if (static_cast<int>(around.size()) > kMostFacesBesideStrips ||
+        std::any_of(around.begin(), around.end(),
+                    [&smaller, narrow](int g) { return passes_through_its_axis(smaller.face(g), narrow); })) {
       out.left.insert(out.left.end(), group.begin(), group.end());
       continue;
     }
@@ -1086,6 +1110,38 @@ public:
   FilletDepthScope(const FilletDepthScope&) = delete;
   FilletDepthScope& operator=(const FilletDepthScope&) = delete;
 };
+
+// The setbacks asked for at listed corners of the fillet or chamfer this
+// thread builds (mitcad#3952), set by its outermost fillet() or chamfer():
+// every way it is built (a group of edges, a split body, the 0.1 % smaller
+// retry) sets those corners back by them in place of the worked-out ones.
+// Null outside such a fillet or chamfer.
+thread_local const std::vector<CornerSetback>* t_asked_setbacks = nullptr;
+
+class AskedSetbacksScope {
+public:
+  explicit AskedSetbacksScope(const std::vector<CornerSetback>& asked) : m_previous(t_asked_setbacks) {
+    t_asked_setbacks = asked.empty() ? nullptr : &asked;
+  }
+  ~AskedSetbacksScope() { t_asked_setbacks = m_previous; }
+  AskedSetbacksScope(const AskedSetbacksScope&) = delete;
+  AskedSetbacksScope& operator=(const AskedSetbacksScope&) = delete;
+
+private:
+  const std::vector<CornerSetback>* m_previous;
+};
+
+// The setback asked for at a vertex (its name), or none.
+std::optional<double> asked_setback(const std::string& vertex) {
+  if (t_asked_setbacks != nullptr) {
+    for (const CornerSetback& asked : *t_asked_setbacks) {
+      if (asked.vertex == vertex) {
+        return asked.distance;
+      }
+    }
+  }
+  return std::nullopt;
+}
 
 class KernelEndsScope {
 public:
@@ -2401,6 +2457,115 @@ double distance_to_curve_of(const TopoDS_Edge& edge, const gp_Pnt& point) {
   return between.IsDone() ? between.Value() : 0.0;
 }
 
+// A face a dressup made, with its bounding box (from its geometry, so that
+// it holds the whole face: the distance to it never exceeds the face's).
+struct MadeFace {
+  TopoDS_Face face;
+  Bnd_Box box;
+};
+
+// The faces a dressup (`maker` done) made from the contours' edges, oriented
+// as in its result.
+std::vector<MadeFace> dressup_faces(BRepFilletAPI_LocalOperation& maker, const ShapeMap& contour_edges) {
+  ShapeMap generated;
+  for (int i = 1; i <= contour_edges.Extent(); ++i) {
+    for (const TopoDS_Shape& image : maker.Generated(contour_edges(i))) {
+      if (image.ShapeType() == TopAbs_FACE) {
+        generated.Add(image);
+      }
+    }
+  }
+  std::vector<MadeFace> faces;
+  if (generated.IsEmpty()) {
+    return faces;
+  }
+  ShapeMap seen;
+  for (TopExp_Explorer x(maker.Shape(), TopAbs_FACE); x.More(); x.Next()) {
+    if (generated.Contains(x.Current()) && !seen.Contains(x.Current())) {
+      seen.Add(x.Current());
+      MadeFace made{TopoDS::Face(x.Current()), Bnd_Box()};
+      BRepBndLib::Add(made.face, made.box, false);
+      faces.push_back(made);
+    }
+  }
+  return faces;
+}
+
+// Whether `points` of a face a dressup took away lie where its own new faces
+// (`made`) took the material away: each point within `depth` of the nearest
+// of them and on its outer side (outside the rounding's ball or the bevel),
+// so that the face lay between the new faces and the edges dressed. Such a
+// face was consumed under the dressup (a strip and an earlier rounding of a
+// tip narrower than the ball, which rolls over both onto the face beyond,
+// mitcad#4029); a face the ball or bevel passes through (a wall under a
+// strip, its points inside the ball, mitcad#1953) is not. (A new face whose
+// box lies farther than `depth`, or than the nearest face found so far, is
+// not measured: the check runs on every result the kernel builds, among them
+// the many tried on mitcad#2228's wave-shaped band.)
+bool consumed_under(const std::vector<gp_Pnt>& points, const std::vector<MadeFace>& made, double depth,
+                    double tolerance) {
+  if (points.empty() || made.empty()) {
+    return false;
+  }
+  for (const gp_Pnt& point : points) {
+    Bnd_Box at_point;
+    at_point.Add(point);
+    TopoDS_Vertex vertex;
+    double best = -1.0;
+    bool outside = false;
+    for (const MadeFace& m : made) {
+      if (!m.box.IsVoid()) {
+        const double lower = m.box.Distance(at_point);
+        if (lower > depth + tolerance || (best >= 0.0 && lower >= best)) {
+          continue;
+        }
+      }
+      if (vertex.IsNull()) {
+        vertex = BRepBuilderAPI_MakeVertex(point).Vertex();
+      }
+      const TopoDS_Face& face = m.face;
+      BRepExtrema_DistShapeShape between(vertex, face);
+      if (!between.IsDone() || between.NbSolution() < 1) {
+        continue;
+      }
+      const double d = between.Value();
+      if (best >= 0.0 && d >= best) {
+        continue;
+      }
+      const gp_Pnt foot = between.PointOnShape2(1);
+      const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+      if (surface.IsNull()) {
+        continue;
+      }
+      GeomAPI_ProjectPointOnSurf on(foot, surface);
+      if (!on.IsDone() || on.NbPoints() < 1) {
+        continue;
+      }
+      double u = 0.0;
+      double v = 0.0;
+      on.LowerDistanceParameters(u, v);
+      gp_Pnt at;
+      gp_Vec du;
+      gp_Vec dv;
+      surface->D1(u, v, at, du, dv);
+      gp_Vec normal = du.Crossed(dv);
+      if (normal.Magnitude() <= gp::Resolution()) {
+        continue;
+      }
+      normal.Normalize();
+      if (face.Orientation() == TopAbs_REVERSED) {
+        normal.Reverse();
+      }
+      best = d;
+      outside = gp_Vec(foot, point).Dot(normal) >= -tolerance;
+    }
+    if (best < 0.0 || best > depth + tolerance || !outside) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // A fillet or chamfer (`role`) that the geometry kernel built (`maker`
 // done) but that took away whole a face beyond its reach: a face of the
 // body that touches none of the contours' edges, not even at a vertex, and
@@ -2415,7 +2580,10 @@ double distance_to_curve_of(const TopoDS_Edge& edge, const gp_Pnt& point) {
 // under the strip gone and the floor's edge beyond rounded instead). The
 // failure in words, the edge nearest the face and its faces as places,
 // the face and the distances in the detail; else empty. Never for an edge
-// whose faces fold back on each other (no finite contact).
+// whose faces fold back on each other (no finite contact), nor for a face
+// consumed under the dressup's own new faces (consumed_under: its points
+// beyond the reach on their outer side, within the reach of them;
+// mitcad#4029).
 template <class Contact>
 std::string took_face_beyond_reach(BRepFilletAPI_LocalOperation& maker, const Shape& body, const char* role,
                                    Contact&& contact) {
@@ -2438,6 +2606,8 @@ std::string took_face_beyond_reach(BRepFilletAPI_LocalOperation& maker, const Sh
     return {};
   }
   const double tolerance = 1.0e-6 * std::max(1.0, reach);
+  std::vector<MadeFace> made; // the dressup's own new faces, once needed
+  bool made_found = false;
   for (int f = 0; f < body.face_count(); ++f) {
     const TopoDS_Face& face = body.face(f);
     if (!maker.IsDeleted(face)) {
@@ -2452,6 +2622,7 @@ std::string took_face_beyond_reach(BRepFilletAPI_LocalOperation& maker, const Sh
     }
     double farthest = 0.0;
     int nearest_edge = 0;
+    std::vector<gp_Pnt> beyond_reach; // the face's points farther than the reach
     for (TopExp_Explorer x(face, TopAbs_EDGE); x.More(); x.Next()) {
       const BRepAdaptor_Curve curve(TopoDS::Edge(x.Current()));
       const double t0 = curve.FirstParameter();
@@ -2474,9 +2645,20 @@ std::string took_face_beyond_reach(BRepFilletAPI_LocalOperation& maker, const Sh
           farthest = nearest;
           nearest_edge = at;
         }
+        if (nearest > reach + tolerance) {
+          beyond_reach.push_back(point);
+        }
       }
     }
     if (!(farthest > reach + tolerance)) {
+      continue;
+    }
+    // (A face the dressup consumed under its own new faces: mitcad#4029.)
+    if (!made_found) {
+      made = dressup_faces(maker, contour_edges);
+      made_found = true;
+    }
+    if (consumed_under(beyond_reach, made, reach, tolerance)) {
       continue;
     }
     const int e = body.edge_index(TopoDS::Edge(contour_edges(nearest_edge)));
@@ -2576,6 +2758,11 @@ std::string corner_failure(const Maker& maker) {
        "an edge where two faces meet tangentially (a knife edge) runs on along its line into an edge whose "
        "faces meet at an angle, and the rounding's ball jumps there from two radii into the wedge to the "
        "corner, which the geometry kernel cannot round across"},
+      // (A chamfer's free end at a cut that breaks its edge's loop, port
+      // patch 3972, mitcad#3972.)
+      {"runs on past the wall of the cut it ends at",
+       "the bevel is wider than the cut it ends at reaches into the face beside it, so the cut's wall cannot "
+       "end it; chamfer the edges past the cut as well, or make the bevel narrower"},
   };
   const std::string message = maker.FailedCornerMessage(1).ToCString();
   std::string cause = message.empty() ? "the corner's computation gives no result"
@@ -3933,6 +4120,76 @@ ShapePtr where_corners_meet(const std::string& feature, const Shape& body, const
   throw std::invalid_argument("fillet failed; " + placed_error(said + below, named + below, places));
 }
 
+// The setback corners of a fillet's contours (round_edges' `maker`, its
+// sets `contour_sets`): each vertex where they meet (corner_vertices) set
+// back kSetback times the largest radius there, or by the setback asked
+// for there (mitcad#3952). `listing` (fillet_setback_corners): the
+// worked-out setbacks only, an unnamed vertex left out, not refused.
+std::vector<detail::Setback> fillet_setbacks(BRepFilletAPI_MakeFillet& maker, const Shape& body,
+                                             const std::vector<FilletSet>& sets,
+                                             const std::vector<int>& contour_sets, double scale, bool listing) {
+  std::vector<detail::Setback> setbacks;
+  for (const TopoDS_Shape& vertex : corner_vertices(maker)) {
+    double largest = 0.0;
+    for (int ic = 1; ic <= maker.NbContours(); ++ic) {
+      for (int ie = 1; ie <= maker.NbEdges(ic); ++ie) {
+        const TopoDS_Edge& edge = maker.Edge(ic, ie);
+        if (TopExp::FirstVertex(edge).IsSame(vertex) || TopExp::LastVertex(edge).IsSame(vertex)) {
+          const int s = contour_sets[static_cast<std::size_t>(ic - 1)];
+          // (A contour carried across a notch: its constant radius.)
+          largest = std::max(largest, s < 0 ? maker.Radius(ic)
+                                            : largest_radius(body, sets[static_cast<std::size_t>(s)],
+                                                             body.edge_index(edge)) *
+                                                  scale);
+        }
+      }
+    }
+    const auto name = body.name_of_vertex(vertex);
+    if (!name || !(largest > 0.0)) {
+      if (listing) {
+        continue;
+      }
+      throw std::invalid_argument("unsupported: a setback corner at an unnamed vertex");
+    }
+    const std::optional<double> asked = listing ? std::nullopt : asked_setback(*name);
+    setbacks.push_back({*name, asked ? *asked : kSetback * largest, asked.has_value()});
+  }
+  return setbacks;
+}
+
+// The blend corners of a chamfer's contours (bevel's `maker`, its sets
+// `contour_sets`) at `corners`: each set back twice the largest distance
+// there (kBlendSetback), or by the setback asked for there (mitcad#3952).
+// `listing` as fillet_setbacks'.
+std::vector<detail::Setback> blend_setbacks(const BRepFilletAPI_MakeChamfer& maker, const Shape& body,
+                                            const std::vector<ChamferSet>& sets,
+                                            const std::vector<int>& contour_sets,
+                                            const std::vector<TopoDS_Shape>& corners, double scale, bool listing) {
+  std::vector<detail::Setback> setbacks;
+  for (const TopoDS_Shape& vertex : corners) {
+    double largest = 0.0;
+    for (int ic = 1; ic <= maker.NbContours(); ++ic) {
+      const int s = contour_sets[static_cast<std::size_t>(ic - 1)];
+      for (int ie = 1; ie <= maker.NbEdges(ic) && s >= 0; ++ie) {
+        const TopoDS_Edge& edge = maker.Edge(ic, ie);
+        if (TopExp::FirstVertex(edge).IsSame(vertex) || TopExp::LastVertex(edge).IsSame(vertex)) {
+          largest = std::max(largest, largest_distance(sets[static_cast<std::size_t>(s)].spec) * scale);
+        }
+      }
+    }
+    const auto name = body.name_of_vertex(vertex);
+    if (!name || !(largest > 0.0)) {
+      if (listing) {
+        continue;
+      }
+      throw std::invalid_argument("unsupported: a blend corner at an unnamed vertex");
+    }
+    const std::optional<double> asked = listing ? std::nullopt : asked_setback(*name);
+    setbacks.push_back({*name, asked ? *asked : kBlendSetback * largest, asked.has_value()});
+  }
+  return setbacks;
+}
+
 // The rolling ball fillets of the sets (none asymmetric or G2) that own the
 // body's edges, at their sizes times `scale`, their contours added in the
 // order the sets list their edges (`listed`) or in the body's.
@@ -4111,30 +4368,10 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
     }
   }
   // Setback corners: from the rolling ball ones, set back by a multiple of
-  // the largest radius that meets there.
+  // the largest radius that meets there, or as asked there (mitcad#3952).
   std::vector<detail::Setback> setbacks;
   if (!rolling_ball_corners) {
-    for (const TopoDS_Shape& vertex : corner_vertices(maker)) {
-      double largest = 0.0;
-      for (int ic = 1; ic <= maker.NbContours(); ++ic) {
-        for (int ie = 1; ie <= maker.NbEdges(ic); ++ie) {
-          const TopoDS_Edge& edge = maker.Edge(ic, ie);
-          if (TopExp::FirstVertex(edge).IsSame(vertex) || TopExp::LastVertex(edge).IsSame(vertex)) {
-            const int s = contour_sets[static_cast<std::size_t>(ic - 1)];
-            // (A contour carried across a notch: its constant radius.)
-            largest = std::max(largest, s < 0 ? maker.Radius(ic)
-                                              : largest_radius(body, sets[static_cast<std::size_t>(s)],
-                                                               body.edge_index(edge)) *
-                                                    scale);
-          }
-        }
-      }
-      const auto name = body.name_of_vertex(vertex);
-      if (!name || !(largest > 0.0)) {
-        throw std::invalid_argument("unsupported: a setback corner at an unnamed vertex");
-      }
-      setbacks.push_back({*name, kSetback * largest});
-    }
+    setbacks = fillet_setbacks(maker, body, sets, contour_sets, scale, false);
   }
   detail::build(maker);
   if (!maker.IsDone() && listed) {
@@ -4494,10 +4731,14 @@ double contact_distance(const Shape& body, int edge, const FilletSet& set) {
 // curvature continuous or constant radius (or chord length) tangent
 // continuous sets; refused in words otherwise. Setback corners stop the
 // roundings kSetback times the largest radius there from the vertex,
-// rolling ball ones as far as the corner needs (g2_corner.hpp).
+// rolling ball ones as far as the corner needs (g2_corner.hpp). At a
+// vertex whose setback is asked for (mitcad#3952), and with `listing`
+// (fillet_setback_corners), the worked-out setback is not refused where it
+// does not fit: the asked one takes its place (ask_setbacks), or a smaller
+// one may be asked for.
 detail::G2Corner curvature_corner(const Shape& body, int vertex, const std::vector<FilletSet>& sets,
                                   const std::vector<int>& owner, const std::vector<char>& blended,
-                                  bool rolling_ball_corners, double scale) {
+                                  bool rolling_ball_corners, double scale, bool listing = false) {
   const TopoDS_Vertex& at = body.vertex(vertex);
   const std::string& name = body.vertex_name(vertex);
   const auto refuse = [&](const std::string& said, int edge) {
@@ -4543,7 +4784,8 @@ detail::G2Corner curvature_corner(const Shape& body, int vertex, const std::vect
   if (!curvature) {
     refuse("unsupported: asymmetric fillets that meet other rounded edges at a corner", -1);
   }
-  return detail::g2_corner(body, vertex, legs, rolling_ball_corners ? 0.0 : kSetback * largest);
+  return detail::g2_corner(body, vertex, legs, rolling_ball_corners ? 0.0 : kSetback * largest,
+                           listing || asked_setback(name).has_value());
 }
 
 // Fillets with asymmetric or G2 sets (`blended`): the other sets' rolling
@@ -4730,7 +4972,15 @@ ShapePtr round_and_blend(const std::string& feature, const Shape& input, const s
     return result;
   }
   // An edge with corners at both ends must be longer than their setbacks.
-  detail::share_edges(corners);
+  // (Setbacks asked for at listed corners, mitcad#3952: the worked-out ones
+  // shared out first, as without them, then the asked ones in their place,
+  // and every edge checked after.)
+  if (t_asked_setbacks == nullptr) {
+    detail::share_edges(corners);
+  } else {
+    detail::share_edges(corners, false);
+    detail::ask_setbacks(corners, *t_asked_setbacks);
+  }
   // The corners cut back (or filled) to their planes: the roundings end
   // there, on planar faces.
   ShapePtr notched;
@@ -5109,25 +5359,10 @@ ShapePtr bevel(const std::string& feature, const Shape& body, const std::vector<
     return miter(feature, body, sets, owner, maker, corners, scale);
   }
   // Blend corners: OCCT's corner faces set back by a multiple of the
-  // largest distance that meets there, a patch in their place.
-  std::vector<detail::Setback> setbacks;
-  for (const TopoDS_Shape& vertex : corners) {
-    double largest = 0.0;
-    for (int ic = 1; ic <= maker.NbContours(); ++ic) {
-      const int s = contour_sets[static_cast<std::size_t>(ic - 1)];
-      for (int ie = 1; ie <= maker.NbEdges(ic) && s >= 0; ++ie) {
-        const TopoDS_Edge& edge = maker.Edge(ic, ie);
-        if (TopExp::FirstVertex(edge).IsSame(vertex) || TopExp::LastVertex(edge).IsSame(vertex)) {
-          largest = std::max(largest, largest_distance(sets[static_cast<std::size_t>(s)].spec) * scale);
-        }
-      }
-    }
-    const auto name = body.name_of_vertex(vertex);
-    if (!name || !(largest > 0.0)) {
-      throw std::invalid_argument("unsupported: a blend corner at an unnamed vertex");
-    }
-    setbacks.push_back({*name, kBlendSetback * largest});
-  }
+  // largest distance that meets there, or as asked there (mitcad#3952), a
+  // patch in their place.
+  const std::vector<detail::Setback> setbacks =
+      blend_setbacks(maker, body, sets, contour_sets, corners, scale, false);
   detail::build(maker);
   if (!maker.IsDone()) {
     throw std::runtime_error("chamfer failed; " + chamfer_failure(maker, body));
@@ -10150,18 +10385,89 @@ detail::SectionReach rounding_contact(const Shape& body, const std::vector<Fille
   };
 }
 
+// The setbacks asked for at listed corners (mitcad#3952) checked before
+// anything is built: each a finite distance above zero, at a vertex listed
+// once, of the body, where `corners` (the corners the fillet or chamfer
+// sets back, fillet_setback_corners or chamfer_setback_corners) has one.
+// Refused in words, placed at the vertex.
+void check_asked_setbacks(const Shape& body, const std::vector<CornerSetback>& asked,
+                          const std::vector<CornerSetback>& corners, const char* role) {
+  for (std::size_t i = 0; i < asked.size(); ++i) {
+    const CornerSetback& setback = asked[i];
+    const std::vector<ErrorPlace> at{vertex_place(setback.vertex)};
+    if (!std::isfinite(setback.distance) || !(setback.distance > 0.0)) {
+      char value[64];
+      std::snprintf(value, sizeof value, "%g", setback.distance);
+      throw std::invalid_argument(placed_error("a corner's setback must be a distance greater than zero",
+                                               "the setback at vertex " + setback.vertex +
+                                                   " must be a distance greater than zero, got " + value,
+                                               at));
+    }
+    for (std::size_t j = 0; j < i; ++j) {
+      if (asked[j].vertex == setback.vertex) {
+        throw std::invalid_argument(placed_error("a corner is listed twice in the setbacks",
+                                                 "vertex " + setback.vertex + " is listed twice in the setbacks",
+                                                 at));
+      }
+    }
+    if (setback.vertex.empty() || body.find_vertices(setback.vertex).size() != 1) {
+      throw std::invalid_argument(placed_error("a listed setback corner is not a vertex of the body",
+                                               "the setback's vertex " + setback.vertex +
+                                                   " is not a vertex of the body",
+                                               at));
+    }
+    const bool corner = std::any_of(corners.begin(), corners.end(), [&setback](const CornerSetback& c) {
+      return c.vertex == setback.vertex;
+    });
+    if (!corner) {
+      const std::string role_name(role);
+      const std::string said =
+          role_name == "fillet"
+              ? "the fillet sets no corner back at a listed vertex: setback and curvature continuous corners are "
+                "where three or more of its rounded edges meet"
+              : "the chamfer has no blend corner at a listed vertex: blend corners are where three or more of its "
+                "bevelled edges meet";
+      throw std::invalid_argument(
+          placed_error(said, said + " (vertex " + setback.vertex + ")", at));
+    }
+  }
+}
+
+// The result of a fillet or chamfer with setbacks asked for at listed
+// corners (mitcad#3952): each of them has its patch, <feature>:corner(<vertex>),
+// else refused in words.
+ShapePtr with_asked_patches(const std::string& feature, const std::vector<CornerSetback>& asked, ShapePtr result) {
+  for (const CornerSetback& setback : asked) {
+    if (result && result->find_faces(face_name(feature, "corner", setback.vertex)).empty()) {
+      throw std::runtime_error(placed_error("the corner a setback is listed for was not built",
+                                            "the corner at vertex " + setback.vertex +
+                                                ", whose setback is listed, was not built",
+                                            {vertex_place(setback.vertex)}));
+    }
+  }
+  return result;
+}
+
 } // namespace
 
 ShapePtr fillet(const std::string& feature, const Shape& given, const std::vector<FilletSet>& sets,
-                bool rolling_ball_corners) {
+                bool rolling_ball_corners, const std::vector<CornerSetback>& setbacks) {
   // (A refusal ends the whole fillet at once and reaches the caller in
   // words, mitcad#3479.)
   if (!t_dressup_running) {
+    // Setbacks asked for at listed corners (mitcad#3952): checked before
+    // anything is built, then every way the fillet is built below sets
+    // those corners back by them; each has its patch in the result.
+    const AskedSetbacksScope asked(setbacks);
     return refusals_in_words([&] {
-      return open_results_placed("fillet", sets, [&] {
-        return open_at_opposed_corner("fillet", "rounding", given, sets,
-                                      [&] { return fillet(feature, given, sets, rolling_ball_corners); });
-      });
+      if (!setbacks.empty()) {
+        check_asked_setbacks(given, setbacks, fillet_setback_corners(given, sets, rolling_ball_corners), "fillet");
+      }
+      return with_asked_patches(feature, setbacks, open_results_placed("fillet", sets, [&] {
+                                  return open_at_opposed_corner("fillet", "rounding", given, sets, [&] {
+                                    return fillet(feature, given, sets, rolling_ball_corners);
+                                  });
+                                }));
     });
   }
   const FilletDepthScope depth;
@@ -10884,16 +11190,22 @@ std::string chamfer_context(const Shape& body, const std::vector<ChamferSet>& se
 // The message keeps its start ("chamfer: …", "chamfer failed …"), by which
 // the .f3d import tells a failure of the kernel (kernel_failure).
 ShapePtr chamfer(const std::string& feature, const Shape& input, const std::vector<ChamferSet>& sets,
-                 ChamferCorner corner) {
+                 ChamferCorner corner, const std::vector<CornerSetback>& setbacks) {
   // (A refusal ends the whole chamfer at once and reaches the caller in
   // words, mitcad#3479.)
   if (!t_dressup_running) {
+    // Setbacks asked for at listed blend corners (mitcad#3952), as the
+    // fillet's.
+    const AskedSetbacksScope asked(setbacks);
     return refusals_in_words(
         [&] {
-          return open_results_placed("chamfer", sets, [&] {
-            return open_at_opposed_corner("chamfer", "bevel", input, sets,
-                                          [&] { return chamfer(feature, input, sets, corner); });
-          });
+          if (!setbacks.empty()) {
+            check_asked_setbacks(input, setbacks, chamfer_setback_corners(input, sets, corner), "chamfer");
+          }
+          return with_asked_patches(feature, setbacks, open_results_placed("chamfer", sets, [&] {
+                                      return open_at_opposed_corner("chamfer", "bevel", input, sets,
+                                                                    [&] { return chamfer(feature, input, sets, corner); });
+                                    }));
         });
   }
   // (Edges with a corner inside them, mitcad#2736: bevelled on the body
@@ -10981,6 +11293,51 @@ namespace {
 // Set while a failed chamfer tries the other corner types for its error,
 // so that those tries do not try again.
 thread_local bool trying_other_corners = false;
+
+// Whether MITCAD_DRESSUP_TRACE is set (not empty): chamfer_trace prints its
+// lines then.
+bool chamfer_trace_on() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_DRESSUP_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    const bool set = value[0] != '\0';
+    std::free(value);
+    return set;
+#else
+    const char* value = std::getenv("MITCAD_DRESSUP_TRACE");
+    return value != nullptr && value[0] != '\0';
+#endif
+  }();
+  return on;
+}
+
+// With MITCAD_DRESSUP_TRACE: a "dressup-trace:" line on standard error
+// for a step of a chamfer that gave way to another, with why (mitcad#3951:
+// a chamfer of the same definition on the same body that built in one
+// .f3d import and failed in another, the trace saying neither which step
+// failed nor how; the corpus check of the .f3d designs sets it, so that a
+// next such run's trace says where the two part).
+void chamfer_trace(const std::string& feature, const std::string& what) {
+  if (chamfer_trace_on()) {
+    std::fprintf(stderr, "dressup-trace: chamfer %s: %s\n", feature.c_str(), what.c_str());
+  }
+}
+
+// The words of the exception being handled, for chamfer_trace; called
+// inside a catch block only.
+std::string handled_error() {
+  try {
+    throw;
+  } catch (const std::exception& error) {
+    return error.what();
+  } catch (...) {
+    return "an error that is no std::exception";
+  }
+}
 } // namespace
 
 ShapePtr chamfer_unexplained(const std::string& feature, const Shape& input, const std::vector<ChamferSet>& sets,
@@ -11094,6 +11451,7 @@ ShapePtr chamfer_unexplained(const std::string& feature, const Shape& input, con
         } catch (const Cancelled&) {
           throw;
         } catch (...) {
+          chamfer_trace(feature, "at its size: " + handled_error() + "; on past the narrow faces");
           try {
             // At the exact size, before the 0.1 % smaller retry: a chamfer
             // wider than a narrow face beside its edges goes on past the
@@ -11159,6 +11517,10 @@ ShapePtr chamfer_unexplained(const std::string& feature, const Shape& input, con
                 }
                 return over;
               }
+              chamfer_trace(feature, "past the narrow faces: built, but not sound where it reaches exactly to a far "
+                                     "edge");
+            } else {
+              chamfer_trace(feature, "past the narrow faces: none built" + (why.empty() ? std::string() : ": " + why));
             }
             // A chain ending against a plane that does not reach across the
             // bevel there: ended on that plane (ended_on_end_planes, GitHub
@@ -11277,6 +11639,181 @@ ShapePtr chamfer(const std::string& feature, const Shape& body, const std::vecto
   set.edges = edges;
   set.spec = spec;
   return chamfer(feature, body, {set});
+}
+
+// --- Setback distances per corner (mitcad#3952)
+
+namespace {
+
+// The setback corners round_edges makes of the edges `owner` gives sets
+// (none asymmetric or G2), worked out on a probe of their contours (not
+// built): fillet_setbacks' listing.
+std::vector<detail::Setback> probed_setbacks(const Shape& body, const std::vector<FilletSet>& sets,
+                                             const std::vector<int>& owner) {
+  BRepFilletAPI_MakeFillet maker(body.occt());
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> selected;
+  for (int edge = 0; edge < body.edge_count(); ++edge) {
+    if (owner[static_cast<std::size_t>(edge)] >= 0) {
+      selected.Add(body.edge(edge));
+    }
+  }
+  maker.StopChainsAtTurns(selected);
+  for (const int edge : seed_order(body, sets, owner)) {
+    const int s = owner[static_cast<std::size_t>(edge)];
+    if (s < 0 || maker.Contour(body.edge(edge)) != 0) {
+      continue;
+    }
+    maker.Add(largest_radius(body, sets[static_cast<std::size_t>(s)], edge), body.edge(edge));
+  }
+  const std::vector<int> contour_sets = check_contours(maker, body, sets, owner);
+  return fillet_setbacks(maker, body, sets, contour_sets, 1.0, true);
+}
+
+// The curvature continuous corners round_and_blend makes (where a blended
+// chain meets other chains at a vertex where every edge is rounded), each
+// worked out as listed (curvature_corner's `listing`), before their
+// setbacks are shared out; a vertex where no such corner can be built (a
+// face that is not planar, an edge that is not straight) is left out.
+std::vector<detail::G2Corner> listed_g2_corners(const Shape& input, const std::vector<FilletSet>& sets,
+                                                const std::vector<int>& input_owner,
+                                                const std::vector<char>& blended, bool rolling_ball_corners) {
+  BRepFilletAPI_MakeChamfer probe(input.occt());
+  for (int edge = 0; edge < input.edge_count(); ++edge) {
+    if (input_owner[static_cast<std::size_t>(edge)] >= 0 && probe.Contour(input.edge(edge)) == 0) {
+      probe.Add(1.0, input.edge(edge));
+    }
+  }
+  const std::vector<int> contour_sets = check_contours(probe, input, sets, input_owner);
+  std::vector<ShapeMap> ends(contour_sets.size());
+  for (std::size_t c = 0; c < contour_sets.size(); ++c) {
+    const int ic = static_cast<int>(c) + 1;
+    for (int ie = 1; ie <= probe.NbEdges(ic); ++ie) {
+      TopExp::MapShapes(probe.Edge(ic, ie), TopAbs_VERTEX, ends[c]);
+    }
+  }
+  std::vector<detail::G2Corner> corners;
+  std::set<int> seen;
+  for (std::size_t c = 0; c < contour_sets.size(); ++c) {
+    if (contour_sets[c] < 0 || blended[static_cast<std::size_t>(contour_sets[c])] == 0) {
+      continue;
+    }
+    for (std::size_t other = 0; other < contour_sets.size(); ++other) {
+      for (int v = 1; other != c && v <= ends[other].Extent(); ++v) {
+        const TopoDS_Shape& at = ends[other](v);
+        const int vertex = input.vertex_index(at);
+        if (!ends[c].Contains(at) || vertex < 0 || !seen.insert(vertex).second) {
+          continue;
+        }
+        bool every = true;
+        for (int edge = 0; edge < input.edge_count() && every; ++edge) {
+          const TopoDS_Edge& e = input.edge(edge);
+          every = BRep_Tool::Degenerated(e) ||
+                  !(TopExp::FirstVertex(e).IsSame(at) || TopExp::LastVertex(e).IsSame(at)) ||
+                  input_owner[static_cast<std::size_t>(edge)] >= 0;
+        }
+        if (!every) {
+          continue;
+        }
+        try {
+          OCC_CATCH_SIGNALS
+          corners.push_back(curvature_corner(input, vertex, sets, input_owner, blended, rolling_ball_corners, 1.0,
+                                             true));
+        } catch (const Cancelled&) {
+          throw;
+        } catch (const std::invalid_argument&) {
+          // (No such corner can be built there.)
+        } catch (const Standard_Failure&) {
+        }
+      }
+    }
+  }
+  return corners;
+}
+
+// The corners listed in the body's order of their vertices.
+std::vector<CornerSetback> in_body_order(const Shape& body, std::vector<CornerSetback> corners) {
+  const auto index = [&body](const CornerSetback& corner) {
+    const std::vector<int> found = body.find_vertices(corner.vertex);
+    return found.empty() ? body.vertex_count() : found.front();
+  };
+  std::stable_sort(corners.begin(), corners.end(),
+                   [&](const CornerSetback& a, const CornerSetback& b) { return index(a) < index(b); });
+  return corners;
+}
+
+} // namespace
+
+std::vector<CornerSetback> fillet_setback_corners(const Shape& body, const std::vector<FilletSet>& sets,
+                                                  bool rolling_ball_corners) {
+  // (Full rounds with their radii worked out, as fillet() rounds them.)
+  std::vector<FilletSet> sized = sets;
+  for (FilletSet& set : sized) {
+    if (set.size == FilletSize::FullRound) {
+      set.radius = detail::full_round(body, set).radius;
+      set.size = FilletSize::Constant;
+    }
+  }
+  const std::vector<int> owner = select_edges(body, sized);
+  std::vector<char> blended(sized.size(), 0);
+  bool any_blended = false;
+  for (std::size_t s = 0; s < sized.size(); ++s) {
+    blended[s] = sized[s].size == FilletSize::Asymmetric || sized[s].curvature ? 1 : 0;
+    any_blended = any_blended || blended[s] != 0;
+  }
+  std::vector<CornerSetback> found;
+  const auto add = [&found](const std::string& vertex, double distance) {
+    if (!vertex.empty() && std::none_of(found.begin(), found.end(),
+                                        [&vertex](const CornerSetback& c) { return c.vertex == vertex; })) {
+      found.push_back({vertex, distance});
+    }
+  };
+  std::vector<int> plain = owner;
+  if (any_blended) {
+    // The G2 corners with their setbacks shared out as round_and_blend
+    // shares them; the other sets' setback corners after.
+    std::vector<detail::G2Corner> corners = listed_g2_corners(body, sized, owner, blended, rolling_ball_corners);
+    detail::share_edges(corners, false);
+    for (const detail::G2Corner& corner : corners) {
+      add(corner.vertex, corner.distance);
+    }
+    for (int& s : plain) {
+      if (s >= 0 && blended[static_cast<std::size_t>(s)] != 0) {
+        s = -1;
+      }
+    }
+  }
+  if (!rolling_ball_corners && std::any_of(plain.begin(), plain.end(), [](int s) { return s >= 0; })) {
+    for (const detail::Setback& setback : probed_setbacks(body, sized, plain)) {
+      add(setback.vertex, setback.distance);
+    }
+  }
+  return in_body_order(body, found);
+}
+
+std::vector<CornerSetback> chamfer_setback_corners(const Shape& body, const std::vector<ChamferSet>& sets,
+                                                   ChamferCorner corner) {
+  if (corner != ChamferCorner::Blend) {
+    return {};
+  }
+  // The bevels' contours as bevel() adds them, not built.
+  const std::vector<int> owner = select_edges(body, sets);
+  BRepFilletAPI_MakeChamfer maker(body.occt());
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> selected;
+  for (int edge = 0; edge < body.edge_count(); ++edge) {
+    if (owner[static_cast<std::size_t>(edge)] >= 0) {
+      selected.Add(body.edge(edge));
+    }
+  }
+  maker.StopChainsAtTurns(selected);
+  maker.SetTangentEdges(true);
+  add_chamfers(maker, body, sets, owner, 1.0);
+  const std::vector<int> contour_sets = check_contours(maker, body, sets, owner);
+  std::vector<CornerSetback> found;
+  for (const detail::Setback& setback :
+       blend_setbacks(maker, body, sets, contour_sets, corner_vertices(maker), 1.0, true)) {
+    found.push_back({setback.vertex, setback.distance});
+  }
+  return in_body_order(body, found);
 }
 
 } // namespace mitcad::geometry

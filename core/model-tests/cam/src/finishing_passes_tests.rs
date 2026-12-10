@@ -845,6 +845,125 @@ fn stock_contours_cuts_an_open_pocket_from_its_open_side_by_each_extension_metho
     }
 }
 
+/// The open pocket of [`open_pocket_part`] with its back wall moved back
+/// to Y26 to 30: behind the pocket (X8 to 32 by Y0 to 22) a channel Y22
+/// to 26 at the floor's height, closed round by the walls. The pocket's
+/// floor is open at the front (to the outside) and at the back (into the
+/// channel, no way out). With `front`, a wall 10 high closes the front
+/// (Y0 to 4) and the floor is X8 to 32 by Y4 to 22. The floor's sketch
+/// is the last feature.
+fn pocket_with_channel_part(front: bool) -> (Document<MockKernel>, String) {
+    let mut doc = Document::new(MockKernel::default());
+    let mut uid = 1;
+    let mut body = |doc: &mut Document<MockKernel>,
+                    corner: [f64; 2],
+                    size: [f64; 2],
+                    height: f64| {
+        let sketch = format!("F{uid}");
+        uid += 2;
+        command(
+            doc,
+            json!([
+                {"cmd": "sketch.create"},
+                {"cmd": "sketch.add_rectangle", "sketch": sketch, "corner": corner,
+                 "width": size[0], "height": size[1]},
+                {"cmd": "add_feature", "def": {"type": "extrude",
+                    "profiles": [{"sketch": sketch, "region": R}],
+                    "extent": {"type": "distance", "distance": height}, "operation": "new_body"}}
+            ]),
+        );
+        format!("F{uid}")
+    };
+    body(&mut doc, [0.0, 0.0], [40.0, 30.0], 6.0);
+    body(&mut doc, [0.0, 0.0], [8.0, 30.0], 10.0);
+    body(&mut doc, [32.0, 0.0], [8.0, 30.0], 10.0);
+    let mut floor = body(&mut doc, [8.0, 26.0], [24.0, 4.0], 10.0);
+    if front {
+        floor = body(&mut doc, [8.0, 0.0], [24.0, 4.0], 10.0);
+    }
+    let y0 = if front { 4 } else { 0 };
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": floor, "corner": [8, y0],
+             "width": 24, "height": 22 - y0},
+        ]),
+    );
+    tools_and_setup(&mut doc);
+    (doc, floor)
+}
+
+#[test]
+fn stock_contours_keeps_an_open_side_with_no_way_out_as_a_wall() {
+    for method in ["tangent", "closest_boundary", "parallel"] {
+        let (mut doc, floor) = pocket_with_channel_part(false);
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "pocket"}, "tool": 1, "stock_contours": true,
+                "extension_method": method,
+                "inputs": [{"kind": "region", "sketch": floor, "region": R}],
+                "depths": {"bottom": -4, "step_down": 2}}}),
+        );
+        let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let op = &generated["setups"][0]["operations"][0];
+        assert_eq!(op["state"], json!("up_to_date"), "{method}: {op}");
+        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        let mut at = [0.0, 0.0, 100.0];
+        let mut downs = 0;
+        for m in paths["operations"][0]["toolpath"]["moves"]
+            .as_array()
+            .unwrap()
+        {
+            let to = [
+                number(&m["to"][0]),
+                number(&m["to"][1]),
+                number(&m["to"][2]),
+            ];
+            if m["kind"] != json!("rapid") && to[2] < at[2] - 1e-9 {
+                downs += 1;
+                assert!(
+                    to[1] <= -3.0 + 1e-6,
+                    "{method}: down in the stock at {to:?}"
+                );
+            }
+            // The back is a wall now: the tool stays off the channel.
+            if to[2] < -1e-9 {
+                assert!(
+                    to[0] >= 11.0 - 1e-6 && to[0] <= 29.0 + 1e-6 && to[1] <= 19.0 + 1e-6,
+                    "{method}: past the floor at {to:?}"
+                );
+            }
+            at = to;
+        }
+        assert_eq!(downs, 2, "{method}: one way down a depth");
+        let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
+        assert_eq!(
+            sim["rapid_cuts"],
+            json!([]),
+            "{method}: {}",
+            sim["rapid_cuts"]
+        );
+    }
+    // With the front closed too, no open side is a way in: refused as
+    // before.
+    for method in ["tangent", "closest_boundary", "parallel"] {
+        let (mut doc, floor) = pocket_with_channel_part(true);
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "pocket"}, "tool": 1, "stock_contours": true,
+                "extension_method": method,
+                "inputs": [{"kind": "region", "sketch": floor, "region": R}],
+                "depths": {"bottom": -4}}}),
+        );
+        let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let op = &generated["setups"][0]["operations"][0];
+        assert_eq!(op["state"], json!("failed"), "{method}: {op}");
+    }
+}
+
 /// The keys every field of GitHub #1109 is saved under.
 const NEW_KEYS: [&str; 7] = [
     "finishing_stepdowns",

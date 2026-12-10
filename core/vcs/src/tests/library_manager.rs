@@ -248,6 +248,16 @@ fn a_community_version_is_kept_as_the_same_commit_everywhere() {
         Some(kept.rev.clone())
     );
     assert_ne!(older.rev, kept.rev);
+    // A version kept before is found by its tag, with its manifest and
+    // files (mitcad#4070); one never kept, or another library, is not.
+    let cached = here.kept_snapshot(url, "1.0.0").expect("kept before");
+    assert_eq!(cached.kept, kept);
+    assert_eq!(cached.manifest.name, "Cloud parts");
+    assert_eq!(cached.files, 2);
+    assert!(here.kept_snapshot(url, "3.0.0").is_none());
+    let other = "https://cloud.example.invalid/libraries/other";
+    assert!(here.kept_snapshot(other, "1.0.0").is_none());
+    assert!(there.kept_snapshot(url, "0.9.0").is_none());
     // A snapshot without a manifest or with a path outside is refused.
     assert!(here.keep_snapshot(url, "2.0.0", 0, &files[1..]).is_err());
     let outside = vec![files[0].clone(), ("../x".to_owned(), Vec::new())];

@@ -59,7 +59,7 @@ void logLibraryFetch(const QString& url, const QJsonObject& answer) {
     for (const QJsonValue& version : answer.value(QStringLiteral("versions")).toArray()) {
       labels << version.toObject().value(QStringLiteral("text")).toString();
     }
-    // The version Browse Components and the BUILD pickers read from now on:
+    // The version Insert from Library and the BUILD pickers read from now on:
     // the newest (the versions come newest first, mitcad#1423).
     const QString kind = answer.value(QStringLiteral("kind")).toString();
     const QString pickerVersion = kind == QLatin1String("library") && !labels.isEmpty()

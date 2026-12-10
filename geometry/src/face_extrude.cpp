@@ -60,15 +60,27 @@ ShapePtr extrude_face(const Shape& body, const FaceExtrudeSpec& spec) {
     throw std::invalid_argument("the two sides of the extrusion overlap: it has no length");
   }
   detail::require_finite("start offset", spec.start_offset);
+  detail::require_finite("profile offset", spec.profile_offset);
   // As an extrusion's tapers: below 90 degrees by a margin (85 degrees
   // itself allowed, with rounding).
   constexpr double kMaxTaper = 85.0 * 3.14159265358979323846 / 180.0 + 1.0e-9;
-  for (const double taper : {spec.taper1, spec.taper2}) {
+  std::vector<double> tapers{spec.taper1, spec.taper2};
+  // Each wall's own angle too (Taper Edges, mitcad#3910).
+  for (const std::optional<WallTapers>* walls : {&spec.walls1, &spec.walls2}) {
+    if (*walls) {
+      for (const WallTaper& wall : **walls) {
+        tapers.push_back(wall.taper);
+      }
+    }
+  }
+  for (const double taper : tapers) {
     detail::require_finite("taper angle", taper);
     if (std::abs(taper) > kMaxTaper) {
       throw std::invalid_argument("the taper angle must be between -85 and 85 degrees");
     }
   }
+  const WallTapers* walls1 = spec.walls1 ? &*spec.walls1 : nullptr;
+  const WallTapers* walls2 = spec.walls2 ? &*spec.walls2 : nullptr;
   return detail::run("extrude face", [&] {
     const std::vector<int> found = body.find_faces(spec.face);
     if (found.empty()) {
@@ -86,7 +98,7 @@ ShapePtr extrude_face(const Shape& body, const FaceExtrudeSpec& spec) {
       throw std::invalid_argument(face_error(spec.face, "the face" + why, "face " + spec.face + why));
     }
     const BRepAdaptor_Surface surface(face);
-    const bool tapered = spec.taper1 != 0.0 || (two && spec.taper2 != 0.0);
+    const bool tapered = detail::leans(spec.taper1, walls1) || (two && detail::leans(spec.taper2, walls2));
     const bool planar = surface.GetType() == GeomAbs_Plane;
     if (!planar && (!spec.direction || tapered || spec.start_offset != 0.0)) {
       const std::string why = " is not planar: an extrusion takes a planar face (a curved one only along a "
@@ -115,6 +127,16 @@ ShapePtr extrude_face(const Shape& body, const FaceExtrudeSpec& spec) {
       const std::string key = name ? *name : std::to_string(i - 1);
       sweep.edges.emplace_back(TopoDS::Edge(copy.of(edge)), face_name(spec.feature, "side", key));
     }
+    // A profile offset (mitcad#3903): the face's area grown or shrunk in its
+    // plane before it is swept, as a sketch profile's; its sides named after
+    // the edges they come from.
+    if (spec.profile_offset != 0.0) {
+      if (!planar) {
+        const std::string why = " is not planar: a profile offset takes a planar face";
+        throw std::invalid_argument(face_error(spec.face, "the face" + why, "face " + spec.face + why));
+      }
+      sweep = detail::offset_sweep_face(sweep, spec.profile_offset);
+    }
 
     // With two sides the far cap of side one is the start and that of side
     // two the end, as an extrusion of sketch profiles names them.
@@ -133,15 +155,16 @@ ShapePtr extrude_face(const Shape& body, const FaceExtrudeSpec& spec) {
       const auto side_solid = [&](int k, const NameList& near, const NameList& far) -> ShapePtr {
         const std::optional<Target>& target = k == 0 ? spec.target1 : spec.target2;
         const double taper = k == 0 ? spec.taper1 : spec.taper2;
+        const WallTapers* walls = k == 0 ? walls1 : walls2;
         const gp_Dir way = k == 0 ? along : along.Reversed();
         if (target) {
-          return detail::target_side(spec.feature, at_start, *target, taper, way, near, far);
+          return detail::target_side(spec.feature, at_start, *target, taper, way, near, far, walls);
         }
         const double distance = k == 0 ? spec.distance1 : *spec.distance2;
-        if (taper == 0.0) {
+        if (!detail::leans(taper, walls)) {
           return detail::named_prism(at_start, gp_Vec(way) * distance, near, far);
         }
-        return detail::distance_side(at_start, distance, taper, way, near, far);
+        return detail::distance_side(at_start, distance, taper, way, near, far, walls);
       };
       // A side ending on the other side's side (mitcad#765) has no solid of
       // its own: the other side's, a distance or up to its target, is cut

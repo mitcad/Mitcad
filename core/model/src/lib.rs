@@ -249,10 +249,10 @@ pub mod reorient;
 pub use document::ReorientReport;
 // Mount frames of any part and placing a part by one (mitcad#525).
 pub use document::{
-    GridPlace, Inserted, MountAt, MountFrame, MountInput, MountOptions, MountPlan, MountPreview,
-    MountSource,
+    EdgePlace, GridPlace, GridZones, Inserted, MountAt, MountFrame, MountInput, MountOptions,
+    MountPlan, MountPreview, MountSource,
 };
-pub use features::joint::{MountKind, MountSpec, MountValue};
+pub use features::joint::{MountKind, MountSpec, MountText, MountValue};
 // Extrude: a planar body face as the profile (mitcad#535).
 pub use kernel::FaceExtrudeSpec;
 // Revolve: a planar body face as the profile (mitcad#539).
@@ -478,7 +478,7 @@ pub use document::{MAX_SECTIONS, MeshSectionRequest, MeshSections, SectionTarget
 // (mitcad#2131).
 pub mod assembly_cut;
 // Linked parts of a design (mitcad#2130).
-pub use document::{LinkPartNode, LinkPartsInput, LinkPartsSet, LinkPartsTree};
+pub use document::{LinkPartNode, LinkPartRow, LinkPartsInput, LinkPartsSet, LinkPartsTree};
 // Groups of user parameters, nested by path (mitcad#2180).
 pub mod parameter_groups;
 // Selection sets: named links to bodies, occurrences and features
@@ -551,6 +551,7 @@ pub use document::{
 // Replace Component (mitcad#2640).
 pub use document::{
     ReplaceMatch, ReplaceOptions, ReplaceWith, ReplacedComponent, ReplacedReference,
+    is_import_replacement_path,
 };
 // Interference checks kept in the document (mitcad#2664).
 pub use document::{InterferenceAnalysis, InterferenceBody};
@@ -627,3 +628,8 @@ pub use document::{
     DEFAULT_SYMMETRY_TOLERANCE, MIN_SYMMETRY_TOLERANCE, SymmetryAnalysis, SymmetryPlane,
     SymmetryPlaneMode, check_symmetry_tolerance,
 };
+// Clone Body and a body's own timeline (mitcad#3834).
+pub use document::{BodyTimeline, ClonedBody};
+// What the component that holds a joint's picks allows: a linked holder,
+// Flexible placements between it and the active component (mitcad#4005).
+pub use document::{FlexRoute, HolderReach, linked_owner};

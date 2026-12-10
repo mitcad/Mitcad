@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3959: a post of diameter 29.5 (25 high) with three ribs on its side (cylinders of diameter 2 centred 14.25 from the post's axis, reaching 15.25 from it) and a cap of diameter 34 (5 high) on its top. The cap's bottom rim is rounded with 2: the rounding touches the cap's underside 2 from the rim, past the ribs' outer sides (1.75 from it) and short of the post's side (2.25 from it). The ribs and the post below the cap are one piece of material, which no set of its walls bounds, so the rounding over the ribs found none to take away and was refused in words as running into material standing on the face. Now the ribs' parts standing out of the post's surface are each taken away on their own, the underside rounded as if they were not there, and they are joined again, their sides grown up to meet the rounding: one closed body, the cap's rounding a plain one all round. Its volume: post, ribs and cap less the rounding's section (the corner's square of 2 less its quarter circle) round the rim (89.2806 by Pappus, its centroid 16.5533 from the axis), plus the little the ribs' sides keep above the underside where the rounding passes over them (0.0026)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 29.5, "height": 25.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [14.25, 0.0], "diameter": 2.0, "height": 25.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [-7.125, 12.340950124283], "diameter": 2.0, "height": 25.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [-7.125, -12.340950124283], "diameter": 2.0, "height": 25.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"body": "F1.b0", "volume": 17134.51244039083}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 25.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 34.0, "height": 5.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F5", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 21674.113824828084}},
+  {"expect": {"body": "F1.b0", "keep": "with ribs"}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F5:bottom|F5:side0}"], "radius": 2.0}},
+  {"expect": {"feature": "F6", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume_kept": "with ribs", "added": -89.278, "tolerance": 5e-6}}
+]

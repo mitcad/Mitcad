@@ -128,13 +128,14 @@ set(designs
     # pastes and the derive keep their bodies in base features of their
     # own, the frame's slots are patterned from a paste, an align places
     # the derived slot, the rings' count is a parameter's and their pattern
-    # runs against its axis, and an extrusion starts on a face. In the lab
-    # queue (mitcad#2739): the derive (item 2) of a design the file does not
-    # hold, static in the source too, falls back. Inferred: the align's motion (its geometry
+    # runs against its axis, and an extrusion starts on a face. The derive
+    # (item 2) of a design the file does not hold, static in the source
+    # too, is parametric since mitcad#3993: a base feature of the bodies
+    # the file stores for it, as for the file's own base feature. Inferred: the align's motion (its geometry
     # is not decoded), the slot's thin cut (its profile's sketch is not
     # decoded: the last sketch before it) and a cut of faces up to an
     # object (the side the history settles).
-    "b35176e6|Extrude3,Align1,CopyPasteBodies1,R-Pattern4,Combine2,Fillet7,Extrude4,Extrude5,Chamfer2,Extrude8,Sweep4,R-Pattern3,Extrude9,Extrude10,Extrude11,CopyPasteBodies2,Move5,Extrude14,Extrude15,Chamfer3|Align1,Extrude4,Extrude11"
+    "b35176e6|#2,Extrude3,Align1,CopyPasteBodies1,R-Pattern4,Combine2,Fillet7,Extrude4,Extrude5,Chamfer2,Extrude8,Sweep4,R-Pattern3,Extrude9,Extrude10,Extrude11,CopyPasteBodies2,Move5,Extrude14,Extrude15,Chamfer3|Align1,Extrude4,Extrude11"
     # A bin with a pattern of 372 ribs along a path (21 items, mitcad#642):
     # a stored body was healed from its base, the states of all the
     # pattern's copies built in a chain (4 359 s to open); the face merge of
@@ -349,6 +350,18 @@ set(designs
     # signs are chosen there (inferred). The inserts and the pattern place
     # occurrences, two rigid groups move nothing of their own (skipped).
     "57d68164|#3,#5,#7,#9,#10,#13|#5,#7,#10,#13"
+    # Its earlier sibling (14 items, mitcad#3964): six assembly
+    # relationships (#2, #5, #7, #9, #10, #12) put a rail in a box, a
+    # device and a driver on the rail beside two spacers; inserts, a rigid
+    # group and a pattern of the driver and a spacer. The device and the
+    # driver are inserted designs whose moves the file keeps only in the
+    # placement objects of the paths inside them, their own objects at
+    # their inserts: the import had them there, and 8 of 15 rows did not
+    # hold (78, 145 and 347 mm off; two items partial, three left out).
+    # Placed by the paths inside now, all 15 rows are constraints; their
+    # flips and offset signs are chosen where the file places the
+    # occurrences (inferred).
+    "6de035fa|#2,#5,#7,#9,#10,#12|#2,#5,#7,#9,#10,#12"
     # A plate with a boss under it whose foot is rounded with 2 (25 items,
     # mitcad#3944, the fifth link of the fillet and chamfer fallback chain):
     # the foot's rounding touches the plate's bottom exactly where the
@@ -358,7 +371,104 @@ set(designs
     # rounding now, the geometry kernel's own rounding, tried once first
     # where the material in the band has only rounded feet touching the
     # edge. Every item parametric.
-    "3a5fe9db|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24|||1e-4")
+    "3a5fe9db|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24|||1e-4"
+    # A button head screw M6 x 30 from a fastener library (12 items,
+    # mitcad#3924, the first link of the other chain): a revolved blank, a
+    # hexagon socket, a fillet under the head (#7) and a partial cosmetic
+    # thread M6x1 6g on the shank (#8). The file sizes the shank to the
+    # thread's major diameter, 0.058 mm in, and moves the fillet under the
+    # head with it at its radius; the thread moved the shank alone, left a
+    # step 0.058 mm wide at the fillet and fell back. The fillet is deleted,
+    # the shank moved and the edge rounded again with its radius now.
+    # Every item parametric, the replay the stored bodies.
+    "8319d124|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11|||1e-6")
+list(APPEND designs
+    # A post's cap (16 items, mitcad#3959, the sixth link of the fillet and
+    # chamfer fallback chain): six patterned ribs on the post reach 1.75
+    # from the cap's rim, the post's side 2.25; the rim rounded with 1.5
+    # (#10, reaching 2.142 along the cap's underside) was refused as running
+    # into material standing in its band and fell back. The ribs' parts past
+    # the post's surface are taken away and joined again after the rounding
+    # now, their sides grown up to it, as in the file. Every item parametric.
+    "6e96826d|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15|||1e-4")
+list(APPEND designs
+    # A tube with a tube arm and a thin triangular web joined along its side
+    # (28 items, mitcad#3982, the fifth link of the other chain): the web's
+    # flat face is tangent to the tube's cylinder along the cylinder's seam
+    # line. OCCT's merge after that join left the edge there with the same
+    # curve twice on the tube's face (a seam of no width), and the cut
+    # through the tube below the arm (#10) removed nothing ("does not cut
+    # into any participant body") and fell back. The boolean gives such an
+    # edge one curve now. The cut's direction (#10) is the flipped one of
+    # the decoded definition, Plane2's (#15) the plane its tangent plane
+    # turns from (inferred).
+    # Fillet2 (#14) and Fillet4 (#27) stay out: the file's history states
+    # from Fillet2 on are not rebuilt (mitcad#3992).
+    "9e53857a|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26|#10,#15")
+list(APPEND designs
+    # An assembly of ten documents of its own that are not beside it (62
+    # items, mitcad#3988, the fifth link of the sketch-dims chain): rows of
+    # its relationships between profiles of one document left empty here
+    # agree only to the file's own precision, 1.1e-4 to 2.5e-4 mm and the
+    # profiles' faces 5e-8 rad from square. They were left out as not
+    # holding, or as a set the joint solver could not hold; they hold within
+    # the import's geometric tolerance now, and the solver holds redundant
+    # rows as well as they agree: with the sides inside the missing
+    # documents placed by the file (mitcad#3923), the first seven
+    # relationships come in whole (#3 to #19, their flips and offset signs
+    # chosen where the file places the occurrences: inferred), 21 of 44 rows
+    # against 8. The positions inside the missing documents stay out, and
+    # the rows whose solve moves the frame (mitcad#4006).
+    "cef73ed5|#3,#5,#8,#10,#12,#15,#17,#19,#22,#32,#61|#3,#5,#8,#10,#12,#17,#19")
+list(APPEND designs
+    # A post with a flange 1 thick at its foot (28 items, mitcad#3990, the
+    # seventh link of the fillet and chamfer fallback chain): the post's
+    # foot on the flange is chamfered 1, which takes the flange's top away,
+    # and the flange's bottom rim is then rounded with 2 (#17), taller than
+    # the flange's side. The kernel's ball ran past the side's top edge
+    # over the chamfer into the corner at the post (89.95 mm³ taken away)
+    # and the rounding fell back to a ring that cut the chamfer (32.33, the
+    # file 20.70); the ball rolls on the side's top edge now (port patch
+    # 3689), as the file's does. Every item parametric but the component's
+    # occurrence (#8) and the fastener (#25), which only place occurrences.
+    "52b938d4|#0,#1,#2,#3,#4,#5,#6,#7,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#26,#27|||1e-4")
+list(APPEND designs
+    # A dial's housing (34 items, mitcad#4030, the ninth link of the other
+    # chain): two signs of straight lines were texts of a sketch on its
+    # bottom, deleted after the three extrusions that use them (a 0.5 mm
+    # cut, #22; a 3 mm cut deepening it, #25; 2 mm bodies of their own,
+    # #26). The file has no profile of theirs; each reads its profile from
+    # its result in the history, in the sketch's plane (inferred), with the
+    # file's distance and operation.
+    "56c97389|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33|#22,#25,#26")
+list(APPEND designs
+    # A clip with two barbed legs 3 wide (26 items, mitcad#4029, the
+    # fifteenth link of the fillet and chamfer fallback chain): each leg's
+    # tip is rounded with 2 at its outer corner (#5), then with 2 at its
+    # inner corner (#6). The second ball rolls over the tip's strip and the
+    # first rounding onto the barb's slanted side, both consumed; the first
+    # rounding reaches 3.7 from the edge, past the contact of 2, and the
+    # dressup refused the kernel's right body as taking away a face out of
+    # its reach (mitcad#1953's check), a wrong route's body coming in. A face
+    # under the dressup's own new faces is kept now. Every item parametric;
+    # Extrude5's (#24) direction inferred from the history, as before.
+    "09c282ac|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25|#24||1e-4")
+list(APPEND designs
+    # A square box with rounded corners and a lid rim (18 items,
+    # mitcad#4027, the seventh link of the sketch-dims chain): the rim's
+    # sketch (#8) offsets the box's inner outline 3 mm inward, a closed
+    # chain of four lines, four corner arcs and eight 2 mm arcs between
+    # them that vanish at that distance. The offset took only the curves
+    # with a result, as a chain they do not make, and its solve put a
+    # corner on the far crossing of a line and an arc, 24 mm off; the sketch
+    # came in partly, its constraints inactive. With the whole source chain
+    # and the vanished arcs listed as dropped (mitcad#4004) it comes in
+    # whole. Every item parametric, the replay the stored bodies.
+    "a953a62a|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17|||1e-6"
+    # Its later version (22 items): the same rim sketch (#8), and four
+    # threads (#18 to #21) after it. Every item parametric, the final body's
+    # volume the stored one's.
+    "9d25940d|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21|||1e-6")
 
 # Seconds as the trace gives them (two decimals) in hundredths.
 function(hundredths seconds out)
@@ -579,7 +689,7 @@ foreach(design IN LISTS designs)
   endif()
   string(TIMESTAMP started "%s")
   execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
+    COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1 MITCAD_DRESSUP_TRACE=1
             "${CLI}" import-f3d "${path_${id}}" --report "${WORK}/${id}.json" ${own_start}
     OUTPUT_FILE "${WORK}/${id}.txt" ERROR_FILE "${WORK}/${id}.trace" RESULT_VARIABLE status)
   string(TIMESTAMP ended "%s")

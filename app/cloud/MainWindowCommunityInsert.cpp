@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Insert from Community in the window (mitcad#2360, CommunityPart.hpp): the
-// part chosen on Browse Components' MitCad Cloud tab is fetched into this
+// part chosen in Insert from Community's window (CommunityInsertDialog.hpp,
+// mitcad#4070; a tab of Browse Components before) is fetched into this
 // computer's cache of Community parts (CloudCommunity::fetchPart: a fork
 // into the account's own projects that is reused, the fork's files
 // downloaded once) and inserted into the open design as a linked
@@ -17,10 +18,12 @@
 // planetary-gear-set (linked) from the Community p1, license CC-BY-4.0",
 // "Insert from Community properties of planetary-gear-set: Title, Author,
 // License, Attribution, …", "Insert from Community: not inserted, the
-// design changed while fetching".
+// design changed while fetching", "Insert from Community: MitCad Cloud is
+// off".
 #include "../MainWindow.hpp"
 
 #include <exception>
+#include <optional>
 
 #include <QFileInfo>
 #include <QJsonArray>
@@ -29,13 +32,34 @@
 #include <QStringList>
 #include <QtLogging>
 
+#include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "CloudCommunity.hpp"
 #include "CloudController.hpp"
 #include "CommunityData.hpp"
+#include "CommunityInsertDialog.hpp"
 #include "CommunityPart.hpp"
 
 namespace mitcad {
+
+void MainWindow::insertFromCommunity() {
+  if (m_cloud == nullptr || !m_cloud->enabled()) {
+    qInfo().noquote() << QStringLiteral("Insert from Community: MitCad Cloud is off");
+    showHint(tr("MitCad Cloud is off: the account indicator's Turn on MitCad Cloud… connects it"));
+    return;
+  }
+  if (!canChangeModel()) {
+    return;
+  }
+  CommunityInsertDialog dialog(m_cloud->community(), this);
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    return;
+  }
+  if (const std::optional<CommunityInsertDialog::Choice> part = dialog.choice()) {
+    insertCommunityPart(part->publication, part->meta, part->licence, part->design);
+  }
+}
 
 void MainWindow::insertCommunityPart(const community::Publication& publication, const community::Meta& meta,
                                      const QString& licence, const QString& design) {

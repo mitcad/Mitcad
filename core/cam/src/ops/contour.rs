@@ -66,6 +66,19 @@ pub struct ContourOp {
     /// Outlines cut outside or inside only (closed and open ones).
     #[serde(default)]
     pub lead: Option<Lead>,
+    /// The lead out when it differs from the lead in (`lead`); none: the
+    /// same as the lead in. Used only with a lead in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_out: Option<Lead>,
+    /// Entry Positions (LK5a): points in the work plane, each for the
+    /// closed outline it is nearest (as drawn): that outline's cut starts
+    /// at the place of each pass's loop nearest the point, the lead in
+    /// coming in to it from the waste side; refused in words when the leads
+    /// do not fit there, never moved. A point nearest an open outline, or
+    /// with the tool on the line, is not used ([`unused_entry_positions`]).
+    /// None: the cut starts where the tool is nearest, as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entry_points: Vec<[f64; 2]>,
     /// How far an open outline cut outside or inside runs on past each
     /// end, straight along it (mm; the tangential extension), so that the
     /// tool starts and ends clear of the part.
@@ -170,6 +183,9 @@ const LEAD_INTO_PART: &str =
     "A lead in or out runs into the part; make its radius or length smaller.";
 
 /// A tangential extension into the part: refused in words.
+const ENTRY_LEAD_INTO_PART: &str = "A lead at the entry position runs into the part; move the \
+     entry position or make the lead smaller.";
+const TWO_ENTRIES: &str = "Two entry positions are nearest one outline; keep one.";
 const EXTENSION_INTO_PART: &str = "The tangential extension runs into the part; make it shorter.";
 
 /// Where the tabs go along each outline.
@@ -220,25 +236,54 @@ impl Tabs {
     }
 }
 
-/// Lead in and out: a straight line of `length` square to the outline,
-/// then a quarter circle of `radius` (the tool center's) into the cut;
-/// the same mirrored out of it.
+/// The shape of a lead (LK5a).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LeadKind {
+    /// A straight line of `length` square to the outline, then a quarter
+    /// circle of `radius` into the cut (out of it: the same mirrored).
+    #[default]
+    Arc,
+    /// One straight line of `length` square to the outline, from the
+    /// waste side.
+    Perpendicular,
+    /// One straight line of `length` in line with the outline where the
+    /// cut starts (ends), coming along its direction.
+    Straight,
+}
+
+impl LeadKind {
+    pub fn is_arc(&self) -> bool {
+        *self == LeadKind::Arc
+    }
+}
+
+/// A lead in or out, of its `kind`: by default a straight line of
+/// `length` square to the outline, then a quarter circle of `radius` (the
+/// tool center's) into the cut; the same mirrored out of it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Lead {
     pub radius: f64,
     #[serde(default)]
     pub length: f64,
+    #[serde(default, skip_serializing_if = "LeadKind::is_arc")]
+    pub kind: LeadKind,
 }
 
 impl Lead {
     pub fn validate(&self) -> Result<(), CamError> {
-        if !(self.radius.is_finite() && self.radius > 0.0) {
-            return Err(CamError::new("The lead radius must be more than zero."));
-        }
         if !(self.length.is_finite() && self.length >= 0.0) {
             return Err(CamError::new("The lead length must be zero or more."));
         }
-        Ok(())
+        match self.kind {
+            LeadKind::Arc if !(self.radius.is_finite() && self.radius > 0.0) => {
+                Err(CamError::new("The lead radius must be more than zero."))
+            }
+            LeadKind::Perpendicular | LeadKind::Straight if self.length <= 0.0 => Err(
+                CamError::new("A straight lead needs a linear distance of more than zero."),
+            ),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -513,6 +558,10 @@ pub fn contour_with_part(
     if let Some(l) = &op.lead {
         l.validate()?;
     }
+    if let Some(l) = &op.lead_out {
+        l.validate()?;
+    }
+    let entries = entry_outlines(op)?;
     if let Some(r) = &op.ramp {
         r.validate()?;
         if r.max_stepdown.is_some_and(|d| d > tool.flute_length + 1e-9) {
@@ -587,19 +636,22 @@ pub fn contour_with_part(
         } else {
             feed
         };
-        let mut remaining: Vec<Contour> = loops;
+        let mut remaining: Vec<(Contour, Option<[f64; 2]>)> = entry_loops(op, loops, &entries, d);
         while !remaining.is_empty() {
-            // The nearest outline next, started where it is nearest.
+            // The nearest outline next, started where it is nearest (or at
+            // its entry position).
             let (i, _) = remaining
                 .iter()
                 .enumerate()
-                .map(|(i, c)| (i, distance_to(c, at)))
+                .map(|(i, (c, _))| (i, distance_to(c, at)))
                 .fold(
                     (0, f64::INFINITY),
                     |best, x| if x.1 < best.1 { x } else { best },
                 );
-            let c = remaining.remove(i);
-            let c = if c.closed {
+            let (c, entry) = remaining.remove(i);
+            let c = if let Some(p) = entry {
+                c.started_near(p)
+            } else if c.closed {
                 c.started_near(at)
             } else if op.side == Side::On {
                 nearer_end_first(c, at)
@@ -608,8 +660,27 @@ pub fn contour_with_part(
                 // conventional): from its start.
                 c
             };
-            let (c, lead) = match op.lead {
-                Some(l) if c.closed && op.side != Side::On => {
+            let lead_out = op.lead_out.or(op.lead);
+            let (c, lead) = match (op.lead, lead_out) {
+                // At an entry position: there or refused, with the place.
+                (Some(l), Some(lo)) if c.closed && op.side != Side::On && entry.is_some() => {
+                    let step = (d * 0.05).clamp(0.005, 0.1);
+                    let (whole, _) = finishing_cut(op, &c, last, tool.diameter)?;
+                    let (lead_in, lead_out) =
+                        leads(&whole, &l, &lo, op.direction == Direction::Conventional);
+                    if let Some(q) = lead_in
+                        .samples(step)
+                        .into_iter()
+                        .chain(lead_out.samples(step))
+                        .find(|&q| !fits(q, 0.0))
+                    {
+                        return Err(
+                            CamError::new(ENTRY_LEAD_INTO_PART).placed_at([q[0], q[1], lead_in_z])
+                        );
+                    }
+                    (c, Some((lead_in, lead_out)))
+                }
+                (Some(l), Some(lo)) if c.closed && op.side != Side::On => {
                     // Where the tool is nearest, or else at the middle of the
                     // longest side where the leads fit (not into a corner).
                     let step = (d * 0.05).clamp(0.005, 0.1);
@@ -629,7 +700,7 @@ pub fn contour_with_part(
                         .find_map(|cand| {
                             let (whole, _) = finishing_cut(op, &cand, last, tool.diameter).ok()?;
                             let (lead_in, lead_out) =
-                                leads(&whole, &l, op.direction == Direction::Conventional);
+                                leads(&whole, &l, &lo, op.direction == Direction::Conventional);
                             (clear(&lead_in) && clear(&lead_out))
                                 .then_some((cand, lead_in, lead_out))
                         });
@@ -647,9 +718,13 @@ pub fn contour_with_part(
                 // part's side of the outline, or, cut outside, when they run
                 // into the part's bodies (mitcad#3079); refused at the first
                 // place where they do.
-                Some(l) if !c.closed && op.side != Side::On => {
-                    let (lead_in, lead_out) =
-                        leads(&Path::of(&c), &l, op.direction == Direction::Conventional);
+                (Some(l), Some(lo)) if !c.closed && op.side != Side::On => {
+                    let (lead_in, lead_out) = leads(
+                        &Path::of(&c),
+                        &l,
+                        &lo,
+                        op.direction == Direction::Conventional,
+                    );
                     let step = (d * 0.05).clamp(0.005, 0.1);
                     let outside = c.vertices.first().and_then(|v| open_side_near(op, v.pos()))
                         == Some(Side::Outside);
@@ -1150,10 +1225,11 @@ fn into_part(part: &[PartLevel], run: &Path, d: f64, z: f64) -> Option<[f64; 3]>
     })
 }
 
-/// The lead in (ending at the start of `cut`) and the lead out (starting
-/// at its end), on the side away from the part: the left of the travel
-/// for climb milling, the right for conventional.
-fn leads(cut: &Path, lead: &Lead, conventional: bool) -> (Path, Path) {
+/// The lead in (ending at the start of `cut`, of `lead`'s kind) and the
+/// lead out (starting at its end, of `out`'s kind), on the side away from
+/// the part: the left of the travel for climb milling, the right for
+/// conventional.
+fn leads(cut: &Path, lead: &Lead, out: &Lead, conventional: bool) -> (Path, Path) {
     let waste = |t: [f64; 2]| {
         if conventional {
             [t[1], -t[0]]
@@ -1161,29 +1237,159 @@ fn leads(cut: &Path, lead: &Lead, conventional: bool) -> (Path, Path) {
             [-t[1], t[0]]
         }
     };
-    let r = lead.radius;
+    // An arc turns about a center on the waste side; it runs
+    // counter-clockwise when the waste is on the left.
+    let ccw = !conventional;
     let start = cut.start().unwrap_or([0.0, 0.0]);
     let t = cut.tangent_at(0.0);
     let w = waste(t);
-    // The arc turns about a center on the waste side; it runs
-    // counter-clockwise when the waste is on the left.
-    let ccw = !conventional;
-    let c = [start[0] + r * w[0], start[1] + r * w[1]];
-    let a = [c[0] - r * t[0], c[1] - r * t[1]];
-    let p0 = [a[0] + lead.length * w[0], a[1] + lead.length * w[1]];
     let mut lead_in = Path::default();
-    lead_in.line(p0, a);
-    lead_in.arc(a, start, c, ccw);
+    match lead.kind {
+        LeadKind::Arc => {
+            let r = lead.radius;
+            let c = [start[0] + r * w[0], start[1] + r * w[1]];
+            let a = [c[0] - r * t[0], c[1] - r * t[1]];
+            let p0 = [a[0] + lead.length * w[0], a[1] + lead.length * w[1]];
+            lead_in.line(p0, a);
+            lead_in.arc(a, start, c, ccw);
+        }
+        LeadKind::Perpendicular => {
+            let p0 = [start[0] + lead.length * w[0], start[1] + lead.length * w[1]];
+            lead_in.line(p0, start);
+        }
+        LeadKind::Straight => {
+            let p0 = [start[0] - lead.length * t[0], start[1] - lead.length * t[1]];
+            lead_in.line(p0, start);
+        }
+    }
     let end = cut.end().unwrap_or(start);
     let te = cut.tangent_at(cut.length());
     let we = waste(te);
-    let ce = [end[0] + r * we[0], end[1] + r * we[1]];
-    let bq = [ce[0] + r * te[0], ce[1] + r * te[1]];
-    let p1 = [bq[0] + lead.length * we[0], bq[1] + lead.length * we[1]];
     let mut lead_out = Path::default();
-    lead_out.arc(end, bq, ce, ccw);
-    lead_out.line(bq, p1);
+    match out.kind {
+        LeadKind::Arc => {
+            let r = out.radius;
+            let ce = [end[0] + r * we[0], end[1] + r * we[1]];
+            let bq = [ce[0] + r * te[0], ce[1] + r * te[1]];
+            let p1 = [bq[0] + out.length * we[0], bq[1] + out.length * we[1]];
+            lead_out.arc(end, bq, ce, ccw);
+            lead_out.line(bq, p1);
+        }
+        LeadKind::Perpendicular => {
+            lead_out.line(
+                end,
+                [end[0] + out.length * we[0], end[1] + out.length * we[1]],
+            );
+        }
+        LeadKind::Straight => {
+            lead_out.line(
+                end,
+                [end[0] + out.length * te[0], end[1] + out.length * te[1]],
+            );
+        }
+    }
     (lead_in, lead_out)
+}
+
+/// The entry position of each outline of `op.contours` (LK5a): a point
+/// belongs to the outline it is nearest; points that are not used (by an
+/// open outline, or the tool on the line) are left out. Two on one
+/// outline are refused, at the second.
+fn entry_outlines(op: &ContourOp) -> Result<Vec<Option<[f64; 2]>>, CamError> {
+    let mut out = vec![None; op.contours.len()];
+    if op.side == Side::On {
+        return Ok(out);
+    }
+    for &p in &op.entry_points {
+        if !(p[0].is_finite() && p[1].is_finite()) {
+            return Err(CamError::new("An entry position is not a point."));
+        }
+        let Some(i) = nearest_outline(op, p) else {
+            continue;
+        };
+        if !op.contours[i].closed {
+            continue;
+        }
+        if out[i].is_some() {
+            return Err(CamError::new(TWO_ENTRIES).placed_at([p[0], p[1], op.depths.top]));
+        }
+        out[i] = Some(p);
+    }
+    Ok(out)
+}
+
+fn nearest_outline(op: &ContourOp, p: [f64; 2]) -> Option<usize> {
+    op.contours
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (i, c.distance_to(p)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
+}
+
+/// The entry positions (LK5a) that are not used, each with why, in words
+/// for the operation's messages: one nearest an open outline (it starts
+/// at its end), or any with the tool on the line.
+pub fn unused_entry_positions(op: &ContourOp) -> Vec<([f64; 2], &'static str)> {
+    op.entry_points
+        .iter()
+        .filter_map(|&p| {
+            if op.side == Side::On {
+                return Some((
+                    p,
+                    "Entry position not used: with the tool on the line the cut starts at an end \
+                     or where the tool is nearest.",
+                ));
+            }
+            let i = nearest_outline(op, p)?;
+            (!op.contours[i].closed).then_some((
+                p,
+                "Entry position not used: an open outline starts at its end.",
+            ))
+        })
+        .collect()
+}
+
+/// A pass's loops (tool center), each with the entry position of the
+/// outline it runs beside (LK5a): an outline's point goes to the nearest
+/// of the loops that run at `d` from that outline (a loop's own outline is
+/// the one most of its vertices are `d` from).
+fn entry_loops(
+    op: &ContourOp,
+    loops: Vec<Contour>,
+    entries: &[Option<[f64; 2]>],
+    d: f64,
+) -> Vec<(Contour, Option<[f64; 2]>)> {
+    let mut out: Vec<(Contour, Option<[f64; 2]>)> = loops.into_iter().map(|c| (c, None)).collect();
+    if entries.iter().all(Option::is_none) {
+        return out;
+    }
+    let own: Vec<Option<usize>> = out
+        .iter()
+        .map(|(c, _)| {
+            if !c.closed {
+                return None;
+            }
+            (0..op.contours.len()).max_by_key(|&i| {
+                c.vertices
+                    .iter()
+                    .filter(|v| (op.contours[i].distance_to(v.pos()) - d).abs() < 1e-3)
+                    .count()
+            })
+        })
+        .collect();
+    for (i, entry) in entries.iter().enumerate() {
+        let Some(p) = *entry else {
+            continue;
+        };
+        if let Some(k) = (0..out.len())
+            .filter(|&k| own[k] == Some(i))
+            .min_by(|&a, &b| out[a].0.distance_to(p).total_cmp(&out[b].0.distance_to(p)))
+        {
+            out[k].1 = Some(p);
+        }
+    }
+    out
 }
 
 /// Where the tool runs over the tabs along `cut`: `(from, to)` lengths,
@@ -1297,6 +1503,8 @@ mod tests {
             finishing_stepdowns: None,
             finish_at_final_depth: false,
             order_by_depth: false,
+            lead_out: None,
+            entry_points: Vec::new(),
         }
     }
 
@@ -1448,11 +1656,13 @@ mod tests {
                 o.lead = Some(Lead {
                     radius: 2.0,
                     length: 1.0,
+                    kind: LeadKind::Arc,
                 });
                 let loops = contour_loops(&o, &tool).unwrap();
                 let cut = Path::of(&loops[0].started_near([20.0, -10.0]));
                 let (lead_in, lead_out) = leads(
                     &cut,
+                    o.lead.as_ref().unwrap(),
                     o.lead.as_ref().unwrap(),
                     direction == Direction::Conventional,
                 );
@@ -1482,6 +1692,7 @@ mod tests {
         o.lead = Some(Lead {
             radius: 6.0,
             length: 0.0,
+            kind: LeadKind::Arc,
         });
         assert!(contour(&o, &tool).unwrap_err().message.contains("lead"));
     }
@@ -1712,6 +1923,8 @@ mod open_beside_tests {
             finishing_stepdowns: None,
             finish_at_final_depth: false,
             order_by_depth: false,
+            lead_out: None,
+            entry_points: Vec::new(),
         }
     }
 
@@ -1746,6 +1959,7 @@ mod open_beside_tests {
         o.lead = Some(Lead {
             radius: 5.0,
             length: 0.0,
+            kind: LeadKind::Arc,
         });
         let p = contour(&o, &Tool::flat_end_mill(1, 6.0)).unwrap();
         let cut: Vec<[f64; 3]> = p
@@ -1940,6 +2154,7 @@ mod open_beside_tests {
         o.lead = Some(Lead {
             radius: 5.0,
             length: 0.0,
+            kind: LeadKind::Arc,
         });
         let e = contour(&o, &tool).unwrap_err();
         assert!(e.message.contains("lead"), "{}", e.message);
@@ -1947,6 +2162,7 @@ mod open_beside_tests {
         o.lead = Some(Lead {
             radius: 1.0,
             length: 0.0,
+            kind: LeadKind::Arc,
         });
         let p = contour(&o, &tool).unwrap();
         let channel = [channel];
@@ -1963,7 +2179,12 @@ mod open_beside_tests {
                 .any(|m| matches!(m, Move::Arc { to, .. } if near([to[0], to[1]], [0.0, 3.0])))
         );
         let lp = contour_loops(&o, &tool).unwrap();
-        let (lead_in, lead_out) = leads(&Path::of(&lp[0]), o.lead.as_ref().unwrap(), false);
+        let (lead_in, lead_out) = leads(
+            &Path::of(&lp[0]),
+            o.lead.as_ref().unwrap(),
+            o.lead.as_ref().unwrap(),
+            false,
+        );
         let cut = Path::of(&lp[0]);
         let (ti, tc) = (lead_in.tangent_at(lead_in.length()), cut.tangent_at(0.0));
         assert!(near(ti, tc), "{ti:?} {tc:?}");
@@ -2000,3 +2221,7 @@ mod finishing_tests;
 // The leads and the extension against the part's bodies (mitcad#3079).
 #[cfg(test)]
 mod part_tests;
+
+// Entry Positions and the lead kinds (LK5a).
+#[cfg(test)]
+mod entry_tests;

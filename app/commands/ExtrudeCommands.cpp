@@ -52,6 +52,9 @@
     QT_TRANSLATE_NOOP("Choice", "Square to Sheet"),
     QT_TRANSLATE_NOOP("Choice", "Cutter's Walls"),
     QT_TRANSLATE_NOOP("Choice", "Square in Bends Only"),
+    // Taper Edges (mitcad#3910).
+    QT_TRANSLATE_NOOP("Choice", "All Edges"),
+    QT_TRANSLATE_NOOP("Choice", "Selected Edges"),
 };
 
 namespace mitcad::cmd {
@@ -155,8 +158,8 @@ const Choices kOffsetSides = {{QStringLiteral("outward"), QStringLiteral("Outwar
 // The distance, and its direction once there is one; shown while `shown`.
 QVector<InputDef> profileOffsetInputs(const std::function<bool(const CommandState&)>& shown) {
   return {valueInput(kProfileOffset, QObject::tr("Profile Offset"), ValueKind::Length, QStringLiteral("0 mm"))
-              .withTooltip(QObject::tr("Moves the profiles' boundaries in their sketch plane first; the sketch keeps "
-                                       "its curves"))
+              .withTooltip(QObject::tr("Moves the profile's boundaries in its plane first; a sketch keeps its "
+                                       "curves, a face its body"))
               .withStepMinimum(0.0)
               .withVisible(shown),
           choiceInput(kProfileOffsetSide, QObject::tr("Offset Direction"), kOffsetSides, QStringLiteral("outward"))
@@ -697,6 +700,185 @@ bool sideEditable(const QJsonObject& side, const CommandContext* context) {
   return type == kDistance || type == kThroughAll || type == kToNext;
 }
 
+// Taper Edges (mitcad#3910, GitHub mitcad/Mitcad#1349): beside each side's
+// Taper Angle, All Edges (every wall leans, as before) or Selected Edges:
+// sets of picked profile edges (curves of the profiles' sketch, or edges
+// of the extruded face; with Thin Extrude also the sketch curves or body
+// edges the walls follow, mitcad#4001), each set by the Taper Angle or by an Angle of its
+// own typed in its row, the other walls straight. Side 2 has its own with
+// Two Sides; a symmetric extrusion leans side 2 as side 1.
+const QString kTaperEdges = QStringLiteral("taper_edges");
+const QString kTaperSets = QStringLiteral("taper_sets");
+const QString kAllEdges = QStringLiteral("all");
+const QString kSelectedEdges = QStringLiteral("selected");
+const Choices kTaperEdgeChoices = {{QStringLiteral("all"), QStringLiteral("All Edges")},
+                                   {QStringLiteral("selected"), QStringLiteral("Selected Edges")}};
+
+// Whether the profiles have walls Taper Edges can lean: sketch profiles
+// (solid, or thin along their boundaries), a planar face (solid, or thin
+// around its boundary, mitcad#4001), or Thin Extrude's sketch curves or
+// body edges (mitcad#4001); not a solid of curves or edges, nor a wrap.
+bool taperEdgesApply(const CommandState& state) {
+  const Selection& profiles = state.items(QStringLiteral("profiles"));
+  if (profiles.isEmpty() || !state.items(QStringLiteral("wrap")).isEmpty()) {
+    return false;
+  }
+  const bool thin = state.choice(QStringLiteral("type")) == QStringLiteral("thin");
+  return std::none_of(profiles.begin(), profiles.end(), [thin](const SelectionItem& item) {
+    return !thin && (item.kind == SelectKind::Edge || item.kind == SelectKind::SketchCurve);
+  });
+}
+
+// Whether a pick may join a side's Taper Edges: a curve of the sketch of
+// the profiles or of the curves thin walls follow, or an edge of the body
+// of the extruded face or of the edges thin walls follow (mitcad#4001).
+bool taperEdgeTakes(const SelectionItem& item, const CommandState& state) {
+  const Selection& profiles = state.items(QStringLiteral("profiles"));
+  if (profiles.isEmpty()) {
+    return false;
+  }
+  const SelectionItem& first = profiles.first();
+  if (item.kind == SelectKind::SketchCurve) {
+    return (first.kind == SelectKind::Profile || first.kind == SelectKind::SketchCurve) && item.owner == first.owner;
+  }
+  return item.kind == SelectKind::Edge && (first.kind == SelectKind::Face || first.kind == SelectKind::Edge) &&
+         item.owner == first.owner;
+}
+
+// A side's Taper Edges choice and its sets of picked edges (mitcad#3910).
+QVector<InputDef> taperEdgeInputs(const QString& suffix, const QString& name,
+                                  const std::function<bool(const CommandState&)>& taperShown) {
+  const QString taper = QStringLiteral("taper") + suffix;
+  const QString choice = kTaperEdges + suffix;
+  // Shown with a Taper Angle, or while edges are selected.
+  const auto choiceShown = [taperShown, taper, choice](const CommandState& s) {
+    return taperShown(s) && taperEdgesApply(s) &&
+           (s.value(taper) != 0.0 || s.choice(choice) == kSelectedEdges);
+  };
+  const auto setsShown = [choiceShown, choice](const CommandState& s) {
+    return choiceShown(s) && s.choice(choice) == kSelectedEdges;
+  };
+  const QString taperLabel = name.isEmpty() ? QObject::tr("Taper Angle") : QObject::tr("Taper Angle %1").arg(name);
+  return {
+      choiceInput(choice, name.isEmpty() ? QObject::tr("Taper Edges") : QObject::tr("Taper Edges %1").arg(name),
+                  kTaperEdgeChoices, kAllEdges)
+          .withTooltip(QObject::tr("Lean every wall by the Taper Angle, or only the walls of the edges you select"))
+          .withBesidePrevious()
+          .withVisible(choiceShown),
+      listInput(kTaperSets + suffix,
+                name.isEmpty() ? QObject::tr("Tapered Edges") : QObject::tr("Tapered Edges %1").arg(name),
+                {selectionInput(QStringLiteral("edges"), QObject::tr("Edges"),
+                                SelectKind::SketchCurve | SelectKind::Edge, 1, 0)
+                     .withTooltip(QObject::tr("Sketch curves or body edges whose walls lean; click one to remove it"))
+                     .withPickRule(nullptr,
+                                   [](const SelectionItem& item, const CommandState& row) {
+                                     return taperEdgeTakes(item, row.whole());
+                                   })
+                     .withRefusedHint([](const SelectionItem&, const CommandState&) {
+                       return QObject::tr("Taper Edges takes curves of the profiles' sketch, or edges of the body "
+                                          "the profiles lie on.");
+                     }),
+                 valueInput(QStringLiteral("edge_taper"), QObject::tr("Angle"), ValueKind::Angle, QString())
+                     .withTooltip(QObject::tr("An angle of these edges' own; empty: the Taper Angle"))
+                     .withAuto([taperLabel](const CommandState&, const CommandContext&) { return taperLabel; })},
+                QObject::tr("Add Set"), QObject::tr("Set %1"))
+          .withVisible(setsShown),
+  };
+}
+
+// Each side's Taper Edges into the feature (mitcad#3910): the sets of a
+// side with Selected Edges, their own angles where typed; nothing for All
+// Edges.
+std::optional<Built> addTaperEdges(QJsonObject& def, const CommandState& state, const QString& direction) {
+  if (!taperEdgesApply(state)) {
+    return std::nullopt;
+  }
+  QJsonObject taperEdges;
+  for (const QString& suffix : {QString(), QStringLiteral("2")}) {
+    if ((!suffix.isEmpty() && direction != kTwoSides) || state.choice(kTaperEdges + suffix) != kSelectedEdges) {
+      continue;
+    }
+    const QString list = kTaperSets + suffix;
+    QJsonArray sets;
+    for (int i = 0; i < state.rows(list); ++i) {
+      const CommandState row = state.row(list, i);
+      const Selection& picks = row.items(QStringLiteral("edges"));
+      if (picks.isEmpty()) {
+        return Built::failure(QObject::tr("Select the edges whose walls lean, or set Taper Edges to All Edges."),
+                              CommandState::rowKey(list, i, QStringLiteral("edges")));
+      }
+      QJsonArray curves;
+      QJsonArray edges;
+      for (const SelectionItem& item : picks) {
+        (item.kind == SelectKind::SketchCurve ? curves : edges).append(item.name);
+      }
+      QJsonObject set;
+      if (!curves.isEmpty()) {
+        set.insert(QStringLiteral("curves"), curves);
+      }
+      if (!edges.isEmpty()) {
+        set.insert(QStringLiteral("edges"), edges);
+      }
+      const QString own = row.expression(QStringLiteral("edge_taper"));
+      if (!own.isEmpty()) {
+        set.insert(QStringLiteral("taper"), own);
+      }
+      sets.append(set);
+    }
+    taperEdges.insert(suffix.isEmpty() ? QStringLiteral("side1") : QStringLiteral("side2"), sets);
+  }
+  if (!taperEdges.isEmpty()) {
+    def.insert(kTaperEdges, taperEdges);
+  }
+  return std::nullopt;
+}
+
+// A stored extrusion's Taper Edges into the panel (mitcad#3910): each side
+// with sets Selected Edges, its rows their picks and own angles.
+void loadTaperEdges(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+  const QJsonObject taperEdges = feature.value(kTaperEdges).toObject();
+  const QJsonArray profiles = feature.value(QStringLiteral("profiles")).toArray();
+  // The sketch of the profiles or of the curves thin walls follow, the
+  // body of the face or of the edges thin walls follow (mitcad#4001).
+  const QJsonObject thin = feature.value(QStringLiteral("thin")).toObject();
+  const QJsonValue sketch =
+      profiles.isEmpty() ? thin.value(QStringLiteral("curves")).toObject().value(QStringLiteral("sketch"))
+                         : profiles.first().toObject().value(QStringLiteral("sketch"));
+  const QJsonValue body = feature.contains(QStringLiteral("profile_face"))
+                              ? feature.value(QStringLiteral("profile_face")).toObject().value(QStringLiteral("body"))
+                              : thin.value(QStringLiteral("edges")).toObject().value(QStringLiteral("body"));
+  for (const QString& suffix : {QString(), QStringLiteral("2")}) {
+    const QString side = suffix.isEmpty() ? QStringLiteral("side1") : QStringLiteral("side2");
+    if (!taperEdges.contains(side)) {
+      continue;
+    }
+    const QJsonArray sets = taperEdges.value(side).toArray();
+    const QString list = kTaperSets + suffix;
+    state.setChoice(kTaperEdges + suffix, kSelectedEdges);
+    state.setRows(list, std::max(1, static_cast<int>(sets.size())));
+    for (int i = 0; i < static_cast<int>(sets.size()); ++i) {
+      const QJsonObject set = sets[i].toObject();
+      Selection items;
+      if (set.contains(QStringLiteral("curves"))) {
+        if (const auto curves =
+                pathItems(QJsonObject{{QStringLiteral("sketch"), sketch},
+                                      {QStringLiteral("curves"), set.value(QStringLiteral("curves"))}},
+                          context)) {
+          items += *curves;
+        }
+      }
+      if (const auto edges = wallEdgeItems(
+              QJsonObject{{QStringLiteral("body"), body}, {QStringLiteral("edges"), set.value(QStringLiteral("edges"))}},
+              context)) {
+        items += *edges;
+      }
+      state.setItems(CommandState::rowKey(list, i, QStringLiteral("edges")), items);
+      loadValue(state, CommandState::rowKey(list, i, QStringLiteral("edge_taper")), set.value(QStringLiteral("taper")),
+                feature, context);
+    }
+  }
+}
+
 QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const CommandState&)> shown,
                              const QString& name) {
   const QString extent = QStringLiteral("extent") + suffix;
@@ -771,6 +953,8 @@ QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const Com
                            ValueKind::Angle, QStringLiteral("0 deg"))
                     .withTooltip(QObject::tr("Positive widens the profile away from the start"))
                     .withVisible(taperShown));
+  // Taper Edges beside it, and the sets of edges it leans (mitcad#3910).
+  inputs += taperEdgeInputs(suffix, name, taperShown);
   return inputs;
 }
 
@@ -1037,10 +1221,11 @@ CommandDef extrudeCommand(const CommandContext& context) {
                         .withVisible(choiceIs(QStringLiteral("direction"), kOneSide)));
   def.inputs += sideInputs(QStringLiteral("2"), twoSides, QStringLiteral("2"));
   // The profiles offset in their plane (mitcad#3211): a solid of sketch
-  // profiles only, not thin walls, a wrapped extrusion or a face's; nor
-  // profiles on a curved face, while they hold none (mitcad#3593).
+  // profiles or of a planar body face (mitcad#3903), not thin walls or a
+  // wrapped extrusion; nor profiles on a curved face, while they hold none
+  // (mitcad#3593).
   def.inputs += profileOffsetInputs([thin](const CommandState& s) {
-    return !thin(s) && !hasProfileFace(s) && s.items(QStringLiteral("wrap")).isEmpty() &&
+    return !thin(s) && s.items(QStringLiteral("wrap")).isEmpty() &&
            (!curvedProfile(s) || s.value(kProfileOffset) != 0.0);
   });
   def.inputs.append(choiceInput(QStringLiteral("wall"), QObject::tr("Wall Location"), kWalls,
@@ -1464,9 +1649,15 @@ CommandDef extrudeCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("wrap"), wrap.first().reference());
     }
     // The profiles offset in their plane (mitcad#3211), a solid of sketch
-    // profiles only.
-    if (!thinType && face == nullptr && !wrapped && curves.isEmpty()) {
+    // profiles or of a planar body face (mitcad#3903).
+    if (!thinType && !wrapped && curves.isEmpty()) {
       if (auto refused = addProfileOffset(result.def, state)) {
+        return *refused;
+      }
+    }
+    // Taper Edges (mitcad#3910): the walls of picked edges only.
+    if (!wrapped) {
+      if (auto refused = addTaperEdges(result.def, state, direction)) {
         return *refused;
       }
     }
@@ -1577,6 +1768,8 @@ CommandDef extrudeCommand(const CommandContext& context) {
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
     // The profile offset (mitcad#3211).
     loadProfileOffset(feature, state, context);
+    // Taper Edges (mitcad#3910).
+    loadTaperEdges(feature, state, context);
     const SelectionItem wrap = itemOf(feature.value(QStringLiteral("wrap")), context);
     if (wrap.isValid()) {
       state.setItems(QStringLiteral("wrap"), {wrap});
@@ -1740,8 +1933,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
                            : hasProfileEdges(state) ? QStringLiteral(", along edges")
                                                     : QString();
     const bool thinType = state.choice(QStringLiteral("type")) == QStringLiteral("thin");
-    const QString offset =
-        thinType || hasProfileFace(state) || !wrap.isEmpty() ? QString() : profileOffsetText(state);
+    const QString offset = thinType || !wrap.isEmpty() ? QString() : profileOffsetText(state);
     return QStringLiteral("Added %1extrude (%2), distance %3%4%5%6")
         .arg(thinType ? QStringLiteral("thin ") : QString(),
              label(kOperations, state.choice(QStringLiteral("operation"))), extent, wrapped, ofFace, offset);

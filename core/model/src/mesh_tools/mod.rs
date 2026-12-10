@@ -28,7 +28,10 @@
 //! - [`check`] (mitcad#2515): where a mesh is open or crosses itself, for
 //!   the tools that need a closed mesh to refuse it with the places;
 //! - [`merged`] (mitcad#2515): meshes put together into one; Combine's
-//!   booleans themselves are the kernel's, on faceted solids.
+//!   booleans themselves are the kernel's, on faceted solids;
+//! - [`print_regions`] (mitcad#3837): areas picked by height bands, angle
+//!   growths, lassos and brushes for multicolour printing, or split into
+//!   closed pieces at flat borders.
 //!
 //! The features (`features/mesh_tools.rs`) make new mesh and surface bodies
 //! of their results; the mesh they start from stays as it was.
@@ -49,6 +52,9 @@ pub mod offset;
 pub(crate) mod offset_field;
 pub mod plane_cut;
 pub mod smooth;
+// Print Regions: areas painted for multicolour printing or split into
+// closed pieces (mitcad#3837).
+pub mod print_regions;
 
 #[cfg(test)]
 mod shape_tests;

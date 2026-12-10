@@ -36,6 +36,16 @@ hollow running into a small notch in a 1 mm spline plate's top edge
   The chamfer at the notch is the plate's chamfer less the notch since port
   patch 3426, and S9605's refusal is traced
   ([below](#the-other-stress-items-of-the-plate-mitcad3443)).
+- **3739** (mitcad#3739) fixes the top loop's rounding and chamfer with the
+  notch at the closing point (S0535, S5996, S7772, S7922): the seam and the
+  notch wall's edge, within the tolerance of each other, are one boundary;
+  the walked piece is carried over the sliver to the wall's edge, and the
+  join over the notch walks across the seam on a periodic copy of the side
+  ([below](#3739-the-seam-and-the-notchs-edge-as-one-boundary)). S8631 (the
+  hollow's top loop) is traced, not solved: its rounding fails with the
+  notch away from the seam too, and the carried end's corner needs more
+  below a rounding of 0.1
+  ([below](#s8631-and-the-carried-ends-corner-traced-mitcad4037)).
 
 ## The case
 
@@ -508,7 +518,189 @@ of its own between them; the end's corner and the join over the notch
 then see the same end as with the notch 1.5 away, the seam inside the
 first piece's last section. S8631's loop (the hollow's top, the 0.0001
 edge from the closing point to the notch) has the same end; its refusal
-names the same failed walk (not rebuilt in this round).
+names the same failed walk (not rebuilt in this round). Done by port patch
+3739 for the rounding and the chamfer
+([below](#3739-the-seam-and-the-notchs-edge-as-one-boundary)).
+
+## 3739: the seam and the notch's edge as one boundary
+
+### 3739-chfi3d-seam-and-notch-edge-as-one-boundary-at-a-pieces-end
+
+Built in the OCCT lab on the dev chain (the plate of lab case
+`3433-rim-sliver-between-seam-and-notch`, `mitcadblend`/`mitcadchamf` of
+every top edge, the walk traced with `MITCAD_TRACE_FILLET_WALK`; lab case
+`3739-seam-and-notch-edge-one-boundary`), with the notch 2e-5 and 1e-4
+from the closing point (its centre 0.24002 and 0.2401 from it):
+
+1. **The walk's end.** The first piece's walk ends on the side's seam at
+   (500, 0, 0.72) for the rounding (0.8 for the chamfer), 3.9e-5 (2.0e-4)
+   along the spine short of its end; the notch wall's vertical edge at the
+   spine's end vertex lies 2e-5 (1e-4) from that point, within the 3d
+   tolerance (1e-4; the spine's tolerance is 3.75e-5). Now that piece is
+   carried on to the wall's edge without a walk of its own: its surface
+   and its contacts are B-splines whose end spans' polynomials are carried
+   on past their ends, their parameters kept (a Bezier subdivision outside
+   the span), up to where the contact on the side, moved by the side's
+   period past the seam, meets the edge (the point found on the edge to
+   1e-11 or better). Its end there takes the transition a walk's end on
+   that edge has (the edge's orientation in the face), and the piece is
+   split back eight widths into an end piece on the same surface carrying
+   the crossing of the seam, as port patch 3304 splits a walk across a
+   periodic seam; its points on the seam take the seam's distance from the
+   edge as their tolerance. The walk at the seam's split, with the notch
+   away, has on both sides of the seam the same transition, each on its own
+   use of the seam: so do these points. Splitting back four widths, as 3304
+   does, left the join below no start inside the end piece.
+2. **The join over the notch** (port patch 2970). With the end carried it
+   was refused by 3573's rule for ends carried across a seam (the notch's
+   own blend must lie under the joined one, `contactUnder`): such an end is
+   the end with the notch away, where the join drops the notch's blend
+   (the right result, the plate's dressup less the notch), so the rule
+   skips it. The join's walk starts four radii before the end, before the
+   seam, and the side's surface stops at its seam (closed, not periodic):
+   it now walks on a periodic copy of the side. A clamped closed B-spline
+   is a periodic one with its closing knot at the multiplicity of its
+   degree (each span's basis takes the degree's number of knots on each
+   side, the same on both), checked at 201 samples to 1e-7. Started in the
+   side's own period, the walk runs on across the seam; started a period
+   off (u = -0.001), it dragged at its first step. Its stretch off the side
+   (over the notch) was found by 2000 samples over the 1050 mm the walk
+   runs on round the loop, half a millimetre apart, wider than the notch
+   (0.48): found or not by where the walk started. It is now sampled in
+   steps of a twentieth of the blend's size from the start past both ends.
+   The joined piece from the start to the notch's wall crosses the seam
+   2e-5 (1e-4) before its end on the wall's edge: it carries that crossing
+   at its end, the seam cut at its end point, which takes the seam within
+   its tolerance (one vertex for the seam and the wall's edge); a piece of
+   its own between them, shorter than the tolerance, gave closed edges of
+   9e-6 at single vertices, and a junction of two surfaces at the crossing
+   lay along the wall's cut (the wall there is nearly the section's plane),
+   a self-intersecting wire. The pieces past the notch have their contact
+   moved into the side's period. A chamfer's guide (the spine, the notch
+   line, the other end's spine) took the other end's piece round the whole
+   loop, 49 samples 43 mm apart, and its walk dragged 5.7 past the notch:
+   it is taken forty sizes along at most.
+3. **Results** (in boxes 6, 2 and 1 across about the notch, from z = 0.55
+   up, above the notch's floor):
+
+   | Item | Before | After |
+   |---|---|---|
+   | rounding 0.28, notch 2e-5 (S0535) | the walk drags, path failed | one valid solid; 7.702894, 0.823296, 0.173783 mm3, the plate's rounding less the notch (at 1e-4) the same |
+   | rounding 0.28, notch 1e-4 (S5996) | the walk drags, path failed | one valid solid (its box commons fail, below) |
+   | chamfer 0.4 x 0.2, notch 2e-5 (S7922) | the walk drags | one valid solid; 7.568013, 0.782528, 0.156373 mm3, the plate's chamfer less the notch (at 1e-4) the same to 1e-6 |
+   | chamfer 0.4 x 0.2, notch 1e-4 (S7772) | the walk drags | one valid solid (its box commons fail) |
+
+   The booleans of these bodies with a box fail at random where the
+   notch's floor meets the seam, and lower down at any height for some:
+   the notched plate itself has the notch floor's vertex 1e-4 (2e-5) from
+   the seam with a tolerance of 0.0019 (`bopcheck`: V/E), which every
+   dressup keeps. The plate's dressup less the notch at the 2e-5 place
+   gave nothing for the rounding and a chamfer 0.0127 mm3 large in the
+   6 mm box, an 8e-5 shift of the notch moving it by some 1e-6.
+4. **S8631** (the plate hollowed 0.2 inward, the top removed, the notch at
+   1e-4, the hollow's top outer loop rounded 0.1): the walk is carried to
+   the wall's edge as above, but the join over the notch does not apply
+   (the notch cuts through the wall, the wall's top is not one face over
+   it), and the corner at the notch's vertex then gives an invalid solid
+   (the outer side and the notch's wall not closed). MitCad refuses it as
+   before (geometry/src/dressup.cpp checks the result; its message now
+   names the invalid result, not the failed walk). Not traced further; the
+   first suspect is the corner at the end vertex with the notch edge's own
+   stripe, which reads the end piece's contact on the side in the side's
+   period past the seam (u < 0 before the crossing) on the side's own
+   surface, closed but not periodic, where the join above needed the
+   periodic copy. (With the notch 1.5 away, the same hollow, built the
+   same way in DRAW, was not done: no reference there.)
+5. **Beside port patch 3816** (taken in on dev's chain after this patch was
+   first made): patch 3816 carries the crossing of a seam into the join's
+   pieces too (ChFi3d_CarrySeamCrossing), for faces periodic across their
+   seam only; on the plate's side, closed but not periodic, it gives up,
+   and with it the join. Where an end was carried onto the end edge here,
+   this patch's own carry (step 2) does it and patch 3816's is left out.
+   Patch 3816's rule that only analytic carried ends of a rounding keep
+   patch 3573's check needs nothing more: a carried end of this patch is a
+   B-spline piece; for a chamfer the carried ends of this patch are left
+   out of that check as before.
+
+Of the lab's shared set: see opencascade-patch-tests.md, section 3739.
+
+## S8631 and the carried end's corner, traced (mitcad#4037)
+
+Traced in the OCCT lab on dev's chain with patch 3739 (lab case
+`4037-notched-plate-rim-rounded-at-the-closing-point`; the walk and the
+corners traced with `MITCAD_TRACE_FILLET_WALK` and temporary traces, not
+kept). The hollow was built two ways: by the offset as in lab case
+`3739-seam-and-notch-edge-one-boundary` (`offsetparameter 1e-7 p i`, the
+notch 1e-4 from the closing point; with the notch 1.5, 3, 20 or 200 from
+it that offset fails, so it gives no reference), and by hand as in lab
+case `3443-notched-spline-plate-hollowed-beside-its-seam` (the notched
+plate less the outline offset 0.2 inward from z = 0.2 up, less a cylinder
+of 0.44 about the notch's axis from z = 0.3 up), which builds with the
+notch anywhere. The hollow's rim is 0.2 wide; at the notch it wraps round
+it (the notch's top arc of 0.24 outside, the cavity's arc of 0.44 inside).
+
+1. **S8631's own rounding is not a seam case.** The item rounds the rim's
+   outer chain (the long outline edge and the 1e-4 sliver from the seam to
+   the notch) and its inner edge, 0.1 each: the two roundings take the
+   whole 0.2 of the rim (a full round). The rounding fails the same way
+   (the outer chain's contour, "the rounding stops part of the way") with
+   the notch 1e-4, 3 and 20 mm from the closing point, by the offset and by
+   hand. Each chain alone builds at the closing point (the outer chain one
+   valid solid since patch 3739), and the hollow without a notch rounded
+   0.1 on both loops is one valid solid. First wrong point: the inner
+   stripe's ends at the cavity's arc are run on past the spine along its
+   guide until its contact on the rim's top meets the notch's top arc (at
+   0.09: both ends at (499.8394, 0.4372, 1)), across the outer stripe's
+   contact; the outer stripe is then walked again in short pieces near
+   both ends of the notch (w 0.33 to 0.67 and 1.0 to 2.07 at the far end,
+   2103.05 to 2103.73 at the near end) and those walks drag at their first
+   step. At 0.09 (a strip of the top left between the two) the same pair
+   builds with the notch 3 or 20 mm away; at 0.1, where the two contacts
+   are one line along the rim but part round the notch, it fails
+   everywhere, and at 0.12 (the roundings overlapping) both contours fail.
+   What is needed: a top face consumed by two roundings along its length
+   whose contacts part at its ends (round a notch), the face surviving
+   only there. That is not done by any port patch; mitcad#4043 carries it.
+2. **The carried end's corner when the blend is narrower than the notch's
+   reach (patch 3739).** On the plate itself (no hollow), the top outline
+   chain rounded 0.05, 0.08 and 0.09 fails at the notch's near vertex at
+   the closing point (a failed corner, no message), while 0.1 to 0.28 build;
+   with the notch 3 mm away every radius builds. Patch 3739 carries the
+   walk over the seam to the notch wall's edge; the contact on the top is
+   then left inside the top, 0.0175 (0.09) to 0.0218 (0.1) short of the
+   notch's top arc, which the line of the contact meets only past the
+   wall's edge (with the notch away the walk runs that contact on to the
+   arc: the piece ends at w 2104.1018, past the spine's end 2104.07005).
+   With one contact off its edge, ChFi3d_Builder::PerformIntersectionAtEnd
+   hands the corner to PerformMoreThreeCorner, whose plate filling
+   (GeomPlate's Perform) throws Standard_NoSuchObject below 0.1 and
+   happens to build from 0.1 up. Tried in the lab, not kept: the carry
+   running the top's contact on over its own polynomial to the notch's top
+   arc (Geom2dAPI_InterCurveCurve of the carried contact and the arc's
+   curve on the top; at 0.09 it meets it at (499.908765, 0.007895, 1), the
+   point the regular walk reaches): the corner is then the one-face corner
+   on the notch's wall, as with the notch away, but the solid is invalid at
+   0.09 and at 0.1 (the side face's and the notch wall's wires not closed,
+   bopcheck V/V and V/E): the corner's cut across the side, whose end
+   piece carries the seam's crossing (its contact past the seam in the
+   side's other period on a surface closed but not periodic), does not join
+   the side's boundary. That is the corner the hollowed rim's outer loop
+   meets too (the S8631 entry of the section above). What is needed: the
+   one-face corner at an end carried across a seam, on a periodic copy of
+   the face as the join over the notch does. mitcad#4044 carries it.
+
+The five items' stress rerun with dev's mitcad-cli and
+`tools/occt-port-proof.py 3739` need a MitCad build; they are left to the
+orchestrator's runs (the lab's results for S0535, S5996, S7772 and S7922,
+one valid solid each, are those of section 3739 above). mitcad#4077 holds
+them: the rerun is the stress corpus' run of the five items (S0535, S5996,
+S7772, S7922, S8631, two jobs) with a mitcad-cli built from dev, the proof
+`python3 -I tools/occt-port-proof.py 3739` (its ctest geometry.port.3739,
+two test functions, both registered by the port tests' glob). Expected:
+the four plate items build; S8631 builds or fails only on mitcad#4043 (the
+rim's full round of 0.1 ending round the notch) or mitcad#4044 (the
+carried end's corner below 0.1); an item failing otherwise gets a ticket
+of its own.
 
 ## Tests
 
@@ -536,3 +728,9 @@ names the same failed walk (not rebuilt in this round).
   at S0705's place, drafted 3 degrees, and at S8631's, undrafted: one body
   each, and in a box at the outline's far end the same walls as the plate
   without the notch, drafted alike, shelled the same way.
+- geometry.port.3739
+  (geometry/tests/port/p3739-notched-plate-top-loop-at-the-closing-point.cpp,
+  OCCT alone): the plate's top loop rounded 0.28 and chamfered 0.4 across,
+  0.2 down with the notch 2e-5 and 1e-4 from the closing point: one valid
+  solid each, and in boxes about the notch above its floor the plate's
+  dressup less the notch (at the 1e-4 place) to 1e-5.

@@ -13,7 +13,7 @@ class QHBoxLayout;
 class QLabel;
 class QListWidget;
 class QPropertyAnimation;
-class QStackedWidget;
+class QStackedLayout;
 class QTimer;
 class QVBoxLayout;
 
@@ -69,7 +69,7 @@ private:
   QListWidget* m_list = nullptr;
   QVBoxLayout* m_listColumn = nullptr;
   QWidget* m_search = nullptr;
-  QStackedWidget* m_pages = nullptr;
+  QStackedLayout* m_pages = nullptr;
   QLabel* m_savedNote = nullptr;
   QHBoxLayout* m_footer = nullptr;
   QGraphicsOpacityEffect* m_savedOpacity = nullptr;

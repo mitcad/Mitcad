@@ -54,6 +54,12 @@ as it was: there the faces round the edge may vanish within the offset,
 and a lofted neck exactly twice the offset thick then gave a shell of no
 volume round the neck instead of no result.
 
+IntTools_FaceFace: when both offset faces have seams, a coarse
+surface/surface walk can end short of the seam crossing. On arm64 macOS at
+wall 10 one end stopped about 0.038 away from the other, while the seam
+gap was about 8.5e-6. A smaller maximum UV step for this pair reaches the
+seam without changing tolerances or the walk for other face pairs.
+
 The band's outward offset is now one closed valid shell of four faces at
 the walls 10, 30, 77 and 90 (also with the complete intersection), every
 face at the wall's distance from the body's faces; the inward offsets of
@@ -438,3 +444,34 @@ index 6b9de72c..24e62783 100644
  
    Standard_EXPORT static void ExtentFace(
      const TopoDS_Face&                                                        F,
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+@@ -482,4 +482,25 @@
+   {
+-    const double UVMaxStep  = IntPatch_Intersection::DefineUVMaxStep(myHS1, dom1, myHS2, dom2);
+-    double       Deflection = 0.1;
++    double UVMaxStep = IntPatch_Intersection::DefineUVMaxStep(myHS1, dom1, myHS2, dom2);
++    // (mitcad#3879) When two seamed offsets meet, their intersection can
++    // reach one seam just before the other. A coarse walk can stop short
++    // of both seam crossings, leaving no vertex for the closed section.
++    // Sample this pair more finely; keep the intersection tolerances.
++    if (aType1 == GeomAbs_OffsetSurface && aType2 == GeomAbs_OffsetSurface)
++    {
++      const auto hasSeam = [](const TopoDS_Face& theFace) {
++        for (TopExp_Explorer anEdge(theFace, TopAbs_EDGE); anEdge.More(); anEdge.Next())
++        {
++          if (BRep_Tool::IsClosed(TopoDS::Edge(anEdge.Current()), theFace))
++          {
++            return true;
++          }
++        }
++        return false;
++      };
++      if (hasSeam(myFace1) && hasSeam(myFace2))
++      {
++        UVMaxStep *= 0.25;
++      }
++    }
++    double Deflection = 0.1;
+     if (aType1 == GeomAbs_BSplineSurface && aType2 == GeomAbs_BSplineSurface)

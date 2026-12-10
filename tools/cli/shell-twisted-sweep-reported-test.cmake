@@ -65,4 +65,4 @@ execute_process(COMMAND "${CLI}" run "${SCRIPTS}/shell_twisted_sweep_reported.js
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "shell_twisted_sweep_reported failed (${status}):\n${out}${err}")
 endif()
-message(STATUS "ok   the reported cup shells 2 mm inside, Sharp, with its top open")
+message(STATUS "ok   the reported cup shells 2 and 1 mm inside, Sharp, with its top open")

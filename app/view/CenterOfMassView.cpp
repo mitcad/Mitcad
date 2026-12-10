@@ -10,7 +10,7 @@
 
 #include <QImage>
 #include <QPointF>
-#include <QToolTip>
+#include <QRectF>
 #include <QtLogging>
 
 #include <AIS_InteractiveContext.hxx>
@@ -28,6 +28,7 @@
 
 #include "../OcctViewer.hpp"
 #include "CenterOfMass.hpp"
+#include "ViewToolTip.hpp"
 
 namespace mitcad {
 namespace {
@@ -118,7 +119,10 @@ bool OcctViewer::centerOfMassToolTip(const QPoint& at, const QPoint& global) {
   if (std::hypot(marker.x() - at.x(), marker.y() - at.y()) > reach) {
     return false;
   }
-  QToolTip::showText(global, m_centerOfMassTip, this);
+  // Closed once the pointer leaves the marker, never in the way of a click
+  // (mitcad#4105).
+  const QRectF area(marker.x() - reach, marker.y() - reach, 2.0 * reach, 2.0 * reach);
+  showViewToolTip(global, m_centerOfMassTip, this, area.toAlignedRect());
   return true;
 }
 
