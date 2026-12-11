@@ -345,4 +345,97 @@ Verifique o nome do ficheiro.</translation>
             <translation>%1: Nome inválido</translation>
         </message>
     </context>
+    <context>
+        <name>MAC_APPLICATION_MENU</name>
+        <message>
+            <source>About %1</source>
+            <translation>Sobre o %1</translation>
+        </message>
+        <message>
+            <source>Hide %1</source>
+            <translation>Ocultar %1</translation>
+        </message>
+        <message>
+            <source>Hide Others</source>
+            <translation>Ocultar Outros</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>Preferências…</translation>
+        </message>
+        <message>
+            <source>Quit %1</source>
+            <translation>Encerrar %1</translation>
+        </message>
+        <message>
+            <source>Services</source>
+            <translation>Serviços</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>Mostrar Tudo</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaMenuItem</name>
+        <message>
+            <source>About</source>
+            <translation>Sobre</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>Sobre o Qt</translation>
+        </message>
+        <message>
+            <source>Config</source>
+            <translation>Configuração</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Copiar</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>Cortar</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>Sair</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>Opções</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Colar</translation>
+        </message>
+        <message>
+            <source>Preference</source>
+            <translation>Preferência</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Sair</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>Selecionar tudo</translation>
+        </message>
+        <message>
+            <source>Setting</source>
+            <translation>Definição</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Instalação</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaTheme</name>
+        <message>
+            <source>Don't Save</source>
+            <translation>Não guardar</translation>
+        </message>
+    </context>
 </TS>

@@ -13,6 +13,7 @@ add_test(NAME geometry.fillet_web_pocket_cusps COMMAND test_geometry_fillet_t_z 
 set_tests_properties(geometry.fillet_web_pocket_cusps PROPERTIES TIMEOUT 900)
 if(APPLE)
   # This is a geometry correctness check. The optimized arm64 build can
-  # spend over 890 CPU seconds on these cases even with little contention.
-  set_tests_properties(geometry.fillet_web_pocket_cusps PROPERTIES TIMEOUT 1200)
+  # take over 900 CPU seconds, and the full suite can spend 1,200 seconds
+  # of wall time while still using the CPU for most of the test.
+  set_tests_properties(geometry.fillet_web_pocket_cusps PROPERTIES TIMEOUT 1800)
 endif()

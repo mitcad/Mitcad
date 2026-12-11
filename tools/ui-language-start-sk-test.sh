@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/translations/languages.txt app/translations/mitcad_sk.ts
+# check-all sources: app/translations/languages.txt app/translations/mitcad_sk.ts app/translations/qt_dialogs_sk.ts
 # check-all sources: cmake/Translations.cmake tools/translations app/framework/Language.cpp
 # check-all sources: app/framework/TestDriverWalk.cpp app/framework/Ribbon.cpp
 # check-all sources: app/files/MainWindowFiles.cpp app/framework/Dialogs.cpp

@@ -10,7 +10,7 @@
 # every feature a preview evaluates slowed to 1 s: Extrude1 of a cube
 # edited, its distance arrow dragged up; the busy mark beside OK and Cancel
 # shows and then hides, the message line stays hidden, and every busy line
-# from the edit's first preview on gives the panel the same size and needed
+# during the drag gives the panel the same size and needed
 # height ("Panel Extrude busy ..., panel WxH, needs H").
 # Usage: tools/ui-macos-panel-busy-mark-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
@@ -40,11 +40,11 @@ for layout in docked floating; do
   ui_expect_log '^Panel Extrude busy mark hidden after ' "$layout: and hidden once it has ended"
   ui_expect_log 'TestDriver: done' "$layout: a preview being computed resizes nothing"
   ui_expect_no_log 'TestDriver: FAIL' "$layout: no failed driver assertion"
-  # The busy lines from the end of the edit's first preview to the panel's
-  # end (Esc); BSD sed and awk.
-  lines=$(awk '/^Panel Extrude busy (mark hidden|ended) after / { on = 1 }
-               on && /^Command Extrude cancelled/ { exit }
-               on && /^Panel Extrude busy/ { print }' "$UI_LOG_FILE")
+  # The floating panel may finish its initial placement after the edit's
+  # cached preview ends. Compare every busy line caused by the drag.
+  lines=$(awk '/^TestDriver: line [0-9]+: drag-from / { dragging = 1 }
+               dragging && /^Command Extrude cancelled/ { exit }
+               dragging && /^Panel Extrude busy/ { print }' "$UI_LOG_FILE")
   if ! printf '%s\n' "$lines" | grep -q '^Panel Extrude busy mark shown after '; then
     ui_fail "$layout: the busy mark did not show during the drag"
     continue

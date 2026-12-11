@@ -2309,6 +2309,7 @@ protected:
     cancelSlowClick();
     const QPoint at = event->position().toPoint();
     m_partPress = false;
+    m_pressedBinding = QPersistentModelIndex();
     // A right click on a selection set's row keeps the selection
     // (mitcad#2192): its menu's Add Selection and Replace with Selection
     // take it; selecting the row would select the set's members instead.
@@ -2407,6 +2408,16 @@ protected:
     if (m_partPress) {
       if (event->button() == Qt::LeftButton) {
         m_partPress = false;
+        const QPersistentModelIndex pressed = std::exchange(m_pressedBinding, QPersistentModelIndex());
+        const QPoint at = event->position().toPoint();
+        if (QTreeWidgetItem* item = itemFromIndex(pressed); item != nullptr && item == itemAt(at)) {
+          const QRect badge = partsOf(item).fx;
+          if (badge.contains(at)) {
+            const BrowserNode node = m_panel.nodeOf(item);
+            qDebug().noquote() << QStringLiteral("Browser fx click %1").arg(node.path);
+            emit m_panel.bindingsRequested(node, globalRect(badge), true);
+          }
+        }
       }
       event->accept();
       return;
@@ -2866,10 +2877,10 @@ private:
       }
       return true;
     }
-    // The fx badge pins the row's bindings card (mitcad#862).
+    // Pin on release so the new popup does not receive the tail of the
+    // badge click, which is outside the popup.
     if (!parts.fx.isEmpty() && parts.fx.contains(at)) {
-      qDebug().noquote() << QStringLiteral("Browser fx click %1").arg(node.path);
-      emit m_panel.bindingsRequested(node, globalRect(parts.fx), true);
+      m_pressedBinding = indexFromItem(item, kName);
       return true;
     }
     // A configurable component's gear opens its options' card (mitcad#2778);
@@ -2914,6 +2925,7 @@ private:
   // A press (or double-click) consumed by a light bulb or radio button: its
   // moves and release are consumed too (mitcad#344).
   bool m_partPress = false;
+  QPersistentModelIndex m_pressedBinding;
   // A slow second click (mitcad#177): the press that may be one, where it
   // was, and the row it renames when the timer fires.
   bool m_renamePress = false;

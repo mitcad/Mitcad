@@ -352,4 +352,97 @@ Cinntigh go bhfuil ainm an chomhaid ceart.</translation>
             <translation>Níl a leithéid de chomhad ná de chomhadlann ann</translation>
         </message>
     </context>
+    <context>
+        <name>MAC_APPLICATION_MENU</name>
+        <message>
+            <source>About %1</source>
+            <translation>Maidir le %1</translation>
+        </message>
+        <message>
+            <source>Hide %1</source>
+            <translation>Folaigh %1</translation>
+        </message>
+        <message>
+            <source>Hide Others</source>
+            <translation>Folaigh na cinn eile</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>Sainroghanna…</translation>
+        </message>
+        <message>
+            <source>Quit %1</source>
+            <translation>Scoir %1</translation>
+        </message>
+        <message>
+            <source>Services</source>
+            <translation>Seirbhísí</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>Taispeáin gach ceann</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaMenuItem</name>
+        <message>
+            <source>About</source>
+            <translation>Maidir le</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>Maidir le Qt</translation>
+        </message>
+        <message>
+            <source>Config</source>
+            <translation>Cumraíocht</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Cóipeáil</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>Gearr</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>Scoir</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>Roghanna</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Greamaigh</translation>
+        </message>
+        <message>
+            <source>Preference</source>
+            <translation>Sainrogha</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Scoir</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>Roghnaigh gach ceann</translation>
+        </message>
+        <message>
+            <source>Setting</source>
+            <translation>Socrú</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Suiteáil</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaTheme</name>
+        <message>
+            <source>Don't Save</source>
+            <translation>Ná sábháil</translation>
+        </message>
+    </context>
 </TS>

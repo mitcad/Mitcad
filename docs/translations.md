@@ -29,7 +29,11 @@ Users choose the language in Preferences › General › Language ([user guide](
   message is added, see below) and compiles it with Qt's `lrelease`
   (finished entries only) into `<build>/translations/mitcad_<code>.qm`,
   beside Qt's own `qtbase_<code>.qm` (Qt's standard dialogs and buttons,
-  from Qt's translations module, BSD-3-Clause) where Qt has one. A build
+  from Qt's translations module, BSD-3-Clause) where Qt has one. Where Qt
+  has none, or its catalogue lacks texts, MitCad's `qt_dialogs_<code>.ts`
+  supplies them (merged into `qtbase_<code>.qm`), among them the macOS
+  application menu's (`MAC_APPLICATION_MENU`, `QCocoaMenuItem`,
+  `QCocoaTheme`), which only `app.ui-macos-language-<code>` looks up. A build
   tree copies them into `translations/` beside `mitcad`; the packages carry
   them: `bin/translations` in the Windows installer and zip,
   `usr/share/mitcad/translations` in the AppImage,
@@ -3793,6 +3797,9 @@ Use sentence case, Slovak diacritics and the polite plural imperative
 in instructions ("Vyberte hranu"). Use short infinitives for actions.
 Qt uses three numerus forms. Singular is used for 1, the nominative
 plural for 2–4 and the genitive plural for all other counts.
+
+Qt's `qtbase_sk.qm` has no macOS application menu texts; the build merges
+`qt_dialogs_sk.ts` into it.
 
 | English | Slovak (sk) |
 |---|---|

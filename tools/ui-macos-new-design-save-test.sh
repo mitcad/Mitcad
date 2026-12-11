@@ -22,6 +22,7 @@ if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
   exit 2
 fi
 ui_init "$1" "${3:-ui-macos-new-design-save}"
+ui_fixture_documents
 UI_TIMEOUT=300
 files=$UI_OUT/files
 rm -rf "$files"

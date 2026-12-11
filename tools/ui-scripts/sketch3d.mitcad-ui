@@ -431,6 +431,9 @@ wait-log '^3D sketch F2: deleted \['
 mark
 command edit.undo
 wait-log 'Undo: Delete in 3DSketch1'
+# Undo logs before the restored sidebar layout settles and may scroll
+# the row away. Reveal the replacement button after that layout pass.
+wait-log '^3D sketch reference c10 replace (at |out of sight$)'
 reveal-widget 'sketch3dReference replace c10'
 wait-log '^3D sketch reference c10 replace at '
 wait-idle

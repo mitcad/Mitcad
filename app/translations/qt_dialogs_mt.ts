@@ -352,4 +352,97 @@ Iċċekkja li l-isem tal-fajl huwa korrett.</translation>
             <translation>Ma jeżistix fajl jew folder b’dan l-isem</translation>
         </message>
     </context>
+    <context>
+        <name>MAC_APPLICATION_MENU</name>
+        <message>
+            <source>About %1</source>
+            <translation>Dwar %1</translation>
+        </message>
+        <message>
+            <source>Hide %1</source>
+            <translation>Aħbi %1</translation>
+        </message>
+        <message>
+            <source>Hide Others</source>
+            <translation>Aħbi l-oħrajn</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>Preferenzi…</translation>
+        </message>
+        <message>
+            <source>Quit %1</source>
+            <translation>Oħroġ minn %1</translation>
+        </message>
+        <message>
+            <source>Services</source>
+            <translation>Servizzi</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>Uri kollox</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaMenuItem</name>
+        <message>
+            <source>About</source>
+            <translation>Dwar</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>Dwar Qt</translation>
+        </message>
+        <message>
+            <source>Config</source>
+            <translation>Konfigurazzjoni</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Ikkopja</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>Aqta’</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>Oħroġ</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>Għażliet</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Waħħal</translation>
+        </message>
+        <message>
+            <source>Preference</source>
+            <translation>Preferenza</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Oħroġ</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>Agħżel kollox</translation>
+        </message>
+        <message>
+            <source>Setting</source>
+            <translation>Issettjar</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Twaqqif</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaTheme</name>
+        <message>
+            <source>Don't Save</source>
+            <translation>Tissejvjax</translation>
+        </message>
+    </context>
 </TS>

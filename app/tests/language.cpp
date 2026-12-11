@@ -684,6 +684,10 @@ int languageTests() {
     CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty() ||
           !qt.translate("QFileDialog", "Files of &type:").isEmpty());
     CHECK(qt.translate("QDialogButtonBox", "Cancel") == QStringLiteral("Zrušiť"));
+    // Qt's catalogue has no macOS application menu texts: qt_dialogs_sk.ts
+    // adds them (app.ui-macos-language-sk).
+    CHECK(qt.translate("MAC_APPLICATION_MENU", "Quit %1") == QStringLiteral("Ukončiť %1"));
+    CHECK(qt.translate("QCocoaMenuItem", "Select All") == QStringLiteral("Vybrať všetko"));
   }
   // Slovenian (mitcad#4063): the displayed name, Qt's four forms and native file dialogs.
   {

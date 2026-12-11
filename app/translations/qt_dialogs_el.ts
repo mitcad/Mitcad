@@ -352,4 +352,97 @@ Please verify the correct file name was given.</source>
             <translation>Δεν υπάρχει τέτοιο αρχείο ή κατάλογος</translation>
         </message>
     </context>
+    <context>
+        <name>MAC_APPLICATION_MENU</name>
+        <message>
+            <source>About %1</source>
+            <translation>Σχετικά με το %1</translation>
+        </message>
+        <message>
+            <source>Hide %1</source>
+            <translation>Απόκρυψη %1</translation>
+        </message>
+        <message>
+            <source>Hide Others</source>
+            <translation>Απόκρυψη των υπολοίπων</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>Ρυθμίσεις…</translation>
+        </message>
+        <message>
+            <source>Quit %1</source>
+            <translation>Τερματισμός %1</translation>
+        </message>
+        <message>
+            <source>Services</source>
+            <translation>Υπηρεσίες</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>Εμφάνιση όλων</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaMenuItem</name>
+        <message>
+            <source>About</source>
+            <translation>Σχετικά</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>Σχετικά με το Qt</translation>
+        </message>
+        <message>
+            <source>Config</source>
+            <translation>Διαμόρφωση</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Αντιγραφή</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>Αποκοπή</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>Έξοδος</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>Επιλογές</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Επικόλληση</translation>
+        </message>
+        <message>
+            <source>Preference</source>
+            <translation>Προτίμηση</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Τερματισμός</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>Επιλογή όλων</translation>
+        </message>
+        <message>
+            <source>Setting</source>
+            <translation>Ρύθμιση</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Εγκατάσταση</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaTheme</name>
+        <message>
+            <source>Don't Save</source>
+            <translation>Χωρίς αποθήκευση</translation>
+        </message>
+    </context>
 </TS>

@@ -352,4 +352,97 @@ Patikrinkite, ar failo pavadinimas teisingas.</translation>
             <translation>Tokio failo ar aplanko nėra</translation>
         </message>
     </context>
+    <context>
+        <name>MAC_APPLICATION_MENU</name>
+        <message>
+            <source>About %1</source>
+            <translation>Apie „%1“</translation>
+        </message>
+        <message>
+            <source>Hide %1</source>
+            <translation>Nerodyti „%1“</translation>
+        </message>
+        <message>
+            <source>Hide Others</source>
+            <translation>Nerodyti kitų</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>Nuostatos…</translation>
+        </message>
+        <message>
+            <source>Quit %1</source>
+            <translation>Baigti „%1“ darbą</translation>
+        </message>
+        <message>
+            <source>Services</source>
+            <translation>Tarnybos</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>Rodyti visas programas</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaMenuItem</name>
+        <message>
+            <source>About</source>
+            <translation>Apie</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>Apie Qt</translation>
+        </message>
+        <message>
+            <source>Config</source>
+            <translation>Konfigūracija</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Kopijuoti</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>Iškirpti</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>Išeiti</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>Parinktys</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Įklijuoti</translation>
+        </message>
+        <message>
+            <source>Preference</source>
+            <translation>Nuostata</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Baigti</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>Pasirinkti viską</translation>
+        </message>
+        <message>
+            <source>Setting</source>
+            <translation>Nustatymas</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Sąranka</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaTheme</name>
+        <message>
+            <source>Don't Save</source>
+            <translation>Neįrašyti</translation>
+        </message>
+    </context>
 </TS>

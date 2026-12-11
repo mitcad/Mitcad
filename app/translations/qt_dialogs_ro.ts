@@ -352,4 +352,97 @@ Verificați numele fișierului.</translation>
             <translation>Fișierul sau dosarul nu există</translation>
         </message>
     </context>
+    <context>
+        <name>MAC_APPLICATION_MENU</name>
+        <message>
+            <source>About %1</source>
+            <translation>Despre %1</translation>
+        </message>
+        <message>
+            <source>Hide %1</source>
+            <translation>Ascundere %1</translation>
+        </message>
+        <message>
+            <source>Hide Others</source>
+            <translation>Ascundere celelalte</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>Preferințe…</translation>
+        </message>
+        <message>
+            <source>Quit %1</source>
+            <translation>Ieșire din %1</translation>
+        </message>
+        <message>
+            <source>Services</source>
+            <translation>Servicii</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>Afișare toate</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaMenuItem</name>
+        <message>
+            <source>About</source>
+            <translation>Despre</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation>Despre Qt</translation>
+        </message>
+        <message>
+            <source>Config</source>
+            <translation>Configurație</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Copiere</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>Decupare</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>Ieșire</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>Opțiuni</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>Lipire</translation>
+        </message>
+        <message>
+            <source>Preference</source>
+            <translation>Preferință</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Închidere</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>Selectare totală</translation>
+        </message>
+        <message>
+            <source>Setting</source>
+            <translation>Setare</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Configurare</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCocoaTheme</name>
+        <message>
+            <source>Don't Save</source>
+            <translation>Nu se salvează</translation>
+        </message>
+    </context>
 </TS>

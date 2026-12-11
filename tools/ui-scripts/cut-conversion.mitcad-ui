@@ -10,6 +10,10 @@ focus-widget input_distance
 key ctrl+a
 type 50
 expect-log '^Extrude Distance: 50( mm)? = 50 mm$'
+# Leaving the distance field starts its preview. Let that preview suggest
+# Join before opening the popup to choose the starting operation by hand.
+key Tab
+wait-log '^Extrude: automatic Operation = Join$'
 wait-idle
 qt-choice input_operation "${MITCAD_CONVERSION_START_LABEL}"
 button '^OK$'
