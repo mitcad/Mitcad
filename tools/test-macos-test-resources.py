@@ -37,8 +37,7 @@ def main():
             # Only the audited, process-private workflows may own Aqua
             # inside ui_run_app rather than throughout their CLI setup.
             workflow = name.removeprefix("app.ui-macos-").removeprefix("native-")
-            assert workflow in {"configuration-parity", "configuration-tables-parity",
-                                "slicer-parity"}, name
+            assert workflow in {"configuration-tables-parity", "slicer-parity"}, name
             assert "macos_desktop" not in props.get("RESOURCE_LOCK", []), name
         else:
             assert "macos_desktop" in props.get("RESOURCE_LOCK", []), name

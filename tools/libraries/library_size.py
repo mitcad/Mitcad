@@ -19,6 +19,7 @@ standard library are needed.
 import os
 import re
 import subprocess
+import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -122,7 +123,8 @@ def measure(out, scratch):
         raise SizeError(f"{out} is no git repository of its own")
     git_dir = os.path.join(out, ".git")
     os.makedirs(scratch, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="library-size-", dir=scratch, ignore_cleanup_errors=True) as work:
+    cleanup_options = {"ignore_cleanup_errors": True} if sys.version_info >= (3, 10) else {}
+    with tempfile.TemporaryDirectory(prefix="library-size-", dir=scratch, **cleanup_options) as work:
         objects = os.path.join(work, "objects")
         os.makedirs(objects)
         env = dict(os.environ)
